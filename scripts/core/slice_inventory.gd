@@ -14,7 +14,8 @@ var _cache := {"wood": 0, "scrap": 0, "food": 0}
 var reserves := {"wood": 0, "scrap": 0, "food": 0}
 var _deposited := {"wood": 0, "scrap": 0, "food": 0}
 
-func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}) -> void:
+func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}, treasury: int = 100) -> void:
+	treasury_capacity = maxi(0,treasury)
 	cargo_capacity = maxi(0, carry)
 	storage_capacity = maxi(0, storage)
 	for kind in KINDS:

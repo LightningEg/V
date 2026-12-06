@@ -8,6 +8,8 @@ const Hud = preload("res://scripts/ui/slice_hud.gd")
 const Economy = preload("res://scripts/systems/faction_economy.gd")
 const Recruit = preload("res://scripts/actors/recruit.gd")
 const FactionPanel = preload("res://scripts/ui/faction_panel.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+const Sound = preload("res://scripts/ui/slice_sound.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -43,6 +45,7 @@ var recruits: Array = []
 var faction_panel: FactionPanel
 var recruit_root: Node3D
 var _aim: MeshInstance3D
+var sound: Sound
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -54,7 +57,7 @@ func _ready() -> void:
 	var economy: Dictionary = config["economy"]
 	var size := float(world["size"])
 	var half := size / 2.0
-	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"])
+	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"], int(economy["treasury_capacity"]))
 	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
 	inventory.reserves = economy["reserve"].duplicate()
 	inventory.treasury_capacity = int(economy["treasury_capacity"])
@@ -116,7 +119,7 @@ func _ready() -> void:
 		_box(resources, "Food%d" % i, Vector3(0.8, 0.5, 0.8), pos + Vector3(0, 0.25, 0), Color("#c1ab56"))
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
-	_box(self, "EnemyZone", Vector3(8, 0.03, 6), Vector3(10, 0.015, -11), Color("#a4684c"))
+	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#a4684c"))
 	_label("INFECTED / OPTIONAL FIGHT", Vector3(10, 2.2, -13.5), Color("#ffdfbd"))
 	var enemy_root := Node3D.new()
 	enemy_root.name = "Walkers"
@@ -135,7 +138,7 @@ func _ready() -> void:
 	var spawn: Array = player_config["spawn"]
 	player.spawn_position = Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2]))
 	player.move_speed = float(player_config["move_speed"])
-	_deposit_center = Vector3(0, 0.8, 4)
+	_deposit_center = Layout.HQ_PAD
 	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
 	pad.visible = true
 	_label("DEPOSIT / RECOVER", Vector3(_deposit_center.x, 0.95, _deposit_center.z + 1.5), Color("#fff4d6"))
@@ -149,6 +152,10 @@ func _ready() -> void:
 	camera.current = true
 	_update_camera()
 	_create_swing()
+	_create_paths()
+	sound = Sound.new()
+	sound.name = "FeedbackAudio"
+	add_child(sound)
 	_gain_label = Label3D.new()
 	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_gain_label.pixel_size = 0.012
@@ -162,6 +169,9 @@ func _ready() -> void:
 	hud.cache_command.connect(_cache_command)
 	hud.pause_command.connect(toggle_pause)
 	hud.restart_command.connect(_ask_restart)
+	hud.sound_command.connect(func():
+		sound.enabled = not sound.enabled
+		hud.set_sound_state(sound.enabled))
 	recruit_root = Node3D.new()
 	recruit_root.name = "Recruits"
 	add_child(recruit_root)
@@ -204,8 +214,6 @@ func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
 		return
 	_tick_return()
-	for recruit in recruits:
-		recruit.step(delta,inventory)
 	for walker in walkers:
 		if not encounter_active:
 			walker.return_step(delta)
@@ -222,7 +230,10 @@ func _physics_process(delta: float) -> void:
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	if in_safe_zone():
 		deposit_and_recover()
+	for recruit in recruits:
+		recruit.step(delta,inventory)
 	if encounter_active:
+		_separate_walkers(delta)
 		gather_elapsed = 0.0
 		_highlight([])
 		interaction = "Face walkers; dodge the orange strike area."
@@ -252,7 +263,7 @@ func _notification(what: int) -> void:
 		end_encounter("Focus lost — combat disengaged.")
 
 func in_arena(pos: Vector3) -> bool:
-	return pos.x >= 6.0 and pos.x <= 14.0 and pos.z >= -14.0 and pos.z <= -8.0
+	return Layout.inside_arena(pos)
 
 func in_safe_zone() -> bool:
 	return Rules.planar_delta(_deposit_center, player.global_position).length() <= float(config["world"]["deposit_radius"])
@@ -306,6 +317,7 @@ func take_damage(amount: int) -> bool:
 		return false
 	var threshold := int(config["player"]["retreat_hp"])
 	hp = maxi(threshold, hp - amount)
+	sound.feedback("hurt")
 	notice = "Hit! -%d HP" % amount
 	if hp <= threshold:
 		retreat_to_hq("Stop-loss retreat triggered.")
@@ -326,8 +338,11 @@ func attack_once() -> int:
 		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(combat["melee_range"]), float(combat["melee_arc_degrees"])):
 			if walker.damage(int(combat["melee_damage"])):
 				hits += 1
+	if hits > 0:
+		sound.feedback("hit")
 	notice = "Melee hit %d target(s)." % hits if hits > 0 else "Swing missed — face the target."
 	if alive_count() == 0:
+		sound.feedback("complete")
 		end_encounter("Arena cleared! No more threats this session.")
 	return hits
 
@@ -351,6 +366,7 @@ func gather_once() -> int:
 			_hit_ids[target["id"]] = true
 			remaining -= int(gather["units_per_target"])
 		player.swing_tool()
+		sound.feedback("gather")
 		_gain_label.text = "+%d %s" % [gained, str(targets[0]["kind"]).to_upper()]
 		_gain_label.global_position = player.global_position + Vector3(0, 1.25, 0)
 		_gain_time = 0.7
@@ -364,6 +380,7 @@ func deposit_and_recover() -> int:
 	var amount := inventory.deposit()
 	hp = int(config["player"]["max_hp"])
 	if amount > 0:
+		sound.feedback("deposit")
 		notice = "Deposited %d unit(s) at HQ." % amount
 	elif inventory.cargo_total() > 0 and inventory.stock_total() == inventory.storage_capacity:
 		notice = "HQ full — remaining cargo retained."
@@ -636,3 +653,42 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 			success = faction.complete_contract()
 	notice = faction.last_result
 	return success
+
+func _separate_walkers(delta: float) -> void:
+	# Soft contact correction in every combat state, including windup.
+	# Never creates an impassable wall of enemies.
+	for i in range(walkers.size()):
+		var a: Node3D = walkers[i]
+		if not a.is_alive():
+			continue
+		for j in range(i+1,walkers.size()):
+			var b: Node3D = walkers[j]
+			if not b.is_alive():
+				continue
+			var offset := Rules.planar_delta(a.position,b.position)
+			var distance := offset.length()
+			if distance >= 0.74:
+				continue
+			var direction := offset.normalized() if distance > 0.0001 else Vector3.RIGHT
+			var move := direction * minf((0.74-distance)*0.5,delta*2.0)
+			a.position = Layout.clamp_arena(a.position-move)
+			b.position = Layout.clamp_arena(b.position+move)
+
+func _create_paths() -> void:
+	var paths := Node3D.new()
+	paths.name = "Paths"
+	add_child(paths)
+	var routes := [[Vector3(0,0,4),Vector3(-6,0,3.2),Vector3(-9.65,0,3.2)], [Vector3(0,0,4),Vector3(2.7,0,1.4),Vector3(7,0,1.4),Vector3(11.35,0,0.5)], [Vector3(-6,0,3.2),Vector3(-6,0,-4.7),Vector3(-9.65,0,-4.7)], [Vector3(7,0,1.4),Vector3(7,0,-7)]]
+	var index := 0
+	for route in routes:
+		for i in range(route.size()-1):
+			var a: Vector3 = route[i]
+			var b: Vector3 = route[i+1]
+			var offset := b-a
+			var strip := _box(paths,"Trail%d" % index,Vector3(0.64,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.011,0),Color("#a9a181"))
+			strip.rotation.y = atan2(offset.x,offset.z)
+			index += 1
+	# Non-solid decorative crates/low crops mark the resource types without blocking routes.
+	for i in range(3):
+		_box(paths,"FarmRow%d" % i,Vector3(2.8,0.04,0.4),Vector3(-9.65,0.024,-7.2-i*0.55),Color("#a38b54"))
+		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))

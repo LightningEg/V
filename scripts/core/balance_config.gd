@@ -1,4 +1,5 @@
 extends RefCounted
+const Layout = preload("res://scripts/core/world_layout.gd")
 ## Validate fields consumed by P0/P1. Later systems validate their own fields.
 const PATH := "res://data/balance.json"
 
@@ -73,8 +74,11 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid combat." + key
 	if float(combat["melee_arc_degrees"]) > 360 or float(combat["walker_count"]) > 3:
 		return "Invalid melee arc or walker count"
-	if not _positive(world.get("deposit_radius")):
+	if not _positive(world.get("deposit_radius")) or float(world["deposit_radius"]) > 2.5:
 		return "Invalid deposit radius"
+	var spawn_pos := Vector3(float(spawn[0]),float(spawn[1]),float(spawn[2]))
+	if Vector2(spawn_pos.x-Layout.HQ_PAD.x,spawn_pos.z-Layout.HQ_PAD.z).length() > float(world["deposit_radius"]) or spawn_pos.y > 1.0:
+		return "Spawn must be within unobstructed HQ pad"
 	if not _positive(economy.get("storage_capacity")) or not economy.get("initial") is Dictionary:
 		return "Invalid storage capacity or starting stock"
 	var total := 0

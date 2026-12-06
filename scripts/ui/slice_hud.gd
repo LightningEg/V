@@ -2,11 +2,13 @@ extends CanvasLayer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal restart_command
+signal sound_command
 var cache_panel: VBoxContainer
 var cache_line: Label
 var kind_select: OptionButton
 var source_select: OptionButton
 var pause_button: Button
+var sound_button: Button
 var faction_line: Label
 var nav_line: Label
 var health: ProgressBar
@@ -52,6 +54,7 @@ func _ready() -> void:
 	column.add_child(buttons)
 	pause_button = _button(buttons, "Pause", func(): pause_command.emit())
 	_button(buttons, "Restart", func(): restart_command.emit())
+	sound_button = _button(buttons,"Sound on",func(): sound_command.emit())
 	cache_panel = VBoxContainer.new()
 	column.add_child(cache_panel)
 	cache_line = _line(cache_panel, "", 14, Color("#cbd9c0"))
@@ -135,3 +138,6 @@ func update_faction_status(assigned: bool, population: int, gold: int, offset: V
 		if absf(offset.x) > 1.0:
 			direction += "W" if offset.x < 0 else "E"
 		nav_line.text = "HQ %s · %.1fm" % [direction,offset.length()]
+
+func set_sound_state(value: bool) -> void:
+	sound_button.text = "Sound on" if value else "Sound off"

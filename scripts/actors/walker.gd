@@ -1,5 +1,6 @@
 extends Node3D
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
 var home := Vector3.ZERO
 var hp := 40
 var max_hp := 40
@@ -140,8 +141,7 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 		var travel := minf(speed * delta, maxf(0.0, distance - reach * 0.8))
 		global_position += direction * travel
 		# The fixed arena contains no solid obstacles and cannot be left by walkers.
-		position.x = clampf(position.x, 6.2, 13.8)
-		position.z = clampf(position.z, -13.8, -8.2)
+		position = Layout.clamp_arena(position)
 	_refresh()
 	return false
 

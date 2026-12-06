@@ -81,6 +81,30 @@ func _run() -> void:
 	check(flow.stock_total() == guard_stock,"guard never gathers")
 	worker.queue_free()
 	await process_frame
+	var blocked_worker := Recruit.new()
+	blocked_worker.configure(1,settings["workers"])
+	root.add_child(blocked_worker)
+	var small := Ledger.new(20,3,{"food":2})
+	blocked_worker.request_role("wood")
+	for i in range(450):
+		blocked_worker.step(0.1,small)
+	check(blocked_worker.state == "blocked" and blocked_worker.cargo == 7 and small.stock_total() == 3,"full stock blocks worker with conserved remainder")
+	blocked_worker.request_role("guard")
+	check(blocked_worker.cargo == 7 and blocked_worker.state == "blocked","blocked worker role change preserves cargo")
+	small.discard_surplus("food","stock",2)
+	small.discard_surplus("wood","stock",1)
+	for i in range(30):
+		blocked_worker.step(0.1,small)
+	check(blocked_worker.cargo == 4 and small.stock_total() == 3,"free capacity resumes blocked deposit")
+	# Use repeated explicit cache space creation (no cargo discarded).
+	for i in range(3):
+		small.cache_stock("wood",3)
+		blocked_worker.step(0.1,small)
+	for i in range(180):
+		blocked_worker.step(0.1,small)
+	check(blocked_worker.state == "guarding" and blocked_worker.cargo == 0 and small.stock_total()+small.cache_total() == 8,"blocked recruit recovers and becomes guard without cargo loss")
+	blocked_worker.queue_free()
+	await process_frame
 
 	var world := MAIN.instantiate() as World
 	root.add_child(world)

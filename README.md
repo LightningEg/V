@@ -10,7 +10,7 @@ Download the Outpost-v0.02-Windows artifact from the latest successful Actions r
 - Gold and finite trade offers share HQ ledger. Buy/sell 1 or 5, or complete a one-time supply contract. Recruit with surplus food and gold (max 6). Guard role is positional only; actual defense arrives in P4.
 - HQ cache can hold 40 surplus units, recoverable without objective credit. Confirm discard of up to 10 surplus units only when needed. Reserve protected.
 - E accepts optional combat inside arena; Space/left click manual melee, F target-aware auto-melee. R ends encounter and guides physical return; movement cancels guidance. Emergency 20 HP retreat still instant.
-- Esc or Pause button pauses, Restart confirms reset. No passive consumption, permanent losses, saves or construction yet.
+- Esc or Pause button pauses, Restart confirms reset, Sound toggles generated feedback tones. Follow terrain trails and HUD HQ direction. No passive consumption, permanent losses, saves or construction yet.
 
 ## Verify
 ```sh
@@ -18,5 +18,6 @@ godot --headless --path . --editor --import --quit
 godot --headless --path . --script res://tests/run_tests.gd
 godot --headless --path . --script res://tests/audit_p1.gd
 godot --headless --path . --script res://tests/p2_tests.gd
+godot --headless --path . --script res://tests/live_playtest.gd
 ```
 See ROADMAP.md, DESIGN.md, P1_REVIEW.md, TEST_PLAN.md, BALANCE.md, DECISIONS.md and ARCHITECTURE.md. Main untouched. P3 is gated by review.
