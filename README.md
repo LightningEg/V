@@ -24,4 +24,4 @@ On Windows PowerShell use e.g. `& 'C:\Godot\Godot_v4.4.1-stable_win64_console.ex
 - TEST_PLAN.md: acceptance gates, commands and evidence
 - ASSET_CREDITS.md: provenance and licensing policy
 
-Windows first; Android after desktop validation. Compatibility renderer, no external dependencies, no network calls. Do not merge into main or start P1 until P0 review. Runtime verification status is recorded in TEST_PLAN.md.
+Windows first; Android after desktop validation. Compatibility renderer, no external dependencies, no network calls. Owner approved P0 design D01–D08 on 2026-12-07. Do not merge into main without approval; P1 is a separate milestone and must first validate the bootstrap. Runtime verification status is recorded in TEST_PLAN.md.
