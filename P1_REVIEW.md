@@ -1,6 +1,6 @@
 # P1.1 — Core feel review and refinement proposal
 
-Status: owner approved all recommendations (I1 A with confirmed disposal, I2 B, I3 A, I4 A); P1.1 implementation and regression verification underway. Baseline P1: Godot 4.4.1, 81/81 headless checks and a Windows export (see TEST_PLAN.md). No Windows graphical playtest yet. This document separates code-derived defects from tuning hypotheses and deliberate P1 scope exclusions.
+Status: owner approved all recommendations (I1 A with confirmed disposal, I2 B, I3 A, I4 A); P1.1 implemented; 16/16 dedicated regression checks and 12/12 live physics tests passed. Owner graphical playtest pending. Baseline P1: Godot 4.4.1, 81/81 headless checks and a Windows export (see TEST_PLAN.md). No Windows graphical playtest yet. This document separates code-derived defects from tuning hypotheses and deliberate P1 scope exclusions.
 
 ## Findings (ordered by importance)
 
@@ -43,3 +43,6 @@ P1.1 must not add workers, trade, construction, currencies, research, multiplaye
 
 ## Executed diagnostic evidence
 CI run https://github.com/LightningEg/V/actions/runs/47717534269 (job 146297247025; revision ac985e47c06beeec621cb6967a97ae4e334c89ca65661f21101626a540882917) succeeded. Original regression suite 81/81 passed; the separate audit reproduced 6/6 target cases: HQ full without objective progress, full mixed cargo blocked, E/R cargo teleport, edge reset with HP retained, exact overlap/zero-offset arc, auto swing facing away. Audit is a controlled diagnostic using synthetic actor positions and calls, not a manual playtest or a claim that overlap occurs at a measured frequency. Windows export rebuilt. Logs: https://github.com/LightningEg/V/actions/runs/47717534269/artifacts/16016077938. No game source changed in this review; owner decisions above are pending.
+
+## Resolution evidence
+Owner approved all four recommendations and P2 progression. Implemented cache/disposal, guided physical retreat, non-attacking physical enemy return, target-aware auto-melee, soft separation, input actions, tool animation and floating gains, smooth camera, paths and direction HUD, generated audio and pause/restart. P2 centralizes ledger and worker/market services. Final combined CI https://github.com/LightningEg/V/actions/runs/47718991051: 151/151 checks and Windows build. Graphical feel and balance remain owner-playtest items; fixed layout routes are intentionally not general navigation. No P3 features implemented.

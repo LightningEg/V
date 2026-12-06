@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: approved P1.1 refinements and P2 faction/economy source delivered; combined CI and owner playtest pending.
+Status: P1.1 and P2 implemented; 151/151 automated checks passed and Windows export available; owner graphical playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -28,7 +28,7 @@ Deliverables:
 Exit gate: agreed scope and decisions; clean project boots; headless smoke test passes (or explicit runtime blocker); no manual scene assembly.
 
 ## Milestone 1 — Core feel / vertical slice (v0.01)
-Status: implementation, automated verification and Windows export complete; owner graphical playtest pending (see TEST_PLAN.md).
+Status: P1.1 refinements approved and implemented, regressions and live physics tests passed. Owner graphical playtest still pending; owner explicitly authorized proceeding to P2.
 Goal: prove movement, gathering and combat are fun without an economy.
 Deliverables:
 - Small fixed top-down 3D map, HQ, resource cluster, obstacle and enemy zone; camera and keyboard input.
@@ -43,7 +43,7 @@ Acceptance:
 - Owner playtests movement, camera, controls and feel before expanding.
 
 ## Milestone 2 — Faction and basic economy (v0.02)
-Status: implementation delivered; combined verification pending.
+Status: implementation and automated verification complete; Windows playtest build exported. Owner review required before P3.
 Goal: prove delegation removes chores and workforce allocation matters.
 Deliverables:
 - Central ledger for wood/scrap/food/gold; transaction validation, bounded storage.
@@ -120,8 +120,8 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | Milestone | Status | Review evidence |
 |---|---|---|
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
-| 1: Core feel | P1.1 approved and implemented; graphical playtest pending | Core gameplay implemented; 81/81 checks passed; [Windows playtest build](https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015790981) |
-| 2: Faction economy | Source delivered; verification pending | Shared ledger, three recruits, assignment/travel/gather/deposit, market, recruitment, finite contract |
+| 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
+| 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
 | 3: Strategy & construction | Not started | — |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |

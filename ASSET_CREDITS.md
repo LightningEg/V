@@ -12,3 +12,5 @@ Candidates only (not downloaded, approved or license-verified in this milestone)
 - Quaternius: https://quaternius.com/
 
 Before importing any pack, record exact pack URL/version, downloaded license text and date, author, permitted commercial use/redistribution, required attribution, file checksums, modifications, source path assets/source/<pack>, and game-ready wrapper path assets/wrappers/<pack>. Do not import when provenance is unclear. Preserve original license alongside assets. Do not assume a publisher-wide license applies to every pack. Placeholder fallback must remain available. No manual rigging by owner.
+
+P1.1 feedback tones: original procedurally generated PCM in scripts/ui/slice_sound.gd (no imported audio); player tool, paths, resource props and recruit models are generated primitive meshes. No new third-party assets.

@@ -1,8 +1,8 @@
 # Project Outpost — v0.02 (P1.1 + P2)
-Low-stress 3D strategy and automation. Godot 4.4.1 standard, Windows first. P1.1 and P2 source implemented; check latest CI for test and export results. No graphical owner playtest claimed.
+Low-stress 3D strategy and automation. Godot 4.4.1 standard, Windows first. P1.1 and P2 implemented; 151/151 combined headless checks passed and Windows export verified. Owner graphical playtest pending.
 
 ## Play
-Download the Outpost-v0.02-Windows artifact from the latest successful Actions run, extract and open Outpost.exe. Source fallback: download prototype branch ZIP, open project.godot with Godot 4.4.1 and press F5.
+Download [Outpost-v0.02-Windows](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) from the [verified CI run](https://github.com/LightningEg/V/actions/runs/47718991051) (GitHub sign-in may be required), extract and open Outpost.exe. Source fallback: download prototype branch ZIP, open project.godot with Godot 4.4.1 and press F5.
 
 ## Controls and loop
 - WASD/arrows move. Stop near resource clusters to gather up to three nodes per physical swing. Return to green HQ pad to deposit. Deposit 12 wood and 8 scrap personally.
