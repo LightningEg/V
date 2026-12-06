@@ -1,5 +1,5 @@
 # Provisional balance — P0
-All numeric values are starting proposals, not player-approved final tuning. data/balance.json holds values in one place. Only map and movement values are used by P0. Others are design inputs for P1–P5; don't treat them as live gameplay.
+The owner approved the starting balance defaults on 2026-12-07 (D08 and associated design decisions). Values remain provisional tuning, not final balance. data/balance.json holds values in one place. Only map and movement values are used by P0. Others are design inputs for P1–P5; don't treat them as live gameplay.
 
 | System | Initial proposal | Rationale |
 |---|---|---|
