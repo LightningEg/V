@@ -1,0 +1,131 @@
+# Project Outpost — Development roadmap
+Status: planning; implementation not started. 
+Owner: game design and playtest decisions (user). Implementation: coding agent.
+Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
+
+## Non-negotiable product rules
+- Strategy and optimization are central; visible automation is the reward. Action is optional but skillful.
+- Shared resources fund personal, economic and military investment. Limited concurrent capacity means money alone cannot eliminate trade-offs.
+- Four primary economic resources: wood, scrap, food, gold. Ammunition is a manufactured consumable. Population is capacity.
+- Limited carrying capacity, ammunition, recruits, building space, storage and equipment slots. No passive starvation or weapon durability.
+- No artificial waiting, construction/research/recruitment countdowns, energy gates or monetized acceleration. Simulation time for physical actions is acceptable. Free pause and acceleration.
+- Hybrid construction (owner approved): predefined adjacent territory sections can be claimed; buildings may be placed on a grid within owned sections. Layout must matter for travel and defense.
+- Injuries, gate damage, bounded recruit death and resource loss are meaningful. HQ, technology, essential survivors and recovery reserves protected. No cumulative death spiral; no permanent losses when safely observing or offline.
+- Randomness creates opportunities and tactical variation, not arbitrary punishment. High-risk encounters require deliberate commitment.
+- Use free, commercially usable assets (Quaternius/Kenney candidates); verify each pack and retain license/provenance. Placeholders first; never require owner to rig models or manually assemble scenes.
+
+## Work protocol
+Each milestone: define rules -> implement smallest vertical slice -> run headless/unit/integration tests -> launch and playtest if runtime available -> record evidence and known defects -> obtain owner review before progressing. No claims of testing unless actually executed. Use separate branch prototype/v0.1, small logical commits, no merge into main without approval. Never silently change core game mechanics. Ask owner about consequential gameplay, visual, scope or risk decisions; implement routine technical choices independently. Maintain DESIGN.md, ARCHITECTURE.md, BALANCE.md, TEST_PLAN.md and milestone status in this file. Record unresolved decisions rather than guessing. Balance values provisional and editable. If runtime or asset import unavailable, report the blocker, deliver partial work and provide exact launch steps.
+
+## Milestone 0 — Design lock and technical bootstrap
+Status: in planning.
+Deliverables:
+- One-page game identity, first-session loop, scope boundaries and player controls.
+- Economy resource ledger specification, capacity model, combat/recovery invariants and construction rules.
+- Decide camera orientation, active/idle combat activation, loadout mechanics, first objectives, grid size and expansion costs with owner where materially unresolved.
+- Repository structure, Godot project, generated test scene, version-pinned toolchain, desktop run instructions, test runner and optional CI.
+- Asset manifest with source, license, import path and placeholder fallback.
+Exit gate: agreed scope and decisions; clean project boots; headless smoke test passes (or explicit runtime blocker); no manual scene assembly.
+
+## Milestone 1 — Core feel / vertical slice (v0.01)
+Goal: prove movement, gathering and combat are fun without an economy.
+Deliverables:
+- Small fixed top-down 3D map, HQ, resource cluster, obstacle and enemy zone; camera and keyboard input.
+- Character movement/facing, multi-target gathering, tool hit feedback and inventory capacity; automatic HQ deposit.
+- Directional area melee attack, one infected AI, attack telegraph and simple retreat.
+- Immediate feedback: highlights, impacts, animations or placeholder effects, HUD.
+Acceptance:
+- Positioning to gather 3 nodes is demonstrably better than gathering 1 with the same tool.
+- One attack can damage several enemies inside its arc, not outside.
+- Inventory never exceeds capacity; full storage retains undeposited cargo.
+- Player can disengage and return safely; no arbitrary timers.
+- Owner playtests movement, camera, controls and feel before expanding.
+
+## Milestone 2 — Faction and basic economy (v0.02)
+Goal: prove delegation removes chores and workforce allocation matters.
+Deliverables:
+- Central ledger for wood/scrap/food/gold; transaction validation, bounded storage.
+- Three starting recruits; wood, scrap, food and guard roles; visible gather/carry/deposit cycle.
+- Basic recruitment, instant marketplace (fixed buy/sell spread, finite quantities), trade contract.
+- Worker target selection, storage routing, no blocked-worker deadlock. No passive consumption.
+Acceptance:
+- Recruit can repeatedly gather and deposit without player input.
+- A recruit cannot produce and guard simultaneously; reassignment preserves carried cargo.
+- Transactions conserve resources; no negative balances, infinite arbitrage or overflow loss.
+- At least two viable ways of acquiring a needed resource, via gathering and trading.
+- Owner approves pacing and first automation payoff.
+
+## Milestone 3 — Strategy, loadouts and hybrid construction (v0.03)
+Goal: demonstrate persistent trade-offs that cannot be solved by waiting.
+Deliverables:
+- Personal vs faction economic vs military upgrade options paid from shared ledger.
+- Two weapon profiles (melee/ranged), finite ammo crafted from scrap, automatic reload/fallback, two backpack profiles; preview capacity costs.
+- HQ plus workshop, guard post and depot; fixed territory sections with grid placement, validation of occupancy/bounds; claim adjacent sections through achievements + materials.
+- Storage placement affects worker travel; guard post placement affects coverage; expand perimeter.
+Acceptance:
+- At least two opening builds with distinct benefits/costs and no obvious universally dominant choice in test scenarios.
+- Ammo per attack charged once; hitting multiple targets yields better efficiency.
+- Loadout/stock caps cannot be bypassed; no negative ammo.
+- Placement rejects unowned/occupied cells before debiting; expansion adds usable cells and persists.
+- Owner approves trade-offs, placement UX and expansion rules.
+
+## Milestone 4 — Combat, risk and random opportunities (v0.04)
+Goal: make threats meaningful without stress.
+Deliverables:
+- Infected nest, roaming encounter, one opt-in counterattack against gate, optional challenge/reward.
+- Guards, gate HP, injury, limited casualties, automatic retreat and safe HQ.
+- Finite seeded opportunities: supply caches, rescue, trade offer; visible risk estimates and explicit acceptance.
+- Loss caps per encounter and across consecutive defeats; protected reserve and core healthy population; recovery lock until player chooses to re-engage.
+- Instant repairs and recovery routes.
+Acceptance:
+- Weak defenses can lose gate HP and bounded exposed resources; casualties never exceed agreed limits or reduce healthy core below floor.
+- Retreat resolves encounter; no further destructive attack during recovery or protected observation.
+- Two or more recovery approaches remain feasible after worst-case loss; no grinding gate.
+- Same seed reproduces opportunity placements; different seeds vary opportunities.
+- Owner approves stress level and stop-loss rules.
+
+## Milestone 5 — Autonomy and no-wait controls (v0.05)
+Goal: settlement can operate safely without constant player input.
+Deliverables:
+- Automatic surplus sales, purchases with gold budget, repair policy, reserve rules, guard retreat policy.
+- Safe observation mode; pause, 2x/4x, bounded fast-forward to objective (stops if target reached, blocked, market exhausted, decision needed or safety condition).
+- Clear feedback for idle/blocked workers and economic bottlenecks.
+- Local versioned saves with inventory, recruit state, buildings, territory, upgrades, seed and opportunity state. Safe load/reset. No offline accrual required in first alpha.
+Acceptance:
+- Run automated economy for multiple simulated cycles without manual input, deadlocks or reserve violation.
+- No unbounded trading or free resource grants; acceleration uses same simulation rules as normal speed.
+- Stop conditions prevent infinite fast-forward; save/load round trip preserves state.
+- No permanent damage while protected observation/offline.
+- Owner verifies that watching automation is enjoyable and that constraints remain meaningful.
+
+## Milestone 6 — Alpha and mobile release candidate (v0.10)
+Goal: cohesive first playable experience, approximately 15 minutes of meaningful initial progression (design target, not a timer).
+Deliverables:
+- Replace placeholders selectively with consistent licensed assets; animations, sound, readable mobile UI, optional touch joystick.
+- Tutorial through interaction, explain choices and bottlenecks; no lengthy scripted tutorial.
+- Windows executable and Android test build when export tools available; resolution/input checks, profiling, bug fixes.
+- Full integration regression suite, test report, documented limitations and build instructions.
+Acceptance:
+- New player can gather -> delegate -> trade/invest -> choose challenge -> fight or retreat -> recover -> expand -> automate.
+- No critical softlocks, resource duplication, save corruption, unexpected permanent loss, or mandatory waiting in tested paths.
+- Performance assessed on target hardware; no claims of mobile readiness without device tests.
+- Owner approves alpha before adding further content.
+
+## Post-alpha (not part of first draft)
+Factories and production chains, electricity, conveyors, vehicles, rival factions, procedural regions, expanded tech tree, advanced tools. Add individually only when they deepen trade-offs or remove repetitive work. Multiplayer, backend and monetization excluded.
+
+## Milestone tracker
+| Milestone | Status | Review evidence |
+|---|---|---|
+| 0: Pre-production | In progress | Hybrid construction approved; repo initialized |
+| 1: Core feel | Not started | — |
+| 2: Faction economy | Not started | — |
+| 3: Strategy & construction | Not started | — |
+| 4: Threat & recovery | Not started | — |
+| 5: Autonomy | Not started | — |
+| 6: Alpha | Not started | — |
+
+## Decision log
+- Approved: C — hybrid construction (predefined territory sections + free grid placement).
+- Established direction: Godot/GDScript, AI-built, Windows prototype before Android, low-poly 3D, stress-free controlled risk, strategy/automation.
+- Open before implementation: camera/control details, first objective and attack triggers, exact casualty/reserve rules, resource/market/balance values, layout dimensions, asset art direction. Ask the owner when a material choice becomes necessary; provisional values must be labeled and configurable.
