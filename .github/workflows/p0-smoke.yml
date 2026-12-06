@@ -48,6 +48,12 @@ jobs:
           set -euo pipefail
           timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd 2>&1 | tee smoke.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' smoke.log; then exit 1; fi
+      - name: P1 review diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/audit_p1.gd 2>&1 | tee audit.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' audit.log; then exit 1; fi
       - name: Install pinned Windows export template
         shell: bash
         run: |
@@ -82,4 +88,5 @@ jobs:
             import.log
             smoke.log
             export.log
+            audit.log
           if-no-files-found: ignore
