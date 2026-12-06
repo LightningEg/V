@@ -3,8 +3,35 @@ extends CharacterBody3D
 var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
 var facing := Vector3(0, 0, -1)
+var manual_intent := Vector2.ZERO
+var guided_direction := Vector3.ZERO
+var _tool: Node3D
+var _tool_time := 0.0
+
+static func install_actions() -> void:
+	for spec in [["move_left", [KEY_A, KEY_LEFT]], ["move_right", [KEY_D, KEY_RIGHT]], ["move_up", [KEY_W, KEY_UP]], ["move_down", [KEY_S, KEY_DOWN]], ["attack", [KEY_SPACE]]]:
+		var action: StringName = spec[0]
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for code in spec[1]:
+			var event := InputEventKey.new()
+			event.physical_keycode = code
+			if not InputMap.action_has_event(action, event):
+				InputMap.action_add_event(action, event)
+
+func face(direction: Vector3) -> void:
+	var flat := Vector3(direction.x, 0, direction.z)
+	if flat.length_squared() > 0.0001:
+		facing = flat.normalized()
+		rotation.y = atan2(-facing.x, -facing.z)
+
+func swing_tool() -> void:
+	_tool_time = 0.22
+
 
 func _ready() -> void:
+	install_actions()
+	process_physics_priority = -10
 	position = spawn_position
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -30,6 +57,23 @@ func _ready() -> void:
 	dark.albedo_color = Color("#28382e")
 	nose.material_override = dark
 	add_child(nose)
+	_tool = Node3D.new()
+	_tool.position = Vector3(0.45, 0.05, 0)
+	add_child(_tool)
+	var handle := MeshInstance3D.new()
+	var shaft := BoxMesh.new()
+	shaft.size = Vector3(0.075, 0.65, 0.075)
+	handle.mesh = shaft
+	handle.position.y = 0.15
+	handle.material_override = dark
+	_tool.add_child(handle)
+	var blade := MeshInstance3D.new()
+	var head := BoxMesh.new()
+	head.size = Vector3(0.33, 0.18, 0.11)
+	blade.mesh = head
+	blade.position.y = 0.46
+	blade.material_override = material
+	_tool.add_child(blade)
 
 static func planar_direction(input: Vector2) -> Vector3:
 	return Vector3(input.x, 0, input.y).limit_length(1.0)
@@ -37,20 +81,20 @@ static func planar_direction(input: Vector2) -> Vector3:
 func reset_position() -> void:
 	global_position = spawn_position
 	velocity = Vector3.ZERO
+	guided_direction = Vector3.ZERO
 	facing = Vector3(0, 0, -1)
 	rotation.y = 0.0
 
 func _physics_process(delta: float) -> void:
-	var input := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		input.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		input.x += 1.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		input.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		input.y += 1.0
-	var direction := planar_direction(input)
+	manual_intent = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var direction := planar_direction(manual_intent)
+	if direction.length_squared() < 0.001:
+		direction = guided_direction.limit_length(1.0)
+	else:
+		guided_direction = Vector3.ZERO
+	_tool_time = maxf(0.0, _tool_time - delta)
+	if _tool != null:
+		_tool.rotation.x = -sin(_tool_time / 0.22 * PI) * 1.5
 	velocity.x = direction.x * move_speed
 	velocity.z = direction.z * move_speed
 	if not is_on_floor():
@@ -58,6 +102,5 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	if direction.length_squared() > 0.001:
-		facing = direction.normalized()
-		rotation.y = atan2(-facing.x, -facing.z)
+		face(direction)
 	move_and_slide()

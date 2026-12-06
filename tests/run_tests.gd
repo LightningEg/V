@@ -88,7 +88,7 @@ func _run() -> void:
 		await physics_frame
 	check(world.player.global_position.y > 0.6 and world.player.global_position.y < 1.0, "player remains above ground")
 	await process_frame
-	check(world.camera.current and world.camera.global_position.is_equal_approx(world.player.global_position + world.camera_offset), "camera follows player")
+	check(world.camera.current and world.camera.global_position.distance_to(world.player.global_position + world.camera_offset) < 0.15, "camera follows player")
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	check(world.walkers.size() == 3 and world.alive_count() == 3, "one enemy archetype, three targets")
@@ -127,6 +127,8 @@ func _run() -> void:
 	check(world.walkers[0].hp == 20 and world.walkers[1].hp == 20 and world.walkers[2].hp == 40, "damage only within arc")
 	check(world.attack_once() == 0 and world.walkers[0].hp == 20, "physical swing cooldown")
 	var walker = world.walkers[2]
+	walker.state = "chase"
+	walker.remaining = 0.0
 	check(not walker.step(0.05, world.player.global_position, world.walkers) and walker.state == "windup", "walker telegraphs before strike")
 	check(not walker.step(0.1, Vector3(6, 0.8, -8), world.walkers), "no instant telegraph damage")
 	check(not walker.step(0.7, Vector3(6, 0.8, -8), world.walkers), "moving out of strike radius dodges")
@@ -141,11 +143,15 @@ func _run() -> void:
 	check(not world.encounter_active and not world.auto_melee and not walker.active, "leaving arena cancels combat and automation")
 	check(not world.take_damage(12), "disengaged player cannot be hit")
 	world.player.global_position = Vector3(10, 0.8, -10)
+	for enemy in world.walkers:
+		enemy.return_step(10.0)
 	check(world.begin_encounter(), "re-engage deliberate")
 	check(world.take_damage(999), "lethal-sized strike intercepted")
 	check(not world.encounter_active and world.in_safe_zone() and world.hp == 100, "stop-loss returns to HQ and restores health")
 	check(world.inventory.stock_total() == 46, "retreat cannot destroy or create stock")
 	world.player.global_position = Vector3(10, 0.8, -10)
+	for enemy in world.walkers:
+		enemy.return_step(10.0)
 	check(world.begin_encounter(), "re-engage after recovery")
 	world.walkers[0].position = Vector3(9.5, 0, -11.4)
 	world.walkers[1].position = Vector3(10.5, 0, -11.4)

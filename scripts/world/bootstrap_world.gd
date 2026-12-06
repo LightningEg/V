@@ -27,6 +27,14 @@ var _swing_time := 0.0
 var _resource_flash := 0.0
 var _hit_ids := {}
 var _deposit_center := Vector3.ZERO
+var guided_return := false
+var return_route: Array[Vector3] = []
+var paused_game := false
+var _gather_ids: Array = []
+var _confirm: ConfirmationDialog
+var _gain_label: Label3D
+var _gain_time := 0.0
+var _hud_elapsed := 0.0
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -39,6 +47,8 @@ func _ready() -> void:
 	var size := float(world["size"])
 	var half := size / 2.0
 	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"])
+	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
+	inventory.reserves = economy["reserve"].duplicate()
 	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -106,6 +116,7 @@ func _ready() -> void:
 		var walker := Walker.new()
 		walker.name = "Walker%d" % i
 		walker.configure(config["combat"], homes[i])
+		walker.stagger = i * 0.16
 		enemy_root.add_child(walker)
 		walkers.append(walker)
 
@@ -114,7 +125,7 @@ func _ready() -> void:
 	var spawn: Array = player_config["spawn"]
 	player.spawn_position = Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2]))
 	player.move_speed = float(player_config["move_speed"])
-	_deposit_center = player.spawn_position
+	_deposit_center = Vector3(0, 0.8, 4)
 	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
 	pad.visible = true
 	_label("DEPOSIT / RECOVER", Vector3(_deposit_center.x, 0.95, _deposit_center.z + 1.5), Color("#fff4d6"))
@@ -128,9 +139,19 @@ func _ready() -> void:
 	camera.current = true
 	_update_camera()
 	_create_swing()
+	_gain_label = Label3D.new()
+	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_gain_label.pixel_size = 0.012
+	_gain_label.font_size = 44
+	_gain_label.modulate = Color("#ffdc8b")
+	_gain_label.visible = false
+	add_child(_gain_label)
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
+	hud.cache_command.connect(_cache_command)
+	hud.pause_command.connect(toggle_pause)
+	hud.restart_command.connect(_ask_restart)
 	boot_ok = true
 	_update_hud()
 
@@ -141,6 +162,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key.pressed or key.echo:
 		return
 	var code := key.physical_keycode if key.physical_keycode != 0 else key.keycode
+	if code == KEY_ESCAPE:
+		toggle_pause()
+		return
+	if paused_game:
+		return
 	match code:
 		KEY_E:
 			begin_encounter()
@@ -150,13 +176,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				notice = "Auto-melee enabled." if auto_melee else "Manual melee."
 		KEY_R:
 			if encounter_active:
-				retreat_to_hq("Voluntary retreat.")
+				start_guided_return()
 			else:
 				notice = "Retreat shortcut is available during a fight."
 
 func _physics_process(delta: float) -> void:
-	if not boot_ok:
+	if not boot_ok or paused_game:
 		return
+	_tick_return()
+	for walker in walkers:
+		if not encounter_active:
+			walker.return_step(delta)
+	_gain_time = maxf(0.0, _gain_time - delta)
+	_gain_label.visible = _gain_time > 0.0
+	if _gain_label.visible:
+		_gain_label.position.y += delta * 0.8
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_swing_time = maxf(0.0, _swing_time - delta)
@@ -169,8 +203,10 @@ func _physics_process(delta: float) -> void:
 		gather_elapsed = 0.0
 		_highlight([])
 		interaction = "Face walkers; dodge the orange strike area."
-		if auto_melee or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if Input.is_action_pressed("attack") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			attack_once()
+		elif auto_melee:
+			auto_attack_once()
 		if encounter_active:
 			for walker in walkers:
 				if walker.step(delta, player.global_position, walkers):
@@ -180,10 +216,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		_update_gather(delta)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if boot_ok:
-		_update_camera()
-		_update_hud()
+		_update_camera(delta)
+		_hud_elapsed += delta
+		if _hud_elapsed >= 0.1:
+			_hud_elapsed = 0.0
+			_update_hud()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and boot_ok and encounter_active:
@@ -203,8 +242,12 @@ func alive_count() -> int:
 	return count
 
 func begin_encounter() -> bool:
-	if encounter_active:
+	if encounter_active or guided_return or paused_game:
 		return false
+	for walker in walkers:
+		if walker.returning():
+			notice = "Walkers returning to their positions; re-engage once ready."
+			return false
 	if not in_arena(player.global_position) or in_safe_zone() or hp <= int(config["player"]["retreat_hp"]):
 		notice = "Enter the orange arena with enough health to engage."
 		return false
@@ -228,7 +271,10 @@ func end_encounter(reason: String) -> void:
 
 func retreat_to_hq(reason: String) -> void:
 	end_encounter(reason)
+	guided_return = false
+	return_route.clear()
 	player.reset_position()
+	_update_camera()
 	deposit_and_recover()
 	notice = reason + " Safe at HQ; cargo preserved or deposited."
 
@@ -247,6 +293,7 @@ func attack_once() -> int:
 		return 0
 	var combat: Dictionary = config["combat"]
 	attack_cooldown = float(combat["swing_seconds"])
+	player.swing_tool()
 	_swing.global_position = Vector3(player.global_position.x, 0.09, player.global_position.z)
 	_swing.rotation.y = atan2(-player.facing.x, -player.facing.z)
 	_swing_time = 0.18
@@ -266,7 +313,7 @@ func selected_resources() -> Array:
 	return Rules.nearby(player.global_position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_once() -> int:
-	if encounter_active or in_safe_zone():
+	if encounter_active or in_safe_zone() or in_arena(player.global_position) or guided_return or paused_game:
 		return 0
 	var gather: Dictionary = config["gather"]
 	var targets := selected_resources()
@@ -280,6 +327,11 @@ func gather_once() -> int:
 				break
 			_hit_ids[target["id"]] = true
 			remaining -= int(gather["units_per_target"])
+		player.swing_tool()
+		_gain_label.text = "+%d %s" % [gained, str(targets[0]["kind"]).to_upper()]
+		_gain_label.global_position = player.global_position + Vector3(0, 1.25, 0)
+		_gain_time = 0.7
+		_gain_label.visible = true
 		notice = "Gathered +%d unit(s)." % gained
 	return gained
 
@@ -296,7 +348,17 @@ func deposit_and_recover() -> int:
 
 func _update_gather(delta: float) -> void:
 	var targets := selected_resources()
-	_highlight(targets)
+	var ids: Array = []
+	for target in targets:
+		ids.append(target["id"])
+	if ids != _gather_ids:
+		gather_elapsed = 0.0
+		_gather_ids = ids
+	_highlight(targets if inventory.cargo_total() < inventory.cargo_capacity and not guided_return else [])
+	if guided_return:
+		interaction = "Returning safely · move to take over"
+		gather_elapsed = 0.0
+		return
 	if in_safe_zone():
 		interaction = "SAFE HQ · automatic deposit and recovery"
 		gather_elapsed = 0.0
@@ -314,7 +376,7 @@ func _update_gather(delta: float) -> void:
 		gather_elapsed = 0.0
 		return
 	var horizontal := Vector2(player.velocity.x, player.velocity.z).length()
-	if horizontal > float(config["gather"]["stationary_speed"]):
+	if player.manual_intent.length_squared() > 0.001 or horizontal > float(config["gather"]["stationary_speed"]):
 		interaction = "%d nodes in reach · stop to gather" % targets.size()
 		gather_elapsed = 0.0
 		return
@@ -327,11 +389,14 @@ func _update_gather(delta: float) -> void:
 
 func _update_hud() -> void:
 	var combat_text := "Combat: safe / not engaged"
-	if encounter_active:
+	if guided_return:
+		combat_text = "Combat: safe return"
+	elif encounter_active:
 		combat_text = "Combat: %d alive · %s" % [alive_count(), "AUTO" if auto_melee else "MANUAL"]
 	elif alive_count() == 0:
 		combat_text = "Combat: cleared"
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
+	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -372,9 +437,99 @@ func _create_swing() -> void:
 	_swing.visible = false
 	add_child(_swing)
 
-func _update_camera() -> void:
-	camera.global_position = player.global_position + camera_offset
-	camera.look_at(player.global_position, Vector3.UP)
+func _update_camera(delta: float = -1.0) -> void:
+	var target := player.global_position + camera_offset
+	camera.global_position = target if delta < 0.0 else camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
+	# Keep the viewing angle fixed, including during smoothing.
+	camera.look_at(camera.global_position - camera_offset, Vector3.UP)
+
+func auto_attack_once() -> int:
+	if not encounter_active or attack_cooldown > 0.0:
+		return 0
+	var reach := float(config["combat"]["melee_range"])
+	var best: Node3D = null
+	var best_distance := INF
+	for walker in walkers:
+		if not walker.is_alive():
+			continue
+		var distance := Rules.planar_delta(player.global_position, walker.global_position).length()
+		if distance > 0.001 and distance <= reach and distance < best_distance:
+			best = walker
+			best_distance = distance
+	if best == null:
+		return 0
+	if player.manual_intent.length_squared() <= 0.001:
+		player.face(Rules.planar_delta(player.global_position, best.global_position))
+	elif not Rules.in_arc(player.global_position, player.facing, best.global_position, reach, float(config["combat"]["melee_arc_degrees"])):
+		return 0
+	return attack_once()
+
+func start_guided_return() -> bool:
+	if not encounter_active:
+		return false
+	end_encounter("Voluntary retreat — safe walk to HQ.")
+	guided_return = true
+	# Route via a clear corridor, avoiding HQ, scrap cluster and south obstacle.
+	return_route.assign([Vector3(7, 0, -7), Vector3(7, 0, 1), Vector3(2.7, 0, 1), Vector3(0, 0, 4)])
+	_tick_return()
+	return true
+
+func _tick_return() -> void:
+	if not guided_return:
+		return
+	if player.manual_intent.length_squared() > 0.001 or Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.001:
+		guided_return = false
+		player.guided_direction = Vector3.ZERO
+		return_route.clear()
+		notice = "Manual control resumed; combat remains disengaged."
+		return
+	while not return_route.is_empty():
+		var offset := Rules.planar_delta(player.global_position, return_route[0])
+		if offset.length() > 0.18:
+			player.guided_direction = offset.limit_length(1.0)
+			return
+		return_route.pop_front()
+	guided_return = false
+	player.guided_direction = Vector3.ZERO
+	notice = "Returned safely to HQ."
+
+func toggle_pause() -> void:
+	paused_game = not paused_game
+	player.set_physics_process(not paused_game)
+	notice = "Paused. Esc to resume." if paused_game else "Resumed."
+	hud.set_paused_state(paused_game)
+	if paused_game and encounter_active:
+		end_encounter("Paused — combat disengaged safely.")
+
+func _ask_restart() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Restart sandbox?"
+	dialog.dialog_text = "Reset this session, including inventory and combat progress?"
+	add_child(dialog)
+	dialog.confirmed.connect(func(): get_tree().reload_current_scene())
+	dialog.popup_centered()
+
+func _cache_command(action: String, kind: String, source: String) -> void:
+	if not in_safe_zone() or encounter_active or paused_game:
+		notice = "Manage inventory at the safe HQ pad."
+		return
+	var amount := 0
+	match action:
+		"cache": amount = inventory.cache_stock(kind, 10)
+		"recover": amount = inventory.recover_cache(kind, 10)
+		"discard":
+			var dialog := ConfirmationDialog.new()
+			dialog.title = "Discard surplus?"
+			dialog.dialog_text = "Permanently discard up to 10 " + kind + " from " + source + "? Protected reserve stays."
+			add_child(dialog)
+			dialog.confirmed.connect(func():
+				if in_safe_zone() and not encounter_active and not paused_game:
+					var removed := inventory.discard_surplus(kind, source, 10)
+					notice = "Discarded %d %s." % [removed, kind])
+			dialog.popup_centered()
+			return
+	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
+
 
 func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, solid: bool = false) -> Node3D:
 	var node: Node3D

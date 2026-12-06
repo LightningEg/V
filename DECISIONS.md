@@ -18,3 +18,6 @@ Approved: C (hybrid territory/grid construction); Windows-first Godot 4/GDScript
 Owner response: Approved D01 Camera, D02 Combat, D03 Equipment, D04 First objective, D05 Expansion, D06 Stop-loss, D07 Visual identity, D08 Starting balance. Reconsider: none. Additional changes: none.
 
 Design gate closed. Future material changes require owner review; numerical tuning remains provisional within this approved contract. P0 runtime evidence is tracked separately in TEST_PLAN.md.
+
+## P1.1 owner approval
+Owner requested all recommended improvements and P2 next. Approved I1 A bounded recoverable cache + confirmed surplus disposal, I2 B physical guided voluntary return (emergency evacuation unchanged), I3 A stationary target-aware auto-melee, I4 A living enemies physically return home while preserving damage. Numeric cache cap 40 and 10-unit management actions are provisional implementation choices.

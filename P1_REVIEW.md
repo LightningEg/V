@@ -1,6 +1,6 @@
 # P1.1 — Core feel review and refinement proposal
 
-Status: review only, gameplay source unchanged. Owner approval required for material mechanics changes. Baseline P1: Godot 4.4.1, 81/81 headless checks and a Windows export (see TEST_PLAN.md). No Windows graphical playtest yet. This document separates code-derived defects from tuning hypotheses and deliberate P1 scope exclusions.
+Status: owner approved all recommendations (I1 A with confirmed disposal, I2 B, I3 A, I4 A); P1.1 implementation and regression verification underway. Baseline P1: Godot 4.4.1, 81/81 headless checks and a Windows export (see TEST_PLAN.md). No Windows graphical playtest yet. This document separates code-derived defects from tuning hypotheses and deliberate P1 scope exclusions.
 
 ## Findings (ordered by importance)
 

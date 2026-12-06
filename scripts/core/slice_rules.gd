@@ -38,5 +38,5 @@ static func in_arc(origin: Vector3, facing: Vector3, target: Vector3, reach: flo
 	if offset.length_squared() > reach * reach + 0.00001:
 		return false
 	if offset.length_squared() < 0.000001:
-		return true
+		return false
 	return heading.normalized().dot(offset.normalized()) >= cos(deg_to_rad(degrees * 0.5)) - 0.00001

@@ -14,6 +14,7 @@ var _material: StandardMaterial3D
 var _ring: MeshInstance3D
 var _caption: Label3D
 var _flash := 0.0
+var stagger := 0.0
 
 func configure(values: Dictionary, start: Vector3) -> void:
 	home = start
@@ -63,10 +64,26 @@ func is_alive() -> bool:
 
 func set_engaged(value: bool) -> void:
 	active = value and is_alive()
-	state = "chase" if active else "idle"
-	remaining = 0.0
-	if not active:
-		position = home
+	if not is_alive():
+		state = "dead"
+	elif active:
+		state = "recover" if stagger > 0.0 else "chase"
+		remaining = stagger
+	else:
+		state = "return" if position.distance_to(home) > 0.08 else "idle"
+		remaining = 0.0
+	_refresh()
+
+func returning() -> bool:
+	return is_alive() and state == "return"
+
+func return_step(delta: float) -> void:
+	_flash = maxf(0.0, _flash - delta)
+	if returning():
+		position = position.move_toward(home, speed * delta)
+		if position.distance_to(home) <= 0.08:
+			position = home
+			state = "idle"
 	_refresh()
 
 func damage(amount: int) -> bool:
@@ -88,6 +105,12 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 		return false
 	var offset := Rules.planar_delta(global_position, target)
 	var distance := offset.length()
+	# Soft separation avoids trapping the player; coincident positions get a stable direction.
+	if distance < 0.62:
+		var away := -offset.normalized() if distance > 0.0001 else Vector3.RIGHT
+		global_position += away * minf(0.62 - distance, speed * delta)
+		offset = Rules.planar_delta(global_position, target)
+		distance = offset.length()
 	if state == "windup":
 		remaining -= delta
 		if remaining <= 0.0:
@@ -109,7 +132,9 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 			if neighbor == self or not neighbor.is_alive():
 				continue
 			var away := Rules.planar_delta(neighbor.global_position, global_position)
-			if away.length_squared() > 0.0001 and away.length_squared() < 0.8 * 0.8:
+			if away.length_squared() <= 0.0001:
+				separation += Vector3.RIGHT if str(name) < str(neighbor.name) else Vector3.LEFT
+			elif away.length_squared() < 0.8 * 0.8:
 				separation += away.normalized() * (0.8 - away.length())
 		var direction := (heading + separation * 1.2).normalized()
 		var travel := minf(speed * delta, maxf(0.0, distance - reach * 0.8))

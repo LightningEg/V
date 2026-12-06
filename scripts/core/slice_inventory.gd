@@ -7,6 +7,9 @@ var cargo_capacity: int
 var storage_capacity: int
 var _cargo := {"wood": 0, "scrap": 0, "food": 0}
 var _stock := {"wood": 0, "scrap": 0, "food": 0}
+var cache_capacity := 40
+var _cache := {"wood": 0, "scrap": 0, "food": 0}
+var reserves := {"wood": 0, "scrap": 0, "food": 0}
 var _deposited := {"wood": 0, "scrap": 0, "food": 0}
 
 func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}) -> void:
@@ -63,3 +66,42 @@ func deposit() -> int:
 		_deposited[kind] = int(_deposited[kind]) + amount
 		moved += amount
 	return moved
+
+func cache_total() -> int:
+	return int(_cache["wood"]) + int(_cache["scrap"]) + int(_cache["food"])
+
+func cache_snapshot() -> Dictionary:
+	return _cache.duplicate()
+
+func cache_stock(kind: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := maxi(0, mini(amount, mini(int(_stock[kind]) - int(reserves.get(kind, 0)), cache_capacity - cache_total())))
+	_stock[kind] -= moved
+	_cache[kind] += moved
+	return moved
+
+func recover_cache(kind: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := maxi(0, mini(amount, mini(int(_cache[kind]), storage_capacity - stock_total())))
+	_cache[kind] -= moved
+	_stock[kind] += moved
+	# Recovery is not new production and does not count toward the opening goal.
+	return moved
+
+func discard_surplus(kind: String, source: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var stack: Dictionary
+	var floor_amount := 0
+	match source:
+		"cargo": stack = _cargo
+		"cache": stack = _cache
+		"stock":
+			stack = _stock
+			floor_amount = int(reserves.get(kind, 0))
+		_: return 0
+	var removed := maxi(0, mini(amount, int(stack[kind]) - floor_amount))
+	stack[kind] -= removed
+	return removed

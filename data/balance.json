@@ -43,7 +43,8 @@
       "wood": 10,
       "scrap": 6,
       "food": 4
-    }
+    },
+    "cache_capacity": 40
   },
   "workers": {
     "initial": 3,
