@@ -1,7 +1,7 @@
 # Owner review — P0 design lock
-Status: awaiting owner approval. The roadmap and owner-approved choices are binding; proposals below are intentionally reversible. No gameplay system is implemented from an unapproved proposal in P0.
+Status: **APPROVED — 2026-12-07 (Cairo local date).** All D01–D08 approved, no reconsiderations or additional changes. These are binding design defaults; numeric balance remains tunable through playtesting.
 
-| ID | Decision | Proposed default | Consequence |
+| ID | Decision | Approved default | Consequence |
 |---|---|---|---|
 | D01 | Camera and controls | Fixed elevated orthographic, follow player, WASD/arrows; mobile joystick later | Easy positioning and clear grid; no camera rotation initially |
 | D02 | Gathering/combat activation | Auto-gather while in reach; manual attack, optional auto-attack only in opted-in fight; no attack trigger from passive proximity to base | Active play can improve efficiency; safe observation never escalates danger |
@@ -12,6 +12,9 @@ Status: awaiting owner approval. The roadmap and owner-approved choices are bind
 | D07 | Art | Warm muted green/sand terrain, dark industrial HQ, amber danger accents; simple low-poly primitives until assets are licensed | Readability first, no paid dependencies |
 | D08 | Early balance | Three recruits, physical backpack 20, storage 80, treasury 100; economy numbers in BALANCE.md | Provisional; tune after P1/P2 playtests |
 
-Approved: C (hybrid territory/grid construction); Windows-first Godot 4/GDScript; low-poly 3D; strategy and automation; bounded loss; no artificial waiting. D01–D08 require owner review. Godot patch version and technical folder structure are routine implementation decisions, not gameplay approvals.
+Approved: C (hybrid territory/grid construction); Windows-first Godot 4/GDScript; low-poly 3D; strategy and automation; bounded loss; no artificial waiting. D01–D08 approved explicitly on 2026-12-07. Godot patch version and technical folder structure are routine implementation decisions, not gameplay approvals.
 
-Owner may approve the complete bundle or request changes by ID. Record explicit approval here before marking P0 complete and beginning P1.
+## Review record
+Owner response: Approved D01 Camera, D02 Combat, D03 Equipment, D04 First objective, D05 Expansion, D06 Stop-loss, D07 Visual identity, D08 Starting balance. Reconsider: none. Additional changes: none.
+
+Design gate closed. Future material changes require owner review; numerical tuning remains provisional within this approved contract. P0 runtime evidence is tracked separately in TEST_PLAN.md.
