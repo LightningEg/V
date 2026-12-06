@@ -23,3 +23,6 @@ Balance tests later: compare investment paths at equal initial stock/seed/ticks;
 
 ## P1 feel tuning (provisional, within approved mechanics)
 Melee swing 0.55 s, walker HP 40, speed 2.2 m/s, attack range 1.35m, damage 12, telegraph 0.65 s, recovery 0.9 s; three identical walkers. HQ deposit radius 2.1m, gathering stationary threshold 0.15 m/s. These are editable in data/balance.json. Retreat at approved 20 HP; instant HQ recovery; no permanent damage or resources awarded by combat in this slice. Resource clusters renewable; full shared storage retains cargo. No gold flows or upgrade/recruit buttons until P2/P3.
+
+## P1.1/P2 tuning
+Cache 40 physical units; management batches 10. Three idle recruits initially; max six; cost 6 food + 8 gold while respecting reserves; each carries eight, moves 3.5m/s and gathers one per physical second. Buy/sell: wood 3/2, scrap 4/3, food 3/2; 10 buy and 10 sell units per kind, no refresh yet. One contract: 6 wood + 4 scrap → 28 gold (less than buy cost 34). Gold treasury 100. Fixed worker corridors, no guard combat in P2. Values are provisional and configurable; compare trips and role allocation in owner playtest.

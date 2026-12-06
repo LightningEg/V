@@ -1,0 +1,172 @@
+extends Node3D
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+var recruit_id := 0
+var requested_role := "idle"
+var role := "idle"
+var state := "idle"
+var cargo_kind := ""
+var cargo := 0
+var cap := 8
+var speed := 3.5
+var interval := 1.0
+var elapsed := 0.0
+var home := Vector3.ZERO
+var guard := Vector3.ZERO
+var routes := {}
+var route: Array[Vector3] = []
+var _label: Label3D
+var _body: MeshInstance3D
+var _material: StandardMaterial3D
+var _cargo_mesh: MeshInstance3D
+
+func configure(id: int, settings: Dictionary) -> void:
+	recruit_id = id
+	cap = int(settings["cargo"])
+	speed = float(settings["speed"])
+	interval = float(settings["work_seconds"])
+	# Small lane offsets give each recruit a distinct visible approach.
+	var lane := float(id % 3 - 1) * 0.32
+	home = Vector3(-1.2 + float(id % 3) * 1.2, 0, 4.6 + float(id / 3) * 0.5)
+	guard = Vector3(3.0 + float(id % 3) * 0.65, 0, -5.8)
+	position = home
+	routes = {
+		"wood": [Vector3(-6,0,3.3+lane),Vector3(-9.65,0,3.3+lane)],
+		"scrap": [Vector3(2.7,0,1.4+lane),Vector3(7,0,1.4+lane),Vector3(11.35,0,0.5+lane)],
+		"food": [Vector3(-6,0,3+lane),Vector3(-6,0,-4.7+lane),Vector3(-9.65,0,-4.7+lane)],
+		"guard": [Vector3(2.9,0,1.3+lane),Vector3(2.9,0,-5.8),guard]
+	}
+
+func _ready() -> void:
+	_body = MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.25
+	mesh.height = 1.1
+	_body.mesh = mesh
+	_body.position.y = 0.55
+	_material = StandardMaterial3D.new()
+	_material.albedo_color = Color("#95b8a0")
+	_body.material_override = _material
+	add_child(_body)
+	_cargo_mesh = MeshInstance3D.new()
+	var crate := BoxMesh.new()
+	crate.size = Vector3(0.42,0.32,0.4)
+	_cargo_mesh.mesh = crate
+	_cargo_mesh.position = Vector3(0,0.75,0.29)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color("#d8ad68")
+	_cargo_mesh.material_override = cm
+	add_child(_cargo_mesh)
+	_label = Label3D.new()
+	_label.position.y = 1.4
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.font_size = 36
+	_label.pixel_size = 0.009
+	add_child(_label)
+	_refresh()
+
+func request_role(value: String) -> void:
+	if not ["idle","wood","scrap","food","guard"].has(value):
+		return
+	requested_role = value
+	if requested_role == role:
+		return
+	if state == "idle" or position.distance_to(home) <= 0.15:
+		if cargo == 0:
+			_start_role()
+	else:
+		# Preserve old role and cargo until physical return and deposit.
+		_begin_return()
+
+func _start_role() -> void:
+	role = requested_role
+	elapsed = 0.0
+	route.clear()
+	if role == "idle":
+		state = "idle"
+		return
+	route.assign(routes[role])
+	state = "outbound"
+
+func _begin_return() -> void:
+	if state in ["returning","blocked"]:
+		return
+	route.clear()
+	# Find closest safe waypoint on old route and retrace to HQ.
+	var old: Array = routes.get(role,[])
+	var nearest := -1
+	var distance := INF
+	for i in range(old.size()):
+		var d: float = position.distance_to(old[i])
+		if d < distance:
+			nearest = i
+			distance = d
+	for i in range(nearest,-1,-1):
+		route.append(old[i])
+	route.append(home)
+	state = "returning"
+	elapsed = 0.0
+
+func _travel(delta: float) -> bool:
+	var remaining := speed * delta
+	while not route.is_empty() and remaining > 0.00001:
+		var distance := position.distance_to(route[0])
+		if distance <= remaining:
+			position = route.pop_front()
+			remaining -= distance
+		else:
+			position = position.move_toward(route[0],remaining)
+			remaining = 0.0
+	return route.is_empty()
+
+func step(delta: float, ledger: Ledger) -> void:
+	if delta <= 0.0:
+		return
+	if state == "idle":
+		if requested_role != role:
+			_start_role()
+	elif state == "outbound":
+		if _travel(delta):
+			state = "guarding" if role == "guard" else "gathering"
+			elapsed = 0.0
+	elif state == "gathering":
+		if requested_role != role:
+			_begin_return()
+		elif ledger.free_storage() <= 0 and cargo == 0:
+			_begin_return()
+		else:
+			elapsed += delta
+			while elapsed >= interval and cargo < cap:
+				elapsed -= interval
+				cargo_kind = role
+				cargo += 1
+			if cargo >= cap:
+				_begin_return()
+	elif state == "returning":
+		if _travel(delta):
+			state = "blocked"
+	elif state == "blocked":
+		if cargo > 0:
+			cargo -= ledger.receive_worker(cargo_kind,cargo)
+		if cargo > 0:
+			_refresh()
+			return
+		cargo_kind = ""
+		if requested_role in ["wood","scrap","food"] and ledger.free_storage() <= 0:
+			# Wait at HQ without restarting useless trips. No artificial timer.
+			role = requested_role
+			_refresh()
+			return
+		_start_role()
+	elif state == "guarding" and requested_role != role:
+		_begin_return()
+	_refresh()
+
+func _refresh() -> void:
+	if _label == null:
+		return
+	_label.text = "R%d · %s %d/%d" % [recruit_id+1,state.to_upper(),cargo,cap]
+	_cargo_mesh.visible = cargo > 0
+	_material.albedo_color = Color("#c1a571") if role == "guard" else Color("#95b8a0")
+
+func description() -> String:
+	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]

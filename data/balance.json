@@ -90,7 +90,12 @@
       "buy": 3,
       "sell": 2
     },
-    "offer_units": 10
+    "offer_units": 10,
+    "contract": {
+      "wood": 6,
+      "scrap": 4,
+      "gold": 28
+    }
   },
   "buildings": {
     "depot": {

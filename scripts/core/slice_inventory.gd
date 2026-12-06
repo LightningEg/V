@@ -1,10 +1,12 @@
 extends RefCounted
-## P1-only physical stock and cargo. P2 replaces stock side with full ledger.
+## P2 central HQ ledger, player cargo and bounded overflow. All stock changes go through transactions.
 ## All public reads return numbers or copies; deposits conserve units.
 
 const KINDS := ["wood", "scrap", "food"]
 var cargo_capacity: int
 var storage_capacity: int
+var treasury_capacity := 100
+var _gold := 0
 var _cargo := {"wood": 0, "scrap": 0, "food": 0}
 var _stock := {"wood": 0, "scrap": 0, "food": 0}
 var cache_capacity := 40
@@ -18,6 +20,7 @@ func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}) -> void
 	for kind in KINDS:
 		var amount := clampi(int(initial.get(kind, 0)), 0, storage_capacity - stock_total())
 		_stock[kind] = amount
+	_gold = clampi(int(initial.get("gold",0)),0,treasury_capacity)
 
 func cargo_total() -> int:
 	return int(_cargo["wood"]) + int(_cargo["scrap"]) + int(_cargo["food"])
@@ -105,3 +108,46 @@ func discard_surplus(kind: String, source: String, amount: int) -> int:
 	var removed := maxi(0, mini(amount, int(stack[kind]) - floor_amount))
 	stack[kind] -= removed
 	return removed
+
+func gold() -> int:
+	return _gold
+
+func free_storage() -> int:
+	return maxi(0, storage_capacity - stock_total())
+
+func available(kind: String) -> int:
+	if kind == "gold":
+		return _gold
+	if not KINDS.has(kind):
+		return 0
+	return maxi(0, int(_stock[kind]) - int(reserves.get(kind,0)))
+
+func receive_worker(kind: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := mini(amount, free_storage())
+	_stock[kind] += moved
+	return moved
+
+func transact(costs: Dictionary, rewards: Dictionary) -> bool:
+	# Validate complete net result before mutating. A purchase cannot exceed reserve,
+	# and outputs must fit the shared physical pool and separate treasury.
+	for key in costs.keys() + rewards.keys():
+		if key != "gold" and not KINDS.has(key):
+			return false
+		var cost: Variant = costs.get(key,0)
+		var reward: Variant = rewards.get(key,0)
+		if not cost is int or not reward is int or int(cost) < 0 or int(reward) < 0:
+			return false
+		if int(cost) > available(str(key)):
+			return false
+	var new_total := stock_total()
+	for kind in KINDS:
+		new_total += int(rewards.get(kind,0)) - int(costs.get(kind,0))
+	var new_gold := _gold + int(rewards.get("gold",0)) - int(costs.get("gold",0))
+	if new_total < 0 or new_total > storage_capacity or new_gold < 0 or new_gold > treasury_capacity:
+		return false
+	for kind in KINDS:
+		_stock[kind] += int(rewards.get(kind,0)) - int(costs.get(kind,0))
+	_gold = new_gold
+	return true

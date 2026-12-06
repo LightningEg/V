@@ -1,4 +1,4 @@
-name: P0/P1 Godot smoke
+name: P0/P1.1/P2 Godot smoke
 on:
   push:
     branches: ["prototype/v0.1"]
@@ -54,6 +54,12 @@ jobs:
           set -euo pipefail
           timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/audit_p1.gd 2>&1 | tee audit.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' audit.log; then exit 1; fi
+      - name: P2 economy regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/p2_tests.gd 2>&1 | tee economy.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' economy.log; then exit 1; fi
       - name: Install pinned Windows export template
         shell: bash
         run: |
@@ -76,17 +82,18 @@ jobs:
       - name: Upload Windows playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.01-Windows
+          name: Outpost-v0.02-Windows
           path: build/windows/
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: p1-test-logs
+          name: p2-test-logs
           path: |
             import.log
             smoke.log
             export.log
             audit.log
+            economy.log
           if-no-files-found: ignore

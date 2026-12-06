@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P1 core slice implemented and verified headlessly (81/81 checks); Windows x86-64 build exported and uploaded; owner graphical playtest pending.
+Status: approved P1.1 refinements and P2 faction/economy source delivered; combined CI and owner playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -43,6 +43,7 @@ Acceptance:
 - Owner playtests movement, camera, controls and feel before expanding.
 
 ## Milestone 2 — Faction and basic economy (v0.02)
+Status: implementation delivered; combined verification pending.
 Goal: prove delegation removes chores and workforce allocation matters.
 Deliverables:
 - Central ledger for wood/scrap/food/gold; transaction validation, bounded storage.
@@ -119,8 +120,8 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | Milestone | Status | Review evidence |
 |---|---|---|
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
-| 1: Core feel | Owner playtest pending | Core gameplay implemented; 81/81 checks passed; [Windows playtest build](https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015790981) |
-| 2: Faction economy | Not started | — |
+| 1: Core feel | P1.1 approved and implemented; graphical playtest pending | Core gameplay implemented; 81/81 checks passed; [Windows playtest build](https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015790981) |
+| 2: Faction economy | Source delivered; verification pending | Shared ledger, three recruits, assignment/travel/gather/deposit, market, recruitment, finite contract |
 | 3: Strategy & construction | Not started | — |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |

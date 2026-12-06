@@ -37,3 +37,6 @@ The scene is loaded by project.godot. Config failure emits error, sets failed st
 - scripts/world/bootstrap_world.gd: session composition, explicit encounter/retreat, gathering cadence, visuals, health and HUD snapshots. Future P2+ moves these systems behind the domain command boundary.
 - scripts/ui/slice_hud.gd: presentation only; reads snapshots and objective counters.
 - tests/run_tests.gd: P0 bootstrap + P1 pure rules and scene integration checks. No state persistence or worker/economy service until later.
+
+## P2 implementation boundaries
+slice_inventory.gd now owns canonical shared physical stock, gold, player cargo and cache. transact validates cost/reward/reserve/capacity atomically. faction_economy.gd manages finite offer counters, recruitment, assignments and one contract; recruit.gd owns physical cargo and movement FSM, transfers only accepted units into ledger. Fixed safe corridors are P2 pathing, not general navigation; P3 must replace or validate paths as layout changes. faction_panel.gd renders HQ controls and sends typed commands to world, which checks safe access. Workers are stepped by world physics, so pause is shared. No parallel stock stores.

@@ -99,4 +99,51 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid deposit objective: " + key
 	if int(objectives["first_deposit"]["wood"]) + int(objectives["first_deposit"]["scrap"]) > int(economy["storage_capacity"]) - total:
 		return "Opening objective does not fit initial storage"
+	for key in ["cache_capacity","treasury_capacity"]:
+		if not _positive(economy.get(key)) or fmod(float(economy[key]),1.0) != 0.0:
+			return "Invalid economy." + key
+	var initial_gold: Variant = economy["initial"].get("gold")
+	if not (initial_gold is float or initial_gold is int) or float(initial_gold) < 0.0 or float(initial_gold) > float(economy["treasury_capacity"]) or fmod(float(initial_gold),1.0) != 0.0:
+		return "Invalid initial gold"
+	if not economy.get("reserve") is Dictionary:
+		return "Missing reserve"
+	for kind in ["wood","scrap","food"]:
+		var floor_amount: Variant = economy["reserve"].get(kind)
+		if not (floor_amount is float or floor_amount is int) or float(floor_amount) < 0.0 or float(floor_amount) > float(economy["initial"][kind]) or fmod(float(floor_amount),1.0) != 0.0:
+			return "Invalid protected reserve"
+	for key in ["workers","market"]:
+		if not data.get(key) is Dictionary:
+			return "Missing section: " + key
+	var workers: Dictionary = data["workers"]
+	for key in ["initial","max","speed","cargo","work_seconds"]:
+		if not _positive(workers.get(key)):
+			return "Invalid workers." + key
+	for key in ["initial","max","cargo"]:
+		if fmod(float(workers[key]),1.0) != 0.0:
+			return "Invalid integer workers." + key
+	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
+		return "Unsupported recruit capacity"
+	if not workers.get("recruit_cost") is Dictionary:
+		return "Missing recruitment costs"
+	for key in ["food","gold"]:
+		if not _positive(workers["recruit_cost"].get(key)) or fmod(float(workers["recruit_cost"][key]),1.0) != 0.0:
+			return "Invalid recruitment costs"
+	var market: Dictionary = data["market"]
+	if not _positive(market.get("offer_units")) or fmod(float(market["offer_units"]),1.0) != 0.0:
+		return "Invalid market quantity"
+	for kind in ["wood","scrap","food"]:
+		if not market.get(kind) is Dictionary:
+			return "Missing market offer"
+		for side in ["buy","sell"]:
+			if not _positive(market[kind].get(side)) or fmod(float(market[kind][side]),1.0) != 0.0:
+				return "Invalid market price"
+		if int(market[kind]["buy"]) <= int(market[kind]["sell"]):
+			return "Market spread must be positive"
+	if not market.get("contract") is Dictionary:
+		return "Missing contract"
+	for key in ["wood","scrap","gold"]:
+		if not _positive(market["contract"].get(key)) or fmod(float(market["contract"][key]),1.0) != 0.0:
+			return "Invalid contract"
+	if int(market["contract"]["gold"]) > int(market["contract"]["wood"])*int(market["wood"]["buy"]) + int(market["contract"]["scrap"])*int(market["scrap"]["buy"]):
+		return "Contract may not profit from pure buy/resell"
 	return ""

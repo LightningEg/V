@@ -7,6 +7,8 @@ var cache_line: Label
 var kind_select: OptionButton
 var source_select: OptionButton
 var pause_button: Button
+var faction_line: Label
+var nav_line: Label
 var health: ProgressBar
 var cargo: ProgressBar
 var stock_line: Label
@@ -34,12 +36,14 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
-	_line(column, "OUTPOST  /  CORE SLICE  v0.011", 19, Color("#e6b864"))
+	_line(column, "OUTPOST  /  FACTION SLICE  v0.02", 19, Color("#e6b864"))
 	health = _bar(column, Color("#8baf83"))
 	cargo = _bar(column, Color("#d3ac65"))
 	stock_line = _line(column, "", 15)
 	objective_line = _line(column, "", 15, Color("#d6c895"))
 	combat_line = _line(column, "", 15)
+	faction_line = _line(column, "", 14, Color("#d6c895"))
+	nav_line = _line(column, "", 13, Color("#b1bdb0"))
 	interaction_line = _line(column, "", 16, Color("#f1dfbb"))
 	notice_line = _line(column, "", 15, Color("#b8d0a9"))
 	_line(column, "WASD / arrows · Move\nSpace / left click · Melee   E · Engage\nF · Auto-melee in fight   R · Safe return   Esc · Pause", 13, Color("#b1bdb0"))
@@ -119,3 +123,15 @@ func update_view(hp: int, max_hp: int, carry: int, cap: int, stock: Dictionary, 
 	combat_line.text = combat
 	interaction_line.text = interaction
 	notice_line.text = notice
+
+func update_faction_status(assigned: bool, population: int, gold: int, offset: Vector3, safe: bool) -> void:
+	faction_line.text = "Recruits %d · Gold %d\n%s" % [population,gold,"Worker assigned ✓" if assigned else "Next: assign a gathering recruit at HQ"]
+	if safe:
+		nav_line.text = "HQ · Manage workers, trade and cache"
+	else:
+		var direction := ""
+		if absf(offset.z) > 1.0:
+			direction += "N" if offset.z < 0 else "S"
+		if absf(offset.x) > 1.0:
+			direction += "W" if offset.x < 0 else "E"
+		nav_line.text = "HQ %s · %.1fm" % [direction,offset.length()]

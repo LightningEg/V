@@ -5,6 +5,9 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
 const Walker = preload("res://scripts/actors/walker.gd")
 const Hud = preload("res://scripts/ui/slice_hud.gd")
+const Economy = preload("res://scripts/systems/faction_economy.gd")
+const Recruit = preload("res://scripts/actors/recruit.gd")
+const FactionPanel = preload("res://scripts/ui/faction_panel.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -35,6 +38,11 @@ var _confirm: ConfirmationDialog
 var _gain_label: Label3D
 var _gain_time := 0.0
 var _hud_elapsed := 0.0
+var faction: Economy
+var recruits: Array = []
+var faction_panel: FactionPanel
+var recruit_root: Node3D
+var _aim: MeshInstance3D
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -49,6 +57,8 @@ func _ready() -> void:
 	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"])
 	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
 	inventory.reserves = economy["reserve"].duplicate()
+	inventory.treasury_capacity = int(economy["treasury_capacity"])
+	faction = Economy.new(inventory, config)
 	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -152,6 +162,16 @@ func _ready() -> void:
 	hud.cache_command.connect(_cache_command)
 	hud.pause_command.connect(toggle_pause)
 	hud.restart_command.connect(_ask_restart)
+	recruit_root = Node3D.new()
+	recruit_root.name = "Recruits"
+	add_child(recruit_root)
+	for i in range(faction.recruited):
+		_spawn_recruit(i)
+	faction_panel = FactionPanel.new()
+	faction_panel.name = "FactionPanel"
+	add_child(faction_panel)
+	faction_panel.command.connect(faction_command)
+	_aim = _disk(self,"AimMarker",0.12,Vector3.ZERO,Color("#f5dc9b"))
 	boot_ok = true
 	_update_hud()
 
@@ -184,6 +204,8 @@ func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
 		return
 	_tick_return()
+	for recruit in recruits:
+		recruit.step(delta,inventory)
 	for walker in walkers:
 		if not encounter_active:
 			walker.return_step(delta)
@@ -195,6 +217,7 @@ func _physics_process(delta: float) -> void:
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_swing_time = maxf(0.0, _swing_time - delta)
 	_swing.visible = _swing_time > 0.0
+	_aim.global_position = Vector3(player.global_position.x,0.08,player.global_position.z) + player.facing * 1.15
 	if encounter_active and not in_arena(player.global_position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	if in_safe_zone():
@@ -397,6 +420,9 @@ func _update_hud() -> void:
 		combat_text = "Combat: cleared"
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
+	var offset := Rules.planar_delta(player.global_position,_deposit_center)
+	hud.update_faction_status(faction.first_assigned, faction.recruited, inventory.gold(), offset, in_safe_zone())
+	faction_panel.refresh(faction,recruits,in_safe_zone() and not encounter_active and not paused_game)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -581,3 +607,32 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	label.pixel_size = 0.012
 	label.modulate = color
 	add_child(label)
+
+func _spawn_recruit(id: int) -> void:
+	var recruit := Recruit.new()
+	recruit.name = "Recruit%d" % id
+	recruit.configure(id,config["workers"])
+	recruit_root.add_child(recruit)
+	recruits.append(recruit)
+
+func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
+	if not in_safe_zone() or encounter_active or paused_game:
+		faction.last_result = "Manage faction at safe HQ."
+		return false
+	var success := false
+	match action:
+		"assign":
+			success = faction.assign(id,value)
+			if success:
+				recruits[id].request_role(value)
+		"buy","sell":
+			success = faction.trade(value,action,quantity)
+		"recruit":
+			var new_id := faction.recruit()
+			if new_id >= 0:
+				_spawn_recruit(new_id)
+				success = true
+		"contract":
+			success = faction.complete_contract()
+	notice = faction.last_result
+	return success
