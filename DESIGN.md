@@ -14,7 +14,7 @@ Build a small survivor outpost into an efficient autonomous settlement in a cont
 6. Place a depot or guard post on an owned grid. Choose an adjacent expansion or optional infected challenge; view its risk and reward before commitment.
 7. Return, repair, recover and optimize; pause or accelerate safe operations as desired.
 
-## Controls and camera (proposal, not owner-approved)
+## Controls and camera (owner-approved D01/D02, 2026-12-07)
 Desktop: WASD/arrows relative to the fixed camera, facing the movement vector; stop to gather automatically in reach of up to three nodes. Primary attack: hold Space/left mouse in the last facing direction (only when explicitly attacking); optional auto-attack in a committed combat encounter, never initiates dangerous encounters. Camera: orthographic, elevated fixed oblique view looking along world -Z; no rotation in P1; follow player with fixed offset. Later Android: left joystick, right attack/interaction, accessible toggle. Movement/return remains possible during combat. No auto-attack outside committed hostile encounters. P0 implements only movement/reset and the camera.
 
 ## Economy contract
@@ -27,12 +27,12 @@ Wood = construction and basic tools; scrap = equipment/repair/ammo; food = recru
 - Recruit can have exactly one assignment; changing role preserves cargo and equipment. No passive food consumption, weapon wear, or idle losses.
 
 ## Capacity and investment
-Backpack profiles trade cargo against combat capability; one active weapon, one backpack, one armor/accessory slot proposed. Melee is ammo-free, ranged consumes one ammo per attack regardless of targets; reload moves rounds from reserve to magazine; empty weapon falls back to melee. Upgrade options share the same ledger and limited worker/building space. Every capacity expansion must have an opportunity cost, but no purchase countdown. Values in BALANCE.md/data/balance.json are provisional. Preview costs, effects, and overflow before committing.
+Backpack profiles trade cargo against combat capability; one active weapon, one backpack, one armor/accessory slot. Melee is ammo-free, ranged consumes one ammo per attack regardless of targets; reload moves rounds from reserve to magazine; empty weapon falls back to melee. Upgrade options share the same ledger and limited worker/building space. Every capacity expansion must have an opportunity cost, but no purchase countdown. Values in BALANCE.md/data/balance.json are provisional. Preview costs, effects, and overflow before committing.
 
 ## Combat and recovery invariants
 - Only a deliberate opt-in to a risky encounter can expose settlement to permanent loss. A telegraph and escape route precede danger. Walkers are baseline; a heavier Brute is a later enemy option, not a P1 requirement.
 - HQ is safe, cannot be destroyed; essential population, technology, core buildings and minimum recovery resources protected. Offline or protected observation never produces irreversible damage or deaths.
-- One resolution transaction per encounter ID; capped gate damage, exposed-resource losses and casualties. Injured are unavailable, not dead; never reduce healthy essential workers below floor. Gate can reach 0 without deleting HQ. The proposed cap is one recruit per opted-in encounter and two cumulative since last full recovery, subject to healthy floor and voluntary recovery lock. See BALANCE.md.
+- One resolution transaction per encounter ID; capped gate damage, exposed-resource losses and casualties. Injured are unavailable, not dead; never reduce healthy essential workers below floor. Gate can reach 0 without deleting HQ. The approved starting cap is one recruit per opted-in encounter and two cumulative since last full recovery, subject to healthy floor and voluntary recovery lock. See BALANCE.md.
 - Retreat resolves the encounter once; no follow-on destructive attack while recovering. Auto-retreat triggers at low health, with no player permadeath. Repairs/recovery instant once requirements met; cannot depend on a timer or random drop.
 - At least two reliable post-loss routes: player can gather free nearby safe materials using protected basic tool; finite guaranteed recovery trade/contract or protected reserve enables a second path. No exploit by repeatedly retreating for grants; recovery support once per eligible loss and no resale arbitrage.
 - Idle/auto-play safety is a rule in the simulation, not just UI. Speed changes cannot bypass thresholds.
