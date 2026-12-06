@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P0 design approved and technical foundation implemented; runtime verification blocked by CI checkout (see TEST_PLAN.md). 
+Status: P1 core-slice source implemented; runtime verification and owner playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -28,6 +28,7 @@ Deliverables:
 Exit gate: agreed scope and decisions; clean project boots; headless smoke test passes (or explicit runtime blocker); no manual scene assembly.
 
 ## Milestone 1 — Core feel / vertical slice (v0.01)
+Status: source delivered; runtime tests and owner playtest pending (see TEST_PLAN.md).
 Goal: prove movement, gathering and combat are fun without an economy.
 Deliverables:
 - Small fixed top-down 3D map, HQ, resource cluster, obstacle and enemy zone; camera and keyboard input.
@@ -118,7 +119,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | Milestone | Status | Review evidence |
 |---|---|---|
 | 0: Pre-production | Complete with runtime blocker | D01–D08 approved 2026-12-07; source and tests implemented; CI checkout failed before executing Godot (see TEST_PLAN.md) |
-| 1: Core feel | Not started | — |
+| 1: Core feel | Implementation delivered; verification pending | Multi-target gather, bounded cargo/deposit, opt-in walker encounter, directional melee, telegraph/retreat, HUD and regression suite; owner playtest outstanding |
 | 2: Faction economy | Not started | — |
 | 3: Strategy & construction | Not started | — |
 | 4: Threat & recovery | Not started | — |

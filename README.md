@@ -1,27 +1,23 @@
-# Project Outpost (V)
-A low-stress, 3D strategy and automation survival sandbox. This branch contains milestone 0 (P0), the design and technical foundation. It is not the playable alpha.
+# Project Outpost (V) — v0.01
+Low-stress 3D strategy/automation survival sandbox. P1 core feel source delivered; runtime verification and owner playtest pending. Windows first, Android later.
 
 ## Run
-1. Install **Godot 4.4.1-stable, standard edition**, from https://godotengine.org/download/archive/4.4.1-stable/ (Windows x86_64 for the target desktop).
-2. Download or clone this branch: `git clone --branch prototype/v0.1 https://github.com/LightningEg/V.git`.
-3. Open project.godot in Godot and press F6 with main.tscn open or F5. No scene assembly, imported art, plug-ins or paid assets are required.
-4. WASD / arrow keys move. R resets the test position. The test map is a visual/movement sandbox: zones are markers, not interactive gathering or combat.
-
-CLI (from the repository root, substitute the Godot executable path; use the Windows console executable for logs):
+Install **Godot 4.4.1-stable standard**: https://godotengine.org/download/archive/4.4.1-stable/
+Download the prototype branch ZIP or clone. Open project.godot and press F5. No manual scene assembly or third-party assets.
+If cloning this SHA-256 repository with Git, use Git 2.29+ and `git clone --branch prototype/v0.1 https://github.com/LightningEg/V.git` (modern Git negotiates the format); if ordinary clone fails, initialize a SHA-256 repository and fetch the branch, or download ZIP.
+From project root:
 ```sh
 godot --headless --path . --editor --import --quit
 godot --headless --path . --script res://tests/run_tests.gd
 godot --path .
 ```
-On Windows PowerShell use e.g. `& 'C:\Godot\Godot_v4.4.1-stable_win64_console.exe' --headless --path . --script res://tests/run_tests.gd`.
+Windows PowerShell: use the full path to Godot_v4.4.1-stable_win64_console.exe in place of godot.
 
-## Source of truth
-- ROADMAP.md: scope and milestone gates
-- DESIGN.md: game rules and player experience
-- ARCHITECTURE.md: technical boundaries and future interfaces
-- BALANCE.md and data/balance.json: provisional tuning
-- DECISIONS.md: approved vs awaiting owner review
-- TEST_PLAN.md: acceptance gates, commands and evidence
-- ASSET_CREDITS.md: provenance and licensing policy
+## P1 playtest
+- WASD/arrows: move, movement determines facing. Stop next to highlighted resources: automatically gather up to three per swing.
+- Backpack 20 shared wood/scrap/food; HQ green pad deposits into shared 80 stock, preserves overflow and restores HP. Opening objective: actually deposit 12 wood and 8 scrap.
+- Walk to orange arena. Nothing attacks until E explicitly engages. Space/left click attacks in facing direction; F toggles automatic melee only in combat.
+- Dodge the amber telegraph; leave arena or press R during an encounter to retreat to HQ. At 20 HP an automatic stop-loss retreat returns you safely. No permanent losses or rewards in P1; defeated walkers stay defeated for the session. Relaunch to reset the sandbox.
+- Three walkers use one AI archetype so multi-target attacks can be tested. All geometry is generated; audio, final art, recruits, trading, construction, upgrades, saving and gold economy are later milestones.
 
-Windows first; Android after desktop validation. Compatibility renderer, no external dependencies, no network calls. Owner approved P0 design D01–D08 on 2026-12-07. Do not merge into main without approval; P1 is a separate milestone and must first validate the bootstrap. Runtime verification status is recorded in TEST_PLAN.md.
+See DESIGN.md, ROADMAP.md, ARCHITECTURE.md, BALANCE.md, DECISIONS.md, TEST_PLAN.md, ASSET_CREDITS.md. Do not merge main or progress to P2 until P1 runtime validation and owner playtest.

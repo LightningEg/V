@@ -1,4 +1,4 @@
-# Technical architecture — P0
+# Technical architecture — P0/P1
 Godot 4.4.1 stable (standard), GDScript, compatibility renderer; desktop Windows first. Linux headless CI is a smoke environment, not a Windows/mobile certification. No third-party code or runtime dependencies.
 
 ## Layers
@@ -28,3 +28,12 @@ Main (Node3D, bootstrap_world.gd)
   Camera3D (orthographic follow)
   HUD (CanvasLayer / Label)
 The scene is loaded by project.godot. Config failure emits error, sets failed status and does not create partial gameplay. Test runner asserts boot, markers, geometry and movement math; future tests cover domain invariants and end-to-end simulation. All runtime scripts are kept small and named explicitly.
+
+## P1 delivered modules
+- scripts/core/slice_rules.gd: deterministic planar distance, unique nearest targets, directional attack arc.
+- scripts/core/slice_inventory.gd: private physical cargo/HQ stocks, bounded gather and conserving partial deposit, transfer counters, copied snapshots; temporary until P2 full ledger.
+- scripts/actors/bootstrap_player.gd: normalized input and facing, collision movement, reset primitive controlled by session.
+- scripts/actors/walker.gd: one AI archetype, chase/windup/recovery/death, bounded arena movement and strike requests; session owns consent and damage.
+- scripts/world/bootstrap_world.gd: session composition, explicit encounter/retreat, gathering cadence, visuals, health and HUD snapshots. Future P2+ moves these systems behind the domain command boundary.
+- scripts/ui/slice_hud.gd: presentation only; reads snapshots and objective counters.
+- tests/run_tests.gd: P0 bootstrap + P1 pure rules and scene integration checks. No state persistence or worker/economy service until later.

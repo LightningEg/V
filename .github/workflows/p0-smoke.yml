@@ -1,4 +1,4 @@
-name: P0 Godot smoke
+name: P0/P1 Godot smoke
 on:
   push:
     branches: ["prototype/v0.1"]
@@ -11,19 +11,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Checkout push branch
-        if: github.event_name == 'push'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: false
-      - name: Checkout pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Report tested revision
-        run: git log -1 --format='%H %s'
+      - name: Checkout exact revision with matching object format
+        shell: bash
+        run: |
+          set -euo pipefail
+          format=sha1
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then format=sha256; fi
+          git init --object-format="$format"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin "$GITHUB_REF"
+          if ! git cat-file -e "$GITHUB_SHA^{commit}"; then
+            git fetch --no-tags origin "$GITHUB_SHA"
+          fi
+          git checkout --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='%H %s'
       - name: Install pinned Godot
         shell: bash
         run: |
@@ -44,12 +46,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd 2>&1 | tee smoke.log
+          timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd 2>&1 | tee smoke.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' smoke.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: p0-test-logs
+          name: p1-test-logs
           path: |
             import.log
             smoke.log

@@ -1,12 +1,32 @@
 extends Node3D
 const Config = preload("res://scripts/core/balance_config.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Walker = preload("res://scripts/actors/walker.gd")
+const Hud = preload("res://scripts/ui/slice_hud.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
-var player: CharacterBody3D
+var player: PlayerScript
 var camera: Camera3D
 var camera_offset := Vector3(0, 14, 14)
+var inventory: Inventory
+var resource_nodes: Array = []
+var walkers: Array = []
+var hud: Hud
+var hp := 100
+var encounter_active := false
+var auto_melee := false
+var gather_elapsed := 0.0
+var attack_cooldown := 0.0
+var notice := "Explore; stop near resources."
+var interaction := ""
+var _swing: MeshInstance3D
+var _swing_time := 0.0
+var _resource_flash := 0.0
+var _hit_ids := {}
+var _deposit_center := Vector3.ZERO
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -15,8 +35,11 @@ func _ready() -> void:
 	var world: Dictionary = config["world"]
 	var player_config: Dictionary = config["player"]
 	var camera_config: Dictionary = config["camera"]
+	var economy: Dictionary = config["economy"]
 	var size := float(world["size"])
 	var half := size / 2.0
+	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"])
+	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -32,7 +55,6 @@ func _ready() -> void:
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
 	add_child(sun)
-
 	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#71856b"), true)
 	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
 	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
@@ -59,23 +81,43 @@ func _ready() -> void:
 	resources.name = "Resources"
 	add_child(resources)
 	for i in range(3):
-		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), Vector3(-11 + i * 1.35, 0.9, 2), Color("#765039"), true)
-		_box(resources, "Canopy%d" % i, Vector3(1.3, 1.2, 1.3), Vector3(-11 + i * 1.35, 2.0, 2), Color("#35634e"))
+		var pos := Vector3(-11 + i * 1.35, 0, 2)
+		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true)
+		_box(resources, "Canopy%d" % i, Vector3(1.3, 1.2, 1.3), pos + Vector3(0, 2, 0), Color("#35634e"))
+		_add_resource(resources, "wood", i, pos)
 	_label("WOOD", Vector3(-9.5, 3, 2), Color("#f4ead5"))
 	for i in range(3):
-		_box(resources, "Scrap%d" % i, Vector3(1.0, 0.65, 0.8), Vector3(10 + i * 1.4, 0.325, -1), Color("#9a9d98"), true)
+		var pos := Vector3(10 + i * 1.35, 0, -1)
+		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true)
+		_add_resource(resources, "scrap", i, pos)
 	_label("SCRAP", Vector3(11.5, 1.6, -1), Color("#f4ead5"))
 	for i in range(3):
-		_box(resources, "Food%d" % i, Vector3(0.8, 0.5, 0.8), Vector3(-11 + i * 1.35, 0.25, -6), Color("#c1ab56"))
+		var pos := Vector3(-11 + i * 1.35, 0, -6)
+		_box(resources, "Food%d" % i, Vector3(0.8, 0.5, 0.8), pos + Vector3(0, 0.25, 0), Color("#c1ab56"))
+		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
 	_box(self, "EnemyZone", Vector3(8, 0.03, 6), Vector3(10, 0.015, -11), Color("#a4684c"))
-	_label("INFECTED ZONE / MARKER", Vector3(10, 1.2, -11), Color("#ffdfbd"))
+	_label("INFECTED / OPTIONAL FIGHT", Vector3(10, 2.2, -13.5), Color("#ffdfbd"))
+	var enemy_root := Node3D.new()
+	enemy_root.name = "Walkers"
+	add_child(enemy_root)
+	var homes := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
+	for i in range(int(config["combat"]["walker_count"])):
+		var walker := Walker.new()
+		walker.name = "Walker%d" % i
+		walker.configure(config["combat"], homes[i])
+		enemy_root.add_child(walker)
+		walkers.append(walker)
 
 	player = PlayerScript.new()
 	player.name = "Player"
 	var spawn: Array = player_config["spawn"]
-	player.set("spawn_position", Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])))
-	player.set("move_speed", float(player_config["move_speed"]))
+	player.spawn_position = Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2]))
+	player.move_speed = float(player_config["move_speed"])
+	_deposit_center = player.spawn_position
+	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
+	pad.visible = true
+	_label("DEPOSIT / RECOVER", Vector3(_deposit_center.x, 0.95, _deposit_center.z + 1.5), Color("#fff4d6"))
 	add_child(player)
 	camera = Camera3D.new()
 	camera.name = "Camera"
@@ -85,21 +127,246 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_update_camera()
-	var layer := CanvasLayer.new()
-	layer.name = "HUD"
-	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(16, 16)
-	layer.add_child(panel)
-	var label := Label.new()
-	label.text = "OUTPOST / P0  ·  TECHNICAL SANDBOX\nWASD / arrows: move    R: reset\nZones are placeholders; no gathering or combat yet."
-	label.add_theme_font_size_override("font_size", 17)
-	panel.add_child(label)
+	_create_swing()
+	hud = Hud.new()
+	hud.name = "HUD"
+	add_child(hud)
 	boot_ok = true
+	_update_hud()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not boot_ok or not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return
+	var code := key.physical_keycode if key.physical_keycode != 0 else key.keycode
+	match code:
+		KEY_E:
+			begin_encounter()
+		KEY_F:
+			if encounter_active:
+				auto_melee = not auto_melee
+				notice = "Auto-melee enabled." if auto_melee else "Manual melee."
+		KEY_R:
+			if encounter_active:
+				retreat_to_hq("Voluntary retreat.")
+			else:
+				notice = "Retreat shortcut is available during a fight."
+
+func _physics_process(delta: float) -> void:
+	if not boot_ok:
+		return
+	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	_resource_flash = maxf(0.0, _resource_flash - delta)
+	_swing_time = maxf(0.0, _swing_time - delta)
+	_swing.visible = _swing_time > 0.0
+	if encounter_active and not in_arena(player.global_position):
+		end_encounter("Disengaged. Walk back to HQ to recover.")
+	if in_safe_zone():
+		deposit_and_recover()
+	if encounter_active:
+		gather_elapsed = 0.0
+		_highlight([])
+		interaction = "Face walkers; dodge the orange strike area."
+		if auto_melee or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			attack_once()
+		if encounter_active:
+			for walker in walkers:
+				if walker.step(delta, player.global_position, walkers):
+					take_damage(int(config["combat"]["walker_damage"]))
+				if not encounter_active:
+					break
+	else:
+		_update_gather(delta)
 
 func _process(_delta: float) -> void:
 	if boot_ok:
 		_update_camera()
+		_update_hud()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and boot_ok and encounter_active:
+		end_encounter("Focus lost — combat disengaged.")
+
+func in_arena(pos: Vector3) -> bool:
+	return pos.x >= 6.0 and pos.x <= 14.0 and pos.z >= -14.0 and pos.z <= -8.0
+
+func in_safe_zone() -> bool:
+	return Rules.planar_delta(_deposit_center, player.global_position).length() <= float(config["world"]["deposit_radius"])
+
+func alive_count() -> int:
+	var count := 0
+	for walker in walkers:
+		if walker.is_alive():
+			count += 1
+	return count
+
+func begin_encounter() -> bool:
+	if encounter_active:
+		return false
+	if not in_arena(player.global_position) or in_safe_zone() or hp <= int(config["player"]["retreat_hp"]):
+		notice = "Enter the orange arena with enough health to engage."
+		return false
+	if alive_count() == 0:
+		notice = "Arena cleared. Relaunch to replay the sandbox."
+		return false
+	encounter_active = true
+	auto_melee = false
+	gather_elapsed = 0.0
+	for walker in walkers:
+		walker.set_engaged(true)
+	notice = "Fight accepted. Exit the arena or press R to retreat."
+	return true
+
+func end_encounter(reason: String) -> void:
+	encounter_active = false
+	auto_melee = false
+	for walker in walkers:
+		walker.set_engaged(false)
+	notice = reason
+
+func retreat_to_hq(reason: String) -> void:
+	end_encounter(reason)
+	player.reset_position()
+	deposit_and_recover()
+	notice = reason + " Safe at HQ; cargo preserved or deposited."
+
+func take_damage(amount: int) -> bool:
+	if not encounter_active or not in_arena(player.global_position) or in_safe_zone() or amount <= 0:
+		return false
+	var threshold := int(config["player"]["retreat_hp"])
+	hp = maxi(threshold, hp - amount)
+	notice = "Hit! -%d HP" % amount
+	if hp <= threshold:
+		retreat_to_hq("Stop-loss retreat triggered.")
+	return true
+
+func attack_once() -> int:
+	if not encounter_active or not in_arena(player.global_position) or attack_cooldown > 0.0:
+		return 0
+	var combat: Dictionary = config["combat"]
+	attack_cooldown = float(combat["swing_seconds"])
+	_swing.global_position = Vector3(player.global_position.x, 0.09, player.global_position.z)
+	_swing.rotation.y = atan2(-player.facing.x, -player.facing.z)
+	_swing_time = 0.18
+	_swing.visible = true
+	var hits := 0
+	for walker in walkers:
+		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(combat["melee_range"]), float(combat["melee_arc_degrees"])):
+			if walker.damage(int(combat["melee_damage"])):
+				hits += 1
+	notice = "Melee hit %d target(s)." % hits if hits > 0 else "Swing missed — face the target."
+	if alive_count() == 0:
+		end_encounter("Arena cleared! No more threats this session.")
+	return hits
+
+func selected_resources() -> Array:
+	var gather: Dictionary = config["gather"]
+	return Rules.nearby(player.global_position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
+
+func gather_once() -> int:
+	if encounter_active or in_safe_zone():
+		return 0
+	var gather: Dictionary = config["gather"]
+	var targets := selected_resources()
+	var gained := inventory.gather(targets, int(gather["units_per_target"]), int(gather["max_targets"]))
+	if gained > 0:
+		_resource_flash = 0.16
+		_hit_ids.clear()
+		for target in targets:
+			_hit_ids[target["id"]] = true
+		notice = "Gathered +%d unit(s)." % gained
+	return gained
+
+func deposit_and_recover() -> int:
+	if not in_safe_zone() or encounter_active:
+		return 0
+	var amount := inventory.deposit()
+	hp = int(config["player"]["max_hp"])
+	if amount > 0:
+		notice = "Deposited %d unit(s) at HQ." % amount
+	elif inventory.cargo_total() > 0 and inventory.stock_total() == inventory.storage_capacity:
+		notice = "HQ full — remaining cargo retained."
+	return amount
+
+func _update_gather(delta: float) -> void:
+	var targets := selected_resources()
+	_highlight(targets)
+	if in_safe_zone():
+		interaction = "SAFE HQ · automatic deposit and recovery"
+		gather_elapsed = 0.0
+		return
+	if in_arena(player.global_position):
+		interaction = "E · accept fight   |   Leaving is safe" if alive_count() > 0 else "Arena cleared."
+		gather_elapsed = 0.0
+		return
+	if inventory.cargo_total() >= inventory.cargo_capacity:
+		interaction = "BACKPACK FULL · return to the green HQ pad"
+		gather_elapsed = 0.0
+		return
+	if targets.is_empty():
+		interaction = "Explore wood, scrap and food clusters."
+		gather_elapsed = 0.0
+		return
+	var horizontal := Vector2(player.velocity.x, player.velocity.z).length()
+	if horizontal > float(config["gather"]["stationary_speed"]):
+		interaction = "%d nodes in reach · stop to gather" % targets.size()
+		gather_elapsed = 0.0
+		return
+	var interval := float(config["gather"]["swing_seconds"])
+	gather_elapsed += delta
+	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
+	if gather_elapsed >= interval:
+		gather_elapsed -= interval
+		gather_once()
+
+func _update_hud() -> void:
+	var combat_text := "Combat: safe / not engaged"
+	if encounter_active:
+		combat_text = "Combat: %d alive · %s" % [alive_count(), "AUTO" if auto_melee else "MANUAL"]
+	elif alive_count() == 0:
+		combat_text = "Combat: cleared"
+	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
+
+func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
+	var id := "%s_%d" % [kind, index]
+	var marker := _disk(parent, "Marker_" + id, 0.75, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
+	marker.visible = false
+	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
+
+func _highlight(targets: Array) -> void:
+	var selected := {}
+	for target in targets:
+		selected[target["id"]] = true
+	for resource in resource_nodes:
+		var marker: MeshInstance3D = resource["marker"]
+		marker.visible = selected.has(resource["id"])
+		var mat := marker.material_override as StandardMaterial3D
+		mat.albedo_color = Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
+
+func _create_swing() -> void:
+	_swing = MeshInstance3D.new()
+	_swing.name = "MeleeArc"
+	var mesh := ImmediateMesh.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1.0, 0.84, 0.43, 0.48)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var reach := float(config["combat"]["melee_range"])
+	var half_angle := deg_to_rad(float(config["combat"]["melee_arc_degrees"]) / 2.0)
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for i in range(20):
+		var a := lerpf(-half_angle, half_angle, float(i) / 20.0)
+		var b := lerpf(-half_angle, half_angle, float(i + 1) / 20.0)
+		mesh.surface_add_vertex(Vector3.ZERO)
+		mesh.surface_add_vertex(Vector3(sin(a) * reach, 0, -cos(a) * reach))
+		mesh.surface_add_vertex(Vector3(sin(b) * reach, 0, -cos(b) * reach))
+	mesh.surface_end()
+	_swing.mesh = mesh
+	_swing.visible = false
+	add_child(_swing)
 
 func _update_camera() -> void:
 	camera.global_position = player.global_position + camera_offset
@@ -119,16 +386,32 @@ func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color:
 		node = Node3D.new()
 	node.name = node_name
 	node.position = pos
-	var mesh_instance := MeshInstance3D.new()
+	var visual := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	mesh_instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	mesh_instance.material_override = material
-	node.add_child(mesh_instance)
+	visual.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	visual.material_override = mat
+	node.add_child(visual)
 	parent.add_child(node)
 	return node
+
+func _disk(parent: Node3D, node_name: String, radius: float, pos: Vector3, color: Color) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	visual.name = node_name
+	visual.position = pos
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.02
+	visual.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	visual.material_override = mat
+	parent.add_child(visual)
+	return visual
 
 func _label(caption: String, pos: Vector3, color: Color) -> void:
 	var label := Label3D.new()

@@ -1,5 +1,5 @@
 # Provisional balance — P0
-The owner approved the starting balance defaults on 2026-12-07 (D08 and associated design decisions). Values remain provisional tuning, not final balance. data/balance.json holds values in one place. Only map and movement values are used by P0. Others are design inputs for P1–P5; don't treat them as live gameplay.
+The owner approved the starting balance defaults on 2026-12-07 (D08 and associated design decisions). Values remain provisional tuning, not final balance. data/balance.json holds values in one place. P1 uses map, movement, gather, physical storage, opening deposit and melee settings. Gold, recruitment, trade, equipment, construction and permanent loss settings remain design inputs for later milestones.
 
 | System | Initial proposal | Rationale |
 |---|---|---|
@@ -20,3 +20,6 @@ The owner approved the starting balance defaults on 2026-12-07 (D08 and associat
 | Recovery | reserve wood 10/scrap 6/food 4; safe gathering always reachable; gate max 100 HP | No unrecoverable state |
 
 Balance tests later: compare investment paths at equal initial stock/seed/ticks; measure units per trip, worker uptime, travel distance, guard coverage, time-to-first automation, recovery feasibility. Test trade spread, output capacity, maximal losses, minimum healthy population, no dominant opening, no forced waiting. Any changes go through owner review if they alter the design contract.
+
+## P1 feel tuning (provisional, within approved mechanics)
+Melee swing 0.55 s, walker HP 40, speed 2.2 m/s, attack range 1.35m, damage 12, telegraph 0.65 s, recovery 0.9 s; three identical walkers. HQ deposit radius 2.1m, gathering stationary threshold 0.15 m/s. These are editable in data/balance.json. Retreat at approved 20 HP; instant HQ recovery; no permanent damage or resources awarded by combat in this slice. Resource clusters renewable; full shared storage retains cargo. No gold flows or upgrade/recruit buttons until P2/P3.

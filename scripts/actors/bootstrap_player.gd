@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## P0 movement probe; combat and inventory deliberately absent.
+## P1 movement controller. Session owns inventory, HP and encounters.
 var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
 var facing := Vector3(0, 0, -1)
@@ -41,9 +41,6 @@ func reset_position() -> void:
 	rotation.y = 0.0
 
 func _physics_process(delta: float) -> void:
-	if Input.is_physical_key_pressed(KEY_R):
-		reset_position()
-		return
 	var input := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
 		input.x -= 1.0

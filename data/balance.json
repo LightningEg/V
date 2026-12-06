@@ -4,7 +4,8 @@
   "world": {
     "size": 48,
     "cell_size": 2,
-    "section_cells": 8
+    "section_cells": 8,
+    "deposit_radius": 2.1
   },
   "player": {
     "move_speed": 5,
@@ -26,7 +27,8 @@
     "radius": 2,
     "max_targets": 3,
     "units_per_target": 1,
-    "swing_seconds": 0.75
+    "swing_seconds": 0.75,
+    "stationary_speed": 0.15
   },
   "economy": {
     "initial": {
@@ -64,7 +66,15 @@
     "ammo_recipe": {
       "scrap": 2,
       "rounds": 3
-    }
+    },
+    "swing_seconds": 0.55,
+    "walker_hp": 40,
+    "walker_speed": 2.2,
+    "walker_range": 1.35,
+    "walker_damage": 12,
+    "walker_windup": 0.65,
+    "walker_recovery": 0.9,
+    "walker_count": 3
   },
   "market": {
     "wood": {

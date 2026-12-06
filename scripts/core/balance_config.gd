@@ -1,5 +1,5 @@
 extends RefCounted
-## Validate only settings consumed by P0. Future systems must validate their own fields.
+## Validate fields consumed by P0/P1. Later systems validate their own fields.
 const PATH := "res://data/balance.json"
 
 static func load_data(path: String = PATH) -> Dictionary:
@@ -36,7 +36,7 @@ static func validate(data: Dictionary) -> String:
 		if not _positive(world.get(key)):
 			return "Invalid world." + key
 	if float(world["size"]) < 32.0 or float(world["size"]) > 96.0:
-		return "P0 test ground must be 32–96m"
+		return "P1 test ground must be 32–96m"
 	if fmod(float(world["section_cells"]), 1.0) != 0.0:
 		return "section_cells must be a positive integer"
 	if float(world["cell_size"]) * float(world["section_cells"]) > float(world["size"]):
@@ -54,4 +54,49 @@ static func validate(data: Dictionary) -> String:
 	for key in ["size", "height", "offset_z"]:
 		if not _positive(camera.get(key)):
 			return "Invalid camera." + key
+	for key in ["gather", "economy", "combat", "objectives"]:
+		if not data.get(key) is Dictionary:
+			return "Missing section: " + key
+	var gather: Dictionary = data["gather"]
+	var economy: Dictionary = data["economy"]
+	var combat: Dictionary = data["combat"]
+	for key in ["radius", "max_targets", "units_per_target", "swing_seconds", "stationary_speed"]:
+		if not _positive(gather.get(key)):
+			return "Invalid gather." + key
+	for key in ["max_hp", "retreat_hp", "backpack_capacity"]:
+		if not _positive(player.get(key)):
+			return "Invalid player." + key
+	if float(player["retreat_hp"]) >= float(player["max_hp"]):
+		return "Retreat threshold must be below max HP"
+	for key in ["melee_range", "melee_arc_degrees", "melee_damage", "swing_seconds", "walker_hp", "walker_speed", "walker_range", "walker_damage", "walker_windup", "walker_recovery", "walker_count"]:
+		if not _positive(combat.get(key)):
+			return "Invalid combat." + key
+	if float(combat["melee_arc_degrees"]) > 360 or float(combat["walker_count"]) > 3:
+		return "Invalid melee arc or walker count"
+	if not _positive(world.get("deposit_radius")):
+		return "Invalid deposit radius"
+	if not _positive(economy.get("storage_capacity")) or not economy.get("initial") is Dictionary:
+		return "Invalid storage capacity or starting stock"
+	var total := 0
+	for key in ["wood", "scrap", "food"]:
+		var amount: Variant = economy["initial"].get(key)
+		if not (amount is int or amount is float) or not is_finite(float(amount)) or float(amount) < 0 or fmod(float(amount), 1.0) != 0.0:
+			return "Invalid initial stock: " + key
+		total += int(amount)
+	if total > int(economy["storage_capacity"]):
+		return "Initial stock exceeds capacity"
+	for pair in [[player, "max_hp"], [player, "retreat_hp"], [player, "backpack_capacity"], [gather, "max_targets"], [gather, "units_per_target"], [economy, "storage_capacity"], [combat, "melee_damage"], [combat, "walker_hp"], [combat, "walker_damage"], [combat, "walker_count"]]:
+		if fmod(float(pair[0][pair[1]]), 1.0) != 0.0:
+			return "Expected integer: " + str(pair[1])
+	if int(gather["max_targets"]) > 3:
+		return "P1 supports at most three gathering targets"
+	var objectives: Dictionary = data["objectives"]
+	if not objectives.get("first_deposit") is Dictionary:
+		return "Missing first deposit objective"
+	for key in ["wood", "scrap"]:
+		var target: Variant = objectives["first_deposit"].get(key)
+		if not _positive(target) or fmod(float(target), 1.0) != 0.0:
+			return "Invalid deposit objective: " + key
+	if int(objectives["first_deposit"]["wood"]) + int(objectives["first_deposit"]["scrap"]) > int(economy["storage_capacity"]) - total:
+		return "Opening objective does not fit initial storage"
 	return ""
