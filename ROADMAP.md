@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: planning; implementation not started. 
+Status: P0 technical foundation authored; owner review and runtime verification pending. 
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -18,7 +18,7 @@ Target: a complete, replayable, low-stress 3D strategy/automation prototype. God
 Each milestone: define rules -> implement smallest vertical slice -> run headless/unit/integration tests -> launch and playtest if runtime available -> record evidence and known defects -> obtain owner review before progressing. No claims of testing unless actually executed. Use separate branch prototype/v0.1, small logical commits, no merge into main without approval. Never silently change core game mechanics. Ask owner about consequential gameplay, visual, scope or risk decisions; implement routine technical choices independently. Maintain DESIGN.md, ARCHITECTURE.md, BALANCE.md, TEST_PLAN.md and milestone status in this file. Record unresolved decisions rather than guessing. Balance values provisional and editable. If runtime or asset import unavailable, report the blocker, deliver partial work and provide exact launch steps.
 
 ## Milestone 0 — Design lock and technical bootstrap
-Status: in planning.
+Status: foundation authored; awaiting owner review and runtime evidence. See DECISIONS.md and TEST_PLAN.md.
 Deliverables:
 - One-page game identity, first-session loop, scope boundaries and player controls.
 - Economy resource ledger specification, capacity model, combat/recovery invariants and construction rules.
@@ -117,7 +117,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 ## Milestone tracker
 | Milestone | Status | Review evidence |
 |---|---|---|
-| 0: Pre-production | In progress | Hybrid construction approved; repo initialized |
+| 0: Pre-production | Review pending | Design, balance, architecture, generated Godot scene, smoke suite and CI authored; owner decisions and runtime evidence pending |
 | 1: Core feel | Not started | — |
 | 2: Faction economy | Not started | — |
 | 3: Strategy & construction | Not started | — |

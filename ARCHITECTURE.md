@@ -1,0 +1,30 @@
+# Technical architecture — P0
+Godot 4.4.1 stable (standard), GDScript, compatibility renderer; desktop Windows first. Linux headless CI is a smoke environment, not a Windows/mobile certification. No third-party code or runtime dependencies.
+
+## Layers
+- data/: versioned, human-editable balance JSON. Core loader validates parse and required bootstrap fields. Future validators own all economy and combat tuning constraints.
+- scripts/core/: configuration, pure domain rules and transaction types; no presentation dependencies. In P0 only config loader.
+- scripts/world/: generated world, placement adapters, spatial queries. P0 bootstrap creates static colliders and visual markers from configuration.
+- scripts/actors/: input/movement, later worker and enemy presentation. P0 CharacterBody3D controller.
+- scripts/systems/: future tick/ledger/workforce/combat/trade/construction/save services. No fake implementations in P0.
+- scripts/ui/: future HUD, inspection, commands and feedback. P0 label constructed in main scene script.
+- scenes/: entry scene. World builds itself in _ready; no external imported meshes.
+- tests/: headless deterministic smoke runner with nonzero exit on failures.
+- assets/: future licensed source/wrapper folders; see manifest.
+
+## Runtime boundary (future)
+Simulation owns canonical state and stable IDs; UI emits typed intent and receives immutable snapshots/events. Actors request commands, never modify ledger directly. Use a single fixed-step simulation clock, explicit pause and integer tick IDs; render interpolation independent. Fast-forward executes the same steps, stops on objective/blocked/safety/decision/step budget. Seed separate RNG streams for opportunities and combat; persist seed/counters, no global random dependence in domain tests. A command is validated and applied atomically; event IDs make encounter resolution/rewards idempotent. Avoid real-time DateTime for progression.
+
+Suggested state: PlayerState (HP, cargo, equipment, position), Ledger (stocks, cap, reserves), RecruitState (role, cargo, status), BuildingState (ID, footprint, level, HP), TerritoryState (owned section IDs, occupied cells), EncounterState (risk/consent/lock/loss totals), MarketState (finite offers), ObjectiveState, SaveEnvelope (schemaVersion, payload). These are specs, not existing classes.
+
+World uses meters, X/Z ground plane, Y up. Proposed 2m grid, sections aligned to integer cell coordinates; world->cell floor relative to explicit origin, cell->world center. Geometry/colliders derived from state; pathing and placement validation must precede resource debit. Static colliders for P0; pathing/navmesh strategy validated in P2/P3; never rely on render nodes as canonical state.
+
+## P0 scene tree
+Main (Node3D, bootstrap_world.gd)
+  Sun, WorldEnvironment, Ground and perimeter colliders
+  HQ and obstacles (StaticBody3D with primitive meshes)
+  Resources, EnemyZone, territory markers (visual only)
+  Player (CharacterBody3D, capsule collider, placeholder mesh)
+  Camera3D (orthographic follow)
+  HUD (CanvasLayer / Label)
+The scene is loaded by project.godot. Config failure emits error, sets failed status and does not create partial gameplay. Test runner asserts boot, markers, geometry and movement math; future tests cover domain invariants and end-to-end simulation. All runtime scripts are kept small and named explicitly.

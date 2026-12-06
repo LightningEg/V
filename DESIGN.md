@@ -1,0 +1,44 @@
+# P0 — Game design contract
+
+## Identity
+Build a small survivor outpost into an efficient autonomous settlement in a continuous low-poly 3D world. The pleasure is making clever allocation and layout decisions, then watching the machinery and people work. Combat, gathering and direct control let the player intervene without forcing constant attention. A setback costs something but cannot destroy a run. No artificial timers, survival upkeep or monetization.
+
+**Player promise:** every investment has an opportunity cost; every risk is voluntary and bounded; every failed plan leaves a recovery route.
+
+## First session (design target, not implemented in P0)
+1. Spawn at safe HQ with a basic axe, limited backpack and three recruits.
+2. Walk out, position near two or three wood/scrap nodes, automatically gather while eligible; see cargo fill.
+3. Return to HQ and deposit as much as capacity allows. Surplus stays in backpack.
+4. Assign recruits to wood/scrap/food or guard roles. Observe travel, gathering and deposits; inspect blocked tasks.
+5. Choose a personal tool/backpack improvement, worker efficiency or defense investment with shared materials. Trade at finite posted prices to resolve shortages.
+6. Place a depot or guard post on an owned grid. Choose an adjacent expansion or optional infected challenge; view its risk and reward before commitment.
+7. Return, repair, recover and optimize; pause or accelerate safe operations as desired.
+
+## Controls and camera (proposal, not owner-approved)
+Desktop: WASD/arrows relative to the fixed camera, facing the movement vector; stop to gather automatically in reach of up to three nodes. Primary attack: hold Space/left mouse in the last facing direction (only when explicitly attacking); optional auto-attack in a committed combat encounter, never initiates dangerous encounters. Camera: orthographic, elevated fixed oblique view looking along world -Z; no rotation in P1; follow player with fixed offset. Later Android: left joystick, right attack/interaction, accessible toggle. Movement/return remains possible during combat. No auto-attack outside committed hostile encounters. P0 implements only movement/reset and the camera.
+
+## Economy contract
+Wood = construction and basic tools; scrap = equipment/repair/ammo; food = recruitment and trade (no hunger drain); gold = trade currency. Ammo is a manufactured consumable, not a fifth primary resource. Recruits are population capacity, not currency. Every stack is a nonnegative integer.
+- Ledger owns spendable HQ/depot stocks. Cargo belongs to carrier until deposited. An item has exactly one owner. Moves debit and credit the same quantity; recipes are explicit sources/sinks with costs and yields.
+- Storage and backpack each use one shared physical unit pool (wood/scrap/food), not independent caps per resource. Gold uses a separate capped treasury; ammo uses a separate finite ammo pool. No overflow deletion. Partial deposit credits min(cargo, remaining storage), cargo retains remainder.
+- Transactions validate all costs, quantities, reserve floors and receiving capacity before applying any mutation. On failure state is unchanged; output overflow rejects production. No hidden grants except explicit initial/recovery rule recorded as such.
+- Market buys/sells whole units only, bounded per offer; buy price exceeds sale price, no profitable immediate round-trip. No unlimited restock by repeatedly opening a screen; refresh tied to distinct gameplay milestones or finite opportunities, never waiting.
+- Protected reserve is a floor against involuntary losses, not an extra stockpile; deliberate spending below a floor must not eliminate the guaranteed recovery path. Spending and auto-trade respect reserved quantities unless player explicitly authorizes a safe override.
+- Recruit can have exactly one assignment; changing role preserves cargo and equipment. No passive food consumption, weapon wear, or idle losses.
+
+## Capacity and investment
+Backpack profiles trade cargo against combat capability; one active weapon, one backpack, one armor/accessory slot proposed. Melee is ammo-free, ranged consumes one ammo per attack regardless of targets; reload moves rounds from reserve to magazine; empty weapon falls back to melee. Upgrade options share the same ledger and limited worker/building space. Every capacity expansion must have an opportunity cost, but no purchase countdown. Values in BALANCE.md/data/balance.json are provisional. Preview costs, effects, and overflow before committing.
+
+## Combat and recovery invariants
+- Only a deliberate opt-in to a risky encounter can expose settlement to permanent loss. A telegraph and escape route precede danger. Walkers are baseline; a heavier Brute is a later enemy option, not a P1 requirement.
+- HQ is safe, cannot be destroyed; essential population, technology, core buildings and minimum recovery resources protected. Offline or protected observation never produces irreversible damage or deaths.
+- One resolution transaction per encounter ID; capped gate damage, exposed-resource losses and casualties. Injured are unavailable, not dead; never reduce healthy essential workers below floor. Gate can reach 0 without deleting HQ. The proposed cap is one recruit per opted-in encounter and two cumulative since last full recovery, subject to healthy floor and voluntary recovery lock. See BALANCE.md.
+- Retreat resolves the encounter once; no follow-on destructive attack while recovering. Auto-retreat triggers at low health, with no player permadeath. Repairs/recovery instant once requirements met; cannot depend on a timer or random drop.
+- At least two reliable post-loss routes: player can gather free nearby safe materials using protected basic tool; finite guaranteed recovery trade/contract or protected reserve enables a second path. No exploit by repeatedly retreating for grants; recovery support once per eligible loss and no resale arbitrage.
+- Idle/auto-play safety is a rule in the simulation, not just UI. Speed changes cannot bypass thresholds.
+
+## Construction: owner-approved C
+Predefined rectangular territory sections form a 4-neighbor adjacency graph. Start with one owned section; buy an adjacent section only after its objective and resource cost are satisfied. Within owned cells, grid-snap free placement and quarter-turn rotation. Occupied, inaccessible, reserved, or unowned footprints reject without debit. HQ/exit cannot be blocked. Pathing checks preserve HQ-to-gate, depot and resource access; gate, depot and guard positions influence travel/coverage. Placement/expansion is atomic, instant, persists in saves, and has no construction timer. Demolition refunds cannot exceed purchase price; HQ cannot be demolished.
+
+## Progression scope
+P0: design, docs and test map only. P1: movement, gathering, inventory, deposit, directional melee and one infected. P2: ledger/workforce/trade. P3: upgrades, loadouts, placement and expansion. P4: optional threats and recovery. P5: autonomous policies, safe observation, time controls, saves. P6: polished first alpha, desktop and later mobile. Factories, electricity, vehicles, rivals, advanced tech, multiplayer, backend and monetization are excluded from first alpha. See ROADMAP.md for binding sequence.

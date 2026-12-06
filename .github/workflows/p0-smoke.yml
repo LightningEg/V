@@ -1,0 +1,44 @@
+name: P0 Godot smoke
+on:
+  push:
+    branches: ["prototype/v0.1"]
+  pull_request:
+    branches: ["main", "prototype/v0.1"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          mv Godot_v4.4.1-stable_linux.x86_64 "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep '^4\.4\.1\.stable'
+          rm godot.zip
+      - name: Import and parse
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/godot" --headless --path . --editor --import --quit 2>&1 | tee import.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' import.log; then exit 1; fi
+      - name: Smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/run_tests.gd 2>&1 | tee smoke.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' smoke.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p0-test-logs
+          path: |
+            import.log
+            smoke.log
+          if-no-files-found: ignore

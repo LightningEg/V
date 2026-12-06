@@ -1,0 +1,14 @@
+# Asset manifest and licensing
+P0 contains no imported third-party assets. All visible geometry is generated from Godot primitive meshes and code; no downloaded textures, models, fonts, or sounds. Godot's built-in default font and renderer are supplied by the engine, not redistributed asset files.
+
+| Asset | Origin | License/provenance | Import path | Fallback |
+|---|---|---|---|---|
+| Player, HQ, obstacles | Project-generated primitives | No third-party asset; generated in scripts | None | Same primitive meshes |
+| Wood/scrap/food markers | Project-generated primitives | No third-party asset | None | Same |
+| Ground/territory/danger zone | Project-generated primitives | No third-party asset | None | Same |
+
+Candidates only (not downloaded, approved or license-verified in this milestone):
+- Kenney: https://kenney.nl/assets
+- Quaternius: https://quaternius.com/
+
+Before importing any pack, record exact pack URL/version, downloaded license text and date, author, permitted commercial use/redistribution, required attribution, file checksums, modifications, source path assets/source/<pack>, and game-ready wrapper path assets/wrappers/<pack>. Do not import when provenance is unclear. Preserve original license alongside assets. Do not assume a publisher-wide license applies to every pack. Placeholder fallback must remain available. No manual rigging by owner.
