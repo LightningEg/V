@@ -274,8 +274,12 @@ func gather_once() -> int:
 	if gained > 0:
 		_resource_flash = 0.16
 		_hit_ids.clear()
+		var remaining := gained
 		for target in targets:
+			if remaining <= 0:
+				break
 			_hit_ids[target["id"]] = true
+			remaining -= int(gather["units_per_target"])
 		notice = "Gathered +%d unit(s)." % gained
 	return gained
 

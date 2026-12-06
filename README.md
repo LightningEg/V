@@ -1,7 +1,10 @@
 # Project Outpost (V) — v0.01
-Low-stress 3D strategy/automation survival sandbox. P1 core feel source delivered; runtime verification and owner playtest pending. Windows first, Android later.
+Low-stress 3D strategy/automation survival sandbox. P1 core feel implemented; initial combined headless test suite passed 77/77. Owner desktop playtest pending. Windows first, Android later.
 
-## Run
+## Windows playtest
+See the latest successful P0/P1 Godot smoke workflow on the Actions tab. Download the Outpost-v0.01-Windows artifact, extract the ZIP and open Outpost.exe. Windows export is unsigned; only run it if you trust the source. No Godot editor is required for the exported game. Export availability depends on a successful workflow run; source launch below is the fallback.
+
+## Run from source
 Install **Godot 4.4.1-stable standard**: https://godotengine.org/download/archive/4.4.1-stable/
 Download the prototype branch ZIP or clone. Open project.godot and press F5. No manual scene assembly or third-party assets.
 If cloning this SHA-256 repository with Git, use Git 2.29+ and `git clone --branch prototype/v0.1 https://github.com/LightningEg/V.git` (modern Git negotiates the format); if ordinary clone fails, initialize a SHA-256 repository and fetch the branch, or download ZIP.

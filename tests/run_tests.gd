@@ -98,6 +98,16 @@ func _run() -> void:
 	check(world.selected_resources().size() == 1 and world.gather_once() == 1, "world single target swing")
 	world.player.global_position = Vector3(-9.65, 0.8, 3.2)
 	check(world.selected_resources().size() == 3 and world.gather_once() == 3, "world triple target swing")
+	var interval := float(data["gather"]["swing_seconds"])
+	world.gather_elapsed = 0.0
+	world.player.velocity = Vector3(2, 0, 0)
+	world._update_gather(interval * 2)
+	check(world.inventory.cargo_total() == 4, "moving prevents auto-gather")
+	world.player.velocity = Vector3.ZERO
+	world._update_gather(interval * 0.5)
+	check(world.inventory.cargo_total() == 4, "swing requires physical cadence")
+	world._update_gather(interval * 0.5)
+	check(world.inventory.cargo_total() == 7, "stationary cadence automatically yields three units")
 	for i in range(10):
 		world.gather_once()
 	check(world.inventory.cargo_total() == 20, "world cargo bounded")
@@ -105,6 +115,7 @@ func _run() -> void:
 	world.player.reset_position()
 	check(world.deposit_and_recover() == 20 and world.inventory.cargo_total() == 0, "HQ deposit")
 	check(world.inventory.stock_snapshot()["wood"] == 32, "starting stock plus deposit conserved")
+	check(world.inventory.deposited_snapshot()["wood"] == 20, "scene objective uses actual deposits")
 	world.player.global_position = Vector3(10, 0.8, -10)
 	check(world.attack_once() == 0 and not world.take_damage(12), "entering arena alone is safe")
 	check(world.begin_encounter(), "explicit arena opt-in")

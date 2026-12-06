@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P1 core-slice source implemented; runtime verification and owner playtest pending.
+Status: P1 core slice implemented; initial headless runtime verification passed 77/77; follow-up build verification and owner playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -18,7 +18,7 @@ Target: a complete, replayable, low-stress 3D strategy/automation prototype. God
 Each milestone: define rules -> implement smallest vertical slice -> run headless/unit/integration tests -> launch and playtest if runtime available -> record evidence and known defects -> obtain owner review before progressing. No claims of testing unless actually executed. Use separate branch prototype/v0.1, small logical commits, no merge into main without approval. Never silently change core game mechanics. Ask owner about consequential gameplay, visual, scope or risk decisions; implement routine technical choices independently. Maintain DESIGN.md, ARCHITECTURE.md, BALANCE.md, TEST_PLAN.md and milestone status in this file. Record unresolved decisions rather than guessing. Balance values provisional and editable. If runtime or asset import unavailable, report the blocker, deliver partial work and provide exact launch steps.
 
 ## Milestone 0 — Design lock and technical bootstrap
-Status: implementation and design review complete; runtime verification blocked. P0 exit under the documented runtime-blocker exception; clean boot and graphical validation remain unverified and are the first P1 checks.
+Status: complete; P0 bootstrap validated in P1 headless CI (77/77 combined checks, Godot 4.4.1). Desktop graphical feel remains a P1 review item.
 Deliverables:
 - One-page game identity, first-session loop, scope boundaries and player controls.
 - Economy resource ledger specification, capacity model, combat/recovery invariants and construction rules.
@@ -28,7 +28,7 @@ Deliverables:
 Exit gate: agreed scope and decisions; clean project boots; headless smoke test passes (or explicit runtime blocker); no manual scene assembly.
 
 ## Milestone 1 — Core feel / vertical slice (v0.01)
-Status: source delivered; runtime tests and owner playtest pending (see TEST_PLAN.md).
+Status: core source delivered; initial combined headless suite passed 77/77. Windows export and owner playtest pending (see TEST_PLAN.md).
 Goal: prove movement, gathering and combat are fun without an economy.
 Deliverables:
 - Small fixed top-down 3D map, HQ, resource cluster, obstacle and enemy zone; camera and keyboard input.
@@ -118,8 +118,8 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 ## Milestone tracker
 | Milestone | Status | Review evidence |
 |---|---|---|
-| 0: Pre-production | Complete with runtime blocker | D01–D08 approved 2026-12-07; source and tests implemented; CI checkout failed before executing Godot (see TEST_PLAN.md) |
-| 1: Core feel | Implementation delivered; verification pending | Multi-target gather, bounded cargo/deposit, opt-in walker encounter, directional melee, telegraph/retreat, HUD and regression suite; owner playtest outstanding |
+| 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
+| 1: Core feel | Owner playtest pending | Core gameplay implemented; 77/77 initial tests passed; follow-up Windows export and tests pending |
 | 2: Faction economy | Not started | — |
 | 3: Strategy & construction | Not started | — |
 | 4: Threat & recovery | Not started | — |
@@ -130,4 +130,4 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 - Approved: C — hybrid construction (predefined territory sections + free grid placement).
 - Established direction: Godot/GDScript, AI-built, Windows prototype before Android, low-poly 3D, stress-free controlled risk, strategy/automation.
 - Approved 2026-12-07: D01–D08 in DECISIONS.md, no changes. Numeric defaults are tunable after playtesting; material mechanic changes require owner review.
-- Runtime gate exception: initial CI checkout failed before Godot installation; retry configured, no passing smoke or clean boot claimed. P1 must validate bootstrap before gameplay expansion.
+- Runtime gate history: P0 checkout failed because the repository uses SHA-256. P1 corrected object format; initial combined headless suite passed 77/77. Owner desktop playtest remains required.
