@@ -92,7 +92,7 @@ func _run() -> void:
 	blocked_worker.request_role("guard")
 	check(blocked_worker.cargo == 7 and blocked_worker.state == "blocked","blocked worker role change preserves cargo")
 	small.discard_surplus("food","stock",2)
-	small.discard_surplus("wood","stock",1)
+	small.cache_stock("wood",1)
 	for i in range(30):
 		blocked_worker.step(0.1,small)
 	check(blocked_worker.cargo == 4 and small.stock_total() == 3,"free capacity resumes blocked deposit")
