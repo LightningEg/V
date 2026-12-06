@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P1 core slice implemented; initial headless runtime verification passed 77/77; follow-up build verification and owner playtest pending.
+Status: P1 core slice implemented and verified headlessly (81/81 checks); Windows x86-64 build exported and uploaded; owner graphical playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
 
@@ -28,7 +28,7 @@ Deliverables:
 Exit gate: agreed scope and decisions; clean project boots; headless smoke test passes (or explicit runtime blocker); no manual scene assembly.
 
 ## Milestone 1 — Core feel / vertical slice (v0.01)
-Status: core source delivered; initial combined headless suite passed 77/77. Windows export and owner playtest pending (see TEST_PLAN.md).
+Status: implementation, automated verification and Windows export complete; owner graphical playtest pending (see TEST_PLAN.md).
 Goal: prove movement, gathering and combat are fun without an economy.
 Deliverables:
 - Small fixed top-down 3D map, HQ, resource cluster, obstacle and enemy zone; camera and keyboard input.
@@ -119,7 +119,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | Milestone | Status | Review evidence |
 |---|---|---|
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
-| 1: Core feel | Owner playtest pending | Core gameplay implemented; 77/77 initial tests passed; follow-up Windows export and tests pending |
+| 1: Core feel | Owner playtest pending | Core gameplay implemented; 81/81 checks passed; [Windows playtest build](https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015790981) |
 | 2: Faction economy | Not started | — |
 | 3: Strategy & construction | Not started | — |
 | 4: Threat & recovery | Not started | — |

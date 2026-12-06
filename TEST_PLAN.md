@@ -13,14 +13,14 @@ GitHub Actions runs 1 and 2 on the prototype branch and PRs. It downloads pinned
 |---|---|---|
 | Design identity, boundaries, invariants | DESIGN.md, BALANCE.md, DECISIONS.md | Written; owner approved D01–D08 on 2026-12-07 |
 | Pinned toolchain and launch | project.godot, README, workflow | Written |
-| Scene load, config validation | headless tests with passing exit status | Blocked by checkout; not executed |
-| Scene builds player/HQ/markers/camera/collision | headless assertions | Blocked by checkout; not executed |
-| Movement normalized, reset, camera/physics | automated checks + graphical desktop test | Blocked by checkout; not executed |
-| No manual asset assembly | scene generation and manifest | Implemented, runtime unverified |
+| Scene load, config validation | headless tests with passing exit status | Passed in combined P0/P1 CI (see evidence below) |
+| Scene builds player/HQ/markers/camera/collision | headless assertions | Passed in combined P0/P1 CI (see evidence below) |
+| Movement normalized, reset, camera/physics | automated checks + graphical desktop test | Headless passed; graphical desktop pending |
+| No manual asset assembly | scene generation and manifest | Passed in combined headless scene boot |
 | Owner review | explicit decision approval | Passed — D01–D08, no changes |
 
 ## Evidence / limitations
-P0 authoring environment has no Godot executable and cannot reach GitHub directly over network; repository changes use GitHub connector. Therefore no local Godot import, headless run, graphical playtest, export or performance test was executed. CI is configured but must actually pass before claiming headless success. The roadmap allows explicit runtime blocker at P0; desktop feel remains a P1 gate. No functional gather, combat, worker, trading, placement or saving tests at P0, because those systems are not implemented. Future milestone tests are listed in ROADMAP.md.
+P0 authoring environment has no Godot executable and cannot reach GitHub directly over network; repository changes use GitHub connector. Therefore no local Godot import, headless run, graphical playtest, export or performance test was executed. CI later passed; see evidence below. The roadmap allows explicit runtime blocker at P0; desktop feel remains a P1 gate. No functional gather, combat, worker, trading, placement or saving tests at P0, because those systems are not implemented. Future milestone tests are listed in ROADMAP.md.
 
 ## CI run 1 — 2026-12-07 Cairo time
 - Run: https://github.com/LightningEg/V/actions/runs/47713931015
@@ -29,10 +29,15 @@ P0 authoring environment has no Godot executable and cannot reach GitHub directl
 - P0 design and source delivery closed under the roadmap's explicit runtime-blocker exception. P1 must run import and smoke suite successfully (locally or in CI) before building upon it. Desktop visual and collision playtest remains required.
 
 ## P1 verification (v0.01)
-- P0 retry run https://github.com/LightningEg/V/actions/runs/47715010053 failed at checkout: `fatal: mismatched algorithms: client sha1; server sha256`. Godot never ran. P1 workflow initializes a Git repository matching the event SHA length and checks out the exact event revision. This corrects the identified mismatch; not yet verified.
+- P0 retry run https://github.com/LightningEg/V/actions/runs/47715010053 failed at checkout: `fatal: mismatched algorithms: client sha1; server sha256`. Godot never ran. P1 workflow initializes a Git repository matching the event SHA length and checks out the exact event revision. The correction was verified in P1 CI.
 - P1 test runner extends P0 checks: balance validation, geometry, nearest unique targets, 1 vs 3 gathering, capacity, partial/full deposit conservation, immutable snapshots, scene boot, collision setup, camera, opt-in, directional multi-hit, cooldown, telegraph/dodge/recovery, exit/disengage, automatic stop-loss, clear/no respawn. The first P1 run executed all 77 checks successfully (see evidence below). Local environment has no Godot and cannot resolve GitHub; CI provides execution evidence.
 - Manual owner playtest: walk against HQ and obstacle; stop at a cluster edge then center and compare gather cadence; fill and deposit, check visible objective; fill HQ and confirm remainder; enter arena without E (safe), engage and face multiple walkers, dodge telegraphs, try F and R, leave arena, intentionally trigger low-HP retreat. Assess readability and enjoyment. No graphical test executed here. P2 gated on runtime evidence and owner review.
 
 ### Verified CI evidence — 2026-12-07 Cairo time
 - https://github.com/LightningEg/V/actions/runs/47716005073 (job 146292277018, commit 13e58f3564f0a2008d5a563b9366a7ee5aa207b09139d1a51447349e8edece6b): matching-format checkout succeeded, Godot 4.4.1-stable installed, headless import passed, actual scene booted, and **77/77 checks passed**. Logs reported no script/parse errors. P0 bootstrap runtime blocker is resolved for headless Linux.
-- Subsequent revision adds four checks (moving vs stationary cadence and deposit counter), improves partial-swing feedback, and adds a Windows x86-64 export preset + CI artifact. Re-run required for this revision. Windows binary export is distinct from Windows graphical testing; no desktop playtest claimed.
+- Subsequent revision adds four checks (moving vs stationary cadence and deposit counter), improves partial-swing feedback, and adds a Windows x86-64 export preset + CI artifact. Follow-up verification below. Windows binary export is distinct from Windows graphical testing; no desktop playtest claimed.
+
+### P1 final automated verification and Windows artifact
+- Run https://github.com/LightningEg/V/actions/runs/47716205759, job 146292926793, tested source commit 022c43350ddf13dfaa850190a76099788b574ff0347e2597165cca9b18edc88e: checkout, pinned Godot installation, import, **81/81 checks**, Windows template installation, Windows release export, artifact upload — all succeeded.
+- Windows file identified by runner as PE32+ GUI x86-64 executable. Artifact: https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015790981; ZIP size 34,144,140 bytes; retention 90 days. Test logs: https://github.com/LightningEg/V/actions/runs/47716205759/artifacts/16015477363.
+- Owner graphical review is the remaining P1 gate. No Windows executable launch, rendering performance, or subjective feel is claimed from Linux headless verification. This evidence-only commit does not change tested game source.
