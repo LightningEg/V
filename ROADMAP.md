@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P3 implementation underway; Android-first v0.03.
+Status: P3 implemented; 244/244 automated checks and signed Android v0.03 APK verified. Owner device playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -58,6 +58,7 @@ Acceptance:
 - Owner approves pacing and first automation payoff.
 
 ## Milestone 3 — Strategy, loadouts and hybrid construction (v0.03)
+Status: implementation and headless verification complete; signed APK exported. Owner review pending before P4.
 Goal: demonstrate persistent trade-offs that cannot be solved by waiting.
 Deliverables:
 - Personal vs faction economic vs military upgrade options paid from shared ledger.
@@ -122,7 +123,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
 | 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
-| 3: Strategy & construction | Implemented; verification pending | Loadout, ammo, grid placement, claims and route recalculation |
+| 3: Strategy & construction | Playtest ready | 79/79 P3 checks; [Android v0.03](https://github.com/LightningEg/V/actions/runs/47723308894/artifacts/16018338297) |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |
 | 6: Alpha | Not started | — |
@@ -137,3 +138,5 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 Owner directed Android and Last Stronghold-style interaction. Portrait, floating thumb joystick, contextual explicit combat engagement defaults to auto-melee, compact top HUD and HQ management overlay. Original game rules, maps, ledger and assets remain original. Android signed debug APK CI gate before P3. Device playtest remains necessary.
 
 P2m implementation and automated verification complete: 165/165 checks, signed ARM64 debug APK and package validation passed. [Android build](https://github.com/LightningEg/V/actions/runs/47721242334/artifacts/16017817237). Real-device playtest, safe-area and visual refinement pending; P3 follows review. Android is the primary target, Windows secondary.
+
+P3 verification: https://github.com/LightningEg/V/actions/runs/47723308894 — all 244 checks passed. Grid footprint, route clearance, depot logistics, gear, ammo, expansion and mobile tabs verified. Device playtest and actual guard combat remain open (P4). Durable saves remain P5.

@@ -24,3 +24,6 @@ Owner requested all recommended improvements and P2 next. Approved I1 A bounded 
 
 ## P2m platform update
 Owner requests Android and to emulate Last Stronghold. Interpret as Android-first portrait mobile control and interaction reference, not a literal clone. Keep original approved mechanics and IP. Portrait 540x960 design viewport, thumb drag, contextual touch buttons, 14.5m orthographic width and debug ARM64 APK are implementation defaults. Desktop preview retained.
+
+## P3 implementation defaults (owner requested P3)
+Existing hybrid construction and loadout design retained. Selected provisional footprint sizes, upgrade costs/effects, AStarGrid2D 1m navigation, workshop prerequisites, guard coverage preview and 3x3 bounded sections in existing 48m map. No timers, automatic loss or new currencies. P3 defense remains a coverage/position model until P4. No demolition tool added in this slice; placements are session-persistent until P5 save system. Owner review of pacing and UX still required.
