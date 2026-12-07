@@ -85,6 +85,7 @@ Stress-free fun. First, "my hands built this". Then "now they do it for me". The
 ### Controls and movement
 - Floating thumbstick (portrait, one thumb). Follow-cam behind and above the hero by default.
 - **Pinch out → overview map** (free pan, zoom, tap to select or assign). Pinch in, or tap the hero portrait, to snap back. Unlocks around minute 5.
+- **Dash button** (bottom right, 2 s cooldown) for combat spacing (§9.3).
 - Contextual action button(s) only where needed (e.g. *Place*, *Pick up loot bag*). Most interaction is automatic by standing still.
 - Windows: WASD to move, wheel to zoom, mouse drag to pan in overview.
 
@@ -421,8 +422,39 @@ The validator also checks reachability, no worker traps, and an estimated time t
 
 There are no animals or non-human creatures. Variety comes from scale, outfit, glow, timing and behavior.
 
-### 9.3 Hero combat
-- v0.20 auto-attack: melee arc or ranged with finite ammo; auto-reload from the backpack; melee fallback always available.
+### 9.3 Combat model: spacing (owner decision)
+The goal is smooth one-thumb combat whose skill is **spacing**: step in, swing, step out.
+
+**Targeting and hits**
+- **Auto-attack with sticky auto-targeting:** the hero attacks the nearest enemy in a forward cone and stays locked on until it's defeated or out of range. Tapping an enemy makes it the priority target (optional).
+- **Attacks resolve at the impact frame:** every attack (hero, fighter or enemy) has *wind-up → impact → recovery*. At impact, the hit lands only if the target is still within reach and arc. There's no tracking after the wind-up starts beyond a small turn rate.
+- **Hero melee hits are sure** if the target is in reach at impact (no manual aim).
+- **Hero and fighter ranged attacks** are effectively instant (a visible tracer) with finite ammo.
+- **Enemy ranged attacks** (the Spitter) are **slow visible projectiles** (about 6 m/s) that can be sidestepped.
+
+**Movement**
+- **Move while attacking:** the hero keeps moving at 70% speed during wind-up and recovery, so attacking and backing off is one motion.
+- **Dash:** a dodge button. A quick 3 m dash with brief invulnerability (0.2 s) and a **2 s cooldown**, for escaping a wind-up or closing in.
+
+**Telegraphs:** enemy wind-ups are clearly visible (a raised arm, a purple glow building up, a sound cue). Leaving their reach during the wind-up makes the attack miss.
+
+**Starting values**
+| | Reach | Wind-up | Recovery | Notes |
+|---|---|---|---|---|
+| Hero: pipe | 2.4 m | 0.15 s | 0.35 s | fast, short |
+| Hero: machete | 2.6 m | 0.2 s | 0.4 s | balanced |
+| Hero: axe | 2.8 m | 0.3 s | 0.55 s | long reach, slow, high damage |
+| Hero: pistol / rifle | 5.2 / 7 m | 0.1 s | 0.6 / 0.9 s | instant, finite ammo |
+| Shambler | 1.35 m | 0.65 s | 0.9 s | outranged by every hero weapon |
+| Runner | 1.2 m | 0.4 s | 0.5 s | fast mover, punishes sloppy spacing |
+| Brute | 2.0 m, wide arc | 1.0 s | 1.2 s | big tell; dash out |
+| Spitter | 6 m (projectile) | 0.8 s | 1.0 s | sidestep the glob |
+
+**Weapon choice is a spacing choice:** reach vs. speed vs. damage, and melee (free, skill) vs. ranged (safe, costs scrap for ammo).
+
+**Fighters** use the same rules; their **stance** decides how carefully they space (Cautious backs out of every telegraph; Bold trades hits).
+
+**Other rules**
 - **Participation is physical:** walk into a nest area, run alongside a squad, arrive at a neighbor's flare.
 - Defeat → wake at HQ, loot bag left behind (§3).
 
@@ -656,6 +688,7 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Unlocks | Tiers + found blueprints |
 | Buildings | Upgrade levels L1–L3 |
 | Expeditions and fighting | Opt-in; squads fight automatically and visibly; hero joins physically |
+| Combat | Spacing model: sticky auto-target; hits resolve at impact (reach check); telegraphed enemy wind-ups miss if you step out; move while attacking; slow dodgeable enemy projectiles; instant hero ranged with finite ammo; dash button (2 s cooldown) |
 | Fighter orders | Clear, protect, patrol, follow (+ escort later); stance and engage behaviors |
 | Post-Beacon | Outer ring, friendly settlements, building and fighting |
 | Story | Minimal |
