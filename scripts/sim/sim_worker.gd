@@ -184,8 +184,16 @@ func step(delta: float, ledger: Ledger) -> void:
 				route=settlement.deposit_route(position)
 				state="returning" if not route.is_empty() else "path blocked"
 				return
-			cargo -= ledger.receive_worker(cargo_kind,cargo)
+			var here:=settlement.holder_id_at(position) if settlement!=null else ""
+			cargo -= ledger.receive_worker(cargo_kind,cargo,here)
 		if cargo > 0:
+			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
+			if settlement!=null and ledger.free_storage()>0:
+				var alternative:=settlement.deposit_route_with_room(position)
+				if not alternative.is_empty():
+					route=alternative
+					state="returning"
+					elapsed=0.0
 			return
 		cargo_kind = ""
 		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):

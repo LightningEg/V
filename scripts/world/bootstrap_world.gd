@@ -1,6 +1,8 @@
 extends Node3D
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
+const SelectionCard = preload("res://scripts/ui/selection_card.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -34,6 +36,12 @@ var sim: SimWorld = SimWorld.new()
 var config: Dictionary = {}
 var player: PlayerScript
 var camera: Camera3D
+var overview: OverviewCamera = OverviewCamera.new()
+var selection: Dictionary = {}
+var selection_card: SelectionCard
+var _press_position := Vector2.ZERO
+var _press_usec := 0
+var _press_blocked := false
 const CAMERA_FOCUS_BIAS:=Vector3(0,0,-1.3)
 var camera_offset := Vector3(0, 14, 14)
 var inventory: Inventory:
@@ -238,6 +246,7 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.size = 13.2
+	overview.configure(camera_config, camera.size)
 	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))+CAMERA_FOCUS_BIAS
 	add_child(camera)
 	camera.current = true
@@ -272,6 +281,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
+	selection_card=SelectionCard.new()
+	selection_card.name="SelectionCard"
+	hud.add_child(selection_card)
 	mini_navigation=Navigation.new()
 	mini_navigation.name="MiniNavigation"
 	hud.add_child(mini_navigation)
@@ -368,6 +380,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if paused_game:
 		return
 	match code:
+		KEY_O:
+			set_overview(not overview.active)
 		KEY_SHIFT:
 			dash()
 		KEY_E:
@@ -386,8 +400,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
 		return
-	if autonomy.speed>1 and (not _safe_observation() or _has_move_intent() or management_open):
+	if autonomy.speed>1 and (not _can_accelerate() or _has_move_intent() or management_open):
 		_stop_observation("Observation canceled.",false)
+	if overview.active and _has_move_intent():
+		set_overview(false)
 	_tick_return()
 	if guided_return:
 		if sim.hero.position.distance_to(guide_last_position)>0.04:
@@ -609,7 +625,7 @@ func _apply_sim_events() -> void:
 					notice = "Deposited %d unit(s) into faction storage." % int(event["amount"])
 					_save_if_enabled()
 				elif event["full"]:
-					notice = "HQ full — remaining cargo retained."
+					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else "This depot is full — carry the rest to another holder."
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
 func _update_gather(delta: float) -> void:
@@ -690,13 +706,14 @@ func _update_hud() -> void:
 		hud.objective_line.text="NEST · %d infected remaining" % alive_count()
 	elif guided_return:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
-	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_safe_observation())
+	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
 	hud.gear_line.visible=management_open or strategy.weapon=="ranged" or encounter_active or risk.is_active()
 	if guide_open:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
 	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and get_viewport().get_visible_rect().size.y-hud.top_panel.size.y>520.0)
+	_refresh_selection()
 	_refresh_route_markers()
 	# Real layout height drives all management panels; no dead gap on tall displays.
 	hud.position_tabs()
@@ -758,10 +775,143 @@ func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInsta
 	return result
 
 func _update_camera(delta: float = -1.0) -> void:
-	var target := player.global_position + camera_offset  # view position (extrapolated)
+	var focus_point: Vector3=overview.focus if overview.active else player.global_position
+	var target := focus_point + camera_offset  # follow uses the view position (extrapolated)
 	camera.global_position = target if delta < 0.0 else camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
+	var wanted:=overview.view_size()
+	camera.size = wanted if delta < 0.0 else lerpf(camera.size, wanted, 1.0 - exp(-10.0 * delta))
 	# Keep the viewing angle fixed, including during smoothing.
 	camera.look_at(camera.global_position - camera_offset + CAMERA_FOCUS_BIAS, Vector3.UP)
+
+## Free overview map (optional). The follow-cam on the hero is always the default.
+func overview_unlocked() -> bool:
+	return overview.unlocked(sim.clock.seconds())
+
+func set_overview(on: bool) -> bool:
+	if on:
+		if not overview_unlocked() or overview.active:
+			return overview.active
+		overview.enter(sim.hero.position)
+		notice="Overview map · pinch, wheel or O to return to your hero."
+	elif overview.active:
+		overview.leave()
+		notice="Following your hero."
+	_update_camera()
+	return overview.active
+
+func _ground_point(screen: Vector2) -> Variant:
+	return Plane(Vector3.UP,0.0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+
+## Pick the nearest worker, building or resource node near a ground point.
+func select_at_point(point: Vector3) -> Dictionary:
+	var best:={}
+	var best_distance:=INF
+	for worker in sim.workers:
+		if worker.health_status=="dead":
+			continue
+		var d:=Rules.planar_delta(point,worker.position).length()
+		if d<=1.0 and d<best_distance:
+			best={"type":"worker","id":worker.recruit_id}
+			best_distance=d
+	if not best.is_empty():
+		return best
+	for i in range(settlement.buildings.size()):
+		var rect: Rect2=settlement.buildings[i]["rect"]
+		if rect.grow(0.4).has_point(Vector2(point.x,point.z)):
+			return {"type":"building","id":i}
+	for node in sim.resource_nodes:
+		if Rules.planar_delta(point,node["position"]).length()<=1.0:
+			return {"type":"node","id":node["id"]}
+	return {}
+
+func select_at_screen(screen: Vector2) -> bool:
+	var hit: Variant=_ground_point(screen)
+	if hit==null:
+		return false
+	var point: Vector3=hit
+	if overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
+		set_overview(false)
+		return true
+	selection=select_at_point(point)
+	_refresh_selection()
+	return not selection.is_empty()
+
+func _selection_text() -> String:
+	match str(selection.get("type","")):
+		"worker":
+			var id:=int(selection["id"])
+			if id>=sim.workers.size():
+				return ""
+			var w=sim.workers[id]
+			var cargo:="%d/%d%s" % [w.cargo,w.cap," "+w.cargo_kind if w.cargo>0 else ""]
+			return "Worker R%d · %s · %s\nCargo %s · route %d waypoints" % [id+1,w.requested_role.capitalize(),w.state,cargo,w.route.size()]
+		"building":
+			var index:=int(selection["id"])
+			if index>=settlement.buildings.size():
+				return ""
+			var b: Dictionary=settlement.buildings[index]
+			var kind:String=b["kind"]
+			var detail:="+%d storage" % settlement.depot_capacity(b["anchor"]) if kind=="depot" else ("post %s" % settlement.post_key(b["anchor"]) if kind=="guard_post" else "crafting site")
+			var near:=0
+			for w in sim.workers:
+				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
+					near+=1
+			return "%s · %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,near]
+		"node":
+			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
+	return ""
+
+func _refresh_selection() -> void:
+	if selection_card!=null:
+		var text:=_selection_text()
+		if text.is_empty():
+			selection={}
+		selection_card.show_text(text)
+
+func _input(event: InputEvent) -> void:
+	if not boot_ok or paused_game:
+		return
+	# Two-finger pinch: fingers together zoom out (enters overview), apart zoom in.
+	var factor:=overview.touch_event(event)
+	if factor!=1.0 and player.touch_intent.length_squared()<=0.001 and not touch_attack:
+		if not overview.active and factor<1.0 and overview_unlocked():
+			set_overview(true)
+		if overview.active:
+			overview.zoom(factor)
+			if not overview.active:
+				set_overview(false)
+	if event is InputEventMagnifyGesture:
+		if not overview.active and event.factor<1.0 and overview_unlocked():
+			set_overview(true)
+		overview.zoom(event.factor)
+		if not overview.active:
+			set_overview(false)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not boot_ok or paused_game or not event is InputEventMouse:
+		return
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index==MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
+			if not overview.active and overview_unlocked():
+				set_overview(true)
+			overview.zoom(1.0/1.12)
+		elif button.button_index==MOUSE_BUTTON_WHEEL_UP and button.pressed and overview.active:
+			overview.zoom(1.12)
+			if not overview.active:
+				set_overview(false)
+		elif button.button_index==MOUSE_BUTTON_LEFT:
+			if button.pressed:
+				_press_position=button.position
+				_press_usec=Time.get_ticks_usec()
+				_press_blocked=player.touch_intent.length_squared()>0.001 or overview.pinching()
+			else:
+				var tap:=button.position.distance_to(_press_position)<10.0 and Time.get_ticks_usec()-_press_usec<450000
+				if tap and not _press_blocked:
+					select_at_screen(button.position)
+	elif event is InputEventMouseMotion and overview.active and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and not overview.pinching():
+		var mpp:=camera.size/get_viewport().get_visible_rect().size.x
+		overview.pan(Vector3(-event.relative.x*mpp,0.0,-event.relative.y*mpp*1.414))
 
 func auto_attack_once() -> int:
 	if not encounter_active or attack_cooldown > 0.0:
@@ -1044,6 +1194,8 @@ func _mobile_command(action: String) -> void:
 				_guide_home()
 		"manage":
 			set_management(true)
+		"dash":
+			dash()
 	_update_hud()
 
 func _actor_points() -> Array:
@@ -1249,6 +1401,8 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.clock.restore(data["sim"])
 	sim.set_difficulty(data["sim"]["difficulty"])
 	sim.reset_accumulator()
+	overview.leave()
+	selection={}
 	tracked_site=-1
 	field_feedback.clear()
 	_gain_time=0.0
@@ -1630,7 +1784,7 @@ func _tick_risk(delta: float) -> void:
 		_risk_attack(true)
 	var result:=risk.approach(delta,settlement,sim.hero.position,_risk_guards())
 	if not result.is_empty():
-		if result["hit"]>0 and not in_safe_zone() and not result["won"]:
+		if result["hit"]>0 and not in_safe_zone() and not result["won"] and not sim.hero.invulnerable():
 			var previous:=hp
 			hp=maxi(int(config["player"]["retreat_hp"]),hp-strategy.damage_taken(int(result["hit"])))
 			if previous>hp:
@@ -1677,6 +1831,10 @@ func _finish_risk(retreat: bool) -> bool:
 	_update_hud()
 	return true
 
+## Fast-forward is allowed wherever the hero is, except accepted combat, risk or a guided walk.
+func _can_accelerate() -> bool:
+	return boot_ok and not paused_game and not encounter_active and not risk.is_active() and not guided_return and not risk_save_pending and not save_blocked
+
 func _safe_observation() -> bool:
 	return boot_ok and in_safe_zone() and not paused_game and not encounter_active and not risk.is_active() and not guided_return and not risk_save_pending and not save_blocked
 
@@ -1686,11 +1844,11 @@ func _has_move_intent() -> bool:
 func cycle_observation_speed() -> void:
 	if not autonomy.goal.is_empty():
 		_stop_observation("Advance canceled.",false)
-	elif _safe_observation() and not management_open:
+	elif _can_accelerate() and not management_open:
 		autonomy.speed=sim.next_speed(autonomy.speed)
 		notice="Settlement observation · %d×" % autonomy.speed
 	else:
-		_stop_observation("Speed available at safe HQ.",false)
+		_stop_observation("Speed unavailable during combat, threats or a guided walk.",false)
 	_update_hud()
 
 func _stop_observation(reason: String,pause_after: bool) -> void:
@@ -1712,15 +1870,17 @@ func _tick_autonomy(delta: float) -> void:
 	if paused_game:
 		return
 	_sync_sim_inputs()
-	var safe:=_safe_observation() and not management_open and not _has_move_intent()
-	if not safe and autonomy.speed>1:
+	# Workers may be fast-forwarded anywhere; economic policies still execute only at safe HQ.
+	var accelerate:=_can_accelerate() and not management_open and not _has_move_intent()
+	var safe:=accelerate and _safe_observation()
+	if not accelerate and autonomy.speed>1:
 		_stop_observation("Unsafe or management open.",false)
 	sim.policy_active=safe
 	sim.halt_reason=""
 	sim.policy_acted=false
 	# The sim runs whole fixed steps; speed multiplies sim time, never movement
 	# size or global time scale. Player movement, animation and enemies stay 1×.
-	sim.advance(delta,autonomy.speed if safe else 1)
+	sim.advance(delta,autonomy.speed if accelerate else 1)
 	for recruit in recruits:
 		recruit._sync()
 	for walker in walkers:

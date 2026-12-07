@@ -47,3 +47,7 @@ Tools vs logistics share price but accelerate different roles. Recruits trade in
 
 ## Phase 1 Milestone A: `clock` config (data/balance.json)
 `fixed_step` 0.1 s, `day_seconds` 60, `days_per_season` 3, `seasons` [spring, summer, autumn, winter], `default_difficulty` relaxed, `speeds` [1,2,4,8,16], `max_steps_per_frame` 48. Validated by `balance_config.gd` (`validate_clock`). No economy numbers changed; worker timing now advances in whole 0.1 s steps (previously real frame deltas), so very short intervals quantize to 0.1 s.
+
+
+## Phase 1 C0: per-holder storage
+Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depot's capacity (`buildings.depot.extra_storage`, +20 in the warehouse district). Totals and reserves behave as before; what changed is where goods physically sit. A full HQ no longer accepts hero deposits even if a depot has room: walk the cargo to the depot. No numbers changed.

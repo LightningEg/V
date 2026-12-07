@@ -6,6 +6,7 @@ const Config = preload("res://scripts/core/balance_config.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Save = preload("res://scripts/core/session_save.gd")
+const Inventory = preload("res://scripts/core/slice_inventory.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 var n := 0
 var fail := 0
@@ -66,6 +67,7 @@ func _run() -> void:
 	_hero_suite()
 	_hero_work_suite()
 	_combat_suite()
+	_storage_suite(cfg)
 	_benchmark(cfg)
 	await _world_suite(cfg)
 	print("Sim core: ", n - fail, "/", n)
@@ -191,7 +193,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(live.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals uninterrupted continuation")
 	check(live.sim.workers[0].produced > 0 and restored.sim.clock.ticks == live.sim.clock.ticks, "continuation produced resources and clocks agree")
 	var data := Save.capture(live)
-	check(data["schema"] == 4 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 4 with sim clock and difficulty")
+	check(data["schema"] == 5 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 5 with sim clock and difficulty")
 	var v3 := data.duplicate(true)
 	v3["schema"] = 3
 	v3.erase("sim")
@@ -200,7 +202,7 @@ func _world_suite(cfg: Dictionary) -> void:
 		worker.erase("route_fresh")
 		worker.erase("produced")
 	var migrated := Save.decode(v3, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 4 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to v4 with day-1 relaxed defaults")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 5 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
 	check(migrated["autonomy"].snapshot() == live.autonomy.snapshot() and migrated["inventory"].stock_snapshot() == live.inventory.stock_snapshot(), "v3 migration keeps policies and ledger exactly")
 	var bad := data.duplicate(true)
 	bad["sim"]["difficulty"] = "nightmare"
@@ -479,3 +481,95 @@ func _combat_suite() -> void:
 	while fast.steps_run < total:
 		fast.advance(1.0 / 60.0, 16, total - fast.steps_run)
 	check(slow.state_digest() == fast.state_digest() and slow.alive_enemies() < 3, "combat is deterministic and identical at 1x and 16x (%d enemies left)" % slow.alive_enemies())
+
+## C0: physical per-holder storage. Totals are derived views; every invariant still holds.
+func _storage_suite(cfg: Dictionary) -> void:
+	var sim := make(81)
+	var inv = sim.inventory
+	check(inv.holder_ids() == ["hq"] and inv.holder_capacity("hq") == inv.storage_capacity and inv.holder_stock("hq") == inv.stock_snapshot(), "a fresh settlement has one holder, the HQ, and totals are derived from it")
+	inv.receive_worker("wood", 20)
+	inv.receive_worker("scrap", 20)
+	check(sim.settlement.place("depot", Vector2i(8, 10), false, []) and inv.holder_ids().size() == 2 and inv.has_holder("depot_8_10"), "a depot adds its own storage holder")
+	var base_cap: int = inv.holder_capacity("hq")
+	check(inv.storage_capacity == base_cap + inv.holder_capacity("depot_8_10") and inv.free_storage() == inv.holder_free("hq") + inv.holder_free("depot_8_10"), "settlement capacity and free space are derived from holders")
+	var sums := {"wood": 0, "scrap": 0, "food": 0}
+	for id in inv.holder_ids():
+		for kind in sums:
+			sums[kind] += int(inv.holder_stock(id)[kind])
+	check(sums == inv.stock_snapshot(), "derived stock totals equal the sum of holder inventories")
+	# Hero deposits are physical: the HQ pad only feeds the HQ.
+	var fill: int = inv.holder_free("hq")
+	inv.receive_worker("food", fill, "hq")
+	check(inv.holder_free("hq") == 0 and inv.holder_total("depot_8_10") == 0, "worker drop-off with a holder id fills only that holder")
+	inv.accept_cargo({"wood": 6})
+	check(inv.deposit("hq") == 0 and inv.cargo_total() == 6, "a full HQ refuses a deposit and the backpack keeps the cargo (no silent deletion)")
+	check(inv.deposit("depot_8_10") == 6 and inv.holder_stock("depot_8_10")["wood"] == 6 and inv.cargo_total() == 0, "walking to the depot deposits there (partial deposits are exact)")
+	# Hero on the sim tick: pad -> HQ, depot entry -> depot.
+	var tick := make(82)
+	tick.inventory.receive_worker("wood", 20)
+	tick.inventory.receive_worker("scrap", 20)
+	tick.settlement.place("depot", Vector2i(8, 10), false, [])
+	tick.inventory.accept_cargo({"scrap": 4})
+	var access: Vector3 = tick.settlement.buildings[0]["access"]
+	tick.hero.teleport(Vector3(access.x, 0.8, access.z))
+	tick.step()
+	check(tick.inventory.holder_stock("depot_8_10")["scrap"] == 4 and tick.inventory.cargo_total() == 0, "hero deposits at a depot entry into that depot on the sim tick")
+	# Workers drop where they stand; a full holder sends them to one with room.
+	var crew := make(83)
+	crew.inventory.receive_worker("wood", 20)
+	crew.inventory.receive_worker("scrap", 20)
+	crew.settlement.place("depot", Vector2i(8, 10), false, [])
+	crew.inventory.receive_worker("food", crew.inventory.holder_free("hq"), "hq")
+	var worker = crew.workers[0]
+	worker.cargo = 3
+	worker.cargo_kind = "wood"
+	worker.position = Vector3(0, 0, 4)
+	worker.state = "blocked"
+	worker.requested_role = "wood"
+	worker.role = "wood"
+	var wood_before: int = crew.inventory.stock_snapshot()["wood"]
+	worker.step(0.1, crew.inventory)
+	check(worker.cargo == 3 and worker.state == "returning" and not worker.route.is_empty(), "a worker at a full HQ keeps its cargo and walks to a holder with room")
+	for i in range(400):
+		worker.step(0.1, crew.inventory)
+		if worker.cargo == 0:
+			break
+	check(worker.cargo == 0 and crew.inventory.holder_stock("depot_8_10")["wood"] == 3 and crew.inventory.stock_snapshot()["wood"] == wood_before + 3, "the worker delivered into the depot holder and the ledger conserved")
+	# Spending and conservation across holders.
+	var ledger := Inventory.new(20, 80, {"wood": 30, "scrap": 10, "food": 5})
+	ledger.reserves = cfg["economy"]["reserve"].duplicate()
+	ledger.add_holder("depot_a", 40)
+	ledger.receive_worker("wood", 20, "depot_a")
+	var before_total: int = ledger.stock_total()
+	check(ledger.transact({"wood": 25}, {"scrap": 5}) and ledger.stock_total() == before_total - 20 and ledger.stock_snapshot()["wood"] == 25, "transactions debit and credit across holders atomically")
+	check(not ledger.transact({"wood": 999}, {}) and ledger.stock_total() == before_total - 20, "an unaffordable spend changes nothing")
+	var spent_free := ledger.free_storage()
+	check(ledger.cache_stock("wood", 5) == 5 and ledger.recover_cache("wood", 5) == 5 and ledger.free_storage() == spent_free, "cache round trip conserves stock across holders")
+	check(ledger.remove_holder("depot_a") and ledger.stock_total() <= ledger.storage_capacity and not ledger.has_holder("depot_a") and not ledger.remove_holder("hq"), "removing a depot relocates its stock; the HQ cannot be removed")
+	var tight := Inventory.new(20, 10, {"wood": 10})
+	tight.add_holder("depot_b", 10)
+	tight.receive_worker("scrap", 10, "depot_b")
+	check(not tight.remove_holder("depot_b") and tight.holder_total("depot_b") == 10, "removal that cannot relocate the stock is refused atomically")
+	# Save schema 5 keeps holders exactly; v4 shared stock migrates into the HQ first.
+	var owner := new_world()
+	owner.inventory.receive_worker("wood", 20)
+	owner.inventory.receive_worker("scrap", 20)
+	owner.settlement.place("depot", Vector2i(8, 10), false, [])
+	owner.inventory.receive_worker("food", owner.inventory.holder_free("hq"), "hq")
+	owner.inventory.receive_worker("wood", 7, "depot_8_10")
+	var data := Save.capture(owner)
+	var round := Save.decode(data, cfg)
+	check(not round.is_empty() and round["inventory"].holders_snapshot() == owner.inventory.holders_snapshot(), "schema 5 round trip preserves every holder inventory")
+	var v4 := data.duplicate(true)
+	v4["schema"] = 4
+	v4["ledger"].erase("holders")
+	var migrated_v4 := Save.decode(v4, cfg)
+	var hq_cap: int = owner.inventory.holder_capacity("hq")
+	check(not migrated_v4.is_empty() and migrated_v4["inventory"].stock_snapshot() == owner.inventory.stock_snapshot() and migrated_v4["inventory"].holder_total("hq") == mini(hq_cap, owner.inventory.stock_total()), "v4 shared stock migrates into the HQ and overflows into depots")
+	var corrupt := data.duplicate(true)
+	corrupt["ledger"]["holders"]["hq"]["stock"]["wood"] = 99999
+	check(Save.decode(corrupt, cfg).is_empty(), "a holder holding more than its capacity is rejected")
+	corrupt = data.duplicate(true)
+	corrupt["ledger"]["holders"].erase("depot_8_10")
+	check(Save.decode(corrupt, cfg).is_empty(), "holders that do not match the built depots are rejected")
+	owner.queue_free()

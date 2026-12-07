@@ -129,7 +129,7 @@ func _run() -> void:
 	old["schema"]=2
 	old.erase("autonomy")
 	var migration:=Save.decode(old,cfg)
-	check(not migration.is_empty() and migration["data"]["schema"]==4 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
+	check(not migration.is_empty() and migration["data"]["schema"]==5 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
 	var invalid:=data.duplicate(true)
 	invalid["autonomy"]["keep"]["wood"]=999999
 	check(Save.decode(invalid,cfg).is_empty(),"invalid policy cannot replace valid save")
@@ -159,8 +159,9 @@ func _run() -> void:
 	check(accelerated.autonomy.speed==1,"pause cancels acceleration")
 	accelerated.toggle_pause()
 	accelerated.place_hero(Vector3(10,0.8,-10))
+	check(accelerated.begin_encounter(),"accepted combat begins in the arena")
 	accelerated.cycle_observation_speed()
-	check(accelerated.autonomy.speed==1 and accelerated.begin_encounter(),"no speed increase in combat region")
+	check(accelerated.autonomy.speed==1,"no speed increase during accepted combat")
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1,"combat remains 1x")
 	accelerated.end_encounter("test")

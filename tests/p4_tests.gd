@@ -23,6 +23,15 @@ func make_world() -> World:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	return world
+## Physical overflow: carry leftover cargo to each depot entry (the HQ pad only feeds the HQ).
+func drop_overflow(world: World) -> void:
+	for b in world.settlement.buildings:
+		if world.inventory.cargo_total()==0:
+			break
+		if b["kind"]=="depot":
+			world.place_hero(Vector3(b["access"].x,0.8,b["access"].z))
+			world.deposit_and_recover()
+	world.player.reset_position()
 func gather(world: World,kind: String,amount: int) -> bool:
 	var positions={"wood":Vector3(-9.65,0.8,3.2),"scrap":Vector3(11.35,0.8,0.2),"food":Vector3(-9.65,0.8,-4.8)}
 	var goal:=int(world.inventory.stock_snapshot()[kind])+amount
@@ -40,6 +49,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 				break
 		world.player.reset_position()
 		world.deposit_and_recover()
+		drop_overflow(world)
 		if world.inventory.cargo_total()>0:
 			return false
 	return int(world.inventory.stock_snapshot()[kind])>=goal
@@ -217,7 +227,7 @@ func _run() -> void:
 	for worker in legacy["workers"]:
 		worker.erase("health")
 	var staged:=Save.decode(legacy,cfg)
-	check(not staged.is_empty() and staged["data"]["schema"]==4 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
+	check(not staged.is_empty() and staged["data"]["schema"]==5 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
 	var invalid:=loss_snap.duplicate(true)
 	invalid["threats"]["gate"]=101
 	check(Save.decode(invalid,cfg).is_empty(),"invalid gate cannot restore")

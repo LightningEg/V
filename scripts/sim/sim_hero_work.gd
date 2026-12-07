@@ -44,15 +44,18 @@ func gather_once(sim) -> int:
 
 func deposit_and_recover(sim) -> int:
 	var safe: bool = sim.in_safe_zone()
-	if (not safe and not sim.settlement.at_depot(sim.hero.position)) or sim.combat_active:
+	var at_depot: bool = sim.settlement.at_depot(sim.hero.position)
+	if (not safe and not at_depot) or sim.combat_active:
 		return 0
+	# Physical drop-off: the HQ pad feeds the HQ, a depot entry feeds that depot.
+	var holder: String = sim.inventory.HQ_ID if safe else sim.settlement.holder_id_at(sim.hero.position)
 	var previous: int = sim.hero.hp
-	var amount: int = sim.inventory.deposit()
+	var amount: int = sim.inventory.deposit(holder)
 	if safe:
 		sim.hero.hp = sim.hero.max_hp
-	var full: bool = amount <= 0 and sim.inventory.cargo_total() > 0 and sim.inventory.stock_total() == sim.inventory.storage_capacity
+	var full: bool = amount <= 0 and sim.inventory.cargo_total() > 0 and sim.inventory.holder_free(holder) == 0
 	if amount > 0 or sim.hero.hp > previous or full:
-		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": sim.hero.hp - previous, "full": full})
+		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": sim.hero.hp - previous, "full": full, "holder": holder})
 	return amount
 
 ## One tick of the hero's passive work. Mirrors the v0.20 frame order: deposit

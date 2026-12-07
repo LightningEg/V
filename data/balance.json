@@ -21,7 +21,12 @@
   "camera": {
     "size": 20,
     "height": 14,
-    "offset_z": 14
+    "offset_z": 14,
+    "overview_unlock_seconds": 300,
+    "overview_size": 30,
+    "overview_min_size": 16,
+    "overview_max_size": 46,
+    "overview_pan_speed": 16
   },
   "gather": {
     "radius": 2,
@@ -245,5 +250,9 @@
       16
     ],
     "max_steps_per_frame": 48
+  },
+  "hero": {
+    "aura_radius": 4.0,
+    "aura_interval_factor": 0.85
   }
 }
