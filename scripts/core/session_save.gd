@@ -31,6 +31,7 @@ static func capture(world) -> Dictionary:
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"threats":world.risk.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
+		"nest_cleared":world.nest_cleared,
 		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -242,6 +243,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		return {}
 	if (data["practice"]["claimed"] or data["practice"]["earned"]) and not town.owned.has(Vector2i(2,0)):
 		return {}
+	if legacy:
+		data["nest_cleared"]=data["practice"]["active"] or data["practice"]["earned"] or data["walkers"].all(func(enemy):return enemy["hp"]==0)
+	elif not data.get("nest_cleared") is bool:
+		return {}
 	var risk:=Threats.new(cfg)
 	if legacy:
 		# Version 1 predates all raid exposure. Preserve all progress and create
@@ -251,5 +256,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		data["threats"]=risk.snapshot()
 		data["schema"]=VERSION
 	elif not data.get("threats") is Dictionary or not risk.restore(data["threats"],town,faction):
+		return {}
+	if not data["nest_cleared"] and (risk.raids.any(func(state):return state!="open") or (risk.is_active() and risk.active["kind"]=="raid")):
 		return {}
 	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"data":data}

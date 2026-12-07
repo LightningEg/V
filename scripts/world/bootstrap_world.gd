@@ -65,6 +65,7 @@ var guard_rings: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
+var nest_cleared:=false
 var practice_active:=false
 var practice_reward_earned:=false
 var practice_reward_claimed:=false
@@ -452,6 +453,7 @@ func attack_once() -> int:
 		sound.feedback("hit")
 	notice = "%s hit %d target(s)." % [str(profile["kind"]).capitalize(),hits] if hits > 0 else "Attack missed — face the target."
 	if alive_count() == 0:
+		nest_cleared=true
 		sound.feedback("complete")
 		if practice_active and settlement.owned.has(Vector2i(2,0)) and not practice_reward_claimed:
 			practice_reward_earned=true
@@ -562,8 +564,15 @@ func _update_hud() -> void:
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
+	if settlement.owned.size()>1 and risk.recovery_lock:
+		hud.objective_line.text="Next · HQ → Risk → recover or repair"
+	elif settlement.owned.size()>1 and not nest_cleared:
+		hud.objective_line.text="Optional · clear the infected nest"
+	elif settlement.owned.size()>1 and nest_cleared and risk.raids[0]=="open":
+		hud.objective_line.text="Optional · HQ → Risk → counterattack"
 	hud.update_save_status(save_status)
-	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),"RECOVER" if risk.recovery_lock else ("RAID" if risk.is_active() else "SAFE")])
+	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
+	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	_update_build_ghost()
 	var site:=risk.site_index(player.global_position) if not risk.is_active() and not encounter_active else -1
@@ -642,6 +651,8 @@ func auto_attack_once() -> int:
 
 func start_guided_return() -> bool:
 	if risk.is_active():
+		if paused_game:
+			return false
 		_finish_risk(true)
 		return _guide_home()
 	if not encounter_active:
@@ -1068,7 +1079,7 @@ func ready_guard_count() -> int:
 func ready_coverage(point: Vector3) -> int:
 	var count:=0
 	for recruit in recruits:
-		if recruit.ready_guard() and Vector3(point.x,0,point.z).distance_to(settlement.post_position(recruit.guard_post))<=settlement.post_radius(recruit.guard_post,strategy.guard_radius()):
+		if recruit.ready_guard() and Vector3(point.x,0,point.z).distance_to(settlement.post_position(recruit.guard_post))<=settlement.post_radius(recruit.guard_post,strategy.guard_radius()) and settlement.segment_clear(recruit.position,point,settlement.nav):
 			count+=1
 	return count
 
@@ -1122,6 +1133,7 @@ func start_practice() -> bool:
 		return false
 	if hp<=int(config["player"]["retreat_hp"]):
 		return false
+	nest_cleared=true
 	for walker in walkers:
 		walker.reset_practice()
 	practice_active=true
@@ -1213,13 +1225,14 @@ func _restore_session(staged: Dictionary) -> void:
 			player.reset_position()
 	player.move_speed=strategy.movement_speed()
 	hp=data["player"]["hp"]
+	nest_cleared=data["nest_cleared"]
 	practice_active=data["practice"]["active"]
 	practice_reward_earned=data["practice"]["earned"]
 	practice_reward_claimed=data["practice"]["claimed"]
 	sound.enabled=data["sound"]
 	hud.set_sound_state(sound.enabled)
 	encounter_active=false
-	auto_melee=false
+	auto_melee=risk.is_active()
 	touch_attack=false
 	guided_return=false
 	return_route.clear()
@@ -1347,7 +1360,9 @@ func _sync_risk_units() -> void:
 		unit.position=record["position"]
 		unit.visible=int(record["hp"])>0
 		var label: Label3D=unit.get_node("HP")
-		label.text="INFECTED %d/%d" % [record["hp"],risk.cfg["unit_hp"]]
+		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(player.global_position,unit.position).length()<=1.8
+		label.text=("STRIKE! " if warning else "INFECTED ")+"%d/%d" % [record["hp"],risk.cfg["unit_hp"]]
+		label.modulate=Color("#ffd08b") if warning else Color.WHITE
 
 func _update_risk_visuals() -> void:
 	if gate_label==null:
@@ -1381,7 +1396,11 @@ func _confirm_risk(kind: String,index: int) -> void:
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Accept optional "+kind+"?"
 	if kind=="raid":
-		dialog.dialog_text="Up to 25 gate damage, 20% of exposed stock and 1 recruit death. At least 2 healthy recruits and protected reserves always remain. Pause is safe. Retreat before contact avoids losses but forfeits this raid."
+		var loss: Dictionary={}
+		for resource in Inventory.KINDS:
+			loss[resource]=floori(inventory.available(resource)*0.2)
+		var casualty: String="No casualty possible" if faction.healthy_count()<=2 else ("Up to one injury" if risk.deaths_cycle>=2 else "Up to one death or injury")
+		dialog.dialog_text="Ready guards covering gate: %d. Maximum loss: 25 gate HP; W%d/S%d/F%d exposed stock; %s. At least 2 healthy recruits and reserves protected. Pause is safe. Retreat before contact forfeits raid without damage." % [ready_coverage(Threats.GATE),loss["wood"],loss["scrap"],loss["food"],casualty]
 	else:
 		dialog.dialog_text="Fight two roaming infected. Retreat ends the challenge; no settlement losses. One finite reward if cleared."
 	dialog.ok_button_text="Accept risk"
@@ -1396,7 +1415,7 @@ func _confirm_risk(kind: String,index: int) -> void:
 	dialog.popup_centered()
 
 func start_raid(index: int) -> bool:
-	if not in_safe_zone() or paused_game or encounter_active or guided_return or risk.is_active() or risk_save_pending or save_blocked:
+	if not in_safe_zone() or paused_game or encounter_active or guided_return or risk.is_active() or risk_save_pending or save_blocked or not nest_cleared:
 		return false
 	var old:=risk.snapshot()
 	if not risk.begin_raid(index,settlement,faction.healthy_count(),faction.living_count()):
@@ -1428,7 +1447,8 @@ func visit_site(index: int,accepted: bool=false) -> bool:
 		auto_melee=true
 		attack_cooldown=0.0
 	notice=risk.last_result
-	_save_if_enabled()
+	if index!=3:
+		_save_if_enabled()
 	_update_risk_visuals()
 	return true
 
@@ -1436,7 +1456,7 @@ func risk_command(action: String,index: int=0) -> bool:
 	if not in_safe_zone() or paused_game or encounter_active or risk.is_active():
 		return false
 	if action=="raid":
-		if risk.raid_available(index,settlement.owned.size(),faction.healthy_count()) and not risk_save_pending and not save_blocked:
+		if nest_cleared and risk.raid_available(index,settlement.owned.size(),faction.healthy_count()) and not risk_save_pending and not save_blocked:
 			_confirm_risk("raid",index)
 			return true
 		return false
@@ -1461,7 +1481,7 @@ func risk_command(action: String,index: int=0) -> bool:
 		"retry_save":
 			success=_risk_persist()
 	notice=risk.last_result
-	if success:
+	if success and action!="retry_save":
 		_risk_persist()
 	_update_hud()
 	return success

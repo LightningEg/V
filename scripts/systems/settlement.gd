@@ -272,7 +272,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Settlement depot limit reached."}
 	var rect:=building_rect(cells)
 	for point in opportunity_points:
-		if rect.grow(1.5).has_point(Vector2(point.x,point.z)):
+		var clearance:=3.5 if point==opportunity_points.back() else 1.5
+		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
 			return {"ok":false,"reason":"Keep opportunity site accessible."}
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):

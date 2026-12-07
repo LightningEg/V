@@ -60,6 +60,12 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.hud.cache_panel),"cache panel within portrait "+tag)
+		world.hud.management_tab="risk"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.risk_panel.panel),"risk panel within portrait "+tag)
+		if dims==Vector2i(540,960):
+			capture("risk-"+tag)
 		world.set_management(false)
 	world.queue_free()
 	await process_frame

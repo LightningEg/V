@@ -73,10 +73,13 @@ func begin_raid(index: int,town: Settlement,healthy: int,living: int) -> bool:
 	# Use actual routes to the protected gate. Reject rather than start an impossible wave.
 	for i in range(count):
 		var spawn:=Vector3(-2.0+float(i)*1.0,0,-15.5)
-		var route:=town.worker_path(spawn,GATE)
+		var target:=GATE+Vector3((float(i)-float(count-1)*0.5)*0.48,0,0)
+		if town.worker_path(GATE,target).is_empty():
+			target=GATE
+		var route:=town.worker_path(spawn,target)
 		if route.is_empty():
 			for alternate in [Vector3(-3,0,-13),Vector3(3,0,-13),Vector3(0,0,-10.5),Vector3(-1.0,0,-10.5)]:
-				route=town.worker_path(alternate,GATE)
+				route=town.worker_path(alternate,target)
 				if not route.is_empty():
 					spawn=alternate
 					break
@@ -84,7 +87,7 @@ func begin_raid(index: int,town: Settlement,healthy: int,living: int) -> bool:
 			last_result="Gate approach blocked. Free a northern approach."
 			routes.clear()
 			return false
-		units.append({"position":spawn,"hp":int(cfg["unit_hp"])})
+		units.append({"position":spawn,"hp":int(cfg["unit_hp"]),"target":target})
 		routes[i]=route
 	cycle_peak=maxi(cycle_peak,living)
 	serial+=1
@@ -133,6 +136,8 @@ func approach(delta: float,town: Settlement,player_pos: Vector3,guards: Array) -
 	active["elapsed"]+=dt
 	var units: Array=active["units"]
 	var raid: bool=active["kind"]=="raid"
+	if alive_count()==0:
+		return {"done":true,"won":true,"hit":0}
 	if raid and float(active["elapsed"])<float(cfg["warning_seconds"]):
 		return {}
 	var at_gate:=0
@@ -142,7 +147,7 @@ func approach(delta: float,town: Settlement,player_pos: Vector3,guards: Array) -
 		var pos: Vector3=units[i]["position"]
 		if raid:
 			if not routes.has(i):
-				routes[i]=town.worker_path(pos,GATE)
+				routes[i]=town.worker_path(pos,units[i]["target"])
 			var route: Array=routes[i]
 			var budget:=float(cfg["unit_speed"])*dt
 			while not route.is_empty() and budget>0.00001:
@@ -153,7 +158,7 @@ func approach(delta: float,town: Settlement,player_pos: Vector3,guards: Array) -
 				else:
 					pos=pos.move_toward(route[0],budget)
 					budget=0.0
-			if pos.distance_to(GATE)<0.65:
+			if pos.distance_to(units[i]["target"])<0.65:
 				at_gate+=1
 		else:
 			var center: Vector3=active["center"]
@@ -198,7 +203,7 @@ func resolve(ledger: Ledger,faction,workers: Array,retreat: bool=false) -> Dicti
 	var id: int=active["id"]
 	var kind: String=active["kind"]
 	var index: int=active["index"]
-	var victory:=alive_count()==0 and not retreat
+	var victory:=alive_count()==0
 	var severity:=remaining_fraction()
 	var damage:=0
 	var lost: Dictionary={}
@@ -222,7 +227,7 @@ func resolve(ledger: Ledger,faction,workers: Array,retreat: bool=false) -> Dicti
 					return a.recruit_id>b.recruit_id)
 				var death_allowed:=severity>=0.75 and deaths_cycle<2
 				for worker in ordered:
-					if not faction.is_healthy(worker.recruit_id):
+					if not faction.is_healthy(worker.recruit_id) or (not worker.ready_guard() and worker.position.distance_to(Settlement.HQ)>7.0):
 						continue
 					if death_allowed and worker.cargo>0:
 						continue
@@ -230,7 +235,7 @@ func resolve(ledger: Ledger,faction,workers: Array,retreat: bool=false) -> Dicti
 					break
 				if casualty<0:
 					for worker in ordered:
-						if faction.is_healthy(worker.recruit_id):
+						if faction.is_healthy(worker.recruit_id) and (worker.ready_guard() or worker.position.distance_to(Settlement.HQ)<=7.0):
 							casualty=worker.recruit_id
 							death_allowed=false
 							break
@@ -274,7 +279,7 @@ func repair(ledger: Ledger,kind: String) -> bool:
 	return true
 
 func release_recovery(faction) -> bool:
-	if is_active() or not recovery_lock or gate_hp<100 or faction.injured_count()>0 or faction.healthy_count()<2:
+	if is_active() or (not recovery_lock and not (deaths_cycle>0 and faction.healthy_count()>=cycle_peak)) or gate_hp<100 or faction.injured_count()>0 or faction.healthy_count()<2:
 		last_result="Repair gate and treat injuries before releasing recovery."
 		return false
 	# Two deaths across incomplete recovery; replacement, repair and treatment
@@ -282,7 +287,7 @@ func release_recovery(faction) -> bool:
 	if faction.healthy_count()>=cycle_peak:
 		deaths_cycle=0
 	recovery_lock=false
-	last_result="Recovery complete. Risk is optional again."
+	last_result="Recovery complete. Loss budget resets after full replacement." if deaths_cycle>0 else "Recovery complete. Risk is optional again."
 	return true
 
 func claim_raid_reward(index: int,ledger: Ledger) -> bool:
@@ -354,7 +359,7 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 	for key in ["seed","gate","deaths_cycle","deaths_total","cycle_peak","serial","resolved"]:
 		if not data.get(key) is int:
 			return false
-	if data["gate"]<0 or data["gate"]>100 or data["deaths_cycle"]<0 or data["deaths_cycle"]>2 or data["deaths_total"]<data["deaths_cycle"] or data["cycle_peak"]<3 or data["cycle_peak"]>6 or data["serial"]<0 or data["serial"]>4 or data["resolved"]<0 or data["resolved"]>data["serial"]:
+	if data["gate"]<0 or data["gate"]>100 or data["deaths_total"]>3 or data["deaths_cycle"]<0 or data["deaths_cycle"]>2 or data["deaths_total"]<data["deaths_cycle"] or data["cycle_peak"]<3 or data["cycle_peak"]>6 or data["serial"]<0 or data["serial"]>4 or data["resolved"]<0 or data["resolved"]>data["serial"]:
 		return false
 	if not data.get("lock") is bool or not data.get("result") is String or not data.get("loss") is Dictionary or not data.get("active") is Dictionary:
 		return false
@@ -390,8 +395,19 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 		for unit in wave["units"]:
 			if not unit is Dictionary or not unit.get("hp") is int or unit["hp"]<0 or unit["hp"]>int(cfg["unit_hp"]) or not unit.get("position") is Vector3 or not unit["position"].is_finite() or absf(unit["position"].x)>23 or absf(unit["position"].z)>23 or absf(unit["position"].y)>0.01:
 				return false
-			if raid and town.worker_path(unit["position"],GATE).is_empty():
+			if raid:
+				if not unit.get("target") is Vector3 or not unit["target"].is_finite() or unit["target"].distance_to(GATE)>2.0 or town.worker_path(unit["position"],unit["target"]).is_empty():
+					return false
+			elif unit["position"].distance_to(wave["center"])>3.2:
 				return false
+	var resolved_count:=0
+	for state in data["raids"]:
+		if state!="open":
+			resolved_count+=1
+	if data["site_state"][3]!="open":
+		resolved_count+=1
+	if resolved_count!=data["resolved"] or not _valid_report(data["loss"],data["resolved"]):
+		return false
 	if faction.healthy_count()<2 or (faction.injured_count()>0 and not data["lock"]) or (data["gate"]<100 and not data["lock"]):
 		return false
 	seed_value=data["seed"]
@@ -411,4 +427,16 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 	last_result=data["result"]
 	last_loss=data["loss"].duplicate(true)
 	routes.clear()
+	return true
+
+func _valid_report(report: Dictionary,resolved: int) -> bool:
+	if resolved==0:
+		return report.is_empty()
+	if report.get("id")!=resolved or not report.get("kind") in ["raid","patrol"] or not report.get("index") is int or report["index"]<0 or report["index"]>3 or not report.get("victory") is bool or not report.get("retreat") is bool or not report.get("gate") is int or report["gate"]<0 or report["gate"]>25 or not report.get("stock") is Dictionary or not report.get("casualty") is int or report["casualty"]< -1 or report["casualty"]>=6 or not report.get("status") in ["","injured","dead"]:
+		return false
+	if (report["casualty"]==-1)!=(report["status"]==""):
+		return false
+	for key in report["stock"]:
+		if not Ledger.KINDS.has(key) or not report["stock"][key] is int or report["stock"][key]<0 or report["stock"][key]>60:
+			return false
 	return true

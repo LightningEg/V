@@ -12,6 +12,8 @@ var worker_selects := {}
 var worker_labels := {}
 var buy_labels := {}
 var sell_labels := {}
+var bulk_buy: Dictionary={}
+var bulk_sell: Dictionary={}
 var _syncing := false
 var _last_count := -1
 var _post_list: Array=[]
@@ -81,8 +83,8 @@ func _ready() -> void:
 		name_label.custom_minimum_size.x = 62
 		buy_labels[kind] = _button(row,"Buy 1",func(): command.emit("buy",-1,kind,1))
 		sell_labels[kind] = _button(row,"Sell 1",func(): command.emit("sell",-1,kind,1))
-		_button(row,"+5",func(): command.emit("buy",-1,kind,5))
-		_button(row,"−5",func(): command.emit("sell",-1,kind,5))
+		bulk_buy[kind]=_button(row,"+5",func(): command.emit("buy",-1,kind,5))
+		bulk_sell[kind]=_button(row,"−5",func(): command.emit("sell",-1,kind,5))
 	column.add_child(HSeparator.new())
 	contract_line = _line(column,"",14)
 	_button(column,"Deliver contract",func(): command.emit("contract",-1,"",1))
@@ -174,7 +176,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 				if other!=id and economy.guard_posts[other]==posts[i]:
 					blocked=true
 			select.set_item_disabled(i+4,blocked)
-		worker_labels[id].text = "%s %d/%d" % [worker.state,worker.cargo,worker.cap]
+		worker_labels[id].text = "%s %d/%d" % [worker.state,worker.cargo,worker.cap] if economy.is_healthy(id) else str(economy.health[id]).to_upper()+(" · treat in Risk" if economy.health[id]=="injured" else " · replace")
 	for kind in target_labels:
 		var target: SpinBox=target_labels[kind]
 		target.max_value=economy.ledger.storage_capacity
@@ -199,6 +201,8 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		sell_labels[kind].text = "S %dg (%d)" % [economy.price(kind,"sell"),economy.sell_left[kind]]
 		buy_labels[kind].disabled = int(economy.buy_left[kind]) <= 0 or economy.ledger.free_storage()<=0 or economy.ledger.gold()<economy.price(kind,"buy")
 		sell_labels[kind].disabled = int(economy.sell_left[kind]) <= 0 or economy.ledger.available(kind)<=0 or economy.ledger.gold()+economy.price(kind,"sell")>economy.ledger.treasury_capacity
+		bulk_buy[kind].disabled=int(economy.buy_left[kind])<5 or economy.ledger.free_storage()<5 or economy.ledger.gold()<5*economy.price(kind,"buy")
+		bulk_sell[kind].disabled=int(economy.sell_left[kind])<5 or economy.ledger.available(kind)<5 or economy.ledger.gold()+5*economy.price(kind,"sell")>economy.ledger.treasury_capacity
 	var c: Dictionary = economy.config["market"]["contract"]
 	contract_line.text = "Contract: complete" if economy.contract_done else "Contract: %d wood + %d scrap → %d gold" % [c["wood"],c["scrap"],c["gold"]]
 	feedback.text = economy.last_result

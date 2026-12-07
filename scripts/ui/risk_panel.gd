@@ -91,11 +91,13 @@ func refresh(world,show_panel: bool) -> void:
 	var risk: Threats=world.risk
 	var faction=world.faction
 	var ledger=world.inventory
-	summary.text="Gate %d/100 · Healthy %d/%d · Ready guards %d\nLoss budget %d/2 deaths since full recovery" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),world.ready_guard_count(),risk.deaths_cycle]
+	summary.text="Gate %d/100 · Healthy %d/%d · Gate guards %d\nLoss budget %d/2 deaths since full recovery" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),world.ready_coverage(Threats.GATE),risk.deaths_cycle]
 	for i in range(3):
 		var required: int=int(risk.cfg["raid_land"][i])
 		raids[i].text="Raid %d · %d infected · %d land" % [i+1,risk.cfg["raid_units"][i],required] if risk.raids[i]=="open" else "Raid %d · %s" % [i+1,risk.raids[i].capitalize()]
-		raids[i].disabled=not risk.raid_available(i,world.settlement.owned.size(),faction.healthy_count()) or world.risk_save_pending or world.save_blocked
+		if not world.nest_cleared and risk.raids[i]=="open":
+			raids[i].text+=" · Clear nest first"
+		raids[i].disabled=not world.nest_cleared or not risk.raid_available(i,world.settlement.owned.size(),faction.healthy_count()) or world.risk_save_pending or world.save_blocked
 		raid_rewards[i].visible=risk.raids[i]=="won" and not risk.raid_paid[i]
 		raid_rewards[i].text="Claim raid %d · %d gold" % [i+1,risk.cfg["raid_rewards"][i]]
 		raid_rewards[i].disabled=ledger.gold()+int(risk.cfg["raid_rewards"][i])>ledger.treasury_capacity
@@ -121,12 +123,12 @@ func refresh(world,show_panel: bool) -> void:
 		heal_wood[i].text="%d wood" % risk.cfg["heal_wood"]
 		heal_food[i].disabled=ledger.available("food")<int(risk.cfg["heal_food"])
 		heal_wood[i].disabled=ledger.available("wood")<int(risk.cfg["heal_wood"])
-	release.visible=risk.recovery_lock
+	release.visible=risk.recovery_lock or (risk.deaths_cycle>0 and faction.healthy_count()>=risk.cycle_peak)
 	release.disabled=risk.gate_hp<100 or faction.injured_count()>0 or faction.healthy_count()<2
 	retry.visible=world.risk_save_pending
 	for i in range(4):
 		var p: Vector3=risk.sites[i]
-		var direction: String=("N" if p.z<0 else "S")+("W" if p.x<0 else "E")
+		var direction: String=("N" if p.z<4 else "S")+("W" if p.x<0 else "E")
 		site_rows[i].text="%s · %s · %s %.0fm from HQ" % [Threats.SITE_NAMES[i],risk.site_state[i].capitalize(),direction,p.distance_to(Threats.GATE+Vector3(0,0,11.5))]
 		site_buttons[i].visible=i>0 and risk.site_state[i]=="earned"
 		site_buttons[i].text=["","Recruit survivor · 4 food","Trade · 5 food → 9 gold","Claim patrol · 6 gold"][i]

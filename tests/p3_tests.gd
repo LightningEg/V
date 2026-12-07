@@ -132,8 +132,9 @@ func _run() -> void:
 	check(world.strategy_panel.gear_panel.visible and not world.strategy_panel.build_panel.visible,"mobile gear tab separates controls")
 	world.set_management(false)
 	var before_wood: int=world.inventory.stock_snapshot()["wood"]
+	world.faction_command("target",-1,"wood",before_wood+8)
 	for i in range(400):
-		world.recruits[0].step(0.1,world.inventory)
+		world._tick_workers(0.1)
 	check(world.inventory.stock_snapshot()["wood"]>before_wood,"worker completes path around new buildings")
 	world.queue_free()
 	await process_frame
