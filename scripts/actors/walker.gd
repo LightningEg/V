@@ -1,4 +1,6 @@
 extends Node3D
+const Art=preload("res://scripts/view/field_art.gd")
+var _figure: Node3D
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 var home := Vector3.ZERO
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_material.albedo_color = Color("#ae6b56")
 	body.material_override = _material
 	add_child(body)
+	body.hide()
+	_figure=Art.figure(self,_material,1.35,0.0,true)
 	_ring = MeshInstance3D.new()
 	var disk := CylinderMesh.new()
 	disk.top_radius = reach
@@ -55,7 +59,8 @@ func _ready() -> void:
 	_caption = Label3D.new()
 	_caption.position.y = 1.75
 	_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_caption.font_size = 40
+	_caption.font_size = 34
+	_caption.outline_size=7
 	_caption.pixel_size = 0.009
 	add_child(_caption)
 	_refresh()
@@ -150,6 +155,7 @@ func _refresh() -> void:
 	if _material == null:
 		return
 	visible = is_alive()
+	Art.pose(_figure,position)
 	_ring.visible = active and state == "windup" and is_alive()
 	_material.albedo_color = Color("#f7dfb4") if _flash > 0.0 else (Color("#efad63") if state == "windup" else Color("#ae6b56"))
 	_caption.text = "STRIKE!  %d/%d" % [hp, max_hp] if state == "windup" else "WALKER  %d/%d" % [hp, max_hp]

@@ -43,6 +43,7 @@ func _button(caption: String, action: String) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(165,54)
+	button.clip_text=true
 	button.add_theme_font_size_override("font_size",20)
 	button.focus_mode = Control.FOCUS_NONE
 	var style := StyleBoxFlat.new()
@@ -68,7 +69,8 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	if attack_button.visible and (not fighting or auto or blocked):
 		attack_changed.emit(false)
 	attack_button.visible = fighting and not auto
-	return_button.visible = fighting
+	return_button.visible = fighting or (not safe and not available and not practice and site.is_empty())
+	return_button.text="Retreat" if fighting else "Return HQ"
 	manage_button.visible = safe and not fighting
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting

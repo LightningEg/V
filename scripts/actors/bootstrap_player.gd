@@ -1,4 +1,6 @@
 extends CharacterBody3D
+const Art=preload("res://scripts/view/field_art.gd")
+var _figure: Node3D
 ## P1 movement controller. Session owns inventory, HP and encounters.
 var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
@@ -50,6 +52,8 @@ func _ready() -> void:
 	material.albedo_color = Color("#e6b864")
 	visual.material_override = material
 	add_child(visual)
+	visual.hide()
+	_figure=Art.figure(self,material,1.5,-0.75,false,true)
 	var nose := MeshInstance3D.new()
 	var nose_mesh := BoxMesh.new()
 	nose_mesh.size = Vector3(0.16, 0.14, 0.30)
@@ -59,6 +63,7 @@ func _ready() -> void:
 	dark.albedo_color = Color("#28382e")
 	nose.material_override = dark
 	add_child(nose)
+	nose.hide()
 	_tool = Node3D.new()
 	_tool.position = Vector3(0.45, 0.05, 0)
 	add_child(_tool)
@@ -106,3 +111,4 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.001:
 		face(direction)
 	move_and_slide()
+	Art.pose(_figure,position,false)

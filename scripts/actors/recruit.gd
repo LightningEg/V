@@ -1,4 +1,6 @@
 extends Node3D
+const Art=preload("res://scripts/view/field_art.gd")
+var _figure: Node3D
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 var settlement: Settlement
@@ -57,6 +59,8 @@ func _ready() -> void:
 	_material.albedo_color = Color("#95b8a0")
 	_body.material_override = _material
 	add_child(_body)
+	_body.hide()
+	_figure=Art.figure(self,_material,1.18,0.0)
 	_cargo_mesh = MeshInstance3D.new()
 	var crate := BoxMesh.new()
 	crate.size = Vector3(0.42,0.32,0.4)
@@ -67,9 +71,10 @@ func _ready() -> void:
 	_cargo_mesh.material_override = cm
 	add_child(_cargo_mesh)
 	_label = Label3D.new()
-	_label.position.y = 1.4
+	_label.position.y = 1.48
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.font_size = 36
+	_label.font_size = 32
+	_label.outline_size=7
 	_label.pixel_size = 0.009
 	add_child(_label)
 	_refresh()
@@ -231,6 +236,7 @@ func _refresh() -> void:
 	if _label == null:
 		return
 	visible=health_status!="dead"
+	Art.pose(_figure,position)
 	_label.text = "R%d · %s %d/%d" % [recruit_id+1,state.to_upper(),cargo,cap]
 	_cargo_mesh.visible = cargo > 0
 	_material.albedo_color = Color("#ad796b") if health_status=="injured" else (Color("#c1a571") if role == "guard" else Color("#95b8a0"))

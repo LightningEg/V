@@ -1,4 +1,4 @@
-name: P0–P5 Godot smoke
+name: P0–P6 Godot demo
 on:
   push:
     branches: ["prototype/v0.1"]
@@ -119,7 +119,7 @@ jobs:
       - name: Upload rendered UI previews
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.05-rendered-previews
+          name: Outpost-v0.10-rendered-previews
           path: screenshots/
           if-no-files-found: error
           retention-days: 90
@@ -189,7 +189,7 @@ jobs:
       - name: Upload Android playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.05-Android
+          name: Outpost-v0.10-Android
           path: build/android/Outpost.apk
           if-no-files-found: error
           retention-days: 90
@@ -215,7 +215,7 @@ jobs:
       - name: Upload Windows playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.05-Windows
+          name: Outpost-v0.10-Windows
           path: build/windows/
           if-no-files-found: error
           retention-days: 90

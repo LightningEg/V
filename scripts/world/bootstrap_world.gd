@@ -19,6 +19,7 @@ const Threats = preload("res://scripts/systems/threats.gd")
 const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
+const Art=preload("res://scripts/view/field_art.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -115,19 +116,21 @@ func _ready() -> void:
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#202d28")
+	environment.background_color = Color("#25352e")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c9d5c4")
-	environment.ambient_light_energy = 0.65
+	environment.ambient_light_color = Color("#d6e0ce")
+	environment.ambient_light_energy = 0.72
 	env_node.environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-50, -30, 0)
-	sun.light_energy = 1.1
+	sun.light_energy = 1.05
+	sun.light_color=Color("#fff1d9")
+	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
 	add_child(sun)
-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#71856b"), true)
+	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#70866a"), true)
 	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
 	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
 	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Color("#445b4f"), true)
@@ -139,13 +142,15 @@ func _ready() -> void:
 	var cell := float(world["cell_size"])
 	var cells := int(world["section_cells"])
 	var section := cell * cells
-	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#96a78a"))
+	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#8b9e81"))
 	for i in range(cells + 1):
 		var p := -section / 2.0 + i * cell
-		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#657c68"))
-		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#657c68"))
+		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#758d72"))
+		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#758d72"))
 	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Color("#354b47"), true)
 	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Color("#263833"))
+	Art.hq(self)
+	Art.terrain(self)
 	_label("HQ / SAFE", Vector3(0, 3.0, -2), Color("#fff4d6"))
 	_box(self, "Obstacle", Vector3(3, 1.2, 2), Vector3(5, 0.6, 4), Color("#8b8c78"), true)
 
@@ -155,20 +160,22 @@ func _ready() -> void:
 	for i in range(3):
 		var pos := Vector3(-11 + i * 1.35, 0, 2)
 		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true)
-		_box(resources, "Canopy%d" % i, Vector3(1.3, 1.2, 1.3), pos + Vector3(0, 2, 0), Color("#35634e"))
+		Art.tree(resources,pos,i)
 		_add_resource(resources, "wood", i, pos)
 	_label("WOOD", Vector3(-9.5, 3, 2), Color("#f4ead5"))
 	for i in range(3):
 		var pos := Vector3(10 + i * 1.35, 0, -1)
 		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true)
+		Art.scrap(resources,pos,i)
 		_add_resource(resources, "scrap", i, pos)
 	_label("SCRAP", Vector3(11.5, 1.6, -1), Color("#f4ead5"))
 	for i in range(3):
 		var pos := Vector3(-11 + i * 1.35, 0, -6)
-		_box(resources, "Food%d" % i, Vector3(0.8, 0.5, 0.8), pos + Vector3(0, 0.25, 0), Color("#c1ab56"))
+		_box(resources, "Food%d" % i, Vector3(0.8, 0.14, 0.8), pos + Vector3(0, 0.07, 0), Color("#8d754d"))
+		Art.food(resources,pos,i)
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
-	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#a4684c"))
+	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#9d6d52"))
 	_label("INFECTED / OPTIONAL FIGHT", Vector3(10, 2.2, -13.5), Color("#ffdfbd"))
 	var enemy_root := Node3D.new()
 	enemy_root.name = "Walkers"
@@ -305,8 +312,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			if encounter_active or risk.is_active():
 				start_guided_return()
-			else:
-				notice = "Retreat shortcut is available during a fight."
+			elif not in_safe_zone():
+				_guide_home()
 
 func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
@@ -815,8 +822,9 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	label.text = caption
 	label.position = pos
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 48
-	label.pixel_size = 0.012
+	label.font_size = 42
+	label.outline_size=8
+	label.pixel_size = 0.011
 	label.modulate = color
 	add_child(label)
 
@@ -938,11 +946,15 @@ func _mobile_command(action: String) -> void:
 				auto_melee = true
 				notice = "Fight accepted · auto melee enabled."
 		"auto":
-			if encounter_active:
+			if encounter_active or risk.is_active():
 				auto_melee = not auto_melee
 				touch_attack = false
+				notice="Auto attack enabled." if auto_melee else "Manual attack enabled."
 		"retreat":
-			start_guided_return()
+			if encounter_active or risk.is_active():
+				start_guided_return()
+			elif not in_safe_zone():
+				_guide_home()
 		"manage":
 			set_management(true)
 
@@ -1025,6 +1037,7 @@ func _spawn_building(item: Dictionary) -> void:
 	building_root.add_child(group)
 	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
 	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
+	Art.building(group,kind,rect,height)
 	var entry: Vector3=item["access"]
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	var label:=Label3D.new()
@@ -1056,8 +1069,8 @@ func _spawn_section(section: Vector2i) -> void:
 	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#657c68"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#657c68"))
+		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#758d72"))
+		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#758d72"))
 
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")
@@ -1134,6 +1147,10 @@ func _spawn_region_resources(section: Vector2i) -> void:
 			var pos:=approach+Vector3((i-1)*1.15,0,-1.2)
 			var color:=Color("#587e4e") if kind=="wood" else Color("#a5aba0")
 			_box(region_root,"RegionalNode%d" % (index_base+i),Vector3(0.65,0.85,0.65),pos+Vector3(0,0.425,0),color)
+			if kind=="wood":
+				Art.tree(region_root,pos,i)
+			else:
+				Art.scrap(region_root,pos,i)
 			_add_resource(region_root,kind,index_base+i,pos)
 		var label:=Label3D.new()
 		label.text=Settlement.REGIONS[section][0].to_upper()
@@ -1366,16 +1383,7 @@ func _sync_risk_units() -> void:
 	while risk_units.size()<count:
 		var unit:=Node3D.new()
 		unit.name="ThreatUnit%d" % risk_units.size()
-		var body:=MeshInstance3D.new()
-		var mesh:=CapsuleMesh.new()
-		mesh.radius=0.36
-		mesh.height=1.35
-		body.mesh=mesh
-		body.position.y=0.675
-		var mat:=StandardMaterial3D.new()
-		mat.albedo_color=Color("#b26d57")
-		body.material_override=mat
-		unit.add_child(body)
+		Art.figure(unit,Art.material(Color("#b26d57")),1.35,0.0,true)
 		var label:=Label3D.new()
 		label.name="HP"
 		label.position.y=1.6
@@ -1389,6 +1397,7 @@ func _sync_risk_units() -> void:
 		var record: Dictionary=risk.active["units"][i]
 		var unit: Node3D=risk_units[i]
 		unit.position=record["position"]
+		Art.pose(unit.get_node_or_null("Figure") as Node3D,unit.position)
 		unit.visible=int(record["hp"])>0
 		var label: Label3D=unit.get_node("HP")
 		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(player.global_position,unit.position).length()<=1.8
