@@ -6,12 +6,13 @@ const Strategy=preload("res://scripts/systems/strategy.gd")
 const Economy=preload("res://scripts/systems/faction_economy.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
-const VERSION:=1
+const Threats=preload("res://scripts/systems/threats.gd")
+const VERSION:=2
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
 const ROLES=["idle","wood","scrap","food","guard"]
-const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead"]
 
 static func capture(world) -> Dictionary:
 	var items:Array=[]
@@ -19,7 +20,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"]})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -27,7 +28,8 @@ static func capture(world) -> Dictionary:
 		"ledger":{"stock":world.inventory.stock_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
-		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned},
+		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
+		"threats":world.risk.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
 		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
 
@@ -51,7 +53,7 @@ static func read_raw(path: String) -> Dictionary:
 	if _digest(payload)!=bytes.slice(8,40):
 		return {}
 	var data: Variant=bytes_to_var(payload)
-	return data if data is Dictionary and data.get("schema")==VERSION else {}
+	return data if data is Dictionary and data.get("schema") in [1,VERSION] else {}
 
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg).is_empty():
@@ -116,8 +118,11 @@ static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
 
 static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
-	if data.get("schema")!=VERSION:
+	var legacy: bool=data.get("schema")==1
+	if not legacy and data.get("schema")!=VERSION:
 		return {}
+	if legacy:
+		data=data.duplicate(true)
 	for key in ["ledger","gear","faction","player","practice"]:
 		if not data.get(key) is Dictionary:
 			return {}
@@ -167,6 +172,20 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not quantities(fd.get("targets"),stock.storage_capacity,false) or not quantities(fd.get("buy"),int(cfg["market"]["offer_units"]),false) or not quantities(fd.get("sell"),int(cfg["market"]["offer_units"]),false):
 		return {}
 	faction.recruited=fd["recruited"]
+	if legacy:
+		fd["health"]={}
+		for id in range(faction.recruited):
+			fd["health"][id]="healthy"
+	if not fd.get("health") is Dictionary or fd["health"].size()!=faction.recruited:
+		return {}
+	for id in range(faction.recruited):
+		if not fd["health"].get(id) in ["healthy","injured","dead"]:
+			return {}
+		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="idle":
+			return {}
+	faction.health=fd["health"].duplicate()
+	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
+		return {}
 	if fd["assignments"].size()!=faction.recruited or fd["posts"].size()>faction.recruited:
 		return {}
 	var posts_used: Dictionary={}
@@ -195,7 +214,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		return {}
 	for id in range(faction.recruited):
 		var worker: Variant=data["workers"][id]
+		if legacy and worker is Dictionary:
+			worker["health"]="healthy"
 		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
+			return {}
+		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="idle")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
 		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not worker["cargo_kind"] in Ledger.KINDS):
 			return {}
@@ -219,4 +242,14 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		return {}
 	if (data["practice"]["claimed"] or data["practice"]["earned"]) and not town.owned.has(Vector2i(2,0)):
 		return {}
-	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"data":data}
+	var risk:=Threats.new(cfg)
+	if legacy:
+		# Version 1 predates all raid exposure. Preserve all progress and create
+		# deterministic opportunity sites around the existing validated layout.
+		if not risk.initialize_sites(town,20261207):
+			return {}
+		data["threats"]=risk.snapshot()
+		data["schema"]=VERSION
+	elif not data.get("threats") is Dictionary or not risk.restore(data["threats"],town,faction):
+		return {}
+	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"data":data}

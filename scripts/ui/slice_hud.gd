@@ -23,6 +23,7 @@ var notice_line: Label
 var combat_line: Label
 var gear_line: Label
 var save_line: Label
+var risk_line: Label
 var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
@@ -65,6 +66,7 @@ func _ready() -> void:
 	combat_line.visible = false
 	gear_line = _line(column,"",13,Color("#d7be82"))
 	save_line=_line(column,"",12,Color("#a7b9a3"))
+	risk_line=_line(column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -78,6 +80,7 @@ func _ready() -> void:
 	cache_tab = _button(choices,"Cache",func(): management_tab="cache",48)
 	_button(choices,"Gear",func(): management_tab="gear",48)
 	_button(choices,"Build",func(): management_tab="build",48)
+	_button(choices,"Risk",func(): management_tab="risk",48)
 	_button(choices,"Close",func(): close_management.emit(),48)
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
@@ -234,6 +237,9 @@ func _apply_safe_area() -> void:
 		panel.offset_left=m.x
 		panel.offset_right=-m.z
 	top_panel.offset_top=m.y
-	tabs.offset_top=282+m.y
-	cache_panel.offset_top=358+m.y
+	tabs.offset_top=306+m.y
+	cache_panel.offset_top=382+m.y
 	cache_panel.offset_bottom=-m.w
+
+func update_risk_status(value: String) -> void:
+	risk_line.text=value

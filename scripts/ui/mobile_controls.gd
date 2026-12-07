@@ -11,6 +11,7 @@ var attack_button: Button
 var return_button: Button
 var manage_button: Button
 var practice_button: Button
+var site_button: Button
 var _buttons: VBoxContainer
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 	return_button = _button("Retreat","retreat")
 	manage_button = _button("Manage HQ","manage")
 	practice_button=_button("Practice fight","practice")
+	site_button=_button("Explore site","site")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
@@ -57,7 +59,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false) -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="") -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	action_button.visible = available and not fighting
@@ -69,6 +71,8 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	return_button.visible = fighting
 	manage_button.visible = safe and not fighting
 	practice_button.visible=practice and not fighting
+	site_button.visible=not site.is_empty() and not fighting
+	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")
 
 func cancel() -> void:
 	joystick.cancel()

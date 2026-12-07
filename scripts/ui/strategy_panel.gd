@@ -285,5 +285,5 @@ func _apply_safe_area() -> void:
 	for panel in [gear_panel,build_panel]:
 		panel.offset_left=m.x
 		panel.offset_right=-m.z
-		panel.offset_top=358+m.y
+		panel.offset_top=382+m.y
 		panel.offset_bottom=-m.w

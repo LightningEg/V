@@ -158,7 +158,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	var posts: Array=town.post_keys() if town!=null else ["HQ watch"]
 	if _last_count != workers.size() or _post_list!=posts:
 		_build_workers(workers,posts)
-	summary.text = "Gold %d/%d · Recruits %d/%d" % [economy.ledger.gold(),economy.ledger.treasury_capacity,economy.recruited,economy.max_recruits]
+	summary.text = "Gold %d/%d · Recruits %d/%d" % [economy.ledger.gold(),economy.ledger.treasury_capacity,economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id
@@ -167,6 +167,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		if worker.requested_role=="guard":
 			index=4+posts.find(worker.guard_post)
 		select.select(maxi(0,index))
+		select.disabled=not economy.is_healthy(id)
 		for i in range(posts.size()):
 			var blocked:=false
 			for other in economy.guard_posts:
@@ -187,9 +188,9 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	post_summary.text="Guard posts %d · Ready %d · Assigned %d" % [posts.size(),ready,economy.guard_posts.size()]
 	var prices: Dictionary = economy.config["workers"]["recruit_cost"]
 	recruit_button.text = "Recruit · %d food + %d gold" % [prices["food"],prices["gold"]]
-	recruit_button.disabled = economy.recruited >= economy.max_recruits or economy.ledger.available("food")<int(prices["food"]) or economy.ledger.gold()<int(prices["gold"])
+	recruit_button.disabled = economy.living_count() >= economy.max_recruits or economy.ledger.available("food")<int(prices["food"]) or economy.ledger.gold()<int(prices["gold"])
 	var missing:=maxi(0,int(prices["gold"])-economy.ledger.gold())
-	recovery_button.visible=missing>0 and economy.recruited<economy.max_recruits
+	recovery_button.visible=missing>0 and economy.living_count()<economy.max_recruits
 	recovery_button.text="Recovery · %d food + %d gold + %d wood" % [prices["food"],economy.ledger.gold(),missing*int(economy.config["market"]["recovery_wood_per_gold"])]
 	recovery_button.disabled=economy.ledger.available("food")<int(prices["food"]) or economy.ledger.available("wood")<missing*int(economy.config["market"]["recovery_wood_per_gold"])
 	reward_button.visible=reward
@@ -206,5 +207,5 @@ func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x
 	panel.offset_right=-m.z
-	panel.offset_top=358+m.y
+	panel.offset_top=382+m.y
 	panel.offset_bottom=-m.w

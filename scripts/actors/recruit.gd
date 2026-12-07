@@ -5,6 +5,8 @@ var settlement: Settlement
 var route_revision := -1
 var guard_post := ""
 var production_target := -1
+var target_policy: Dictionary={}
+var in_flight_by_kind: Dictionary={}
 var in_flight_other := 0
 var work_factor := 1.0
 var recruit_id := 0
@@ -98,7 +100,7 @@ func _start_role() -> void:
 		else:
 			state = "idle"
 		return
-	if role in ["wood","scrap","food"] and production_target==0:
+	if role in ["wood","scrap","food"] and int(target_policy.get(role,production_target))==0:
 		state="target met"
 		return
 	if settlement != null:
@@ -242,7 +244,10 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 		return false
 	if ledger.free_storage()<=0:
 		return false
-	return production_target<0 or int(ledger.stock_snapshot()[chosen])+in_flight_other+cargo<production_target
+	var target:=int(target_policy.get(chosen,production_target))
+	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
+	var held:=cargo if cargo_kind==chosen else 0
+	return target<0 or int(ledger.stock_snapshot()[chosen])+other+held<target
 
 func set_guard_post(post: String) -> void:
 	if post==guard_post:

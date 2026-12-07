@@ -15,6 +15,8 @@ const Strategy = preload("res://scripts/systems/strategy.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 const Save = preload("res://scripts/core/session_save.gd")
+const Threats = preload("res://scripts/systems/threats.gd")
+const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -72,6 +74,15 @@ var save_blocked:=false
 var save_elapsed:=0.0
 var save_path:=Save.DEFAULT_PATH
 var save_status:="Not saved"
+var risk: Threats
+var risk_panel: RiskPanel
+var risk_root: Node3D
+var gate_label: Label3D
+var gate_visual: MeshInstance3D
+var risk_markers: Array=[]
+var risk_units: Array=[]
+var risk_save_pending:=false
+var patrol_visual: Node3D
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -90,6 +101,10 @@ func _ready() -> void:
 	faction = Economy.new(inventory, config)
 	strategy=Strategy.new(inventory,config)
 	settlement=Settlement.new(inventory,config)
+	risk=Threats.new(config)
+	if not risk.initialize_sites(settlement,20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()):
+		push_error("Unable to place finite opportunities.")
+		return
 	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -193,6 +208,7 @@ func _ready() -> void:
 	region_root.name="RegionalResources"
 	add_child(region_root)
 	_create_world_signs()
+	_create_risk_visuals()
 	sound = Sound.new()
 	sound.name = "FeedbackAudio"
 	add_child(sound)
@@ -227,6 +243,10 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	risk_panel=RiskPanel.new()
+	risk_panel.name="RiskPanel"
+	add_child(risk_panel)
+	risk_panel.command.connect(risk_command)
 	build_ghost=_box(self,"BuildGhost",Vector3.ONE,Vector3.ZERO,Color(0.4,0.9,0.55,0.32)).get_child(0) as MeshInstance3D
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -268,11 +288,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_E:
 			begin_encounter()
 		KEY_F:
-			if encounter_active:
+			if encounter_active or risk.is_active():
 				auto_melee = not auto_melee
 				notice = "Auto-melee enabled." if auto_melee else "Manual melee."
 		KEY_R:
-			if encounter_active:
+			if encounter_active or risk.is_active():
 				start_guided_return()
 			else:
 				notice = "Retreat shortcut is available during a fight."
@@ -302,6 +322,10 @@ func _physics_process(delta: float) -> void:
 	if in_safe_zone() or settlement.at_depot(player.global_position):
 		deposit_and_recover()
 	_tick_workers(delta)
+	if risk.is_active():
+		_tick_risk(delta)
+		return
+	_update_risk_visuals()
 	if encounter_active:
 		_separate_walkers(delta)
 		gather_elapsed = 0.0
@@ -356,7 +380,7 @@ func alive_count() -> int:
 	return count
 
 func begin_encounter() -> bool:
-	if encounter_active or guided_return or paused_game:
+	if encounter_active or risk.is_active() or guided_return or paused_game:
 		return false
 	for walker in walkers:
 		if walker.returning():
@@ -533,14 +557,17 @@ func _update_hud() -> void:
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(player.global_position,_deposit_center)
-	hud.update_faction_status(faction.first_assigned, faction.recruited, inventory.gold(), offset, in_safe_zone())
+	hud.update_faction_status(faction.first_assigned, faction.living_count(), inventory.gold(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed)
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	hud.update_save_status(save_status)
+	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),"RECOVER" if risk.recovery_lock else ("RAID" if risk.is_active() else "SAFE")])
+	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	_update_build_ghost()
-	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0)
+	var site:=risk.site_index(player.global_position) if not risk.is_active() and not encounter_active else -1
+	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "")
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -614,9 +641,15 @@ func auto_attack_once() -> int:
 	return attack_once()
 
 func start_guided_return() -> bool:
+	if risk.is_active():
+		_finish_risk(true)
+		return _guide_home()
 	if not encounter_active:
 		return false
 	end_encounter("Voluntary retreat — safe walk to HQ.")
+	return _guide_home()
+
+func _guide_home() -> bool:
 	guided_return = true
 	return_route=settlement.path(player.global_position,_deposit_center)
 	if return_route.is_empty():
@@ -667,11 +700,13 @@ func _ask_restart() -> void:
 		if Save.clear(save_path):
 			get_tree().reload_current_scene()
 		else:
-			notice="Could not erase saved session.")
+			notice="Could not erase saved session."
+			dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 
 func _cache_command(action: String, kind: String, source: String) -> void:
-	if not in_safe_zone() or encounter_active or paused_game:
+	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
 		notice = "Manage inventory at the safe HQ pad."
 		return
 	var amount := 0
@@ -684,10 +719,12 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 			dialog.dialog_text = "Permanently discard up to 10 " + kind + " from " + source + "? Protected reserve stays."
 			add_child(dialog)
 			dialog.confirmed.connect(func():
-				if in_safe_zone() and not encounter_active and not paused_game:
+				if in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game:
 					var removed := inventory.discard_surplus(kind, source, 10)
 					notice = "Discarded %d %s." % [removed, kind]
-					_save_if_enabled())
+					_save_if_enabled()
+				dialog.queue_free())
+			dialog.canceled.connect(dialog.queue_free)
 			dialog.popup_centered()
 			return
 	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
@@ -756,7 +793,7 @@ func _spawn_recruit(id: int) -> void:
 	recruits.append(recruit)
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	if not in_safe_zone() or encounter_active or paused_game:
+	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
 		faction.last_result = "Manage faction at safe HQ."
 		return false
 	var success := false
@@ -789,7 +826,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		"recruit","recruit_recovery":
 			var new_id := faction.recruit(action=="recruit_recovery")
 			if new_id >= 0:
-				_spawn_recruit(new_id)
+				_admit_recruit(new_id)
 				success = true
 		"contract":
 			success = faction.complete_contract()
@@ -838,7 +875,7 @@ func _create_paths() -> void:
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
 
 func set_management(value: bool) -> void:
-	management_open = value and in_safe_zone() and not encounter_active and not paused_game
+	management_open = value and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
 	hud.set_management(management_open)
 	player.input_locked = management_open
 	mobile.cancel()
@@ -848,6 +885,13 @@ func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
+		"site":
+			var index:=risk.site_index(player.global_position)
+			if index>=0:
+				if index==3:
+					_confirm_risk("patrol",index)
+				else:
+					visit_site(index)
 		"practice":
 			start_practice()
 		"engage":
@@ -866,11 +910,12 @@ func _mobile_command(action: String) -> void:
 func _actor_points() -> Array:
 	var points: Array=[player.global_position]
 	for recruit in recruits:
-		points.append(recruit.global_position)
+		if recruit.health_status!="dead":
+			points.append(recruit.global_position)
 	return points
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
-	if not in_safe_zone() or encounter_active or paused_game:
+	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
 		notice="Manage gear and construction at HQ."
 		return false
 	var success:=false
@@ -992,13 +1037,18 @@ func _refresh_perimeter() -> void:
 
 func _tick_workers(delta: float) -> void:
 	for recruit in recruits:
+		if recruit.health_status!="healthy":
+			continue
 		var kind: String=recruit.role if recruit.role in ["wood","scrap","food"] else recruit.requested_role
+		recruit.target_policy=faction.targets
 		recruit.production_target=int(faction.targets.get(kind,-1))
 		recruit.work_factor=settlement.regional_factor(kind)
 		recruit.in_flight_other=0
+		recruit.in_flight_by_kind={"wood":0,"scrap":0,"food":0}
 		for other in recruits:
-			if other!=recruit and other.cargo_kind==kind:
-				recruit.in_flight_other+=other.cargo
+			if other!=recruit and other.health_status=="healthy" and recruit.in_flight_by_kind.has(other.cargo_kind):
+				recruit.in_flight_by_kind[other.cargo_kind]+=other.cargo
+		recruit.in_flight_other=int(recruit.in_flight_by_kind.get(kind,0))
 		recruit.step(delta,inventory)
 
 func _reconcile_guard_posts() -> void:
@@ -1068,7 +1118,7 @@ func _create_world_signs() -> void:
 		add_child(marker)
 
 func start_practice() -> bool:
-	if paused_game or encounter_active or guided_return or not in_arena(player.global_position) or alive_count()!=0:
+	if paused_game or encounter_active or risk.is_active() or guided_return or not in_arena(player.global_position) or alive_count()!=0:
 		return false
 	if hp<=int(config["player"]["retreat_hp"]):
 		return false
@@ -1092,6 +1142,8 @@ func save_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	save_elapsed=0.0
 	var ok:=Save.write(path,Save.capture(self),config)
 	save_status="Saved locally" if ok else "Save failed · previous file retained"
+	if ok:
+		risk_save_pending=false
 	return ok
 
 func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
@@ -1107,6 +1159,8 @@ func _restore_session(staged: Dictionary) -> void:
 	settlement=staged["settlement"]
 	strategy=staged["strategy"]
 	faction=staged["faction"]
+	risk=staged["risk"]
+	risk_save_pending=false
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
 		territory_extra.remove_child(child)
@@ -1129,6 +1183,7 @@ func _restore_session(staged: Dictionary) -> void:
 		_spawn_recruit(id)
 		var recruit: Recruit=recruits[id]
 		var record: Dictionary=data["workers"][id]
+		recruit.health_status=record["health"]
 		recruit.position=record["position"]
 		recruit.role=record["role"]
 		recruit.requested_role=record["requested"]
@@ -1176,9 +1231,12 @@ func _restore_session(staged: Dictionary) -> void:
 	mobile.cancel()
 	hud.set_paused_state(true)
 	_update_camera()
+	_rebuild_risk_markers()
+	_sync_risk_units()
+	_update_risk_visuals()
 	save_blocked=false
 	save_status="Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume"
-	notice="Session restored safely. Tap Resume."
+	notice="Paused threat restored. Resume or retreat deliberately." if risk.is_active() else "Session restored safely. Tap Resume."
 	_update_hud()
 
 func _update_build_ghost() -> void:
@@ -1199,3 +1257,308 @@ func _update_build_ghost() -> void:
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.32) if strategy_panel.valid_preview else Color(0.9,0.35,0.22,0.36)
+
+func _admit_recruit(id: int) -> void:
+	if id<recruits.size():
+		var recruit: Recruit=recruits[id]
+		recruit.position=recruit.home
+		recruit.cargo=0
+		recruit.cargo_kind=""
+		recruit.recover_health()
+		recruit.interval=strategy.work_interval()
+	else:
+		_spawn_recruit(id)
+
+func _create_risk_visuals() -> void:
+	risk_root=Node3D.new()
+	risk_root.name="Threats"
+	add_child(risk_root)
+	# Nonblocking gate markers: gate HP affects the raid model, never traps
+	# the player or destroys the protected HQ or worker routes.
+	for side in [-1,1]:
+		_box(risk_root,"GatePillar",Vector3(0.6,2.1,0.6),Threats.GATE+Vector3(side*1.45,1.05,0),Color("#6d7764"))
+	gate_visual=_box(risk_root,"GateLintel",Vector3(3.5,0.38,0.5),Threats.GATE+Vector3(0,2.15,0),Color("#9ca77d")).get_child(0) as MeshInstance3D
+	gate_label=Label3D.new()
+	gate_label.position=Threats.GATE+Vector3(0,2.7,0)
+	gate_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	gate_label.pixel_size=0.012
+	gate_label.font_size=38
+	risk_root.add_child(gate_label)
+	_rebuild_risk_markers()
+
+func _rebuild_risk_markers() -> void:
+	for node in risk_markers:
+		node.get_parent().remove_child(node)
+		node.queue_free()
+	risk_markers.clear()
+	for i in range(risk.sites.size()):
+		var node:=Node3D.new()
+		node.name="Opportunity%d" % i
+		node.position=risk.sites[i]
+		risk_root.add_child(node)
+		var color:=Color("#d8bc76") if i!=3 else Color("#bb7859")
+		_disk(node,"Site",1.5,Vector3(0,0.06,0),Color(color,0.65))
+		_box(node,"Marker",Vector3(0.75,0.8,0.75),Vector3(0,0.4,0),color)
+		var label:=Label3D.new()
+		label.text=Threats.SITE_NAMES[i]
+		label.position=Vector3(0,1.4,0)
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.pixel_size=0.011
+		label.font_size=36
+		node.add_child(label)
+		if i==3:
+			patrol_visual=Node3D.new()
+			node.add_child(patrol_visual)
+			for offset in [-0.8,0.8]:
+				_box(patrol_visual,"Infected",Vector3(0.5,1.2,0.5),Vector3(offset,0.6,0),Color("#a96651"))
+		risk_markers.append(node)
+
+func _sync_risk_units() -> void:
+	var count: int=risk.active.get("units",[]).size()
+	while risk_units.size()>count:
+		var old: Node3D=risk_units.pop_back()
+		risk_root.remove_child(old)
+		old.queue_free()
+	while risk_units.size()<count:
+		var unit:=Node3D.new()
+		unit.name="ThreatUnit%d" % risk_units.size()
+		var body:=MeshInstance3D.new()
+		var mesh:=CapsuleMesh.new()
+		mesh.radius=0.36
+		mesh.height=1.35
+		body.mesh=mesh
+		body.position.y=0.675
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_color=Color("#b26d57")
+		body.material_override=mat
+		unit.add_child(body)
+		var label:=Label3D.new()
+		label.name="HP"
+		label.position.y=1.6
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.pixel_size=0.01
+		label.font_size=36
+		unit.add_child(label)
+		risk_root.add_child(unit)
+		risk_units.append(unit)
+	for i in range(count):
+		var record: Dictionary=risk.active["units"][i]
+		var unit: Node3D=risk_units[i]
+		unit.position=record["position"]
+		unit.visible=int(record["hp"])>0
+		var label: Label3D=unit.get_node("HP")
+		label.text="INFECTED %d/%d" % [record["hp"],risk.cfg["unit_hp"]]
+
+func _update_risk_visuals() -> void:
+	if gate_label==null:
+		return
+	gate_label.text="NORTH GATE %d/100" % risk.gate_hp
+	var mat: StandardMaterial3D=gate_visual.material_override
+	mat.albedo_color=Color("#8da37b").lerp(Color("#ba654e"),1.0-float(risk.gate_hp)/100.0)
+	for i in range(risk_markers.size()):
+		risk_markers[i].visible=risk.site_state[i]=="open" and not (i==3 and risk.is_active() and risk.active["kind"]=="patrol")
+	if patrol_visual!=null and risk.site_state[3]=="open" and not paused_game:
+		# Harmless roaming preview; engagement uses actual active units.
+		patrol_visual.position=Vector3(sin(Time.get_ticks_msec()*0.001)*0.65,0,cos(Time.get_ticks_msec()*0.001)*0.65)
+	_sync_risk_units()
+
+func _risk_persist() -> bool:
+	if save_blocked:
+		risk_save_pending=true
+		notice="Reset invalid save or restore a valid backup before risk."
+		return false
+	if not autosave_enabled:
+		return true
+	if not save_checkpoint(save_path):
+		risk_save_pending=true
+		notice="Risk state not saved. Retry save at HQ before another challenge."
+		return false
+	return true
+
+func _confirm_risk(kind: String,index: int) -> void:
+	if risk.is_active() or encounter_active or paused_game:
+		return
+	var dialog:=ConfirmationDialog.new()
+	dialog.title="Accept optional "+kind+"?"
+	if kind=="raid":
+		dialog.dialog_text="Up to 25 gate damage, 20% of exposed stock and 1 recruit death. At least 2 healthy recruits and protected reserves always remain. Pause is safe. Retreat before contact avoids losses but forfeits this raid."
+	else:
+		dialog.dialog_text="Fight two roaming infected. Retreat ends the challenge; no settlement losses. One finite reward if cleared."
+	dialog.ok_button_text="Accept risk"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		if kind=="raid":
+			start_raid(index)
+		else:
+			visit_site(index,true)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+
+func start_raid(index: int) -> bool:
+	if not in_safe_zone() or paused_game or encounter_active or guided_return or risk.is_active() or risk_save_pending or save_blocked:
+		return false
+	var old:=risk.snapshot()
+	if not risk.begin_raid(index,settlement,faction.healthy_count(),faction.living_count()):
+		notice=risk.last_result
+		return false
+	if not _risk_persist():
+		risk.restore(old,settlement,faction)
+		return false
+	set_management(false)
+	auto_melee=true
+	attack_cooldown=0.0
+	notice=risk.last_result
+	_update_risk_visuals()
+	return true
+
+func visit_site(index: int,accepted: bool=false) -> bool:
+	if encounter_active or risk.is_active() or guided_return or paused_game or risk.site_index(player.global_position)!=index:
+		return false
+	if index==3 and (not accepted or risk_save_pending or save_blocked):
+		return false
+	var old:=risk.snapshot()
+	if not risk.visit(index,inventory):
+		notice=risk.last_result
+		return false
+	if index==3 and not _risk_persist():
+		risk.restore(old,settlement,faction)
+		return false
+	if index==3:
+		auto_melee=true
+		attack_cooldown=0.0
+	notice=risk.last_result
+	_save_if_enabled()
+	_update_risk_visuals()
+	return true
+
+func risk_command(action: String,index: int=0) -> bool:
+	if not in_safe_zone() or paused_game or encounter_active or risk.is_active():
+		return false
+	if action=="raid":
+		if risk.raid_available(index,settlement.owned.size(),faction.healthy_count()) and not risk_save_pending and not save_blocked:
+			_confirm_risk("raid",index)
+			return true
+		return false
+	var success:=false
+	match action:
+		"repair_wood","repair_scrap":
+			success=risk.repair(inventory,action.trim_prefix("repair_"))
+		"heal_food","heal_wood":
+			success=faction.heal(index,action=="heal_wood")
+			if success:
+				recruits[index].recover_health()
+			risk.last_result=faction.last_result
+		"recover":
+			success=risk.release_recovery(faction)
+		"raid_reward":
+			success=risk.claim_raid_reward(index,inventory)
+		"site_reward":
+			var id:=risk.claim_site(index,inventory,faction)
+			success=id!=-2
+			if id>=0:
+				_admit_recruit(id)
+		"retry_save":
+			success=_risk_persist()
+	notice=risk.last_result
+	if success:
+		_risk_persist()
+	_update_hud()
+	return success
+
+func _risk_guards() -> Array:
+	var ready: Array=[]
+	for recruit in recruits:
+		if recruit.ready_guard():
+			ready.append({"position":recruit.position,"radius":settlement.post_radius(recruit.guard_post,strategy.guard_radius())})
+	return ready
+
+func _risk_attack(automatic: bool) -> int:
+	if not risk.is_active() or attack_cooldown>0.0 or in_safe_zone():
+		return 0
+	var profile:=strategy.profile()
+	var reach:=float(profile["reach"])
+	var nearest:=-1
+	var distance:=INF
+	for i in range(risk.active["units"].size()):
+		var unit: Dictionary=risk.active["units"][i]
+		var d:=Rules.planar_delta(player.global_position,unit["position"]).length()
+		if int(unit["hp"])>0 and d<=reach and d<distance and settlement.segment_clear(player.global_position,unit["position"],settlement.nav):
+			distance=d
+			nearest=i
+	if automatic:
+		if nearest<0:
+			return 0
+		if player.manual_intent.length_squared()<=0.001:
+			player.face(Rules.planar_delta(player.global_position,risk.active["units"][nearest]["position"]))
+		elif not Rules.in_arc(player.global_position,player.facing,risk.active["units"][nearest]["position"],reach,float(profile["arc"])):
+			return 0
+	elif Vector3(player.position.x,0,player.position.z).distance_to(risk.active["center"])>12.0 and nearest<0:
+		return 0
+	var fired:=strategy.consume_attack()
+	attack_cooldown=float(profile["cooldown"])
+	player.swing_tool()
+	var effect:=_ranged_swing if fired else _swing
+	_swing.visible=not fired
+	_ranged_swing.visible=fired
+	effect.global_position=Vector3(player.global_position.x,0.09,player.global_position.z)
+	effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
+	_swing_time=0.18
+	var hits:=0
+	for i in range(risk.active["units"].size()):
+		var unit: Dictionary=risk.active["units"][i]
+		if int(unit["hp"])>0 and Rules.in_arc(player.global_position,player.facing,unit["position"],reach,float(profile["arc"])) and settlement.segment_clear(player.global_position,unit["position"],settlement.nav):
+			if risk.strike(i,int(profile["damage"])):
+				hits+=1
+	if hits>0:
+		sound.feedback("hit")
+	return hits
+
+func _tick_risk(delta: float) -> void:
+	gather_elapsed=0.0
+	_highlight([])
+	if risk.active["kind"]=="patrol" and Vector3(player.position.x,0,player.position.z).distance_to(risk.active["center"])>5.5:
+		_finish_risk(true)
+		return
+	if Input.is_action_pressed("attack") or touch_attack:
+		_risk_attack(false)
+	elif auto_melee:
+		_risk_attack(true)
+	var result:=risk.approach(delta,settlement,player.global_position,_risk_guards())
+	if not result.is_empty():
+		if result["hit"]>0 and not in_safe_zone() and not result["won"]:
+			hp=maxi(int(config["player"]["retreat_hp"]),hp-strategy.damage_taken(int(result["hit"])))
+			sound.feedback("hurt")
+			if hp<=int(config["player"]["retreat_hp"]):
+				_finish_risk(true)
+				player.reset_position()
+				deposit_and_recover()
+				_update_camera()
+				_risk_persist()
+				return
+		if result["done"]:
+			_finish_risk(false)
+			return
+	if risk.active["kind"]=="raid":
+		interaction="Raid · %d infected · Gate pressure %.0f/%.0f" % [risk.alive_count(),risk.active["pressure"],risk.cfg["pressure_limit"]]
+		if float(risk.active["elapsed"])<float(risk.cfg["warning_seconds"]):
+			interaction="Raid incoming · head north to gate"
+	else:
+		interaction="Patrol · %d infected · retreat anytime" % risk.alive_count()
+	_update_risk_visuals()
+
+func _finish_risk(retreat: bool) -> bool:
+	var outcome:=risk.resolve(inventory,faction,recruits,retreat)
+	if outcome.is_empty():
+		return false
+	auto_melee=false
+	touch_attack=false
+	attack_cooldown=0.0
+	notice=risk.last_result
+	sound.feedback("complete" if outcome["victory"] else "hurt")
+	# Commit resolution before any new risk can be accepted. A write failure
+	# keeps the session playable but blocks new risk until retry succeeds.
+	_risk_persist()
+	_update_risk_visuals()
+	_update_hud()
+	return true

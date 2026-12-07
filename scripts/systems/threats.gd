@@ -174,7 +174,7 @@ func approach(delta: float,town: Settlement,player_pos: Vector3,guards: Array) -
 				var distance:=INF
 				for i in range(units.size()):
 					var d: float=units[i]["position"].distance_to(guard["position"])
-					if int(units[i]["hp"])>0 and d<=float(guard["radius"]) and d<distance:
+					if int(units[i]["hp"])>0 and d<=float(guard["radius"]) and d<distance and town.segment_clear(guard["position"],units[i]["position"],town.nav):
 						distance=d
 						nearest=i
 				if nearest>=0:
