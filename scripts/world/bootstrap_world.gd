@@ -745,7 +745,7 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 					_save_if_enabled()
 				dialog.queue_free())
 			dialog.canceled.connect(dialog.queue_free)
-				dialog.dialog_autowrap=true
+			dialog.dialog_autowrap=true
 			dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 			return
 	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
