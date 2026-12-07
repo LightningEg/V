@@ -106,6 +106,10 @@
     "guard_post": {
       "wood": 10,
       "scrap": 10
+    },
+    "workshop": {
+      "wood": 14,
+      "scrap": 10
     }
   },
   "expansion": {
@@ -127,5 +131,45 @@
     "gate_max_hp": 100,
     "max_gate_damage": 25,
     "max_exposed_loss_fraction": 0.2
+  },
+  "strategy": {
+    "upgrades": {
+      "tool": {
+        "wood": 10,
+        "scrap": 8
+      },
+      "logistics": {
+        "wood": 10,
+        "scrap": 8
+      },
+      "guard_training": {
+        "wood": 8,
+        "scrap": 8
+      },
+      "hauler": {
+        "wood": 8,
+        "scrap": 6
+      },
+      "ranged": {
+        "wood": 6,
+        "scrap": 12
+      },
+      "armor": {
+        "wood": 4,
+        "scrap": 10
+      }
+    },
+    "hauler_capacity": 32,
+    "hauler_ammo": 9,
+    "hauler_speed_factor": 0.84,
+    "tool_factor": 0.75,
+    "logistics_factor": 0.75,
+    "armor_factor": 0.75,
+    "ranged_range": 5.2,
+    "ranged_arc": 70,
+    "ranged_damage": 24,
+    "ranged_cooldown": 0.8,
+    "guard_radius": 6,
+    "guard_bonus": 3
   }
 }

@@ -1,0 +1,134 @@
+extends RefCounted
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+var ledger: Ledger
+var cfg: Dictionary
+var unlocked := {"tool":false,"logistics":false,"guard_training":false,"hauler":false,"ranged":false,"armor":false}
+var bag := "standard"
+var weapon := "melee"
+var armored := false
+var magazine := 0
+var reserve := 0
+var last_result := ""
+
+func _init(stock: Ledger, data: Dictionary) -> void:
+	ledger=stock
+	cfg=data
+
+func cost(id: String) -> Dictionary:
+	var result := {}
+	for kind in ["wood","scrap","food","gold"]:
+		if cfg["strategy"]["upgrades"].get(id,{}).has(kind):
+			result[kind]=int(cfg["strategy"]["upgrades"][id][kind])
+	return result
+
+func buy(id: String, workshop: bool, guard_post: bool) -> bool:
+	if not unlocked.has(id) or unlocked[id]:
+		last_result="Unknown or already purchased upgrade."
+		return false
+	if id in ["ranged","armor"] and not workshop:
+		last_result="Build a workshop first."
+		return false
+	if id=="guard_training" and not guard_post:
+		last_result="Build a guard post first."
+		return false
+	if not ledger.transact(cost(id),{}):
+		last_result="Insufficient surplus resources."
+		return false
+	unlocked[id]=true
+	last_result="Unlocked "+id.replace("_"," ")+"."
+	return true
+
+func bag_capacity(profile: String) -> int:
+	return int(cfg["player"]["backpack_capacity"]) if profile=="standard" else int(cfg["strategy"]["hauler_capacity"])
+
+func reserve_cap(profile: String = "") -> int:
+	var selected := bag if profile.is_empty() else profile
+	return int(cfg["combat"]["ammo_reserve"]) if selected=="standard" else int(cfg["strategy"]["hauler_ammo"])
+
+func equip_bag(profile: String) -> bool:
+	if not profile in ["standard","hauler"] or (profile=="hauler" and not unlocked["hauler"]):
+		last_result="Backpack not unlocked."
+		return false
+	if ledger.cargo_total()>bag_capacity(profile) or reserve>reserve_cap(profile):
+		last_result="Unload cargo or use ammunition before switching."
+		return false
+	bag=profile
+	ledger.cargo_capacity=bag_capacity(profile)
+	last_result="Equipped "+profile+" backpack."
+	return true
+
+func equip_weapon(profile: String) -> bool:
+	if not profile in ["melee","ranged"] or (profile=="ranged" and not unlocked["ranged"]):
+		last_result="Weapon not unlocked."
+		return false
+	weapon=profile
+	last_result="Equipped "+profile+"."
+	return true
+
+func equip_armor(value: bool) -> bool:
+	if value and not unlocked["armor"]:
+		last_result="Armor not unlocked."
+		return false
+	armored=value
+	last_result="Armor equipped." if value else "Armor removed."
+	return true
+
+func reload_magazine() -> int:
+	var moved := mini(reserve,int(cfg["combat"]["magazine"])-magazine)
+	reserve-=moved
+	magazine+=moved
+	return moved
+
+func craft_ammo(workshop: bool) -> bool:
+	if not workshop or not unlocked["ranged"]:
+		last_result="Workshop and ranged weapon required."
+		return false
+	var recipe: Dictionary=cfg["combat"]["ammo_recipe"]
+	# Validate combined free magazine and reserve space; no partial recipes.
+	var rounds := int(recipe["rounds"])
+	if magazine+reserve+rounds>int(cfg["combat"]["magazine"])+reserve_cap():
+		last_result="Ammo capacity reached."
+		return false
+	if not ledger.transact({"scrap":int(recipe["scrap"])},{}):
+		last_result="Insufficient surplus scrap."
+		return false
+	# Fill magazine then reserve; crafting never deletes ammunition.
+	var loaded := mini(rounds,int(cfg["combat"]["magazine"])-magazine)
+	magazine+=loaded
+	reserve+=rounds-loaded
+	last_result="Crafted %d rounds." % rounds
+	return true
+
+func effective_weapon() -> String:
+	return "ranged" if weapon=="ranged" and magazine+reserve>0 else "melee"
+
+func consume_attack() -> bool:
+	if effective_weapon()!="ranged":
+		return false
+	if magazine==0:
+		reload_magazine()
+	magazine-=1
+	if magazine==0:
+		reload_magazine()
+	return true
+
+func profile() -> Dictionary:
+	var c: Dictionary=cfg["combat"]
+	if effective_weapon()=="ranged":
+		return {"kind":"ranged","reach":float(cfg["strategy"]["ranged_range"]),"arc":float(cfg["strategy"]["ranged_arc"]),"damage":int(cfg["strategy"]["ranged_damage"]),"cooldown":float(cfg["strategy"]["ranged_cooldown"])}
+	return {"kind":"melee","reach":float(c["melee_range"]),"arc":float(c["melee_arc_degrees"]),"damage":int(c["melee_damage"]),"cooldown":float(c["swing_seconds"])}
+
+func movement_speed() -> float:
+	return float(cfg["player"]["move_speed"]) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
+
+func gather_interval() -> float:
+	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0)
+
+func work_interval() -> float:
+	return float(cfg["workers"]["work_seconds"])*(float(cfg["strategy"]["logistics_factor"]) if unlocked["logistics"] else 1.0)
+
+func damage_taken(amount: int) -> int:
+	return maxi(1,ceili(amount*float(cfg["strategy"]["armor_factor"]))) if armored else amount
+
+func guard_radius() -> float:
+	return float(cfg["strategy"]["guard_radius"])+(float(cfg["strategy"]["guard_bonus"]) if unlocked["guard_training"] else 0.0)

@@ -150,4 +150,45 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid contract"
 	if int(market["contract"]["gold"]) > int(market["contract"]["wood"])*int(market["wood"]["buy"]) + int(market["contract"]["scrap"])*int(market["scrap"]["buy"]):
 		return "Contract may not profit from pure buy/resell"
+	if float(world["size"])!=48.0 or float(world["cell_size"])!=2.0 or int(world["section_cells"])!=8:
+		return "P3 layout requires 48m, 2m cells and eight cells per section"
+	for key in ["strategy","buildings","expansion"]:
+		if not data.get(key) is Dictionary:
+			return "Missing P3 section: "+key
+	var strategy: Dictionary=data["strategy"]
+	for key in ["hauler_capacity","hauler_ammo","hauler_speed_factor","tool_factor","logistics_factor","armor_factor","ranged_range","ranged_arc","ranged_damage","ranged_cooldown","guard_radius","guard_bonus"]:
+		if not _positive(strategy.get(key)):
+			return "Invalid strategy."+key
+	for key in ["hauler_speed_factor","tool_factor","logistics_factor","armor_factor"]:
+		if float(strategy[key])>=1.0:
+			return "Expected improvement factor below one"
+	if int(strategy["hauler_capacity"])<=int(player["backpack_capacity"]) or int(strategy["hauler_ammo"])>=int(combat.get("ammo_reserve",0)) or float(strategy["ranged_arc"])>360.0:
+		return "Invalid backpack or ranged tradeoff"
+	for key in ["magazine","ammo_reserve","ammo_per_attack"]:
+		if not _positive(combat.get(key)) or fmod(float(combat[key]),1.0)!=0.0:
+			return "Invalid ammo value"
+	if int(combat["ammo_per_attack"])!=1 or not combat.get("ammo_recipe") is Dictionary:
+		return "Invalid ammo recipe"
+	for key in ["scrap","rounds"]:
+		if not _positive(combat["ammo_recipe"].get(key)) or fmod(float(combat["ammo_recipe"][key]),1.0)!=0.0:
+			return "Invalid ammo recipe"
+	if not strategy.get("upgrades") is Dictionary:
+		return "Missing upgrades"
+	for id in ["tool","logistics","guard_training","hauler","ranged","armor"]:
+		if not strategy["upgrades"].get(id) is Dictionary:
+			return "Missing upgrade "+id
+		for kind in ["wood","scrap"]:
+			if not _positive(strategy["upgrades"][id].get(kind)) or fmod(float(strategy["upgrades"][id][kind]),1.0)!=0.0:
+				return "Invalid upgrade cost"
+	for id in ["depot","guard_post","workshop"]:
+		if not data["buildings"].get(id) is Dictionary:
+			return "Missing building "+id
+		for kind in ["wood","scrap"]:
+			if not _positive(data["buildings"][id].get(kind)) or fmod(float(data["buildings"][id][kind]),1.0)!=0.0:
+				return "Invalid building cost"
+	if not _positive(data["buildings"]["depot"].get("extra_storage")):
+		return "Invalid depot capacity"
+	for kind in ["wood","scrap","gold"]:
+		if not _positive(data["expansion"].get(kind)) or fmod(float(data["expansion"][kind]),1.0)!=0.0:
+			return "Invalid expansion cost"
 	return ""

@@ -1,0 +1,295 @@
+extends RefCounted
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+const GRID := 24
+const SECTION := 8
+const LIMIT := 24.0
+const STEP := 2.0
+const HQ := Vector3(0,0,4)
+const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5)}
+const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
+var ledger: Ledger
+var cfg: Dictionary
+var owned := {Vector2i(1,1):true}
+var buildings: Array[Dictionary]=[]
+var reserved := {}
+var occupied := {}
+var obstacles: Array[Rect2]=[]
+var nav: AStarGrid2D
+var last_result := ""
+var revision := 0
+
+func _init(stock: Ledger, settings: Dictionary) -> void:
+	ledger=stock
+	cfg=settings
+	# Actual static collider bounds; padded navigation and reserved construction cells.
+	_add_static(Rect2(-2,-3.5,4,3))
+	_add_static(Rect2(3.5,3,3,2))
+	for i in range(3):
+		_add_static(Rect2(-11+i*1.35-0.35,1.65,0.7,0.7))
+		_add_static(Rect2(10+i*1.35-0.5,-1.4,1,0.8))
+		_reserve_rect(Rect2(-11+i*1.35-0.6,-6.6,1.2,1.2))
+	_reserve_rect(Rect2(-2.5,1.5,5,5))
+	_reserve_rect(Rect2(6,-14,8,6))
+	for point in GOALS.values():
+		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
+	_reserve_rect(Rect2(-1,-8,2,2))
+	nav=_make_nav([])
+
+func _reserve_rect(rect: Rect2) -> void:
+	for x in range(GRID):
+		for y in range(GRID):
+			var c := Vector2i(x,y)
+			if cell_rect(c).intersects(rect):
+				reserved[c]=true
+
+func _add_static(rect: Rect2) -> void:
+	obstacles.append(rect)
+	_reserve_rect(rect.grow(0.25))
+
+func cell_rect(c: Vector2i) -> Rect2:
+	return Rect2(Vector2(c)*STEP-Vector2(LIMIT,LIMIT),Vector2(STEP,STEP))
+
+func cell_center(c: Vector2i) -> Vector3:
+	var p:=cell_rect(c).get_center()
+	return Vector3(p.x,0,p.y)
+
+func section_of(c: Vector2i) -> Vector2i:
+	return Vector2i(c.x/SECTION,c.y/SECTION)
+
+func valid_cell(c: Vector2i) -> bool:
+	return c.x>=0 and c.y>=0 and c.x<GRID and c.y<GRID
+
+func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
+	var result: Array[Vector2i]=[]
+	if not TYPES.has(kind):
+		return result
+	var size: Vector2i=TYPES[kind]
+	if rotated:
+		size=Vector2i(size.y,size.x)
+	for x in range(size.x):
+		for y in range(size.y):
+			result.append(anchor+Vector2i(x,y))
+	return result
+
+func building_rect(cells: Array) -> Rect2:
+	var first: Vector2i=cells[0]
+	var rect:=cell_rect(first)
+	for c in cells:
+		rect=rect.merge(cell_rect(c))
+	# Leave a small visible setback from cell edges.
+	return rect.grow(-0.15)
+
+func cost(kind: String) -> Dictionary:
+	var result: Dictionary={}
+	var spec: Dictionary=cfg["expansion"] if kind=="claim" else cfg["buildings"].get(kind,{})
+	for k in ["wood","scrap","food","gold"]:
+		if spec.has(k):
+			result[k]=int(spec[k])
+	return result
+
+func has_building(kind: String) -> bool:
+	for b in buildings:
+		if b["kind"]==kind:
+			return true
+	return false
+
+func opening_complete(assigned: bool) -> bool:
+	var p:=ledger.deposited_snapshot()
+	var goal: Dictionary=cfg["objectives"]["first_deposit"]
+	return assigned and int(p["wood"])>=int(goal["wood"]) and int(p["scrap"])>=int(goal["scrap"])
+
+func adjacent(section: Vector2i) -> bool:
+	if section.x<0 or section.y<0 or section.x>=3 or section.y>=3 or owned.has(section):
+		return false
+	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		if owned.has(section+d):
+			return true
+	return false
+
+func claim(section: Vector2i,assigned: bool) -> bool:
+	if not adjacent(section):
+		last_result="Select an adjacent unowned section."
+		return false
+	if not opening_complete(assigned) or not (has_building("depot") or has_building("guard_post")):
+		last_result="Complete deposits, assign a recruit, build a depot or guard post."
+		return false
+	if not ledger.transact(cost("claim"),{}):
+		last_result="Claim needs surplus wood, scrap and gold."
+		return false
+	owned[section]=true
+	revision+=1
+	last_result="Territory claimed."
+	return true
+
+func _make_nav(extra: Array) -> AStarGrid2D:
+	var grid:=AStarGrid2D.new()
+	grid.region=Rect2i(0,0,48,48)
+	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	var blocks:=obstacles.duplicate()
+	for b in buildings:
+		blocks.append(b["rect"])
+	blocks.append_array(extra)
+	for x in range(48):
+		for y in range(48):
+			var cell:=Vector2i(x,y)
+			var point:=Vector2(x-23.5,y-23.5)
+			for rect in blocks:
+				if rect.grow(0.7).has_point(point):
+					grid.set_point_solid(cell,true)
+					break
+	return grid
+
+func nav_id(p: Vector3) -> Vector2i:
+	return Vector2i(clampi(floori(p.x+LIMIT),0,47),clampi(floori(p.z+LIMIT),0,47))
+
+func nav_point(id: Vector2i) -> Vector3:
+	return Vector3(id.x-23.5,0,id.y-23.5)
+
+func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
+	var id:=nav_id(p)
+	if not g.is_point_solid(id):
+		return id
+	var best:=Vector2i(-1,-1)
+	var distance:=INF
+	for x in range(-2,3):
+		for y in range(-2,3):
+			var c:=id+Vector2i(x,y)
+			if g.region.has_point(c) and not g.is_point_solid(c):
+				var d:=nav_point(c).distance_squared_to(Vector3(p.x,0,p.z))
+				if d<distance:
+					distance=d
+					best=c
+	return best
+
+func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
+	var g:=nav if grid==null else grid
+	var result: Array[Vector3]=[]
+	var a:=_nearest(from,g)
+	var b:=_nearest(to,g)
+	if a.x<0 or b.x<0:
+		return result
+	var ids:=g.get_id_path(a,b)
+	if ids.is_empty():
+		return result
+	# All interior segments are orthogonal. Do not smooth across corners.
+	for id in ids:
+		result.append(nav_point(id))
+	if not g.is_point_solid(nav_id(to)):
+		result.append(Vector3(to.x,0,to.z))
+	return result
+
+func route_length(from: Vector3,route: Array) -> float:
+	var previous:=Vector3(from.x,0,from.z)
+	var total:=0.0
+	for p in route:
+		total+=previous.distance_to(p)
+		previous=p
+	return total
+
+func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
+	var center:=rect.get_center()
+	var candidates: Array[Vector3]=[]
+	for p in [Vector2(center.x,rect.position.y-1.05),Vector2(center.x,rect.end.y+1.05),Vector2(rect.position.x-1.05,center.y),Vector2(rect.end.x+1.05,center.y)]:
+		var id:=nav_id(Vector3(p.x,0,p.y))
+		if not g.is_point_solid(id):
+			var point:=nav_point(id)
+			if absf(point.x-p.x)<0.8 and absf(point.z-p.y)<0.8 and not path(HQ,point,g).is_empty():
+				candidates.append(point)
+	if candidates.is_empty():
+		return Vector3.INF
+	# Prefer the closest reachable entrance to HQ; deterministic tie order.
+	var best:=candidates[0]
+	var distance:=INF
+	for point in candidates:
+		var d:=route_length(HQ,path(HQ,point,g))
+		if d<distance:
+			best=point
+			distance=d
+	return best
+
+func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Dictionary:
+	var cells:=footprint(kind,anchor,rotated)
+	if cells.is_empty():
+		return {"ok":false,"reason":"Unknown building."}
+	for c in cells:
+		if not valid_cell(c) or not owned.has(section_of(c)):
+			return {"ok":false,"reason":"Footprint must be inside owned territory."}
+		if reserved.has(c) or occupied.has(c):
+			return {"ok":false,"reason":"Occupied or protected cell."}
+	var rect:=building_rect(cells)
+	for actor in actors:
+		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
+			return {"ok":false,"reason":"An actor is too close to this footprint."}
+	var proposed:=_make_nav([rect])
+	var access:=_access(rect,proposed)
+	if access==Vector3.INF:
+		return {"ok":false,"reason":"Building has no safe entrance."}
+	for goal in GOALS.values():
+		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
+			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
+	for b in buildings:
+		var entry: Vector3=b["access"]
+		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
+			return {"ok":false,"reason":"Would obstruct an existing entrance."}
+	for actor in actors:
+		if path(HQ,actor,proposed).is_empty():
+			return {"ok":false,"reason":"Would trap an actor."}
+	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
+
+func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool:
+	var p:=preview(kind,anchor,rotated,actors)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	if not ledger.transact(cost(kind),{}):
+		last_result="Insufficient surplus resources."
+		return false
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"]}
+	buildings.append(item)
+	for c in item["cells"]:
+		occupied[c]=kind
+	nav=_make_nav([])
+	if kind=="depot":
+		ledger.storage_capacity+=int(cfg["buildings"]["depot"]["extra_storage"])
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" built."
+	return true
+
+func destination(role: String,from: Vector3) -> Vector3:
+	if role=="guard":
+		for b in buildings:
+			if b["kind"]=="guard_post":
+				return b["access"]
+	return GOALS.get(role,HQ)
+
+func deposit_route(from: Vector3) -> Array[Vector3]:
+	var best:=path(from,HQ)
+	var distance:=route_length(from,best) if not best.is_empty() else INF
+	for b in buildings:
+		if b["kind"]!="depot":
+			continue
+		var candidate:=path(from,b["access"])
+		if candidate.is_empty():
+			continue
+		var length:=route_length(from,candidate)
+		if length<distance:
+			best=candidate
+			distance=length
+	return best
+
+func at_depot(p: Vector3) -> bool:
+	for b in buildings:
+		if b["kind"]=="depot":
+			var offset:=Vector3(p.x,0,p.z)-Vector3(b["access"])
+			if offset.length()<=1.05:
+				return true
+	return false
+
+func coverage(point: Vector3,radius: float) -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]=="guard_post" and Vector3(point.x,0,point.z).distance_to(b["access"])<=radius:
+			count+=1
+	return count
