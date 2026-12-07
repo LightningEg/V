@@ -8,15 +8,16 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=6
-const LEGACY_VERSIONS:=[1,2,3,4,5]
+const VERSION:=7
+const LEGACY_VERSIONS:=[1,2,3,4,5,6]
+const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
 const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
-const ROLES=["idle","wood","scrap","food","guard","transporter","operator","generalist"]
-const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating"]
+const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building"]
 
 static func capture(world) -> Dictionary:
 	var items:Array=[]
@@ -29,11 +30,13 @@ static func capture(world) -> Dictionary:
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
-		"ledger":{"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
+		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
+		"sites":world.settlement.sites.map(func(site):
+			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"state":world.sim.sites[site["id"]].snapshot()}),
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
@@ -151,20 +154,24 @@ static func valid_time_in(value: Variant) -> bool:
 	return true
 
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
-static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array) -> bool:
+static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
 	if not job is Dictionary:
 		return false
 	if job.is_empty():
 		return true
 	if job.get("type")=="operate":
 		return job.get("station") in station_ids
+	if job.get("type")=="build":
+		return job.get("site") in site_ids
 	if job.get("type")!="transport" or not job.get("good") in ["wood","scrap","food","ammo"] or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])):
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site"] or not e.get("id") is String:
 			return false
 		if e["type"]=="station" and not e["id"] in station_ids:
+			return false
+		if e["type"]=="site" and not e["id"] in site_ids:
 			return false
 	return true
 
@@ -198,7 +205,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
-	if not town.restore_layout(data["land"],data["buildings"]):
+	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
+	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
 	var gear:=Strategy.new(stock,cfg)
 	var gd: Dictionary=data["gear"]
@@ -278,6 +286,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	faction.market_stage=fd["stage"]
 	faction.contract_done=fd["contract"]
 	faction.first_assigned=fd["assigned"]
+	var site_ids: Array=[]
+	for site in town.sites:
+		site_ids.append(site["id"])
 	var station_ids: Array=[]
 	for b in town.buildings:
 		if b["kind"]==cfg["stations"]["ammo_bench"]["building"]:
@@ -305,7 +316,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not integer(worker.get("produced",0),0,1000000000):
 			return {}
-		if not worker.get("task","") in ["","wood","scrap","food","transporter"] or not valid_job(worker.get("job",{}),cfg,station_ids) or not valid_time_in(worker.get("time_in",{})):
+		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}
@@ -346,6 +357,33 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
 		return {}
 	data["schema"]=VERSION
+	# Construction sites: dynamic state, plus the ledger reservations that promise their materials.
+	var site_map:={}
+	var site_index:=0
+	for item in town.sites:
+		var site_state:=Site.new()
+		site_state.configure(item,town.cost(item["kind"]),int(cfg["buildings"][item["kind"]]["build_work"]),cfg["construction"])
+		if source_schema>=7:
+			var saved_site: Variant=site_records[site_index]
+			if not saved_site is Dictionary or not site_state.restore(saved_site.get("state",{})):
+				return {}
+		site_map[item["id"]]=site_state
+		site_index+=1
+	if source_schema>=7:
+		var reserved: Variant=ld.get("site_reserved")
+		if not reserved is Dictionary or reserved.size()!=site_map.size():
+			return {}
+		for id in site_map:
+			if not reserved.get(id) is Dictionary:
+				return {}
+			for kind in reserved[id]:
+				if not kind in Ledger.KINDS or not reserved[id][kind] is int or int(reserved[id][kind])+int(site_map[id].delivered.get(kind,0))>int(site_map[id].needs.get(kind,0)):
+					return {}
+		if not stock.restore_site_reservations(reserved):
+			return {}
+	else:
+		# Older saves had no sites; nothing is reserved.
+		stock.restore_site_reservations({})
 	var jobs_data: Variant=data.get("jobs",{"order":cfg["jobs"]["priority_default"].duplicate(),"keep":{}})
 	if not jobs_data is Dictionary or not jobs_data.get("order") is Array or jobs_data["order"].size()!=cfg["jobs"]["priority_default"].size() or not jobs_data.get("keep") is Dictionary:
 		return {}
@@ -372,7 +410,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}
 	data["schema"]=VERSION
-	return {"inventory":stock,"settlement":town,"stations":station_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
+	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
 	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:

@@ -20,7 +20,7 @@ var _post_list: Array=[]
 var target_labels: Dictionary={}
 var recovery_button: Button
 var reward_button: Button
-const ROLE_OPTIONS := ["idle","wood","scrap","food","transporter","operator","generalist"]
+const ROLE_OPTIONS := ["idle","wood","scrap","food","transporter","operator","builder","generalist"]
 var post_summary: Label
 var priority_rows: VBoxContainer
 var priority_labels: Dictionary={}

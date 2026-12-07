@@ -14,6 +14,8 @@ var ledger: Ledger
 var cfg: Dictionary
 var owned := {Vector2i(1,1):true}
 var buildings: Array[Dictionary]=[]
+## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
+var sites: Array[Dictionary]=[]
 var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
@@ -151,6 +153,8 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	var blocks:=obstacles.duplicate()
 	for b in buildings:
 		blocks.append(b["rect"])
+	for site in sites:
+		blocks.append(site["rect"])
 	blocks.append_array(extra)
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
@@ -272,16 +276,16 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
-	if kind=="workshop" and has_building("workshop"):
+	if kind=="workshop" and planned_count("workshop")>0:
 		return {"ok":false,"reason":"One workshop per settlement."}
-	if kind=="guard_post" and building_count("guard_post")>=int(cfg["workers"]["max"]):
+	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
 		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
-		for b in buildings:
+		for b in buildings+sites:
 			if b["kind"]=="depot" and section_of(b["anchor"])==section:
 				return {"ok":false,"reason":"One depot per section."}
-		if depot_count()>=int(cfg["strategy"]["max_depots"]):
+		if planned_count("depot")>=int(cfg["strategy"]["max_depots"]):
 			return {"ok":false,"reason":"Settlement depot limit reached."}
 	var rect:=building_rect(cells)
 	for point in opportunity_points:
@@ -298,7 +302,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for goal in all_goals()+opportunity_points:
 		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
-	for b in buildings:
+	for b in buildings+sites:
 		var entry: Vector3=b["access"]
 		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
@@ -306,6 +310,74 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
 	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
+
+## Finished buildings plus planned sites of a kind (limits count both).
+func planned_count(kind: String) -> int:
+	var count:=0
+	for b in buildings+sites:
+		if b["kind"]==kind:
+			count+=1
+	return count
+
+func site_id(kind: String,anchor: Vector2i) -> String:
+	return "site_%s_%d_%d" % [kind,anchor.x,anchor.y]
+
+func site_at(cell: Vector2i) -> int:
+	for i in range(sites.size()):
+		if sites[i]["cells"].has(cell):
+			return i
+	return -1
+
+## Place a construction site instead of an instant building: cells and nav are claimed now,
+## the materials are only RESERVED in the ledger (delivered later by people). Atomic.
+func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool:
+	var p:=preview(kind,anchor,rotated,actors)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	var id:=site_id(kind,anchor)
+	if not ledger.reserve_for_site(id,cost(kind)):
+		last_result="Insufficient surplus resources."
+		return false
+	var item: Dictionary={"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
+	sites.append(item)
+	for c in item["cells"]:
+		occupied[c]="site"
+	_rebuild_nav()
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
+	return true
+
+## Turn a finished site into the real building (the sim has already consumed the materials).
+func complete_site(id: String) -> bool:
+	for i in range(sites.size()):
+		if sites[i]["id"]==id:
+			var item: Dictionary=sites[i]
+			sites.remove_at(i)
+			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal")}
+			buildings.append(building)
+			for c in item["cells"]:
+				occupied[c]=item["kind"]
+			if item["kind"]=="depot":
+				ledger.add_holder(depot_id(item["anchor"]),depot_capacity(item["anchor"]),item["access"])
+			_rebuild_nav()
+			revision+=1
+			last_result=String(item["kind"]).replace("_"," ").capitalize()+" built."
+			return true
+	return false
+
+## Remove a site's layout (cells and nav). Materials are handled by the caller.
+func remove_site(id: String) -> bool:
+	for i in range(sites.size()):
+		if sites[i]["id"]==id:
+			for c in sites[i]["cells"]:
+				occupied.erase(c)
+			sites.remove_at(i)
+			_rebuild_nav()
+			revision+=1
+			last_result="Construction site cancelled."
+			return true
+	return false
 
 func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool:
 	var p:=preview(kind,anchor,rotated,actors)
@@ -528,7 +600,7 @@ func regional_factor(role: String) -> float:
 		return float(cfg["strategy"]["regional_work_factor"])
 	return 1.0
 
-func restore_layout(sections: Array,records: Array) -> bool:
+func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
 	restoring_layout=true
 	# Called only on a fresh staged settlement, never the live session.
 	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>9 or records.size()>576:
@@ -562,6 +634,23 @@ func restore_layout(sections: Array,records: Array) -> bool:
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
+	if site_records.size()>16:
+		return false
+	for record in site_records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
+			return false
+		var site_kind: String=record["kind"]
+		var site_preview:=preview(site_kind,record["anchor"],record["rotated"])
+		if not site_preview["ok"]:
+			return false
+		var site_level: Variant=record.get("priority","normal")
+		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not record["access"].is_equal_approx(site_preview["access"]):
+			return false
+		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":site_preview["access"],"priority":site_level}
+		sites.append(site_item)
+		for cell in site_item["cells"]:
+			occupied[cell]="site"
+		_rebuild_nav()
 	restoring_layout=false
 	revision+=1
 	return true

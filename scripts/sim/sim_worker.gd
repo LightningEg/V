@@ -3,8 +3,8 @@ extends RefCounted
 ## Movement is kinematic along AStarGrid2D routes; the view only displays it.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
-const JOB_ROLES := ["transporter", "operator"]
-const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "generalist"]
+const JOB_ROLES := ["transporter", "operator", "builder"]
+const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "builder", "generalist"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
@@ -114,7 +114,7 @@ func _head_out(kind: String) -> void:
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
 func _pick_task() -> void:
 	task = board.generalist_choice(self) if board != null else ""
-	if task == "" or task == "transporter":
+	if task == "" or task == "transporter" or task == "builder":
 		state = "waiting"
 		return
 	_head_out(task)

@@ -184,12 +184,15 @@ func _run() -> void:
 		auto.sim.step()
 		if not placed and int(auto.inventory.available("wood")) >= int(depot_cost["wood"]) and int(auto.inventory.available("scrap")) >= int(depot_cost["scrap"]):
 			placed = bool(auto.sim.apply({"cmd": "strategy", "action": "place", "id": "depot", "cell": Vector2i(8, 10), "rotated": false})["ok"])
+			if placed:
+				# Construction is work: the third recruit (a generalist) hauls and builds the depot.
+				auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "generalist", "quantity": 1})
 		if placed and not claimed:
 			var result: Dictionary = auto.sim.apply({"cmd": "strategy", "action": "claim", "id": "", "cell": Vector2i(0, 1)})
 			claimed = bool(result["ok"])
 		if claimed:
 			break
-	check(placed and claimed and auto.settlement.owned.size() == 2, "opening end to first claim by commands only, zero hero input (%d sim-s)" % int(auto.sim.clock.seconds()))
+	check(placed and claimed and auto.settlement.owned.size() == 2, "opening end to first claim by commands only (depot built by a worker), zero hero input (%d sim-s)" % int(auto.sim.clock.seconds()))
 	check(auto.sim.hero.position.distance_to(Vector3(0, 0.8, 4)) < 0.001, "hero never moved during the delegated run")
 	for item in [world, restored, away, auto]:
 		item.queue_free()

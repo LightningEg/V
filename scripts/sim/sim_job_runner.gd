@@ -4,17 +4,17 @@ extends RefCounted
 ## Transporters carry one good per trip; operators never fetch inputs; nobody drops cargo.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
-const RUNNER_STATES := ["waiting", "to_source", "to_dest", "to_station", "operating"]
+const RUNNER_STATES := ["waiting", "to_source", "to_dest", "to_station", "operating", "to_site", "building"]
 const ARRIVED := 0.35
 
 ## True when this worker should be driven by the runner instead of the gatherer machine.
 static func active(w) -> bool:
-	return w.health_status == "healthy" and w.work_kind() in ["transporter", "operator"] and w.requested_role == w.role and w.state in RUNNER_STATES
+	return w.health_status == "healthy" and w.work_kind() in ["transporter", "operator", "builder"] and w.requested_role == w.role and w.state in RUNNER_STATES
 
 static func step(w, sim, delta: float) -> void:
 	if delta <= 0.0:
 		return
-	if w.settlement != null and w.route_revision != w.settlement.revision and w.state in ["to_source", "to_dest", "to_station"]:
+	if w.settlement != null and w.route_revision != w.settlement.revision and w.state in ["to_source", "to_dest", "to_station", "to_site"]:
 		w.route_revision = w.settlement.revision
 		var target := _target(w, sim)
 		w.route = w.settlement.worker_path(w.position, target) if target != Vector3.INF else [] as Array[Vector3]
@@ -30,6 +30,15 @@ static func step(w, sim, delta: float) -> void:
 		"to_station":
 			if w._travel(delta):
 				w.state = "operating"
+		"to_site":
+			if w._travel(delta):
+				w.state = "building"
+		"building":
+			var site_id: String = w.job.get("site", "")
+			# Leave when the site is gone/finished or the next work step lacks materials: pick better work.
+			if not sim.sites.has(site_id) or not sim.sites[site_id].materials_allow_next_unit():
+				w.job = {}
+				w.state = "waiting"
 		"operating":
 			if not sim.stations.has(w.job.get("station", "")):
 				w.job = {}
@@ -44,6 +53,9 @@ static func _target(w, sim) -> Vector3:
 		"to_station":
 			var id: String = w.job.get("station", "")
 			return sim.stations[id].point if sim.stations.has(id) else Vector3.INF
+		"to_site":
+			var site_id: String = w.job.get("site", "")
+			return sim.sites[site_id].point if sim.sites.has(site_id) else Vector3.INF
 	return Vector3.INF
 
 static func _go(w, point: Vector3, state: String) -> void:
@@ -65,6 +77,22 @@ static func _take_work(w, sim) -> void:
 			_go(w, station.point, "to_station")
 			if w.route.is_empty():
 				w.state = "operating"
+		return
+	if w.work_kind() == "builder":
+		var site_id: String = board.best_build_site(w)
+		if site_id.is_empty():
+			if w.role == "generalist":
+				w.task = ""
+				w._pick_task()
+			return
+		w.job = {"type": "build", "site": site_id}
+		var site = sim.sites[site_id]
+		if Vector3(w.position.x - site.point.x, 0.0, w.position.z - site.point.z).length() <= ARRIVED:
+			w.state = "building"
+		else:
+			_go(w, site.point, "to_site")
+			if w.route.is_empty():
+				w.state = "building"
 		return
 	var job: Dictionary = board.best_transport_job(w)
 	if job.is_empty():
@@ -89,7 +117,11 @@ static func _pickup(w, sim) -> void:
 	var got := 0
 	match str(job["from"]["type"]):
 		"holder":
-			got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
+			if str(job["to"]["type"]) == "site":
+				# Reserved goods: only for this site, counted against its reservation.
+				got = sim.inventory.take_reserved(job["from"]["id"], good, amount, job["to"]["id"]) if sim.sites.has(job["to"]["id"]) else 0
+			else:
+				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":
 			got = sim.stations[job["from"]["id"]].take_output(good, amount) if sim.stations.has(job["from"]["id"]) else 0
 	if got <= 0:
@@ -112,6 +144,9 @@ static func _deliver(w, sim) -> void:
 		"station":
 			if sim.stations.has(end["id"]):
 				w.cargo -= sim.stations[end["id"]].accept_input(good, w.cargo)
+		"site":
+			if sim.sites.has(end["id"]):
+				w.cargo -= sim.sites[end["id"]].accept(good, w.cargo)
 		"holder":
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
 		"locker":

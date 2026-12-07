@@ -1,4 +1,5 @@
 extends SceneTree
+const Build=preload("res://tests/build_helper.gd")
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const Save=preload("res://scripts/core/session_save.gd")
@@ -65,7 +66,7 @@ func claim(world: World,cell: Vector2i) -> bool:
 		action="claim_recovery"
 	return fund(world,cost) and world.strategy_command(action,"claim",cell)
 func open_map(world: World) -> bool:
-	if not (gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and world.strategy_command("place","depot",Vector2i(8,10))):
+	if not (gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and Build.place(world,"depot",Vector2i(8,10))):
 		return false
 	world.faction_command("assign",0,"idle",1)
 	return true

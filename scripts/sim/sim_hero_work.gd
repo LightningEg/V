@@ -62,6 +62,19 @@ func deposit_and_recover(sim) -> int:
 func serve_stations(sim) -> void:
 	if sim.combat_active:
 		return
+	for sid in sim.site_ids():
+		var site = sim.sites[sid]
+		if site.within_reach(sim.hero.position):
+			for good in site.needs:
+				var carried_here: int = sim.inventory.cargo_snapshot().get(good, 0)
+				var wanted: int = mini(carried_here, site.missing(good))
+				if wanted > 0:
+					# The hero's own cargo counts against the site's reservation: release that much.
+					var accepted: int = site.accept(good, wanted)
+					sim.inventory.remove_cargo(good, accepted)
+					if accepted > 0:
+						sim.inventory.release_partial(site.id, good, accepted)
+						sim.emit_event({"type": "site_fed", "id": sid, "good": good, "amount": accepted})
 	for id in sim.station_ids():
 		var station = sim.stations[id]
 		if not station.within_reach(sim.hero.position):

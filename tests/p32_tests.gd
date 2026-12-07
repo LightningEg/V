@@ -1,4 +1,5 @@
 extends SceneTree
+const Build=preload("res://tests/build_helper.gd")
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const Config=preload("res://scripts/core/balance_config.gd")
@@ -76,7 +77,7 @@ func opening(world: World,mode: String) -> bool:
 			return false
 	if not fund_cost(world,world.settlement.cost("depot")):
 		return false
-	if not world.strategy_command("place","depot",Vector2i(8,10),false):
+	if not Build.place(world,"depot",Vector2i(8,10),false):
 		return false
 	return true
 func run_workers(world: World,seconds: float) -> void:
@@ -168,7 +169,7 @@ func _run() -> void:
 	world.faction_command("target",-1,"wood",0)
 	run_workers(world,30)
 	check(world.inventory.stock_snapshot()["wood"]==32,"zero target pauses production without consuming resources")
-	check(fund_cost(world,world.settlement.cost("guard_post")) and world.strategy_command("place","guard_post",Vector2i(14,15),false),"guard post built")
+	check(fund_cost(world,world.settlement.cost("guard_post")) and Build.place(world,"guard_post",Vector2i(14,15),false),"guard post built")
 	var key:=world.settlement.post_key(Vector2i(14,15))
 	check(world.ready_coverage(world.settlement.post_position(key))==0,"empty structure has zero actual protection")
 	check(world.faction_command("guard",0,key,1),"assign specific guard")
@@ -181,7 +182,7 @@ func _run() -> void:
 	check(world.recruits[0].state=="idle" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
-	check(fund_cost(world,world.settlement.cost("workshop")) and world.strategy_command("place","workshop",Vector2i(8,14),true),"workshop for save")
+	check(fund_cost(world,world.settlement.cost("workshop")) and Build.place(world,"workshop",Vector2i(8,14),true),"workshop for save")
 	check(fund_cost(world,world.strategy.cost("ranged")) and world.strategy_command("upgrade","ranged"),"ranged unlocked from actual gathered stock")
 	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
 	world.strategy_command("store_ammo","ammo")

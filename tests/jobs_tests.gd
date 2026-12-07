@@ -56,7 +56,7 @@ func _run() -> void:
 	bad["stations"]["ammo_bench"]["spots"] = 5
 	check(not Config.validate_stations_and_jobs(bad).is_empty(), "more than 3 operator spots rejected")
 	bad = cfg.duplicate(true)
-	bad["jobs"]["priority_default"] = ["supply", "supply", "wood", "scrap", "storage"]
+	bad["jobs"]["priority_default"] = ["supply", "supply", "build", "wood", "scrap", "storage"]
 	check(not Config.validate_stations_and_jobs(bad).is_empty(), "duplicate job category rejected")
 
 	# --- Mirror roles end to end: operator + transporter run the bench with no hero input.
@@ -150,7 +150,7 @@ func _run() -> void:
 	# --- Starving category gets workers when its priority is raised (generalists).
 	var gen := SimWorld.new()
 	gen.setup(cfg, 107)
-	gen.apply({"cmd": "jobs", "action": "order", "order": ["food", "scrap", "wood", "supply", "storage"]})
+	gen.apply({"cmd": "jobs", "action": "order", "order": ["food", "scrap", "wood", "supply", "build", "storage"]})
 	for kind in ["wood", "scrap", "food"]:
 		gen.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": 60})
 	for id in range(3):
@@ -160,7 +160,7 @@ func _run() -> void:
 	for w in gen.workers:
 		kinds_first.append(w.work_kind())
 	check(kinds_first.count("food") == 3, "generalists all take the top-priority category (%s)" % str(kinds_first))
-	gen.apply({"cmd": "jobs", "action": "order", "order": ["scrap", "food", "wood", "supply", "storage"]})
+	gen.apply({"cmd": "jobs", "action": "order", "order": ["scrap", "food", "wood", "supply", "build", "storage"]})
 	var steps_to_scrap := -1
 	for i in range(1500):
 		gen.step()
@@ -172,7 +172,7 @@ func _run() -> void:
 			steps_to_scrap = i
 			break
 	check(steps_to_scrap >= 0 and steps_to_scrap < 900, "raising a category's priority sends generalists to it (after %.0f sim-s)" % (float(steps_to_scrap) / 10.0))
-	var invalid: Dictionary = gen.apply({"cmd": "jobs", "action": "order", "order": ["wood", "wood", "scrap", "supply", "storage"]})
+	var invalid: Dictionary = gen.apply({"cmd": "jobs", "action": "order", "order": ["wood", "wood", "scrap", "supply", "build", "storage"]})
 	check(not invalid["ok"] and gen.job_board.priority_order[0] == "scrap", "an invalid priority list is rejected and changes nothing")
 	var listing: Array = gen.job_board.listing()
 	var gather_scrap := listing.filter(func(j): return j["id"] == "gather:scrap")
@@ -304,7 +304,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	bad["workers"][1]["job"] = {"type": "transport", "good": "diamonds", "qty": 3, "from": {"type": "holder", "id": "hq"}, "to": {"type": "holder", "id": "hq"}}
 	check(Save.decode(bad, cfg).is_empty(), "a saved job with an unknown good is rejected")
 	bad = data.duplicate(true)
-	bad["jobs"]["order"] = ["wood", "wood", "scrap", "supply", "storage"]
+	bad["jobs"]["order"] = ["wood", "wood", "scrap", "supply", "build", "storage"]
 	check(Save.decode(bad, cfg).is_empty(), "a corrupt priority order is rejected")
 	bad = data.duplicate(true)
 	bad["stations"] = {}
@@ -314,7 +314,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	v5.erase("stations")
 	v5.erase("jobs")
 	var migrated := Save.decode(v5, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 6 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
 	world.queue_free()
 	restored.queue_free()
 	await process_frame

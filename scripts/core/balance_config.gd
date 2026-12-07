@@ -223,6 +223,9 @@ static func validate(data: Dictionary) -> String:
 		for kind in threats[key]:
 			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	var construction_problem := validate_construction(data)
+	if not construction_problem.is_empty():
+		return construction_problem
 	var station_problem := validate_stations_and_jobs(data)
 	if not station_problem.is_empty():
 		return station_problem
@@ -285,7 +288,7 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 		return "camera overview sizes must satisfy min <= size <= max"
 	return ""
 
-const JOB_CATEGORIES := ["supply", "food", "wood", "scrap", "storage"]
+const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
 static func validate_stations_and_jobs(data: Dictionary) -> String:
 	var stations: Variant = data.get("stations")
 	if not stations is Dictionary or not stations.get("ammo_bench") is Dictionary:
@@ -315,4 +318,23 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 			return "Invalid jobs.building_weights." + key
 	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
 		return "Invalid jobs.request_fraction"
+	return ""
+
+static func validate_construction(data: Dictionary) -> String:
+	var construction: Variant = data.get("construction")
+	if not construction is Dictionary:
+		return "Missing section: construction"
+	for key in ["work_unit_seconds", "max_builders", "reach"]:
+		if not _positive(construction.get(key)):
+			return "Invalid construction." + key
+	if int(construction["max_builders"]) > 3 or fmod(float(construction["max_builders"]), 1.0) != 0.0:
+		return "construction.max_builders must be 1-3"
+	if float(construction["work_unit_seconds"]) < 1.0 or float(construction["work_unit_seconds"]) > 5.0:
+		return "construction.work_unit_seconds must be 1-5 s (short work actions)"
+	for kind in ["depot", "guard_post", "workshop"]:
+		var work: Variant = data["buildings"][kind].get("build_work")
+		if not (work is int or work is float) or fmod(float(work), 1.0) != 0.0 or float(work) < 1.0 or float(work) > 40.0:
+			return "Invalid buildings.%s.build_work (1-40 work units)" % kind
+	if not _positive(data["hero"].get("site_work_factor")) or float(data["hero"]["site_work_factor"]) < 1.0:
+		return "Invalid hero.site_work_factor"
 	return ""

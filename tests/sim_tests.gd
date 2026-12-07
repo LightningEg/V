@@ -194,7 +194,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(live.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals uninterrupted continuation")
 	check(live.sim.workers[0].produced > 0 and restored.sim.clock.ticks == live.sim.clock.ticks, "continuation produced resources and clocks agree")
 	var data := Save.capture(live)
-	check(data["schema"] == 6 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 5 with sim clock and difficulty")
+	check(data["schema"] == 7 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 7 with sim clock and difficulty")
 	var v3 := data.duplicate(true)
 	v3["schema"] = 3
 	v3.erase("sim")
@@ -203,7 +203,7 @@ func _world_suite(cfg: Dictionary) -> void:
 		worker.erase("route_fresh")
 		worker.erase("produced")
 	var migrated := Save.decode(v3, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 6 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
 	check(migrated["autonomy"].snapshot() == live.autonomy.snapshot() and migrated["inventory"].stock_snapshot() == live.inventory.stock_snapshot(), "v3 migration keeps policies and ledger exactly")
 	var bad := data.duplicate(true)
 	bad["sim"]["difficulty"] = "nightmare"

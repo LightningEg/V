@@ -1,4 +1,5 @@
 extends SceneTree
+const Build=preload("res://tests/build_helper.gd")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const MAIN=preload("res://scenes/main.tscn")
 const Save=preload("res://scripts/core/session_save.gd")
@@ -67,7 +68,7 @@ func _run() -> void:
 	check(world.inventory.cargo_total()==0 and world.settlement.opening_complete(true),"opening deliveries physically achieved")
 	world.set_management(true)
 	check(world.faction_command("assign",0,"wood",1),"assign first worker from management")
-	check(world.strategy_command("place","depot",Vector2i(8,10)),"first depot from actual earned materials")
+	check(Build.place(world,"depot",Vector2i(8,10)),"first depot from actual earned materials")
 	world.faction_command("assign",1,"scrap",1)
 	world.faction_command("assign",2,"food",1)
 	world.faction_command("target",-1,"wood",46)

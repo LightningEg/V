@@ -94,7 +94,20 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = strategy.store_ammo()
 		"retrieve_ammo":
 			success = strategy.retrieve_ammo()
+		"cancel_site":
+			var site_index: int = settlement.site_at(cell)
+			if site_index < 0:
+				settlement.last_result = "No construction site there."
+			else:
+				success = sim.cancel_site(settlement.sites[site_index]["id"])
+				if success:
+					_event(result, "site_cancelled")
 		"demolish":
+			if settlement.site_at(cell) >= 0:
+				success = sim.cancel_site(settlement.sites[settlement.site_at(cell)]["id"])
+				result["ok"] = success
+				result["reason"] = settlement.last_result
+				return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
 				settlement.last_result = "Empty the ammo bench before removing the workshop."
@@ -112,10 +125,11 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result = "Deposit wood and scrap, then assign a recruit first."
 			else:
-				success = settlement.place(id, cell, bool(c.get("rotated", false)), sim.actor_points())
+				# Construction is work: a site is placed, materials are reserved (not spent), and
+				# transporters, builders or the hero build it. See SimWorld.place_site.
+				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
 				if success:
-					sim.sync_stations()
-					_event(result, "building_placed", {"index": settlement.buildings.size() - 1})
+					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
 		"claim", "claim_recovery":
 			var payment: Dictionary = {}
 			if action == "claim_recovery":
@@ -129,7 +143,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				faction.on_claim(settlement.owned.size())
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "claim_recovery", "demolish"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "claim_recovery", "demolish", "cancel_site"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
