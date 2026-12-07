@@ -1,7 +1,7 @@
 # Project Outpost — Development roadmap
 Status: P1.1 and P2 implemented; 151/151 automated checks passed and Windows export available; owner graphical playtest pending.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
-Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Windows-first, Android after desktop validation.
+Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
 ## Non-negotiable product rules
 - Strategy and optimization are central; visible automation is the reward. Action is optional but skillful.
@@ -132,3 +132,6 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 - Established direction: Godot/GDScript, AI-built, Windows prototype before Android, low-poly 3D, stress-free controlled risk, strategy/automation.
 - Approved 2026-12-07: D01–D08 in DECISIONS.md, no changes. Numeric defaults are tunable after playtesting; material mechanic changes require owner review.
 - Runtime gate history: P0 checkout failed because the repository uses SHA-256. P1 corrected object format; initial combined headless suite passed 77/77. Owner desktop playtest remains required.
+
+## Mobile-first revision (P2m)
+Owner directed Android and Last Stronghold-style interaction. Portrait, floating thumb joystick, contextual explicit combat engagement defaults to auto-melee, compact top HUD and HQ management overlay. Original game rules, maps, ledger and assets remain original. Android signed debug APK CI gate before P3. Device playtest remains necessary.

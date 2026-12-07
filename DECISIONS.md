@@ -21,3 +21,6 @@ Design gate closed. Future material changes require owner review; numerical tuni
 
 ## P1.1 owner approval
 Owner requested all recommended improvements and P2 next. Approved I1 A bounded recoverable cache + confirmed surplus disposal, I2 B physical guided voluntary return (emergency evacuation unchanged), I3 A stationary target-aware auto-melee, I4 A living enemies physically return home while preserving damage. Numeric cache cap 40 and 10-unit management actions are provisional implementation choices.
+
+## P2m platform update
+Owner requests Android and to emulate Last Stronghold. Interpret as Android-first portrait mobile control and interaction reference, not a literal clone. Keep original approved mechanics and IP. Portrait 540x960 design viewport, thumb drag, contextual touch buttons, 14.5m orthographic width and debug ARM64 APK are implementation defaults. Desktop preview retained.

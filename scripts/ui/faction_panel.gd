@@ -16,10 +16,7 @@ var _last_count := -1
 
 func _ready() -> void:
 	panel = PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -345
-	panel.offset_right = -14
-	panel.offset_top = 16
+	layer = 2
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = Color(0.09,0.13,0.12,0.94)
 	skin.border_color = Color("#748677")
@@ -31,9 +28,18 @@ func _ready() -> void:
 	skin.content_margin_bottom = 10
 	panel.add_theme_stylebox_override("panel",skin)
 	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left=12
+	panel.offset_right=-12
+	panel.offset_top=326
+	panel.offset_bottom=-16
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",5)
-	panel.add_child(column)
+	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",8)
+	scroll.add_child(column)
 	_line(column,"FACTION  /  MARKET",18)
 	summary = _line(column,"",15)
 	worker_rows = VBoxContainer.new()
@@ -47,7 +53,7 @@ func _ready() -> void:
 		var row := HBoxContainer.new()
 		market_rows.add_child(row)
 		var name_label := _line(row,kind.capitalize(),14)
-		name_label.custom_minimum_size.x = 55
+		name_label.custom_minimum_size.x = 62
 		buy_labels[kind] = _button(row,"Buy 1",func(): command.emit("buy",-1,kind,1))
 		sell_labels[kind] = _button(row,"Sell 1",func(): command.emit("sell",-1,kind,1))
 		_button(row,"+5",func(): command.emit("buy",-1,kind,5))
@@ -57,7 +63,7 @@ func _ready() -> void:
 	_button(column,"Deliver contract",func(): command.emit("contract",-1,"",1))
 	feedback = _line(column,"",14)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	feedback.custom_minimum_size.x = 285
+	feedback.custom_minimum_size.x = 300
 	panel.visible = false
 
 func _line(parent: Control, caption: String, size: int) -> Label:
@@ -71,7 +77,8 @@ func _line(parent: Control, caption: String, size: int) -> Label:
 func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.add_theme_font_size_override("font_size",13)
+	button.add_theme_font_size_override("font_size",16)
+	button.custom_minimum_size.y=44
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	parent.add_child(button)
@@ -90,7 +97,8 @@ func _build_workers(workers: Array) -> void:
 		var caption := _line(row,"R%d" % (id+1),14)
 		caption.custom_minimum_size.x = 25
 		var select := OptionButton.new()
-		select.add_theme_font_size_override("font_size",13)
+		select.add_theme_font_size_override("font_size",17)
+		select.custom_minimum_size=Vector2(108,46)
 		select.focus_mode = Control.FOCUS_NONE
 		for role in ["idle","wood","scrap","food","guard"]:
 			select.add_item(role)

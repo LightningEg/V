@@ -10,6 +10,7 @@ const Recruit = preload("res://scripts/actors/recruit.gd")
 const FactionPanel = preload("res://scripts/ui/faction_panel.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Sound = preload("res://scripts/ui/slice_sound.gd")
+const Mobile = preload("res://scripts/ui/mobile_controls.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -46,6 +47,9 @@ var faction_panel: FactionPanel
 var recruit_root: Node3D
 var _aim: MeshInstance3D
 var sound: Sound
+var mobile: Mobile
+var management_open := false
+var touch_attack := false
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -146,7 +150,8 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = float(camera_config["size"])
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.size = 14.5
 	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))
 	add_child(camera)
 	camera.current = true
@@ -169,6 +174,7 @@ func _ready() -> void:
 	hud.cache_command.connect(_cache_command)
 	hud.pause_command.connect(toggle_pause)
 	hud.restart_command.connect(_ask_restart)
+	hud.close_management.connect(func(): set_management(false))
 	hud.sound_command.connect(func():
 		sound.enabled = not sound.enabled
 		hud.set_sound_state(sound.enabled))
@@ -181,6 +187,12 @@ func _ready() -> void:
 	faction_panel.name = "FactionPanel"
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
+	mobile = Mobile.new()
+	mobile.name = "MobileControls"
+	add_child(mobile)
+	mobile.moved.connect(func(value: Vector2): player.touch_intent = value)
+	mobile.attack_changed.connect(func(held: bool): touch_attack=held)
+	mobile.command.connect(_mobile_command)
 	_aim = _disk(self,"AimMarker",0.12,Vector3.ZERO,Color("#f5dc9b"))
 	boot_ok = true
 	_update_hud()
@@ -226,6 +238,8 @@ func _physics_process(delta: float) -> void:
 	_swing_time = maxf(0.0, _swing_time - delta)
 	_swing.visible = _swing_time > 0.0
 	_aim.global_position = Vector3(player.global_position.x,0.08,player.global_position.z) + player.facing * 1.15
+	if management_open and not in_safe_zone():
+		set_management(false)
 	if encounter_active and not in_arena(player.global_position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	if in_safe_zone():
@@ -237,7 +251,7 @@ func _physics_process(delta: float) -> void:
 		gather_elapsed = 0.0
 		_highlight([])
 		interaction = "Face walkers; dodge the orange strike area."
-		if Input.is_action_pressed("attack") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if Input.is_action_pressed("attack") or touch_attack:
 			attack_once()
 		elif auto_melee:
 			auto_attack_once()
@@ -259,8 +273,12 @@ func _process(delta: float) -> void:
 			_update_hud()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and boot_ok and encounter_active:
-		end_encounter("Focus lost — combat disengaged.")
+	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and boot_ok:
+		mobile.cancel()
+		if encounter_active:
+			end_encounter("Focus lost — combat disengaged.")
+		if not paused_game:
+			toggle_pause()
 
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
@@ -439,7 +457,8 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(player.global_position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.recruited, inventory.gold(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,in_safe_zone() and not encounter_active and not paused_game)
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game)
+	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -520,7 +539,7 @@ func start_guided_return() -> bool:
 func _tick_return() -> void:
 	if not guided_return:
 		return
-	if player.manual_intent.length_squared() > 0.001 or Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.001:
+	if player.manual_intent.length_squared() > 0.001 or player.touch_intent.length_squared()>0.001 or Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.001:
 		guided_return = false
 		player.guided_direction = Vector3.ZERO
 		return_route.clear()
@@ -538,6 +557,9 @@ func _tick_return() -> void:
 
 func toggle_pause() -> void:
 	paused_game = not paused_game
+	if paused_game:
+		set_management(false)
+		mobile.cancel()
 	player.set_physics_process(not paused_game)
 	notice = "Paused. Esc to resume." if paused_game else "Resumed."
 	hud.set_paused_state(paused_game)
@@ -692,3 +714,27 @@ func _create_paths() -> void:
 	for i in range(3):
 		_box(paths,"FarmRow%d" % i,Vector3(2.8,0.04,0.4),Vector3(-9.65,0.024,-7.2-i*0.55),Color("#a38b54"))
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
+
+func set_management(value: bool) -> void:
+	management_open = value and in_safe_zone() and not encounter_active and not paused_game
+	hud.set_management(management_open)
+	player.input_locked = management_open
+	mobile.cancel()
+	_update_hud()
+
+func _mobile_command(action: String) -> void:
+	if paused_game:
+		return
+	match action:
+		"engage":
+			if begin_encounter():
+				auto_melee = true
+				notice = "Fight accepted · auto melee enabled."
+		"auto":
+			if encounter_active:
+				auto_melee = not auto_melee
+				touch_attack = false
+		"retreat":
+			start_guided_return()
+		"manage":
+			set_management(true)

@@ -3,7 +3,8 @@ signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal restart_command
 signal sound_command
-var cache_panel: VBoxContainer
+signal close_management
+var cache_panel: PanelContainer
 var cache_line: Label
 var kind_select: OptionButton
 var source_select: OptionButton
@@ -18,126 +19,175 @@ var objective_line: Label
 var interaction_line: Label
 var notice_line: Label
 var combat_line: Label
+var management_open := false
+var management_tab := "faction"
+var tabs: PanelContainer
+var faction_tab: Button
+var cache_tab: Button
 
 func _ready() -> void:
+	layer = 2
 	var panel := PanelContainer.new()
-	panel.position = Vector2(16, 16)
-	panel.custom_minimum_size = Vector2(340, 0)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.13, 0.12, 0.92)
-	style.border_color = Color("#748677")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	panel.offset_left = 12
+	panel.offset_right = -12
+	panel.offset_top = 12
+	panel.add_theme_stylebox_override("panel",_skin())
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation",4)
 	panel.add_child(column)
-	_line(column, "OUTPOST  /  FACTION SLICE  v0.02", 19, Color("#e6b864"))
-	health = _bar(column, Color("#8baf83"))
-	cargo = _bar(column, Color("#d3ac65"))
-	stock_line = _line(column, "", 15)
-	objective_line = _line(column, "", 15, Color("#d6c895"))
-	combat_line = _line(column, "", 15)
-	faction_line = _line(column, "", 14, Color("#d6c895"))
-	nav_line = _line(column, "", 13, Color("#b1bdb0"))
-	interaction_line = _line(column, "", 16, Color("#f1dfbb"))
-	notice_line = _line(column, "", 15, Color("#b8d0a9"))
-	_line(column, "WASD / arrows · Move\nSpace / left click · Melee   E · Engage\nF · Auto-melee in fight   R · Safe return   Esc · Pause", 13, Color("#b1bdb0"))
-
-	var buttons := HBoxContainer.new()
-	column.add_child(buttons)
-	pause_button = _button(buttons, "Pause", func(): pause_command.emit())
-	_button(buttons, "Restart", func(): restart_command.emit())
-	sound_button = _button(buttons,"Sound on",func(): sound_command.emit())
-	cache_panel = VBoxContainer.new()
-	column.add_child(cache_panel)
-	cache_line = _line(cache_panel, "", 14, Color("#cbd9c0"))
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	var brand := _line(top,"OUTPOST",20,Color("#e8c681"))
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
+	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
+	stock_line = _line(column,"",18)
+	var bars := HBoxContainer.new()
+	column.add_child(bars)
+	health = _bar(bars,Color("#8baf83"))
+	cargo = _bar(bars,Color("#d3ac65"))
+	objective_line = _line(column,"",17,Color("#e8c681"))
+	faction_line = _line(column,"",15)
+	interaction_line = _line(column,"",16,Color("#e9e0bb"))
+	notice_line = _line(column,"",14,Color("#bed4b4"))
+	nav_line = _line(column,"",14,Color("#b1bdb0"))
+	combat_line = _line(column,"",13)
+	combat_line.visible = false
+	tabs = PanelContainer.new()
+	add_child(tabs)
+	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	tabs.offset_left = 12
+	tabs.offset_right = -12
+	tabs.offset_top = 250
+	tabs.add_theme_stylebox_override("panel",_skin())
+	var choices := HBoxContainer.new()
+	tabs.add_child(choices)
+	faction_tab = _button(choices,"Faction",func(): management_tab="faction",48)
+	cache_tab = _button(choices,"Cache",func(): management_tab="cache",48)
+	_button(choices,"Close",func(): close_management.emit(),48)
+	tabs.visible = false
+	cache_panel = PanelContainer.new()
+	add_child(cache_panel)
+	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	cache_panel.offset_left = 12
+	cache_panel.offset_right = -12
+	cache_panel.offset_top = 326
+	cache_panel.add_theme_stylebox_override("panel",_skin())
+	var cache_column := VBoxContainer.new()
+	cache_panel.add_child(cache_column)
+	cache_line = _line(cache_column,"",18,Color("#e8c681"))
 	kind_select = OptionButton.new()
-	for kind in ["wood", "scrap", "food"]:
+	kind_select.custom_minimum_size.y=46
+	for kind in ["wood","scrap","food"]:
 		kind_select.add_item(kind)
-	cache_panel.add_child(kind_select)
+	cache_column.add_child(kind_select)
 	var moves := HBoxContainer.new()
-	cache_panel.add_child(moves)
-	_button(moves, "Cache 10", func(): cache_command.emit("cache", kind_select.get_item_text(kind_select.selected), "stock"))
-	_button(moves, "Recover 10", func(): cache_command.emit("recover", kind_select.get_item_text(kind_select.selected), "cache"))
+	cache_column.add_child(moves)
+	_button(moves,"Store 10",func(): cache_command.emit("cache",kind_select.get_item_text(kind_select.selected),"stock"),48)
+	_button(moves,"Recover 10",func(): cache_command.emit("recover",kind_select.get_item_text(kind_select.selected),"cache"),48)
 	source_select = OptionButton.new()
-	for source in ["cargo", "stock", "cache"]:
+	source_select.custom_minimum_size.y=46
+	for source in ["cargo","stock","cache"]:
 		source_select.add_item(source)
-	cache_panel.add_child(source_select)
-	_button(cache_panel, "Discard surplus 10…", func(): cache_command.emit("discard", kind_select.get_item_text(kind_select.selected), source_select.get_item_text(source_select.selected)))
+	cache_column.add_child(source_select)
+	_button(cache_column,"Discard surplus 10…",func(): cache_command.emit("discard",kind_select.get_item_text(kind_select.selected),source_select.get_item_text(source_select.selected)),48)
+	_button(cache_column,"Restart session…",func(): restart_command.emit(),48)
+	cache_panel.visible=false
 
-func _button(parent: Control, caption: String, callback: Callable) -> Button:
+func _skin() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color=Color(0.09,0.15,0.11,0.94)
+	style.border_color=Color("#798b73")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(13)
+	style.content_margin_left=12
+	style.content_margin_right=12
+	style.content_margin_top=9
+	style.content_margin_bottom=9
+	return style
+
+func _button(parent: Control, caption: String, callback: Callable, h: int) -> Button:
 	var button := Button.new()
-	button.text = caption
+	button.text=caption
+	button.custom_minimum_size.y=h
+	button.add_theme_font_size_override("font_size",17)
+	button.focus_mode=Control.FOCUS_NONE
+	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button.pressed.connect(callback)
-	button.focus_mode = Control.FOCUS_NONE
 	parent.add_child(button)
 	return button
 
-func set_paused_state(value: bool) -> void:
-	pause_button.text = "Resume" if value else "Pause"
-
-func update_cache(stock: Dictionary, total: int, cap: int, available: bool) -> void:
-	cache_panel.visible = available
-	cache_line.text = "CACHE %d/%d · W%d S%d F%d" % [total, cap, stock["wood"], stock["scrap"], stock["food"]]
-
-func _line(parent: VBoxContainer, caption: String, size: int, color: Color = Color("#e7e7db")) -> Label:
+func _line(parent: Control, caption: String, font_size: int, color: Color = Color("#e7e7db")) -> Label:
 	var label := Label.new()
-	label.text = caption
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = 300
+	label.text=caption
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",color)
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text=true
 	parent.add_child(label)
 	return label
 
-func _bar(parent: VBoxContainer, color: Color) -> ProgressBar:
+func _bar(parent: Control, color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size.y = 20
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size=Vector2(80,19)
+	bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.show_percentage=false
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	fill.set_corner_radius_all(4)
-	bar.add_theme_stylebox_override("fill", fill)
+	fill.bg_color=color
+	fill.set_corner_radius_all(5)
+	bar.add_theme_stylebox_override("fill",fill)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("#34423b")
-	bg.set_corner_radius_all(4)
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_color_override("font_color", Color("#ffffff"))
-	bar.add_theme_font_size_override("font_size", 13)
+	bg.bg_color=Color("#334239")
+	bg.set_corner_radius_all(5)
+	bar.add_theme_stylebox_override("background",bg)
 	parent.add_child(bar)
 	return bar
 
-func update_view(hp: int, max_hp: int, carry: int, cap: int, stock: Dictionary, bag: Dictionary, stored: int, storage_cap: int, progress: Dictionary, goals: Dictionary, combat: String, interaction: String, notice: String) -> void:
-	health.max_value = max_hp
-	health.value = hp
-	cargo.max_value = cap
-	cargo.value = carry
-	stock_line.text = "HP %d/%d   Backpack %d/%d\nCarry  W %d  S %d  F %d\nHQ %d/%d  ·  W %d  S %d  F %d" % [hp, max_hp, carry, cap, bag["wood"], bag["scrap"], bag["food"], stored, storage_cap, stock["wood"], stock["scrap"], stock["food"]]
-	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
-	objective_line.text = ("DEPOSIT OBJECTIVE  ✓" if complete else "DEPOSIT OBJECTIVE") + "\nWood %d/%d  ·  Scrap %d/%d" % [mini(int(progress["wood"]), int(goals["wood"])), goals["wood"], mini(int(progress["scrap"]), int(goals["scrap"])), goals["scrap"]]
-	combat_line.text = combat
-	interaction_line.text = interaction
-	notice_line.text = notice
+func set_management(value: bool) -> void:
+	management_open=value
+	if value:
+		management_tab="faction"
+	tabs.visible=value
+	cache_panel.visible=value and management_tab=="cache"
 
-func update_faction_status(assigned: bool, population: int, gold: int, offset: Vector3, safe: bool) -> void:
-	faction_line.text = "Recruits %d · Gold %d\n%s" % [population,gold,"Worker assigned ✓" if assigned else "Next: assign a gathering recruit at HQ"]
-	if safe:
-		nav_line.text = "HQ · Manage workers, trade and cache"
-	else:
-		var direction := ""
-		if absf(offset.z) > 1.0:
-			direction += "N" if offset.z < 0 else "S"
-		if absf(offset.x) > 1.0:
-			direction += "W" if offset.x < 0 else "E"
-		nav_line.text = "HQ %s · %.1fm" % [direction,offset.length()]
+func set_paused_state(value: bool) -> void:
+	pause_button.text="Resume" if value else "Pause"
 
 func set_sound_state(value: bool) -> void:
-	sound_button.text = "Sound on" if value else "Sound off"
+	sound_button.text="Sound" if value else "Muted"
+
+func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void:
+	cache_panel.visible=available and management_open and management_tab=="cache"
+	cache_line.text="Cache %d/%d · W %d  S %d  F %d" % [total,cap,stock["wood"],stock["scrap"],stock["food"]]
+
+func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: Dictionary,stored: int,storage_cap: int,progress: Dictionary,goals: Dictionary,combat: String,interaction: String,notice: String) -> void:
+	health.max_value=max_hp
+	health.value=hp
+	cargo.max_value=cap
+	cargo.value=carry
+	stock_line.text="HQ  W %d  S %d  F %d  ·  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
+	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
+	objective_line.text="Deposit complete ✓" if complete else "Deposit · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
+	combat_line.text=combat
+	interaction_line.text=interaction
+	notice_line.text=notice
+	health.tooltip_text="Health %d/%d" % [hp,max_hp]
+	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
+	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
+
+func update_faction_status(assigned: bool,population: int,gold: int,offset: Vector3,safe: bool) -> void:
+	if safe:
+		nav_line.text="Gold %d · Recruits %d · %s" % [gold,population,"HQ ready" if assigned else "Assign a recruit"]
+	else:
+		var direction := ""
+		if absf(offset.z)>1.0:
+			direction+="N" if offset.z<0 else "S"
+		if absf(offset.x)>1.0:
+			direction+="W" if offset.x<0 else "E"
+		nav_line.text="Gold %d · Recruits %d · HQ %s %.0fm" % [gold,population,direction,offset.length()]

@@ -4,6 +4,8 @@ var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
 var facing := Vector3(0, 0, -1)
 var manual_intent := Vector2.ZERO
+var touch_intent := Vector2.ZERO
+var input_locked := false
 var guided_direction := Vector3.ZERO
 var _tool: Node3D
 var _tool_time := 0.0
@@ -86,9 +88,9 @@ func reset_position() -> void:
 	rotation.y = 0.0
 
 func _physics_process(delta: float) -> void:
-	manual_intent = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	manual_intent = Vector2.ZERO if input_locked else (Input.get_vector("move_left", "move_right", "move_up", "move_down") + touch_intent).limit_length(1.0)
 	var direction := planar_direction(manual_intent)
-	if direction.length_squared() < 0.001:
+	if direction.length_squared() < 0.001 and not input_locked:
 		direction = guided_direction.limit_length(1.0)
 	else:
 		guided_direction = Vector3.ZERO
