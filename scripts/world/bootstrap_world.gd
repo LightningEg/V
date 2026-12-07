@@ -1950,6 +1950,8 @@ func _risk_attack(automatic: bool) -> int:
 	return hits
 
 func _tick_risk(delta: float) -> void:
+	if not risk.is_active():
+		return
 	gather_elapsed=0.0
 	_highlight([])
 	if risk.active["kind"]=="patrol" and Vector3(sim.hero.position.x,0,sim.hero.position.z).distance_to(risk.active["center"])>5.5:
