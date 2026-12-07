@@ -171,7 +171,7 @@ func _run() -> void:
 
 	# --- Specials: blueprints, a survivor, a backpack.
 	var specials := make()
-	stock(specials, {"scrap": 100, "planks": 100, "metal": 60, "food": 120, "wood": 60, "tools": 6})
+	stock(specials, {"scrap": 60, "planks": 80, "metal": 40, "food": 100, "wood": 40, "tools": 6})
 	var found := {}
 	for visit in range(4):
 		to_day(specials, 6 * (visit + 1))
@@ -303,15 +303,13 @@ func _run() -> void:
 	heal.daynight.enabled = true
 	heal.workers[0].casualty("injured")
 	heal.faction.health[0] = "injured"
-	heal.workers[1].casualty("injured")
-	heal.faction.health[1] = "injured"
-	heal.workers[1].house_id = ""
+	heal.workers[2].casualty("injured")
+	heal.faction.health[2] = "injured"
 	heal.housing.assign_beds()
 	var beds_for_0: bool = heal.workers[0].house_id != ""
-	heal.workers[1].house_id = ""
 	run(heal, DAY)
 	check(beds_for_0 and heal.faction.health[0] == "healthy" and heal.workers[0].health_status == "healthy", "an injured person with a bed is healed by the next dawn")
-	check(heal.workers[1].house_id == "" and heal.faction.health[1] == "injured", "an injured person without a bed stays injured (the clinic route still exists)")
+	check(heal.workers[2].house_id == "" and heal.faction.health[2] == "injured", "an injured person without a bed stays injured (the clinic route still exists)")
 
 	# --- Save and load with a caravan at the wagon and facts history.
 	var world := MAIN.instantiate() as World
@@ -324,7 +322,7 @@ func _run() -> void:
 	world.inventory.receive_worker("planks", 10)
 	for i in range(6 * DAY + 600):
 		world.sim.step()
-	world.sim.hero.teleport(Vector3(Caravans.WAGON_POINT.x, 0.8, Caravans.WAGON_POINT.z))
+	world.place_hero(Vector3(Caravans.WAGON_POINT.x, 0.8, Caravans.WAGON_POINT.z))
 	var live_offer: Dictionary = world.sim.caravans.offers()[0]
 	world.sim.apply({"cmd": "caravan", "action": "trade", "offer": live_offer["id"], "times": 1})
 	var path := "user://m6-regression.dat"
