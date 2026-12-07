@@ -104,7 +104,7 @@ func refresh(world,show_panel: bool) -> void:
 	goods_label.text=goods_text(facts.rows())
 	roles_label.text=roles_text(facts.role_rows())
 	var rows: Array=facts.station_rows()
-	var key:=str(rows.size())
+	var key: String=str(rows.size())
 	if key != _stations_key:
 		_stations_key=key
 		for child in stations_box.get_children():

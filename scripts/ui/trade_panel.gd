@@ -61,19 +61,19 @@ static func offer_text(offer: Dictionary,left: int) -> String:
 
 func refresh(world,show_panel: bool) -> void:
 	var c=world.sim.caravans
-	var visible_now: bool=show_panel and c.at_wagon()
+	var visible_now: bool=show_panel and bool(c.at_wagon())
 	panel.visible=visible_now
 	if not visible_now:
 		return
 	title.text=c.caravan_def(c.caravan_id).get("name","Caravan")
 	info.text="Pay from your backpack first, then storage. Leaves in %d days." % c.days_left(world.sim.clock.day_index())
-	var key:=c.caravan_id+str(c.stock)
+	var key: String=str(c.caravan_id)+str(c.stock)
 	if key != _key:
 		_key=key
 		for child in offers_box.get_children():
 			child.queue_free()
 		for offer in c.offers():
-			var left:=int(c.stock.get(offer["id"],0))
+			var left: int=int(c.stock.get(offer["id"],0))
 			var b:=Button.new()
 			b.custom_minimum_size.y=48
 			b.add_theme_font_size_override("font_size",15)
