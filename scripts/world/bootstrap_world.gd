@@ -398,7 +398,7 @@ func selected_resources() -> Array:
 	return Rules.nearby(player.global_position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_once() -> int:
-	if encounter_active or in_safe_zone() or in_arena(player.global_position) or guided_return or paused_game:
+	if encounter_active or in_safe_zone() or settlement.at_depot(player.global_position) or in_arena(player.global_position) or guided_return or paused_game:
 		return 0
 	var gather: Dictionary = config["gather"]
 	var targets := selected_resources()

@@ -6,7 +6,7 @@ const SECTION := 8
 const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
-const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5)}
+const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
 var ledger: Ledger
 var cfg: Dictionary
@@ -259,9 +259,17 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 
 func destination(role: String,from: Vector3) -> Vector3:
 	if role=="guard":
+		var nearest: Vector3=GOALS["guard"]
+		var best_distance:=INF
 		for b in buildings:
 			if b["kind"]=="guard_post":
-				return b["access"]
+				var candidate:=path(from,b["access"])
+				if not candidate.is_empty():
+					var d:=route_length(from,candidate)
+					if d<best_distance:
+						best_distance=d
+						nearest=b["access"]
+		return nearest
 	return GOALS.get(role,HQ)
 
 func deposit_route(from: Vector3) -> Array[Vector3]:

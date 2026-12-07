@@ -57,9 +57,10 @@ func _run() -> void:
 	check(not town.place("guard_post",Vector2i(11,10),false),"HQ protected")
 	check(not town.claim(Vector2i(2,2),true),"diagonal claim rejected")
 	check(not town.claim(Vector2i(2,1),true),"achievement gate")
-	var site:=Vector2i(8,8)
+	check(not town.place("depot",Vector2i(8,8),false),"food cluster protected")
+	var site:=Vector2i(8,10)
 	var cap:=ledger.storage_capacity
-	check(town.place("depot",site,false),"valid depot placement")
+	check(town.place("depot",site,false),"valid depot placement: "+town.last_result)
 	check(ledger.storage_capacity==cap+40 and town.occupied.size()==2,"depot capacity and occupancy")
 	check(not town.place("guard_post",site,false),"overlap rejected")
 	var from:=Vector3(-9.65,0,3.5)
@@ -67,12 +68,17 @@ func _run() -> void:
 	ledger.gather([{"id":"w2","kind":"wood"}],12,1)
 	ledger.gather([{"id":"s2","kind":"scrap"}],8,1)
 	ledger.deposit()
-	check(town.claim(Vector2i(0,1),true),"adjacent claim after objective and depot")
+	check(town.claim(Vector2i(0,1),true),"adjacent claim after objective and depot: "+town.last_result)
 	check(town.owned.has(Vector2i(0,1)) and town.owned.size()==2,"claimed section persists in session")
 	check(not town.claim(Vector2i(0,1),true),"cannot claim twice")
-	check(town.place("guard_post",Vector2i(5,8),false),"build within newly claimed section")
-	var guard_access: Vector3=town.buildings.back()["access"]
-	check(town.coverage(guard_access,gear.guard_radius())==1,"guard post coverage follows position")
+	check(town.place("guard_post",Vector2i(5,8),false),"build within newly claimed section: "+town.last_result)
+	if town.has_building("guard_post"):
+		var guard_access: Vector3=town.buildings.back()["access"]
+		check(town.coverage(guard_access,gear.guard_radius())==1,"guard post coverage follows position")
+	else:
+		check(false,"guard post coverage unavailable")
+	check(town.place("depot",Vector2i(6,14),false),"western depot for wood routing: "+town.last_result)
+	check(town.route_length(from,town.deposit_route(from))<town.route_length(from,town.path(from,Settlement.HQ)),"well-placed depot strictly reduces transport distance")
 	check(gear.buy("guard_training",true,true) and gear.guard_radius()==9,"military investment extends radius")
 	check(not town.path(Settlement.HQ,Settlement.GOALS["scrap"]).is_empty(),"resource route remains connected")
 	# Two equally priced first investments cannot both be bought with the same budget.
@@ -100,9 +106,9 @@ func _run() -> void:
 	world.inventory.gather([{"id":"s","kind":"scrap"}],8,1)
 	world.deposit_and_recover()
 	world.faction_command("assign",0,"wood",1)
-	check(world.strategy_command("place","depot",Vector2i(8,9),false),"scene builds physical depot")
+	check(world.strategy_command("place","depot",Vector2i(8,10),false),"scene builds physical depot: "+world.settlement.last_result)
 	check(world.building_root.get_child_count()>0,"building rendered with collider")
-	check(world.strategy_command("place","workshop",Vector2i(8,14),true),"scene builds workshop")
+	check(world.strategy_command("place","workshop",Vector2i(8,14),true),"scene builds workshop: "+world.settlement.last_result)
 	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
 	check(world.strategy_command("equip","ranged") and world.strategy_command("craft","ammo"),"scene equips and crafts ammo")
 	world.player.global_position=Vector3(10,0.8,-10)

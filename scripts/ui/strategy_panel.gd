@@ -22,6 +22,8 @@ var actor_points: Array=[]
 var last_revision:=-1
 var last_key:=""
 var valid_preview:=false
+var preview_reason:=""
+var preview_elapsed:=0.0
 const TITLES={"tool":"Personal tool · 25% faster swings","logistics":"Faction training · 25% faster work","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
 const TYPES=["depot","workshop","guard_post"]
@@ -174,7 +176,10 @@ func _refresh_grid() -> void:
 		return
 	var kind: String=TYPES[type_picker.selected]
 	var turn:=rotate_button.button_pressed
-	var key:="%s/%s/%s/%d" % [kind,anchor,turn,settlement.revision]
+	var actor_key:=""
+	for point in actor_points:
+		actor_key+="%d,%d;" % [floori(point.x),floori(point.z)]
+	var key:="%s/%s/%s/%d/%s" % [kind,anchor,turn,settlement.revision,actor_key]
 	if key!=last_key:
 		last_key=key
 		var preview:=settlement.preview(kind,anchor,turn,actor_points)
@@ -193,7 +198,6 @@ func _refresh_grid() -> void:
 				b.modulate=Color("#c0aa70")
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
-		build_info.text=preview["reason"]+" · "+_cost(settlement.cost(kind))
+		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
 	place_button.disabled=not valid_preview
-	if not settlement.last_result.is_empty():
-		build_info.tooltip_text=settlement.last_result
+	build_info.text=preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
