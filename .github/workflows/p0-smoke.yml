@@ -40,8 +40,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # GLB embedded textures need a real rendering backend during editor import.
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 120s xvfb-run -a -s "-screen 0 1280x1280x24" "$RUNNER_TEMP/godot" --path . --audio-driver Dummy --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee import.log
+          # GLBs use uncompressed embedded textures; preserve strict headless import checks.
+          "$RUNNER_TEMP/godot" --headless --path . --editor --import --quit 2>&1 | tee import.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' import.log; then exit 1; fi
       - name: Batch 0 imported resource smoke
         shell: bash
