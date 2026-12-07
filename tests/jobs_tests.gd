@@ -3,6 +3,9 @@ extends SceneTree
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const MAIN = preload("res://scenes/main.tscn")
+const World = preload("res://scripts/world/bootstrap_world.gd")
+const Save = preload("res://scripts/core/session_save.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -238,5 +241,82 @@ func _run() -> void:
 		assign(copy, 2, "generalist")
 		run(copy, 3000)
 	check(a.state_digest() == b.state_digest(), "job system is deterministic (identical digest)")
+	await _world_suite(cfg)
 	print("Jobs and stations: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
+
+func new_world() -> World:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	return world
+
+func _world_suite(cfg: Dictionary) -> void:
+	var path := "user://jobs-test.dat"
+	for suffix in ["", ".bak", ".tmp", ".bak.tmp", ".recover.tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+	var world := new_world()
+	world.inventory.receive_worker("wood", 30)
+	world.inventory.receive_worker("scrap", 30)
+	check(world.settlement.place("workshop", Vector2i(8, 14), false, []), "workshop fixture placed")
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	# Roles and priorities through the UI command paths.
+	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
+	check(world.recruits[1].requested_role == "transporter" and world.faction_panel.ROLE_OPTIONS.has("operator"), "the people panel offers the new roles")
+	var first: String = world.sim.job_board.priority_order[0]
+	check(world.faction_command("job_move", 1, "up", 1) and world.sim.job_board.priority_order[0] != first, "a priority category moves up with the panel command")
+	check(not world.faction_command("job_move", 0, "up", 1), "the top category cannot move further up")
+	var index := 0
+	for i in range(world.settlement.buildings.size()):
+		if world.settlement.buildings[i]["kind"] == "workshop":
+			index = i
+	world.selection = {"type": "building", "id": index}
+	var before_weight: float = world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]])
+	world._cycle_building_priority()
+	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == before_weight * 2.0, "tapping the building priority raises its request weight (x2)")
+	check(world._selection_text().contains("Ammo bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
+	world.selection = {"type": "worker", "id": 1}
+	for i in range(80):
+		world._tick_workers(0.1)
+	check(world._selection_text().contains("Time:") and world._selection_text().contains("working"), "the worker card reports facts: time working, walking and waiting")
+	# Save while a transporter is carrying; continuation must equal an uninterrupted run.
+	var guard := 0
+	while world.sim.workers[1].job.get("type") != "transport" or world.sim.workers[1].state != "to_dest":
+		world._tick_workers(0.1)
+		guard += 1
+		if guard > 3000:
+			break
+	check(world.sim.workers[1].cargo > 0, "fixture saves while a transporter is mid-trip with cargo")
+	check(world.save_checkpoint(path), "checkpoint written mid-job")
+	var restored := new_world()
+	check(restored.load_checkpoint(path), "checkpoint restores")
+	check(restored.sim.state_digest() == world.sim.state_digest(), "restored job state digest equals the saved state")
+	check(restored.sim.workers[1].job == world.sim.workers[1].job and restored.sim.workers[1].cargo == world.sim.workers[1].cargo and restored.sim.job_board.priority_order == world.sim.job_board.priority_order, "job, cargo and priority order survive the save")
+	check(restored.settlement.buildings[index]["priority"] == "high", "building priority survives the save")
+	for i in range(600):
+		world._tick_workers(0.1)
+		restored._tick_workers(0.1)
+	check(world.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals uninterrupted continuation mid-job")
+	var data := Save.capture(world)
+	var bad := data.duplicate(true)
+	bad["workers"][1]["job"] = {"type": "transport", "good": "diamonds", "qty": 3, "from": {"type": "holder", "id": "hq"}, "to": {"type": "holder", "id": "hq"}}
+	check(Save.decode(bad, cfg).is_empty(), "a saved job with an unknown good is rejected")
+	bad = data.duplicate(true)
+	bad["jobs"]["order"] = ["wood", "wood", "scrap", "supply", "storage"]
+	check(Save.decode(bad, cfg).is_empty(), "a corrupt priority order is rejected")
+	bad = data.duplicate(true)
+	bad["stations"] = {}
+	check(Save.decode(bad, cfg).is_empty(), "stations must match the built workshops")
+	var v5 := data.duplicate(true)
+	v5["schema"] = 5
+	v5.erase("stations")
+	v5.erase("jobs")
+	var migrated := Save.decode(v5, cfg)
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 6 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
+	world.queue_free()
+	restored.queue_free()
+	await process_frame
+	for suffix in ["", ".bak", ".tmp", ".bak.tmp", ".recover.tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))

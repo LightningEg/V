@@ -20,7 +20,12 @@ var _post_list: Array=[]
 var target_labels: Dictionary={}
 var recovery_button: Button
 var reward_button: Button
+const ROLE_OPTIONS := ["idle","wood","scrap","food","transporter","operator","generalist"]
 var post_summary: Label
+var priority_rows: VBoxContainer
+var priority_labels: Dictionary={}
+var _priority_shown: Array=[]
+var facts_line: Label
 var target_summary: Label
 
 func _ready() -> void:
@@ -56,6 +61,11 @@ func _ready() -> void:
 	column.add_child(worker_rows)
 	recruit_button = _button(column,"Recruit",func(): command.emit("recruit",-1,"",1))
 	recovery_button=_button(column,"Recovery recruit",func():command.emit("recruit_recovery",-1,"",1))
+	_line(column,"Job priority · first is most important",16)
+	priority_rows=VBoxContainer.new()
+	column.add_child(priority_rows)
+	facts_line=_line(column,"",13)
+	facts_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_line(column,"Production targets · stop once enough",16)
 	target_summary=_line(column,"",14)
 	target_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -119,6 +129,27 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
+func _refresh_priorities(order: Array) -> void:
+	if order==_priority_shown:
+		return
+	_priority_shown=order.duplicate()
+	for child in priority_rows.get_children():
+		priority_rows.remove_child(child)
+		child.queue_free()
+	for i in range(order.size()):
+		var row:=HBoxContainer.new()
+		priority_rows.add_child(row)
+		var label:=_line(row,"%d. %s" % [i+1,str(order[i]).capitalize()],15)
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var up:=_button(row,"▲",func():command.emit("job_move",i,"up",1))
+		up.disabled=i==0
+		up.size_flags_horizontal=Control.SIZE_SHRINK_END
+		up.custom_minimum_size=Vector2(56,48)
+		var down:=_button(row,"▼",func():command.emit("job_move",i,"down",1))
+		down.disabled=i==order.size()-1
+		down.size_flags_horizontal=Control.SIZE_SHRINK_END
+		down.custom_minimum_size=Vector2(56,48)
+
 func _build_workers(workers: Array,posts: Array) -> void:
 	for child in worker_rows.get_children():
 		worker_rows.remove_child(child)
@@ -136,7 +167,7 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		select.custom_minimum_size=Vector2(180,46)
 		select.fit_to_longest_item=false
 		select.focus_mode = Control.FOCUS_NONE
-		for role in ["idle","wood","scrap","food"]:
+		for role in ROLE_OPTIONS:
 			select.add_item(role)
 		for post in posts:
 			select.add_item("Guard: "+post)
@@ -156,21 +187,28 @@ func _build_workers(workers: Array,posts: Array) -> void:
 	_last_count = workers.size()
 	_post_list=posts.duplicate()
 
-func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=false) -> void:
+func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=false, board=null, facts: Dictionary={}) -> void:
 	panel.visible = can_manage
 	if not can_manage:
 		return
 	var posts: Array=town.post_keys() if town!=null else ["HQ watch"]
 	if _last_count != workers.size() or _post_list!=posts:
 		_build_workers(workers,posts)
+	if board!=null:
+		_refresh_priorities(board.priority_order)
+		var lines: PackedStringArray=[]
+		for role in facts:
+			var f: Dictionary=facts[role]
+			lines.append("%s: %d%% working · %d%% walking · %d%% waiting" % [str(role),int(round(float(f["working"])*100.0)),int(round((float(f["walking_loaded"])+float(f["walking_empty"]))*100.0)),int(round((float(f["waiting"])+float(f["idle"]))*100.0))])
+		facts_line.text="\n".join(lines)
 	summary.text = "Gold %d/%d · Recruits %d/%d" % [economy.ledger.gold(),economy.ledger.treasury_capacity,economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id
 		var select: OptionButton = worker_selects[id]
-		var index:=["idle","wood","scrap","food"].find(worker.requested_role)
+		var index:=ROLE_OPTIONS.find(worker.requested_role)
 		if worker.requested_role=="guard":
-			index=4+posts.find(worker.guard_post)
+			index=ROLE_OPTIONS.size()+posts.find(worker.guard_post)
 		select.select(maxi(0,index))
 		select.disabled=not economy.is_healthy(id)
 		for i in range(posts.size()):
@@ -178,7 +216,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			for other in economy.guard_posts:
 				if other!=id and economy.guard_posts[other]==posts[i]:
 					blocked=true
-			select.set_item_disabled(i+4,blocked)
+			select.set_item_disabled(i+ROLE_OPTIONS.size(),blocked)
 		worker_labels[id].text = "%s %d/%d" % [worker.state,worker.cargo,worker.cap] if economy.is_healthy(id) else str(economy.health[id]).to_upper()+(" · treat in Risk" if economy.health[id]=="injured" else " · replace")
 	for kind in target_labels:
 		var target: SpinBox=target_labels[kind]
