@@ -152,3 +152,13 @@ func _refresh() -> void:
 	_ring.visible = active and state == "windup" and is_alive()
 	_material.albedo_color = Color("#f7dfb4") if _flash > 0.0 else (Color("#efad63") if state == "windup" else Color("#ae6b56"))
 	_caption.text = "STRIKE!  %d/%d" % [hp, max_hp] if state == "windup" else "WALKER  %d/%d" % [hp, max_hp]
+
+func reset_practice() -> void:
+	hp=max_hp
+	position=home
+	state="idle"
+	active=false
+	remaining=0.0
+	_flash=0.0
+	show()
+	_refresh()

@@ -20,6 +20,7 @@ var interaction_line: Label
 var notice_line: Label
 var combat_line: Label
 var gear_line: Label
+var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
 var tabs: PanelContainer
@@ -177,6 +178,7 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	cargo.value=carry
 	stock_line.text="HQ  W %d  S %d  F %d  ·  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
+	deposits_complete=complete
 	objective_line.text="Deposit complete ✓" if complete else "Deposit · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	combat_line.text=combat
 	interaction_line.text=interaction
@@ -198,3 +200,15 @@ func update_faction_status(assigned: bool,population: int,gold: int,offset: Vect
 
 func update_gear(text: String) -> void:
 	gear_line.text=text
+
+func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bool) -> void:
+	if not deposits_complete:
+		return
+	if not assigned:
+		objective_line.text="Next · Manage HQ → assign a recruit"
+	elif opening and not first_building:
+		objective_line.text="Next · Build a depot or guard post"
+	elif lands==1:
+		objective_line.text="Next · Claim an adjacent section"
+	else:
+		objective_line.text="Explore regions · specialize your faction"

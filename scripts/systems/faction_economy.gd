@@ -11,7 +11,7 @@ var contract_done := false
 var assignments := {}
 var first_assigned := false
 var last_result := ""
-var targets := {"wood":40,"scrap":30,"food":14}
+var targets := {"wood":30,"scrap":24,"food":10}
 var guard_posts := {}
 var market_stage := 0
 

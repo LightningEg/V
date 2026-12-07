@@ -60,6 +60,11 @@ var building_root: Node3D
 var territory_extra: Node3D
 var guard_rings: Array = []
 var _ranged_swing: MeshInstance3D
+var region_root: Node3D
+var practice_active:=false
+var practice_reward_earned:=false
+var practice_reward_claimed:=false
+var _guard_hud_elapsed:=0.0
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -177,6 +182,10 @@ func _ready() -> void:
 	territory_extra.name="ClaimedTerritory"
 	add_child(territory_extra)
 	_refresh_perimeter()
+	region_root=Node3D.new()
+	region_root.name="RegionalResources"
+	add_child(region_root)
+	_create_world_signs()
 	sound = Sound.new()
 	sound.name = "FeedbackAudio"
 	add_child(sound)
@@ -269,8 +278,7 @@ func _physics_process(delta: float) -> void:
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	if in_safe_zone() or settlement.at_depot(player.global_position):
 		deposit_and_recover()
-	for recruit in recruits:
-		recruit.step(delta,inventory)
+	_tick_workers(delta)
 	if encounter_active:
 		_separate_walkers(delta)
 		gather_elapsed = 0.0
@@ -296,6 +304,7 @@ func _process(delta: float) -> void:
 		if _hud_elapsed >= 0.1:
 			_hud_elapsed = 0.0
 			_update_hud()
+			_update_guard_rings()
 
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and boot_ok:
@@ -329,7 +338,7 @@ func begin_encounter() -> bool:
 		notice = "Enter the orange arena with enough health to engage."
 		return false
 	if alive_count() == 0:
-		notice = "Arena cleared. Relaunch to replay the sandbox."
+		notice = "Arena cleared. Practice is available by explicit choice."
 		return false
 	encounter_active = true
 	auto_melee = false
@@ -391,7 +400,10 @@ func attack_once() -> int:
 	notice = "%s hit %d target(s)." % [str(profile["kind"]).capitalize(),hits] if hits > 0 else "Attack missed — face the target."
 	if alive_count() == 0:
 		sound.feedback("complete")
-		end_encounter("Arena cleared! No more threats this session.")
+		if practice_active and settlement.owned.has(Vector2i(2,0)) and not practice_reward_claimed:
+			practice_reward_earned=true
+		practice_active=false
+		end_encounter("Arena cleared. Practice is optional; no automatic respawn.")
 	return hits
 
 func selected_resources() -> Array:
@@ -457,7 +469,7 @@ func _update_gather(delta: float) -> void:
 		gather_elapsed=0.0
 		return
 	if in_arena(player.global_position):
-		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena cleared."
+		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena clear · optional practice"
 		gather_elapsed = 0.0
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
@@ -492,10 +504,11 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(player.global_position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.recruited, inventory.gold(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game)
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed)
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
-	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open)
+	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
+	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -708,13 +721,32 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 	var success := false
 	match action:
 		"assign":
-			success = faction.assign(id,value)
+			if value=="guard":
+				success=faction.assign_guard(id,"HQ watch",settlement.post_keys())
+				if success:
+					recruits[id].set_guard_post("HQ watch")
+			else:
+				success = faction.assign(id,value)
+				if success:
+					recruits[id].guard_post=""
+					recruits[id].request_role(value)
+		"guard":
+			success=faction.assign_guard(id,value,settlement.post_keys())
 			if success:
-				recruits[id].request_role(value)
+				recruits[id].set_guard_post(value)
+		"target":
+			success=faction.set_target(value,quantity)
+		"practice_reward":
+			if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
+				practice_reward_claimed=true
+				faction.last_result="Training contract: +8 gold (one time)."
+				success=true
+			else:
+				faction.last_result="No unclaimed reward or treasury full."
 		"buy","sell":
 			success = faction.trade(value,action,quantity)
-		"recruit":
-			var new_id := faction.recruit()
+		"recruit","recruit_recovery":
+			var new_id := faction.recruit(action=="recruit_recovery")
 			if new_id >= 0:
 				_spawn_recruit(new_id)
 				success = true
@@ -773,6 +805,8 @@ func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
+		"practice":
+			start_practice()
 		"engage":
 			if begin_encounter():
 				auto_melee = true
@@ -817,6 +851,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 			success=settlement.demolish(cell)
 			if success:
 				_rebuild_buildings()
+				_reconcile_guard_posts()
 		"place":
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
@@ -824,17 +859,24 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 				success=settlement.place(id,cell,rotated,_actor_points())
 				if success:
 					_spawn_building(settlement.buildings.back())
-		"claim":
-			success=settlement.claim(cell,faction.first_assigned)
+		"claim","claim_recovery":
+			var payment: Dictionary={}
+			if action=="claim_recovery":
+				payment=faction.recovery_cost(settlement.cost("claim"))
+				if payment.is_empty():
+					settlement.last_result="Recovery not needed."
+					return false
+			success=settlement.claim(cell,faction.first_assigned,payment)
 			if success:
 				_spawn_section(cell)
-	notice=settlement.last_result if action in ["place","claim","demolish"] else strategy.last_result
+				_spawn_region_resources(cell)
+				faction.on_claim(settlement.owned.size())
+	notice=settlement.last_result if action in ["place","claim","claim_recovery","demolish"] else strategy.last_result
 	if success:
 		player.move_speed=strategy.movement_speed()
 		for recruit in recruits:
 			recruit.interval=strategy.work_interval()
-		for ring in guard_rings:
-			ring.scale=Vector3(strategy.guard_radius(),1,strategy.guard_radius())
+		_update_guard_rings()
 		sound.feedback("complete")
 		_refresh_perimeter()
 	_update_hud()
@@ -866,8 +908,9 @@ func _spawn_building(item: Dictionary) -> void:
 		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
 		var mat: StandardMaterial3D=ring.material_override
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		ring.scale=Vector3(strategy.guard_radius(),1,strategy.guard_radius())
+		ring.set_meta("post",settlement.post_key(item["anchor"]))
 		guard_rings.append(ring)
+		_update_guard_rings()
 
 func _rebuild_buildings() -> void:
 	guard_rings.clear()
@@ -900,3 +943,94 @@ func _refresh_perimeter() -> void:
 				continue
 			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
 			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
+
+func _tick_workers(delta: float) -> void:
+	for recruit in recruits:
+		var kind: String=recruit.role if recruit.role in ["wood","scrap","food"] else recruit.requested_role
+		recruit.production_target=int(faction.targets.get(kind,-1))
+		recruit.work_factor=settlement.regional_factor(kind)
+		recruit.in_flight_other=0
+		for other in recruits:
+			if other!=recruit and other.cargo_kind==kind:
+				recruit.in_flight_other+=other.cargo
+		recruit.step(delta,inventory)
+
+func _reconcile_guard_posts() -> void:
+	for id in faction.guard_posts.keys():
+		if not settlement.post_keys().has(faction.guard_posts[id]):
+			faction.assign(id,"idle")
+			recruits[id].guard_post=""
+			recruits[id].request_role("idle")
+
+func ready_guard_count() -> int:
+	var count:=0
+	for recruit in recruits:
+		if recruit.ready_guard():
+			count+=1
+	return count
+
+func ready_coverage(point: Vector3) -> int:
+	var count:=0
+	for recruit in recruits:
+		if recruit.ready_guard() and Vector3(point.x,0,point.z).distance_to(settlement.post_position(recruit.guard_post))<=settlement.post_radius(recruit.guard_post,strategy.guard_radius()):
+			count+=1
+	return count
+
+func _update_guard_rings() -> void:
+	for ring in guard_rings:
+		var key: String=ring.get_meta("post","")
+		var radius:=settlement.post_radius(key,strategy.guard_radius())
+		ring.scale=Vector3(radius,1,radius)
+		var staffed:=false
+		for recruit in recruits:
+			if recruit.guard_post==key and recruit.ready_guard():
+				staffed=true
+		var mat: StandardMaterial3D=ring.material_override
+		mat.albedo_color=Color(0.42,0.78,0.50,0.18) if staffed else Color(0.86,0.71,0.34,0.09)
+
+func _spawn_region_resources(section: Vector2i) -> void:
+	if not Settlement.EXTRA_GOALS.has(section):
+		return
+	for kind in Settlement.EXTRA_GOALS[section]:
+		var approach: Vector3=Settlement.EXTRA_GOALS[section][kind]
+		var index_base:=100+section.x*30+section.y*10
+		for i in range(3):
+			var pos:=approach+Vector3((i-1)*1.15,0,-1.2)
+			var color:=Color("#587e4e") if kind=="wood" else Color("#a5aba0")
+			_box(region_root,"RegionalNode%d" % (index_base+i),Vector3(0.65,0.85,0.65),pos+Vector3(0,0.425,0),color)
+			_add_resource(region_root,kind,index_base+i,pos)
+		var label:=Label3D.new()
+		label.text=Settlement.REGIONS[section][0].to_upper()
+		label.position=approach+Vector3(0,1.6,-1.2)
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size=38
+		label.pixel_size=0.012
+		region_root.add_child(label)
+
+func _create_world_signs() -> void:
+	for section in Settlement.REGIONS:
+		if section==Vector2i(1,1):
+			continue
+		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
+		var marker:=Label3D.new()
+		marker.text=Settlement.REGIONS[section][0]
+		marker.position=center+Vector3(0,0.45,5)
+		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		marker.font_size=38
+		marker.pixel_size=0.014
+		marker.modulate=Color("#e5d9b7")
+		add_child(marker)
+
+func start_practice() -> bool:
+	if paused_game or encounter_active or guided_return or not in_arena(player.global_position) or alive_count()!=0:
+		return false
+	if hp<=int(config["player"]["retreat_hp"]):
+		return false
+	for walker in walkers:
+		walker.reset_practice()
+	practice_active=true
+	if not begin_encounter():
+		return false
+	auto_melee=true
+	notice="Practice accepted · no settlement losses."
+	return true

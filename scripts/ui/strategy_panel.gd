@@ -9,6 +9,10 @@ var buy_buttons: Dictionary={}
 var equip_buttons: Dictionary={}
 var build_info: Label
 var claim_button: Button
+var recovery_claim_button: Button
+var region_info: Label
+var region_buttons: Dictionary={}
+var mini_map: GridContainer
 var place_button: Button
 var demolish_button: Button
 var ready_to_build:=false
@@ -59,7 +63,23 @@ func _ready() -> void:
 		last_key=""
 		_refresh_grid())
 	build.add_child(section_picker)
+	mini_map=GridContainer.new()
+	mini_map.columns=3
+	build.add_child(mini_map)
+	for y in range(3):
+		for x in range(3):
+			var section:=Vector2i(x,y)
+			var tile:=_button(mini_map,SECTIONS[y*3+x],func():
+				selected=section
+				section_picker.select(section.y*3+section.x)
+				anchor=section*8
+				last_key=""
+				_refresh_grid())
+			tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			region_buttons[section]=tile
+	region_info=_label(build,"",15)
 	claim_button=_button(build,"Claim section",func(): command.emit("claim","claim",selected,false))
+	recovery_claim_button=_button(build,"Recovery claim",func():command.emit("claim_recovery","claim",selected,false))
 	type_picker=OptionButton.new()
 	type_picker.custom_minimum_size.y=46
 	for kind in TYPES:
@@ -189,6 +209,22 @@ func _refresh_grid() -> void:
 		return
 	var kind: String=TYPES[type_picker.selected]
 	var turn:=rotate_button.button_pressed
+	for section in region_buttons:
+		var tile: Button=region_buttons[section]
+		tile.modulate=Color("#b9cf9c") if settlement.owned.has(section) else (Color("#dfbf82") if settlement.adjacent(section) else Color("#777e77"))
+		tile.text=SECTIONS[section.y*3+section.x]+(" ✓" if settlement.owned.has(section) else (" +" if settlement.adjacent(section) else ""))
+	region_info.text=Settlement.REGIONS[selected][0]+" · "+Settlement.REGIONS[selected][1]
+	var cost:=settlement.cost("claim")
+	var missing:=maxi(0,int(cost["gold"])-settlement.ledger.gold())
+	var recovery:=cost.duplicate()
+	recovery["gold"]=settlement.ledger.gold()
+	recovery["wood"]+=missing*int(settlement.cfg["market"]["recovery_wood_per_gold"])
+	var eligible:=settlement.adjacent(selected) and ready_to_build and (settlement.has_building("depot") or settlement.has_building("guard_post"))
+	recovery_claim_button.visible=eligible and missing>0
+	recovery_claim_button.disabled=not _affordable(recovery)
+	recovery_claim_button.text="Recovery claim · "+_cost(recovery)
+	claim_button.text="Owned section ✓" if settlement.owned.has(selected) else "Claim · "+_cost(cost)
+	claim_button.disabled=not eligible or not _affordable(cost)
 	var actor_key:=""
 	for point in actor_points:
 		actor_key+="%d,%d;" % [floori(point.x),floori(point.z)]
