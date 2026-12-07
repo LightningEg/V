@@ -217,12 +217,49 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 | # | Decision | Recommendation |
 |---|---|---|
 | 1 | Hero avatar | **DECIDED:** keep; hands-on start → autonomy; hero optional after the opening. |
-| 2 | Run length | 4–8 h to the Beacon, then endless. |
+| 2 | Run length | **DECIDED:** endless sandbox; the Beacon is a milestone (about 4–8 h). |
 | 3 | Expedition style | **DECIDED:** Auto-resolved but visible: pick team, gear and stance; watch the squad on the map; choice cards at events. No RTS micro. |
 | 4 | Complexity | **DECIDED:** Lean: about 10 goods, 4 tiers. |
 | 5 | Currency | **DECIDED:** Barter (drop gold). |
-| 6 | Map | Seeded procedural from hand-made region templates (replayable, still legible). |
-| 7 | Tone | Hopeful, cozy post-apocalypse: warm lights, recovering nature, named survivors with tiny personalities. |
-| 8 | Governor default | Auto for routine (housing, roles, hauling, winter prep); Suggest for big moves (expansion, expeditions). |
+| 6 | Map | **DECIDED:** constrained procedural (see §11); seeded procedural from hand-made region templates (replayable, still legible). |
+| 7 | Tone | **DECIDED:** Hopeful, cozy post-apocalypse: warm lights, recovering nature, named survivors with tiny personalities. |
+| 8 | Governor default | **DECIDED:** Auto for routine (housing, roles, hauling, winter prep); Suggest for big moves (expansion, expeditions). |
 | 9 | Roads | Desire paths emerge automatically; optional paving. |
 | 10 | Named survivors | Yes, light: name, role, specialist level, one trait. No needy individual micromanagement. |
+
+## 11. World generation: what "random" means (proposal)
+
+**Owner decisions:**
+- Sandbox like Minecraft: the game never ends. The **Beacon is a milestone** (like defeating the dragon), not a finish line.
+- Procedural maps, so every run is different, **but within limits**.
+- Hopeful, cozy tone.
+- The Governor runs routine work automatically and suggests big moves.
+
+### Approach: constrained procedural generation ("rules first, then dice")
+
+A **seed** drives everything, so a map can be replayed and shared. Generation runs in layers. A validator then checks hard guarantees and rerolls the parts that fail, so the player never gets a broken or unfair map.
+
+| Layer | What's random | Limits that keep it fair and readable |
+|---|---|---|
+| 1. **World traits** | 1–2 traits per run, e.g. *Riverlands* (water everywhere, scarce scrap), *Long Winters*, *Old Highway* (rich scrap, fewer trees), *Wildwood* | Each trait has a matching upside and downside. Never two harsh traits together on Relaxed. |
+| 2. **Biome layout** | Where forest, scrapyard, farmland, river, hills and ruined town sit | Biome patches have minimum and maximum sizes. Natural adjacency (river next to farmland, not desert next to swamp). Smooth, readable borders. |
+| 3. **Start site** | Where HQ lands | **Guaranteed:** trees, scrap and food within a short walk (the hand-gathering opening always works); water within 2 sections; flat buildable space; a Blight edge at least 3 sections away. |
+| 4. **Resources** | Node placement and richness | Every one of the 10 goods is obtainable within a set distance band. Richer nodes sit farther out, to reward expansion. |
+| 5. **Points of interest** | Ruins, wrecks, caravan roads, landmarks | **Story beats are guaranteed by distance band:** a radio ruin within 2–3 sections (first expedition), a workshop blueprint early, Beacon site intel later. Which ruin holds what varies. |
+| 6. **The Blight** | Origin points and spread direction | Starts far from home; the spread is calm by default; at least two expansion directions are always Blight-free early. |
+| 7. **People and events** | Survivor names, traits, arrival order; caravan offers and timing | Events are paced by rules (no two big events at once; quiet time after a winter). |
+
+**Validator checks** (reroll on failure): everything reachable, no worker traps, every good obtainable, story beats present, start-site guarantees met, and an expected time to Settlers within a target window (estimated by a quick headless simulation of a simple Governor; the Phase 1 sim makes this possible).
+
+**What is never random:** tiers, goods, buildings, safety rules, the tutorial beats of the first 10 minutes, and the Beacon's structure (its exact recipe can vary slightly with the world traits).
+
+**Start screen:** shows the seed, the world traits and a small preview map. *[Start] [Reroll] [Enter seed]*.
+
+### Sandbox: what keeps it going after the Beacon (proposal)
+
+- **The world opens up:** the lit Beacon draws contact from beyond the ridge, unlocking an outer ring of new biomes, larger Blight heartlands and new POIs (generated from the same seed).
+- **Endless goals:** optional milestones like a Minecraft advancement list (e.g. "100 people", "clear all Blight", "a fully paved road network", "self-sufficient through 3 winters on full auto").
+- **Other settlements:** friendly outposts appear that you can supply, trade with or help grow (a cozy kind of competition, not war).
+- **Creative freedom:** decorations, town beautification, naming streets. A cozy sandbox needs a place for self-expression.
+- **New run anytime:** found a new outpost with a new seed; doctrines carry over.
+
