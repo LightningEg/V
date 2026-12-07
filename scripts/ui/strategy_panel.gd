@@ -12,7 +12,7 @@ var claim_button: Button
 var place_button: Button
 var section_picker: OptionButton
 var type_picker: OptionButton
-var rotation: CheckButton
+var rotate_button: CheckButton
 var grid: GridContainer
 var tiles: Dictionary={}
 var selected:=Vector2i(1,1)
@@ -60,11 +60,11 @@ func _ready() -> void:
 		type_picker.add_item(kind.replace("_"," ").capitalize())
 	type_picker.item_selected.connect(func(_i: int): last_key=""; _refresh_grid())
 	build.add_child(type_picker)
-	rotation=CheckButton.new()
-	rotation.text="Rotate 90°"
-	rotation.custom_minimum_size.y=44
-	rotation.toggled.connect(func(_v: bool): last_key=""; _refresh_grid())
-	build.add_child(rotation)
+	rotate_button=CheckButton.new()
+	rotate_button.text="Rotate 90°"
+	rotate_button.custom_minimum_size.y=44
+	rotate_button.toggled.connect(func(_v: bool): last_key=""; _refresh_grid())
+	build.add_child(rotate_button)
 	_label(build,"Tap a cell. North ↑ · X protected · D depot · W workshop · G guard",13)
 	grid=GridContainer.new()
 	grid.columns=8
@@ -82,7 +82,7 @@ func _ready() -> void:
 			grid.add_child(b)
 			tiles[c]=b
 	build_info=_label(build,"",15)
-	place_button=_button(build,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotation.button_pressed))
+	place_button=_button(build,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotate_button.button_pressed))
 	gear_panel.hide()
 	build_panel.hide()
 
@@ -173,7 +173,7 @@ func _refresh_grid() -> void:
 	if settlement==null or not build_panel.visible:
 		return
 	var kind: String=TYPES[type_picker.selected]
-	var turn:=rotation.button_pressed
+	var turn:=rotate_button.button_pressed
 	var key:="%s/%s/%s/%d" % [kind,anchor,turn,settlement.revision]
 	if key!=last_key:
 		last_key=key
