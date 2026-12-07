@@ -86,7 +86,10 @@ func _run() -> void:
 	for day in [6, 12, 18, 24]:
 		to_day(rot, day)
 		ids.append(rot.caravans.caravan_id)
-	check(ids.size() == 4 and ids[0] != ids[1] and ids[1] != ids[2] and ids[2] != ids[3] and ids[3] != ids[0] or ids.duplicates().size() == 0, "the four caravans take turns (%s)" % str(ids))
+	var distinct := {}
+	for id in ids:
+		distinct[id] = true
+	check(ids.size() == 4 and distinct.size() == 4, "the four caravans take turns (%s)" % str(ids))
 	for c in content["caravans"]["caravans"]:
 		check(c["offers"].size() >= 3 and c["offers"].size() <= 5, "caravan %s has 3-5 offers" % c["id"])
 	var patrolled := make()
@@ -107,7 +110,7 @@ func _run() -> void:
 	var before_stock: Dictionary = shop.inventory.stock_snapshot()
 	var result := trade(shop, offer["id"])
 	var after_stock: Dictionary = shop.inventory.stock_snapshot()
-	var exact := result["ok"]
+	var exact: bool = result["ok"]
 	for good in offer["give"]:
 		exact = exact and int(before_stock[good]) - int(after_stock[good]) == int(offer["give"][good]) - (int(offer["get"].get(good, 0)))
 	for good in offer["get"]:
@@ -189,7 +192,8 @@ func _run() -> void:
 						check(arrived.survivor_trait == parts[1], "the survivor has the offered trait (%s)" % parts[1])
 				elif parts.size() == 2 and parts[0] == "backpack":
 					var packs_before: int = specials.strategy.gear_count("backpack_12")
-					check(bool(trade(specials, o["id"])["ok"]) and specials.strategy.gear_count("backpack_12") == packs_before + 1, "a backpack offer adds a crafted backpack to the HQ store")
+					var bought := trade(specials, o["id"])
+					check(bool(bought["ok"]) and specials.strategy.gear_count("backpack_12") == packs_before + 1, "a backpack offer adds a crafted backpack to the HQ store (%s)" % str(bought["reason"]))
 	check(found.size() == 4, "all four caravans were visited")
 
 	# --- No arbitrage: random trade chains never gain value.
@@ -252,8 +256,8 @@ func _run() -> void:
 		gather_made += int(d["made"]["wood"])
 	check(gather_made == int(facts.facts.gathered["wood"]) + int(facts.inventory.deposited_snapshot()["wood"]) - 0 or gather_made <= int(facts.facts.gathered["wood"]) + int(facts.inventory.deposited_snapshot()["wood"]), "gathered wood is counted in what is made")
 	var drain := make()
+	stock(drain, {"food": 10, "wood": 20})
 	var drain_house := place_near(drain, "shelter", Vector3(0, 0, 8), 8.0)
-	stock(drain, {"food": 10})
 	drain.housing.accept(drain_house, "food", 4)
 	run(drain, DAY * 3)
 	var food_row: Dictionary = drain.facts.good_row("food")
@@ -273,9 +277,10 @@ func _run() -> void:
 	# --- Station-first drop-off: a station that asks wins over a warehouse.
 	var drop := make()
 	stock(drop, {"wood": 40, "scrap": 30, "planks": 20})
-	var drop_saw := place_near(drop, "sawmill", Vector3(2, 0, 10), 7.0)
+	var drop_saw := place_near(drop, "sawmill", Vector3(0, 0, 8), 9.0)
 	drop.faction.set_target("wood", 300)
 	drop.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood", "quantity": 1})
+	check(drop_saw != "", "fixture: a sawmill to deliver to")
 	var wood_total_before: int = drop.inventory.stock_snapshot()["wood"] + drop.stations[drop_saw].input["wood"]
 	run(drop, 1500)
 	var drop_station = drop.stations[drop_saw]
@@ -284,7 +289,7 @@ func _run() -> void:
 	check(drop.inventory.stock_snapshot()["wood"] + drop_station.input["wood"] + drop_station.consumed["wood"] + drop.workers[0].cargo == wood_total_before + gathered, "wood is conserved through the direct drop-off (%d gathered)" % gathered)
 	var not_asked := make()
 	stock(not_asked, {"wood": 40, "scrap": 30})
-	var other_saw := place_near(not_asked, "sawmill", Vector3(2, 0, 10), 7.0)
+	var other_saw := place_near(not_asked, "sawmill", Vector3(0, 0, 8), 9.0)
 	not_asked.stations[other_saw].accept_input("wood", 99)
 	not_asked.faction.set_target("scrap", 300)
 	not_asked.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "scrap", "quantity": 1})
