@@ -12,6 +12,20 @@ const MATERIALS := {
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
 const RIG_HEIGHT := 1.75
+## Ground speed (m/s) at which clips look planted at playback speed 1.0 for a 1.75 m figure.
+## Measured from the clips (stance-foot velocity): walk 1.04, carry_walk 1.12, run 3.20, carry_run 3.20.
+const WALK_SPEED := 1.05
+const RUN_SPEED := 3.2
+## Above this speed (scaled) figures switch from walk to run.
+const RUN_BLEND_SPEED := 1.9
+
+## Clip + playback speed that keeps feet planted at `ground_speed` (m/s) for this figure.
+func locomotion(ground_speed: float, carrying: bool) -> Array:
+	if ground_speed > RUN_BLEND_SPEED * scale_factor:
+		var run := "carry_run" if carrying and player != null and player.has_animation("carry_run") else "run"
+		return [run, clampf(ground_speed / (RUN_SPEED * scale_factor), 0.6, 1.6)]
+	var walk := "carry_walk" if carrying else "walk"
+	return [walk, clampf(ground_speed / (WALK_SPEED * scale_factor), 0.6, 1.6) if ground_speed > 0.05 else 1.0]
 static var _parsed: Dictionary = {}
 static var _materials: Dictionary = {}
 var player: AnimationPlayer
@@ -19,6 +33,8 @@ var clip := ""
 var _last_point := Vector3.ZERO
 var _has_last := false
 var yaw_offset := PI
+## height / RIG_HEIGHT, so speed thresholds scale with the figure.
+var scale_factor := 1.0
 
 ## Build a model view named "Figure" under parent, or return null if unavailable.
 static func create(parent: Node3D, kind: String, height: float, base_y: float) -> Node3D:
@@ -30,6 +46,7 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 	view.position.y = base_y
 	var scale_value := height / RIG_HEIGHT
 	scene.scale = Vector3.ONE * scale_value
+	view.scale_factor = scale_value
 	view.add_child(scene)
 	parent.add_child(view)
 	_apply_materials(scene)
@@ -72,11 +89,22 @@ static func _apply_materials(node: Node) -> void:
 		_apply_materials(child)
 
 func play(name: String, speed: float = 1.0) -> void:
-	if player == null or not player.has_animation(name):
+	if player == null:
 		return
+	if not player.has_animation(name):
+		if name == "idle_2" and player.has_animation("idle"):
+			name = "idle"
+		else:
+			return
 	if clip != name:
+		var first := clip.is_empty()
 		clip = name
 		player.play(name, 0.18)
+		if first or name.begins_with("idle"):
+			# Start looping idles at a per-figure phase so crowds never move in lockstep (view-only).
+			var length := player.get_animation(name).length
+			if length > 0.0:
+				player.seek(fmod(float(get_instance_id() % 997) * 0.61, length), true)
 	player.speed_scale = speed
 
 ## Face the way the figure moves between calls (like the procedural rig).

@@ -120,6 +120,7 @@ func _ready() -> void:
 	_label = Label3D.new()
 	_label.position.y = 1.48
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test=true
 	_label.font_size = 32
 	_label.outline_size=7
 	_label.pixel_size = 0.009
@@ -161,20 +162,31 @@ func _sync() -> void:
 	_refresh()
 
 ## Procedural rigs pose limbs from motion; the model plays a clip chosen from sim state.
-func _pose_figure() -> void:
+## Clip speed follows actual ground speed so feet don't slide; every third recruit idles with
+## the look-around variant so groups don't breathe in sync.
+func _pose_figure(delta: float=0.0) -> void:
 	if _figure is ActorModel:
-		var moved: float=(_figure as ActorModel).face_movement(_shown)
+		var view:=_figure as ActorModel
+		var moved: float=view.face_movement(_shown)
+		var ground_speed: float=moved/delta if delta>0.0 else 0.0
 		var carrying: bool=cargo>0
-		var name:="idle"
+		var name:="idle_2" if recruit_id%3==1 else "idle"
+		var speed:=1.0
 		if health_status!="healthy":
 			name="knocked_out"
-		elif moved>0.0001 or state in ["outbound","returning","going_home"]:
-			name="carry_walk" if carrying else "walk"
+		elif moved>0.0001 or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
+			var loco: Array=view.locomotion(ground_speed,carrying)
+			name=loco[0]
+			speed=loco[1]
 		elif state=="gathering":
 			name="gather_chop" if role=="wood" else "gather_pick"
+		elif state=="operating":
+			name="operate"
+		elif state=="building":
+			name="build"
 		elif carrying:
 			name="carry_idle"
-		(_figure as ActorModel).play(name,1.0)
+		view.play(name,speed)
 	else:
 		Art.pose(_figure, _shown)
 
@@ -189,7 +201,7 @@ func _process(delta: float) -> void:
 		_shown = _shown.lerp(sim.position, 1.0 - exp(-delta * 14.0))
 	_figure.position.x = _shown.x - position.x
 	_figure.position.z = _shown.z - position.z
-	_pose_figure()
+	_pose_figure(delta)
 
 func _refresh() -> void:
 	if _label == null:

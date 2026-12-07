@@ -278,6 +278,7 @@ func _ready() -> void:
 	add_child(field_feedback)
 	_gain_label = Label3D.new()
 	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_gain_label.no_depth_test=true
 	_gain_label.pixel_size = 0.012
 	_gain_label.font_size = 44
 	_gain_label.modulate = Color("#ffdc8b")
@@ -1169,6 +1170,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	label.text = caption
 	label.position = pos
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
 	label.font_size = 42
 	label.outline_size=8
 	label.pixel_size = 0.011
@@ -1360,6 +1362,7 @@ func _spawn_building(item: Dictionary) -> void:
 	label.text=kind.replace("_"," ").to_upper()
 	label.position=Vector3(center.x,height+0.4,center.y)
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
 	label.font_size=36
 	label.pixel_size=0.01
 	label.modulate=Color("#f5e4b5")
@@ -1389,6 +1392,7 @@ func _rebuild_sites() -> void:
 		var label:=Label3D.new()
 		label.position=Vector3(center.x,2.2,center.y)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.font_size=34
 		label.pixel_size=0.01
 		label.outline_size=8
@@ -1497,6 +1501,7 @@ func _spawn_region_resources(section: Vector2i) -> void:
 		label.text=Settlement.REGIONS[section][0].to_upper()
 		label.position=approach+Vector3(0,1.6,-1.2)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.font_size=38
 		label.pixel_size=0.012
 		region_root.add_child(label)
@@ -1511,6 +1516,7 @@ func _create_world_signs() -> void:
 		marker.position=center+Vector3(0,0.45,0)
 		marker.set_meta("region_marker",true)
 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		marker.no_depth_test=true
 		marker.font_size=32
 		marker.outline_size=6
 		marker.pixel_size=0.011
@@ -1708,6 +1714,7 @@ func _create_risk_visuals() -> void:
 	gate_label=Label3D.new()
 	gate_label.position=Threats.GATE+Vector3(0,3.12,-0.65)
 	gate_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	gate_label.no_depth_test=true
 	gate_label.pixel_size=0.012
 	gate_label.font_size=34
 	gate_label.outline_size=8
@@ -1731,6 +1738,7 @@ func _rebuild_risk_markers() -> void:
 		label.text=Threats.SITE_NAMES[i]
 		label.position=Vector3(0,1.4,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.pixel_size=0.011
 		label.font_size=36
 		node.add_child(label)
@@ -1755,6 +1763,7 @@ func _sync_risk_units() -> void:
 		label.name="HP"
 		label.position.y=1.6
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.pixel_size=0.01
 		label.font_size=31
 		label.outline_size=6

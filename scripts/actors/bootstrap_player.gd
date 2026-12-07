@@ -214,7 +214,8 @@ func _pose_figure() -> void:
 		elif hero.attack_phase=="windup" or hero.attack_phase=="recovery":
 			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
 		elif moving:
-			view.play("run" if hero.velocity.length()>4.0 else "walk",clampf(hero.velocity.length()/4.0,0.6,1.4))
+			var loco: Array=view.locomotion(Vector2(hero.velocity.x,hero.velocity.z).length(),false)
+			view.play(loco[0],loco[1])
 		else:
 			view.play("idle")
 	else:
