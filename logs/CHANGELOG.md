@@ -93,6 +93,12 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Evidence (desktop headless/xvfb, not phone): full gate 22 scripts green after applying (look_tests 13/13, m2 76, content 49, sim 108, jobs 43, construction 47, others unchanged); rendered smoke 63/63; CI result for this push not yet seen. The handoff's own measurements (30/30 look tests after all five patches, asset validator) were not re-run because 0003-0005 are not applied.
 - Handoff suggestions for M3-M7 (beds in house models, light pools instead of per-lamp lights, worker speed vs figure size, HUD density) are recorded for the owner; none acted on.
 
+## 2026-12-07 — Art track applied (handoff patches 0003-0005), owner approved
+- Applied on request: 0003 world colours from the asset palette (`outpost_palette.gd`, warmer light, roofs by data role), 0004 building models (`building_model.gd`, sawmill L1-L3 + construction frame; kinds without a model keep placeholders, the model swaps on upgrade, the sawmill blade spins only while the station is working), 0005 hero Scavenger look, darker readable Shambler, `carry_run` clip. The patches carry their own provenance/changelog entries (`logs/04_ASSETS_PROVENANCE.md`). One merge conflict, a generated `look_tests.gd.uid` (kept the tracked uid).
+- Evidence (desktop headless/xvfb, not phone): Godot 4.4.1 import has no ERROR lines; full gate 22 scripts green (look_tests 30/30, m2 76, content 49, sim 108, jobs 43, construction 47, others unchanged); rendered smoke 63/63, render workload 355 draw calls / 607 objects / 35,827 primitives. CI result for this push not yet seen.
+- Not re-run: `tools/assets/validate_assets.py` (needs `rsvg-convert`, not installable in this container) and the Khronos glTF validator, so the handoff's "168/168" is the asset designer's claim, not ours. Phone FPS, heat and memory with the models are unmeasured.
+- Note: the Phase 2 brief's placeholder-visuals directive is superseded for these assets by the owner's request; mechanics milestones continue unchanged.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:
