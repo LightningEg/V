@@ -23,7 +23,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"]})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -253,6 +253,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
 			return {}
 		if Layout.inside_arena(worker["position"]) or town.worker_path(worker["position"],Settlement.HQ).is_empty():
+			return {}
+		# v4 stores the remaining route so continuation is exact; older saves recompute it.
+		var saved_route: Variant=worker.get("route",[])
+		if not saved_route is Array or saved_route.size()>512 or not saved_route.all(func(point):return position_ok(point)):
+			return {}
+		if not integer(worker.get("produced",0),0,1000000000):
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}

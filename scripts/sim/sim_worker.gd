@@ -27,6 +27,8 @@ var home := Vector3.ZERO
 var guard := Vector3.ZERO
 var routes := {}
 var route: Array[Vector3] = []
+## Cumulative units gathered by this worker; used for conservation audits.
+var produced := 0
 
 func configure(id: int, settings: Dictionary) -> void:
 	recruit_id = id
@@ -165,6 +167,7 @@ func step(delta: float, ledger: Ledger) -> void:
 				elapsed -= cadence
 				cargo_kind = role
 				cargo += 1
+				produced += 1
 			if cargo >= cap or not needs_production(ledger):
 				_begin_return()
 	elif state=="going_home":

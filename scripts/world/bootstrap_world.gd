@@ -691,7 +691,8 @@ func _update_hud() -> void:
 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
-	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
+	var date:=sim.clock.describe()
+	hud.update_risk_status("%s D%d · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"]),risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	if risk.is_active():
@@ -1298,7 +1299,11 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.cargo_kind=record["cargo_kind"]
 		recruit.elapsed=float(record["elapsed"])
 		recruit.guard_post=record["post"]
-		recruit.route_revision=-1
+		var saved_route: Array=record.get("route",[])
+		recruit.sim.route.assign(saved_route)
+		recruit.sim.produced=int(record.get("produced",0))
+		# A stored route is exact for this restored layout; legacy saves recompute it.
+		recruit.route_revision=settlement.revision if bool(record.get("route_fresh",false)) else -1
 		recruit._sync()
 	for i in range(walkers.size()):
 		var walker: Walker=walkers[i]
@@ -1693,7 +1698,7 @@ func cycle_observation_speed() -> void:
 	if not autonomy.goal.is_empty():
 		_stop_observation("Advance canceled.",false)
 	elif _safe_observation() and not management_open:
-		autonomy.speed=2 if autonomy.speed==1 else (4 if autonomy.speed==2 else 1)
+		autonomy.speed=sim.next_speed(autonomy.speed)
 		notice="Settlement observation · %d×" % autonomy.speed
 	else:
 		_stop_observation("Speed available at safe HQ.",false)

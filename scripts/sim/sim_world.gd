@@ -63,6 +63,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
 		enemy.stagger = i * 0.16
 		enemies.append(enemy)
+	for i in range(faction.recruited):
+		add_worker(i)
 	return risk.initialize_sites(settlement, seed_input)
 
 func add_worker(id: int) -> Worker:
@@ -113,6 +115,12 @@ func admit_worker(id: int) -> Worker:
 
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
 func tick_workers(delta: float) -> void:
+	# Units each kind currently carried by healthy workers; every worker sees the
+	# others' share (total minus its own), computed once per step instead of O(n^2).
+	var carried := {"wood": 0, "scrap": 0, "food": 0}
+	for worker in workers:
+		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
+			carried[worker.cargo_kind] += worker.cargo
 	for worker in workers:
 		if worker.health_status != "healthy":
 			continue
@@ -120,12 +128,20 @@ func tick_workers(delta: float) -> void:
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
 		worker.work_factor = settlement.regional_factor(kind)
-		worker.in_flight_by_kind = {"wood": 0, "scrap": 0, "food": 0}
-		for other in workers:
-			if other != worker and other.health_status == "healthy" and worker.in_flight_by_kind.has(other.cargo_kind):
-				worker.in_flight_by_kind[other.cargo_kind] += other.cargo
-		worker.in_flight_other = int(worker.in_flight_by_kind.get(kind, 0))
+		var others := carried.duplicate()
+		if others.has(worker.cargo_kind):
+			others[worker.cargo_kind] -= worker.cargo
+		worker.in_flight_by_kind = others
+		worker.in_flight_other = int(others.get(kind, 0))
+		var before_kind: String = worker.cargo_kind
+		var before_cargo: int = worker.cargo
 		worker.step(delta, inventory)
+		# Keep totals live so later workers see this worker's updated cargo, exactly
+		# as the per-worker recount did.
+		if carried.has(before_kind):
+			carried[before_kind] -= before_cargo
+		if carried.has(worker.cargo_kind):
+			carried[worker.cargo_kind] += worker.cargo
 
 ## Soft contact correction between enemies in every combat state.
 func separate_enemies(delta: float) -> void:
@@ -145,6 +161,19 @@ func separate_enemies(delta: float) -> void:
 			var move := direction * minf((0.74 - distance) * 0.5, delta * 2.0)
 			a.position = Layout.clamp_arena(a.position - move)
 			b.position = Layout.clamp_arena(b.position + move)
+
+## Next entry in the configured speed table, wrapping to 1x.
+func next_speed(current: int) -> int:
+	var speeds: Array[int] = speed_table()
+	var index := speeds.find(current)
+	return speeds[(index + 1) % speeds.size()] if index >= 0 else 1
+
+## Configured speed multipliers as integers (JSON numbers load as floats).
+func speed_table() -> Array[int]:
+	var table: Array[int] = []
+	for value in config["clock"]["speeds"]:
+		table.append(int(value))
+	return table
 
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):

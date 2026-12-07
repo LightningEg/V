@@ -43,3 +43,7 @@ Nonnegative integer quantities; one owner per unit. Source/sink operations expli
 
 ## Strategic evaluation
 Tools vs logistics share price but accelerate different roles. Recruits trade investment for productivity; guards compete with productive jobs. Hauler trades speed/ammo for cargo; ranged trades convenience for scrap. Location of depots changes trip distance. Region specialization changes future value. P7–P11 verified 240 seeded model scenarios, 60 each for tool/logistics/recruitment/hauler openings reaching first claim; this proves reachability under fixtures, not equality or fun. Full live demo journey independently starts with original stock and physical gathering. Do not tune by making every option identical or forcing upkeep. Measure actual time to first deposit/depot/claim, trips, saturation, target attainment, combat choices and recovery. Never change approved safety bounds without owner review.
+
+
+## Phase 1 Milestone A: `clock` config (data/balance.json)
+`fixed_step` 0.1 s, `day_seconds` 60, `days_per_season` 3, `seasons` [spring, summer, autumn, winter], `default_difficulty` relaxed, `speeds` [1,2,4,8,16], `max_steps_per_frame` 48. Validated by `balance_config.gd` (`validate_clock`). No economy numbers changed; worker timing now advances in whole 0.1 s steps (previously real frame deltas), so very short intervals quantize to 0.1 s.

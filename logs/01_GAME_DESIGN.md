@@ -27,3 +27,10 @@ Default off; choose one mode per resource: Off, Buy shortage, Sell surplus. Keep
 
 ## Onboarding, persistence, feel
 Guide suggests resource/return based on deposited + carried stock and storage constraints. Open map to pause, navigate safely and inspect goals. Feedback reflects applied gain/damage/heal/transfer, not nominal values. Independent bounded audio voices with mute; mobile safe area, scrollable panels. Local autosaves save ledger, positions, workers, layout, gear, opportunities, active risk, loss history, policy budgets; paused restore, no offline accrual. Separate display preference (battery/balanced/detail) changes only presentation. Explicit restart erases save after confirmation.
+
+
+## Phase 1 Milestone A additions (simulation core; no gameplay change)
+- The sim keeps a calendar in simulated time: day = 60 sim-s, 3 days per season, 4 seasons (spring→winter), year = 12 sim-minutes. The HUD risk line shows season abbreviation and day of year (read-only). Nothing reads the season yet; it is a Phase 2 hook.
+- `difficulty` (`relaxed` default / `standard` / `challenge`) is stored in the sim and in saves. Nothing reads it yet (Phase 3 hook).
+- Observation speed cycles 1× → 2× → 4× → 8× → 16× → 1×. Safety rules unchanged: acceleration only at safe HQ with the hero idle and management closed, never auto-starts risk, accepted combat/raids force 1×, objective runs still stop after 120 sim-s. (The brief's "anywhere except combat" and removal of the HQ/avatar requirement belong to Milestone B and are not done.)
+- Sim runs only while the app is open and unpaused; backgrounding pauses; restore is paused. No offline accrual or loss.
