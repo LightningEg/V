@@ -73,3 +73,9 @@ regenerated at 6 m radius (`gen_shared.py`). Palette swatch `winter_ground #A3AD
 `parts/outfit_trader_broad.glb`: KayKit Adventurers `Barbarian.glb` (CC0, same pinned commit) re-proportioned and
 recoloured, with original hat/scarf/pack geometry (`gen_characters.py`). Icons `ui/icons/goods` (7 new),
 `ui/icons/roles` (8), `ui/icons/facts` (8 new): original SVG from `tools/assets/gen_icons.py`.
+
+### 2026-12-07 — art batch 5 (remaining building models)
+`buildings/{kiln,smelter,workshop,herb_garden,ammo_bench,well,farm,woodcutter_lodge,scavenger_hut,forager_hut,depot}_l1..l3.glb`
++ `_site_frame.glb`: original geometry from `tools/assets/gen_stations.py` (archi.py / gen_sawmill.py helpers, carried-goods
+props for the input/output piles), plus three CC0 KayKit parts re-coloured to the palette: Medieval Hexagon `pallet.gltf`
+(workshop bench), `tree_single_B_cut.gltf` (logs), City Builder Bits `watertower.gltf` (well L3), same pinned commits.

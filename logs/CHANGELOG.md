@@ -122,3 +122,11 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Evidence (desktop xvfb, Godot 4.4.1, GL Compatibility on llvmpipe; not a phone): full gate 22 scripts green
   (look_tests 30/30), visual smoke 63/63 on three consecutive runs incl. a stale real save; asset validator 168/168.
 - Not measured: Android FPS/thermals; HUD text density unchanged (left for M6 facts/people UI).
+
+## Art batch 5 — every building has a model (2026-12-07)
+- 44 new building files: kiln, smelter, workshop, herb garden, ammo bench, well, farm, woodcutter lodge,
+  scavenger hut, forager hut, depot (warehouse) — L1–L3 + construction frame each. No code change: picked up by
+  `BuildingModel` through the file-naming rule; the old coloured box is no longer used for any building kind.
+- `palette_emissive.tres` is now unshaded: in GL Compatibility the emission term blew lamp_yellow out to white;
+  lit windows, kiln mouths, lamp bulbs and string lights now show the exact palette yellow by day and night.
+- look_tests: every model file (116 placements, both plot orientations) must fill its plot at full size.

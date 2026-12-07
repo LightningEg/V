@@ -182,7 +182,42 @@ func _run() -> void:
 				inside = inside and rect.grow(0.05).has_point(Vector2(c.x, c.z))
 		check(shown != null and inside, "%s shows its model inside the %s plot" % [kind, str(rect.size)])
 		modelled += 1
-	check(modelled >= 3, "at least sawmill, shelter and house were checked (%d)" % modelled)
+		world.settlement.demolish(spot[0])			# free the plot so every modelled kind gets checked
+		world.sim.sync_stations()
+		world._rebuild_buildings()
+	check(modelled >= 8, "modelled kinds were checked in real plots of the start territory (%d)" % modelled)
+
+	# --- every model file (L1-L3 + construction frame) fills its plot at full size, facing the access side
+	var files := 0
+	var file_problems: Array = []
+	var holder := Node3D.new()
+	world.add_child(holder)
+	for spec in world.config["content"]["buildings"]["buildings"]:
+		var kind: String = spec["id"]
+		var size: Array = spec.get("size", [1, 1])
+		for lvl in [0, 1, 2, 3]:
+			if not BuildingModel.has_model(kind, lvl):
+				continue
+			for rotated in [false, true]:
+				var cells := Vector2i(int(size[0]), int(size[1])) if not rotated else Vector2i(int(size[1]), int(size[0]))
+				var rect := Rect2(0.15, 0.15, cells.x * 2.0 - 0.3, cells.y * 2.0 - 0.3)
+				var view := BuildingModel.create(holder, kind, lvl, rect, Vector3(rect.get_center().x, 0, rect.end.y + 0.5), Vector2i(int(size[0]), int(size[1])))
+				if view == null:
+					file_problems.append("%s L%d did not load" % [kind, lvl])
+					continue
+				var scene := view.get_child(0) as Node3D
+				var bb := BuildingModel._bounds(scene)
+				var ok_inside := true
+				for cx in [bb.position.x, bb.end.x]:
+					for cz in [bb.position.z, bb.end.z]:
+						var w: Vector3 = view.transform * (scene.transform * Vector3(cx, 0, cz))
+						ok_inside = ok_inside and rect.grow(0.05).has_point(Vector2(w.x, w.z))
+				if not ok_inside or scene.scale.x < 0.85:
+					file_problems.append("%s L%d%s scale %.2f inside %s" % [kind, lvl, " rot" if rotated else "", scene.scale.x, str(ok_inside)])
+				files += 1
+				view.free()
+	holder.queue_free()
+	check(files >= 60 and file_problems.is_empty(), "every building model fills its plot at full size (%d placements) %s" % [files, str(file_problems)])
 
 	# --- M4 light pool matches the lamp's gameplay radius (6 m at L1; scale by radius / 6 above)
 	var pool_doc := GLTFDocument.new()
