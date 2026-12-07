@@ -170,7 +170,7 @@ func diagnostic(faction,risk,workers: Array) -> String:
 				return "Purchase budget or gold floor reached."
 			if ledger.free_storage()-ledger.cargo_capacity-incoming(workers)<=0:
 				return "Storage headroom reserved for deliveries."
-	return "Policies satisfied; waiting for actual production."
+	return "Policies satisfied; no eligible transaction."
 
 func producer(faction,workers: Array,kind: String) -> bool:
 	for worker in workers:
@@ -219,9 +219,10 @@ func blocked(world) -> String:
 		var potential:=ledger.gold()
 		for kind in Ledger.KINDS:
 			if enabled and modes[kind]=="sell":
-				var max_stock:=maxi(int(ledger.stock_snapshot()[kind])+incoming(world.recruits,kind),int(faction.targets[kind]) if producer(faction,world.recruits,kind) else 0)
-				if max_stock>effective_keep(ledger,kind):
-					potential+=int(faction.sell_left[kind])*faction.price(kind,"sell")
+				var surplus:=maxi(0,int(ledger.stock_snapshot()[kind])+incoming(world.recruits,kind)-effective_keep(ledger,kind))
+				var repeat_production:=producer(faction,world.recruits,kind) and int(faction.targets[kind])>effective_keep(ledger,kind)
+				var units:=int(faction.sell_left[kind]) if repeat_production else mini(surplus,int(faction.sell_left[kind]))
+				potential+=units*faction.price(kind,"sell")
 		if potential<objective(world):
 			return "Finite sell offers or surplus production cannot reach goal."
 		return ""

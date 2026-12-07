@@ -201,6 +201,38 @@ func _run() -> void:
 	check(restored.load_checkpoint(path) and restored.paused_game and restored.autonomy.speed==1 and restored.autonomy.goal.is_empty(),"load never resumes acceleration or elapsed offline production")
 	Save.clear(path)
 
+	var goals:=world_new()
+	goals.autonomy_command("enabled","",1)
+	goals.autonomy_command("mode","wood",2)
+	goals.autonomy_command("keep","wood",10)
+	check(not goals.autonomy_command("advance","gold",30),"gold precheck rejects finite surplus below requested treasury")
+	check(goals.autonomy_command("advance","gold",14),"gold objective with affordable finite sale")
+	tick(goals,30)
+	check(goals.paused_game and goals.inventory.gold()==14 and goals.faction.sell_left["wood"]==8,"gold objective pauses after exact real sale")
+	goals.toggle_pause()
+	goals.autonomy_command("mode","wood",0)
+	goals.faction_command("target",-1,"wood",18)
+	goals.faction_command("target",-1,"scrap",8)
+	goals.faction_command("target",-1,"food",6)
+	goals.faction_command("assign",0,"wood",1)
+	check(goals.autonomy_command("advance","targets",0),"combined targets start with actual producer")
+	tick(goals,300)
+	check(goals.paused_game and goals.inventory.stock_snapshot()["wood"]>=18 and goals.inventory.stock_snapshot()["scrap"]>=8 and goals.inventory.stock_snapshot()["food"]>=6,"all production targets reached and paused")
+	goals.toggle_pause()
+	goals.autonomy_command("mode","scrap",1)
+	goals.autonomy_command("keep","scrap",13)
+	goals.autonomy_command("gold_floor","",0)
+	goals.autonomy_command("budget","",14)
+	goals.recruits[1].cargo=5
+	goals.recruits[1].cargo_kind="scrap"
+	check(goals.autonomy.buy_quantity(goals.faction,goals.recruits,"scrap")==0,"incoming worker cargo prevents duplicate purchases")
+	goals.recruits[1].cargo=0
+	goals.recruits[1].cargo_kind=""
+	check(goals.autonomy.buy_quantity(goals.faction,goals.recruits,"scrap")==3,"budget caps purchase after incoming removed")
+	check(goals.autonomy_command("advance","scrap",11),"stock objective with purchase but no scrap producer")
+	tick(goals,30)
+	check(goals.paused_game and goals.inventory.stock_snapshot()["scrap"]==11 and goals.inventory.gold()==2 and goals.autonomy.spend_budget==2,"purchase objective pauses, budget and gold exactly conserved")
+
 	# Real guard withdrawal policy: a deliberately accepted raid ends at pressure,
 	# uses the original capped resolver, and can never generate a new wave.
 	var raid:=world_new()
@@ -226,7 +258,21 @@ func _run() -> void:
 	var outcome:=raid.risk.snapshot()
 	tick(raid,500)
 	check(raid.risk.snapshot()==outcome and raid.risk.serial==1,"no additional threats after automatic retreat")
-	for item in [world,normal,accelerated,goal_world,restored,raid]:
+	# Repair a real failed raid using the same recovery cost, then pause without
+	# clearing the recovery lock or accepting the next risk.
+	raid.player.reset_position()
+	raid.guided_return=false
+	raid.return_route.clear()
+	raid.autonomy_command("mode","wood",0)
+	raid.autonomy_command("keep","wood",10)
+	raid.autonomy_command("repair","",1)
+	var repair_cost: Dictionary=raid.risk.repair_cost("wood")
+	raid.inventory.receive_worker("wood",int(repair_cost.get("wood",0)))
+	check(raid.autonomy_command("advance","gate",100),"gate repair objective after actual withdrawal")
+	tick(raid,30)
+	check(raid.paused_game and raid.risk.gate_hp==100 and raid.risk.recovery_lock and raid.risk.serial==1,"gate objective repairs but never releases risk lock")
+	check(raid.risk.last_loss==outcome["loss"],"repair preserves actual loss report")
+	for item in [world,normal,accelerated,goal_world,restored,raid,goals]:
 		item.queue_free()
 	await process_frame
 	print("P5 autonomy: ",n-fail,"/",n)

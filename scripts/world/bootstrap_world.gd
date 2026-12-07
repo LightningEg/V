@@ -1437,6 +1437,8 @@ func _confirm_risk(kind: String,index: int) -> void:
 		dialog.dialog_text="Ready guards covering gate: %d. Maximum loss: 25 gate HP; W%d/S%d/F%d exposed stock; %s. At least 2 healthy recruits and reserves protected. Pause is safe. Retreat before contact forfeits raid without damage." % [ready_coverage(Threats.GATE),loss["wood"],loss["scrap"],loss["food"],casualty]
 	else:
 		dialog.dialog_text="Fight two roaming infected. Retreat ends the challenge; no settlement losses. One finite reward if cleared."
+	if kind=="raid" and autonomy.retreat_pressure>0:
+		dialog.dialog_text+="\nAuto withdrawal at %d seconds of gate pressure; the same loss caps apply." % autonomy.retreat_pressure
 	dialog.ok_button_text="Accept risk"
 	add_child(dialog)
 	dialog.confirmed.connect(func():

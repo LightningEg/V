@@ -14,6 +14,7 @@ var objective: OptionButton
 var amount: SpinBox
 var start_button: Button
 var summary: Label
+var workers_line: Label
 var help: Label
 var _sync:=false
 
@@ -83,6 +84,7 @@ func _ready() -> void:
 		if not _sync:
 			command.emit("retreat","",index))
 	summary=_label(col,"",15)
+	workers_line=_label(col,"",14)
 	col.add_child(HSeparator.new())
 	_label(col,"ADVANCE TO OBJECTIVE",20)
 	_label(col,"4× worker simulation. Stops and pauses at goal, blockage, decision, or 120 simulation seconds. Move or tap speed to cancel.",15)
@@ -158,6 +160,14 @@ func refresh(world,show_panel: bool) -> void:
 	amount.max_value=ledger.treasury_capacity if objective.selected==3 else ledger.storage_capacity
 	_sync=false
 	summary.text="Auto transactions %d · earned %d gold · spent %d gold\n%s" % [model.actions,model.earned,model.spent,model.diagnostic(world.faction,world.risk,world.recruits)]
+	var counts: Dictionary={}
+	for worker in world.recruits:
+		var state: String=worker.state
+		counts[state]=int(counts.get(state,0))+1
+	var parts: PackedStringArray=[]
+	for state in counts:
+		parts.append("%d %s" % [counts[state],state])
+	workers_line.text="Workers: "+" · ".join(parts)+"\nIn transit: %d units · Free storage %d" % [model.incoming(world.recruits),ledger.free_storage()]
 	help.text=model.stop_reason if not model.stop_reason.is_empty() else "Set worker targets in Faction. Purchases count incoming cargo and reserve backpack space."
 
 func _apply_safe_area() -> void:
