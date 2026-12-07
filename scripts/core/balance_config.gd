@@ -223,6 +223,9 @@ static func validate(data: Dictionary) -> String:
 		for kind in threats[key]:
 			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	var hero_problem := validate_hero_and_camera(data)
+	if not hero_problem.is_empty():
+		return hero_problem
 	var combat_problem := validate_combat_timing(data.get("combat"))
 	if not combat_problem.is_empty():
 		return combat_problem
@@ -265,4 +268,16 @@ static func validate_combat_timing(combat: Variant) -> String:
 		return "combat.attack_move_factor must be <= 1"
 	if float(combat["dash_seconds"]) > float(combat["dash_cooldown"]):
 		return "combat.dash_seconds must not exceed dash_cooldown"
+	return ""
+
+static func validate_hero_and_camera(data: Dictionary) -> String:
+	var hero: Variant = data.get("hero")
+	if not hero is Dictionary or not _positive(hero.get("aura_radius")) or not _positive(hero.get("aura_interval_factor")) or float(hero["aura_interval_factor"]) > 1.0:
+		return "Invalid hero aura (radius > 0, interval factor in (0,1])"
+	var cam: Dictionary = data["camera"]
+	for key in ["overview_unlock_seconds", "overview_size", "overview_min_size", "overview_max_size", "overview_pan_speed"]:
+		if not _positive(cam.get(key)):
+			return "Invalid camera." + key
+	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
+		return "camera overview sizes must satisfy min <= size <= max"
 	return ""

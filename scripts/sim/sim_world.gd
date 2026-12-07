@@ -164,6 +164,9 @@ func tick_workers(delta: float) -> void:
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
 		worker.work_factor = settlement.regional_factor(kind)
+		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
+		if Rules.planar_delta(hero.position, worker.position).length() <= float(config["hero"]["aura_radius"]):
+			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
 			others[worker.cargo_kind] -= worker.cargo
