@@ -1,0 +1,156 @@
+PASS palette.json matches palette.py
+PASS atlas is 256x256
+PASS assets/models/buildings/sawmill_l1.glb: shared palette materials only  [palette,shadow]
+PASS assets/models/buildings/sawmill_l1.glb: only texture is palette_atlas.png
+PASS assets/models/buildings/sawmill_l1.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/buildings/sawmill_l1.glb: triangles <= 1500  [826]
+PASS assets/models/buildings/sawmill_l1.glb: sits on y=0  [min y 0.000]
+PASS assets/models/buildings/sawmill_l1.glb: fits 2x2 cells with 0.1 m margin (origin = footprint centre)  [x -1.88..1.82, z -1.38..0.37, limit ±1.9]
+PASS assets/models/buildings/sawmill_l1.glb: has sawmill_l1-colonly box
+PASS assets/models/buildings/sawmill_l1.glb: collision is a single box
+PASS assets/models/buildings/sawmill_l1.glb: required markers present  [fx_sawdust, input, op_spot_1, output]
+PASS assets/models/buildings/sawmill_l1.glb: markers inside footprint
+PASS assets/models/buildings/sawmill_l1.glb: every material has a shared .tres
+PASS assets/models/buildings/sawmill_l2.glb: shared palette materials only  [palette,shadow]
+PASS assets/models/buildings/sawmill_l2.glb: only texture is palette_atlas.png
+PASS assets/models/buildings/sawmill_l2.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/buildings/sawmill_l2.glb: triangles <= 1500  [1176]
+PASS assets/models/buildings/sawmill_l2.glb: sits on y=0  [min y 0.000]
+PASS assets/models/buildings/sawmill_l2.glb: fits 2x2 cells with 0.1 m margin (origin = footprint centre)  [x -1.88..1.82, z -1.88..0.52, limit ±1.9]
+PASS assets/models/buildings/sawmill_l2.glb: has sawmill_l2-colonly box
+PASS assets/models/buildings/sawmill_l2.glb: collision is a single box
+PASS assets/models/buildings/sawmill_l2.glb: required markers present  [fx_sawdust, fx_smoke, input, op_spot_1, op_spot_2, output]
+PASS assets/models/buildings/sawmill_l2.glb: markers inside footprint
+PASS assets/models/buildings/sawmill_l2.glb: every material has a shared .tres
+PASS assets/models/buildings/sawmill_l3.glb: shared palette materials only  [palette,palette_emissive,shadow]
+PASS assets/models/buildings/sawmill_l3.glb: only texture is palette_atlas.png
+PASS assets/models/buildings/sawmill_l3.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/buildings/sawmill_l3.glb: triangles <= 1500  [1416]
+PASS assets/models/buildings/sawmill_l3.glb: sits on y=0  [min y 0.000]
+PASS assets/models/buildings/sawmill_l3.glb: fits 2x2 cells with 0.1 m margin (origin = footprint centre)  [x -1.88..1.88, z -1.88..0.98, limit ±1.9]
+PASS assets/models/buildings/sawmill_l3.glb: has sawmill_l3-colonly box
+PASS assets/models/buildings/sawmill_l3.glb: collision is a single box
+PASS assets/models/buildings/sawmill_l3.glb: required markers present  [fx_sawdust, fx_smoke, input, light, op_spot_1, op_spot_2, op_spot_3, output]
+PASS assets/models/buildings/sawmill_l3.glb: markers inside footprint
+PASS assets/models/buildings/sawmill_l3.glb: every material has a shared .tres
+PASS assets/models/buildings/sawmill_site_frame.glb: shared palette materials only  [palette]
+PASS assets/models/buildings/sawmill_site_frame.glb: only texture is palette_atlas.png
+PASS assets/models/buildings/sawmill_site_frame.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/buildings/sawmill_site_frame.glb: triangles <= 1500  [1121]
+PASS assets/models/buildings/sawmill_site_frame.glb: sits on y=0  [min y -0.010]
+PASS assets/models/buildings/sawmill_site_frame.glb: fits 2x2 cells with 0.1 m margin (origin = footprint centre)  [x -1.75..1.87, z -1.88..1.78, limit ±1.9]
+PASS assets/models/buildings/sawmill_site_frame.glb: has sawmill_site_frame-colonly box
+PASS assets/models/buildings/sawmill_site_frame.glb: collision is a single box
+PASS assets/models/buildings/sawmill_site_frame.glb: required markers present  [fx_dust, input]
+PASS assets/models/buildings/sawmill_site_frame.glb: markers inside footprint
+PASS assets/models/buildings/sawmill_site_frame.glb: every material has a shared .tres
+PASS assets/models/characters/base/outpost_rig.glb: shared palette materials only
+PASS assets/models/characters/base/outpost_rig.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/base/outpost_rig.glb: sockets hand_r / back / head
+PASS assets/models/characters/base/outpost_rig.glb: looping clips start and end on the same pose
+PASS assets/models/characters/base/outpost_rig.glb: Batch 0 clips idle/walk/operate  [attack_melee,attack_ranged,build,carry_idle,carry_walk,cheer,gather_chop,gather_pick,get_up,hit,idle,idle_2,idle_shamble,knocked_out,operate,run,sleep,throw,walk,walk_shamble]
+INFO assets/models/characters/base/outpost_rig.glb: full §4 clip set missing: none
+PASS assets/models/characters/base/outpost_rig.glb: every material has a shared .tres
+PASS assets/models/characters/parts/head_01.glb: shared palette materials only  [palette]
+PASS assets/models/characters/parts/head_01.glb: only texture is palette_atlas.png
+PASS assets/models/characters/parts/head_01.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/parts/head_01.glb: sockets hand_r / back / head
+PASS assets/models/characters/parts/head_01.glb: triangles <= 2000  [559]
+PASS assets/models/characters/parts/head_01.glb: every material has a shared .tres
+PASS assets/models/characters/parts/infected_shambler.glb: shared palette materials only  [palette,palette_emissive]
+PASS assets/models/characters/parts/infected_shambler.glb: only texture is palette_atlas.png
+PASS assets/models/characters/parts/infected_shambler.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/parts/infected_shambler.glb: sockets hand_r / back / head
+PASS assets/models/characters/parts/infected_shambler.glb: triangles <= 2000  [1919]
+PASS assets/models/characters/parts/infected_shambler.glb: every material has a shared .tres
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: shared palette materials only  [palette]
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: only texture is palette_atlas.png
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: sockets hand_r / back / head
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: triangles <= 2000  [1359]
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: every material has a shared .tres
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: shared palette materials only  [palette]
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: only texture is palette_atlas.png
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: sockets hand_r / back / head
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: triangles <= 2000  [1359]
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: every material has a shared .tres
+PASS assets/models/characters/presets/shambler.glb: shared palette materials only  [palette,palette_emissive,shadow]
+PASS assets/models/characters/presets/shambler.glb: only texture is palette_atlas.png
+PASS assets/models/characters/presets/shambler.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/presets/shambler.glb: sockets hand_r / back / head
+PASS assets/models/characters/presets/shambler.glb: triangles <= 2000  [1949]
+PASS assets/models/characters/presets/shambler.glb: looping clips start and end on the same pose
+PASS assets/models/characters/presets/shambler.glb: Batch 0 clips idle/walk/operate  [attack_melee,attack_ranged,build,carry_idle,carry_walk,cheer,gather_chop,gather_pick,get_up,hit,idle,idle_2,idle_shamble,knocked_out,operate,run,sleep,throw,walk,walk_shamble]
+INFO assets/models/characters/presets/shambler.glb: full §4 clip set missing: none
+PASS assets/models/characters/presets/shambler.glb: stands on y=0, ~1.75 m tall  [1.72 m]
+PASS assets/models/characters/presets/shambler.glb: origin under the feet  [centroid x 0.00 z 0.03]
+PASS assets/models/characters/presets/shambler.glb: every material has a shared .tres
+PASS assets/models/characters/presets/survivor_a.glb: shared palette materials only  [palette,shadow]
+PASS assets/models/characters/presets/survivor_a.glb: only texture is palette_atlas.png
+PASS assets/models/characters/presets/survivor_a.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/presets/survivor_a.glb: sockets hand_r / back / head
+PASS assets/models/characters/presets/survivor_a.glb: triangles <= 2000  [1948]
+PASS assets/models/characters/presets/survivor_a.glb: looping clips start and end on the same pose
+PASS assets/models/characters/presets/survivor_a.glb: Batch 0 clips idle/walk/operate  [attack_melee,attack_ranged,build,carry_idle,carry_walk,cheer,gather_chop,gather_pick,get_up,hit,idle,idle_2,idle_shamble,knocked_out,operate,run,sleep,throw,walk,walk_shamble]
+INFO assets/models/characters/presets/survivor_a.glb: full §4 clip set missing: none
+PASS assets/models/characters/presets/survivor_a.glb: stands on y=0, ~1.75 m tall  [1.72 m]
+PASS assets/models/characters/presets/survivor_a.glb: origin under the feet  [centroid x 0.01 z 0.01]
+PASS assets/models/characters/presets/survivor_a.glb: every material has a shared .tres
+PASS assets/models/characters/presets/survivor_b.glb: shared palette materials only  [palette,shadow]
+PASS assets/models/characters/presets/survivor_b.glb: only texture is palette_atlas.png
+PASS assets/models/characters/presets/survivor_b.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/characters/presets/survivor_b.glb: sockets hand_r / back / head
+PASS assets/models/characters/presets/survivor_b.glb: triangles <= 2000  [1948]
+PASS assets/models/characters/presets/survivor_b.glb: looping clips start and end on the same pose
+PASS assets/models/characters/presets/survivor_b.glb: Batch 0 clips idle/walk/operate  [attack_melee,attack_ranged,build,carry_idle,carry_walk,cheer,gather_chop,gather_pick,get_up,hit,idle,idle_2,idle_shamble,knocked_out,operate,run,sleep,throw,walk,walk_shamble]
+INFO assets/models/characters/presets/survivor_b.glb: full §4 clip set missing: none
+PASS assets/models/characters/presets/survivor_b.glb: stands on y=0, ~1.75 m tall  [1.72 m]
+PASS assets/models/characters/presets/survivor_b.glb: origin under the feet  [centroid x 0.01 z 0.01]
+PASS assets/models/characters/presets/survivor_b.glb: every material has a shared .tres
+PASS assets/models/props/light_pool.glb: shared palette materials only  [glow]
+PASS assets/models/props/light_pool.glb: only texture is palette_atlas.png
+PASS assets/models/props/light_pool.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/props/light_pool.glb: triangles <= 300  [48]
+PASS assets/models/props/light_pool.glb: every material has a shared .tres
+PASS assets/models/props/shadow_blob.glb: shared palette materials only  [shadow]
+PASS assets/models/props/shadow_blob.glb: only texture is palette_atlas.png
+PASS assets/models/props/shadow_blob.glb: every face maps to a palette swatch  [0 off-palette vertices]
+PASS assets/models/props/shadow_blob.glb: triangles <= 300  [36]
+PASS assets/models/props/shadow_blob.glb: every material has a shared .tres
+PASS assets/ui/icons/goods/food.svg: 64x64 viewBox
+PASS assets/ui/icons/goods/food.svg: no text
+PASS assets/ui/icons/goods/food.svg: 2 px rounded #2B2B28 outline
+PASS assets/ui/icons/goods/food.svg: palette colours only
+PASS assets/ui/icons/goods/food.svg: renders at 24 px
+PASS assets/ui/icons/goods/scrap.svg: 64x64 viewBox
+PASS assets/ui/icons/goods/scrap.svg: no text
+PASS assets/ui/icons/goods/scrap.svg: 2 px rounded #2B2B28 outline
+PASS assets/ui/icons/goods/scrap.svg: palette colours only
+PASS assets/ui/icons/goods/scrap.svg: renders at 24 px
+PASS assets/ui/icons/goods/water.svg: 64x64 viewBox
+PASS assets/ui/icons/goods/water.svg: no text
+PASS assets/ui/icons/goods/water.svg: 2 px rounded #2B2B28 outline
+PASS assets/ui/icons/goods/water.svg: palette colours only
+PASS assets/ui/icons/goods/water.svg: renders at 24 px
+PASS assets/ui/icons/goods/wood.svg: 64x64 viewBox
+PASS assets/ui/icons/goods/wood.svg: no text
+PASS assets/ui/icons/goods/wood.svg: 2 px rounded #2B2B28 outline
+PASS assets/ui/icons/goods/wood.svg: palette colours only
+PASS assets/ui/icons/goods/wood.svg: renders at 24 px
+PASS assets/models/buildings/sawmill_l1.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/buildings/sawmill_l2.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/buildings/sawmill_l3.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/buildings/sawmill_site_frame.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/base/outpost_rig.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/parts/head_01.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/parts/infected_shambler.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/parts/outfit_survivor_a_slim.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/parts/outfit_survivor_b_slim.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/presets/shambler.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/presets/survivor_a.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/characters/presets/survivor_b.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/props/light_pool.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+PASS assets/models/props/shadow_blob.glb: Khronos glTF-Validator  [0 errors, 0 warnings]
+
+150/150 checks passed
