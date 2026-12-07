@@ -59,3 +59,7 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 - Recipes (data/recipes.json): planks 2 wood→1 (3 s), fuel 2 wood→1 (3 s), metal 2 scrap+1 fuel→1 (5 s), tools 1 planks+1 metal→1 (6 s), medicine 2 water→1 (5 s), farm 1 water→2 food (4 s), components 2 metal+1 scrap→1 (8 s), ammo 2 scrap→3 rounds (2 s), well →1 water (3 s), fishery →1 food (4 s). Work is a short action; there are no production timers.
 - Operator min tier by recipe: survivors (planks, ammo, water, fish), settlers (fuel, medicine, farm), engineers (metal, tools, components). NPC operators below the tier are never assigned and do not count; the hero can run any station. Everyone is a Survivor until houses/tiers arrive in M3, so Settlers/Engineers stations are hero-run (or via test-set tiers) until then.
 - Levels: L2/L3 add operator spots (1→2→3), bigger buffers, warehouse capacity 40→80→140, hut storage 20→30→40. Upgrade costs are in the building data. Demolition refunds 50% of the cost of every level built.
+
+## Phase 2 M3 (provisional, tuned in M7)
+- Beds: shelter 2, house 4 per level. Daily supplies (data/tiers.json): shelter 2 food; house L1 4 food + 2 water; L2 + 1 tools + 1 medicine; L3 + 1 component. Buffer = 2 days. Population cap = beds + 2 (technical 12). One wanderer per day at most.
+- Milestones: Settlers 6 people in supplied L1+ houses; Engineers 10 such people + workshop blueprint + supplied L2 house. Traits: strong +4 carry, quick +10% speed, handy +10% build/operate, green thumb +15% farm/herb garden, specialist +10% after 200 actions.
