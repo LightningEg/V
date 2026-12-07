@@ -40,6 +40,7 @@ Phase 1 fixes the foundation. Later phases (not yours) will add production chain
 Read `GAME_BLUEPRINT.md` (FINAL PLAN v1.0, authoritative) and `DESIGN_DIRECTION.md` on the `main` branch (`git fetch origin main && git show FETCH_HEAD:GAME_BLUEPRINT.md`) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
 - **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
 - **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
+- **The hero moves freely, and participation is physical.** The hero can go anywhere on the map at any time. Taking part in anything (exploring, trading, fighting, helping) means walking there; never add "Join" buttons or menus that resolve events remotely. Menus are only for management (placement, roles, priorities, goals). In Phase 1: keep v0.20 interactions walk-up (deposit pads, nest engagement by entering it, construction help by standing at the site), and don't restrict hero movement beyond world bounds and colliders.
 - **The game's sole purpose is stress-free fun, and it should practically play itself.** When a choice is unclear, pick the option with less micromanagement and less anxiety. Sensible automatic defaults everywhere: a fresh player who taps nothing should see the settlement keep working.
 
 ---

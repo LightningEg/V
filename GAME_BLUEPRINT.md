@@ -14,15 +14,16 @@ Owner directives this blueprint obeys:
 
 ## 1. The one-sentence game
 
-> *Walk your own hero through a ruined world, gathering and fighting Last Stronghold-style, while a growing band of survivors from a ruined outpost to a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the work, and you watch it come alive.*
+> *Walk your own hero through a ruined world, gathering and fighting Last Stronghold-style, while a growing band of survivors turns a ruined outpost into a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the routine work; you go wherever the action is.*
 
 ## 2. Design pillars
 
-1. **Your hero is always on the field.** Like Last Stronghold, you play as a character you move with the joystick: stop near a node to auto-gather, haul to HQ, auto-attack enemies, help build. The camera follows your hero. Each recruit takes a chore off your hands, so over time you move from doing every job yourself to walking around a settlement that runs itself. You choose where to go and what to do; nothing requires grinding.
+1. **Your hero is always on the field and moves freely.** Like Last Stronghold, you play as a character you move with the joystick: stop near a node to auto-gather, haul to HQ, auto-attack enemies, help build. The camera follows your hero. Each recruit takes a chore off your hands, so over time you move from doing every job yourself to walking around a settlement that runs itself. You choose where to go and what to do; nothing requires grinding.
 2. **Strategy on top, not instead.** The strategic layer (placement, priorities, chains, expansion, goals) sits on top of the hero gameplay. After the opening, hand labor is optional: the hero's time goes to whatever the player finds fun or valuable (gathering a rare node, exploring, joining a fight, helping a build).
 3. **Problems, not threats.** Tension comes from bottlenecks, seasons and expansion choices that are interesting to solve. Doing nothing means slower growth, never collapse.
 4. **Visible cause and effect.** Every number has a physical source you can see: a worker carrying planks, a queue at the smelter, a cold house in winter.
-5. **Fewer, deeper systems.** About 10 goods, 4 tiers, about 15 buildings. Each one connects to at least three others.
+5. **No remote events.** Everything happens at a place in the world. Management (placing buildings, roles, priorities, goals) uses menus, but *participation* (exploring, trading, fighting, rescuing, helping) always means the hero physically going there or sending people who physically go.
+6. **Fewer, deeper systems.** About 10 goods, 4 tiers, about 15 buildings. Each one connects to at least three others.
 
 ---
 
@@ -143,19 +144,20 @@ Goal: the player feels **"my hands built this"** in the first minutes, then the 
 | **6:30** | **Focus card choice:** *Food security / Building materials / Scavenging* (Governor priorities). Food forecast: "lasts 3 days" → Forager suggested *[Build it] / [Let me place it]*. | Picks a focus; accepts or places. | Goals steer the Governor. |
 | **7:30** | **Day 3 summary:** "+3 survivors, 4 buildings. Bottleneck: hauling. You carried 40% of everything; they carried 60%." One-tap fix: *assign a hauler.* | Taps fix. | Dashboard and bottlenecks; the hand-off shown as a number. |
 | **8:30** | Scout tower blueprint: fog lifts to reveal the **radio tower ruin**, a scrapyard, and the calm Blight at the edge. **Sawmill** available; goal ribbon **"Settlers: 6 plank homes (0/6)"**. | Places the scout tower and sawmill. | Exploration; chains; tier goals. |
-| **9:30** | A **caravan** on the road (3-day timer), barter: *10 scrap → seeds (farm blueprint)*. | Optional trade. | Opportunity windows; barter. |
+| **9:30** | A **caravan** stops on the road outside town for 3 days, barter: *10 scrap → seeds (farm blueprint)*. | Optionally walks over and trades at the wagon. | Opportunity windows; barter; things happen in the world. |
 | **10:00** | **"Winter in 6 days."** Quartermaster: *"Want me to prepare for winter?" [Auto-prepare] [I'll plan it].* | Chooses. | Seasons; delegation. |
 
 **State at 10:00:** you plus about 6 survivors, 6 buildings, 1 chain, a tier goal, an unexplored ruin, a caravan deal and a winter forecast. The player has gone from carrying everything to carrying almost nothing, and can choose to keep gathering for fun.
 
 ### Your hero for the whole game (Last Stronghold-style)
 The hero is the player's permanent presence in the world, not a tutorial tool:
-- **Always moving:** joystick movement, follow-cam by default, and walk-up interaction (deposit pads, building pads, caravans, ruins).
+- **Free movement, physical participation (owner rule):** the hero can go anywhere on the revealed map at any time. **Taking part in anything means walking there.** There are no "Join" buttons and no event menus that resolve things remotely. A ruin is explored by walking into it, a caravan is traded with by walking up to it, a fight is joined by running into it, a neighbor is helped by going to their settlement. Things simply happen where they are in the world, and the hero's presence changes the outcome.
+- **Follow-cam by default,** with walk-up interaction everywhere: deposit pads, building pads, caravans, ruins, survivors on the road.
 - **Gather:** stop near any node to auto-gather; rare or distant nodes are worth a personal trip.
-- **Fight:** auto-attack (melee and ranged, finite ammo, as in v0.20) whenever the hero is in an opt-in fight: nests, Blight patches, joining a squad, defending a neighbor. Squads still fight on their own when the hero isn't there (auto-resolved, visible).
+- **Fight:** auto-attack (melee and ranged, finite ammo, as in v0.20) by physically entering an opt-in fight: walking into a nest or Blight patch, running alongside a squad, arriving at a neighbor under attack. Squads still fight on their own when the hero isn't there (automatic and visible); the hero running in simply adds their strength.
 - **Inspire aura:** nearby workers work a bit faster.
 - **Builder:** standing at a construction site speeds it up.
-- **Expedition leader:** the hero can walk out with an expedition and unlock better event-card options, while the town runs on autopilot.
+- **Expedition leader:** expeditions are squads that physically walk to a destination. If the hero walks with them, the squad follows the hero's lead (moves at the hero's pace, fights alongside, searches with them); if not, they go on their own. The town runs on autopilot meanwhile.
 - **Gear progression:** tool, bag, weapon and armor upgrades stay (personal power vs. settlement investment remains an opportunity cost).
 - **Idle behavior:** if you put the phone down, the hero auto-gathers near HQ or rests. Fast-forward works wherever the hero is.
 
@@ -164,9 +166,9 @@ The hero is the player's permanent presence in the world, not a tutorial tool:
 | Time | Phase | Key moments | Player decisions |
 |---|---|---|---|
 | **10–20 min** | **First winter** | Snow falls (visual treat). Fuel demand appears and the Kiln is introduced. Food output drops. If stocks run low, people are cold and slower but fine. Settlers tier reached around 18 min, with celebration and new house models. | Planks vs. fuel split; whether to trust Auto-prepare. |
-| **20–30 min** | **First expedition** | Scouts report the radio tower ruin. Form a team (3 volunteers, pick supplies); the team walks out and is visible on the map. Ruin event (a choice card): *search carefully (slow, safe) / search fast (more loot, minor injury chance)*. Return: **Workshop blueprint**, 2 survivors, salvage. | Who goes (production dip), risk appetite (safe default). |
+| **20–30 min** | **First expedition** | Scouts report the radio tower ruin. You walk there yourself, optionally with 2–3 volunteers who follow you. Inside: rooms to search (stand still to auto-search, like gathering), a few infected to fight with auto-attack, and loot to carry back. Or send the volunteers alone and watch them on the map. Return: **Workshop blueprint**, 2 survivors, salvage. | Go yourself or send a squad; who goes (production dip). |
 | **30–40 min** | **First expansion** | Claim a second section; it's the big fork: **Woodland** (fuel and plank surplus) vs. **Scrapyard** (metal path) vs. **Farmland** (food and herbs → medicine). Distance creates the first real logistics problem; the dashboard flags "Haulers saturated". Desire paths appear. | Region choice (shapes the run); depot placement. |
-| **40–50 min** | **The tools chain** | Smelter (scrap + fuel → metal) and Workshop (planks + metal → tools). Tools boost every gatherer. The Blight has crept around one unclaimed rich node: optional **first clearing** (small squad, pre-shown odds, retreat anytime, no settlement risk in Relaxed). | Clear now or later; who to arm. |
+| **40–50 min** | **The tools chain** | Smelter (scrap + fuel → metal) and Workshop (planks + metal → tools). Tools boost every gatherer. The Blight has crept around one unclaimed rich node: optional **first clearing**: run in with the hero and/or send a small squad (visible danger level, walk away anytime, no settlement risk in Relaxed). | Clear now or later; go yourself or send a squad; who to arm. |
 | **50–60 min** | **The signal** | The repaired radio picks up a voice: *"…any outpost… Beacon protocol…"*. **The Beacon is revealed** with a Stage 1 recipe. Engineers tier is in sight. The Governor now runs most routine work; the player mostly sets goals. | Long-term goal; specialization path. |
 
 **State at 60:00:** about 20–25 people, 2–3 sections, 3 chains (planks, fuel, metal/tools), Settlers going on Engineers, one expedition done, and the Beacon revealed. The player's role has shifted from placing buildings to setting direction.
@@ -222,7 +224,7 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 |---|---|---|
 | 1 | Hero avatar | **DECIDED:** Last Stronghold-style hero you always control; autonomy grows around them; hand labor optional after the opening. |
 | 2 | Run length | **DECIDED:** endless sandbox; the Beacon is a milestone (about 4–8 h). |
-| 3 | Expedition style | **DECIDED:** Auto-resolved but visible: pick team, gear and stance; watch the squad on the map; choice cards at events. No RTS micro. |
+| 3 | Expedition style | **DECIDED:** Squads physically walk out and fight automatically and visibly. The hero takes part only by physically going there (squads follow the hero's lead when together). No Join buttons, no event menus, no RTS micro. |
 | 4 | Complexity | **DECIDED:** Lean: about 10 goods, 4 tiers. |
 | 5 | Currency | **DECIDED:** Barter (drop gold). |
 | 6 | Map | **DECIDED:** constrained procedural (see §11); seeded procedural from hand-made region templates (replayable, still legible). |
@@ -272,11 +274,11 @@ After the Beacon, three things keep the game going:
 2. **Friendly settlements.** Neighbors appear. You can supply them, trade with them, send builders, and help them grow (cozy cooperation, no war between settlements).
 3. **Building and fighting** (DECIDED: opt-in, auto-resolved):
    - **Building:** large constructions after the Beacon, such as fortifications (walls, towers, purifier networks), wonders and big infrastructure (bridges, rail carts between regions). Free-form layouts with real logistics.
-   - **Fighting:** bigger, opt-in combat against the Blight, still auto-resolved but visible:
+   - **Fighting:** bigger, opt-in combat against the Blight. Squads fight automatically and visibly; the hero takes part by physically running into the fight:
      - **Heartland assaults:** multi-squad campaigns into Blight cores, with Blight "titans" as boss fights.
-     - **Defending neighbors:** friendly settlements can ask for help against a surge; you accept or decline.
+     - **Defending neighbors:** a friendly settlement under a Blight surge sends a runner and puts up a flare. Help by walking there with the hero and/or sending squads; ignore it and they hold on their own (no penalty to you).
      - **Fortress play:** fortifications you built hold the line, so the building and fighting tie together.
-   - **Owner decision:** fighting is opt-in and auto-resolved. Combat is always chosen, your home stays protected (Relaxed rules), and losses are capped and recoverable.
+   - **Owner decision:** fighting is opt-in. Squads fight automatically; the hero joins by moving there, never via a Join button. Combat is always chosen, your home stays protected (Relaxed rules), and losses are capped and recoverable.
 
 Not chosen for now (possible later): a Minecraft-style milestone list, and decorating/beautifying.
 
@@ -287,7 +289,7 @@ Not chosen for now (possible later): a Minecraft-style milestone list, and decor
 |---|---|---|
 | **1. Foundation** | Deterministic sim core (hero, workers and enemies as sim units), follow-cam plus overview map, job system with roles and priorities, workers build construction sites, calendar and difficulty hooks | In progress (`phase1/commander`) |
 | **2. Economy and Governor** | Production chains (lean 10 goods), population tiers and needs, housing, seasons, barter caravans, flow/bottleneck dashboard, Governor v1 | Next |
-| **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (auto-resolved, the hero can join), hero gear for squads | |
+| **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (automatic and visible; the hero participates by walking there), hero gear for squads | |
 | **4. The Beacon milestone** | Radio story beat, 4 Beacon stages, run summary, doctrines, new-outpost seeds | |
 | **5. Post-Beacon sandbox** | Outer ring, friendly settlements, large building projects and fortifications, opt-in heartland assaults and titans, defending neighbors | |
 | **6. Content and feel** | Region variety, events, CC0 low-poly art pass, audio, Android performance on real devices | Ongoing |
