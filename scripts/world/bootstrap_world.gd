@@ -24,6 +24,8 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
+const Pal=preload("res://scripts/view/outpost_palette.gd")
+const Content=preload("res://scripts/core/content.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
@@ -156,25 +158,25 @@ func _ready() -> void:
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#25352e")
+	environment.background_color = Pal.color("olive_dark_dk2")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#d6e0ce")
-	environment.ambient_light_energy = 0.36
+	environment.ambient_light_color = Pal.color("cream")
+	environment.ambient_light_energy = 0.4
 	env_node.environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-50, -30, 0)
-	sun.light_energy = 0.78
-	sun.light_color=Color("#f4e9d5")
+	sun.light_energy = 0.8
+	sun.light_color=Color("#f5e4c6")
 	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
 	add_child(sun)
-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#617861"), true)
-	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
-	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
-	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Color("#445b4f"), true)
-	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Color("#445b4f"), true)
+	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Pal.color("olive_dk"), true)
+	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Pal.color("wood_dark"), true)
+	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Pal.color("wood_dark"), true)
+	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Pal.color("wood_dark"), true)
+	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Pal.color("wood_dark"), true)
 
 	var territory := Node3D.new()
 	territory.name = "Territory"
@@ -182,13 +184,13 @@ func _ready() -> void:
 	var cell := float(world["cell_size"])
 	var cells := int(world["section_cells"])
 	var section := cell * cells
-	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#798b72"))
+	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Pal.color("olive"))
 	for i in range(cells + 1):
 		var p := -section / 2.0 + i * cell
-		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#70826c"))
-		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#70826c"))
-	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Color("#354b47"), true)
-	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Color("#263833"))
+		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Pal.color("olive_dk"))
+		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Pal.color("olive_dk"))
+	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Pal.color("concrete"), true)
+	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Pal.color("storage_bluegrey"))
 	Art.hq(self)
 	Art.terrain(self)
 	Art.regions(self)
@@ -217,7 +219,7 @@ func _ready() -> void:
 		Art.food(resources,pos,i)
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
-	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#78564b"))
+	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Pal.color("concrete_dark_dk"))
 	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
 	for root_name in ["HQDetails","SupplyStackDetails","NestDetails"]:
 		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
@@ -239,7 +241,7 @@ func _ready() -> void:
 	player.bind(sim.hero)
 	player.move_speed = float(player_config["move_speed"])
 	_deposit_center = Layout.HQ_PAD
-	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
+	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Pal.color("storage_bluegrey_lt"))
 	pad.visible = true
 	_label("DEPOSIT", Vector3(_deposit_center.x, 0.58, _deposit_center.z + 2.32), Color("#fff4d6"))
 	add_child(player)
@@ -1143,7 +1145,7 @@ func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color:
 	mesh.size = size
 	visual.mesh = mesh
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
 	visual.material_override = mat
 	node.add_child(visual)
 	parent.add_child(node)
@@ -1159,7 +1161,7 @@ func _disk(parent: Node3D, node_name: String, radius: float, pos: Vector3, color
 	mesh.height = 0.02
 	visual.mesh = mesh
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	visual.material_override = mat
 	parent.add_child(visual)
@@ -1258,7 +1260,7 @@ func _create_paths() -> void:
 			var a: Vector3 = route[i]
 			var b: Vector3 = route[i+1]
 			var offset := b-a
-			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Color("#9f977a"))
+			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Pal.color("concrete_light_dk"))
 			strip.rotation.y = atan2(offset.x,offset.z)
 			index += 1
 	# Non-solid decorative crates/low crops mark the resource types without blocking routes.
@@ -1342,6 +1344,18 @@ const BUILDING_LOOK:={
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
+## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
+## military olive, infrastructure cream).
+func _roof_color(kind: String) -> Color:
+	var role: String=str(Content.building(config["content"],kind).get("role","")) if config.has("content") else ""
+	match role:
+		"station": return Pal.color("rust")
+		"holder", "hut": return Pal.color("storage_bluegrey")
+		"house": return Pal.color("housing_red")
+		"post": return Pal.color("military_olive")
+		"lamp": return Pal.color("cream")
+	return Pal.color("concrete_dark")
+
 func _spawn_building(item: Dictionary) -> void:
 	var rect: Rect2=item["rect"]
 	var center:=rect.get_center()
@@ -1354,7 +1368,7 @@ func _spawn_building(item: Dictionary) -> void:
 	group.name=name_id
 	building_root.add_child(group)
 	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
-	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
+	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
 	Art.building(group,kind,rect,height)
 	var entry: Vector3=item["access"]
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
@@ -1426,11 +1440,11 @@ func _rebuild_buildings() -> void:
 
 func _spawn_section(section: Vector2i) -> void:
 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
-	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
+	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#70826c"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#70826c"))
+		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
+		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
 
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")
@@ -1446,7 +1460,7 @@ func _refresh_perimeter() -> void:
 			if settlement.owned.has(section+d):
 				continue
 			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
-			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
+			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Pal.color("cream_dk"))
 
 ## Advance workers only (no policies), e.g. for fixtures and unsafe-context frames.
 func _tick_workers(delta: float) -> void:

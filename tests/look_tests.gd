@@ -1,9 +1,10 @@
 extends SceneTree
 ## Look & animation wiring: clips follow sim state, feet stay planted, crowds desync,
-## labels stay visible. (Palette checks are added by the art-track palette patch.)
+## world colours stay on the asset palette, roofs follow the brief's category code, labels stay visible.
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
+const Pal = preload("res://scripts/view/outpost_palette.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -69,6 +70,33 @@ func _run() -> void:
 	walker.sim.flash = 0.2
 	walker._pose_figure()
 	check(wf.clip == "hit", "struck infected plays the hit flinch (got %s)" % wf.clip)
+
+	# --- world colours stay on the asset palette (palette.json is the art pipeline's source of truth)
+	var json := JSON.new()
+	check(json.parse(FileAccess.get_file_as_string("res://assets/materials/palette.json")) == OK, "palette.json parses")
+	var colors: Dictionary = json.data["colors"]
+	var mismatched := []
+	var keys: Array = Pal.BASE.keys() + ["olive_dk", "sage_dk2", "concrete_light_dk", "storage_bluegrey_lt", "wood_light_dk"]
+	for key in keys:
+		if not colors.has(key):
+			mismatched.append(key)
+			continue
+		var want := Color(colors[key]["hex"])
+		var got := Pal.color(key)
+		if maxf(absf(want.r - got.r), maxf(absf(want.g - got.g), absf(want.b - got.b))) > 1.5 / 255.0:
+			mismatched.append(key)
+	check(mismatched.is_empty(), "code palette matches palette.json (mismatch: %s)" % str(mismatched))
+	var g := Pal.snap(Color("#617861"))
+	check(g.g > g.r and g.g > g.b, "snapping keeps greens green (%s)" % g.to_html(false))
+	var overlay: Node3D = world._box(world, "LookTestOverlay", Vector3.ONE, Vector3(0, -5, 0), Color(0.9, 0.3, 0.2, 0.4))
+	var overlay_mat := (overlay.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
+	check(overlay_mat.albedo_color == Color(0.9, 0.3, 0.2, 0.4), "translucent feedback colours are not snapped")
+	var opaque: Node3D = world._box(world, "LookTestOpaque", Vector3.ONE, Vector3(0, -5, 0), Color("#445b4f"))
+	check(((opaque.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color == Pal.snap(Color("#445b4f")), "opaque world colours are snapped to the palette")
+	check(Pal.snap(Color("#9a9d98")).s < 0.13, "greys snap to greys")
+
+	# --- roofs follow ASSET_BRIEF §2.2 by building role
+	check(world._roof_color("sawmill") == Pal.color("rust") and world._roof_color("depot") == Pal.color("storage_bluegrey") and world._roof_color("house") == Pal.color("housing_red") and world._roof_color("guard_post") == Pal.color("military_olive"), "roof colours follow building roles")
 
 	# --- billboard labels are never hidden behind geometry
 	var hidden := 0
