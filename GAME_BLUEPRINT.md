@@ -14,18 +14,48 @@ Owner directives this blueprint obeys:
 
 ## 1. The one-sentence game
 
-> *Walk your own hero through a ruined world, gathering and fighting Last Stronghold-style, while a growing band of survivors turns a ruined outpost into a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the routine work; you go wherever the action is.*
+> *Walk your own hero through a ruined world, gathering and fighting Last Stronghold-style, while a growing band of survivors turns a ruined outpost into a thriving settlement that lights the Beacon. You design the system and set the goals; each job you once did by hand gets a person who automates it; you go wherever the action is.*
 
 ## 2. Design pillars
 
 1. **Your hero is always on the field and moves freely.** Like Last Stronghold, you play as a character you move with the joystick: stop near a node to auto-gather, haul to HQ, auto-attack enemies, help build. The camera follows your hero. Each recruit takes a chore off your hands, so over time you move from doing every job yourself to walking around a settlement that runs itself. You choose where to go and what to do; nothing requires grinding.
 2. **Strategy on top, not instead.** The strategic layer (placement, priorities, chains, expansion, goals) sits on top of the hero gameplay. After the opening, hand labor is optional: the hero's time goes to whatever the player finds fun or valuable (gathering a rare node, exploring, joining a fight, helping a build).
-3. **Problems, not threats.** Tension comes from bottlenecks, seasons and expansion choices that are interesting to solve. Doing nothing means slower growth, never collapse.
+3. **Problems, not threats.** Tension comes from bottlenecks your own setup creates, seasons and expansion choices that are interesting to solve. Doing nothing means slower growth, never collapse.
 4. **Visible cause and effect.** Every number has a physical source you can see: a worker carrying planks, a queue at the smelter, a cold house in winter.
 5. **No remote events.** Everything happens at a place in the world. Management (placing buildings, roles, priorities, goals) uses menus, but *participation* (exploring, trading, fighting, rescuing, helping) always means the hero physically going there or sending people who physically go.
 6. **Fewer, deeper systems.** About 10 goods, 4 tiers, about 15 buildings. Each one connects to at least three others.
 
 ---
+
+## 2b. The mirror rule: every hero activity gets an NPC role (owner rule)
+
+Imagine the game with no NPCs: the hero does everything alone. **Every activity the hero can do has an NPC role that automates exactly that activity.** That's the whole automation model. There is no abstract autopilot.
+
+| Hero activity | NPC role | What the NPC automates |
+|---|---|---|
+| Gather at a node | **Gatherer** | Harvests an assigned node or area and carries loads to the nearest storage, or to a station's input if one is assigned. |
+| Carry goods around | **Transporter** | Moves goods between storage, stations and construction sites. Serves requests by priority, or follows routes the player draws ("wood: Lodge → Sawmill"). |
+| Work a station or machine | **Operator** | Stands at a station (sawmill, kiln, smelter, workshop…) and runs it. **A station only produces while someone operates it.** |
+| Build and repair | **Builder** | Works construction sites and repairs damage. |
+| Fight | **Fighter** | Follows standing orders: clear, protect, patrol, follow (see §7b). |
+| Scout (later) | **Scout** | Walks into the fog and reveals the map. |
+
+The hero can do every one of these at any time: stand at a sawmill to operate it, carry planks to a site, help build, gather, fight. The hero is simply the best and most flexible worker; NPCs take over whatever the player assigns.
+
+### Production emerges from your setup (the designer never decides your bottleneck)
+
+There are no fixed production rates. Output comes only from people physically doing work:
+- **Stations** have an input buffer, an output buffer and 1–3 operator spots. A production cycle is a few seconds of operator work, and only runs when inputs are present.
+- **Throughput** depends entirely on the player's setup: how many gatherers feed the chain, how many operators run each station, how many transporters move goods, and **how far apart everything is**.
+- So the bottleneck is whatever **your** layout and staffing make it: a sawmill idle because wood arrives too slowly, a transporter walking too far, a smelter waiting for fuel. Move a building closer, reassign two people, add a storage point, and it shifts.
+- The game **reports facts only**: "Sawmill: idle 60%, waiting for wood"; "Transporters: 70% of time walking". It never picks a "correct" answer or auto-fixes.
+
+## 2c. No time-gating (owner rule)
+
+- **Nothing takes a fixed amount of real time.** There are no "1 hour to produce X", no build timers, no research timers, no upgrade countdowns.
+- Every bit of progress (production, construction, repair, gathering) comes from **work actions performed by units**, the hero or NPCs. Each action is short (about 1–5 seconds of work per unit of output).
+- To go faster, add hands or improve the layout. Fast-forward simply plays the same work at higher speed.
+- The world's rhythms (seasons, caravans passing through) are not gates. They're conditions and opportunities you plan around, and they never block progress.
 
 ## 3. System map
 
@@ -51,7 +81,8 @@ flowchart LR
   SEASON[Seasons] -->|modify output & demand| PROD
   SEASON -->|heating need| POP
   TRADE[Caravans] <-->|barter| STORE
-  GOV[Governor] -.automates.-> JOBS
+  HERO[Hero] -->|can do every job| JOBS
+  QM[Quartermaster advisor] -.reports facts.-> JOBS
   GOV -.automates.-> BUILD
   STORE -->|all tiers' goods| BEACON[The Beacon]
   BEACON --> END[Run victory → Doctrines]
@@ -62,9 +93,9 @@ flowchart LR
 | System | Takes | Gives | Main tension it creates |
 |---|---|---|---|
 | **Population and tiers** | food, water, housing, tier goods | labor, unlocks, growth | Higher tiers won't do basic labor, so you need a mix. |
-| **Jobs and roles** | workers | gathering, hauling, building, guarding | Every worker hauling or on an expedition isn't producing. |
+| **Jobs and roles** | workers (and the hero) | gathering, transporting, operating stations, building, fighting | Every person carrying, fighting or exploring isn't producing. |
 | **Production chains** | raw goods, labor, fuel | processed goods | Shared inputs: wood goes to planks or fuel? |
-| **Logistics** | haulers, depots, paths | throughput | Distance costs labor; space near resources is limited. |
+| **Logistics** | transporters, storage, paths | throughput | Distance costs labor; space near resources is limited. |
 | **Construction** | materials, builders | buildings | Building now means less stockpile for winter. |
 | **Territory and regions** | expansion, clearing | nodes, bonuses, space | Which direction to grow; every region specializes differently. |
 | **Seasons** | time | rhythm: summer surplus, winter demand | Plan ahead; stockpile vs. expand. |
@@ -72,7 +103,7 @@ flowchart LR
 | **Scouting and expeditions** | volunteers, gear, supplies | map, blueprints, survivors, salvage, cleared land | Your best workers leave the economy for a while. |
 | **Blueprints** | expeditions | new buildings and chains | Exploration directly drives the tech path (no research grind). |
 | **Caravans** | surplus goods | rare goods, survivors | Keep slack capacity to seize windows. |
-| **Governor** | player goals | automated routine decisions | Auto is good; a planning player is better. |
+| **Quartermaster** | sim data | facts: idle stations, walking time, forecasts | Information only; the player decides. |
 | **The Beacon** | goods from every tier, a cleared site | victory | The final sink that ties the whole economy together. |
 
 ---
@@ -122,7 +153,7 @@ HQ (immutable), Shelter → House (tiers), Woodcutter, Scavenger hut, Forager �
 3. **Expedition timing:** sending Engineers out pauses the tool chain. Send in summer when demand is low.
 4. **Expansion direction:** toward the Blight (claim before it closes, salvage later) or toward a calm region (easier growth).
 5. **Space vs. distance:** houses near work (short commutes) vs. clustering industry near resources (short hauls).
-6. **Governor vs. manual:** trust the autopilot, or override to chase a faster Beacon.
+6. **Hero time:** your own hands are your most flexible worker. Operate the bottleneck station, run supplies, fight, or explore?
 
 Each tension has at least two viable answers. The run summary shows which strategy you played.
 
@@ -141,11 +172,11 @@ Goal: the player feels **"my hands built this"** in the first minutes, then the 
 | **3:30** | Scrap needed. You gather scrap while Mara does wood. A second survivor arrives. | Assigns them to scrap; notices you're now free. | Delegation frees you. |
 | **4:30** | Wood piles up far from the forest. A **Woodcutter's lodge** with an efficiency overlay. | Places it near the trees. | Location affects efficiency. |
 | **5:30** | **Pinch out → overview map unlocks** (Quartermaster: *"Step back and see the whole outpost"*); pinch in returns to the follow-cam on your hero, which stays the default. Fast-forward unlocks: *"Run until the lodge is done?"* | Zooms out, taps ×4, walks on. | The idle feel; the outpost works around you. |
-| **6:30** | **Focus card choice:** *Food security / Building materials / Scavenging* (Governor priorities). Food forecast: "lasts 3 days" → Forager suggested *[Build it] / [Let me place it]*. | Picks a focus; accepts or places. | Goals steer the Governor. |
-| **7:30** | **Day 3 summary:** "+3 survivors, 4 buildings. Bottleneck: hauling. You carried 40% of everything; they carried 60%." One-tap fix: *assign a hauler.* | Taps fix. | Dashboard and bottlenecks; the hand-off shown as a number. |
-| **8:30** | Scout tower blueprint: fog lifts to reveal the **radio tower ruin**, a scrapyard, and the calm Blight at the edge. **Sawmill** available; goal ribbon **"Settlers: 6 plank homes (0/6)"**. | Places the scout tower and sawmill. | Exploration; chains; tier goals. |
+| **6:30** | Food forecast: "food lasts 3 days". A Forager hut becomes available. Two more survivors walk in. | Places the forager, assigns one survivor as a gatherer there and one as a **transporter**. | Roles mirror what you did yourself. |
+| **7:30** | **Day 3 summary (facts only):** "You carried 40% of everything; your people carried 60%. Gatherers spent 55% of their time walking." | Decides on their own whether to move the storage point closer or add a transporter. | Your layout makes your bottlenecks; the hand-off shown as a number. |
+| **8:30** | Scout tower blueprint: fog lifts to reveal the **radio tower ruin**, a scrapyard, and the calm Blight at the edge. **Sawmill** available, the first **station**: it only runs while someone operates it. Goal ribbon **"Settlers: 6 plank homes (0/6)"**. | Places the sawmill, stands at it to operate it by hand (planks pop out), then assigns an **operator** and walks away. | Stations, operators, chains, tier goals. |
 | **9:30** | A **caravan** stops on the road outside town for 3 days, barter: *10 scrap → seeds (farm blueprint)*. | Optionally walks over and trades at the wagon. | Opportunity windows; barter; things happen in the world. |
-| **10:00** | **"Winter in 6 days."** Quartermaster: *"Want me to prepare for winter?" [Auto-prepare] [I'll plan it].* | Chooses. | Seasons; delegation. |
+| **10:00** | **"Winter in 6 days. Expect more fuel use and less food."** The Quartermaster shows the forecast and current output, with no auto button. | Plans: more wood gatherers, or a second forager. | Seasons; planning your own setup. |
 
 **State at 10:00:** you plus about 6 survivors, 6 buildings, 1 chain, a tier goal, an unexplored ruin, a caravan deal and a winter forecast. The player has gone from carrying everything to carrying almost nothing, and can choose to keep gathering for fun.
 
@@ -169,7 +200,7 @@ The hero is the player's permanent presence in the world, not a tutorial tool:
 | **20–30 min** | **First expedition** | Scouts report the radio tower ruin. You walk there yourself, optionally with 2–3 volunteers who follow you. Inside: rooms to search (stand still to auto-search, like gathering), a few infected to fight with auto-attack, and loot to carry back. Or send the volunteers alone and watch them on the map. Return: **Workshop blueprint**, 2 survivors, salvage. | Go yourself or send a squad; who goes (production dip). |
 | **30–40 min** | **First expansion** | Claim a second section; it's the big fork: **Woodland** (fuel and plank surplus) vs. **Scrapyard** (metal path) vs. **Farmland** (food and herbs → medicine). Distance creates the first real logistics problem; the dashboard flags "Haulers saturated". Desire paths appear. | Region choice (shapes the run); depot placement. |
 | **40–50 min** | **The tools chain** | Smelter (scrap + fuel → metal) and Workshop (planks + metal → tools). Tools boost every gatherer. The Blight has crept around one unclaimed rich node: optional **first clearing**: run in with the hero and/or send a small squad (visible danger level, walk away anytime, no settlement risk in Relaxed). | Clear now or later; go yourself or send a squad; who to arm. |
-| **50–60 min** | **The signal** | The repaired radio picks up a voice: *"…any outpost… Beacon protocol…"*. **The Beacon is revealed** with a Stage 1 recipe. Engineers tier is in sight. The Governor now runs most routine work; the player mostly sets goals. | Long-term goal; specialization path. |
+| **50–60 min** | **The signal** | The repaired radio picks up a voice: *"…any outpost… Beacon protocol…"*. **The Beacon is revealed** with a Stage 1 recipe. Engineers tier is in sight. Your NPCs now cover every activity you've set up; you mostly redesign, expand and go where the action is. | Long-term goal; specialization path. |
 
 **State at 60:00:** about 20–25 people, 2–3 sections, 3 chains (planks, fuel, metal/tools), Settlers going on Engineers, one expedition done, and the Beacon revealed. The player's role has shifted from placing buildings to setting direction.
 
@@ -187,7 +218,7 @@ The hero is the player's permanent presence in the world, not a tutorial tool:
 | Rest of hour 1 | about 20 | chains, region, expedition |
 | Hours 2+ | 8–15 | goals, expansion, expeditions, overrides |
 
-If playtests show more taps than this for routine upkeep, the Governor should absorb that work.
+If playtests show more taps than this for routine upkeep, the fix is a better NPC rule or layout tool, never more taps.
 
 ---
 
@@ -208,7 +239,7 @@ Behavior settings per squad (simple, 3 options each):
 - **Engage:** Defensive (only when attacked) / Normal / Hunt (chase within the zone).
 - **Retreat:** they automatically fall back home to heal at a set health threshold. Losses stay capped as in all risk rules.
 
-Orders persist and queue (e.g. "clear the north patch, then patrol the north road"). The Governor can suggest orders ("the east road has no patrol"), but never starts fights on its own unless the player has given a standing order. Order status shows on the map: routes as dotted lines, zones as tinted areas, squads as icons with health bars.
+Orders persist and queue (e.g. "clear the north patch, then patrol the north road"). The Quartermaster can point out facts ("the east road has no patrol"), but fighters never start fights except under a standing order the player gave. Order status shows on the map: routes as dotted lines, zones as tinted areas, squads as icons with health bars.
 
 These orders connect to everything else:
 - Patrols keep trade roads open, so caravans arrive more often.
@@ -219,9 +250,9 @@ These orders connect to everything else:
 ## 8. Screens and UI (portrait)
 
 1. **World view** (90% of time): the follow-cam on your hero, with the floating joystick, contextual action buttons, and tap to inspect. Pinch out for the overview map (pan, zoom, tap to inspect); pinch in to return. Top bar: 4 key goods with trend arrows, day and season, and speed controls.
-2. **Goals ribbon:** current tier goal, Beacon stage, active Governor focus.
-3. **Flow dashboard:** one row per good showing produced / consumed / trend / "runs out in"; the top 3 bottlenecks, each with a one-tap fix.
-4. **Governor panel:** each category (housing, production, logistics, roles, trade, winter) set to Manual / Suggest / Auto.
+2. **Goals ribbon:** current tier goal and Beacon stage.
+3. **Flow dashboard (facts only):** one row per good showing produced / consumed / trend / "runs out in"; per station, % working / waiting for input / output full / no operator; per role, % working vs. walking. Tap a row to jump the camera there.
+4. **People panel:** role counts (gatherer, transporter, operator, builder, fighter, scout), with assignment by tapping a building or node; transporter routes and priorities.
 5. **Map:** regions, Blight front, expeditions in progress.
 6. **Build drawer:** buildings grouped by tier, with an efficiency overlay while placing.
 
@@ -234,7 +265,7 @@ These orders connect to everything else:
 | Ledger, reserves, atomic transactions, save recovery | **Keep.** It's the foundation. |
 | Regions with bonuses, claim adjacency | **Keep and expand.** |
 | Depots, guard posts, physical hauling | **Keep;** they become part of logistics and squads. |
-| Production targets, policies | **Fold into the Governor.** |
+| Production targets, policies | **Become simple NPC rules** the player sets (e.g. a gatherer stops at a target stock; a transporter keeps X at HQ). |
 | Joystick hero, personal backpack, auto-gather, hero combat | **Keep (owner decision): core gameplay for the whole game.** The personal-delivery objective stays only in the opening; later goals can be met by workers or the hero. |
 | Gold, market quotas, supply contract | **Become barter caravans** (if barter is chosen). |
 | Nest, raids, loss caps | Nest → the first optional Blight clearing. Raids → only on Standard/Challenge. **Keep the loss caps.** |
@@ -254,7 +285,7 @@ These orders connect to everything else:
 | 5 | Currency | **DECIDED:** Barter (drop gold). |
 | 6 | Map | **DECIDED:** constrained procedural (see §11); seeded procedural from hand-made region templates (replayable, still legible). |
 | 7 | Tone | **DECIDED:** Hopeful, cozy post-apocalypse: warm lights, recovering nature, named survivors with tiny personalities. |
-| 8 | Governor default | **DECIDED:** Auto for routine (housing, roles, hauling, winter prep); Suggest for big moves (expansion, expeditions). |
+| 8 | Automation model | **DECIDED (replaces the Governor):** the mirror rule. Every hero activity has an NPC role; production emerges from the player's staffing and layout; the Quartermaster only reports facts. No time-gating. |
 | 9 | Roads | Desire paths emerge automatically; optional paving. |
 | 10 | Named survivors | Yes, light: name, role, specialist level, one trait. No needy individual micromanagement. |
 
@@ -264,7 +295,7 @@ These orders connect to everything else:
 - Sandbox like Minecraft: the game never ends. The **Beacon is a milestone** (like defeating the dragon), not a finish line.
 - Procedural maps, so every run is different, **but within limits**.
 - Hopeful, cozy tone.
-- The Governor runs routine work automatically and suggests big moves.
+- Automation comes from NPC roles mirroring hero activities (no autopilot Governor).
 
 ### Approach: constrained procedural generation ("rules first, then dice")
 
@@ -280,7 +311,7 @@ A **seed** drives everything, so a map can be replayed and shared. Generation ru
 | 6. **The Blight** | Origin points and spread direction | Starts far from home; the spread is calm by default; at least two expansion directions are always Blight-free early. |
 | 7. **People and events** | Survivor names, traits, arrival order; caravan offers and timing | Events are paced by rules (no two big events at once; quiet time after a winter). |
 
-**Validator checks** (reroll on failure): everything reachable, no worker traps, every good obtainable, story beats present, start-site guarantees met, and an expected time to Settlers within a target window (estimated by a quick headless simulation of a simple Governor; the Phase 1 sim makes this possible).
+**Validator checks** (reroll on failure): everything reachable, no worker traps, every good obtainable, story beats present, start-site guarantees met, and an expected time to Settlers within a target window (estimated by a quick headless simulation of a simple scripted staffing plan; the Phase 1 sim makes this possible).
 
 **What is never random:** tiers, goods, buildings, safety rules, the tutorial beats of the first 10 minutes, and the Beacon's structure (its exact recipe can vary slightly with the world traits).
 
@@ -312,8 +343,8 @@ Not chosen for now (possible later): a Minecraft-style milestone list, and decor
 
 | Phase | Content | Status |
 |---|---|---|
-| **1. Foundation** | Deterministic sim core (hero, workers and enemies as sim units), follow-cam plus overview map, job system with roles and priorities, workers build construction sites, calendar and difficulty hooks | In progress (`phase1/commander`) |
-| **2. Economy and Governor** | Production chains (lean 10 goods), population tiers and needs, housing, seasons, barter caravans, flow/bottleneck dashboard, Governor v1 | Next |
+| **1. Foundation** | Deterministic sim core (hero, workers and enemies as sim units), follow-cam plus overview map, job system with mirror roles (gatherer, transporter, operator, builder, fighter), first station with an operator, workers build construction sites by work actions (no timers), calendar and difficulty hooks | In progress (`phase1/commander`) |
+| **2. Economy and stations** | Stations with operators, production chains (lean 10 goods), transporter routes, population tiers and needs, housing, seasons, barter caravans, facts-only flow dashboard, Quartermaster advisor | Next |
 | **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (automatic and visible; the hero participates by walking there), **fighter orders: clear area, protect area, patrol route, follow hero, with stance and engage behaviors**, hero gear for squads | |
 | **4. The Beacon milestone** | Radio story beat, 4 Beacon stages, run summary, doctrines, new-outpost seeds | |
 | **5. Post-Beacon sandbox** | Outer ring, friendly settlements, large building projects and fortifications, opt-in heartland assaults and titans, defending neighbors | |

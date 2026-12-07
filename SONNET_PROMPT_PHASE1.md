@@ -25,7 +25,7 @@ Historical docs in the repo root can be outdated. Trust the current source and t
 
 ## 1. Vision (why this phase exists)
 
-The target game is **Last Stronghold-style hero gameplay plus deep strategic autonomy**: StarCraft-style thinking × idle-game automation × an Anno-1800-style economy. **The player always controls their own character, moving with the joystick, auto-gathering, hauling, building and fighting, exactly in the spirit of Last Stronghold.** Around that hero, a settlement grows that increasingly runs itself: recruits take over chores, and the Governor handles routine decisions. There should be zero mandatory repetitive work, and the game's sole purpose is stress-free fun.
+The target game is **Last Stronghold-style hero gameplay plus deep strategic autonomy**: StarCraft-style thinking × idle-game automation × an Anno-1800-style economy. **The player always controls their own character, moving with the joystick, auto-gathering, hauling, building and fighting, exactly in the spirit of Last Stronghold.** Around that hero, a settlement grows that increasingly runs itself: each activity the hero does (gathering, transporting, operating stations, building, fighting) can be handed to an NPC role. There should be zero mandatory repetitive work, and the game's sole purpose is stress-free fun.
 Guiding rule: **increase strategic depth without increasing micromanagement, and never take the hero away.**
 
 A recent audit found that the current build has the right hero feel, but the autonomy and strategy foundation is too thin:
@@ -41,6 +41,8 @@ Read `GAME_BLUEPRINT.md` (FINAL PLAN v1.0, authoritative) and `DESIGN_DIRECTION.
 - **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
 - **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
 - **The hero moves freely, and participation is physical.** The hero can go anywhere on the map at any time. Taking part in anything (exploring, trading, fighting, helping) means walking there; never add "Join" buttons or menus that resolve events remotely. Menus are only for management (placement, roles, priorities, goals). In Phase 1: keep v0.20 interactions walk-up (deposit pads, nest engagement by entering it, construction help by standing at the site), and don't restrict hero movement beyond world bounds and colliders.
+- **Mirror rule:** every activity the hero can do (gather, transport, operate a station, build, fight) has an NPC role that automates exactly that activity. There is no abstract autopilot. Production and bottlenecks must emerge from the player's staffing and layout. Never hard-code production rates or "correct" allocations; the UI reports facts only (idle %, waiting for input, walking time).
+- **No time-gating:** nothing takes a fixed amount of real time. No build, production, research or upgrade timers. All progress comes from short work actions (about 1–5 s of work per unit) performed by units, the hero or NPCs. More hands or a better layout means faster progress.
 - **The game's sole purpose is stress-free fun, and it should practically play itself.** When a choice is unclear, pick the option with less micromanagement and less anxiety. Sensible automatic defaults everywhere: a fresh player who taps nothing should see the settlement keep working.
 
 ---
@@ -83,23 +85,25 @@ Requirements:
    - A test proves fast-forward works while the hero is away from HQ.
    - A test proves the follow-cam is the default after load and after leaving the overview.
 
-### Milestone C — Job system (universal task delegation)
+### Milestone C — Job system: mirror roles
 
-1. A `JobBoard` in the sim. Job types: `gather(resource, node|region)`, `haul(from, to, resource, qty)`, `build(site)`, `repair(building)`, `guard(post)`. A job has a priority, a reservation (worker id), and the resource or capacity it needs.
-2. Workers have a **role**: `gatherer`, `hauler`, `builder`, `guard` or `generalist`. Workers pick the highest-priority reachable job their role allows, scored by priority and distance. Reservations prevent double-booking. Cargo is never lost when a job is cancelled or reassigned (keep the existing guarantee).
+1. A `JobBoard` in the sim. Job types: `gather(resource, node|region)`, `transport(from, to, resource, qty)`, `operate(station)`, `build(site)`, `repair(building)`, `guard(post)` (as one instance of a general order model, see the fighter-orders note). A job has a priority, a reservation (worker id), and the resource or capacity it needs.
+2. Workers have a **role** that mirrors a hero activity: `gatherer`, `transporter`, `operator`, `builder`, `fighter` or `generalist`. The hero can perform every one of these jobs too (e.g. stand at a station to operate it, carry goods to a site). Workers pick the highest-priority reachable job their role allows, scored by priority and distance. Reservations prevent double-booking. Cargo is never lost when a job is cancelled or reassigned (keep the existing guarantee).
 3. Existing production targets and assignments map onto jobs, so current behavior is reproducible as a configuration.
-4. Hauling replaces magic transfers: when a depot is far from HQ, haulers move surplus between them according to simple rules (e.g. keep X at HQ).
+4. Transporting replaces magic transfers: transporters move goods between storage, stations and sites, serving requests by priority, or following simple player-set routes/rules (e.g. "keep X wood at HQ", "wood: Lodge → Sawmill").
+4b. **First station:** introduce a general `Station` model (input buffer, output buffer, 1–3 operator spots, short per-cycle work). It produces **only while operated** by an NPC operator or the hero standing at it. Convert the existing v0.20 ammo crafting into the first station (e.g. an ammo bench at the workshop), so the model is proven end to end. Phase 2 adds the sawmill, kiln, smelter and so on on the same model.
+4c. **Facts-only stats:** per station, track the % of time working / waiting for input / output full / no operator; per role, the % of time working vs. walking. Show them on the selection card. Never auto-fix.
 5. Player controls (portrait-friendly, few taps):
-   - a role count per role (+/−)
+   - a role count per role (+/−), with assignment by tapping a node or building
    - a global priority order of job categories (drag to reorder)
    - an optional per-building priority (low / normal / high)
 
    No per-worker micromanagement is required, though it stays possible from the selection card.
-6. **Acceptance:** tests for no double reservation; a starving job category gets workers when its priority is raised; conservation holds with N workers and M jobs over long runs; a role change mid-trip preserves cargo.
+6. **Acceptance:** tests for no double reservation; a starving job category gets workers when its priority is raised; a station produces nothing without an operator and produces when the hero stands at it; throughput changes when a station is moved farther from its inputs (proving it emerges from layout); conservation holds with N workers and M jobs over long runs; a role change mid-trip preserves cargo.
 
 ### Milestone D — Workers build things (no more instant construction)
 
-1. Placing a building creates a **construction site** (a ghost). Materials are *reserved* in the ledger (not consumed) when the site is placed. Haulers physically deliver them to the site, then builders work for `build_seconds` (add per building type to `data/balance.json` and validate it in `balance_config.gd`).
+1. Placing a building creates a **construction site** (a ghost). Materials are *reserved* in the ledger (not consumed) when the site is placed. Haulers physically deliver them to the site, then builders perform `build_work` units (short work actions, defined per building type in `data/balance.json` and validated in `balance_config.gd`). The hero standing at the site performs work too. There is no timer: progress only comes from work actions.
 2. Cancelling a site returns everything delivered or reserved. Nothing is destroyed and capacity is respected (match the existing demolition and refund invariants).
 3. Sites show progress (materials delivered / required, build %) with clear visuals.
 4. Claim expansion can stay instant in this phase.
@@ -161,7 +165,7 @@ After each milestone:
 - [ ] 1×–16× speed works anywhere except during accepted combat.
 - [ ] Sim calendar (day/season) and the `difficulty` field exist and are saved; the sim pauses when the app is backgrounded.
 - [ ] The Last Stronghold-style hero (joystick, auto-gather, deposit, auto-attack) feels as good as v0.20 on the new sim; the follow-cam is the default and the overview map is one pinch away; after the opening, everything is also achievable by workers.
-- [ ] Job board with roles and priorities; physical hauling between storage points.
+- [ ] Job board with mirror roles (gatherer, transporter, operator, builder, fighter) and priorities; physical transport; the first station (ammo bench) runs only while operated; facts-only station and role stats; no timers anywhere.
 - [ ] Construction sites built by workers with delivered materials; cancel is lossless.
 - [ ] Saves migrate from v3; save/load works mid-job and mid-construction.
 - [ ] All CI tests green on `phase1/commander`. No weakened assertions; migrated tests documented.
