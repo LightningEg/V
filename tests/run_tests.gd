@@ -119,9 +119,9 @@ func _run() -> void:
 	world.player.global_position = Vector3(10, 0.8, -10)
 	check(world.attack_once() == 0 and not world.take_damage(12), "entering arena alone is safe")
 	check(world.begin_encounter(), "explicit arena opt-in")
-	world.walkers[0].position = Vector3(9.5, 0, -11.4)
-	world.walkers[1].position = Vector3(10.5, 0, -11.4)
-	world.walkers[2].position = Vector3(10, 0, -8.7)
+	world.walkers[0].place(Vector3(9.5, 0, -11.4))
+	world.walkers[1].place(Vector3(10.5, 0, -11.4))
+	world.walkers[2].place(Vector3(10, 0, -8.7))
 	world.player.facing = Vector3.FORWARD
 	check(world.attack_once() == 2, "one melee hits two front walkers")
 	check(world.walkers[0].hp == 20 and world.walkers[1].hp == 20 and world.walkers[2].hp == 40, "damage only within arc")
@@ -153,9 +153,9 @@ func _run() -> void:
 	for enemy in world.walkers:
 		enemy.return_step(10.0)
 	check(world.begin_encounter(), "re-engage after recovery")
-	world.walkers[0].position = Vector3(9.5, 0, -11.4)
-	world.walkers[1].position = Vector3(10.5, 0, -11.4)
-	world.walkers[2].position = Vector3(10, 0, -11.4)
+	world.walkers[0].place(Vector3(9.5, 0, -11.4))
+	world.walkers[1].place(Vector3(10.5, 0, -11.4))
+	world.walkers[2].place(Vector3(10, 0, -11.4))
 	world.attack_cooldown = 0.0
 	check(world.attack_once() == 3 and world.alive_count() == 1, "three-target swing clears two injured walkers")
 	world.attack_cooldown = 0.0

@@ -207,12 +207,10 @@ func _ready() -> void:
 	var enemy_root := Node3D.new()
 	enemy_root.name = "Walkers"
 	add_child(enemy_root)
-	var homes := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
-	for i in range(int(config["combat"]["walker_count"])):
+	for i in range(sim.enemies.size()):
 		var walker := Walker.new()
 		walker.name = "Walker%d" % i
-		walker.configure(config["combat"], homes[i])
-		walker.stagger = i * 0.16
+		walker.bind(sim.enemies[i])
 		enemy_root.add_child(walker)
 		walkers.append(walker)
 
@@ -993,24 +991,9 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 	return success
 
 func _separate_walkers(delta: float) -> void:
-	# Soft contact correction in every combat state, including windup.
-	# Never creates an impassable wall of enemies.
-	for i in range(walkers.size()):
-		var a: Node3D = walkers[i]
-		if not a.is_alive():
-			continue
-		for j in range(i+1,walkers.size()):
-			var b: Node3D = walkers[j]
-			if not b.is_alive():
-				continue
-			var offset := Rules.planar_delta(a.position,b.position)
-			var distance := offset.length()
-			if distance >= 0.74:
-				continue
-			var direction := offset.normalized() if distance > 0.0001 else Vector3.RIGHT
-			var move := direction * minf((0.74-distance)*0.5,delta*2.0)
-			a.position = Layout.clamp_arena(a.position-move)
-			b.position = Layout.clamp_arena(b.position+move)
+	sim.separate_enemies(delta)
+	for walker in walkers:
+		walker._sync()
 
 func _create_paths() -> void:
 	var paths := Node3D.new()
@@ -1370,7 +1353,7 @@ func _restore_session(staged: Dictionary) -> void:
 	for i in range(walkers.size()):
 		var walker: Walker=walkers[i]
 		walker.reset_practice()
-		walker.position=data["walkers"][i]["position"]
+		walker.place(data["walkers"][i]["position"])
 		walker.restore_health(data["walkers"][i]["hp"])
 		walker.set_engaged(false)
 		walker._refresh()

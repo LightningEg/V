@@ -64,7 +64,7 @@ func clear_nest(world: World) -> bool:
 	if not world.begin_encounter():
 		return false
 	for walker in world.walkers:
-		walker.position=Vector3(10+float(walker.get_index()-1)*0.6,0,-11.5)
+		walker.place(Vector3(10+float(walker.get_index()-1)*0.6,0,-11.5))
 	world.player.face(Vector3.FORWARD)
 	for i in range(2):
 		world.attack_cooldown=0

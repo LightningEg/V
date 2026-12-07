@@ -9,7 +9,11 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const Worker = preload("res://scripts/sim/sim_worker.gd")
+const Enemy = preload("res://scripts/sim/sim_enemy.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
+const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
 var config: Dictionary
 var inventory: Inventory
@@ -20,6 +24,7 @@ var risk: Threats
 var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
 var workers: Array = []
+var enemies: Array = []
 var difficulty := "relaxed"
 var seed_value := 1
 var fixed_step := 0.1
@@ -42,6 +47,11 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	strategy = Strategy.new(inventory, config)
 	settlement = Settlement.new(inventory, config)
 	risk = Threats.new(config)
+	for i in range(int(config["combat"]["walker_count"])):
+		var enemy := Enemy.new()
+		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
+		enemy.stagger = i * 0.16
+		enemies.append(enemy)
 	return risk.initialize_sites(settlement, seed_input)
 
 func add_worker(id: int) -> Worker:
@@ -67,6 +77,25 @@ func tick_workers(delta: float) -> void:
 				worker.in_flight_by_kind[other.cargo_kind] += other.cargo
 		worker.in_flight_other = int(worker.in_flight_by_kind.get(kind, 0))
 		worker.step(delta, inventory)
+
+## Soft contact correction between enemies in every combat state.
+func separate_enemies(delta: float) -> void:
+	for i in range(enemies.size()):
+		var a: Enemy = enemies[i]
+		if not a.is_alive():
+			continue
+		for j in range(i + 1, enemies.size()):
+			var b: Enemy = enemies[j]
+			if not b.is_alive():
+				continue
+			var offset := Rules.planar_delta(a.position, b.position)
+			var distance := offset.length()
+			if distance >= 0.74:
+				continue
+			var direction := offset.normalized() if distance > 0.0001 else Vector3.RIGHT
+			var move := direction * minf((0.74 - distance) * 0.5, delta * 2.0)
+			a.position = Layout.clamp_arena(a.position - move)
+			b.position = Layout.clamp_arena(b.position + move)
 
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):

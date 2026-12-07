@@ -54,8 +54,8 @@ func _run() -> void:
 	check(world.recruits[0].position.distance_to(worker_pos) > 0.4,"resume restarts physical worker movement")
 	world.player.global_position = Vector3(10,0.8,-10)
 	world.begin_encounter()
-	world.walkers[0].position = Vector3(10,0,-11)
-	world.walkers[1].position = Vector3(10,0,-11)
+	world.walkers[0].place(Vector3(10,0,-11))
+	world.walkers[1].place(Vector3(10,0,-11))
 	for i in range(30):
 		world._separate_walkers(1.0/60)
 	check(world.walkers[0].position.distance_to(world.walkers[1].position) > 0.65,"coincident walkers separated deterministically")

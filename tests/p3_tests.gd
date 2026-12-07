@@ -114,9 +114,9 @@ func _run() -> void:
 	check(world.strategy_command("equip","ranged") and world.strategy_command("craft","ammo"),"scene equips and crafts ammo")
 	world.player.global_position=Vector3(10,0.8,-10)
 	world.begin_encounter()
-	world.walkers[0].position=Vector3(9.6,0,-13)
-	world.walkers[1].position=Vector3(10.4,0,-13)
-	world.walkers[2].position=Vector3(13,0,-8.4)
+	world.walkers[0].place(Vector3(9.6,0,-13))
+	world.walkers[1].place(Vector3(10.4,0,-13))
+	world.walkers[2].place(Vector3(13,0,-8.4))
 	world.player.face(Vector3.FORWARD)
 	var rounds:=world.strategy.magazine+world.strategy.reserve
 	check(world.attack_once()==2 and world.strategy.magazine+world.strategy.reserve==rounds-1,"ranged multi-hit costs exactly one round")
