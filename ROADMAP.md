@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P3.2 complete in source and automated verification (350/350); Android v0.032 APK and rendered previews available. Real-device playtest remains before P4.
+Status: P4 implemented and P0–P4 coherence audit passed (483/483 checks); v0.04 Android and Windows builds exported. Device playtest remains outstanding.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -73,6 +73,7 @@ Acceptance:
 - Owner approves trade-offs, placement UX and expansion rules.
 
 ## Milestone 4 — Combat, risk and random opportunities (v0.04)
+Status: implemented and automated verification complete; owner review pending.
 Goal: make threats meaningful without stress.
 Deliverables:
 - Infected nest, roaming encounter, one opt-in counterattack against gate, optional challenge/reward.
@@ -124,7 +125,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
 | 3: Strategy & construction | P3.2 playtest ready | 350/350 checks, [Android v0.032](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020730037), [rendered previews](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020505553) |
-| 4: Threat & recovery | Not started | — |
+| 4: Threat & recovery | Playtest ready | 55 risk + 68 coherence checks; [verified build](https://github.com/LightningEg/V/actions/runs/47731090992) |
 | 5: Autonomy | Not started | — |
 | 6: Alpha | Not started | — |
 
@@ -145,4 +146,7 @@ P3 verification: https://github.com/LightningEg/V/actions/runs/47723308894 — a
 See P3_REVIEW.md. P3.1 fixes demolition, cargo-preserving reroutes, worker safe routes, ammo locker and management feedback. P3.2 proposed: close gold exhaustion, refine territory value and guard assignments, minimal durable saves before P4, verify full economy playthrough and Android UX. Owner approval required for material changes. No P4 implementation started.
 
 ## P3.2 completion
-Owner approved all P3 review recommendations. Implemented non-transferable gold shortfall recovery, milestone offers, eight distinct region benefits, stock targets, explicitly staffed guard posts, bounded construction, opt-in practice and one finite reward, versioned local saves with backup, portrait safe-area handling and rendered UI checks. Three starting-stock progression paths reach first claim without grants. 350/350 automated assertions met; CI https://github.com/LightningEg/V/actions/runs/47727590093. P4 remains gated on review and actual phone playtesting. P5 now extends existing save schema and adds policy automation rather than introducing first persistence.
+Owner approved all P3 review recommendations. Implemented non-transferable gold shortfall recovery, milestone offers, eight distinct region benefits, stock targets, explicitly staffed guard posts, bounded construction, opt-in practice and one finite reward, versioned local saves with backup, portrait safe-area handling and rendered UI checks. Three starting-stock progression paths reach first claim without grants. 350/350 automated assertions met; CI https://github.com/LightningEg/V/actions/runs/47727590093. P4 subsequently implemented at owner request; actual phone playtesting remains outstanding. P5 now extends existing save schema and adds policy automation rather than introducing first persistence.
+
+## P4 completion and whole-game coherence review
+Verified revision b17e6cef4ff3a155064036f48ff6cd9501b148feffdc8ea90e2aa6b5cbe8dec4, https://github.com/LightningEg/V/actions/runs/47731090992. 483/483 automated assertions (350 prior, +55 risk, +68 coherence, +10 additional rendered checks). All nine territories and six recruits reachable without accepting threats or minting gold. Default worker targets leave backpack headroom; role changes honor new targets; cross-section construction cannot bypass limits. Three finite opt-in raids, seeded opportunities, actual guard coverage, bounded losses, two independent repair routes, treatment and replacement, explicit recovery, schema-2 migration and paused active-wave restore. Third consecutive failed raid without full replacement injures instead of killing; healthy floor blocks both death and injury. Android signing cache reused with identical v0.032 certificate. Remaining: real-device touch/performance, subjective pacing, final assets, P5 automation. No main merge. [Android](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16022085051) · [Windows](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16021407699) · [Previews](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16020809166) · [Logs](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16020974652).
