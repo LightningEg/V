@@ -1,4 +1,5 @@
 extends CanvasLayer
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal command(action: String, id: int, value: String, quantity: int)
 var panel: PanelContainer
 var summary: Label
@@ -59,7 +60,8 @@ func _ready() -> void:
 		var label:=_line(row,kind.capitalize(),15)
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var target:=SpinBox.new()
-		target.custom_minimum_size=Vector2(110,46)
+		target.custom_minimum_size=Vector2(132,46)
+		target.get_line_edit().add_theme_font_size_override("font_size",18)
 		target.min_value=0
 		target.max_value=80
 		target.step=1
@@ -89,6 +91,8 @@ func _ready() -> void:
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.custom_minimum_size.x = 300
 	panel.visible = false
+	get_viewport().size_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 func _line(parent: Control, caption: String, size: int) -> Label:
 	var label := Label.new()
@@ -103,6 +107,8 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	button.text = caption
 	button.add_theme_font_size_override("font_size",16)
 	button.custom_minimum_size.y=44
+	button.clip_text=true
+	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	parent.add_child(button)
@@ -122,7 +128,8 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		caption.custom_minimum_size.x = 25
 		var select := OptionButton.new()
 		select.add_theme_font_size_override("font_size",17)
-		select.custom_minimum_size=Vector2(108,46)
+		select.custom_minimum_size=Vector2(180,46)
+		select.fit_to_longest_item=false
 		select.focus_mode = Control.FOCUS_NONE
 		for role in ["idle","wood","scrap","food"]:
 			select.add_item(role)
@@ -137,7 +144,9 @@ func _build_workers(workers: Array,posts: Array) -> void:
 					command.emit("assign",id,role,1))
 		row.add_child(select)
 		worker_selects[id] = select
-		var state := _line(row,"",12)
+		var state := _line(row,"",13)
+		state.clip_text=true
+		state.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		worker_labels[id] = state
 	_last_count = workers.size()
 	_post_list=posts.duplicate()
@@ -181,7 +190,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	recruit_button.disabled = economy.recruited >= economy.max_recruits or economy.ledger.available("food")<int(prices["food"]) or economy.ledger.gold()<int(prices["gold"])
 	var missing:=maxi(0,int(prices["gold"])-economy.ledger.gold())
 	recovery_button.visible=missing>0 and economy.recruited<economy.max_recruits
-	recovery_button.text="Recovery recruit · %d food + %d gold + %d wood" % [prices["food"],economy.ledger.gold(),missing*int(economy.config["market"]["recovery_wood_per_gold"])]
+	recovery_button.text="Recovery · %d food + %d gold + %d wood" % [prices["food"],economy.ledger.gold(),missing*int(economy.config["market"]["recovery_wood_per_gold"])]
 	recovery_button.disabled=economy.ledger.available("food")<int(prices["food"]) or economy.ledger.available("wood")<missing*int(economy.config["market"]["recovery_wood_per_gold"])
 	reward_button.visible=reward
 	for kind in ["wood","scrap","food"]:
@@ -192,3 +201,10 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	var c: Dictionary = economy.config["market"]["contract"]
 	contract_line.text = "Contract: complete" if economy.contract_done else "Contract: %d wood + %d scrap → %d gold" % [c["wood"],c["scrap"],c["gold"]]
 	feedback.text = economy.last_result
+
+func _apply_safe_area() -> void:
+	var m:=SafeArea.margins(get_viewport())
+	panel.offset_left=m.x
+	panel.offset_right=-m.z
+	panel.offset_top=358+m.y
+	panel.offset_bottom=-m.w

@@ -8,6 +8,7 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const VERSION:=1
 const MAX_BYTES:=1048576
+const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
 const ROLES=["idle","wood","scrap","food","guard"]
 const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked"]
@@ -44,11 +45,10 @@ static func read_raw(path: String) -> Dictionary:
 		return {}
 	var bytes:=f.get_buffer(f.get_length())
 	f.close()
-	var envelope: Variant=bytes_to_var(bytes)
-	if not envelope is Dictionary or not envelope.get("payload") is PackedByteArray or not envelope.get("sha256") is PackedByteArray:
+	if bytes.size()<=40 or bytes.slice(0,8).get_string_from_ascii()!=MAGIC:
 		return {}
-	var payload: PackedByteArray=envelope["payload"]
-	if payload.is_empty() or payload.size()>MAX_BYTES or _digest(payload)!=envelope["sha256"]:
+	var payload:=bytes.slice(40)
+	if _digest(payload)!=bytes.slice(8,40):
 		return {}
 	var data: Variant=bytes_to_var(payload)
 	return data if data is Dictionary and data.get("schema")==VERSION else {}
@@ -57,7 +57,9 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg).is_empty():
 		return false
 	var payload:=var_to_bytes(data)
-	var bytes:=var_to_bytes({"payload":payload,"sha256":_digest(payload)})
+	var bytes:=MAGIC.to_ascii_buffer()
+	bytes.append_array(_digest(payload))
+	bytes.append_array(payload)
 	if bytes.size()>MAX_BYTES:
 		return false
 	var tmp:=path+".tmp"
@@ -200,7 +202,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		var elapsed: Variant=worker.get("elapsed")
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
 			return {}
-		if Layout.inside_arena(worker["position"]):
+		if Layout.inside_arena(worker["position"]) or town.worker_path(worker["position"],Settlement.HQ).is_empty():
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}

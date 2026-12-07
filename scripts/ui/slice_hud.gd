@@ -1,4 +1,6 @@
 extends CanvasLayer
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
+var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal restart_command
@@ -31,6 +33,7 @@ var cache_tab: Button
 func _ready() -> void:
 	layer = 2
 	var panel := PanelContainer.new()
+	top_panel=panel
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	panel.offset_left = 12
@@ -79,13 +82,17 @@ func _ready() -> void:
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
-	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cache_panel.offset_left = 12
 	cache_panel.offset_right = -12
 	cache_panel.offset_top = 370
 	cache_panel.add_theme_stylebox_override("panel",_skin())
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	cache_panel.add_child(scroll)
 	var cache_column := VBoxContainer.new()
-	cache_panel.add_child(cache_column)
+	cache_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(cache_column)
 	cache_line = _line(cache_column,"",18,Color("#e8c681"))
 	kind_select = OptionButton.new()
 	kind_select.custom_minimum_size.y=46
@@ -104,6 +111,8 @@ func _ready() -> void:
 	_button(cache_column,"Discard surplus 10…",func(): cache_command.emit("discard",kind_select.get_item_text(kind_select.selected),source_select.get_item_text(source_select.selected)),48)
 	_button(cache_column,"Restart session…",func(): restart_command.emit(),48)
 	cache_panel.visible=false
+	get_viewport().size_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -124,6 +133,7 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 	button.add_theme_font_size_override("font_size",17)
 	button.focus_mode=Control.FOCUS_NONE
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button.clip_text=true
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -217,3 +227,13 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
+
+func _apply_safe_area() -> void:
+	var m:=SafeArea.margins(get_viewport())
+	for panel in [top_panel,tabs,cache_panel]:
+		panel.offset_left=m.x
+		panel.offset_right=-m.z
+	top_panel.offset_top=m.y
+	tabs.offset_top=282+m.y
+	cache_panel.offset_top=358+m.y
+	cache_panel.offset_bottom=-m.w

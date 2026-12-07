@@ -1,0 +1,67 @@
+extends SceneTree
+const MAIN=preload("res://scenes/main.tscn")
+const World=preload("res://scripts/world/bootstrap_world.gd")
+var n:=0
+var fail:=0
+func _initialize() -> void:
+	call_deferred("_run")
+func check(ok: bool,caption: String) -> void:
+	n+=1
+	if ok:
+		print("PASS: ",caption)
+	else:
+		fail+=1
+		printerr("FAIL: ",caption)
+func wait_layout() -> void:
+	for i in range(5):
+		await process_frame
+	await RenderingServer.frame_post_draw
+func inside(control: Control) -> bool:
+	var bounds:=root.get_visible_rect()
+	return bounds.grow(1.0).encloses(control.get_global_rect())
+func capture(label: String) -> void:
+	var image:=root.get_texture().get_image()
+	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
+func _run() -> void:
+	var world:=MAIN.instantiate() as World
+	root.add_child(world)
+	world.autosave_enabled=false
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	for dims in [Vector2i(540,960),Vector2i(450,1000),Vector2i(480,800)]:
+		root.size=dims
+		world.set_management(false)
+		world._update_hud()
+		await wait_layout()
+		var tag: String="%dx%d" % [dims.x,dims.y]
+		check(inside(world.hud.top_panel) and inside(world.mobile.manage_button),"HQ HUD and action within portrait "+tag)
+		capture("hq-"+tag)
+		world.set_management(true)
+		world.hud.management_tab="faction"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.hud.top_panel.get_global_rect().end.y<=world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
+		if dims==Vector2i(540,960):
+			capture("faction-"+tag)
+		world.hud.management_tab="build"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.strategy_panel.build_panel),"build panel within portrait "+tag)
+		var scroll: ScrollContainer=world.strategy_panel.build_panel.get_child(0)
+		scroll.scroll_vertical=int(scroll.get_v_scroll_bar().max_value)
+		await wait_layout()
+		if dims==Vector2i(540,960):
+			capture("build-"+tag)
+		world.hud.management_tab="gear"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
+		world.hud.management_tab="cache"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.hud.cache_panel),"cache panel within portrait "+tag)
+		world.set_management(false)
+	world.queue_free()
+	await process_frame
+	print("Visual portrait smoke: ",n-fail,"/",n)
+	quit(0 if fail==0 else 1)

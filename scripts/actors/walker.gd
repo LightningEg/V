@@ -110,6 +110,7 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 	if distance < 0.62:
 		var away := -offset.normalized() if distance > 0.0001 else Vector3.RIGHT
 		global_position += away * minf(0.62 - distance, speed * delta)
+		position=Layout.clamp_arena(position)
 		offset = Rules.planar_delta(global_position, target)
 		distance = offset.length()
 	if state == "windup":

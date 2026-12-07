@@ -62,6 +62,7 @@ var territory_extra: Node3D
 var guard_rings: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
+var build_ghost: MeshInstance3D
 var practice_active:=false
 var practice_reward_earned:=false
 var practice_reward_claimed:=false
@@ -211,7 +212,8 @@ func _ready() -> void:
 	hud.close_management.connect(func(): set_management(false))
 	hud.sound_command.connect(func():
 		sound.enabled = not sound.enabled
-		hud.set_sound_state(sound.enabled))
+		hud.set_sound_state(sound.enabled)
+		_save_if_enabled())
 	recruit_root = Node3D.new()
 	recruit_root.name = "Recruits"
 	add_child(recruit_root)
@@ -225,6 +227,10 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	build_ghost=_box(self,"BuildGhost",Vector3.ONE,Vector3.ZERO,Color(0.4,0.9,0.55,0.32))
+	var ghost_mat: StandardMaterial3D=build_ghost.material_override
+	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	build_ghost.hide()
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
@@ -328,7 +334,7 @@ func _process(delta: float) -> void:
 			_update_guard_rings()
 
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and boot_ok:
+	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST) and boot_ok:
 		mobile.cancel()
 		if encounter_active:
 			end_encounter("Focus lost — combat disengaged.")
@@ -533,6 +539,7 @@ func _update_hud() -> void:
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	hud.update_save_status(save_status)
+	_update_build_ghost()
 	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
@@ -1107,7 +1114,7 @@ func _restore_session(staged: Dictionary) -> void:
 	for child in region_root.get_children():
 		region_root.remove_child(child)
 		child.queue_free()
-	resource_nodes=resource_nodes.filter(func(item):return not str(item["id"]).ends_with("_100") and int(str(item["id"]).get_slice("_",1))<100)
+	resource_nodes=resource_nodes.filter(func(item):return int(str(item["id"]).get_slice("_",1))<100)
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)
@@ -1173,3 +1180,22 @@ func _restore_session(staged: Dictionary) -> void:
 	save_status="Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume"
 	notice="Session restored safely. Tap Resume."
 	_update_hud()
+
+func _update_build_ghost() -> void:
+	if build_ghost==null or strategy_panel==null:
+		return
+	var show_ghost:=management_open and hud.management_tab=="build" and not paused_game
+	build_ghost.visible=show_ghost
+	if not show_ghost:
+		return
+	var kind: String=StrategyPanel.TYPES[strategy_panel.type_picker.selected]
+	var cells:=settlement.footprint(kind,strategy_panel.anchor,strategy_panel.rotate_button.button_pressed)
+	if cells.is_empty():
+		build_ghost.hide()
+		return
+	var rect:=settlement.building_rect(cells)
+	var center:=rect.get_center()
+	build_ghost.position=Vector3(center.x,0.28,center.y)
+	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+	var mat: StandardMaterial3D=build_ghost.material_override
+	mat.albedo_color=Color(0.4,0.9,0.55,0.32) if strategy_panel.valid_preview else Color(0.9,0.35,0.22,0.36)

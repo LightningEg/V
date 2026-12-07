@@ -1,4 +1,5 @@
 extends Control
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal moved(value: Vector2)
 const RADIUS := 66.0
 const DEAD_ZONE := 0.14
@@ -16,7 +17,7 @@ func _ready() -> void:
 func _draw() -> void:
 	if not enabled:
 		return
-	var center := origin if finger != -1 else Vector2(96.0,size.y-108.0)
+	var center := origin if finger != -1 else Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w)
 	draw_circle(center,RADIUS,Color(0.05,0.10,0.08,0.35))
 	draw_arc(center,RADIUS,0,TAU,48,Color(1,1,1,0.45),2.0,true)
 	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
@@ -24,7 +25,7 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font,center+Vector2(-20,5),"MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#263a31"))
 
 func begin_drag(id: int, point: Vector2) -> bool:
-	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-8.0:
+	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-SafeArea.margins(get_viewport()).w:
 		return false
 	finger = id
 	origin = point

@@ -152,9 +152,13 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	blocks.append_array(extra)
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
+	grid.set_meta("blocks",blocks)
 	for x in range(48):
 		for y in range(48):
 			var cell:=Vector2i(x,y)
+			if x==0 or x==47 or y==0 or y==47:
+				grid.set_point_solid(cell,true)
+				continue
 			var point:=Vector2(x-23.5,y-23.5)
 			for rect in blocks:
 				if rect.grow(0.7).has_point(point):
@@ -170,14 +174,14 @@ func nav_point(id: Vector2i) -> Vector3:
 
 func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 	var id:=nav_id(p)
-	if not g.is_point_solid(id):
+	if not g.is_point_solid(id) and segment_clear(p,nav_point(id),g):
 		return id
 	var best:=Vector2i(-1,-1)
 	var distance:=INF
 	for x in range(-2,3):
 		for y in range(-2,3):
 			var c:=id+Vector2i(x,y)
-			if g.region.has_point(c) and not g.is_point_solid(c):
+			if g.region.has_point(c) and not g.is_point_solid(c) and segment_clear(p,nav_point(c),g):
 				var d:=nav_point(c).distance_squared_to(Vector3(p.x,0,p.z))
 				if d<distance:
 					distance=d
@@ -190,7 +194,7 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	var a:=_nearest(from,g)
 	var b:=nav_id(to)
 	# Never report arrival at a substitute destination behind a blocker.
-	if absf(to.x)>=23.5 or absf(to.z)>=23.5 or g.is_point_solid(b):
+	if absf(to.x)>=23.5 or absf(to.z)>=23.5 or g.is_point_solid(b) or not segment_clear(nav_point(b),to,g):
 		return result
 	if a.x<0 or b.x<0:
 		return result
@@ -251,6 +255,10 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
+	if kind=="workshop" and has_building("workshop"):
+		return {"ok":false,"reason":"One workshop per settlement."}
+	if kind=="guard_post" and building_count("guard_post")>=int(cfg["workers"]["max"]):
+		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
 		for b in buildings:
@@ -274,7 +282,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
-		if not Layout.inside_arena(actor) and (proposed.is_point_solid(nav_id(actor)) or path(HQ,actor,proposed).is_empty()):
+		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
 	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
 
@@ -484,4 +492,24 @@ func restore_layout(sections: Array,records: Array) -> bool:
 		if worker_path(HQ,access).is_empty():
 			return false
 	revision+=1
+	return true
+
+func building_count(kind: String) -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]==kind:
+			count+=1
+	return count
+
+func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D) -> bool:
+	var from:=Vector2(a.x,a.z)
+	var to:=Vector2(b.x,b.z)
+	for block in g.get_meta("blocks",[]):
+		var rect: Rect2=block.grow(0.33)
+		if rect.has_point(from) or rect.has_point(to):
+			return false
+		var corners: Array[Vector2]=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+		for i in range(4):
+			if Geometry2D.segment_intersects_segment(from,to,corners[i],corners[(i+1)%4])!=null:
+				return false
 	return true

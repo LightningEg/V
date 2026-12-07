@@ -1,4 +1,5 @@
 extends CanvasLayer
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 var gear_panel: PanelContainer
@@ -101,7 +102,7 @@ func _ready() -> void:
 		for x in range(8):
 			var c:=Vector2i(x,y)
 			var b:=Button.new()
-			b.custom_minimum_size=Vector2(44,38)
+			b.custom_minimum_size=Vector2(40,42)
 			b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			b.focus_mode=Control.FOCUS_NONE
 			b.pressed.connect(func(): anchor=selected*8+c; last_key=""; _refresh_grid())
@@ -112,6 +113,8 @@ func _ready() -> void:
 	demolish_button=_button(build,"Remove selected building…",_confirm_demolition)
 	gear_panel.hide()
 	build_panel.hide()
+	get_viewport().size_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 func _panel() -> PanelContainer:
 	var panel:=PanelContainer.new()
@@ -155,6 +158,8 @@ func _label(parent: Control,caption: String,sz: int) -> Label:
 func _button(parent: Control,caption: String,callback: Callable) -> Button:
 	var b:=Button.new()
 	b.text=caption
+	b.clip_text=true
+	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size.y=46
 	b.add_theme_font_size_override("font_size",16)
 	b.focus_mode=Control.FOCUS_NONE
@@ -274,3 +279,11 @@ func _confirm_demolition() -> void:
 	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
+
+func _apply_safe_area() -> void:
+	var m:=SafeArea.margins(get_viewport())
+	for panel in [gear_panel,build_panel]:
+		panel.offset_left=m.x
+		panel.offset_right=-m.z
+		panel.offset_top=358+m.y
+		panel.offset_bottom=-m.w

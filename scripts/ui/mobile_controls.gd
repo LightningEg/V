@@ -1,4 +1,5 @@
 extends CanvasLayer
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Joystick = preload("res://scripts/ui/thumb_joystick.gd")
 signal moved(value: Vector2)
 signal command(action: String)
@@ -33,6 +34,8 @@ func _ready() -> void:
 	return_button = _button("Retreat","retreat")
 	manage_button = _button("Manage HQ","manage")
 	practice_button=_button("Practice fight","practice")
+	get_viewport().size_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 func _button(caption: String, action: String) -> Button:
 	var button := Button.new()
@@ -70,3 +73,10 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 func cancel() -> void:
 	joystick.cancel()
 	attack_changed.emit(false)
+
+func _apply_safe_area() -> void:
+	var m:=SafeArea.margins(get_viewport())
+	_buttons.offset_left=-170-m.z
+	_buttons.offset_right=-m.z
+	_buttons.offset_top=-220-m.w
+	_buttons.offset_bottom=-m.w
