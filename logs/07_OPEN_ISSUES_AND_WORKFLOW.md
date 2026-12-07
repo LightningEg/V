@@ -27,3 +27,8 @@ Fresh start or preserve existing progress by upgrading matching APK; never unins
 
 ## What not to do
 Do not turn the game into an upkeep/grind/monetization loop, force combat, add offline loss, remove meaningful constraints, copy Last Stronghold assets, introduce free resource grants or unlimited profitable arbitrage. Do not call v0.20 a commercial-ready release, certify actual device FPS from desktop logs, or treat first-claim success as measured equal strategic value.
+
+
+## Phase 1 status after Milestone A / A6 (merge point)
+Done and CI-green: sim core (A), hero as sim unit with movement, hand labor and nest combat (A6a–c). The game plays as v0.20 plus: 1×–16× speed, calendar/difficulty hooks, save v4, dash (Shift).
+Not done (see `SONNET_PROMPT_PHASE1.md` / `GAME_DESIGN_DOCUMENT.md` on `main`): raid/patrol combat in the sim and a touch dash button; Milestone B (overview map, delegation objectives, hero perks, selection card); C0 per-holder storage; C job system + stations; D worker construction. Drive asset pack (KayKit CC0 characters, sawmill models, palette) is catalogued but NOT imported: it was only reachable through the Drive connector (base64), so it needs to be committed to the repo before an import step; provenance and licence must go in `04_ASSETS_PROVENANCE.md` at that time.

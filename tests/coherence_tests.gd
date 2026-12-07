@@ -29,7 +29,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.player.global_position=positions[kind]
+		world.place_hero(positions[kind])
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:
@@ -60,11 +60,11 @@ func open_map(world: World) -> bool:
 	world.faction_command("assign",0,"idle",1)
 	return true
 func clear_nest(world: World) -> bool:
-	world.player.global_position=Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	if not world.begin_encounter():
 		return false
 	for walker in world.walkers:
-		walker.position=Vector3(10+float(walker.get_index()-1)*0.6,0,-11.5)
+		walker.place(Vector3(10+float(walker.get_index()-1)*0.6,0,-11.5))
 	world.player.face(Vector3.FORWARD)
 	for i in range(2):
 		world.attack_cooldown=0

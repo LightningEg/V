@@ -54,6 +54,7 @@ func _run() -> void:
 	worker.configure(0,cfg["workers"])
 	worker.settlement=town
 	root.add_child(worker)
+	worker.sim.position=entry
 	worker.position=entry
 	worker.role="wood"
 	worker.requested_role="idle"

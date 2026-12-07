@@ -75,7 +75,14 @@
     "walker_damage": 12,
     "walker_windup": 0.65,
     "walker_recovery": 0.9,
-    "walker_count": 3
+    "walker_count": 3,
+    "hero_melee_windup": 0.15,
+    "hero_melee_recovery": 0.35,
+    "hero_ranged_windup": 0.1,
+    "attack_move_factor": 0.7,
+    "dash_distance": 3.0,
+    "dash_seconds": 0.2,
+    "dash_cooldown": 2.0
   },
   "market": {
     "wood": {
@@ -218,5 +225,25 @@
     "trade_reward": {
       "gold": 9
     }
+  },
+  "clock": {
+    "fixed_step": 0.1,
+    "day_seconds": 60,
+    "days_per_season": 3,
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn",
+      "winter"
+    ],
+    "default_difficulty": "relaxed",
+    "speeds": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "max_steps_per_frame": 48
   }
 }

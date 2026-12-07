@@ -40,7 +40,7 @@ func _run() -> void:
 	w._cancel_walk("test")
 	w._update_hud()
 	check(w.route_markers.all(func(m):return not m.visible),"cancel clears route breadcrumbs")
-	w.player.global_position=Vector3(-9.65,0.8,3.2)
+	w.place_hero(Vector3(-9.65,0.8,3.2))
 	w._update_gather(0.3)
 	w._update_hud()
 	check(w.hud.activity_bar.visible and w.hud.activity_bar.value>0.0,"gather progress reflects cadence")
@@ -50,7 +50,7 @@ func _run() -> void:
 		w.gather_once()
 	w.guide.refresh(w)
 	check(w.inventory.cargo_snapshot()["wood"]>=12 and w.guide.recommended=="scrap","guide counts wood already carried")
-	w.player.global_position=Vector3(11.35,0.8,0.2)
+	w.place_hero(Vector3(11.35,0.8,0.2))
 	for i in range(12):
 		if w.inventory.cargo_total()>=w.inventory.cargo_capacity:
 			break
@@ -61,7 +61,7 @@ func _run() -> void:
 	var cargo:=w.inventory.cargo_total()
 	w.deposit_and_recover()
 	check(w.inventory.cargo_total()==0 and w.field_feedback.labels.any(func(l):return l.visible and l.text=="+%d STORED" % cargo),"deposit feedback reports actual transfer")
-	w.player.global_position=Vector3(10,0.8,-10)
+	w.place_hero(Vector3(10,0.8,-10))
 	check(w.begin_encounter(),"combat still explicitly opt-in")
 	w.auto_melee=false
 	w._update_hud()

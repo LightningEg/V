@@ -55,7 +55,7 @@ func _run() -> void:
 	check(world.guide_to("wood") and world.guided_return,"start physical wood route")
 	await frames(12)
 	check(not world.in_arena(world.player.position) and world.player.position.distance_to(original["player"]["position"])<2.0,"guide does not teleport or enter combat")
-	await frames(25)
+	await frames(40)
 	world.player.touch_intent=Vector2(0,1)
 	await frames(3)
 	world.player.touch_intent=Vector2.ZERO

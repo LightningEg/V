@@ -42,7 +42,7 @@ func _run() -> void:
 		return
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	world.player.global_position = Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	world.begin_encounter()
 	var origin := world.player.global_position
 	check(world.start_guided_return() and world.player.global_position == origin and not world.encounter_active, "voluntary retreat does not teleport")
@@ -52,7 +52,7 @@ func _run() -> void:
 	check(not world.guided_return and world.player.guided_direction == Vector3.ZERO, "manual input cancels guided return")
 	world.player.manual_intent = Vector2.ZERO
 	world.begin_encounter()
-	world.walkers[0].position = Vector3(9,0,-10)
+	world.walkers[0].place(Vector3(9,0,-10))
 	world.walkers[0].damage(20)
 	var old: Vector3 = world.walkers[0].position
 	world.end_encounter("test")
@@ -61,13 +61,13 @@ func _run() -> void:
 	for walker in world.walkers:
 		walker.return_step(10)
 	check(world.begin_encounter(), "can deliberately engage after physical enemy return")
-	world.walkers[0].position = Vector3(10,0,-11.3)
-	world.walkers[1].position = Vector3(10.6,0,-11.3)
+	world.walkers[0].place(Vector3(10,0,-11.3))
+	world.walkers[1].place(Vector3(10.6,0,-11.3))
 	world.player.face(Vector3.BACK)
 	world.attack_cooldown = 0
 	check(world.auto_attack_once() >= 1 and world.player.facing.z < 0, "stationary auto-melee faces nearby target")
 	for walker in world.walkers:
-		walker.position = Vector3(6.3,0,-13.7)
+		walker.place(Vector3(6.3,0,-13.7))
 	world.attack_cooldown = 0
 	check(world.auto_attack_once() == 0 and world.attack_cooldown == 0, "auto-melee waits for reachable target")
 	world.queue_free()

@@ -41,3 +41,8 @@ D01 fixed elevated camera/follow; D02 stop-to-gather, explicit combat with optio
 
 ## Values requiring review
 Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewards) is provisional within design contract. Major changes to player promise, risk caps, automation, monetization, platform, asset policy or release on main require owner approval. Do not interpret successful CI as approval of a commercial launch.
+
+
+## Phase 1 decisions (owner-approved scope: SONNET_PROMPT_PHASE1.md)
+- 2026-12-07 Milestone A: extracted `scripts/sim/` (SimWorld, SimWorker, SimEnemy, SimClock, commands). Recruit/Walker became views that forward to sim objects so existing tests keep their access paths. Chose a fixed 0.1 s step with an integer-microsecond accumulator (no float drift in step counts). Chose to persist each worker's remaining route in save v4 for exact continuation (legacy saves recompute it). Owner directive recorded: stress-free, plays itself, no offline simulation, all future pressure on simulated time.
+- Enemy combat remains scene/hero-driven; only its state lives in the sim. Hero movement is intentionally not part of the sim.

@@ -223,4 +223,46 @@ static func validate(data: Dictionary) -> String:
 		for kind in threats[key]:
 			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	var combat_problem := validate_combat_timing(data.get("combat"))
+	if not combat_problem.is_empty():
+		return combat_problem
+	var clock_problem := validate_clock(data.get("clock"))
+	if not clock_problem.is_empty():
+		return clock_problem
+	return ""
+
+static func validate_clock(clock: Variant) -> String:
+	if not clock is Dictionary:
+		return "Missing section: clock"
+	for key in ["fixed_step", "day_seconds", "days_per_season", "max_steps_per_frame"]:
+		if not _positive(clock.get(key)):
+			return "Invalid clock." + key
+	var per_day := float(clock["day_seconds"]) / float(clock["fixed_step"])
+	if float(clock["fixed_step"]) > 0.25 or absf(per_day - roundf(per_day)) > 0.0001:
+		return "clock.fixed_step must be <= 0.25 and divide day_seconds"
+	for key in ["days_per_season", "max_steps_per_frame"]:
+		if fmod(float(clock[key]), 1.0) != 0.0:
+			return "clock.%s must be an integer" % key
+	if not clock.get("seasons") is Array or clock["seasons"].is_empty():
+		return "Invalid clock.seasons"
+	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
+		return "Invalid clock.default_difficulty"
+	var speeds: Variant = clock.get("speeds")
+	if not speeds is Array or speeds.is_empty() or int(speeds[0]) != 1:
+		return "clock.speeds must start at 1"
+	for speed in speeds:
+		if not _positive(speed) or fmod(float(speed), 1.0) != 0.0 or int(speed) > 64:
+			return "Invalid clock speed"
+	return ""
+
+static func validate_combat_timing(combat: Variant) -> String:
+	if not combat is Dictionary:
+		return "Missing section: combat"
+	for key in ["hero_melee_windup", "hero_melee_recovery", "hero_ranged_windup", "attack_move_factor", "dash_distance", "dash_seconds", "dash_cooldown"]:
+		if not _positive(combat.get(key)):
+			return "Invalid combat." + key
+	if float(combat["attack_move_factor"]) > 1.0:
+		return "combat.attack_move_factor must be <= 1"
+	if float(combat["dash_seconds"]) > float(combat["dash_cooldown"]):
+		return "combat.dash_seconds must not exceed dash_cooldown"
 	return ""

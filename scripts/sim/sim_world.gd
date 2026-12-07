@@ -1,0 +1,300 @@
+extends RefCounted
+## Headless simulation root. Owns the authoritative models and the fixed-step
+## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
+const Config = preload("res://scripts/core/balance_config.gd")
+const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Economy = preload("res://scripts/systems/faction_economy.gd")
+const Strategy = preload("res://scripts/systems/strategy.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const Threats = preload("res://scripts/systems/threats.gd")
+const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const Worker = preload("res://scripts/sim/sim_worker.gd")
+const Enemy = preload("res://scripts/sim/sim_enemy.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+const Commands = preload("res://scripts/sim/sim_commands.gd")
+const Hero = preload("res://scripts/sim/sim_hero.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
+const Clock = preload("res://scripts/sim/sim_clock.gd")
+const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
+const DIFFICULTIES := ["relaxed", "standard", "challenge"]
+var config: Dictionary
+var inventory: Inventory
+var faction: Economy
+var strategy: Strategy
+var settlement: Settlement
+var risk: Threats
+var autonomy: Autonomy = Autonomy.new()
+var clock: Clock = Clock.new()
+var workers: Array = []
+var hero: Hero = Hero.new()
+var hero_work: HeroWork = HeroWork.new()
+## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
+var resource_nodes: Array = []
+## Outbound facts for views (sound, text, effects). Drained by the caller.
+var events: Array = []
+var enemies: Array = []
+## Inputs supplied by the view layer each frame; the sim never reads nodes.
+var hero_position: Vector3:
+	get: return hero.position
+var combat_active := false
+var recruits: Array:
+	get: return workers
+var difficulty := "relaxed"
+var seed_value := 1
+var fixed_step := 0.1
+var steps_run: int:
+	get: return clock.ticks
+## Frame inputs and outputs shared with the view layer (plain values only).
+var policy_active := false
+var halt_reason := ""
+var policy_acted := false
+var _accumulator_us := 0 # integer microseconds: no float drift in step counts
+
+func setup(settings: Dictionary, seed_input: int) -> bool:
+	config = settings
+	var player_config: Dictionary = config["player"]
+	var economy: Dictionary = config["economy"]
+	seed_value = seed_input
+	clock.configure(config["clock"])
+	fixed_step = clock.step_seconds
+	difficulty = str(config["clock"]["default_difficulty"])
+	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"], int(economy["treasury_capacity"]))
+	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
+	inventory.reserves = economy["reserve"].duplicate()
+	inventory.treasury_capacity = int(economy["treasury_capacity"])
+	faction = Economy.new(inventory, config)
+	strategy = Strategy.new(inventory, config)
+	settlement = Settlement.new(inventory, config)
+	risk = Threats.new(config)
+	for i in range(int(config["combat"]["walker_count"])):
+		var enemy := Enemy.new()
+		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
+		enemy.stagger = i * 0.16
+		enemies.append(enemy)
+	var spawn: Array = player_config["spawn"]
+	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
+	var combat: Dictionary = config["combat"]
+	hero.attack_move_factor = float(combat["attack_move_factor"])
+	hero.dash_distance = float(combat["dash_distance"])
+	hero.dash_seconds = float(combat["dash_seconds"])
+	hero.dash_cooldown_length = float(combat["dash_cooldown"])
+	hero.max_hp = int(player_config["max_hp"])
+	hero.hp = hero.max_hp
+	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
+	# Starting clusters (the scene adds matching markers; ids are shared).
+	for i in range(3):
+		add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
+		add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
+		add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
+	for i in range(faction.recruited):
+		add_worker(i)
+	return risk.initialize_sites(settlement, seed_input)
+
+func add_worker(id: int) -> Worker:
+	var worker := Worker.new()
+	worker.configure(id, config["workers"])
+	worker.settlement = settlement
+	worker.interval = strategy.work_interval()
+	workers.append(worker)
+	return worker
+
+## Single command entry point. Returns {ok, reason, events}.
+func apply(command: Dictionary) -> Dictionary:
+	return Commands.apply(self, command)
+
+## Safe-context gate for commands that change the settlement.
+func commands_allowed() -> bool:
+	return not combat_active and not risk.is_active()
+
+## Positions that must stay clear when placing buildings.
+func actor_points() -> Array:
+	var points: Array = [hero_position]
+	for worker in workers:
+		if worker.health_status != "dead":
+			points.append(worker.position)
+	return points
+
+func refresh_worker_intervals() -> void:
+	for worker in workers:
+		worker.interval = strategy.work_interval()
+
+## Static rectangles the hero cannot enter: fixed colliders plus built structures.
+func hero_colliders() -> Array:
+	var rects: Array = settlement.obstacles.duplicate()
+	for building in settlement.buildings:
+		rects.append(building["rect"])
+	return rects
+
+## Seconds of the current fixed step already elapsed (for view extrapolation).
+func step_progress_seconds() -> float:
+	return float(_accumulator_us) / 1000000.0
+
+func reconcile_guard_posts() -> void:
+	for id in faction.guard_posts.keys():
+		if not settlement.post_keys().has(faction.guard_posts[id]):
+			faction.assign(id, "idle")
+			workers[id].guard_post = ""
+			workers[id].request_role("idle")
+
+func admit_worker(id: int) -> Worker:
+	if id < workers.size():
+		var worker: Worker = workers[id]
+		worker.position = worker.home
+		worker.cargo = 0
+		worker.cargo_kind = ""
+		worker.recover_health()
+		worker.interval = strategy.work_interval()
+		return worker
+	return add_worker(id)
+
+## Advance every healthy worker one step with shared-ledger bookkeeping.
+func tick_workers(delta: float) -> void:
+	# Units each kind currently carried by healthy workers; every worker sees the
+	# others' share (total minus its own), computed once per step instead of O(n^2).
+	var carried := {"wood": 0, "scrap": 0, "food": 0}
+	for worker in workers:
+		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
+			carried[worker.cargo_kind] += worker.cargo
+	for worker in workers:
+		if worker.health_status != "healthy":
+			continue
+		var kind: String = worker.role if worker.role in ["wood", "scrap", "food"] else worker.requested_role
+		worker.target_policy = faction.targets
+		worker.production_target = int(faction.targets.get(kind, -1))
+		worker.work_factor = settlement.regional_factor(kind)
+		var others := carried.duplicate()
+		if others.has(worker.cargo_kind):
+			others[worker.cargo_kind] -= worker.cargo
+		worker.in_flight_by_kind = others
+		worker.in_flight_other = int(others.get(kind, 0))
+		var before_kind: String = worker.cargo_kind
+		var before_cargo: int = worker.cargo
+		worker.step(delta, inventory)
+		# Keep totals live so later workers see this worker's updated cargo, exactly
+		# as the per-worker recount did.
+		if carried.has(before_kind):
+			carried[before_kind] -= before_cargo
+		if carried.has(worker.cargo_kind):
+			carried[worker.cargo_kind] += worker.cargo
+
+## Soft contact correction between enemies in every combat state.
+func separate_enemies(delta: float) -> void:
+	for i in range(enemies.size()):
+		var a: Enemy = enemies[i]
+		if not a.is_alive():
+			continue
+		for j in range(i + 1, enemies.size()):
+			var b: Enemy = enemies[j]
+			if not b.is_alive():
+				continue
+			var offset := Rules.planar_delta(a.position, b.position)
+			var distance := offset.length()
+			if distance >= 0.74:
+				continue
+			var direction := offset.normalized() if distance > 0.0001 else Vector3.RIGHT
+			var move := direction * minf((0.74 - distance) * 0.5, delta * 2.0)
+			a.position = Layout.clamp_arena(a.position - move)
+			b.position = Layout.clamp_arena(b.position + move)
+
+## Next entry in the configured speed table, wrapping to 1x.
+func next_speed(current: int) -> int:
+	var speeds: Array[int] = speed_table()
+	var index := speeds.find(current)
+	return speeds[(index + 1) % speeds.size()] if index >= 0 else 1
+
+## Configured speed multipliers as integers (JSON numbers load as floats).
+func speed_table() -> Array[int]:
+	var table: Array[int] = []
+	for value in config["clock"]["speeds"]:
+		table.append(int(value))
+	return table
+
+func add_resource_node(id: String, kind: String, point: Vector3) -> void:
+	for node in resource_nodes:
+		if node["id"] == id:
+			return
+	resource_nodes.append({"id": id, "kind": kind, "position": point})
+
+func alive_enemies() -> int:
+	var count := 0
+	for enemy in enemies:
+		if enemy.is_alive():
+			count += 1
+	return count
+
+func in_safe_zone() -> bool:
+	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
+
+func emit_event(event: Dictionary) -> void:
+	if events.size() < 256:
+		events.append(event)
+
+func drain_events() -> Array:
+	var out := events
+	events = []
+	return out
+
+func set_difficulty(value: String) -> bool:
+	if not DIFFICULTIES.has(value):
+		return false
+	difficulty = value
+	return true
+
+## Frame driver: converts variable frame time into whole fixed steps.
+## Returns the number of steps run. The cap keeps slow devices responsive.
+func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
+	var limit := int(config["clock"]["max_steps_per_frame"]) if max_steps < 0 else max_steps
+	var step_us := int(roundf(fixed_step * 1000000.0))
+	_accumulator_us += int(roundf(maxf(delta, 0.0) * float(maxi(speed, 1)) * 1000000.0))
+	var wanted := _accumulator_us / step_us
+	var count := mini(wanted, limit)
+	_accumulator_us -= count * step_us
+	if wanted > limit:
+		_accumulator_us = 0 # drop the backlog so slow devices degrade gracefully
+	var ran := 0
+	for i in range(count):
+		step()
+		ran += 1
+		if not halt_reason.is_empty():
+			break
+	return ran
+
+## One deterministic fixed step: clock, workers, then policies and objectives.
+func step() -> void:
+	clock.advance(1)
+	hero.step(fixed_step, hero_colliders())
+	hero_work.tick(self, fixed_step)
+	HeroCombat.tick(self, fixed_step)
+	if not combat_active:
+		for enemy in enemies:
+			enemy.return_step(fixed_step)
+	tick_workers(fixed_step)
+	if not policy_active:
+		return
+	var reason := autonomy.advance(self, fixed_step)
+	if not reason.is_empty():
+		halt_reason = reason
+		return
+	if autonomy.step(fixed_step, faction, risk, workers):
+		policy_acted = true
+	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
+		halt_reason = "Objective reached."
+
+func reset_accumulator() -> void:
+	_accumulator_us = 0
+
+## Stable digest for determinism tests. Dictionary keys are sorted.
+func state_digest() -> int:
+	var crew: Array = []
+	for worker in workers:
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post])
+	var foes: Array = []
+	for enemy in enemies:
+		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
+	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
+		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+	return hash(var_to_str(state))

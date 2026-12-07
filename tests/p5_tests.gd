@@ -102,7 +102,7 @@ func _run() -> void:
 	world.set_management(false)
 	tick(world,12)
 	check(world.inventory.gold()==gold_before+4 and world.inventory.stock_snapshot()["wood"]==10,"safe HQ automatically sells with reserve intact")
-	world.player.global_position=Vector3(0,0.8,12)
+	world.place_hero(Vector3(0,0.8,12))
 	check(not world.autonomy_command("budget","",30),"policy configuration only at safe HQ")
 	world.inventory.receive_worker("wood",8)
 	gold_before=world.inventory.gold()
@@ -121,7 +121,7 @@ func _run() -> void:
 	world.autonomy_command("gold_floor","",5)
 	var path:="user://p5-regression.dat"
 	Save.clear(path)
-	check(world.save_checkpoint(path),"schema 3 save with configured policies")
+	check(world.save_checkpoint(path),"current-schema save with configured policies")
 	var data:=Save.capture(world)
 	var staged:=Save.decode(data,cfg)
 	check(not staged.is_empty() and staged["autonomy"].snapshot()==world.autonomy.snapshot(),"policy settings and counters roundtrip")
@@ -129,7 +129,7 @@ func _run() -> void:
 	old["schema"]=2
 	old.erase("autonomy")
 	var migration:=Save.decode(old,cfg)
-	check(not migration.is_empty() and migration["data"]["schema"]==3 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
+	check(not migration.is_empty() and migration["data"]["schema"]==4 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
 	var invalid:=data.duplicate(true)
 	invalid["autonomy"]["keep"]["wood"]=999999
 	check(Save.decode(invalid,cfg).is_empty(),"invalid policy cannot replace valid save")
@@ -158,7 +158,7 @@ func _run() -> void:
 	accelerated.toggle_pause()
 	check(accelerated.autonomy.speed==1,"pause cancels acceleration")
 	accelerated.toggle_pause()
-	accelerated.player.global_position=Vector3(10,0.8,-10)
+	accelerated.place_hero(Vector3(10,0.8,-10))
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1 and accelerated.begin_encounter(),"no speed increase in combat region")
 	accelerated.cycle_observation_speed()

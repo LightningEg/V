@@ -37,7 +37,7 @@ func _run() -> void:
 	check(world.management_open and world.player.input_locked and not stick.enabled,"HQ management locks movement")
 	world.set_management(false)
 	check(not world.player.input_locked and stick.enabled,"close management restores thumb")
-	world.player.global_position=Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	world._mobile_command("manage")
 	check(not world.management_open,"management only at HQ")
 	check(not world.encounter_active,"arena entry alone safe")

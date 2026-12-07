@@ -1,0 +1,218 @@
+extends RefCounted
+## Model-level command executor. One entry point: apply(sim, command) -> Dictionary.
+## Result: {ok: bool, reason: String, events: Array[Dictionary]}. Events tell views
+## what to materialize (new worker, building, section) without the sim touching nodes.
+## View-level gating (hero position, UI state) stays with the caller.
+const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Autonomy = preload("res://scripts/systems/autonomy.gd")
+
+static func apply(sim, command: Dictionary) -> Dictionary:
+	var result := {"ok": false, "reason": "", "events": []}
+	match str(command.get("cmd", "")):
+		"faction":
+			_faction(sim, command, result)
+		"strategy":
+			_strategy(sim, command, result)
+		"autonomy":
+			_autonomy(sim, command, result)
+		"risk":
+			_risk(sim, command, result)
+		"cache":
+			_cache(sim, command, result)
+		"hero":
+			_hero(sim, command, result)
+		_:
+			result["reason"] = "Unknown command."
+	return result
+
+static func _event(result: Dictionary, type: String, data: Dictionary = {}) -> void:
+	var event := data.duplicate()
+	event["type"] = type
+	result["events"].append(event)
+
+static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
+	var faction = sim.faction
+	var id := int(c.get("id", -1))
+	var value := str(c.get("value", ""))
+	var success := false
+	match str(c.get("action", "")):
+		"assign":
+			if value == "guard":
+				success = faction.assign_guard(id, "HQ watch", sim.settlement.post_keys())
+				if success:
+					sim.workers[id].set_guard_post("HQ watch")
+			else:
+				success = faction.assign(id, value)
+				if success:
+					sim.workers[id].guard_post = ""
+					sim.workers[id].request_role(value)
+		"guard":
+			success = faction.assign_guard(id, value, sim.settlement.post_keys())
+			if success:
+				sim.workers[id].set_guard_post(value)
+		"target":
+			success = faction.set_target(value, int(c.get("quantity", 0)))
+		"buy", "sell":
+			success = faction.trade(value, str(c["action"]), int(c.get("quantity", 0)))
+		"recruit", "recruit_recovery":
+			var new_id: int = faction.recruit(str(c["action"]) == "recruit_recovery")
+			if new_id >= 0:
+				sim.admit_worker(new_id)
+				_event(result, "worker_admitted", {"id": new_id})
+				success = true
+		"contract":
+			success = faction.complete_contract()
+	result["ok"] = success
+	result["reason"] = faction.last_result
+	if success and str(c.get("action", "")) == "assign":
+		_event(result, "worker_changed", {"id": id})
+
+static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
+	var strategy = sim.strategy
+	var settlement = sim.settlement
+	var faction = sim.faction
+	var action := str(c.get("action", ""))
+	var id := str(c.get("id", ""))
+	var cell: Vector2i = c.get("cell", Vector2i.ZERO)
+	var success := false
+	match action:
+		"upgrade":
+			success = strategy.buy(id, settlement.has_building("workshop"), settlement.has_building("guard_post"))
+		"equip":
+			if id in ["standard", "hauler"]:
+				success = strategy.equip_bag(id)
+			elif id in ["melee", "ranged"]:
+				success = strategy.equip_weapon(id)
+			elif id in ["armor", "no_armor"]:
+				success = strategy.equip_armor(id == "armor")
+		"craft":
+			success = strategy.craft_ammo(settlement.has_building("workshop"))
+		"store_ammo":
+			success = strategy.store_ammo()
+		"retrieve_ammo":
+			success = strategy.retrieve_ammo()
+		"demolish":
+			success = settlement.demolish(cell)
+			if success:
+				sim.reconcile_guard_posts()
+				for kind in faction.targets:
+					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)
+				sim.autonomy.clamp_limits(sim.inventory)
+				_event(result, "buildings_changed")
+		"place":
+			if not settlement.opening_complete(faction.first_assigned):
+				settlement.last_result = "Deposit wood and scrap, then assign a recruit first."
+			else:
+				success = settlement.place(id, cell, bool(c.get("rotated", false)), sim.actor_points())
+				if success:
+					_event(result, "building_placed", {"index": settlement.buildings.size() - 1})
+		"claim", "claim_recovery":
+			var payment: Dictionary = {}
+			if action == "claim_recovery":
+				payment = faction.recovery_cost(settlement.cost("claim"))
+				if payment.is_empty():
+					settlement.last_result = "Recovery not needed."
+					result["reason"] = settlement.last_result
+					return
+			success = settlement.claim(cell, faction.first_assigned, payment)
+			if success:
+				faction.on_claim(settlement.owned.size())
+				_event(result, "section_claimed", {"cell": cell})
+	result["ok"] = success
+	result["reason"] = settlement.last_result if action in ["place", "claim", "claim_recovery", "demolish"] else strategy.last_result
+	if success:
+		sim.refresh_worker_intervals()
+		_event(result, "strategy_changed")
+
+static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
+	var autonomy: Autonomy = sim.autonomy
+	var kind := str(c.get("kind", ""))
+	var value := int(c.get("value", 0))
+	match str(c.get("action", "")):
+		"enabled":
+			if not value in [0, 1]:
+				return
+			autonomy.enabled = value == 1
+		"mode":
+			if not Inventory.KINDS.has(kind) or value < 0 or value >= Autonomy.MODES.size():
+				return
+			autonomy.modes[kind] = Autonomy.MODES[value]
+		"keep":
+			if not Inventory.KINDS.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
+				return
+			autonomy.keep[kind] = value
+		"gold_floor", "budget":
+			if value < 0 or value > sim.inventory.treasury_capacity:
+				return
+			if str(c["action"]) == "gold_floor":
+				autonomy.gold_floor = value
+			else:
+				autonomy.spend_budget = value
+		"repair":
+			if value < 0 or value > 2:
+				return
+			autonomy.repair_kind = ["off", "wood", "scrap"][value]
+		"retreat":
+			if value < 0 or value > 3:
+				return
+			autonomy.retreat_pressure = value * 2
+		"advance":
+			if not autonomy.start(sim, kind, value):
+				result["reason"] = autonomy.stop_reason
+				return
+			result["reason"] = "Advancing to " + kind + " objective."
+		_:
+			return
+	result["ok"] = true
+
+static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
+	var risk = sim.risk
+	var index := int(c.get("index", 0))
+	var success := false
+	var action := str(c.get("action", ""))
+	match action:
+		"repair_wood", "repair_scrap":
+			success = risk.repair(sim.inventory, action.trim_prefix("repair_"))
+		"heal_food", "heal_wood":
+			success = sim.faction.heal(index, action == "heal_wood")
+			if success:
+				sim.workers[index].recover_health()
+				_event(result, "worker_changed", {"id": index})
+			risk.last_result = sim.faction.last_result
+		"recover":
+			success = risk.release_recovery(sim.faction)
+		"raid_reward":
+			success = risk.claim_raid_reward(index, sim.inventory)
+		"site_reward":
+			var id: int = risk.claim_site(index, sim.inventory, sim.faction)
+			success = id != -2
+			if id >= 0:
+				sim.admit_worker(id)
+				_event(result, "worker_admitted", {"id": id})
+	result["ok"] = success
+	result["reason"] = risk.last_result
+
+static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
+	var kind := str(c.get("kind", ""))
+	var amount := int(c.get("amount", 10))
+	var moved := 0
+	match str(c.get("action", "")):
+		"cache":
+			moved = sim.inventory.cache_stock(kind, amount)
+		"recover":
+			moved = sim.inventory.recover_cache(kind, amount)
+		"discard":
+			moved = sim.inventory.discard_surplus(kind, str(c.get("source", "stock")), amount)
+		_:
+			return
+	result["ok"] = true
+	result["moved"] = moved
+
+static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
+	match str(c.get("action", "")):
+		"dash":
+			var toward: Vector3 = c.get("dir", Vector3.ZERO)
+			result["ok"] = sim.hero.start_dash(toward)
+			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
+		_:
+			result["reason"] = "Unknown hero action."
