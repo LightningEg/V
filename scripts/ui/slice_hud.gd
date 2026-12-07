@@ -234,16 +234,16 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 
-func update_faction_status(assigned: bool,population: int,gold: int,offset: Vector3,safe: bool) -> void:
+func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: bool) -> void:
 	if safe:
-		nav_line.text="Gold %d · Recruits %d · %s" % [gold,population,"HQ ready" if assigned else "Assign a recruit"]
+		nav_line.text="Recruits %d · %s" % [population,"HQ ready" if assigned else "Assign a recruit"]
 	else:
 		var direction := ""
 		if absf(offset.z)>1.0:
 			direction+="N" if offset.z<0 else "S"
 		if absf(offset.x)>1.0:
 			direction+="W" if offset.x<0 else "E"
-		nav_line.text="Gold %d · Recruits %d · HQ %s %.0fm" % [gold,population,direction,offset.length()]
+		nav_line.text="Recruits %d · HQ %s %.0fm" % [population,direction,offset.length()]
 
 func update_gear(text: String) -> void:
 	gear_line.text=text

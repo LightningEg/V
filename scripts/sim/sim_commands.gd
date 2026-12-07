@@ -54,16 +54,12 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.workers[id].set_guard_post(value)
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
-		"buy", "sell":
-			success = faction.trade(value, str(c["action"]), int(c.get("quantity", 0)))
-		"recruit", "recruit_recovery":
-			var new_id: int = faction.recruit(str(c["action"]) == "recruit_recovery")
+		"recruit":
+			var new_id: int = faction.recruit()
 			if new_id >= 0:
 				sim.admit_worker(new_id)
 				_event(result, "worker_admitted", {"id": new_id})
 				success = true
-		"contract":
-			success = faction.complete_contract()
 	result["ok"] = success
 	result["reason"] = faction.last_result
 	if success and str(c.get("action", "")) == "assign":
@@ -130,20 +126,12 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
 				if success:
 					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
-		"claim", "claim_recovery":
-			var payment: Dictionary = {}
-			if action == "claim_recovery":
-				payment = faction.recovery_cost(settlement.cost("claim"))
-				if payment.is_empty():
-					settlement.last_result = "Recovery not needed."
-					result["reason"] = settlement.last_result
-					return
-			success = settlement.claim(cell, faction.first_assigned, payment)
+		"claim":
+			success = settlement.claim(cell, faction.first_assigned)
 			if success:
-				faction.on_claim(settlement.owned.size())
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "claim_recovery", "demolish", "cancel_site"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -157,21 +145,10 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not value in [0, 1]:
 				return
 			autonomy.enabled = value == 1
-		"mode":
-			if not Inventory.KINDS.has(kind) or value < 0 or value >= Autonomy.MODES.size():
-				return
-			autonomy.modes[kind] = Autonomy.MODES[value]
 		"keep":
-			if not Inventory.KINDS.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
+			if not Inventory.RAW3.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
 				return
 			autonomy.keep[kind] = value
-		"gold_floor", "budget":
-			if value < 0 or value > sim.inventory.treasury_capacity:
-				return
-			if str(c["action"]) == "gold_floor":
-				autonomy.gold_floor = value
-			else:
-				autonomy.spend_budget = value
 		"repair":
 			if value < 0 or value > 2:
 				return

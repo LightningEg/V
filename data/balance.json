@@ -39,11 +39,9 @@
     "initial": {
       "wood": 12,
       "scrap": 8,
-      "food": 6,
-      "gold": 10
+      "food": 6
     },
     "storage_capacity": 80,
-    "treasury_capacity": 100,
     "reserve": {
       "wood": 10,
       "scrap": 6,
@@ -59,7 +57,7 @@
     "work_seconds": 1,
     "recruit_cost": {
       "food": 6,
-      "gold": 8
+      "wood": 4
     }
   },
   "combat": {
@@ -89,32 +87,10 @@
     "dash_seconds": 0.2,
     "dash_cooldown": 2.0
   },
-  "market": {
-    "wood": {
-      "buy": 3,
-      "sell": 2
-    },
-    "scrap": {
-      "buy": 4,
-      "sell": 3
-    },
-    "food": {
-      "buy": 3,
-      "sell": 2
-    },
-    "offer_units": 10,
-    "contract": {
-      "wood": 6,
-      "scrap": 4,
-      "gold": 28
-    },
-    "recovery_wood_per_gold": 1,
-    "milestone_units": 5
-  },
   "expansion": {
     "wood": 30,
     "scrap": 20,
-    "gold": 10
+    "food": 6
   },
   "objectives": {
     "first_deposit": {
@@ -195,16 +171,27 @@
     "player_strike_interval": 1.4,
     "max_seconds": 36,
     "raid_rewards": [
-      10,
-      14,
-      18
+      {
+        "scrap": 6,
+        "wood": 4
+      },
+      {
+        "scrap": 8,
+        "wood": 6
+      },
+      {
+        "scrap": 10,
+        "wood": 8
+      }
     ],
     "repair_wood_per_5": 2,
     "repair_scrap_per_5": 2,
     "heal_food": 3,
     "heal_wood": 5,
     "rescue_food": 4,
-    "patrol_reward": 6,
+    "patrol_reward": {
+      "scrap": 5
+    },
     "cache_reward": {
       "wood": 6,
       "scrap": 4
@@ -213,7 +200,7 @@
       "food": 5
     },
     "trade_reward": {
-      "gold": 9
+      "scrap": 4
     }
   },
   "clock": {

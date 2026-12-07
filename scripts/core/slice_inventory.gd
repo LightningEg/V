@@ -2,12 +2,13 @@ extends RefCounted
 ## P2 central HQ ledger, player cargo and bounded overflow. All stock changes go through transactions.
 ## All public reads return numbers or copies; deposits conserve units.
 
-const KINDS := ["wood", "scrap", "food"]
+## Every stockable good (data/goods.json minus ammo, which lives in the ammo locker and station buffers).
+const KINDS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
+## The three goods people gather by hand in the opening.
+const RAW3 := ["wood", "scrap", "food"]
 const HQ_ID := "hq"
 var cargo_capacity: int
-var treasury_capacity := 100
-var _gold := 0
-var _cargo := {"wood": 0, "scrap": 0, "food": 0}
+var _cargo := _zeros()
 ## Physical storage: one inventory per holder (HQ, then depots in build order).
 ## Settlement totals (stock_snapshot, stock_total, storage_capacity, free_storage)
 ## are derived read-only views over the holders.
@@ -17,9 +18,16 @@ var cache_capacity := 40
 ## Materials promised to construction sites: still sitting in holders, but nobody
 ## else may spend them. site id -> {kind: units not yet picked up for the site}.
 var _site_reserved: Dictionary = {}
-var _cache := {"wood": 0, "scrap": 0, "food": 0}
-var reserves := {"wood": 0, "scrap": 0, "food": 0}
-var _deposited := {"wood": 0, "scrap": 0, "food": 0}
+var _cache := _zeros()
+## Protected reserve per good. Assigning a partial dictionary pads the other goods with zero.
+var reserves: Dictionary = _zeros():
+	set(value):
+		var full := _zeros()
+		for kind in value:
+			if full.has(kind):
+				full[kind] = int(value[kind])
+		reserves = full
+var _deposited := _zeros()
 ## Derived: sum of holder capacities. Assigning adjusts the HQ (compat for fixtures).
 var storage_capacity: int:
 	get:
@@ -30,15 +38,19 @@ var storage_capacity: int:
 	set(value):
 		_holders[HQ_ID]["capacity"] = maxi(0, int(_holders[HQ_ID]["capacity"]) + value - storage_capacity)
 
-func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}, treasury: int = 100) -> void:
-	treasury_capacity = maxi(0,treasury)
+static func _zeros() -> Dictionary:
+	var zero := {}
+	for kind in KINDS:
+		zero[kind] = 0
+	return zero
+
+func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}) -> void:
 	cargo_capacity = maxi(0, carry)
-	_holders[HQ_ID] = {"capacity": maxi(0, storage), "stock": {"wood": 0, "scrap": 0, "food": 0}, "position": Vector3(0, 0, 4)}
+	_holders[HQ_ID] = {"capacity": maxi(0, storage), "stock": _zeros(), "position": Vector3(0, 0, 4)}
 	_order.append(HQ_ID)
 	for kind in KINDS:
 		var amount := clampi(int(initial.get(kind, 0)), 0, storage_capacity - stock_total())
 		_holders[HQ_ID]["stock"][kind] = amount
-	_gold = clampi(int(initial.get("gold",0)),0,treasury_capacity)
 
 # --- holders -----------------------------------------------------------------
 func holder_ids() -> Array:
@@ -53,8 +65,7 @@ func holder_capacity(id: String) -> int:
 func holder_total(id: String) -> int:
 	if not _holders.has(id):
 		return 0
-	var stock: Dictionary = _holders[id]["stock"]
-	return int(stock["wood"]) + int(stock["scrap"]) + int(stock["food"])
+	return _sum(_holders[id]["stock"])
 
 func holder_free(id: String) -> int:
 	return maxi(0, holder_capacity(id) - holder_total(id))
@@ -69,7 +80,7 @@ func holder_position(id: String) -> Vector3:
 func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> bool:
 	if id.is_empty() or _holders.has(id) or capacity < 0:
 		return false
-	_holders[id] = {"capacity": capacity, "stock": {"wood": 0, "scrap": 0, "food": 0}, "position": position}
+	_holders[id] = {"capacity": capacity, "stock": _zeros(), "position": position}
 	_order.append(id)
 	return true
 
@@ -152,7 +163,7 @@ func site_reservations_snapshot() -> Dictionary:
 
 ## Replace reservations from validated save data (each kind must not exceed stock).
 func restore_site_reservations(data: Dictionary) -> bool:
-	var sums := {"wood": 0, "scrap": 0, "food": 0}
+	var sums := _zeros()
 	for id in data:
 		if not data[id] is Dictionary:
 			return false
@@ -190,7 +201,10 @@ func restore_holder_stock(data: Dictionary) -> bool:
 		if total > holder_capacity(id):
 			return false
 	for id in _order:
-		_holders[id]["stock"] = {"wood": int(data[id]["stock"]["wood"]), "scrap": int(data[id]["stock"]["scrap"]), "food": int(data[id]["stock"]["food"])}
+		var fresh := _zeros()
+		for kind in KINDS:
+			fresh[kind] = int(data[id]["stock"][kind])
+		_holders[id]["stock"] = fresh
 	return true
 
 ## Place a legacy shared total: HQ first, overflow into depots in build order.
@@ -201,7 +215,7 @@ func load_shared_stock(stock: Dictionary) -> bool:
 	if total > storage_capacity:
 		return false
 	for id in _order:
-		_holders[id]["stock"] = {"wood": 0, "scrap": 0, "food": 0}
+		_holders[id]["stock"] = _zeros()
 	for kind in KINDS:
 		var left := int(stock.get(kind, 0))
 		left -= _put(kind, left)
@@ -234,16 +248,28 @@ func _take(kind: String, amount: int) -> int:
 	return amount - left
 
 func cargo_total() -> int:
-	return int(_cargo["wood"]) + int(_cargo["scrap"]) + int(_cargo["food"])
+	return _sum(_cargo)
+
+static func _sum(stack: Dictionary) -> int:
+	var total := 0
+	for kind in KINDS:
+		total += int(stack[kind])
+	return total
 
 func stock_total() -> int:
-	return _total_of("wood") + _total_of("scrap") + _total_of("food")
+	var total := 0
+	for kind in KINDS:
+		total += _total_of(kind)
+	return total
 
 func cargo_snapshot() -> Dictionary:
 	return _cargo.duplicate()
 
 func stock_snapshot() -> Dictionary:
-	return {"wood": _total_of("wood"), "scrap": _total_of("scrap"), "food": _total_of("food")}
+	var snapshot := {}
+	for kind in KINDS:
+		snapshot[kind] = _total_of(kind)
+	return snapshot
 
 func deposited_snapshot() -> Dictionary:
 	return _deposited.duplicate()
@@ -291,7 +317,7 @@ func remove_cargo(kind: String, amount: int) -> int:
 	return moved
 
 func cache_total() -> int:
-	return int(_cache["wood"]) + int(_cache["scrap"]) + int(_cache["food"])
+	return _sum(_cache)
 
 func cache_snapshot() -> Dictionary:
 	return _cache.duplicate()
@@ -329,9 +355,6 @@ func discard_surplus(kind: String, source: String, amount: int) -> int:
 	stack[kind] -= removed
 	return removed
 
-func gold() -> int:
-	return _gold
-
 func free_storage() -> int:
 	var free := 0
 	for id in _order:
@@ -339,8 +362,6 @@ func free_storage() -> int:
 	return free
 
 func available(kind: String) -> int:
-	if kind == "gold":
-		return _gold
 	if not KINDS.has(kind):
 		return 0
 	return maxi(0, _total_of(kind) - int(reserves.get(kind,0)) - site_reserved_total(kind))
@@ -353,10 +374,10 @@ func receive_worker(kind: String, amount: int, holder_id: String = "") -> int:
 	return _put(kind, amount, holder_id)
 
 func transact(costs: Dictionary, rewards: Dictionary) -> bool:
-	# Validate complete net result before mutating. A purchase cannot exceed reserve,
-	# and outputs must fit the shared physical pool and separate treasury.
+	# Validate the complete net result before mutating. A spend cannot exceed the
+	# protected reserve (or goods promised to construction sites), and rewards must fit.
 	for key in costs.keys() + rewards.keys():
-		if key != "gold" and not KINDS.has(key):
+		if not KINDS.has(key):
 			return false
 		var cost: Variant = costs.get(key,0)
 		var reward: Variant = rewards.get(key,0)
@@ -364,21 +385,18 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 			return false
 		if int(cost) > available(str(key)):
 			return false
-		var capacity:=treasury_capacity if key=="gold" else storage_capacity
-		if int(reward)>capacity:
+		if int(reward) > storage_capacity:
 			return false
 	var new_total := stock_total()
 	for kind in KINDS:
 		new_total += int(rewards.get(kind,0)) - int(costs.get(kind,0))
-	var new_gold := _gold + int(rewards.get("gold",0)) - int(costs.get("gold",0))
-	if new_total < 0 or new_total > storage_capacity or new_gold < 0 or new_gold > treasury_capacity:
+	if new_total < 0 or new_total > storage_capacity:
 		return false
 	# Spend first (HQ first), then store rewards; the net result was validated above.
 	for kind in KINDS:
 		_take(kind, int(costs.get(kind,0)))
 	for kind in KINDS:
 		_put(kind, int(rewards.get(kind,0)))
-	_gold = new_gold
 	return true
 
 func accept_cargo(reward: Dictionary) -> bool:
@@ -400,7 +418,8 @@ func bounded_loss(fraction: float, cap: float,exposure: Dictionary={}) -> Dictio
 	if not is_finite(fraction) or not is_finite(cap):
 		return {}
 	var rate:=clampf(fraction,0.0,clampf(cap,0.0,0.2))
-	for kind in KINDS:
+	# Raids only ever expose the three gathered goods (v0.20 behaviour, kept in Phase 2).
+	for kind in RAW3:
 		var exposed:=mini(available(kind),maxi(0,int(exposure.get(kind,available(kind)))))
 		losses[kind]=floori(float(exposed)*rate)
 	if not transact(losses,{}):

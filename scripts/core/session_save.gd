@@ -8,8 +8,8 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=7
-const LEGACY_VERSIONS:=[1,2,3,4,5,6]
+const VERSION:=8
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7]
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
 const DIFFICULTIES:=["relaxed","standard","challenge"]
@@ -30,10 +30,10 @@ static func capture(world) -> Dictionary:
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
-		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
+		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
-		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
+		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
 		"sites":world.settlement.sites.map(func(site):
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"state":world.sim.sites[site["id"]].snapshot()}),
@@ -132,11 +132,11 @@ static func clear(path: String) -> bool:
 static func integer(v: Variant,lo: int,hi: int) -> bool:
 	return v is int and v>=lo and v<=hi
 
-static func quantities(data: Variant,cap: int,shared: bool=true) -> bool:
-	if not data is Dictionary or data.size()!=3:
+static func quantities(data: Variant,cap: int,shared: bool=true,kinds: Array=Ledger.KINDS) -> bool:
+	if not data is Dictionary or data.size()!=kinds.size():
 		return false
 	var total:=0
-	for kind in Ledger.KINDS:
+	for kind in kinds:
 		if not integer(data.get(kind),0,cap):
 			return false
 		total+=int(data[kind])
@@ -178,6 +178,34 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
 
+## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
+## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
+static func _migrate_v8(data: Dictionary) -> void:
+	var ld: Variant=data.get("ledger")
+	if ld is Dictionary:
+		ld.erase("gold")
+		for key in ["stock","cargo","cache","deposited"]:
+			if ld.get(key) is Dictionary:
+				_pad_goods(ld[key])
+		if ld.get("holders") is Dictionary:
+			for id in ld["holders"]:
+				var rec: Variant=ld["holders"][id]
+				if rec is Dictionary and rec.get("stock") is Dictionary:
+					_pad_goods(rec["stock"])
+	var fd: Variant=data.get("faction")
+	if fd is Dictionary:
+		for key in ["buy","sell","contract"]:
+			fd.erase(key)
+	var ad: Variant=data.get("autonomy")
+	if ad is Dictionary:
+		for key in ["mode","gold_floor","budget","earned","spent"]:
+			ad.erase(key)
+
+static func _pad_goods(d: Dictionary) -> void:
+	for kind in Ledger.KINDS:
+		if not d.has(kind):
+			d[kind]=0
+
 static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
 	var legacy: bool=source_schema==1
@@ -189,6 +217,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		# v4 added the simulation clock and difficulty; older saves start day 1, relaxed.
 		if data.get("schema") in [1,2,3]:
 			data["sim"]={"ticks":0,"difficulty":"relaxed"}
+		if source_schema<8:
+			_migrate_v8(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -201,7 +231,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not data.get("sound") is bool:
 		return {}
 	var ec: Dictionary=cfg["economy"]
-	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{},int(ec["treasury_capacity"]))
+	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{})
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
@@ -226,7 +256,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
 	var ld: Dictionary=data["ledger"]
-	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false) or not integer(ld.get("gold"),0,stock.treasury_capacity):
+	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
 	if source_schema<5:
 		# Before v5 stock was one shared pool: HQ first, overflow into depots in build order.
@@ -238,14 +268,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock._cargo=ld["cargo"].duplicate()
 	stock._cache=ld["cache"].duplicate()
 	stock._deposited=ld["deposited"].duplicate()
-	stock._gold=ld["gold"]
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
 	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,8) or fd["stage"]!=town.owned.size()-1:
 		return {}
-	if not fd.get("contract") is bool or not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
+	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
 		return {}
-	if not quantities(fd.get("targets"),stock.storage_capacity,false) or not quantities(fd.get("buy"),int(cfg["market"]["offer_units"]),false) or not quantities(fd.get("sell"),int(cfg["market"]["offer_units"]),false):
+	if not quantities(fd.get("targets"),stock.storage_capacity,false,Ledger.RAW3):
 		return {}
 	faction.recruited=fd["recruited"]
 	if legacy:
@@ -281,10 +310,6 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	faction.assignments=fd["assignments"].duplicate()
 	faction.guard_posts=fd["posts"].duplicate()
 	faction.targets=fd["targets"].duplicate()
-	faction.buy_left=fd["buy"].duplicate()
-	faction.sell_left=fd["sell"].duplicate()
-	faction.market_stage=fd["stage"]
-	faction.contract_done=fd["contract"]
 	faction.first_assigned=fd["assigned"]
 	var site_ids: Array=[]
 	for site in town.sites:

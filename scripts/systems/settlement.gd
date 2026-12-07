@@ -92,10 +92,16 @@ func building_rect(cells: Array) -> Rect2:
 	# Leave a small visible setback from cell edges.
 	return rect.grow(-0.15)
 
+func _goods_text(costs: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for good in costs:
+		parts.append("%d %s" % [int(costs[good]),good])
+	return ", ".join(parts)
+
 func cost(kind: String) -> Dictionary:
 	var result: Dictionary={}
 	var spec: Dictionary=cfg["expansion"] if kind=="claim" else cfg["buildings"].get(kind,{})
-	for k in ["wood","scrap","food","gold"]:
+	for k in Ledger.KINDS:
 		if spec.has(k):
 			result[k]=int(spec[k])
 	return result
@@ -119,7 +125,7 @@ func adjacent(section: Vector2i) -> bool:
 			return true
 	return false
 
-func claim(section: Vector2i,assigned: bool,recovery_cost: Dictionary={}) -> bool:
+func claim(section: Vector2i,assigned: bool) -> bool:
 	if not adjacent(section):
 		last_result="Select an adjacent unowned section."
 		return false
@@ -127,18 +133,8 @@ func claim(section: Vector2i,assigned: bool,recovery_cost: Dictionary={}) -> boo
 		last_result="Complete deposits, assign a recruit, build a depot or guard post."
 		return false
 	var payment:=cost("claim")
-	if not recovery_cost.is_empty():
-		var missing:=int(payment["gold"])-ledger.gold()
-		if missing<=0:
-			last_result="Recovery not needed."
-			return false
-		payment["gold"]=ledger.gold()
-		payment["wood"]+=missing*int(cfg["market"]["recovery_wood_per_gold"])
-		if payment!=recovery_cost:
-			last_result="Invalid recovery payment."
-			return false
 	if not ledger.transact(payment,{}):
-		last_result="Claim needs surplus wood, scrap and gold."
+		last_result="Claim needs surplus goods: "+_goods_text(payment)+"."
 		return false
 	owned[section]=true
 	revision+=1

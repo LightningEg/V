@@ -107,7 +107,6 @@ func _run() -> void:
 	world._update_camera()
 	world.nest_cleared=true
 	world.settlement.owned[Vector2i(0,1)]=true
-	world.faction.market_stage=1
 	world.set_management(true)
 	world.hud.management_tab="risk"
 	world._update_hud()

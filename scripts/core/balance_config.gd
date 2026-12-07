@@ -125,19 +125,17 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid deposit objective: " + key
 	if int(objectives["first_deposit"]["wood"]) + int(objectives["first_deposit"]["scrap"]) > int(economy["storage_capacity"]) - total:
 		return "Opening objective does not fit initial storage"
-	for key in ["cache_capacity","treasury_capacity"]:
-		if not _positive(economy.get(key)) or fmod(float(economy[key]),1.0) != 0.0:
-			return "Invalid economy." + key
-	var initial_gold: Variant = economy["initial"].get("gold")
-	if not (initial_gold is float or initial_gold is int) or float(initial_gold) < 0.0 or float(initial_gold) > float(economy["treasury_capacity"]) or fmod(float(initial_gold),1.0) != 0.0:
-		return "Invalid initial gold"
+	if not _positive(economy.get("cache_capacity")) or fmod(float(economy["cache_capacity"]),1.0) != 0.0:
+		return "Invalid economy.cache_capacity"
+	if economy["initial"].has("gold") or data.has("market"):
+		return "There is no currency or market: barter only"
 	if not economy.get("reserve") is Dictionary:
 		return "Missing reserve"
 	for kind in ["wood","scrap","food"]:
 		var floor_amount: Variant = economy["reserve"].get(kind)
 		if not (floor_amount is float or floor_amount is int) or float(floor_amount) < 0.0 or float(floor_amount) > float(economy["initial"][kind]) or fmod(float(floor_amount),1.0) != 0.0:
 			return "Invalid protected reserve"
-	for key in ["workers","market"]:
+	for key in ["workers"]:
 		if not data.get(key) is Dictionary:
 			return "Missing section: " + key
 	var workers: Dictionary = data["workers"]
@@ -151,36 +149,15 @@ static func validate(data: Dictionary) -> String:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:
 		return "Missing recruitment costs"
-	for key in ["food","gold"]:
+	for key in ["food","wood"]:
 		if not _positive(workers["recruit_cost"].get(key)) or fmod(float(workers["recruit_cost"][key]),1.0) != 0.0:
 			return "Invalid recruitment costs"
-	var market: Dictionary = data["market"]
-	if not _positive(market.get("offer_units")) or fmod(float(market["offer_units"]),1.0) != 0.0:
-		return "Invalid market quantity"
-	for kind in ["wood","scrap","food"]:
-		if not market.get(kind) is Dictionary:
-			return "Missing market offer"
-		for side in ["buy","sell"]:
-			if not _positive(market[kind].get(side)) or fmod(float(market[kind][side]),1.0) != 0.0:
-				return "Invalid market price"
-		if int(market[kind]["buy"]) <= int(market[kind]["sell"]):
-			return "Market spread must be positive"
-	if not market.get("contract") is Dictionary:
-		return "Missing contract"
-	for key in ["wood","scrap","gold"]:
-		if not _positive(market["contract"].get(key)) or fmod(float(market["contract"][key]),1.0) != 0.0:
-			return "Invalid contract"
-	if int(market["contract"]["gold"]) > int(market["contract"]["wood"])*int(market["wood"]["buy"]) + int(market["contract"]["scrap"])*int(market["scrap"]["buy"]):
-		return "Contract may not profit from pure buy/resell"
 	if float(world["size"])!=48.0 or float(world["cell_size"])!=2.0 or int(world["section_cells"])!=8:
 		return "P3 layout requires 48m, 2m cells and eight cells per section"
 	for key in ["strategy","buildings","expansion"]:
 		if not data.get(key) is Dictionary:
 			return "Missing P3 section: "+key
 	var strategy: Dictionary=data["strategy"]
-	for key in ["recovery_wood_per_gold","milestone_units"]:
-		if not _positive(market.get(key)) or fmod(float(market[key]),1.0)!=0.0:
-			return "Invalid recovery or milestone quantity"
 	if not _positive(strategy.get("regional_work_factor")) or float(strategy["regional_work_factor"])>1.0 or not _positive(strategy.get("max_depots")) or int(strategy["max_depots"])>9:
 		return "Invalid regional balance"
 	if not _positive(strategy.get("demolition_refund")) or float(strategy["demolition_refund"])>1.0:
@@ -217,7 +194,7 @@ static func validate(data: Dictionary) -> String:
 				return "Invalid building cost"
 	if not _positive(data["buildings"]["depot"].get("extra_storage")):
 		return "Invalid depot capacity"
-	for kind in ["wood","scrap","gold"]:
+	for kind in ["wood","scrap","food"]:
 		if not _positive(data["expansion"].get(kind)) or fmod(float(data["expansion"][kind]),1.0)!=0.0:
 			return "Invalid expansion cost"
 	var recovery: Dictionary=data.get("recovery",{})
@@ -226,25 +203,41 @@ static func validate(data: Dictionary) -> String:
 	if not data.get("threats") is Dictionary:
 		return "Missing threats"
 	var threats: Dictionary=data["threats"]
-	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food","patrol_reward"]:
+	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food"]:
 		if not _positive(threats.get(key)):
 			return "Invalid threats."+key
-	for key in ["raid_land","raid_units","raid_rewards"]:
+	for key in ["raid_land","raid_units"]:
 		if not threats.get(key) is Array or threats[key].size()!=3:
 			return "Invalid finite raid list"
 		for value in threats[key]:
 			if not _positive(value) or fmod(float(value),1.0)!=0.0:
 				return "Invalid raid number"
+	if not threats.get("raid_rewards") is Array or threats["raid_rewards"].size()!=3:
+		return "Invalid finite raid reward list"
+	for reward in threats["raid_rewards"]:
+		if not reward is Dictionary or reward.is_empty():
+			return "Raid rewards are goods"
+		for kind in reward:
+			if not ["wood","scrap","food"].has(kind) or not _positive(reward[kind]) or fmod(float(reward[kind]),1.0)!=0.0:
+				return "Invalid raid reward goods"
 	if threats["raid_land"]!=[2.0,4.0,6.0] and threats["raid_land"]!=[2,4,6]:
 		return "Invalid raid unlock milestones"
 	if int(threats["raid_units"].max())>6:
 		return "Too many raid actors"
-	for key in ["cache_reward","trade_cost","trade_reward"]:
+	for key in ["cache_reward","trade_cost","trade_reward","patrol_reward"]:
 		if not threats.get(key) is Dictionary:
 			return "Missing opportunity terms"
 		for kind in threats[key]:
-			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
+			if not ["wood","scrap","food"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	# The trader site is barter: it must return less value than it takes (no arbitrage).
+	var goods := {}
+	for good in data["content"]["goods"]["goods"]:
+		goods[good["id"]] = good
+	var give_value := Content.side_value(threats["trade_cost"], goods, {})
+	var get_value := Content.side_value(threats["trade_reward"], goods, {})
+	if float(get_value) > float(give_value) * 0.85:
+		return "Trader barter must return at most 85% of the value it takes"
 	var construction_problem := validate_construction(data)
 	if not construction_problem.is_empty():
 		return construction_problem

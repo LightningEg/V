@@ -71,10 +71,9 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	clock.configure(config["clock"])
 	fixed_step = clock.step_seconds
 	difficulty = str(config["clock"]["default_difficulty"])
-	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"], int(economy["treasury_capacity"]))
+	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"])
 	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
 	inventory.reserves = economy["reserve"].duplicate()
-	inventory.treasury_capacity = int(economy["treasury_capacity"])
 	faction = Economy.new(inventory, config)
 	strategy = Strategy.new(inventory, config)
 	settlement = Settlement.new(inventory, config)
@@ -483,7 +482,7 @@ func state_digest() -> int:
 	for enemy in enemies:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
-		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))

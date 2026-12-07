@@ -17,7 +17,7 @@ func _init(stock: Ledger, data: Dictionary) -> void:
 
 func cost(id: String) -> Dictionary:
 	var result := {}
-	for kind in ["wood","scrap","food","gold"]:
+	for kind in Ledger.KINDS:
 		if cfg["strategy"]["upgrades"].get(id,{}).has(kind):
 			result[kind]=int(cfg["strategy"]["upgrades"][id][kind])
 	return result

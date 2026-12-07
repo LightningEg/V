@@ -4,10 +4,7 @@ const Model=preload("res://scripts/systems/autonomy.gd")
 signal command(action: String,kind: String,value: int)
 var panel: PanelContainer
 var enabled: CheckButton
-var modes: Dictionary={}
 var keeps: Dictionary={}
-var gold_floor: SpinBox
-var budget: SpinBox
 var repair: OptionButton
 var retreat: OptionButton
 var objective: OptionButton
@@ -41,38 +38,23 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
 	_label(col,"AUTONOMY / SAFE OBSERVATION",21)
-	_label(col,"Trade and repair only at HQ while safe and menus closed. No automatic raids, building, recruitment or disposal.",15)
+	_label(col,"Repair only at HQ while safe and menus closed. No automatic raids, building, recruitment or disposal.",15)
 	enabled=CheckButton.new()
-	enabled.text="Enable trade and repair policies"
+	enabled.text="Enable repair policy"
 	enabled.custom_minimum_size.y=48
 	enabled.toggled.connect(func(on: bool):
 		if not _sync:
 			command.emit("enabled","",int(on)))
 	col.add_child(enabled)
 	for kind in ["wood","scrap","food"]:
-		_label(col,kind.capitalize()+" · keep level",16)
+		_label(col,kind.capitalize()+" · keep level (repair never spends below)",16)
 		var row:=HBoxContainer.new()
 		col.add_child(row)
-		var mode:=_options(row,["Off","Buy shortage","Sell surplus"])
-		mode.item_selected.connect(func(index: int):
-			if not _sync:
-				command.emit("mode",kind,index))
-		modes[kind]=mode
 		var keep:=_number(row,0,300)
 		keep.value_changed.connect(func(value: float):
 			if not _sync:
 				command.emit("keep",kind,int(value)))
 		keeps[kind]=keep
-	_label(col,"Gold floor · never spend below",16)
-	gold_floor=_number(col,0,100)
-	gold_floor.value_changed.connect(func(value: float):
-		if not _sync:
-			command.emit("gold_floor","",int(value)))
-	_label(col,"Remaining purchase budget · set explicitly",16)
-	budget=_number(col,0,100)
-	budget.value_changed.connect(func(value: float):
-		if not _sync:
-			command.emit("budget","",int(value)))
 	_label(col,"Repair gate using surplus above keep level",16)
 	repair=_options(col,["Manual only","Use wood","Use scrap"])
 	repair.item_selected.connect(func(index: int):
@@ -88,11 +70,11 @@ func _ready() -> void:
 	col.add_child(HSeparator.new())
 	_label(col,"ADVANCE TO OBJECTIVE",20)
 	_label(col,"4× worker simulation. Stops and pauses at goal, blockage, decision, or 120 simulation seconds. Move or tap speed to cancel.",15)
-	objective=_options(col,["Wood stock","Scrap stock","Food stock","Gold treasury","All production targets","Repair gate"])
+	objective=_options(col,["Wood stock","Scrap stock","Food stock","All production targets","Repair gate"])
 	amount=_number(col,1,300)
 	amount.value=30
 	objective.item_selected.connect(func(index: int):
-		amount.visible=index<4)
+		amount.visible=index<3)
 	start_button=_button(col,"Advance at 4×",func():command.emit("advance",Model.GOALS[objective.selected],int(amount.value)))
 	help=_label(col,"",15)
 	panel.hide()
@@ -145,21 +127,16 @@ func refresh(world,show_panel: bool) -> void:
 	var ledger=world.inventory
 	_sync=true
 	enabled.set_pressed_no_signal(model.enabled)
-	for kind in modes:
-		modes[kind].select(Model.MODES.find(model.modes[kind]))
+	for kind in keeps:
 		var keep: SpinBox=keeps[kind]
 		keep.max_value=ledger.storage_capacity
 		if not keep.get_line_edit().has_focus():
 			keep.set_value_no_signal(model.keep[kind])
-	if not gold_floor.get_line_edit().has_focus():
-		gold_floor.set_value_no_signal(model.gold_floor)
-	if not budget.get_line_edit().has_focus():
-		budget.set_value_no_signal(model.spend_budget)
 	repair.select(["off","wood","scrap"].find(model.repair_kind))
 	retreat.select(int(model.retreat_pressure/2.0))
-	amount.max_value=ledger.treasury_capacity if objective.selected==3 else ledger.storage_capacity
+	amount.max_value=ledger.storage_capacity
 	_sync=false
-	summary.text="Auto transactions %d · earned %d gold · spent %d gold\n%s" % [model.actions,model.earned,model.spent,model.diagnostic(world.faction,world.risk,world.recruits)]
+	summary.text="Auto actions %d\n%s" % [model.actions,model.diagnostic(world.faction,world.risk,world.recruits)]
 	var counts: Dictionary={}
 	for worker in world.recruits:
 		var state: String=worker.state
@@ -168,7 +145,7 @@ func refresh(world,show_panel: bool) -> void:
 	for state in counts:
 		parts.append("%d %s" % [counts[state],state])
 	workers_line.text="Workers: "+" · ".join(parts)+"\nIn transit: %d units · Free storage %d" % [model.incoming(world.recruits),ledger.free_storage()]
-	help.text=model.stop_reason if not model.stop_reason.is_empty() else "Set worker targets in Faction. Purchases count incoming cargo and reserve backpack space."
+	help.text=model.stop_reason if not model.stop_reason.is_empty() else "Set worker targets in Faction."
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())

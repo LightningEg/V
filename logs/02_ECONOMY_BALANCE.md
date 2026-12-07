@@ -6,12 +6,10 @@ All numeric values are **provisional**. Source of tunable numbers: [data/balance
 | Player | HP 100, emergency retreat 20, speed 5m/s, bag 20 |
 | Gathering | radius 2m, up to 3 distinct nodes, 1 unit each / 0.75s, stationary threshold .15m/s |
 | Shared stock | start 12 wood / 8 scrap / 6 food, capacity 80, reserve 10/6/4 |
-| Gold and cache | start 10 gold, treasury cap 100; cache cap 40 physical units |
-| Workforce | 3 starting, 6 max living; 3.5m/s, 8 cargo, 1 unit/1s; recruit 6 food + 8 gold |
+| Cache | cache cap 40 physical units (no gold or treasury since Phase 2 M1) |
+| Workforce | 3 starting, 6 max living; 3.5m/s, 8 cargo, 1 unit/1s; recruit 6 food + 4 wood |
 | Initial production targets | wood 28, scrap 22, food 10; leaves standard backpack space |
 | Market | wood buy/sell 3/2, scrap 4/3, food 3/2; 10 units each side/kind; +5 each claim capped at 10 |
-| Contract | 6 wood + 4 scrap → 28 gold (once) |
-| Recovery purchase | +1 surplus wood per missing gold, direct goal debit |
 | Melee | range 2.4m, arc 110°, damage 20, interval .55s |
 | Ranged | range 5.2m, arc 70°, damage 24, interval .8s, mag 6 + 18 reserve; 2 scrap → 3 rounds, 1 round/attack |
 | Hauler | bag 32, speed 4.2m/s, reserve 9; HQ locker 24 rounds |
@@ -23,10 +21,10 @@ All numeric values are **provisional**. Source of tunable numbers: [data/balance
 | Hauler / ranged / armor / guard training | 8W+6S / 6W+12S / 4W+10S / 8W+8S |
 | Armor / guard training | damage taken ×0.75; guard radius 6→9m |
 | Walkers | HP40, speed2.2m/s, range1.35, damage12, windup .65s, recovery .9s; 3 nest enemies |
-| Raids | land 2/4/6; 3/4/5 units; 4s warning, 8s pressure limit, 36s max; reward 10/14/18 gold |
+| Raids | land 2/4/6; 3/4/5 units; 4s warning, 8s pressure limit, 36s max; rewards scrap6+wood4 / scrap8+wood6 / scrap10+wood8 |
 | Repair / treatment | 2 wood or scrap per 5 missing gate HP; treatment 3 food or 5 wood |
-| Field rewards | supply 6W+4S; rescue 4 food cost; trader 5 food→9 gold; patrol 6 gold; training reward 8 gold once |
-| Policy | disabled; keep W20/S14/F8; gold floor 10, spend allowance 0; manual repair and withdrawal; 1s cadence |
+| Field rewards | supply 6W+4S; rescue 4 food cost; trader 5 food→4 scrap (value return ≤ 85%); patrol 5 scrap; training reward 8 wood once |
+| Policy | disabled; keep W20/S14/F8; manual repair and withdrawal; 1s cadence |
 | Safe speed | 1/2/4× worker steps; objective 45s stall /120s max |
 
 ## Regions (row= north to south)
@@ -51,3 +49,8 @@ Tools vs logistics share price but accelerate different roles. Recruits trade in
 
 ## Phase 1 C0: per-holder storage
 Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depot's capacity (`buildings.depot.extra_storage`, +20 in the warehouse district). Totals and reserves behave as before; what changed is where goods physically sit. A full HQ no longer accepts hero deposits even if a depot has room: walk the cargo to the depot. No numbers changed.
+
+## Phase 2 M1 changes (provisional values, tuned in M7)
+- Content now lives in `data/*.json` (goods, recipes, buildings, tiers, roles, caravans), validated by `scripts/core/content.gd` at load. Claim cost: wood 30, scrap 20, food 6 (GDD planks arrive with the Sawmill in M2). Depot wood 12 + scrap 6, guard post wood 10 + scrap 10, workshop wood 14 + scrap 10.
+- Leftover gold in v7 saves is dropped by the v8 migration (owner-approved loss); new goods start at zero.
+- Raids still expose and can only take wood/scrap/food (v0.20 behaviour kept for Phase 2).

@@ -5,20 +5,13 @@ var panel: PanelContainer
 var summary: Label
 var feedback: Label
 var worker_rows: VBoxContainer
-var market_rows: VBoxContainer
-var contract_line: Label
 var recruit_button: Button
 var worker_selects := {}
 var worker_labels := {}
-var buy_labels := {}
-var sell_labels := {}
-var bulk_buy: Dictionary={}
-var bulk_sell: Dictionary={}
 var _syncing := false
 var _last_count := -1
 var _post_list: Array=[]
 var target_labels: Dictionary={}
-var recovery_button: Button
 var reward_button: Button
 const ROLE_OPTIONS := ["idle","wood","scrap","food","transporter","operator","builder","generalist"]
 var post_summary: Label
@@ -54,13 +47,12 @@ func _ready() -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",8)
 	scroll.add_child(column)
-	_line(column,"FACTION  /  MARKET",18)
+	_line(column,"FACTION",18)
 	summary = _line(column,"",15)
 	post_summary=_line(column,"",14)
 	worker_rows = VBoxContainer.new()
 	column.add_child(worker_rows)
 	recruit_button = _button(column,"Recruit",func(): command.emit("recruit",-1,"",1))
-	recovery_button=_button(column,"Recovery recruit",func():command.emit("recruit_recovery",-1,"",1))
 	_line(column,"Job priority · first is most important",16)
 	priority_rows=VBoxContainer.new()
 	column.add_child(priority_rows)
@@ -86,22 +78,7 @@ func _ready() -> void:
 		row.add_child(target)
 		target_labels[kind]=target
 	column.add_child(HSeparator.new())
-	_line(column,"FINITE MARKET  ·  Buy / sell",15)
-	market_rows = VBoxContainer.new()
-	column.add_child(market_rows)
-	for kind in ["wood","scrap","food"]:
-		var row := HBoxContainer.new()
-		market_rows.add_child(row)
-		var name_label := _line(row,kind.capitalize(),14)
-		name_label.custom_minimum_size.x = 62
-		buy_labels[kind] = _button(row,"Buy 1",func(): command.emit("buy",-1,kind,1))
-		sell_labels[kind] = _button(row,"Sell 1",func(): command.emit("sell",-1,kind,1))
-		bulk_buy[kind]=_button(row,"+5",func(): command.emit("buy",-1,kind,5))
-		bulk_sell[kind]=_button(row,"−5",func(): command.emit("sell",-1,kind,5))
-	column.add_child(HSeparator.new())
-	contract_line = _line(column,"",14)
-	_button(column,"Deliver contract",func(): command.emit("contract",-1,"",1))
-	reward_button=_button(column,"Claim training reward · 8 gold",func():command.emit("practice_reward",-1,"",1))
+	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
 	feedback = _line(column,"",14)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.custom_minimum_size.x = 300
@@ -201,7 +178,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			var f: Dictionary=facts[role]
 			lines.append("%s: %d%% working · %d%% walking · %d%% waiting" % [str(role),int(round(float(f["working"])*100.0)),int(round((float(f["walking_loaded"])+float(f["walking_empty"]))*100.0)),int(round((float(f["waiting"])+float(f["idle"]))*100.0))])
 		facts_line.text="\n".join(lines)
-	summary.text = "Gold %d/%d · Recruits %d/%d" % [economy.ledger.gold(),economy.ledger.treasury_capacity,economy.living_count(),economy.max_recruits]
+	summary.text = "Recruits %d/%d" % [economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id
@@ -237,22 +214,9 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			ready+=1
 	post_summary.text="Guard posts %d · Ready %d · Assigned %d" % [posts.size(),ready,economy.guard_posts.size()]
 	var prices: Dictionary = economy.config["workers"]["recruit_cost"]
-	recruit_button.text = "Recruit · %d food + %d gold" % [prices["food"],prices["gold"]]
-	recruit_button.disabled = economy.living_count() >= economy.max_recruits or economy.ledger.available("food")<int(prices["food"]) or economy.ledger.gold()<int(prices["gold"])
-	var missing:=maxi(0,int(prices["gold"])-economy.ledger.gold())
-	recovery_button.visible=missing>0 and economy.living_count()<economy.max_recruits
-	recovery_button.text="Recovery · %d food + %d gold + %d wood" % [prices["food"],economy.ledger.gold(),missing*int(economy.config["market"]["recovery_wood_per_gold"])]
-	recovery_button.disabled=economy.ledger.available("food")<int(prices["food"]) or economy.ledger.available("wood")<missing*int(economy.config["market"]["recovery_wood_per_gold"])
+	recruit_button.text = "Recruit · %s" % _cost_text(prices)
+	recruit_button.disabled = economy.living_count() >= economy.max_recruits or not _affordable(economy.ledger,prices)
 	reward_button.visible=reward
-	for kind in ["wood","scrap","food"]:
-		buy_labels[kind].text = "B %dg (%d)" % [economy.price(kind,"buy"),economy.buy_left[kind]]
-		sell_labels[kind].text = "S %dg (%d)" % [economy.price(kind,"sell"),economy.sell_left[kind]]
-		buy_labels[kind].disabled = int(economy.buy_left[kind]) <= 0 or economy.ledger.free_storage()<=0 or economy.ledger.gold()<economy.price(kind,"buy")
-		sell_labels[kind].disabled = int(economy.sell_left[kind]) <= 0 or economy.ledger.available(kind)<=0 or economy.ledger.gold()+economy.price(kind,"sell")>economy.ledger.treasury_capacity
-		bulk_buy[kind].disabled=int(economy.buy_left[kind])<5 or economy.ledger.free_storage()<5 or economy.ledger.gold()<5*economy.price(kind,"buy")
-		bulk_sell[kind].disabled=int(economy.sell_left[kind])<5 or economy.ledger.available(kind)<5 or economy.ledger.gold()+5*economy.price(kind,"sell")>economy.ledger.treasury_capacity
-	var c: Dictionary = economy.config["market"]["contract"]
-	contract_line.text = "Contract: complete" if economy.contract_done else "Contract: %d wood + %d scrap → %d gold" % [c["wood"],c["scrap"],c["gold"]]
 	feedback.text = economy.last_result
 
 func _apply_safe_area() -> void:
@@ -261,3 +225,15 @@ func _apply_safe_area() -> void:
 	panel.offset_right=-m.z
 	panel.offset_top=382+m.y
 	panel.offset_bottom=-m.w
+
+static func _cost_text(cost: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for kind in cost:
+		parts.append("%d %s" % [int(cost[kind]),kind])
+	return " + ".join(parts)
+
+static func _affordable(ledger,cost: Dictionary) -> bool:
+	for kind in cost:
+		if ledger.available(kind)<int(cost[kind]):
+			return false
+	return true

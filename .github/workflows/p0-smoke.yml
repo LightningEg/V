@@ -150,6 +150,14 @@ jobs:
           set -euo pipefail
           timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/construction_tests.gd 2>&1 | tee construction.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' construction.log; then exit 1; fi
+      - name: Phase 2 M1 (data-driven content, barter, schema 8)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for t in content_tests barter_tests; do
+            timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
+            if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi
+          done
       - name: Render portrait UI and test screen bounds
         shell: bash
         run: |

@@ -103,8 +103,8 @@ func refresh(world,show_panel: bool) -> void:
 			raids[i].text+=" · Clear nest first"
 		raids[i].disabled=not world.nest_cleared or not risk.raid_available(i,world.settlement.owned.size(),faction.healthy_count()) or world.risk_save_pending or world.save_blocked
 		raid_rewards[i].visible=risk.raids[i]=="won" and not risk.raid_paid[i]
-		raid_rewards[i].text="Claim raid %d · %d gold" % [i+1,risk.cfg["raid_rewards"][i]]
-		raid_rewards[i].disabled=ledger.gold()+int(risk.cfg["raid_rewards"][i])>ledger.treasury_capacity
+		raid_rewards[i].text="Claim raid %d · %s" % [i+1,_goods_text(risk.cfg["raid_rewards"][i])]
+		raid_rewards[i].disabled=ledger.free_storage()<_goods_count(risk.cfg["raid_rewards"][i])
 	report.text=risk.last_result
 	if not risk.last_loss.is_empty():
 		var last: Dictionary=risk.last_loss
@@ -137,12 +137,30 @@ func refresh(world,show_panel: bool) -> void:
 		track_buttons[i].visible=risk.site_state[i]=="open"
 		track_buttons[i].text="Track "+Threats.SITE_NAMES[i]
 		site_buttons[i].visible=i>0 and risk.site_state[i]=="earned"
-		site_buttons[i].text=["","Recruit survivor · 4 food","Trade · 5 food → 9 gold","Claim patrol · 6 gold"][i]
+		site_buttons[i].text=["","Recruit survivor · 4 food","Trade · %s → %s" % [_goods_text(risk.cfg["trade_cost"]),_goods_text(risk.cfg["trade_reward"])],"Claim patrol · "+_goods_text(risk.cfg["patrol_reward"])][i]
 		clear_track.visible=world.tracked_site>=0
-		site_buttons[i].disabled=(i==1 and (faction.living_count()>=faction.max_recruits or ledger.available("food")<int(risk.cfg["rescue_food"]))) or (i==2 and (ledger.available("food")<5 or ledger.gold()+9>ledger.treasury_capacity)) or (i==3 and ledger.gold()+6>ledger.treasury_capacity)
+		site_buttons[i].disabled=(i==1 and (faction.living_count()>=faction.max_recruits or ledger.available("food")<int(risk.cfg["rescue_food"]))) or (i==2 and (not _has(ledger,risk.cfg["trade_cost"]) or ledger.free_storage()+_goods_count(risk.cfg["trade_cost"])<_goods_count(risk.cfg["trade_reward"]))) or (i==3 and ledger.free_storage()<_goods_count(risk.cfg["patrol_reward"]))
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x
 	panel.offset_right=-m.z
 	panel.offset_top=382+m.y
 	panel.offset_bottom=-m.w
+
+static func _goods_text(goods: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for kind in goods:
+		parts.append("%d %s" % [int(goods[kind]),kind])
+	return " + ".join(parts)
+
+static func _goods_count(goods: Dictionary) -> int:
+	var total:=0
+	for kind in goods:
+		total+=int(goods[kind])
+	return total
+
+static func _has(ledger,goods: Dictionary) -> bool:
+	for kind in goods:
+		if ledger.available(kind)<int(goods[kind]):
+			return false
+	return true

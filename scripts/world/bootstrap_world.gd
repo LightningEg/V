@@ -688,7 +688,7 @@ func _update_hud() -> void:
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
-	hud.update_faction_status(faction.first_assigned, faction.living_count(), inventory.gold(), offset, in_safe_zone())
+	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
@@ -1202,12 +1202,12 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		notice=reordered["reason"]
 		return reordered["ok"]
 	if action=="practice_reward":
-		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
+		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"wood":8}):
 			practice_reward_claimed=true
-			faction.last_result="Training contract: +8 gold (one time)."
+			faction.last_result="Training reward: +8 wood (one time)."
 			success=true
 		else:
-			faction.last_result="No unclaimed reward or treasury full."
+			faction.last_result="No unclaimed reward or storage full."
 	else:
 		var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
 		success=result["ok"]

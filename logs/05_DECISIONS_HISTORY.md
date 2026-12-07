@@ -46,3 +46,7 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 ## Phase 1 decisions (owner-approved scope: SONNET_PROMPT_PHASE1.md)
 - 2026-12-07 Milestone A: extracted `scripts/sim/` (SimWorld, SimWorker, SimEnemy, SimClock, commands). Recruit/Walker became views that forward to sim objects so existing tests keep their access paths. Chose a fixed 0.1 s step with an integer-microsecond accumulator (no float drift in step counts). Chose to persist each worker's remaining route in save v4 for exact continuation (legacy saves recompute it). Owner directive recorded: stress-free, plays itself, no offline simulation, all future pressure on simulated time.
 - Enemy combat remains scene/hero-driven; only its state lives in the sim. Hero movement is intentionally not part of the sim.
+
+## Phase 2 decisions
+- 2026-12-07 M1: gold, treasury, market and supply contract removed; barter arrives with caravans. Raid exposure stays wood/scrap/food. The brief says "v4 → v5"; the live schema was v7 so the migration is v7 → v8.
+- Removed P5 buy/sell/budget/gold-floor policy tests (the policies no longer exist); replaced by repair/keep-level, removed-command rejection and v8 migration tests (`barter_tests`).

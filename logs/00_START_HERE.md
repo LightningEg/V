@@ -8,7 +8,7 @@ Think → act → automate → observe → optimize. The intended appeal is plan
 ## Non-negotiable constraints
 - Explicitly accepted danger only; no automatic combat or settlement raids.
 - Safe manual/guided retreat; emergency player stop-loss at 20 HP. Permanent settlement losses bounded as described in 01.
-- Finite storage/cargo/ammo/gold, protected reserves, atomic transactions. Never delete overflow silently; never mint gold to cover a shortfall.
+- Finite storage/cargo/ammo, protected reserves, atomic transactions. Never delete overflow silently; never mint goods to cover a shortfall (there is no gold since Phase 2 M1).
 - Real physical worker trips and actual guard staffing; no magical remote deposits or empty-post protection.
 - One owned starting territory, adjacent claims, grid building with validated access. Keep safe resource routes open.
 - Local saves and recovery; no offline simulation; restore paused at normal speed. Never introduce an irreversible action without a recovery path.

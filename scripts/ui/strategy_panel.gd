@@ -10,7 +10,6 @@ var buy_buttons: Dictionary={}
 var equip_buttons: Dictionary={}
 var build_info: Label
 var claim_button: Button
-var recovery_claim_button: Button
 var region_info: Label
 var region_buttons: Dictionary={}
 var mini_map: GridContainer
@@ -80,7 +79,6 @@ func _ready() -> void:
 			region_buttons[section]=tile
 	region_info=_label(build,"",15)
 	claim_button=_button(build,"Claim section",func(): command.emit("claim","claim",selected,false))
-	recovery_claim_button=_button(build,"Recovery claim",func():command.emit("claim_recovery","claim",selected,false))
 	type_picker=OptionButton.new()
 	type_picker.custom_minimum_size.y=46
 	for kind in TYPES:
@@ -220,14 +218,7 @@ func _refresh_grid() -> void:
 		tile.text=SECTIONS[section.y*3+section.x]+(" ✓" if settlement.owned.has(section) else (" +" if settlement.adjacent(section) else ""))
 	region_info.text=Settlement.REGIONS[selected][0]+" · "+Settlement.REGIONS[selected][1]
 	var cost:=settlement.cost("claim")
-	var missing:=maxi(0,int(cost["gold"])-settlement.ledger.gold())
-	var recovery:=cost.duplicate()
-	recovery["gold"]=settlement.ledger.gold()
-	recovery["wood"]+=missing*int(settlement.cfg["market"]["recovery_wood_per_gold"])
 	var eligible:=settlement.adjacent(selected) and ready_to_build and (settlement.has_building("depot") or settlement.has_building("guard_post"))
-	recovery_claim_button.visible=eligible and missing>0
-	recovery_claim_button.disabled=not _affordable(recovery)
-	recovery_claim_button.text="Recovery claim · "+_cost(recovery)
 	claim_button.text="Owned section ✓" if settlement.owned.has(selected) else "Claim · "+_cost(cost)
 	claim_button.disabled=not eligible or not _affordable(cost)
 	var actor_key:=""

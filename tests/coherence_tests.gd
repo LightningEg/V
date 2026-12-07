@@ -60,11 +60,7 @@ func fund(world: World,cost: Dictionary) -> bool:
 	return true
 func claim(world: World,cell: Vector2i) -> bool:
 	var cost:=world.settlement.cost("claim")
-	var action:="claim"
-	if world.inventory.gold()<int(cost["gold"]):
-		cost=world.faction.recovery_cost(cost)
-		action="claim_recovery"
-	return fund(world,cost) and world.strategy_command(action,"claim",cell)
+	return fund(world,cost) and world.strategy_command("claim","claim",cell)
 func open_map(world: World) -> bool:
 	if not (gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and Build.place(world,"depot",Vector2i(8,10))):
 		return false
@@ -103,15 +99,15 @@ func _run() -> void:
 	check(open_map(world),"initial gather/assign/build without grants")
 	var cells: Array[Vector2i]=[Vector2i(0,1),Vector2i(1,0),Vector2i(2,1),Vector2i(1,2),Vector2i(0,0),Vector2i(2,0),Vector2i(0,2),Vector2i(2,2)]
 	for i in range(cells.size()):
-		check(claim(world,cells[i]),"claim %d through renewable acquisition and finite gold recovery" % (i+1))
-		check(world.settlement.owned.size()==i+2 and world.faction.market_stage==i+1 and world.faction.sell_left.values().all(func(v):return v<=10),"one milestone per owned section %d" % (i+1))
+		check(claim(world,cells[i]),"claim %d paid in gathered goods" % (i+1))
+		check(world.settlement.owned.size()==i+2,"one milestone per owned section %d" % (i+1))
 	check(world.settlement.owned.size()==9 and world.risk.serial==0 and world.faction.healthy_count()==3,"all land reachable without accepting any threat")
 	check(world.resource_nodes.size()==15,"regional clusters spawn once")
-	check(world.inventory.gold()==0 and world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"all claims preserve reserve and treasury")
+	check(world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"all claims preserve protected reserves")
 	check(not world.settlement.preview("depot",Vector2i(7,12),true)["ok"],"cross-section footprint cannot bypass per-section limits")
 	for i in range(3):
-		check(fund(world,{"food":6,"wood":8}) and world.faction_command("recruit_recovery",-1,"",1),"zero-gold population expansion %d" % (i+1))
-	check(world.faction.living_count()==6 and world.recruits.size()==6,"six recruits without gold")
+		check(fund(world,{"food":6,"wood":8}) and world.faction_command("recruit",-1,"",1),"goods-only population expansion %d" % (i+1))
+	check(world.faction.living_count()==6 and world.recruits.size()==6,"six recruits from goods")
 	# A worker changing resource must read the destination's production target,
 	# not reuse the previous role's satisfied target.
 	var scrap_goal:=int(world.inventory.stock_snapshot()["scrap"])+6
@@ -128,7 +124,7 @@ func _run() -> void:
 	for i in range(3):
 		check(fund(world,{"wood":20,"scrap":15,"food":8}),"fund safe recovery supplies before raid %d" % (i+1))
 		var exposure: Dictionary={}
-		for kind in Ledger.KINDS:
+		for kind in Ledger.RAW3:
 			exposure[kind]=world.inventory.available(kind)
 		if i==2:
 			# Controlled cargo fixture: injured workers retain their actual carried units.
@@ -149,7 +145,8 @@ func _run() -> void:
 		check(not world.risk.is_active() and world.risk.raids[i]=="lost","weak defense resolves wave %d" % (i+1))
 		var bounded:=true
 		for kind in Ledger.KINDS:
-			bounded=bounded and int(before[kind])-int(world.inventory.stock_snapshot()[kind])<=floori(float(exposure[kind])*0.2)
+			var cap:=floori(float(exposure[kind])*0.2) if exposure.has(kind) else 0
+			bounded=bounded and int(before[kind])-int(world.inventory.stock_snapshot()[kind])<=cap
 		check(bounded and world.risk.last_loss.get("gate")==25,"loss cannot exceed accepted forecast %d" % (i+1))
 		check(world.risk.deaths_cycle==mini(i+1,2) and world.faction.healthy_count()==5-i,"cumulative death budget and healthy count %d" % (i+1))
 		var repair_kind: String="wood" if i==0 else "scrap"
@@ -181,7 +178,6 @@ func _run() -> void:
 	floor_world.settlement.owned[Vector2i(0,1)]=true
 	floor_world.settlement.owned[Vector2i(1,0)]=true
 	floor_world.settlement.owned[Vector2i(2,1)]=true
-	floor_world.faction.market_stage=3
 	floor_world.nest_cleared=true
 	check(floor_world.start_raid(0),"floor fixture accepts first raid")
 	wave(floor_world,40)
