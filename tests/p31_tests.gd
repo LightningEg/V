@@ -1,4 +1,5 @@
 extends SceneTree
+const Build=preload("res://tests/build_helper.gd")
 const Config=preload("res://scripts/core/balance_config.gd")
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
 const Strategy=preload("res://scripts/systems/strategy.gd")
@@ -101,7 +102,7 @@ func _run() -> void:
 	world.inventory.gather([{"id":"s","kind":"scrap"}],8,1)
 	world.deposit_and_recover()
 	world.faction_command("assign",0,"wood",1)
-	check(world.strategy_command("place","depot",Vector2i(8,10),false),"scene depot built")
+	check(Build.place(world,"depot",Vector2i(8,10),false),"scene depot built")
 	check(world.strategy_command("demolish","",Vector2i(8,10)) and world.building_root.get_child_count()==0,"scene removes collider/label/entry")
 	world.touch_attack=true
 	world.end_encounter("test")

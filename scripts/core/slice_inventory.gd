@@ -14,6 +14,9 @@ var _cargo := {"wood": 0, "scrap": 0, "food": 0}
 var _holders: Dictionary = {}
 var _order: Array[String] = []
 var cache_capacity := 40
+## Materials promised to construction sites: still sitting in holders, but nobody
+## else may spend them. site id -> {kind: units not yet picked up for the site}.
+var _site_reserved: Dictionary = {}
 var _cache := {"wood": 0, "scrap": 0, "food": 0}
 var reserves := {"wood": 0, "scrap": 0, "food": 0}
 var _deposited := {"wood": 0, "scrap": 0, "food": 0}
@@ -97,6 +100,71 @@ func take_from_holder(id: String, kind: String, amount: int) -> int:
 	var moved := mini(amount, mini(int(_holders[id]["stock"][kind]), available(kind)))
 	_holders[id]["stock"][kind] -= moved
 	return moved
+
+# --- construction reservations -------------------------------------------------
+func site_reserved_total(kind: String) -> int:
+	var total := 0
+	for id in _site_reserved:
+		total += int(_site_reserved[id].get(kind, 0))
+	return total
+
+func site_reservation(site_id: String) -> Dictionary:
+	return (_site_reserved[site_id] as Dictionary).duplicate() if _site_reserved.has(site_id) else {}
+
+## Reserve a site's full material cost (atomic). Nothing moves; the goods are just promised.
+func reserve_for_site(site_id: String, costs: Dictionary) -> bool:
+	if _site_reserved.has(site_id) or site_id.is_empty():
+		return false
+	for kind in costs:
+		if not KINDS.has(kind) or not costs[kind] is int or int(costs[kind]) < 0 or int(costs[kind]) > available(kind):
+			return false
+	var record := {}
+	for kind in costs:
+		if int(costs[kind]) > 0:
+			record[kind] = int(costs[kind])
+	_site_reserved[site_id] = record
+	return true
+
+## Give back whatever the site had not yet picked up.
+func release_site(site_id: String) -> void:
+	_site_reserved.erase(site_id)
+
+## Pick reserved goods up from a holder for the site (counts against its reservation).
+func take_reserved(holder_id: String, kind: String, amount: int, site_id: String) -> int:
+	if not _holders.has(holder_id) or not _site_reserved.has(site_id) or amount <= 0:
+		return 0
+	var promised := int(_site_reserved[site_id].get(kind, 0))
+	var moved := mini(amount, mini(promised, int(_holders[holder_id]["stock"][kind])))
+	if moved <= 0:
+		return 0
+	_holders[holder_id]["stock"][kind] -= moved
+	_site_reserved[site_id][kind] = promised - moved
+	return moved
+
+## The hero delivered units from its own backpack: those units no longer need a reservation
+## (reserved goods in holders stay available for other deliveries only if still needed).
+func release_partial(site_id: String, kind: String, amount: int) -> void:
+	if _site_reserved.has(site_id):
+		_site_reserved[site_id][kind] = maxi(0, int(_site_reserved[site_id].get(kind, 0)) - amount)
+
+func site_reservations_snapshot() -> Dictionary:
+	return _site_reserved.duplicate(true)
+
+## Replace reservations from validated save data (each kind must not exceed stock).
+func restore_site_reservations(data: Dictionary) -> bool:
+	var sums := {"wood": 0, "scrap": 0, "food": 0}
+	for id in data:
+		if not data[id] is Dictionary:
+			return false
+		for kind in data[id]:
+			if not KINDS.has(kind) or not data[id][kind] is int or int(data[id][kind]) < 0:
+				return false
+			sums[kind] += int(data[id][kind])
+	for kind in KINDS:
+		if sums[kind] > _total_of(kind):
+			return false
+	_site_reserved = data.duplicate(true)
+	return true
 
 ## Copies of every holder for saving.
 func holders_snapshot() -> Dictionary:
@@ -231,7 +299,7 @@ func cache_snapshot() -> Dictionary:
 func cache_stock(kind: String, amount: int) -> int:
 	if not KINDS.has(kind) or amount <= 0:
 		return 0
-	var moved := maxi(0, mini(amount, mini(_total_of(kind) - int(reserves.get(kind, 0)), cache_capacity - cache_total())))
+	var moved := maxi(0, mini(amount, mini(_total_of(kind) - int(reserves.get(kind, 0)) - site_reserved_total(kind), cache_capacity - cache_total())))
 	moved = _take(kind, moved)
 	_cache[kind] += moved
 	return moved
@@ -254,7 +322,7 @@ func discard_surplus(kind: String, source: String, amount: int) -> int:
 		"cargo": stack = _cargo
 		"cache": stack = _cache
 		"stock":
-			var removable := maxi(0, mini(amount, _total_of(kind) - int(reserves.get(kind, 0))))
+			var removable := maxi(0, mini(amount, _total_of(kind) - int(reserves.get(kind, 0)) - site_reserved_total(kind)))
 			return _take(kind, removable)
 		_: return 0
 	var removed := maxi(0, mini(amount, int(stack[kind]) - floor_amount))
@@ -275,7 +343,7 @@ func available(kind: String) -> int:
 		return _gold
 	if not KINDS.has(kind):
 		return 0
-	return maxi(0, _total_of(kind) - int(reserves.get(kind,0)))
+	return maxi(0, _total_of(kind) - int(reserves.get(kind,0)) - site_reserved_total(kind))
 
 ## Worker drop-off. With a holder id the goods go into that holder only (partial
 ## if it is full); without one they fill holders in order.

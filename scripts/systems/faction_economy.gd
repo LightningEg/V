@@ -52,7 +52,7 @@ func trade(kind: String, side: String, quantity: int) -> bool:
 	return true
 
 func assign(id: int, role: String) -> bool:
-	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","generalist"].has(role):
+	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"].has(role):
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role

@@ -1,4 +1,5 @@
 extends SceneTree
+const Build=preload("res://tests/build_helper.gd")
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const Config=preload("res://scripts/core/balance_config.gd")
@@ -67,7 +68,7 @@ func claim(world: World,cell: Vector2i) -> bool:
 		action="claim_recovery"
 	return fund(world,cost) and world.strategy_command(action,"claim",cell)
 func opening(world: World) -> bool:
-	return gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and world.strategy_command("place","depot",Vector2i(8,10)) and claim(world,Vector2i(0,1))
+	return gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and Build.place(world,"depot",Vector2i(8,10)) and claim(world,Vector2i(0,1))
 func clear_nest(world: World) -> bool:
 	world.place_hero(Vector3(10,0.8,-10))
 	if not world.begin_encounter():
@@ -193,7 +194,7 @@ func _run() -> void:
 	check(claim(world,Vector2i(1,0)) and claim(world,Vector2i(2,1)),"expand to second raid using existing recovery economy")
 	# Build a real staffed north guard; only actual line-of-sight coverage contributes.
 	var guard_cell:=Vector2i(13,7)
-	check(fund(world,world.settlement.cost("guard_post")) and world.strategy_command("place","guard_post",guard_cell),"north guard post construction")
+	check(fund(world,world.settlement.cost("guard_post")) and Build.place(world,"guard_post",guard_cell),"north guard post construction")
 	var post:=world.settlement.post_key(guard_cell)
 	check(world.faction_command("guard",0,post,1),"assign north post")
 	check(world.ready_guard_count()==0,"traveling guard not ready")
@@ -227,7 +228,7 @@ func _run() -> void:
 	for worker in legacy["workers"]:
 		worker.erase("health")
 	var staged:=Save.decode(legacy,cfg)
-	check(not staged.is_empty() and staged["data"]["schema"]==6 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
+	check(not staged.is_empty() and staged["data"]["schema"]==7 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
 	var invalid:=loss_snap.duplicate(true)
 	invalid["threats"]["gate"]=101
 	check(Save.decode(invalid,cfg).is_empty(),"invalid gate cannot restore")

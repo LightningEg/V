@@ -19,6 +19,7 @@ const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Station = preload("res://scripts/sim/sim_station.gd")
 const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
+const Site = preload("res://scripts/sim/sim_site.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -41,6 +42,10 @@ var enemies: Array = []
 ## Production stations by id (one per workshop building).
 var stations: Dictionary = {}
 var job_board: JobBoard = JobBoard.new()
+## Construction progress by site id (layout lives in settlement.sites).
+var sites: Dictionary = {}
+## Materials used up by finished buildings (audit counter).
+var construction_consumed := {"wood": 0, "scrap": 0, "food": 0}
 ## Inputs supplied by the view layer each frame; the sim never reads nodes.
 var hero_position: Vector3:
 	get: return hero.position
@@ -134,6 +139,8 @@ func hero_colliders() -> Array:
 	var rects: Array = settlement.obstacles.duplicate()
 	for building in settlement.buildings:
 		rects.append(building["rect"])
+	for site in settlement.sites:
+		rects.append(site["rect"])
 	return rects
 
 ## Seconds of the current fixed step already elapsed (for view extrapolation).
@@ -280,6 +287,89 @@ func station_blocking_demolition(cell: Vector2i):
 		return stations[id]
 	return null
 
+func site_ids() -> Array:
+	var ids: Array = sites.keys()
+	ids.sort()
+	return ids
+
+## Create dynamic state for every layout site that lacks it (after placement or restore).
+func sync_sites() -> void:
+	for item in settlement.sites:
+		if not sites.has(item["id"]):
+			var state := Site.new()
+			state.configure(item, settlement.cost(item["kind"]), int(config["buildings"][item["kind"]]["build_work"]), config["construction"])
+			sites[item["id"]] = state
+	for id in sites.keys():
+		var found := false
+		for item in settlement.sites:
+			found = found or item["id"] == id
+		if not found:
+			sites.erase(id)
+
+## Place a construction site: cells claimed, materials reserved (nothing consumed yet).
+func place_site(kind: String, anchor: Vector2i, rotated: bool) -> bool:
+	if not settlement.place_site(kind, anchor, rotated, actor_points()):
+		return false
+	sync_sites()
+	return true
+
+## Effective number of people working on a site: NPC builders on site, and the hero
+## standing there (the hero works faster: hero.site_work_factor).
+func builders_at(site) -> float:
+	var total := 0.0
+	if not combat_active and site.within_reach(hero.position):
+		total += float(config["hero"]["site_work_factor"])
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.state == "building" and site.within_reach(worker.position):
+			total += 1.0
+	return total
+
+func tick_sites(delta: float) -> void:
+	for id in site_ids():
+		var site = sites[id]
+		site.step(delta, builders_at(site))
+		if site.complete():
+			finish_site(id)
+
+func finish_site(id: String) -> void:
+	var site = sites[id]
+	for good in site.delivered:
+		construction_consumed[good] = int(construction_consumed.get(good, 0)) + int(site.delivered[good])
+	inventory.release_site(id)
+	var kind: String = site.kind
+	settlement.complete_site(id)
+	sites.erase(id)
+	sync_stations()
+	emit_event({"type": "site_completed", "id": id, "kind": kind})
+
+## Delivered goods needing room before a cancel (they go back to the holders).
+func cancel_blocker(id: String) -> String:
+	if not sites.has(id):
+		return "No such construction site."
+	if sites[id].delivered_total() > inventory.free_storage():
+		return "Free storage to take back the delivered materials first."
+	return ""
+
+## Cancel a site losslessly: delivered goods return to storage, the reservation is released.
+func cancel_site(id: String) -> bool:
+	var problem := cancel_blocker(id)
+	if not problem.is_empty():
+		settlement.last_result = problem
+		return false
+	var site = sites[id]
+	var refund := {}
+	for good in site.delivered:
+		if int(site.delivered[good]) > 0:
+			refund[good] = int(site.delivered[good])
+	if not refund.is_empty() and not inventory.transact({}, refund):
+		settlement.last_result = "Refund cannot fit."
+		return false
+	inventory.release_site(id)
+	settlement.remove_site(id)
+	sites.erase(id)
+	emit_event({"type": "site_cancelled", "id": id})
+	return true
+
 func station_id(anchor: Vector2i) -> String:
 	return "ammo_bench_%d_%d" % [anchor.x, anchor.y]
 
@@ -306,7 +396,7 @@ func tick_stations(delta: float) -> void:
 ## Facts only: classify what a worker did this step (working, walking loaded/empty, waiting, idle).
 func _account_time(worker, delta: float, before: Vector3) -> void:
 	var bucket := "idle"
-	if worker.state in ["gathering", "operating", "guarding"]:
+	if worker.state in ["gathering", "operating", "guarding", "building"]:
 		bucket = "working"
 	elif worker.position.distance_to(before) > 0.0001:
 		bucket = "walking_loaded" if worker.cargo > 0 else "walking_empty"
@@ -365,6 +455,7 @@ func step() -> void:
 	hero_work.tick(self, fixed_step)
 	HeroCombat.tick(self, fixed_step)
 	tick_stations(fixed_step)
+	tick_sites(fixed_step)
 	if not combat_active:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
@@ -393,6 +484,6 @@ func state_digest() -> int:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))

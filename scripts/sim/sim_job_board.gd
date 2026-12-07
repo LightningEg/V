@@ -35,9 +35,9 @@ func category_weight(category: String) -> float:
 	var rank := priority_order.find(category)
 	return float(priority_order.size() - rank) if rank >= 0 else 1.0
 
-func building_weight(anchor: Vector2i) -> float:
+func building_weight(anchor: Vector2i, include_sites: bool = false) -> float:
 	var weights: Dictionary = sim().config["jobs"]["building_weights"]
-	for building in sim().settlement.buildings:
+	for building in sim().settlement.buildings + (sim().settlement.sites if include_sites else []):
 		if building["anchor"] == anchor:
 			return float(weights[str(building.get("priority", "normal"))])
 	return 1.0
@@ -65,6 +65,29 @@ func spots_taken(station_id: String) -> int:
 		if worker.job.get("type") == "operate" and worker.job.get("station") == station_id:
 			count += 1
 	return count
+
+func builders_taken(site_id: String) -> int:
+	var count := 0
+	for worker in sim().workers:
+		if worker.job.get("type") == "build" and worker.job.get("site") == site_id:
+			count += 1
+	return count
+
+## The best site for a builder: delivered materials allow the next work step, a builder spot is free;
+## the heaviest-priority and nearest wins.
+func best_build_site(worker) -> String:
+	var world = sim()
+	var best := ""
+	var best_score := -1.0
+	for sid in world.site_ids():
+		var site = world.sites[sid]
+		if site.work_done >= site.work_total or not site.materials_allow_next_unit() or builders_taken(sid) >= site.max_builders:
+			continue
+		var score: float = building_weight(site.anchor, true) / (Rules.planar_delta(worker.position, site.point).length() + 1.0)
+		if score > best_score + 0.000001:
+			best = sid
+			best_score = score
+	return best
 
 # --- open jobs ------------------------------------------------------------------
 func holder_point(id: String) -> Vector3:
@@ -102,6 +125,21 @@ func transport_jobs() -> Array:
 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, locker_room),
 					"from": {"type": "station", "id": sid}, "to": {"type": "locker", "id": Ledger.HQ_ID},
 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+	# Construction sites ask for the materials reserved for them (picked up from holders).
+	for site_id in world.site_ids():
+		var site = world.sites[site_id]
+		var site_weight := category_weight("build") * building_weight(site.anchor, true)
+		for good in site.needs:
+			var need: int = site.missing(good) - in_transit_to(good, "site", site_id)
+			if need <= 0:
+				continue
+			for holder in ledger.holder_ids():
+				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var qty := mini(need, have)
+				if qty > 0:
+					jobs.append({"type": "transport", "id": "site:%s:%s:%s" % [site_id, good, holder], "good": good, "qty": qty,
+						"from": {"type": "holder", "id": holder}, "to": {"type": "site", "id": site_id},
+						"category": "build", "weight": site_weight})
 	# Storage rules: keep X of a good at the HQ by moving surplus from depots.
 	for good in keep_at_hq:
 		var short: int = int(keep_at_hq[good]) - int(ledger.holder_stock(Ledger.HQ_ID).get(good, 0)) - in_transit_to(good, "holder", Ledger.HQ_ID)
@@ -123,6 +161,8 @@ func point_of(end: Dictionary) -> Vector3:
 	match str(end["type"]):
 		"station":
 			return sim().stations[end["id"]].point
+		"site":
+			return sim().sites[end["id"]].point
 		"holder", "locker":
 			return holder_point(end["id"])
 	return Vector3.ZERO
@@ -180,7 +220,9 @@ func generalist_choice(worker) -> String:
 			"food", "wood", "scrap":
 				if gather_open(category):
 					return category
-			"supply", "storage":
+			"supply", "storage", "build":
+				if category == "build" and sim().job_board.best_build_site(worker) != "":
+					return "builder"
 				for job in transport_jobs():
 					if job["category"] == category:
 						return "transporter"
@@ -202,6 +244,12 @@ func listing() -> Array:
 			if worker.job.get("type") == "transport" and worker.job["good"] == job["good"] and worker.job["to"] == job["to"]:
 				holders.append(worker.recruit_id)
 		out.append({"type": "transport", "id": job["id"], "category": job["category"], "open": true, "workers": holders, "qty": job["qty"]})
+	for sid in world.site_ids():
+		var holders: Array = []
+		for worker in world.workers:
+			if worker.job.get("type") == "build" and worker.job.get("site") == sid:
+				holders.append(worker.recruit_id)
+		out.append({"type": "build", "id": "build:" + sid, "category": "build", "open": holders.size() < world.sites[sid].max_builders and world.sites[sid].materials_allow_next_unit(), "workers": holders})
 	for sid in world.station_ids():
 		var holders: Array = []
 		for worker in world.workers:

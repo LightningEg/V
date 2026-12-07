@@ -106,6 +106,8 @@ var settlement: Settlement:
 	set(value): sim.settlement=value
 var strategy_panel: StrategyPanel
 var building_root: Node3D
+var site_root: Node3D
+var _site_views: Dictionary = {}
 var territory_extra: Node3D
 var guard_rings: Array = []
 var _ranged_swing: MeshInstance3D
@@ -256,6 +258,9 @@ func _ready() -> void:
 	building_root=Node3D.new()
 	building_root.name="Buildings"
 	add_child(building_root)
+	site_root=Node3D.new()
+	site_root.name="ConstructionSites"
+	add_child(site_root)
 	territory_extra=Node3D.new()
 	territory_extra.name="ClaimedTerritory"
 	add_child(territory_extra)
@@ -285,6 +290,7 @@ func _ready() -> void:
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
 	selection_card.priority_cycle.connect(_cycle_building_priority)
+	selection_card.cancel_requested.connect(_cancel_selected_site)
 	mini_navigation=Navigation.new()
 	mini_navigation.name="MiniNavigation"
 	hud.add_child(mini_navigation)
@@ -600,6 +606,12 @@ func _apply_sim_events() -> void:
 				notice = "Hit! -%d HP" % int(event["lost"])
 			"hero_retreat":
 				retreat_to_hq("Stop-loss retreat triggered.")
+			"site_completed":
+				_rebuild_sites()
+				_rebuild_buildings()
+				sound.feedback("complete")
+				notice=str(event["kind"]).replace("_"," ").capitalize()+" built."
+				_save_if_enabled()
 			"hero_gathered":
 				_resource_flash = 0.16
 				_hit_ids.clear()
@@ -714,6 +726,7 @@ func _update_hud() -> void:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
 	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and get_viewport().get_visible_rect().size.y-hud.top_panel.size.y>520.0)
+	_update_sites_view()
 	_refresh_selection()
 	_refresh_route_markers()
 	# Real layout height drives all management panels; no dead gap on tall displays.
@@ -816,6 +829,9 @@ func select_at_point(point: Vector3) -> Dictionary:
 			best_distance=d
 	if not best.is_empty():
 		return best
+	for i in range(settlement.sites.size()):
+		if (settlement.sites[i]["rect"] as Rect2).grow(0.4).has_point(Vector2(point.x,point.z)):
+			return {"type":"site","id":settlement.sites[i]["id"]}
 	for i in range(settlement.buildings.size()):
 		var rect: Rect2=settlement.buildings[i]["rect"]
 		if rect.grow(0.4).has_point(Vector2(point.x,point.z)):
@@ -873,6 +889,16 @@ func _selection_text() -> String:
 				var sh: Dictionary=st.fact_shares()
 				text+="\nAmmo bench: %s · in %d/%d · out %d/%d\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
 			return text
+		"site":
+			var site_id:=str(selection["id"])
+			if not sim.sites.has(site_id):
+				return ""
+			var site=sim.sites[site_id]
+			var needs: PackedStringArray=[]
+			for good in site.needs:
+				needs.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
+			var sh: Dictionary=site.fact_shares()
+			return "%s construction · %d%% built\nMaterials: %s\nBuilders here: %.0f · %s\n%d%% building · %d%% waiting for materials · %d%% no builder" % [str(site.kind).replace("_"," ").capitalize(),site.percent(),", ".join(needs),sim.builders_at(site),str(site.state).replace("_"," "),int(round(float(sh["building"])*100.0)),int(round(float(sh["waiting_materials"])*100.0)),int(round(float(sh["no_builder"])*100.0))]
 		"node":
 			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
 	return ""
@@ -888,6 +914,20 @@ func _cycle_building_priority() -> void:
 	notice=result["reason"]
 	_refresh_selection()
 
+## Cancel the selected construction site; delivered materials return, the reservation is released.
+func _cancel_selected_site() -> void:
+	if str(selection.get("type",""))!="site":
+		return
+	for item in settlement.sites:
+		if item["id"]==str(selection["id"]):
+			var result:=_run_command({"cmd":"strategy","action":"cancel_site","id":"","cell":item["anchor"]})
+			notice=result["reason"]
+			if result["ok"]:
+				selection={}
+				_rebuild_sites()
+			_refresh_selection()
+			return
+
 func _refresh_selection() -> void:
 	if selection_card!=null:
 		var text:=_selection_text()
@@ -896,7 +936,11 @@ func _refresh_selection() -> void:
 		var caption:=""
 		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
 			caption="Priority: %s (tap to change)" % str(settlement.buildings[int(selection["id"])].get("priority","normal")).capitalize()
-		selection_card.show_text(text,caption)
+		var cancel_caption:=""
+		if str(selection.get("type",""))=="site":
+			cancel_caption="Cancel site · materials return to storage"
+			caption=""
+		selection_card.show_text(text,caption,cancel_caption)
 
 func _input(event: InputEvent) -> void:
 	if not boot_ok or paused_game:
@@ -1131,6 +1175,8 @@ func _run_command(command: Dictionary) -> Dictionary:
 				_rebuild_buildings()
 			"building_placed":
 				_spawn_building(settlement.buildings[int(event["index"])])
+			"site_placed", "site_cancelled":
+				_rebuild_sites()
 			"section_claimed":
 				_spawn_section(event["cell"])
 				_spawn_region_resources(event["cell"])
@@ -1291,6 +1337,46 @@ func _spawn_building(item: Dictionary) -> void:
 		guard_rings.append(ring)
 		_update_guard_rings()
 
+## Ghost footprints for construction sites: a translucent box that rises with build progress.
+func _rebuild_sites() -> void:
+	for child in site_root.get_children():
+		site_root.remove_child(child)
+		child.queue_free()
+	_site_views.clear()
+	for item in settlement.sites:
+		var rect: Rect2=item["rect"]
+		var center:=rect.get_center()
+		var group:=Node3D.new()
+		group.name=item["id"]
+		site_root.add_child(group)
+		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
+		var frame:=_box(group,"Rising",Vector3(rect.size.x*0.9,1.0,rect.size.y*0.9),Vector3(center.x,0.0,center.y),Color(0.82,0.66,0.34,0.45))
+		var label:=Label3D.new()
+		label.position=Vector3(center.x,2.2,center.y)
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size=34
+		label.pixel_size=0.01
+		label.outline_size=8
+		label.modulate=Color("#f5e4b5")
+		group.add_child(label)
+		_site_views[item["id"]]={"rising":frame,"label":label}
+	_update_sites_view()
+
+func _update_sites_view() -> void:
+	for id in _site_views:
+		if not sim.sites.has(id):
+			continue
+		var site=sim.sites[id]
+		var view: Dictionary=_site_views[id]
+		var fraction:=clampf(float(site.work_done)/float(site.work_total),0.04,1.0)
+		var frame: Node3D=view["rising"]
+		frame.scale.y=fraction*1.8
+		frame.position.y=fraction*0.9
+		var parts: PackedStringArray=[]
+		for good in site.needs:
+			parts.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
+		(view["label"] as Label3D).text="%s %d%%\n%s" % [str(site.kind).replace("_"," ").to_upper(),site.percent()," · ".join(parts)]
+
 func _rebuild_buildings() -> void:
 	guard_rings.clear()
 	for child in building_root.get_children():
@@ -1329,6 +1415,7 @@ func _tick_workers(delta: float) -> void:
 	sim.advance(delta)
 	for recruit in recruits:
 		recruit._sync()
+	_apply_sim_events()
 
 func ready_guard_count() -> int:
 	var count:=0
@@ -1441,6 +1528,7 @@ func _restore_session(staged: Dictionary) -> void:
 	risk=staged["risk"]
 	autonomy=staged["autonomy"]
 	sim.stations=staged["stations"]
+	sim.sites=staged["sites"]
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
@@ -1468,6 +1556,7 @@ func _restore_session(staged: Dictionary) -> void:
 			_spawn_section(section)
 			_spawn_region_resources(section)
 	_rebuild_buildings()
+	_rebuild_sites()
 	_refresh_perimeter()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
