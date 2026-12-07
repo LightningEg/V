@@ -194,7 +194,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(live.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals uninterrupted continuation")
 	check(live.sim.workers[0].produced > 0 and restored.sim.clock.ticks == live.sim.clock.ticks, "continuation produced resources and clocks agree")
 	var data := Save.capture(live)
-	check(data["schema"] == 8 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 8 with sim clock and difficulty")
+	check(data["schema"] == Save.VERSION and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 8 with sim clock and difficulty")
 	var v3 := data.duplicate(true)
 	v3["schema"] = 3
 	v3.erase("sim")
@@ -203,7 +203,7 @@ func _world_suite(cfg: Dictionary) -> void:
 		worker.erase("route_fresh")
 		worker.erase("produced")
 	var migrated := Save.decode(v3, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 8 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
 	check(migrated["autonomy"].snapshot() == live.autonomy.snapshot() and migrated["inventory"].stock_snapshot() == live.inventory.stock_snapshot(), "v3 migration keeps policies and ledger exactly")
 	var bad := data.duplicate(true)
 	bad["sim"]["difficulty"] = "nightmare"
@@ -581,17 +581,17 @@ func bench_sim(seed_value: int, anchor: Vector2i = Vector2i(8, 14)) -> SimWorld:
 	var sim := make(seed_value)
 	sim.inventory.receive_worker("wood", 30)
 	sim.inventory.receive_worker("scrap", 30)
-	var placed: bool = sim.settlement.place("workshop", anchor, false, [])
+	var placed: bool = sim.settlement.place("ammo_bench", anchor, false, [])
 	sim.sync_stations()
 	if not placed:
-		printerr("bench fixture: workshop placement failed: ", sim.settlement.last_result)
+		printerr("bench fixture: ammo bench placement failed: ", sim.settlement.last_result)
 	return sim
 
 ## C: stations produce only while operated; facts are tracked; the hero is a full operator.
 func _station_suite(cfg: Dictionary) -> void:
 	var sim := bench_sim(91)
 	var id: String = sim.station_ids()[0] if not sim.station_ids().is_empty() else ""
-	check(not id.is_empty() and sim.stations[id].spots == 1, "a workshop creates its ammo bench station")
+	check(not id.is_empty() and sim.stations[id].spots == 1, "an ammo bench building creates its station")
 	var bench = sim.stations[id]
 	bench.accept_input("scrap", 10)
 	sim.hero.teleport(Vector3(-15, 0.8, -15))
@@ -642,7 +642,7 @@ func _station_suite(cfg: Dictionary) -> void:
 	check(a.state_digest() == b.state_digest(), "station production is deterministic and part of the state digest")
 	var snap: Dictionary = a.stations[a.station_ids()[0]].snapshot()
 	var twin = load("res://scripts/sim/sim_station.gd").new()
-	twin.configure("x", Vector2i.ZERO, Vector3.ZERO, cfg["stations"]["ammo_bench"], cfg["combat"]["ammo_recipe"])
+	twin.configure("x", "ammo_bench", Vector2i.ZERO, Vector3.ZERO, load("res://scripts/core/content.gd").building(cfg["content"], "ammo_bench")["levels"][0], load("res://scripts/core/content.gd").recipe(cfg["content"], "ammo"), cfg["stations"]["reach"])
 	check(twin.restore(snap) and twin.snapshot() == snap, "station state round-trips through save data")
 	snap["input"]["scrap"] = 999
 	check(not twin.restore(snap), "a station holding more than its buffer is rejected")

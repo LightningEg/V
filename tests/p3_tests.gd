@@ -120,7 +120,7 @@ func _run() -> void:
 	world.faction_command("assign",0,"wood",1)
 	check(Build.place(world,"depot",Vector2i(8,10),false),"scene builds physical depot: "+world.settlement.last_result)
 	check(world.building_root.get_child_count()>0,"building rendered with collider")
-	check(Build.place(world,"workshop",Vector2i(8,14),true),"scene builds workshop: "+world.settlement.last_result)
+	check(Build.place(world,"ammo_bench",Vector2i(8,14),true),"scene builds an ammo bench: "+world.settlement.last_result)
 	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
 	check(world.strategy_command("equip","ranged") and craft_at_bench(world),"scene equips and crafts ammo at the bench")
 	world.place_hero(Vector3(10,0.8,-10))

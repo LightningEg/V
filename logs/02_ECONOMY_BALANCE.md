@@ -54,3 +54,8 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 - Content now lives in `data/*.json` (goods, recipes, buildings, tiers, roles, caravans), validated by `scripts/core/content.gd` at load. Claim cost: wood 30, scrap 20, food 6 (GDD planks arrive with the Sawmill in M2). Depot wood 12 + scrap 6, guard post wood 10 + scrap 10, workshop wood 14 + scrap 10.
 - Leftover gold in v7 saves is dropped by the v8 migration (owner-approved loss); new goods start at zero.
 - Raids still expose and can only take wood/scrap/food (v0.20 behaviour kept for Phase 2).
+
+## Phase 2 M2 (provisional, tuned in M7)
+- Recipes (data/recipes.json): planks 2 wood→1 (3 s), fuel 2 wood→1 (3 s), metal 2 scrap+1 fuel→1 (5 s), tools 1 planks+1 metal→1 (6 s), medicine 2 water→1 (5 s), farm 1 water→2 food (4 s), components 2 metal+1 scrap→1 (8 s), ammo 2 scrap→3 rounds (2 s), well →1 water (3 s), fishery →1 food (4 s). Work is a short action; there are no production timers.
+- Operator min tier by recipe: survivors (planks, ammo, water, fish), settlers (fuel, medicine, farm), engineers (metal, tools, components). NPC operators below the tier are never assigned and do not count; the hero can run any station. Everyone is a Survivor until houses/tiers arrive in M3, so Settlers/Engineers stations are hero-run (or via test-set tiers) until then.
+- Levels: L2/L3 add operator spots (1→2→3), bigger buffers, warehouse capacity 40→80→140, hut storage 20→30→40. Upgrade costs are in the building data. Demolition refunds 50% of the cost of every level built.

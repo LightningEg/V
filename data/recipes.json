@@ -97,8 +97,30 @@
       "outputs": {
         "ammo": 3
       },
-      "work_seconds": 3.0,
+      "work_seconds": 2.0,
       "min_tier": "survivors"
+    },
+    {
+      "id": "water",
+      "station": "well",
+      "inputs": {},
+      "outputs": {
+        "water": 1
+      },
+      "work_seconds": 3.0,
+      "min_tier": "survivors",
+      "source": true
+    },
+    {
+      "id": "fish",
+      "station": "fishery",
+      "inputs": {},
+      "outputs": {
+        "food": 1
+      },
+      "work_seconds": 4.0,
+      "min_tier": "survivors",
+      "source": true
     }
   ]
 }

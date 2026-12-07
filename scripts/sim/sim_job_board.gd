@@ -105,25 +105,41 @@ func transport_jobs() -> Array:
 	for sid in world.station_ids():
 		var station = world.stations[sid]
 		# Input below the request fraction: bring the missing goods from holders that have them.
-		if float(station.input_total()) < float(station.input_capacity) * fraction + 0.001 and station.input_total() < station.input_capacity:
-			for good in station.recipe_in:
-				var need: int = station.input_capacity - station.input_total() - in_transit_to(good, "station", sid)
-				if need <= 0:
-					continue
-				for holder in ledger.holder_ids():
-					var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
-					var qty := mini(need, mini(have, ledger.available(good)))
-					if qty > 0:
-						jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
-							"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
-							"category": "supply", "weight": category_weight("supply") * station_weight(station)})
-		# Output at the request fraction or more: carry finished goods to the HQ locker.
+		for good in station.recipe_in:
+			if float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
+				continue
+			var need: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
+			if need <= 0:
+				continue
+			for holder in ledger.holder_ids():
+				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var qty := mini(need, mini(have, ledger.available(good)))
+				if qty > 0:
+					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
+						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
+						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+		# Output at the request fraction or more: ammo goes to the HQ locker, every other good
+		# to the nearest storage holder that accepts it and has room.
+		if float(station.output_total()) < float(station.output_capacity) * fraction:
+			continue
 		for good in station.output:
 			var waiting: int = int(station.output[good]) - in_transit_from(good, "station", sid)
-			var locker_room: int = world.strategy.locker_capacity() - world.strategy.ammo_locker - in_transit_to(good, "locker", Ledger.HQ_ID)
-			if float(station.output_total()) >= float(station.output_capacity) * fraction and waiting > 0 and locker_room > 0:
-				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, locker_room),
-					"from": {"type": "station", "id": sid}, "to": {"type": "locker", "id": Ledger.HQ_ID},
+			if waiting <= 0:
+				continue
+			if good == "ammo":
+				var locker_room: int = world.strategy.locker_capacity() - world.strategy.ammo_locker - in_transit_to(good, "locker", Ledger.HQ_ID)
+				if locker_room > 0:
+					jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, locker_room),
+						"from": {"type": "station", "id": sid}, "to": {"type": "locker", "id": Ledger.HQ_ID},
+						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+				continue
+			var target := output_holder(station, good)
+			if target.is_empty():
+				continue
+			var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
+			if room > 0:
+				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, room),
+					"from": {"type": "station", "id": sid}, "to": {"type": "holder", "id": target},
 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
 	# Construction sites ask for the materials reserved for them (picked up from holders).
 	for site_id in world.site_ids():
@@ -181,16 +197,33 @@ func best_transport_job(worker) -> Dictionary:
 			best_score = score
 	return best
 
-## An operator spot: the heaviest-weighted station with a free spot, nearest first.
+## The nearest storage holder that accepts the good and still has room (after goods in transit).
+func output_holder(station, good: String) -> String:
+	var ledger: Ledger = sim().inventory
+	var best := ""
+	var best_distance := INF
+	for holder in ledger.holder_ids():
+		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) <= 0:
+			continue
+		var d: float = Rules.planar_delta(ledger.holder_position(holder), station.point).length()
+		if d < best_distance:
+			best = holder
+			best_distance = d
+	return best
+
+## An operator spot: the heaviest-weighted station with a free spot (and a workable one
+## first), for an eligible tier, nearest first.
 func best_operator_station(worker) -> String:
 	var world = sim()
 	var best := ""
 	var best_score := -1.0
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if spots_taken(sid) >= station.spots:
+		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier):
 			continue
 		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
+		if not (station.has_inputs() and station.output_fits()):
+			score *= 0.1
 		if score > best_score + 0.000001:
 			best = sid
 			best_score = score

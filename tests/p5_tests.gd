@@ -101,7 +101,7 @@ func _run() -> void:
 	old["schema"]=2
 	old.erase("autonomy")
 	var migration:=Save.decode(old,cfg)
-	check(not migration.is_empty() and migration["data"]["schema"]==8 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
+	check(not migration.is_empty() and migration["data"]["schema"]==Save.VERSION and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
 	var invalid:=data.duplicate(true)
 	invalid["autonomy"]["keep"]["wood"]=999999
 	check(Save.decode(invalid,cfg).is_empty(),"invalid policy cannot replace valid save")

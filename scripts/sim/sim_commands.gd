@@ -75,7 +75,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match action:
 		"upgrade":
-			success = strategy.buy(id, settlement.has_building("workshop"), settlement.has_building("guard_post"))
+			success = strategy.buy(id, settlement.has_workbench(), settlement.has_building("guard_post"))
 		"equip":
 			if id in ["standard", "hauler"]:
 				success = strategy.equip_bag(id)
@@ -85,7 +85,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = strategy.equip_armor(id == "armor")
 		"craft":
 			# Crafting is a station now: stand at the Workshop door (bring scrap) to operate the ammo bench.
-			strategy.last_result = "Operate the ammo bench: bring scrap to the Workshop door and stand there." if settlement.has_building("workshop") else "Workshop and ranged weapon required."
+			strategy.last_result = "Operate the ammo bench: bring scrap to its door and stand there." if settlement.has_building("ammo_bench") else "Build an ammo bench (and own a ranged weapon) first."
 		"store_ammo":
 			success = strategy.store_ammo()
 		"retrieve_ammo":
@@ -106,7 +106,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
-				settlement.last_result = "Empty the ammo bench before removing the workshop."
+				settlement.last_result = "Empty the station before removing the building."
 				result["reason"] = settlement.last_result
 				return
 			success = settlement.demolish(cell)
@@ -126,12 +126,17 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
 				if success:
 					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
+		"upgrade_building":
+			success = settlement.place_upgrade_site(cell)
+			if success:
+				sim.sync_sites()
+				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
 		"claim":
 			success = settlement.claim(cell, faction.first_assigned)
 			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -246,5 +251,13 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.settlement.buildings[index]["priority"] = level
 			result["ok"] = true
 			result["reason"] = "Building priority: " + level + "."
+		"filter":
+			var holder := str(c.get("holder", ""))
+			var goods: Variant = c.get("goods", [])
+			if not goods is Array or not sim.inventory.set_filter(holder, goods):
+				result["reason"] = "Invalid storage filter (the HQ accepts everything)."
+				return
+			result["ok"] = true
+			result["reason"] = "Filter set." if not goods.is_empty() else "Filter cleared: accepts everything."
 		_:
 			result["reason"] = "Unknown jobs action."

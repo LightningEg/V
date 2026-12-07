@@ -229,14 +229,7 @@
     "site_work_factor": 1.5
   },
   "stations": {
-    "ammo_bench": {
-      "building": "workshop",
-      "input_capacity": 10,
-      "output_capacity": 12,
-      "work_seconds": 2.0,
-      "spots": 1,
-      "reach": 1.3
-    }
+    "reach": 1.3
   },
   "jobs": {
     "priority_default": [

@@ -877,17 +877,24 @@ func _selection_text() -> String:
 				return ""
 			var b: Dictionary=settlement.buildings[index]
 			var kind:String=b["kind"]
-			var detail:="+%d storage" % settlement.depot_capacity(b["anchor"]) if kind=="depot" else ("post %s" % settlement.post_key(b["anchor"]) if kind=="guard_post" else "crafting site")
+			var level:=int(b.get("level",1))
+			var detail:="level %d" % level
+			if settlement.HOLDER_KINDS.has(kind):
+				var hid:=settlement.holder_id(kind,b["anchor"])
+				var filter:Array=inventory.holder_filter(hid)
+				detail+=" · storage %d/%d · %s" % [inventory.holder_total(hid),inventory.holder_capacity(hid),("only "+", ".join(filter)) if not filter.is_empty() else "accepts everything"]
+			elif kind=="guard_post":
+				detail="post %s" % settlement.post_key(b["anchor"])
 			var near:=0
 			for w in sim.workers:
 				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
 					near+=1
 			var text:="%s · %s · priority %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal")),near]
-			var sid:=sim.station_id(b["anchor"])
+			var sid:=sim.station_id(kind,b["anchor"])
 			if sim.stations.has(sid):
 				var st=sim.stations[sid]
 				var sh: Dictionary=st.fact_shares()
-				text+="\nAmmo bench: %s · in %d/%d · out %d/%d\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
+				text+="\n%s (%s): %s · in %d/%d · out %d/%d · spots %d · needs %s operator\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [kind.replace("_"," ").capitalize(),st.recipe_id,str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,st.spots,st.min_tier,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
 			return text
 		"site":
 			var site_id:=str(selection["id"])
@@ -916,6 +923,14 @@ func _cycle_building_priority() -> void:
 
 ## Cancel the selected construction site; delivered materials return, the reservation is released.
 func _cancel_selected_site() -> void:
+	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+		# The card's secondary button on a finished building starts an upgrade site.
+		var upgrade:=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":settlement.buildings[int(selection["id"])]["anchor"]})
+		notice=upgrade["reason"]
+		if upgrade["ok"]:
+			_rebuild_sites()
+		_refresh_selection()
+		return
 	if str(selection.get("type",""))!="site":
 		return
 	for item in settlement.sites:
@@ -937,6 +952,15 @@ func _refresh_selection() -> void:
 		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
 			caption="Priority: %s (tap to change)" % str(settlement.buildings[int(selection["id"])].get("priority","normal")).capitalize()
 		var cancel_caption:=""
+		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+			var shown: Dictionary=settlement.buildings[int(selection["id"])]
+			var next_level:=int(shown.get("level",1))+1
+			if next_level<=settlement.max_level(shown["kind"]) and settlement.site_at(shown["anchor"])<0:
+				var upgrade_cost:=settlement.cost(shown["kind"],next_level)
+				var parts: PackedStringArray=[]
+				for good in upgrade_cost:
+					parts.append("%d %s" % [upgrade_cost[good],good])
+				cancel_caption="Upgrade to level %d · %s" % [next_level,", ".join(parts)]
 		if str(selection.get("type",""))=="site":
 			cancel_caption="Cancel site · materials return to storage"
 			caption=""
@@ -1306,12 +1330,23 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	_update_hud()
 	return success
 
+## Placeholder visuals only (Phase 2 owner directive): a coloured box per building kind.
+const BUILDING_LOOK:={
+	"depot":{"height":1.5,"color":Color("#798d75")},"workshop":{"height":2.2,"color":Color("#526b68")},"guard_post":{"height":2.8,"color":Color("#b79b64")},
+	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
+	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
+	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},"fishery":{"height":1.4,"color":Color("#4a7a86")},
+	"woodcutter_lodge":{"height":1.4,"color":Color("#7a5a3a")},"scavenger_hut":{"height":1.4,"color":Color("#6b6b6b")},"forager_hut":{"height":1.4,"color":Color("#6a8a4a")},
+	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
+	"_default":{"height":2.0,"color":Color("#888888")}}
+
 func _spawn_building(item: Dictionary) -> void:
 	var rect: Rect2=item["rect"]
 	var center:=rect.get_center()
 	var kind: String=item["kind"]
-	var height:=1.5 if kind=="depot" else (2.2 if kind=="workshop" else 2.8)
-	var color:=Color("#798d75") if kind=="depot" else (Color("#526b68") if kind=="workshop" else Color("#b79b64"))
+	var look: Dictionary=BUILDING_LOOK.get(kind,BUILDING_LOOK["_default"])
+	var height: float=look["height"]
+	var color: Color=look["color"]
 	var name_id: String="%s_%d_%d" % [kind,item["anchor"].x,item["anchor"].y]
 	var group:=Node3D.new()
 	group.name=name_id
@@ -1532,6 +1567,9 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
+	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
+	for good in data.get("consumed",{}):
+		sim.construction_consumed[good]=int(data["consumed"][good])
 	sim.set_difficulty(data["sim"]["difficulty"])
 	sim.reset_accumulator()
 	overview.leave()
@@ -1579,6 +1617,7 @@ func _restore_session(staged: Dictionary) -> void:
 		var saved_route: Array=record.get("route",[])
 		recruit.sim.route.assign(saved_route)
 		recruit.sim.produced=int(record.get("produced",0))
+		recruit.sim.tier=str(record.get("tier","survivors"))
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)
 		if record.get("time_in",{}).size()>0:

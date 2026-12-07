@@ -3,9 +3,9 @@
   "buildings": [
     {
       "id": "depot",
-      "name": "Warehouse (depot)",
+      "name": "Warehouse",
       "size": [
-        2,
+        1,
         2
       ],
       "role": "holder",
@@ -43,7 +43,7 @@
       "name": "Guard post",
       "size": [
         1,
-        2
+        1
       ],
       "role": "post",
       "unlock": "start",
@@ -103,7 +103,8 @@
       "station": "workshop",
       "recipes": [
         "tools"
-      ]
+      ],
+      "max_count": 1
     },
     {
       "id": "shelter",
@@ -185,7 +186,8 @@
           "build_work": 5,
           "store": 20,
           "good": "wood",
-          "slots": 1
+          "slots": 1,
+          "capacity": 20
         },
         {
           "cost": {
@@ -195,7 +197,8 @@
           "build_work": 6,
           "store": 20,
           "good": "wood",
-          "slots": 2
+          "slots": 2,
+          "capacity": 30
         },
         {
           "cost": {
@@ -205,7 +208,8 @@
           "build_work": 8,
           "store": 20,
           "good": "wood",
-          "slots": 3
+          "slots": 3,
+          "capacity": 40
         }
       ]
     },
@@ -227,7 +231,8 @@
           "build_work": 5,
           "store": 20,
           "good": "scrap",
-          "slots": 1
+          "slots": 1,
+          "capacity": 20
         },
         {
           "cost": {
@@ -237,7 +242,8 @@
           "build_work": 6,
           "store": 20,
           "good": "scrap",
-          "slots": 2
+          "slots": 2,
+          "capacity": 30
         },
         {
           "cost": {
@@ -247,7 +253,8 @@
           "build_work": 8,
           "store": 20,
           "good": "scrap",
-          "slots": 3
+          "slots": 3,
+          "capacity": 40
         }
       ]
     },
@@ -269,7 +276,8 @@
           "build_work": 5,
           "store": 20,
           "good": "food",
-          "slots": 1
+          "slots": 1,
+          "capacity": 20
         },
         {
           "cost": {
@@ -279,7 +287,8 @@
           "build_work": 6,
           "store": 20,
           "good": "food",
-          "slots": 2
+          "slots": 2,
+          "capacity": 30
         },
         {
           "cost": {
@@ -289,7 +298,8 @@
           "build_work": 8,
           "store": 20,
           "good": "food",
-          "slots": 3
+          "slots": 3,
+          "capacity": 40
         }
       ]
     },
@@ -300,7 +310,7 @@
         1,
         1
       ],
-      "role": "node",
+      "role": "station",
       "unlock": "settlers",
       "requires_blueprint": false,
       "levels": [
@@ -310,8 +320,10 @@
             "scrap": 4
           },
           "build_work": 4,
-          "good": "water",
-          "slots": 1
+          "slots": 1,
+          "spots": 1,
+          "input_capacity": 6,
+          "output_capacity": 8
         },
         {
           "cost": {
@@ -319,8 +331,10 @@
             "scrap": 4
           },
           "build_work": 5,
-          "good": "water",
-          "slots": 2
+          "slots": 2,
+          "spots": 2,
+          "input_capacity": 6,
+          "output_capacity": 10
         },
         {
           "cost": {
@@ -328,9 +342,15 @@
             "metal": 2
           },
           "build_work": 6,
-          "good": "water",
-          "slots": 3
+          "slots": 3,
+          "spots": 3,
+          "input_capacity": 6,
+          "output_capacity": 12
         }
+      ],
+      "station": "well",
+      "recipes": [
+        "water"
       ]
     },
     {
@@ -340,7 +360,7 @@
         1,
         2
       ],
-      "role": "node",
+      "role": "station",
       "unlock": "settlers",
       "requires_blueprint": false,
       "levels": [
@@ -350,9 +370,11 @@
             "scrap": 4
           },
           "build_work": 5,
-          "good": "food",
           "slots": 1,
-          "shore": true
+          "shore": true,
+          "spots": 1,
+          "input_capacity": 6,
+          "output_capacity": 8
         },
         {
           "cost": {
@@ -360,8 +382,10 @@
             "scrap": 4
           },
           "build_work": 6,
-          "good": "food",
-          "slots": 2
+          "slots": 2,
+          "spots": 2,
+          "input_capacity": 6,
+          "output_capacity": 10
         },
         {
           "cost": {
@@ -369,9 +393,18 @@
             "metal": 2
           },
           "build_work": 8,
-          "good": "food",
-          "slots": 3
+          "slots": 3,
+          "spots": 3,
+          "input_capacity": 6,
+          "output_capacity": 12
         }
+      ],
+      "station": "fishery",
+      "recipes": [
+        "fish"
+      ],
+      "regions": [
+        "shore"
       ]
     },
     {
@@ -420,6 +453,9 @@
       "station": "farm",
       "recipes": [
         "food_farm"
+      ],
+      "regions": [
+        "farmland"
       ]
     },
     {
@@ -609,7 +645,10 @@
       "recipes": [
         "medicine"
       ],
-      "farmland_only": true
+      "farmland_only": true,
+      "regions": [
+        "farmland"
+      ]
     },
     {
       "id": "electronics_lab",
@@ -619,7 +658,7 @@
         2
       ],
       "role": "station",
-      "unlock": "engineers",
+      "unlock": "pioneers",
       "requires_blueprint": true,
       "levels": [
         {
@@ -731,7 +770,7 @@
           },
           "build_work": 5,
           "spots": 2,
-          "input_capacity": 12,
+          "input_capacity": 10,
           "output_capacity": 12
         },
         {
@@ -741,10 +780,34 @@
           },
           "build_work": 6,
           "spots": 3,
-          "input_capacity": 12,
+          "input_capacity": 10,
           "output_capacity": 12
         }
       ]
     }
-  ]
+  ],
+  "starting_blueprints": [
+    "workshop",
+    "farm",
+    "smelter",
+    "herb_garden"
+  ],
+  "region_tags": {
+    "farmland": [
+      [
+        0,
+        2
+      ]
+    ],
+    "shore": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ]
+  }
 }

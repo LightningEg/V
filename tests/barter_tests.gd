@@ -32,8 +32,8 @@ func _run() -> void:
 	for command in [{"cmd":"faction","action":"buy","id":-1,"value":0,"quantity":1},{"cmd":"faction","action":"sell","id":-1,"value":0,"quantity":1},{"cmd":"faction","action":"contract","id":-1,"value":0,"quantity":1},{"cmd":"faction","action":"recruit_recovery","id":-1,"value":0,"quantity":1}]:
 		check(not world.sim.apply(command)["ok"],"removed command rejected: "+str(command["action"]))
 	var snap:=Save.capture(world)
-	check(snap["schema"]==8 and not snap["ledger"].has("gold") and not snap["faction"].has("buy") and not snap["faction"].has("contract"),"captured save is schema 8 with no gold or market fields")
-	check(Save.decode(snap.duplicate(true),cfg)["data"]["schema"]==8,"schema 8 decodes")
+	check(snap["schema"]==Save.VERSION and not snap["ledger"].has("gold") and not snap["faction"].has("buy") and not snap["faction"].has("contract"),"captured save is schema 8 with no gold or market fields")
+	check(Save.decode(snap.duplicate(true),cfg)["data"]["schema"]==Save.VERSION,"schema 8 decodes")
 	# Build a faithful v7 save: three goods, gold, market offers, contract.
 	var v7:=snap.duplicate(true)
 	v7["schema"]=7
@@ -51,7 +51,7 @@ func _run() -> void:
 	v7["faction"]["sell"]={"wood":10,"scrap":10,"food":10}
 	v7["faction"]["contract"]=true
 	var migrated:=Save.decode(v7,cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"]==8,"a v7 save with gold, offers and a contract migrates")
+	check(not migrated.is_empty() and migrated["data"]["schema"]==Save.VERSION,"a v7 save with gold, offers and a contract migrates")
 	if not migrated.is_empty():
 		var inv: Ledger=migrated["inventory"]
 		check(inv.stock_snapshot()==snap["ledger"]["stock"] and inv.stock_total()==world.inventory.stock_total(),"migration preserves every unit of stock; the new goods start at zero")

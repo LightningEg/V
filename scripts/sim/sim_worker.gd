@@ -31,6 +31,8 @@ var routes := {}
 var route: Array[Vector3] = []
 ## Cumulative units gathered by this worker; used for conservation audits.
 var produced := 0
+## Tier of this person (survivors until houses grant more in M3): gates station operation.
+var tier := "survivors"
 ## Generalist: the job kind currently being done ("wood"/"scrap"/"food"/"transporter" or "").
 var task := ""
 ## Current transport/operate job (the reservation lives here; the board derives from it).
@@ -125,7 +127,7 @@ func _begin_return() -> void:
 	job = {}
 	route.clear()
 	if settlement != null:
-		route = settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
+		route = settlement.deposit_route(position,cargo_kind) if cargo>0 else settlement.worker_path(position,home)
 		state = "returning" if not route.is_empty() else "path blocked"
 		elapsed=0.0
 		return
@@ -168,10 +170,10 @@ func step(delta: float, ledger: Ledger) -> void:
 			route=settlement.worker_path(position,home)
 			state="going_home" if not route.is_empty() else "path blocked"
 		elif state=="blocked" and cargo>0 and not settlement.is_dropoff(position):
-			route=settlement.deposit_route(position)
+			route=settlement.deposit_route(position,cargo_kind)
 			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="returning":
-			route=settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
+			route=settlement.deposit_route(position,cargo_kind) if cargo>0 else settlement.worker_path(position,home)
 			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="path blocked":
 			if cargo>0:
@@ -223,7 +225,7 @@ func step(delta: float, ledger: Ledger) -> void:
 	elif state == "blocked":
 		if cargo > 0:
 			if settlement!=null and not settlement.is_dropoff(position):
-				route=settlement.deposit_route(position)
+				route=settlement.deposit_route(position,cargo_kind)
 				state="returning" if not route.is_empty() else "path blocked"
 				return
 			var here:=settlement.holder_id_at(position) if settlement!=null else ""
@@ -244,7 +246,7 @@ func step(delta: float, ledger: Ledger) -> void:
 				return # locker full: keep the rounds until there is room
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
 			if settlement!=null and ledger.free_storage()>0:
-				var alternative:=settlement.deposit_route_with_room(position)
+				var alternative:=settlement.deposit_route_with_room(position,cargo_kind)
 				if not alternative.is_empty():
 					route=alternative
 					state="returning"

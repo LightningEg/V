@@ -3,9 +3,13 @@ extends RefCounted
 ## It works ONLY while operated (an NPC operator or the hero standing at it) and while
 ## inputs are present and the output has room. No fixed production rates exist: output
 ## is the number of work cycles performed. States are facts, never auto-fixed.
+const Content = preload("res://scripts/core/content.gd")
 const STATES := ["working", "waiting_input", "output_full", "no_operator"]
 var id := ""
 var kind := "ammo_bench"
+var recipe_id := ""
+## Lowest tier an NPC operator may have (the hero is exempt); a rank into tiers.json.
+var min_tier := "survivors"
 var anchor := Vector2i.ZERO
 ## Where operators stand and goods are delivered/collected (the building's access point).
 var point := Vector3.ZERO
@@ -23,23 +27,68 @@ var state := "no_operator"
 ## Seconds spent in each fact state, and completed work cycles.
 var facts := {"working": 0.0, "waiting_input": 0.0, "output_full": 0.0, "no_operator": 0.0}
 var cycles := 0
+## Units made per output good (audit: equals cycles x recipe output).
+var produced: Dictionary = {}
 ## Scrap-like goods turned into products (audit: inputs consumed by recipes).
 var consumed: Dictionary = {}
 
-func configure(station_id: String, building_anchor: Vector2i, access: Vector3, spec: Dictionary, recipe: Dictionary) -> void:
+## Build a station from content: `level` is the building level record (spots, buffers),
+## `recipe` the recipe record (inputs, outputs, work_seconds, min_tier).
+## The station for a built building (null when its kind has no station).
+static func for_building(config: Dictionary, settlement, building: Dictionary):
+	var spec: Dictionary = settlement.spec(building["kind"])
+	if spec.is_empty() or not spec.has("station"):
+		return null
+	var level: Dictionary = settlement.level_spec(building["kind"], int(building.get("level", 1)))
+	var recipe: Dictionary = Content.recipe(config["content"], str(spec["recipes"][0]))
+	var station = load("res://scripts/sim/sim_station.gd").new()
+	station.configure("%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y], building["kind"], building["anchor"], building["access"], level, recipe, float(config["stations"]["reach"]))
+	return station
+
+func configure(station_id: String, building_kind: String, building_anchor: Vector2i, access: Vector3, level: Dictionary, recipe: Dictionary, reach_distance: float) -> void:
 	id = station_id
+	kind = building_kind
 	anchor = building_anchor
 	point = Vector3(access.x, 0.0, access.z)
-	spots = int(spec["spots"])
-	work_seconds = float(spec["work_seconds"])
-	reach = float(spec["reach"])
-	input_capacity = int(spec["input_capacity"])
-	output_capacity = int(spec["output_capacity"])
-	recipe_in = {"scrap": int(recipe["scrap"])}
-	recipe_out = {"ammo": int(recipe["rounds"])}
-	input = {"scrap": 0}
-	output = {"ammo": 0}
-	consumed = {"scrap": 0}
+	reach = reach_distance
+	recipe_id = str(recipe["id"])
+	min_tier = str(recipe.get("min_tier", "survivors"))
+	work_seconds = float(recipe["work_seconds"])
+	recipe_in = {}
+	recipe_out = {}
+	input = {}
+	output = {}
+	consumed = {}
+	for good in recipe["inputs"]:
+		recipe_in[good] = int(recipe["inputs"][good])
+		input[good] = 0
+		consumed[good] = 0
+	for good in recipe["outputs"]:
+		recipe_out[good] = int(recipe["outputs"][good])
+		output[good] = 0
+	apply_level(level)
+
+## Upgrade (or initial) level data. Buffers and spots only ever grow, contents are kept.
+func apply_level(level: Dictionary) -> void:
+	spots = int(level["spots"])
+	input_capacity = int(level["input_capacity"])
+	output_capacity = int(level["output_capacity"])
+
+## Share of the input buffer one good may fill, so a multi-input recipe can never be
+## starved by one good filling the whole buffer.
+func input_cap(good: String) -> int:
+	if not recipe_in.has(good):
+		return 0
+	var need_total := 0
+	for g in recipe_in:
+		need_total += int(recipe_in[g])
+	return maxi(int(recipe_in[good]), int(floor(float(input_capacity) * float(recipe_in[good]) / float(need_total))))
+
+func input_room_for(good: String) -> int:
+	return maxi(0, mini(input_cap(good) - int(input.get(good, 0)), input_capacity - input_total()))
+
+func eligible(tier: String) -> bool:
+	return Content.tier_rank(tier) >= Content.tier_rank(min_tier)
 
 func input_total() -> int:
 	var total := 0
@@ -60,7 +109,7 @@ func input_room() -> int:
 func accept_input(good: String, amount: int) -> int:
 	if not recipe_in.has(good) or amount <= 0:
 		return 0
-	var moved := mini(amount, input_room())
+	var moved := mini(amount, input_room_for(good))
 	input[good] = int(input[good]) + moved
 	return moved
 
@@ -105,6 +154,7 @@ func step(dt: float, operators: int) -> void:
 				consumed[good] = int(consumed.get(good, 0)) + int(recipe_in[good])
 			for good in recipe_out:
 				output[good] = int(output[good]) + int(recipe_out[good])
+				produced[good] = int(produced.get(good, 0)) + int(recipe_out[good])
 			cycles += 1
 	if state != "working":
 		progress = 0.0
@@ -121,7 +171,7 @@ func fact_shares() -> Dictionary:
 	return shares
 
 func snapshot() -> Dictionary:
-	return {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate()}
+	return {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate()}
 
 func restore(data: Dictionary) -> bool:
 	for key in ["input", "output", "facts", "consumed"]:
@@ -151,12 +201,16 @@ func restore(data: Dictionary) -> bool:
 		return false
 	if not STATES.has(str(data.get("state"))):
 		return false
-	input = {"scrap": int(data["input"]["scrap"])}
-	output = {"ammo": int(data["output"]["ammo"])}
+	for good in recipe_in:
+		input[good] = int(data["input"][good])
+		consumed[good] = int(data["consumed"][good])
+	for good in recipe_out:
+		output[good] = int(data["output"][good])
 	progress = float(progress_value)
 	state = str(data["state"])
 	for key in STATES:
 		facts[key] = float(data["facts"][key])
 	cycles = int(cycle_count)
-	consumed = {"scrap": int(data["consumed"]["scrap"])}
+	for good in recipe_out:
+		produced[good] = cycles * int(recipe_out[good])
 	return true

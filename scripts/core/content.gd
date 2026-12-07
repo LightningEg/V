@@ -41,6 +41,16 @@ static func good_ids(content: Dictionary) -> Array:
 		ids.append(good["id"])
 	return ids
 
+static func recipe(content: Dictionary, id: String) -> Dictionary:
+	for r in content["recipes"]["recipes"]:
+		if r["id"] == id:
+			return r
+	return {}
+
+## Position of a tier id (survivors 0 .. pioneers 3); -1 for unknown.
+static func tier_rank(id: String) -> int:
+	return TIER_IDS.find(id)
+
 static func building(content: Dictionary, id: String) -> Dictionary:
 	for b in content["buildings"]["buildings"]:
 		if b["id"] == id:
@@ -80,6 +90,25 @@ static func validate(content: Dictionary) -> String:
 		buildings[b["id"]] = b
 		if b.has("station"):
 			stations[b["station"]] = b["id"]
+	var tags: Variant = content["buildings"].get("region_tags")
+	if not tags is Dictionary or tags.is_empty():
+		return "buildings: region_tags missing"
+	for tag in tags:
+		if not tags[tag] is Array or tags[tag].is_empty():
+			return "buildings.region_tags.%s: needs sections" % str(tag)
+		for section in tags[tag]:
+			if not section is Array or section.size() != 2 or not _is_int(section[0]) or not _is_int(section[1]) or int(section[0]) < 0 or int(section[0]) > 2 or int(section[1]) < 0 or int(section[1]) > 2:
+				return "buildings.region_tags.%s: sections are [x,y] inside the 3x3 map" % str(tag)
+	for b in buildings.values():
+		for tag in b.get("regions", []):
+			if not tags.has(tag):
+				return "buildings.%s: unknown region tag %s" % [b["id"], str(tag)]
+	var crate: Variant = content["buildings"].get("starting_blueprints")
+	if not crate is Array:
+		return "buildings: starting_blueprints missing"
+	for id in crate:
+		if not buildings.has(id) or not buildings[id]["requires_blueprint"]:
+			return "buildings.starting_blueprints: %s needs no blueprint" % str(id)
 	if not content["tiers"].get("tiers") is Array or content["tiers"]["tiers"].size() != 4:
 		return "tiers: expected four tiers"
 	for i in range(4):
@@ -110,6 +139,19 @@ static func validate(content: Dictionary) -> String:
 		for recipe_id in b.get("recipes", []):
 			if not recipes.has(recipe_id):
 				return "buildings.%s: unknown recipe %s" % [b["id"], recipe_id]
+			# Every level's buffers must hold at least one whole cycle of every recipe.
+			var r: Dictionary = recipes[recipe_id]
+			if r["station"] != b.get("station"):
+				return "buildings.%s: recipe %s belongs to station %s" % [b["id"], recipe_id, str(r["station"])]
+			var in_sum := 0
+			var out_sum := 0
+			for g in r["inputs"]:
+				in_sum += int(r["inputs"][g])
+			for g in r["outputs"]:
+				out_sum += int(r["outputs"][g])
+			for level in b["levels"]:
+				if in_sum > int(level["input_capacity"]) or out_sum > int(level["output_capacity"]):
+					return "buildings.%s: buffers cannot hold one %s cycle" % [b["id"], recipe_id]
 	# Roles and traits.
 	var role_ids := {}
 	for r in content["roles"].get("roles", []):
@@ -169,8 +211,10 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 					return "buildings.%s: station buffers hold 6-12" % id
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
-		if b["role"] in ["hut", "node"] and not goods.has(level.get("good")):
-			return "buildings.%s: huts/nodes need a good" % id
+		if b["role"] == "hut":
+			if not goods.has(level.get("good")) or not _pos_int(level.get("capacity")) or int(level["capacity"]) < previous_capacity:
+				return "buildings.%s: huts need a good and a capacity that grows with level" % id
+			previous_capacity = int(level["capacity"])
 	if b["role"] == "station" and (not b.get("station") is String or not b.get("recipes") is Array or b["recipes"].is_empty()):
 		return "buildings.%s: stations need a station id and recipes" % id
 	return ""
@@ -181,9 +225,12 @@ static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary
 	var id: String = r["id"]
 	if not stations.has(r.get("station")):
 		return "recipes.%s: no building provides station %s" % [id, str(r.get("station"))]
+	var source: bool = r.get("source", false) == true
 	for side in ["inputs", "outputs"]:
-		if not r.get(side) is Dictionary or r[side].is_empty():
+		if not r.get(side) is Dictionary or (r[side].is_empty() and not (side == "inputs" and source)):
 			return "recipes.%s: needs %s" % [id, side]
+		if source and side == "inputs" and not r[side].is_empty():
+			return "recipes.%s: a source recipe takes nothing in" % id
 		for good in r[side]:
 			if not goods.has(good) or not _pos_int(r[side][good]):
 				return "recipes.%s: bad %s good %s" % [id, side, str(good)]

@@ -8,8 +8,9 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=8
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7]
+const Content=preload("res://scripts/core/content.gd")
+const VERSION:=9
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8]
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
 const DIFFICULTIES:=["relaxed","standard","challenge"]
@@ -22,10 +23,10 @@ const STATES=["idle","outbound","gathering","returning","blocked","guarding","go
 static func capture(world) -> Dictionary:
 	var items:Array=[]
 	for b in world.settlement.buildings:
-		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal")})
+		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -35,8 +36,10 @@ static func capture(world) -> Dictionary:
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
+		"consumed":world.sim.construction_consumed.duplicate(),
 		"sites":world.settlement.sites.map(func(site):
-			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"state":world.sim.sites[site["id"]].snapshot()}),
+			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
+		"blueprints":world.settlement.blueprints.keys(),
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
@@ -163,7 +166,7 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return job.get("station") in station_ids
 	if job.get("type")=="build":
 		return job.get("site") in site_ids
-	if job.get("type")!="transport" or not job.get("good") in ["wood","scrap","food","ammo"] or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])):
+	if job.get("type")!="transport" or not (job.get("good") in Ledger.KINDS or job.get("good")=="ammo") or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])):
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
@@ -201,6 +204,16 @@ static func _migrate_v8(data: Dictionary) -> void:
 		for key in ["mode","gold_floor","budget","earned","spent"]:
 			ad.erase(key)
 
+## v9 (Phase 2 M2): the workshop is now a tools station; the v0.20 ammo bench is its own
+## 1x1 building. Older workshops (which hosted the ammo bench and its saved buffers) become
+## ammo benches at the same anchor; their station ids stay "ammo_bench_x_y".
+static func _migrate_v9(data: Dictionary) -> void:
+	# Unfinished workshop sites stay workshops (same footprint and cost as before).
+	if data.get("buildings") is Array:
+		for record in data["buildings"]:
+			if record is Dictionary and record.get("kind")=="workshop":
+				record["kind"]="ammo_bench"
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -219,6 +232,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			data["sim"]={"ticks":0,"difficulty":"relaxed"}
 		if source_schema<8:
 			_migrate_v8(data)
+		if source_schema<9:
+			_migrate_v9(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -230,6 +245,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 	if not data.get("sound") is bool:
 		return {}
+	var consumed: Variant=data.get("consumed",{})
+	if not consumed is Dictionary:
+		return {}
+	for good in consumed:
+		if not good in Ledger.KINDS or not integer(consumed[good],0,1000000000):
+			return {}
 	var ec: Dictionary=cfg["economy"]
 	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{})
 	stock.cache_capacity=int(ec["cache_capacity"])
@@ -238,6 +259,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
+	if data.has("blueprints"):
+		if not data["blueprints"] is Array:
+			return {}
+		town.blueprints={}
+		for id in data["blueprints"]:
+			if not id is String or not town.grant_blueprint(id):
+				return {}
 	var gear:=Strategy.new(stock,cfg)
 	var gd: Dictionary=data["gear"]
 	if not gd.get("unlocked") is Dictionary or gd["unlocked"].size()!=gear.unlocked.size():
@@ -316,8 +344,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		site_ids.append(site["id"])
 	var station_ids: Array=[]
 	for b in town.buildings:
-		if b["kind"]==cfg["stations"]["ammo_bench"]["building"]:
-			station_ids.append("ammo_bench_%d_%d" % [b["anchor"].x,b["anchor"].y])
+		if not town.spec(b["kind"]).is_empty() and town.spec(b["kind"]).has("station"):
+			station_ids.append("%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y])
 	if data["workers"].size()!=faction.recruited:
 		return {}
 	for id in range(faction.recruited):
@@ -328,7 +356,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="idle")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
-		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not worker["cargo_kind"] in Ledger.KINDS):
+		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo")):
 			return {}
 		var elapsed: Variant=worker.get("elapsed")
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
@@ -340,6 +368,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not saved_route is Array or saved_route.size()>512 or not saved_route.all(func(point):return position_ok(point)):
 			return {}
 		if not integer(worker.get("produced",0),0,1000000000):
+			return {}
+		if not worker.get("tier","survivors") in Content.TIER_IDS:
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
@@ -387,7 +417,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var site_index:=0
 	for item in town.sites:
 		var site_state:=Site.new()
-		site_state.configure(item,town.cost(item["kind"]),int(cfg["buildings"][item["kind"]]["build_work"]),cfg["construction"])
+		var site_level:=int(item.get("level_to",1))
+		site_state.configure(item,town.cost(item["kind"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
 		if source_schema>=7:
 			var saved_site: Variant=site_records[site_index]
 			if not saved_site is Dictionary or not site_state.restore(saved_site.get("state",{})):
@@ -420,12 +451,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 	data["jobs"]=jobs_data
 	# Stations follow the built workshops; v6 saves carry their buffers and fact counters.
-	var spec: Dictionary=cfg["stations"]["ammo_bench"]
 	var station_map:={}
 	for b in town.buildings:
-		if b["kind"]==spec["building"]:
-			var station:=Station.new()
-			station.configure("ammo_bench_%d_%d" % [b["anchor"].x,b["anchor"].y],b["anchor"],b["access"],spec,cfg["combat"]["ammo_recipe"])
+		var station=Station.for_building(cfg,town,b)
+		if station!=null:
 			station_map[station.id]=station
 	if source_schema>=6:
 		var saved: Variant=data.get("stations")

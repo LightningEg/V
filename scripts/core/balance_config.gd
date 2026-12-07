@@ -306,19 +306,13 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
 static func validate_stations_and_jobs(data: Dictionary) -> String:
 	var stations: Variant = data.get("stations")
-	if not stations is Dictionary or not stations.get("ammo_bench") is Dictionary:
-		return "Missing stations.ammo_bench"
-	var bench: Dictionary = stations["ammo_bench"]
-	for key in ["input_capacity", "output_capacity", "work_seconds", "spots", "reach"]:
-		if not _positive(bench.get(key)):
-			return "Invalid stations.ammo_bench." + key
-	if int(bench["spots"]) > 3 or fmod(float(bench["spots"]), 1.0) != 0.0:
-		return "stations: 1-3 operator spots"
-	if int(bench["input_capacity"]) < 6 or int(bench["input_capacity"]) > 12 or int(bench["output_capacity"]) < 6 or int(bench["output_capacity"]) > 12:
-		return "station buffers must hold 6-12 units"
+	if not stations is Dictionary or not _positive(stations.get("reach")) or float(stations["reach"]) > 3.0:
+		return "Invalid stations.reach"
+	# The v0.20 ammo numbers and the content recipe must describe the same craft.
+	var ammo: Dictionary = Content.recipe(data["content"], "ammo")
 	var recipe: Dictionary = data["combat"]["ammo_recipe"]
-	if int(recipe["scrap"]) > int(bench["input_capacity"]) or int(recipe["rounds"]) > int(bench["output_capacity"]):
-		return "station buffers must fit one recipe cycle"
+	if ammo.is_empty() or int(ammo["inputs"].get("scrap", -1)) != int(recipe["scrap"]) or int(ammo["outputs"].get("ammo", -1)) != int(recipe["rounds"]):
+		return "combat.ammo_recipe must match the ammo recipe in data/recipes.json"
 	var jobs: Variant = data.get("jobs")
 	if not jobs is Dictionary or not jobs.get("priority_default") is Array or not jobs.get("building_weights") is Dictionary:
 		return "Missing jobs section"

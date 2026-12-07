@@ -17,6 +17,7 @@ const Hero = preload("res://scripts/sim/sim_hero.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Station = preload("res://scripts/sim/sim_station.gd")
+const Content = preload("res://scripts/core/content.gd")
 const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Site = preload("res://scripts/sim/sim_site.gd")
@@ -259,18 +260,22 @@ func drain_events() -> Array:
 	events = []
 	return out
 
-## Create/remove stations to match the built workshops (call after layout changes).
+## Create/update/remove stations to match the built station buildings (call after layout
+## changes). Every station building in the content data gets a station running its first
+## recipe; an upgrade only grows spots and buffers, never touching the contents.
 func sync_stations() -> void:
 	var wanted := {}
-	var spec: Dictionary = config["stations"]["ammo_bench"]
 	for building in settlement.buildings:
-		if building["kind"] == spec["building"]:
-			var id := station_id(building["anchor"])
-			wanted[id] = true
-			if not stations.has(id):
-				var station := Station.new()
-				station.configure(id, building["anchor"], building["access"], spec, config["combat"]["ammo_recipe"])
-				stations[id] = station
+		var spec: Dictionary = settlement.spec(building["kind"])
+		if spec.is_empty() or not spec.has("station"):
+			continue
+		var id := station_id(building["kind"], building["anchor"])
+		wanted[id] = true
+		var level: Dictionary = settlement.level_spec(building["kind"], int(building.get("level", 1)))
+		if stations.has(id):
+			stations[id].apply_level(level)
+			continue
+		stations[id] = Station.for_building(config, settlement, building)
 	for id in stations.keys():
 		if not wanted.has(id):
 			stations.erase(id)
@@ -280,8 +285,8 @@ func station_blocking_demolition(cell: Vector2i):
 	var index := settlement.building_at(cell)
 	if index < 0:
 		return null
-	var anchor: Vector2i = settlement.buildings[index]["anchor"]
-	var id := station_id(anchor)
+	var building: Dictionary = settlement.buildings[index]
+	var id := station_id(building["kind"], building["anchor"])
 	if stations.has(id) and (stations[id].input_total() > 0 or stations[id].output_total() > 0):
 		return stations[id]
 	return null
@@ -296,7 +301,8 @@ func sync_sites() -> void:
 	for item in settlement.sites:
 		if not sites.has(item["id"]):
 			var state := Site.new()
-			state.configure(item, settlement.cost(item["kind"]), int(config["buildings"][item["kind"]]["build_work"]), config["construction"])
+			var target_level: int = int(item.get("level_to", 1))
+			state.configure(item, settlement.cost(item["kind"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
 	for id in sites.keys():
 		var found := false
@@ -369,8 +375,8 @@ func cancel_site(id: String) -> bool:
 	emit_event({"type": "site_cancelled", "id": id})
 	return true
 
-func station_id(anchor: Vector2i) -> String:
-	return "ammo_bench_%d_%d" % [anchor.x, anchor.y]
+func station_id(kind: String, anchor: Vector2i) -> String:
+	return "%s_%d_%d" % [kind, anchor.x, anchor.y]
 
 func station_ids() -> Array:
 	var ids: Array = stations.keys()
@@ -383,7 +389,7 @@ func operators_at(station) -> int:
 	if not combat_active and station.within_reach(hero.position):
 		count += 1
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position):
+		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
 			count += 1
 	return count
 
@@ -475,6 +481,10 @@ func reset_accumulator() -> void:
 
 ## Stable digest for determinism tests. Dictionary keys are sorted.
 func state_digest() -> int:
+	return hash(var_to_str(state_parts()))
+
+## The exact state the digest hashes (also used by tests to locate a divergence).
+func state_parts() -> Dictionary:
 	var crew: Array = []
 	for worker in workers:
 		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post])
@@ -485,4 +495,4 @@ func state_digest() -> int:
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
-	return hash(var_to_str(state))
+	return state

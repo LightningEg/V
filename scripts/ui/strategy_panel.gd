@@ -32,7 +32,7 @@ var preview_reason:=""
 var preview_elapsed:=0.0
 const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["depot","workshop","guard_post"]
+const TYPES=["depot","guard_post","workshop","ammo_bench","sawmill","kiln","smelter","herb_garden","farm","well","fishery","woodcutter_lodge","scavenger_hut","forager_hut"]
 func _ready() -> void:
 	layer=2
 	gear_panel=_panel()
@@ -90,7 +90,7 @@ func _ready() -> void:
 	rotate_button.custom_minimum_size.y=44
 	rotate_button.toggled.connect(func(_v: bool): last_key=""; _refresh_grid())
 	build.add_child(rotate_button)
-	_label(build,"Tap a cell. North ↑ · X protected · D depot · W workshop · G guard",13)
+	_label(build,"Tap a cell. North ↑ · X protected · first letter marks a building",13)
 	grid=GridContainer.new()
 	grid.columns=8
 	grid.add_theme_constant_override("h_separation",2)
@@ -181,9 +181,9 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
 		for id in buy_buttons:
 			var b: Button=buy_buttons[id]
-			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_building("workshop")) or (id=="guard_training" and not town.has_building("guard_post"))
+			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench()) or (id=="guard_training" and not town.has_building("guard_post"))
 			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
-			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_building("workshop"):
+			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_workbench():
 				b.text+=" · Workshop required"
 			if not model.unlocked[id] and id=="guard_training" and not town.has_building("guard_post"):
 				b.text+=" · Guard post required"
@@ -196,7 +196,7 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		equip_buttons["armor"].disabled=not model.unlocked["armor"]
 		equip_buttons["armor"].text="Equip armor"+(" ✓" if model.armored else "")
 		equip_buttons["no_armor"].text="Remove armor"
-		equip_buttons["craft"].disabled=not town.has_building("workshop") or not model.unlocked["ranged"]
+		equip_buttons["craft"].disabled=not town.has_workbench() or not model.unlocked["ranged"]
 		equip_buttons["craft"].text="Craft 3 rounds · 2 scrap"
 		equip_buttons["store"].disabled=model.magazine+model.reserve==0 or model.ammo_locker>=model.locker_capacity()
 		equip_buttons["retrieve"].disabled=model.ammo_locker==0 or model.magazine+model.reserve>=int(model.cfg["combat"]["magazine"])+model.reserve_cap()
@@ -239,7 +239,7 @@ func _refresh_grid() -> void:
 				b.text="X"
 				b.modulate=Color("#8e8174")
 			if settlement.occupied.has(cell):
-				b.text={"depot":"D","workshop":"W","guard_post":"G"}[settlement.occupied[cell]]
+				b.text=str(settlement.occupied[cell]).left(1).to_upper()
 				b.modulate=Color("#c0aa70")
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")

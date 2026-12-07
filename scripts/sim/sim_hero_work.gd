@@ -81,17 +81,27 @@ func serve_stations(sim) -> void:
 			continue
 		for good in station.recipe_in:
 			var carried: int = sim.inventory.cargo_snapshot().get(good, 0)
-			if carried > 0 and station.input_room() > 0:
-				var accepted: int = station.accept_input(good, mini(carried, station.input_room()))
+			var room: int = station.input_room_for(good)
+			if carried > 0 and room > 0:
+				var accepted: int = station.accept_input(good, mini(carried, room))
 				sim.inventory.remove_cargo(good, accepted)
 				if accepted > 0:
 					sim.emit_event({"type": "station_fed", "id": id, "good": good, "amount": accepted})
-		var rounds: int = int(station.output.get("ammo", 0))
-		if rounds > 0:
-			var taken: int = sim.strategy.add_ammo(rounds)
-			station.take_output("ammo", taken)
-			if taken > 0:
-				sim.emit_event({"type": "ammo_collected", "id": id, "amount": taken})
+		for good in station.output:
+			var waiting: int = int(station.output[good])
+			if waiting <= 0:
+				continue
+			if good == "ammo":
+				var taken: int = sim.strategy.add_ammo(waiting)
+				station.take_output("ammo", taken)
+				if taken > 0:
+					sim.emit_event({"type": "ammo_collected", "id": id, "amount": taken})
+				continue
+			# Other finished goods go into the backpack (what fits), to be carried to storage.
+			var fits: int = mini(waiting, sim.inventory.cargo_capacity - sim.inventory.cargo_total())
+			if fits > 0 and sim.inventory.accept_cargo({good: fits}):
+				station.take_output(good, fits)
+				sim.emit_event({"type": "station_collected", "id": id, "good": good, "amount": fits})
 
 ## One tick of the hero's passive work. Mirrors the v0.20 frame order: deposit
 ## when on a pad, then (outside risk and combat) auto-gather while stationary.

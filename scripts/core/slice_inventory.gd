@@ -76,11 +76,40 @@ func holder_stock(id: String) -> Dictionary:
 func holder_position(id: String) -> Vector3:
 	return _holders[id]["position"] if _holders.has(id) else Vector3.ZERO
 
+## Per-good filter of a holder: an empty list accepts everything, otherwise only the
+## listed goods are placed there. The HQ cannot be filtered (it is the safety net).
+func set_filter(id: String, goods: Array) -> bool:
+	if id == HQ_ID or not _holders.has(id):
+		return false
+	var clean: Array = []
+	for kind in goods:
+		if not KINDS.has(kind) or clean.has(kind):
+			return false
+		clean.append(kind)
+	_holders[id]["filter"] = clean
+	return true
+
+func holder_filter(id: String) -> Array:
+	return (_holders[id].get("filter", []) as Array).duplicate() if _holders.has(id) else []
+
+func accepts(id: String, kind: String) -> bool:
+	if not _holders.has(id):
+		return false
+	var filter: Array = _holders[id].get("filter", [])
+	return filter.is_empty() or filter.has(kind)
+
+## Resize a holder (upgrade). Never below what it already holds.
+func set_holder_capacity(id: String, capacity: int) -> bool:
+	if not _holders.has(id) or capacity < holder_total(id):
+		return false
+	_holders[id]["capacity"] = capacity
+	return true
+
 ## Add a storage holder (a depot). Fails on a duplicate id or negative capacity.
 func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> bool:
 	if id.is_empty() or _holders.has(id) or capacity < 0:
 		return false
-	_holders[id] = {"capacity": capacity, "stock": _zeros(), "position": position}
+	_holders[id] = {"capacity": capacity, "stock": _zeros(), "position": position, "filter": []}
 	_order.append(id)
 	return true
 
@@ -89,19 +118,28 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 func remove_holder(id: String) -> bool:
 	if id == HQ_ID or not _holders.has(id):
 		return false
-	var others_free := 0
+	var moving: Dictionary = (_holders[id]["stock"] as Dictionary).duplicate()
+	# Dry run on copies: every unit must find a holder that accepts it.
+	var backup := {}
 	for other in _order:
 		if other != id:
-			others_free += holder_free(other)
-	if holder_total(id) > others_free:
-		return false
-	var moving: Dictionary = (_holders[id]["stock"] as Dictionary).duplicate()
+			backup[other] = (_holders[other]["stock"] as Dictionary).duplicate()
+	var position := _order.find(id)
 	_order.erase(id)
+	var removed: Dictionary = _holders[id]
 	_holders.erase(id)
+	var ok := true
 	for kind in KINDS:
 		var left := int(moving[kind])
 		left -= _put(kind, left)
-		assert(left == 0)
+		if left > 0:
+			ok = false
+	if not ok:
+		for other in backup:
+			_holders[other]["stock"] = backup[other]
+		_holders[id] = removed
+		_order.insert(position, id)
+		return false
 	return true
 
 ## A transporter picks goods up from one holder (never below the protected reserve).
@@ -181,7 +219,7 @@ func restore_site_reservations(data: Dictionary) -> bool:
 func holders_snapshot() -> Dictionary:
 	var out := {}
 	for id in _order:
-		out[id] = {"capacity": int(_holders[id]["capacity"]), "stock": (_holders[id]["stock"] as Dictionary).duplicate()}
+		out[id] = {"capacity": int(_holders[id]["capacity"]), "stock": (_holders[id]["stock"] as Dictionary).duplicate(), "filter": (_holders[id].get("filter", []) as Array).duplicate()}
 	return out
 
 ## Replace holder contents from validated data (ids must already exist with matching capacity).
@@ -200,7 +238,15 @@ func restore_holder_stock(data: Dictionary) -> bool:
 			total += int(amount)
 		if total > holder_capacity(id):
 			return false
+		var filter: Variant = record.get("filter", [])
+		if not filter is Array:
+			return false
+		for kind in filter:
+			if not KINDS.has(kind):
+				return false
 	for id in _order:
+		if id != HQ_ID:
+			_holders[id]["filter"] = (data[id].get("filter", []) as Array).duplicate()
 		var fresh := _zeros()
 		for kind in KINDS:
 			fresh[kind] = int(data[id]["stock"][kind])
@@ -231,7 +277,7 @@ func _total_of(kind: String) -> int:
 func _put(kind: String, amount: int, only: String = "") -> int:
 	var left := amount
 	for id in (_order if only.is_empty() else [only]):
-		if not _holders.has(id):
+		if not _holders.has(id) or not accepts(id, kind):
 			continue
 		var room := mini(left, holder_free(id))
 		_holders[id]["stock"][kind] += room
@@ -392,11 +438,19 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 		new_total += int(rewards.get(kind,0)) - int(costs.get(kind,0))
 	if new_total < 0 or new_total > storage_capacity:
 		return false
-	# Spend first (HQ first), then store rewards; the net result was validated above.
+	# Spend first (HQ first), then store rewards. Filters can make a reward unplaceable even
+	# when the totals fit, so the whole change rolls back if any unit finds no holder.
+	var backup := {}
+	for id in _order:
+		backup[id] = (_holders[id]["stock"] as Dictionary).duplicate()
 	for kind in KINDS:
 		_take(kind, int(costs.get(kind,0)))
 	for kind in KINDS:
-		_put(kind, int(rewards.get(kind,0)))
+		var wanted := int(rewards.get(kind,0))
+		if _put(kind, wanted) != wanted:
+			for id in backup:
+				_holders[id]["stock"] = backup[id]
+			return false
 	return true
 
 func accept_cargo(reward: Dictionary) -> bool:

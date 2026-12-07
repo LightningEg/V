@@ -165,7 +165,7 @@ func _run() -> void:
 	check(world.recruits[0].state=="idle" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
-	check(fund_cost(world,world.settlement.cost("workshop")) and Build.place(world,"workshop",Vector2i(8,14),true),"workshop for save")
+	check(fund_cost(world,world.settlement.cost("ammo_bench")) and Build.place(world,"ammo_bench",Vector2i(8,14),true),"ammo bench for save")
 	check(fund_cost(world,world.strategy.cost("ranged")) and world.strategy_command("upgrade","ranged"),"ranged unlocked from actual gathered stock")
 	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
 	world.strategy_command("store_ammo","ammo")

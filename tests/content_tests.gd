@@ -77,5 +77,17 @@ func _run() -> void:
 	check(worst <= float(content["caravans"]["max_value_return"]) + 0.0001, "no offer returns more than %.0f%% of what it takes (worst %.2f)" % [float(content["caravans"]["max_value_return"]) * 100.0, worst])
 	# Broken files fail loudly.
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
+	# Phase 2 M2 data rules.
+	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (well, fishery) may take nothing in")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][-1]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
+	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
+	check(not mutated(content, func(c): c["buildings"]["buildings"][10]["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
+	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["depot"]).is_empty(), "the starting crate cannot hold a blueprint for a building that needs none")
+	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["gold_mine"]).is_empty(), "the starting crate cannot name an unknown building")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][3]["inputs"] = {"planks": 11, "metal": 11}).is_empty(), "a station's buffers must hold one whole cycle of each recipe")
+	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0]["capacity"] = 99).is_empty(), "hut storage must not shrink with level")
+	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0].erase("good")).is_empty(), "a hut must name the good it collects")
+	var mill := Content.building(content, "sawmill")
+	check(mill["levels"].size() == 3 and mill["levels"][2]["spots"] == 3 and Content.recipe(content, "water")["source"] == true and Content.tier_rank("engineers") == 2, "content helpers: building levels, source recipes, tier ranks")
 	print("Content: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
