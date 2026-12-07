@@ -22,6 +22,10 @@ func inside(control: Control) -> bool:
 func capture(label: String) -> void:
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
+	if label in ["hq-540x960","field-guide-540x960","faction-540x960","build-540x960","active-raid-540x960","automation-540x960"] and image!=null and not image.is_empty():
+		var preview:=image.duplicate() as Image
+		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
+		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
 func _run() -> void:
 	var world:=MAIN.instantiate() as World
 	root.add_child(world)

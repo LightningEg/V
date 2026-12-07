@@ -730,7 +730,9 @@ func start_guided_return() -> bool:
 	return _guide_home()
 
 func _guide_home() -> bool:
-	var route:=settlement.path(player.global_position,_deposit_center)
+	var route:=settlement.worker_path(player.global_position,_deposit_center)
+	if route.is_empty() and absf(player.position.x-Layout.ARENA_CENTER.x)<=Layout.ARENA_HALF.x+1.1 and absf(player.position.z-Layout.ARENA_CENTER.z)<=Layout.ARENA_HALF.y+1.1:
+		route=settlement.path(player.global_position,_deposit_center)
 	if route.is_empty():
 		_cancel_walk("No clear return route. Move to an open path.")
 		return false
@@ -1819,7 +1821,14 @@ func guide_to(kind: String) -> bool:
 		notice="Leave the nest before planning a safe resource route."
 		return false
 	var target: Vector3=Vector3(10,0,-6.5) if kind=="nest" else settlement.destination(kind,player.position)
+	var original_target:=target
+	# Starter approaches are close enough for NPCs, but the player should
+	# be able to reach all three resource nodes without another tiny step.
+	if kind in ["wood","scrap","food"]:
+		target.z-=0.3
 	var route:=settlement.worker_path(player.position,target)
+	if route.is_empty() and target!=original_target:
+		route=settlement.worker_path(player.position,original_target)
 	if route.is_empty():
 		notice="No clear route to "+kind+". Move to open ground."
 		return false
