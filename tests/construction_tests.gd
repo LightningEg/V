@@ -274,7 +274,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	v6.erase("sites")
 	v6["ledger"].erase("site_reserved")
 	var migrated := Save.decode(v6, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["sites"].is_empty(), "a v6 save migrates: no sites, no reservations")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 8 and migrated["sites"].is_empty(), "a v6 save migrates: no sites, no reservations")
 	# Cancel from the card.
 	mid.selection = {"type": "site", "id": mid.settlement.sites[0]["id"]}
 	var stock_total: int = mid.inventory.stock_total()

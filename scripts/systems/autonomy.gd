@@ -101,6 +101,14 @@ func diagnostic(faction,risk,_workers: Array) -> String:
 		return "Repair blocked by material keep level."
 	return "Policies satisfied; nothing to do."
 
+## Units currently carried by healthy workers (optionally one good).
+func incoming(workers: Array,kind: String="") -> int:
+	var count:=0
+	for worker in workers:
+		if worker.health_status=="healthy" and (kind.is_empty() or worker.cargo_kind==kind):
+			count+=int(worker.cargo)
+	return count
+
 func producer(faction,workers: Array,kind: String) -> bool:
 	for worker in workers:
 		if worker.health_status!="healthy":

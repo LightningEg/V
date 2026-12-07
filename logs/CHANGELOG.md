@@ -69,6 +69,14 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Phase 1 is complete and merged (see `logs/08_PHASE1_FINAL_REPORT.md`). `PHASE2_BRIEF.md` and the current `GAME_DESIGN_DOCUMENT.md` are copied from `main` (no merge). Phase 2 works on `phase1/commander` with commits prefixed `Phase 2 Mx:`. No code changed in this commit.
 - Note for M1: the brief says "v4 → v5" for the gold removal; the live schema is v7, so the gold-dropping migration will be v7 → v8.
 
+## 2026-12-07 — Phase 2 / M1: data-driven content; barter replaces gold
+- Content: `data/goods|recipes|buildings|tiers|roles|caravans.json` validated at load by `scripts/core/content.gd` (11 goods, recipes, building levels L1–L3 with costs/build_work/spots/buffers, `requires_blueprint` flags, tiers/household supplies, caravan offers with an arbitrage check: value return ≤ 85%). `balance_config.gd` merges buildings in the old flat shape and validates the new sections; invalid data fails in `content_tests`.
+- Removed gold, treasury, market, supply contract, gold-recovery recruiting/claims and the P5 buy/sell/budget/gold-floor policies. Claims (wood 30 / scrap 20 / food 6), recruits (food 6 + wood 4), raid/patrol/trader rewards and the training reward are goods. Ledger holds ten goods (ammo stays in the locker). Raids still only expose and take wood/scrap/food (v0.20 behaviour kept).
+- Save schema 8: v1–v7 migrate; leftover gold, offers and contract are dropped (owner-approved loss); new goods start at zero.
+- Evidence (desktop headless/xvfb, not phone): full `tests/run_gate.sh` after test migration — run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 108, milestone_b 36, jobs 43, construction 47, content 39, barter 24 (new); rendered portrait smoke 63 passes, no script errors. Visual smoke caught a missing `Autonomy.incoming` that the headless tests did not (restored).
+- Migrated tests, same intent: gold balance/trade/contract/recovery checks became goods-cost, atomicity and reserve checks (p2, p31, p32, p4, p6, coherence, release); P5 trading-policy tests removed because the policies no longer exist and replaced with repair/keep-level, removed-command rejection and legacy-field tolerance; schema expectations → 8; `barter_tests` adds v7→v8 migration, no-currency identifier scan and goods-only recruit checks.
+- Limitations / owner questions: claim uses food instead of GDD planks until the Sawmill (M2); recruiting is by goods until wanderers (M3); caravans/barter UI come in M6; costs are provisional (M7). CI result for this commit not yet seen.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:

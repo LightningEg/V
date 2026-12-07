@@ -314,7 +314,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	v5.erase("stations")
 	v5.erase("jobs")
 	var migrated := Save.decode(v5, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 8 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
 	world.queue_free()
 	restored.queue_free()
 	await process_frame
