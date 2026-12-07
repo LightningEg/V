@@ -85,10 +85,14 @@ func _start_role() -> void:
 	elapsed = 0.0
 	route.clear()
 	if role == "idle":
-		state = "idle"
+		if settlement!=null and position.distance_to(home)>0.2:
+			route=settlement.worker_path(position,home)
+			state="going_home" if not route.is_empty() else "path blocked"
+		else:
+			state = "idle"
 		return
 	if settlement != null:
-		route = settlement.path(position,settlement.destination(role,position))
+		route = settlement.worker_path(position,settlement.destination(role,position))
 		state = "outbound" if not route.is_empty() else "path blocked"
 	else:
 		route.assign(routes[role])
@@ -99,7 +103,7 @@ func _begin_return() -> void:
 		return
 	route.clear()
 	if settlement != null:
-		route = settlement.deposit_route(position) if cargo>0 else settlement.path(position,home)
+		route = settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
 		state = "returning" if not route.is_empty() else "path blocked"
 		elapsed=0.0
 		return
@@ -138,8 +142,14 @@ func step(delta: float, ledger: Ledger) -> void:
 		if state=="outbound" or state=="guarding":
 			route=settlement.path(position,settlement.destination(role,position))
 			state="outbound" if not route.is_empty() else "path blocked"
+		elif state=="going_home":
+			route=settlement.worker_path(position,home)
+			state="going_home" if not route.is_empty() else "path blocked"
+		elif state=="blocked" and cargo>0 and not settlement.is_dropoff(position):
+			route=settlement.deposit_route(position)
+			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="returning":
-			route=settlement.deposit_route(position) if cargo>0 else settlement.path(position,home)
+			route=settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
 			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="path blocked":
 			if cargo>0:
@@ -166,11 +176,20 @@ func step(delta: float, ledger: Ledger) -> void:
 				cargo += 1
 			if cargo >= cap:
 				_begin_return()
+	elif state=="going_home":
+		if requested_role!="idle":
+			_start_role()
+		elif _travel(delta):
+			state="idle"
 	elif state == "returning":
 		if _travel(delta):
 			state = "blocked"
 	elif state == "blocked":
 		if cargo > 0:
+			if settlement!=null and not settlement.is_dropoff(position):
+				route=settlement.deposit_route(position)
+				state="returning" if not route.is_empty() else "path blocked"
+				return
 			cargo -= ledger.receive_worker(cargo_kind,cargo)
 		if cargo > 0:
 			_refresh()

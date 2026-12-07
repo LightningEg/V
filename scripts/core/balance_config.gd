@@ -156,6 +156,8 @@ static func validate(data: Dictionary) -> String:
 		if not data.get(key) is Dictionary:
 			return "Missing P3 section: "+key
 	var strategy: Dictionary=data["strategy"]
+	if not _positive(strategy.get("demolition_refund")) or float(strategy["demolition_refund"])>1.0:
+		return "Invalid demolition refund"
 	for key in ["hauler_capacity","hauler_ammo","hauler_speed_factor","tool_factor","logistics_factor","armor_factor","ranged_range","ranged_arc","ranged_damage","ranged_cooldown","guard_radius","guard_bonus"]:
 		if not _positive(strategy.get(key)):
 			return "Invalid strategy."+key

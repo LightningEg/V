@@ -64,7 +64,7 @@ func deposit() -> int:
 	var moved := 0
 	# Stable order: wood, scrap, food. Overflow remains in cargo.
 	for kind in KINDS:
-		var amount := mini(int(_cargo[kind]), storage_capacity - stock_total())
+		var amount := mini(int(_cargo[kind]), free_storage())
 		_cargo[kind] = int(_cargo[kind]) - amount
 		_stock[kind] = int(_stock[kind]) + amount
 		_deposited[kind] = int(_deposited[kind]) + amount

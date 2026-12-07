@@ -8,6 +8,7 @@ var weapon := "melee"
 var armored := false
 var magazine := 0
 var reserve := 0
+var ammo_locker := 0
 var last_result := ""
 
 func _init(stock: Ledger, data: Dictionary) -> void:
@@ -50,7 +51,7 @@ func equip_bag(profile: String) -> bool:
 		last_result="Backpack not unlocked."
 		return false
 	if ledger.cargo_total()>bag_capacity(profile) or reserve>reserve_cap(profile):
-		last_result="Unload cargo or use ammunition before switching."
+		last_result="Unload cargo or store excess ammunition at HQ before switching."
 		return false
 	bag=profile
 	ledger.cargo_capacity=bag_capacity(profile)
@@ -132,3 +133,31 @@ func damage_taken(amount: int) -> int:
 
 func guard_radius() -> float:
 	return float(cfg["strategy"]["guard_radius"])+(float(cfg["strategy"]["guard_bonus"]) if unlocked["guard_training"] else 0.0)
+
+func locker_capacity() -> int:
+	return int(cfg["combat"]["magazine"])+int(cfg["combat"]["ammo_reserve"])
+
+func store_ammo() -> bool:
+	var moved:=mini(magazine+reserve,locker_capacity()-ammo_locker)
+	if moved<=0:
+		last_result="No rounds to store or locker full."
+		return false
+	var from_reserve:=mini(reserve,moved)
+	reserve-=from_reserve
+	magazine-=moved-from_reserve
+	ammo_locker+=moved
+	last_result="Stored %d rounds at HQ." % moved
+	return true
+
+func retrieve_ammo() -> bool:
+	var free:=int(cfg["combat"]["magazine"])+reserve_cap()-magazine-reserve
+	var moved:=mini(ammo_locker,free)
+	if moved<=0:
+		last_result="Locker empty or carried ammo full."
+		return false
+	var loaded:=mini(moved,int(cfg["combat"]["magazine"])-magazine)
+	magazine+=loaded
+	reserve+=moved-loaded
+	ammo_locker-=moved
+	last_result="Retrieved %d rounds." % moved
+	return true

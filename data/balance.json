@@ -170,6 +170,7 @@
     "ranged_damage": 24,
     "ranged_cooldown": 0.8,
     "guard_radius": 6,
-    "guard_bonus": 3
+    "guard_bonus": 3,
+    "demolition_refund": 0.5
   }
 }

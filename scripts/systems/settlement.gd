@@ -16,6 +16,7 @@ var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
 var nav: AStarGrid2D
+var worker_nav: AStarGrid2D
 var last_result := ""
 var revision := 0
 
@@ -34,7 +35,9 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	for point in GOALS.values():
 		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
 	_reserve_rect(Rect2(-1,-8,2,2))
-	nav=_make_nav([])
+	# Protect all six recruit home positions and their approach.
+	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
+	_rebuild_nav()
 
 func _reserve_rect(rect: Rect2) -> void:
 	for x in range(GRID):
@@ -122,7 +125,7 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 	last_result="Territory claimed."
 	return true
 
-func _make_nav(extra: Array) -> AStarGrid2D:
+func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
 	grid.region=Rect2i(0,0,48,48)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
@@ -131,6 +134,8 @@ func _make_nav(extra: Array) -> AStarGrid2D:
 	for b in buildings:
 		blocks.append(b["rect"])
 	blocks.append_array(extra)
+	if avoid_arena:
+		blocks.append(Rect2(6,-14,8,6))
 	for x in range(48):
 		for y in range(48):
 			var cell:=Vector2i(x,y)
@@ -167,7 +172,10 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	var g:=nav if grid==null else grid
 	var result: Array[Vector3]=[]
 	var a:=_nearest(from,g)
-	var b:=_nearest(to,g)
+	var b:=nav_id(to)
+	# Never report arrival at a substitute destination behind a blocker.
+	if absf(to.x)>=23.5 or absf(to.z)>=23.5 or g.is_point_solid(b):
+		return result
 	if a.x<0 or b.x<0:
 		return result
 	var ids:=g.get_id_path(a,b)
@@ -176,8 +184,7 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	# All interior segments are orthogonal. Do not smooth across corners.
 	for id in ids:
 		result.append(nav_point(id))
-	if not g.is_point_solid(nav_id(to)):
-		result.append(Vector3(to.x,0,to.z))
+	result.append(Vector3(to.x,0,to.z))
 	return result
 
 func route_length(from: Vector3,route: Array) -> float:
@@ -232,7 +239,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
-	var proposed:=_make_nav([rect])
+	var proposed:=_make_nav([rect],true)
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
@@ -244,7 +251,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
-		if path(HQ,actor,proposed).is_empty():
+		if not Layout.inside_arena(actor) and (proposed.is_point_solid(nav_id(actor)) or path(HQ,actor,proposed).is_empty()):
 			return {"ok":false,"reason":"Would trap an actor."}
 	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
 
@@ -260,7 +267,7 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	buildings.append(item)
 	for c in item["cells"]:
 		occupied[c]=kind
-	nav=_make_nav([])
+	_rebuild_nav()
 	if kind=="depot":
 		ledger.storage_capacity+=int(cfg["buildings"]["depot"]["extra_storage"])
 	revision+=1
@@ -273,7 +280,7 @@ func destination(role: String,from: Vector3) -> Vector3:
 		var best_distance:=INF
 		for b in buildings:
 			if b["kind"]=="guard_post":
-				var candidate:=path(from,b["access"])
+				var candidate:=worker_path(from,b["access"])
 				if not candidate.is_empty():
 					var d:=route_length(from,candidate)
 					if d<best_distance:
@@ -283,7 +290,7 @@ func destination(role: String,from: Vector3) -> Vector3:
 	return GOALS.get(role,HQ)
 
 func deposit_route(from: Vector3) -> Array[Vector3]:
-	var best:=path(from,HQ)
+	var best:=worker_path(from,HQ)
 	var distance:=route_length(from,best) if not best.is_empty() else INF
 	for b in buildings:
 		if b["kind"]!="depot":
@@ -311,3 +318,58 @@ func coverage(point: Vector3,radius: float) -> int:
 		if b["kind"]=="guard_post" and Vector3(point.x,0,point.z).distance_to(b["access"])<=radius:
 			count+=1
 	return count
+
+func _rebuild_nav() -> void:
+	nav=_make_nav([])
+	worker_nav=_make_nav([],true)
+
+func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
+	return path(from,to,worker_nav)
+
+func building_at(cell: Vector2i) -> int:
+	for i in range(buildings.size()):
+		if buildings[i]["cells"].has(cell):
+			return i
+	return -1
+
+func demolition_preview(cell: Vector2i) -> Dictionary:
+	var index:=building_at(cell)
+	if index<0:
+		return {"ok":false,"reason":"Select a constructed building.","refund":{}}
+	var item: Dictionary=buildings[index]
+	var kind: String=item["kind"]
+	var cap:=ledger.storage_capacity
+	if kind=="depot":
+		cap-=int(cfg["buildings"]["depot"]["extra_storage"])
+	var refund: Dictionary={}
+	var total:=0
+	for key in cost(kind):
+		var amount:=floori(float(cost(kind)[key])*float(cfg["strategy"]["demolition_refund"]))
+		if amount>0:
+			refund[key]=amount
+			total+=amount
+	if ledger.stock_total()+total>cap:
+		return {"ok":false,"reason":"Free storage for the reduced capacity and refund.","refund":refund}
+	return {"ok":true,"reason":"Remove "+kind.replace("_"," ")+" and recover materials.","refund":refund,"cap":cap,"index":index}
+
+func demolish(cell: Vector2i) -> bool:
+	var p:=demolition_preview(cell)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	var item: Dictionary=buildings[p["index"]]
+	# Capacity and refund were validated together. No deletion and no partial refund.
+	if not ledger.transact({},p["refund"]):
+		last_result="Refund cannot fit."
+		return false
+	ledger.storage_capacity=int(p["cap"])
+	for c in item["cells"]:
+		occupied.erase(c)
+	buildings.remove_at(p["index"])
+	_rebuild_nav()
+	revision+=1
+	last_result="Building removed. Materials refunded."
+	return true
+
+func is_dropoff(point: Vector3) -> bool:
+	return Vector3(point.x,0,point.z).distance_to(HQ)<=0.2 or at_depot(point)

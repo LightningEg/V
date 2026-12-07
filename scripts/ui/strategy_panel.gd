@@ -10,6 +10,8 @@ var equip_buttons: Dictionary={}
 var build_info: Label
 var claim_button: Button
 var place_button: Button
+var demolish_button: Button
+var ready_to_build:=false
 var section_picker: OptionButton
 var type_picker: OptionButton
 var rotate_button: CheckButton
@@ -24,7 +26,7 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Personal tool · 25% faster swings","logistics":"Faction training · 25% faster work","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
 const TYPES=["depot","workshop","guard_post"]
 func _ready() -> void:
@@ -41,6 +43,8 @@ func _ready() -> void:
 	for id in ["standard","hauler","melee","ranged","armor","no_armor"]:
 		equip_buttons[id]=_button(gear,"Equip "+id,func(): command.emit("equip",id,Vector2i.ZERO,false))
 	equip_buttons["craft"]=_button(gear,"Craft ammunition",func(): command.emit("craft","ammo",Vector2i.ZERO,false))
+	equip_buttons["store"]=_button(gear,"Store ammo at HQ",func(): command.emit("store_ammo","ammo",Vector2i.ZERO,false))
+	equip_buttons["retrieve"]=_button(gear,"Retrieve ammo",func(): command.emit("retrieve_ammo","ammo",Vector2i.ZERO,false))
 	message=_label(gear,"",15)
 	var build:=_scroll(build_panel)
 	_label(build,"TERRITORY & CONSTRUCTION",21)
@@ -85,6 +89,7 @@ func _ready() -> void:
 			tiles[c]=b
 	build_info=_label(build,"",15)
 	place_button=_button(build,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotate_button.button_pressed))
+	demolish_button=_button(build,"Remove selected building…",_confirm_demolition)
 	gear_panel.hide()
 	build_panel.hide()
 
@@ -145,6 +150,7 @@ func _cost(costs: Dictionary) -> String:
 
 func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array) -> void:
 	settlement=town
+	ready_to_build=town.opening_complete(assigned)
 	actor_points=actors
 	gear_panel.visible=can_manage and tab=="gear"
 	build_panel.visible=can_manage and tab=="build"
@@ -152,8 +158,12 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
 		for id in buy_buttons:
 			var b: Button=buy_buttons[id]
-			b.disabled=model.unlocked[id]
+			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_building("workshop")) or (id=="guard_training" and not town.has_building("guard_post"))
 			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
+			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_building("workshop"):
+				b.text+=" · Workshop required"
+			if not model.unlocked[id] and id=="guard_training" and not town.has_building("guard_post"):
+				b.text+=" · Guard post required"
 		equip_buttons["standard"].text="Standard · 20 cargo / 18 ammo"+(" ✓" if model.bag=="standard" else "")
 		equip_buttons["hauler"].text="Hauler · 32 cargo / 9 ammo"+(" ✓" if model.bag=="hauler" else "")
 		equip_buttons["melee"].text="Melee"+(" ✓" if model.weapon=="melee" else "")
@@ -165,10 +175,13 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		equip_buttons["no_armor"].text="Remove armor"
 		equip_buttons["craft"].disabled=not town.has_building("workshop") or not model.unlocked["ranged"]
 		equip_buttons["craft"].text="Craft 3 rounds · 2 scrap"
+		equip_buttons["store"].disabled=model.magazine+model.reserve==0 or model.ammo_locker>=model.locker_capacity()
+		equip_buttons["retrieve"].disabled=model.ammo_locker==0 or model.magazine+model.reserve>=int(model.cfg["combat"]["magazine"])+model.reserve_cap()
+		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
 		message.text=model.last_result
 	if build_panel.visible:
 		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
-		claim_button.disabled=not town.adjacent(selected) or not town.opening_complete(assigned) or not (town.has_building("depot") or town.has_building("guard_post"))
+		claim_button.disabled=not _affordable(town.cost("claim")) or not town.adjacent(selected) or not town.opening_complete(assigned) or not (town.has_building("depot") or town.has_building("guard_post"))
 		_refresh_grid()
 
 func _refresh_grid() -> void:
@@ -199,5 +212,29 @@ func _refresh_grid() -> void:
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
 		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
-	place_button.disabled=not valid_preview
-	build_info.text=preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+	place_button.disabled=not valid_preview or not ready_to_build or not _affordable(settlement.cost(kind))
+	var removal:=settlement.demolition_preview(anchor)
+	demolish_button.disabled=not removal["ok"]
+	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
+	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Insufficient surplus.\n" if not _affordable(settlement.cost(kind)) else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+
+func _affordable(costs: Dictionary) -> bool:
+	if settlement==null:
+		return false
+	for kind in costs:
+		if settlement.ledger.available(kind)<int(costs[kind]):
+			return false
+	return true
+
+func _confirm_demolition() -> void:
+	var chosen:=anchor
+	var p:=settlement.demolition_preview(chosen)
+	if not p["ok"]:
+		return
+	var dialog:=ConfirmationDialog.new()
+	dialog.title="Remove building?"
+	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nDepot capacity will decrease if applicable."
+	add_child(dialog)
+	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()

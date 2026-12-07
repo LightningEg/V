@@ -336,12 +336,13 @@ func begin_encounter() -> bool:
 	gather_elapsed = 0.0
 	for walker in walkers:
 		walker.set_engaged(true)
-	notice = "Fight accepted. Exit the arena or press R to retreat."
+	notice = "Fight accepted. Leave the arena or tap Retreat."
 	return true
 
 func end_encounter(reason: String) -> void:
 	encounter_active = false
 	auto_melee = false
+	touch_attack=false
 	for walker in walkers:
 		walker.set_engaged(false)
 	notice = reason
@@ -456,7 +457,7 @@ func _update_gather(delta: float) -> void:
 		gather_elapsed=0.0
 		return
 	if in_arena(player.global_position):
-		interaction = "E · accept fight   |   Leaving is safe" if alive_count() > 0 else "Arena cleared."
+		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena cleared."
 		gather_elapsed = 0.0
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
@@ -605,7 +606,7 @@ func toggle_pause() -> void:
 		set_management(false)
 		mobile.cancel()
 	player.set_physics_process(not paused_game)
-	notice = "Paused. Esc to resume." if paused_game else "Resumed."
+	notice = "Paused. Tap Resume." if paused_game else "Resumed."
 	hud.set_paused_state(paused_game)
 	if paused_game and encounter_active:
 		end_encounter("Paused — combat disengaged safely.")
@@ -808,6 +809,14 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 				success=strategy.equip_armor(id=="armor")
 		"craft":
 			success=strategy.craft_ammo(settlement.has_building("workshop"))
+		"store_ammo":
+			success=strategy.store_ammo()
+		"retrieve_ammo":
+			success=strategy.retrieve_ammo()
+		"demolish":
+			success=settlement.demolish(cell)
+			if success:
+				_rebuild_buildings()
 		"place":
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
@@ -819,7 +828,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 			success=settlement.claim(cell,faction.first_assigned)
 			if success:
 				_spawn_section(cell)
-	notice=settlement.last_result if action in ["place","claim"] else strategy.last_result
+	notice=settlement.last_result if action in ["place","claim","demolish"] else strategy.last_result
 	if success:
 		player.move_speed=strategy.movement_speed()
 		for recruit in recruits:
@@ -837,18 +846,36 @@ func _spawn_building(item: Dictionary) -> void:
 	var kind: String=item["kind"]
 	var height:=1.5 if kind=="depot" else (2.2 if kind=="workshop" else 2.8)
 	var color:=Color("#798d75") if kind=="depot" else (Color("#526b68") if kind=="workshop" else Color("#b79b64"))
-	var name_id: String="%s%d" % [kind,settlement.buildings.size()]
-	_box(building_root,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
-	_box(building_root,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
+	var name_id: String="%s_%d_%d" % [kind,item["anchor"].x,item["anchor"].y]
+	var group:=Node3D.new()
+	group.name=name_id
+	building_root.add_child(group)
+	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
+	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
 	var entry: Vector3=item["access"]
-	_disk(building_root,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
-	_label(kind.replace("_"," ").to_upper(),Vector3(center.x,height+0.4,center.y),Color("#f5e4b5"))
+	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
+	var label:=Label3D.new()
+	label.text=kind.replace("_"," ").to_upper()
+	label.position=Vector3(center.x,height+0.4,center.y)
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size=36
+	label.pixel_size=0.01
+	label.modulate=Color("#f5e4b5")
+	group.add_child(label)
 	if kind=="guard_post":
-		var ring:=_disk(building_root,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
+		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
 		var mat: StandardMaterial3D=ring.material_override
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		ring.scale=Vector3(strategy.guard_radius(),1,strategy.guard_radius())
 		guard_rings.append(ring)
+
+func _rebuild_buildings() -> void:
+	guard_rings.clear()
+	for child in building_root.get_children():
+		building_root.remove_child(child)
+		child.queue_free()
+	for item in settlement.buildings:
+		_spawn_building(item)
 
 func _spawn_section(section: Vector2i) -> void:
 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)

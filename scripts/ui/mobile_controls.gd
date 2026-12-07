@@ -58,6 +58,8 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	action_button.visible = available and not fighting
 	auto_button.visible = fighting
 	auto_button.text = "Auto ON" if auto else "Auto OFF"
+	if attack_button.visible and (not fighting or auto or blocked):
+		attack_changed.emit(false)
 	attack_button.visible = fighting and not auto
 	return_button.visible = fighting
 	manage_button.visible = safe and not fighting
