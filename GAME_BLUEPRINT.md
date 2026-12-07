@@ -191,6 +191,31 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 
 ---
 
+## 7b. Fighter orders: routes and behaviors (owner request, Phase 3)
+
+Fighters (guards and squads) take **standing orders** that they carry out on their own, automatically and visibly. The player draws them on the overview map; it's management, so a menu or map gesture is fine. The hero still takes part only by physically going there.
+
+| Order | How you give it | What fighters do |
+|---|---|---|
+| **Clear area** | Draw or tap a zone (a Blight patch, nest, ruin) | Walk there, fight until the zone is clear, then return home or move to their next order. |
+| **Protect area** | Tap a building, zone or caravan road | Hold position nearby and engage anything hostile within a radius. |
+| **Patrol route** | Place 2–6 waypoints (loop or back-and-forth) | Walk the route continuously and engage threats they meet. Patrols keep roads and Blight edges safe. |
+| **Escort** (later) | Tap workers, a caravan or an expedition | Follow and protect them. |
+| **Follow hero** | Tap the hero portrait | The squad follows wherever you walk, fighting alongside you. |
+
+Behavior settings per squad (simple, 3 options each):
+- **Stance:** Cautious (retreat early) / Balanced / Bold (hold longer).
+- **Engage:** Defensive (only when attacked) / Normal / Hunt (chase within the zone).
+- **Retreat:** they automatically fall back home to heal at a set health threshold. Losses stay capped as in all risk rules.
+
+Orders persist and queue (e.g. "clear the north patch, then patrol the north road"). The Governor can suggest orders ("the east road has no patrol"), but never starts fights on its own unless the player has given a standing order. Order status shows on the map: routes as dotted lines, zones as tinted areas, squads as icons with health bars.
+
+These orders connect to everything else:
+- Patrols keep trade roads open, so caravans arrive more often.
+- Protecting a worksite at the Blight edge lets workers gather rich nodes there.
+- Clearing zones opens claimable land and salvage for Components.
+- Fighters on duty are workers not producing, so every order has a labor cost.
+
 ## 8. Screens and UI (portrait)
 
 1. **World view** (90% of time): the follow-cam on your hero, with the floating joystick, contextual action buttons, and tap to inspect. Pinch out for the overview map (pan, zoom, tap to inspect); pinch in to return. Top bar: 4 key goods with trend arrows, day and season, and speed controls.
@@ -289,7 +314,7 @@ Not chosen for now (possible later): a Minecraft-style milestone list, and decor
 |---|---|---|
 | **1. Foundation** | Deterministic sim core (hero, workers and enemies as sim units), follow-cam plus overview map, job system with roles and priorities, workers build construction sites, calendar and difficulty hooks | In progress (`phase1/commander`) |
 | **2. Economy and Governor** | Production chains (lean 10 goods), population tiers and needs, housing, seasons, barter caravans, flow/bottleneck dashboard, Governor v1 | Next |
-| **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (automatic and visible; the hero participates by walking there), hero gear for squads | |
+| **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (automatic and visible; the hero participates by walking there), **fighter orders: clear area, protect area, patrol route, follow hero, with stance and engage behaviors**, hero gear for squads | |
 | **4. The Beacon milestone** | Radio story beat, 4 Beacon stages, run summary, doctrines, new-outpost seeds | |
 | **5. Post-Beacon sandbox** | Outer ring, friendly settlements, large building projects and fortifications, opt-in heartland assaults and titans, defending neighbors | |
 | **6. Content and feel** | Region variety, events, CC0 low-poly art pass, audio, Android performance on real devices | Ongoing |
