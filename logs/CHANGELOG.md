@@ -162,3 +162,20 @@ Append new dated entries below. Summaries should describe what actually changed,
 - `palette_emissive.tres` is now unshaded: in GL Compatibility the emission term blew lamp_yellow out to white;
   lit windows, kiln mouths, lamp bulbs and string lights now show the exact palette yellow by day and night.
 - look_tests: every model file (116 placements, both plot orientations) must fill its plot at full size.
+
+## 2026-12-07 — Phase 2 M6: caravans, facts, quartermaster tab, trade sheet
+- Sim: `sim_caravans.gd` (walk-up barter at the wagon on the south road; arrives on days divisible by 6, 4 when
+  `patrolled`; stays 3 days; atomic finite offers, backpack pays first; blueprint / survivor / backpack specials;
+  every offer returns <= 85% of value given, validated and fuzz-tested) and `sim_facts.gd` (made/used per day,
+  trend, runs-out days, station state shares, role shares, season + winter heating forecast). Command
+  `{"cmd":"caravan","action":"trade","offer","times"}`. Overnight rest in a bed heals injured people free.
+  Gatherers drop cargo at an asking station before the warehouse (nearest asking station wins).
+- No time gating: camera overview unlocked from the start (`overview_unlock_seconds` must be 0; any other value is
+  rejected by `balance_config.gd`); milestone_b_tests migrated with the same intent.
+- Save schema v13 (caravans, facts, worker drop); v1-v12 migrate.
+- UI: Facts tab (`facts_panel.gd`, facts only, station rows jump the camera) and the barter sheet
+  (`trade_panel.gd`, visible only with the hero at the wagon); wagon prop `props/caravan_wagon.glb` shown while a
+  caravan is present.
+- Evidence: m6_tests 50/50 desktop headless Godot 4.4.1. Gate and rendered smoke results are recorded below once run.
+- Not done in M6 (open): people +/- panel and logistics tab controls (routes/rules/filters/backpacks/recipes),
+  build walking-seconds overlay, HUD icon rebuild. No phone measurements.

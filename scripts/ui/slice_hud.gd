@@ -98,7 +98,7 @@ func _ready() -> void:
 	var choices:=GridContainer.new()
 	choices.columns=4
 	tabs.add_child(choices)
-	for item in [["faction","Faction"],["build","Build"],["gear","Gear"],["auto","Auto"],["risk","Risk"],["cache","Cache"]]:
+	for item in [["faction","Faction"],["build","Build"],["gear","Gear"],["auto","Auto"],["risk","Risk"],["facts","Facts"],["cache","Cache"]]:
 		var key: String=item[0]
 		var b:=_button(choices,item[1],func():management_tab=key,42)
 		b.toggle_mode=true

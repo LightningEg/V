@@ -23,6 +23,8 @@ const Threats = preload("res://scripts/systems/threats.gd")
 const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
+const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
@@ -137,6 +139,9 @@ var autonomy: Autonomy:
 	get: return sim.autonomy
 	set(value): sim.autonomy=value
 var autonomy_panel: AutonomyPanel
+var facts_panel: FactsPanel
+var trade_panel: TradePanel
+var wagon_view: Node3D
 var risk: Threats:
 	get: return sim.risk
 	set(value): sim.risk=value
@@ -341,6 +346,14 @@ func _ready() -> void:
 	autonomy_panel.name="AutonomyPanel"
 	add_child(autonomy_panel)
 	autonomy_panel.command.connect(autonomy_command)
+	facts_panel=FactsPanel.new()
+	facts_panel.name="FactsPanel"
+	add_child(facts_panel)
+	facts_panel.focus.connect(_facts_focus)
+	trade_panel=TradePanel.new()
+	trade_panel.name="TradePanel"
+	add_child(trade_panel)
+	trade_panel.trade.connect(_caravan_trade)
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -797,7 +810,31 @@ func _refresh_lamp_pools() -> void:
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		_lamp_pools[id]=pool
 
+func _refresh_wagon() -> void:
+	if wagon_view == null:
+		wagon_view=Node3D.new()
+		wagon_view.name="CaravanWagon"
+		wagon_view.position=sim.caravans.WAGON_POINT
+		var path:="res://assets/models/props/caravan_wagon.glb"
+		var scene: Node3D=null
+		if FileAccess.file_exists(path):
+			var document:=GLTFDocument.new()
+			var state:=GLTFState.new()
+			if document.append_from_file(path,state)==OK:
+				scene=document.generate_scene(state) as Node3D
+		if scene==null:
+			var box:=MeshInstance3D.new()
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(2.4,1.4,1.4)
+			box.mesh=mesh
+			box.position.y=0.7
+			scene=box
+		wagon_view.add_child(scene)
+		add_child(wagon_view)
+	wagon_view.visible=sim.caravans.present
+
 func _update_hud() -> void:
+	_refresh_wagon()
 	_update_daylight()
 	_refresh_lamp_pools()
 	_refresh_house_icons()
@@ -837,6 +874,8 @@ func _update_hud() -> void:
 	hud.update_risk_status("%s D%d%s · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"])," · NIGHT" if bool(date["night"]) else "",risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
+	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
+	trade_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -856,7 +895,7 @@ func _update_hud() -> void:
 	# Real layout height drives all management panels; no dead gap on tall displays.
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel]:
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -2308,6 +2347,18 @@ func _tick_autonomy(delta: float) -> void:
 		_save_if_enabled()
 	if not sim.halt_reason.is_empty():
 		_stop_observation(sim.halt_reason,true)
+
+func _facts_focus(point: Vector3) -> void:
+	set_management(false)
+	if overview_unlocked():
+		overview.enter(sim.hero.position)
+		overview.focus=Vector3(point.x,0.0,point.z)
+		_update_camera()
+
+func _caravan_trade(offer_id: String) -> void:
+	var result:=_run_command({"cmd":"caravan","action":"trade","offer":offer_id,"times":1})
+	notice=result["reason"]
+	_update_hud()
 
 func autonomy_command(action: String,kind: String,value: int) -> bool:
 	if not _safe_observation():
