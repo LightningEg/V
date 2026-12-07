@@ -162,3 +162,13 @@ func reset_practice() -> void:
 	_flash=0.0
 	show()
 	_refresh()
+
+func restore_health(value: int) -> void:
+	hp=clampi(value,0,max_hp)
+	if hp==0:
+		state="dead"
+		active=false
+		hide()
+	else:
+		show()
+	_refresh()

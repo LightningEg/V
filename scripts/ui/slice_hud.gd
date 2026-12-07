@@ -20,6 +20,7 @@ var interaction_line: Label
 var notice_line: Label
 var combat_line: Label
 var gear_line: Label
+var save_line: Label
 var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
@@ -60,12 +61,13 @@ func _ready() -> void:
 	combat_line = _line(column,"",13)
 	combat_line.visible = false
 	gear_line = _line(column,"",13,Color("#d7be82"))
+	save_line=_line(column,"",12,Color("#a7b9a3"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	tabs.offset_left = 12
 	tabs.offset_right = -12
-	tabs.offset_top = 274
+	tabs.offset_top = 294
 	tabs.add_theme_stylebox_override("panel",_skin())
 	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
@@ -80,7 +82,7 @@ func _ready() -> void:
 	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	cache_panel.offset_left = 12
 	cache_panel.offset_right = -12
-	cache_panel.offset_top = 350
+	cache_panel.offset_top = 370
 	cache_panel.add_theme_stylebox_override("panel",_skin())
 	var cache_column := VBoxContainer.new()
 	cache_panel.add_child(cache_column)
@@ -212,3 +214,6 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 		objective_line.text="Next · Claim an adjacent section"
 	else:
 		objective_line.text="Explore regions · specialize your faction"
+
+func update_save_status(value: String) -> void:
+	save_line.text=value

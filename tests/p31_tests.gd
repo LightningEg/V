@@ -36,7 +36,7 @@ func _run() -> void:
 	check(not gear.retrieve_ammo(),"full ammo blocks retrieval")
 	check(gear.store_ammo() and gear.equip_bag("standard") and gear.retrieve_ammo() and gear.ammo_locker==0 and gear.magazine+gear.reserve==ammo,"round trip conserves exact ammunition")
 	var town:=Settlement.new(ledger,cfg)
-	var safe_path:=town.worker_path(Vector3(10,0,-7),Vector3(10,0,-15))
+	var safe_path:=town.worker_path(Vector3(10,0,-6.5),Vector3(10,0,-16.5))
 	check(not safe_path.is_empty() and safe_path.all(func(p):return not Layout.inside_arena(p)),"worker route avoids optional arena")
 	check(town.path(Settlement.HQ,Vector3(0,0,-2)).is_empty(),"blocked endpoint cannot silently become arrival")
 	check(town.place("depot",Vector2i(8,10),false),"depot fixture: "+town.last_result)

@@ -14,6 +14,7 @@ const Mobile = preload("res://scripts/ui/mobile_controls.gd")
 const Strategy = preload("res://scripts/systems/strategy.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
+const Save = preload("res://scripts/core/session_save.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -65,6 +66,11 @@ var practice_active:=false
 var practice_reward_earned:=false
 var practice_reward_claimed:=false
 var _guard_hud_elapsed:=0.0
+var autosave_enabled:=false
+var save_blocked:=false
+var save_elapsed:=0.0
+var save_path:=Save.DEFAULT_PATH
+var save_status:="Not saved"
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -227,6 +233,17 @@ func _ready() -> void:
 	mobile.command.connect(_mobile_command)
 	_aim = _disk(self,"AimMarker",0.12,Vector3.ZERO,Color("#f5dc9b"))
 	boot_ok = true
+	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
+	if autosave_enabled:
+		var staged:=Save.read_best(save_path,config)
+		if not staged.is_empty():
+			_restore_session(staged)
+		elif FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path+".bak"):
+			save_blocked=true
+			save_status="Save invalid · reset to start fresh"
+			notice="Existing save could not be loaded. Reset explicitly to replace it."
+		else:
+			_save_if_enabled()
 	_update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -300,6 +317,10 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if boot_ok:
 		_update_camera(delta)
+		if autosave_enabled and not encounter_active and not paused_game:
+			save_elapsed+=delta
+			if save_elapsed>=10.0:
+				_save_if_enabled()
 		_hud_elapsed += delta
 		if _hud_elapsed >= 0.1:
 			_hud_elapsed = 0.0
@@ -313,6 +334,7 @@ func _notification(what: int) -> void:
 			end_encounter("Focus lost — combat disengaged.")
 		if not paused_game:
 			toggle_pause()
+		_save_if_enabled()
 
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
@@ -355,6 +377,7 @@ func end_encounter(reason: String) -> void:
 	for walker in walkers:
 		walker.set_engaged(false)
 	notice = reason
+	_save_if_enabled()
 
 func retreat_to_hq(reason: String) -> void:
 	end_encounter(reason)
@@ -443,6 +466,7 @@ func deposit_and_recover() -> int:
 	if amount > 0:
 		sound.feedback("deposit")
 		notice = "Deposited %d unit(s) into faction storage." % amount
+		_save_if_enabled()
 	elif inventory.cargo_total() > 0 and inventory.stock_total() == inventory.storage_capacity:
 		notice = "HQ full — remaining cargo retained."
 	return amount
@@ -508,6 +532,7 @@ func _update_hud() -> void:
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
+	hud.update_save_status(save_status)
 	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
@@ -623,13 +648,19 @@ func toggle_pause() -> void:
 	hud.set_paused_state(paused_game)
 	if paused_game and encounter_active:
 		end_encounter("Paused — combat disengaged safely.")
+	if paused_game:
+		_save_if_enabled()
 
 func _ask_restart() -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Restart sandbox?"
-	dialog.dialog_text = "Reset this session, including inventory and combat progress?"
+	dialog.dialog_text = "Erase this saved session and start a new game? This cannot be undone."
 	add_child(dialog)
-	dialog.confirmed.connect(func(): get_tree().reload_current_scene())
+	dialog.confirmed.connect(func():
+		if Save.clear(save_path):
+			get_tree().reload_current_scene()
+		else:
+			notice="Could not erase saved session.")
 	dialog.popup_centered()
 
 func _cache_command(action: String, kind: String, source: String) -> void:
@@ -648,10 +679,13 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 			dialog.confirmed.connect(func():
 				if in_safe_zone() and not encounter_active and not paused_game:
 					var removed := inventory.discard_surplus(kind, source, 10)
-					notice = "Discarded %d %s." % [removed, kind])
+					notice = "Discarded %d %s." % [removed, kind]
+					_save_if_enabled())
 			dialog.popup_centered()
 			return
 	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
+	if amount>0:
+		_save_if_enabled()
 
 
 func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, solid: bool = false) -> Node3D:
@@ -753,6 +787,8 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		"contract":
 			success = faction.complete_contract()
 	notice = faction.last_result
+	if success:
+		_save_if_enabled()
 	return success
 
 func _separate_walkers(delta: float) -> void:
@@ -852,6 +888,8 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 			if success:
 				_rebuild_buildings()
 				_reconcile_guard_posts()
+				for kind in faction.targets:
+					faction.targets[kind]=mini(int(faction.targets[kind]),inventory.storage_capacity)
 		"place":
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
@@ -879,6 +917,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 		_update_guard_rings()
 		sound.feedback("complete")
 		_refresh_perimeter()
+		_save_if_enabled()
 	_update_hud()
 	return success
 
@@ -1034,3 +1073,103 @@ func start_practice() -> bool:
 	auto_melee=true
 	notice="Practice accepted · no settlement losses."
 	return true
+
+func _save_if_enabled() -> void:
+	if not boot_ok or not autosave_enabled or save_blocked or encounter_active:
+		return
+	save_checkpoint(save_path)
+
+func save_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
+	if not boot_ok or encounter_active:
+		return false
+	save_elapsed=0.0
+	var ok:=Save.write(path,Save.capture(self),config)
+	save_status="Saved locally" if ok else "Save failed · previous file retained"
+	return ok
+
+func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
+	var staged:=Save.read_best(path,config)
+	if staged.is_empty():
+		return false
+	_restore_session(staged)
+	return true
+
+func _restore_session(staged: Dictionary) -> void:
+	var data: Dictionary=staged["data"]
+	inventory=staged["inventory"]
+	settlement=staged["settlement"]
+	strategy=staged["strategy"]
+	faction=staged["faction"]
+	# Restore geometry from validated layout. Discard old rendered nodes only.
+	for child in territory_extra.get_children():
+		territory_extra.remove_child(child)
+		child.queue_free()
+	for child in region_root.get_children():
+		region_root.remove_child(child)
+		child.queue_free()
+	resource_nodes=resource_nodes.filter(func(item):return not str(item["id"]).ends_with("_100") and int(str(item["id"]).get_slice("_",1))<100)
+	for section in settlement.owned:
+		if section!=Vector2i(1,1):
+			_spawn_section(section)
+			_spawn_region_resources(section)
+	_rebuild_buildings()
+	_refresh_perimeter()
+	for child in recruit_root.get_children():
+		recruit_root.remove_child(child)
+		child.queue_free()
+	recruits.clear()
+	for id in range(faction.recruited):
+		_spawn_recruit(id)
+		var recruit: Recruit=recruits[id]
+		var record: Dictionary=data["workers"][id]
+		recruit.position=record["position"]
+		recruit.role=record["role"]
+		recruit.requested_role=record["requested"]
+		recruit.state=record["state"]
+		recruit.cargo=record["cargo"]
+		recruit.cargo_kind=record["cargo_kind"]
+		recruit.elapsed=float(record["elapsed"])
+		recruit.guard_post=record["post"]
+		recruit.route_revision=-1
+		recruit._refresh()
+	for i in range(walkers.size()):
+		var walker: Walker=walkers[i]
+		walker.reset_practice()
+		walker.position=data["walkers"][i]["position"]
+		walker.restore_health(data["walkers"][i]["hp"])
+		walker.set_engaged(false)
+		walker._refresh()
+	player.reset_position()
+	player.global_position=data["player"]["position"]
+	# A valid old checkpoint may be too close to a collider after a version
+	# change. Resume safely at HQ instead of spawning inside geometry.
+	for rect in settlement.obstacles:
+		if rect.has_point(Vector2(player.position.x,player.position.z)):
+			player.reset_position()
+	for b in settlement.buildings:
+		if b["rect"].has_point(Vector2(player.position.x,player.position.z)):
+			player.reset_position()
+	player.move_speed=strategy.movement_speed()
+	hp=data["player"]["hp"]
+	practice_active=data["practice"]["active"]
+	practice_reward_earned=data["practice"]["earned"]
+	practice_reward_claimed=data["practice"]["claimed"]
+	sound.enabled=data["sound"]
+	hud.set_sound_state(sound.enabled)
+	encounter_active=false
+	auto_melee=false
+	touch_attack=false
+	guided_return=false
+	return_route.clear()
+	paused_game=true
+	management_open=false
+	hud.set_management(false)
+	player.input_locked=false
+	player.set_physics_process(false)
+	mobile.cancel()
+	hud.set_paused_state(true)
+	_update_camera()
+	save_blocked=false
+	save_status="Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume"
+	notice="Session restored safely. Tap Resume."
+	_update_hud()

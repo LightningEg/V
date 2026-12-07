@@ -36,7 +36,7 @@ func _ready() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.offset_left=12
 	panel.offset_right=-12
-	panel.offset_top=350
+	panel.offset_top=370
 	panel.offset_bottom=-16
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED

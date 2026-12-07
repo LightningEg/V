@@ -452,3 +452,36 @@ func regional_factor(role: String) -> float:
 	if (role=="wood" and owned.has(Vector2i(0,1))) or (role=="scrap" and owned.has(Vector2i(2,1))) or (role=="food" and owned.has(Vector2i(0,2))):
 		return float(cfg["strategy"]["regional_work_factor"])
 	return 1.0
+
+func restore_layout(sections: Array,records: Array) -> bool:
+	# Called only on a fresh staged settlement, never the live session.
+	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>9 or records.size()>576:
+		return false
+	for i in range(1,sections.size()):
+		if not sections[i] is Vector2i or not adjacent(sections[i]):
+			return false
+		owned[sections[i]]=true
+	for record in records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
+			return false
+		var kind: String=record["kind"]
+		var anchor: Vector2i=record["anchor"]
+		var rotated: bool=record["rotated"]
+		var p:=preview(kind,anchor,rotated)
+		if not p["ok"]:
+			return false
+		var access: Vector3=record["access"]
+		var rect: Rect2=p["rect"]
+		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)) or Layout.inside_arena(access):
+			return false
+		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access}
+		buildings.append(item)
+		for cell in item["cells"]:
+			occupied[cell]=kind
+		if kind=="depot":
+			ledger.storage_capacity+=depot_capacity(anchor)
+		_rebuild_nav()
+		if worker_path(HQ,access).is_empty():
+			return false
+	revision+=1
+	return true

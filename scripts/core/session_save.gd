@@ -1,0 +1,220 @@
+extends RefCounted
+# Binary variant snapshots, no object decoding, bounded reads, checksum and
+# backup rotation. Decode into staged models before touching the active world.
+const Ledger=preload("res://scripts/core/slice_inventory.gd")
+const Strategy=preload("res://scripts/systems/strategy.gd")
+const Economy=preload("res://scripts/systems/faction_economy.gd")
+const Settlement=preload("res://scripts/systems/settlement.gd")
+const Layout=preload("res://scripts/core/world_layout.gd")
+const VERSION:=1
+const MAX_BYTES:=1048576
+const DEFAULT_PATH:="user://outpost-session.dat"
+const ROLES=["idle","wood","scrap","food","guard"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked"]
+
+static func capture(world) -> Dictionary:
+	var items:Array=[]
+	for b in world.settlement.buildings:
+		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"]})
+	var workers:Array=[]
+	for worker in world.recruits:
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post})
+	var enemies:Array=[]
+	for walker in world.walkers:
+		enemies.append({"hp":walker.hp,"position":walker.position})
+	return {"schema":VERSION,
+		"ledger":{"stock":world.inventory.stock_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
+		"land":world.settlement.owned.keys(),"buildings":items,
+		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
+		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned},
+		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
+		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
+
+static func _digest(bytes: PackedByteArray) -> PackedByteArray:
+	var hash:=HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes)
+	return hash.finish()
+
+static func read_raw(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f:=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<=0 or f.get_length()>MAX_BYTES:
+		return {}
+	var bytes:=f.get_buffer(f.get_length())
+	f.close()
+	var envelope: Variant=bytes_to_var(bytes)
+	if not envelope is Dictionary or not envelope.get("payload") is PackedByteArray or not envelope.get("sha256") is PackedByteArray:
+		return {}
+	var payload: PackedByteArray=envelope["payload"]
+	if payload.is_empty() or payload.size()>MAX_BYTES or _digest(payload)!=envelope["sha256"]:
+		return {}
+	var data: Variant=bytes_to_var(payload)
+	return data if data is Dictionary and data.get("schema")==VERSION else {}
+
+static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
+	if decode(data,cfg).is_empty():
+		return false
+	var payload:=var_to_bytes(data)
+	var bytes:=var_to_bytes({"payload":payload,"sha256":_digest(payload)})
+	if bytes.size()>MAX_BYTES:
+		return false
+	var tmp:=path+".tmp"
+	var f:=FileAccess.open(tmp,FileAccess.WRITE)
+	if f==null:
+		return false
+	f.store_buffer(bytes)
+	f.flush()
+	var error:=f.get_error()
+	f.close()
+	if error!=OK or read_raw(tmp)!=data:
+		return false
+	# Preserve the previous valid snapshot, not a corrupted primary.
+	var old:=read_raw(path)
+	if not old.is_empty() and not decode(old,cfg).is_empty():
+		var backup_tmp:=path+".bak.tmp"
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup_tmp))!=OK:
+			return false
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(backup_tmp),ProjectSettings.globalize_path(path+".bak"))!=OK:
+			return false
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+static func read_best(path: String,cfg: Dictionary) -> Dictionary:
+	for candidate in [path,path+".bak"]:
+		var data:=read_raw(candidate)
+		if not data.is_empty():
+			var staged:=decode(data,cfg)
+			if not staged.is_empty():
+				staged["backup"]=candidate!=path
+				return staged
+	return {}
+
+static func clear(path: String) -> bool:
+	var ok:=true
+	for suffix in ["",".bak",".tmp",".bak.tmp"]:
+		if FileAccess.file_exists(path+suffix) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))!=OK:
+			ok=false
+	return ok
+
+static func integer(v: Variant,lo: int,hi: int) -> bool:
+	return v is int and v>=lo and v<=hi
+
+static func quantities(data: Variant,cap: int,shared: bool=true) -> bool:
+	if not data is Dictionary or data.size()!=3:
+		return false
+	var total:=0
+	for kind in Ledger.KINDS:
+		if not integer(data.get(kind),0,cap):
+			return false
+		total+=int(data[kind])
+	return not shared or total<=cap
+
+static func position_ok(value: Variant) -> bool:
+	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
+
+static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+	if data.get("schema")!=VERSION:
+		return {}
+	for key in ["ledger","gear","faction","player","practice"]:
+		if not data.get(key) is Dictionary:
+			return {}
+	for key in ["land","buildings","workers","walkers"]:
+		if not data.get(key) is Array:
+			return {}
+	if not data.get("sound") is bool:
+		return {}
+	var ec: Dictionary=cfg["economy"]
+	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{},int(ec["treasury_capacity"]))
+	stock.cache_capacity=int(ec["cache_capacity"])
+	stock.reserves=ec["reserve"].duplicate()
+	var town:=Settlement.new(stock,cfg)
+	if not town.restore_layout(data["land"],data["buildings"]):
+		return {}
+	var gear:=Strategy.new(stock,cfg)
+	var gd: Dictionary=data["gear"]
+	if not gd.get("unlocked") is Dictionary or gd["unlocked"].size()!=gear.unlocked.size():
+		return {}
+	for id in gear.unlocked:
+		if not gd["unlocked"].get(id) is bool:
+			return {}
+	gear.unlocked=gd["unlocked"].duplicate()
+	if not gd.get("bag") in ["standard","hauler"] or not gd.get("weapon") in ["melee","ranged"] or not gd.get("armored") is bool:
+		return {}
+	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
+		return {}
+	if not integer(gd.get("magazine"),0,int(cfg["combat"]["magazine"])) or not integer(gd.get("reserve"),0,gear.reserve_cap()) or not integer(gd.get("locker"),0,gear.locker_capacity()):
+		return {}
+	gear.magazine=gd["magazine"]
+	gear.reserve=gd["reserve"]
+	gear.ammo_locker=gd["locker"]
+	var ld: Dictionary=data["ledger"]
+	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false) or not integer(ld.get("gold"),0,stock.treasury_capacity):
+		return {}
+	stock._stock=ld["stock"].duplicate()
+	stock._cargo=ld["cargo"].duplicate()
+	stock._cache=ld["cache"].duplicate()
+	stock._deposited=ld["deposited"].duplicate()
+	stock._gold=ld["gold"]
+	var faction:=Economy.new(stock,cfg)
+	var fd: Dictionary=data["faction"]
+	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,8) or fd["stage"]!=town.owned.size()-1:
+		return {}
+	if not fd.get("contract") is bool or not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
+		return {}
+	if not quantities(fd.get("targets"),stock.storage_capacity,false) or not quantities(fd.get("buy"),int(cfg["market"]["offer_units"]),false) or not quantities(fd.get("sell"),int(cfg["market"]["offer_units"]),false):
+		return {}
+	faction.recruited=fd["recruited"]
+	if fd["assignments"].size()!=faction.recruited or fd["posts"].size()>faction.recruited:
+		return {}
+	var posts_used: Dictionary={}
+	for id in range(faction.recruited):
+		var role: Variant=fd["assignments"].get(id)
+		if not role in ROLES:
+			return {}
+		if role=="guard":
+			var post: Variant=fd["posts"].get(id)
+			if not post is String or not town.post_keys().has(post) or posts_used.has(post):
+				return {}
+			posts_used[post]=true
+		elif fd["posts"].has(id):
+			return {}
+	if posts_used.size()!=fd["posts"].size():
+		return {}
+	faction.assignments=fd["assignments"].duplicate()
+	faction.guard_posts=fd["posts"].duplicate()
+	faction.targets=fd["targets"].duplicate()
+	faction.buy_left=fd["buy"].duplicate()
+	faction.sell_left=fd["sell"].duplicate()
+	faction.market_stage=fd["stage"]
+	faction.contract_done=fd["contract"]
+	faction.first_assigned=fd["assigned"]
+	if data["workers"].size()!=faction.recruited:
+		return {}
+	for id in range(faction.recruited):
+		var worker: Variant=data["workers"][id]
+		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
+			return {}
+		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not worker["cargo_kind"] in Ledger.KINDS):
+			return {}
+		var elapsed: Variant=worker.get("elapsed")
+		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
+			return {}
+		if Layout.inside_arena(worker["position"]):
+			return {}
+	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
+		return {}
+	for walker in data["walkers"]:
+		if not walker is Dictionary or not integer(walker.get("hp"),0,int(cfg["combat"]["walker_hp"])) or not position_ok(walker.get("position")) or not Layout.inside_arena(walker["position"]):
+			return {}
+	var player: Dictionary=data["player"]
+	if not position_ok(player.get("position")) or not integer(player.get("hp"),int(cfg["player"]["retreat_hp"]),int(cfg["player"]["max_hp"])):
+		return {}
+	for key in ["active","earned","claimed"]:
+		if not data["practice"].get(key) is bool:
+			return {}
+	if data["practice"]["claimed"] and not data["practice"]["earned"]:
+		return {}
+	if (data["practice"]["claimed"] or data["practice"]["earned"]) and not town.owned.has(Vector2i(2,0)):
+		return {}
+	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"data":data}

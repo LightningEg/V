@@ -89,7 +89,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore test-only Android signing key
+        if: github.event_name == 'push'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: outpost-debug-signing-v1
       - name: Install Android export template and tools
+        env:
+          OUTPOST_TEST_KEYSTORE_B64: ${{ secrets.OUTPOST_TEST_KEYSTORE_B64 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -100,7 +108,13 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable" "$HOME/.config/godot" "$HOME/.android"
           unzip -q android-templates.tpz 'templates/android_debug.apk' -d "$RUNNER_TEMP/android-export"
           cp "$RUNNER_TEMP/android-export/templates/android_debug.apk" "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
-          keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "${OUTPOST_TEST_KEYSTORE_B64:-}" ]; then
+            printf '%s' "$OUTPOST_TEST_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          elif [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -dname "CN=Outpost Test Only,O=Android,C=US"
+          fi
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storepass android | grep -E 'SHA256|fingerprint'
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
@@ -124,7 +138,7 @@ jobs:
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' android.log; then exit 1; fi
           test -s build/android/Outpost.apk
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          "$SDK/build-tools/34.0.0/apksigner" verify --verbose build/android/Outpost.apk
+          "$SDK/build-tools/34.0.0/apksigner" verify --verbose --print-certs build/android/Outpost.apk
           "$SDK/build-tools/34.0.0/aapt" dump badging build/android/Outpost.apk | tee android-badging.log
           grep -F "package: name='com.lightningeg.outpost'" android-badging.log
           grep -F "native-code: 'arm64-v8a'" android-badging.log
@@ -132,7 +146,7 @@ jobs:
       - name: Upload Android playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.031-Android
+          name: Outpost-v0.032-Android
           path: build/android/Outpost.apk
           if-no-files-found: error
           retention-days: 90
@@ -158,7 +172,7 @@ jobs:
       - name: Upload Windows playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.031-Windows
+          name: Outpost-v0.032-Windows
           path: build/windows/
           if-no-files-found: error
           retention-days: 90

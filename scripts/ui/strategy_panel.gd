@@ -119,7 +119,7 @@ func _panel() -> PanelContainer:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.offset_left=12
 	panel.offset_right=-12
-	panel.offset_top=350
+	panel.offset_top=370
 	panel.offset_bottom=-12
 	var skin:=StyleBoxFlat.new()
 	skin.bg_color=Color(0.09,0.15,0.11,0.97)
