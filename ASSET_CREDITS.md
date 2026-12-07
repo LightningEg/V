@@ -25,3 +25,6 @@ Original procedural region ground patches, tree boughs, roof solar detail, suppl
 
 ## v0.20
 Original procedural static mesh combinations and equipment-aware actor presentation, role tinting and simplified decoration. No imported third-party art, textures, audio or fonts; no new gameplay colliders.
+
+## Batch 0 asset pipeline — imported 2026-12-07
+The earlier original-only statements describe the procedural demo, not the newly supplied asset library. Batch 0 includes 14 GLB files (KayKit-derived CC0 character/building assets and generated props), palette materials, original SVG goods icons, generation and validation tooling, review images and the supplied KayKit CC0 notice. See [logs/04_ASSETS_PROVENANCE.md](logs/04_ASSETS_PROVENANCE.md), [license](assets/models/LICENSE_KayKit_CC0.txt), [review notes](docs/asset_review/batch0_notes.md), and [pipeline](tools/assets/README.md). Source pack names, pinned revisions and modifications are documented there. The Drive import preserves the 48 supplied files byte-for-byte; no gameplay scene or runtime code changed. Material remapping, animation integration and actual Godot/phone verification are separate tasks. Palette additions and art direction remain subject to the owner's review as noted in the supplied review notes.

@@ -37,3 +37,8 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Decisions and rationale:
 - Evidence (commit, tests, CI, artifacts; or explicitly not run):
 - Remaining issues / next step:
+
+## 2026-12-07 — Batch 0 asset library import
+- Owner supplied a Drive folder and asked to push it to V and merge the import. All 48 source files (5,758,384 bytes) transferred in original paths; 47 additions and the existing provenance document extended. Local SHA-256 Git blob calculations match the stored object IDs. Source import commit `5315de59df282fae11e1d669543e77f1b228612416197e21991154965ef4ceeb`.
+- Includes 14 GLBs, seven material/palette files, four SVG icons, 16 pipeline files, five review files, CC0 notice and updated provenance. KayKit-derived CC0 content is newly introduced; original demo procedural visuals remain in use until integration. Source pack revisions and license text retained; original source packs not committed.
+- Local validator rerun: 136/136 non-Khronos checks passed, using CairoSVG instead of unavailable rsvg-convert for the four 24px icon raster checks (local adapter only); Python/JS/shell syntax checks passed. Supplied historical validation report: 150/150 including Khronos, not independently rerun here. No gameplay integration or actual Android device verification; Godot CI required after import. Main remains design-document branch; target active gameplay branch `prototype/v0.1` only.
