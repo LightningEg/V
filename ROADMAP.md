@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P3.1 refinements implemented and verified; critical finite-gold progression hole reproduced, P3.2 decisions and device playtest pending before P4.
+Status: P3.2 complete in source and automated verification (350/350); Android v0.032 APK and rendered previews available. Real-device playtest remains before P4.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -123,7 +123,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
 | 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
-| 3: Strategy & construction | P3.1 build ready; review open | 271 assertions met, including one expected gold-hole diagnostic; [Android v0.031](https://github.com/LightningEg/V/actions/runs/47724599271/artifacts/16019361819) |
+| 3: Strategy & construction | P3.2 playtest ready | 350/350 checks, [Android v0.032](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020730037), [rendered previews](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020505553) |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |
 | 6: Alpha | Not started | — |
@@ -143,3 +143,6 @@ P3 verification: https://github.com/LightningEg/V/actions/runs/47723308894 — a
 
 ## P3.1 / proposed P3.2 gate
 See P3_REVIEW.md. P3.1 fixes demolition, cargo-preserving reroutes, worker safe routes, ammo locker and management feedback. P3.2 proposed: close gold exhaustion, refine territory value and guard assignments, minimal durable saves before P4, verify full economy playthrough and Android UX. Owner approval required for material changes. No P4 implementation started.
+
+## P3.2 completion
+Owner approved all P3 review recommendations. Implemented non-transferable gold shortfall recovery, milestone offers, eight distinct region benefits, stock targets, explicitly staffed guard posts, bounded construction, opt-in practice and one finite reward, versioned local saves with backup, portrait safe-area handling and rendered UI checks. Three starting-stock progression paths reach first claim without grants. 350/350 automated assertions met; CI https://github.com/LightningEg/V/actions/runs/47727590093. P4 remains gated on review and actual phone playtesting. P5 now extends existing save schema and adds policy automation rather than introducing first persistence.

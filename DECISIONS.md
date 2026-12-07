@@ -30,3 +30,6 @@ Existing hybrid construction and loadout design retained. Selected provisional f
 
 ## P3.1 refinement defaults
 Owner requested deep review and refinements. Implemented previously approved demolition concept with provisional 50% material refund and no overflow; bounded 24-round HQ locker, separate worker-safe paths and clearer UI. No material economy redesign implemented: proposed gold recovery/market restock, section identities, staffed guard model and moving minimal saves before P4 are awaiting owner approval. See P3_REVIEW.md.
+
+## P3.2 owner approval
+Owner: “Fix all” in response to P3 review. Implemented recommended recovery, finite milestone trade, region purpose, production targets, staffed posts, safe replay, construction bounds and earlier local saves. Chosen provisional defaults: one extra wood per missing gold; +5 capped offer units per claim; W30/S24/F10 initial targets; max4 depots/one per section, max1 workshop, max6 guard posts; region bonuses as BALANCE.md; training 8 gold once; 10s safe autosave; debug test signing cache (not production). P4 risk limits remain unchanged. Actual phone playtest and owner balance review outstanding.
