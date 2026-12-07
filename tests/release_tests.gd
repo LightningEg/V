@@ -169,6 +169,7 @@ func endurance(w: World) -> void:
 	var previous:=last.duplicate(true)
 	previous["sound"]=not bool(previous["sound"])
 	check(Save.write(interrupted,previous,w.config) and Save.read_best(interrupted,w.config)["data"]==previous,"temp cannot override committed primary")
+	check(Save.read_raw(interrupted+".bak")==last,"recovered orphan preserved as backup on next commit")
 	Save.clear(interrupted)
 	Save.clear(path)
 

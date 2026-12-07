@@ -66,6 +66,19 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	bytes.append_array(payload)
 	if bytes.size()>MAX_BYTES:
 		return false
+	# If the only valid copy is an interrupted staging file, protect it
+	# before opening the next staging file for writing.
+	var best: Dictionary={}
+	if not FileAccess.file_exists(path) or read_raw(path).is_empty():
+		best=read_best(path,cfg)
+	if best.get("recovered_temp",false):
+		var orphan: String=best.get("source_path","")
+		var rescue:=path+".recover.tmp"
+		if orphan!=rescue:
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(orphan),ProjectSettings.globalize_path(rescue))!=OK:
+				return false
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(rescue),ProjectSettings.globalize_path(path+".bak"))!=OK:
+			return false
 	var tmp:=path+".tmp"
 	var f:=FileAccess.open(tmp,FileAccess.WRITE)
 	if f==null:
@@ -87,19 +100,20 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
 
 static func read_best(path: String,cfg: Dictionary) -> Dictionary:
-	for candidate in [path,path+".bak",path+".tmp",path+".bak.tmp"]:
+	for candidate in [path,path+".bak",path+".tmp",path+".bak.tmp",path+".recover.tmp"]:
 		var data:=read_raw(candidate)
 		if not data.is_empty():
 			var staged:=decode(data,cfg)
 			if not staged.is_empty():
 				staged["backup"]=candidate!=path
-				staged["recovered_temp"]=candidate==path+".tmp" or candidate==path+".bak.tmp"
+				staged["recovered_temp"]=candidate!=path and candidate!=path+".bak"
+				staged["source_path"]=candidate
 				return staged
 	return {}
 
 static func clear(path: String) -> bool:
 	var ok:=true
-	for suffix in ["",".bak",".tmp",".bak.tmp"]:
+	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:
 		if FileAccess.file_exists(path+suffix) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))!=OK:
 			ok=false
 	return ok
@@ -272,7 +286,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
-	for suffix in ["",".bak",".tmp",".bak.tmp"]:
+	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:
 		if FileAccess.file_exists(path+suffix):
 			return true
 	return false
