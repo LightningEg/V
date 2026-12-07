@@ -6,6 +6,8 @@ Status: proposed by the AI design partner. The owner delegated the pressure desi
 
 ## 1. Design goal
 
+**Owner directive (overrides anything below): the game's sole purpose is stress-free fun, and it should practically play itself.** Pressure exists only as *interesting problems to optimize*, never as threat or anxiety. By default nothing bad happens to a player who does nothing: the settlement just grows more slowly than it could.
+
 Good planning must be worth more than simply waiting. Pressure should come from **visible, forecastable forces the player plans around**, not from surprise punishment. The setting stays relaxing: every bad outcome is bounded and recoverable, and nothing happens while the game is closed.
 
 Test for every pressure system: *Can the player see it coming? Can a better plan beat it? Is the worst case recoverable?* If any answer is no, redesign it.
@@ -58,16 +60,26 @@ An infected zone that slowly spreads from the map edges in simulated time. It is
 - **Frontier surges:** forecast at least one sim-minute ahead with a visible warning. Surges can hit **frontier outposts only** (never the HQ or core), under the existing loss caps: bounded building damage, at most one casualty per event, two healthy survivors always protected, recovery always possible. Guards, walls and positioning reduce or prevent losses, so planning visibly pays off.
 - Strategy: invest in military early to keep the map open, or turtle and specialize. Both are viable; the map gets smaller if you turtle.
 
-**⚠️ Rule change needing owner confirmation:** today's rules say "no automatic raids". Frontier surges are automatic, but they target only optional outposts, are forecast and capped, and can be switched off. A difficulty setting keeps the current behavior available:
-- **Peaceful:** no surges; the Blight spreads but never attacks. Combat is fully opt-in (current rules).
-- **Standard (recommended default):** forecast surges on frontier outposts only, with existing loss caps.
-- **Hard:** faster spread, larger surges, same hard floors (core protected, recovery guaranteed).
+**Difficulty (owner decision: stress-free by default):**
+- **Relaxed (default):** the Blight never attacks anything; it only slowly claims unowned land, and stops spreading entirely when the player isn't expanding. Combat is fully opt-in (the current "no automatic raids" rule stays). Clearing it is a satisfying optional project.
+- **Standard (opt-in):** forecast surges on frontier outposts only, never the HQ or core, with the existing loss caps.
+- **Challenge (opt-in):** faster spread, larger surges, same hard floors (core protected, recovery guaranteed).
 
 ### Layer 4 — Opportunity windows (choice pressure)
 
 Timed events that expire: caravans with rare goods, survivor groups seeking shelter, salvage sites, contracts ("deliver 40 planks by next winter for a blueprint"). **Missing one costs nothing but the opportunity.** They make you keep slack capacity and judge what's worth taking (the existing field opportunities evolve into this).
 
 ---
+
+## 3b. The Governor: the game plays itself
+
+To keep play around 80% watching and 20% deciding, a **Governor** (autopilot AI inside the sim) handles everything routine by default:
+- keeps needs met: queues food, housing and heating production before shortages, using the forecasts
+- auto-assigns worker roles and job priorities to remove the current bottleneck
+- auto-places routine buildings (housing, depots, storage) in sensible spots, on a "suggest" or "auto" setting
+- prepares for winter and runs safe trades within the player's spending rules
+
+The player steers with **goals and doctrines** instead of orders: "focus growth", "push to next tier", "build Beacon stage 2", "stockpile for winter", "clear the eastern Blight". The Governor explains what it's doing and why ("building 2 houses: Settlers need housing"). Every Governor decision can be overridden, locked or switched to manual per category. A player who only sets goals should still reach the Beacon; a player who optimizes by hand should reach it noticeably faster. That gap is where strategy lives.
 
 ## 4. How the game ends
 
@@ -100,8 +112,8 @@ Recommended structure: **runs with a win condition, followed by optional endless
 
 ## 5. Implementation order (roadmap after Phase 1)
 
-1. **Phase 1** (in progress): sim core, commander camera, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config, and keep everything in simulated time.
-2. **Phase 2 — Economy depth:** production chains (planks, tools, medicine…), population tiers and needs, housing, seasons, the bottleneck/forecast dashboard.
+1. **Phase 1** (in progress): sim core, commander camera, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config (default `relaxed`), and keep everything in simulated time.
+2. **Phase 2 — Economy depth and the Governor:** production chains (planks, tools, medicine…), population tiers and needs, housing, seasons, the bottleneck/forecast dashboard, and the first Governor version (needs + roles + routine building).
 3. **Phase 3 — The Blight and military:** spread model, scouting, squads and expeditions, purifier outposts, frontier surges with difficulty settings, a larger map.
 4. **Phase 4 — Endgame:** Beacon stages, run summary, new-outpost seeds, doctrines.
 5. **Phase 5 — Content and feel:** region variety, opportunity events, art pass with CC0 low-poly assets, scenario maps.

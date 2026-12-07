@@ -40,6 +40,7 @@ Phase 1 fixes the foundation. Later phases (not yours) will add production chain
 Read `DESIGN_DIRECTION.md` (on the owner's working branch, or ask for it) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
 - **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
 - **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
+- **The game's sole purpose is stress-free fun, and it should practically play itself.** When a choice is unclear, pick the option with less micromanagement and less anxiety. Sensible automatic defaults everywhere: a fresh player who taps nothing should see the settlement keep working.
 
 ---
 
@@ -58,7 +59,7 @@ Requirements:
 4. Views: `recruit.gd`, `walker.gd` and building nodes become thin visuals that interpolate toward sim positions each frame. `bootstrap_world.gd` shrinks to: build the scene, forward input as commands, drive the sim tick from `_physics_process`, and sync the views.
 5. One command entry point, e.g. `SimWorld.apply(command: Dictionary) -> Dictionary`, returning `{ok, reason, ...}`. All existing UI command paths (`faction_command`, `strategy_command`, `risk_command`, `autonomy_command`, mobile commands) route through it.
 6. Save/load (`session_save.gd`) serializes the sim state. Keep the schema's magic, checksum, backup and temp recovery. Bump `VERSION` and write a migration from v3.
-7. **Game clock:** the sim keeps a calendar in simulated time (tick → day → season → year, with lengths in `data/balance.json`), exposed read-only to the UI. Add a `difficulty` field (`peaceful` / `standard` / `hard`, default `standard`) to sim config and saves. No gameplay reads it yet; it's a hook for Phase 3.
+7. **Game clock:** the sim keeps a calendar in simulated time (tick → day → season → year, with lengths in `data/balance.json`), exposed read-only to the UI. Add a `difficulty` field (`relaxed` / `standard` / `challenge`, default `relaxed`) to sim config and saves. No gameplay reads it yet; it's a hook for Phase 3.
 8. **Speed:** because the sim is independent, add speeds 1×/2×/4×/8×/16× that run N fixed steps per frame, with a per-frame step budget so a slow phone degrades gracefully. Keep the existing safety rules: accelerated time never auto-starts risk, and active accepted combat forces 1×.
 9. **Acceptance:** all 684 existing checks still pass, or are migrated with identical intent. Never weaken an assertion to make it pass, and record every migrated test in the changelog. Add new tests for:
    - determinism: same seed + same commands ⇒ identical state hash after 10,000 steps
