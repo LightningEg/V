@@ -284,6 +284,7 @@ func _ready() -> void:
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
+	selection_card.priority_cycle.connect(_cycle_building_priority)
 	mini_navigation=Navigation.new()
 	mini_navigation.name="MiniNavigation"
 	hud.add_child(mini_navigation)
@@ -676,7 +677,7 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), inventory.gold(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed)
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
@@ -844,7 +845,16 @@ func _selection_text() -> String:
 				return ""
 			var w=sim.workers[id]
 			var cargo:="%d/%d%s" % [w.cargo,w.cap," "+w.cargo_kind if w.cargo>0 else ""]
-			return "Worker R%d · %s · %s\nCargo %s · route %d waypoints" % [id+1,w.requested_role.capitalize(),w.state,cargo,w.route.size()]
+			var total:=0.0
+			for key in w.time_in:
+				total+=float(w.time_in[key])
+			var share:=func(keys: Array) -> int:
+				var part:=0.0
+				for key in keys:
+					part+=float(w.time_in[key])
+				return int(round(part/total*100.0)) if total>0.0 else 0
+			var task:=" · doing %s" % w.task if w.task!="" else ""
+			return "Worker R%d · %s%s · %s\nCargo %s · route %d waypoints\nTime: %d%% working · %d%% walking · %d%% waiting" % [id+1,w.requested_role.capitalize(),task,w.state,cargo,w.route.size(),share.call(["working"]),share.call(["walking_loaded","walking_empty"]),share.call(["waiting","idle"])]
 		"building":
 			var index:=int(selection["id"])
 			if index>=settlement.buildings.size():
@@ -856,17 +866,37 @@ func _selection_text() -> String:
 			for w in sim.workers:
 				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
 					near+=1
-			return "%s · %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,near]
+			var text:="%s · %s · priority %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal")),near]
+			var sid:=sim.station_id(b["anchor"])
+			if sim.stations.has(sid):
+				var st=sim.stations[sid]
+				var sh: Dictionary=st.fact_shares()
+				text+="\nAmmo bench: %s · in %d/%d · out %d/%d\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
+			return text
 		"node":
 			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
 	return ""
+
+## Cycle the selected building's job priority: low -> normal -> high.
+func _cycle_building_priority() -> void:
+	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
+		return
+	var levels:=["low","normal","high"]
+	var index:=int(selection["id"])
+	var current:=levels.find(str(settlement.buildings[index].get("priority","normal")))
+	var result:=_run_command({"cmd":"jobs","action":"building_priority","index":index,"value":levels[(current+1)%3]})
+	notice=result["reason"]
+	_refresh_selection()
 
 func _refresh_selection() -> void:
 	if selection_card!=null:
 		var text:=_selection_text()
 		if text.is_empty():
 			selection={}
-		selection_card.show_text(text)
+		var caption:=""
+		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+			caption="Priority: %s (tap to change)" % str(settlement.buildings[int(selection["id"])].get("priority","normal")).capitalize()
+		selection_card.show_text(text,caption)
 
 func _input(event: InputEvent) -> void:
 	if not boot_ok or paused_game:
@@ -1113,6 +1143,18 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		faction.last_result = "Manage faction at safe HQ."
 		return false
 	var success := false
+	if action=="job_move":
+		# Reorder one job category up or down (id = its position in the list).
+		var order: Array=sim.job_board.priority_order.duplicate()
+		var swap:=id-1 if value=="up" else id+1
+		if id<0 or id>=order.size() or swap<0 or swap>=order.size():
+			return false
+		var moved: Variant=order[id]
+		order[id]=order[swap]
+		order[swap]=moved
+		var reordered:=_run_command({"cmd":"jobs","action":"order","order":order})
+		notice=reordered["reason"]
+		return reordered["ok"]
 	if action=="practice_reward":
 		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
 			practice_reward_claimed=true
@@ -1398,6 +1440,9 @@ func _restore_session(staged: Dictionary) -> void:
 	faction=staged["faction"]
 	risk=staged["risk"]
 	autonomy=staged["autonomy"]
+	sim.stations=staged["stations"]
+	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
+	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
 	sim.set_difficulty(data["sim"]["difficulty"])
 	sim.reset_accumulator()
@@ -1445,6 +1490,10 @@ func _restore_session(staged: Dictionary) -> void:
 		var saved_route: Array=record.get("route",[])
 		recruit.sim.route.assign(saved_route)
 		recruit.sim.produced=int(record.get("produced",0))
+		recruit.sim.task=str(record.get("task",""))
+		recruit.sim.job=record.get("job",{}).duplicate(true)
+		if record.get("time_in",{}).size()>0:
+			recruit.sim.time_in=record["time_in"].duplicate()
 		# A stored route is exact for this restored layout; legacy saves recompute it.
 		recruit.route_revision=settlement.revision if bool(record.get("route_fresh",false)) else -1
 		recruit._sync()

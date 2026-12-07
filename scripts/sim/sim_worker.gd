@@ -3,6 +3,8 @@ extends RefCounted
 ## Movement is kinematic along AStarGrid2D routes; the view only displays it.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
+const JOB_ROLES := ["transporter", "operator"]
+const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "generalist"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
@@ -29,6 +31,19 @@ var routes := {}
 var route: Array[Vector3] = []
 ## Cumulative units gathered by this worker; used for conservation audits.
 var produced := 0
+## Generalist: the job kind currently being done ("wood"/"scrap"/"food"/"transporter" or "").
+var task := ""
+## Current transport/operate job (the reservation lives here; the board derives from it).
+var job: Dictionary = {}
+## Optional refs set by the sim: job board (task choice) and strategy (ammo locker).
+var board: RefCounted
+var strategy: RefCounted
+## Facts only: seconds spent per activity.
+var time_in := {"working": 0.0, "walking_loaded": 0.0, "walking_empty": 0.0, "waiting": 0.0, "idle": 0.0}
+
+## The activity this worker is performing now (generalists switch between tasks).
+func work_kind() -> String:
+	return task if role == "generalist" else role
 
 func configure(id: int, settings: Dictionary) -> void:
 	recruit_id = id
@@ -48,7 +63,7 @@ func configure(id: int, settings: Dictionary) -> void:
 	}
 
 func request_role(value: String) -> void:
-	if health_status!="healthy" or not ["idle","wood","scrap","food","guard"].has(value):
+	if health_status!="healthy" or not ALL_ROLES.has(value):
 		return
 	requested_role = value
 	if requested_role == role:
@@ -66,6 +81,8 @@ func _start_role() -> void:
 	role = requested_role
 	elapsed = 0.0
 	route.clear()
+	job = {}
+	task = ""
 	if role == "idle":
 		if settlement!=null and position.distance_to(home)>0.2:
 			route=settlement.worker_path(position,home)
@@ -73,19 +90,39 @@ func _start_role() -> void:
 		else:
 			state = "idle"
 		return
-	if role in ["wood","scrap","food"] and int(target_policy.get(role,production_target))==0:
+	if role in JOB_ROLES:
+		# Transporters and operators wait at their workplace until the job runner gives them work.
+		state = "waiting"
+		return
+	if role == "generalist":
+		_pick_task()
+		return
+	_head_out(role)
+
+## Walk toward the work site of a gather/guard kind (or wait if its target is already met).
+func _head_out(kind: String) -> void:
+	if kind in ["wood","scrap","food"] and int(target_policy.get(kind,production_target))==0:
 		state="target met"
 		return
 	if settlement != null:
-		route = settlement.worker_path(position,settlement.destination(role,position,guard_post))
+		route = settlement.worker_path(position,settlement.destination(kind,position,guard_post))
 		state = "outbound" if not route.is_empty() else "path blocked"
 	else:
-		route.assign(routes[role])
+		route.assign(routes[kind])
 		state = "outbound"
+
+## Generalist: ask the job board for the highest-priority available job (gather or transport).
+func _pick_task() -> void:
+	task = board.generalist_choice(self) if board != null else ""
+	if task == "" or task == "transporter":
+		state = "waiting"
+		return
+	_head_out(task)
 
 func _begin_return() -> void:
 	if state in ["returning","blocked"]:
 		return
+	job = {}
 	route.clear()
 	if settlement != null:
 		route = settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
@@ -125,7 +162,7 @@ func step(delta: float, ledger: Ledger) -> void:
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
 		if state=="outbound" or state=="guarding":
-			route=settlement.worker_path(position,settlement.destination(role,position,guard_post))
+			route=settlement.worker_path(position,settlement.destination(work_kind(),position,guard_post))
 			state="outbound" if not route.is_empty() else "path blocked"
 		elif state=="going_home":
 			route=settlement.worker_path(position,home)
@@ -144,13 +181,18 @@ func step(delta: float, ledger: Ledger) -> void:
 	if state == "idle":
 		if requested_role != role:
 			_start_role()
+	elif state=="waiting":
+		if role == "generalist":
+			_pick_task()
+		elif requested_role != role:
+			_start_role()
 	elif state=="target met":
 		if requested_role!=role:
 			_start_role()
 		elif needs_production(ledger):
 			_start_role()
 	elif state == "outbound":
-		if role in ["wood","scrap","food"] and not needs_production(ledger):
+		if work_kind() in ["wood","scrap","food"] and not needs_production(ledger):
 			_begin_return()
 		elif _travel(delta):
 			state = "guarding" if role == "guard" else "gathering"
@@ -165,7 +207,7 @@ func step(delta: float, ledger: Ledger) -> void:
 			var cadence:=interval*work_factor
 			while elapsed >= cadence and cargo < cap and needs_production(ledger):
 				elapsed -= cadence
-				cargo_kind = role
+				cargo_kind = work_kind()
 				cargo += 1
 				produced += 1
 			if cargo >= cap or not needs_production(ledger):
@@ -185,8 +227,21 @@ func step(delta: float, ledger: Ledger) -> void:
 				state="returning" if not route.is_empty() else "path blocked"
 				return
 			var here:=settlement.holder_id_at(position) if settlement!=null else ""
-			cargo -= ledger.receive_worker(cargo_kind,cargo,here)
+			if cargo_kind == "ammo":
+				# Rounds are not stock: they go to the HQ ammo locker, and only there.
+				if here != Ledger.HQ_ID and settlement != null:
+					route = settlement.worker_path(position, Settlement.HQ)
+					state = "returning" if not route.is_empty() else "path blocked"
+					return
+				var moved := mini(cargo, strategy.locker_capacity() - strategy.ammo_locker) if strategy != null else 0
+				if moved > 0:
+					strategy.ammo_locker += moved
+					cargo -= moved
+			else:
+				cargo -= ledger.receive_worker(cargo_kind,cargo,here)
 		if cargo > 0:
+			if cargo_kind == "ammo":
+				return # locker full: keep the rounds until there is room
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
 			if settlement!=null and ledger.free_storage()>0:
 				var alternative:=settlement.deposit_route_with_room(position)
@@ -210,7 +265,7 @@ func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]
 
 func needs_production(ledger: Ledger,kind: String="") -> bool:
-	var chosen:=role if kind.is_empty() else kind
+	var chosen:=work_kind() if kind.is_empty() else kind
 	if not ["wood","scrap","food"].has(chosen):
 		return false
 	if ledger.free_storage()<=0:

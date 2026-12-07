@@ -100,6 +100,16 @@ func craft_ammo(workshop: bool) -> bool:
 	last_result="Crafted %d rounds." % rounds
 	return true
 
+## Load collected rounds: magazine first, then reserve, never beyond the carried caps.
+## Returns how many rounds were actually taken; the rest stays with the caller.
+func add_ammo(rounds: int) -> int:
+	var free:=int(cfg["combat"]["magazine"])+reserve_cap()-magazine-reserve
+	var moved:=maxi(0,mini(rounds,free))
+	var loaded:=mini(moved,int(cfg["combat"]["magazine"])-magazine)
+	magazine+=loaded
+	reserve+=moved-loaded
+	return moved
+
 func effective_weapon() -> String:
 	return "ranged" if weapon=="ranged" and magazine+reserve>0 else "melee"
 

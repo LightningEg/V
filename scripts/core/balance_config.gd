@@ -223,6 +223,9 @@ static func validate(data: Dictionary) -> String:
 		for kind in threats[key]:
 			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	var station_problem := validate_stations_and_jobs(data)
+	if not station_problem.is_empty():
+		return station_problem
 	var hero_problem := validate_hero_and_camera(data)
 	if not hero_problem.is_empty():
 		return hero_problem
@@ -280,4 +283,36 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
 		return "camera overview sizes must satisfy min <= size <= max"
+	return ""
+
+const JOB_CATEGORIES := ["supply", "food", "wood", "scrap", "storage"]
+static func validate_stations_and_jobs(data: Dictionary) -> String:
+	var stations: Variant = data.get("stations")
+	if not stations is Dictionary or not stations.get("ammo_bench") is Dictionary:
+		return "Missing stations.ammo_bench"
+	var bench: Dictionary = stations["ammo_bench"]
+	for key in ["input_capacity", "output_capacity", "work_seconds", "spots", "reach"]:
+		if not _positive(bench.get(key)):
+			return "Invalid stations.ammo_bench." + key
+	if int(bench["spots"]) > 3 or fmod(float(bench["spots"]), 1.0) != 0.0:
+		return "stations: 1-3 operator spots"
+	if int(bench["input_capacity"]) < 6 or int(bench["input_capacity"]) > 12 or int(bench["output_capacity"]) < 6 or int(bench["output_capacity"]) > 12:
+		return "station buffers must hold 6-12 units"
+	var recipe: Dictionary = data["combat"]["ammo_recipe"]
+	if int(recipe["scrap"]) > int(bench["input_capacity"]) or int(recipe["rounds"]) > int(bench["output_capacity"]):
+		return "station buffers must fit one recipe cycle"
+	var jobs: Variant = data.get("jobs")
+	if not jobs is Dictionary or not jobs.get("priority_default") is Array or not jobs.get("building_weights") is Dictionary:
+		return "Missing jobs section"
+	var order: Array = jobs["priority_default"]
+	if order.size() != JOB_CATEGORIES.size():
+		return "jobs.priority_default must list every category once"
+	for category in JOB_CATEGORIES:
+		if order.count(category) != 1:
+			return "jobs.priority_default must list every category once"
+	for key in ["low", "normal", "high"]:
+		if not _positive(jobs["building_weights"].get(key)):
+			return "Invalid jobs.building_weights." + key
+	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
+		return "Invalid jobs.request_fraction"
 	return ""

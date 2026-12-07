@@ -58,11 +58,34 @@ func deposit_and_recover(sim) -> int:
 		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": sim.hero.hp - previous, "full": full, "holder": holder})
 	return amount
 
+## Standing at a station: deliver carried inputs into it and collect finished goods.
+func serve_stations(sim) -> void:
+	if sim.combat_active:
+		return
+	for id in sim.station_ids():
+		var station = sim.stations[id]
+		if not station.within_reach(sim.hero.position):
+			continue
+		for good in station.recipe_in:
+			var carried: int = sim.inventory.cargo_snapshot().get(good, 0)
+			if carried > 0 and station.input_room() > 0:
+				var accepted: int = station.accept_input(good, mini(carried, station.input_room()))
+				sim.inventory.remove_cargo(good, accepted)
+				if accepted > 0:
+					sim.emit_event({"type": "station_fed", "id": id, "good": good, "amount": accepted})
+		var rounds: int = int(station.output.get("ammo", 0))
+		if rounds > 0:
+			var taken: int = sim.strategy.add_ammo(rounds)
+			station.take_output("ammo", taken)
+			if taken > 0:
+				sim.emit_event({"type": "ammo_collected", "id": id, "amount": taken})
+
 ## One tick of the hero's passive work. Mirrors the v0.20 frame order: deposit
 ## when on a pad, then (outside risk and combat) auto-gather while stationary.
 func tick(sim, delta: float) -> void:
 	if sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position):
 		deposit_and_recover(sim)
+	serve_stations(sim)
 	if sim.risk.is_active() or sim.combat_active:
 		return
 	update_gather(sim, delta)

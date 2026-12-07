@@ -68,6 +68,7 @@ func _run() -> void:
 	_hero_work_suite()
 	_combat_suite()
 	_storage_suite(cfg)
+	_station_suite(cfg)
 	_benchmark(cfg)
 	await _world_suite(cfg)
 	print("Sim core: ", n - fail, "/", n)
@@ -193,7 +194,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(live.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals uninterrupted continuation")
 	check(live.sim.workers[0].produced > 0 and restored.sim.clock.ticks == live.sim.clock.ticks, "continuation produced resources and clocks agree")
 	var data := Save.capture(live)
-	check(data["schema"] == 5 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 5 with sim clock and difficulty")
+	check(data["schema"] == 6 and data["sim"]["difficulty"] == "relaxed" and data["sim"]["ticks"] == live.sim.clock.ticks, "capture writes schema 5 with sim clock and difficulty")
 	var v3 := data.duplicate(true)
 	v3["schema"] = 3
 	v3.erase("sim")
@@ -202,7 +203,7 @@ func _world_suite(cfg: Dictionary) -> void:
 		worker.erase("route_fresh")
 		worker.erase("produced")
 	var migrated := Save.decode(v3, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 5 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == 6 and migrated["data"]["sim"]["ticks"] == 0 and migrated["data"]["sim"]["difficulty"] == "relaxed", "v3 save migrates to the current schema with day-1 relaxed defaults")
 	check(migrated["autonomy"].snapshot() == live.autonomy.snapshot() and migrated["inventory"].stock_snapshot() == live.inventory.stock_snapshot(), "v3 migration keeps policies and ledger exactly")
 	var bad := data.duplicate(true)
 	bad["sim"]["difficulty"] = "nightmare"
@@ -559,7 +560,7 @@ func _storage_suite(cfg: Dictionary) -> void:
 	owner.inventory.receive_worker("wood", 7, "depot_8_10")
 	var data := Save.capture(owner)
 	var round := Save.decode(data, cfg)
-	check(not round.is_empty() and round["inventory"].holders_snapshot() == owner.inventory.holders_snapshot(), "schema 5 round trip preserves every holder inventory")
+	check(not round.is_empty() and round["inventory"].holders_snapshot() == owner.inventory.holders_snapshot(), "schema 6 round trip preserves every holder inventory")
 	var v4 := data.duplicate(true)
 	v4["schema"] = 4
 	v4["ledger"].erase("holders")
@@ -573,3 +574,78 @@ func _storage_suite(cfg: Dictionary) -> void:
 	corrupt["ledger"]["holders"].erase("depot_8_10")
 	check(Save.decode(corrupt, cfg).is_empty(), "holders that do not match the built depots are rejected")
 	owner.queue_free()
+
+func bench_sim(seed_value: int, anchor: Vector2i = Vector2i(8, 14)) -> SimWorld:
+	var sim := make(seed_value)
+	sim.inventory.receive_worker("wood", 30)
+	sim.inventory.receive_worker("scrap", 30)
+	var placed: bool = sim.settlement.place("workshop", anchor, false, [])
+	sim.sync_stations()
+	if not placed:
+		printerr("bench fixture: workshop placement failed: ", sim.settlement.last_result)
+	return sim
+
+## C: stations produce only while operated; facts are tracked; the hero is a full operator.
+func _station_suite(cfg: Dictionary) -> void:
+	var sim := bench_sim(91)
+	var id: String = sim.station_ids()[0] if not sim.station_ids().is_empty() else ""
+	check(not id.is_empty() and sim.stations[id].spots == 1, "a workshop creates its ammo bench station")
+	var bench = sim.stations[id]
+	bench.accept_input("scrap", 10)
+	sim.hero.teleport(Vector3(-15, 0.8, -15))
+	for i in range(100):
+		sim.step()
+	check(bench.cycles == 0 and bench.output_total() == 0 and bench.state == "no_operator" and bench.input_total() == 10, "a station produces nothing without an operator")
+	check(bench.fact_shares()["no_operator"] > 0.99, "facts record the time spent with no operator")
+	sim.hero.teleport(bench.point)
+	for i in range(100):
+		sim.step()
+	check(bench.cycles >= 1, "the hero standing at the station operates it")
+	check(bench.consumed["scrap"] == bench.cycles * int(cfg["combat"]["ammo_recipe"]["scrap"]), "recipe consumption matches completed cycles exactly")
+	var ammo_loaded: int = sim.strategy.magazine + sim.strategy.reserve
+	var cap: int = int(cfg["combat"]["magazine"]) + sim.strategy.reserve_cap()
+	check(ammo_loaded > 0 and ammo_loaded <= cap, "the hero collects finished rounds into the finite magazine and reserve")
+	# Waiting for input / output full are distinct facts.
+	var dry := bench_sim(92)
+	var dry_bench = dry.stations[dry.station_ids()[0]]
+	dry.hero.teleport(dry_bench.point)
+	for i in range(30):
+		dry.step()
+	check(dry_bench.state == "waiting_input" and dry_bench.cycles == 0, "an operated station without inputs reports waiting for input")
+	var full := bench_sim(93)
+	var full_bench = full.stations[full.station_ids()[0]]
+	full.strategy.magazine = int(cfg["combat"]["magazine"])
+	full.strategy.reserve = full.strategy.reserve_cap()
+	full.hero.teleport(full_bench.point)
+	for i in range(400):
+		if full_bench.input_total() < 4:
+			full_bench.accept_input("scrap", 10)
+		full.step()
+	check(full_bench.state == "output_full" and full_bench.output_total() <= full_bench.output_capacity, "a full output buffer stops the station and says so (carried ammo is full, nothing deleted)")
+	# Hero feeds the bench from the backpack: units conserved.
+	var feed := bench_sim(94)
+	var feed_bench = feed.stations[feed.station_ids()[0]]
+	feed.inventory.accept_cargo({"scrap": 6})
+	feed.hero.teleport(feed_bench.point)
+	feed.step()
+	check(feed.inventory.cargo_total() == 0 and feed_bench.input_total() + feed_bench.consumed["scrap"] == 6, "hero delivers scrap from the backpack into the station input (conserved)")
+	# Determinism and persistence.
+	var a := bench_sim(95)
+	var b := bench_sim(95)
+	for copy in [a, b]:
+		copy.stations[copy.station_ids()[0]].accept_input("scrap", 10)
+		copy.hero.teleport(copy.stations[copy.station_ids()[0]].point)
+		for i in range(300):
+			copy.step()
+	check(a.state_digest() == b.state_digest(), "station production is deterministic and part of the state digest")
+	var snap: Dictionary = a.stations[a.station_ids()[0]].snapshot()
+	var twin = load("res://scripts/sim/sim_station.gd").new()
+	twin.configure("x", Vector2i.ZERO, Vector3.ZERO, cfg["stations"]["ammo_bench"], cfg["combat"]["ammo_recipe"])
+	check(twin.restore(snap) and twin.snapshot() == snap, "station state round-trips through save data")
+	snap["input"]["scrap"] = 999
+	check(not twin.restore(snap), "a station holding more than its buffer is rejected")
+	# The old instant craft command now points at the bench.
+	var cmd := bench_sim(96)
+	cmd.strategy.unlocked["ranged"] = true
+	var crafted: Dictionary = cmd.apply({"cmd": "strategy", "action": "craft", "id": "ammo"})
+	check(not crafted["ok"] and crafted["reason"].contains("ammo bench"), "HQ instant crafting is replaced by operating the bench")

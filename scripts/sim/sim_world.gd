@@ -16,6 +16,9 @@ const Commands = preload("res://scripts/sim/sim_commands.gd")
 const Hero = preload("res://scripts/sim/sim_hero.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
+const Station = preload("res://scripts/sim/sim_station.gd")
+const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
+const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -35,6 +38,9 @@ var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
 var events: Array = []
 var enemies: Array = []
+## Production stations by id (one per workshop building).
+var stations: Dictionary = {}
+var job_board: JobBoard = JobBoard.new()
 ## Inputs supplied by the view layer each frame; the sim never reads nodes.
 var hero_position: Vector3:
 	get: return hero.position
@@ -68,6 +74,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	strategy = Strategy.new(inventory, config)
 	settlement = Settlement.new(inventory, config)
 	risk = Threats.new(config)
+	job_board.configure(self, config)
 	for i in range(int(config["combat"]["walker_count"])):
 		var enemy := Enemy.new()
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
@@ -97,6 +104,8 @@ func add_worker(id: int) -> Worker:
 	worker.configure(id, config["workers"])
 	worker.settlement = settlement
 	worker.interval = strategy.work_interval()
+	worker.board = job_board
+	worker.strategy = strategy
 	workers.append(worker)
 	return worker
 
@@ -160,7 +169,7 @@ func tick_workers(delta: float) -> void:
 	for worker in workers:
 		if worker.health_status != "healthy":
 			continue
-		var kind: String = worker.role if worker.role in ["wood", "scrap", "food"] else worker.requested_role
+		var kind: String = worker.work_kind() if worker.work_kind() in ["wood", "scrap", "food"] else worker.requested_role
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
 		worker.work_factor = settlement.regional_factor(kind)
@@ -173,8 +182,13 @@ func tick_workers(delta: float) -> void:
 		worker.in_flight_by_kind = others
 		worker.in_flight_other = int(others.get(kind, 0))
 		var before_kind: String = worker.cargo_kind
+		var before_position: Vector3 = worker.position
 		var before_cargo: int = worker.cargo
-		worker.step(delta, inventory)
+		if JobRunner.active(worker):
+			JobRunner.step(worker, self, delta)
+		else:
+			worker.step(delta, inventory)
+		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
 		if carried.has(before_kind):
@@ -239,6 +253,86 @@ func drain_events() -> Array:
 	events = []
 	return out
 
+## Create/remove stations to match the built workshops (call after layout changes).
+func sync_stations() -> void:
+	var wanted := {}
+	var spec: Dictionary = config["stations"]["ammo_bench"]
+	for building in settlement.buildings:
+		if building["kind"] == spec["building"]:
+			var id := station_id(building["anchor"])
+			wanted[id] = true
+			if not stations.has(id):
+				var station := Station.new()
+				station.configure(id, building["anchor"], building["access"], spec, config["combat"]["ammo_recipe"])
+				stations[id] = station
+	for id in stations.keys():
+		if not wanted.has(id):
+			stations.erase(id)
+
+## A station with goods inside must be emptied before its building can be removed.
+func station_blocking_demolition(cell: Vector2i):
+	var index := settlement.building_at(cell)
+	if index < 0:
+		return null
+	var anchor: Vector2i = settlement.buildings[index]["anchor"]
+	var id := station_id(anchor)
+	if stations.has(id) and (stations[id].input_total() > 0 or stations[id].output_total() > 0):
+		return stations[id]
+	return null
+
+func station_id(anchor: Vector2i) -> String:
+	return "ammo_bench_%d_%d" % [anchor.x, anchor.y]
+
+func station_ids() -> Array:
+	var ids: Array = stations.keys()
+	ids.sort()
+	return ids
+
+## Number of people operating a station this tick: the hero standing at it plus NPC operators.
+func operators_at(station) -> int:
+	var count := 0
+	if not combat_active and station.within_reach(hero.position):
+		count += 1
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position):
+			count += 1
+	return count
+
+func tick_stations(delta: float) -> void:
+	for id in station_ids():
+		var station = stations[id]
+		station.step(delta, operators_at(station))
+
+## Facts only: classify what a worker did this step (working, walking loaded/empty, waiting, idle).
+func _account_time(worker, delta: float, before: Vector3) -> void:
+	var bucket := "idle"
+	if worker.state in ["gathering", "operating", "guarding"]:
+		bucket = "working"
+	elif worker.position.distance_to(before) > 0.0001:
+		bucket = "walking_loaded" if worker.cargo > 0 else "walking_empty"
+	elif worker.state in ["waiting", "target met", "blocked", "path blocked"]:
+		bucket = "waiting"
+	worker.time_in[bucket] = float(worker.time_in[bucket]) + delta
+
+## Per-role shares of time (facts for the UI). Keys are role names; values map activity -> 0..1.
+func role_facts() -> Dictionary:
+	var sums := {}
+	for worker in workers:
+		var role: String = worker.requested_role
+		if not sums.has(role):
+			sums[role] = {"working": 0.0, "walking_loaded": 0.0, "walking_empty": 0.0, "waiting": 0.0, "idle": 0.0}
+		for key in worker.time_in:
+			sums[role][key] += float(worker.time_in[key])
+	var shares := {}
+	for role in sums:
+		var total := 0.0
+		for key in sums[role]:
+			total += float(sums[role][key])
+		shares[role] = {}
+		for key in sums[role]:
+			shares[role][key] = float(sums[role][key]) / total if total > 0.0 else 0.0
+	return shares
+
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):
 		return false
@@ -270,6 +364,7 @@ func step() -> void:
 	hero.step(fixed_step, hero_colliders())
 	hero_work.tick(self, fixed_step)
 	HeroCombat.tick(self, fixed_step)
+	tick_stations(fixed_step)
 	if not combat_active:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
@@ -298,6 +393,6 @@ func state_digest() -> int:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))

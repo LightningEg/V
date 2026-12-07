@@ -254,5 +254,30 @@
   "hero": {
     "aura_radius": 4.0,
     "aura_interval_factor": 0.85
+  },
+  "stations": {
+    "ammo_bench": {
+      "building": "workshop",
+      "input_capacity": 10,
+      "output_capacity": 12,
+      "work_seconds": 2.0,
+      "spots": 1,
+      "reach": 1.3
+    }
+  },
+  "jobs": {
+    "priority_default": [
+      "supply",
+      "food",
+      "wood",
+      "scrap",
+      "storage"
+    ],
+    "building_weights": {
+      "low": 0.5,
+      "normal": 1.0,
+      "high": 2.0
+    },
+    "request_fraction": 0.5
   }
 }
