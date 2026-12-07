@@ -80,7 +80,8 @@ func _run() -> void:
 		assign(sim, 1, "food")
 		run(sim, 800)
 	check(summer.workers[0].produced > spring.workers[0].produced and absf(float(summer.workers[0].produced) / float(spring.workers[0].produced) - 1.15) < 0.12, "a summer gatherer really produces about 15%% more (%d vs %d units)" % [summer.workers[0].produced, spring.workers[0].produced])
-	check(cold.workers[1].produced < spring.workers[1].produced and absf(float(cold.workers[1].produced) / float(spring.workers[1].produced) - 0.7) < 0.12 and cold.workers[0].produced == spring.workers[0].produced, "a winter food gatherer produces about 30%% less, wood is unaffected (%d vs %d units)" % [cold.workers[1].produced, spring.workers[1].produced])
+	check(cold.workers[1].produced < spring.workers[1].produced and cold.workers[0].produced == spring.workers[0].produced, "a winter food gatherer produces less, wood is unaffected (%d vs %d units, trips included)" % [cold.workers[1].produced, spring.workers[1].produced])
+	check(absf(cold.workers[1].work_factor / spring.workers[1].work_factor - 1.0 / 0.7) < 0.01 and absf(cold.workers[0].work_factor - spring.workers[0].work_factor) < 0.0001, "winter lengthens the food gathering action by exactly 1/0.7 and leaves wood alone")
 	var builds := {}
 	for pair in [[0, "spring"], [8, "winter"]]:
 		var b := make(504, pair[0])
@@ -104,12 +105,12 @@ func _run() -> void:
 		assign(night, id, ["wood", "scrap", "food"][id])
 	run_to(night, DUSK - 1)
 	check(not night.clock.is_night() and night.workers.all(func(w): return w.state != "sleeping"), "nobody sleeps in daylight")
-	run(night, 400)
-	check(night.clock.is_night() and night.workers.all(func(w): return w.sleeping), "three tickets into the night every unlit worker has gone to bed")
-	run(night, 100)
+	run_to(night, DUSK + 60)
+	check(night.clock.is_night() and night.workers.all(func(w): return w.sleeping), "six seconds into the night every unlit worker has gone to bed")
+	run_to(night, DUSK + 200)
 	check([0, 1, 2].all(func(id): return asleep(night, id)), "they sleep at home (state sleeping, at their bed)")
 	var produced_at_night := [night.workers[0].produced, night.workers[1].produced, night.workers[2].produced]
-	run(night, 100)
+	run_to(night, DUSK + 280)
 	check(produced_at_night == [night.workers[0].produced, night.workers[1].produced, night.workers[2].produced], "nobody produces anything while asleep")
 	run_to(night, 5)
 	check(not night.clock.is_night() and night.workers.all(func(w): return not w.sleeping and w.state != "sleeping"), "everyone is up at dawn")
@@ -136,7 +137,7 @@ func _run() -> void:
 	for id in [0, 1]:
 		lit.faction.set_target(["wood", "scrap"][id], 300)
 		assign(lit, id, ["wood", "scrap"][id])
-	run_to(lit, DUSK + 300)
+	run_to(lit, DUSK + 60)
 	check(bool(lit.daynight.lamps[lamp]["lit"]) and lit.daynight.lamp_fuel(lamp) == 1 and int(lit.daynight.lamps[lamp]["burned"]) == 1, "at dusk a lamp with fuel burns exactly one unit and lights up")
 	check(lit.workers[0].sleeping == false and lit.workers[1].sleeping, "the wood worker's workplace is lit so they keep working; the scrap worker goes to bed")
 	var wood_before: int = lit.workers[0].produced
@@ -151,7 +152,7 @@ func _run() -> void:
 	dark.daynight.sync_lamps()
 	dark.faction.set_target("wood", 300)
 	assign(dark, 0, "wood")
-	run_to(dark, DUSK + 300)
+	run_to(dark, DUSK + 60)
 	check(not bool(dark.daynight.lamps[dark_lamp]["lit"]) and dark.workers[0].sleeping, "a lamp without fuel gives no light: the worker sleeps")
 	# Transporters bring fuel to lamps through normal requests.
 	var haul := make(507)
@@ -170,9 +171,9 @@ func _run() -> void:
 	for id in [0, 1]:
 		bird.faction.set_target(["wood", "scrap"][id], 300)
 		assign(bird, id, ["wood", "scrap"][id])
-	run_to(bird, DUSK + 120)
+	run_to(bird, DUSK + 60)
 	check(bird.clock.night_progress() < 0.33 and not bird.workers[0].sleeping and bird.workers[1].sleeping, "an Early bird is still at work early in the night while everyone else sleeps")
-	run_to(bird, DUSK + 160)
+	run_to(bird, DUSK + 150)
 	check(bird.clock.night_progress() > 0.33 and bird.workers[0].sleeping, "after the first third of the night the Early bird goes to bed too")
 
 	# --- The hero can act at night.
@@ -256,7 +257,7 @@ func _run() -> void:
 	for id in [0, 1, 2]:
 		world.faction.set_target(["wood", "scrap", "food"][id], 300)
 		world.sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": ["wood", "scrap", "food"][id], "quantity": 1})
-	run_to(world.sim, DUSK + 500)
+	run_to(world.sim, DUSK + 100)
 	check(world.sim.workers.any(func(w): return w.sleeping) and bool(world.sim.daynight.lamps[w_lamp]["lit"]), "fixture: sleepers and a burning lamp in the middle of the night")
 	var path := "user://m4-regression.dat"
 	Save.clear(path)
