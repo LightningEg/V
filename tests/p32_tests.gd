@@ -139,7 +139,7 @@ func _run() -> void:
 	world.faction_command("assign",2,"wood",1)
 	run_workers(world,150)
 	check(world.inventory.stock_snapshot()["wood"]==32 and world.recruits.all(func(r):return r.cargo==0),"three workers respect one shared stock target")
-	var before:=world.inventory.stock_snapshot()["wood"]
+	var before: int=world.inventory.stock_snapshot()["wood"]
 	run_workers(world,60)
 	check(world.inventory.stock_snapshot()["wood"]==before,"no pointless production after target")
 	world.faction_command("sell",-1,"wood",5)
