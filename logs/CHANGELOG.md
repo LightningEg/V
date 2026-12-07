@@ -87,6 +87,12 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests (same intent): ammo-bench fixtures place an `ammo_bench` instead of a workshop (jobs, sim, p3, p32, construction); the one "spots > 3 rejected" check moved to content validation (`stations.reach` is validated instead); schema expectations use `Save.VERSION`; content tests gained M2 data-rule mutations.
 - Limitations / owner questions: kiln/smelter/workshop/farm/herb recipes need Settlers/Engineers, so only the hero (or test-set tiers) can run them until M3; no warehouse-filter or hut-selection UI beyond the building card text and the Upgrade button (storage-rule UI is M5); NPC/hero backpack recipes at the workshop come in M5; building tier unlocks come in M3; the shore/farmland sections are placeholder tags until the procedural map in Phase 3; gatherers still drop off at holders only (no direct drop into station inputs). CI result for this commit not yet seen.
 
+## 2026-12-07 — Asset-designer handoff: patches 0001-0002 applied (view/test only)
+- Source: `Outpost_Handoff_for_AI.zip` (README prompt, five patches, bundle). Per its prompt only 0001-0002 are applied now; 0003-0005 (art track: palette, building models, hero/Shambler look) are held until the owner approves, because the Phase 2 brief keeps placeholder visuals during the mechanics milestones.
+- 0001: the rendered smoke test uses its own save file (cleared before and after) and closes the intro guide; the refused-raid fixture no longer ticks risk; `_tick_risk` returns early with no active wave. 0002: animation uses existing rig clips (operate/build/idle_2/hit), feet-planted `ActorModel.locomotion()`, no-depth-test billboard labels; new `tests/look_tests.gd` in the gate and CI.
+- Evidence (desktop headless/xvfb, not phone): full gate 22 scripts green after applying (look_tests 13/13, m2 76, content 49, sim 108, jobs 43, construction 47, others unchanged); rendered smoke 63/63; CI result for this push not yet seen. The handoff's own measurements (30/30 look tests after all five patches, asset validator) were not re-run because 0003-0005 are not applied.
+- Handoff suggestions for M3-M7 (beds in house models, light pools instead of per-lamp lights, worker speed vs figure size, HUD density) are recorded for the owner; none acted on.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:
