@@ -24,18 +24,7 @@ theme/custom="res://assets/outpost_theme.tres"
 pointing/emulate_mouse_from_touch=true
 
 [rendering]
-textures/vram_compression/compress_with_gpu=false
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 
 textures/vram_compression/import_etc2_astc=true
-
-[import_defaults]
-
-scene={
-"gltf/embedded_image_handling": 3
-}
-texture={
-"compress/mode": 0,
-"detect_3d/compress_to": 0
-}
