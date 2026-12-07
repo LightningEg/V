@@ -1873,6 +1873,9 @@ func _update_build_ghost() -> void:
 func ensure_recruit_views() -> void:
 	while recruits.size()<sim.workers.size():
 		_spawn_recruit(recruits.size())
+	# A save must describe the sim, never a stale view.
+	for recruit in recruits:
+		recruit._sync()
 
 ## Fixture helper (tests only): see SimWorld.debug_admit_survivor.
 func debug_admit_survivor() -> int:

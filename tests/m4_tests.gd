@@ -39,13 +39,22 @@ func assign(sim: SimWorld, id: int, role: String) -> void:
 	sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role, "quantity": 1})
 ## A lamp post whose light covers the given point (scan the starting territory).
 func lamp_near(sim: SimWorld, point: Vector3, radius: float) -> String:
+	# Nearest cells first, so the first valid preview is the answer (previews are the slow part).
+	var cells: Array = []
 	for x in range(8, 16):
 		for y in range(8, 16):
-			if sim.settlement.preview("lamp_post", Vector2i(x, y), false, [])["ok"]:
-				var access: Vector3 = sim.settlement.preview("lamp_post", Vector2i(x, y), false, [])["access"]
-				if Vector3(access.x - point.x, 0.0, access.z - point.z).length() <= radius - 0.3:
-					if sim.settlement.place("lamp_post", Vector2i(x, y), false, []):
-						return "lamp_post_%d_%d" % [x, y]
+			var c := sim.settlement.cell_center(Vector2i(x, y))
+			var d := Vector3(c.x - point.x, 0.0, c.z - point.z).length()
+			if d <= radius - 0.5:
+				cells.append([d, Vector2i(x, y)])
+	cells.sort_custom(func(a, b): return a[0] < b[0])
+	for entry in cells:
+		var cell: Vector2i = entry[1]
+		var p: Dictionary = sim.settlement.preview("lamp_post", cell, false, [])
+		if p["ok"]:
+			var access: Vector3 = p["access"]
+			if Vector3(access.x - point.x, 0.0, access.z - point.z).length() <= radius - 0.3 and sim.settlement.place("lamp_post", cell, false, []):
+				return "lamp_post_%d_%d" % [cell.x, cell.y]
 	return ""
 func asleep(sim: SimWorld, id: int) -> bool:
 	return sim.workers[id].state == "sleeping" and sim.workers[id].position.distance_to(sim.daynight.sleep_point(sim.workers[id])) < 0.3
@@ -273,7 +282,11 @@ func _run() -> void:
 	var parts_b: Dictionary = restored.sim.state_parts()
 	for key in parts_a:
 		if var_to_str(parts_a[key]) != var_to_str(parts_b[key]):
-			printerr("DIVERGE ", key, ": ", var_to_str(parts_a[key]).left(300), " | ", var_to_str(parts_b[key]).left(300))
+			printerr("DIVERGE ", key)
+			if key == "workers":
+				for i in range(parts_a[key].size()):
+					if var_to_str(parts_a[key][i]) != var_to_str(parts_b[key][i]):
+						printerr("  worker ", i, ": ", var_to_str(parts_a[key][i]), " | ", var_to_str(parts_b[key][i]))
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored state digest equals the saved state")
 	for i in range(DAY):
 		world.sim.step()
