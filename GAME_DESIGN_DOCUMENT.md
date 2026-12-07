@@ -644,3 +644,233 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Characters | All characters human, one shared rig and animation set |
 | Assets | Claude designs and generates them: scripted Blender models (glTF), procedural effects, SVG icons; CC0 humanoid rig and animations as the base for characters |
 | Tone | Hopeful, cozy post-apocalypse |
+
+---
+
+# Part B — Detailed systems
+
+## 18. NPC behaviour rules
+
+These rules define exactly what each person does. They run inside the deterministic sim; ties are always broken by unit id.
+
+### 18.1 Decision order (checked whenever a person finishes an action)
+1. **Knocked out** → limp home (or to the Clinic if it has medicine and a free bed).
+2. **Night, and the workplace is unlit** → walk home and sleep. People with *Early bird* keep working for the first third of the night.
+3. **Hungry** (once per day, after waking) → walk to the nearest holder with food (reserves may be used for eating) and eat 1 meal. No food: mark hungry (work 30% slower that day) and continue.
+4. **Carrying goods that don't belong to the current job** → deliver them to the nearest holder that accepts them first. Cargo is never dropped or lost.
+5. **Do the role's job** (§18.2).
+6. **Nothing to do** → **stay at the workplace and wait (owner decision: strictly in role).** It shows as *Idle* in the facts. Idle people never wander off to other jobs. The **Generalist** role exists for people the player wants to be flexible.
+
+### 18.2 Role behaviour
+| Role | Loop | Notes |
+|---|---|---|
+| **Gatherer** | Walk to the nearest free node spot in the assigned area → gather until the carry is full or the node is empty → deliver → repeat. | **Drop-off order:** a construction site or station input that requests this good (within 1.5× the distance to the hut) → the assigned hut → the nearest storage that accepts it. Optional rule: "stop when storage has X". |
+| **Transporter** | Take the best open request → walk to the source → pick up → deliver → repeat. | **Requests:** station input below 50%; station output at 50% or more; site missing materials; hut at 75% or more; storage rules ("keep X at HQ"). **Score** = priority weight ÷ (walk to source + walk source → destination). One good per trip, as much as fits. Quantities in transit are reserved, so two transporters never fetch the same units. **Routed** transporters only serve their routes, in a loop. |
+| **Operator** | Walk to the assigned station spot → run cycles while inputs are present → wait at the spot when they're not. | Never fetches inputs (strictly in role); the waiting time shows as *Waiting for input*. |
+| **Builder** | Take the highest-priority site that has enough delivered materials for the next work step → work → repeat. | Up to 3 builders per site. Never carries materials (that's transporters' or gatherers' work, or the hero's). Repairs count as sites. |
+| **Generalist** | Each time, do the highest-priority available job among gather / transport / build. | The flexible early-game role. It never operates stations or fights. |
+| **Fighter** | Follow the current order queue (§9.4). | With no order: protect the HQ area. |
+| **Scout** | Walk to the nearest unrevealed tile in or next to owned regions → reveal → repeat; return home at night. | Avoids Blight unless escorted. |
+| **Medic** | Operate the Clinic: treat an injured person (short work + 1 medicine). | |
+
+### 18.3 Priorities and reservations
+- **Player priorities:** a drag-ordered list of job categories (housing, food, construction, production, storage rules), plus a per-building priority (low / normal / high = weight 0.5 / 1 / 2).
+- **Reservations:**
+  - one gatherer per node spot
+  - request quantities in transit
+  - one person per operator spot
+  - up to 3 builders per site
+  - one bed per person
+- **Movement:** grid A* pathfinding; desire paths and roads lower path cost; people pass through each other (no traffic jams), so layout matters through distance, not congestion.
+
+### 18.4 What the facts track
+Each person's time in: *Working · Walking loaded · Walking empty · Waiting · Idle · Eating · Sleeping · Injured*. Each station's time in: *Working · Waiting for input · Output full · No operator · Night*.
+
+---
+
+## 19. Layout: distance only (owner decision)
+
+There are **no neighbourhood bonuses or penalties** between buildings. Layout matters through:
+1. **Walking distance:** between nodes, huts, storage, stations, sites and homes. This is the main lever.
+2. **Path speed:** desire paths (+10%), worn roads (+20%), paved roads (+30%) form where people walk.
+3. **Storage placement:** huts and warehouses near work cut walking.
+4. **Buffers:** station buffer sizes (by level) decide how far transporters can fall behind before a station waits.
+5. **Space:** each region has 8×8 build cells, and buildings take 1–16 cells, so space near rich nodes is precious.
+6. **Night lighting:** lamp posts keep a lit radius working at night. This is a lighting rule rather than a building-to-building bonus; the owner can remove it if it feels too fiddly.
+7. **Regions:** biome bonuses apply per region, not per neighbour.
+
+**Placement aid:** while placing, an overlay shows the walking distance (in seconds) to the nearest input source, output destination and storage, so the player can judge a spot without math.
+
+---
+
+## 20. Balance targets and tuning model
+
+### 20.1 Milestone targets (Relaxed, typical player, owner decision)
+| Milestone | Target play time | Population | Notes |
+|---|---|---|---|
+| First hand-off (first survivor) | 2–3 min | 2 | |
+| First station operated | 7–8 min | 5 | |
+| **Settlers** | **≈ 20 min** | 10–12 | first winter around 16–22 min |
+| First claim | 35–45 min | 14–18 | |
+| **Engineers** | **≈ 1.5 h** | 25–30 | |
+| **Pioneers** | **≈ 4 h** | 45–55 | |
+| **Beacon lit** | **≈ 6 h** | 55–65 | |
+
+"Typical player" means a mix of 1× and fast-forward. These are measured two ways: by a scripted **reference-player bot** in the headless sim (a reasonable but non-optimal staffing plan), and by human playtests. A skilled optimizer should be about 30% faster. A player who barely touches the setup should still reach the Beacon in about 10 h.
+
+### 20.2 Hand-off curve (how much the hero carries)
+| Time | Share of goods moved by the hero |
+|---|---|
+| 0–2 min | 100% |
+| 10 min | about 40% |
+| 1 h | about 15% |
+| 3 h+ | under 5% (optional, for fun) |
+
+### 20.3 Throughput model (used for tuning)
+A gatherer's output per working minute:
+
+```
+units/min = 60 × C / (2·d/v + C·g + h)
+  C = carry (8), d = distance to drop-off (m), v = speed (3.5 m/s),
+  g = gather time per unit (2 s), h = drop-off handling (1 s)
+```
+
+Example: d = 15 m gives 60×8 / (8.6 + 16 + 1) ≈ 19 units/min, about 28 per in-game workday (90 s). At d = 40 m it falls to about 14 units/min. That's why distance matters.
+
+**Target ratios** (values in §5 are calibrated to hit these, at moderate distances):
+| Relationship | Target |
+|---|---|
+| Food gatherers : people (Survivor tier) | 1 : 8 |
+| Wood gatherers per sawmill operator | 2 |
+| Transporters per 6 producers (medium layout) | 1–2 |
+| Fuel per winter (10 houses) | ≈ 30, from 1 kiln operator over the autumn |
+| Builders per active site | 1–3; a shelter ≈ 20 work units (one builder ≈ 30 s) |
+
+### 20.4 Tuning rules
+- Tune with the bot first, then confirm with humans.
+- Never tune by adding timers (R6) or by making every option equal.
+- Keep a recorded baseline per release: time to each milestone, plus idle and walking shares per role.
+
+---
+
+## 21. Screen layouts (portrait 540×960)
+
+```
+MAIN VIEW (default)                     OVERVIEW MAP (pinch out)
+┌──────────────────────────────┐        ┌──────────────────────────────┐
+│ 🪵42↑ ⚙18→ 🍎30↓ 💧12↑ ☀D6 Sum│        │ ⟵ Hero    Build  People  QM  │
+│ ▶1× ⏩            [≡ menu]    │        │                              │
+│ Goal: Settlers 2/6 ━━━━──    │        │   [regions, buildings,       │
+│                              │        │    people dots, routes,      │
+│         (3D follow-cam       │        │    fighter orders, Blight]   │
+│           on the hero)       │        │                              │
+│                              │        │  tap = select / assign       │
+│                              │        │  drag = route or order       │
+│ ♥▮▮▮▮▮▯  🎒 14/20            │        │                              │
+│                       [Act]  │        │ [Selected: Sawmill L1      ] │
+│    (floating joystick)       │        │ [Working 62% · +1 operator ] │
+└──────────────────────────────┘        └──────────────────────────────┘
+
+BUILDING CARD (tap a building)          PEOPLE PANEL
+┌──────────────────────────────┐        ┌──────────────────────────────┐
+│ Sawmill · L1      [Upgrade]  │        │ People 14   Unassigned 1     │
+│ Recipe: 2 wood → 1 planks    │        │ Gatherer    5  [−][+]        │
+│ In  ▮▮▮▯▯▯ 3/6  Out ▮▯▯▯ 1/6 │        │ Transporter 2  [−][+]        │
+│ Operators: Mara ●  ○  (+)    │        │ Operator    3  [−][+]        │
+│ Last day: Working 62%        │        │ Builder     2  [−][+]        │
+│   Waiting for input 30%      │        │ Fighter     1  [−][+]        │
+│   Output full 8%             │        │ Generalist  1  [−][+]        │
+│ Priority: low [normal] high  │        │ Priorities: Food ≡ Build ≡ … │
+│ [Move] [Demolish]            │        │ Injured: 0                   │
+└──────────────────────────────┘        └──────────────────────────────┘
+
+QUARTERMASTER FACTS                     CARAVAN (walk up to the wagon)
+┌──────────────────────────────┐        ┌──────────────────────────────┐
+│ Goods    made/used  trend    │        │ Rust Road Traders · 2 days   │
+│ Wood     +48/-40   ↑         │        │ 10 scrap  → seeds blueprint  │
+│ Food     +22/-26   ↓ 4 days  │        │ 8 planks  → 1 survivor       │
+│ Stations                     │        │ 6 food    → backpack +4      │
+│ Sawmill  wait input 30%  ▸   │        │ 12 wood   → 4 metal          │
+│ Kiln     no operator     ▸   │        │                              │
+│ Roles   working/walking/idle │        │ [Trade] uses goods in your   │
+│ Gatherer   48% / 47% / 5%  ▸ │        │  backpack + HQ               │
+│ Winter in 3 days: fuel 12/30 │        │                              │
+└──────────────────────────────┘        └──────────────────────────────┘
+```
+
+Rows marked ▸ jump the camera to the thing. There are no auto-fix buttons anywhere.
+
+Other screens: Hero panel (at HQ: gear slots, backpack, perk ranks); Build drawer (buildings by tier, costs, distance overlay while placing); Start screen (seed, traits, mini-map, difficulty, *[Start] [Reroll] [Enter seed]*).
+
+---
+
+## 22. Content lists
+
+### 22.1 Ruins (explored physically: walk in, search rooms by standing, fight, carry loot)
+| Ruin | Where (distance band) | Guaranteed find | Also |
+|---|---|---|---|
+| **Radio tower** | 2–3 regions | Workshop blueprint; radio (the Beacon reveal once repaired) | scrap, 1 camp nearby |
+| **Garage** | 2–4 | Smelter blueprint | metal, tools |
+| **Farmstead** | 1–3 (farmland) | Farm blueprint (seeds) | food, 2–3 survivors |
+| **Clinic ruin** | 3–4 | Clinic upgrade L2 | medicine |
+| **Electronics store** | 4–5 | Electronics lab blueprint | components |
+| **Water works** | 3–5 (river) | Purifier blueprint | water pump |
+| **Bunker** | 5–6 | Radio blueprint (Pioneers) | rare gear |
+| **Power station** | 5–6 | Beacon stage 3 intel | components, a nest guard |
+
+### 22.2 Rescue camps
+| Camp | People | Condition |
+|---|---|---|
+| Roadside tent | 2 | none; walk there |
+| Ruin holdouts | 3 | clear the few infected nearby |
+| Stranded workers | 2–3 Settlers | bring 6 food when you arrive |
+| Blight-surrounded camp | 4 | clear the surrounding Blight patch |
+
+### 22.3 Caravans
+| Caravan | Typical offers |
+|---|---|
+| **Rust Road Traders** | scrap ↔ wood, metal, blueprints (farm, lamp) |
+| **Green Hands** | food, seeds, herbs, a survivor with *Green thumb* |
+| **Tinkers** | backpack upgrades, tools, ammo, components (rare) |
+| **Wanderers** | survivors (for food and housing goods), stories |
+
+Each caravan brings 3–5 finite offers. Buying always costs more than selling.
+
+### 22.4 World traits (1–2 per run)
+| Trait | Upside | Downside |
+|---|---|---|
+| Riverlands | water everywhere, fisheries | little scrap |
+| Long Winters | richer autumn harvest | winter +1 day |
+| Old Highway | rich scrap, caravans every 4 days | fewer trees |
+| Wildwood | dense forest | little farmland |
+| Quiet Blight | slow spread | fewer salvage nodes |
+| Scattered Camps | more rescues | smaller starting crate |
+| Fertile Valley | farms +20% | Blight starts 1 region closer |
+| Old Town | many ruins and blueprints | less open building space |
+| Windy Hills | heating −25% in hills | gathering −10% in winter |
+| Sunny Summers | summer +1 day | spring −1 day |
+
+### 22.5 Doctrines (unlocked by lighting the Beacon; pick 1–3 per new run)
+| Doctrine | Effect |
+|---|---|
+| Packmules | NPC backpacks +4 |
+| Night Shift | lamps burn half the fuel |
+| Militia | any worker can hold a guard tower |
+| Well Fed | each meal counts as 1.5 |
+| Quick Hands | builders +15% |
+| Scavenger's Eye | ruins have 1 extra loot room |
+| Road Builders | desire paths form twice as fast |
+| Big Family | +1 wanderer every 3 days if beds are free |
+| Steady Hands | operators +10% |
+| Pathfinder | the hero reveals a 50% larger radius |
+
+### 22.6 Blueprint sources (summary)
+| Blueprint | Source |
+|---|---|
+| Farm | Farmstead ruin, or Green Hands caravan |
+| Workshop | Radio tower |
+| Smelter | Garage |
+| Electronics lab | Electronics store |
+| Purifier | Water works |
+| Radio (Pioneers) | Bunker |
+| Lamp post | start (Settlers), or Rust Road caravan earlier |
