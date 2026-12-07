@@ -37,7 +37,7 @@ A recent audit found that the current build has the right hero feel, but the aut
 
 Phase 1 fixes the foundation. Later phases (not yours) will add production chains, a larger map, expeditions, factions and pressure systems.
 
-Read `GAME_BLUEPRINT.md` (FINAL PLAN v1.0, authoritative) and `DESIGN_DIRECTION.md` on the `main` branch (`git fetch origin main && git show FETCH_HEAD:GAME_BLUEPRINT.md`) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
+Read `GAME_DESIGN_DOCUMENT.md` (v2.0, complete and authoritative) on the `main` branch (`git fetch origin main && git show FETCH_HEAD:GAME_DESIGN_DOCUMENT.md`) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
 - **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
 - **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
 - **The hero moves freely, and participation is physical.** The hero can go anywhere on the map at any time. Taking part in anything (exploring, trading, fighting, helping) means walking there; never add "Join" buttons or menus that resolve events remotely. Menus are only for management (placement, roles, priorities, goals). In Phase 1: keep v0.20 interactions walk-up (deposit pads, nest engagement by entering it, construction help by standing at the site), and don't restrict hero movement beyond world bounds and colliders.
@@ -92,6 +92,7 @@ Requirements:
 3. Existing production targets and assignments map onto jobs, so current behavior is reproducible as a configuration.
 4. Transporting replaces magic transfers: transporters move goods between storage, stations and sites, serving requests by priority, or following simple player-set routes/rules (e.g. "keep X wood at HQ", "wood: Lodge → Sawmill").
 4b. **First station:** introduce a general `Station` model (input buffer, output buffer, 1–3 operator spots, short per-cycle work). It produces **only while operated** by an NPC operator or the hero standing at it. Convert the existing v0.20 ammo crafting into the first station (e.g. an ammo bench at the workshop), so the model is proven end to end. Phase 2 adds the sawmill, kiln, smelter and so on on the same model.
+4d. **Per-holder storage (owner decision; GDD §5.2):** replace the single shared stock ledger with physical inventories per holder: HQ, depots/warehouses, gathering huts, station input/output buffers (limited, e.g. 6–12), construction sites, hero backpack and NPC carry. Settlement totals become a derived read-only view. Every spend must physically reach its site or station. Keep every conservation, reserve, partial-deposit and no-silent-deletion invariant, with tests migrated (not weakened). Migrate v3 saves by placing the old shared stock into the HQ, overflowing into depots.
 4c. **Facts-only stats:** per station, track the % of time working / waiting for input / output full / no operator; per role, the % of time working vs. walking. Show them on the selection card. Never auto-fix.
 5. Player controls (portrait-friendly, few taps):
    - a role count per role (+/−), with assignment by tapping a node or building
@@ -165,6 +166,7 @@ After each milestone:
 - [ ] 1×–16× speed works anywhere except during accepted combat.
 - [ ] Sim calendar (day/season) and the `difficulty` field exist and are saved; the sim pauses when the app is backgrounded.
 - [ ] The Last Stronghold-style hero (joystick, auto-gather, deposit, auto-attack) feels as good as v0.20 on the new sim; the follow-cam is the default and the overview map is one pinch away; after the opening, everything is also achievable by workers.
+- [ ] Per-holder physical storage (HQ, warehouses, huts, station buffers, sites, carry) with conservation tests; v3 saves migrate.
 - [ ] Job board with mirror roles (gatherer, transporter, operator, builder, fighter) and priorities; physical transport; the first station (ammo bench) runs only while operated; facts-only station and role stats; no timers anywhere.
 - [ ] Construction sites built by workers with delivered materials; cancel is lossless.
 - [ ] Saves migrate from v3; save/load works mid-job and mid-construction.
