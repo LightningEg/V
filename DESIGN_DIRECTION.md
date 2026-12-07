@@ -1,5 +1,7 @@
 # Project Outpost — Design Direction: Pressure, Time and Endgame
 
+> **Note:** `GAME_BLUEPRINT.md` (FINAL PLAN v1.0) is authoritative. This document gives the detailed reasoning for pressure, time and endgame. Where they differ, the blueprint wins: the game is an endless sandbox with the Beacon as a milestone; the Last Stronghold-style hero is always player-controlled; currency is barter.
+
 Status: proposed by the AI design partner. The owner delegated the pressure design ("do what you think is best"), decided **no offline simulation**, and left the endgame open. This document is the reference for Phase 2+ work. Phase 1 (`SONNET_PROMPT_PHASE1.md`) only needs to leave room for it.
 
 ---
@@ -71,15 +73,9 @@ Timed events that expire: caravans with rare goods, survivor groups seeking shel
 
 ---
 
-## 3b. The Governor: the game plays itself
+## 3b. Automation: the mirror rule (replaces the earlier Governor idea)
 
-To keep play around 80% watching and 20% deciding, a **Governor** (autopilot AI inside the sim) handles everything routine by default:
-- keeps needs met: queues food, housing and heating production before shortages, using the forecasts
-- auto-assigns worker roles and job priorities to remove the current bottleneck
-- auto-places routine buildings (housing, depots, storage) in sensible spots, on a "suggest" or "auto" setting
-- prepares for winter and runs safe trades within the player's spending rules
-
-The player steers with **goals and doctrines** instead of orders: "focus growth", "push to next tier", "build Beacon stage 2", "stockpile for winter", "clear the eastern Blight". The Governor explains what it's doing and why ("building 2 houses: Settlers need housing"). Every Governor decision can be overridden, locked or switched to manual per category. A player who only sets goals should still reach the Beacon; a player who optimizes by hand should reach it noticeably faster. That gap is where strategy lives.
+**Owner decision:** there is no autopilot Governor. Automation works like this: every activity the hero can do (gathering, transporting, operating a station, building, fighting, scouting) has an NPC role that automates exactly that activity. Production and bottlenecks emerge from the player's own staffing and layout; the designer never fixes them. The **Quartermaster** only reports facts and forecasts. Once set up, the settlement runs itself because the people the player assigned keep working. No time-gating: progress comes only from work actions. See `GAME_BLUEPRINT.md` §2b–2c.
 
 ## 4. How the game ends
 
@@ -112,8 +108,8 @@ Recommended structure: **runs with a win condition, followed by optional endless
 
 ## 5. Implementation order (roadmap after Phase 1)
 
-1. **Phase 1** (in progress): sim core, commander camera, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config (default `relaxed`), and keep everything in simulated time.
-2. **Phase 2 — Economy depth and the Governor:** production chains (planks, tools, medicine…), population tiers and needs, housing, seasons, the bottleneck/forecast dashboard, and the first Governor version (needs + roles + routine building).
+1. **Phase 1** (in progress): sim core, hero follow-cam plus overview map, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config (default `relaxed`), and keep everything in simulated time.
+2. **Phase 2 — Economy depth and stations:** production chains (planks, tools, medicine…), population tiers and needs, housing, seasons, the bottleneck/forecast dashboard, stations with operators, transporter routes, and the facts-only Quartermaster.
 3. **Phase 3 — The Blight and military:** spread model, scouting, squads and expeditions, purifier outposts, frontier surges with difficulty settings, a larger map.
 4. **Phase 4 — Endgame:** Beacon stages, run summary, new-outpost seeds, doctrines.
 5. **Phase 5 — Content and feel:** region variety, opportunity events, art pass with CC0 low-poly assets, scenario maps.
