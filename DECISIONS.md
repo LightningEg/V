@@ -33,3 +33,6 @@ Owner requested deep review and refinements. Implemented previously approved dem
 
 ## P3.2 owner approval
 Owner: “Fix all” in response to P3 review. Implemented recommended recovery, finite milestone trade, region purpose, production targets, staffed posts, safe replay, construction bounds and earlier local saves. Chosen provisional defaults: one extra wood per missing gold; +5 capped offer units per claim; W30/S24/F10 initial targets; max4 depots/one per section, max1 workshop, max6 guard posts; region bonuses as BALANCE.md; training 8 gold once; 10s safe autosave; debug test signing cache (not production). P4 risk limits remain unchanged. Actual phone playtest and owner balance review outstanding.
+
+## P5 implementation decisions
+Owner requested P5. Chosen explicit defaults: policy master off, per-resource exclusive Off/Buy/Sell, keep W20/S14/F8, gold floor10, remaining purchase budget0 until set, repair/withdrawal manual. Only safe HQ with menus closed executes economic policies; withdrawal separately opt-in for accepted raids. 2×/4× repeat same worker steps, no global acceleration; bounded objective limit120s and stall45s, pause on stop. Version 3 save migrates prior versions off and never restores active fast-forward. All values provisional; existing loss caps and optional risk retained. No P6 started.
