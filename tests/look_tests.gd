@@ -142,6 +142,46 @@ func _run() -> void:
 		check(upgraded, "finishing an upgrade swaps in the level-3 model")
 	check(BuildingModel.create(Node3D.new(), "no_such_building", 1, Rect2(0, 0, 2, 2), Vector3.ZERO, Vector2i.ONE) == null, "kinds without models keep the procedural look")
 
+	# --- every building kind that has an art-pipeline model shows it in-game and stays inside its plot
+	var modelled := 0
+	for spec in world.config["content"]["buildings"]["buildings"]:
+		var kind: String = spec["id"]
+		if not BuildingModel.has_model(kind, 1):
+			continue
+		var spot: Array = []
+		for x in range(0, 24):
+			for y in range(0, 24):
+				for rotated in [false, true]:
+					if spot.is_empty() and world.settlement.preview(kind, Vector2i(x, y), rotated, [])["ok"]:
+						spot = [Vector2i(x, y), rotated]
+		if spot.is_empty():
+			print("INFO no free spot for ", kind, " in the start territory; skipped")
+			continue
+		world.settlement.ledger.transact({}, world.settlement.cost(kind))
+		if not world.settlement.place(kind, spot[0], spot[1], []):
+			print("INFO could not place ", kind, ": ", world.settlement.last_result)
+			continue
+		world.sim.sync_stations()
+		world._rebuild_buildings()
+		var shown: BuildingModel = null
+		for m in world.building_models:
+			if is_instance_valid(m) and m.kind == kind and m.get_meta("anchor") == spot[0]:
+				shown = m
+		var rect: Rect2 = world.settlement.buildings[world.settlement.building_at_anchor(spot[0])]["rect"]
+		var inside := false
+		if shown != null:
+			var bb := BuildingModel._bounds(shown.get_child(0) as Node3D)
+			var corners := []
+			for cx in [bb.position.x, bb.end.x]:
+				for cz in [bb.position.z, bb.end.z]:
+					corners.append(shown.transform * ((shown.get_child(0) as Node3D).transform * Vector3(cx, 0, cz)))
+			inside = true
+			for c in corners:
+				inside = inside and rect.grow(0.05).has_point(Vector2(c.x, c.z))
+		check(shown != null and inside, "%s shows its model inside the %s plot" % [kind, str(rect.size)])
+		modelled += 1
+	check(modelled >= 3, "at least sawmill, shelter and house were checked (%d)" % modelled)
+
 	# --- asset patch: distinct hero, infected without rim light, carry_run clip
 	var hero_fig = world.player.get_node_or_null("Figure")
 	var hero_mesh_names := []

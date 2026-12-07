@@ -10,8 +10,16 @@ import palette as P
 from gltf_io import Doc
 from pose import posed_triangles
 
-FOOTPRINT = {"sawmill": (2, 2)}                     # cells (1 cell = 2 m); extend per batch
-STATION_SPOTS = {"sawmill": {"l1": 1, "l2": 2, "l3": 3}}
+# Footprints, roles and per-level values come from the game's own data (data/buildings.json), so new buildings
+# are validated against what the game will place. Models may be authored in either orientation (w x d or d x w).
+BUILDINGS = {}
+
+
+def load_buildings(root):
+    path = os.path.join(root, "data/buildings.json")
+    if os.path.exists(path):
+        for b in json.load(open(path))["buildings"]:
+            BUILDINGS[b["id"]] = b
 BUDGET = {"buildings": 1500, "characters": 2000, "props": 300, "nodes": 300, "carry": 80}
 REQUIRED_BONES = {"hand_r", "back", "head"}
 REQUIRED_CLIPS = {"idle", "walk", "operate"}       # Batch 0; the full §4 list is checked as a warning
@@ -62,7 +70,14 @@ def building(path, d):
     check(tris_of(d) <= BUDGET["buildings"], f"{rel}: triangles <= {BUDGET['buildings']}", str(tris_of(d)))
     T, _, _ = posed_triangles(d, skip=lambda n: n.endswith("-colonly"))
     v = T.reshape(-1, 3)
-    cw, cd = FOOTPRINT[bid]
+    spec = BUILDINGS.get(bid, {})
+    size = spec.get("size", [1, 1])
+    level_n = int(lvl[1:]) if lvl.startswith("l") else 0
+    lv = spec.get("levels", [{}])[max(0, min(level_n, len(spec.get("levels", [{}]))) - 1)] if level_n else {}
+    check(bool(spec), f"{rel}: building id exists in data/buildings.json", bid)
+    check(not level_n or level_n <= len(spec.get("levels", [])), f"{rel}: level exists in data", lvl)
+    xs, zs = np.abs(v[:, 0]).max(), np.abs(v[:, 2]).max()
+    cw, cd = (size[0], size[1]) if (xs <= size[0] - 0.1 + 1e-6 and zs <= size[1] - 0.1 + 1e-6) else (size[1], size[0])
     hx, hz = cw - 0.1, cd - 0.1                     # half extents: cells*2m/2 - 0.1 m margin
     check(v[:, 1].min() > -0.02 and v[:, 1].min() < 0.05, f"{rel}: sits on y=0", f"min y {v[:, 1].min():.3f}")
     check(np.abs(v[:, 0]).max() <= hx + 1e-6 and np.abs(v[:, 2]).max() <= hz + 1e-6,
@@ -75,8 +90,19 @@ def building(path, d):
         prims = d.j["meshes"][col["mesh"]]["primitives"]
         check(len(prims) == 1 and len(d.prim_data(prims[0])["idx"]) == 36, f"{rel}: collision is a single box")
     markers = {n["name"]: n.get("translation", [0, 0, 0]) for n in d.j["nodes"] if "mesh" not in n}
-    need = {"input"} if lvl == "site_frame" else {"input", "output"} | {f"op_spot_{i + 1}" for i in
-                                                                     range(STATION_SPOTS.get(bid, {}).get(lvl, 0))}
+    role = spec.get("role", "")
+    if lvl == "site_frame":
+        need = {"input"}
+    elif role == "station":
+        need = {"input", "output"} | {f"op_spot_{i + 1}" for i in range(int(lv.get("spots", 1)))}
+    elif role == "house":
+        need = {"door"} | {f"bed_{i + 1}" for i in range(int(lv.get("beds", 0)))}
+    elif role in ("holder", "hut"):
+        need = {"deposit", "door"}
+    elif role == "lamp":
+        need = {"light"}
+    else:
+        need = set()
     if any(m["name"] == "palette_emissive" for m in d.j.get("materials", [])) and lvl != "site_frame":
         need.add("light")
     check(need <= set(markers), f"{rel}: required markers present", ", ".join(sorted(need - set(markers))) or
@@ -143,6 +169,7 @@ def icon(path):
 
 
 def main(root, khronos=None):
+    load_buildings(root)
     atlas = open(os.path.join(root, "assets/materials/palette_atlas.png"), "rb").read()
     pj = json.load(open(os.path.join(root, "assets/materials/palette.json")))
     check(set(pj["colors"]) == set(P.NAMES), "palette.json matches palette.py")

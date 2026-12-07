@@ -52,3 +52,9 @@ clips); no new third-party files. Regenerated with `tools/assets/gen_characters.
 `presets/hero_scavenger.glb` + `parts/outfit_hero_scavenger_slim.glb` (patched blue-grey jacket, original
 lamp-yellow scarf geometry, 1,938 tris), darker `shambler` / `infected_shambler`, and a keyed `carry_run` clip
 (carry arm pose layered on `Running_A`) in every rig file. Asset validator 168/168 incl. Khronos glTF-Validator.
+
+### 2026-12-07 — art batch M3 (housing)
+`shelter_l1`, `house_l1..l3`, `house_site_frame`, `shelter_site_frame`: original geometry from
+`tools/assets/archi.py` + `gen_houses.py` (plank walls, windows, doors, gable roofs, chimneys, planters, barrels),
+dressed with CC0 KayKit props already listed above (City Builder `bush`; Medieval Hexagon `sack`, `resource_lumber`).
+Icons `ui/icons/facts/missing_supplies.svg`, `ui/icons/tiers/{settlers,engineers,pioneers}.svg`: original SVG.

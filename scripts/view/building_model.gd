@@ -28,6 +28,9 @@ static func has_model(kind_id: String, level_id: int) -> bool:
 	return FileAccess.file_exists(path_for(kind_id, level_id))
 
 ## Place the model for kind/level (level 0 = construction frame) inside rect, facing the access point.
+## The authored footprint is measured from the model itself (rounded up to 2 m cells), so a 1x2 building authored
+## with its long side as the front still fits a plot whose entry is on either the long or the short side: only
+## rotations that fit the plot's proportions are used, and among those the one facing the entry best wins.
 static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i) -> Node3D:
 	var scene := _instance(path_for(kind_id, level_id))
 	if scene == null:
@@ -38,29 +41,54 @@ static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, 
 	view.level = level_id
 	var center := rect.get_center()
 	view.position = Vector3(center.x, 0.0, center.y)
-	# Front (+Z) faces the access point; footprint scale maps authored cells onto the placed rect.
-	var dir := Vector2(access.x - center.x, access.z - center.y)
-	var yaw := atan2(dir.x, dir.y) if dir.length() > 0.01 else 0.0
-	var turned := absf(sin(yaw)) > 0.7
+	var bounds := _bounds(scene)
 	var authored := Vector2(cells.x, cells.y) * CELL_METRES
-	if turned:
-		authored = Vector2(authored.y, authored.x)
-	var s := minf(rect.size.x / maxf(authored.x, 0.01), rect.size.y / maxf(authored.y, 0.01))
-	view.rotation.y = snappedf(yaw, PI / 2.0)
+	if bounds.size.x > 0.01 and bounds.size.z > 0.01:
+		authored = Vector2(ceilf((bounds.size.x + 0.15) / CELL_METRES), ceilf((bounds.size.z + 0.15) / CELL_METRES)) * CELL_METRES
+	var dir := Vector2(access.x - center.x, access.z - center.y)
+	dir = dir.normalized() if dir.length() > 0.01 else Vector2(0, 1)
+	var plot_aspect := rect.size.x / maxf(rect.size.y, 0.01)
+	var best_yaw := 0.0
+	var best_score := -INF
+	for yaw in [0.0, PI / 2.0, PI, -PI / 2.0]:
+		var dims := authored if absf(sin(yaw)) < 0.5 else Vector2(authored.y, authored.x)
+		var fits := absf(dims.x / maxf(dims.y, 0.01) - plot_aspect) < 0.2
+		var score := Vector2(sin(yaw), cos(yaw)).dot(dir) + (10.0 if fits else 0.0)
+		if score > best_score:
+			best_score = score
+			best_yaw = yaw
+	var placed := authored if absf(sin(best_yaw)) < 0.5 else Vector2(authored.y, authored.x)
+	var s := minf(rect.size.x / maxf(placed.x, 0.01), rect.size.y / maxf(placed.y, 0.01))
+	view.rotation.y = best_yaw
 	scene.scale = Vector3.ONE * s
 	view.add_child(scene)
 	parent.add_child(view)
 	_apply_materials(scene)
 	view.blade = scene.find_child("saw_blade", true, false) as Node3D
-	var top := 0.0
+	view.height = maxf(bounds.end.y, 0.0) * s
+	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
+		if (mesh as MeshInstance3D).name.ends_with("-colonly"):
+			(mesh as MeshInstance3D).visible = false
+	return view
+
+## Bounds of the visible meshes in the scene's own space (collision boxes excluded).
+static func _bounds(scene: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := mesh as MeshInstance3D
-		if mi.name.ends_with("-colonly"):
-			mi.visible = false
+		if mi.name.ends_with("-colonly") or mi.mesh == null:
 			continue
-		top = maxf(top, mi.get_aabb().end.y * s)
-	view.height = top
-	return view
+		var xf := Transform3D.IDENTITY
+		var node: Node = mi
+		while node != null and node != scene:
+			if node is Node3D:
+				xf = (node as Node3D).transform * xf
+			node = node.get_parent()
+		var box := xf * mi.mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
 
 ## Spin moving parts while the station works (view only; call every frame).
 func animate(delta: float, working: bool) -> void:
