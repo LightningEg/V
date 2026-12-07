@@ -65,6 +65,8 @@ func _ready() -> void:
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
 	objective_line = _line(column,"",17,Color("#e8c681"))
+	objective_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	objective_line.max_lines_visible=2
 	faction_line = _line(column,"",15)
 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
 	interaction_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

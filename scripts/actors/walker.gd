@@ -158,7 +158,8 @@ func _refresh() -> void:
 	Art.pose(_figure,position)
 	_ring.visible = active and state == "windup" and is_alive()
 	_material.albedo_color = Color("#f7dfb4") if _flash > 0.0 else (Color("#efad63") if state == "windup" else Color("#ae6b56"))
-	_caption.text = "STRIKE!  %d/%d" % [hp, max_hp] if state == "windup" else "WALKER  %d/%d" % [hp, max_hp]
+	_caption.text = "! %d" % hp if state == "windup" else "%d" % hp
+	_caption.visible=active
 
 func reset_practice() -> void:
 	hp=max_hp

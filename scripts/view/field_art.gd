@@ -1,5 +1,7 @@
 extends RefCounted
 # Original low-poly geometry. No new collision objects or gameplay state.
+static var box_meshes: Dictionary={}
+static var flat_materials: Dictionary={}
 static func material(color: Color) -> StandardMaterial3D:
 	var mat:=StandardMaterial3D.new()
 	mat.albedo_color=color
@@ -7,9 +9,13 @@ static func material(color: Color) -> StandardMaterial3D:
 	return mat
 
 static func box(parent: Node3D,name_id: String,size: Vector3,pos: Vector3,color: Color) -> MeshInstance3D:
-	var m:=BoxMesh.new()
-	m.size=size
-	return mesh(parent,name_id,m,pos,material(color))
+	if not box_meshes.has(size):
+		var m:=BoxMesh.new()
+		m.size=size
+		box_meshes[size]=m
+	if not flat_materials.has(color):
+		flat_materials[color]=material(color)
+	return mesh(parent,name_id,box_meshes[size],pos,flat_materials[color])
 
 static func mesh(parent: Node3D,name_id: String,shape: Mesh,pos: Vector3,mat: StandardMaterial3D) -> MeshInstance3D:
 	var visual:=MeshInstance3D.new()
@@ -192,3 +198,30 @@ static func pose(rig: Node3D,point: Vector3,orient: bool=true) -> void:
 		var arm: Node3D=rig.get_node("Arm%d" % i)
 		leg.rotation.x=swing*sign_value
 		arm.rotation.x=-swing*sign_value*0.65
+
+static func regions(parent: Node3D) -> void:
+	var root:=Node3D.new()
+	root.name="RegionTerrain"
+	parent.add_child(root)
+	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
+	for i in range(9):
+		if i==4:
+			continue
+		var center:=Vector3(float(i%3-1)*16.0,0,float(floori(float(i)/3.0)-1)*16.0)
+		var tile:=box(root,"RegionTile",Vector3(15.97,0.012,15.97),center+Vector3(0,0.006,0),colors[i])
+		tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static func nest(parent: Node3D,center: Vector3,half: Vector2) -> void:
+	var root:=Node3D.new()
+	root.name="NestDetails"
+	parent.add_child(root)
+	# Amber dashed outline marks the exact arena boundary without new collision.
+	for side in [-1,1]:
+		for i in range(8):
+			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Color("#bf9667"))
+		for i in range(6):
+			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Color("#bf9667"))
+	# Low-profile debris is purely decorative and does not obstruct pathing.
+	for i in range(5):
+		var piece:=box(root,"Rubble",Vector3(0.32,0.09,0.22),center+Vector3(-2.9+i*1.4,0.08,-2.35),Color("#87796a"))
+		piece.rotation.y=float(i)*0.73

@@ -1,6 +1,7 @@
 extends CharacterBody3D
 const Art=preload("res://scripts/view/field_art.gd")
 var _figure: Node3D
+var _selection: MeshInstance3D
 ## P1 movement controller. Session owns inventory, HP and encounters.
 var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
@@ -54,6 +55,15 @@ func _ready() -> void:
 	add_child(visual)
 	visual.hide()
 	_figure=Art.figure(self,material,1.5,-0.75,false,true)
+	var ring:=CylinderMesh.new()
+	ring.top_radius=0.51
+	ring.bottom_radius=0.51
+	ring.height=0.018
+	ring.radial_segments=24
+	var ring_mat:=Art.material(Color("#e9d5a1"))
+	ring_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	_selection=Art.mesh(self,"PlayerMarker",ring,Vector3(0,-0.71,0),ring_mat)
+	_selection.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var nose := MeshInstance3D.new()
 	var nose_mesh := BoxMesh.new()
 	nose_mesh.size = Vector3(0.16, 0.14, 0.30)

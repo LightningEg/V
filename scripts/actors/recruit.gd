@@ -237,7 +237,10 @@ func _refresh() -> void:
 		return
 	visible=health_status!="dead"
 	Art.pose(_figure,position)
-	_label.text = "R%d · %s %d/%d" % [recruit_id+1,state.to_upper(),cargo,cap]
+	_label.visible=health_status=="injured" or (role!="idle" and state!="target met")
+	var abbrev: String={"wood":"W","scrap":"S","food":"F","guard":"G","idle":"-"}.get(role,"-")
+	_label.text="R%d · %s%d" % [recruit_id+1,abbrev,cargo] if health_status=="healthy" else "R%d · INJURED" % (recruit_id+1)
+	_label.position.y=1.48+float(recruit_id%3)*0.16
 	_cargo_mesh.visible = cargo > 0
 	_material.albedo_color = Color("#ad796b") if health_status=="injured" else (Color("#c1a571") if role == "guard" else Color("#95b8a0"))
 

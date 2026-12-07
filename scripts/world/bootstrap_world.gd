@@ -126,18 +126,18 @@ func _ready() -> void:
 	environment.background_color = Color("#25352e")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#d6e0ce")
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_energy = 0.42
 	env_node.environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-50, -30, 0)
-	sun.light_energy = 1.05
-	sun.light_color=Color("#fff1d9")
+	sun.light_energy = 0.72
+	sun.light_color=Color("#f4e9d5")
 	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
 	add_child(sun)
-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#70866a"), true)
+	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#617861"), true)
 	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
 	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
 	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Color("#445b4f"), true)
@@ -149,15 +149,16 @@ func _ready() -> void:
 	var cell := float(world["cell_size"])
 	var cells := int(world["section_cells"])
 	var section := cell * cells
-	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#8b9e81"))
+	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#798b72"))
 	for i in range(cells + 1):
 		var p := -section / 2.0 + i * cell
-		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#758d72"))
-		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#758d72"))
+		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#70826c"))
+		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#70826c"))
 	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Color("#354b47"), true)
 	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Color("#263833"))
 	Art.hq(self)
 	Art.terrain(self)
+	Art.regions(self)
 	_label("HQ / SAFE", Vector3(0, 3.0, -2), Color("#fff4d6"))
 	_box(self, "Obstacle", Vector3(3, 1.2, 2), Vector3(5, 0.6, 4), Color("#8b8c78"), true)
 
@@ -182,7 +183,8 @@ func _ready() -> void:
 		Art.food(resources,pos,i)
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
-	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#9d6d52"))
+	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#78564b"))
+	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
 	_label("INFECTED / OPTIONAL FIGHT", Vector3(10, 2.2, -13.5), Color("#ffdfbd"))
 	var enemy_root := Node3D.new()
 	enemy_root.name = "Walkers"
@@ -204,13 +206,13 @@ func _ready() -> void:
 	_deposit_center = Layout.HQ_PAD
 	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
 	pad.visible = true
-	_label("DEPOSIT / RECOVER", Vector3(_deposit_center.x, 0.95, _deposit_center.z + 1.5), Color("#fff4d6"))
+	_label("HQ PAD · DEPOSIT", Vector3(_deposit_center.x, 0.68, _deposit_center.z + 2.05), Color("#fff4d6"))
 	add_child(player)
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = 14.5
+	camera.size = 13.2
 	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))
 	add_child(camera)
 	camera.current = true
@@ -289,6 +291,7 @@ func _ready() -> void:
 	mobile.command.connect(_mobile_command)
 	_aim = _disk(self,"AimMarker",0.12,Vector3.ZERO,Color("#f5dc9b"))
 	boot_ok = true
+	_update_region_labels()
 	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
 	if autosave_enabled:
 		var staged:=Save.read_best(save_path,config)
@@ -327,6 +330,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F:
 			if encounter_active or risk.is_active():
 				auto_melee = not auto_melee
+				touch_attack=false
 				notice = "Auto-melee enabled." if auto_melee else "Manual melee."
 		KEY_R:
 			if encounter_active or risk.is_active():
@@ -405,6 +409,7 @@ func _process(delta: float) -> void:
 			_hud_elapsed = 0.0
 			_update_hud()
 			_update_guard_rings()
+			_update_region_labels()
 
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST) and boot_ok:
@@ -633,6 +638,12 @@ func _update_hud() -> void:
 	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
+	if risk.is_active():
+		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
+	elif encounter_active:
+		hud.objective_line.text="NEST · %d infected remaining" % alive_count()
+	elif guided_return:
+		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_safe_observation())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
 	hud.gear_line.visible=management_open or strategy.weapon=="ranged" or encounter_active or risk.is_active()
@@ -947,7 +958,7 @@ func _create_paths() -> void:
 			var a: Vector3 = route[i]
 			var b: Vector3 = route[i+1]
 			var offset := b-a
-			var strip := _box(paths,"Trail%d" % index,Vector3(0.64,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.011,0),Color("#a9a181"))
+			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Color("#9f977a"))
 			strip.rotation.y = atan2(offset.x,offset.z)
 			index += 1
 	# Non-solid decorative crates/low crops mark the resource types without blocking routes.
@@ -1110,8 +1121,8 @@ func _spawn_section(section: Vector2i) -> void:
 	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#758d72"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#758d72"))
+		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#70826c"))
+		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#70826c"))
 
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")
@@ -1208,10 +1219,12 @@ func _create_world_signs() -> void:
 		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
 		var marker:=Label3D.new()
 		marker.text=Settlement.REGIONS[section][0]
-		marker.position=center+Vector3(0,0.45,5)
+		marker.position=center+Vector3(0,0.45,0)
+		marker.set_meta("region_marker",true)
 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		marker.font_size=38
-		marker.pixel_size=0.014
+		marker.font_size=32
+		marker.outline_size=6
+		marker.pixel_size=0.011
 		marker.modulate=Color("#e5d9b7")
 		add_child(marker)
 
@@ -1381,10 +1394,11 @@ func _create_risk_visuals() -> void:
 		_box(risk_root,"GatePillar",Vector3(0.6,2.1,0.6),Threats.GATE+Vector3(side*1.45,1.05,0),Color("#6d7764"))
 	gate_visual=_box(risk_root,"GateLintel",Vector3(3.5,0.38,0.5),Threats.GATE+Vector3(0,2.15,0),Color("#9ca77d")).get_child(0) as MeshInstance3D
 	gate_label=Label3D.new()
-	gate_label.position=Threats.GATE+Vector3(0,2.7,0)
+	gate_label.position=Threats.GATE+Vector3(0,3.12,-0.65)
 	gate_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	gate_label.pixel_size=0.012
-	gate_label.font_size=38
+	gate_label.font_size=34
+	gate_label.outline_size=8
 	risk_root.add_child(gate_label)
 	_rebuild_risk_markers()
 
@@ -1430,7 +1444,8 @@ func _sync_risk_units() -> void:
 		label.position.y=1.6
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.pixel_size=0.01
-		label.font_size=36
+		label.font_size=31
+		label.outline_size=6
 		unit.add_child(label)
 		risk_root.add_child(unit)
 		risk_units.append(unit)
@@ -1442,7 +1457,8 @@ func _sync_risk_units() -> void:
 		unit.visible=int(record["hp"])>0
 		var label: Label3D=unit.get_node("HP")
 		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(player.global_position,unit.position).length()<=1.8
-		label.text=("STRIKE! " if warning else "INFECTED ")+"%d/%d" % [record["hp"],risk.cfg["unit_hp"]]
+		label.text=("! " if warning else "")+"%d" % record["hp"]
+		label.position.y=1.5+float(i%2)*0.18
 		label.modulate=Color("#ffd08b") if warning else Color.WHITE
 
 func _update_risk_visuals() -> void:
@@ -1853,3 +1869,8 @@ func _cancel_walk(reason: String) -> void:
 	return_route.clear()
 	guide_stuck_elapsed=0.0
 	notice=reason
+
+func _update_region_labels() -> void:
+	for child in get_children():
+		if child is Label3D and child.has_meta("region_marker"):
+			child.visible=not risk.is_active() and not encounter_active and Vector2(player.position.x-child.position.x,player.position.z-child.position.z).length()<8.0

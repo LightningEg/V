@@ -22,7 +22,7 @@ func inside(control: Control) -> bool:
 func capture(label: String) -> void:
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
-	if label in ["hq-540x960","field-guide-540x960","faction-540x960","build-540x960","active-raid-540x960","automation-540x960"] and image!=null and not image.is_empty():
+	if label in ["hq-540x960","field-guide-540x960","faction-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
 		var preview:=image.duplicate() as Image
 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
@@ -84,6 +84,19 @@ func _run() -> void:
 			capture("field-guide-"+tag)
 		world.close_guide()
 	root.size=Vector2i(540,960)
+	world.player.global_position=Vector3(-9.65,0.8,3.2)
+	world._update_camera()
+	world._update_gather(0.3)
+	world._update_hud()
+	await wait_layout()
+	capture("forest-540x960")
+	world.player.global_position=Vector3(10,0.8,-10)
+	world._update_camera()
+	world._update_hud()
+	await wait_layout()
+	capture("nest-540x960")
+	world.player.reset_position()
+	world._update_camera()
 	world.nest_cleared=true
 	world.settlement.owned[Vector2i(0,1)]=true
 	world.faction.market_stage=1
