@@ -114,13 +114,21 @@ func refresh(world) -> void:
 	progress.text="\n".join(lines)
 	recommended=""
 	if not deposited:
-		if world.inventory.cargo_total()>=world.inventory.cargo_capacity or (world.inventory.cargo_snapshot()["wood"]>=int(goals["wood"])-int(stock["wood"]) and world.inventory.cargo_snapshot()["scrap"]>=int(goals["scrap"])-int(stock["scrap"])):
-			recommended="hq" if not world.in_safe_zone() else ""
-		elif int(stock["wood"])<int(goals["wood"]):
+		var bag: Dictionary=world.inventory.cargo_snapshot()
+		var wood_need:=maxi(0,int(goals["wood"])-int(stock["wood"])-int(bag["wood"]))
+		var scrap_need:=maxi(0,int(goals["scrap"])-int(stock["scrap"])-int(bag["scrap"]))
+		if world.inventory.free_storage()==0:
+			recommended="" if world.in_safe_zone() else "hq"
+			next_action.text="NEXT · Free HQ storage using Cache or trade"
+		elif world.inventory.cargo_total()>=world.inventory.cargo_capacity or (wood_need==0 and scrap_need==0):
+			recommended="" if world.in_safe_zone() else "hq"
+			next_action.text="NEXT · Deposit carried resources at HQ"
+		elif wood_need>0:
 			recommended="wood"
+			next_action.text="NEXT · Gather %d more wood" % wood_need
 		else:
 			recommended="scrap"
-		next_action.text="NEXT · Deliver wood and scrap"
+			next_action.text="NEXT · Gather %d more scrap" % scrap_need
 	elif not world.faction.first_assigned:
 		next_action.text="NEXT · Manage HQ → Faction → assign a recruit"
 		recommended="" if world.in_safe_zone() else "hq"

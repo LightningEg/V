@@ -38,9 +38,14 @@ static func taper(parent: Node3D,name_id: String,bottom: float,top: float,height
 static func tree(parent: Node3D,pos: Vector3,i: int) -> void:
 	# Existing trunk remains the only solid part.
 	taper(parent,"CrownBase",0.83,0.23,1.05,pos+Vector3(0,1.83,0),Color("#48694d"),7)
-	var top:=taper(parent,"CrownTop",0.65,0.02,1.18,pos+Vector3(0,2.55,0),Color("#638356") if i%2==0 else Color("#55764e"),7)
+	var top:=taper(parent,"CrownTop",0.70,0.02,1.30,pos+Vector3(0,2.60,0),Color("#6d8d59") if i%2==0 else Color("#5a8052"),7)
+	var skirt:=taper(parent,"LowerBoughs",0.94,0.42,0.52,pos+Vector3(0,1.57,0),Color("#395a42"),7)
+	skirt.rotation.y=float(i)*0.54
 	top.rotation.y=float(i)*0.7
 	box(parent,"LogBand",Vector3(0.73,0.14,0.73),pos+Vector3(0,0.35,0),Color("#9d794e"))
+	for side in [-1,1]:
+		var root:=box(parent,"Root",Vector3(0.22,0.07,0.46),pos+Vector3(side*0.32,0.055,-0.12),Color("#8b6e49"))
+		root.rotation.y=side*0.6
 
 static func scrap(parent: Node3D,pos: Vector3,i: int) -> void:
 	var stack:=box(parent,"SalvagePlate",Vector3(0.8,0.13,0.65),pos+Vector3(0,0.69,0),Color("#66757a"))
@@ -71,11 +76,20 @@ static func hq(parent: Node3D) -> void:
 	for i in range(4):
 		box(decor,"RoofRail",Vector3(3.7,0.055,0.11),Vector3(0,2.72,-3.08+0.7*i),Color("#688078"))
 	box(decor,"Vent",Vector3(0.85,0.34,0.62),Vector3(-1.18,2.86,-2.65),Color("#8a9385"))
+	# Rooftop solar cells and a front awning identify the command building.
+	for i in range(3):
+		var panel:=box(decor,"SolarCell",Vector3(0.68,0.07,0.94),Vector3(-0.90+float(i)*0.76,2.85,-1.55),Color("#3b535c"))
+		panel.rotation.x=-0.10
+		box(decor,"CellLine",Vector3(0.62,0.025,0.045),Vector3(-0.90+float(i)*0.76,2.91,-1.55),Color("#8ca3a0"))
+	box(decor,"EntranceAwning",Vector3(1.6,0.12,0.56),Vector3(0,1.98,-0.19),Color("#46594e"))
+	box(decor,"AwningEdge",Vector3(1.6,0.09,0.08),Vector3(0,1.92,0.10),Color("#d7b978"))
 	taper(decor,"Antenna",0.035,0.035,1.1,Vector3(1.30,3.24,-2.75),Color("#b2b8a5"),6)
 	box(decor,"AntennaTip",Vector3(0.38,0.06,0.06),Vector3(1.30,3.74,-2.75),Color("#d5b875"))
 	for side in [-1,1]:
 		box(decor,"PadStripe",Vector3(0.10,0.012,2.9),Vector3(side*1.45,0.076,4),Color("#d3bd87"))
 	box(decor,"Staging",Vector3(1.5,0.08,0.36),Vector3(0,0.085,5.45),Color("#b0bc8f"))
+	for side in [-1,1]:
+		box(decor,"LandingStripe",Vector3(0.65,0.018,0.14),Vector3(side*0.66,0.075,2.68),Color("#e4cf9c"))
 
 static func building(parent: Node3D,kind: String,rect: Rect2,height: float) -> void:
 	var center:=rect.get_center()
@@ -114,7 +128,7 @@ static func terrain(parent: Node3D) -> void:
 	batch.mesh=shape
 	var points:Array[Vector3]=[]
 	for i in range(360):
-		var p:=Vector3(rng.randf_range(-23,23),0.008,rng.randf_range(-23,23))
+		var p:=Vector3(rng.randf_range(-23,23),0.021,rng.randf_range(-23,23))
 		if absf(p.x)<8 and absf(p.z)<8:
 			continue
 		if p.x>5 and p.x<15 and p.z> -15 and p.z< -7:
@@ -133,6 +147,7 @@ static func terrain(parent: Node3D) -> void:
 	instance.material_override=mat
 	instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	decor.add_child(instance)
+	_terrain_patches(decor)
 	# Edge posts remain within the existing perimeter; no invisible obstructions.
 	for side in [-1,1]:
 		for i in range(6):
@@ -152,11 +167,24 @@ static func figure(parent: Node3D,shirt: StandardMaterial3D,height: float,base_y
 	var torso:=BoxMesh.new()
 	torso.size=Vector3(0.48,0.53,0.31)
 	mesh(rig,"Torso",torso,Vector3(0,0.81,0),shirt)
-	box(rig,"Head",Vector3(0.32,0.33,0.30),Vector3(0,1.28,-0.015),skin)
-	box(rig,"Hair",Vector3(0.35,0.09,0.32),Vector3(0,1.46,0),Color("#3f4235") if not player else Color("#c9aa69"))
+	var head:=SphereMesh.new()
+	head.radius=0.17
+	head.height=0.34
+	head.radial_segments=8
+	head.rings=4
+	mesh(rig,"Head",head,Vector3(0,1.27,-0.015),material(skin))
+	var helmet:=SphereMesh.new()
+	helmet.radius=0.19
+	helmet.height=0.19
+	helmet.radial_segments=8
+	helmet.rings=4
+	mesh(rig,"Headgear",helmet,Vector3(0,1.405,0),material(Color("#d4b56c") if player else (Color("#69594b") if enemy else Color("#66786e"))))
 	box(rig,"Belt",Vector3(0.49,0.09,0.33),Vector3(0,0.57,0),Color("#63543c"))
 	if not enemy:
-		box(rig,"Pack",Vector3(0.35,0.37,0.16),Vector3(0,0.89,0.24),Color("#67775a"))
+		box(rig,"Pack",Vector3(0.35,0.37,0.16),Vector3(0,0.89,0.24),Color("#495e51"))
+		box(rig,"PackFlap",Vector3(0.37,0.11,0.18),Vector3(0,1.04,0.25),Color("#b0a078") if player else Color("#7f947e"))
+		for side in [-1,1]:
+			box(rig,"Harness",Vector3(0.055,0.38,0.025),Vector3(side*0.14,0.83,-0.17),Color("#596255"))
 	if player:
 		box(rig,"Visor",Vector3(0.34,0.095,0.045),Vector3(0,1.32,-0.18),Color("#344b46"))
 	for i in range(2):
@@ -225,3 +253,57 @@ static func nest(parent: Node3D,center: Vector3,half: Vector2) -> void:
 	for i in range(5):
 		var piece:=box(root,"Rubble",Vector3(0.32,0.09,0.22),center+Vector3(-2.9+i*1.4,0.08,-2.35),Color("#87796a"))
 		piece.rotation.y=float(i)*0.73
+
+static func _terrain_patches(parent: Node3D) -> void:
+	# Flat, deterministic region-colored ground detail: two draw batches,
+	# no colliders, no random gameplay state, no overhead on owned building tiles.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=19372
+	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
+	var positions: Array[Vector3]=[]
+	for i in range(560):
+		var p:=Vector3(rng.randf_range(-23.5,23.5),0.019,rng.randf_range(-23.5,23.5))
+		if absf(p.x)<8.15 and absf(p.z)<8.15:
+			continue
+		if p.x>5.0 and p.x<15.0 and p.z> -15.0 and p.z< -7.0:
+			continue
+		positions.append(p)
+	var shape:=CylinderMesh.new()
+	shape.height=0.006
+	shape.top_radius=0.55
+	shape.bottom_radius=0.55
+	shape.radial_segments=6
+	shape.rings=1
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_colors=true
+	batch.mesh=shape
+	batch.instance_count=positions.size()
+	for i in range(positions.size()):
+		var p:=positions[i]
+		var sx:=rng.randf_range(0.65,1.65)
+		var sz:=rng.randf_range(0.35,1.2)
+		var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(sx,1,sz))
+		batch.set_instance_transform(i,Transform3D(basis,p))
+		var index:=clampi(int((p.z+24.0)/16.0),0,2)*3+clampi(int((p.x+24.0)/16.0),0,2)
+		var tint:=colors[index].darkened(0.13) if i%3==0 else colors[index].lightened(0.10)
+		batch.set_instance_color(i,tint)
+	var inst:=MultiMeshInstance3D.new()
+	inst.name="RegionGroundPatches"
+	inst.multimesh=batch
+	var mat:=material(Color.WHITE)
+	mat.vertex_color_use_as_albedo=true
+	inst.material_override=mat
+	inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+
+static func supply_stack(parent: Node3D) -> void:
+	var root:=Node3D.new()
+	root.name="SupplyStackDetails"
+	parent.add_child(root)
+	# Existing obstacle's visual footprint only.
+	box(root,"Lid",Vector3(2.92,0.08,1.91),Vector3(5,1.23,4),Color("#727d64"))
+	for x in [4.05,5.0,5.95]:
+		box(root,"Band",Vector3(0.11,0.035,1.93),Vector3(x,1.29,4),Color("#b4ac87"))
+		box(root,"FrontBrace",Vector3(0.10,1.09,0.04),Vector3(x,0.63,5.02),Color("#69735c"))
+	box(root,"CrateSeam",Vector3(2.91,0.055,0.04),Vector3(5,0.59,5.02),Color("#4e5d50"))

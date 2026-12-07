@@ -20,6 +20,8 @@ func _run() -> void:
 	w.player.set_physics_process(false)
 	await process_frame
 	check(w.boot_ok,"polished world boots")
+	check(w.has_node("TerrainDetails/RegionGroundPatches") and w.has_node("SupplyStackDetails"),"batched terrain and original supply detail")
+	check(w.player.player_locator.no_depth_test and w.player.player_locator.visible,"player remains locatable through scenery")
 	var snapshot:=Save.capture(w)
 	check(w.field_feedback.labels.size()==10 and w.route_markers.size()==6,"bounded reusable visual pools")
 	w.field_feedback.show_value("test",w.player.position,Color.WHITE)
@@ -44,12 +46,28 @@ func _run() -> void:
 	check(w.hud.activity_bar.visible and w.hud.activity_bar.value>0.0,"gather progress reflects cadence")
 	var before:=w.inventory.cargo_total()
 	check(w.gather_once()>0 and w.inventory.cargo_total()>before and w._gain_label.text.contains("WOOD"),"gain text reports real acquired kind")
+	for i in range(3):
+		w.gather_once()
+	w.guide.refresh(w)
+	check(w.inventory.cargo_snapshot()["wood"]>=12 and w.guide.recommended=="scrap","guide counts wood already carried")
+	w.player.global_position=Vector3(11.35,0.8,0.5)
+	for i in range(4):
+		w.gather_once()
+	w.guide.refresh(w)
+	check(w.inventory.cargo_total()==20 and w.guide.recommended=="hq","full bag recommends deposit, not more gathering")
 	w.player.reset_position()
 	var cargo:=w.inventory.cargo_total()
 	w.deposit_and_recover()
 	check(w.inventory.cargo_total()==0 and w.field_feedback.labels.any(func(l):return l.visible and l.text=="+%d STORED" % cargo),"deposit feedback reports actual transfer")
 	w.player.global_position=Vector3(10,0.8,-10)
 	check(w.begin_encounter(),"combat still explicitly opt-in")
+	w.auto_melee=false
+	w._update_hud()
+	w.mobile._touches[20]=w.mobile.attack_button
+	w.mobile._touches[21]=w.mobile.attack_button
+	w.touch_attack=true
+	check(w.mobile.cancel_touch(20) and w.touch_attack,"cancel one attack finger preserves other hold")
+	check(w.mobile.cancel_touch(21) and not w.touch_attack,"cancel last attack finger clears hold")
 	w.hp=21
 	check(w.take_damage(12),"damage accepted")
 	check(w.field_feedback.labels.any(func(l):return l.visible and l.text=="-1 HP"),"stop-loss feedback reports applied damage, not nominal damage")

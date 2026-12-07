@@ -129,11 +129,18 @@ func touch_action(index: int,point: Vector2,pressed: bool) -> bool:
 		b.pressed.emit()
 	return true
 
+func cancel_touch(index: int) -> bool:
+	if not _touches.has(index):
+		return false
+	var button: Button=_touches[index]
+	_touches.erase(index)
+	if button==attack_button:
+		attack_changed.emit(_touches.values().has(attack_button) and attack_button.is_visible_in_tree())
+	return true
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.canceled and _touches.has(event.index):
-			_touches.erase(event.index)
-			attack_changed.emit(false)
+		if event.canceled and cancel_touch(event.index):
 			get_viewport().set_input_as_handled()
 			return
 		if touch_action(event.index,event.position,event.pressed):

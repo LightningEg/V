@@ -211,8 +211,10 @@ func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void
 func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: Dictionary,stored: int,storage_cap: int,progress: Dictionary,goals: Dictionary,combat: String,interaction: String,notice: String) -> void:
 	health.max_value=max_hp
 	health.value=hp
+	(health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color=Color("#dc927b") if hp<=max_hp*0.35 else Color("#8baf83")
 	cargo.max_value=cap
 	cargo.value=carry
+	(cargo.get_theme_stylebox("fill") as StyleBoxFlat).bg_color=Color("#f2ce85") if carry>=cap else Color("#d3ac65")
 	stock_line.text="Wood %d · Scrap %d · Food %d  |  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
@@ -221,7 +223,7 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
 	notice_line.text=notice
-	notice_line.visible=not notice.is_empty()
+	notice_line.visible=not notice.is_empty() and notice!=interaction and (interaction.is_empty() or notice not in ["Resumed.","Explore; stop near resources."])
 	interaction_line.tooltip_text=interaction
 	notice_line.tooltip_text=notice
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
@@ -271,6 +273,7 @@ func _apply_safe_area() -> void:
 
 func update_risk_status(value: String) -> void:
 	risk_line.text=value
+	risk_line.add_theme_color_override("font_color",Color("#b9c6b5") if value.ends_with("SAFE") else (Color("#e4c081") if value.ends_with("RECOVER") else Color("#efa58b")))
 
 func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> void:
 	speed_button.text="Stop" if not goal.is_empty() else "%d×" % speed

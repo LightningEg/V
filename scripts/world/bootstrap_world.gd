@@ -28,6 +28,7 @@ var boot_ok := false
 var config: Dictionary = {}
 var player: PlayerScript
 var camera: Camera3D
+const CAMERA_FOCUS_BIAS:=Vector3(0,0,-1.3)
 var camera_offset := Vector3(0, 14, 14)
 var inventory: Inventory
 var resource_nodes: Array = []
@@ -131,13 +132,13 @@ func _ready() -> void:
 	environment.background_color = Color("#25352e")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#d6e0ce")
-	environment.ambient_light_energy = 0.42
+	environment.ambient_light_energy = 0.36
 	env_node.environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-50, -30, 0)
-	sun.light_energy = 0.72
+	sun.light_energy = 0.78
 	sun.light_color=Color("#f4e9d5")
 	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
@@ -164,8 +165,9 @@ func _ready() -> void:
 	Art.hq(self)
 	Art.terrain(self)
 	Art.regions(self)
-	_label("HQ / SAFE", Vector3(0, 3.0, -2), Color("#fff4d6"))
-	_box(self, "Obstacle", Vector3(3, 1.2, 2), Vector3(5, 0.6, 4), Color("#8b8c78"), true)
+	_label("HQ", Vector3(0, 2.23, 0.16), Color("#fff4d6"))
+	_box(self, "Obstacle", Vector3(3, 1.2, 2), Vector3(5, 0.6, 4), Color("#858873"), true)
+	Art.supply_stack(self)
 
 	var resources := Node3D.new()
 	resources.name = "Resources"
@@ -211,14 +213,14 @@ func _ready() -> void:
 	_deposit_center = Layout.HQ_PAD
 	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
 	pad.visible = true
-	_label("HQ PAD · DEPOSIT", Vector3(_deposit_center.x, 0.68, _deposit_center.z + 2.05), Color("#fff4d6"))
+	_label("DEPOSIT", Vector3(_deposit_center.x, 0.58, _deposit_center.z + 2.32), Color("#fff4d6"))
 	add_child(player)
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.size = 13.2
-	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))
+	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))+CAMERA_FOCUS_BIAS
 	add_child(camera)
 	camera.current = true
 	_update_camera()
@@ -751,7 +753,7 @@ func _update_camera(delta: float = -1.0) -> void:
 	var target := player.global_position + camera_offset
 	camera.global_position = target if delta < 0.0 else camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
 	# Keep the viewing angle fixed, including during smoothing.
-	camera.look_at(camera.global_position - camera_offset, Vector3.UP)
+	camera.look_at(camera.global_position - camera_offset + CAMERA_FOCUS_BIAS, Vector3.UP)
 
 func auto_attack_once() -> int:
 	if not encounter_active or attack_cooldown > 0.0:

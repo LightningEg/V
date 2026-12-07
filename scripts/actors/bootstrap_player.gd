@@ -2,6 +2,7 @@ extends CharacterBody3D
 const Art=preload("res://scripts/view/field_art.gd")
 var _figure: Node3D
 var _selection: MeshInstance3D
+var player_locator: Label3D
 ## P1 movement controller. Session owns inventory, HP and encounters.
 var move_speed: float = 5.0
 var spawn_position := Vector3(0, 0.8, 4)
@@ -64,6 +65,18 @@ func _ready() -> void:
 	ring_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	_selection=Art.mesh(self,"PlayerMarker",ring,Vector3(0,-0.71,0),ring_mat)
 	_selection.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Always-readable player locator, even behind a building or tree canopy.
+	player_locator=Label3D.new()
+	player_locator.name="PlayerLocator"
+	player_locator.text="▼"
+	player_locator.position=Vector3(0,1.03,0)
+	player_locator.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	player_locator.font_size=42
+	player_locator.pixel_size=0.008
+	player_locator.outline_size=7
+	player_locator.modulate=Color("#ffdc85")
+	player_locator.no_depth_test=true
+	add_child(player_locator)
 	var nose := MeshInstance3D.new()
 	var nose_mesh := BoxMesh.new()
 	nose_mesh.size = Vector3(0.16, 0.14, 0.30)

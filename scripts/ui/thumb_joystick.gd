@@ -65,7 +65,10 @@ func _input(event: InputEvent) -> void:
 	if not enabled:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and begin_drag(event.index,event.position):
+		if event.canceled and event.index==finger:
+			end_drag(event.index)
+			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.canceled and begin_drag(event.index,event.position):
 			get_viewport().set_input_as_handled()
 		elif not event.pressed and event.index == finger:
 			end_drag(event.index)
