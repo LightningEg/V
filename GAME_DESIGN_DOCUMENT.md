@@ -160,7 +160,7 @@ Anyone can do any role their tier allows (§7.1). Higher-tier people can always 
 ### 4.3 Daily life (owner decision: day/night with light needs)
 - **Day/night:** 1 day = 2 min at 1× (90 s day, 30 s night).
 - At night, people go home to sleep, so fewer work. **Lamp posts** (they burn fuel) let a lit area keep working at night. The hero can act at night (darker, cozy lighting).
-- **Eating:** each person eats from the nearest storage with food once a day, walking there themselves. If there's no food they work 30% slower. Nobody starves.
+- **No hunger (owner decision).** People never eat individually, and nobody works slower from lack of food. Food is a **household supply** delivered to houses (§5.7).
 - **Housing:** people sleep in assigned houses. Without a bed, they sleep at HQ and work 15% slower.
 
 ### 4.4 Injury, never death (owner decision)
@@ -227,8 +227,8 @@ Everything is physical; there is no global pool.
 | **NPC carry** | 8 (+4 Strong, + backpack upgrades) | |
 
 - The UI shows **settlement totals** (the sum of all storage) for convenience. Spending always needs goods to physically reach the site or station.
-- **Protected reserves** (from v0.20) stay: a small amount of food stays reserved for eating and isn't taken by stations or sites.
-- **Conservation** (from v0.20) is absolute: no unit is created or destroyed except by recipes, eating, or bounded losses; full storage blocks deposits instead of deleting goods.
+- **Protected reserves** (from v0.20) stay: a small amount of each household-supply good stays reserved for house deliveries and isn't taken by stations or sites.
+- **Conservation** (from v0.20) is absolute: no unit is created or destroyed except by recipes, household consumption, or bounded losses; full storage blocks deposits instead of deleting goods.
 
 ### 5.3 Stations
 - Each station has an input buffer, an output buffer, **1–3 operator spots** (by level), and a recipe.
@@ -257,9 +257,25 @@ Everything is physical; there is no global pool.
 - Offers are finite per caravan. Buying is always costlier than selling (no infinite arbitrage).
 - **Patrolled roads** (fighters on patrol) bring caravans more often: every 4 days instead of 6.
 
-### 5.7 Consumption (needs per person per day, starting values)
-| Tier | Daily needs |
-|---|---|
+### 5.7 Household supplies (no hunger; owner decision)
+Each house has a small **supply buffer** per needed good, filled by transporters through normal requests (or by the hero walking in with goods). Houses use supplies once per day:
+
+| House | People | Daily supplies |
+|---|---|---|
+| Shelter | 2 | 2 food |
+| House L1 (Settlers) | 4 | 4 food, 2 water |
+| House L2 (Engineers) | 4 | 4 food, 2 water, 1 tools, 1 medicine |
+| House L3 (Pioneers) | 4 | 4 food, 2 water, 1 tools, 1 medicine, 1 component |
+| **Winter heating** | — | +1 fuel per house per day |
+
+**When supplies are missing** (no work slowdown, ever):
+- the house can't be promoted
+- it doesn't attract new wanderers
+- its residents' **tier status is paused** (e.g. Engineers can't operate Engineer stations) until supplied again
+
+Houses never downgrade, and nobody leaves or dies.
+
+---|---|
 | Survivor | 1 food |
 | Settler | 1 food, 1 water |
 | Engineer | 1 food, 1 water, 0.2 tools, 0.2 medicine |
@@ -440,7 +456,7 @@ Orders queue. Fighters never start fights except under a standing order the play
 |---|---|---|---|
 | Blight | spreads only while you expand; never attacks | spreads slowly; surges on the frontier | faster spread; bigger surges |
 | Surges | off | frontier only, forecast | frontier only, forecast, more often |
-| Needs penalties | −30% speed max | −30% | −45% |
+| Missing supplies | tier status paused, no slowdown | same | same |
 | NPC loss | injury only | injury only | injury only |
 
 **Hard floors on every difficulty** (they carry v0.20's safety model forward):
@@ -605,10 +621,11 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **1. Foundation** (in progress) | sim core; hero as a sim unit; follow-cam + overview; job/order model with mirror roles; first station (ammo bench) with operators; worker construction with work units; **per-holder storage**; calendar and difficulty hooks | all v0.20 hero feel intact; CI green; delegation tests pass |
-| **2. Economy** | all stations and chains; warehouses; transporter routes; houses and tiers; needs and eating; day/night and sleep; lamps; seasons; barter caravans; wanderers; building levels; Quartermaster facts; desire paths; NPC backpacks; **asset pipeline + art pass 1** (Claude-generated buildings, props, nodes and icons via Blender scripts; humanoid base rig and animations; first outfits) | first hour of §11.2 (minus exploration) playable on a phone |
+| **2. Economy (mechanics only)** | data-driven goods, recipes and buildings; barter replaces gold; all stations and chains; warehouses, huts and buffers; houses, household supplies, tiers and wanderers; day/night and sleep; lamps; seasons and heating; building levels L1–L3; transporter routes and storage rules; desire paths and paving; NPC backpacks; walk-up barter caravans; Quartermaster facts; reference-player bot | the first hour of §11.2 (minus exploration) playable with placeholder visuals; the bot hits the Settlers target |
 | **3. World** | procedural generator + validator; 7×7 regions; infected human variants and nest art; traits; claim flags; scouting; POIs, ruins, blueprints, rescues; the Blight; the enemy roster; hero combat and defeat rules; fighters, Barracks and standing orders; injury and clinic; hero gear and perks | a full run to Engineers on random seeds |
 | **4. Beacon** | radio beat; 4 Beacon stages; Pioneers; Electronics lab; purifiers; run summary; doctrines; start screen | a full run to the Beacon |
 | **5. Sandbox** | outer ring; titans; friendly settlements; walls and fortifications; surges on Standard and Challenge | endless play stays interesting for 2+ hours after the Beacon |
+| **Art track (parallel, separate asset designer)** | style sample, then the §13.3 asset list, wired in only after mechanics are stable | owner approves contact sheets |
 | **6. Release polish** | audio, UI polish, accessibility, real-device performance, Android signing and store prep (owner decision) | release candidate |
 
 ---
@@ -632,7 +649,7 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Transport | On foot only; backpack upgrades |
 | Hero growth | Gear + small perks |
 | Hero defeat | Wake at HQ; loot bag left where you fell |
-| Daily life | Day/night; eating and sleeping (light) |
+| Daily life | Day/night and sleeping; **no hunger** (food is a household supply; missing supplies only pause tier status and growth) |
 | NPC loss | Injured, never die |
 | Population | Housing draws wanderers + physical rescues |
 | Claiming | Hero walks there and plants a flag; builders build it |
@@ -646,6 +663,7 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Characters | All characters human, one shared rig and animation set |
 | Assets | Claude designs and generates them: scripted Blender models (glTF), procedural effects, SVG icons; CC0 humanoid rig and animations as the base for characters |
 | Tone | Hopeful, cozy post-apocalypse |
+| Priorities | **Mechanics before decorations:** phases build mechanics with placeholder visuals; art and cozy extras come later on a separate track |
 | Layout | Distance only; no neighbourhood bonuses (lamp light radius kept as a lighting rule, removable) |
 | Idle NPCs | Strictly stay in role and wait; the Generalist role is the flexible option |
 | Pace (Relaxed) | Settlers ≈ 20 min, Engineers ≈ 1.5 h, Pioneers ≈ 4 h, Beacon ≈ 6 h |
@@ -661,16 +679,15 @@ These rules define exactly what each person does. They run inside the determinis
 ### 18.1 Decision order (checked whenever a person finishes an action)
 1. **Knocked out** → limp home (or to the Clinic if it has medicine and a free bed).
 2. **Night, and the workplace is unlit** → walk home and sleep. People with *Early bird* keep working for the first third of the night.
-3. **Hungry** (once per day, after waking) → walk to the nearest holder with food (reserves may be used for eating) and eat 1 meal. No food: mark hungry (work 30% slower that day) and continue.
-4. **Carrying goods that don't belong to the current job** → deliver them to the nearest holder that accepts them first. Cargo is never dropped or lost.
-5. **Do the role's job** (§18.2).
-6. **Nothing to do** → **stay at the workplace and wait (owner decision: strictly in role).** It shows as *Idle* in the facts. Idle people never wander off to other jobs. The **Generalist** role exists for people the player wants to be flexible.
+3. **Carrying goods that don't belong to the current job** → deliver them to the nearest holder that accepts them first. Cargo is never dropped or lost.
+4. **Do the role's job** (§18.2).
+5. **Nothing to do** → **stay at the workplace and wait (owner decision: strictly in role).** It shows as *Idle* in the facts. Idle people never wander off to other jobs. The **Generalist** role exists for people the player wants to be flexible.
 
 ### 18.2 Role behaviour
 | Role | Loop | Notes |
 |---|---|---|
 | **Gatherer** | Walk to the nearest free node spot in the assigned area → gather until the carry is full or the node is empty → deliver → repeat. | **Drop-off order:** a construction site or station input that requests this good (within 1.5× the distance to the hut) → the assigned hut → the nearest storage that accepts it. Optional rule: "stop when storage has X". |
-| **Transporter** | Take the best open request → walk to the source → pick up → deliver → repeat. | **Requests:** station input below 50%; station output at 50% or more; site missing materials; hut at 75% or more; storage rules ("keep X at HQ"). **Score** = priority weight ÷ (walk to source + walk source → destination). One good per trip, as much as fits. Quantities in transit are reserved, so two transporters never fetch the same units. **Routed** transporters only serve their routes, in a loop. |
+| **Transporter** | Take the best open request → walk to the source → pick up → deliver → repeat. | **Requests:** house supply buffer below 50%; station input below 50%; station output at 50% or more; site missing materials; hut at 75% or more; storage rules ("keep X at HQ"). **Score** = priority weight ÷ (walk to source + walk source → destination). One good per trip, as much as fits. Quantities in transit are reserved, so two transporters never fetch the same units. **Routed** transporters only serve their routes, in a loop. |
 | **Operator** | Walk to the assigned station spot → run cycles while inputs are present → wait at the spot when they're not. | Never fetches inputs (strictly in role); the waiting time shows as *Waiting for input*. |
 | **Builder** | Take the highest-priority site that has enough delivered materials for the next work step → work → repeat. | Up to 3 builders per site. Never carries materials (that's transporters' or gatherers' work, or the hero's). Repairs count as sites. |
 | **Generalist** | Each time, do the highest-priority available job among gather / transport / build. | The flexible early-game role. It never operates stations or fights. |
@@ -689,7 +706,7 @@ These rules define exactly what each person does. They run inside the determinis
 - **Movement:** grid A* pathfinding; desire paths and roads lower path cost; people pass through each other (no traffic jams), so layout matters through distance, not congestion.
 
 ### 18.4 What the facts track
-Each person's time in: *Working · Walking loaded · Walking empty · Waiting · Idle · Eating · Sleeping · Injured*. Each station's time in: *Working · Waiting for input · Output full · No operator · Night*.
+Each person's time in: *Working · Walking loaded · Walking empty · Waiting · Idle · Sleeping · Injured*. Each station's time in: *Working · Waiting for input · Output full · No operator · Night*.
 
 ---
 
@@ -861,7 +878,7 @@ Each caravan brings 3–5 finite offers. Buying always costs more than selling.
 | Packmules | NPC backpacks +4 |
 | Night Shift | lamps burn half the fuel |
 | Militia | any worker can hold a guard tower |
-| Well Fed | each meal counts as 1.5 |
+| Stocked Pantries | houses use 25% less food |
 | Quick Hands | builders +15% |
 | Scavenger's Eye | ruins have 1 extra loot room |
 | Road Builders | desire paths form twice as fast |
