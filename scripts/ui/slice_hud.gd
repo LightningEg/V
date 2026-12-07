@@ -4,6 +4,9 @@ var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal speed_command
+signal guide_command
+var guide_button: Button
+var tab_buttons: Dictionary={}
 signal restart_command
 signal sound_command
 signal close_management
@@ -55,6 +58,7 @@ func _ready() -> void:
 	speed_button=_button(top,"1×",func():speed_command.emit(),40)
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
 	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
+	guide_button=_button(top,"Map",func():guide_command.emit(),40)
 	stock_line = _line(column,"",18)
 	var bars := HBoxContainer.new()
 	column.add_child(bars)
@@ -68,7 +72,9 @@ func _ready() -> void:
 	combat_line = _line(column,"",13)
 	combat_line.visible = false
 	gear_line = _line(column,"",13,Color("#d7be82"))
+	gear_line.hide()
 	save_line=_line(column,"",12,Color("#a7b9a3"))
+	save_line.hide()
 	risk_line=_line(column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
@@ -77,15 +83,17 @@ func _ready() -> void:
 	tabs.offset_right = -12
 	tabs.offset_top = 294
 	tabs.add_theme_stylebox_override("panel",_skin())
-	var choices := HBoxContainer.new()
+	var choices:=GridContainer.new()
+	choices.columns=4
 	tabs.add_child(choices)
-	faction_tab = _button(choices,"Faction",func(): management_tab="faction",48)
-	cache_tab = _button(choices,"Cache",func(): management_tab="cache",48)
-	_button(choices,"Gear",func(): management_tab="gear",48)
-	_button(choices,"Build",func(): management_tab="build",48)
-	_button(choices,"Risk",func(): management_tab="risk",48)
-	_button(choices,"Auto",func(): management_tab="auto",48)
-	_button(choices,"Close",func(): close_management.emit(),48)
+	for item in [["faction","Faction"],["build","Build"],["gear","Gear"],["auto","Auto"],["risk","Risk"],["cache","Cache"]]:
+		var key: String=item[0]
+		var b:=_button(choices,item[1],func():management_tab=key,42)
+		b.toggle_mode=true
+		tab_buttons[key]=b
+	faction_tab=tab_buttons["faction"]
+	cache_tab=tab_buttons["cache"]
+	_button(choices,"Close",func():close_management.emit(),42)
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
@@ -123,14 +131,14 @@ func _ready() -> void:
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color=Color(0.09,0.15,0.11,0.94)
-	style.border_color=Color("#798b73")
+	style.bg_color=Color(0.06,0.115,0.09,0.96)
+	style.border_color=Color("#71856d")
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(13)
 	style.content_margin_left=12
 	style.content_margin_right=12
-	style.content_margin_top=9
-	style.content_margin_bottom=9
+	style.content_margin_top=7
+	style.content_margin_bottom=7
 	return style
 
 func _button(parent: Control, caption: String, callback: Callable, h: int) -> Button:
@@ -195,13 +203,15 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	health.value=hp
 	cargo.max_value=cap
 	cargo.value=carry
-	stock_line.text="HQ  W %d  S %d  F %d  ·  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
+	stock_line.text="STOCK  W %d   S %d   F %d  ·  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
-	objective_line.text="Deposit complete ✓" if complete else "Deposit · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
+	objective_line.text="Deposit complete ✓" if complete else "01 / DELIVER · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	combat_line.text=combat
 	interaction_line.text=interaction
 	notice_line.text=notice
+	interaction_line.tooltip_text=interaction
+	notice_line.tooltip_text=notice
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
@@ -219,6 +229,7 @@ func update_faction_status(assigned: bool,population: int,gold: int,offset: Vect
 
 func update_gear(text: String) -> void:
 	gear_line.text=text
+	gear_line.visible=management_open or "ranged" in text
 
 func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bool) -> void:
 	if not deposits_complete:
@@ -234,6 +245,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
+	save_line.visible=management_open or "failed" in value or "invalid" in value or "backup" in value
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -241,8 +253,8 @@ func _apply_safe_area() -> void:
 		panel.offset_left=m.x
 		panel.offset_right=-m.z
 	top_panel.offset_top=m.y
-	tabs.offset_top=306+m.y
-	cache_panel.offset_top=382+m.y
+	position_tabs()
+	cache_panel.offset_top=tabs.offset_top+tabs.size.y+8.0
 	cache_panel.offset_bottom=-m.w
 
 func update_risk_status(value: String) -> void:
@@ -253,3 +265,8 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 	speed_button.disabled=not safe or management_open
 	if not goal.is_empty():
 		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]
+
+func position_tabs() -> void:
+	tabs.offset_top=top_panel.offset_top+top_panel.size.y+6.0
+	for key in tab_buttons:
+		tab_buttons[key].set_pressed_no_signal(key==management_tab)

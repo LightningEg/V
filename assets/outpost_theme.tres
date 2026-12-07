@@ -1,0 +1,137 @@
+[gd_resource type="Theme" load_steps=7 format=3]
+
+[sub_resource type="StyleBoxFlat" id="normal"]
+bg_color = Color(0.1686, 0.2667, 0.2196, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4784, 0.5804, 0.4824, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 9.0
+content_margin_right = 9.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.2235, 0.3451, 0.2824, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.6392, 0.7137, 0.5843, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 9.0
+content_margin_right = 9.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="pressed"]
+bg_color = Color(0.8157, 0.7137, 0.4941, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.9098, 0.8196, 0.6157, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 9.0
+content_margin_right = 9.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="disabled"]
+bg_color = Color(0.1059, 0.1647, 0.1412, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2627, 0.3294, 0.2863, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 9.0
+content_margin_right = 9.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="focus"]
+bg_color = Color(0.2078, 0.3020, 0.2510, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8510, 0.7333, 0.4902, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+content_margin_left = 9.0
+content_margin_right = 9.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="popup"]
+bg_color = Color(0.10, 0.18, 0.14, 1)
+border_color = Color(0.55, 0.65, 0.51, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+content_margin_left = 8.0
+content_margin_right = 8.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[resource]
+default_font_size = 17
+Button/colors/font_color = Color(0.92, 0.94, 0.86, 1)
+Button/colors/font_pressed_color = Color(0.10, 0.17, 0.13, 1)
+Button/colors/font_disabled_color = Color(0.52, 0.59, 0.52, 1)
+Button/styles/normal = SubResource("normal")
+Button/styles/hover = SubResource("hover")
+Button/styles/pressed = SubResource("pressed")
+Button/styles/disabled = SubResource("disabled")
+Button/styles/focus = SubResource("focus")
+OptionButton/colors/font_color = Color(0.92, 0.94, 0.86, 1)
+OptionButton/colors/font_pressed_color = Color(0.10, 0.17, 0.13, 1)
+OptionButton/colors/font_disabled_color = Color(0.52, 0.59, 0.52, 1)
+OptionButton/styles/normal = SubResource("normal")
+OptionButton/styles/hover = SubResource("hover")
+OptionButton/styles/pressed = SubResource("pressed")
+OptionButton/styles/disabled = SubResource("disabled")
+OptionButton/styles/focus = SubResource("focus")
+CheckButton/colors/font_color = Color(0.92, 0.94, 0.86, 1)
+CheckButton/colors/font_pressed_color = Color(0.10, 0.17, 0.13, 1)
+CheckButton/colors/font_disabled_color = Color(0.52, 0.59, 0.52, 1)
+CheckButton/styles/normal = SubResource("normal")
+CheckButton/styles/hover = SubResource("hover")
+CheckButton/styles/pressed = SubResource("pressed")
+CheckButton/styles/disabled = SubResource("disabled")
+CheckButton/styles/focus = SubResource("focus")
+LineEdit/colors/font_color = Color(0.92, 0.94, 0.86, 1)
+LineEdit/colors/font_pressed_color = Color(0.10, 0.17, 0.13, 1)
+LineEdit/colors/font_disabled_color = Color(0.52, 0.59, 0.52, 1)
+LineEdit/styles/normal = SubResource("normal")
+LineEdit/styles/hover = SubResource("hover")
+LineEdit/styles/pressed = SubResource("pressed")
+LineEdit/styles/disabled = SubResource("disabled")
+LineEdit/styles/focus = SubResource("focus")
+PopupMenu/styles/panel = SubResource("popup")
+PopupMenu/styles/hover = SubResource("hover")
+PopupMenu/colors/font_color = Color(0.92, 0.94, 0.86, 1)
+PopupMenu/constants/v_separation = 10
+Label/colors/font_color = Color(0.90, 0.93, 0.86, 1)

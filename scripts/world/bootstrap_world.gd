@@ -20,6 +20,7 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
+const Guide=preload("res://scripts/ui/field_guide.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -43,6 +44,12 @@ var _resource_flash := 0.0
 var _hit_ids := {}
 var _deposit_center := Vector3.ZERO
 var guided_return := false
+var guide_destination:="HQ"
+var guide: Guide
+var guide_open:=false
+var guide_was_paused:=false
+var guide_stuck_elapsed:=0.0
+var guide_last_position:=Vector3.ZERO
 var return_route: Array[Vector3] = []
 var paused_game := false
 var _gather_ids: Array = []
@@ -265,6 +272,11 @@ func _ready() -> void:
 	add_child(autonomy_panel)
 	autonomy_panel.command.connect(autonomy_command)
 	hud.speed_command.connect(cycle_observation_speed)
+	hud.guide_command.connect(open_guide)
+	guide=Guide.new()
+	guide.name="FieldGuide"
+	add_child(guide)
+	guide.command.connect(_guide_command)
 	build_ghost=_box(self,"BuildGhost",Vector3.ONE,Vector3.ZERO,Color(0.4,0.9,0.55,0.32)).get_child(0) as MeshInstance3D
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -288,6 +300,7 @@ func _ready() -> void:
 			notice="Existing save could not be loaded. Reset explicitly to replace it."
 		else:
 			_save_if_enabled()
+			open_guide(true)
 	_update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -298,7 +311,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var code := key.physical_keycode if key.physical_keycode != 0 else key.keycode
 	if code == KEY_ESCAPE:
-		toggle_pause()
+		if guide_open:
+			close_guide()
+		else:
+			toggle_pause()
+		return
+	if code==KEY_M:
+		open_guide()
 		return
 	if paused_game:
 		return
@@ -321,6 +340,14 @@ func _physics_process(delta: float) -> void:
 	if autonomy.speed>1 and (not _safe_observation() or _has_move_intent() or management_open):
 		_stop_observation("Observation canceled.",false)
 	_tick_return()
+	if guided_return:
+		if player.position.distance_to(guide_last_position)>0.04:
+			guide_last_position=player.position
+			guide_stuck_elapsed=0.0
+		else:
+			guide_stuck_elapsed+=delta
+			if guide_stuck_elapsed>2.0:
+				_cancel_walk("Path interrupted. Move manually or choose another route.")
 	for walker in walkers:
 		if not encounter_active:
 			walker.return_step(delta)
@@ -382,6 +409,8 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST) and boot_ok:
 		mobile.cancel()
+		if guide_open:
+			guide_was_paused=true
 		if encounter_active:
 			end_encounter("Focus lost — combat disengaged.")
 		if not paused_game:
@@ -534,7 +563,7 @@ func _update_gather(delta: float) -> void:
 		_gather_ids = ids
 	_highlight(targets if inventory.cargo_total() < inventory.cargo_capacity and not guided_return else [])
 	if guided_return:
-		interaction = "Returning safely · move to take over"
+		interaction = "Walking to "+guide_destination+" · move to take over"
 		gather_elapsed = 0.0
 		return
 	if in_safe_zone():
@@ -572,7 +601,7 @@ func _update_gather(delta: float) -> void:
 func _update_hud() -> void:
 	var combat_text := "Combat: safe / not engaged"
 	if guided_return:
-		combat_text = "Combat: safe return"
+		combat_text = "Walking safely to "+guide_destination
 	elif encounter_active:
 		combat_text = "Combat: %d alive · %s" % [alive_count(), "AUTO" if auto_melee else "MANUAL"]
 	elif alive_count() == 0:
@@ -604,9 +633,17 @@ func _update_hud() -> void:
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_safe_observation())
+	hud.guide_button.disabled=encounter_active or risk.is_active()
+	if guide_open:
+		guide.refresh(self)
+	# Real layout height drives all management panels; no dead gap on tall displays.
+	hud.position_tabs()
+	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel]:
+		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(player.global_position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "")
+	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -691,23 +728,18 @@ func start_guided_return() -> bool:
 	return _guide_home()
 
 func _guide_home() -> bool:
-	guided_return = true
-	return_route=settlement.path(player.global_position,_deposit_center)
-	if return_route.is_empty():
-		guided_return=false
-		notice="Safely disengaged. Return to HQ manually."
+	var route:=settlement.path(player.global_position,_deposit_center)
+	if route.is_empty():
+		_cancel_walk("No clear return route. Move to an open path.")
 		return true
-	_tick_return()
+	_begin_walk(route,"HQ")
 	return true
 
 func _tick_return() -> void:
 	if not guided_return:
 		return
 	if player.manual_intent.length_squared() > 0.001 or player.touch_intent.length_squared()>0.001 or Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.001:
-		guided_return = false
-		player.guided_direction = Vector3.ZERO
-		return_route.clear()
-		notice = "Manual control resumed; combat remains disengaged."
+		_cancel_walk("Manual control resumed; combat remains disengaged.")
 		return
 	while not return_route.is_empty():
 		var offset := Rules.planar_delta(player.global_position, return_route[0])
@@ -715,11 +747,11 @@ func _tick_return() -> void:
 			player.guided_direction = offset.normalized()
 			return
 		return_route.pop_front()
-	guided_return = false
-	player.guided_direction = Vector3.ZERO
-	notice = "Returned safely to HQ."
+	_cancel_walk("Arrived at "+guide_destination+".")
 
 func toggle_pause() -> void:
+	if guide_open:
+		return
 	paused_game = not paused_game
 	if paused_game:
 		_stop_observation("Paused.",false)
@@ -920,6 +952,8 @@ func _create_paths() -> void:
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
 
 func set_management(value: bool) -> void:
+	if guide_open and value:
+		return
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
 	management_open = value and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
@@ -951,7 +985,9 @@ func _mobile_command(action: String) -> void:
 				touch_attack = false
 				notice="Auto attack enabled." if auto_melee else "Manual attack enabled."
 		"retreat":
-			if encounter_active or risk.is_active():
+			if guided_return:
+				_cancel_walk("Walk canceled.")
+			elif encounter_active or risk.is_active():
 				start_guided_return()
 			elif not in_safe_zone():
 				_guide_home()
@@ -1740,3 +1776,67 @@ func autonomy_command(action: String,kind: String,value: int) -> bool:
 	_save_if_enabled()
 	_update_hud()
 	return true
+
+func open_guide(intro: bool=false) -> bool:
+	if not boot_ok or guide_open or encounter_active or risk.is_active():
+		return false
+	guide_was_paused=paused_game
+	if not paused_game:
+		toggle_pause()
+	guide_open=true
+	guide.open(self,intro)
+	return true
+
+func close_guide(resume_for_route: bool=false) -> void:
+	if not guide_open:
+		return
+	guide_open=false
+	guide.hide()
+	if paused_game and (not guide_was_paused or resume_for_route):
+		toggle_pause()
+	_update_hud()
+
+func _guide_command(action: String,target: String) -> void:
+	if not guide_open:
+		return
+	if action=="close":
+		close_guide()
+	elif action=="route":
+		close_guide(true)
+		guide_to(target)
+
+func guide_to(kind: String) -> bool:
+	if paused_game or guide_open or encounter_active or risk.is_active() or not kind in ["hq","wood","scrap","food"]:
+		return false
+	if kind=="hq":
+		if in_safe_zone():
+			return false
+		return _guide_home()
+	if Layout.inside_arena(player.position):
+		notice="Leave the nest before planning a safe resource route."
+		return false
+	var target: Vector3=settlement.destination(kind,player.position)
+	var route:=settlement.worker_path(player.position,target)
+	if route.is_empty():
+		notice="No clear route to "+kind+". Move to open ground."
+		return false
+	_begin_walk(route,kind.capitalize())
+	return true
+
+func _begin_walk(route: Array[Vector3],target: String) -> void:
+	_stop_observation("Guided walk.",false)
+	set_management(false)
+	guided_return=true
+	guide_destination=target
+	return_route=route
+	guide_stuck_elapsed=0.0
+	guide_last_position=player.position
+	notice="Walking to "+target+". Move manually to cancel."
+	_tick_return()
+
+func _cancel_walk(reason: String) -> void:
+	guided_return=false
+	player.guided_direction=Vector3.ZERO
+	return_route.clear()
+	guide_stuck_elapsed=0.0
+	notice=reason

@@ -60,7 +60,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="") -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	action_button.visible = available and not fighting
@@ -69,9 +69,9 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	if attack_button.visible and (not fighting or auto or blocked):
 		attack_changed.emit(false)
 	attack_button.visible = fighting and not auto
-	return_button.visible = fighting or (not safe and not available and not practice and site.is_empty())
-	return_button.text="Retreat" if fighting else "Return HQ"
-	manage_button.visible = safe and not fighting
+	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
+	return_button.text="Retreat" if fighting else ("Stop walk" if walking else "Return HQ")
+	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")

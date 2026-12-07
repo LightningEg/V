@@ -1,0 +1,73 @@
+extends Control
+const Layout=preload("res://scripts/core/world_layout.gd")
+const Settlement=preload("res://scripts/systems/settlement.gd")
+var world
+var highlighted:=""
+const COLORS={"wood":Color("#8db77b"),"scrap":Color("#a7c0c4"),"food":Color("#e8bf75")}
+func _ready() -> void:
+	custom_minimum_size.y=278
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+func refresh(session,selection: String="") -> void:
+	world=session
+	highlighted=selection
+	queue_redraw()
+func map_rect() -> Rect2:
+	var span:=minf(size.x-16.0,size.y-30.0)
+	return Rect2(Vector2((size.x-span)*0.5,12),Vector2(span,span))
+func point(p: Vector3) -> Vector2:
+	var rect:=map_rect()
+	return rect.position+(Vector2(p.x,p.z)+Vector2(24,24))/48.0*rect.size
+func area(rect: Rect2) -> Rect2:
+	var p:=point(Vector3(rect.position.x,0,rect.position.y))
+	return Rect2(p,rect.size/48.0*map_rect().size)
+func caption(p: Vector2,value: String,color: Color=Color("#e5e8d9"),sz: int=11) -> void:
+	var font:=ThemeDB.fallback_font
+	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x
+	draw_string(font,p-Vector2(width*0.5,0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,color)
+func _draw() -> void:
+	if world==null or size.x<30:
+		return
+	var rect:=map_rect()
+	draw_rect(rect,Color("#21352c"))
+	for y in range(3):
+		for x in range(3):
+			var c:=Vector2i(x,y)
+			var region:=Rect2(Vector2(x*16-24,y*16-24),Vector2(16,16))
+			var tile:=area(region)
+			draw_rect(tile.grow(-1.0),Color("#496348") if world.settlement.owned.has(c) else Color("#2f4238"))
+			draw_rect(tile,Color("#7d9479") if world.settlement.owned.has(c) else Color("#526258"),false,1.0)
+			var names:=["NW","N","NE","W","HQ","E","SW","S","SE"]
+			caption(tile.position+Vector2(tile.size.x/2.0,13),names[y*3+x],Color("#ccd7bf"),11)
+	var arena:=area(Rect2(6,-14,8,6))
+	draw_rect(arena,Color("#83594a"))
+	draw_rect(arena,Color("#d59b74"),false,1.5)
+	caption(arena.get_center()+Vector2(0,4),"NEST",Color("#f8d4a9"),10)
+	for building in world.settlement.buildings:
+		draw_rect(area(building["rect"]),Color("#a5b9a2"))
+	draw_rect(area(Rect2(-2,-3.5,4,3)),Color("#dbca9c"))
+	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
+	for kind in ["wood","scrap","food"]:
+		var pos: Vector3=Settlement.GOALS[kind]
+		for resource in world.resource_nodes:
+			if resource["kind"]==kind:
+				draw_circle(point(resource["position"]),3.5,COLORS[kind])
+		var p:=point(pos)+Vector2(0,13)
+		caption(p,kind.to_upper(),COLORS[kind],11)
+	for i in range(world.risk.sites.size()):
+		if world.risk.site_state[i]=="open":
+			var p:=point(world.risk.sites[i])
+			var diamond:=PackedVector2Array([p+Vector2(0,-4),p+Vector2(4,0),p+Vector2(0,4),p+Vector2(-4,0)])
+			draw_colored_polygon(diamond,Color("#dfb16b"))
+	if world.guided_return:
+		var prev:=point(world.player.position)
+		for waypoint in world.return_route:
+			var next:=point(waypoint)
+			draw_line(prev,next,Color("#efd597"),2.0,true)
+			prev=next
+	var player_pos:=point(world.player.position)
+	draw_circle(player_pos,6.5,Color("#101f1b"))
+	draw_circle(player_pos,4.7,Color("#fff2cb"))
+	var face:=Vector2(world.player.facing.x,world.player.facing.z)
+	draw_line(player_pos,player_pos+face*10.0,Color("#fff2cb"),2.0,true)
+	draw_rect(rect,Color("#a6b598"),false,2.0)
+	caption(Vector2(rect.get_center().x,rect.end.y+15),"NORTH ↑     • You     ◆ Opportunity",Color("#d1d6c5"),11)
