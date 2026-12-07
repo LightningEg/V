@@ -1,4 +1,4 @@
-# Provisional balance — P0
+# Provisional balance — Demo v0.10
 The owner approved the starting balance defaults on 2026-12-07 (D08 and associated design decisions). Values remain provisional tuning, not final balance. data/balance.json holds values in one place. P1 uses map, movement, gather, physical storage, opening deposit and melee settings. Gold, recruitment, trade, equipment, construction and permanent loss settings remain design inputs for later milestones.
 
 | System | Initial proposal | Rationale |
@@ -35,3 +35,5 @@ P3.2 defaults: recovery cost +1 wood per missing gold, consumed as part of goal 
 
 ## P5 current defaults
 P4 revised initial worker targets W28/S22/F10 (60 combined; 20 headroom in 80 stock). P5 policy defaults off, keep W20/S14/F8 (effective keep never below protected reserve); gold floor10, purchase budget0; repair manual, withdrawal off. Cadence one policy transaction per simulation second; existing market rates and finite quotas unchanged; purchase reserves backpack capacity and incoming healthy worker cargo. Optional withdrawal pressure 2/4/6 seconds; accepted raid still resolves capped losses. Observation 1/2/4×; advance limit120 simulated seconds, stall45. No balance grants or artificial wait. These are provisional, pending phone playtest.
+
+P6 retains P4/P5 mechanical values and protected loss limits. Camera width 13.2m, visual color/contrast and physical route approach changed only for readability and easier navigation; guided walks use existing movement speed. No resource grants, mandatory combat, passive consumption or new market opportunities introduced by P6. Fifteen-minute first expedition is a design goal, not measured human pacing; tuning awaits owner phone playtest.

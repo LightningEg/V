@@ -16,3 +16,6 @@ Before importing any pack, record exact pack URL/version, downloaded license tex
 P1.1 feedback tones: original procedurally generated PCM in scripts/ui/slice_sound.gd (no imported audio); player tool, paths, resource props and recruit models are generated primitive meshes. No new third-party assets.
 
 P2m original vector launcher icon: assets/outpost_icon.svg (generated for Outpost). Last Stronghold is a design reference only; no copied sprites, models, audio, interface assets or branding.
+
+## P6 demo art
+Original project-created primitive mesh combinations and actor rigs in scripts/view/field_art.gd, terrain MultiMesh flecks, building/resource decoration, procedural walking poses, original vector map and UI theme assets/outpost_theme.tres, project-generated sound tones. No downloaded third-party assets or external artwork; Godot built-in font and engine-provided primitives. Last Stronghold remains a design inspiration only; no copied assets or branding. Visual geometry is decorative and does not add gameplay colliders.

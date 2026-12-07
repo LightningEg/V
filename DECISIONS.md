@@ -36,3 +36,6 @@ Owner: “Fix all” in response to P3 review. Implemented recommended recovery,
 
 ## P5 implementation decisions
 Owner requested P5. Chosen explicit defaults: policy master off, per-resource exclusive Off/Buy/Sell, keep W20/S14/F8, gold floor10, remaining purchase budget0 until set, repair/withdrawal manual. Only safe HQ with menus closed executes economic policies; withdrawal separately opt-in for accepted raids. 2×/4× repeat same worker steps, no global acceleration; bounded objective limit120s and stall45s, pause on stop. Version 3 save migrates prior versions off and never restores active fast-forward. All values provisional; existing loss caps and optional risk retained. No P6 started.
+
+## P6 owner direction
+Owner requested P6, final coherence and a polished demo. Implemented original olive/amber low-poly industrial art, character rigs, shared UI theme, field guide and safe physical map routes, clearer status text, mobile multitouch fix, and final real-physics demo regression. Existing numerical balance and loss contract retained; only camera width, visuals, interface and safe approach coordinates changed. No owner approval implied for commercial release or new post-demo content. Physical device review outstanding; main untouched.
