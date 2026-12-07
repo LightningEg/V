@@ -313,7 +313,10 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 	if not hero is Dictionary or not _positive(hero.get("aura_radius")) or not _positive(hero.get("aura_interval_factor")) or float(hero["aura_interval_factor"]) > 1.0:
 		return "Invalid hero aura (radius > 0, interval factor in (0,1])"
 	var cam: Dictionary = data["camera"]
-	for key in ["overview_unlock_seconds", "overview_size", "overview_min_size", "overview_max_size", "overview_pan_speed"]:
+	# The overview is never locked behind a wait (owner: time is not a resource), so 0 is valid.
+	if not (cam.get("overview_unlock_seconds") is int or cam.get("overview_unlock_seconds") is float) or float(cam["overview_unlock_seconds"]) < 0.0 or float(cam["overview_unlock_seconds"]) > 0.0:
+		return "camera.overview_unlock_seconds must be 0: no time gates"
+	for key in ["overview_size", "overview_min_size", "overview_max_size", "overview_pan_speed"]:
 		if not _positive(cam.get(key)):
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):

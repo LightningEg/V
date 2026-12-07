@@ -23,6 +23,10 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"caravan":
+			var done: Dictionary = sim.caravans.trade(str(command.get("offer", "")), int(command.get("times", 1))) if str(command.get("action", "")) == "trade" else {"ok": false, "reason": "Unknown caravan action."}
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		_:
 			result["reason"] = "Unknown command."
 	return result

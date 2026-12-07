@@ -22,7 +22,7 @@
     "size": 20,
     "height": 14,
     "offset_z": 14,
-    "overview_unlock_seconds": 300,
+    "overview_unlock_seconds": 0,
     "overview_size": 30,
     "overview_min_size": 16,
     "overview_max_size": 46,

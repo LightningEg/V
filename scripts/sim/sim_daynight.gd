@@ -144,6 +144,15 @@ func on_tick() -> void:
 		for id in lamps:
 			lamps[id]["lit"] = false
 		sim.emit_event({"type": "dawn"})
+		_heal_sleepers()
+
+## A night in a bed heals for free (GDD 4.4); people without a bed need the clinic route.
+func _heal_sleepers() -> void:
+	for worker in sim.workers:
+		if worker.health_status == "injured" and worker.house_id != "":
+			sim.faction.health[worker.recruit_id] = "healthy"
+			worker.recover_health()
+			sim.emit_event({"type": "healed_overnight", "id": worker.recruit_id})
 
 func is_night() -> bool:
 	return enabled and sim.clock.is_night()

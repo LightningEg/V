@@ -252,6 +252,45 @@ func best_transport_job(worker) -> Dictionary:
 			best_score = score
 	return best
 
+## A station asking for the carried good (input below capacity after goods already on the way),
+## nearest first; "" when none. Gatherers bring raw goods straight to it instead of a warehouse.
+func station_dropoff(worker) -> String:
+	var world = sim()
+	var kind: String = worker.cargo_kind
+	if not Ledger.KINDS.has(kind):
+		return ""
+	var best := ""
+	var best_distance := INF
+	for sid in world.station_ids():
+		var station = world.stations[sid]
+		if not station.recipe_in.has(kind):
+			continue
+		var claimed := 0
+		for other in world.workers:
+			if other != worker and other.drop_station == sid and other.cargo_kind == kind:
+				claimed += other.cargo
+		var room: int = station.input_room_for(kind) - in_transit_to(kind, "station", sid) - claimed
+		if room <= 0:
+			continue
+		var d: float = Rules.planar_delta(worker.position, station.point).length()
+		if d < best_distance:
+			best = sid
+			best_distance = d
+	return best
+
+func station_point(sid: String) -> Vector3:
+	return sim().stations[sid].point if sim().stations.has(sid) else Vector3.INF
+
+## Hand the load to the station (what fits); the rest stays in the backpack for a warehouse.
+func deliver_gathered(worker, sid: String) -> void:
+	var world = sim()
+	if not world.stations.has(sid):
+		return
+	var moved: int = world.stations[sid].accept_input(worker.cargo_kind, worker.cargo)
+	worker.cargo -= moved
+	if worker.cargo == 0:
+		worker.cargo_kind = ""
+
 ## A routed transporter loops only on its own route (GDD 18.2): source -> destination for one good.
 func route_job(worker) -> Dictionary:
 	var world = sim()

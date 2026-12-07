@@ -1773,6 +1773,8 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
 	sim.paths.restore(data["paths"])
+	sim.caravans.restore(data["caravans"])
+	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):
@@ -1831,6 +1833,7 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.survivor_trait=str(record.get("trait",""))
 		recruit.sim.actions=record.get("actions",{}).duplicate()
 		recruit.sim.sleeping=bool(record.get("sleeping",false))
+		recruit.sim.drop_station=str(record.get("drop",""))
 		recruit.sim.route_def=record.get("route_def",{}).duplicate(true)
 		recruit.sim.gather_until=int(record.get("until",-1))
 		recruit.sim.pack=int(record.get("pack",8))

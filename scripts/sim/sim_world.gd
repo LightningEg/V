@@ -21,6 +21,8 @@ const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
 const Paths = preload("res://scripts/sim/sim_paths.gd")
+const Caravans = preload("res://scripts/sim/sim_caravans.gd")
+const Facts = preload("res://scripts/sim/sim_facts.gd")
 const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Site = preload("res://scripts/sim/sim_site.gd")
@@ -51,6 +53,9 @@ var housing: Housing = Housing.new()
 var daynight: DayNight = DayNight.new()
 ## Desire paths: walk counts, dirt/worn/paved tiers.
 var paths: Paths = Paths.new()
+## Walk-up barter caravans and the Quartermaster facts.
+var caravans: Caravans = Caravans.new()
+var facts: Facts = Facts.new()
 var job_board: JobBoard = JobBoard.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
@@ -92,6 +97,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	housing.configure(self)
 	daynight.configure(self)
 	paths.configure(self)
+	caravans.configure(self)
+	facts.configure(self)
 	for i in range(int(config["combat"]["walker_count"])):
 		var enemy := Enemy.new()
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
@@ -236,6 +243,7 @@ func tick_workers(delta: float) -> void:
 		paths.count_step(worker.recruit_id, worker.position)
 		if worker.produced > before_produced:
 			housing.count_action(worker, "gather")
+			facts.count_gathered(worker.cargo_kind)
 		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
@@ -542,6 +550,8 @@ func step() -> void:
 	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
 		housing.on_day(clock.day_index())
+		caravans.on_day(clock.day_index())
+		facts.on_day()
 	hero.step(fixed_step, hero_colliders())
 	paths.count_step(-1, hero.position)
 	paths.tick()
@@ -575,12 +585,12 @@ func state_digest() -> int:
 func state_parts() -> Dictionary:
 	var crew: Array = []
 	for worker in workers:
-		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack])
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack, worker.drop_station])
 	var foes: Array = []
 	for enemy in enemies:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

@@ -9,8 +9,10 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=12
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11]
+const VERSION:=13
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
+const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
 const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
 const DayNight=preload("res://scripts/sim/sim_daynight.gd")
@@ -31,7 +33,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -52,6 +54,8 @@ static func capture(world) -> Dictionary:
 			return acc,{}),
 		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true)},
 		"paths":world.sim.paths.snapshot(),
+		"caravans":world.sim.caravans.snapshot(),
+		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
 		"nest_cleared":world.nest_cleared,
@@ -395,6 +399,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("sleeping",false) is bool or not integer(worker.get("until",-1),-1,stock.storage_capacity) or not worker.get("pack",8) in [8,12,16,24]:
 			return {}
+		if not worker.get("drop","") is String or (worker.get("drop","")!="" and not worker["drop"] in station_ids):
+			return {}
 		var route_record: Variant=worker.get("route_def",{})
 		if not route_record is Dictionary:
 			return {}
@@ -511,6 +517,19 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Paths.valid_data(paths_data,town):
 		return {}
 	data["paths"]=paths_data
+	var caravan_check:=Caravans.new()
+	caravan_check.data=cfg["content"]["caravans"]
+	var caravan_data: Variant=data.get("caravans",{"present":false,"id":"","arrived":-1,"leaves":-1,"visits":0,"stock":{},"trades":0,"patrolled":false})
+	if not caravan_check.valid_data(caravan_data):
+		return {}
+	data["caravans"]=caravan_data
+	var zero_table:={}
+	for good in Ledger.KINDS:
+		zero_table[good]=0
+	var facts_data: Variant=data.get("facts",{"gathered":{"wood":0,"scrap":0,"food":0},"days":[],"base_made":zero_table.duplicate(),"base_used":zero_table.duplicate()})
+	if not Facts.valid_data(facts_data):
+		return {}
+	data["facts"]=facts_data
 	# Stations follow the built workshops; v6 saves carry their buffers and fact counters.
 	var station_map:={}
 	var saved_stations: Variant=data.get("stations",{}) if source_schema>=6 else {}

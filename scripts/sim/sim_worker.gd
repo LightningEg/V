@@ -40,6 +40,8 @@ var house_id := ""
 var sleeping := false
 ## A fixed transport route {good, from, to}: this transporter loops only on it (empty = open requests).
 var route_def: Dictionary = {}
+## A station this gatherer is carrying its load to instead of a warehouse (it asks for the good).
+var drop_station := ""
 ## Backpack size in use (8 by default; crafted packs raise it).
 var pack := 8
 ## "Gather until storage has X" for this assignment (-1 = use the settlement target).
@@ -141,6 +143,19 @@ func _begin_return() -> void:
 		return
 	job = {}
 	route.clear()
+	drop_station = ""
+	if cargo > 0 and board != null and settlement != null:
+		# A station that asks for this good wins over a warehouse (owner: smarter by distance later).
+		var wanted: String = board.station_dropoff(self)
+		if wanted != "":
+			var there: Vector3 = board.station_point(wanted)
+			var walk := settlement.worker_path(position, there)
+			if not walk.is_empty():
+				drop_station = wanted
+				route = walk
+				state = "returning"
+				elapsed = 0.0
+				return
 	if settlement != null:
 		route = settlement.deposit_route(position,cargo_kind) if cargo>0 else settlement.worker_path(position,home)
 		state = "returning" if not route.is_empty() else "path blocked"
@@ -238,6 +253,11 @@ func step(delta: float, ledger: Ledger) -> void:
 		if _travel(delta):
 			state = "blocked"
 	elif state == "blocked":
+		if drop_station != "":
+			var sid := drop_station
+			drop_station = ""
+			if board != null:
+				board.deliver_gathered(self, sid)
 		if cargo > 0:
 			if settlement!=null and not settlement.is_dropoff(position):
 				route=settlement.deposit_route(position,cargo_kind)
