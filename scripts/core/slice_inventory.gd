@@ -152,3 +152,24 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 		_stock[kind] += int(rewards.get(kind,0)) - int(costs.get(kind,0))
 	_gold = new_gold
 	return true
+
+func accept_cargo(reward: Dictionary) -> bool:
+	var total:=0
+	for kind in reward:
+		if not KINDS.has(kind) or not reward[kind] is int or int(reward[kind])<0:
+			return false
+		total+=int(reward[kind])
+	if total<=0 or total>cargo_capacity-cargo_total():
+		return false
+	for kind in reward:
+		_cargo[kind]+=int(reward[kind])
+	return true
+
+func bounded_loss(fraction: float, cap: float) -> Dictionary:
+	var losses: Dictionary={}
+	var rate:=clampf(fraction,0.0,clampf(cap,0.0,0.2))
+	for kind in KINDS:
+		losses[kind]=floori(float(available(kind))*rate)
+	if not transact(losses,{}):
+		return {}
+	return losses

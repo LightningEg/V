@@ -21,6 +21,7 @@ var nav: AStarGrid2D
 var worker_nav: AStarGrid2D
 var last_result := ""
 var revision := 0
+var opportunity_points: Array[Vector3]=[]
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
@@ -253,6 +254,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for c in cells:
 		if not valid_cell(c) or not owned.has(section_of(c)):
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
+		if section_of(c)!=section_of(anchor):
+			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
 	if kind=="workshop" and has_building("workshop"):
@@ -267,6 +270,9 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		if depot_count()>=int(cfg["strategy"]["max_depots"]):
 			return {"ok":false,"reason":"Settlement depot limit reached."}
 	var rect:=building_rect(cells)
+	for point in opportunity_points:
+		if rect.grow(1.5).has_point(Vector2(point.x,point.z)):
+			return {"ok":false,"reason":"Keep opportunity site accessible."}
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
@@ -274,7 +280,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
-	for goal in all_goals():
+	for goal in all_goals()+opportunity_points:
 		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
 	for b in buildings:

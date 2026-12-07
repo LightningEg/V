@@ -176,5 +176,47 @@
     "demolition_refund": 0.5,
     "regional_work_factor": 0.85,
     "max_depots": 4
+  },
+  "threats": {
+    "raid_land": [
+      2,
+      4,
+      6
+    ],
+    "raid_units": [
+      3,
+      4,
+      5
+    ],
+    "unit_hp": 40,
+    "unit_speed": 2.2,
+    "warning_seconds": 4,
+    "pressure_limit": 8,
+    "guard_damage": 9,
+    "guard_interval": 1,
+    "player_damage": 12,
+    "player_strike_interval": 1.4,
+    "max_seconds": 36,
+    "raid_rewards": [
+      10,
+      14,
+      18
+    ],
+    "repair_wood_per_5": 2,
+    "repair_scrap_per_5": 2,
+    "heal_food": 3,
+    "heal_wood": 5,
+    "rescue_food": 4,
+    "patrol_reward": 6,
+    "cache_reward": {
+      "wood": 6,
+      "scrap": 4
+    },
+    "trade_cost": {
+      "food": 5
+    },
+    "trade_reward": {
+      "gold": 9
+    }
   }
 }

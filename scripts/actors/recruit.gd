@@ -8,6 +8,7 @@ var production_target := -1
 var in_flight_other := 0
 var work_factor := 1.0
 var recruit_id := 0
+var health_status:="healthy"
 var requested_role := "idle"
 var role := "idle"
 var state := "idle"
@@ -72,7 +73,7 @@ func _ready() -> void:
 	_refresh()
 
 func request_role(value: String) -> void:
-	if not ["idle","wood","scrap","food","guard"].has(value):
+	if health_status!="healthy" or not ["idle","wood","scrap","food","guard"].has(value):
 		return
 	requested_role = value
 	if requested_role == role:
@@ -142,7 +143,7 @@ func _travel(delta: float) -> bool:
 	return route.is_empty()
 
 func step(delta: float, ledger: Ledger) -> void:
-	if delta <= 0.0:
+	if delta <= 0.0 or health_status!="healthy":
 		return
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
@@ -225,9 +226,10 @@ func step(delta: float, ledger: Ledger) -> void:
 func _refresh() -> void:
 	if _label == null:
 		return
+	visible=health_status!="dead"
 	_label.text = "R%d · %s %d/%d" % [recruit_id+1,state.to_upper(),cargo,cap]
 	_cargo_mesh.visible = cargo > 0
-	_material.albedo_color = Color("#c1a571") if role == "guard" else Color("#95b8a0")
+	_material.albedo_color = Color("#ad796b") if health_status=="injured" else (Color("#c1a571") if role == "guard" else Color("#95b8a0"))
 
 func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]
@@ -250,4 +252,28 @@ func set_guard_post(post: String) -> void:
 		request_role("guard")
 
 func ready_guard() -> bool:
-	return settlement!=null and role=="guard" and requested_role=="guard" and state=="guarding" and not guard_post.is_empty() and settlement.post_keys().has(guard_post) and position.distance_to(settlement.post_position(guard_post))<0.25
+	return health_status=="healthy" and settlement!=null and role=="guard" and requested_role=="guard" and state=="guarding" and not guard_post.is_empty() and settlement.post_keys().has(guard_post) and position.distance_to(settlement.post_position(guard_post))<0.25
+
+func casualty(status: String) -> void:
+	health_status=status
+	role="idle"
+	requested_role="idle"
+	guard_post=""
+	route.clear()
+	elapsed=0.0
+	state=status
+	# Wounded cargo stays attached to its owner. Dead candidates must have no cargo.
+	position=home
+	_refresh()
+
+func recover_health() -> void:
+	health_status="healthy"
+	state="idle"
+	requested_role="idle"
+	role="idle"
+	route.clear()
+	guard_post=""
+	route_revision=-1
+	if cargo>0:
+		_begin_return()
+	_refresh()

@@ -198,4 +198,29 @@ static func validate(data: Dictionary) -> String:
 	for kind in ["wood","scrap","gold"]:
 		if not _positive(data["expansion"].get(kind)) or fmod(float(data["expansion"][kind]),1.0)!=0.0:
 			return "Invalid expansion cost"
+	var recovery: Dictionary=data.get("recovery",{})
+	if int(recovery.get("healthy_floor",0))!=2 or int(recovery.get("max_deaths_per_encounter",0))!=1 or int(recovery.get("max_deaths_until_recovery",0))!=2 or int(recovery.get("gate_max_hp",0))!=100 or int(recovery.get("max_gate_damage",0))!=25 or float(recovery.get("max_exposed_loss_fraction",0.0))!=0.2:
+		return "P4 recovery limits must match approved stop-loss"
+	if not data.get("threats") is Dictionary:
+		return "Missing threats"
+	var threats: Dictionary=data["threats"]
+	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food","patrol_reward"]:
+		if not _positive(threats.get(key)):
+			return "Invalid threats."+key
+	for key in ["raid_land","raid_units","raid_rewards"]:
+		if not threats.get(key) is Array or threats[key].size()!=3:
+			return "Invalid finite raid list"
+		for value in threats[key]:
+			if not _positive(value) or fmod(float(value),1.0)!=0.0:
+				return "Invalid raid number"
+	if threats["raid_land"]!=[2.0,4.0,6.0] and threats["raid_land"]!=[2,4,6]:
+		return "Invalid raid unlock milestones"
+	if int(threats["raid_units"].max())>6:
+		return "Too many raid actors"
+	for key in ["cache_reward","trade_cost","trade_reward"]:
+		if not threats.get(key) is Dictionary:
+			return "Missing opportunity terms"
+		for kind in threats[key]:
+			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
+				return "Invalid opportunity terms"
 	return ""

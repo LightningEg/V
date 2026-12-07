@@ -14,6 +14,7 @@ var last_result := ""
 var targets := {"wood":30,"scrap":24,"food":10}
 var guard_posts := {}
 var market_stage := 0
+var health := {}
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
@@ -25,6 +26,7 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 		sell_left[kind] = int(settings["market"]["offer_units"])
 	for i in range(recruited):
 		assignments[i] = "idle"
+		health[i]="healthy"
 
 func price(kind: String, side: String) -> int:
 	if not KINDS.has(kind) or not ["buy","sell"].has(side):
@@ -50,7 +52,7 @@ func trade(kind: String, side: String, quantity: int) -> bool:
 	return true
 
 func assign(id: int, role: String) -> bool:
-	if not assignments.has(id) or not ["idle","wood","scrap","food","guard"].has(role):
+	if not is_healthy(id) or not ["idle","wood","scrap","food","guard"].has(role):
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
@@ -61,13 +63,15 @@ func assign(id: int, role: String) -> bool:
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
 	return true
 
-func recruit(recovery: bool = false) -> int:
-	if recruited >= max_recruits:
+func recruit(recovery: bool = false, rescue: bool = false) -> int:
+	if living_count() >= max_recruits:
 		last_result = "Population capacity reached."
 		return -1
 	var price_data: Dictionary = config["workers"]["recruit_cost"]
 	var costs: Dictionary={"food":int(price_data["food"]),"gold":int(price_data["gold"])}
-	if recovery:
+	if rescue:
+		costs={"food":int(config["threats"]["rescue_food"])}
+	elif recovery:
 		costs=recovery_cost(costs)
 		if costs.is_empty():
 			last_result="Recovery only when gold is insufficient."
@@ -76,8 +80,15 @@ func recruit(recovery: bool = false) -> int:
 		last_result = "Recruitment needs surplus food and gold."
 		return -1
 	var id := recruited
-	recruited += 1
+	for slot in range(recruited):
+		if health.get(slot)=="dead":
+			id=slot
+			break
+	if id==recruited:
+		recruited += 1
 	assignments[id] = "idle"
+	health[id]="healthy"
+	guard_posts.erase(id)
 	last_result = "Recruit %d joined." % (id+1)
 	return id
 
@@ -126,7 +137,7 @@ func set_target(kind: String, amount: int) -> bool:
 	return true
 
 func assign_guard(id: int, post: String, valid_posts: Array) -> bool:
-	if not assignments.has(id) or not valid_posts.has(post):
+	if not is_healthy(id) or not valid_posts.has(post):
 		last_result="Choose an existing guard post."
 		return false
 	for other in guard_posts:
@@ -136,4 +147,36 @@ func assign_guard(id: int, post: String, valid_posts: Array) -> bool:
 	assignments[id]="guard"
 	guard_posts[id]=post
 	last_result="Recruit %d assigned to %s." % [id+1,post]
+	return true
+
+func is_healthy(id: int) -> bool:
+	return health.get(id,"")=="healthy"
+
+func healthy_count() -> int:
+	return health.values().count("healthy")
+
+func living_count() -> int:
+	return recruited-health.values().count("dead")
+
+func injured_count() -> int:
+	return health.values().count("injured")
+
+func set_casualty(id: int, status: String) -> bool:
+	if not is_healthy(id) or not status in ["injured","dead"] or healthy_count()<=int(config["recovery"]["healthy_floor"]):
+		return false
+	health[id]=status
+	assignments[id]="idle"
+	guard_posts.erase(id)
+	return true
+
+func heal(id: int, alternative: bool=false) -> bool:
+	if health.get(id)!="injured":
+		last_result="No injury to treat."
+		return false
+	var cost: Dictionary={"wood":int(config["threats"]["heal_wood"])} if alternative else {"food":int(config["threats"]["heal_food"])}
+	if not ledger.transact(cost,{}):
+		last_result="Treatment needs surplus materials."
+		return false
+	health[id]="healthy"
+	last_result="Recruit treated. Assign a new role."
 	return true
