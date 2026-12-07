@@ -81,6 +81,8 @@ func request_role(value: String) -> void:
 	if state == "idle" or position.distance_to(home) <= 0.15:
 		if cargo == 0:
 			_start_role()
+		else:
+			_begin_return()
 	else:
 		# Preserve old role and cargo until physical return and deposit.
 		_begin_return()

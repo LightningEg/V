@@ -22,6 +22,7 @@ var worker_nav: AStarGrid2D
 var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
+var restoring_layout:=false
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
@@ -254,7 +255,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for c in cells:
 		if not valid_cell(c) or not owned.has(section_of(c)):
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
-		if section_of(c)!=section_of(anchor):
+		if not restoring_layout and section_of(c)!=section_of(anchor):
 			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
@@ -468,6 +469,7 @@ func regional_factor(role: String) -> float:
 	return 1.0
 
 func restore_layout(sections: Array,records: Array) -> bool:
+	restoring_layout=true
 	# Called only on a fresh staged settlement, never the live session.
 	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>9 or records.size()>576:
 		return false
@@ -497,6 +499,7 @@ func restore_layout(sections: Array,records: Array) -> bool:
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
+	restoring_layout=false
 	revision+=1
 	return true
 
