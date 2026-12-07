@@ -40,8 +40,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/godot" --headless --path . --editor --import --quit 2>&1 | tee import.log
+          # Use the actual GL renderer for imported image resources (headless dummy renderer cannot read textures).
+          # Disable Vulkan probing by selecting the explicit OpenGL rendering driver.
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120s xvfb-run -a -s "-screen 0 1280x1280x24" "$RUNNER_TEMP/godot" --path . --audio-driver Dummy --rendering-method gl_compatibility --rendering-driver opengl3 --editor --import --quit 2>&1 | tee import.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' import.log; then exit 1; fi
+      - name: Batch 0 imported resource smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 120s xvfb-run -a -s "-screen 0 1280x1280x24" "$RUNNER_TEMP/godot" --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/asset_batch0_smoke.gd 2>&1 | tee asset-import.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' asset-import.log; then exit 1; fi
       - name: Smoke tests
         shell: bash
         run: |
@@ -252,6 +260,7 @@ jobs:
           name: mobile-test-logs
           path: |
             import.log
+            asset-import.log
             smoke.log
             export.log
             audit.log

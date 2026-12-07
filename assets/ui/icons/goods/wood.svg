@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Wood: two stacked logs, cut ends facing the viewer -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M14 40 H46 A9 9 0 0 1 46 58 H14 Z" fill="#8B5E3C"/>
+    <circle cx="14" cy="49" r="9" fill="#A9774F"/>
+    <circle cx="14" cy="49" r="4" fill="none"/>
+    <path d="M22 18 H50 A9 9 0 0 1 50 36 H22 Z" fill="#8B5E3C"/>
+    <circle cx="22" cy="27" r="9" fill="#A9774F"/>
+    <circle cx="22" cy="27" r="4" fill="none"/>
+    <path d="M14 52 H46 A9 9 0 0 1 46 58 H14 Z" fill="#6F4B30" stroke="none"/>
+    <path d="M22 30 H50 A9 9 0 0 1 50 36 H22 Z" fill="#6F4B30" stroke="none"/>
+    <path d="M36 44 H52 M38 23 H54" fill="none" stroke="#5C3D26"/>
+    <path d="M40 18 L44 10 L48 18" fill="#7E9A4E"/>
+  </g>
+</svg>
