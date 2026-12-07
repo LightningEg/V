@@ -16,6 +16,14 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests (same intent, listed per the brief): enemy fixture teleports `walker.position = v` → `walker.place(v)` in audit_p1, coherence_tests, live_playtest, p3_tests, p4_tests, run_tests (17 lines); p31_tests sets `worker.sim.position` alongside `worker.position`; p4_tests and p5_tests expect migrated saves at `schema==4` (was 3) and p5 caption renamed. No assertion was weakened or removed.
 - Known limitations: the one-section map admits one depot plus a few guard posts, so the 40-building benchmark is not reachable (benchmark uses what the rules allow); the continuation test cannot distinguish stored vs recomputed routes (both give identical results in the fixture); hero combat (`CharacterBody3D`) is still scene-driven; acceleration still requires safe HQ with the hero idle (Milestone B removes this); no Android device measurement.
 
+## 2026-12-07 — Phase 1 / A6 (partial): hero becomes a sim unit (A6a movement, A6b gather/deposit)
+- Owner direction (relayed by the planning session, consistent with the updated brief on `main`): hero stays; movement, gather, deposit and combat must run inside the deterministic sim; follow-cam default; hero feel at least v0.20.
+- Done: `SimHero` (movement, collisions, bounds, exact guided-route following, HP) and `SimHeroWork` (stationary auto-gather, deposit, safe-zone recovery) run in `SimWorld.step`; `Player` is input + extrapolated view; `hp`/`gather_elapsed` forward to the sim; `GAME_BLUEPRINT.md`, `DESIGN_DIRECTION.md`, `GAME_DESIGN_DOCUMENT.md` copied from `main` (no merge).
+- NOT done: combat (nest fight, raid/patrol, auto-attack, damage, retreat triggers) still runs per physics frame in the world. Moving it to the 0.1 s step quantizes attack cadence and telegraph timing; needs an owner/feel decision (see report).
+- Evidence (desktop headless): all 14 pre-existing headless scripts pass (621 checks) and the 63 rendered portrait checks pass; `sim_tests` now 58 checks (hero movement, collision, slide, bounds, structures as colliders, guided route, hero work, ledger conservation, determinism). Not a device measurement; hero feel not compared side by side in a rendered build.
+- Migrated tests (same intent): 33 fixture teleports `X.player.global_position = v` → `X.place_hero(v)`; `world.player.velocity = v` → `world.sim.hero.velocity = v`; p6_demo manual-cancel wait 25 → 40 frames (the sim hero now starts walking one step later, so it was still inside the HQ pad at the old timing). No assertion weakened.
+- Known limitations: hero position is authoritative at 10 Hz and the view extrapolates by velocity (up to 0.1 s ahead); movement is axis-separated sliding (matches AABB walls, slight corner differences from the old physics engine); hero colliders are the settlement obstacle rects + building rects.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:
