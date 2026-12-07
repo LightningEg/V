@@ -177,5 +177,7 @@ Append new dated entries below. Summaries should describe what actually changed,
   (`trade_panel.gd`, visible only with the hero at the wagon); wagon prop `props/caravan_wagon.glb` shown while a
   caravan is present.
 - Evidence (desktop headless/xvfb Godot 4.4.1, not a phone): full local gate green, all 27 scripts incl. m6_tests 50/50; rendered portrait smoke 63/63. CI result pending at time of writing.
-- Not done in M6 (open): people +/- panel and logistics tab controls (routes/rules/filters/backpacks/recipes),
-  build walking-seconds overlay, HUD icon rebuild. No phone measurements.
+- Also in M6: per-role +/- people counts in the Faction tab; build tab shows walking seconds to the nearest storage
+  (real route / base speed).
+- Not done in M6 (open): logistics tab controls for routes/rules/filters/backpacks/recipes (commands exist and are
+  tested; no screen yet), HUD icon rebuild. No phone measurements.

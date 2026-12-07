@@ -1402,6 +1402,29 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		var reordered:=_run_command({"cmd":"jobs","action":"order","order":order})
 		notice=reordered["reason"]
 		return reordered["ok"]
+	if action=="role_delta":
+		var moved_id:=-1
+		var moved_count:=-1
+		var tally:={}
+		for w in sim.workers:
+			if w.health_status=="healthy" and w.requested_role!="guard":
+				tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
+		for w in sim.workers:
+			if w.health_status!="healthy" or w.requested_role=="guard":
+				continue
+			if id>0 and w.requested_role!=value and int(tally[w.requested_role])>moved_count:
+				moved_id=w.recruit_id
+				moved_count=int(tally[w.requested_role])
+			elif id<0 and w.requested_role==value:
+				moved_id=w.recruit_id
+		if moved_id<0:
+			notice="No one to move."
+			return false
+		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":value if id>0 else "generalist"})
+		notice=("%s now %s." % [sim.workers[moved_id].display_name() if sim.workers[moved_id].has_method("display_name") else "Worker",value if id>0 else "generalist"]) if moved["ok"] else moved["reason"]
+		if moved["ok"]:
+			_save_if_enabled()
+		return moved["ok"]
 	if action=="practice_reward":
 		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"wood":8}):
 			practice_reward_claimed=true
@@ -1930,6 +1953,23 @@ func _restore_session(staged: Dictionary) -> void:
 	notice="Paused threat restored. Resume or retreat deliberately." if risk.is_active() else "Session restored safely. Tap Resume."
 	_update_hud()
 
+## Walking seconds from a prospective building to the nearest storage (HQ or depot), by the
+## real route a worker would take at base speed. Facts only.
+func walking_seconds_to_storage(point: Vector3) -> float:
+	var best:=INF
+	for id in sim.inventory.holder_ids():
+		var target: Vector3=sim.job_board.holder_point(id)
+		var route: Array=settlement.worker_path(point,target)
+		var length:=0.0
+		var prev:=point
+		for step in route:
+			length+=Rules.planar_delta(prev,step).length()
+			prev=step
+		if route.is_empty():
+			length=Rules.planar_delta(point,target).length()
+		best=minf(best,length)
+	return best/float(config["workers"]["speed"]) if best<INF else -1.0
+
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null:
 		return
@@ -1946,6 +1986,9 @@ func _update_build_ghost() -> void:
 	var center:=rect.get_center()
 	build_ghost.position=Vector3(center.x,0.28,center.y)
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+	var walk:=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	if walk>=0.0 and strategy_panel.build_info.text.find("Walk to storage")<0:
+		strategy_panel.build_info.text+="\nWalk to storage: %.0f s (one way, empty-handed)" % walk
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.32) if strategy_panel.valid_preview else Color(0.9,0.35,0.22,0.36)
 

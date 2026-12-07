@@ -2,6 +2,7 @@ extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal command(action: String, id: int, value: String, quantity: int)
 var panel: PanelContainer
+var role_counts: Dictionary={}
 var summary: Label
 var feedback: Label
 var worker_rows: VBoxContainer
@@ -52,6 +53,20 @@ func _ready() -> void:
 	post_summary=_line(column,"",14)
 	worker_rows = VBoxContainer.new()
 	column.add_child(worker_rows)
+	var role_help:=_line(column,"People per role · + takes one from the largest other role, − sends one to Generalist",13)
+	role_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	for role in ["wood","scrap","food","transporter","operator","builder"]:
+		var count_row:=HBoxContainer.new()
+		column.add_child(count_row)
+		var count_label:=_line(count_row,role.capitalize(),15)
+		count_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		role_counts[role]=count_label
+		var minus:=_button(count_row,"−",func():command.emit("role_delta",-1,role,1))
+		minus.custom_minimum_size=Vector2(56,48)
+		minus.size_flags_horizontal=Control.SIZE_SHRINK_END
+		var plus:=_button(count_row,"+",func():command.emit("role_delta",1,role,1))
+		plus.custom_minimum_size=Vector2(56,48)
+		plus.size_flags_horizontal=Control.SIZE_SHRINK_END
 	housing_line = _line(column,"",14)
 	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line(column,"Job priority · first is most important",16)
@@ -180,6 +195,11 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			var f: Dictionary=facts[role]
 			lines.append("%s: %d%% working · %d%% walking · %d%% waiting" % [str(role),int(round(float(f["working"])*100.0)),int(round((float(f["walking_loaded"])+float(f["walking_empty"]))*100.0)),int(round((float(f["waiting"])+float(f["idle"]))*100.0))])
 		facts_line.text="\n".join(lines)
+	var tally:={}
+	for w in workers:
+		tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
+	for role in role_counts:
+		role_counts[role].text="%s ×%d" % [role.capitalize(),int(tally.get(role,0))]
 	summary.text = "Recruits %d/%d" % [economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:
