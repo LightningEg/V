@@ -1,0 +1,90 @@
+extends RefCounted
+## Hero gather/deposit/recovery on the sim tick. Pure model: results are returned
+## as events (hero_gathered, hero_deposited) for views to turn into sound, text
+## and effects. Uses the same shared ledger as workers.
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+var gather_elapsed := 0.0
+var gather_ids: Array = []
+
+func reset() -> void:
+	gather_elapsed = 0.0
+	gather_ids = []
+
+func selected(sim) -> Array:
+	var gather: Dictionary = sim.config["gather"]
+	return Rules.nearby(sim.hero.position, sim.resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
+
+func gather_blocked(sim) -> bool:
+	return sim.combat_active or sim.risk.is_active() or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position) or not sim.hero.route.is_empty()
+
+func gather_once(sim) -> int:
+	if gather_blocked(sim):
+		return 0
+	var gather: Dictionary = sim.config["gather"]
+	var targets := selected(sim)
+	var previous: Dictionary = sim.inventory.cargo_snapshot()
+	var gained: int = sim.inventory.gather(targets, int(gather["units_per_target"]), int(gather["max_targets"]))
+	if gained > 0:
+		var hit: Array = []
+		var remaining := gained
+		for target in targets:
+			if remaining <= 0:
+				break
+			hit.append(target["id"])
+			remaining -= int(gather["units_per_target"])
+		var current: Dictionary = sim.inventory.cargo_snapshot()
+		var changes := {}
+		for kind in current:
+			var added := int(current[kind]) - int(previous[kind])
+			if added > 0:
+				changes[kind] = added
+		sim.emit_event({"type": "hero_gathered", "targets": hit, "changes": changes})
+	return gained
+
+func deposit_and_recover(sim) -> int:
+	var safe: bool = sim.in_safe_zone()
+	if (not safe and not sim.settlement.at_depot(sim.hero.position)) or sim.combat_active:
+		return 0
+	var previous: int = sim.hero.hp
+	var amount: int = sim.inventory.deposit()
+	if safe:
+		sim.hero.hp = sim.hero.max_hp
+	var full: bool = amount <= 0 and sim.inventory.cargo_total() > 0 and sim.inventory.stock_total() == sim.inventory.storage_capacity
+	if amount > 0 or sim.hero.hp > previous or full:
+		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": sim.hero.hp - previous, "full": full})
+	return amount
+
+## One tick of the hero's passive work. Mirrors the v0.20 frame order: deposit
+## when on a pad, then (outside risk and combat) auto-gather while stationary.
+func tick(sim, delta: float) -> void:
+	if sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position):
+		deposit_and_recover(sim)
+	if sim.risk.is_active() or sim.combat_active:
+		return
+	update_gather(sim, delta)
+
+func update_gather(sim, delta: float) -> void:
+	var targets := selected(sim)
+	var ids: Array = []
+	for target in targets:
+		ids.append(target["id"])
+	if ids != gather_ids:
+		gather_elapsed = 0.0
+		gather_ids = ids
+	var guided: bool = not sim.hero.route.is_empty()
+	if guided or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position):
+		gather_elapsed = 0.0
+		return
+	if sim.inventory.cargo_total() >= sim.inventory.cargo_capacity or targets.is_empty():
+		gather_elapsed = 0.0
+		return
+	var horizontal := Vector2(sim.hero.velocity.x, sim.hero.velocity.z).length()
+	if sim.hero.direction.length_squared() > 0.001 or horizontal > float(sim.config["gather"]["stationary_speed"]):
+		gather_elapsed = 0.0
+		return
+	var interval: float = sim.strategy.gather_interval()
+	gather_elapsed += delta
+	if gather_elapsed >= interval:
+		gather_elapsed -= interval
+		gather_once(sim)

@@ -63,6 +63,7 @@ func _run() -> void:
 	check(frame.advance(0.0, 16) == 0, "backlog dropped after a capped frame")
 	_headless_suite(cfg)
 	_hero_suite()
+	_hero_work_suite()
 	_benchmark(cfg)
 	await _world_suite(cfg)
 	print("Sim core: ", n - fail, "/", n)
@@ -308,3 +309,47 @@ func _hero_suite() -> void:
 			sim_copy.hero.direction = Vector3(sin(float(i) * 0.05), 0, cos(float(i) * 0.05))
 			sim_copy.step()
 	check(a.state_digest() == b.state_digest() and a.hero.position != Vector3(0, 0.8, 4), "hero movement is deterministic and part of the state digest")
+
+## Hero hand labor on the sim tick: auto-gather when stopped, deposit on the pad, conserve the ledger.
+func _hero_work_suite() -> void:
+	var sim := make(61)
+	var base_total: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
+	sim.hero.teleport(Vector3(-9.65, 0.8, 3.2))
+	check(sim.hero_work.selected(sim).size() == 3, "hero stands in reach of three wood nodes")
+	sim.hero.direction = Vector3(0.0, 0, 0.0)
+	for i in range(40):
+		sim.step()
+	check(sim.inventory.cargo_total() >= 3, "stationary hero auto-gathers on the sim tick (cargo %d)" % sim.inventory.cargo_total())
+	var gathered: int = sim.inventory.cargo_total()
+	var events := sim.drain_events()
+	check(events.any(func(e): return e["type"] == "hero_gathered"), "gathering emits a hero_gathered fact for views")
+	# Moving prevents gathering.
+	sim.inventory.cargo_snapshot()
+	sim.hero.direction = Vector3(0, 0, 1)
+	var moving_cargo: int = sim.inventory.cargo_total()
+	for i in range(5):
+		sim.step()
+	check(sim.inventory.cargo_total() == moving_cargo, "moving hero does not gather")
+	# Walk to the HQ pad and deposit.
+	sim.hero.direction = Vector3.ZERO
+	sim.hero.teleport(Vector3(-9.65, 0.8, 3.2))
+	sim.hero.route.assign([Vector3(0, 0.8, 4)])
+	var guard := 0
+	while not sim.hero.route.is_empty() and guard < 300:
+		sim.step()
+		guard += 1
+	for i in range(3):
+		sim.step()
+	check(sim.in_safe_zone() and sim.inventory.cargo_total() == 0, "hero deposits automatically on the HQ pad")
+	check(sim.inventory.stock_total() + sim.inventory.cargo_total() == base_total + gathered, "hero gather and deposit conserve the ledger (+%d units)" % gathered)
+	check(sim.inventory.deposited_snapshot()["wood"] >= gathered, "hero deposits are credited to the player deposit record")
+	sim.hero.hp = 40
+	sim.step()
+	check(sim.hero.hp == sim.hero.max_hp, "safe zone restores hero health")
+	var a := make(62)
+	var b := make(62)
+	for copy in [a, b]:
+		copy.hero.teleport(Vector3(-9.65, 0.8, 3.2))
+		for i in range(400):
+			copy.step()
+	check(a.state_digest() == b.state_digest() and a.inventory.cargo_total() > 0, "hero work is deterministic and in the state digest")

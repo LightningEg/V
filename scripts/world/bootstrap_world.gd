@@ -41,10 +41,14 @@ var inventory: Inventory:
 var resource_nodes: Array = []
 var walkers: Array = []
 var hud: Hud
-var hp := 100
+var hp: int:
+	get: return sim.hero.hp
+	set(value): sim.hero.hp = value
 var encounter_active := false
 var auto_melee := false
-var gather_elapsed := 0.0
+var gather_elapsed: float:
+	get: return sim.hero_work.gather_elapsed
+	set(value): sim.hero_work.gather_elapsed = value
 var attack_cooldown := 0.0
 var notice := "Explore; stop near resources."
 var interaction := ""
@@ -136,7 +140,6 @@ func _ready() -> void:
 	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
 		return
-	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -408,9 +411,8 @@ func _physics_process(delta: float) -> void:
 		set_management(false)
 	if encounter_active and not in_arena(sim.hero.position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
-	if in_safe_zone() or settlement.at_depot(sim.hero.position):
-		deposit_and_recover()
 	_tick_autonomy(delta)
+	_apply_sim_events()
 	if paused_game:
 		return
 	if risk.is_active():
@@ -433,7 +435,7 @@ func _physics_process(delta: float) -> void:
 				if not encounter_active:
 					break
 	else:
-		_update_gather(delta)
+		_refresh_gather_view()
 
 func _process(delta: float) -> void:
 	if boot_ok:
@@ -472,7 +474,7 @@ func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
 func in_safe_zone() -> bool:
-	return Rules.planar_delta(_deposit_center, sim.hero.position).length() <= float(config["world"]["deposit_radius"])
+	return sim.in_safe_zone()
 
 func alive_count() -> int:
 	var count := 0
@@ -569,103 +571,89 @@ func attack_once() -> int:
 	return hits
 
 func selected_resources() -> Array:
-	var gather: Dictionary = config["gather"]
-	return Rules.nearby(sim.hero.position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
+	return sim.hero_work.selected(sim)
 
 func gather_once() -> int:
-	if encounter_active or risk.is_active() or in_safe_zone() or settlement.at_depot(sim.hero.position) or in_arena(sim.hero.position) or guided_return or paused_game:
+	if paused_game or guided_return:
 		return 0
-	var gather: Dictionary = config["gather"]
-	var targets := selected_resources()
-	var previous:=inventory.cargo_snapshot()
-	var gained := inventory.gather(targets, int(gather["units_per_target"]), int(gather["max_targets"]))
-	if gained > 0:
-		_resource_flash = 0.16
-		_hit_ids.clear()
-		var remaining := gained
-		for target in targets:
-			if remaining <= 0:
-				break
-			_hit_ids[target["id"]] = true
-			remaining -= int(gather["units_per_target"])
-		player.swing_tool()
-		sound.feedback("gather")
-		var changes: PackedStringArray=[]
-		var current:=inventory.cargo_snapshot()
-		for kind in Inventory.KINDS:
-			var added:=int(current[kind])-int(previous[kind])
-			if added>0:
-				changes.append("+%d %s" % [added,kind.to_upper()])
-		_gain_label.text = " · ".join(changes)
-		_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
-		_gain_label.outline_size=9
-		_gain_time = 0.7
-		_gain_label.visible = true
-		notice = "Gathered "+", ".join(changes)
+	_sync_sim_inputs()
+	var gained:=sim.hero_work.gather_once(sim)
+	_apply_sim_events()
 	return gained
 
 func deposit_and_recover() -> int:
-	if (not in_safe_zone() and not settlement.at_depot(sim.hero.position)) or encounter_active:
-		return 0
-	var previous:=hp
-	var amount := inventory.deposit()
-	if in_safe_zone():
-		hp = int(config["player"]["max_hp"])
-	if hp>previous:
-		field_feedback.show_value("+%d HP" % (hp-previous),sim.hero.position,Color("#b6e0a2"))
-	if amount > 0:
-		field_feedback.show_value("+%d STORED" % amount,sim.hero.position,Color("#b6e0a2"))
-		sound.feedback("deposit")
-		notice = "Deposited %d unit(s) into faction storage." % amount
-		_save_if_enabled()
-	elif inventory.cargo_total() > 0 and inventory.stock_total() == inventory.storage_capacity:
-		notice = "HQ full — remaining cargo retained."
+	_sync_sim_inputs()
+	var amount:=sim.hero_work.deposit_and_recover(sim)
+	_apply_sim_events()
 	return amount
 
+## Turn sim facts into sound, text and effects. Views never change sim state here.
+func _apply_sim_events() -> void:
+	for event in sim.drain_events():
+		match event["type"]:
+			"hero_gathered":
+				_resource_flash = 0.16
+				_hit_ids.clear()
+				for id in event["targets"]:
+					_hit_ids[id] = true
+				player.swing_tool()
+				sound.feedback("gather")
+				var changes: PackedStringArray=[]
+				for kind in Inventory.KINDS:
+					if event["changes"].has(kind):
+						changes.append("+%d %s" % [int(event["changes"][kind]),kind.to_upper()])
+				_gain_label.text = " · ".join(changes)
+				_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
+				_gain_label.outline_size=9
+				_gain_time = 0.7
+				_gain_label.visible = true
+				notice = "Gathered "+", ".join(changes)
+			"hero_deposited":
+				if int(event["healed"])>0:
+					field_feedback.show_value("+%d HP" % int(event["healed"]),sim.hero.position,Color("#b6e0a2"))
+				if int(event["amount"])>0:
+					field_feedback.show_value("+%d STORED" % int(event["amount"]),sim.hero.position,Color("#b6e0a2"))
+					sound.feedback("deposit")
+					notice = "Deposited %d unit(s) into faction storage." % int(event["amount"])
+					_save_if_enabled()
+				elif event["full"]:
+					notice = "HQ full — remaining cargo retained."
+
+## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
 func _update_gather(delta: float) -> void:
-	var targets := selected_resources()
-	var ids: Array = []
-	for target in targets:
-		ids.append(target["id"])
-	if ids != _gather_ids:
-		gather_elapsed = 0.0
-		_gather_ids = ids
+	_sync_sim_inputs()
+	sim.hero_work.update_gather(sim,delta)
+	_apply_sim_events()
+	_refresh_gather_view()
+
+## Interaction text and node highlights derived from sim state (no state changes).
+func _refresh_gather_view() -> void:
+	var targets:=sim.hero_work.selected(sim)
 	_highlight(targets if inventory.cargo_total() < inventory.cargo_capacity and not guided_return else [])
 	if guided_return:
 		interaction = "Walking to "+guide_destination+" · move to take over"
-		gather_elapsed = 0.0
 		return
 	if in_safe_zone():
 		interaction = "SAFE HQ · automatic deposit and recovery"
-		gather_elapsed = 0.0
 		return
 	if settlement.at_depot(sim.hero.position):
 		interaction="Depot · automatic deposit"
-		gather_elapsed=0.0
 		return
 	if in_arena(sim.hero.position):
 		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena clear · optional practice"
-		gather_elapsed = 0.0
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
 		interaction = "BACKPACK FULL · return to the green HQ pad"
-		gather_elapsed = 0.0
 		return
 	if targets.is_empty():
 		interaction = "Explore wood, scrap and food clusters."
-		gather_elapsed = 0.0
 		return
 	var horizontal := Vector2(sim.hero.velocity.x, sim.hero.velocity.z).length()
-	if player.manual_intent.length_squared() > 0.001 or horizontal > float(config["gather"]["stationary_speed"]):
+	if sim.hero.direction.length_squared() > 0.001 or horizontal > float(config["gather"]["stationary_speed"]):
 		interaction = "%d nodes in reach · stop to gather" % targets.size()
-		gather_elapsed = 0.0
 		return
 	var interval := strategy.gather_interval()
-	gather_elapsed += delta
 	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
-	if gather_elapsed >= interval:
-		gather_elapsed -= interval
-		gather_once()
 
 func _update_hud() -> void:
 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
@@ -732,6 +720,7 @@ func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> vo
 	var marker := _disk(parent, "Marker_" + id, 0.75, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
 	marker.visible = false
 	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
+	sim.add_resource_node(id, kind, pos)
 
 func _highlight(targets: Array) -> void:
 	var selected := {}
@@ -1279,6 +1268,8 @@ func _restore_session(staged: Dictionary) -> void:
 		region_root.remove_child(child)
 		child.queue_free()
 	resource_nodes=resource_nodes.filter(func(item):return int(str(item["id"]).get_slice("_",1))<100)
+	sim.resource_nodes=sim.resource_nodes.filter(func(item):return int(str(item["id"]).get_slice("_",1))<100)
+	sim.hero_work.reset()
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)

@@ -14,6 +14,7 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const Hero = preload("res://scripts/sim/sim_hero.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -27,6 +28,11 @@ var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
 var workers: Array = []
 var hero: Hero = Hero.new()
+var hero_work: HeroWork = HeroWork.new()
+## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
+var resource_nodes: Array = []
+## Outbound facts for views (sound, text, effects). Drained by the caller.
+var events: Array = []
 var enemies: Array = []
 ## Inputs supplied by the view layer each frame; the sim never reads nodes.
 var hero_position: Vector3:
@@ -68,7 +74,14 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		enemies.append(enemy)
 	var spawn: Array = player_config["spawn"]
 	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
+	hero.max_hp = int(player_config["max_hp"])
+	hero.hp = hero.max_hp
 	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
+	# Starting clusters (the scene adds matching markers; ids are shared).
+	for i in range(3):
+		add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
+		add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
+		add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
 	for i in range(faction.recruited):
 		add_worker(i)
 	return risk.initialize_sites(settlement, seed_input)
@@ -192,6 +205,24 @@ func speed_table() -> Array[int]:
 		table.append(int(value))
 	return table
 
+func add_resource_node(id: String, kind: String, point: Vector3) -> void:
+	for node in resource_nodes:
+		if node["id"] == id:
+			return
+	resource_nodes.append({"id": id, "kind": kind, "position": point})
+
+func in_safe_zone() -> bool:
+	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
+
+func emit_event(event: Dictionary) -> void:
+	if events.size() < 256:
+		events.append(event)
+
+func drain_events() -> Array:
+	var out := events
+	events = []
+	return out
+
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):
 		return false
@@ -221,6 +252,7 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 func step() -> void:
 	clock.advance(1)
 	hero.step(fixed_step, hero_colliders())
+	hero_work.tick(self, fixed_step)
 	tick_workers(fixed_step)
 	if not policy_active:
 		return
@@ -246,6 +278,6 @@ func state_digest() -> int:
 		foes.append([enemy.position, enemy.hp, enemy.state])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))

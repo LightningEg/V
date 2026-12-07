@@ -8,6 +8,8 @@ var facing := Vector3(0, 0, -1)
 var velocity := Vector3.ZERO
 var move_speed := 5.0
 var radius := 0.35
+var hp := 100
+var max_hp := 100
 ## Desired planar direction (length <= 1), already combining manual and guided input.
 var direction := Vector3.ZERO
 ## Guided walk: waypoints followed exactly when there is no manual input.
