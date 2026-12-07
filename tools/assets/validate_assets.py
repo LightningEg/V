@@ -20,6 +20,7 @@ def load_buildings(root):
     if os.path.exists(path):
         for b in json.load(open(path))["buildings"]:
             BUILDINGS[b["id"]] = b
+PROP_BUDGET = {"caravan_wagon": 800, "radio_tower": 2500}   # ASSET_BRIEF §6 exceptions
 BUDGET = {"buildings": 1500, "characters": 2000, "props": 300, "nodes": 300, "carry": 80}
 REQUIRED_BONES = {"hand_r", "back", "head"}
 REQUIRED_CLIPS = {"idle", "walk", "operate"}       # Batch 0; the full §4 list is checked as a warning
@@ -197,7 +198,8 @@ def main(root, khronos=None):
         elif "/characters/" in g:
             character(g, d)
         elif "/props/" in g:
-            check(tris_of(d) <= BUDGET["props"], f"{os.path.relpath(g)}: triangles <= {BUDGET['props']}", str(tris_of(d)))
+            lim = PROP_BUDGET.get(os.path.basename(g)[:-4], BUDGET["props"])
+            check(tris_of(d) <= lim, f"{os.path.relpath(g)}: triangles <= {lim}", str(tris_of(d)))
         elif "/carry/" in g:
             lim = 150 if os.path.basename(g).startswith("backpack_") else BUDGET["carry"]
             check(tris_of(d) <= lim, f"{os.path.relpath(g)}: triangles <= {lim}", str(tris_of(d)))

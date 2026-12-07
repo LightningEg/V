@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- facts/walking: walking -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M14 34 C10 24 14 14 20 14 C26 14 28 24 26 34 Z" fill="#5C3D26"/>
+    <rect x="15" y="37" width="11" height="9" rx="4" fill="#5C3D26"/>
+    <path d="M38 22 C34 12 38 4 44 4 C50 4 52 12 50 22 Z" fill="#8B5E3C"/>
+    <rect x="39" y="25" width="11" height="9" rx="4" fill="#8B5E3C"/>
+    <path d="M10 56 H54" fill="none" stroke="#6B7B4B" stroke-width="3"/>
+  </g>
+</svg>

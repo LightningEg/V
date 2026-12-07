@@ -214,6 +214,31 @@ func _run() -> void:
 		tiles_ok = tiles_ok and FileAccess.file_exists("res://assets/models/paths/path_%s.glb" % t)
 	check(tiles_ok, "path tiles dirt/worn/paved exist")
 
+	# --- M6 caravan: wagon with trade/light markers, trader on the shared rig, full icon set
+	var wagon_doc := GLTFDocument.new()
+	var wagon_state := GLTFState.new()
+	var wagon: Node3D = null
+	if wagon_doc.append_from_file("res://assets/models/props/caravan_wagon.glb", wagon_state) == OK:
+		wagon = wagon_doc.generate_scene(wagon_state) as Node3D
+	check(wagon != null and wagon.find_child("trade", true, false) != null and wagon.find_child("light", true, false) != null, "caravan wagon has trade and light markers")
+	if wagon != null:
+		wagon.free()
+	var trader_parent := Node3D.new()
+	world.add_child(trader_parent)
+	var trader: ActorModel = ActorModel.create(trader_parent, "trader", 1.5, 0.0)
+	check(trader != null and trader.player.has_animation("walk") and trader.player.has_animation("idle_2"), "trader loads on the shared rig with walk/idle_2")
+	trader_parent.queue_free()
+	var icon_sets := {"goods": ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "ammo"],
+		"roles": ["gatherer", "transporter", "operator", "builder", "fighter", "scout", "medic", "generalist"],
+		"facts": ["working", "waiting_for_input", "output_full", "no_operator", "night", "idle", "walking", "injured", "missing_supplies"],
+		"tiers": ["settlers", "engineers", "pioneers"]}
+	var missing_icons := []
+	for set_name in icon_sets:
+		for icon in icon_sets[set_name]:
+			if not ResourceLoader.exists("res://assets/ui/icons/%s/%s.svg" % [set_name, icon]):
+				missing_icons.append("%s/%s" % [set_name, icon])
+	check(missing_icons.is_empty(), "icon set complete and importable (missing: %s)" % str(missing_icons))
+
 	# --- asset patch: distinct hero, infected without rim light, carry_run clip
 	var hero_fig = world.player.get_node_or_null("Figure")
 	var hero_mesh_names := []

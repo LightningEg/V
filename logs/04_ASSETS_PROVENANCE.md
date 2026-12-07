@@ -67,3 +67,9 @@ regenerated at 6 m radius (`gen_shared.py`). Palette swatch `winter_ground #A3AD
 ### 2026-12-07 — art batch M5 (logistics)
 `carry/<good>.glb` (11 goods), `carry/backpack_8|12|16|24.glb`, `paths/path_dirt|worn|paved.glb`: original geometry
 (`tools/assets/gen_carry.py`). No third-party input.
+
+### 2026-12-07 — art batch M6 (caravan, trader, icons)
+`props/caravan_wagon.glb`: original geometry (`tools/assets/gen_caravan.py`). `characters/presets/trader.glb` +
+`parts/outfit_trader_broad.glb`: KayKit Adventurers `Barbarian.glb` (CC0, same pinned commit) re-proportioned and
+recoloured, with original hat/scarf/pack geometry (`gen_characters.py`). Icons `ui/icons/goods` (7 new),
+`ui/icons/roles` (8), `ui/icons/facts` (8 new): original SVG from `tools/assets/gen_icons.py`.

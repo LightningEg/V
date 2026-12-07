@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- roles/gatherer: gatherer -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 56 L44 14" fill="none" stroke="#2B2B28" stroke-width="9"/>
+    <path d="M18 56 L44 14" fill="none" stroke="#A9774F" stroke-width="5"/>
+    <path d="M36 10 C46 6 56 12 56 22 L44 26 Z" fill="#B4B2A9"/>
+    <path d="M10 40 C10 28 22 24 26 30 C24 38 18 42 10 40 Z" fill="#7E9A4E"/>
+  </g>
+</svg>

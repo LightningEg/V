@@ -32,6 +32,11 @@ OUTFITS = {
                              "skin": "skin_light", "grey": "concrete", "light": "cream", "dark": "ink"},
                        "leg": {"leather": "olive_dark", "pants": "wood_dark"},
                        "arm": {"pants": "cream"}},
+    # Trader (ASSET_BRIEF §4.1: wide hat, scarf, pack): long brown coat, olive trousers; hat/scarf/pack are geometry.
+    "trader": {"*": {"top": "wood", "pants": "wood_dark", "leather": "wood_dark", "accent": "rust",
+                     "skin": "skin_mid", "grey": "concrete_light", "light": "cream", "dark": "ink"},
+               "leg": {"leather": "olive_dark", "grey": "wood_dark"},
+               "arm": {"grey": "wood"}},
     # Darker than v2: in-engine light + rim made the pale skin read white; purple now carries the read.
     "shambler": {"*": {"top": "concrete_dark", "pants": "wood_dark", "leather": "concrete_dark", "accent": "blight_purple",
                        "skin": "concrete", "grey": "concrete_dark", "light": "concrete",
@@ -103,7 +108,7 @@ def patches(p, seed=11):
     return p
 
 
-def scarf(skel, head_part, g, seg=6):
+def scarf(skel, head_part, g, seg=6, color="lamp_yellow", tail_color="wood_light_lt"):
     """Lamp-yellow scarf (the hero's signature, ASSET_BRIEF §4.1): a low ring round the neck plus two tails
     down the back, skinned to the chest. ~60 tris. Uses the palette swatch but the NON-emissive material."""
     W = skel.world()
@@ -135,12 +140,70 @@ def scarf(skel, head_part, g, seg=6):
     joints[..., 0] = chest
     weights = np.zeros((n, 3, 4))
     weights[..., 0] = 1.0
-    names = ["lamp_yellow"] * n
+    names = [color] * n
     # the tails' lower ends a shade darker so the scarf reads as cloth, not a light
     for k in range(seg * 6, n):
         if T[k].mean(0)[1] < y0 - 0.1 / g:
-            names[k] = "wood_light_lt"
+            names[k] = tail_color
     return {"tris": T, "names": names, "joints": joints, "weights": weights, "emissive": np.zeros(n, bool)}
+
+
+def _rigid(T, names, joint):
+    n = len(T)
+    joints = np.zeros((n, 3, 4), np.int64)
+    joints[..., 0] = joint
+    weights = np.zeros((n, 3, 4))
+    weights[..., 0] = 1.0
+    return {"tris": np.array(T), "names": names, "joints": joints, "weights": weights, "emissive": np.zeros(n, bool),
+            "cloth": True}
+
+
+def wide_hat(skel, head_part, g, seg=10):
+    """Wide-brimmed trader hat on the head bone: brim ring + crown (~70 tris)."""
+    v = head_part["tris"].reshape(-1, 3)
+    top = v[:, 1].max()
+    crown_c = v[v[:, 1] > top - 0.05 / g].mean(0)
+    cx, cz = crown_c[0], crown_c[2]
+    yb = top - 0.075 / g
+    a = np.linspace(0, 2 * np.pi, seg + 1)
+    T, names = [], []
+    ro, ri, th = 0.24 / g, 0.1 / g, 0.02 / g
+    P = lambda rad, ang, y: np.array([cx + np.cos(ang) * rad, y, cz + np.sin(ang) * rad])
+    for i in range(seg):
+        o0, o1, i0, i1 = P(ro, a[i], yb), P(ro, a[i + 1], yb), P(ri, a[i], yb), P(ri, a[i + 1], yb)
+        o0t, o1t, i0t, i1t = (x + [0, th, 0] for x in (o0, o1, i0, i1))
+        T += [[o0t, i1t, o1t], [o0t, i0t, i1t], [o0, o1, i1], [o0, i1, i0], [o0, o1t, o1], [o0, o0t, o1t]]
+        names += ["wood_light"] * 6
+    ch, cr = 0.13 / g, 0.115 / g
+    b = np.linspace(0, 2 * np.pi, 8 + 1)
+    for i in range(8):
+        p0, p1 = P(cr, b[i], yb + th), P(cr, b[i + 1], yb + th)
+        q0, q1 = P(cr * 0.85, b[i], yb + th + ch), P(cr * 0.85, b[i + 1], yb + th + ch)
+        band = "rust" if i % 2 == 0 else "rust_dk"
+        T += [[p0, q1, p1], [p0, q0, q1]]
+        names += [band, band]
+        T.append([P(0, 0, yb + th + ch), q1, q0])
+        names.append("wood_light")
+    return _rigid(T, names, DEFORM.index("head"))
+
+
+def trader_pack(skel, g):
+    """Big trader pack on the chest bone (like backpack_24), part of the preset so the silhouette reads."""
+    W = skel.world()
+    c = W[DEFORM.index("chest")][:3, 3]
+    def bx(a, b_, name):
+        x0, y0, z0 = a
+        x1, y1, z1 = b_
+        v = np.array([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]])
+        f = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (3, 7, 6), (3, 6, 2), (0, 4, 7), (0, 7, 3), (1, 2, 6), (1, 6, 5)]
+        return [[v[i], v[j], v[k]] for i, j, k in f], [name] * 12
+    T, names = [], []
+    for a, b_, n in (((-0.2, -0.3, -0.5), (0.2, 0.18, -0.2), "cream"), ((-0.18, 0.18, -0.46), (0.18, 0.42, -0.22), "wood_light"),
+                     ((-0.21, 0.28, -0.47), (0.21, 0.32, -0.21), "rust")):
+        t, nm = bx(c + np.array(a) / g, c + np.array(b_) / g, n)
+        T += t
+        names += nm
+    return _rigid(T, names, DEFORM.index("chest"))
 
 
 def bake_body(parts, g):
@@ -217,6 +280,7 @@ def build(root):
             if n == "head":   # purple eyes glow
                 p["names"] = ["blight_glow" if x == "blight_purple" else x for x in p["names"]]
     outs["shambler"] = body_parts(broad_src, M_broad, "Barbarian", "shambler", "Head", extra=infect)
+    outs["trader"] = body_parts(broad_src, M_broad, "Barbarian", "trader", "Head", head_budget=BUDGET["head"] - 180)
     g, ratio = finish(slim_src, skel, list(outs.values()), outs["survivor_a"])
     neck = skel.world()[DEFORM.index("head")][:3, 3]
     for n, p in outs["shambler"]:
@@ -227,6 +291,9 @@ def build(root):
     sc = scarf(skel, outs["hero_scavenger"][0][1], g)
     sc["cloth"] = True
     outs["hero_scavenger"].append(("scarf", sc))
+    th = outs["trader"][0][1]
+    outs["trader"] += [("hat", wide_hat(skel, th, g)), ("scarf", dict(scarf(skel, th, g, color="sage", tail_color="sage_dk"), cloth=True)),
+                       ("pack", trader_pack(skel, g))]
     for key in outs:
         bake_body(outs[key], g)
     kw = dict(global_scale=g, atlas=atlas)
@@ -240,8 +307,10 @@ def build(root):
                         [(f"outfit_{key}_{n}", p) for n, p in ps[1:]], slim_src, **kw)
     write_character(f"{base}/parts/infected_shambler.glb", "infected_shambler", skel,
                     [(f"infected_shambler_{n}", p) for n, p in outs["shambler"]], broad_src, **kw)
+    write_character(f"{base}/parts/outfit_trader_broad.glb", "outfit_trader_broad", skel,
+                    [(f"outfit_trader_{n}", p) for n, p in outs["trader"][1:]], broad_src, **kw)
     for key, src in (("survivor_a", slim_src), ("survivor_b", slim_src), ("hero_scavenger", slim_src),
-                     ("shambler", broad_src)):
+                     ("shambler", broad_src), ("trader", broad_src)):
         write_character(f"{base}/presets/{key}.glb", key, skel, [(f"{key}_{n}", p) for n, p in outs[key]], src,
                         BASE_ANIMS, hips_ratio=ratio, shadow=shadow_disc(0.4 if key == "shambler" else 0.34), **kw)
         stats[key] = sum(len(p["tris"]) for _, p in outs[key])
