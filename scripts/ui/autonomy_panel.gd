@@ -154,7 +154,7 @@ func refresh(world,show_panel: bool) -> void:
 	if not budget.get_line_edit().has_focus():
 		budget.set_value_no_signal(model.spend_budget)
 	repair.select(["off","wood","scrap"].find(model.repair_kind))
-	retreat.select(model.retreat_pressure/2)
+	retreat.select(int(model.retreat_pressure/2.0))
 	amount.max_value=ledger.treasury_capacity if objective.selected==3 else ledger.storage_capacity
 	_sync=false
 	summary.text="Auto transactions %d · earned %d gold · spent %d gold\n%s" % [model.actions,model.earned,model.spent,model.diagnostic(world.faction,world.risk,world.recruits)]

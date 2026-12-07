@@ -1664,7 +1664,7 @@ func _stop_observation(reason: String,pause_after: bool) -> void:
 func _tick_autonomy(delta: float) -> void:
 	if paused_game:
 		return
-	if not _safe_observation() or management_open:
+	if not _safe_observation() or management_open or _has_move_intent():
 		if autonomy.speed>1:
 			_stop_observation("Unsafe or management open.",false)
 		_tick_workers(delta)

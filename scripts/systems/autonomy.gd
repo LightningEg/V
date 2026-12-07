@@ -120,9 +120,9 @@ func step(delta: float,faction,risk,workers: Array) -> bool:
 	if not enabled or risk.is_active() or delta<=0.0:
 		return false
 	elapsed+=delta
-	if elapsed+0.000001<POLICY_INTERVAL:
+	if elapsed<POLICY_INTERVAL:
 		return false
-	elapsed=maxf(0.0,fmod(elapsed,POLICY_INTERVAL))
+	elapsed=fmod(elapsed,POLICY_INTERVAL)
 	# One action per cadence. Repair takes priority, then sales, then purchases.
 	# A resource has exactly one trade mode, so no buy/sell oscillation.
 	var ledger: Ledger=faction.ledger
