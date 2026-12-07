@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "goods": [
+    {
+      "id": "wood",
+      "name": "Wood",
+      "kind": "raw",
+      "value": 2,
+      "ledger": true
+    },
+    {
+      "id": "scrap",
+      "name": "Scrap",
+      "kind": "raw",
+      "value": 2,
+      "ledger": true
+    },
+    {
+      "id": "food",
+      "name": "Food",
+      "kind": "raw",
+      "value": 2,
+      "ledger": true
+    },
+    {
+      "id": "water",
+      "name": "Water",
+      "kind": "raw",
+      "value": 1,
+      "ledger": true
+    },
+    {
+      "id": "planks",
+      "name": "Planks",
+      "kind": "processed",
+      "value": 5,
+      "ledger": true
+    },
+    {
+      "id": "fuel",
+      "name": "Fuel",
+      "kind": "processed",
+      "value": 5,
+      "ledger": true
+    },
+    {
+      "id": "metal",
+      "name": "Metal",
+      "kind": "processed",
+      "value": 12,
+      "ledger": true
+    },
+    {
+      "id": "tools",
+      "name": "Tools",
+      "kind": "processed",
+      "value": 18,
+      "ledger": true
+    },
+    {
+      "id": "medicine",
+      "name": "Medicine",
+      "kind": "processed",
+      "value": 10,
+      "ledger": true
+    },
+    {
+      "id": "components",
+      "name": "Components",
+      "kind": "processed",
+      "value": 35,
+      "ledger": true
+    },
+    {
+      "id": "ammo",
+      "name": "Ammo",
+      "kind": "ammo",
+      "value": 1,
+      "ledger": false
+    }
+  ]
+}

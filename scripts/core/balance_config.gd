@@ -1,5 +1,6 @@
 extends RefCounted
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Content = preload("res://scripts/core/content.gd")
 ## Validate fields consumed by P0/P1. Later systems validate their own fields.
 const PATH := "res://data/balance.json"
 
@@ -15,11 +16,32 @@ static func load_data(path: String = PATH) -> Dictionary:
 		push_error("Balance root must be a dictionary")
 		return {}
 	var data: Dictionary = parser.data
+	var content := Content.load_all()
+	if content.is_empty():
+		return {}
+	merge_content(data, content)
 	var problem := validate(data)
 	if not problem.is_empty():
 		push_error(problem)
 		return {}
 	return data
+
+## Attach the validated content tables and expose the three classic buildings in the
+## flat shape older code reads: goods costs of level 1, build_work, depot extra_storage.
+static func merge_content(data: Dictionary, content: Dictionary) -> void:
+	data["content"] = content
+	var flat := {}
+	for id in ["depot", "guard_post", "workshop"]:
+		var spec := Content.building(content, id)
+		var level: Dictionary = spec["levels"][0]
+		var entry := {}
+		for good in level["cost"]:
+			entry[good] = int(level["cost"][good])
+		entry["build_work"] = int(level["build_work"])
+		if level.has("capacity"):
+			entry["extra_storage"] = int(level["capacity"])
+		flat[id] = entry
+	data["buildings"] = flat
 
 static func _positive(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) > 0.0

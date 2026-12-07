@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "tiers": [
+    {
+      "id": "survivors",
+      "name": "Survivors",
+      "unlocks": [
+        "gather",
+        "transport",
+        "build",
+        "fight",
+        "sawmill"
+      ],
+      "house_level": 0,
+      "supplies_per_person": {
+        "food": 1
+      }
+    },
+    {
+      "id": "settlers",
+      "name": "Settlers",
+      "unlocks": [
+        "kiln",
+        "well",
+        "fishery",
+        "herb_garden",
+        "clinic",
+        "barracks",
+        "lamp_post",
+        "farm"
+      ],
+      "house_level": 1,
+      "supplies_per_person": {
+        "food": 1,
+        "water": 1
+      },
+      "reached_when": {
+        "people_in_supplied_houses": 6,
+        "house_level": 1
+      }
+    },
+    {
+      "id": "engineers",
+      "name": "Engineers",
+      "unlocks": [
+        "smelter",
+        "workshop",
+        "electronics_lab",
+        "wall",
+        "purifier"
+      ],
+      "house_level": 2,
+      "supplies_per_person": {
+        "food": 1,
+        "water": 1,
+        "tools": 0.2,
+        "medicine": 0.2
+      },
+      "reached_when": {
+        "settlers": 10,
+        "blueprint": "workshop",
+        "house_level": 2
+      }
+    },
+    {
+      "id": "pioneers",
+      "name": "Pioneers",
+      "unlocks": [
+        "beacon_3",
+        "beacon_4",
+        "gathering_hall"
+      ],
+      "house_level": 3,
+      "supplies_per_person": {
+        "food": 1,
+        "water": 1,
+        "tools": 0.2,
+        "medicine": 0.2,
+        "components": 0.2
+      },
+      "reached_when": {
+        "engineers": 8,
+        "blueprint": "radio",
+        "house_level": 3
+      }
+    }
+  ],
+  "house_daily_supplies": {
+    "shelter": {
+      "food": 2
+    },
+    "house_1": {
+      "food": 4,
+      "water": 2
+    },
+    "house_2": {
+      "food": 4,
+      "water": 2,
+      "tools": 1,
+      "medicine": 1
+    },
+    "house_3": {
+      "food": 4,
+      "water": 2,
+      "tools": 1,
+      "medicine": 1,
+      "components": 1
+    },
+    "winter_heating": {
+      "fuel": 1
+    }
+  }
+}
