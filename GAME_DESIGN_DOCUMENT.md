@@ -599,7 +599,7 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Owner | you | vision, decisions, phone playtests, approving merges |
 | Design partner | Claude (Opus) | GDD, phase briefs, reviews, decision log, asset design specs and contact-sheet reviews |
 | Implementer | Claude (Sonnet), one session per phase | code, tests, CI, `logs/` updates, milestone reports |
-| Asset designer | **separate person or session, chosen by the owner** | builds the assets following §13 (style guide, pipeline, budgets, provenance rules) |
+| Asset designer | **separate person or session, chosen by the owner** | builds the assets following §13 and **`ASSET_BRIEF.md`** (full spec and prompt) |
 
 ### 16.2 Branches
 - `main`: the plan (this GDD and phase briefs).
