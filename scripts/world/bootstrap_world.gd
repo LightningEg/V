@@ -26,6 +26,7 @@ const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
+const BuildingModel=preload("res://scripts/view/building_model.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
@@ -112,6 +113,8 @@ var site_root: Node3D
 var _site_views: Dictionary = {}
 var territory_extra: Node3D
 var guard_rings: Array = []
+## Art-pipeline building views (BuildingModel) currently in the world, for per-frame animation.
+var building_models: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
@@ -461,6 +464,7 @@ func _process(delta: float) -> void:
 		_update_camera(delta)
 		if not paused_game:
 			field_feedback.tick(delta)
+			_animate_buildings(delta)
 		if autosave_enabled and not encounter_active and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
@@ -1344,6 +1348,29 @@ const BUILDING_LOOK:={
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
+## Footprint in cells from content (models are authored for this many 2 m cells).
+func _building_cells(kind: String) -> Vector2i:
+	var size: Variant=Content.building(config["content"],kind).get("size",[1,1]) if config.has("content") else [1,1]
+	return Vector2i(int(size[0]),int(size[1])) if size is Array and size.size()==2 else Vector2i.ONE
+
+## Spin station parts while they work; re-spawn a building view when its level changed (upgrade finished).
+func _animate_buildings(delta: float) -> void:
+	if building_models.is_empty():
+		return
+	var working: Dictionary={}
+	for id in sim.station_ids():
+		var station=sim.stations[id]
+		working[station.anchor]=station.state=="working"
+	for model in building_models:
+		if not is_instance_valid(model):
+			continue
+		var anchor: Vector2i=model.get_meta("anchor",Vector2i(-999,-999))
+		var index:=settlement.building_at_anchor(anchor)
+		if index>=0 and int(settlement.buildings[index].get("level",1))!=model.level:
+			_rebuild_buildings()
+			return
+		model.animate(delta,working.get(anchor,false))
+
 ## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
 ## military olive, infrastructure cream).
 func _roof_color(kind: String) -> Color:
@@ -1367,9 +1394,19 @@ func _spawn_building(item: Dictionary) -> void:
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
-	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
-	Art.building(group,kind,rect,height)
+	var body:=_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
+	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind))
+	if model==null:
+		_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
+		Art.building(group,kind,rect,height)
+	else:
+		# The model replaces the placeholder look; the box keeps collision and stays invisible.
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible=false
+		model.set_meta("anchor",item["anchor"])
+		height=maxf(height,model.height)
+		building_models.append(model)
 	var entry: Vector3=item["access"]
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	var label:=Label3D.new()
@@ -1402,6 +1439,9 @@ func _rebuild_sites() -> void:
 		group.name=item["id"]
 		site_root.add_child(group)
 		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
+		if not item.get("upgrade",false):
+			# Construction-frame model (scaffold + partial structure) when the art pipeline provides one.
+			BuildingModel.create(group,str(item["kind"]),0,rect,item.get("access",Vector3(center.x,0,rect.end.y)),_building_cells(str(item["kind"])))
 		var frame:=_box(group,"Rising",Vector3(rect.size.x*0.9,1.0,rect.size.y*0.9),Vector3(center.x,0.0,center.y),Color(0.82,0.66,0.34,0.45))
 		var label:=Label3D.new()
 		label.position=Vector3(center.x,2.2,center.y)
@@ -1432,6 +1472,7 @@ func _update_sites_view() -> void:
 
 func _rebuild_buildings() -> void:
 	guard_rings.clear()
+	building_models.clear()
 	for child in building_root.get_children():
 		building_root.remove_child(child)
 		child.queue_free()

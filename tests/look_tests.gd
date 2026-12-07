@@ -4,6 +4,7 @@ extends SceneTree
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
+const BuildingModel = preload("res://scripts/view/building_model.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 var n := 0
 var fail := 0
@@ -97,6 +98,49 @@ func _run() -> void:
 
 	# --- roofs follow ASSET_BRIEF §2.2 by building role
 	check(world._roof_color("sawmill") == Pal.color("rust") and world._roof_color("depot") == Pal.color("storage_bluegrey") and world._roof_color("house") == Pal.color("housing_red") and world._roof_color("guard_post") == Pal.color("military_olive"), "roof colours follow building roles")
+
+	# --- art-pipeline building models: sawmill shows its model, keeps collision, spins only while working
+	var where: Array = []
+	for x in range(0, 24):
+		for y in range(0, 24):
+			for rotated in [false, true]:
+				if where.is_empty() and world.settlement.preview("sawmill", Vector2i(x, y), rotated, [])["ok"]:
+					where = [Vector2i(x, y), rotated]
+	world.settlement.ledger.transact({}, world.settlement.cost("sawmill"))
+	var placed: bool = not where.is_empty() and world.settlement.place("sawmill", where[0], where[1], [])
+	check(placed, "fixture places a finished sawmill (%s · %s)" % [str(where), world.settlement.last_result])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	var saw_model: BuildingModel = null
+	for m in world.building_models:
+		if m.kind == "sawmill":
+			saw_model = m
+	check(saw_model != null and saw_model.level == 1 and saw_model.blade != null, "sawmill uses sawmill_l1.glb with a separate saw_blade node")
+	if saw_model != null:
+		var group: Node3D = saw_model.get_parent()
+		var bodies := group.find_children("*", "StaticBody3D", true, false)
+		var placeholder_visible := false
+		for body_node in bodies:
+			for c in body_node.get_children():
+				if c is MeshInstance3D and (c as MeshInstance3D).visible:
+					placeholder_visible = true
+		check(bodies.size() >= 1 and not placeholder_visible, "placeholder box is hidden but its collision body stays")
+		var r0q := saw_model.blade.quaternion
+		var station = world.sim.stations[world.sim.station_id("sawmill", where[0])]
+		station.state = "no_operator"
+		world._animate_buildings(0.1)
+		check(saw_model.blade.quaternion.is_equal_approx(r0q), "blade is still while the station is not working")
+		station.state = "working"
+		world._animate_buildings(0.1)
+		check(not saw_model.blade.quaternion.is_equal_approx(r0q), "blade spins while the station works")
+		var index: int = world.settlement.building_at_anchor(where[0])
+		world.settlement.buildings[index]["level"] = 3
+		world._animate_buildings(0.1)
+		var upgraded := false
+		for m in world.building_models:
+			upgraded = upgraded or (is_instance_valid(m) and m.kind == "sawmill" and m.level == 3)
+		check(upgraded, "finishing an upgrade swaps in the level-3 model")
+	check(BuildingModel.create(Node3D.new(), "no_such_building", 1, Rect2(0, 0, 2, 2), Vector3.ZERO, Vector2i.ONE) == null, "kinds without models keep the procedural look")
 
 	# --- billboard labels are never hidden behind geometry
 	var hidden := 0
