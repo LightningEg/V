@@ -77,7 +77,8 @@ func _run() -> void:
 		check(town.coverage(guard_access,gear.guard_radius())==1,"guard post coverage follows position")
 	else:
 		check(false,"guard post coverage unavailable")
-	check(town.place("depot",Vector2i(6,14),false),"western depot for wood routing: "+town.last_result)
+	check(not town.place("depot",Vector2i(6,14),false),"placement cannot obstruct the wood gathering approach")
+	check(town.place("depot",Vector2i(5,14),false),"western depot for wood routing: "+town.last_result)
 	check(town.route_length(from,town.deposit_route(from))<town.route_length(from,town.path(from,Settlement.HQ)),"well-placed depot strictly reduces transport distance")
 	check(gear.buy("guard_training",true,true) and gear.guard_radius()==9,"military investment extends radius")
 	check(not town.path(Settlement.HQ,Settlement.GOALS["scrap"]).is_empty(),"resource route remains connected")
