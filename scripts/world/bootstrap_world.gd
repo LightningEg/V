@@ -618,10 +618,11 @@ func _update_hud() -> void:
 		tracked_site=-1
 	if settlement.owned.size()>1 and risk.recovery_lock:
 		hud.objective_line.text="Next · HQ → Risk → recover or repair"
-	elif settlement.owned.size()>1 and not nest_cleared:
-		hud.objective_line.text="Optional · clear the infected nest"
-	elif settlement.owned.size()>1 and nest_cleared and risk.raids[0]=="open":
-		hud.objective_line.text="Optional · HQ → Risk → counterattack"
+	elif settlement.owned.size()>1:
+		if not autonomy.enabled:
+			hud.objective_line.text="Next · Set Auto policies or explore"
+		else:
+			hud.objective_line.text="Outpost running · expand or explore"
 	if tracked_site>=0 and not risk.is_active() and not encounter_active:
 		var target:=risk.sites[tracked_site]
 		var delta:=Rules.planar_delta(player.global_position,target)
@@ -634,6 +635,7 @@ func _update_hud() -> void:
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_safe_observation())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
+	hud.gear_line.visible=management_open or strategy.weapon=="ranged" or encounter_active or risk.is_active()
 	if guide_open:
 		guide.refresh(self)
 	# Real layout height drives all management panels; no dead gap on tall displays.
@@ -731,7 +733,7 @@ func _guide_home() -> bool:
 	var route:=settlement.path(player.global_position,_deposit_center)
 	if route.is_empty():
 		_cancel_walk("No clear return route. Move to an open path.")
-		return true
+		return false
 	_begin_walk(route,"HQ")
 	return true
 
@@ -956,7 +958,7 @@ func set_management(value: bool) -> void:
 		return
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
-	management_open = value and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
+	management_open = value and not guided_return and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
 	hud.set_management(management_open)
 	player.input_locked = management_open
 	mobile.cancel()
@@ -993,6 +995,7 @@ func _mobile_command(action: String) -> void:
 				_guide_home()
 		"manage":
 			set_management(true)
+	_update_hud()
 
 func _actor_points() -> Array:
 	var points: Array=[player.global_position]
@@ -1806,7 +1809,7 @@ func _guide_command(action: String,target: String) -> void:
 		guide_to(target)
 
 func guide_to(kind: String) -> bool:
-	if paused_game or guide_open or encounter_active or risk.is_active() or not kind in ["hq","wood","scrap","food"]:
+	if paused_game or guide_open or encounter_active or risk.is_active() or not kind in ["hq","wood","scrap","food","nest"]:
 		return false
 	if kind=="hq":
 		if in_safe_zone():
@@ -1815,12 +1818,12 @@ func guide_to(kind: String) -> bool:
 	if Layout.inside_arena(player.position):
 		notice="Leave the nest before planning a safe resource route."
 		return false
-	var target: Vector3=settlement.destination(kind,player.position)
+	var target: Vector3=Vector3(10,0,-6.5) if kind=="nest" else settlement.destination(kind,player.position)
 	var route:=settlement.worker_path(player.position,target)
 	if route.is_empty():
 		notice="No clear route to "+kind+". Move to open ground."
 		return false
-	_begin_walk(route,kind.capitalize())
+	_begin_walk(route,"Nest approach" if kind=="nest" else kind.capitalize())
 	return true
 
 func _begin_walk(route: Array[Vector3],target: String) -> void:
@@ -1832,6 +1835,7 @@ func _begin_walk(route: Array[Vector3],target: String) -> void:
 	guide_stuck_elapsed=0.0
 	guide_last_position=player.position
 	notice="Walking to "+target+". Move manually to cancel."
+	sound.feedback("guide")
 	_tick_return()
 
 func _cancel_walk(reason: String) -> void:

@@ -67,7 +67,11 @@ func _ready() -> void:
 	objective_line = _line(column,"",17,Color("#e8c681"))
 	faction_line = _line(column,"",15)
 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
+	interaction_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	interaction_line.max_lines_visible=2
 	notice_line = _line(column,"",14,Color("#bed4b4"))
+	notice_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	notice_line.max_lines_visible=2
 	nav_line = _line(column,"",14,Color("#b1bdb0"))
 	combat_line = _line(column,"",13)
 	combat_line.visible = false
@@ -267,6 +271,8 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]
 
 func position_tabs() -> void:
-	tabs.offset_top=top_panel.offset_top+top_panel.size.y+6.0
+	var start:=top_panel.offset_top+top_panel.size.y+6.0
+	tabs.offset_top=start
+	tabs.offset_bottom=start+tabs.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(key==management_tab)

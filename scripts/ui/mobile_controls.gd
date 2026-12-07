@@ -13,6 +13,7 @@ var manage_button: Button
 var practice_button: Button
 var site_button: Button
 var _buttons: VBoxContainer
+var _touches: Dictionary={}
 
 func _ready() -> void:
 	layer = 3
@@ -63,6 +64,9 @@ func _button(caption: String, action: String) -> Button:
 func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
+	if blocked:
+		_touches.clear()
+		attack_changed.emit(false)
 	action_button.visible = available and not fighting
 	auto_button.visible = fighting
 	auto_button.text = "Auto ON" if auto else "Auto OFF"
@@ -78,6 +82,7 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 
 func cancel() -> void:
 	joystick.cancel()
+	_touches.clear()
 	attack_changed.emit(false)
 
 func _apply_safe_area() -> void:
@@ -86,3 +91,47 @@ func _apply_safe_area() -> void:
 	_buttons.offset_right=-m.z
 	_buttons.offset_top=-220-m.w
 	_buttons.offset_bottom=-m.w
+
+# Explicit touch dispatch allows a second finger to hold attack while the
+# first controls the joystick. Mouse-emulated duplicates are swallowed only
+# over the gameplay action buttons; ordinary menu controls remain unaffected.
+func _button_at(point: Vector2) -> Button:
+	if not _buttons.visible:
+		return null
+	for child in _buttons.get_children():
+		var b:=child as Button
+		if b!=null and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
+			return b
+	return null
+
+func touch_action(index: int,point: Vector2,pressed: bool) -> bool:
+	if pressed:
+		if _touches.has(index):
+			return true
+		var b:=_button_at(point)
+		if b==null:
+			return false
+		_touches[index]=b
+		if b==attack_button:
+			attack_changed.emit(true)
+		return true
+	if not _touches.has(index):
+		return false
+	var b: Button=_touches[index]
+	_touches.erase(index)
+	if b==attack_button:
+		var held:=false
+		for other in _touches.values():
+			if other==attack_button:
+				held=true
+		attack_changed.emit(held and attack_button.is_visible_in_tree())
+	elif b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
+		b.pressed.emit()
+	return true
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if touch_action(event.index,event.position,event.pressed):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION and _button_at(event.position)!=null:
+		get_viewport().set_input_as_handled()

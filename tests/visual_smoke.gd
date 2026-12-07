@@ -73,6 +73,12 @@ func _run() -> void:
 		if dims==Vector2i(540,960):
 			capture("automation-"+tag)
 		world.set_management(false)
+		check(world.open_guide(),"guide opens "+tag)
+		await wait_layout()
+		check(inside(world.guide.panel) and world.guide.map.get_global_rect().size.x>200.0,"map and guide fit "+tag)
+		if dims==Vector2i(540,960):
+			capture("field-guide-"+tag)
+		world.close_guide()
 	root.size=Vector2i(540,960)
 	world.nest_cleared=true
 	world.settlement.owned[Vector2i(0,1)]=true
@@ -101,6 +107,8 @@ func _run() -> void:
 	await wait_layout()
 	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
 	capture("active-raid-540x960")
+	# Record desktop rendering workload; these are not Android benchmarks.
+	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	world.queue_free()
 	await process_frame
 	print("Visual portrait smoke: ",n-fail,"/",n)

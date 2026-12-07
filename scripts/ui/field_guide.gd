@@ -48,7 +48,7 @@ func _ready() -> void:
 	var row:=GridContainer.new()
 	row.columns=2
 	col.add_child(row)
-	for item in [["hq","Return to HQ"],["wood","Walk to wood"],["scrap","Walk to scrap"],["food","Walk to food"]]:
+	for item in [["hq","Return to HQ"],["wood","Walk to wood"],["scrap","Walk to scrap"],["food","Walk to food"],["nest","Nest approach (safe)"]]:
 		var key: String=item[0]
 		route_buttons[key]=_button(row,item[1],func():command.emit("route",key))
 	context=_label(col,"",15,Color("#b7c9ac"))
@@ -107,7 +107,7 @@ func refresh(world) -> void:
 	for stage in stages:
 		lines.append(("✓  " if stage[0] else "○  ")+str(stage[1]))
 	progress.text="\n".join(lines)
-	context.text="Safe guide routes avoid the infected nest. If blocked, move manually. Existing bags, workers and stock remain unchanged."
+	context.text="Safe routes avoid the nest. Nest approach stops outside the danger zone; you enter and engage manually. If blocked, move manually."
 	for kind in route_buttons:
 		route_buttons[kind].disabled=world.encounter_active or world.risk.is_active()
 	route_buttons["hq"].disabled=route_buttons["hq"].disabled or world.in_safe_zone()
