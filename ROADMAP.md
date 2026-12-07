@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P1.1 and P2 implemented; 151/151 automated checks passed and Windows export available; owner graphical playtest pending.
+Status: P3 implementation underway; Android-first v0.03.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -122,7 +122,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
 | 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
-| 3: Strategy & construction | Not started | — |
+| 3: Strategy & construction | Implemented; verification pending | Loadout, ammo, grid placement, claims and route recalculation |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |
 | 6: Alpha | Not started | — |

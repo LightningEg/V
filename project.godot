@@ -2,11 +2,11 @@
 config_version=5
 
 [application]
-config/name="Project Outpost — v0.02m"
+config/name="Project Outpost — v0.03"
 config/icon="res://assets/outpost_icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/version="0.0.2-mobile"
+config/version="0.0.3"
 
 [display]
 window/size/viewport_width=540

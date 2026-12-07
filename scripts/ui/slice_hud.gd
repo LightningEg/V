@@ -19,6 +19,7 @@ var objective_line: Label
 var interaction_line: Label
 var notice_line: Label
 var combat_line: Label
+var gear_line: Label
 var management_open := false
 var management_tab := "faction"
 var tabs: PanelContainer
@@ -57,17 +58,20 @@ func _ready() -> void:
 	nav_line = _line(column,"",14,Color("#b1bdb0"))
 	combat_line = _line(column,"",13)
 	combat_line.visible = false
+	gear_line = _line(column,"",13,Color("#d7be82"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	tabs.offset_left = 12
 	tabs.offset_right = -12
-	tabs.offset_top = 250
+	tabs.offset_top = 274
 	tabs.add_theme_stylebox_override("panel",_skin())
 	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
 	faction_tab = _button(choices,"Faction",func(): management_tab="faction",48)
 	cache_tab = _button(choices,"Cache",func(): management_tab="cache",48)
+	_button(choices,"Gear",func(): management_tab="gear",48)
+	_button(choices,"Build",func(): management_tab="build",48)
 	_button(choices,"Close",func(): close_management.emit(),48)
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
@@ -75,7 +79,7 @@ func _ready() -> void:
 	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	cache_panel.offset_left = 12
 	cache_panel.offset_right = -12
-	cache_panel.offset_top = 326
+	cache_panel.offset_top = 350
 	cache_panel.add_theme_stylebox_override("panel",_skin())
 	var cache_column := VBoxContainer.new()
 	cache_panel.add_child(cache_column)
@@ -191,3 +195,6 @@ func update_faction_status(assigned: bool,population: int,gold: int,offset: Vect
 		if absf(offset.x)>1.0:
 			direction+="W" if offset.x<0 else "E"
 		nav_line.text="Gold %d · Recruits %d · HQ %s %.0fm" % [gold,population,direction,offset.length()]
+
+func update_gear(text: String) -> void:
+	gear_line.text=text

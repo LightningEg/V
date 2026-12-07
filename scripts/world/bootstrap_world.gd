@@ -11,6 +11,9 @@ const FactionPanel = preload("res://scripts/ui/faction_panel.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Sound = preload("res://scripts/ui/slice_sound.gd")
 const Mobile = preload("res://scripts/ui/mobile_controls.gd")
+const Strategy = preload("res://scripts/systems/strategy.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -50,6 +53,13 @@ var sound: Sound
 var mobile: Mobile
 var management_open := false
 var touch_attack := false
+var strategy: Strategy
+var settlement: Settlement
+var strategy_panel: StrategyPanel
+var building_root: Node3D
+var territory_extra: Node3D
+var guard_rings: Array = []
+var _ranged_swing: MeshInstance3D
 
 func _ready() -> void:
 	config = Config.load_data()
@@ -66,6 +76,8 @@ func _ready() -> void:
 	inventory.reserves = economy["reserve"].duplicate()
 	inventory.treasury_capacity = int(economy["treasury_capacity"])
 	faction = Economy.new(inventory, config)
+	strategy=Strategy.new(inventory,config)
+	settlement=Settlement.new(inventory,config)
 	hp = int(player_config["max_hp"])
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -158,6 +170,13 @@ func _ready() -> void:
 	_update_camera()
 	_create_swing()
 	_create_paths()
+	building_root=Node3D.new()
+	building_root.name="Buildings"
+	add_child(building_root)
+	territory_extra=Node3D.new()
+	territory_extra.name="ClaimedTerritory"
+	add_child(territory_extra)
+	_refresh_perimeter()
 	sound = Sound.new()
 	sound.name = "FeedbackAudio"
 	add_child(sound)
@@ -187,6 +206,10 @@ func _ready() -> void:
 	faction_panel.name = "FactionPanel"
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
+	strategy_panel=StrategyPanel.new()
+	strategy_panel.name="StrategyPanel"
+	add_child(strategy_panel)
+	strategy_panel.command.connect(strategy_command)
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
@@ -236,13 +259,15 @@ func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_swing_time = maxf(0.0, _swing_time - delta)
-	_swing.visible = _swing_time > 0.0
+	_swing.visible = _swing_time > 0.0 and not _ranged_swing.visible
+	if _swing_time<=0.0:
+		_ranged_swing.visible=false
 	_aim.global_position = Vector3(player.global_position.x,0.08,player.global_position.z) + player.facing * 1.15
 	if management_open and not in_safe_zone():
 		set_management(false)
 	if encounter_active and not in_arena(player.global_position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
-	if in_safe_zone():
+	if in_safe_zone() or settlement.at_depot(player.global_position):
 		deposit_and_recover()
 	for recruit in recruits:
 		recruit.step(delta,inventory)
@@ -334,6 +359,7 @@ func take_damage(amount: int) -> bool:
 	if not encounter_active or not in_arena(player.global_position) or in_safe_zone() or amount <= 0:
 		return false
 	var threshold := int(config["player"]["retreat_hp"])
+	amount=strategy.damage_taken(amount)
 	hp = maxi(threshold, hp - amount)
 	sound.feedback("hurt")
 	notice = "Hit! -%d HP" % amount
@@ -344,21 +370,24 @@ func take_damage(amount: int) -> bool:
 func attack_once() -> int:
 	if not encounter_active or not in_arena(player.global_position) or attack_cooldown > 0.0:
 		return 0
-	var combat: Dictionary = config["combat"]
-	attack_cooldown = float(combat["swing_seconds"])
+	var profile:=strategy.profile()
+	var fired:=strategy.consume_attack()
+	attack_cooldown=float(profile["cooldown"])
 	player.swing_tool()
-	_swing.global_position = Vector3(player.global_position.x, 0.09, player.global_position.z)
-	_swing.rotation.y = atan2(-player.facing.x, -player.facing.z)
-	_swing_time = 0.18
-	_swing.visible = true
+	var effect:=_ranged_swing if fired else _swing
+	_swing.visible=not fired
+	_ranged_swing.visible=fired
+	effect.global_position=Vector3(player.global_position.x,0.09,player.global_position.z)
+	effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
+	_swing_time=0.18
 	var hits := 0
 	for walker in walkers:
-		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(combat["melee_range"]), float(combat["melee_arc_degrees"])):
-			if walker.damage(int(combat["melee_damage"])):
+		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(profile["reach"]), float(profile["arc"])):
+			if walker.damage(int(profile["damage"])):
 				hits += 1
 	if hits > 0:
 		sound.feedback("hit")
-	notice = "Melee hit %d target(s)." % hits if hits > 0 else "Swing missed — face the target."
+	notice = "%s hit %d target(s)." % [str(profile["kind"]).capitalize(),hits] if hits > 0 else "Attack missed — face the target."
 	if alive_count() == 0:
 		sound.feedback("complete")
 		end_encounter("Arena cleared! No more threats this session.")
@@ -393,13 +422,14 @@ func gather_once() -> int:
 	return gained
 
 func deposit_and_recover() -> int:
-	if not in_safe_zone() or encounter_active:
+	if (not in_safe_zone() and not settlement.at_depot(player.global_position)) or encounter_active:
 		return 0
 	var amount := inventory.deposit()
-	hp = int(config["player"]["max_hp"])
+	if in_safe_zone():
+		hp = int(config["player"]["max_hp"])
 	if amount > 0:
 		sound.feedback("deposit")
-		notice = "Deposited %d unit(s) at HQ." % amount
+		notice = "Deposited %d unit(s) into faction storage." % amount
 	elif inventory.cargo_total() > 0 and inventory.stock_total() == inventory.storage_capacity:
 		notice = "HQ full — remaining cargo retained."
 	return amount
@@ -421,6 +451,10 @@ func _update_gather(delta: float) -> void:
 		interaction = "SAFE HQ · automatic deposit and recovery"
 		gather_elapsed = 0.0
 		return
+	if settlement.at_depot(player.global_position):
+		interaction="Depot · automatic deposit"
+		gather_elapsed=0.0
+		return
 	if in_arena(player.global_position):
 		interaction = "E · accept fight   |   Leaving is safe" if alive_count() > 0 else "Arena cleared."
 		gather_elapsed = 0.0
@@ -438,7 +472,7 @@ func _update_gather(delta: float) -> void:
 		interaction = "%d nodes in reach · stop to gather" % targets.size()
 		gather_elapsed = 0.0
 		return
-	var interval := float(config["gather"]["swing_seconds"])
+	var interval := strategy.gather_interval()
 	gather_elapsed += delta
 	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
 	if gather_elapsed >= interval:
@@ -458,6 +492,8 @@ func _update_hud() -> void:
 	var offset := Rules.planar_delta(player.global_position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.recruited, inventory.gold(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game)
+	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active,auto_melee,paused_game or management_open)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
@@ -477,27 +513,31 @@ func _highlight(targets: Array) -> void:
 		mat.albedo_color = Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
 
 func _create_swing() -> void:
-	_swing = MeshInstance3D.new()
-	_swing.name = "MeleeArc"
-	var mesh := ImmediateMesh.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 0.84, 0.43, 0.48)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var reach := float(config["combat"]["melee_range"])
-	var half_angle := deg_to_rad(float(config["combat"]["melee_arc_degrees"]) / 2.0)
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	_swing=_arc_mesh("MeleeArc",float(config["combat"]["melee_range"]),float(config["combat"]["melee_arc_degrees"]),Color(1.0,0.84,0.43,0.48))
+	_ranged_swing=_arc_mesh("RangedArc",float(config["strategy"]["ranged_range"]),float(config["strategy"]["ranged_arc"]),Color(0.92,0.57,0.22,0.33))
+
+func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInstance3D:
+	var result:=MeshInstance3D.new()
+	result.name=id
+	var mesh:=ImmediateMesh.new()
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=color
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var half:=deg_to_rad(degrees*0.5)
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
 	for i in range(20):
-		var a := lerpf(-half_angle, half_angle, float(i) / 20.0)
-		var b := lerpf(-half_angle, half_angle, float(i + 1) / 20.0)
+		var a:=lerpf(-half,half,float(i)/20.0)
+		var b:=lerpf(-half,half,float(i+1)/20.0)
 		mesh.surface_add_vertex(Vector3.ZERO)
-		mesh.surface_add_vertex(Vector3(sin(a) * reach, 0, -cos(a) * reach))
-		mesh.surface_add_vertex(Vector3(sin(b) * reach, 0, -cos(b) * reach))
+		mesh.surface_add_vertex(Vector3(sin(a)*reach,0,-cos(a)*reach))
+		mesh.surface_add_vertex(Vector3(sin(b)*reach,0,-cos(b)*reach))
 	mesh.surface_end()
-	_swing.mesh = mesh
-	_swing.visible = false
-	add_child(_swing)
+	result.mesh=mesh
+	result.visible=false
+	add_child(result)
+	return result
 
 func _update_camera(delta: float = -1.0) -> void:
 	var target := player.global_position + camera_offset
@@ -508,7 +548,8 @@ func _update_camera(delta: float = -1.0) -> void:
 func auto_attack_once() -> int:
 	if not encounter_active or attack_cooldown > 0.0:
 		return 0
-	var reach := float(config["combat"]["melee_range"])
+	var profile:=strategy.profile()
+	var reach:=float(profile["reach"])
 	var best: Node3D = null
 	var best_distance := INF
 	for walker in walkers:
@@ -522,7 +563,7 @@ func auto_attack_once() -> int:
 		return 0
 	if player.manual_intent.length_squared() <= 0.001:
 		player.face(Rules.planar_delta(player.global_position, best.global_position))
-	elif not Rules.in_arc(player.global_position, player.facing, best.global_position, reach, float(config["combat"]["melee_arc_degrees"])):
+	elif not Rules.in_arc(player.global_position, player.facing, best.global_position, reach, float(profile["arc"])):
 		return 0
 	return attack_once()
 
@@ -531,8 +572,11 @@ func start_guided_return() -> bool:
 		return false
 	end_encounter("Voluntary retreat — safe walk to HQ.")
 	guided_return = true
-	# Route via a clear corridor, avoiding HQ, scrap cluster and south obstacle.
-	return_route.assign([Vector3(7, 0, -7), Vector3(7, 0, 1), Vector3(2.7, 0, 1), Vector3(0, 0, 4)])
+	return_route=settlement.path(player.global_position,_deposit_center)
+	if return_route.is_empty():
+		guided_return=false
+		notice="Safely disengaged. Return to HQ manually."
+		return true
 	_tick_return()
 	return true
 
@@ -548,7 +592,7 @@ func _tick_return() -> void:
 	while not return_route.is_empty():
 		var offset := Rules.planar_delta(player.global_position, return_route[0])
 		if offset.length() > 0.18:
-			player.guided_direction = offset.limit_length(1.0)
+			player.guided_direction = offset.normalized()
 			return
 		return_route.pop_front()
 	guided_return = false
@@ -651,6 +695,8 @@ func _spawn_recruit(id: int) -> void:
 	var recruit := Recruit.new()
 	recruit.name = "Recruit%d" % id
 	recruit.configure(id,config["workers"])
+	recruit.settlement=settlement
+	recruit.interval=strategy.work_interval()
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
 
@@ -738,3 +784,92 @@ func _mobile_command(action: String) -> void:
 			start_guided_return()
 		"manage":
 			set_management(true)
+
+func _actor_points() -> Array:
+	var points: Array=[player.global_position]
+	for recruit in recruits:
+		points.append(recruit.global_position)
+	return points
+
+func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
+	if not in_safe_zone() or encounter_active or paused_game:
+		notice="Manage gear and construction at HQ."
+		return false
+	var success:=false
+	match action:
+		"upgrade":
+			success=strategy.buy(id,settlement.has_building("workshop"),settlement.has_building("guard_post"))
+		"equip":
+			if id in ["standard","hauler"]:
+				success=strategy.equip_bag(id)
+			elif id in ["melee","ranged"]:
+				success=strategy.equip_weapon(id)
+			elif id in ["armor","no_armor"]:
+				success=strategy.equip_armor(id=="armor")
+		"craft":
+			success=strategy.craft_ammo(settlement.has_building("workshop"))
+		"place":
+			if not settlement.opening_complete(faction.first_assigned):
+				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
+			else:
+				success=settlement.place(id,cell,rotated,_actor_points())
+				if success:
+					_spawn_building(settlement.buildings.back())
+		"claim":
+			success=settlement.claim(cell,faction.first_assigned)
+			if success:
+				_spawn_section(cell)
+	notice=settlement.last_result if action in ["place","claim"] else strategy.last_result
+	if success:
+		player.move_speed=strategy.movement_speed()
+		for recruit in recruits:
+			recruit.interval=strategy.work_interval()
+		for ring in guard_rings:
+			ring.scale=Vector3(strategy.guard_radius(),1,strategy.guard_radius())
+		sound.feedback("complete")
+		_refresh_perimeter()
+	_update_hud()
+	return success
+
+func _spawn_building(item: Dictionary) -> void:
+	var rect: Rect2=item["rect"]
+	var center:=rect.get_center()
+	var kind: String=item["kind"]
+	var height:=1.5 if kind=="depot" else (2.2 if kind=="workshop" else 2.8)
+	var color:=Color("#798d75") if kind=="depot" else (Color("#526b68") if kind=="workshop" else Color("#b79b64"))
+	var name_id: String="%s%d" % [kind,settlement.buildings.size()]
+	_box(building_root,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
+	_box(building_root,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
+	var entry: Vector3=item["access"]
+	_disk(building_root,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
+	_label(kind.replace("_"," ").to_upper(),Vector3(center.x,height+0.4,center.y),Color("#f5e4b5"))
+	if kind=="guard_post":
+		var ring:=_disk(building_root,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
+		var mat: StandardMaterial3D=ring.material_override
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring.scale=Vector3(strategy.guard_radius(),1,strategy.guard_radius())
+		guard_rings.append(ring)
+
+func _spawn_section(section: Vector2i) -> void:
+	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
+	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
+	for i in range(9):
+		var p: float=-8.0+i*2
+		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#657c68"))
+		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#657c68"))
+
+func _refresh_perimeter() -> void:
+	var old:=territory_extra.get_node_or_null("Perimeter")
+	if old!=null:
+		territory_extra.remove_child(old)
+		old.queue_free()
+	var border:=Node3D.new()
+	border.name="Perimeter"
+	territory_extra.add_child(border)
+	for section in settlement.owned:
+		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
+		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			if settlement.owned.has(section+d):
+				continue
+			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
+			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))

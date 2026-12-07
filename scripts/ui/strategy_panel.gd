@@ -1,0 +1,199 @@
+extends CanvasLayer
+const Settlement=preload("res://scripts/systems/settlement.gd")
+signal command(action: String,id: String,cell: Vector2i,rotated: bool)
+var gear_panel: PanelContainer
+var build_panel: PanelContainer
+var info: Label
+var message: Label
+var buy_buttons: Dictionary={}
+var equip_buttons: Dictionary={}
+var build_info: Label
+var claim_button: Button
+var place_button: Button
+var section_picker: OptionButton
+var type_picker: OptionButton
+var rotation: CheckButton
+var grid: GridContainer
+var tiles: Dictionary={}
+var selected:=Vector2i(1,1)
+var anchor:=Vector2i(8,8)
+var settlement: Settlement
+var actor_points: Array=[]
+var last_revision:=-1
+var last_key:=""
+var valid_preview:=false
+const TITLES={"tool":"Personal tool · 25% faster swings","logistics":"Faction training · 25% faster work","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
+const TYPES=["depot","workshop","guard_post"]
+func _ready() -> void:
+	layer=2
+	gear_panel=_panel()
+	build_panel=_panel()
+	var gear:=_scroll(gear_panel)
+	_label(gear,"INVESTMENT & LOADOUT",21)
+	info=_label(gear,"",16)
+	for id in TITLES:
+		_label(gear,TITLES[id],16)
+		buy_buttons[id]=_button(gear,"Unlock",func(): command.emit("upgrade",id,Vector2i.ZERO,false))
+	gear.add_child(HSeparator.new())
+	for id in ["standard","hauler","melee","ranged","armor","no_armor"]:
+		equip_buttons[id]=_button(gear,"Equip "+id,func(): command.emit("equip",id,Vector2i.ZERO,false))
+	equip_buttons["craft"]=_button(gear,"Craft ammunition",func(): command.emit("craft","ammo",Vector2i.ZERO,false))
+	message=_label(gear,"",15)
+	var build:=_scroll(build_panel)
+	_label(build,"TERRITORY & CONSTRUCTION",21)
+	section_picker=OptionButton.new()
+	section_picker.custom_minimum_size.y=46
+	for s in SECTIONS:
+		section_picker.add_item(s)
+	section_picker.select(4)
+	section_picker.item_selected.connect(func(i: int):
+		selected=Vector2i(i%3,i/3)
+		anchor=selected*8
+		last_key=""
+		_refresh_grid())
+	build.add_child(section_picker)
+	claim_button=_button(build,"Claim section",func(): command.emit("claim","claim",selected,false))
+	type_picker=OptionButton.new()
+	type_picker.custom_minimum_size.y=46
+	for kind in TYPES:
+		type_picker.add_item(kind.replace("_"," ").capitalize())
+	type_picker.item_selected.connect(func(_i: int): last_key=""; _refresh_grid())
+	build.add_child(type_picker)
+	rotation=CheckButton.new()
+	rotation.text="Rotate 90°"
+	rotation.custom_minimum_size.y=44
+	rotation.toggled.connect(func(_v: bool): last_key=""; _refresh_grid())
+	build.add_child(rotation)
+	_label(build,"Tap a cell. North ↑ · X protected · D depot · W workshop · G guard",13)
+	grid=GridContainer.new()
+	grid.columns=8
+	grid.add_theme_constant_override("h_separation",2)
+	grid.add_theme_constant_override("v_separation",2)
+	build.add_child(grid)
+	for y in range(8):
+		for x in range(8):
+			var c:=Vector2i(x,y)
+			var b:=Button.new()
+			b.custom_minimum_size=Vector2(44,38)
+			b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			b.focus_mode=Control.FOCUS_NONE
+			b.pressed.connect(func(): anchor=selected*8+c; last_key=""; _refresh_grid())
+			grid.add_child(b)
+			tiles[c]=b
+	build_info=_label(build,"",15)
+	place_button=_button(build,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotation.button_pressed))
+	gear_panel.hide()
+	build_panel.hide()
+
+func _panel() -> PanelContainer:
+	var panel:=PanelContainer.new()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left=12
+	panel.offset_right=-12
+	panel.offset_top=350
+	panel.offset_bottom=-12
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=Color(0.09,0.15,0.11,0.97)
+	skin.border_color=Color("#798b73")
+	skin.set_border_width_all(1)
+	skin.set_corner_radius_all(10)
+	skin.content_margin_left=10
+	skin.content_margin_right=10
+	skin.content_margin_top=10
+	skin.content_margin_bottom=10
+	panel.add_theme_stylebox_override("panel",skin)
+	return panel
+
+func _scroll(panel: PanelContainer) -> VBoxContainer:
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var col:=VBoxContainer.new()
+	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",6)
+	scroll.add_child(col)
+	return col
+
+func _label(parent: Control,caption: String,sz: int) -> Label:
+	var label:=Label.new()
+	label.text=caption
+	label.add_theme_font_size_override("font_size",sz)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x=300
+	parent.add_child(label)
+	return label
+
+func _button(parent: Control,caption: String,callback: Callable) -> Button:
+	var b:=Button.new()
+	b.text=caption
+	b.custom_minimum_size.y=46
+	b.add_theme_font_size_override("font_size",16)
+	b.focus_mode=Control.FOCUS_NONE
+	b.pressed.connect(callback)
+	parent.add_child(b)
+	return b
+
+func _cost(costs: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for kind in costs:
+		parts.append("%d %s" % [costs[kind],kind])
+	return " + ".join(parts)
+
+func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array) -> void:
+	settlement=town
+	actor_points=actors
+	gear_panel.visible=can_manage and tab=="gear"
+	build_panel.visible=can_manage and tab=="build"
+	if gear_panel.visible:
+		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
+		for id in buy_buttons:
+			var b: Button=buy_buttons[id]
+			b.disabled=model.unlocked[id]
+			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
+		equip_buttons["standard"].text="Standard · 20 cargo / 18 ammo"+(" ✓" if model.bag=="standard" else "")
+		equip_buttons["hauler"].text="Hauler · 32 cargo / 9 ammo"+(" ✓" if model.bag=="hauler" else "")
+		equip_buttons["melee"].text="Melee"+(" ✓" if model.weapon=="melee" else "")
+		equip_buttons["ranged"].text="Ranged"+(" ✓" if model.weapon=="ranged" else "")
+		equip_buttons["hauler"].disabled=not model.unlocked["hauler"]
+		equip_buttons["ranged"].disabled=not model.unlocked["ranged"]
+		equip_buttons["armor"].disabled=not model.unlocked["armor"]
+		equip_buttons["armor"].text="Equip armor"+(" ✓" if model.armored else "")
+		equip_buttons["no_armor"].text="Remove armor"
+		equip_buttons["craft"].disabled=not town.has_building("workshop") or not model.unlocked["ranged"]
+		equip_buttons["craft"].text="Craft 3 rounds · 2 scrap"
+		message.text=model.last_result
+	if build_panel.visible:
+		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
+		claim_button.disabled=not town.adjacent(selected) or not town.opening_complete(assigned) or not (town.has_building("depot") or town.has_building("guard_post"))
+		_refresh_grid()
+
+func _refresh_grid() -> void:
+	if settlement==null or not build_panel.visible:
+		return
+	var kind: String=TYPES[type_picker.selected]
+	var turn:=rotation.button_pressed
+	var key:="%s/%s/%s/%d" % [kind,anchor,turn,settlement.revision]
+	if key!=last_key:
+		last_key=key
+		var preview:=settlement.preview(kind,anchor,turn,actor_points)
+		valid_preview=preview["ok"]
+		var cells:=settlement.footprint(kind,anchor,turn)
+		for local in tiles:
+			var cell: Vector2i=selected*8+local
+			var b: Button=tiles[local]
+			b.text=""
+			b.modulate=Color("#839879") if settlement.owned.has(selected) else Color("#6d7471")
+			if settlement.reserved.has(cell):
+				b.text="X"
+				b.modulate=Color("#8e8174")
+			if settlement.occupied.has(cell):
+				b.text={"depot":"D","workshop":"W","guard_post":"G"}[settlement.occupied[cell]]
+				b.modulate=Color("#c0aa70")
+			if cells.has(cell):
+				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
+		build_info.text=preview["reason"]+" · "+_cost(settlement.cost(kind))
+	place_button.disabled=not valid_preview
+	if not settlement.last_result.is_empty():
+		build_info.tooltip_text=settlement.last_result

@@ -1,5 +1,8 @@
 extends Node3D
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+var settlement: Settlement
+var route_revision := -1
 var recruit_id := 0
 var requested_role := "idle"
 var role := "idle"
@@ -84,13 +87,22 @@ func _start_role() -> void:
 	if role == "idle":
 		state = "idle"
 		return
-	route.assign(routes[role])
-	state = "outbound"
+	if settlement != null:
+		route = settlement.path(position,settlement.destination(role,position))
+		state = "outbound" if not route.is_empty() else "path blocked"
+	else:
+		route.assign(routes[role])
+		state = "outbound"
 
 func _begin_return() -> void:
 	if state in ["returning","blocked"]:
 		return
 	route.clear()
+	if settlement != null:
+		route = settlement.deposit_route(position) if cargo>0 else settlement.path(position,home)
+		state = "returning" if not route.is_empty() else "path blocked"
+		elapsed=0.0
+		return
 	# Find closest safe waypoint on old route and retrace to HQ.
 	var old: Array = routes.get(role,[])
 	var nearest := -1
@@ -121,6 +133,19 @@ func _travel(delta: float) -> bool:
 func step(delta: float, ledger: Ledger) -> void:
 	if delta <= 0.0:
 		return
+	if settlement != null and route_revision != settlement.revision:
+		route_revision=settlement.revision
+		if state=="outbound" or state=="guarding":
+			route=settlement.path(position,settlement.destination(role,position))
+			state="outbound" if not route.is_empty() else "path blocked"
+		elif state=="returning":
+			route=settlement.deposit_route(position) if cargo>0 else settlement.path(position,home)
+			state="returning" if not route.is_empty() else "path blocked"
+		elif state=="path blocked":
+			if cargo>0:
+				_begin_return()
+			else:
+				_start_role()
 	if state == "idle":
 		if requested_role != role:
 			_start_role()
