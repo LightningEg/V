@@ -255,11 +255,24 @@ A **seed** drives everything, so a map can be replayed and shared. Generation ru
 
 **Start screen:** shows the seed, the world traits and a small preview map. *[Start] [Reroll] [Enter seed]*.
 
-### Sandbox: what keeps it going after the Beacon (proposal)
+### Sandbox: what keeps it going after the Beacon (DECIDED)
 
-- **The world opens up:** the lit Beacon draws contact from beyond the ridge, unlocking an outer ring of new biomes, larger Blight heartlands and new POIs (generated from the same seed).
-- **Endless goals:** optional milestones like a Minecraft advancement list (e.g. "100 people", "clear all Blight", "a fully paved road network", "self-sufficient through 3 winters on full auto").
-- **Other settlements:** friendly outposts appear that you can supply, trade with or help grow (a cozy kind of competition, not war).
-- **Creative freedom:** decorations, town beautification, naming streets. A cozy sandbox needs a place for self-expression.
-- **New run anytime:** found a new outpost with a new seed; doctrines carry over.
+**Owner decisions:**
+- Runs are **noticeably different** from each other.
+- The world is **large and finite** (about 7×7 regions, revealed by scouting) and **expands after the Beacon**.
+- World traits are **random, with reroll**.
+
+After the Beacon, three things keep the game going:
+
+1. **Outer ring of new land.** The lit Beacon reveals land beyond the ridge: new biomes, Blight heartlands and new points of interest, generated from the same seed.
+2. **Friendly settlements.** Neighbors appear. You can supply them, trade with them, send builders, and help them grow (cozy cooperation, no war between settlements).
+3. **Building and fighting** (proposal, to be confirmed):
+   - **Building:** large constructions after the Beacon, such as fortifications (walls, towers, purifier networks), wonders and big infrastructure (bridges, rail carts between regions). Free-form layouts with real logistics.
+   - **Fighting:** bigger, opt-in combat against the Blight, still auto-resolved but visible:
+     - **Heartland assaults:** multi-squad campaigns into Blight cores, with Blight "titans" as boss fights.
+     - **Defending neighbors:** friendly settlements can ask for help against a surge; you accept or decline.
+     - **Fortress play:** fortifications you built hold the line, so the building and fighting tie together.
+   - It stays stress-free. Combat is always chosen, your home stays protected (Relaxed rules), and losses are capped and recoverable.
+
+Not chosen for now (possible later): a Minecraft-style milestone list, and decorating/beautifying.
 
