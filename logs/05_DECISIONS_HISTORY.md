@@ -1,0 +1,43 @@
+# Design decisions and milestone history
+Original detailed approval record: [DECISIONS.md](../DECISIONS.md). This is a compact chronological map; later decisions supersede earlier implementation details.
+
+## Owner-approved principles
+D01 fixed elevated camera/follow; D02 stop-to-gather, explicit combat with optional auto; D03 finite single weapon/bag/armor loadout with melee fallback; D04 delivery/assignment/construction before claim, no required combat; D05 hybrid adjacent territory claims and free placement within grid; D06 stop-loss, protected reserves, healthy floor; D07 muted original low-poly industrial art; D08 provisional starting balance. Initial Windows-first was superseded by Android-first portrait after owner asked to emulate Last Stronghold. P1.1 approved bounded cache/confirmed discard, physical guided retreat, nearest eligible stationary auto-aim and surviving enemies' physical return with HP preserved. Owner asked to fix all P3 review recommendations, then P4 and whole-game coherence, P5, P6 and deep polish, then P7–P11.
+
+| Milestone | What shipped |
+|---|---|
+| P0 | Godot foundation, config, generated map, bootstrap tests |
+| P1 | movement, gathering/deposit, optional melee nest |
+| P1.1 | cache/overflow recovery, physical retreat, target-aware combat, feedback |
+| P2 | recruits, physical gather/carry/deposit, finite market and contract |
+| P2m | Android-first portrait, joystick, contextual touch/HQ panel, APK |
+| P3 | shared-budget upgrades, finite ammo and equipment, hybrid construction and expansion |
+| P3.1 | demolition/refund, ammo locker, worker-safe routing and recovery |
+| P3.2 | gold shortfall closure, region benefits, stock targets, staffed guards, versioned saves |
+| P4 | finite raids, optional patrol/sites, capped injury/casualty/gate/resource losses, recovery, full coherence |
+| P5 | policy trade/repair/withdrawal, bounded worker speed and objective runs, save schema 3 |
+| P6 | v0.10 demo: original art/theme, map/guide/physical routes, multitouch, full live journey |
+| Deep polish | v0.11: camera/locator, minimap, feedback, improved guide, layered audio, touch cancellation |
+| P7 | optimized geometry, equivalent nav computation/cache, display profiles |
+| P8 | adversarial ledger and save validation, interruption recovery and long simulation |
+| P9 | 240 seeded model openings; kept defaults pending human playtest |
+| P10 | loadout-aware visual models, worker role tints and art optimization |
+| P11 | v0.20 packaged release candidate, signatures/checksums, full regression evidence |
+
+## Historical pitfalls fixed (do not regress)
+- Full bag + full stock prevented opening objective → cache, protected discard, partial transfers.
+- Instant normal retreat trivialized logistics → guided return; emergency stop-loss remains instant.
+- Stacked enemies and auto attacks facing away → separation and target-aware logic.
+- Finite lifetime gold exhausted expansion → direct material substitution and claim-milestone offers.
+- Irreversible poor placement → confirmed capacity-safe demolition.
+- Blocked entrance rounding and route crossing arena → validated endpoint clearance and worker-safe grid.
+- Removed depot accepted remote deposits → replan and active dropoff checks.
+- Ammo capacity change after clearing arena → bounded HQ locker and optional practice.
+- Empty guard post counted as defense → exclusive assignment and actual arrival.
+- Stock targets filled whole HQ → reserve backpack headroom, count in-flight cargo.
+- Danger before persistence → local saves moved earlier, validated backup and migration.
+- Mobile overlay and stuck touch risks → independent fingers, cancellation, safe area, render checks.
+- Interrupted first write and arithmetic overflow → validated orphan recovery, bounded numeric operations.
+
+## Values requiring review
+Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewards) is provisional within design contract. Major changes to player promise, risk caps, automation, monetization, platform, asset policy or release on main require owner approval. Do not interpret successful CI as approval of a commercial launch.

@@ -1,0 +1,45 @@
+# Economy, balance and invariants
+All numeric values are **provisional**. Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
+
+| System | Current defaults |
+|---|---|
+| Player | HP 100, emergency retreat 20, speed 5m/s, bag 20 |
+| Gathering | radius 2m, up to 3 distinct nodes, 1 unit each / 0.75s, stationary threshold .15m/s |
+| Shared stock | start 12 wood / 8 scrap / 6 food, capacity 80, reserve 10/6/4 |
+| Gold and cache | start 10 gold, treasury cap 100; cache cap 40 physical units |
+| Workforce | 3 starting, 6 max living; 3.5m/s, 8 cargo, 1 unit/1s; recruit 6 food + 8 gold |
+| Initial production targets | wood 28, scrap 22, food 10; leaves standard backpack space |
+| Market | wood buy/sell 3/2, scrap 4/3, food 3/2; 10 units each side/kind; +5 each claim capped at 10 |
+| Contract | 6 wood + 4 scrap → 28 gold (once) |
+| Recovery purchase | +1 surplus wood per missing gold, direct goal debit |
+| Melee | range 2.4m, arc 110°, damage 20, interval .55s |
+| Ranged | range 5.2m, arc 70°, damage 24, interval .8s, mag 6 + 18 reserve; 2 scrap → 3 rounds, 1 round/attack |
+| Hauler | bag 32, speed 4.2m/s, reserve 9; HQ locker 24 rounds |
+| Depot | 12W+6S, +40 shared storage; south district adds another 20 |
+| Workshop / guard | 14W+10S / 10W+10S |
+| Claim | 30W+20S+10G; adjacent and opening gate |
+| Demolition | 50% refund floored by resource; no overflow |
+| Tool / logistics | each 10W+8S; respective work interval ×0.75 |
+| Hauler / ranged / armor / guard training | 8W+6S / 6W+12S / 4W+10S / 8W+8S |
+| Armor / guard training | damage taken ×0.75; guard radius 6→9m |
+| Walkers | HP40, speed2.2m/s, range1.35, damage12, windup .65s, recovery .9s; 3 nest enemies |
+| Raids | land 2/4/6; 3/4/5 units; 4s warning, 8s pressure limit, 36s max; reward 10/14/18 gold |
+| Repair / treatment | 2 wood or scrap per 5 missing gate HP; treatment 3 food or 5 wood |
+| Field rewards | supply 6W+4S; rescue 4 food cost; trader 5 food→9 gold; patrol 6 gold; training reward 8 gold once |
+| Policy | disabled; keep W20/S14/F8; gold floor 10, spend allowance 0; manual repair and withdrawal; 1s cadence |
+| Safe speed | 1/2/4× worker steps; objective 45s stall /120s max |
+
+## Regions (row= north to south)
+| NW Timber reserve | N Watch ridge | NE Training grounds |
+|---|---|---|
+| new wood cluster | northern guard posts +2m | one finite practice reward |
+| W Woodland | Center HQ | E Scrapyard |
+| wood worker interval ×0.85 | starting territory | scrap worker interval ×0.85 |
+| SW Farmland | S Warehouse district | SE Salvage yard |
+| food worker interval ×0.85 | southern depot +20 storage | new scrap cluster |
+
+## Conservation contract
+Nonnegative integer quantities; one owner per unit. Source/sink operations explicitly cost or yield materials. Shared physical storage means sum of wood/scrap/food ≤ capacity, separate treasury. Partial deposit retains remainder. Costs and reward capacity/reserve checks before mutation; invalid transaction leaves snapshots identical. No duplicated deposit objectives or rewards. Trade quotas only refresh via new claim, never reopening/waiting. Gold recovery must never create free transferable money. Keep reserves intact even after accepted losses. Capacity reduction and refund validated together; no inventory destruction. Worker cargo survives reassignment, path failure and invalidated dropoff; casualty handling is explicit and bound by risk resolution. In-flight cargo considered by targets and policy purchases. Ammo pool exact conservation except actual recipes and attacks; cannot shrink loadout below contents.
+
+## Strategic evaluation
+Tools vs logistics share price but accelerate different roles. Recruits trade investment for productivity; guards compete with productive jobs. Hauler trades speed/ammo for cargo; ranged trades convenience for scrap. Location of depots changes trip distance. Region specialization changes future value. P7–P11 verified 240 seeded model scenarios, 60 each for tool/logistics/recruitment/hauler openings reaching first claim; this proves reachability under fixtures, not equality or fun. Full live demo journey independently starts with original stock and physical gathering. Do not tune by making every option identical or forcing upkeep. Measure actual time to first deposit/depot/claim, trips, saturation, target attainment, combat choices and recovery. Never change approved safety bounds without owner review.
