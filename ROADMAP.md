@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P4 implemented and P0–P4 coherence audit passed (483/483 checks); v0.04 Android and Windows builds exported. Device playtest remains outstanding.
+Status: P5 implemented and verified (558/558 checks); Android v0.05 exported. P6 and actual phone playtesting remain.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -89,6 +89,7 @@ Acceptance:
 - Owner approves stress level and stop-loss rules.
 
 ## Milestone 5 — Autonomy and no-wait controls (v0.05)
+Status: implemented and verified; owner review pending.
 Goal: settlement can operate safely without constant player input.
 Deliverables:
 - Automatic surplus sales, purchases with gold budget, repair policy, reserve rules, guard retreat policy.
@@ -126,7 +127,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
 | 3: Strategy & construction | P3.2 playtest ready | 350/350 checks, [Android v0.032](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020730037), [rendered previews](https://github.com/LightningEg/V/actions/runs/47727590093/artifacts/16020505553) |
 | 4: Threat & recovery | Playtest ready | 55 risk + 68 coherence checks; [verified build](https://github.com/LightningEg/V/actions/runs/47731090992) |
-| 5: Autonomy | Not started | — |
+| 5: Autonomy | Playtest ready | 71 P5 checks; [Android v0.05](https://github.com/LightningEg/V/actions/runs/47733134292/artifacts/16022741386) |
 | 6: Alpha | Not started | — |
 
 ## Decision log
@@ -150,3 +151,6 @@ Owner approved all P3 review recommendations. Implemented non-transferable gold 
 
 ## P4 completion and whole-game coherence review
 Verified revision b17e6cef4ff3a155064036f48ff6cd9501b148feffdc8ea90e2aa6b5cbe8dec4, https://github.com/LightningEg/V/actions/runs/47731090992. 483/483 automated assertions (350 prior, +55 risk, +68 coherence, +10 additional rendered checks). All nine territories and six recruits reachable without accepting threats or minting gold. Default worker targets leave backpack headroom; role changes honor new targets; cross-section construction cannot bypass limits. Three finite opt-in raids, seeded opportunities, actual guard coverage, bounded losses, two independent repair routes, treatment and replacement, explicit recovery, schema-2 migration and paused active-wave restore. Third consecutive failed raid without full replacement injures instead of killing; healthy floor blocks both death and injury. Android signing cache reused with identical v0.032 certificate. Remaining: real-device touch/performance, subjective pacing, final assets, P5 automation. No main merge. [Android](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16022085051) · [Windows](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16021407699) · [Previews](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16020809166) · [Logs](https://github.com/LightningEg/V/actions/runs/47731090992/artifacts/16020974652).
+
+## P5 verified completion
+Source 86cdf72e9b96a6bec7e806606063ce1324734caf2c1483c3fcff6e9c72e34377, https://github.com/LightningEg/V/actions/runs/47733134292: 558/558 assertions (483 previous +71 autonomy +4 additional rendered checks). Safe HQ opt-in economic policies, finite offers, explicit purchase allowance and gold floor, keep-protected auto repair, optional raid withdrawal, 1×/2×/4× worker-only simulation, goal-based runs with 45s stall and 120s total limits, schema 3 policy persistence with schema 1/2 migration. Goal attainment pauses; management/movement cancels acceleration. No offline accrual or automatic threats. [Android](https://github.com/LightningEg/V/actions/runs/47733134292/artifacts/16022741386) · [Windows](https://github.com/LightningEg/V/actions/runs/47733134292/artifacts/16022393658) · [Rendered previews](https://github.com/LightningEg/V/actions/runs/47733134292/artifacts/16023125456) · [Test logs](https://github.com/LightningEg/V/actions/runs/47733134292/artifacts/16022018746). Same Android signing certificate as v0.032 and v0.04. P6 remains; physical phone performance, touch behavior, actual pacing and visual quality are not certified.
