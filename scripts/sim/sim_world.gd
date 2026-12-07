@@ -12,6 +12,7 @@ const Worker = preload("res://scripts/sim/sim_worker.gd")
 const Enemy = preload("res://scripts/sim/sim_enemy.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Commands = preload("res://scripts/sim/sim_commands.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -25,6 +26,11 @@ var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
 var workers: Array = []
 var enemies: Array = []
+## Inputs supplied by the view layer each frame; the sim never reads nodes.
+var hero_position := Vector3.ZERO
+var combat_active := false
+var recruits: Array:
+	get: return workers
 var difficulty := "relaxed"
 var seed_value := 1
 var fixed_step := 0.1
@@ -61,6 +67,44 @@ func add_worker(id: int) -> Worker:
 	worker.interval = strategy.work_interval()
 	workers.append(worker)
 	return worker
+
+## Single command entry point. Returns {ok, reason, events}.
+func apply(command: Dictionary) -> Dictionary:
+	return Commands.apply(self, command)
+
+## Safe-context gate for commands that change the settlement.
+func commands_allowed() -> bool:
+	return not combat_active and not risk.is_active()
+
+## Positions that must stay clear when placing buildings.
+func actor_points() -> Array:
+	var points: Array = [hero_position]
+	for worker in workers:
+		if worker.health_status != "dead":
+			points.append(worker.position)
+	return points
+
+func refresh_worker_intervals() -> void:
+	for worker in workers:
+		worker.interval = strategy.work_interval()
+
+func reconcile_guard_posts() -> void:
+	for id in faction.guard_posts.keys():
+		if not settlement.post_keys().has(faction.guard_posts[id]):
+			faction.assign(id, "idle")
+			workers[id].guard_post = ""
+			workers[id].request_role("idle")
+
+func admit_worker(id: int) -> Worker:
+	if id < workers.size():
+		var worker: Worker = workers[id]
+		worker.position = worker.home
+		worker.cargo = 0
+		worker.cargo_kind = ""
+		worker.recover_health()
+		worker.interval = strategy.work_interval()
+		return worker
+	return add_worker(id)
 
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
 func tick_workers(delta: float) -> void:

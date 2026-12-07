@@ -866,8 +866,8 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 		return
 	var amount := 0
 	match action:
-		"cache": amount = inventory.cache_stock(kind, 10)
-		"recover": amount = inventory.recover_cache(kind, 10)
+		"cache", "recover":
+			amount = int(_run_command({"cmd":"cache","action":action,"kind":kind})["moved"])
 		"discard":
 			var dialog := ConfirmationDialog.new()
 			dialog.title = "Discard surplus?"
@@ -875,7 +875,7 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 			add_child(dialog)
 			dialog.confirmed.connect(func():
 				if in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game:
-					var removed := inventory.discard_surplus(kind, source, 10)
+					var removed := int(_run_command({"cmd":"cache","action":"discard","kind":kind,"source":source})["moved"])
 					notice = "Discarded %d %s." % [removed, kind]
 					_save_if_enabled()
 				dialog.queue_free())
@@ -943,48 +943,48 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 func _spawn_recruit(id: int) -> void:
 	var recruit := Recruit.new()
 	recruit.name = "Recruit%d" % id
-	recruit.bind(sim.add_worker(id))
+	recruit.bind(sim.workers[id] if id<sim.workers.size() else sim.add_worker(id))
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
+
+func _sync_sim_inputs() -> void:
+	sim.hero_position=player.global_position
+	sim.combat_active=encounter_active
+
+## Run a model command through the single sim entry point, then let views catch up.
+func _run_command(command: Dictionary) -> Dictionary:
+	_sync_sim_inputs()
+	var result:=sim.apply(command)
+	for event in result["events"]:
+		match event["type"]:
+			"worker_admitted":
+				_admit_recruit(int(event["id"]))
+			"buildings_changed":
+				_rebuild_buildings()
+			"building_placed":
+				_spawn_building(settlement.buildings[int(event["index"])])
+			"section_claimed":
+				_spawn_section(event["cell"])
+				_spawn_region_resources(event["cell"])
+	for recruit in recruits:
+		recruit._sync()
+	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
 	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
 		faction.last_result = "Manage faction at safe HQ."
 		return false
 	var success := false
-	match action:
-		"assign":
-			if value=="guard":
-				success=faction.assign_guard(id,"HQ watch",settlement.post_keys())
-				if success:
-					recruits[id].set_guard_post("HQ watch")
-			else:
-				success = faction.assign(id,value)
-				if success:
-					recruits[id].guard_post=""
-					recruits[id].request_role(value)
-		"guard":
-			success=faction.assign_guard(id,value,settlement.post_keys())
-			if success:
-				recruits[id].set_guard_post(value)
-		"target":
-			success=faction.set_target(value,quantity)
-		"practice_reward":
-			if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
-				practice_reward_claimed=true
-				faction.last_result="Training contract: +8 gold (one time)."
-				success=true
-			else:
-				faction.last_result="No unclaimed reward or treasury full."
-		"buy","sell":
-			success = faction.trade(value,action,quantity)
-		"recruit","recruit_recovery":
-			var new_id := faction.recruit(action=="recruit_recovery")
-			if new_id >= 0:
-				_admit_recruit(new_id)
-				success = true
-		"contract":
-			success = faction.complete_contract()
+	if action=="practice_reward":
+		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
+			practice_reward_claimed=true
+			faction.last_result="Training contract: +8 gold (one time)."
+			success=true
+		else:
+			faction.last_result="No unclaimed reward or treasury full."
+	else:
+		var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
+		success=result["ok"]
 	notice = faction.last_result
 	if success:
 		_save_if_enabled()
@@ -1059,65 +1059,18 @@ func _mobile_command(action: String) -> void:
 	_update_hud()
 
 func _actor_points() -> Array:
-	var points: Array=[player.global_position]
-	for recruit in recruits:
-		if recruit.health_status!="dead":
-			points.append(recruit.global_position)
-	return points
+	_sync_sim_inputs()
+	return sim.actor_points()
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
 	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
 		notice="Manage gear and construction at HQ."
 		return false
-	var success:=false
-	match action:
-		"upgrade":
-			success=strategy.buy(id,settlement.has_building("workshop"),settlement.has_building("guard_post"))
-		"equip":
-			if id in ["standard","hauler"]:
-				success=strategy.equip_bag(id)
-			elif id in ["melee","ranged"]:
-				success=strategy.equip_weapon(id)
-			elif id in ["armor","no_armor"]:
-				success=strategy.equip_armor(id=="armor")
-		"craft":
-			success=strategy.craft_ammo(settlement.has_building("workshop"))
-		"store_ammo":
-			success=strategy.store_ammo()
-		"retrieve_ammo":
-			success=strategy.retrieve_ammo()
-		"demolish":
-			success=settlement.demolish(cell)
-			if success:
-				_rebuild_buildings()
-				_reconcile_guard_posts()
-				for kind in faction.targets:
-					faction.targets[kind]=mini(int(faction.targets[kind]),inventory.storage_capacity)
-				autonomy.clamp_limits(inventory)
-		"place":
-			if not settlement.opening_complete(faction.first_assigned):
-				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
-			else:
-				success=settlement.place(id,cell,rotated,_actor_points())
-				if success:
-					_spawn_building(settlement.buildings.back())
-		"claim","claim_recovery":
-			var payment: Dictionary={}
-			if action=="claim_recovery":
-				payment=faction.recovery_cost(settlement.cost("claim"))
-				if payment.is_empty():
-					settlement.last_result="Recovery not needed."
-					return false
-			success=settlement.claim(cell,faction.first_assigned,payment)
-			if success:
-				_spawn_section(cell)
-				_spawn_region_resources(cell)
-				faction.on_claim(settlement.owned.size())
-	notice=settlement.last_result if action in ["place","claim","claim_recovery","demolish"] else strategy.last_result
+	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
+	var success: bool=result["ok"]
+	notice=result["reason"]
 	if success:
 		player.move_speed=strategy.movement_speed()
-		for recruit in recruits:
-			recruit.interval=strategy.work_interval()
 		_update_guard_rings()
 		sound.feedback("complete")
 		_refresh_perimeter()
@@ -1193,13 +1146,6 @@ func _tick_workers(delta: float) -> void:
 	sim.tick_workers(delta)
 	for recruit in recruits:
 		recruit._sync()
-
-func _reconcile_guard_posts() -> void:
-	for id in faction.guard_posts.keys():
-		if not settlement.post_keys().has(faction.guard_posts[id]):
-			faction.assign(id,"idle")
-			recruits[id].guard_post=""
-			recruits[id].request_role("idle")
 
 func ready_guard_count() -> int:
 	var count:=0
@@ -1417,12 +1363,7 @@ func _update_build_ghost() -> void:
 
 func _admit_recruit(id: int) -> void:
 	if id<recruits.size():
-		var recruit: Recruit=recruits[id]
-		recruit.sim.position=recruit.home
-		recruit.cargo=0
-		recruit.cargo_kind=""
-		recruit.recover_health()
-		recruit.interval=strategy.work_interval()
+		recruits[id]._sync()
 	else:
 		_spawn_recruit(id)
 
@@ -1617,28 +1558,15 @@ func risk_command(action: String,index: int=0) -> bool:
 			return true
 		return false
 	var success:=false
-	match action:
-		"repair_wood","repair_scrap":
-			success=risk.repair(inventory,action.trim_prefix("repair_"))
-		"heal_food","heal_wood":
-			success=faction.heal(index,action=="heal_wood")
-			if success:
-				recruits[index].recover_health()
-			risk.last_result=faction.last_result
-		"recover":
-			success=risk.release_recovery(faction)
-		"raid_reward":
-			success=risk.claim_raid_reward(index,inventory)
-		"site_reward":
-			var id:=risk.claim_site(index,inventory,faction)
-			success=id!=-2
-			if id>=0:
-				_admit_recruit(id)
-		"retry_save":
-			success=_risk_persist()
-	notice=risk.last_result
-	if success and action!="retry_save":
-		_risk_persist()
+	if action=="retry_save":
+		success=_risk_persist()
+		notice=risk.last_result
+	else:
+		var result:=_run_command({"cmd":"risk","action":action,"index":index})
+		success=result["ok"]
+		notice=result["reason"]
+		if success:
+			_risk_persist()
 	_update_hud()
 	return success
 
@@ -1795,58 +1723,30 @@ func _tick_autonomy(delta: float) -> void:
 	var steps:=autonomy.speed
 	for i in range(steps):
 		_tick_workers(delta)
-		var reason:=autonomy.advance(self,delta)
+		var reason:=autonomy.advance(sim,delta)
 		if not reason.is_empty():
 			_stop_observation(reason,true)
 			return
 		if autonomy.step(delta,faction,risk,sim.workers):
 			notice=autonomy.last_result
 			_save_if_enabled()
-		if not autonomy.goal.is_empty() and autonomy.progress(self)>=autonomy.objective(self):
+		if not autonomy.goal.is_empty() and autonomy.progress(sim)>=autonomy.objective(sim):
 			_stop_observation("Objective reached.",true)
 			return
 
 func autonomy_command(action: String,kind: String,value: int) -> bool:
 	if not _safe_observation():
 		return false
-	match action:
-		"enabled":
-			if not value in [0,1]:
-				return false
-			autonomy.enabled=value==1
-		"mode":
-			if not Inventory.KINDS.has(kind) or value<0 or value>=Autonomy.MODES.size():
-				return false
-			autonomy.modes[kind]=Autonomy.MODES[value]
-		"keep":
-			if not Inventory.KINDS.has(kind) or value<0 or value>inventory.storage_capacity:
-				return false
-			autonomy.keep[kind]=value
-		"gold_floor","budget":
-			if value<0 or value>inventory.treasury_capacity:
-				return false
-			if action=="gold_floor":
-				autonomy.gold_floor=value
-			else:
-				autonomy.spend_budget=value
-		"repair":
-			if value<0 or value>2:
-				return false
-			autonomy.repair_kind=["off","wood","scrap"][value]
-		"retreat":
-			if value<0 or value>3:
-				return false
-			autonomy.retreat_pressure=value*2
-		"advance":
-			if not autonomy.start(self,kind,value):
-				notice=autonomy.stop_reason
-				_update_hud()
-				return false
-			# Close UI without invoking the public management opening cancel path.
-			set_management(false)
-			notice="Advancing to "+kind+" objective · 4×."
-		_:
-			return false
+	var result:=_run_command({"cmd":"autonomy","action":action,"kind":kind,"value":value})
+	if not result["ok"]:
+		if action=="advance":
+			notice=result["reason"]
+			_update_hud()
+		return false
+	if action=="advance":
+		# Close UI without invoking the public management opening cancel path.
+		set_management(false)
+		notice="%s · %d×." % [result["reason"],autonomy.speed]
 	_save_if_enabled()
 	_update_hud()
 	return true
