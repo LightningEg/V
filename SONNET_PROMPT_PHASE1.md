@@ -1,0 +1,158 @@
+# Prompt for the implementing agent — Project Outpost, Phase 1: "From worker to commander"
+
+You are the implementing engineer on **Project Outpost**, an Android-first, portrait, low-poly 3D autonomous strategy/settlement game built in **Godot 4.4.1 (standard, GDScript, GL Compatibility)**.
+
+- Repository: https://github.com/LightningEg/V
+- Base branch: `prototype/v0.1` (v0.20 release candidate, P0–P11 done, 684 passing checks)
+- Work branch: create `phase1/commander` from the latest `prototype/v0.1` head. Commit there in small steps and push it. Never force-push, never merge into `main` or `prototype/v0.1`, never publish a release.
+
+---
+
+## 0. Owner approval and how it overrides the repo docs
+
+`AGENTS.md` and `logs/07_OPEN_ISSUES_AND_WORKFLOW.md` declare a feature freeze and say "do not introduce new material game systems without approval". **The owner explicitly approves the Phase 1 systems below.** That approval covers only this document's scope. Every other rule in `AGENTS.md` still applies: preserve finite capacities, protected reserves, atomic ledger transactions, physical worker routes, voluntary-only risk, bounded losses, local save recovery, no offline accrual or loss, no monetization, no copied assets, no secrets in source.
+
+**Before writing any code**, read in this order:
+1. `AGENTS.md`
+2. `logs/README.md`, `logs/00_START_HERE.md`
+3. `logs/01_GAME_DESIGN.md`, `logs/02_ECONOMY_BALANCE.md`, `logs/03_ARCHITECTURE.md`
+4. `logs/07_OPEN_ISSUES_AND_WORKFLOW.md`, `logs/CHANGELOG.md`
+5. The real source: `scripts/world/bootstrap_world.gd` (≈2,000-line integration hub), `scripts/core/slice_inventory.gd`, `scripts/systems/*.gd`, `scripts/actors/recruit.gd`, `tests/run_tests.gd`, `.github/workflows/p0-smoke.yml`.
+
+Historical docs in the repo root can be outdated. Trust the current source and tests.
+
+---
+
+## 1. Vision (why this phase exists)
+
+The target game is "StarCraft-style strategic thinking × idle-game autonomy × Anno-1800-style economy". The player is a **commander, not a worker**. About 80% of play is the settlement running itself and the player watching; about 20% is meaningful decisions. There should be zero mandatory repetitive work.
+Guiding rule: **increase strategic depth without increasing micromanagement.**
+
+A recent audit found that the current build is still an action-idle game where the player is the worker:
+- a joystick avatar gathers with a backpack, and the opening objective requires resources the player personally carried
+- fast-forward is capped at 4×, requires the avatar idle at HQ, and stops after 120 s
+- construction is instant
+- automation is only per-resource buy/sell policies and production targets
+- the simulation is coupled to scene nodes and physics inside one god-object (`bootstrap_world.gd`)
+
+Phase 1 fixes the foundation. Later phases (not yours) will add production chains, a larger map, expeditions, factions and pressure systems.
+
+---
+
+## 2. Phase 1 scope — four milestones, in order
+
+Finish each milestone fully (code + tests + CI green + docs) before starting the next. At the end of each milestone, stop and write a short report (see §6). If a milestone is too large for one session, deliver it in sub-steps that each leave the game playable and CI green.
+
+### Milestone A — Simulation core extraction (no gameplay change)
+
+**Goal:** the game state and rules run as plain data on a fixed tick, independent of scene nodes. The 3D scene and UI become views of that state that send commands to it.
+
+Requirements:
+1. Create `scripts/sim/` containing a `SimWorld` (or similar) `RefCounted` that owns: the ledger (reuse `slice_inventory.gd`), economy, strategy, settlement, threats, autonomy, worker state (position, state machine, cargo, route, assignment) and enemy state.
+2. **Fixed-step tick:** `SimWorld.step(dt_fixed)` with `dt_fixed` a constant (e.g. 0.1 s). It must be deterministic for a given seed and command sequence, and must not read `Node`, `Engine.time_scale`, physics bodies or wall-clock time.
+3. Worker movement in the sim uses the existing `AStarGrid2D` routes and kinematic steps on the grid/plane. No `CharacterBody3D` dependency. Collision checks become grid and occupancy checks, keeping the same placement and access guarantees.
+4. Views: `recruit.gd`, `walker.gd` and building nodes become thin visuals that interpolate toward sim positions each frame. `bootstrap_world.gd` shrinks to: build the scene, forward input as commands, drive the sim tick from `_physics_process`, and sync the views.
+5. One command entry point, e.g. `SimWorld.apply(command: Dictionary) -> Dictionary`, returning `{ok, reason, ...}`. All existing UI command paths (`faction_command`, `strategy_command`, `risk_command`, `autonomy_command`, mobile commands) route through it.
+6. Save/load (`session_save.gd`) serializes the sim state. Keep the schema's magic, checksum, backup and temp recovery. Bump `VERSION` and write a migration from v3.
+7. **Speed:** because the sim is independent, add speeds 1×/2×/4×/8×/16× that run N fixed steps per frame, with a per-frame step budget so a slow phone degrades gracefully. Keep the existing safety rules: accelerated time never auto-starts risk, and active accepted combat forces 1×.
+8. **Acceptance:** all 684 existing checks still pass, or are migrated with identical intent. Never weaken an assertion to make it pass, and record every migrated test in the changelog. Add new tests for:
+   - determinism: same seed + same commands ⇒ identical state hash after 10,000 steps
+   - speed equivalence: 1× vs 16× produce identical state after the same number of sim steps
+   - ledger conservation across 100,000 headless steps
+   - save → load → continue equals uninterrupted continuation
+
+### Milestone B — Commander camera; the avatar becomes optional
+
+**Default decision (the owner may revise it later):** the commander view is the default. The avatar stays in code as an optional "hero" unit, so nothing has to be deleted.
+
+1. Camera: orthographic, elevated, with one-finger pan, two-finger pinch zoom (clamped) and tap to select a building, worker or tile. Keyboard/mouse on Windows: WASD/drag to pan, wheel to zoom. Keep the portrait layout and safe areas.
+2. Rewrite the opening objective so no step requires the player to personally carry resources. Example: "assign 2 workers to wood → reach 20 wood in stock → place a depot".
+3. Fast-forward and policies work regardless of where the camera or hero is.
+4. The hero, when enabled, is just another unit and never required for progress.
+5. Tap-selection shows an info card: a worker's state, task, cargo and route, or a building's stock, workers and throughput.
+6. **Acceptance:** a headless test plays the full opening to the first claim with zero avatar input, using only commands.
+
+### Milestone C — Job system (universal task delegation)
+
+1. A `JobBoard` in the sim. Job types: `gather(resource, node|region)`, `haul(from, to, resource, qty)`, `build(site)`, `repair(building)`, `guard(post)`. A job has a priority, a reservation (worker id), and the resource or capacity it needs.
+2. Workers have a **role**: `gatherer`, `hauler`, `builder`, `guard` or `generalist`. Workers pick the highest-priority reachable job their role allows, scored by priority and distance. Reservations prevent double-booking. Cargo is never lost when a job is cancelled or reassigned (keep the existing guarantee).
+3. Existing production targets and assignments map onto jobs, so current behavior is reproducible as a configuration.
+4. Hauling replaces magic transfers: when a depot is far from HQ, haulers move surplus between them according to simple rules (e.g. keep X at HQ).
+5. Player controls (portrait-friendly, few taps):
+   - a role count per role (+/−)
+   - a global priority order of job categories (drag to reorder)
+   - an optional per-building priority (low / normal / high)
+
+   No per-worker micromanagement is required, though it stays possible from the selection card.
+6. **Acceptance:** tests for no double reservation; a starving job category gets workers when its priority is raised; conservation holds with N workers and M jobs over long runs; a role change mid-trip preserves cargo.
+
+### Milestone D — Workers build things (no more instant construction)
+
+1. Placing a building creates a **construction site** (a ghost). Materials are *reserved* in the ledger (not consumed) when the site is placed. Haulers physically deliver them to the site, then builders work for `build_seconds` (add per building type to `data/balance.json` and validate it in `balance_config.gd`).
+2. Cancelling a site returns everything delivered or reserved. Nothing is destroyed and capacity is respected (match the existing demolition and refund invariants).
+3. Sites show progress (materials delivered / required, build %) with clear visuals.
+4. Claim expansion can stay instant in this phase.
+5. **Acceptance:** tests for reservation/cancel conservation, a site that never completes without delivered materials, completion under fast-forward, and save/load mid-construction.
+
+---
+
+## 3. Explicitly out of scope for Phase 1
+
+Do not implement these. Leave clean extension points instead:
+- production chains or new resources
+- a larger map
+- population needs and tiers
+- offline progress
+- automatic raids or timers that create danger
+- expeditions or scouting
+- factions
+- the analytics dashboard (beyond the selection info card)
+- art overhaul or asset imports
+- engine version upgrade
+- the Mobile/Vulkan renderer
+
+If you think one of these is needed, write it in the report as a proposal; don't build it.
+
+---
+
+## 4. Engineering rules
+
+- **GDScript style:** typed variables and function signatures; small files (aim for < 400 lines per script); one responsibility per script; no new god-objects. Prefer `RefCounted` data classes for sim state; use `Node`s only for views.
+- **Balance numbers** live in `data/balance.json` and are validated in `balance_config.gd`. No magic numbers in logic.
+- **Determinism:** seed every RNG from sim state; never iterate a Dictionary where the order affects outcomes unless the keys are sorted.
+- **Performance budget:** the sim should handle 60 workers and 40 buildings at 16× on a mid-range phone. Add a headless benchmark test that reports ms per sim step for 60 workers, and keep a step budget so the frame rate degrades gracefully.
+- **No new third-party dependencies or plugins.** Keep all assets original. Record provenance for anything new in `logs/04_ASSETS_PROVENANCE.md`.
+- **UI:** portrait 540×960 design viewport; touch targets ≥ 48 px; everything scrollable; no new screen that requires more than two taps for a common action.
+
+## 5. Verification (non-negotiable)
+
+1. Install Godot exactly as CI does, if it isn't installed already:
+   ```
+   curl -fL -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+   unzip -q godot.zip && chmod +x Godot_v4.4.1-stable_linux.x86_64
+   ```
+2. Run the import step and **every** test script listed in `.github/workflows/p0-smoke.yml`, with the same grep for `SCRIPT ERROR|Parse Error|ERROR:|FAIL:`. Add new test scripts to the workflow as well.
+3. Push and confirm the GitHub Actions run on your branch is green. (The workflow currently triggers on `prototype/v0.1` pushes and PRs. Add `phase1/**` to its push branches.)
+4. **Never claim a test passed unless you ran it and saw the output.** If you couldn't run something (e.g. no device, no GPU rendering), say so explicitly. Desktop or headless results are not Android device results.
+5. Never weaken, skip or delete an assertion to get green. If an old test encoded behavior that Phase 1 intentionally changes (e.g. "personally delivered" objectives, the 4× speed cap), replace it with a test of the new intended behavior and list the change in the changelog.
+
+## 6. Documentation and reporting
+
+After each milestone:
+- Update `logs/01_GAME_DESIGN.md`, `logs/02_ECONOMY_BALANCE.md` and `logs/03_ARCHITECTURE.md` to reflect the real current state.
+- Add decisions to `logs/05_DECISIONS_HISTORY.md`.
+- Append to `logs/CHANGELOG.md`: date, milestone, what changed, test evidence (counts plus the CI run link), migrated tests, known limitations.
+- Write a short milestone report in your reply: what was done, the files touched, test results with real numbers, open risks, and **any design question that needs the owner's decision**. Ask such questions plainly instead of guessing on anything that changes the player experience or the safety rules.
+
+## 7. Definition of done for Phase 1
+
+- [ ] The sim runs headless and deterministically; the views only display it.
+- [ ] 1×–16× speed works anywhere except during accepted combat.
+- [ ] Commander camera by default; the full opening is playable with zero avatar input.
+- [ ] Job board with roles and priorities; physical hauling between storage points.
+- [ ] Construction sites built by workers with delivered materials; cancel is lossless.
+- [ ] Saves migrate from v3; save/load works mid-job and mid-construction.
+- [ ] All CI tests green on `phase1/commander`. No weakened assertions; migrated tests documented.
+- [ ] `logs/` updated; the final report lists open questions for Phase 2.
+
+Start by reading the files in §0, then reply with a short plan for Milestone A (the files to create or modify, how the existing tests will be kept passing, and the risks) before making large edits.
