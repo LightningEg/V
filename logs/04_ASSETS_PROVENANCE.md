@@ -58,3 +58,8 @@ lamp-yellow scarf geometry, 1,938 tris), darker `shambler` / `infected_shambler`
 `tools/assets/archi.py` + `gen_houses.py` (plank walls, windows, doors, gable roofs, chimneys, planters, barrels),
 dressed with CC0 KayKit props already listed above (City Builder `bush`; Medieval Hexagon `sack`, `resource_lumber`).
 Icons `ui/icons/facts/missing_supplies.svg`, `ui/icons/tiers/{settlers,engineers,pioneers}.svg`: original SVG.
+
+### 2026-12-07 — art batch M4 (lamps, night, winter)
+`lamp_post_l1..l3`, `lamp_post_site_frame`: original geometry (`tools/assets/gen_lamps.py`). `props/light_pool.glb`
+regenerated at 6 m radius (`gen_shared.py`). Palette swatch `winter_ground #A3AD93` appended in atlas cell 25
+(no existing cell moved). No third-party input.

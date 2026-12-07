@@ -50,7 +50,19 @@ def common(path, d, atlas_bytes):
         im = d.j["images"][0]
         bv = d.j["bufferViews"][im["bufferView"]]
         data = d.buffers[0][bv.get("byteOffset", 0): bv.get("byteOffset", 0) + bv["byteLength"]]
-        check(len(d.j["images"]) == 1 and data == atlas_bytes, f"{rel}: only texture is palette_atlas.png")
+        # The embedded atlas may predate appended swatches; every swatch the model uses must match today's atlas.
+        from PIL import Image
+        import io as _io
+        emb = np.asarray(Image.open(_io.BytesIO(data)).convert("RGB"))
+        cur = np.asarray(Image.open(_io.BytesIO(atlas_bytes)).convert("RGB"))
+        used = set()
+        for n in d.j["nodes"]:
+            if "mesh" in n:
+                for pr in d.j["meshes"][n["mesh"]]["primitives"]:
+                    for u, w in np.round(d.acc(pr["attributes"]["TEXCOORD_0"]) * 256).astype(int):
+                        used.add((min(255, max(0, w)), min(255, max(0, u))))
+        same = emb.shape == cur.shape and all((emb[r, c] == cur[r, c]).all() for r, c in used)
+        check(len(d.j["images"]) == 1 and same, f"{rel}: only texture is the palette atlas (used swatches match)")
     bad = 0
     for n in d.j["nodes"]:
         if "mesh" not in n:

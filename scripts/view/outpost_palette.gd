@@ -13,6 +13,8 @@ const BASE := {
 	"water": "#4E8FA3", "snow": "#F2F4F5", "lamp_yellow": "#F2C14E", "blight_purple": "#8E3FD1",
 	"blight_glow": "#C77DFF", "storage_bluegrey": "#5F7482", "housing_red": "#A8463A", "military_olive": "#5B6B3A",
 	"ink": "#2B2B28",
+	## M4: winter ground tint for code-drawn terrain (olive ~45 % toward snow); palette.json cell 25.
+	"winter_ground": "#A3AD93",
 }
 const FAMILIES := {
 	"green": ["olive_dark", "olive", "sage", "leaf", "military_olive"],

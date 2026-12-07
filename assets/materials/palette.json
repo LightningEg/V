@@ -1131,6 +1131,18 @@
         0.40625
       ],
       "source": "shade of skin_dark"
+    },
+    "winter_ground": {
+      "hex": "#A3AD93",
+      "cell": [
+        9,
+        1
+      ],
+      "uv": [
+        0.59375,
+        0.09375
+      ],
+      "source": "addition (M4 winter tint)"
     }
   }
 }

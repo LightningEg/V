@@ -5,6 +5,7 @@ const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
 const BuildingModel = preload("res://scripts/view/building_model.gd")
+const Content = preload("res://scripts/core/content.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 var n := 0
 var fail := 0
@@ -78,6 +79,7 @@ func _run() -> void:
 	var colors: Dictionary = json.data["colors"]
 	var mismatched := []
 	var keys: Array = Pal.BASE.keys() + ["olive_dk", "sage_dk2", "concrete_light_dk", "storage_bluegrey_lt", "wood_light_dk"]
+	check(Pal.BASE.has("winter_ground"), "winter ground swatch is available to code-drawn terrain")
 	for key in keys:
 		if not colors.has(key):
 			mismatched.append(key)
@@ -181,6 +183,18 @@ func _run() -> void:
 		check(shown != null and inside, "%s shows its model inside the %s plot" % [kind, str(rect.size)])
 		modelled += 1
 	check(modelled >= 3, "at least sawmill, shelter and house were checked (%d)" % modelled)
+
+	# --- M4 light pool matches the lamp's gameplay radius (6 m at L1; scale by radius / 6 above)
+	var pool_doc := GLTFDocument.new()
+	var pool_state := GLTFState.new()
+	var pool_ok := pool_doc.append_from_file("res://assets/models/props/light_pool.glb", pool_state) == OK
+	var pool := pool_doc.generate_scene(pool_state) as Node3D if pool_ok else null
+	var pool_r := 0.0
+	if pool != null:
+		pool_r = BuildingModel._bounds(pool).size.x / 2.0
+		pool.free()
+	var lamp_r := float(Content.building(world.config["content"], "lamp_post")["levels"][0]["radius"])
+	check(absf(pool_r - lamp_r) < 0.15, "light pool radius %.2f m matches lamp_post L1 radius %.1f m" % [pool_r, lamp_r])
 
 	# --- asset patch: distinct hero, infected without rim light, carry_run clip
 	var hero_fig = world.player.get_node_or_null("Figure")
