@@ -121,7 +121,7 @@ func _run() -> void:
 	world.autonomy_command("gold_floor","",5)
 	var path:="user://p5-regression.dat"
 	Save.clear(path)
-	check(world.save_checkpoint(path),"schema 3 save with configured policies")
+	check(world.save_checkpoint(path),"current-schema save with configured policies")
 	var data:=Save.capture(world)
 	var staged:=Save.decode(data,cfg)
 	check(not staged.is_empty() and staged["autonomy"].snapshot()==world.autonomy.snapshot(),"policy settings and counters roundtrip")
@@ -129,7 +129,7 @@ func _run() -> void:
 	old["schema"]=2
 	old.erase("autonomy")
 	var migration:=Save.decode(old,cfg)
-	check(not migration.is_empty() and migration["data"]["schema"]==3 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
+	check(not migration.is_empty() and migration["data"]["schema"]==4 and not migration["autonomy"].enabled and migration["inventory"].stock_snapshot()==data["ledger"]["stock"] and migration["risk"].snapshot()==data["threats"],"schema 2 migration keeps ledger and risk; new policies off")
 	var invalid:=data.duplicate(true)
 	invalid["autonomy"]["keep"]["wood"]=999999
 	check(Save.decode(invalid,cfg).is_empty(),"invalid policy cannot replace valid save")

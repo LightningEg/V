@@ -1141,9 +1141,10 @@ func _refresh_perimeter() -> void:
 			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
 			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
 
+## Advance workers only (no policies), e.g. for fixtures and unsafe-context frames.
 func _tick_workers(delta: float) -> void:
+	sim.policy_active=false
 	sim.advance(delta)
-	sim.tick_workers(delta)
 	for recruit in recruits:
 		recruit._sync()
 
@@ -1257,6 +1258,9 @@ func _restore_session(staged: Dictionary) -> void:
 	faction=staged["faction"]
 	risk=staged["risk"]
 	autonomy=staged["autonomy"]
+	sim.clock.restore(data["sim"])
+	sim.set_difficulty(data["sim"]["difficulty"])
+	sim.reset_accumulator()
 	tracked_site=-1
 	field_feedback.clear()
 	_gain_time=0.0
@@ -1713,26 +1717,23 @@ func _stop_observation(reason: String,pause_after: bool) -> void:
 func _tick_autonomy(delta: float) -> void:
 	if paused_game:
 		return
-	if not _safe_observation() or management_open or _has_move_intent():
-		if autonomy.speed>1:
-			_stop_observation("Unsafe or management open.",false)
-		_tick_workers(delta)
-		return
-	# Run exactly the same worker delta multiple times, not a larger movement
-	# step or global time_scale. Player movement, animation and enemies stay 1×.
-	var steps:=autonomy.speed
-	for i in range(steps):
-		_tick_workers(delta)
-		var reason:=autonomy.advance(sim,delta)
-		if not reason.is_empty():
-			_stop_observation(reason,true)
-			return
-		if autonomy.step(delta,faction,risk,sim.workers):
-			notice=autonomy.last_result
-			_save_if_enabled()
-		if not autonomy.goal.is_empty() and autonomy.progress(sim)>=autonomy.objective(sim):
-			_stop_observation("Objective reached.",true)
-			return
+	_sync_sim_inputs()
+	var safe:=_safe_observation() and not management_open and not _has_move_intent()
+	if not safe and autonomy.speed>1:
+		_stop_observation("Unsafe or management open.",false)
+	sim.policy_active=safe
+	sim.halt_reason=""
+	sim.policy_acted=false
+	# The sim runs whole fixed steps; speed multiplies sim time, never movement
+	# size or global time scale. Player movement, animation and enemies stay 1×.
+	sim.advance(delta,autonomy.speed if safe else 1)
+	for recruit in recruits:
+		recruit._sync()
+	if sim.policy_acted:
+		notice=autonomy.last_result
+		_save_if_enabled()
+	if not sim.halt_reason.is_empty():
+		_stop_observation(sim.halt_reason,true)
 
 func autonomy_command(action: String,kind: String,value: int) -> bool:
 	if not _safe_observation():

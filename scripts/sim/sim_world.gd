@@ -34,7 +34,12 @@ var recruits: Array:
 var difficulty := "relaxed"
 var seed_value := 1
 var fixed_step := 0.1
-var steps_run := 0
+var steps_run: int:
+	get: return clock.ticks
+## Frame inputs and outputs shared with the view layer (plain values only).
+var policy_active := false
+var halt_reason := ""
+var policy_acted := false
 var _accumulator_us := 0 # integer microseconds: no float drift in step counts
 
 func setup(settings: Dictionary, seed_input: int) -> bool:
@@ -158,19 +163,42 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 	_accumulator_us -= count * step_us
 	if wanted > limit:
 		_accumulator_us = 0 # drop the backlog so slow devices degrade gracefully
+	var ran := 0
 	for i in range(count):
 		step()
-	return count
+		ran += 1
+		if not halt_reason.is_empty():
+			break
+	return ran
 
-## One deterministic fixed step. Subsystems tick here as they are extracted.
+## One deterministic fixed step: clock, workers, then policies and objectives.
 func step() -> void:
 	clock.advance(1)
-	steps_run += 1
+	tick_workers(fixed_step)
+	if not policy_active:
+		return
+	var reason := autonomy.advance(self, fixed_step)
+	if not reason.is_empty():
+		halt_reason = reason
+		return
+	if autonomy.step(fixed_step, faction, risk, workers):
+		policy_acted = true
+	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
+		halt_reason = "Objective reached."
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
 
 ## Stable digest for determinism tests. Dictionary keys are sorted.
 func state_digest() -> int:
-	var state := {"clock": clock.snapshot(), "difficulty": difficulty, "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.gold()], "steps": steps_run}
-	return hash(JSON.stringify(state, "", true))
+	var crew: Array = []
+	for worker in workers:
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post])
+	var foes: Array = []
+	for enemy in enemies:
+		foes.append([enemy.position, enemy.hp, enemy.state])
+	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
+		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
+		"workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+	return hash(var_to_str(state))

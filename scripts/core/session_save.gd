@@ -8,7 +8,9 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=3
+const VERSION:=4
+const LEGACY_VERSIONS:=[1,2,3]
+const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
@@ -30,6 +32,7 @@ static func capture(world) -> Dictionary:
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
+		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
 		"nest_cleared":world.nest_cleared,
@@ -55,7 +58,7 @@ static func read_raw(path: String) -> Dictionary:
 	if _digest(payload)!=bytes.slice(8,40):
 		return {}
 	var data: Variant=bytes_to_var(payload)
-	return data if data is Dictionary and data.get("schema") in [1,2,VERSION] else {}
+	return data if data is Dictionary and data.get("schema") in LEGACY_VERSIONS+[VERSION] else {}
 
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg).is_empty():
@@ -135,12 +138,18 @@ static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
 
 static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
-	var legacy: bool=data.get("schema")==1
-	var migrate: bool=data.get("schema") in [1,2]
+	var source_schema: Variant=data.get("schema")
+	var legacy: bool=source_schema==1
+	var migrate: bool=data.get("schema") in LEGACY_VERSIONS
 	if not migrate and data.get("schema")!=VERSION:
 		return {}
 	if migrate:
 		data=data.duplicate(true)
+		# v4 added the simulation clock and difficulty; older saves start day 1, relaxed.
+		data["sim"]={"ticks":0,"difficulty":"relaxed"}
+	var sim_state: Variant=data.get("sim")
+	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
+		return {}
 	for key in ["ledger","gear","faction","player","practice"]:
 		if not data.get(key) is Dictionary:
 			return {}
@@ -277,12 +286,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not data["nest_cleared"] and (risk.raids.any(func(state):return state!="open") or (risk.is_active() and risk.active["kind"]=="raid")):
 		return {}
 	var autonomy:=Autonomy.new()
-	if migrate:
+	if source_schema in [1,2]:
+		# Schemas 1-2 predate policies: start with safe defaults. Schema 3 keeps its own.
 		autonomy.clamp_limits(stock)
 		data["autonomy"]=autonomy.snapshot()
-		data["schema"]=VERSION
 	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
 		return {}
+	data["schema"]=VERSION
 	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
