@@ -18,7 +18,7 @@ REQUIRED_CLIPS = {"idle", "walk", "operate"}       # Batch 0; the full §4 list 
 ALL_CLIPS = {"idle", "walk", "run", "gather_chop", "gather_pick", "carry_idle", "carry_walk", "operate", "build",
              "attack_melee", "attack_ranged", "throw", "hit", "knocked_out", "get_up", "sleep", "cheer"}
 ALLOWED_MATERIALS = {"palette", "palette_emissive", "shadow", "glow"}
-LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "sleep", "walk_shamble", "idle_shamble"}
+LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "carry_run", "sleep", "walk_shamble", "idle_shamble"}
 SWATCH_UVS = np.stack([P.uv(n) for n in P.NAMES])
 
 results = []

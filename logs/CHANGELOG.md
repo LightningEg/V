@@ -100,3 +100,19 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Decisions and rationale:
 - Evidence (commit, tests, CI, artifacts; or explicitly not run):
 - Remaining issues / next step:
+
+## 2026-12-07 — Look & animation pass (5 patches on top of `9e1dc11`, art-track designer)
+- Patch 1 (apply now): visual smoke uses a sandboxed save and closes the intro guide (results no longer depend on
+  the machine's real save; a stale save had caused 6 FAIL + 75 script errors, a fresh one hid 5 panel captures
+  behind the guide); the raid fixture only ticks an accepted wave; `_tick_risk` returns early with no wave.
+- Patch 2 (apply now): workers play operate/build/idle_2, idle phases desync, walk/run playback matched to ground
+  speed (measured clip speeds), infected flinch; every billboard label has `no_depth_test`. `tests/look_tests.gd`.
+- Patch 3 (art track): world colours from the asset palette (`scripts/view/outpost_palette.gd`), warmer light,
+  roofs by role (§2.2), Blight-purple nest boundary.
+- Patch 4 (art track): `scripts/view/building_model.gd` wires `<kind>_l<level>.glb` and site frames (sawmill today),
+  blade spins only while working, upgrade swaps model; placeholder box keeps collision.
+- Patch 5 (art track): hero Scavenger preset with lamp-yellow scarf, darker Shambler on the rim-less material,
+  `carry_run` clip.
+- Evidence (desktop xvfb, Godot 4.4.1, GL Compatibility on llvmpipe; not a phone): full gate 22 scripts green
+  (look_tests 30/30), visual smoke 63/63 on three consecutive runs incl. a stale real save; asset validator 168/168.
+- Not measured: Android FPS/thermals; HUD text density unchanged (left for M6 facts/people UI).

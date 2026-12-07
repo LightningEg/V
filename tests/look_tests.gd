@@ -142,6 +142,21 @@ func _run() -> void:
 		check(upgraded, "finishing an upgrade swaps in the level-3 model")
 	check(BuildingModel.create(Node3D.new(), "no_such_building", 1, Rect2(0, 0, 2, 2), Vector3.ZERO, Vector2i.ONE) == null, "kinds without models keep the procedural look")
 
+	# --- asset patch: distinct hero, infected without rim light, carry_run clip
+	var hero_fig = world.player.get_node_or_null("Figure")
+	var hero_mesh_names := []
+	if hero_fig != null:
+		for m in hero_fig.find_children("*", "MeshInstance3D", true, false):
+			hero_mesh_names.append(String(m.name))
+	check(hero_mesh_names.has("hero_scavenger_scarf"), "hero uses the Scavenger preset with its scarf (%s)" % str(hero_mesh_names.slice(0, 3)))
+	var infected_rim := false
+	var walker_fig: ActorModel = world.walkers[0].get_node("Figure")
+	for m in walker_fig.find_children("*", "MeshInstance3D", true, false):
+		var mat := (m as MeshInstance3D).get_surface_override_material(0)
+		infected_rim = infected_rim or (mat != null and mat.resource_name == "palette_character")
+	check(not infected_rim, "infected use the rim-less palette material")
+	check(r0.player.has_animation("carry_run") and r0.locomotion(3.0 * s, true)[0] == "carry_run", "fast carriers play carry_run")
+
 	# --- billboard labels are never hidden behind geometry
 	var hidden := 0
 	for label in world.find_children("*", "Label3D", true, false):

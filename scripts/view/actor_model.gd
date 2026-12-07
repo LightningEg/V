@@ -9,7 +9,13 @@ const MATERIALS := {
 	"palette_emissive": "res://assets/materials/palette_emissive.tres",
 	"shadow": "res://assets/materials/shadow.tres",
 }
-const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
+## Infected skip the rim light: it washed their grey skin to white in-engine; purple must carry the read.
+const INFECTED_MATERIALS := {
+	"palette": "res://assets/materials/palette.tres",
+	"palette_emissive": "res://assets/materials/palette_emissive.tres",
+	"shadow": "res://assets/materials/shadow.tres",
+}
+const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
 const RIG_HEIGHT := 1.75
 ## Ground speed (m/s) at which clips look planted at playback speed 1.0 for a 1.75 m figure.
@@ -49,7 +55,7 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 	view.scale_factor = scale_value
 	view.add_child(scene)
 	parent.add_child(view)
-	_apply_materials(scene)
+	_apply_materials(scene, INFECTED_MATERIALS if kind.begins_with("shambler") else MATERIALS)
 	view.player = scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if view.player != null:
 		for name in LOOPING:
@@ -71,22 +77,23 @@ static func _instance(path: String) -> Node3D:
 		return null
 	return (pair[0] as GLTFDocument).generate_scene(pair[1]) as Node3D
 
-static func _material(name: String) -> Material:
-	if not _materials.has(name):
-		_materials[name] = load(MATERIALS[name]) if MATERIALS.has(name) and ResourceLoader.exists(MATERIALS[name]) else null
-	return _materials[name]
+static func _material(name: String, table: Dictionary = MATERIALS) -> Material:
+	var path: String = table.get(name, "")
+	if not _materials.has(path):
+		_materials[path] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
+	return _materials[path]
 
-static func _apply_materials(node: Node) -> void:
+static func _apply_materials(node: Node, table: Dictionary = MATERIALS) -> void:
 	if node is MeshInstance3D:
 		var mesh := (node as MeshInstance3D).mesh
 		if mesh != null:
 			for i in range(mesh.get_surface_count()):
 				var source := mesh.surface_get_material(i)
-				var shared := _material(source.resource_name) if source != null else null
+				var shared := _material(source.resource_name, table) if source != null else null
 				if shared != null:
 					(node as MeshInstance3D).set_surface_override_material(i, shared)
 	for child in node.get_children():
-		_apply_materials(child)
+		_apply_materials(child, table)
 
 func play(name: String, speed: float = 1.0) -> void:
 	if player == null:
