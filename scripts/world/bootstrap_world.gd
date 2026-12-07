@@ -1,6 +1,7 @@
 extends Node3D
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
@@ -49,7 +50,9 @@ var auto_melee := false
 var gather_elapsed: float:
 	get: return sim.hero_work.gather_elapsed
 	set(value): sim.hero_work.gather_elapsed = value
-var attack_cooldown := 0.0
+var attack_cooldown: float:
+	get: return sim.hero.attack_cooldown
+	set(value): sim.hero.attack_cooldown = value
 var notice := "Explore; stop near resources."
 var interaction := ""
 var _swing: MeshInstance3D
@@ -365,6 +368,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if paused_game:
 		return
 	match code:
+		KEY_SHIFT:
+			dash()
 		KEY_E:
 			begin_encounter()
 		KEY_F:
@@ -392,14 +397,10 @@ func _physics_process(delta: float) -> void:
 			guide_stuck_elapsed+=delta
 			if guide_stuck_elapsed>2.0:
 				_cancel_walk("Path interrupted. Move manually or choose another route.")
-	for walker in walkers:
-		if not encounter_active:
-			walker.return_step(delta)
 	_gain_time = maxf(0.0, _gain_time - delta)
 	_gain_label.visible = _gain_time > 0.0
 	if _gain_label.visible:
 		_gain_label.position.y += delta * 0.8
-	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_swing_time = maxf(0.0, _swing_time - delta)
 	_swing.visible = _swing_time > 0.0 and not _ranged_swing.visible
@@ -420,20 +421,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_risk_visuals()
 	if encounter_active:
-		_separate_walkers(delta)
+		# Fighting runs in the sim tick (attack pipeline, enemy strikes); this is view text only.
 		gather_elapsed = 0.0
 		_highlight([])
 		interaction = "Face walkers; dodge the orange strike area."
-		if Input.is_action_pressed("attack") or touch_attack:
-			attack_once()
-		elif auto_melee:
-			auto_attack_once()
-		if encounter_active:
-			for walker in walkers:
-				if walker.step(delta, sim.hero.position, walkers):
-					take_damage(int(config["combat"]["walker_damage"]))
-				if not encounter_active:
-					break
 	else:
 		_refresh_gather_view()
 
@@ -498,6 +489,7 @@ func begin_encounter() -> bool:
 		return false
 	encounter_active = true
 	auto_melee = false
+	sim.hero.target_id = -1
 	gather_elapsed = 0.0
 	for walker in walkers:
 		walker.set_engaged(true)
@@ -523,52 +515,23 @@ func retreat_to_hq(reason: String) -> void:
 	notice = reason + " Safe at HQ; cargo preserved or deposited."
 
 func take_damage(amount: int) -> bool:
-	if not encounter_active or not in_arena(sim.hero.position) or in_safe_zone() or amount <= 0:
-		return false
-	var threshold := int(config["player"]["retreat_hp"])
-	amount=strategy.damage_taken(amount)
-	var previous:=hp
-	hp = maxi(threshold, hp - amount)
-	sound.feedback("hurt")
-	var lost:=previous-hp
-	if lost>0:
-		field_feedback.show_value("-%d HP" % lost,sim.hero.position,Color("#ff9f85"))
-	notice = "Hit! -%d HP" % lost
-	if hp <= threshold:
-		retreat_to_hq("Stop-loss retreat triggered.")
-	return true
+	_sync_sim_inputs()
+	var accepted:=HeroCombat.take_damage(sim,amount)
+	_apply_sim_events()
+	return accepted
 
+## Fixture/compat entry: begin and resolve one attack immediately (the live game
+## resolves at the impact tick of the sim attack pipeline).
 func attack_once() -> int:
-	if not encounter_active or not in_arena(sim.hero.position) or attack_cooldown > 0.0:
-		return 0
-	var profile:=strategy.profile()
-	var fired:=strategy.consume_attack()
-	attack_cooldown=float(profile["cooldown"])
-	player.swing_tool()
-	var effect:=_ranged_swing if fired else _swing
-	_swing.visible=not fired
-	_ranged_swing.visible=fired
-	effect.global_position=Vector3(sim.hero.position.x,0.09,sim.hero.position.z)
-	effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
-	_swing_time=0.18
-	var hits := 0
-	for walker in walkers:
-		if walker.is_alive() and Rules.in_arc(sim.hero.position, player.facing, walker.global_position, float(profile["reach"]), float(profile["arc"])):
-			var previous: int=walker.hp
-			if walker.damage(int(profile["damage"])):
-				hits += 1
-				field_feedback.show_value("-%d" % (previous-walker.hp),walker.global_position,Color("#f2ce8a"))
-	if hits > 0:
-		sound.feedback("hit")
-	notice = "%s hit %d target(s)." % [str(profile["kind"]).capitalize(),hits] if hits > 0 else "Attack missed — face the target."
-	if alive_count() == 0:
-		nest_cleared=true
-		sound.feedback("complete")
-		if practice_active and settlement.owned.has(Vector2i(2,0)) and not practice_reward_claimed:
-			practice_reward_earned=true
-		practice_active=false
-		end_encounter("Arena cleared. Practice is optional; no automatic respawn.")
+	_sync_sim_inputs()
+	var hits:=HeroCombat.attack_now(sim)
+	_apply_sim_events()
 	return hits
+
+## Dash command: short invulnerable burst in the movement direction (or facing).
+func dash() -> bool:
+	var toward:=Vector3(player.manual_intent.x,0,player.manual_intent.y)
+	return bool(_run_command({"cmd":"hero","action":"dash","dir":toward})["ok"])
 
 func selected_resources() -> Array:
 	return sim.hero_work.selected(sim)
@@ -591,6 +554,35 @@ func deposit_and_recover() -> int:
 func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		match event["type"]:
+			"hero_impact":
+				var fired: bool=event["fired"]
+				player.swing_tool()
+				var effect:=_ranged_swing if fired else _swing
+				_swing.visible=not fired
+				_ranged_swing.visible=fired
+				effect.global_position=Vector3(sim.hero.position.x,0.09,sim.hero.position.z)
+				effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
+				_swing_time=0.18
+				for hit in event["hits"]:
+					field_feedback.show_value("-%d" % int(hit["damage"]),hit["position"],Color("#f2ce8a"))
+				var count: int=event["hits"].size()
+				if count>0:
+					sound.feedback("hit")
+				notice = "%s hit %d target(s)." % [str(event["kind"]).capitalize(),count] if count > 0 else "Attack missed — face the target."
+			"arena_cleared":
+				nest_cleared=true
+				sound.feedback("complete")
+				if practice_active and settlement.owned.has(Vector2i(2,0)) and not practice_reward_claimed:
+					practice_reward_earned=true
+				practice_active=false
+				end_encounter("Arena cleared. Practice is optional; no automatic respawn.")
+			"hero_hurt":
+				sound.feedback("hurt")
+				if int(event["lost"])>0:
+					field_feedback.show_value("-%d HP" % int(event["lost"]),sim.hero.position,Color("#ff9f85"))
+				notice = "Hit! -%d HP" % int(event["lost"])
+			"hero_retreat":
+				retreat_to_hq("Stop-loss retreat triggered.")
 			"hero_gathered":
 				_resource_flash = 0.16
 				_hit_ids.clear()
@@ -944,6 +936,8 @@ func _spawn_recruit(id: int) -> void:
 
 func _sync_sim_inputs() -> void:
 	sim.combat_active=encounter_active
+	sim.hero.auto_attack=auto_melee
+	sim.hero.attack_held=Input.is_action_pressed("attack") or touch_attack
 
 ## Run a model command through the single sim entry point, then let views catch up.
 func _run_command(command: Dictionary) -> Dictionary:
@@ -1729,6 +1723,8 @@ func _tick_autonomy(delta: float) -> void:
 	sim.advance(delta,autonomy.speed if safe else 1)
 	for recruit in recruits:
 		recruit._sync()
+	for walker in walkers:
+		walker._sync()
 	player.sync_view(sim.step_progress_seconds())
 	if sim.policy_acted:
 		notice=autonomy.last_result

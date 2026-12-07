@@ -223,6 +223,9 @@ static func validate(data: Dictionary) -> String:
 		for kind in threats[key]:
 			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	var combat_problem := validate_combat_timing(data.get("combat"))
+	if not combat_problem.is_empty():
+		return combat_problem
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem
@@ -250,4 +253,16 @@ static func validate_clock(clock: Variant) -> String:
 	for speed in speeds:
 		if not _positive(speed) or fmod(float(speed), 1.0) != 0.0 or int(speed) > 64:
 			return "Invalid clock speed"
+	return ""
+
+static func validate_combat_timing(combat: Variant) -> String:
+	if not combat is Dictionary:
+		return "Missing section: combat"
+	for key in ["hero_melee_windup", "hero_melee_recovery", "hero_ranged_windup", "attack_move_factor", "dash_distance", "dash_seconds", "dash_cooldown"]:
+		if not _positive(combat.get(key)):
+			return "Invalid combat." + key
+	if float(combat["attack_move_factor"]) > 1.0:
+		return "combat.attack_move_factor must be <= 1"
+	if float(combat["dash_seconds"]) > float(combat["dash_cooldown"]):
+		return "combat.dash_seconds must not exceed dash_cooldown"
 	return ""

@@ -19,6 +19,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_risk(sim, command, result)
 		"cache":
 			_cache(sim, command, result)
+		"hero":
+			_hero(sim, command, result)
 		_:
 			result["reason"] = "Unknown command."
 	return result
@@ -205,3 +207,12 @@ static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 			return
 	result["ok"] = true
 	result["moved"] = moved
+
+static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
+	match str(c.get("action", "")):
+		"dash":
+			var toward: Vector3 = c.get("dir", Vector3.ZERO)
+			result["ok"] = sim.hero.start_dash(toward)
+			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
+		_:
+			result["reason"] = "Unknown hero action."

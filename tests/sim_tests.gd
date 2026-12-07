@@ -6,6 +6,7 @@ const Config = preload("res://scripts/core/balance_config.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Save = preload("res://scripts/core/session_save.gd")
+const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -64,6 +65,7 @@ func _run() -> void:
 	_headless_suite(cfg)
 	_hero_suite()
 	_hero_work_suite()
+	_combat_suite()
 	_benchmark(cfg)
 	await _world_suite(cfg)
 	print("Sim core: ", n - fail, "/", n)
@@ -353,3 +355,127 @@ func _hero_work_suite() -> void:
 		for i in range(400):
 			copy.step()
 	check(a.state_digest() == b.state_digest() and a.inventory.cargo_total() > 0, "hero work is deterministic and in the state digest")
+
+## Engaged nest fight fixture: hero in the arena, every enemy engaged, only `alive` kept.
+func arena_sim(seed_value: int, alive: Array) -> SimWorld:
+	var sim := make(seed_value)
+	sim.hero.teleport(Vector3(10, 0.8, -10))
+	sim.combat_active = true
+	for enemy in sim.enemies:
+		enemy.position = Vector3(10, 0, -12.5) + Vector3(float(enemy.id) * 0.0, 0, 0)
+		if not alive.has(enemy.id):
+			enemy.damage(999)
+		else:
+			enemy.set_engaged(true)
+	return sim
+
+func event_types(sim: SimWorld, list: Array) -> Array:
+	var kinds: Array = []
+	for event in list:
+		kinds.append(event["type"])
+	return kinds
+
+## Combat pipeline: timed wind-up -> impact -> recovery, hit decided at the impact tick.
+func _combat_suite() -> void:
+	# --- Enemy attack misses when the hero leaves reach during wind-up.
+	var stay := arena_sim(71, [0])
+	stay.enemies[0].position = Vector3(10, 0, -10.9)
+	var start_hp: int = stay.hero.hp
+	var winding := false
+	for i in range(30):
+		stay.step()
+		winding = winding or stay.enemies[0].state == "windup"
+	check(winding and stay.hero.hp < start_hp, "control: an enemy whose target stays in reach lands its hit (hp %d -> %d)" % [start_hp, stay.hero.hp])
+	var dodge := arena_sim(72, [0])
+	dodge.enemies[0].position = Vector3(10, 0, -10.9)
+	for i in range(30):
+		dodge.step()
+		if dodge.enemies[0].state == "windup":
+			dodge.hero.teleport(Vector3(10, 0.8, -7.0))
+			break
+	var hurt := false
+	for i in range(30):
+		dodge.step()
+	for event in dodge.drain_events():
+		hurt = hurt or event["type"] == "hero_hurt"
+	check(dodge.enemies[0].state != "idle" and dodge.hero.hp == dodge.hero.max_hp and not hurt, "an enemy attack misses if the hero leaves its reach during the wind-up")
+	# --- Hero hit lands only if the target is in reach at impact.
+	var hit := arena_sim(73, [0])
+	hit.enemies[0].position = Vector3(10, 0, -12.0)
+	hit.enemies[0].set_engaged(false)
+	hit.hero.attack_held = true
+	hit.step()
+	check(hit.hero.attack_phase == "windup" and hit.enemies[0].hp == 40, "hero attack starts as a wind-up; no damage before impact")
+	var ticks := 1
+	while hit.enemies[0].hp == 40 and ticks < 20:
+		hit.step()
+		ticks += 1
+	check(hit.enemies[0].hp == 20 and ticks >= 2, "hero hit lands at the impact tick when the target is in reach (tick %d)" % ticks)
+	var miss := arena_sim(74, [0])
+	miss.enemies[0].position = Vector3(10, 0, -12.0)
+	miss.enemies[0].set_engaged(false)
+	miss.hero.attack_held = true
+	miss.step()
+	miss.enemies[0].position = Vector3(10, 0, -14.5)
+	for i in range(4):
+		miss.step()
+	var impacts := miss.drain_events().filter(func(e): return e["type"] == "hero_impact")
+	check(miss.enemies[0].hp == 40 and impacts.size() >= 1 and impacts[0]["hits"].is_empty(), "hero swing misses if the target left reach before impact")
+	# --- Attacks slow walking to 70% instead of rooting the hero.
+	var walk := arena_sim(75, [0])
+	walk.enemies[0].position = Vector3(10, 0, -14.9)
+	walk.enemies[0].set_engaged(false)
+	walk.hero.direction = Vector3(1, 0, 0)
+	var x0: float = walk.hero.position.x
+	walk.step()
+	var free_step: float = walk.hero.position.x - x0
+	walk.hero.attack_phase = "windup"
+	walk.hero.attack_timer = 5.0
+	x0 = walk.hero.position.x
+	walk.step()
+	var attack_step: float = walk.hero.position.x - x0
+	check(absf(free_step - 0.5) < 0.001 and absf(attack_step - 0.35) < 0.001, "hero keeps moving at 70%% speed while attacking (%.2f vs %.2f m per step)" % [attack_step, free_step])
+	# --- Dash: distance, invulnerability, cooldown.
+	var dash := arena_sim(76, [0])
+	dash.enemies[0].position = Vector3(10, 0, -14.9)
+	dash.enemies[0].set_engaged(false)
+	var d0: Vector3 = dash.hero.position
+	var first: Dictionary = dash.apply({"cmd": "hero", "action": "dash", "dir": Vector3(1, 0, 0)})
+	check(first["ok"] and dash.hero.invulnerable(), "dash command starts an invulnerable dash")
+	check(HeroCombat.take_damage(dash, 12) and dash.hero.hp == dash.hero.max_hp, "strikes during the dash deal no damage")
+	dash.step()
+	dash.step()
+	check(absf((dash.hero.position - d0).length() - 3.0) < 0.01 and not dash.hero.invulnerable(), "dash covers 3 m in 0.2 s then invulnerability ends")
+	check(not dash.apply({"cmd": "hero", "action": "dash", "dir": Vector3(1, 0, 0)})["ok"], "dash is refused while on cooldown")
+	for i in range(17):
+		dash.step()
+	check(not dash.apply({"cmd": "hero", "action": "dash", "dir": Vector3(-1, 0, 0)})["ok"], "dash still recharging at 1.9 s")
+	dash.step()
+	check(dash.apply({"cmd": "hero", "action": "dash", "dir": Vector3(-1, 0, 0)})["ok"], "dash available again after the 2 s cooldown")
+	check(HeroCombat.take_damage(dash, 12) and dash.hero.hp == dash.hero.max_hp, "second dash is invulnerable too")
+	dash.step()
+	dash.step()
+	check(HeroCombat.take_damage(dash, 12) and dash.hero.hp < dash.hero.max_hp, "damage applies again once the dash ends")
+	# --- Sticky target: lock persists while in range even if another enemy is nearer.
+	var lock := arena_sim(77, [0, 1])
+	lock.enemies[0].position = Vector3(10, 0, -11.0)
+	lock.enemies[1].position = Vector3(10, 0, -11.6)
+	lock.enemies[0].set_engaged(false)
+	lock.enemies[1].set_engaged(false)
+	check(HeroCombat.acquire_target(lock) == 0, "auto-targeting picks the nearest enemy in reach")
+	lock.enemies[1].position = Vector3(10, 0, -10.3)
+	check(HeroCombat.acquire_target(lock) == 0, "target lock is sticky while the locked enemy is in range")
+	lock.enemies[0].position = Vector3(10, 0, -16.0)
+	check(HeroCombat.acquire_target(lock) == 1, "lock is dropped when the target leaves range")
+	# --- Whole fight is deterministic and identical at 1x and 16x.
+	var slow := arena_sim(78, [0, 1, 2])
+	var fast := arena_sim(78, [0, 1, 2])
+	for sim_copy in [slow, fast]:
+		sim_copy.hero.auto_attack = true
+		sim_copy.hero.direction = Vector3(0, 0, -0.3)
+	var total := 600
+	for i in range(total):
+		slow.step()
+	while fast.steps_run < total:
+		fast.advance(1.0 / 60.0, 16, total - fast.steps_run)
+	check(slow.state_digest() == fast.state_digest() and slow.alive_enemies() < 3, "combat is deterministic and identical at 1x and 16x (%d enemies left)" % slow.alive_enemies())

@@ -24,6 +24,12 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests (same intent): 33 fixture teleports `X.player.global_position = v` → `X.place_hero(v)`; `world.player.velocity = v` → `world.sim.hero.velocity = v`; p6_demo manual-cancel wait 25 → 40 frames (the sim hero now starts walking one step later, so it was still inside the HQ pad at the old timing). No assertion weakened.
 - Known limitations: hero position is authoritative at 10 Hz and the view extrapolates by velocity (up to 0.1 s ahead); movement is axis-separated sliding (matches AABB walls, slight corner differences from the old physics engine); hero colliders are the settlement obstacle rects + building rects.
 
+## 2026-12-07 — Phase 1 / A6c: nest combat runs in the sim with the timed attack pipeline
+- Spec: `GAME_DESIGN_DOCUMENT.md` §9.3 (copied from `main`), relayed by the planning session. Every attack is wind-up → impact → recovery with the hit decided at the impact tick (reach and arc); hero keeps moving at 70% speed while attacking; sticky nearest-in-reach auto-target; dash (3 m, 0.2 s invulnerable, 2 s cooldown).
+- Changes: `sim_hero_combat.gd` (attack pipeline, sticky targeting, damage, events), hero dash + attack state in `SimHero`, enemy stepping/return/separation inside `SimWorld.step`, `{"cmd":"hero","action":"dash"}` command, Shift key dash, balance `combat.hero_melee_windup/recovery`, `hero_ranged_windup`, `attack_move_factor`, `dash_*` (validated). World now only turns events into sound/text/effects; `attack_once()`/`take_damage()` remain as fixture entry points (attack_once resolves the impact immediately).
+- Evidence (desktop headless): all pre-existing headless scripts (621) and rendered portrait checks (63) pass unchanged; `sim_tests` 76 checks including: enemy attack misses if the hero leaves reach during wind-up (with a control that hits), hero hit lands at the impact tick and misses if the target left, 70% speed while attacking, dash distance/invulnerability/cooldown, sticky lock, combat identical at 1× and 16×.
+- Limitations: raid/patrol combat (`_tick_risk`) is still frame-driven in the world; no touch dash button yet (Shift key only); melee total swing is 0.5 s (was 0.55 s); wind-up 0.15 s resolves on 0.1 s ticks so impact lands on tick 2; not compared side by side with v0.20 in a rendered build; no device test.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:

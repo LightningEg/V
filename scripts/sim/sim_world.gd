@@ -15,6 +15,7 @@ const Layout = preload("res://scripts/core/world_layout.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const Hero = preload("res://scripts/sim/sim_hero.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -74,6 +75,11 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		enemies.append(enemy)
 	var spawn: Array = player_config["spawn"]
 	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
+	var combat: Dictionary = config["combat"]
+	hero.attack_move_factor = float(combat["attack_move_factor"])
+	hero.dash_distance = float(combat["dash_distance"])
+	hero.dash_seconds = float(combat["dash_seconds"])
+	hero.dash_cooldown_length = float(combat["dash_cooldown"])
 	hero.max_hp = int(player_config["max_hp"])
 	hero.hp = hero.max_hp
 	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
@@ -211,6 +217,13 @@ func add_resource_node(id: String, kind: String, point: Vector3) -> void:
 			return
 	resource_nodes.append({"id": id, "kind": kind, "position": point})
 
+func alive_enemies() -> int:
+	var count := 0
+	for enemy in enemies:
+		if enemy.is_alive():
+			count += 1
+	return count
+
 func in_safe_zone() -> bool:
 	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
 
@@ -253,6 +266,10 @@ func step() -> void:
 	clock.advance(1)
 	hero.step(fixed_step, hero_colliders())
 	hero_work.tick(self, fixed_step)
+	HeroCombat.tick(self, fixed_step)
+	if not combat_active:
+		for enemy in enemies:
+			enemy.return_step(fixed_step)
 	tick_workers(fixed_step)
 	if not policy_active:
 		return
@@ -275,9 +292,9 @@ func state_digest() -> int:
 		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post])
 	var foes: Array = []
 	for enemy in enemies:
-		foes.append([enemy.position, enemy.hp, enemy.state])
+		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))
