@@ -581,6 +581,7 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Owner | you | vision, decisions, phone playtests, approving merges |
 | Design partner | Claude (Opus) | GDD, phase briefs, reviews, decision log, asset design specs and contact-sheet reviews |
 | Implementer | Claude (Sonnet), one session per phase | code, tests, CI, `logs/` updates, milestone reports |
+| Asset designer | **separate person or session, chosen by the owner** | builds the assets following §13 (style guide, pipeline, budgets, provenance rules) |
 
 ### 16.2 Branches
 - `main`: the plan (this GDD and phase briefs).
@@ -594,6 +595,9 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 4. **Playtest:** the owner plays a build on a phone for 15–30 minutes and notes what's fun and what isn't.
 5. **Adjust:** the GDD and balance are updated, then merge into `prototype/v0.1`.
 6. **Log:** decisions go in §17 and `logs/CHANGELOG.md`.
+
+### 16.3b Pending asset task (owner: to be done by someone else)
+**Asset style sample:** the Sawmill at L1/L2/L3 and one survivor in 2 outfits plus 1 infected variant, made with the §13 pipeline (scripted Blender → glTF, palette atlas), with a contact-sheet render. Its purpose is to lock the art style before Phase 2's art pass. The owner reviews and approves it; the asset designer then proceeds with the §13.3 asset list.
 
 ### 16.4 Roadmap
 | Phase | Scope | Exit criteria |
