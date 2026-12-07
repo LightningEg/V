@@ -1,7 +1,7 @@
 name: P0–P11 Godot release candidate
 on:
   push:
-    branches: ["prototype/v0.1"]
+    branches: ["prototype/v0.1", "phase1/**"]
   pull_request:
     branches: ["main", "prototype/v0.1"]
 permissions:
@@ -126,6 +126,12 @@ jobs:
           set -euo pipefail
           timeout 180s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/release_tests.gd 2>&1 | tee release.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' release.log; then exit 1; fi
+      - name: Phase 1 simulation core
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/sim_tests.gd 2>&1 | tee sim.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' sim.log; then exit 1; fi
       - name: Render portrait UI and test screen bounds
         shell: bash
         run: |
@@ -261,6 +267,7 @@ jobs:
             demo.log
             polish.log
             release.log
+            sim.log
             visual.log
             android.log
             android-badging.log

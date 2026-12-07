@@ -1,0 +1,77 @@
+extends RefCounted
+## Headless simulation root. Owns the authoritative models and the fixed-step
+## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
+const Config = preload("res://scripts/core/balance_config.gd")
+const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Economy = preload("res://scripts/systems/faction_economy.gd")
+const Strategy = preload("res://scripts/systems/strategy.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const Threats = preload("res://scripts/systems/threats.gd")
+const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const Clock = preload("res://scripts/sim/sim_clock.gd")
+const DIFFICULTIES := ["relaxed", "standard", "challenge"]
+var config: Dictionary
+var inventory: Inventory
+var faction: Economy
+var strategy: Strategy
+var settlement: Settlement
+var risk: Threats
+var autonomy: Autonomy = Autonomy.new()
+var clock: Clock = Clock.new()
+var difficulty := "relaxed"
+var seed_value := 1
+var fixed_step := 0.1
+var steps_run := 0
+var _accumulator_us := 0 # integer microseconds: no float drift in step counts
+
+func setup(settings: Dictionary, seed_input: int) -> bool:
+	config = settings
+	var player_config: Dictionary = config["player"]
+	var economy: Dictionary = config["economy"]
+	seed_value = seed_input
+	clock.configure(config["clock"])
+	fixed_step = clock.step_seconds
+	difficulty = str(config["clock"]["default_difficulty"])
+	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"], int(economy["treasury_capacity"]))
+	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
+	inventory.reserves = economy["reserve"].duplicate()
+	inventory.treasury_capacity = int(economy["treasury_capacity"])
+	faction = Economy.new(inventory, config)
+	strategy = Strategy.new(inventory, config)
+	settlement = Settlement.new(inventory, config)
+	risk = Threats.new(config)
+	return risk.initialize_sites(settlement, seed_input)
+
+func set_difficulty(value: String) -> bool:
+	if not DIFFICULTIES.has(value):
+		return false
+	difficulty = value
+	return true
+
+## Frame driver: converts variable frame time into whole fixed steps.
+## Returns the number of steps run. The cap keeps slow devices responsive.
+func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
+	var limit := int(config["clock"]["max_steps_per_frame"]) if max_steps < 0 else max_steps
+	var step_us := int(roundf(fixed_step * 1000000.0))
+	_accumulator_us += int(roundf(maxf(delta, 0.0) * float(maxi(speed, 1)) * 1000000.0))
+	var wanted := _accumulator_us / step_us
+	var count := mini(wanted, limit)
+	_accumulator_us -= count * step_us
+	if wanted > limit:
+		_accumulator_us = 0 # drop the backlog so slow devices degrade gracefully
+	for i in range(count):
+		step()
+	return count
+
+## One deterministic fixed step. Subsystems tick here as they are extracted.
+func step() -> void:
+	clock.advance(1)
+	steps_run += 1
+
+func reset_accumulator() -> void:
+	_accumulator_us = 0
+
+## Stable digest for determinism tests. Dictionary keys are sorted.
+func state_digest() -> int:
+	var state := {"clock": clock.snapshot(), "difficulty": difficulty, "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.gold()], "steps": steps_run}
+	return hash(JSON.stringify(state, "", true))

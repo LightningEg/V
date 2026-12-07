@@ -1,5 +1,6 @@
 extends Node3D
 const Config = preload("res://scripts/core/balance_config.gd")
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
@@ -28,12 +29,15 @@ const Feedback=preload("res://scripts/view/field_feedback.gd")
 const Navigation=preload("res://scripts/ui/mini_navigation.gd")
 
 var boot_ok := false
+var sim: SimWorld = SimWorld.new()
 var config: Dictionary = {}
 var player: PlayerScript
 var camera: Camera3D
 const CAMERA_FOCUS_BIAS:=Vector3(0,0,-1.3)
 var camera_offset := Vector3(0, 14, 14)
-var inventory: Inventory
+var inventory: Inventory:
+	get: return sim.inventory
+	set(value): sim.inventory=value
 var resource_nodes: Array = []
 var walkers: Array = []
 var hud: Hud
@@ -66,7 +70,9 @@ var _confirm: ConfirmationDialog
 var _gain_label: Label3D
 var _gain_time := 0.0
 var _hud_elapsed := 0.0
-var faction: Economy
+var faction: Economy:
+	get: return sim.faction
+	set(value): sim.faction=value
 var recruits: Array = []
 var faction_panel: FactionPanel
 var recruit_root: Node3D
@@ -75,8 +81,12 @@ var sound: Sound
 var mobile: Mobile
 var management_open := false
 var touch_attack := false
-var strategy: Strategy
-var settlement: Settlement
+var strategy: Strategy:
+	get: return sim.strategy
+	set(value): sim.strategy=value
+var settlement: Settlement:
+	get: return sim.settlement
+	set(value): sim.settlement=value
 var strategy_panel: StrategyPanel
 var building_root: Node3D
 var territory_extra: Node3D
@@ -94,9 +104,13 @@ var save_blocked:=false
 var save_elapsed:=0.0
 var save_path:=Save.DEFAULT_PATH
 var save_status:="Not saved"
-var autonomy:=Autonomy.new()
+var autonomy: Autonomy:
+	get: return sim.autonomy
+	set(value): sim.autonomy=value
 var autonomy_panel: AutonomyPanel
-var risk: Threats
+var risk: Threats:
+	get: return sim.risk
+	set(value): sim.risk=value
 var risk_panel: RiskPanel
 var risk_root: Node3D
 var gate_label: Label3D
@@ -114,18 +128,10 @@ func _ready() -> void:
 	var world: Dictionary = config["world"]
 	var player_config: Dictionary = config["player"]
 	var camera_config: Dictionary = config["camera"]
-	var economy: Dictionary = config["economy"]
 	var size := float(world["size"])
 	var half := size / 2.0
-	inventory = Inventory.new(int(player_config["backpack_capacity"]), int(economy["storage_capacity"]), economy["initial"], int(economy["treasury_capacity"]))
-	inventory.cache_capacity = int(economy.get("cache_capacity", 40))
-	inventory.reserves = economy["reserve"].duplicate()
-	inventory.treasury_capacity = int(economy["treasury_capacity"])
-	faction = Economy.new(inventory, config)
-	strategy=Strategy.new(inventory,config)
-	settlement=Settlement.new(inventory,config)
-	risk=Threats.new(config)
-	if not risk.initialize_sites(settlement,20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()):
+	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
+	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
 		return
 	hp = int(player_config["max_hp"])
@@ -1202,6 +1208,7 @@ func _refresh_perimeter() -> void:
 			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
 
 func _tick_workers(delta: float) -> void:
+	sim.advance(delta)
 	for recruit in recruits:
 		if recruit.health_status!="healthy":
 			continue

@@ -218,5 +218,25 @@
     "trade_reward": {
       "gold": 9
     }
+  },
+  "clock": {
+    "fixed_step": 0.1,
+    "day_seconds": 60,
+    "days_per_season": 3,
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn",
+      "winter"
+    ],
+    "default_difficulty": "relaxed",
+    "speeds": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "max_steps_per_frame": 48
   }
 }
