@@ -8,6 +8,7 @@ const Strategy = preload("res://scripts/systems/strategy.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const Worker = preload("res://scripts/sim/sim_worker.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
 var config: Dictionary
@@ -18,6 +19,7 @@ var settlement: Settlement
 var risk: Threats
 var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
+var workers: Array = []
 var difficulty := "relaxed"
 var seed_value := 1
 var fixed_step := 0.1
@@ -41,6 +43,30 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	settlement = Settlement.new(inventory, config)
 	risk = Threats.new(config)
 	return risk.initialize_sites(settlement, seed_input)
+
+func add_worker(id: int) -> Worker:
+	var worker := Worker.new()
+	worker.configure(id, config["workers"])
+	worker.settlement = settlement
+	worker.interval = strategy.work_interval()
+	workers.append(worker)
+	return worker
+
+## Advance every healthy worker one step with shared-ledger bookkeeping.
+func tick_workers(delta: float) -> void:
+	for worker in workers:
+		if worker.health_status != "healthy":
+			continue
+		var kind: String = worker.role if worker.role in ["wood", "scrap", "food"] else worker.requested_role
+		worker.target_policy = faction.targets
+		worker.production_target = int(faction.targets.get(kind, -1))
+		worker.work_factor = settlement.regional_factor(kind)
+		worker.in_flight_by_kind = {"wood": 0, "scrap": 0, "food": 0}
+		for other in workers:
+			if other != worker and other.health_status == "healthy" and worker.in_flight_by_kind.has(other.cargo_kind):
+				worker.in_flight_by_kind[other.cargo_kind] += other.cargo
+		worker.in_flight_other = int(worker.in_flight_by_kind.get(kind, 0))
+		worker.step(delta, inventory)
 
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):

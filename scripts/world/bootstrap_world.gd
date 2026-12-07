@@ -945,9 +945,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 func _spawn_recruit(id: int) -> void:
 	var recruit := Recruit.new()
 	recruit.name = "Recruit%d" % id
-	recruit.configure(id,config["workers"])
-	recruit.settlement=settlement
-	recruit.interval=strategy.work_interval()
+	recruit.bind(sim.add_worker(id))
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
 
@@ -1209,20 +1207,9 @@ func _refresh_perimeter() -> void:
 
 func _tick_workers(delta: float) -> void:
 	sim.advance(delta)
+	sim.tick_workers(delta)
 	for recruit in recruits:
-		if recruit.health_status!="healthy":
-			continue
-		var kind: String=recruit.role if recruit.role in ["wood","scrap","food"] else recruit.requested_role
-		recruit.target_policy=faction.targets
-		recruit.production_target=int(faction.targets.get(kind,-1))
-		recruit.work_factor=settlement.regional_factor(kind)
-		recruit.in_flight_other=0
-		recruit.in_flight_by_kind={"wood":0,"scrap":0,"food":0}
-		for other in recruits:
-			if other!=recruit and other.health_status=="healthy" and recruit.in_flight_by_kind.has(other.cargo_kind):
-				recruit.in_flight_by_kind[other.cargo_kind]+=other.cargo
-		recruit.in_flight_other=int(recruit.in_flight_by_kind.get(kind,0))
-		recruit.step(delta,inventory)
+		recruit._sync()
 
 func _reconcile_guard_posts() -> void:
 	for id in faction.guard_posts.keys():
@@ -1364,12 +1351,13 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit_root.remove_child(child)
 		child.queue_free()
 	recruits.clear()
+	sim.workers.clear()
 	for id in range(faction.recruited):
 		_spawn_recruit(id)
 		var recruit: Recruit=recruits[id]
 		var record: Dictionary=data["workers"][id]
 		recruit.health_status=record["health"]
-		recruit.position=record["position"]
+		recruit.sim.position=record["position"]
 		recruit.role=record["role"]
 		recruit.requested_role=record["requested"]
 		recruit.state=record["state"]
@@ -1378,7 +1366,7 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.elapsed=float(record["elapsed"])
 		recruit.guard_post=record["post"]
 		recruit.route_revision=-1
-		recruit._refresh()
+		recruit._sync()
 	for i in range(walkers.size()):
 		var walker: Walker=walkers[i]
 		walker.reset_practice()
@@ -1447,7 +1435,7 @@ func _update_build_ghost() -> void:
 func _admit_recruit(id: int) -> void:
 	if id<recruits.size():
 		var recruit: Recruit=recruits[id]
-		recruit.position=recruit.home
+		recruit.sim.position=recruit.home
 		recruit.cargo=0
 		recruit.cargo_kind=""
 		recruit.recover_health()
@@ -1763,7 +1751,9 @@ func _tick_risk(delta: float) -> void:
 	_update_risk_visuals()
 
 func _finish_risk(retreat: bool) -> bool:
-	var outcome:=risk.resolve(inventory,faction,recruits,retreat)
+	var outcome:=risk.resolve(inventory,faction,sim.workers,retreat)
+	for view in recruits:
+		view._sync()
 	if outcome.is_empty():
 		return false
 	auto_melee=false
@@ -1826,7 +1816,7 @@ func _tick_autonomy(delta: float) -> void:
 		if not reason.is_empty():
 			_stop_observation(reason,true)
 			return
-		if autonomy.step(delta,faction,risk,recruits):
+		if autonomy.step(delta,faction,risk,sim.workers):
 			notice=autonomy.last_result
 			_save_if_enabled()
 		if not autonomy.goal.is_empty() and autonomy.progress(self)>=autonomy.objective(self):
