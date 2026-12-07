@@ -266,13 +266,13 @@ After the Beacon, three things keep the game going:
 
 1. **Outer ring of new land.** The lit Beacon reveals land beyond the ridge: new biomes, Blight heartlands and new points of interest, generated from the same seed.
 2. **Friendly settlements.** Neighbors appear. You can supply them, trade with them, send builders, and help them grow (cozy cooperation, no war between settlements).
-3. **Building and fighting** (proposal, to be confirmed):
+3. **Building and fighting** (DECIDED: opt-in, auto-resolved):
    - **Building:** large constructions after the Beacon, such as fortifications (walls, towers, purifier networks), wonders and big infrastructure (bridges, rail carts between regions). Free-form layouts with real logistics.
    - **Fighting:** bigger, opt-in combat against the Blight, still auto-resolved but visible:
      - **Heartland assaults:** multi-squad campaigns into Blight cores, with Blight "titans" as boss fights.
      - **Defending neighbors:** friendly settlements can ask for help against a surge; you accept or decline.
      - **Fortress play:** fortifications you built hold the line, so the building and fighting tie together.
-   - It stays stress-free. Combat is always chosen, your home stays protected (Relaxed rules), and losses are capped and recoverable.
+   - **Owner decision:** fighting is opt-in and auto-resolved. Combat is always chosen, your home stays protected (Relaxed rules), and losses are capped and recoverable.
 
 Not chosen for now (possible later): a Minecraft-style milestone list, and decorating/beautifying.
 
