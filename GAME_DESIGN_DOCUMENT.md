@@ -28,6 +28,8 @@ All numbers are **starting values for tuning**, not final balance.
 16. Development workflow and roadmap
 17. Decision log
 
+**Part B — Detailed systems:** 18. NPC behaviour rules · 19. Layout (distance only) · 20. Balance targets and tuning model · 21. Screen layouts · 22. Content lists
+
 ---
 
 ## 1. Vision and owner rules
@@ -644,6 +646,9 @@ Soft acoustic and ambient music that changes by season; satisfying gather and de
 | Characters | All characters human, one shared rig and animation set |
 | Assets | Claude designs and generates them: scripted Blender models (glTF), procedural effects, SVG icons; CC0 humanoid rig and animations as the base for characters |
 | Tone | Hopeful, cozy post-apocalypse |
+| Layout | Distance only; no neighbourhood bonuses (lamp light radius kept as a lighting rule, removable) |
+| Idle NPCs | Strictly stay in role and wait; the Generalist role is the flexible option |
+| Pace (Relaxed) | Settlers ≈ 20 min, Engineers ≈ 1.5 h, Pioneers ≈ 4 h, Beacon ≈ 6 h |
 
 ---
 
