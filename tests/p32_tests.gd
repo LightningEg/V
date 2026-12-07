@@ -35,7 +35,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.player.global_position=positions[kind]
+		world.place_hero(positions[kind])
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:
@@ -196,7 +196,7 @@ func _run() -> void:
 	fresh.queue_free()
 	await process_frame
 	# Practice must never start itself or pay a repeatable reward.
-	world.player.global_position=Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	for walker in world.walkers:
 		walker.damage(999)
 	check(not world.begin_encounter() and world.alive_count()==0,"cleared arena stays cleared until explicit practice")

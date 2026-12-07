@@ -115,7 +115,7 @@ func _run() -> void:
 	check(world.recruits.size() == 3 and world.faction_panel != null,"faction world and interface generated")
 	check(world.faction_command("assign",0,"scrap",1),"HQ assignment command works")
 	check(world.recruits[0].requested_role == "scrap","scene worker receives role")
-	world.player.global_position = Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	check(not world.faction_command("buy",-1,"wood",1),"market cannot be used in arena")
 	world.player.reset_position()
 	world.set_physics_process(false)

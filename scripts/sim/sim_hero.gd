@@ -1,0 +1,105 @@
+extends RefCounted
+## Headless hero unit. Joystick/keyboard intent arrives as a plain direction;
+## movement is kinematic on the plane against axis-aligned colliders, so no
+## physics body is involved. Y is constant (the hero stands on flat ground).
+var position := Vector3(0, 0.8, 4)
+var spawn := Vector3(0, 0.8, 4)
+var facing := Vector3(0, 0, -1)
+var velocity := Vector3.ZERO
+var move_speed := 5.0
+var radius := 0.35
+## Desired planar direction (length <= 1), already combining manual and guided input.
+var direction := Vector3.ZERO
+## Guided walk: waypoints followed exactly when there is no manual input.
+var route: Array[Vector3] = []
+## Playable half-extent: world walls' inner face minus the body radius.
+var limit := 23.0
+
+func configure(spawn_point: Vector3, speed: float, half_extent: float) -> void:
+	spawn = spawn_point
+	position = spawn_point
+	move_speed = speed
+	limit = half_extent
+
+func face(toward: Vector3) -> void:
+	var flat := Vector3(toward.x, 0, toward.z)
+	if flat.length_squared() > 0.0001:
+		facing = flat.normalized()
+
+func reset() -> void:
+	position = spawn
+	velocity = Vector3.ZERO
+	direction = Vector3.ZERO
+	route.clear()
+	facing = Vector3(0, 0, -1)
+
+func teleport(point: Vector3) -> void:
+	position = point
+	velocity = Vector3.ZERO
+
+## One fixed step. Axes move separately so the hero slides along walls.
+func step(delta: float, colliders: Array) -> void:
+	var before := position
+	var dir := Vector3(direction.x, 0, direction.z).limit_length(1.0)
+	if dir.length_squared() > 0.001:
+		face(dir)
+	if dir.length_squared() <= 0.001 and not route.is_empty():
+		_follow_route(delta, colliders)
+	else:
+		position.x += dir.x * move_speed * delta
+		position = _resolve(position, colliders)
+		position.z += dir.z * move_speed * delta
+		position = _resolve(position, colliders)
+	velocity = Vector3((position.x - before.x) / delta, 0, (position.z - before.z) / delta) if delta > 0.0 else Vector3.ZERO
+
+func _follow_route(delta: float, colliders: Array) -> void:
+	var travel := move_speed * delta
+	while not route.is_empty() and travel > 0.00001:
+		var offset := Vector3(route[0].x - position.x, 0, route[0].z - position.z)
+		var distance := offset.length()
+		if distance <= 0.18:
+			route.pop_front()
+			continue
+		var heading := offset / distance
+		face(heading)
+		var move := minf(travel, distance)
+		position.x += heading.x * move
+		position.z += heading.z * move
+		position = _resolve(position, colliders)
+		travel -= move
+		if move < distance:
+			break
+	if not route.is_empty() and Vector3(route[0].x - position.x, 0, route[0].z - position.z).length() <= 0.18:
+		route.pop_front()
+
+func _resolve(point: Vector3, colliders: Array) -> Vector3:
+	point.x = clampf(point.x, -limit, limit)
+	point.z = clampf(point.z, -limit, limit)
+	for pass_index in range(2):
+		for rect in colliders:
+			var r: Rect2 = rect
+			var nearest := Vector2(clampf(point.x, r.position.x, r.end.x), clampf(point.z, r.position.y, r.end.y))
+			var offset := Vector2(point.x, point.z) - nearest
+			var distance := offset.length()
+			if distance >= radius:
+				continue
+			if distance > 0.0001:
+				var pushed := nearest + offset / distance * radius
+				point.x = pushed.x
+				point.z = pushed.y
+			else:
+				# Centre inside the rect: leave through the nearest face.
+				var left := point.x - r.position.x
+				var right := r.end.x - point.x
+				var top := point.z - r.position.y
+				var bottom := r.end.y - point.z
+				var least := minf(minf(left, right), minf(top, bottom))
+				if least == left:
+					point.x = r.position.x - radius
+				elif least == right:
+					point.x = r.end.x + radius
+				elif least == top:
+					point.z = r.position.y - radius
+				else:
+					point.z = r.end.y + radius
+	return point

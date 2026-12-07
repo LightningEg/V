@@ -63,7 +63,9 @@ var guide_open:=false
 var guide_was_paused:=false
 var guide_stuck_elapsed:=0.0
 var guide_last_position:=Vector3.ZERO
-var return_route: Array[Vector3] = []
+var return_route: Array[Vector3]:
+	get: return sim.hero.route
+	set(value): sim.hero.route = value
 var paused_game := false
 var _gather_ids: Array = []
 var _confirm: ConfirmationDialog
@@ -218,6 +220,7 @@ func _ready() -> void:
 	player.name = "Player"
 	var spawn: Array = player_config["spawn"]
 	player.spawn_position = Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2]))
+	player.bind(sim.hero)
 	player.move_speed = float(player_config["move_speed"])
 	_deposit_center = Layout.HQ_PAD
 	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
@@ -379,8 +382,8 @@ func _physics_process(delta: float) -> void:
 		_stop_observation("Observation canceled.",false)
 	_tick_return()
 	if guided_return:
-		if player.position.distance_to(guide_last_position)>0.04:
-			guide_last_position=player.position
+		if sim.hero.position.distance_to(guide_last_position)>0.04:
+			guide_last_position=sim.hero.position
 			guide_stuck_elapsed=0.0
 		else:
 			guide_stuck_elapsed+=delta
@@ -400,12 +403,12 @@ func _physics_process(delta: float) -> void:
 	if _swing_time<=0.0:
 		_ranged_swing.visible=false
 	_aim.visible=encounter_active or risk.is_active()
-	_aim.global_position = Vector3(player.global_position.x,0.08,player.global_position.z) + player.facing * 1.15
+	_aim.global_position = Vector3(sim.hero.position.x,0.08,sim.hero.position.z) + player.facing * 1.15
 	if management_open and not in_safe_zone():
 		set_management(false)
-	if encounter_active and not in_arena(player.global_position):
+	if encounter_active and not in_arena(sim.hero.position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
-	if in_safe_zone() or settlement.at_depot(player.global_position):
+	if in_safe_zone() or settlement.at_depot(sim.hero.position):
 		deposit_and_recover()
 	_tick_autonomy(delta)
 	if paused_game:
@@ -425,7 +428,7 @@ func _physics_process(delta: float) -> void:
 			auto_attack_once()
 		if encounter_active:
 			for walker in walkers:
-				if walker.step(delta, player.global_position, walkers):
+				if walker.step(delta, sim.hero.position, walkers):
 					take_damage(int(config["combat"]["walker_damage"]))
 				if not encounter_active:
 					break
@@ -434,6 +437,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if boot_ok:
+		if not paused_game:
+			player.sync_view(sim.step_progress_seconds())
 		_update_camera(delta)
 		if not paused_game:
 			field_feedback.tick(delta)
@@ -459,11 +464,15 @@ func _notification(what: int) -> void:
 			toggle_pause()
 		_save_if_enabled()
 
+## Move the hero (sim and view together) for restore, fixtures and guided placement.
+func place_hero(point: Vector3) -> void:
+	player.place(point)
+
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
 func in_safe_zone() -> bool:
-	return Rules.planar_delta(_deposit_center, player.global_position).length() <= float(config["world"]["deposit_radius"])
+	return Rules.planar_delta(_deposit_center, sim.hero.position).length() <= float(config["world"]["deposit_radius"])
 
 func alive_count() -> int:
 	var count := 0
@@ -479,7 +488,7 @@ func begin_encounter() -> bool:
 		if walker.returning():
 			notice = "Walkers returning to their positions; re-engage once ready."
 			return false
-	if not in_arena(player.global_position) or in_safe_zone() or hp <= int(config["player"]["retreat_hp"]):
+	if not in_arena(sim.hero.position) or in_safe_zone() or hp <= int(config["player"]["retreat_hp"]):
 		notice = "Enter the orange arena with enough health to engage."
 		return false
 	if alive_count() == 0:
@@ -512,7 +521,7 @@ func retreat_to_hq(reason: String) -> void:
 	notice = reason + " Safe at HQ; cargo preserved or deposited."
 
 func take_damage(amount: int) -> bool:
-	if not encounter_active or not in_arena(player.global_position) or in_safe_zone() or amount <= 0:
+	if not encounter_active or not in_arena(sim.hero.position) or in_safe_zone() or amount <= 0:
 		return false
 	var threshold := int(config["player"]["retreat_hp"])
 	amount=strategy.damage_taken(amount)
@@ -521,14 +530,14 @@ func take_damage(amount: int) -> bool:
 	sound.feedback("hurt")
 	var lost:=previous-hp
 	if lost>0:
-		field_feedback.show_value("-%d HP" % lost,player.global_position,Color("#ff9f85"))
+		field_feedback.show_value("-%d HP" % lost,sim.hero.position,Color("#ff9f85"))
 	notice = "Hit! -%d HP" % lost
 	if hp <= threshold:
 		retreat_to_hq("Stop-loss retreat triggered.")
 	return true
 
 func attack_once() -> int:
-	if not encounter_active or not in_arena(player.global_position) or attack_cooldown > 0.0:
+	if not encounter_active or not in_arena(sim.hero.position) or attack_cooldown > 0.0:
 		return 0
 	var profile:=strategy.profile()
 	var fired:=strategy.consume_attack()
@@ -537,12 +546,12 @@ func attack_once() -> int:
 	var effect:=_ranged_swing if fired else _swing
 	_swing.visible=not fired
 	_ranged_swing.visible=fired
-	effect.global_position=Vector3(player.global_position.x,0.09,player.global_position.z)
+	effect.global_position=Vector3(sim.hero.position.x,0.09,sim.hero.position.z)
 	effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
 	_swing_time=0.18
 	var hits := 0
 	for walker in walkers:
-		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(profile["reach"]), float(profile["arc"])):
+		if walker.is_alive() and Rules.in_arc(sim.hero.position, player.facing, walker.global_position, float(profile["reach"]), float(profile["arc"])):
 			var previous: int=walker.hp
 			if walker.damage(int(profile["damage"])):
 				hits += 1
@@ -561,10 +570,10 @@ func attack_once() -> int:
 
 func selected_resources() -> Array:
 	var gather: Dictionary = config["gather"]
-	return Rules.nearby(player.global_position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
+	return Rules.nearby(sim.hero.position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_once() -> int:
-	if encounter_active or risk.is_active() or in_safe_zone() or settlement.at_depot(player.global_position) or in_arena(player.global_position) or guided_return or paused_game:
+	if encounter_active or risk.is_active() or in_safe_zone() or settlement.at_depot(sim.hero.position) or in_arena(sim.hero.position) or guided_return or paused_game:
 		return 0
 	var gather: Dictionary = config["gather"]
 	var targets := selected_resources()
@@ -588,7 +597,7 @@ func gather_once() -> int:
 			if added>0:
 				changes.append("+%d %s" % [added,kind.to_upper()])
 		_gain_label.text = " · ".join(changes)
-		_gain_label.global_position = player.global_position + Vector3(0, 1.25, 0)
+		_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
 		_gain_label.outline_size=9
 		_gain_time = 0.7
 		_gain_label.visible = true
@@ -596,16 +605,16 @@ func gather_once() -> int:
 	return gained
 
 func deposit_and_recover() -> int:
-	if (not in_safe_zone() and not settlement.at_depot(player.global_position)) or encounter_active:
+	if (not in_safe_zone() and not settlement.at_depot(sim.hero.position)) or encounter_active:
 		return 0
 	var previous:=hp
 	var amount := inventory.deposit()
 	if in_safe_zone():
 		hp = int(config["player"]["max_hp"])
 	if hp>previous:
-		field_feedback.show_value("+%d HP" % (hp-previous),player.global_position,Color("#b6e0a2"))
+		field_feedback.show_value("+%d HP" % (hp-previous),sim.hero.position,Color("#b6e0a2"))
 	if amount > 0:
-		field_feedback.show_value("+%d STORED" % amount,player.global_position,Color("#b6e0a2"))
+		field_feedback.show_value("+%d STORED" % amount,sim.hero.position,Color("#b6e0a2"))
 		sound.feedback("deposit")
 		notice = "Deposited %d unit(s) into faction storage." % amount
 		_save_if_enabled()
@@ -630,11 +639,11 @@ func _update_gather(delta: float) -> void:
 		interaction = "SAFE HQ · automatic deposit and recovery"
 		gather_elapsed = 0.0
 		return
-	if settlement.at_depot(player.global_position):
+	if settlement.at_depot(sim.hero.position):
 		interaction="Depot · automatic deposit"
 		gather_elapsed=0.0
 		return
-	if in_arena(player.global_position):
+	if in_arena(sim.hero.position):
 		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena clear · optional practice"
 		gather_elapsed = 0.0
 		return
@@ -646,7 +655,7 @@ func _update_gather(delta: float) -> void:
 		interaction = "Explore wood, scrap and food clusters."
 		gather_elapsed = 0.0
 		return
-	var horizontal := Vector2(player.velocity.x, player.velocity.z).length()
+	var horizontal := Vector2(sim.hero.velocity.x, sim.hero.velocity.z).length()
 	if player.manual_intent.length_squared() > 0.001 or horizontal > float(config["gather"]["stationary_speed"]):
 		interaction = "%d nodes in reach · stop to gather" % targets.size()
 		gather_elapsed = 0.0
@@ -669,7 +678,7 @@ func _update_hud() -> void:
 		combat_text = "Combat: cleared"
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
-	var offset := Rules.planar_delta(player.global_position,_deposit_center)
+	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), inventory.gold(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed)
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
@@ -686,7 +695,7 @@ func _update_hud() -> void:
 			hud.objective_line.text="Outpost running · expand or explore"
 	if tracked_site>=0 and not risk.is_active() and not encounter_active:
 		var target:=risk.sites[tracked_site]
-		var delta:=Rules.planar_delta(player.global_position,target)
+		var delta:=Rules.planar_delta(sim.hero.position,target)
 		var direction: String=("N" if delta.z< -1.0 else ("S" if delta.z>1.0 else ""))+("W" if delta.x< -1.0 else ("E" if delta.x>1.0 else ""))
 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
 	hud.update_save_status(save_status)
@@ -715,8 +724,8 @@ func _update_hud() -> void:
 	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
-	var site:=risk.site_index(player.global_position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
+	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -768,7 +777,7 @@ func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInsta
 	return result
 
 func _update_camera(delta: float = -1.0) -> void:
-	var target := player.global_position + camera_offset
+	var target := player.global_position + camera_offset  # view position (extrapolated)
 	camera.global_position = target if delta < 0.0 else camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
 	# Keep the viewing angle fixed, including during smoothing.
 	camera.look_at(camera.global_position - camera_offset + CAMERA_FOCUS_BIAS, Vector3.UP)
@@ -783,15 +792,15 @@ func auto_attack_once() -> int:
 	for walker in walkers:
 		if not walker.is_alive():
 			continue
-		var distance := Rules.planar_delta(player.global_position, walker.global_position).length()
+		var distance := Rules.planar_delta(sim.hero.position, walker.global_position).length()
 		if distance > 0.001 and distance <= reach and distance < best_distance:
 			best = walker
 			best_distance = distance
 	if best == null:
 		return 0
 	if player.manual_intent.length_squared() <= 0.001:
-		player.face(Rules.planar_delta(player.global_position, best.global_position))
-	elif not Rules.in_arc(player.global_position, player.facing, best.global_position, reach, float(profile["arc"])):
+		player.face(Rules.planar_delta(sim.hero.position, best.global_position))
+	elif not Rules.in_arc(sim.hero.position, player.facing, best.global_position, reach, float(profile["arc"])):
 		return 0
 	return attack_once()
 
@@ -807,9 +816,9 @@ func start_guided_return() -> bool:
 	return _guide_home()
 
 func _guide_home() -> bool:
-	var route:=settlement.worker_path(player.global_position,_deposit_center)
-	if route.is_empty() and absf(player.position.x-Layout.ARENA_CENTER.x)<=Layout.ARENA_HALF.x+1.1 and absf(player.position.z-Layout.ARENA_CENTER.z)<=Layout.ARENA_HALF.y+1.1:
-		route=settlement.path(player.global_position,_deposit_center)
+	var route:=settlement.worker_path(sim.hero.position,_deposit_center)
+	if route.is_empty() and absf(sim.hero.position.x-Layout.ARENA_CENTER.x)<=Layout.ARENA_HALF.x+1.1 and absf(sim.hero.position.z-Layout.ARENA_CENTER.z)<=Layout.ARENA_HALF.y+1.1:
+		route=settlement.path(sim.hero.position,_deposit_center)
 	if route.is_empty():
 		_cancel_walk("No clear return route. Move to an open path.")
 		return false
@@ -822,13 +831,9 @@ func _tick_return() -> void:
 	if player.manual_intent.length_squared() > 0.001 or player.touch_intent.length_squared()>0.001 or Input.get_vector("move_left", "move_right", "move_up", "move_down").length_squared() > 0.001:
 		_cancel_walk("Manual control resumed; combat remains disengaged.")
 		return
-	while not return_route.is_empty():
-		var offset := Rules.planar_delta(player.global_position, return_route[0])
-		if offset.length() > 0.18:
-			player.guided_direction = offset.normalized()
-			return
-		return_route.pop_front()
-	_cancel_walk("Arrived at "+guide_destination+".")
+	# The sim hero follows return_route exactly; arrival is an empty route.
+	if return_route.is_empty():
+		_cancel_walk("Arrived at "+guide_destination+".")
 
 func toggle_pause() -> void:
 	if guide_open:
@@ -949,7 +954,6 @@ func _spawn_recruit(id: int) -> void:
 	recruits.append(recruit)
 
 func _sync_sim_inputs() -> void:
-	sim.hero_position=player.global_position
 	sim.combat_active=encounter_active
 
 ## Run a model command through the single sim entry point, then let views catch up.
@@ -1031,7 +1035,7 @@ func _mobile_command(action: String) -> void:
 		return
 	match action:
 		"site":
-			var index:=risk.site_index(player.global_position)
+			var index:=risk.site_index(sim.hero.position)
 			if index>=0:
 				if index==3:
 					_confirm_risk("patrol",index)
@@ -1215,7 +1219,7 @@ func _create_world_signs() -> void:
 		add_child(marker)
 
 func start_practice() -> bool:
-	if paused_game or encounter_active or risk.is_active() or guided_return or not in_arena(player.global_position) or alive_count()!=0:
+	if paused_game or encounter_active or risk.is_active() or guided_return or not in_arena(sim.hero.position) or alive_count()!=0:
 		return false
 	if hp<=int(config["player"]["retreat_hp"]):
 		return false
@@ -1313,14 +1317,14 @@ func _restore_session(staged: Dictionary) -> void:
 		walker.set_engaged(false)
 		walker._refresh()
 	player.reset_position()
-	player.global_position=data["player"]["position"]
+	player.place(data["player"]["position"])
 	# A valid old checkpoint may be too close to a collider after a version
 	# change. Resume safely at HQ instead of spawning inside geometry.
 	for rect in settlement.obstacles:
-		if rect.has_point(Vector2(player.position.x,player.position.z)):
+		if rect.has_point(Vector2(sim.hero.position.x,sim.hero.position.z)):
 			player.reset_position()
 	for b in settlement.buildings:
-		if b["rect"].has_point(Vector2(player.position.x,player.position.z)):
+		if b["rect"].has_point(Vector2(sim.hero.position.x,sim.hero.position.z)):
 			player.reset_position()
 	player.move_speed=strategy.movement_speed()
 	hp=data["player"]["hp"]
@@ -1448,7 +1452,7 @@ func _sync_risk_units() -> void:
 		Art.pose(unit.get_node_or_null("Figure") as Node3D,unit.position)
 		unit.visible=int(record["hp"])>0
 		var label: Label3D=unit.get_node("HP")
-		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(player.global_position,unit.position).length()<=1.8
+		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(sim.hero.position,unit.position).length()<=1.8
 		var caption:=("! " if warning else "")+"%d" % record["hp"]
 		if label.text!=caption:
 			label.text=caption
@@ -1532,7 +1536,7 @@ func start_raid(index: int,exposure_cap: Dictionary={}) -> bool:
 	return true
 
 func visit_site(index: int,accepted: bool=false) -> bool:
-	if encounter_active or risk.is_active() or guided_return or paused_game or risk.site_index(player.global_position)!=index:
+	if encounter_active or risk.is_active() or guided_return or paused_game or risk.site_index(sim.hero.position)!=index:
 		return false
 	if index==3 and (not accepted or risk_save_pending or save_blocked):
 		return false
@@ -1595,18 +1599,18 @@ func _risk_attack(automatic: bool) -> int:
 	var distance:=INF
 	for i in range(risk.active["units"].size()):
 		var unit: Dictionary=risk.active["units"][i]
-		var d:=Rules.planar_delta(player.global_position,unit["position"]).length()
-		if int(unit["hp"])>0 and d<=reach and d<distance and settlement.segment_clear(player.global_position,unit["position"],settlement.nav):
+		var d:=Rules.planar_delta(sim.hero.position,unit["position"]).length()
+		if int(unit["hp"])>0 and d<=reach and d<distance and settlement.segment_clear(sim.hero.position,unit["position"],settlement.nav):
 			distance=d
 			nearest=i
 	if automatic:
 		if nearest<0:
 			return 0
 		if player.manual_intent.length_squared()<=0.001:
-			player.face(Rules.planar_delta(player.global_position,risk.active["units"][nearest]["position"]))
-		elif not Rules.in_arc(player.global_position,player.facing,risk.active["units"][nearest]["position"],reach,float(profile["arc"])):
+			player.face(Rules.planar_delta(sim.hero.position,risk.active["units"][nearest]["position"]))
+		elif not Rules.in_arc(sim.hero.position,player.facing,risk.active["units"][nearest]["position"],reach,float(profile["arc"])):
 			return 0
-	elif Vector3(player.position.x,0,player.position.z).distance_to(risk.active["center"])>12.0 and nearest<0:
+	elif Vector3(sim.hero.position.x,0,sim.hero.position.z).distance_to(risk.active["center"])>12.0 and nearest<0:
 		return 0
 	var fired:=strategy.consume_attack()
 	attack_cooldown=float(profile["cooldown"])
@@ -1614,13 +1618,13 @@ func _risk_attack(automatic: bool) -> int:
 	var effect:=_ranged_swing if fired else _swing
 	_swing.visible=not fired
 	_ranged_swing.visible=fired
-	effect.global_position=Vector3(player.global_position.x,0.09,player.global_position.z)
+	effect.global_position=Vector3(sim.hero.position.x,0.09,sim.hero.position.z)
 	effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
 	_swing_time=0.18
 	var hits:=0
 	for i in range(risk.active["units"].size()):
 		var unit: Dictionary=risk.active["units"][i]
-		if int(unit["hp"])>0 and Rules.in_arc(player.global_position,player.facing,unit["position"],reach,float(profile["arc"])) and settlement.segment_clear(player.global_position,unit["position"],settlement.nav):
+		if int(unit["hp"])>0 and Rules.in_arc(sim.hero.position,player.facing,unit["position"],reach,float(profile["arc"])) and settlement.segment_clear(sim.hero.position,unit["position"],settlement.nav):
 			var previous:=int(unit["hp"])
 			if risk.strike(i,int(profile["damage"])):
 				hits+=1
@@ -1632,20 +1636,20 @@ func _risk_attack(automatic: bool) -> int:
 func _tick_risk(delta: float) -> void:
 	gather_elapsed=0.0
 	_highlight([])
-	if risk.active["kind"]=="patrol" and Vector3(player.position.x,0,player.position.z).distance_to(risk.active["center"])>5.5:
+	if risk.active["kind"]=="patrol" and Vector3(sim.hero.position.x,0,sim.hero.position.z).distance_to(risk.active["center"])>5.5:
 		_finish_risk(true)
 		return
 	if Input.is_action_pressed("attack") or touch_attack:
 		_risk_attack(false)
 	elif auto_melee:
 		_risk_attack(true)
-	var result:=risk.approach(delta,settlement,player.global_position,_risk_guards())
+	var result:=risk.approach(delta,settlement,sim.hero.position,_risk_guards())
 	if not result.is_empty():
 		if result["hit"]>0 and not in_safe_zone() and not result["won"]:
 			var previous:=hp
 			hp=maxi(int(config["player"]["retreat_hp"]),hp-strategy.damage_taken(int(result["hit"])))
 			if previous>hp:
-				field_feedback.show_value("-%d HP" % (previous-hp),player.global_position,Color("#ff9f85"))
+				field_feedback.show_value("-%d HP" % (previous-hp),sim.hero.position,Color("#ff9f85"))
 			sound.feedback("hurt")
 			if hp<=int(config["player"]["retreat_hp"]):
 				_finish_risk(true)
@@ -1734,6 +1738,7 @@ func _tick_autonomy(delta: float) -> void:
 	sim.advance(delta,autonomy.speed if safe else 1)
 	for recruit in recruits:
 		recruit._sync()
+	player.sync_view(sim.step_progress_seconds())
 	if sim.policy_acted:
 		notice=autonomy.last_result
 		_save_if_enabled()
@@ -1792,18 +1797,18 @@ func guide_to(kind: String) -> bool:
 		if in_safe_zone():
 			return false
 		return _guide_home()
-	if Layout.inside_arena(player.position):
+	if Layout.inside_arena(sim.hero.position):
 		notice="Leave the nest before planning a safe resource route."
 		return false
-	var target: Vector3=Vector3(10,0,-6.5) if kind=="nest" else settlement.destination(kind,player.position)
+	var target: Vector3=Vector3(10,0,-6.5) if kind=="nest" else settlement.destination(kind,sim.hero.position)
 	var original_target:=target
 	# Starter approaches are close enough for NPCs, but the player should
 	# be able to reach all three resource nodes without another tiny step.
 	if kind in ["wood","scrap","food"]:
 		target.z-=0.3
-	var route:=settlement.worker_path(player.position,target)
+	var route:=settlement.worker_path(sim.hero.position,target)
 	if route.is_empty() and target!=original_target:
-		route=settlement.worker_path(player.position,original_target)
+		route=settlement.worker_path(sim.hero.position,original_target)
 	if route.is_empty():
 		notice="No clear route to "+kind+". Move to open ground."
 		return false
@@ -1817,7 +1822,7 @@ func _begin_walk(route: Array[Vector3],target: String) -> void:
 	guide_destination=target
 	return_route=route
 	guide_stuck_elapsed=0.0
-	guide_last_position=player.position
+	guide_last_position=sim.hero.position
 	notice="Walking to "+target+". Move manually to cancel."
 	sound.feedback("guide")
 	_tick_return()
@@ -1832,7 +1837,7 @@ func _cancel_walk(reason: String) -> void:
 func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
-			child.visible=not risk.is_active() and not encounter_active and Vector2(player.position.x-child.position.x,player.position.z-child.position.z).length()<8.0
+			child.visible=not risk.is_active() and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0
 
 func _refresh_route_markers() -> void:
 	for i in range(route_markers.size()):

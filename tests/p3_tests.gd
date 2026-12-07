@@ -112,7 +112,7 @@ func _run() -> void:
 	check(world.strategy_command("place","workshop",Vector2i(8,14),true),"scene builds workshop: "+world.settlement.last_result)
 	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
 	check(world.strategy_command("equip","ranged") and world.strategy_command("craft","ammo"),"scene equips and crafts ammo")
-	world.player.global_position=Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	world.begin_encounter()
 	world.walkers[0].place(Vector3(9.6,0,-13))
 	world.walkers[1].place(Vector3(10.4,0,-13))

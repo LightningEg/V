@@ -52,7 +52,7 @@ func _run() -> void:
 	world.toggle_pause()
 	await frames(20)
 	check(world.recruits[0].position.distance_to(worker_pos) > 0.4,"resume restarts physical worker movement")
-	world.player.global_position = Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	world.begin_encounter()
 	world.walkers[0].place(Vector3(10,0,-11))
 	world.walkers[1].place(Vector3(10,0,-11))

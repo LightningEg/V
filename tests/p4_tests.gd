@@ -31,7 +31,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.player.global_position=positions[kind]
+		world.place_hero(positions[kind])
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:
@@ -59,7 +59,7 @@ func claim(world: World,cell: Vector2i) -> bool:
 func opening(world: World) -> bool:
 	return gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and world.strategy_command("place","depot",Vector2i(8,10)) and claim(world,Vector2i(0,1))
 func clear_nest(world: World) -> bool:
-	world.player.global_position=Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	if not world.begin_encounter():
 		return false
 	for walker in world.walkers:
@@ -156,26 +156,26 @@ func _run() -> void:
 	check(world.faction.recruited==3 and world.faction.living_count()==3 and world.recruits[dead_id].health_status=="healthy","replacement reuses stable slot, no phantom worker")
 	check(world.risk_command("recover") and world.risk.deaths_cycle==0,"full replacement restores casualty budget explicitly")
 	# Seeded opportunities: exact finite cache, trade and rescue from world visits.
-	world.player.global_position=world.risk.sites[0]+Vector3(0,0.8,0)
+	world.place_hero(world.risk.sites[0]+Vector3(0,0.8,0))
 	check(not world.visit_site(1),"cannot collect a different distant site")
 	var old_cargo:=world.inventory.cargo_total()
 	check(world.visit_site(0) and world.inventory.cargo_total()==old_cargo+10 and not world.visit_site(0),"finite cache collected exactly once")
 	world.player.reset_position()
 	world.deposit_and_recover()
-	world.player.global_position=world.risk.sites[1]+Vector3(0,0.8,0)
+	world.place_hero(world.risk.sites[1]+Vector3(0,0.8,0))
 	check(world.visit_site(1),"find survivor in field")
 	world.player.reset_position()
 	check(fund(world,{"food":4}) and world.risk_command("site_reward",1) and world.faction.living_count()==4 and not world.risk_command("site_reward",1),"rescue recruit once")
-	world.player.global_position=world.risk.sites[2]+Vector3(0,0.8,0)
+	world.place_hero(world.risk.sites[2]+Vector3(0,0.8,0))
 	check(world.visit_site(2),"find trader in field")
 	world.player.reset_position()
 	var old_gold:=world.inventory.gold()
 	check(fund(world,{"food":5}) and world.risk_command("site_reward",2) and world.inventory.gold()==old_gold+9 and not world.risk_command("site_reward",2),"finite trade offer is atomic")
-	world.player.global_position=world.risk.sites[3]+Vector3(0,0.8,0)
+	world.place_hero(world.risk.sites[3]+Vector3(0,0.8,0))
 	check(not world.visit_site(3) and world.visit_site(3,true),"patrol requires explicit acceptance")
 	var before_patrol:=world.inventory.stock_snapshot()
 	var before_gate:=world.risk.gate_hp
-	world.player.global_position=world.risk.sites[3]+Vector3(5.9,0.8,0)
+	world.place_hero(world.risk.sites[3]+Vector3(5.9,0.8,0))
 	step_wave(world,1)
 	check(not world.risk.is_active() and world.risk.site_state[3]=="spent" and world.risk.gate_hp==before_gate and world.inventory.stock_snapshot()==before_patrol,"patrol retreat cannot harm settlement")
 	world.player.reset_position()
@@ -198,7 +198,7 @@ func _run() -> void:
 		# Finish via attacks in reach, not a free treasury grant.
 		for unit in world.risk.active["units"]:
 			if unit["hp"]>0:
-				world.player.global_position=unit["position"]+Vector3(0,0.8,1.2)
+				world.place_hero(unit["position"]+Vector3(0,0.8,1.2))
 				world.player.face(Vector3.FORWARD)
 				for j in range(2):
 					world.attack_cooldown=0.0

@@ -62,6 +62,7 @@ func _run() -> void:
 	check(ran == frame.config["clock"]["max_steps_per_frame"], "16x frame is capped by the per-frame step budget")
 	check(frame.advance(0.0, 16) == 0, "backlog dropped after a capped frame")
 	_headless_suite(cfg)
+	_hero_suite()
 	_benchmark(cfg)
 	await _world_suite(cfg)
 	print("Sim core: ", n - fail, "/", n)
@@ -247,3 +248,63 @@ func _benchmark(cfg: Dictionary) -> void:
 	# are unreachable under current rules; the benchmark uses every building that fits.
 	check(sim.workers.size() == 60 and sim.settlement.buildings.size() >= 1, "benchmark fixture has 60 workers and the buildings the rules allow")
 	check(per_step < 8.0, "60-worker step stays under the 8 ms ceiling (measured %.3f ms)" % per_step)
+
+## Hero as a sim unit: intent-driven kinematic movement, collisions, guided routes.
+func _hero_suite() -> void:
+	var sim := make(51)
+	var start: Vector3 = sim.hero.position
+	sim.hero.direction = Vector3(-1, 0, 0)
+	for i in range(20):
+		sim.step()
+	check(absf(sim.hero.position.x - (start.x - 10.0)) < 0.001 and absf(sim.hero.velocity.x + 5.0) < 0.01, "hero walks at move speed from intent (5 m/s over 2 sim-s)")
+	check(sim.hero.facing.is_equal_approx(Vector3(-1, 0, 0)), "hero faces its movement direction")
+	sim.hero.direction = Vector3.ZERO
+	sim.step()
+	check(sim.hero.velocity.length() < 0.001, "hero stops when intent is released")
+	# HQ footprint is Rect2(-2,-3.5,4,3): walking north from the pad must stop at its south face.
+	sim.hero.teleport(Vector3(0, 0.8, 4))
+	sim.hero.direction = Vector3(0, 0, -1)
+	for i in range(60):
+		sim.step()
+	check(sim.hero.position.z >= -0.5 + sim.hero.radius - 0.001 and sim.hero.position.z <= -0.5 + sim.hero.radius + 0.05, "hero cannot enter the HQ footprint")
+	# Diagonal into a wall slides along it.
+	sim.hero.teleport(Vector3(0.5, 0.8, 0.0))
+	sim.hero.direction = Vector3(1, 0, -1).normalized()
+	for i in range(3):
+		sim.step()
+	check(sim.hero.position.x > 1.2 and sim.hero.position.z >= -0.5 + sim.hero.radius - 0.001, "hero slides along a collider instead of sticking")
+	# World bounds hold the hero inside the walls.
+	sim.hero.teleport(Vector3(20, 0.8, 20))
+	sim.hero.direction = Vector3(1, 0, 1)
+	for i in range(200):
+		sim.step()
+	var limit: float = sim.hero.limit
+	check(absf(sim.hero.position.x) <= limit + 0.0001 and absf(sim.hero.position.z) <= limit + 0.0001, "hero cannot leave the world bounds")
+	# Placed buildings become hero colliders.
+	var built := make(52)
+	built.inventory.receive_worker("wood", 20)
+	built.inventory.receive_worker("scrap", 20)
+	check(built.settlement.place("depot", Vector2i(8, 10), false, []), "depot fixture placed")
+	var rect: Rect2 = built.settlement.buildings[0]["rect"]
+	built.hero.teleport(Vector3(rect.get_center().x, 0.8, rect.end.y + 3.0))
+	built.hero.direction = Vector3(0, 0, -1)
+	for i in range(40):
+		built.step()
+	check(built.hero.position.z >= rect.end.y + built.hero.radius - 0.001, "hero cannot walk through a built structure")
+	# Guided route: exact waypoint following, deterministic, no manual input.
+	var guided := make(53)
+	guided.hero.teleport(Vector3(0, 0.8, 4))
+	guided.hero.route.assign([Vector3(2, 0.8, 4), Vector3(2, 0.8, 7), Vector3(-3, 0.8, 7)])
+	var steps := 0
+	while not guided.hero.route.is_empty() and steps < 200:
+		guided.step()
+		steps += 1
+	check(guided.hero.route.is_empty() and guided.hero.position.distance_to(Vector3(-3, 0.8, 7)) <= 0.19 and steps <= 25, "guided route is followed to its last waypoint in path-length/speed time")
+	# Determinism with hero input in the state.
+	var a := make(54)
+	var b := make(54)
+	for sim_copy in [a, b]:
+		for i in range(300):
+			sim_copy.hero.direction = Vector3(sin(float(i) * 0.05), 0, cos(float(i) * 0.05))
+			sim_copy.step()
+	check(a.state_digest() == b.state_digest() and a.hero.position != Vector3(0, 0.8, 4), "hero movement is deterministic and part of the state digest")

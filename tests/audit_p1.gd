@@ -42,7 +42,7 @@ func _run() -> void:
 		return
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	world.player.global_position = Vector3(10,0.8,-10)
+	world.place_hero(Vector3(10,0.8,-10))
 	world.begin_encounter()
 	var origin := world.player.global_position
 	check(world.start_guided_return() and world.player.global_position == origin and not world.encounter_active, "voluntary retreat does not teleport")

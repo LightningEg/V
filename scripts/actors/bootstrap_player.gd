@@ -1,12 +1,19 @@
 extends CharacterBody3D
 const Art=preload("res://scripts/view/field_art.gd")
+const SimHero=preload("res://scripts/sim/sim_hero.gd")
 var _figure: Node3D
 var _selection: MeshInstance3D
 var player_locator: Label3D
 ## P1 movement controller. Session owns inventory, HP and encounters.
-var move_speed: float = 5.0
+## The hero lives in the sim; this node is its view and the input device.
+var hero: SimHero = SimHero.new()
+var move_speed: float:
+	get: return hero.move_speed
+	set(value): hero.move_speed = value
+var facing: Vector3:
+	get: return hero.facing
+	set(value): hero.facing = value
 var spawn_position := Vector3(0, 0.8, 4)
-var facing := Vector3(0, 0, -1)
 var manual_intent := Vector2.ZERO
 var touch_intent := Vector2.ZERO
 var input_locked := false
@@ -33,7 +40,7 @@ static func install_actions() -> void:
 func face(direction: Vector3) -> void:
 	var flat := Vector3(direction.x, 0, direction.z)
 	if flat.length_squared() > 0.0001:
-		facing = flat.normalized()
+		hero.face(flat)
 		rotation.y = atan2(-facing.x, -facing.z)
 
 func swing_tool() -> void:
@@ -43,6 +50,8 @@ func swing_tool() -> void:
 func _ready() -> void:
 	install_actions()
 	process_physics_priority = -10
+	hero.spawn = spawn_position
+	hero.position = spawn_position
 	position = spawn_position
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -120,12 +129,33 @@ func _ready() -> void:
 static func planar_direction(input: Vector2) -> Vector3:
 	return Vector3(input.x, 0, input.y).limit_length(1.0)
 
+func bind(sim_hero: SimHero) -> void:
+	hero = sim_hero
+	hero.spawn = spawn_position
+	hero.position = spawn_position
+	position = hero.position
+
 func reset_position() -> void:
-	global_position = spawn_position
+	hero.spawn = spawn_position
+	hero.reset()
 	velocity = Vector3.ZERO
+	global_position = hero.position
 	guided_direction = Vector3.ZERO
-	facing = Vector3(0, 0, -1)
 	rotation.y = 0.0
+
+## Teleport sim hero and view together (fixtures, restore).
+func place(point: Vector3) -> void:
+	hero.teleport(point)
+	velocity = Vector3.ZERO
+	global_position = point
+
+## Show the hero at its authoritative sim position, extrapolated by the partial step.
+func sync_view(ahead_seconds: float = 0.0) -> void:
+	velocity = hero.velocity
+	global_position = hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
+	if hero.facing.length_squared() > 0.0001:
+		rotation.y = atan2(-facing.x, -facing.z)
+	Art.pose(_figure, position, false)
 
 func _physics_process(delta: float) -> void:
 	manual_intent = Vector2.ZERO if input_locked else (Input.get_vector("move_left", "move_right", "move_up", "move_down") + touch_intent).limit_length(1.0)
@@ -137,16 +167,8 @@ func _physics_process(delta: float) -> void:
 	_tool_time = maxf(0.0, _tool_time - delta)
 	if _tool != null:
 		_tool.rotation.x = -sin(_tool_time / 0.22 * PI) * 1.5
-	velocity.x = direction.x * move_speed
-	velocity.z = direction.z * move_speed
-	if not is_on_floor():
-		velocity.y -= 9.8 * delta
-	else:
-		velocity.y = 0.0
-	if direction.length_squared() > 0.001:
-		face(direction)
-	move_and_slide()
-	Art.pose(_figure,position,false)
+	# Intent only: the sim moves the hero on its next fixed step.
+	hero.direction = direction
 
 func _create_equipment() -> void:
 	_ranged_visual=Node3D.new()

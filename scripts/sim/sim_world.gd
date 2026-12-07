@@ -13,6 +13,7 @@ const Enemy = preload("res://scripts/sim/sim_enemy.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
+const Hero = preload("res://scripts/sim/sim_hero.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -25,9 +26,11 @@ var risk: Threats
 var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
 var workers: Array = []
+var hero: Hero = Hero.new()
 var enemies: Array = []
 ## Inputs supplied by the view layer each frame; the sim never reads nodes.
-var hero_position := Vector3.ZERO
+var hero_position: Vector3:
+	get: return hero.position
 var combat_active := false
 var recruits: Array:
 	get: return workers
@@ -63,6 +66,9 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
 		enemy.stagger = i * 0.16
 		enemies.append(enemy)
+	var spawn: Array = player_config["spawn"]
+	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
+	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
 	for i in range(faction.recruited):
 		add_worker(i)
 	return risk.initialize_sites(settlement, seed_input)
@@ -94,6 +100,17 @@ func actor_points() -> Array:
 func refresh_worker_intervals() -> void:
 	for worker in workers:
 		worker.interval = strategy.work_interval()
+
+## Static rectangles the hero cannot enter: fixed colliders plus built structures.
+func hero_colliders() -> Array:
+	var rects: Array = settlement.obstacles.duplicate()
+	for building in settlement.buildings:
+		rects.append(building["rect"])
+	return rects
+
+## Seconds of the current fixed step already elapsed (for view extrapolation).
+func step_progress_seconds() -> float:
+	return float(_accumulator_us) / 1000000.0
 
 func reconcile_guard_posts() -> void:
 	for id in faction.guard_posts.keys():
@@ -203,6 +220,7 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 ## One deterministic fixed step: clock, workers, then policies and objectives.
 func step() -> void:
 	clock.advance(1)
+	hero.step(fixed_step, hero_colliders())
 	tick_workers(fixed_step)
 	if not policy_active:
 		return
@@ -228,6 +246,6 @@ func state_digest() -> int:
 		foes.append([enemy.position, enemy.hp, enemy.state])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.gold(), inventory.storage_capacity],
-		"workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
+		"hero": [hero.position, hero.facing], "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.buy_left, faction.sell_left, faction.recruited],
 		"land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return hash(var_to_str(state))

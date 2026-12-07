@@ -80,10 +80,10 @@ func _run() -> void:
 	for path in ["Territory/OwnedSection", "Resources/Wood0", "Resources/Scrap0", "Resources/Food0", "EnemyZone", "HUD", "DepositPad", "Walkers", "MeleeArc"]:
 		check(world.has_node(path), path + " generated")
 	check(world.player.get_child(0) is CollisionShape3D, "player collider present")
-	world.player.global_position = Vector3(3, 1, 3)
+	world.place_hero(Vector3(3, 1, 3))
 	world.player.reset_position()
 	check(world.player.global_position.is_equal_approx(world.player.spawn_position), "reset returns to spawn")
-	check(world.player.velocity == Vector3.ZERO, "reset clears velocity")
+	check(world.sim.hero.velocity == Vector3.ZERO, "reset clears velocity")
 	for i in range(12):
 		await physics_frame
 	check(world.player.global_position.y > 0.6 and world.player.global_position.y < 1.0, "player remains above ground")
@@ -94,16 +94,16 @@ func _run() -> void:
 	check(world.walkers.size() == 3 and world.alive_count() == 3, "one enemy archetype, three targets")
 	check(not world.begin_encounter(), "HQ cannot activate fight")
 	check(not world.take_damage(12), "HQ cannot take encounter damage")
-	world.player.global_position = Vector3(-12.7, 0.8, 2)
+	world.place_hero(Vector3(-12.7, 0.8, 2))
 	check(world.selected_resources().size() == 1 and world.gather_once() == 1, "world single target swing")
-	world.player.global_position = Vector3(-9.65, 0.8, 3.2)
+	world.place_hero(Vector3(-9.65, 0.8, 3.2))
 	check(world.selected_resources().size() == 3 and world.gather_once() == 3, "world triple target swing")
 	var interval := float(data["gather"]["swing_seconds"])
 	world.gather_elapsed = 0.0
-	world.player.velocity = Vector3(2, 0, 0)
+	world.sim.hero.velocity = Vector3(2, 0, 0)
 	world._update_gather(interval * 2)
 	check(world.inventory.cargo_total() == 4, "moving prevents auto-gather")
-	world.player.velocity = Vector3.ZERO
+	world.sim.hero.velocity = Vector3.ZERO
 	world._update_gather(interval * 0.5)
 	check(world.inventory.cargo_total() == 4, "swing requires physical cadence")
 	world._update_gather(interval * 0.5)
@@ -116,7 +116,7 @@ func _run() -> void:
 	check(world.deposit_and_recover() == 20 and world.inventory.cargo_total() == 0, "HQ deposit")
 	check(world.inventory.stock_snapshot()["wood"] == 32, "starting stock plus deposit conserved")
 	check(world.inventory.deposited_snapshot()["wood"] == 20, "scene objective uses actual deposits")
-	world.player.global_position = Vector3(10, 0.8, -10)
+	world.place_hero(Vector3(10, 0.8, -10))
 	check(world.attack_once() == 0 and not world.take_damage(12), "entering arena alone is safe")
 	check(world.begin_encounter(), "explicit arena opt-in")
 	world.walkers[0].place(Vector3(9.5, 0, -11.4))
@@ -138,18 +138,18 @@ func _run() -> void:
 	check(walker.step(0.7, world.player.global_position, world.walkers), "remaining in range triggers one strike")
 	check(not walker.step(0.05, world.player.global_position, world.walkers), "strike not repeated in recovery")
 	world.auto_melee = true
-	world.player.global_position = Vector3(5, 0.8, -10)
+	world.place_hero(Vector3(5, 0.8, -10))
 	world._physics_process(0.02)
 	check(not world.encounter_active and not world.auto_melee and not walker.active, "leaving arena cancels combat and automation")
 	check(not world.take_damage(12), "disengaged player cannot be hit")
-	world.player.global_position = Vector3(10, 0.8, -10)
+	world.place_hero(Vector3(10, 0.8, -10))
 	for enemy in world.walkers:
 		enemy.return_step(10.0)
 	check(world.begin_encounter(), "re-engage deliberate")
 	check(world.take_damage(999), "lethal-sized strike intercepted")
 	check(not world.encounter_active and world.in_safe_zone() and world.hp == 100, "stop-loss returns to HQ and restores health")
 	check(world.inventory.stock_total() == 46, "retreat cannot destroy or create stock")
-	world.player.global_position = Vector3(10, 0.8, -10)
+	world.place_hero(Vector3(10, 0.8, -10))
 	for enemy in world.walkers:
 		enemy.return_step(10.0)
 	check(world.begin_encounter(), "re-engage after recovery")
