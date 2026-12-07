@@ -63,3 +63,6 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 ## Phase 2 M3 (provisional, tuned in M7)
 - Beds: shelter 2, house 4 per level. Daily supplies (data/tiers.json): shelter 2 food; house L1 4 food + 2 water; L2 + 1 tools + 1 medicine; L3 + 1 component. Buffer = 2 days. Population cap = beds + 2 (technical 12). One wanderer per day at most.
 - Milestones: Settlers 6 people in supplied L1+ houses; Engineers 10 such people + workshop blueprint + supplied L2 house. Traits: strong +4 carry, quick +10% speed, handy +10% build/operate, green thumb +15% farm/herb garden, specialist +10% after 200 actions.
+
+## Phase 2 M4 (provisional, tuned in M7)
+- Day 120 s = 90 s daylight + 30 s night; year 11 days (3/3/2/3). Summer +15% gathering, autumn +25% farm output, winter -30% food gathering and -15% building speed, winter +1 fuel per house per day. Lamp fuel buffer 2, one fuel per night, radius 6/8/10 m by level.
