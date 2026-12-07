@@ -39,3 +39,6 @@ Owner requested P5. Chosen explicit defaults: policy master off, per-resource ex
 
 ## P6 owner direction
 Owner requested P6, final coherence and a polished demo. Implemented original olive/amber low-poly industrial art, character rigs, shared UI theme, field guide and safe physical map routes, clearer status text, mobile multitouch fix, and final real-physics demo regression. Existing numerical balance and loss contract retained; only camera width, visuals, interface and safe approach coordinates changed. No owner approval implied for commercial release or new post-demo content. Physical device review outstanding; main untouched.
+
+## v0.11 polish
+Owner asked for deep polish. Chosen implementation defaults: small read-only field inset, six breadcrumb marks, ten floating feedback labels, visual camera focus bias 1.3m north, more detailed original low-poly scenery and actors, cargo-aware field guide, independent audio, cancellation edge fixes. Existing balance, layout, routes, colliders, risk and save contract unchanged. Desktop render workload increased; actual device performance and subjective quality remain open. No feature creep or main merge.

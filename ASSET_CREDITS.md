@@ -19,3 +19,6 @@ P2m original vector launcher icon: assets/outpost_icon.svg (generated for Outpos
 
 ## P6 demo art
 Original project-created primitive mesh combinations and actor rigs in scripts/view/field_art.gd, terrain MultiMesh flecks, building/resource decoration, procedural walking poses, original vector map and UI theme assets/outpost_theme.tres, project-generated sound tones. No downloaded third-party assets or external artwork; Godot built-in font and engine-provided primitives. Last Stronghold remains a design inspiration only; no copied assets or branding. Visual geometry is decorative and does not add gameplay colliders.
+
+## v0.11 polish
+Original procedural region ground patches, tree boughs, roof solar detail, supply-stack trim, rounded low-poly heads/headgear and backpack harness geometry; original field inset and player locator; existing generated tones played by independent bounded voices. No imported assets, textures, fonts or third-party audio. No new gameplay colliders.

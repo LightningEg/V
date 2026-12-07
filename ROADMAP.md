@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P0–P6 implemented; demo v0.10 verified (612/612 checks). Android-first playtest candidate; actual phone playtest remains.
+Status: v0.11 polished demo implemented; 650/650 checks passed, Android and Windows exports verified. Physical device playtest and owner acceptance remain.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -104,7 +104,7 @@ Acceptance:
 - Owner verifies that watching automation is enjoyable and that constraints remain meaningful.
 
 ## Milestone 6 — Alpha and mobile release candidate (v0.10)
-Status: implementation and automated verification complete. Owner physical-device and subjective review outstanding.
+Status: implementation and v0.11 deep polish verification complete. Owner physical-device and subjective review outstanding.
 Goal: cohesive first playable experience, approximately 15 minutes of meaningful initial progression (design target, not a timer).
 Deliverables:
 - Replace placeholders selectively with consistent licensed assets; animations, sound, readable mobile UI, optional touch joystick.
@@ -158,3 +158,6 @@ Source 86cdf72e9b96a6bec7e806606063ce1324734caf2c1483c3fcff6e9c72e34377, https:/
 
 ## Final demo verification
 Verified gameplay source 5ee03c9877ba52e0f4d57ea14eb6266508af8e8af56cebd53dedb6a568c55f48; CI https://github.com/LightningEg/V/actions/runs/47735887837. 524 prior non-rendered checks +40 fresh-session demo journey +48 rendered portrait checks = **612/612**. Original world/character geometry and walking animation, consistent UI theme, compact responsive management panels, map/field guide, physically guided resource trips and safe nest approach, contextual HUD, simultaneous move/attack input and raid auto-toggle fixed. Final screenshots visually inspected; improved contrast and label overlap, restored objective and interaction text height and added regression checks. Full journey begins with actual starting stock and uses real physical gathering, worker routes, building, contract/claim, automation, optional nest combat, accepted raid withdrawal and save/load without resource grants. Android ARM64 signed export and Windows export verified. Same Android certificate as v0.05. No production signing; physical device performance/feel and owner acceptance outstanding. No main merge. [Android](https://github.com/LightningEg/V/actions/runs/47735887837/artifacts/16024545005) · [Windows](https://github.com/LightningEg/V/actions/runs/47735887837/artifacts/16024280331) · [Screenshots](https://github.com/LightningEg/V/actions/runs/47735887837/artifacts/16023578583) · [Logs](https://github.com/LightningEg/V/actions/runs/47735887837/artifacts/16023439600). Further features are post-demo, subject to owner review.
+
+## Deep polish v0.11
+Owner requested deep polish after P6. Two visual/interaction passes, real rendered screenshot inspection and targeted edge-case tests. Verified 7484d9242295215c623918a3493b584d8b212b9750411077af753392cd3e6eba, CI https://github.com/LightningEg/V/actions/runs/47768776130: 564 existing nonvisual +26 polish +60 rendered =650/650. [Android](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16037176991) · [Windows](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16036524399) · [Previews](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16036663266) · [Logs](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16037796764). Feature freeze retained. No main merge or device certification.
