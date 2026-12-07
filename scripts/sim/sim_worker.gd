@@ -38,6 +38,12 @@ var earned_tier := "survivors"
 var house_id := ""
 ## Asleep (or walking to bed) because it is night and the workplace is not lit.
 var sleeping := false
+## A fixed transport route {good, from, to}: this transporter loops only on it (empty = open requests).
+var route_def: Dictionary = {}
+## Backpack size in use (8 by default; crafted packs raise it).
+var pack := 8
+## "Gather until storage has X" for this assignment (-1 = use the settlement target).
+var gather_until := -1
 var person_name := ""
 var survivor_trait := ""
 ## Work actions per role category (gather, transport, operate, build) for the specialist rule.

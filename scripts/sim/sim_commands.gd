@@ -137,6 +137,15 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
 				if success:
 					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
+		"pave":
+			success = sim.place_paving(cell)
+			if success:
+				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+		"hero_pack":
+			success = sim.strategy.equip_hero_pack()
+			result["reason"] = sim.strategy.last_result
+			result["ok"] = success
+			return
 		"upgrade_building":
 			success = settlement.place_upgrade_site(cell)
 			if success:
@@ -147,7 +156,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building", "pave"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -235,6 +244,8 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = "Unknown hero action."
 
 ## Player controls for the job board: category order, storage rules, per-building priority.
+const Content = preload("res://scripts/core/content.gd")
+
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
 	match str(c.get("action", "")):
@@ -244,15 +255,89 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 		"keep":
 			var good := str(c.get("good", ""))
 			var amount := int(c.get("amount", 0))
-			if not Inventory.KINDS.has(good) or amount < 0 or amount > sim.inventory.holder_capacity(Inventory.HQ_ID):
+			var target := str(c.get("holder", Inventory.HQ_ID))
+			if not Inventory.KINDS.has(good) or amount < 0 or not sim.inventory.has_holder(target) or amount > sim.inventory.holder_capacity(target):
 				result["reason"] = "Invalid storage rule."
 				return
+			var rules: Dictionary = board.keep_at_hq if target == Inventory.HQ_ID else board.keep_at.get(target, {})
 			if amount == 0:
-				board.keep_at_hq.erase(good)
+				rules.erase(good)
 			else:
-				board.keep_at_hq[good] = amount
+				rules[good] = amount
+			if target != Inventory.HQ_ID:
+				if rules.is_empty():
+					board.keep_at.erase(target)
+				else:
+					board.keep_at[target] = rules
 			result["ok"] = true
-			result["reason"] = "Keep %d %s at HQ." % [amount, good] if amount > 0 else "Storage rule cleared."
+			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+		"route":
+			var id := int(c.get("id", -1))
+			var good := str(c.get("good", ""))
+			var src: Variant = c.get("from")
+			var dst: Variant = c.get("to")
+			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+				result["reason"] = "Routes need a transporter, a good, a source and a destination."
+				return
+			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
+				result["reason"] = "Invalid route endpoints."
+				return
+			sim.workers[id].route_def = {"good": good, "from": {"type": str(src["type"]), "id": str(src["id"])}, "to": {"type": str(dst["type"]), "id": str(dst["id"])}}
+			result["ok"] = true
+			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
+		"route_clear":
+			var rid := int(c.get("id", -1))
+			if rid < 0 or rid >= sim.workers.size():
+				result["reason"] = "No such worker."
+				return
+			sim.workers[rid].route_def = {}
+			result["ok"] = true
+			result["reason"] = "Route cleared: back to open requests."
+		"recipe":
+			var station_id := str(c.get("station", ""))
+			var recipe_id := str(c.get("recipe", ""))
+			if not sim.stations.has(station_id):
+				result["reason"] = "No such station."
+				return
+			var station = sim.stations[station_id]
+			var recipes: Array = sim.settlement.spec(station.kind).get("recipes", [])
+			if not recipes.has(recipe_id):
+				result["reason"] = "This station cannot make that."
+				return
+			if not station.change_recipe(Content.recipe(sim.config["content"], recipe_id)):
+				result["reason"] = "Empty the station and let it finish before changing its recipe."
+				return
+			result["ok"] = true
+			result["reason"] = "%s now makes %s." % [station.kind.capitalize(), recipe_id.replace("_", " ")]
+		"pack":
+			var pid := int(c.get("id", -1))
+			var size := int(c.get("size", 8))
+			if pid < 0 or pid >= sim.workers.size() or not [8, 12, 16, 24].has(size):
+				result["reason"] = "Invalid backpack."
+				return
+			result["ok"] = sim.assign_pack(pid, size)
+			result["reason"] = "Backpack %d assigned." % size if result["ok"] else "No such backpack in stock, or the worker is carrying too much."
+		"role_pack":
+			var role := str(c.get("role", ""))
+			var role_size := int(c.get("size", 8))
+			if not [8, 12, 16, 24].has(role_size):
+				result["reason"] = "Invalid backpack."
+				return
+			var given := 0
+			for w in sim.workers:
+				if w.requested_role == role and w.pack != role_size and sim.assign_pack(w.recruit_id, role_size):
+					given += 1
+			result["ok"] = given > 0
+			result["reason"] = "%d %s workers carry a %d-slot backpack." % [given, role, role_size] if given > 0 else "No backpacks could be assigned."
+		"worker_rule":
+			var wid := int(c.get("id", -1))
+			var limit := int(c.get("amount", -1))
+			if wid < 0 or wid >= sim.workers.size() or limit < -1 or limit > sim.inventory.storage_capacity:
+				result["reason"] = "Invalid gathering rule."
+				return
+			sim.workers[wid].gather_until = limit
+			result["ok"] = true
+			result["reason"] = "Gather until storage has %d." % limit if limit >= 0 else "Gathering follows the settlement targets."
 		"building_priority":
 			var level := str(c.get("value", ""))
 			var index := int(c.get("index", -1))

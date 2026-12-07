@@ -77,6 +77,48 @@
       "kind": "ammo",
       "value": 1,
       "ledger": false
+    },
+    {
+      "id": "backpack_12",
+      "name": "Backpack (12)",
+      "kind": "gear",
+      "value": 8,
+      "ledger": false
+    },
+    {
+      "id": "backpack_16",
+      "name": "Backpack (16)",
+      "kind": "gear",
+      "value": 12,
+      "ledger": false
+    },
+    {
+      "id": "backpack_24",
+      "name": "Backpack (24)",
+      "kind": "gear",
+      "value": 18,
+      "ledger": false
+    },
+    {
+      "id": "hero_pack_1",
+      "name": "Hero pack I",
+      "kind": "gear",
+      "value": 8,
+      "ledger": false
+    },
+    {
+      "id": "hero_pack_2",
+      "name": "Hero pack II",
+      "kind": "gear",
+      "value": 12,
+      "ledger": false
+    },
+    {
+      "id": "hero_pack_3",
+      "name": "Hero pack III",
+      "kind": "gear",
+      "value": 18,
+      "ledger": false
     }
   ]
 }

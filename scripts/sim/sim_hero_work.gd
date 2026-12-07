@@ -109,6 +109,11 @@ func serve_stations(sim) -> void:
 				if taken > 0:
 					sim.emit_event({"type": "ammo_collected", "id": id, "amount": taken})
 				continue
+			if good.begins_with("backpack_") or good.begins_with("hero_pack_"):
+				sim.strategy.add_gear(good, waiting)
+				station.take_output(good, waiting)
+				sim.emit_event({"type": "station_collected", "id": id, "good": good, "amount": waiting})
+				continue
 			# Other finished goods go into the backpack (what fits), to be carried to storage.
 			var fits: int = mini(waiting, sim.inventory.cargo_capacity - sim.inventory.cargo_total())
 			if fits > 0 and sim.inventory.accept_cargo({good: fits}):

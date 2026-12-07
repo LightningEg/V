@@ -358,7 +358,7 @@ func give_identity(worker, with_trait: bool = true) -> void:
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
 func apply_traits(worker) -> void:
-	worker.cap = int(sim.config["workers"]["cargo"]) + int(trait_effect(worker, "carry"))
+	worker.cap = worker.pack + int(trait_effect(worker, "carry"))
 	worker.speed = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
 
 ## Specialist rule: after N actions in a role a person is better at it (+10%).

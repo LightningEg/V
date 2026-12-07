@@ -112,6 +112,7 @@ var strategy_panel: StrategyPanel
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _lamp_pools: Dictionary = {}
+var _path_layers: Array = []
 var building_root: Node3D
 var site_root: Node3D
 var _site_views: Dictionary = {}
@@ -590,6 +591,8 @@ func deposit_and_recover() -> int:
 func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		match event["type"]:
+			"paths_changed":
+				_refresh_path_tiles()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
@@ -740,6 +743,36 @@ func _update_daylight() -> void:
 	_sun.light_color=Color("#f5e4c6").lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
 	_environment.ambient_light_energy=lerpf(0.4,0.3,night)
 	_environment.ambient_light_color=Pal.color("cream").lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
+
+## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
+func _refresh_path_tiles() -> void:
+	var colors: Array=[Color("#8a6f4a"),Color("#7b6a58"),Color("#9a9a96")]
+	if _path_layers.is_empty():
+		for tier in range(3):
+			var layer:=MultiMeshInstance3D.new()
+			layer.name="PathTier%d" % (tier+1)
+			var multimesh:=MultiMesh.new()
+			multimesh.transform_format=MultiMesh.TRANSFORM_3D
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(1.96,0.03,1.96)
+			var material:=StandardMaterial3D.new()
+			material.albedo_color=colors[tier]
+			mesh.material=material
+			multimesh.mesh=mesh
+			layer.multimesh=multimesh
+			add_child(layer)
+			_path_layers.append(layer)
+	var cells: Dictionary=sim.paths.tier_cells()
+	for tier in range(3):
+		var picked: Array=[]
+		for cell in cells:
+			if int(cells[cell])==tier+1:
+				picked.append(cell)
+		var multimesh: MultiMesh=_path_layers[tier].multimesh
+		multimesh.instance_count=picked.size()
+		for i in range(picked.size()):
+			var center: Vector3=settlement.cell_center(picked[i])
+			multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(center.x,0.02+0.005*tier,center.z)))
 
 ## A warm flat pool under every burning lamp, as wide as its gameplay radius.
 func _refresh_lamp_pools() -> void:
@@ -1738,6 +1771,8 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.daynight.restore(data["daynight"])
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
+	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.paths.restore(data["paths"])
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):
@@ -1796,6 +1831,9 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.survivor_trait=str(record.get("trait",""))
 		recruit.sim.actions=record.get("actions",{}).duplicate()
 		recruit.sim.sleeping=bool(record.get("sleeping",false))
+		recruit.sim.route_def=record.get("route_def",{}).duplicate(true)
+		recruit.sim.gather_until=int(record.get("until",-1))
+		recruit.sim.pack=int(record.get("pack",8))
 		sim.housing.apply_traits(recruit.sim)
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)

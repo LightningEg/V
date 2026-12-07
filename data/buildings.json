@@ -102,7 +102,13 @@
       ],
       "station": "workshop",
       "recipes": [
-        "tools"
+        "tools",
+        "backpack_12",
+        "backpack_16",
+        "backpack_24",
+        "hero_pack_1",
+        "hero_pack_2",
+        "hero_pack_3"
       ],
       "max_count": 1
     },
@@ -782,6 +788,26 @@
           "spots": 3,
           "input_capacity": 10,
           "output_capacity": 12
+        }
+      ]
+    },
+    {
+      "id": "paving",
+      "name": "Paving",
+      "size": [
+        1,
+        1
+      ],
+      "role": "path",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 2,
+            "scrap": 1
+          },
+          "build_work": 2
         }
       ]
     }

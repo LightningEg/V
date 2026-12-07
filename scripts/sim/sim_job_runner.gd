@@ -151,6 +151,9 @@ static func _deliver(w, sim) -> void:
 			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
 		"lamp":
 			w.cargo -= sim.daynight.lamp_accept(end["id"], good, w.cargo)
+		"gear":
+			sim.strategy.add_gear(good, w.cargo)
+			w.cargo = 0
 		"holder":
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
 		"locker":

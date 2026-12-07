@@ -39,8 +39,43 @@ func buy(id: String, workshop: bool, guard_post: bool) -> bool:
 	last_result="Unlocked "+id.replace("_"," ")+"."
 	return true
 
+## Crafted backpack items (Phase 2 M5): the workshop makes them, HQ keeps them until assigned.
+const HERO_PACK_BONUS := [0, 8, 16, 28]
+var gear_store: Dictionary = {}
+var hero_pack := 0
+
+func gear_count(item: String) -> int:
+	return int(gear_store.get(item, 0))
+
+func add_gear(item: String, amount: int) -> void:
+	if amount > 0:
+		gear_store[item] = gear_count(item) + amount
+
+func take_gear(item: String) -> bool:
+	if gear_count(item) < 1:
+		return false
+	gear_store[item] = gear_count(item) - 1
+	return true
+
+## Put on the next hero backpack (I, II, III in order) from a crafted item. Atomic.
+func equip_hero_pack() -> bool:
+	var next := hero_pack + 1
+	if next >= HERO_PACK_BONUS.size():
+		last_result = "The hero already wears the best backpack."
+		return false
+	var item := "hero_pack_%d" % next
+	if gear_count(item) < 1:
+		last_result = "Craft a %s at the workshop first." % item.replace("_", " ")
+		return false
+	take_gear(item)
+	hero_pack = next
+	ledger.cargo_capacity = bag_capacity(bag)
+	last_result = "Hero backpack upgraded to level %d (%d slots)." % [next, ledger.cargo_capacity]
+	return true
+
 func bag_capacity(profile: String) -> int:
-	return int(cfg["player"]["backpack_capacity"]) if profile=="standard" else int(cfg["strategy"]["hauler_capacity"])
+	var base := int(cfg["player"]["backpack_capacity"]) if profile=="standard" else int(cfg["strategy"]["hauler_capacity"])
+	return base + int(HERO_PACK_BONUS[hero_pack])
 
 func reserve_cap(profile: String = "") -> int:
 	var selected := bag if profile.is_empty() else profile

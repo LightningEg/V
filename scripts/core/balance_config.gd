@@ -252,6 +252,14 @@ static func validate(data: Dictionary) -> String:
 	var combat_problem := validate_combat_timing(data.get("combat"))
 	if not combat_problem.is_empty():
 		return combat_problem
+	var paths: Variant = data.get("paths")
+	if not paths is Dictionary or not _positive(paths.get("dirt_walks")) or not _positive(paths.get("worn_walks")) or int(paths["worn_walks"]) <= int(paths["dirt_walks"]) or not paths.get("bonus") is Array or paths["bonus"].size() != 3 or not _positive(paths.get("apply_every_steps")):
+		return "Invalid paths section (dirt < worn walk counts, three bonuses)"
+	var last_bonus := 0.0
+	for bonus in paths["bonus"]:
+		if not _positive(bonus) or float(bonus) < last_bonus or float(bonus) > 0.5:
+			return "paths.bonus must grow with the tier and stay at or below +50%"
+		last_bonus = float(bonus)
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem

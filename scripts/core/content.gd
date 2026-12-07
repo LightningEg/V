@@ -3,7 +3,7 @@ extends RefCounted
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
 const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans"]
-const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -68,7 +68,7 @@ static func validate(content: Dictionary) -> String:
 	for g in content["goods"]["goods"]:
 		if not g is Dictionary or not g.get("id") is String or goods.has(g["id"]):
 			return "goods: bad or duplicate id"
-		if not g.get("kind") in ["raw", "processed", "ammo"] or not _pos_int(g.get("value")) or not g.get("ledger") is bool:
+		if not g.get("kind") in ["raw", "processed", "ammo", "gear"] or not _pos_int(g.get("value")) or not g.get("ledger") is bool:
 			return "goods.%s: invalid kind/value/ledger" % g["id"]
 		goods[g["id"]] = g
 	for required in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "ammo"]:

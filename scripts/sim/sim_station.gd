@@ -35,12 +35,13 @@ var consumed: Dictionary = {}
 ## Build a station from content: `level` is the building level record (spots, buffers),
 ## `recipe` the recipe record (inputs, outputs, work_seconds, min_tier).
 ## The station for a built building (null when its kind has no station).
-static func for_building(config: Dictionary, settlement, building: Dictionary):
+static func for_building(config: Dictionary, settlement, building: Dictionary, recipe_id: String = ""):
 	var spec: Dictionary = settlement.spec(building["kind"])
 	if spec.is_empty() or not spec.has("station"):
 		return null
 	var level: Dictionary = settlement.level_spec(building["kind"], int(building.get("level", 1)))
-	var recipe: Dictionary = Content.recipe(config["content"], str(spec["recipes"][0]))
+	var chosen: String = recipe_id if not recipe_id.is_empty() and spec["recipes"].has(recipe_id) else str(spec["recipes"][0])
+	var recipe: Dictionary = Content.recipe(config["content"], chosen)
 	var station = load("res://scripts/sim/sim_station.gd").new()
 	station.configure("%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y], building["kind"], building["anchor"], building["access"], level, recipe, float(config["stations"]["reach"]))
 	return station
@@ -67,6 +68,19 @@ func configure(station_id: String, building_kind: String, building_anchor: Vecto
 		recipe_out[good] = int(recipe["outputs"][good])
 		output[good] = 0
 	apply_level(level)
+
+## Switch to another recipe of the same station. Only allowed while the station is completely
+## empty and idle, so no good is ever stranded or converted by the switch.
+func change_recipe(recipe: Dictionary) -> bool:
+	if input_total() > 0 or output_total() > 0 or progress > 0.0:
+		return false
+	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity}
+	var keep_facts := facts.duplicate()
+	var keep_cycles := cycles
+	configure(id, kind, anchor, point, level, recipe, reach)
+	facts = keep_facts
+	cycles = keep_cycles
+	return true
 
 ## Upgrade (or initial) level data. Buffers and spots only ever grow, contents are kept.
 func apply_level(level: Dictionary) -> void:
@@ -171,9 +185,11 @@ func fact_shares() -> Dictionary:
 	return shares
 
 func snapshot() -> Dictionary:
-	return {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate()}
+	return {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate(), "recipe": recipe_id}
 
 func restore(data: Dictionary) -> bool:
+	if data.has("recipe") and str(data["recipe"]) != recipe_id:
+		return false
 	for key in ["input", "output", "facts", "consumed"]:
 		if not data.get(key) is Dictionary:
 			return false

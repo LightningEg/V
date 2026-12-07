@@ -1,0 +1,120 @@
+extends RefCounted
+## Desire paths (Phase 2 M5, GDD 18.3): every time a person steps onto a settlement cell the
+## cell's walk count rises. Enough walking wears a dirt path (+10% speed), more a worn road
+## (+20%); paving is a construction site that gives +30%. The A* cost of path cells drops with
+## the bonus, so routes bend toward roads. Nothing here reads a clock: tiers are a pure
+## function of counted steps, so 1x and 16x runs stay identical.
+const MAX_WALKS := 100000
+var _world_ref: WeakRef
+var sim:
+	get:
+		return _world_ref.get_ref() if _world_ref != null else null
+## settlement cell -> times someone stepped onto it
+var walks: Dictionary = {}
+var dirt_walks := 40
+var worn_walks := 160
+var bonus: Array = [0.10, 0.20, 0.30]
+var apply_every := 50
+## id -> last cell (transient, so a save never needs it)
+var _last: Dictionary = {}
+var _dirty := false
+var _since_apply := 0
+
+func configure(world) -> void:
+	_world_ref = weakref(world)
+	var cfg: Dictionary = world.config["paths"]
+	dirt_walks = int(cfg["dirt_walks"])
+	worn_walks = int(cfg["worn_walks"])
+	bonus = cfg["bonus"].duplicate()
+	apply_every = int(cfg["apply_every_steps"])
+
+## 0 none, 1 dirt path, 2 worn road, 3 paved.
+func tier_at(cell: Vector2i) -> int:
+	if sim.settlement.paved.has(cell):
+		return 3
+	var count := int(walks.get(cell, 0))
+	if count >= worn_walks:
+		return 2
+	if count >= dirt_walks:
+		return 1
+	return 0
+
+func speed_factor(point: Vector3) -> float:
+	var cell: Vector2i = sim.settlement.cell_at(point)
+	if cell.x < 0:
+		return 1.0
+	var tier := tier_at(cell)
+	return 1.0 + (float(bonus[tier - 1]) if tier > 0 else 0.0)
+
+## Someone (a worker id, -1 for the hero) is standing at a point this step.
+func count_step(id: int, point: Vector3) -> void:
+	var cell: Vector2i = sim.settlement.cell_at(point)
+	if cell.x < 0:
+		return
+	if _last.get(id, Vector2i(-2, -2)) == cell:
+		return
+	var had_tier := tier_at(cell)
+	_last[id] = cell
+	walks[cell] = mini(int(walks.get(cell, 0)) + 1, MAX_WALKS)
+	if tier_at(cell) != had_tier:
+		_dirty = true
+
+func tier_cells() -> Dictionary:
+	var cells := {}
+	for cell in walks:
+		if tier_at(cell) > 0:
+			cells[cell] = tier_at(cell)
+	for cell in sim.settlement.paved:
+		cells[cell] = 3
+	return cells
+
+## Once per `apply_every` steps, push changed tiers into the pathfinding weights.
+func tick() -> void:
+	_since_apply += 1
+	if _since_apply < apply_every:
+		return
+	_since_apply = 0
+	if _dirty:
+		apply_now()
+
+func apply_now() -> void:
+	_dirty = false
+	var bonuses := {}
+	var cells := tier_cells()
+	for cell in cells:
+		bonuses[cell] = float(bonus[int(cells[cell]) - 1])
+	sim.settlement.apply_path_weights(bonuses)
+	sim.emit_event({"type": "paths_changed"})
+
+## A freshly finished paving site (or a restore) changes the weights too.
+func mark_dirty() -> void:
+	_dirty = true
+
+# --- save --------------------------------------------------------------------------
+func snapshot() -> Dictionary:
+	return {"walks": walks.duplicate(), "paved": sim.settlement.paved.keys()}
+
+static func valid_data(data: Variant, town) -> bool:
+	if not data is Dictionary or not data.get("walks") is Dictionary or not data.get("paved") is Array:
+		return false
+	if data["walks"].size() > 576 or data["paved"].size() > 576:
+		return false
+	for cell in data["walks"]:
+		if not cell is Vector2i or not town.valid_cell(cell) or not town.owned.has(town.section_of(cell)) or not data["walks"][cell] is int or int(data["walks"][cell]) < 1 or int(data["walks"][cell]) > MAX_WALKS:
+			return false
+	var seen := {}
+	for cell in data["paved"]:
+		if not cell is Vector2i or not town.valid_cell(cell) or not town.owned.has(town.section_of(cell)) or seen.has(cell):
+			return false
+		seen[cell] = true
+	return true
+
+func restore(data: Dictionary) -> bool:
+	walks = data["walks"].duplicate()
+	sim.settlement.paved = {}
+	for cell in data["paved"]:
+		sim.settlement.paved[cell] = true
+	_last.clear()
+	_dirty = true
+	_since_apply = apply_every
+	return true

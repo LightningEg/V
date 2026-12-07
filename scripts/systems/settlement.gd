@@ -34,6 +34,9 @@ var restoring_layout:=false
 var blueprints: Dictionary={}
 ## The settlement tier (set by housing): buildings unlock with it.
 var tier:="survivors"
+## Paved cells (2x2 m settlement cells) and the A* weights path tiers give (nav point -> scale).
+var paved: Dictionary={}
+var path_scale: Dictionary={}
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
@@ -72,6 +75,28 @@ func _add_static(rect: Rect2) -> void:
 
 func cell_rect(c: Vector2i) -> Rect2:
 	return Rect2(Vector2(c)*STEP-Vector2(LIMIT,LIMIT),Vector2(STEP,STEP))
+
+## Settlement cell (2 m) containing a world point, or (-1,-1) outside the map.
+func cell_at(p: Vector3) -> Vector2i:
+	var c:=Vector2i(floori((p.x+LIMIT)/STEP),floori((p.z+LIMIT)/STEP))
+	return c if valid_cell(c) else Vector2i(-1,-1)
+
+## Path tiers make walking cheaper for A*: every nav point of a path cell gets weight 1/(1+bonus).
+## Existing routes stay valid (workers pick the cheaper way on their next trip).
+func apply_path_weights(bonuses: Dictionary) -> void:
+	path_scale={}
+	for c in bonuses:
+		var base:=Vector2i(c.x*2,c.y*2)
+		for dx in range(2):
+			for dy in range(2):
+				path_scale[base+Vector2i(dx,dy)]=1.0/(1.0+float(bonuses[c]))
+	for grid in [nav,worker_nav]:
+		if grid==null:
+			continue
+		for point in path_scale:
+			if not grid.is_point_solid(point):
+				grid.set_point_weight_scale(point,float(path_scale[point]))
+		grid.set_meta("routes",{})
 
 func cell_center(c: Vector2i) -> Vector3:
 	var p:=cell_rect(c).get_center()
@@ -217,7 +242,9 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	for b in buildings:
 		blocks.append(b["rect"])
 	for site in sites:
-		blocks.append(site["rect"])
+		# Paving is walked on: its site never blocks movement.
+		if not site.get("walkable",false):
+			blocks.append(site["rect"])
 	blocks.append_array(extra)
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
@@ -235,6 +262,9 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 			for y in range(maxi(1,low.y),mini(46,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
+	for point in path_scale:
+		if not grid.is_point_solid(point):
+			grid.set_point_weight_scale(point,float(path_scale[point]))
 	grid.set_meta("routes",{})
 	return grid
 
@@ -332,6 +362,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
 		return {"ok":false,"reason":"Unknown building."}
+	if kind=="paving":
+		return {"ok":false,"reason":"Use the paving command on a cell."}
 	var building_spec:=spec(kind)
 	if not restoring_layout and not has_blueprint(kind):
 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
@@ -433,6 +465,11 @@ func complete_site(id: String) -> bool:
 		if sites[i]["id"]==id:
 			var item: Dictionary=sites[i]
 			sites.remove_at(i)
+			if item["kind"]=="paving":
+				paved[item["anchor"]]=true
+				revision+=1
+				last_result="Paving finished."
+				return true
 			if item.get("upgrade",false):
 				var index:=building_at(item["anchor"])
 				if index<0:
@@ -452,6 +489,27 @@ func complete_site(id: String) -> bool:
 			last_result=String(item["kind"]).replace("_"," ").capitalize()+" built."
 			return true
 	return false
+
+## Paving is a construction site on one cell: planks + scrap delivered, builder work, no timer.
+func place_paving_site(cell: Vector2i) -> bool:
+	if not valid_cell(cell) or not owned.has(section_of(cell)):
+		last_result="Pave a cell inside owned territory."
+		return false
+	if paved.has(cell) or occupied.has(cell) or site_at(cell)>=0:
+		last_result="That cell is already paved, built on or planned."
+		return false
+	var id:="pave_%d_%d" % [cell.x,cell.y]
+	if not ledger.reserve_for_site(id,cost("paving")):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append(_paving_item(cell))
+	revision+=1
+	last_result="Paving planned. Materials reserved; builders and transporters will pave it."
+	return true
+
+func _paving_item(cell: Vector2i) -> Dictionary:
+	var center:=cell_center(cell)
+	return {"id":"pave_%d_%d" % [cell.x,cell.y],"kind":"paving","anchor":cell,"rotated":false,"cells":[cell],"rect":cell_rect(cell).grow(-0.3),"access":center,"priority":"normal","walkable":true}
 
 ## Start an upgrade: a site on an existing building whose materials are reserved now and
 ## delivered/built by people like any other site. Atomic.
@@ -800,6 +858,12 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
 			return false
 		var site_kind: String=record["kind"]
+		if site_kind=="paving":
+			var pcell: Vector2i=record["anchor"]
+			if not valid_cell(pcell) or not owned.has(section_of(pcell)) or paved.has(pcell) or occupied.has(pcell):
+				return false
+			sites.append(_paving_item(pcell))
+			continue
 		if record.get("upgrade",false)==true:
 			var host:=building_at_anchor(record["anchor"])
 			var target: Variant=record.get("level_to")
