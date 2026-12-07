@@ -65,6 +65,10 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests (same intent): world fixtures that placed buildings now use `tests/build_helper.gd` (`Build.place`: a borrowed transporter + builder crew actually builds the site, then roles are restored) in p3, p31, p32, p4, p6 and coherence; `milestone_b_tests` opening-to-claim has a generalist build the depot; priority lists gained the `build` category; schema expectations → 7. No assertion weakened.
 - Limitations: claim expansion stays instant (per brief); no builder-specific repair jobs (repair is the existing HQ command); one site-ghost visual (no per-building scaffold art); sites do not get night/weather effects; max-3 builders counts workers (the hero is extra); cancelling while goods are in transit relies on the carrier walking them back.
 
+## 2026-12-07 — Phase 2 start (docs only)
+- Phase 1 is complete and merged (see `logs/08_PHASE1_FINAL_REPORT.md`). `PHASE2_BRIEF.md` and the current `GAME_DESIGN_DOCUMENT.md` are copied from `main` (no merge). Phase 2 works on `phase1/commander` with commits prefixed `Phase 2 Mx:`. No code changed in this commit.
+- Note for M1: the brief says "v4 → v5" for the gold removal; the live schema is v7, so the gold-dropping migration will be v7 → v8.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:
