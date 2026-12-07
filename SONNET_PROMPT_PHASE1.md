@@ -37,7 +37,7 @@ A recent audit found that the current build is still an action-idle game where t
 
 Phase 1 fixes the foundation. Later phases (not yours) will add production chains, a larger map, expeditions, factions and pressure systems.
 
-Read `DESIGN_DIRECTION.md` (on the owner's working branch, or ask for it) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
+Read `GAME_BLUEPRINT.md` and `DESIGN_DIRECTION.md` (on the owner's working branch, or ask for it) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
 - **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
 - **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
 - **The game's sole purpose is stress-free fun, and it should practically play itself.** When a choice is unclear, pick the option with less micromanagement and less anxiety. Sensible automatic defaults everywhere: a fresh player who taps nothing should see the settlement keep working.
@@ -67,16 +67,16 @@ Requirements:
    - ledger conservation across 100,000 headless steps
    - save → load → continue equals uninterrupted continuation
 
-### Milestone B — Commander camera; the avatar becomes optional
+### Milestone B — From hands to command: hero plus commander camera
 
-**Default decision (the owner may revise it later):** the commander view is the default. The avatar stays in code as an optional "hero" unit, so nothing has to be deleted.
+**Owner decision (replaces the earlier "avatar optional" default):** the hands-on hero stays and is central to the opening. The arc of the game is **"I do the labor" → "my people do it" → "I just steer"**. Gathering by hand should feel like Last Stronghold: walk up to a node, stop, auto-gather, carry it back. Over time, recruits and the Governor take over, and the hero is never *required* after the opening.
 
-1. Camera: orthographic, elevated, with one-finger pan, two-finger pinch zoom (clamped) and tap to select a building, worker or tile. Keyboard/mouse on Windows: WASD/drag to pan, wheel to zoom. Keep the portrait layout and safe areas.
-2. Rewrite the opening objective so no step requires the player to personally carry resources. Example: "assign 2 workers to wood → reach 20 wood in stock → place a depot".
-3. Fast-forward and policies work regardless of where the camera or hero is.
-4. The hero, when enabled, is just another unit and never required for progress.
-5. Tap-selection shows an info card: a worker's state, task, cargo and route, or a building's stock, workers and throughput.
-6. **Acceptance:** a headless test plays the full opening to the first claim with zero avatar input, using only commands.
+1. **Keep** the joystick hero, auto-gather, backpack and deposit loop from v0.20, now running on the Milestone A sim. The hero is a sim unit like the workers; the joystick only sends movement intent.
+2. **Commander camera** as a second mode: pinch out (or a button) to zoom from the follow-cam to a free orthographic overview with pan, zoom and tap-to-select. Pinch in, or tap the hero portrait, to return. On Windows: wheel zoom and drag to pan. The follow-cam is the default for the first minutes; the overview is always available.
+3. **Hand-off progression:** the opening objective may involve personal gathering (it's the tutorial), but every later objective must be achievable by workers alone. Fast-forward and policies work wherever the hero is: if the hero is idle, the sim runs the hero as an auto-gatherer near HQ (or parks them), so the player can sit back.
+4. **Hero perks (hooks only in Phase 1):** a hero standing near workers gives a small work-speed aura, and helping at a construction site adds build speed. Values go in `balance.json`. Keep these small: hand labor should feel good, not mandatory.
+5. Tap-selection in either camera mode shows an info card: a worker's state, task, cargo and route, or a building's stock, workers and throughput.
+6. **Acceptance:** a headless test plays from the end of the opening objective to the first claim with zero hero input (commands only). A second test proves the hero's gather → deposit loop still conserves the ledger. A third test proves fast-forward works while the hero is away from HQ.
 
 ### Milestone C — Job system (universal task delegation)
 
@@ -155,7 +155,7 @@ After each milestone:
 - [ ] The sim runs headless and deterministically; the views only display it.
 - [ ] 1×–16× speed works anywhere except during accepted combat.
 - [ ] Sim calendar (day/season) and the `difficulty` field exist and are saved; the sim pauses when the app is backgrounded.
-- [ ] Commander camera by default; the full opening is playable with zero avatar input.
+- [ ] The hero gathers by hand like v0.20; the commander overview is one pinch away; after the opening, everything is achievable with zero hero input.
 - [ ] Job board with roles and priorities; physical hauling between storage points.
 - [ ] Construction sites built by workers with delivered materials; cancel is lossless.
 - [ ] Saves migrate from v3; save/load works mid-job and mid-construction.

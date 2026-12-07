@@ -3,6 +3,7 @@
 Status: a design proposal for the owner to review. It builds on `DESIGN_DIRECTION.md`. Items marked **[DECISION]** need the owner's call; each has a recommendation.
 
 Owner directives this blueprint obeys:
+- **From hands to command:** the player starts by gathering by hand (Last Stronghold-style hero) and progresses to full autonomy. The hero stays fun but is never required after the opening.
 - Stress-free fun.
 - The game practically plays itself.
 - No offline simulation.
@@ -13,12 +14,12 @@ Owner directives this blueprint obeys:
 
 ## 1. The one-sentence game
 
-> *Lead a small band of survivors from a ruined outpost to a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the work, and you watch it come alive.*
+> *Arrive alone with your own two hands, then lead a growing band of survivors from a ruined outpost to a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the work, and you watch it come alive.*
 
 ## 2. Design pillars
 
-1. **Alive at second one.** Workers act on their own from the first frame. The player never has to "start" the economy.
-2. **Every decision is a design decision.** The player places, prioritizes, chooses direction and sets goals. They never perform labor.
+1. **From hands to command.** You start as the only worker: gathering by hand feels great (stop near a node, auto-gather, haul back). Each recruit takes a job off your hands, until you're steering a settlement that runs itself. You can always grab the hero and gather for fun; you never have to.
+2. **Every later decision is a design decision.** Once the opening is done, the player places, prioritizes, chooses direction and sets goals; labor is optional.
 3. **Problems, not threats.** Tension comes from bottlenecks, seasons and expansion choices that are interesting to solve. Doing nothing means slower growth, never collapse.
 4. **Visible cause and effect.** Every number has a physical source you can see: a worker carrying planks, a queue at the smelter, a cold house in winter.
 5. **Fewer, deeper systems.** About 10 goods, 4 tiers, about 15 buildings. Each one connects to at least three others.
@@ -88,7 +89,7 @@ flowchart LR
 | | **Medicine** (Herbalist: herbs from farmland + water) |
 | | **Components** (Salvage lab: metal + Blight salvage) |
 
-**[DECISION] Currency.** *Recommendation:* drop gold and barter goods for goods with caravans. One fewer abstract number, and trade becomes another use of surplus. The current gold code can become a "trade value" calculator.
+**Currency (DECIDED):** drop gold and barter goods for goods with caravans. One fewer abstract number, and trade becomes another use of surplus. The current gold code can become a "trade value" calculator.
 
 ### Tiers
 
@@ -128,27 +129,31 @@ Each tension has at least two viable answers. The run summary shows which strate
 
 ## 6. The first 10 minutes (minute by minute)
 
-Goal: the player feels **"I'm in charge, and it's alive"** within 30 seconds, learns about one new idea every 60–90 seconds (each introduced because the game needs it, not via a menu tutorial), and ends with a goal pulling them forward.
+Goal: the player feels **"my hands built this"** in the first minutes, then the thrill of **"now they do it for me"** before minute 10. One new idea every 60–90 seconds, introduced because the game needs it.
 
 | Time | What happens | What the player does | What it teaches |
 |---|---|---|---|
-| **0:00** | The camera descends on a ruined outpost at dawn. A truck drops **4 survivors** and a few crates. They immediately start gathering wood and scrap and carrying it to the HQ pile. | Watches. Pans and zooms (hint pulse). | It's alive; you don't do the work. |
-| **0:30** | **The Quartermaster** (the Governor's voice, a friendly character card) says: *"We need a roof before night. Where should the shelter go?"* | Drags a **Shelter** onto a highlighted green zone. | Placement; construction sites. |
-| **1:00** | Workers carry wood to the site, a builder hammers, and a progress ring fills. | Taps a worker: sees "Mara — Builder — carrying 4 wood". | Visible logistics; info card. |
-| **2:00** | Shelter done. Two more survivors walk in from the road: *"Heard there was shelter here."* | Nothing required. | Housing = growth. |
-| **2:30** | Wood is piling up near HQ, far from the forest. The Quartermaster suggests a **Woodcutter's lodge**, and a heat overlay shows efficiency (greener = closer to trees). | Places the lodge near the forest. | Location affects efficiency. |
-| **3:30** | First **focus choice**, three cards: *Food security / Building materials / Scavenging.* It sets Governor priorities and can be changed any time. | Picks one. | Goals steer the Governor. |
-| **4:30** | Food dips (forecast arrow shows "food lasts 3 days"). The Quartermaster proposes a **Forager**: *[Build it] / [Let me place it]*. | Accepts, or places manually. | Forecasts; Suggest vs. Auto. |
-| **5:30** | **Fast-forward** unlocks: *"Run until the forager is done?"* Time flies, workers zip around. | Taps ×4 / "run until". | Idle feel; time is yours. |
-| **6:30** | **Day 3 summary card:** "+3 survivors, 2 buildings. Bottleneck: hauling — 2 workers carry everything." One-tap fix: *assign a hauler.* | Taps fix, or ignores it. | Dashboard and bottlenecks. |
-| **7:30** | A **scout tower** blueprint is in the crates. Building it reveals the fog: an old **radio tower ruin** to the east, a scrapyard to the south, and a faint purple haze at the map edge (*"the Blight; it only creeps into land nobody claims"*). | Places the scout tower. | Exploration; the Blight is calm. |
-| **8:30** | **Sawmill** is now available. Planks needed for the first real homes. A goal ribbon appears: **"Settlers: 6 plank homes with food and water (0/6)"**. | Places a sawmill (the first production chain: wood → planks). | Chains; tier goals. |
-| **9:30** | A **caravan** appears on the road with a 3-day timer: *"10 scrap → seeds (farm blueprint)."* | Optional trade. | Opportunity windows. |
-| **10:00** | A season banner: **"Winter in 6 days. Expect +fuel demand, −food."** Quartermaster: *"Want me to prepare for winter?" [Auto-prepare] [I'll plan it].* | Chooses. | Seasons; delegation. |
+| **0:00** | A truck drops **you (the hero)** at a ruined outpost at dawn, with a few crates. Follow-cam. A note on the HQ board: *"Others will come if there's shelter."* | Moves with the joystick; stops at a tree → auto-gathers into the backpack. | The Last Stronghold feel: satisfying hand gathering. |
+| **0:45** | Backpack full; a glowing HQ pad. | Walks back, deposits (a juicy resource-flow animation). | The deposit loop; storage. |
+| **1:30** | Enough wood: place a **Shelter**. You help build it by standing at the site (build ring speeds up). | Places, helps build. | Construction; the hero helps. |
+| **2:30** | Shelter done → **the first survivor (Mara) walks in.** Quartermaster card: *"Mara can gather wood for you."* | Assigns Mara to wood (one tap). Watches her work beside you. | **The first hand-off.** |
+| **3:30** | Scrap needed. You gather scrap while Mara does wood. A second survivor arrives. | Assigns them to scrap; notices you're now free. | Delegation frees you. |
+| **4:30** | Wood piles up far from the forest. A **Woodcutter's lodge** with an efficiency overlay. | Places it near the trees. | Location affects efficiency. |
+| **5:30** | **Pinch out → commander view unlocks** (Quartermaster: *"Step back and see the whole outpost"*). Fast-forward unlocks: *"Run until the lodge is done?"* | Zooms out, taps ×4. | The idle feel; your role is changing. |
+| **6:30** | **Focus card choice:** *Food security / Building materials / Scavenging* (Governor priorities). Food forecast: "lasts 3 days" → Forager suggested *[Build it] / [Let me place it]*. | Picks a focus; accepts or places. | Goals steer the Governor. |
+| **7:30** | **Day 3 summary:** "+3 survivors, 4 buildings. Bottleneck: hauling. You carried 40% of everything; they carried 60%." One-tap fix: *assign a hauler.* | Taps fix. | Dashboard and bottlenecks; the hand-off shown as a number. |
+| **8:30** | Scout tower blueprint: fog lifts to reveal the **radio tower ruin**, a scrapyard, and the calm Blight at the edge. **Sawmill** available; goal ribbon **"Settlers: 6 plank homes (0/6)"**. | Places the scout tower and sawmill. | Exploration; chains; tier goals. |
+| **9:30** | A **caravan** on the road (3-day timer), barter: *10 scrap → seeds (farm blueprint)*. | Optional trade. | Opportunity windows; barter. |
+| **10:00** | **"Winter in 6 days."** Quartermaster: *"Want me to prepare for winter?" [Auto-prepare] [I'll plan it].* | Chooses. | Seasons; delegation. |
 
-**State at 10:00:** about 9 survivors, 6 buildings, 1 chain, a visible tier goal, an unexplored ruin, a caravan deal and a winter forecast. That gives three open threads pulling the player forward, all positive and none threatening.
+**State at 10:00:** you plus about 6 survivors, 6 buildings, 1 chain, a tier goal, an unexplored ruin, a caravan deal and a winter forecast. The player has gone from carrying everything to carrying almost nothing, and can choose to keep gathering for fun.
 
----
+### The hero after the opening (always optional)
+- **Inspire aura:** nearby workers work a bit faster, so walking around the busy part of town is rewarding, not required.
+- **Builder:** helping at a site speeds construction.
+- **Expedition leader:** the hero can lead an expedition (better event-card options), leaving the town on autopilot.
+- **Gather for fun:** hand gathering stays as satisfying as at minute one.
+- **Idle behavior:** if you put the phone down, the hero auto-gathers near HQ or rests.
 
 ## 7. The first hour
 
@@ -199,7 +204,7 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 | Regions with bonuses, claim adjacency | **Keep and expand.** |
 | Depots, guard posts, physical hauling | **Keep;** they become part of logistics and squads. |
 | Production targets, policies | **Fold into the Governor.** |
-| Joystick hero, personal backpack, personal-delivery objective | **Remove from the default flow** (see decision below). |
+| Joystick hero, personal backpack, auto-gather | **Keep (owner decision).** It's the opening's core feel, and it becomes the optional hero later. The personal-delivery objective stays only in the opening. |
 | Gold, market quotas, supply contract | **Become barter caravans** (if barter is chosen). |
 | Nest, raids, loss caps | Nest → the first optional Blight clearing. Raids → only on Standard/Challenge. **Keep the loss caps.** |
 | Personal gear (hauler bag, ranged, armor) | **Becomes squad equipment** for expeditions. |
@@ -211,11 +216,11 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Hero avatar | Remove from the default flow; delete later if it's never used. |
+| 1 | Hero avatar | **DECIDED:** keep; hands-on start → autonomy; hero optional after the opening. |
 | 2 | Run length | 4–8 h to the Beacon, then endless. |
-| 3 | Expedition style | Auto-resolved but visible: pick team, gear and stance; watch the squad on the map; choice cards at events. No RTS micro. |
-| 4 | Complexity | Lean: about 10 goods, 4 tiers. |
-| 5 | Currency | Barter (drop gold). |
+| 3 | Expedition style | **DECIDED:** Auto-resolved but visible: pick team, gear and stance; watch the squad on the map; choice cards at events. No RTS micro. |
+| 4 | Complexity | **DECIDED:** Lean: about 10 goods, 4 tiers. |
+| 5 | Currency | **DECIDED:** Barter (drop gold). |
 | 6 | Map | Seeded procedural from hand-made region templates (replayable, still legible). |
 | 7 | Tone | Hopeful, cozy post-apocalypse: warm lights, recovering nature, named survivors with tiny personalities. |
 | 8 | Governor default | Auto for routine (housing, roles, hauling, winter prep); Suggest for big moves (expansion, expeditions). |
