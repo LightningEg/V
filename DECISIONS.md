@@ -27,3 +27,6 @@ Owner requests Android and to emulate Last Stronghold. Interpret as Android-firs
 
 ## P3 implementation defaults (owner requested P3)
 Existing hybrid construction and loadout design retained. Selected provisional footprint sizes, upgrade costs/effects, AStarGrid2D 1m navigation, workshop prerequisites, guard coverage preview and 3x3 bounded sections in existing 48m map. No timers, automatic loss or new currencies. P3 defense remains a coverage/position model until P4. No demolition tool added in this slice; placements are session-persistent until P5 save system. Owner review of pacing and UX still required.
+
+## P3.1 refinement defaults
+Owner requested deep review and refinements. Implemented previously approved demolition concept with provisional 50% material refund and no overflow; bounded 24-round HQ locker, separate worker-safe paths and clearer UI. No material economy redesign implemented: proposed gold recovery/market restock, section identities, staffed guard model and moving minimal saves before P4 are awaiting owner approval. See P3_REVIEW.md.

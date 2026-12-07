@@ -1,5 +1,5 @@
 # Project Outpost — Development roadmap
-Status: P3 implemented; 244/244 automated checks and signed Android v0.03 APK verified. Owner device playtest pending.
+Status: P3.1 refinements implemented and verified; critical finite-gold progression hole reproduced, P3.2 decisions and device playtest pending before P4.
 Owner: game design and playtest decisions (user). Implementation: coding agent.
 Target: a complete, replayable, low-stress 3D strategy/automation prototype. Godot 4 + GDScript; Android-first portrait mobile experience; Windows is a secondary preview.
 
@@ -123,7 +123,7 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 | 0: Pre-production | Complete | D01–D08 approved; checkout fixed and bootstrap validated in P1 CI |
 | 1: Core feel | P1.1 implemented and verified | 81 base + 16 refinement checks; owner authorized P2 before graphical review |
 | 2: Faction economy | Playtest ready | 42 economy + 12 live physics checks; [Windows v0.02](https://github.com/LightningEg/V/actions/runs/47718991051/artifacts/16016881349) |
-| 3: Strategy & construction | Playtest ready | 79/79 P3 checks; [Android v0.03](https://github.com/LightningEg/V/actions/runs/47723308894/artifacts/16018338297) |
+| 3: Strategy & construction | P3.1 build ready; review open | 271 assertions met, including one expected gold-hole diagnostic; [Android v0.031](https://github.com/LightningEg/V/actions/runs/47724599271/artifacts/16019361819) |
 | 4: Threat & recovery | Not started | — |
 | 5: Autonomy | Not started | — |
 | 6: Alpha | Not started | — |
@@ -140,3 +140,6 @@ Owner directed Android and Last Stronghold-style interaction. Portrait, floating
 P2m implementation and automated verification complete: 165/165 checks, signed ARM64 debug APK and package validation passed. [Android build](https://github.com/LightningEg/V/actions/runs/47721242334/artifacts/16017817237). Real-device playtest, safe-area and visual refinement pending; P3 follows review. Android is the primary target, Windows secondary.
 
 P3 verification: https://github.com/LightningEg/V/actions/runs/47723308894 — all 244 checks passed. Grid footprint, route clearance, depot logistics, gear, ammo, expansion and mobile tabs verified. Device playtest and actual guard combat remain open (P4). Durable saves remain P5.
+
+## P3.1 / proposed P3.2 gate
+See P3_REVIEW.md. P3.1 fixes demolition, cargo-preserving reroutes, worker safe routes, ammo locker and management feedback. P3.2 proposed: close gold exhaustion, refine territory value and guard assignments, minimal durable saves before P4, verify full economy playthrough and Android UX. Owner approval required for material changes. No P4 implementation started.
