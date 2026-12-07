@@ -50,8 +50,10 @@ func _run() -> void:
 		w.gather_once()
 	w.guide.refresh(w)
 	check(w.inventory.cargo_snapshot()["wood"]>=12 and w.guide.recommended=="scrap","guide counts wood already carried")
-	w.player.global_position=Vector3(11.35,0.8,0.5)
-	for i in range(4):
+	w.player.global_position=Vector3(11.35,0.8,0.2)
+	for i in range(12):
+		if w.inventory.cargo_total()>=w.inventory.cargo_capacity:
+			break
 		w.gather_once()
 	w.guide.refresh(w)
 	check(w.inventory.cargo_total()==20 and w.guide.recommended=="hq","full bag recommends deposit, not more gathering")
