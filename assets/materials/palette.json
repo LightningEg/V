@@ -1,0 +1,1136 @@
+{
+  "atlas": "palette_atlas.png",
+  "size": 256,
+  "swatch_px": 16,
+  "note": "uv = swatch centre, glTF convention (v from top). Emissive swatches: lamp_yellow, blight_glow.",
+  "colors": {
+    "olive_dark": {
+      "hex": "#4A5638",
+      "cell": [
+        0,
+        0
+      ],
+      "uv": [
+        0.03125,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "olive": {
+      "hex": "#6B7B4B",
+      "cell": [
+        1,
+        0
+      ],
+      "uv": [
+        0.09375,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "sage": {
+      "hex": "#8A9A5B",
+      "cell": [
+        2,
+        0
+      ],
+      "uv": [
+        0.15625,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "leaf": {
+      "hex": "#7E9A4E",
+      "cell": [
+        3,
+        0
+      ],
+      "uv": [
+        0.21875,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "wood_dark": {
+      "hex": "#5C3D26",
+      "cell": [
+        4,
+        0
+      ],
+      "uv": [
+        0.28125,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "wood": {
+      "hex": "#8B5E3C",
+      "cell": [
+        5,
+        0
+      ],
+      "uv": [
+        0.34375,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "wood_light": {
+      "hex": "#A9774F",
+      "cell": [
+        6,
+        0
+      ],
+      "uv": [
+        0.40625,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "rust": {
+      "hex": "#B5562B",
+      "cell": [
+        7,
+        0
+      ],
+      "uv": [
+        0.46875,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "rust_light": {
+      "hex": "#C9733A",
+      "cell": [
+        8,
+        0
+      ],
+      "uv": [
+        0.53125,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "concrete_dark": {
+      "hex": "#5E5E5A",
+      "cell": [
+        9,
+        0
+      ],
+      "uv": [
+        0.59375,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "concrete": {
+      "hex": "#8C8C86",
+      "cell": [
+        10,
+        0
+      ],
+      "uv": [
+        0.65625,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "concrete_light": {
+      "hex": "#B4B2A9",
+      "cell": [
+        11,
+        0
+      ],
+      "uv": [
+        0.71875,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "cream": {
+      "hex": "#E8DFC8",
+      "cell": [
+        12,
+        0
+      ],
+      "uv": [
+        0.78125,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "water": {
+      "hex": "#4E8FA3",
+      "cell": [
+        13,
+        0
+      ],
+      "uv": [
+        0.84375,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "snow": {
+      "hex": "#F2F4F5",
+      "cell": [
+        14,
+        0
+      ],
+      "uv": [
+        0.90625,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "lamp_yellow": {
+      "hex": "#F2C14E",
+      "cell": [
+        15,
+        0
+      ],
+      "uv": [
+        0.96875,
+        0.03125
+      ],
+      "source": "brief"
+    },
+    "blight_purple": {
+      "hex": "#8E3FD1",
+      "cell": [
+        0,
+        1
+      ],
+      "uv": [
+        0.03125,
+        0.09375
+      ],
+      "source": "brief"
+    },
+    "blight_glow": {
+      "hex": "#C77DFF",
+      "cell": [
+        1,
+        1
+      ],
+      "uv": [
+        0.09375,
+        0.09375
+      ],
+      "source": "brief"
+    },
+    "storage_bluegrey": {
+      "hex": "#5F7482",
+      "cell": [
+        2,
+        1
+      ],
+      "uv": [
+        0.15625,
+        0.09375
+      ],
+      "source": "brief"
+    },
+    "housing_red": {
+      "hex": "#A8463A",
+      "cell": [
+        3,
+        1
+      ],
+      "uv": [
+        0.21875,
+        0.09375
+      ],
+      "source": "brief"
+    },
+    "military_olive": {
+      "hex": "#5B6B3A",
+      "cell": [
+        4,
+        1
+      ],
+      "uv": [
+        0.28125,
+        0.09375
+      ],
+      "source": "brief"
+    },
+    "ink": {
+      "hex": "#2B2B28",
+      "cell": [
+        5,
+        1
+      ],
+      "uv": [
+        0.34375,
+        0.09375
+      ],
+      "source": "addition"
+    },
+    "skin_light": {
+      "hex": "#E3B48E",
+      "cell": [
+        6,
+        1
+      ],
+      "uv": [
+        0.40625,
+        0.09375
+      ],
+      "source": "addition"
+    },
+    "skin_mid": {
+      "hex": "#B77F57",
+      "cell": [
+        7,
+        1
+      ],
+      "uv": [
+        0.46875,
+        0.09375
+      ],
+      "source": "addition"
+    },
+    "skin_dark": {
+      "hex": "#7A4E36",
+      "cell": [
+        8,
+        1
+      ],
+      "uv": [
+        0.53125,
+        0.09375
+      ],
+      "source": "addition"
+    },
+    "olive_dark_dk": {
+      "hex": "#3B452D",
+      "cell": [
+        0,
+        2
+      ],
+      "uv": [
+        0.03125,
+        0.15625
+      ],
+      "source": "shade of olive_dark"
+    },
+    "olive_dk": {
+      "hex": "#56623C",
+      "cell": [
+        1,
+        2
+      ],
+      "uv": [
+        0.09375,
+        0.15625
+      ],
+      "source": "shade of olive"
+    },
+    "sage_dk": {
+      "hex": "#6E7B49",
+      "cell": [
+        2,
+        2
+      ],
+      "uv": [
+        0.15625,
+        0.15625
+      ],
+      "source": "shade of sage"
+    },
+    "leaf_dk": {
+      "hex": "#657B3E",
+      "cell": [
+        3,
+        2
+      ],
+      "uv": [
+        0.21875,
+        0.15625
+      ],
+      "source": "shade of leaf"
+    },
+    "wood_dark_dk": {
+      "hex": "#4A311E",
+      "cell": [
+        4,
+        2
+      ],
+      "uv": [
+        0.28125,
+        0.15625
+      ],
+      "source": "shade of wood_dark"
+    },
+    "wood_dk": {
+      "hex": "#6F4B30",
+      "cell": [
+        5,
+        2
+      ],
+      "uv": [
+        0.34375,
+        0.15625
+      ],
+      "source": "shade of wood"
+    },
+    "wood_light_dk": {
+      "hex": "#875F3F",
+      "cell": [
+        6,
+        2
+      ],
+      "uv": [
+        0.40625,
+        0.15625
+      ],
+      "source": "shade of wood_light"
+    },
+    "rust_dk": {
+      "hex": "#914522",
+      "cell": [
+        7,
+        2
+      ],
+      "uv": [
+        0.46875,
+        0.15625
+      ],
+      "source": "shade of rust"
+    },
+    "rust_light_dk": {
+      "hex": "#A15C2E",
+      "cell": [
+        8,
+        2
+      ],
+      "uv": [
+        0.53125,
+        0.15625
+      ],
+      "source": "shade of rust_light"
+    },
+    "concrete_dark_dk": {
+      "hex": "#4B4B48",
+      "cell": [
+        9,
+        2
+      ],
+      "uv": [
+        0.59375,
+        0.15625
+      ],
+      "source": "shade of concrete_dark"
+    },
+    "concrete_dk": {
+      "hex": "#70706B",
+      "cell": [
+        10,
+        2
+      ],
+      "uv": [
+        0.65625,
+        0.15625
+      ],
+      "source": "shade of concrete"
+    },
+    "concrete_light_dk": {
+      "hex": "#908E87",
+      "cell": [
+        11,
+        2
+      ],
+      "uv": [
+        0.71875,
+        0.15625
+      ],
+      "source": "shade of concrete_light"
+    },
+    "cream_dk": {
+      "hex": "#BAB2A0",
+      "cell": [
+        12,
+        2
+      ],
+      "uv": [
+        0.78125,
+        0.15625
+      ],
+      "source": "shade of cream"
+    },
+    "water_dk": {
+      "hex": "#3E7282",
+      "cell": [
+        13,
+        2
+      ],
+      "uv": [
+        0.84375,
+        0.15625
+      ],
+      "source": "shade of water"
+    },
+    "snow_dk": {
+      "hex": "#C2C3C4",
+      "cell": [
+        14,
+        2
+      ],
+      "uv": [
+        0.90625,
+        0.15625
+      ],
+      "source": "shade of snow"
+    },
+    "blight_purple_dk": {
+      "hex": "#7232A7",
+      "cell": [
+        15,
+        2
+      ],
+      "uv": [
+        0.96875,
+        0.15625
+      ],
+      "source": "shade of blight_purple"
+    },
+    "storage_bluegrey_dk": {
+      "hex": "#4C5D68",
+      "cell": [
+        0,
+        3
+      ],
+      "uv": [
+        0.03125,
+        0.21875
+      ],
+      "source": "shade of storage_bluegrey"
+    },
+    "housing_red_dk": {
+      "hex": "#86382E",
+      "cell": [
+        1,
+        3
+      ],
+      "uv": [
+        0.09375,
+        0.21875
+      ],
+      "source": "shade of housing_red"
+    },
+    "military_olive_dk": {
+      "hex": "#49562E",
+      "cell": [
+        2,
+        3
+      ],
+      "uv": [
+        0.15625,
+        0.21875
+      ],
+      "source": "shade of military_olive"
+    },
+    "ink_dk": {
+      "hex": "#222220",
+      "cell": [
+        3,
+        3
+      ],
+      "uv": [
+        0.21875,
+        0.21875
+      ],
+      "source": "shade of ink"
+    },
+    "skin_light_dk": {
+      "hex": "#B69072",
+      "cell": [
+        4,
+        3
+      ],
+      "uv": [
+        0.28125,
+        0.21875
+      ],
+      "source": "shade of skin_light"
+    },
+    "skin_mid_dk": {
+      "hex": "#926646",
+      "cell": [
+        5,
+        3
+      ],
+      "uv": [
+        0.34375,
+        0.21875
+      ],
+      "source": "shade of skin_mid"
+    },
+    "skin_dark_dk": {
+      "hex": "#623E2B",
+      "cell": [
+        6,
+        3
+      ],
+      "uv": [
+        0.40625,
+        0.21875
+      ],
+      "source": "shade of skin_dark"
+    },
+    "olive_dark_dk2": {
+      "hex": "#2F3724",
+      "cell": [
+        7,
+        3
+      ],
+      "uv": [
+        0.46875,
+        0.21875
+      ],
+      "source": "shade of olive_dark"
+    },
+    "olive_dk2": {
+      "hex": "#444F30",
+      "cell": [
+        8,
+        3
+      ],
+      "uv": [
+        0.53125,
+        0.21875
+      ],
+      "source": "shade of olive"
+    },
+    "sage_dk2": {
+      "hex": "#58633A",
+      "cell": [
+        9,
+        3
+      ],
+      "uv": [
+        0.59375,
+        0.21875
+      ],
+      "source": "shade of sage"
+    },
+    "leaf_dk2": {
+      "hex": "#516332",
+      "cell": [
+        10,
+        3
+      ],
+      "uv": [
+        0.65625,
+        0.21875
+      ],
+      "source": "shade of leaf"
+    },
+    "wood_dark_dk2": {
+      "hex": "#3B2718",
+      "cell": [
+        11,
+        3
+      ],
+      "uv": [
+        0.71875,
+        0.21875
+      ],
+      "source": "shade of wood_dark"
+    },
+    "wood_dk2": {
+      "hex": "#593C26",
+      "cell": [
+        12,
+        3
+      ],
+      "uv": [
+        0.78125,
+        0.21875
+      ],
+      "source": "shade of wood"
+    },
+    "wood_light_dk2": {
+      "hex": "#6C4C33",
+      "cell": [
+        13,
+        3
+      ],
+      "uv": [
+        0.84375,
+        0.21875
+      ],
+      "source": "shade of wood_light"
+    },
+    "rust_dk2": {
+      "hex": "#74371C",
+      "cell": [
+        14,
+        3
+      ],
+      "uv": [
+        0.90625,
+        0.21875
+      ],
+      "source": "shade of rust"
+    },
+    "rust_light_dk2": {
+      "hex": "#814A25",
+      "cell": [
+        15,
+        3
+      ],
+      "uv": [
+        0.96875,
+        0.21875
+      ],
+      "source": "shade of rust_light"
+    },
+    "concrete_dark_dk2": {
+      "hex": "#3C3C3A",
+      "cell": [
+        0,
+        4
+      ],
+      "uv": [
+        0.03125,
+        0.28125
+      ],
+      "source": "shade of concrete_dark"
+    },
+    "concrete_dk2": {
+      "hex": "#5A5A56",
+      "cell": [
+        1,
+        4
+      ],
+      "uv": [
+        0.09375,
+        0.28125
+      ],
+      "source": "shade of concrete"
+    },
+    "concrete_light_dk2": {
+      "hex": "#73726C",
+      "cell": [
+        2,
+        4
+      ],
+      "uv": [
+        0.15625,
+        0.28125
+      ],
+      "source": "shade of concrete_light"
+    },
+    "cream_dk2": {
+      "hex": "#948F80",
+      "cell": [
+        3,
+        4
+      ],
+      "uv": [
+        0.21875,
+        0.28125
+      ],
+      "source": "shade of cream"
+    },
+    "water_dk2": {
+      "hex": "#325C68",
+      "cell": [
+        4,
+        4
+      ],
+      "uv": [
+        0.28125,
+        0.28125
+      ],
+      "source": "shade of water"
+    },
+    "snow_dk2": {
+      "hex": "#9B9C9D",
+      "cell": [
+        5,
+        4
+      ],
+      "uv": [
+        0.34375,
+        0.28125
+      ],
+      "source": "shade of snow"
+    },
+    "blight_purple_dk2": {
+      "hex": "#5B2886",
+      "cell": [
+        6,
+        4
+      ],
+      "uv": [
+        0.40625,
+        0.28125
+      ],
+      "source": "shade of blight_purple"
+    },
+    "storage_bluegrey_dk2": {
+      "hex": "#3D4A53",
+      "cell": [
+        7,
+        4
+      ],
+      "uv": [
+        0.46875,
+        0.28125
+      ],
+      "source": "shade of storage_bluegrey"
+    },
+    "housing_red_dk2": {
+      "hex": "#6C2D25",
+      "cell": [
+        8,
+        4
+      ],
+      "uv": [
+        0.53125,
+        0.28125
+      ],
+      "source": "shade of housing_red"
+    },
+    "military_olive_dk2": {
+      "hex": "#3A4425",
+      "cell": [
+        9,
+        4
+      ],
+      "uv": [
+        0.59375,
+        0.28125
+      ],
+      "source": "shade of military_olive"
+    },
+    "ink_dk2": {
+      "hex": "#1C1C1A",
+      "cell": [
+        10,
+        4
+      ],
+      "uv": [
+        0.65625,
+        0.28125
+      ],
+      "source": "shade of ink"
+    },
+    "skin_light_dk2": {
+      "hex": "#91735B",
+      "cell": [
+        11,
+        4
+      ],
+      "uv": [
+        0.71875,
+        0.28125
+      ],
+      "source": "shade of skin_light"
+    },
+    "skin_mid_dk2": {
+      "hex": "#755138",
+      "cell": [
+        12,
+        4
+      ],
+      "uv": [
+        0.78125,
+        0.28125
+      ],
+      "source": "shade of skin_mid"
+    },
+    "skin_dark_dk2": {
+      "hex": "#4E3223",
+      "cell": [
+        13,
+        4
+      ],
+      "uv": [
+        0.84375,
+        0.28125
+      ],
+      "source": "shade of skin_dark"
+    },
+    "olive_dark_lt": {
+      "hex": "#6B745C",
+      "cell": [
+        14,
+        4
+      ],
+      "uv": [
+        0.90625,
+        0.28125
+      ],
+      "source": "shade of olive_dark"
+    },
+    "olive_lt": {
+      "hex": "#86936B",
+      "cell": [
+        15,
+        4
+      ],
+      "uv": [
+        0.96875,
+        0.28125
+      ],
+      "source": "shade of olive"
+    },
+    "sage_lt": {
+      "hex": "#9FAC79",
+      "cell": [
+        0,
+        5
+      ],
+      "uv": [
+        0.03125,
+        0.34375
+      ],
+      "source": "shade of sage"
+    },
+    "leaf_lt": {
+      "hex": "#95AC6E",
+      "cell": [
+        1,
+        5
+      ],
+      "uv": [
+        0.09375,
+        0.34375
+      ],
+      "source": "shade of leaf"
+    },
+    "wood_dark_lt": {
+      "hex": "#79604D",
+      "cell": [
+        2,
+        5
+      ],
+      "uv": [
+        0.15625,
+        0.34375
+      ],
+      "source": "shade of wood_dark"
+    },
+    "wood_lt": {
+      "hex": "#A07B5F",
+      "cell": [
+        3,
+        5
+      ],
+      "uv": [
+        0.21875,
+        0.34375
+      ],
+      "source": "shade of wood"
+    },
+    "wood_light_lt": {
+      "hex": "#B88F6F",
+      "cell": [
+        4,
+        5
+      ],
+      "uv": [
+        0.28125,
+        0.34375
+      ],
+      "source": "shade of wood_light"
+    },
+    "rust_lt": {
+      "hex": "#C27451",
+      "cell": [
+        5,
+        5
+      ],
+      "uv": [
+        0.34375,
+        0.34375
+      ],
+      "source": "shade of rust"
+    },
+    "rust_light_lt": {
+      "hex": "#D38C5D",
+      "cell": [
+        6,
+        5
+      ],
+      "uv": [
+        0.40625,
+        0.34375
+      ],
+      "source": "shade of rust_light"
+    },
+    "concrete_dark_lt": {
+      "hex": "#7B7B78",
+      "cell": [
+        7,
+        5
+      ],
+      "uv": [
+        0.46875,
+        0.34375
+      ],
+      "source": "shade of concrete_dark"
+    },
+    "concrete_lt": {
+      "hex": "#A1A19C",
+      "cell": [
+        8,
+        5
+      ],
+      "uv": [
+        0.53125,
+        0.34375
+      ],
+      "source": "shade of concrete"
+    },
+    "concrete_light_lt": {
+      "hex": "#C2C0B8",
+      "cell": [
+        9,
+        5
+      ],
+      "uv": [
+        0.59375,
+        0.34375
+      ],
+      "source": "shade of concrete_light"
+    },
+    "cream_lt": {
+      "hex": "#ECE5D2",
+      "cell": [
+        10,
+        5
+      ],
+      "uv": [
+        0.65625,
+        0.34375
+      ],
+      "source": "shade of cream"
+    },
+    "water_lt": {
+      "hex": "#6EA3B4",
+      "cell": [
+        11,
+        5
+      ],
+      "uv": [
+        0.71875,
+        0.34375
+      ],
+      "source": "shade of water"
+    },
+    "snow_lt": {
+      "hex": "#F4F6F7",
+      "cell": [
+        12,
+        5
+      ],
+      "uv": [
+        0.78125,
+        0.34375
+      ],
+      "source": "shade of snow"
+    },
+    "blight_purple_lt": {
+      "hex": "#A262D9",
+      "cell": [
+        13,
+        5
+      ],
+      "uv": [
+        0.84375,
+        0.34375
+      ],
+      "source": "shade of blight_purple"
+    },
+    "storage_bluegrey_lt": {
+      "hex": "#7C8D98",
+      "cell": [
+        14,
+        5
+      ],
+      "uv": [
+        0.90625,
+        0.34375
+      ],
+      "source": "shade of storage_bluegrey"
+    },
+    "housing_red_lt": {
+      "hex": "#B8675D",
+      "cell": [
+        15,
+        5
+      ],
+      "uv": [
+        0.96875,
+        0.34375
+      ],
+      "source": "shade of housing_red"
+    },
+    "military_olive_lt": {
+      "hex": "#79865D",
+      "cell": [
+        0,
+        6
+      ],
+      "uv": [
+        0.03125,
+        0.40625
+      ],
+      "source": "shade of military_olive"
+    },
+    "ink_lt": {
+      "hex": "#51514F",
+      "cell": [
+        1,
+        6
+      ],
+      "uv": [
+        0.09375,
+        0.40625
+      ],
+      "source": "shade of ink"
+    },
+    "skin_light_lt": {
+      "hex": "#E8C2A2",
+      "cell": [
+        2,
+        6
+      ],
+      "uv": [
+        0.15625,
+        0.40625
+      ],
+      "source": "shade of skin_light"
+    },
+    "skin_mid_lt": {
+      "hex": "#C49675",
+      "cell": [
+        3,
+        6
+      ],
+      "uv": [
+        0.21875,
+        0.40625
+      ],
+      "source": "shade of skin_mid"
+    },
+    "skin_dark_lt": {
+      "hex": "#926E5A",
+      "cell": [
+        4,
+        6
+      ],
+      "uv": [
+        0.28125,
+        0.40625
+      ],
+      "source": "shade of skin_dark"
+    }
+  }
+}
