@@ -11,6 +11,9 @@ var contract_done := false
 var assignments := {}
 var first_assigned := false
 var last_result := ""
+var targets := {"wood":40,"scrap":30,"food":14}
+var guard_posts := {}
+var market_stage := 0
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
@@ -51,17 +54,25 @@ func assign(id: int, role: String) -> bool:
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
+	if role!="guard":
+		guard_posts.erase(id)
 	if KINDS.has(role):
 		first_assigned = true
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
 	return true
 
-func recruit() -> int:
+func recruit(recovery: bool = false) -> int:
 	if recruited >= max_recruits:
 		last_result = "Population capacity reached."
 		return -1
 	var price_data: Dictionary = config["workers"]["recruit_cost"]
-	if not ledger.transact({"food":int(price_data["food"]),"gold":int(price_data["gold"])},{}):
+	var costs: Dictionary={"food":int(price_data["food"]),"gold":int(price_data["gold"])}
+	if recovery:
+		costs=recovery_cost(costs)
+		if costs.is_empty():
+			last_result="Recovery only when gold is insufficient."
+			return -1
+	if not ledger.transact(costs,{}):
 		last_result = "Recruitment needs surplus food and gold."
 		return -1
 	var id := recruited
@@ -80,4 +91,49 @@ func complete_contract() -> bool:
 		return false
 	contract_done = true
 	last_result = "Supply contract completed: +%d gold." % int(c["gold"])
+	return true
+
+# Direct non-transferable substitution. Only the missing gold for this goal is
+# replaced by surplus materials, never credited to treasury. No repeat grant.
+func recovery_cost(normal: Dictionary) -> Dictionary:
+	var missing:=int(normal.get("gold",0))-ledger.gold()
+	if missing<=0:
+		return {}
+	var result:=normal.duplicate()
+	result["gold"]=ledger.gold()
+	result["wood"]=int(result.get("wood",0))+missing*int(config["market"]["recovery_wood_per_gold"])
+	return result
+
+func on_claim(count: int) -> void:
+	var stage:=count-1
+	if stage<=market_stage:
+		return
+	# Only a new territory can unlock a new batch; no opening/closing or waiting.
+	var units:=int(config["market"]["milestone_units"])*(stage-market_stage)
+	var cap:=int(config["market"]["offer_units"])
+	for kind in KINDS:
+		buy_left[kind]=mini(cap,int(buy_left[kind])+units)
+		sell_left[kind]=mini(cap,int(sell_left[kind])+units)
+	market_stage=stage
+	last_result="New finite market offers unlocked."
+
+func set_target(kind: String, amount: int) -> bool:
+	if not KINDS.has(kind) or amount<0 or amount>ledger.storage_capacity:
+		last_result="Target must be within shared storage capacity."
+		return false
+	targets[kind]=amount
+	last_result="%s target %d." % [kind.capitalize(),amount]
+	return true
+
+func assign_guard(id: int, post: String, valid_posts: Array) -> bool:
+	if not assignments.has(id) or not valid_posts.has(post):
+		last_result="Choose an existing guard post."
+		return false
+	for other in guard_posts:
+		if other!=id and guard_posts[other]==post:
+			last_result="This post already has an assigned recruit."
+			return false
+	assignments[id]="guard"
+	guard_posts[id]=post
+	last_result="Recruit %d assigned to %s." % [id+1,post]
 	return true

@@ -36,7 +36,8 @@ func _run() -> void:
 	check(not gear.retrieve_ammo(),"full ammo blocks retrieval")
 	check(gear.store_ammo() and gear.equip_bag("standard") and gear.retrieve_ammo() and gear.ammo_locker==0 and gear.magazine+gear.reserve==ammo,"round trip conserves exact ammunition")
 	var town:=Settlement.new(ledger,cfg)
-	check(town.worker_path(Vector3(10,0,-7),Vector3(10,0,-15)).all(func(p):return not Layout.inside_arena(p)),"worker route avoids optional arena")
+	var safe_path:=town.worker_path(Vector3(10,0,-7),Vector3(10,0,-15))
+	check(not safe_path.is_empty() and safe_path.all(func(p):return not Layout.inside_arena(p)),"worker route avoids optional arena")
 	check(town.path(Settlement.HQ,Vector3(0,0,-2)).is_empty(),"blocked endpoint cannot silently become arrival")
 	check(town.place("depot",Vector2i(8,10),false),"depot fixture: "+town.last_result)
 	check(town.buildings.size()==1,"depot present")
@@ -73,7 +74,7 @@ func _run() -> void:
 	check(ledger.stock_snapshot()["wood"]==before["wood"]+5,"worker cargo conserved")
 	worker.queue_free()
 	await process_frame
-	# Reproduce economic hole rather than change the finite offer design without approval.
+	# Reproduce previous economic hole, then verify the non-transferable recovery.
 	var poor:=Ledger.new(20,500,{"wood":100,"scrap":100,"food":100,"gold":10})
 	poor.reserves=cfg["economy"]["reserve"].duplicate()
 	var econ:=Economy.new(poor,cfg)
@@ -82,7 +83,9 @@ func _run() -> void:
 		econ.trade(kind,"sell",10)
 		econ.trade(kind,"buy",10)
 	econ.recruit()
-	check(poor.gold()<10 and econ.contract_done and econ.sell_left.values().all(func(v):return v==0),"AUDIT: finite gold can be exhausted after legitimate trade and recruitment")
+	check(poor.gold()<10 and econ.contract_done and econ.sell_left.values().all(func(v):return v==0),"bad trade sequence exhausts ordinary gold")
+	var recovery:=econ.recovery_cost({"wood":30,"scrap":20,"gold":10})
+	check(recovery["wood"]==40 and recovery["gold"]==0,"recovery substitutes only missing gold, never mints it")
 	var world:=MAIN.instantiate() as World
 	root.add_child(world)
 	await process_frame

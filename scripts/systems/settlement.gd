@@ -7,6 +7,8 @@ const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
+const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
+const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
 var ledger: Ledger
 var cfg: Dictionary
@@ -37,6 +39,9 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	_reserve_rect(Rect2(-1,-8,2,2))
 	# Protect all six recruit home positions and their approach.
 	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
+	for section in EXTRA_GOALS:
+		for point in EXTRA_GOALS[section].values():
+			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
 	_rebuild_nav()
 
 func _reserve_rect(rect: Rect2) -> void:
@@ -110,19 +115,30 @@ func adjacent(section: Vector2i) -> bool:
 			return true
 	return false
 
-func claim(section: Vector2i,assigned: bool) -> bool:
+func claim(section: Vector2i,assigned: bool,recovery_cost: Dictionary={}) -> bool:
 	if not adjacent(section):
 		last_result="Select an adjacent unowned section."
 		return false
 	if not opening_complete(assigned) or not (has_building("depot") or has_building("guard_post")):
 		last_result="Complete deposits, assign a recruit, build a depot or guard post."
 		return false
-	if not ledger.transact(cost("claim"),{}):
+	var payment:=cost("claim")
+	if not recovery_cost.is_empty():
+		var missing:=int(payment["gold"])-ledger.gold()
+		if missing<=0:
+			last_result="Recovery not needed."
+			return false
+		payment["gold"]=ledger.gold()
+		payment["wood"]+=missing*int(cfg["market"]["recovery_wood_per_gold"])
+		if payment!=recovery_cost:
+			last_result="Invalid recovery payment."
+			return false
+	if not ledger.transact(payment,{}):
 		last_result="Claim needs surplus wood, scrap and gold."
 		return false
 	owned[section]=true
 	revision+=1
-	last_result="Territory claimed."
+	last_result=REGIONS[section][0]+" claimed · "+REGIONS[section][1]
 	return true
 
 func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
@@ -235,6 +251,13 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
+	if kind=="depot":
+		var section:=section_of(anchor)
+		for b in buildings:
+			if b["kind"]=="depot" and section_of(b["anchor"])==section:
+				return {"ok":false,"reason":"One depot per section."}
+		if depot_count()>=int(cfg["strategy"]["max_depots"]):
+			return {"ok":false,"reason":"Settlement depot limit reached."}
 	var rect:=building_rect(cells)
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
@@ -243,7 +266,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
-	for goal in GOALS.values():
+	for goal in all_goals():
 		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
 	for b in buildings:
@@ -269,12 +292,14 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 		occupied[c]=kind
 	_rebuild_nav()
 	if kind=="depot":
-		ledger.storage_capacity+=int(cfg["buildings"]["depot"]["extra_storage"])
+		ledger.storage_capacity+=depot_capacity(anchor)
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" built."
 	return true
 
-func destination(role: String,from: Vector3) -> Vector3:
+func destination(role: String,from: Vector3,post: String="") -> Vector3:
+	if role=="guard" and not post.is_empty():
+		return post_position(post)
 	if role=="guard":
 		var nearest: Vector3=GOALS["guard"]
 		var best_distance:=INF
@@ -287,7 +312,17 @@ func destination(role: String,from: Vector3) -> Vector3:
 						best_distance=d
 						nearest=b["access"]
 		return nearest
-	return GOALS.get(role,HQ)
+	var best: Vector3=GOALS.get(role,HQ)
+	var best_path:=worker_path(from,best)
+	var distance:=route_length(from,best_path) if not best_path.is_empty() else INF
+	for section in EXTRA_GOALS:
+		if owned.has(section) and EXTRA_GOALS[section].has(role):
+			var point: Vector3=EXTRA_GOALS[section][role]
+			var candidate:=worker_path(from,point)
+			if not candidate.is_empty() and route_length(from,candidate)<distance:
+				best=point
+				distance=route_length(from,candidate)
+	return best
 
 func deposit_route(from: Vector3) -> Array[Vector3]:
 	var best:=worker_path(from,HQ)
@@ -295,7 +330,7 @@ func deposit_route(from: Vector3) -> Array[Vector3]:
 	for b in buildings:
 		if b["kind"]!="depot":
 			continue
-		var candidate:=path(from,b["access"])
+		var candidate:=worker_path(from,b["access"])
 		if candidate.is_empty():
 			continue
 		var length:=route_length(from,candidate)
@@ -340,7 +375,7 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 	var kind: String=item["kind"]
 	var cap:=ledger.storage_capacity
 	if kind=="depot":
-		cap-=int(cfg["buildings"]["depot"]["extra_storage"])
+		cap-=depot_capacity(item["anchor"])
 	var refund: Dictionary={}
 	var total:=0
 	for key in cost(kind):
@@ -373,3 +408,47 @@ func demolish(cell: Vector2i) -> bool:
 
 func is_dropoff(point: Vector3) -> bool:
 	return Vector3(point.x,0,point.z).distance_to(HQ)<=0.2 or at_depot(point)
+
+func all_goals() -> Array:
+	var result:=GOALS.values()
+	# Preserve access even before the new region is bought.
+	for section in EXTRA_GOALS:
+		result.append_array(EXTRA_GOALS[section].values())
+	return result
+
+func depot_count() -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]=="depot":
+			count+=1
+	return count
+
+func depot_capacity(anchor: Vector2i) -> int:
+	return int(cfg["buildings"]["depot"]["extra_storage"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
+
+func post_key(anchor: Vector2i) -> String:
+	return "Post %d,%d" % [anchor.x,anchor.y]
+
+func post_keys() -> Array:
+	var result:Array=["HQ watch"]
+	for b in buildings:
+		if b["kind"]=="guard_post":
+			result.append(post_key(b["anchor"]))
+	return result
+
+func post_position(key: String) -> Vector3:
+	for b in buildings:
+		if b["kind"]=="guard_post" and post_key(b["anchor"])==key:
+			return b["access"]
+	return GOALS["guard"]
+
+func post_radius(key: String,base_radius: float) -> float:
+	for b in buildings:
+		if b["kind"]=="guard_post" and post_key(b["anchor"])==key and section_of(b["anchor"])==Vector2i(1,0):
+			return base_radius+2.0
+	return base_radius
+
+func regional_factor(role: String) -> float:
+	if (role=="wood" and owned.has(Vector2i(0,1))) or (role=="scrap" and owned.has(Vector2i(2,1))) or (role=="food" and owned.has(Vector2i(0,2))):
+		return float(cfg["strategy"]["regional_work_factor"])
+	return 1.0

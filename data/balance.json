@@ -95,7 +95,9 @@
       "wood": 6,
       "scrap": 4,
       "gold": 28
-    }
+    },
+    "recovery_wood_per_gold": 1,
+    "milestone_units": 5
   },
   "buildings": {
     "depot": {
@@ -171,6 +173,8 @@
     "ranged_cooldown": 0.8,
     "guard_radius": 6,
     "guard_bonus": 3,
-    "demolition_refund": 0.5
+    "demolition_refund": 0.5,
+    "regional_work_factor": 0.85,
+    "max_depots": 4
   }
 }

@@ -156,6 +156,11 @@ static func validate(data: Dictionary) -> String:
 		if not data.get(key) is Dictionary:
 			return "Missing P3 section: "+key
 	var strategy: Dictionary=data["strategy"]
+	for key in ["recovery_wood_per_gold","milestone_units"]:
+		if not _positive(market.get(key)) or fmod(float(market[key]),1.0)!=0.0:
+			return "Invalid recovery or milestone quantity"
+	if not _positive(strategy.get("regional_work_factor")) or float(strategy["regional_work_factor"])>1.0 or not _positive(strategy.get("max_depots")) or int(strategy["max_depots"])>9:
+		return "Invalid regional balance"
 	if not _positive(strategy.get("demolition_refund")) or float(strategy["demolition_refund"])>1.0:
 		return "Invalid demolition refund"
 	for key in ["hauler_capacity","hauler_ammo","hauler_speed_factor","tool_factor","logistics_factor","armor_factor","ranged_range","ranged_arc","ranged_damage","ranged_cooldown","guard_radius","guard_bonus"]:

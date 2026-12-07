@@ -3,6 +3,10 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 var settlement: Settlement
 var route_revision := -1
+var guard_post := ""
+var production_target := -1
+var in_flight_other := 0
+var work_factor := 1.0
 var recruit_id := 0
 var requested_role := "idle"
 var role := "idle"
@@ -91,8 +95,11 @@ func _start_role() -> void:
 		else:
 			state = "idle"
 		return
+	if role in ["wood","scrap","food"] and production_target==0:
+		state="target met"
+		return
 	if settlement != null:
-		route = settlement.worker_path(position,settlement.destination(role,position))
+		route = settlement.worker_path(position,settlement.destination(role,position,guard_post))
 		state = "outbound" if not route.is_empty() else "path blocked"
 	else:
 		route.assign(routes[role])
@@ -140,7 +147,7 @@ func step(delta: float, ledger: Ledger) -> void:
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
 		if state=="outbound" or state=="guarding":
-			route=settlement.path(position,settlement.destination(role,position))
+			route=settlement.worker_path(position,settlement.destination(role,position,guard_post))
 			state="outbound" if not route.is_empty() else "path blocked"
 		elif state=="going_home":
 			route=settlement.worker_path(position,home)
@@ -159,22 +166,30 @@ func step(delta: float, ledger: Ledger) -> void:
 	if state == "idle":
 		if requested_role != role:
 			_start_role()
+	elif state=="target met":
+		if requested_role!=role:
+			_start_role()
+		elif needs_production(ledger):
+			_start_role()
 	elif state == "outbound":
-		if _travel(delta):
+		if role in ["wood","scrap","food"] and not needs_production(ledger):
+			_begin_return()
+		elif _travel(delta):
 			state = "guarding" if role == "guard" else "gathering"
 			elapsed = 0.0
 	elif state == "gathering":
 		if requested_role != role:
 			_begin_return()
-		elif ledger.free_storage() <= 0 and cargo == 0:
+		elif not needs_production(ledger):
 			_begin_return()
 		else:
 			elapsed += delta
-			while elapsed >= interval and cargo < cap:
-				elapsed -= interval
+			var cadence:=interval*work_factor
+			while elapsed >= cadence and cargo < cap and needs_production(ledger):
+				elapsed -= cadence
 				cargo_kind = role
 				cargo += 1
-			if cargo >= cap:
+			if cargo >= cap or not needs_production(ledger):
 				_begin_return()
 	elif state=="going_home":
 		if requested_role!="idle":
@@ -195,9 +210,11 @@ func step(delta: float, ledger: Ledger) -> void:
 			_refresh()
 			return
 		cargo_kind = ""
-		if requested_role in ["wood","scrap","food"] and ledger.free_storage() <= 0:
+		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):
 			# Wait at HQ without restarting useless trips. No artificial timer.
 			role = requested_role
+			if ledger.free_storage()>0:
+				state="target met"
 			_refresh()
 			return
 		_start_role()
@@ -214,3 +231,23 @@ func _refresh() -> void:
 
 func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]
+
+func needs_production(ledger: Ledger,kind: String="") -> bool:
+	var chosen:=role if kind.is_empty() else kind
+	if not ["wood","scrap","food"].has(chosen):
+		return false
+	if ledger.free_storage()<=0:
+		return false
+	return production_target<0 or int(ledger.stock_snapshot()[chosen])+in_flight_other+cargo<production_target
+
+func set_guard_post(post: String) -> void:
+	if post==guard_post:
+		return
+	guard_post=post
+	if role=="guard" and requested_role=="guard":
+		_start_role()
+	else:
+		request_role("guard")
+
+func ready_guard() -> bool:
+	return settlement!=null and role=="guard" and requested_role=="guard" and state=="guarding" and not guard_post.is_empty() and settlement.post_keys().has(guard_post) and position.distance_to(settlement.post_position(guard_post))<0.25
