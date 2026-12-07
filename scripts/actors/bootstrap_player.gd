@@ -1,6 +1,7 @@
 extends CharacterBody3D
 const Art=preload("res://scripts/view/field_art.gd")
 const SimHero=preload("res://scripts/sim/sim_hero.gd")
+const ActorModel=preload("res://scripts/view/actor_model.gd")
 var _figure: Node3D
 var _selection: MeshInstance3D
 var player_locator: Label3D
@@ -69,7 +70,8 @@ func _ready() -> void:
 	visual.material_override = material
 	add_child(visual)
 	visual.hide()
-	_figure=Art.figure(self,material,1.5,-0.75,false,true)
+	var model: Node3D=ActorModel.create(self,"survivor_b",1.5,-0.75)
+	_figure=model if model!=null else Art.figure(self,material,1.5,-0.75,false,true)
 	var ring:=CylinderMesh.new()
 	ring.top_radius=0.51
 	ring.bottom_radius=0.51
@@ -155,7 +157,7 @@ func sync_view(ahead_seconds: float = 0.0) -> void:
 	global_position = hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
 	if hero.facing.length_squared() > 0.0001:
 		rotation.y = atan2(-facing.x, -facing.z)
-	Art.pose(_figure, position, false)
+	_pose_figure()
 
 func _physics_process(delta: float) -> void:
 	manual_intent = Vector2.ZERO if input_locked else (Input.get_vector("move_left", "move_right", "move_up", "move_down") + touch_intent).limit_length(1.0)
@@ -177,11 +179,17 @@ func _create_equipment() -> void:
 	Art.box(_ranged_visual,"Barrel",Vector3(0.065,0.07,0.35),Vector3(0,0.15,-0.48),Color("#727f77"))
 	Art.box(_ranged_visual,"Stock",Vector3(0.11,0.14,0.21),Vector3(0,0.12,0.12),Color("#91784f"))
 	_armor_visual=Node3D.new()
-	_figure.add_child(_armor_visual)
+	# Gear hangs on the node (not the model) so it never inherits the rig's flip/scale.
+	var model_rig:=_figure is ActorModel
+	(self if model_rig else _figure).add_child(_armor_visual)
+	if model_rig:
+		_armor_visual.position.y=-0.75
 	Art.box(_armor_visual,"ChestPlate",Vector3(0.40,0.34,0.06),Vector3(0,0.83,-0.19),Color("#647c7a"))
 	Art.box(_armor_visual,"PlateStripe",Vector3(0.32,0.055,0.065),Vector3(0,0.90,-0.22),Color("#d1b87d"))
 	_large_pack=Node3D.new()
-	_figure.add_child(_large_pack)
+	(self if model_rig else _figure).add_child(_large_pack)
+	if model_rig:
+		_large_pack.position.y=-0.75
 	Art.box(_large_pack,"HaulerFrame",Vector3(0.46,0.53,0.24),Vector3(0,0.85,0.31),Color("#5c6d52"))
 	Art.box(_large_pack,"HaulerRoll",Vector3(0.48,0.15,0.22),Vector3(0,1.16,0.31),Color("#c2aa74"))
 	set_equipment("standard","melee",false)
@@ -195,3 +203,19 @@ func set_equipment(bag: String,weapon: String,armored: bool) -> void:
 	_ranged_visual.visible=weapon=="ranged"
 	_armor_visual.visible=armored
 	_large_pack.visible=bag=="hauler"
+
+func _pose_figure() -> void:
+	if _figure is ActorModel:
+		var view:=_figure as ActorModel
+		view.rotation.y=PI  # the node already turns toward facing; the rig faces +Z
+		var moving: bool=Vector2(hero.velocity.x,hero.velocity.z).length()>0.4
+		if hero.dash_time>0.0:
+			view.play("run",1.6)
+		elif hero.attack_phase=="windup" or hero.attack_phase=="recovery":
+			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
+		elif moving:
+			view.play("run" if hero.velocity.length()>4.0 else "walk",clampf(hero.velocity.length()/4.0,0.6,1.4))
+		else:
+			view.play("idle")
+	else:
+		Art.pose(_figure, position, false)

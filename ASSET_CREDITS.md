@@ -25,3 +25,6 @@ Original procedural region ground patches, tree boughs, roof solar detail, suppl
 
 ## v0.20
 Original procedural static mesh combinations and equipment-aware actor presentation, role tinting and simplified decoration. No imported third-party art, textures, audio or fonts; no new gameplay colliders.
+
+## KayKit (Kay Lousberg) — CC0, added 2026-12-07
+Characters, sawmill models and props in `assets/models/` are kit-bashed from KayKit Adventurers, Medieval Hexagon and City Builder Bits (CC0 1.0). Attribution is not required but gladly given: Kay Lousberg, https://kaylousberg.itch.io/. Licence text: `assets/models/LICENSE_KayKit_CC0.txt`. Full provenance and changes: `logs/04_ASSETS_PROVENANCE.md`.

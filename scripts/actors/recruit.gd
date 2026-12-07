@@ -3,6 +3,7 @@ extends Node3D
 ## Standalone use (tests) still works: a recruit creates its own SimWorker.
 const Art=preload("res://scripts/view/field_art.gd")
 const SimWorker=preload("res://scripts/sim/sim_worker.gd")
+const ActorModel=preload("res://scripts/view/actor_model.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 var sim: SimWorker = SimWorker.new()
@@ -105,7 +106,8 @@ func _ready() -> void:
 	_body.material_override = _material
 	add_child(_body)
 	_body.hide()
-	_figure=Art.figure(self,_material,1.18,0.0)
+	var model: Node3D=ActorModel.create(self,"survivor_a" if recruit_id%2==0 else "survivor_b",1.35,0.0)
+	_figure=model if model!=null else Art.figure(self,_material,1.18,0.0)
 	_cargo_mesh = MeshInstance3D.new()
 	var crate := BoxMesh.new()
 	crate.size = Vector3(0.42,0.32,0.4)
@@ -158,6 +160,24 @@ func _sync() -> void:
 	position = sim.position
 	_refresh()
 
+## Procedural rigs pose limbs from motion; the model plays a clip chosen from sim state.
+func _pose_figure() -> void:
+	if _figure is ActorModel:
+		var moved: float=(_figure as ActorModel).face_movement(_shown)
+		var carrying: bool=cargo>0
+		var name:="idle"
+		if health_status!="healthy":
+			name="knocked_out"
+		elif moved>0.0001 or state in ["outbound","returning","going_home"]:
+			name="carry_walk" if carrying else "walk"
+		elif state=="gathering":
+			name="gather_chop" if role=="wood" else "gather_pick"
+		elif carrying:
+			name="carry_idle"
+		(_figure as ActorModel).play(name,1.0)
+	else:
+		Art.pose(_figure, _shown)
+
 func _process(delta: float) -> void:
 	if _figure == null:
 		return
@@ -169,7 +189,7 @@ func _process(delta: float) -> void:
 		_shown = _shown.lerp(sim.position, 1.0 - exp(-delta * 14.0))
 	_figure.position.x = _shown.x - position.x
 	_figure.position.z = _shown.z - position.z
-	Art.pose(_figure, _shown)
+	_pose_figure()
 
 func _refresh() -> void:
 	if _label == null:

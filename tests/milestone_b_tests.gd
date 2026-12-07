@@ -5,6 +5,7 @@ const World = preload("res://scripts/world/bootstrap_world.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const ActorModel = preload("res://scripts/view/actor_model.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -61,6 +62,23 @@ func _run() -> void:
 	aura_world.hero.teleport(Vector3(-20, 0.8, -20))
 	aura_world.tick_workers(0.1)
 	check(is_equal_approx(factor_near, aura_world.workers[0].work_factor * float(cfg["hero"]["aura_interval_factor"])), "aura multiplies work interval by the configured factor only inside its radius")
+
+	# --- CC0-derived animated models load (runtime GLTF, importer "keep") with shared materials.
+	var look := new_world()
+	check(look.player.get_node_or_null("Figure") is ActorModel and look.recruits[0].get_node_or_null("Figure") is ActorModel and look.walkers[0].get_node_or_null("Figure") is ActorModel, "hero, workers and enemies use the animated rig models")
+	var figure: ActorModel = look.recruits[0].get_node("Figure")
+	check(figure.player != null and figure.player.has_animation("walk") and figure.player.has_animation("carry_walk") and figure.player.has_animation("gather_chop"), "model carries the shared clip set")
+	var shared_ok := false
+	for mesh in figure.find_children("*", "MeshInstance3D", true, false):
+		if (mesh as MeshInstance3D).get_surface_override_material(0) != null:
+			shared_ok = shared_ok or (mesh as MeshInstance3D).get_surface_override_material(0).resource_name == "palette_character"
+	check(shared_ok, "model surfaces use the shared palette material")
+	look.faction_command("assign", 0, "wood", 1)
+	for i in range(30):
+		look._tick_workers(0.1)
+		look.recruits[0]._process(0.1)
+	check(figure.clip == "walk", "worker plays the walk clip while travelling (clip %s)" % figure.clip)
+	look.queue_free()
 
 	# --- Follow-cam is the default; overview is locked early, optional, and snaps back.
 	var world := new_world()

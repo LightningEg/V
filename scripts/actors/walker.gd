@@ -2,6 +2,7 @@ extends Node3D
 ## Thin view of a SimEnemy. State lives in the sim; the node mirrors position.
 const Art=preload("res://scripts/view/field_art.gd")
 const SimEnemy=preload("res://scripts/sim/sim_enemy.gd")
+const ActorModel=preload("res://scripts/view/actor_model.gd")
 var sim: SimEnemy = SimEnemy.new()
 var home: Vector3:
 	get: return sim.home
@@ -67,7 +68,8 @@ func _ready() -> void:
 	body.material_override = _material
 	add_child(body)
 	body.hide()
-	_figure=Art.figure(self,_material,1.35,0.0,true)
+	var model: Node3D=ActorModel.create(self,"shambler",1.5,0.0)
+	_figure=model if model!=null else Art.figure(self,_material,1.35,0.0,true)
 	_ring = MeshInstance3D.new()
 	var disk := CylinderMesh.new()
 	disk.top_radius = reach
@@ -134,8 +136,23 @@ func _refresh() -> void:
 	if _material == null:
 		return
 	visible = is_alive()
-	Art.pose(_figure,position)
+	_pose_figure()
 	_ring.visible = active and state == "windup" and is_alive()
 	_material.albedo_color = Color("#f7dfb4") if sim.flash > 0.0 else (Color("#efad63") if state == "windup" else Color("#ae6b56"))
 	_caption.text = "! %d" % hp if state == "windup" else "%d" % hp
 	_caption.visible=active
+
+func _pose_figure() -> void:
+	if _figure is ActorModel:
+		var view:=_figure as ActorModel
+		var moved:=view.face_movement(position)
+		if not sim.is_alive():
+			view.play("knocked_out")
+		elif sim.state=="windup" or sim.state=="recover":
+			view.play("attack_melee",1.0)
+		elif moved>0.0001 or sim.state in ["chase","return"]:
+			view.play("walk_shamble")
+		else:
+			view.play("idle_shamble")
+	else:
+		Art.pose(_figure,position)
