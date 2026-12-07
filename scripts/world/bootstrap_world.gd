@@ -20,6 +20,9 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
+const DisplayProfile=preload("res://scripts/view/display_profile.gd")
+var display_profile:=DisplayProfile.new()
+var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
 const Navigation=preload("res://scripts/ui/mini_navigation.gd")
@@ -192,6 +195,8 @@ func _ready() -> void:
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
 	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#78564b"))
 	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
+	for root_name in ["HQDetails","SupplyStackDetails","NestDetails"]:
+		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
 	_label("INFECTED / OPTIONAL FIGHT", Vector3(10, 2.2, -13.5), Color("#ffdfbd"))
 	var enemy_root := Node3D.new()
 	enemy_root.name = "Walkers"
@@ -293,6 +298,7 @@ func _ready() -> void:
 	autonomy_panel.command.connect(autonomy_command)
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
+	hud.display_command.connect(_cycle_display)
 	guide=Guide.new()
 	guide.name="FieldGuide"
 	add_child(guide)
@@ -309,6 +315,12 @@ func _ready() -> void:
 	mobile.command.connect(_mobile_command)
 	_aim = _disk(self,"AimMarker",0.12,Vector3.ZERO,Color("#f5dc9b"))
 	boot_ok = true
+	if DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"):
+		display_profile.load_setting()
+	else:
+		display_profile.mode="detail"
+	display_profile.apply(self)
+	hud.set_display_mode(display_profile.mode)
 	_update_region_labels()
 	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
 	if autosave_enabled:
@@ -1943,3 +1955,8 @@ func _refresh_route_markers() -> void:
 		marker.visible=shown
 		if shown:
 			marker.position=return_route[index]+Vector3(0,0.075,0)
+
+func _cycle_display() -> void:
+	display_profile.cycle(self,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
+	hud.set_display_mode(display_profile.mode)
+	notice="Display: "+display_profile.mode.capitalize()+" · gameplay unchanged."

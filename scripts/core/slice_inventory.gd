@@ -142,6 +142,9 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 			return false
 		if int(cost) > available(str(key)):
 			return false
+		var capacity:=treasury_capacity if key=="gold" else storage_capacity
+		if int(reward)>capacity:
+			return false
 	var new_total := stock_total()
 	for kind in KINDS:
 		new_total += int(rewards.get(kind,0)) - int(costs.get(kind,0))
@@ -158,6 +161,8 @@ func accept_cargo(reward: Dictionary) -> bool:
 	for kind in reward:
 		if not KINDS.has(kind) or not reward[kind] is int or int(reward[kind])<0:
 			return false
+		if int(reward[kind])>cargo_capacity:
+			return false
 		total+=int(reward[kind])
 	if total<=0 or total>cargo_capacity-cargo_total():
 		return false
@@ -167,6 +172,8 @@ func accept_cargo(reward: Dictionary) -> bool:
 
 func bounded_loss(fraction: float, cap: float,exposure: Dictionary={}) -> Dictionary:
 	var losses: Dictionary={}
+	if not is_finite(fraction) or not is_finite(cap):
+		return {}
 	var rate:=clampf(fraction,0.0,clampf(cap,0.0,0.2))
 	for kind in KINDS:
 		var exposed:=mini(available(kind),maxi(0,int(exposure.get(kind,available(kind)))))

@@ -155,17 +155,20 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
 	grid.set_meta("blocks",blocks)
-	for x in range(48):
-		for y in range(48):
-			var cell:=Vector2i(x,y)
-			if x==0 or x==47 or y==0 or y==47:
-				grid.set_point_solid(cell,true)
-				continue
-			var point:=Vector2(x-23.5,y-23.5)
-			for rect in blocks:
-				if rect.grow(0.7).has_point(point):
-					grid.set_point_solid(cell,true)
-					break
+	for i in range(48):
+		for c in [Vector2i(i,0),Vector2i(i,47),Vector2i(0,i),Vector2i(47,i)]:
+			grid.set_point_solid(c,true)
+	for rect in blocks:
+		var padded: Rect2=rect.grow(0.7)
+		# Cell centres are x-23.5,y-23.5. Extra candidate cell protects
+		# floating-point edges; exact has_point preserves former semantics.
+		var low:=Vector2i(floori(padded.position.x+23.5),floori(padded.position.y+23.5))
+		var high:=Vector2i(ceili(padded.end.x+23.5),ceili(padded.end.y+23.5))
+		for x in range(maxi(1,low.x),mini(46,high.x)+1):
+			for y in range(maxi(1,low.y),mini(46,high.y)+1):
+				if padded.has_point(Vector2(x-23.5,y-23.5)):
+					grid.set_point_solid(Vector2i(x,y),true)
+	grid.set_meta("routes",{})
 	return grid
 
 func nav_id(p: Vector3) -> Vector2i:
@@ -200,7 +203,17 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 		return result
 	if a.x<0 or b.x<0:
 		return result
-	var ids:=g.get_id_path(a,b)
+	var cache: Dictionary=g.get_meta("routes",{})
+	var key:=Vector4i(a.x,a.y,b.x,b.y)
+	var ids: Array[Vector2i]
+	if cache.has(key):
+		ids=cache[key]
+	else:
+		ids=g.get_id_path(a,b)
+		if cache.size()>=256:
+			cache.clear()
+		cache[key]=ids
+		g.set_meta("routes",cache)
 	if ids.is_empty():
 		return result
 	# All interior segments are orthogonal. Do not smooth across corners.

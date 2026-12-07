@@ -9,6 +9,8 @@ var guide_button: Button
 var tab_buttons: Dictionary={}
 signal restart_command
 signal sound_command
+signal display_command
+var display_button: Button
 signal close_management
 var cache_panel: PanelContainer
 var cache_line: Label
@@ -119,6 +121,8 @@ func _ready() -> void:
 	cache_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(cache_column)
 	cache_line = _line(cache_column,"",18,Color("#e8c681"))
+	display_button=_button(cache_column,"Display: balanced",func():display_command.emit(),48)
+	_line(cache_column,"Battery: 30 FPS, reduced detail. Balanced: 30 FPS. Detail: 60 FPS.",14)
 	kind_select = OptionButton.new()
 	kind_select.custom_minimum_size.y=46
 	for kind in ["wood","scrap","food"]:
@@ -292,3 +296,6 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
 	activity_bar.value=clampf(fraction,0.0,1.0) if gathering else clampf(1.0-cooldown/0.8,0.0,1.0)
 	activity_fill.bg_color=Color("#e2bc78") if gathering else Color("#df9478")
+
+func set_display_mode(value: String) -> void:
+	display_button.text="Display: "+value.capitalize()+" · tap to change"

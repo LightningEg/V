@@ -268,12 +268,18 @@ static func _terrain_patches(parent: Node3D) -> void:
 		if p.x>5.0 and p.x<15.0 and p.z> -15.0 and p.z< -7.0:
 			continue
 		positions.append(p)
-	var shape:=CylinderMesh.new()
-	shape.height=0.006
-	shape.top_radius=0.55
-	shape.bottom_radius=0.55
-	shape.radial_segments=6
-	shape.rings=1
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(6):
+		var a:=float(i)*TAU/6.0
+		var b:=float(i+1)*TAU/6.0
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(Vector3.ZERO)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(Vector3(cos(a)*0.55,0,sin(a)*0.55))
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(Vector3(cos(b)*0.55,0,sin(b)*0.55))
+	var shape:=surface.commit()
 	var batch:=MultiMesh.new()
 	batch.transform_format=MultiMesh.TRANSFORM_3D
 	batch.use_colors=true
@@ -293,6 +299,7 @@ static func _terrain_patches(parent: Node3D) -> void:
 	inst.multimesh=batch
 	var mat:=material(Color.WHITE)
 	mat.vertex_color_use_as_albedo=true
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	inst.material_override=mat
 	inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
@@ -307,3 +314,48 @@ static func supply_stack(parent: Node3D) -> void:
 		box(root,"Band",Vector3(0.11,0.035,1.93),Vector3(x,1.29,4),Color("#b4ac87"))
 		box(root,"FrontBrace",Vector3(0.10,1.09,0.04),Vector3(x,0.63,5.02),Color("#69735c"))
 	box(root,"CrateSeam",Vector3(2.91,0.055,0.04),Vector3(5,0.59,5.02),Color("#4e5d50"))
+
+# Bake small, immutable decorative groups by material color. This preserves
+# per-group visibility and culling; never batch actors, colliders, markers,
+# interactable resources or changing materials.
+static func batch_decor(root: Node3D) -> int:
+	var groups: Dictionary={}
+	for child in root.get_children():
+		if not child is MeshInstance3D:
+			continue
+		var item:=child as MeshInstance3D
+		if not item.mesh is PrimitiveMesh or not item.material_override is StandardMaterial3D:
+			continue
+		var mat:=item.material_override as StandardMaterial3D
+		if mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED or mat.shading_mode!=BaseMaterial3D.SHADING_MODE_PER_PIXEL:
+			continue
+		var key: String=str(mat.albedo_color)+"/"+str(item.cast_shadow)
+		if not groups.has(key):
+			groups[key]=[]
+		groups[key].append(item)
+	var reduction:=0
+	for key in groups:
+		var items: Array=groups[key]
+		if items.size()<2:
+			continue
+		var builder:=SurfaceTool.new()
+		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for item in items:
+			var source:=ArrayMesh.new()
+			source.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,item.mesh.get_mesh_arrays())
+			builder.append_from(source,0,item.transform)
+		var merged:=builder.commit()
+		if merged==null or merged.get_surface_count()==0:
+			continue
+		var first: MeshInstance3D=items[0]
+		var visual:=MeshInstance3D.new()
+		visual.name="BakedDecor"
+		visual.mesh=merged
+		visual.material_override=first.material_override
+		visual.cast_shadow=first.cast_shadow
+		root.add_child(visual)
+		for item in items:
+			root.remove_child(item)
+			item.queue_free()
+		reduction+=items.size()-1
+	return reduction
