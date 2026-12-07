@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Scrap: a bent rusty plate with rivets, a cog and a bolt -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M6 44 L24 30 L44 36 L40 56 L12 58 Z" fill="#B5562B"/>
+    <path d="M24 30 L44 36 L40 56 L22 46 Z" fill="#914522" stroke="none"/>
+    <path d="M24 30 L22 46 L40 56" fill="none"/>
+    <circle cx="14" cy="50" r="1.6" fill="#2B2B28"/>
+    <circle cx="32" cy="45" r="1.6" fill="#2B2B28"/>
+    <path d="M44.0 9.0 L48.3 10.1 L49.1 14.4 L52.6 16.9 L56.9 15.9 L58.6 20.0 L55.3 22.9 L55.3 27.1 L58.6 30.0 L56.9 34.1 L52.6 33.1 L49.1 35.6 L48.3 39.9 L44.0 41.0 L39.7 39.9 L38.9 35.6 L35.4 33.1 L31.1 34.1 L29.4 30.0 L32.7 27.1 L32.7 22.9 L29.4 20.0 L31.1 15.9 L35.4 16.9 L38.9 14.4 L39.7 10.1 Z" fill="#8C8C86"/>
+    <circle cx="44" cy="25" r="5" fill="#B4B2A9"/>
+    <path d="M8 22 L18 12 M6 16 L12 10 L20 18 L14 24 Z" fill="#5E5E5A"/>
+  </g>
+</svg>
