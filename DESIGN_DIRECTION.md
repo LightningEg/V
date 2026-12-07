@@ -1,5 +1,7 @@
 # Project Outpost — Design Direction: Pressure, Time and Endgame
 
+> **Note:** `GAME_BLUEPRINT.md` (FINAL PLAN v1.0) is authoritative. This document gives the detailed reasoning for pressure, time and endgame. Where they differ, the blueprint wins: the game is an endless sandbox with the Beacon as a milestone; the Last Stronghold-style hero is always player-controlled; currency is barter.
+
 Status: proposed by the AI design partner. The owner delegated the pressure design ("do what you think is best"), decided **no offline simulation**, and left the endgame open. This document is the reference for Phase 2+ work. Phase 1 (`SONNET_PROMPT_PHASE1.md`) only needs to leave room for it.
 
 ---
@@ -112,7 +114,7 @@ Recommended structure: **runs with a win condition, followed by optional endless
 
 ## 5. Implementation order (roadmap after Phase 1)
 
-1. **Phase 1** (in progress): sim core, commander camera, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config (default `relaxed`), and keep everything in simulated time.
+1. **Phase 1** (in progress): sim core, hero follow-cam plus overview map, job system, worker construction. Must add: a sim **game clock with calendar** (day/season), a `difficulty` field in the sim config (default `relaxed`), and keep everything in simulated time.
 2. **Phase 2 — Economy depth and the Governor:** production chains (planks, tools, medicine…), population tiers and needs, housing, seasons, the bottleneck/forecast dashboard, and the first Governor version (needs + roles + routine building).
 3. **Phase 3 — The Blight and military:** spread model, scouting, squads and expeditions, purifier outposts, frontier surges with difficulty settings, a larger map.
 4. **Phase 4 — Endgame:** Beacon stages, run summary, new-outpost seeds, doctrines.

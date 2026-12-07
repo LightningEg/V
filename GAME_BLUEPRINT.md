@@ -1,25 +1,25 @@
 # Project Outpost — Game Blueprint: How Everything Connects
 
-Status: a design proposal for the owner to review. It builds on `DESIGN_DIRECTION.md`. Items marked **[DECISION]** need the owner's call; each has a recommendation.
+**Status: FINAL PLAN v1.0, approved by the owner.** This is the authoritative design document. Where `DESIGN_DIRECTION.md` or older repo docs disagree, this document wins.
 
 Owner directives this blueprint obeys:
 - **From hands to command:** the player starts by gathering by hand (Last Stronghold-style hero) and progresses to full autonomy. The hero stays fun but is never required after the opening.
 - Stress-free fun.
 - The game practically plays itself.
 - No offline simulation.
-- The player is a commander, not a worker.
+- **Last Stronghold-style core gameplay: you always control your own character, moving through the world with the joystick, gathering, hauling, building and fighting.** The settlement's autonomy grows *around* your hero; it never replaces them.
 - Increase depth without increasing micromanagement.
 
 ---
 
 ## 1. The one-sentence game
 
-> *Arrive alone with your own two hands, then lead a growing band of survivors from a ruined outpost to a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the work, and you watch it come alive.*
+> *Walk your own hero through a ruined world, gathering and fighting Last Stronghold-style, while a growing band of survivors from a ruined outpost to a thriving settlement that lights the Beacon. You design the system and set the goals; your people and your Governor do the work, and you watch it come alive.*
 
 ## 2. Design pillars
 
-1. **From hands to command.** You start as the only worker: gathering by hand feels great (stop near a node, auto-gather, haul back). Each recruit takes a job off your hands, until you're steering a settlement that runs itself. You can always grab the hero and gather for fun; you never have to.
-2. **Every later decision is a design decision.** Once the opening is done, the player places, prioritizes, chooses direction and sets goals; labor is optional.
+1. **Your hero is always on the field.** Like Last Stronghold, you play as a character you move with the joystick: stop near a node to auto-gather, haul to HQ, auto-attack enemies, help build. The camera follows your hero. Each recruit takes a chore off your hands, so over time you move from doing every job yourself to walking around a settlement that runs itself. You choose where to go and what to do; nothing requires grinding.
+2. **Strategy on top, not instead.** The strategic layer (placement, priorities, chains, expansion, goals) sits on top of the hero gameplay. After the opening, hand labor is optional: the hero's time goes to whatever the player finds fun or valuable (gathering a rare node, exploring, joining a fight, helping a build).
 3. **Problems, not threats.** Tension comes from bottlenecks, seasons and expansion choices that are interesting to solve. Doing nothing means slower growth, never collapse.
 4. **Visible cause and effect.** Every number has a physical source you can see: a worker carrying planks, a queue at the smelter, a cold house in winter.
 5. **Fewer, deeper systems.** About 10 goods, 4 tiers, about 15 buildings. Each one connects to at least three others.
@@ -139,7 +139,7 @@ Goal: the player feels **"my hands built this"** in the first minutes, then the 
 | **2:30** | Shelter done → **the first survivor (Mara) walks in.** Quartermaster card: *"Mara can gather wood for you."* | Assigns Mara to wood (one tap). Watches her work beside you. | **The first hand-off.** |
 | **3:30** | Scrap needed. You gather scrap while Mara does wood. A second survivor arrives. | Assigns them to scrap; notices you're now free. | Delegation frees you. |
 | **4:30** | Wood piles up far from the forest. A **Woodcutter's lodge** with an efficiency overlay. | Places it near the trees. | Location affects efficiency. |
-| **5:30** | **Pinch out → commander view unlocks** (Quartermaster: *"Step back and see the whole outpost"*). Fast-forward unlocks: *"Run until the lodge is done?"* | Zooms out, taps ×4. | The idle feel; your role is changing. |
+| **5:30** | **Pinch out → overview map unlocks** (Quartermaster: *"Step back and see the whole outpost"*); pinch in returns to the follow-cam on your hero, which stays the default. Fast-forward unlocks: *"Run until the lodge is done?"* | Zooms out, taps ×4, walks on. | The idle feel; the outpost works around you. |
 | **6:30** | **Focus card choice:** *Food security / Building materials / Scavenging* (Governor priorities). Food forecast: "lasts 3 days" → Forager suggested *[Build it] / [Let me place it]*. | Picks a focus; accepts or places. | Goals steer the Governor. |
 | **7:30** | **Day 3 summary:** "+3 survivors, 4 buildings. Bottleneck: hauling. You carried 40% of everything; they carried 60%." One-tap fix: *assign a hauler.* | Taps fix. | Dashboard and bottlenecks; the hand-off shown as a number. |
 | **8:30** | Scout tower blueprint: fog lifts to reveal the **radio tower ruin**, a scrapyard, and the calm Blight at the edge. **Sawmill** available; goal ribbon **"Settlers: 6 plank homes (0/6)"**. | Places the scout tower and sawmill. | Exploration; chains; tier goals. |
@@ -148,12 +148,16 @@ Goal: the player feels **"my hands built this"** in the first minutes, then the 
 
 **State at 10:00:** you plus about 6 survivors, 6 buildings, 1 chain, a tier goal, an unexplored ruin, a caravan deal and a winter forecast. The player has gone from carrying everything to carrying almost nothing, and can choose to keep gathering for fun.
 
-### The hero after the opening (always optional)
-- **Inspire aura:** nearby workers work a bit faster, so walking around the busy part of town is rewarding, not required.
-- **Builder:** helping at a site speeds construction.
-- **Expedition leader:** the hero can lead an expedition (better event-card options), leaving the town on autopilot.
-- **Gather for fun:** hand gathering stays as satisfying as at minute one.
-- **Idle behavior:** if you put the phone down, the hero auto-gathers near HQ or rests.
+### Your hero for the whole game (Last Stronghold-style)
+The hero is the player's permanent presence in the world, not a tutorial tool:
+- **Always moving:** joystick movement, follow-cam by default, and walk-up interaction (deposit pads, building pads, caravans, ruins).
+- **Gather:** stop near any node to auto-gather; rare or distant nodes are worth a personal trip.
+- **Fight:** auto-attack (melee and ranged, finite ammo, as in v0.20) whenever the hero is in an opt-in fight: nests, Blight patches, joining a squad, defending a neighbor. Squads still fight on their own when the hero isn't there (auto-resolved, visible).
+- **Inspire aura:** nearby workers work a bit faster.
+- **Builder:** standing at a construction site speeds it up.
+- **Expedition leader:** the hero can walk out with an expedition and unlock better event-card options, while the town runs on autopilot.
+- **Gear progression:** tool, bag, weapon and armor upgrades stay (personal power vs. settlement investment remains an opportunity cost).
+- **Idle behavior:** if you put the phone down, the hero auto-gathers near HQ or rests. Fast-forward works wherever the hero is.
 
 ## 7. The first hour
 
@@ -187,7 +191,7 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 
 ## 8. Screens and UI (portrait)
 
-1. **World view** (90% of time): pan, zoom, tap to inspect. Top bar: 4 key goods with trend arrows, day and season, and speed controls.
+1. **World view** (90% of time): the follow-cam on your hero, with the floating joystick, contextual action buttons, and tap to inspect. Pinch out for the overview map (pan, zoom, tap to inspect); pinch in to return. Top bar: 4 key goods with trend arrows, day and season, and speed controls.
 2. **Goals ribbon:** current tier goal, Beacon stage, active Governor focus.
 3. **Flow dashboard:** one row per good showing produced / consumed / trend / "runs out in"; the top 3 bottlenecks, each with a one-tap fix.
 4. **Governor panel:** each category (housing, production, logistics, roles, trade, winter) set to Manual / Suggest / Auto.
@@ -204,10 +208,10 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 | Regions with bonuses, claim adjacency | **Keep and expand.** |
 | Depots, guard posts, physical hauling | **Keep;** they become part of logistics and squads. |
 | Production targets, policies | **Fold into the Governor.** |
-| Joystick hero, personal backpack, auto-gather | **Keep (owner decision).** It's the opening's core feel, and it becomes the optional hero later. The personal-delivery objective stays only in the opening. |
+| Joystick hero, personal backpack, auto-gather, hero combat | **Keep (owner decision): core gameplay for the whole game.** The personal-delivery objective stays only in the opening; later goals can be met by workers or the hero. |
 | Gold, market quotas, supply contract | **Become barter caravans** (if barter is chosen). |
 | Nest, raids, loss caps | Nest → the first optional Blight clearing. Raids → only on Standard/Challenge. **Keep the loss caps.** |
-| Personal gear (hauler bag, ranged, armor) | **Becomes squad equipment** for expeditions. |
+| Personal gear (hauler bag, ranged, armor) | **Keep for the hero;** the same item types also equip squads. |
 | Ammo crafting | **Becomes expedition supplies** (simplified). |
 
 ---
@@ -216,7 +220,7 @@ If playtests show more taps than this for routine upkeep, the Governor should ab
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Hero avatar | **DECIDED:** keep; hands-on start → autonomy; hero optional after the opening. |
+| 1 | Hero avatar | **DECIDED:** Last Stronghold-style hero you always control; autonomy grows around them; hand labor optional after the opening. |
 | 2 | Run length | **DECIDED:** endless sandbox; the Beacon is a milestone (about 4–8 h). |
 | 3 | Expedition style | **DECIDED:** Auto-resolved but visible: pick team, gear and stance; watch the squad on the map; choice cards at events. No RTS micro. |
 | 4 | Complexity | **DECIDED:** Lean: about 10 goods, 4 tiers. |
@@ -276,3 +280,16 @@ After the Beacon, three things keep the game going:
 
 Not chosen for now (possible later): a Minecraft-style milestone list, and decorating/beautifying.
 
+
+## 12. Roadmap
+
+| Phase | Content | Status |
+|---|---|---|
+| **1. Foundation** | Deterministic sim core (hero, workers and enemies as sim units), follow-cam plus overview map, job system with roles and priorities, workers build construction sites, calendar and difficulty hooks | In progress (`phase1/commander`) |
+| **2. Economy and Governor** | Production chains (lean 10 goods), population tiers and needs, housing, seasons, barter caravans, flow/bottleneck dashboard, Governor v1 | Next |
+| **3. World and Blight** | Constrained procedural world generation (about 7×7 regions, traits, reroll, validator), scouting, the Blight, expeditions and squads (auto-resolved, the hero can join), hero gear for squads | |
+| **4. The Beacon milestone** | Radio story beat, 4 Beacon stages, run summary, doctrines, new-outpost seeds | |
+| **5. Post-Beacon sandbox** | Outer ring, friendly settlements, large building projects and fortifications, opt-in heartland assaults and titans, defending neighbors | |
+| **6. Content and feel** | Region variety, events, CC0 low-poly art pass, audio, Android performance on real devices | Ongoing |
+
+Every phase starts with a brief written from this blueprint and ends with an owner playtest on a phone.
