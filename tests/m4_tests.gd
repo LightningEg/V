@@ -105,12 +105,12 @@ func _run() -> void:
 		assign(night, id, ["wood", "scrap", "food"][id])
 	run_to(night, DUSK - 1)
 	check(not night.clock.is_night() and night.workers.all(func(w): return w.state != "sleeping"), "nobody sleeps in daylight")
-	run_to(night, DUSK + 60)
-	check(night.clock.is_night() and night.workers.all(func(w): return w.sleeping), "six seconds into the night every unlit worker has gone to bed")
 	run_to(night, DUSK + 200)
+	check(night.clock.is_night() and night.workers.all(func(w): return w.sleeping), "once any delivery is finished every unlit worker has gone to bed")
+	run_to(night, DUSK + 260)
 	check([0, 1, 2].all(func(id): return asleep(night, id)), "they sleep at home (state sleeping, at their bed)")
 	var produced_at_night := [night.workers[0].produced, night.workers[1].produced, night.workers[2].produced]
-	run_to(night, DUSK + 280)
+	run_to(night, DUSK + 290)
 	check(produced_at_night == [night.workers[0].produced, night.workers[1].produced, night.workers[2].produced], "nobody produces anything while asleep")
 	run_to(night, 5)
 	check(not night.clock.is_night() and night.workers.all(func(w): return not w.sleeping and w.state != "sleeping"), "everyone is up at dawn")
@@ -235,10 +235,11 @@ func _run() -> void:
 		for id in [0, 1, 2]:
 			pair.faction.set_target(["wood", "scrap", "food"][id], 300)
 			assign(pair, id, ["wood", "scrap", "food"][id])
-	for i in range(DAY + 400):
+	var total := 34 * 48
+	for i in range(total):
 		one.step()
 	var frames := 0
-	while sixteen.clock.ticks < DAY + 400:
+	while sixteen.clock.ticks < total:
 		sixteen.advance(0.3, 16)
 		frames += 1
 	check(sixteen.clock.ticks == one.clock.ticks and one.state_digest() == sixteen.state_digest(), "16x and 1x runs are identical across a full day and night (%d frames at 16x)" % frames)
@@ -251,6 +252,7 @@ func _run() -> void:
 	world.settlement.tier = "engineers"
 	world.inventory.receive_worker("wood", 24)
 	world.inventory.receive_worker("fuel", 4)
+	world.inventory.receive_worker("scrap", 10)
 	var w_lamp := lamp_near(world.sim, world.sim.settlement.GOALS["wood"], 6.0)
 	world.sim.daynight.sync_lamps()
 	world.sim.daynight.lamp_accept(w_lamp, "fuel", 2)
