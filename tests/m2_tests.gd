@@ -24,6 +24,8 @@ func make(seed_value: int = 301) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
+	# M3 unlocks buildings by settlement tier; the M2 fixtures start at Engineers (M3 tests cover the climb).
+	sim.settlement.tier = "engineers"
 	sim.hero.teleport(Vector3(-20, 0.8, -20))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
@@ -280,13 +282,14 @@ func _run() -> void:
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
+	world.settlement.tier = "engineers"
 	world.inventory.receive_worker("wood", 24)
 	world.inventory.receive_worker("planks", 10)
 	world.inventory.receive_worker("scrap", 20)
 	var w_saw := build(world.sim, "sawmill")
 	var w_depot := build(world.sim, "depot")
 	world.sim.apply({"cmd": "jobs", "action": "filter", "holder": world.settlement.holder_id("depot", w_depot), "goods": ["planks", "wood"]})
-	world.sim.workers[2].tier = "settlers"
+	world.sim.workers[2].earned_tier = "settlers"
 	world.sim.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": w_saw})
 	assign(world.sim, 0, "operator")
 	assign(world.sim, 1, "transporter")
@@ -308,7 +311,7 @@ func _run() -> void:
 		if var_to_str(parts_a[key]) != var_to_str(parts_b[key]):
 			printerr("DIVERGE ", key, ": ", var_to_str(parts_a[key]).left(300), " | ", var_to_str(parts_b[key]).left(300))
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored sim state digest equals the saved state")
-	check(restored.inventory.holder_filter(restored.settlement.holder_id("depot", w_depot)) == ["planks", "wood"] and restored.sim.workers[2].tier == "settlers", "filters and worker tiers survive the save")
+	check(restored.inventory.holder_filter(restored.settlement.holder_id("depot", w_depot)) == ["planks", "wood"] and restored.sim.workers[2].earned_tier == "settlers" and restored.sim.workers[2].tier == world.sim.workers[2].tier, "filters and worker earned tiers survive the save")
 	check(restored.settlement.blueprints == world.settlement.blueprints and restored.settlement.sites.size() == world.settlement.sites.size(), "blueprints and the upgrade site survive the save")
 	for i in range(900):
 		world._tick_workers(0.1)
@@ -329,6 +332,7 @@ func _run() -> void:
 	root.add_child(legacy)
 	legacy.set_physics_process(false)
 	legacy.player.set_physics_process(false)
+	legacy.settlement.tier = "engineers"
 	legacy.inventory.receive_worker("wood", 20)
 	legacy.inventory.receive_worker("scrap", 20)
 	var bench_at := build(legacy.sim, "ammo_bench")

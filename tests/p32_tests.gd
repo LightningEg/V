@@ -66,7 +66,7 @@ func fund_cost(world: World,cost: Dictionary) -> bool:
 	return true
 func opening(world: World,mode: String) -> bool:
 	if mode=="recruitment":
-		if not fund_cost(world,{"food":6,"wood":4}) or not world.faction_command("recruit",-1,"",1):
+		if world.debug_admit_survivor()<0:
 			return false
 	if not gather(world,"wood",12) or not gather(world,"scrap",8):
 		return false

@@ -584,6 +584,13 @@ func deposit_and_recover() -> int:
 func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		match event["type"]:
+			"wanderer_arrived":
+				_admit_recruit(int(event["id"]))
+				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
+			"promoted":
+				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
+			"tier_reached":
+				notice="The settlement reached the %s tier." % str(event["tier"]).capitalize()
 			"hero_impact":
 				var fired: bool=event["fired"]
 				player.swing_tool()
@@ -683,7 +690,32 @@ func _refresh_gather_view() -> void:
 	var interval := strategy.gather_interval()
 	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
 
+## Missing-supplies icon over unsupplied houses; tier badge for supplied ones (facts, not buttons).
+func _refresh_house_icons() -> void:
+	if building_root==null:
+		return
+	for building in settlement.buildings:
+		if not sim.housing.is_house(building):
+			continue
+		var group: Node=building_root.get_node_or_null("%s_%d_%d" % [building["kind"],building["anchor"].x,building["anchor"].y])
+		if group==null:
+			continue
+		var hid: String=sim.housing.house_id(building)
+		var supply: Sprite3D=group.get_node_or_null("SupplyIcon")
+		var badge: Sprite3D=group.get_node_or_null("TierIcon")
+		if supply!=null:
+			if supply.texture==null:
+				supply.texture=load("res://assets/ui/icons/facts/missing_supplies.svg")
+			supply.visible=not sim.housing.residents_of(hid).is_empty() and not sim.housing.supplied(hid)
+		if badge!=null:
+			var tier_name: String=sim.housing.house_tier(building)
+			badge.visible=tier_name!="survivors" and sim.housing.supplied(hid)
+			if badge.visible and badge.get_meta("tier","")!=tier_name:
+				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
+				badge.set_meta("tier",tier_name)
+
 func _update_hud() -> void:
+	_refresh_house_icons()
 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
 	var combat_text := "Combat: safe / not engaged"
 	if guided_return:
@@ -696,7 +728,7 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts())
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
@@ -1190,6 +1222,19 @@ func _spawn_recruit(id: int) -> void:
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
 
+## Facts only: beds, population cap, supplies and tier. No auto-fix buttons.
+func _housing_text() -> String:
+	var h=sim.housing
+	var lines: PackedStringArray=["Settlement tier: %s · people %d · beds %d · population cap %d · wanderers so far %d" % [h.settlement_tier.capitalize(),faction.living_count(),h.total_beds(),h.population_cap(),h.wanderers_total]]
+	for id in h.house_ids():
+		var building: Dictionary=h.building_of(id)
+		var need: Dictionary=h.daily_need(building)
+		var parts: PackedStringArray=[]
+		for good in need:
+			parts.append("%s %d/%d" % [good,h.supply_count(id,good),h.buffer_cap(building,good)])
+		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "MISSING SUPPLIES",", ".join(parts)])
+	return "\n".join(lines)
+
 func _sync_sim_inputs() -> void:
 	sim.combat_active=encounter_active
 	sim.hero.auto_attack=auto_melee
@@ -1418,6 +1463,17 @@ func _spawn_building(item: Dictionary) -> void:
 	label.pixel_size=0.01
 	label.modulate=Color("#f5e4b5")
 	group.add_child(label)
+	if sim.housing.is_house(item):
+		# Facts over a house: a missing-supplies icon and, once earned, the tier badge (icons from the asset set).
+		for icon_name in ["SupplyIcon","TierIcon"]:
+			var icon:=Sprite3D.new()
+			icon.name=icon_name
+			icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			icon.no_depth_test=true
+			icon.pixel_size=0.012
+			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
+			icon.visible=false
+			group.add_child(icon)
 	if kind=="guard_post":
 		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
 		var mat: StandardMaterial3D=ring.material_override
@@ -1625,6 +1681,7 @@ func _restore_session(staged: Dictionary) -> void:
 	autonomy=staged["autonomy"]
 	sim.stations=staged["stations"]
 	sim.sites=staged["sites"]
+	sim.housing.restore(data["housing"])
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
@@ -1679,6 +1736,12 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.route.assign(saved_route)
 		recruit.sim.produced=int(record.get("produced",0))
 		recruit.sim.tier=str(record.get("tier","survivors"))
+		recruit.sim.earned_tier=str(record.get("earned","survivors"))
+		recruit.sim.house_id=str(record.get("house",""))
+		recruit.sim.person_name=str(record.get("name",""))
+		recruit.sim.survivor_trait=str(record.get("trait",""))
+		recruit.sim.actions=record.get("actions",{}).duplicate()
+		sim.housing.apply_traits(recruit.sim)
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)
 		if record.get("time_in",{}).size()>0:
@@ -1750,6 +1813,18 @@ func _update_build_ghost() -> void:
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.32) if strategy_panel.valid_preview else Color(0.9,0.35,0.22,0.36)
+
+## Make sure every sim worker has a view (a wanderer may have arrived since the last frame).
+func ensure_recruit_views() -> void:
+	while recruits.size()<sim.workers.size():
+		_spawn_recruit(recruits.size())
+
+## Fixture helper (tests only): see SimWorld.debug_admit_survivor.
+func debug_admit_survivor() -> int:
+	var id: int=sim.debug_admit_survivor()
+	if id>=0:
+		_admit_recruit(id)
+	return id
 
 func _admit_recruit(id: int) -> void:
 	if id<recruits.size():

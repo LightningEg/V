@@ -106,8 +106,8 @@ func _run() -> void:
 	check(world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"all claims preserve protected reserves")
 	check(not world.settlement.preview("depot",Vector2i(7,12),true)["ok"],"cross-section footprint cannot bypass per-section limits")
 	for i in range(3):
-		check(fund(world,{"food":6,"wood":8}) and world.faction_command("recruit",-1,"",1),"goods-only population expansion %d" % (i+1))
-	check(world.faction.living_count()==6 and world.recruits.size()==6,"six recruits from goods")
+		check(world.debug_admit_survivor()>=0,"population expansion %d" % (i+1))
+	check(world.faction.living_count()==6 and world.recruits.size()==6,"six survivors")
 	# A worker changing resource must read the destination's production target,
 	# not reuse the previous role's satisfied target.
 	var scrap_goal:=int(world.inventory.stock_snapshot()["scrap"])+6

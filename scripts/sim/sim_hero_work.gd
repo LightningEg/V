@@ -75,6 +75,18 @@ func serve_stations(sim) -> void:
 					if accepted > 0:
 						sim.inventory.release_partial(site.id, good, accepted)
 						sim.emit_event({"type": "site_fed", "id": sid, "good": good, "amount": accepted})
+	# Standing at a house door: hand over carried household supplies.
+	for hid in sim.housing.house_ids():
+		var home: Dictionary = sim.housing.building_of(hid)
+		if Vector3(sim.hero.position.x - home["access"].x, 0.0, sim.hero.position.z - home["access"].z).length() > 1.6:
+			continue
+		for good in sim.housing.daily_need(home):
+			var held: int = sim.inventory.cargo_snapshot().get(good, 0)
+			if held > 0:
+				var given: int = sim.housing.accept(hid, good, held)
+				sim.inventory.remove_cargo(good, given)
+				if given > 0:
+					sim.emit_event({"type": "house_fed", "id": hid, "good": good, "amount": given})
 	for id in sim.station_ids():
 		var station = sim.stations[id]
 		if not station.within_reach(sim.hero.position):

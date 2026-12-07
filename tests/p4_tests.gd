@@ -116,7 +116,7 @@ func _run() -> void:
 	var cargo:=world.inventory.cargo_snapshot()
 	var cache:=world.inventory.cache_snapshot()
 	check(world.start_raid(0) and world.risk.is_active() and world.risk.serial==1,"explicit raid acceptance")
-	check(not world.start_raid(0) and not world.faction_command("recruit",-1,"",1) and not world.strategy_command("upgrade","tool"),"no parallel risk or mid-raid management")
+	check(not world.start_raid(0) and not world.faction_command("assign",0,"wood",1) and not world.strategy_command("upgrade","tool"),"no parallel risk or mid-raid management")
 	check(world.risk.gate_hp==100,"warning itself applies no loss")
 	# Suspend active threat, save, then restore into a new scene paused.
 	step_wave(world,6)
@@ -158,7 +158,7 @@ func _run() -> void:
 	check(not resumed._finish_risk(false),"restored resolved encounter cannot resolve again")
 	resumed.queue_free()
 	await process_frame
-	check(fund(world,{"food":6,"wood":8}) and world.faction_command("recruit",-1,"",1),"goods-only replacement available after loss")
+	check(world.debug_admit_survivor()==dead_id,"a new survivor takes the empty slot after a loss (no goods recruit any more)")
 	check(world.faction.recruited==3 and world.faction.living_count()==3 and world.recruits[dead_id].health_status=="healthy","replacement reuses stable slot, no phantom worker")
 	check(world.risk_command("recover") and world.risk.deaths_cycle==0,"full replacement restores casualty budget explicitly")
 	# Seeded opportunities: exact finite cache, trade and rescue from world visits.

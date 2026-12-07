@@ -136,9 +136,9 @@ func output_fits() -> bool:
 	return output_total() + add <= output_capacity
 
 ## Advance by dt with `operators` people present (each spot works its own cycle).
-func step(dt: float, operators: int) -> void:
-	var active := mini(operators, spots)
-	if active <= 0:
+func step(dt: float, operators: float) -> void:
+	var active := minf(operators, float(spots))
+	if active <= 0.0:
 		state = "no_operator"
 	elif not has_inputs():
 		state = "waiting_input"
@@ -146,7 +146,7 @@ func step(dt: float, operators: int) -> void:
 		state = "output_full"
 	else:
 		state = "working"
-		progress += dt * float(active)
+		progress += dt * active
 		while progress >= work_seconds and has_inputs() and output_fits():
 			progress -= work_seconds
 			for good in recipe_in:

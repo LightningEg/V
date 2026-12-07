@@ -61,21 +61,13 @@ func _run() -> void:
 	check(Save.decode(tampered,cfg).is_empty(),"a corrupt legacy save is still rejected")
 	for version in [1,2,3,4,5,6]:
 		check(Save.LEGACY_VERSIONS.has(version),"schema %d still migrates" % version)
-	# Goods-only recruiting and claiming, atomically.
+	# Recruiting is gone (wanderers replace it).
 	var fresh:=MAIN.instantiate() as World
 	root.add_child(fresh)
 	fresh.set_physics_process(false)
 	fresh.player.set_physics_process(false)
-	var cost: Dictionary=cfg["workers"]["recruit_cost"]
 	var before:=fresh.inventory.stock_total()
-	check(not fresh.faction_command("recruit",-1,"",1) and fresh.inventory.stock_total()==before,"unaffordable recruit changes nothing")
-	for kind in cost:
-		fresh.inventory.receive_worker(kind,int(cost[kind])+int(fresh.inventory.reserves.get(kind,0)))
-	var total:=fresh.inventory.stock_total()
-	var paid:=0
-	for kind in cost:
-		paid+=int(cost[kind])
-	check(fresh.faction_command("recruit",-1,"",1) and fresh.inventory.stock_total()==total-paid,"recruiting pays exactly its goods cost")
+	check(not fresh.faction_command("recruit",-1,"",1) and fresh.inventory.stock_total()==before and fresh.faction.last_result.contains("on their own"),"recruiting for goods is gone: survivors arrive by themselves (Phase 2 M3)")
 	# No currency identifier survives in runtime code.
 	var offenders:PackedStringArray=[]
 	for dir in ["res://scripts/sim","res://scripts/systems","res://scripts/core","res://scripts/ui","res://scripts/world"]:

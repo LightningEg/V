@@ -55,11 +55,9 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
 		"recruit":
-			var new_id: int = faction.recruit()
-			if new_id >= 0:
-				sim.admit_worker(new_id)
-				_event(result, "worker_admitted", {"id": new_id})
-				success = true
+			# Recruiting for goods is gone (Phase 2 M3): survivors walk in by themselves
+			# when a house has a free bed, supplies and the settlement has food.
+			faction.last_result = "Survivors arrive on their own: build houses and keep them supplied."
 	result["ok"] = success
 	result["reason"] = faction.last_result
 	if success and str(c.get("action", "")) == "assign":
@@ -104,6 +102,13 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				result["ok"] = success
 				result["reason"] = settlement.last_result
 				return
+			var house_index: int = settlement.building_at(cell)
+			if house_index >= 0 and sim.housing.is_house(settlement.buildings[house_index]):
+				var hid: String = sim.housing.house_id(settlement.buildings[house_index])
+				if not sim.housing.release(hid):
+					settlement.last_result = "Free storage for the house supplies first."
+					result["reason"] = settlement.last_result
+					return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
 				settlement.last_result = "Empty the station before removing the building."
@@ -112,6 +117,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = settlement.demolish(cell)
 			if success:
 				sim.sync_stations()
+				sim.housing.refresh()
 				sim.reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)

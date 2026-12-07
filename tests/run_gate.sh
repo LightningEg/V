@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
 LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
 mkdir -p "$LOGDIR"
 status=0
-for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests; do
+for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests; do
   [ -f "tests/$t.gd" ] || continue
   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
   timeout 240 "$GODOT" --headless $extra --path . --script "res://tests/$t.gd" > "$LOGDIR/$t.log" 2>&1

@@ -5,7 +5,7 @@ var panel: PanelContainer
 var summary: Label
 var feedback: Label
 var worker_rows: VBoxContainer
-var recruit_button: Button
+var housing_line: Label
 var worker_selects := {}
 var worker_labels := {}
 var _syncing := false
@@ -52,7 +52,8 @@ func _ready() -> void:
 	post_summary=_line(column,"",14)
 	worker_rows = VBoxContainer.new()
 	column.add_child(worker_rows)
-	recruit_button = _button(column,"Recruit",func(): command.emit("recruit",-1,"",1))
+	housing_line = _line(column,"",14)
+	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line(column,"Job priority · first is most important",16)
 	priority_rows=VBoxContainer.new()
 	column.add_child(priority_rows)
@@ -139,6 +140,7 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		worker_rows.add_child(row)
 		var caption := _line(row,"R%d" % (id+1),14)
 		caption.custom_minimum_size.x = 25
+		caption.tooltip_text = "%s · %s" % [worker.sim.person_name,str(worker.sim.survivor_trait).replace("_"," ") if worker.sim.survivor_trait != "" else "no trait"]
 		var select := OptionButton.new()
 		select.add_theme_font_size_override("font_size",17)
 		select.custom_minimum_size=Vector2(180,46)
@@ -164,7 +166,7 @@ func _build_workers(workers: Array,posts: Array) -> void:
 	_last_count = workers.size()
 	_post_list=posts.duplicate()
 
-func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=false, board=null, facts: Dictionary={}) -> void:
+func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=false, board=null, facts: Dictionary={}, housing_text: String="") -> void:
 	panel.visible = can_manage
 	if not can_manage:
 		return
@@ -213,9 +215,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		if worker.ready_guard():
 			ready+=1
 	post_summary.text="Guard posts %d · Ready %d · Assigned %d" % [posts.size(),ready,economy.guard_posts.size()]
-	var prices: Dictionary = economy.config["workers"]["recruit_cost"]
-	recruit_button.text = "Recruit · %s" % _cost_text(prices)
-	recruit_button.disabled = economy.living_count() >= economy.max_recruits or not _affordable(economy.ledger,prices)
+	housing_line.text = housing_text
 	reward_button.visible=reward
 	feedback.text = economy.last_result
 

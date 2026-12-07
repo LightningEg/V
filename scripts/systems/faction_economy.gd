@@ -16,7 +16,7 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
 	config = settings
 	recruited = int(settings["workers"]["initial"])
-	max_recruits = int(settings["workers"]["max"])
+	max_recruits = int(settings["workers"].get("population_max", settings["workers"]["max"]))
 	for i in range(recruited):
 		assignments[i] = "idle"
 		health[i]="healthy"
@@ -58,6 +58,24 @@ func recruit(rescue: bool = false) -> int:
 	health[id]="healthy"
 	guard_posts.erase(id)
 	last_result = "Recruit %d joined." % (id+1)
+	return id
+
+## A wanderer joins for free: housing (beds, supplies, food) decides when, never goods.
+func arrive() -> int:
+	if living_count() >= max_recruits:
+		last_result = "Population capacity reached."
+		return -1
+	var id := recruited
+	for slot in range(recruited):
+		if health.get(slot) == "dead":
+			id = slot
+			break
+	if id == recruited:
+		recruited += 1
+	assignments[id] = "idle"
+	health[id] = "healthy"
+	guard_posts.erase(id)
+	last_result = "A wanderer joined."
 	return id
 
 func set_target(kind: String, amount: int) -> bool:

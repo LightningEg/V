@@ -560,7 +560,7 @@
         2
       ],
       "role": "station",
-      "unlock": "engineers",
+      "unlock": "settlers",
       "requires_blueprint": true,
       "levels": [
         {

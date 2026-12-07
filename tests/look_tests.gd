@@ -146,6 +146,8 @@ func _run() -> void:
 
 	# --- every building kind that has an art-pipeline model shows it in-game and stays inside its plot
 	var modelled := 0
+	# Buildings unlock by settlement tier (M3); this check is about models, so unlock everything but the lab.
+	world.settlement.tier = "engineers"
 	for spec in world.config["content"]["buildings"]["buildings"]:
 		var kind: String = spec["id"]
 		if not BuildingModel.has_model(kind, 1):

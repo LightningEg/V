@@ -32,6 +32,8 @@ var opportunity_points: Array[Vector3]=[]
 var restoring_layout:=false
 ## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
 var blueprints: Dictionary={}
+## The settlement tier (set by housing): buildings unlock with it.
+var tier:="survivors"
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
@@ -113,6 +115,12 @@ func level_spec(kind: String,level: int) -> Dictionary:
 	if s.is_empty() or level<1 or level>s["levels"].size():
 		return {}
 	return s["levels"][level-1]
+
+## Tier needed to place a building: the data `unlock` field names a tier, or is a
+## start/prerequisite hint (workshop, shelter+planks, blueprint) that needs no tier.
+func unlock_rank(kind: String) -> int:
+	var rank:=Content.tier_rank(str(spec(kind).get("unlock","start")))
+	return maxi(rank,0)
 
 func has_blueprint(kind: String) -> bool:
 	var s:=spec(kind)
@@ -327,8 +335,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	var building_spec:=spec(kind)
 	if not restoring_layout and not has_blueprint(kind):
 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
-	if building_spec.get("unlock","start")=="pioneers":
-		return {"ok":false,"reason":"Locked until the Pioneers tier."}
+	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
+		return {"ok":false,"reason":"Unlocks at the %s tier." % Content.TIER_IDS[unlock_rank(kind)].capitalize()}
 	if building_spec.has("regions"):
 		var allowed:=false
 		for tag in building_spec["regions"]:

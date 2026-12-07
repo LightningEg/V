@@ -141,6 +141,24 @@ func transport_jobs() -> Array:
 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, room),
 					"from": {"type": "station", "id": sid}, "to": {"type": "holder", "id": target},
 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction.
+	for hid in world.housing.house_ids():
+		var building: Dictionary = world.housing.building_of(hid)
+		var need_list: Dictionary = world.housing.daily_need(building)
+		for good in need_list:
+			var cap: int = world.housing.buffer_cap(building, good)
+			if float(world.housing.supply_count(hid, good)) >= float(cap) * fraction + 0.001:
+				continue
+			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
+			if want <= 0:
+				continue
+			for holder in ledger.holder_ids():
+				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var qty := mini(want, mini(have, ledger.available(good)))
+				if qty > 0:
+					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
+						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
+						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"])})
 	# Construction sites ask for the materials reserved for them (picked up from holders).
 	for site_id in world.site_ids():
 		var site = world.sites[site_id]
@@ -179,6 +197,9 @@ func point_of(end: Dictionary) -> Vector3:
 			return sim().stations[end["id"]].point
 		"site":
 			return sim().sites[end["id"]].point
+		"house":
+			var home: Dictionary = sim().housing.building_of(end["id"])
+			return Vector3(home["access"].x, 0.0, home["access"].z) if not home.is_empty() else Vector3.INF
 		"holder", "locker":
 			return holder_point(end["id"])
 	return Vector3.ZERO

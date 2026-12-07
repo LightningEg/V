@@ -147,6 +147,8 @@ static func _deliver(w, sim) -> void:
 		"site":
 			if sim.sites.has(end["id"]):
 				w.cargo -= sim.sites[end["id"]].accept(good, w.cargo)
+		"house":
+			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
 		"holder":
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
 		"locker":
@@ -154,6 +156,7 @@ static func _deliver(w, sim) -> void:
 			if moved > 0:
 				sim.strategy.ammo_locker += moved
 				w.cargo -= moved
+	sim.housing.count_action(w, "transport")
 	w.job = {}
 	if w.cargo > 0:
 		# Never drop goods: whatever did not fit goes to the nearest holder with room.

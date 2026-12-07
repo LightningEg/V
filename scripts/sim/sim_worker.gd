@@ -33,6 +33,13 @@ var route: Array[Vector3] = []
 var produced := 0
 ## Tier of this person (survivors until houses grant more in M3): gates station operation.
 var tier := "survivors"
+## Highest tier earned in a supplied house (paused, not lost, when supplies run out).
+var earned_tier := "survivors"
+var house_id := ""
+var person_name := ""
+var survivor_trait := ""
+## Work actions per role category (gather, transport, operate, build) for the specialist rule.
+var actions: Dictionary = {}
 ## Generalist: the job kind currently being done ("wood"/"scrap"/"food"/"transporter" or "").
 var task := ""
 ## Current transport/operate job (the reservation lives here; the board derives from it).

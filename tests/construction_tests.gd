@@ -134,7 +134,8 @@ func _run() -> void:
 	assign(many, 0, "transporter")
 	for id in [1, 2]:
 		assign(many, id, "builder")
-	many.apply({"cmd": "faction", "action": "recruit", "id": -1})
+	var extra_builder: int = many.debug_admit_survivor()
+	assign(many, extra_builder, "builder")
 	var most := 0
 	for i in range(3000):
 		many.step()
