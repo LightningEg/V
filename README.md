@@ -1,8 +1,8 @@
 # Project Outpost — v0.02m (Android-first)
-Low-stress 3D strategy and automation. Godot 4.4.1 standard, Android-first; Windows preview retained. P1.1 and P2 implemented; 151/151 combined headless checks passed and Windows export verified. Owner graphical playtest pending.
+Low-stress 3D strategy and automation. Godot 4.4.1 standard, Android-first; Windows preview retained. P1.1, P2 and mobile adaptation implemented; 165/165 automated checks passed; signed Android APK exported and validated. Owner device playtest pending.
 
 ## Play
-Download the latest Outpost-v0.02m-Android artifact from Actions; extract the APK and install it on an ARM64 Android phone. Test APK uses an ephemeral debug signing key; a later build may require uninstalling this version. No production signing or Play publishing. Windows artifact remains secondary. Source fallback: Godot 4.4.1, open project.godot, F5.
+Download [Outpost-v0.02m-Android](https://github.com/LightningEg/V/actions/runs/47721242334/artifacts/16017817237) from [verified CI](https://github.com/LightningEg/V/actions/runs/47721242334) (GitHub sign-in may be required); extract the APK and install it on an ARM64 Android phone. Test APK uses an ephemeral debug signing key; a later build may require uninstalling this version. No production signing or Play publishing. Windows artifact remains secondary. Source fallback: Godot 4.4.1, open project.godot, F5.
 
 ## Mobile interaction
 Portrait view, lower-left floating thumb joystick, automatic gathering and deposit. Enter an arena and tap Engage to explicitly opt in with auto-melee enabled; Auto OFF exposes Hold attack; Retreat is safe physical return. At HQ tap Manage HQ to access faction, market and cache tabs; Close returns to movement. Pause and sound at the top. Desktop still supports WASD and Space/E/F/R.

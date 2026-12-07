@@ -135,3 +135,5 @@ Factories and production chains, electricity, conveyors, vehicles, rival faction
 
 ## Mobile-first revision (P2m)
 Owner directed Android and Last Stronghold-style interaction. Portrait, floating thumb joystick, contextual explicit combat engagement defaults to auto-melee, compact top HUD and HQ management overlay. Original game rules, maps, ledger and assets remain original. Android signed debug APK CI gate before P3. Device playtest remains necessary.
+
+P2m implementation and automated verification complete: 165/165 checks, signed ARM64 debug APK and package validation passed. [Android build](https://github.com/LightningEg/V/actions/runs/47721242334/artifacts/16017817237). Real-device playtest, safe-area and visual refinement pending; P3 follows review. Android is the primary target, Windows secondary.
