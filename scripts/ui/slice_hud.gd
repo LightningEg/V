@@ -29,6 +29,8 @@ var combat_line: Label
 var gear_line: Label
 var save_line: Label
 var risk_line: Label
+var activity_bar: ProgressBar
+var activity_fill: StyleBoxFlat
 var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
@@ -59,7 +61,7 @@ func _ready() -> void:
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
 	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
 	guide_button=_button(top,"Map",func():guide_command.emit(),40)
-	stock_line = _line(column,"",18)
+	stock_line = _line(column,"",16)
 	var bars := HBoxContainer.new()
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
@@ -68,6 +70,11 @@ func _ready() -> void:
 
 	faction_line = _line(column,"",15)
 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
+	activity_bar=_bar(column,Color("#e2bc78"))
+	activity_bar.custom_minimum_size=Vector2(0,5)
+	activity_bar.max_value=1.0
+	activity_fill=activity_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	activity_bar.hide()
 
 	notice_line = _line(column,"",14,Color("#bed4b4"))
 
@@ -206,10 +213,10 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	health.value=hp
 	cargo.max_value=cap
 	cargo.value=carry
-	stock_line.text="STOCK  W %d   S %d   F %d  ·  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
+	stock_line.text="Wood %d · Scrap %d · Food %d  |  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
-	objective_line.text="Deposit complete ✓" if complete else "01 / DELIVER · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
+	objective_line.text="Deliveries complete ✓" if complete else "01 / DELIVER · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	combat_line.text=combat
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
@@ -277,3 +284,8 @@ func position_tabs() -> void:
 	tabs.offset_bottom=start+tabs.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(key==management_tab)
+
+func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: float) -> void:
+	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
+	activity_bar.value=clampf(fraction,0.0,1.0) if gathering else clampf(1.0-cooldown/0.8,0.0,1.0)
+	activity_fill.bg_color=Color("#e2bc78") if gathering else Color("#df9478")

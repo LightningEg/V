@@ -131,6 +131,11 @@ func touch_action(index: int,point: Vector2,pressed: bool) -> bool:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		if event.canceled and _touches.has(event.index):
+			_touches.erase(event.index)
+			attack_changed.emit(false)
+			get_viewport().set_input_as_handled()
+			return
 		if touch_action(event.index,event.position,event.pressed):
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION and _button_at(event.position)!=null:

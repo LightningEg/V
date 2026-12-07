@@ -21,6 +21,8 @@ const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Guide=preload("res://scripts/ui/field_guide.gd")
+const Feedback=preload("res://scripts/view/field_feedback.gd")
+const Navigation=preload("res://scripts/ui/mini_navigation.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -46,6 +48,9 @@ var _deposit_center := Vector3.ZERO
 var guided_return := false
 var guide_destination:="HQ"
 var guide: Guide
+var field_feedback: Feedback
+var mini_navigation: Navigation
+var route_markers: Array[MeshInstance3D]=[]
 var guide_open:=false
 var guide_was_paused:=false
 var guide_stuck_elapsed:=0.0
@@ -234,6 +239,9 @@ func _ready() -> void:
 	sound = Sound.new()
 	sound.name = "FeedbackAudio"
 	add_child(sound)
+	field_feedback=Feedback.new()
+	field_feedback.name="FieldFeedback"
+	add_child(field_feedback)
 	_gain_label = Label3D.new()
 	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_gain_label.pixel_size = 0.012
@@ -244,6 +252,14 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
+	mini_navigation=Navigation.new()
+	mini_navigation.name="MiniNavigation"
+	hud.add_child(mini_navigation)
+	for i in range(6):
+		var marker:=_disk(self,"RouteMarker%d" % i,0.15,Vector3.ZERO,Color("#e9d099"))
+		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.hide()
+		route_markers.append(marker)
 	hud.cache_command.connect(_cache_command)
 	hud.pause_command.connect(toggle_pause)
 	hud.restart_command.connect(_ask_restart)
@@ -365,6 +381,7 @@ func _physics_process(delta: float) -> void:
 	_swing.visible = _swing_time > 0.0 and not _ranged_swing.visible
 	if _swing_time<=0.0:
 		_ranged_swing.visible=false
+	_aim.visible=encounter_active or risk.is_active()
 	_aim.global_position = Vector3(player.global_position.x,0.08,player.global_position.z) + player.facing * 1.15
 	if management_open and not in_safe_zone():
 		set_management(false)
@@ -400,6 +417,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if boot_ok:
 		_update_camera(delta)
+		if not paused_game:
+			field_feedback.tick(delta)
 		if autosave_enabled and not encounter_active and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
@@ -479,9 +498,13 @@ func take_damage(amount: int) -> bool:
 		return false
 	var threshold := int(config["player"]["retreat_hp"])
 	amount=strategy.damage_taken(amount)
+	var previous:=hp
 	hp = maxi(threshold, hp - amount)
 	sound.feedback("hurt")
-	notice = "Hit! -%d HP" % amount
+	var lost:=previous-hp
+	if lost>0:
+		field_feedback.show_value("-%d HP" % lost,player.global_position,Color("#ff9f85"))
+	notice = "Hit! -%d HP" % lost
 	if hp <= threshold:
 		retreat_to_hq("Stop-loss retreat triggered.")
 	return true
@@ -502,8 +525,10 @@ func attack_once() -> int:
 	var hits := 0
 	for walker in walkers:
 		if walker.is_alive() and Rules.in_arc(player.global_position, player.facing, walker.global_position, float(profile["reach"]), float(profile["arc"])):
+			var previous: int=walker.hp
 			if walker.damage(int(profile["damage"])):
 				hits += 1
+				field_feedback.show_value("-%d" % (previous-walker.hp),walker.global_position,Color("#f2ce8a"))
 	if hits > 0:
 		sound.feedback("hit")
 	notice = "%s hit %d target(s)." % [str(profile["kind"]).capitalize(),hits] if hits > 0 else "Attack missed — face the target."
@@ -521,10 +546,11 @@ func selected_resources() -> Array:
 	return Rules.nearby(player.global_position, resource_nodes, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_once() -> int:
-	if encounter_active or in_safe_zone() or settlement.at_depot(player.global_position) or in_arena(player.global_position) or guided_return or paused_game:
+	if encounter_active or risk.is_active() or in_safe_zone() or settlement.at_depot(player.global_position) or in_arena(player.global_position) or guided_return or paused_game:
 		return 0
 	var gather: Dictionary = config["gather"]
 	var targets := selected_resources()
+	var previous:=inventory.cargo_snapshot()
 	var gained := inventory.gather(targets, int(gather["units_per_target"]), int(gather["max_targets"]))
 	if gained > 0:
 		_resource_flash = 0.16
@@ -537,20 +563,31 @@ func gather_once() -> int:
 			remaining -= int(gather["units_per_target"])
 		player.swing_tool()
 		sound.feedback("gather")
-		_gain_label.text = "+%d %s" % [gained, str(targets[0]["kind"]).to_upper()]
+		var changes: PackedStringArray=[]
+		var current:=inventory.cargo_snapshot()
+		for kind in Inventory.KINDS:
+			var added:=int(current[kind])-int(previous[kind])
+			if added>0:
+				changes.append("+%d %s" % [added,kind.to_upper()])
+		_gain_label.text = " · ".join(changes)
 		_gain_label.global_position = player.global_position + Vector3(0, 1.25, 0)
+		_gain_label.outline_size=9
 		_gain_time = 0.7
 		_gain_label.visible = true
-		notice = "Gathered +%d unit(s)." % gained
+		notice = "Gathered "+", ".join(changes)
 	return gained
 
 func deposit_and_recover() -> int:
 	if (not in_safe_zone() and not settlement.at_depot(player.global_position)) or encounter_active:
 		return 0
+	var previous:=hp
 	var amount := inventory.deposit()
 	if in_safe_zone():
 		hp = int(config["player"]["max_hp"])
+	if hp>previous:
+		field_feedback.show_value("+%d HP" % (hp-previous),player.global_position,Color("#b6e0a2"))
 	if amount > 0:
+		field_feedback.show_value("+%d STORED" % amount,player.global_position,Color("#b6e0a2"))
 		sound.feedback("deposit")
 		notice = "Deposited %d unit(s) into faction storage." % amount
 		_save_if_enabled()
@@ -649,6 +686,9 @@ func _update_hud() -> void:
 	hud.gear_line.visible=management_open or strategy.weapon=="ranged" or encounter_active or risk.is_active()
 	if guide_open:
 		guide.refresh(self)
+	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
+	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and get_viewport().get_visible_rect().size.y-hud.top_panel.size.y>520.0)
+	_refresh_route_markers()
 	# Real layout height drives all management panels; no dead gap on tall displays.
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
@@ -670,9 +710,15 @@ func _highlight(targets: Array) -> void:
 		selected[target["id"]] = true
 	for resource in resource_nodes:
 		var marker: MeshInstance3D = resource["marker"]
-		marker.visible = selected.has(resource["id"])
+		var on:=selected.has(resource["id"])
+		if marker.visible!=on:
+			marker.visible=on
+		if not on:
+			continue
 		var mat := marker.material_override as StandardMaterial3D
-		mat.albedo_color = Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
+		var tint:=Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
+		if mat.albedo_color!=tint:
+			mat.albedo_color=tint
 
 func _create_swing() -> void:
 	_swing=_arc_mesh("MeleeArc",float(config["combat"]["melee_range"]),float(config["combat"]["melee_arc_degrees"]),Color(1.0,0.84,0.43,0.48))
@@ -1274,6 +1320,9 @@ func _restore_session(staged: Dictionary) -> void:
 	risk=staged["risk"]
 	autonomy=staged["autonomy"]
 	tracked_site=-1
+	field_feedback.clear()
+	_gain_time=0.0
+	_gain_label.hide()
 	risk_save_pending=false
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
@@ -1457,16 +1506,20 @@ func _sync_risk_units() -> void:
 		unit.visible=int(record["hp"])>0
 		var label: Label3D=unit.get_node("HP")
 		var warning: bool=float(risk.active.get("strike_clock",0.0))>=float(risk.cfg["player_strike_interval"])-0.4 and Rules.planar_delta(player.global_position,unit.position).length()<=1.8
-		label.text=("! " if warning else "")+"%d" % record["hp"]
+		var caption:=("! " if warning else "")+"%d" % record["hp"]
+		if label.text!=caption:
+			label.text=caption
 		label.position.y=1.5+float(i%2)*0.18
 		label.modulate=Color("#ffd08b") if warning else Color.WHITE
 
 func _update_risk_visuals() -> void:
 	if gate_label==null:
 		return
-	gate_label.text="NORTH GATE %d/100" % risk.gate_hp
-	var mat: StandardMaterial3D=gate_visual.material_override
-	mat.albedo_color=Color("#8da37b").lerp(Color("#ba654e"),1.0-float(risk.gate_hp)/100.0)
+	var caption:="NORTH GATE %d/100" % risk.gate_hp
+	if gate_label.text!=caption:
+		gate_label.text=caption
+		var mat: StandardMaterial3D=gate_visual.material_override
+		mat.albedo_color=Color("#8da37b").lerp(Color("#ba654e"),1.0-float(risk.gate_hp)/100.0)
 	for i in range(risk_markers.size()):
 		risk_markers[i].visible=risk.site_state[i]=="open" and not (i==3 and risk.is_active() and risk.active["kind"]=="patrol")
 	if patrol_visual!=null and risk.site_state[3]=="open" and not paused_game:
@@ -1638,8 +1691,10 @@ func _risk_attack(automatic: bool) -> int:
 	for i in range(risk.active["units"].size()):
 		var unit: Dictionary=risk.active["units"][i]
 		if int(unit["hp"])>0 and Rules.in_arc(player.global_position,player.facing,unit["position"],reach,float(profile["arc"])) and settlement.segment_clear(player.global_position,unit["position"],settlement.nav):
+			var previous:=int(unit["hp"])
 			if risk.strike(i,int(profile["damage"])):
 				hits+=1
+				field_feedback.show_value("-%d" % mini(previous,int(profile["damage"])),unit["position"],Color("#f2ce8a"))
 	if hits>0:
 		sound.feedback("hit")
 	return hits
@@ -1657,7 +1712,10 @@ func _tick_risk(delta: float) -> void:
 	var result:=risk.approach(delta,settlement,player.global_position,_risk_guards())
 	if not result.is_empty():
 		if result["hit"]>0 and not in_safe_zone() and not result["won"]:
+			var previous:=hp
 			hp=maxi(int(config["player"]["retreat_hp"]),hp-strategy.damage_taken(int(result["hit"])))
+			if previous>hp:
+				field_feedback.show_value("-%d HP" % (previous-hp),player.global_position,Color("#ff9f85"))
 			sound.feedback("hurt")
 			if hp<=int(config["player"]["retreat_hp"]):
 				_finish_risk(true)
@@ -1874,3 +1932,12 @@ func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
 			child.visible=not risk.is_active() and not encounter_active and Vector2(player.position.x-child.position.x,player.position.z-child.position.z).length()<8.0
+
+func _refresh_route_markers() -> void:
+	for i in range(route_markers.size()):
+		var marker:=route_markers[i]
+		var index:=i*2
+		var shown:=guided_return and not paused_game and not management_open and not guide_open and index<return_route.size()
+		marker.visible=shown
+		if shown:
+			marker.position=return_route[index]+Vector3(0,0.075,0)

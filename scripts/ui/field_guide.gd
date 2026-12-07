@@ -8,6 +8,9 @@ var title: Label
 var subtitle: Label
 var progress: Label
 var context: Label
+var next_action: Label
+var next_button: Button
+var recommended:=""
 var start_button: Button
 var route_buttons: Dictionary={}
 var first_launch:=false
@@ -38,10 +41,12 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
-	_label(col,"PROJECT OUTPOST  /  DEMO 0.10",15,Color("#dac18d"))
+	_label(col,"PROJECT OUTPOST  /  DEMO 0.11",15,Color("#dac18d"))
 	title=_label(col,"BUILD. DELEGATE. EXPAND.",26,Color("#f1e4c8"))
 	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
+	next_action=_label(col,"",18,Color("#e9ce98"))
+	next_button=_button(col,"Walk to wood",func():command.emit("route",recommended))
 	map=Map.new()
 	col.add_child(map)
 	_label(col,"FIELD ROUTES · WALK, NEVER TELEPORT",14,Color("#dec18a"))
@@ -107,6 +112,32 @@ func refresh(world) -> void:
 	for stage in stages:
 		lines.append(("✓  " if stage[0] else "○  ")+str(stage[1]))
 	progress.text="\n".join(lines)
+	recommended=""
+	if not deposited:
+		if world.inventory.cargo_total()>=world.inventory.cargo_capacity or (world.inventory.cargo_snapshot()["wood"]>=int(goals["wood"])-int(stock["wood"]) and world.inventory.cargo_snapshot()["scrap"]>=int(goals["scrap"])-int(stock["scrap"])):
+			recommended="hq" if not world.in_safe_zone() else ""
+		elif int(stock["wood"])<int(goals["wood"]):
+			recommended="wood"
+		else:
+			recommended="scrap"
+		next_action.text="NEXT · Deliver wood and scrap"
+	elif not world.faction.first_assigned:
+		next_action.text="NEXT · Manage HQ → Faction → assign a recruit"
+		recommended="" if world.in_safe_zone() else "hq"
+	elif not build:
+		next_action.text="NEXT · Manage HQ → Build → choose a depot or guard post"
+		recommended="" if world.in_safe_zone() else "hq"
+	elif world.settlement.owned.size()==1:
+		next_action.text="NEXT · Build → choose an adjacent region and claim it"
+		recommended="" if world.in_safe_zone() else "hq"
+	elif world.risk.recovery_lock:
+		next_action.text="NEXT · HQ → Risk → repair and recover"
+		recommended="" if world.in_safe_zone() else "hq"
+	else:
+		next_action.text="NEXT · Specialize, automate or explore at your own pace"
+	next_button.visible=not recommended.is_empty()
+	next_button.text="Return to HQ" if recommended=="hq" else "Walk to "+recommended
+	next_button.disabled=world.encounter_active or world.risk.is_active()
 	context.text="Safe routes avoid the nest. Nest approach stops outside the danger zone; you enter and engage manually. If blocked, move manually."
 	for kind in route_buttons:
 		route_buttons[kind].disabled=world.encounter_active or world.risk.is_active()

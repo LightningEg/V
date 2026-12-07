@@ -39,6 +39,7 @@ func _run() -> void:
 		await wait_layout()
 		var tag: String="%dx%d" % [dims.x,dims.y]
 		check(inside(world.hud.top_panel) and inside(world.mobile.manage_button),"HQ HUD and action within portrait "+tag)
+		check(not world.mini_navigation.visible,"map inset does not clutter HQ "+tag)
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
 		capture("hq-"+tag)
 		world.set_management(true)
@@ -81,6 +82,7 @@ func _run() -> void:
 		check(world.open_guide(),"guide opens "+tag)
 		await wait_layout()
 		check(inside(world.guide.panel) and world.guide.map.get_global_rect().size.x>200.0,"map and guide fit "+tag)
+		check(inside(world.guide.next_action) and inside(world.guide.next_button),"recommended route fits portrait "+tag)
 		if dims==Vector2i(540,960):
 			capture("field-guide-"+tag)
 		world.close_guide()
@@ -91,6 +93,8 @@ func _run() -> void:
 	world._update_hud()
 	await wait_layout()
 	check(world.hud.interaction_line.visible and world.hud.interaction_line.size.y>=16.0 and world.hud.interaction_line.text.contains("AUTO-GATHER"),"gather instruction rendered with readable height")
+	check(world.mini_navigation.visible and inside(world.mini_navigation),"live navigation fits field view")
+	check(world.hud.activity_bar.visible and inside(world.hud.activity_bar),"gather progress bar fits HUD")
 	capture("forest-540x960")
 	world.player.global_position=Vector3(10,0.8,-10)
 	world._update_camera()
@@ -126,6 +130,7 @@ func _run() -> void:
 	await wait_layout()
 	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
 	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("RAID"),"raid instruction rendered with readable height")
+	check(not world.mini_navigation.visible,"combat view prioritizes actions")
 	capture("active-raid-540x960")
 	# Record desktop rendering workload; these are not Android benchmarks.
 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))

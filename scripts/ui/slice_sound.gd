@@ -1,7 +1,14 @@
 extends AudioStreamPlayer
 # Original, generated short feedback tones. No external audio or licenses.
-var enabled := true
+var enabled := true:
+	set(value):
+		enabled=value
+		if not value:
+			for voice in voices.values():
+				voice.stop()
 var clips := {}
+var voices := {}
+var played_at: Dictionary={}
 func _ready() -> void:
 	volume_db = -20
 	clips["gather"] = _tone(220.0,100.0,0.10)
@@ -10,10 +17,20 @@ func _ready() -> void:
 	clips["hurt"] = _tone(105.0,55.0,0.18)
 	clips["complete"] = _tone(392.0,784.0,0.32)
 	clips["guide"]=_tone(510.0,640.0,0.12)
+	for kind in clips:
+		var voice:=AudioStreamPlayer.new()
+		voice.stream=clips[kind]
+		voice.volume_db=-20.0 if kind!="hurt" else -23.0
+		voice.max_polyphony=1
+		add_child(voice)
+		voices[kind]=voice
 func feedback(kind: String) -> void:
 	if enabled and clips.has(kind) and DisplayServer.get_name() != "headless":
-		stream = clips[kind]
-		play()
+		var now:=Time.get_ticks_msec()
+		if now-int(played_at.get(kind,-1000))<80:
+			return
+		played_at[kind]=now
+		voices[kind].play()
 func _tone(start: float, finish: float, duration: float) -> AudioStreamWAV:
 	var rate := 22050
 	var count := int(duration * rate)
