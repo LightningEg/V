@@ -1,9 +1,9 @@
-# Project Outpost — Demo v0.11
-A low-stress, Android-first 3D strategy and automation sandbox. Godot 4.4.1 standard, portrait touch controls, original refined low-poly assets, field minimap and navigation feedback. P0–P6 implemented; **650/650 automated checks passed**. Playable demo candidate, not a production store release.
+# Project Outpost — Demo v0.20
+A low-stress, Android-first 3D strategy and automation sandbox. Godot 4.4.1 standard, portrait touch controls, original refined low-poly assets, field minimap and navigation feedback. P0–P11 implemented; **684/684 automated checks passed**. Playable demo candidate, not a production store release.
 
 ## Install
-[Android v0.11](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16037176991) — ARM64, 28.0 MB ZIP. Sign in to GitHub if required, extract Outpost.apk and install. Signing matches v0.032/v0.04/v0.05; updating these versions should preserve app data. Do not uninstall if you want to retain local progress. Earlier differently signed builds or signing cache eviction may require reinstall; uninstalling erases data. Test signing only.
-[Windows preview](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16036524399) · [Rendered screenshots](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16036663266) · [Test evidence](https://github.com/LightningEg/V/actions/runs/47768776130/artifacts/16037796764) · [Verified CI](https://github.com/LightningEg/V/actions/runs/47768776130).
+[Android v0.20](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040082940) — ARM64, 27.3 MB ZIP. Sign in to GitHub if required, extract Outpost.apk and install. Signing matches v0.032 through v0.11; updating these versions should preserve app data. Do not uninstall if you want to retain local progress. Earlier differently signed builds or signing cache eviction may require reinstall; uninstalling erases data. Test signing only.
+[Windows preview](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039784553) · [Rendered screenshots](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039673130) · [Test evidence](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040645172) · [Verified CI](https://github.com/LightningEg/V/actions/runs/47774968551).
 
 ## First expedition
 1. Open the Map / Field Guide. Follow the recommended missing resource or choose Walk to wood, stop beside the nodes, then Return HQ to deposit. Repeat for scrap. The first goal is 12 wood and 8 scrap delivered.
@@ -32,3 +32,15 @@ Actual Android device installation, frame rate, thermals, physical multitouch/cu
 
 ## Deep polish v0.11
 Refined world geometry, terrain patches batched in a MultiMesh, rooftop solar cells, supply crates, clearer silhouettes, camera framing and readable HQ sign. Contextual guide accounts for carried resources and storage blockage. Accurate gather, transfer, damage and healing feedback, activity bar, independent sound voices, muted feedback cancellation, robust multi-finger cancellation. No changes to economy, combat balance, safety rules or save schema. See [POLISH_REVIEW.md](POLISH_REVIEW.md).
+
+## v0.20 — P7–P11 release-candidate pass
+Verified source: 309553a54e42a3bdb07034a7f974bd0c6f318dce0d6bf457ee588e0d8f597049; successful CI: https://github.com/LightningEg/V/actions/runs/47774968551.
+[Android](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040082940) · [Windows](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039784553) · [Rendered previews](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039673130) · [Logs](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040645172) · [CI](https://github.com/LightningEg/V/actions/runs/47774968551)
+
+- P7: batched static meshes, simplified decorative ground geometry, equivalent navigation-grid calculation and bounded route caching with topology invalidation. Persistent battery/balanced/detail rendering profiles; presentation-only settings.
+- P8: 12,000 seeded mixed ledger operations (2,904 invalid operations rejected); bounded arithmetic, atomic failure, save-validation and interrupted-write recovery; committed primary/backup preferred over validated staged files. Protect recovered staged data before replacement. Twenty simulated minutes of workforce and policy operation with repeated checkpoints.
+- P9: 240 seeded first-claim model scenarios, 60/60 each for tool, logistics, recruitment and hauler openings. Defaults retained pending physical playtest; simulations do not establish subjective enjoyment or real-time human pacing.
+- P10: original equipment-aware player visuals, melee fallback, recruit role colors and retained procedural artwork, interface and feedback polish. No new game rules or third-party assets.
+- P11: Android ARM64 and Windows ZIP exports with versioned build, clean runtime content, installation notes and SHA-256 checksums. Android version code 11, package com.lightningeg.outpost, same debug signing certificate as v0.032 onward; not production signing.
+
+**684/684 automated checks passed** (590 existing nonvisual +31 release +63 rendered). Desktop raid sample: 433 draw calls / 683 objects / 22,811 primitives versus v0.11 481 / 731 / 35,477. Desktop rendering evidence only, not a measured Android frame-rate or thermal improvement. Android ZIP 27,344,956 bytes; Windows ZIP 34,361,343 bytes. Physical Android installation, touch/cutouts, FPS, thermals, player enjoyment and owner acceptance remain outstanding; Windows export was not launched on Windows. Prototype branch only; main unchanged.

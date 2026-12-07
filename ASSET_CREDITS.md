@@ -22,3 +22,6 @@ Original project-created primitive mesh combinations and actor rigs in scripts/v
 
 ## v0.11 polish
 Original procedural region ground patches, tree boughs, roof solar detail, supply-stack trim, rounded low-poly heads/headgear and backpack harness geometry; original field inset and player locator; existing generated tones played by independent bounded voices. No imported assets, textures, fonts or third-party audio. No new gameplay colliders.
+
+## v0.20
+Original procedural static mesh combinations and equipment-aware actor presentation, role tinting and simplified decoration. No imported third-party art, textures, audio or fonts; no new gameplay colliders.
