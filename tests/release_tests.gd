@@ -148,6 +148,11 @@ func _run() -> void:
 	saved.load_setting(path)
 	check(saved.mode=="detail" and not saved.choose("bad",w,path),"display profile persists and rejects unknown modes")
 	check(Save.capture(w)==original,"display profiles do not mutate simulation snapshot")
+	w.player.set_equipment("hauler","ranged",true)
+	check(w.player._large_pack.visible and w.player._ranged_visual.visible and w.player._armor_visual.visible and not w.player._melee_visual.visible,"loadout visually distinct")
+	w.player.set_equipment("standard","melee",false)
+	check(not w.player._large_pack.visible and not w.player._ranged_visual.visible and not w.player._armor_visual.visible and w.player._melee_visual.visible,"melee fallback changes actual tool visual")
+	check(Save.capture(w)==original,"presentation cannot grant equipment")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var town:=w.settlement
 	var exact:=true

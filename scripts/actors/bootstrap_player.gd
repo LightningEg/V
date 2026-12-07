@@ -13,6 +13,11 @@ var input_locked := false
 var guided_direction := Vector3.ZERO
 var _tool: Node3D
 var _tool_time := 0.0
+var _ranged_visual: Node3D
+var _armor_visual: Node3D
+var _large_pack: Node3D
+var _melee_visual: Node3D
+var _equipment_key:=""
 
 static func install_actions() -> void:
 	for spec in [["move_left", [KEY_A, KEY_LEFT]], ["move_right", [KEY_D, KEY_RIGHT]], ["move_up", [KEY_W, KEY_UP]], ["move_down", [KEY_S, KEY_DOWN]], ["attack", [KEY_SPACE]]]:
@@ -104,6 +109,13 @@ func _ready() -> void:
 	blade.position.y = 0.46
 	blade.material_override = material
 	_tool.add_child(blade)
+	_melee_visual=Node3D.new()
+	_tool.add_child(_melee_visual)
+	_tool.remove_child(handle)
+	_tool.remove_child(blade)
+	_melee_visual.add_child(handle)
+	_melee_visual.add_child(blade)
+	_create_equipment()
 
 static func planar_direction(input: Vector2) -> Vector3:
 	return Vector3(input.x, 0, input.y).limit_length(1.0)
@@ -135,3 +147,29 @@ func _physics_process(delta: float) -> void:
 		face(direction)
 	move_and_slide()
 	Art.pose(_figure,position,false)
+
+func _create_equipment() -> void:
+	_ranged_visual=Node3D.new()
+	_tool.add_child(_ranged_visual)
+	Art.box(_ranged_visual,"Receiver",Vector3(0.12,0.16,0.37),Vector3(0,0.13,-0.16),Color("#354843"))
+	Art.box(_ranged_visual,"Barrel",Vector3(0.065,0.07,0.35),Vector3(0,0.15,-0.48),Color("#727f77"))
+	Art.box(_ranged_visual,"Stock",Vector3(0.11,0.14,0.21),Vector3(0,0.12,0.12),Color("#91784f"))
+	_armor_visual=Node3D.new()
+	_figure.add_child(_armor_visual)
+	Art.box(_armor_visual,"ChestPlate",Vector3(0.40,0.34,0.06),Vector3(0,0.83,-0.19),Color("#647c7a"))
+	Art.box(_armor_visual,"PlateStripe",Vector3(0.32,0.055,0.065),Vector3(0,0.90,-0.22),Color("#d1b87d"))
+	_large_pack=Node3D.new()
+	_figure.add_child(_large_pack)
+	Art.box(_large_pack,"HaulerFrame",Vector3(0.46,0.53,0.24),Vector3(0,0.85,0.31),Color("#5c6d52"))
+	Art.box(_large_pack,"HaulerRoll",Vector3(0.48,0.15,0.22),Vector3(0,1.16,0.31),Color("#c2aa74"))
+	set_equipment("standard","melee",false)
+
+func set_equipment(bag: String,weapon: String,armored: bool) -> void:
+	var key: String="%s/%s/%s" % [bag,weapon,armored]
+	if _equipment_key==key or _ranged_visual==null:
+		return
+	_equipment_key=key
+	_melee_visual.visible=weapon!="ranged"
+	_ranged_visual.visible=weapon=="ranged"
+	_armor_visual.visible=armored
+	_large_pack.visible=bag=="hauler"

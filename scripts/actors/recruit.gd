@@ -242,7 +242,8 @@ func _refresh() -> void:
 	_label.text="R%d · %s%d" % [recruit_id+1,abbrev,cargo] if health_status=="healthy" else "R%d · INJURED" % (recruit_id+1)
 	_label.position.y=1.48+float(recruit_id%3)*0.16
 	_cargo_mesh.visible = cargo > 0
-	_material.albedo_color = Color("#ad796b") if health_status=="injured" else (Color("#c1a571") if role == "guard" else Color("#95b8a0"))
+	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0")}
+	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
 
 func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]

@@ -655,6 +655,7 @@ func _update_gather(delta: float) -> void:
 		gather_once()
 
 func _update_hud() -> void:
+	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
 	var combat_text := "Combat: safe / not engaged"
 	if guided_return:
 		combat_text = "Walking safely to "+guide_destination

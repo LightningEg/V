@@ -164,9 +164,14 @@ static func figure(parent: Node3D,shirt: StandardMaterial3D,height: float,base_y
 	rig.scale=Vector3.ONE*scale_value
 	var trousers:=Color("#3d4d4b") if not enemy else Color("#4b4540")
 	var skin:=Color("#d8bc96") if not enemy else Color("#b99475")
-	var torso:=BoxMesh.new()
-	torso.size=Vector3(0.48,0.53,0.31)
-	mesh(rig,"Torso",torso,Vector3(0,0.81,0),shirt)
+	var torso:=CylinderMesh.new()
+	torso.top_radius=0.285
+	torso.bottom_radius=0.205
+	torso.height=0.53
+	torso.radial_segments=8
+	torso.rings=1
+	var body:=mesh(rig,"Torso",torso,Vector3(0,0.81,0),shirt)
+	body.scale.z=0.66
 	var head:=SphereMesh.new()
 	head.radius=0.17
 	head.height=0.34
@@ -199,8 +204,11 @@ static func figure(parent: Node3D,shirt: StandardMaterial3D,height: float,base_y
 		arm.name="Arm%d" % i
 		arm.position=Vector3(side*0.32,1.02,0)
 		rig.add_child(arm)
-		box(arm,"Sleeve",Vector3(0.17,0.29,0.18),Vector3(0,-0.15,0),shirt.albedo_color)
+		var sleeve:=BoxMesh.new()
+		sleeve.size=Vector3(0.17,0.29,0.18)
+		mesh(arm,"Sleeve",sleeve,Vector3(0,-0.15,0),shirt)
 		box(arm,"Hand",Vector3(0.15,0.15,0.16),Vector3(0,-0.35,0),skin)
+	rig.set_meta("base_y",base_y)
 	rig.set_meta("last_position",parent.position)
 	rig.set_meta("walk_phase",0.0)
 	return rig
@@ -215,11 +223,12 @@ static func pose(rig: Node3D,point: Vector3,orient: bool=true) -> void:
 	var phase: float=rig.get_meta("walk_phase",0.0)
 	var moving:=distance>0.0001 and distance<1.0
 	if moving:
-		phase+=distance*10.0
+		phase=fposmod(phase+distance*10.0,TAU)
 		if orient:
 			rig.rotation.y=atan2(-offset.x,-offset.z)
 	rig.set_meta("walk_phase",phase)
 	var swing:=sin(phase)*0.65 if moving else 0.0
+	rig.position.y=float(rig.get_meta("base_y",0.0))+(absf(sin(phase))*0.035 if moving else 0.0)
 	for i in range(2):
 		var sign_value: float=1.0 if i==0 else -1.0
 		var leg: Node3D=rig.get_node("Leg%d" % i)

@@ -134,6 +134,13 @@ func _run() -> void:
 	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("RAID"),"raid instruction rendered with readable height")
 	check(not world.mini_navigation.visible,"combat view prioritizes actions")
 	capture("active-raid-540x960")
+	world.display_profile.choose("battery",world,"",false)
+	await wait_layout()
+	check(not world.get_node("Sun").shadow_enabled,"battery display shadow setting rendered")
+	capture("battery-raid-540x960")
+	world.display_profile.choose("detail",world,"",false)
+	await wait_layout()
+	check(world.get_node("Sun").shadow_enabled,"detail setting restores shadows")
 	# Record desktop rendering workload; these are not Android benchmarks.
 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	world.queue_free()

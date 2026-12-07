@@ -41,7 +41,7 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
-	_label(col,"PROJECT OUTPOST  /  DEMO 0.11",15,Color("#dac18d"))
+	_label(col,"PROJECT OUTPOST  /  DEMO 0.20",15,Color("#dac18d"))
 	title=_label(col,"BUILD. DELEGATE. EXPAND.",26,Color("#f1e4c8"))
 	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
