@@ -35,7 +35,7 @@
         "water": 1
       },
       "reached_when": {
-        "people_in_supplied_houses": 6,
+        "people_in_supplied_houses": 5,
         "house_level": 1
       }
     },

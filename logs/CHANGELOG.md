@@ -181,3 +181,14 @@ Append new dated entries below. Summaries should describe what actually changed,
   (real route / base speed).
 - Not done in M6 (open): logistics tab controls for routes/rules/filters/backpacks/recipes (commands exist and are
   tested; no screen yet), HUD icon rebuild. No phone measurements.
+
+## 2026-12-07 — Phase 2 M7: reference-player bot and baseline
+- `scripts/tools/reference_bot.gd` plays through commands and hero steering only; `tests/m7_report.gd` prints time to
+  first station / claim / Settlers / Engineers, carry share, role and station shares, houses; it fails if Settlers is
+  outside 15-25 simulated minutes. Wired into `tests/run_gate.sh` and the CI loop (log in the CI step output).
+- Baseline in `logs/09_BOT_BASELINE.md`: first station 1.1 min, first claim 7 min, Settlers 22 min (seeds 1-4), Engineers
+  not reached in 60 min (bot limitation, documented).
+- Data tuning (no timers): `well` unlock `start` (Settlers houses need water; it was locked behind Settlers);
+  Settlers needs 5 people in supplied houses instead of 6 (26 -> 22 min). Owner can revert either.
+- Not done: claim cost to planks, carry speed 2.2 m/s, 60 NPC + 40 building perf run, rendered mid-game captures,
+  Engineers bot plan, phone measurements.
