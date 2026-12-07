@@ -198,6 +198,19 @@ def main(root, khronos=None):
             character(g, d)
         elif "/props/" in g:
             check(tris_of(d) <= BUDGET["props"], f"{os.path.relpath(g)}: triangles <= {BUDGET['props']}", str(tris_of(d)))
+        elif "/carry/" in g:
+            lim = 150 if os.path.basename(g).startswith("backpack_") else BUDGET["carry"]
+            check(tris_of(d) <= lim, f"{os.path.relpath(g)}: triangles <= {lim}", str(tris_of(d)))
+            T, _, _ = posed_triangles(d)
+            v = T.reshape(-1, 3)
+            check(v[:, 2].max() <= 0.01 and abs(v[:, 0]).max() <= 0.35, f"{os.path.relpath(g)}: sits behind the back socket",
+                  f"z max {v[:, 2].max():.2f}, |x| {abs(v[:, 0]).max():.2f}")
+        elif "/paths/" in g:
+            check(tris_of(d) <= BUDGET["props"], f"{os.path.relpath(g)}: triangles <= {BUDGET['props']}", str(tris_of(d)))
+            T, _, _ = posed_triangles(d)
+            v = T.reshape(-1, 3)
+            edges = all(abs(abs(x) - 1.0) < 1e-4 for x in (v[:, 0].min(), v[:, 0].max(), v[:, 2].min(), v[:, 2].max()))
+            check(edges and v[:, 1].max() < 0.05 and v[:, 1].min() >= 0.0, f"{os.path.relpath(g)}: flat 2x2 m tile with straight edges")
         used = {m["name"] for m in d.j.get("materials", [])}
         missing = [m for m in used if not os.path.exists(os.path.join(root, "assets/materials", m + ".tres"))]
         check(not missing, f"{os.path.relpath(g)}: every material has a shared .tres", ",".join(missing))

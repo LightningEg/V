@@ -63,3 +63,7 @@ Icons `ui/icons/facts/missing_supplies.svg`, `ui/icons/tiers/{settlers,engineers
 `lamp_post_l1..l3`, `lamp_post_site_frame`: original geometry (`tools/assets/gen_lamps.py`). `props/light_pool.glb`
 regenerated at 6 m radius (`gen_shared.py`). Palette swatch `winter_ground #A3AD93` appended in atlas cell 25
 (no existing cell moved). No third-party input.
+
+### 2026-12-07 — art batch M5 (logistics)
+`carry/<good>.glb` (11 goods), `carry/backpack_8|12|16|24.glb`, `paths/path_dirt|worn|paved.glb`: original geometry
+(`tools/assets/gen_carry.py`). No third-party input.

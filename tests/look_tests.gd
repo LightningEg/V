@@ -196,6 +196,24 @@ func _run() -> void:
 	var lamp_r := float(Content.building(world.config["content"], "lamp_post")["levels"][0]["radius"])
 	check(absf(pool_r - lamp_r) < 0.15, "light pool radius %.2f m matches lamp_post L1 radius %.1f m" % [pool_r, lamp_r])
 
+	# --- M5 carried goods attach to the rig's back socket and sit behind the figure
+	var carrier: ActorModel = world.recruits[0].get_node("Figure")
+	var prop := carrier.attach("res://assets/models/carry/wood.glb", "back")
+	check(prop != null and prop.get_parent() is BoneAttachment3D, "carried good attaches to the back socket")
+	if prop != null:
+		await process_frame
+		var local := carrier.global_transform.affine_inverse() * prop.global_position
+		check(local.z < 0.0 and local.y > 0.5, "carried good sits on the figure's back (local %s)" % str(local))
+	check(carrier.attach("res://assets/models/carry/backpack_24.glb", "back") != null, "a backpack replaces the load on the same socket")
+	var socket := carrier.find_children("Socket_back", "BoneAttachment3D", true, false)
+	check(socket.size() == 1 and socket[0].get_child_count() == 1, "one prop per socket")
+	check(carrier.attach("", "back") == null, "clearing a socket works")
+	var tiles := ["dirt", "worn", "paved"]
+	var tiles_ok := true
+	for t in tiles:
+		tiles_ok = tiles_ok and FileAccess.file_exists("res://assets/models/paths/path_%s.glb" % t)
+	check(tiles_ok, "path tiles dirt/worn/paved exist")
+
 	# --- asset patch: distinct hero, infected without rim light, carry_run clip
 	var hero_fig = world.player.get_node_or_null("Figure")
 	var hero_mesh_names := []

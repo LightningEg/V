@@ -114,6 +114,35 @@ func play(name: String, speed: float = 1.0) -> void:
 				player.seek(fmod(float(get_instance_id() % 997) * 0.61, length), true)
 	player.speed_scale = speed
 
+## Attach a static prop (e.g. "res://assets/models/carry/wood.glb", "…/carry/backpack_16.glb") to a rig socket
+## ("back", "hand_r", "head"). Replaces whatever was attached to that socket before; pass "" to clear it.
+## Returns the prop node, or null when the path or socket is missing. View only.
+func attach(path: String, bone: String = "back") -> Node3D:
+	var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		for node in find_children("*", "Skeleton3D", true, false):
+			skeleton = node as Skeleton3D
+			break
+	if skeleton == null or skeleton.find_bone(bone) < 0:
+		return null
+	var holder := skeleton.get_node_or_null("Socket_" + bone) as BoneAttachment3D
+	if holder == null:
+		holder = BoneAttachment3D.new()
+		holder.name = "Socket_" + bone
+		holder.bone_name = bone
+		skeleton.add_child(holder)
+	for child in holder.get_children():
+		holder.remove_child(child)
+		child.queue_free()
+	if path.is_empty():
+		return null
+	var prop := _instance(path)
+	if prop == null:
+		return null
+	holder.add_child(prop)
+	_apply_materials(prop)
+	return prop
+
 ## Face the way the figure moves between calls (like the procedural rig).
 func face_movement(point: Vector3) -> float:
 	var moved := 0.0
