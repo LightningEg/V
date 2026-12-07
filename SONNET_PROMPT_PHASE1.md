@@ -37,6 +37,10 @@ A recent audit found that the current build is still an action-idle game where t
 
 Phase 1 fixes the foundation. Later phases (not yours) will add production chains, a larger map, expeditions, factions and pressure systems.
 
+Read `DESIGN_DIRECTION.md` (on the owner's working branch, or ask for it) for the long-term direction: population tiers, seasons, the Blight, and the Beacon megaproject as the win condition. **Owner decisions that bind this phase:**
+- **No offline simulation.** The sim runs only while the app is open and unpaused; backgrounding pauses it; restore is paused. No offline accrual or loss.
+- **All future pressure runs on simulated time,** so fast-forward affects it equally and pausing is never punished.
+
 ---
 
 ## 2. Phase 1 scope — four milestones, in order
@@ -54,8 +58,9 @@ Requirements:
 4. Views: `recruit.gd`, `walker.gd` and building nodes become thin visuals that interpolate toward sim positions each frame. `bootstrap_world.gd` shrinks to: build the scene, forward input as commands, drive the sim tick from `_physics_process`, and sync the views.
 5. One command entry point, e.g. `SimWorld.apply(command: Dictionary) -> Dictionary`, returning `{ok, reason, ...}`. All existing UI command paths (`faction_command`, `strategy_command`, `risk_command`, `autonomy_command`, mobile commands) route through it.
 6. Save/load (`session_save.gd`) serializes the sim state. Keep the schema's magic, checksum, backup and temp recovery. Bump `VERSION` and write a migration from v3.
-7. **Speed:** because the sim is independent, add speeds 1×/2×/4×/8×/16× that run N fixed steps per frame, with a per-frame step budget so a slow phone degrades gracefully. Keep the existing safety rules: accelerated time never auto-starts risk, and active accepted combat forces 1×.
-8. **Acceptance:** all 684 existing checks still pass, or are migrated with identical intent. Never weaken an assertion to make it pass, and record every migrated test in the changelog. Add new tests for:
+7. **Game clock:** the sim keeps a calendar in simulated time (tick → day → season → year, with lengths in `data/balance.json`), exposed read-only to the UI. Add a `difficulty` field (`peaceful` / `standard` / `hard`, default `standard`) to sim config and saves. No gameplay reads it yet; it's a hook for Phase 3.
+8. **Speed:** because the sim is independent, add speeds 1×/2×/4×/8×/16× that run N fixed steps per frame, with a per-frame step budget so a slow phone degrades gracefully. Keep the existing safety rules: accelerated time never auto-starts risk, and active accepted combat forces 1×.
+9. **Acceptance:** all 684 existing checks still pass, or are migrated with identical intent. Never weaken an assertion to make it pass, and record every migrated test in the changelog. Add new tests for:
    - determinism: same seed + same commands ⇒ identical state hash after 10,000 steps
    - speed equivalence: 1× vs 16× produce identical state after the same number of sim steps
    - ledger conservation across 100,000 headless steps
@@ -148,6 +153,7 @@ After each milestone:
 
 - [ ] The sim runs headless and deterministically; the views only display it.
 - [ ] 1×–16× speed works anywhere except during accepted combat.
+- [ ] Sim calendar (day/season) and the `difficulty` field exist and are saved; the sim pauses when the app is backgrounded.
 - [ ] Commander camera by default; the full opening is playable with zero avatar input.
 - [ ] Job board with roles and priorities; physical hauling between storage points.
 - [ ] Construction sites built by workers with delivered materials; cancel is lossless.
