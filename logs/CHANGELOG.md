@@ -38,6 +38,14 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests: p5 "no speed increase in combat region" now begins accepted combat first, then checks 1× (old rule: speed only at safe HQ, intentionally changed by Milestone B).
 - Not done in B: hero idle auto-gather/rest behaviour, objectives text rewrite beyond the existing opening, worker `build` interactions; touch dash button; overview pinch only tested by unit logic, not on a device.
 
+## 2026-12-07 — Phase 1 / C0 per-holder storage and touch dash
+- C0 (GDD §5.2, Phase 1 brief 4d): `slice_inventory.gd` now keeps one inventory per holder (HQ, then one per depot, id `depot_<x>_<y>`). Settlement totals (`stock_snapshot`, `stock_total`, `storage_capacity`, `free_storage`, `available`) are derived read-only views; reserves still protect the settlement total. Drop-offs are physical: the HQ pad feeds the HQ, a depot entry feeds that depot (`deposit(holder_id)`, `receive_worker(kind, n, holder_id)`); a full holder refuses (partial deposits exact, cargo never deleted). Workers at a full holder walk to the nearest holder with room (`Settlement.deposit_route_with_room`). Depots add/remove holders; demolishing relocates the depot's stock into the others and is refused atomically if it cannot fit. Transactions debit/credit across holders HQ-first.
+- Save schema 5 stores `ledger.holders`; v1–v4 shared stock migrates into the HQ and overflows into depots in build order; corrupt or mismatched holders are rejected.
+- Touch dash: a Dash button appears in the bottom-right stack during fights (nest and raids), drives the same sim dash command (3 m, 0.2 s invulnerable, 2 s cooldown); raid damage now respects dash invulnerability.
+- Evidence (desktop headless/xvfb): all earlier scripts pass (621 checks), rendered portrait smoke 63/63, `sim_tests` 95 (19 new storage checks), `milestone_b_tests` 36 (6 new dash checks).
+- Migrated tests (same intent): `gather()` fixtures in coherence, p4 and p32 now carry overflow cargo to each depot entry after the HQ pad (the pad only feeds the HQ, which is the intended physical behaviour); schema expectations 4 → 5 in p4, p5 and sim_tests. No assertion weakened.
+- Limitations: spends still debit the derived total (HQ-first) instead of requiring a physical delivery to a site or station: that arrives with stations (C) and construction sites (D). Gathering huts, station buffers and site inventories are not holders yet (extension point: `add_holder`). No per-holder UI beyond totals; the selection card does not show holder stock yet.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:

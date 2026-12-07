@@ -625,7 +625,7 @@ func _apply_sim_events() -> void:
 					notice = "Deposited %d unit(s) into faction storage." % int(event["amount"])
 					_save_if_enabled()
 				elif event["full"]:
-					notice = "HQ full — remaining cargo retained."
+					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else "This depot is full — carry the rest to another holder."
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
 func _update_gather(delta: float) -> void:
@@ -1194,6 +1194,8 @@ func _mobile_command(action: String) -> void:
 				_guide_home()
 		"manage":
 			set_management(true)
+		"dash":
+			dash()
 	_update_hud()
 
 func _actor_points() -> Array:
@@ -1782,7 +1784,7 @@ func _tick_risk(delta: float) -> void:
 		_risk_attack(true)
 	var result:=risk.approach(delta,settlement,sim.hero.position,_risk_guards())
 	if not result.is_empty():
-		if result["hit"]>0 and not in_safe_zone() and not result["won"]:
+		if result["hit"]>0 and not in_safe_zone() and not result["won"] and not sim.hero.invulnerable():
 			var previous:=hp
 			hp=maxi(int(config["player"]["retreat_hp"]),hp-strategy.damage_taken(int(result["hit"])))
 			if previous>hp:

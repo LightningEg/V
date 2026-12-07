@@ -8,6 +8,7 @@ var joystick: Joystick
 var action_button: Button
 var auto_button: Button
 var attack_button: Button
+var dash_button: Button
 var return_button: Button
 var manage_button: Button
 var practice_button: Button
@@ -25,7 +26,7 @@ func _ready() -> void:
 	_buttons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_buttons.offset_left = -184
 	_buttons.offset_right = -14
-	_buttons.offset_top = -238
+	_buttons.offset_top = -302
 	_buttons.offset_bottom = -18
 	_buttons.add_theme_constant_override("separation",8)
 	action_button = _button("Engage", "engage")
@@ -33,6 +34,7 @@ func _ready() -> void:
 	attack_button = _button("Hold attack","")
 	attack_button.button_down.connect(func(): attack_changed.emit(true))
 	attack_button.button_up.connect(func(): attack_changed.emit(false))
+	dash_button = _button("Dash","dash")
 	return_button = _button("Retreat","retreat")
 	manage_button = _button("Manage HQ","manage")
 	practice_button=_button("Practice fight","practice")
@@ -73,6 +75,7 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	if attack_button.visible and (not fighting or auto or blocked):
 		attack_changed.emit(false)
 	attack_button.visible = fighting and not auto
+	dash_button.visible = fighting
 	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
 	return_button.text="Retreat" if fighting else ("Stop walk" if walking else "Return HQ")
 	manage_button.visible = safe and not fighting and not walking

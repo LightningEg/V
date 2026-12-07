@@ -110,6 +110,23 @@ func _run() -> void:
 	for suffix in ["", ".bak", ".tmp", ".bak.tmp", ".recover.tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 
+	# --- Touch dash button: shown while fighting, drives the same sim dash command.
+	var fighter := new_world()
+	fighter.place_hero(Vector3(10, 0.8, -10))
+	fighter.mobile.refresh(false, true, false, false, false)
+	check(not fighter.mobile.dash_button.visible, "dash button is hidden outside fights")
+	check(fighter.begin_encounter(), "fight accepted for the dash fixture")
+	fighter.mobile.refresh(false, true, true, false, false)
+	check(fighter.mobile.dash_button.visible and fighter.mobile.dash_button.get_global_rect().size.y >= 48.0, "dash button appears during a fight with a 48 px touch target")
+	var dash_origin: Vector3 = fighter.sim.hero.position
+	fighter.mobile.dash_button.pressed.emit()
+	check(fighter.sim.hero.dash_time > 0.0 and fighter.sim.hero.invulnerable(), "tapping Dash starts the invulnerable sim dash")
+	fighter.sim.advance(0.2)
+	check(fighter.sim.hero.position.distance_to(dash_origin) > 2.5, "the dash moves the hero about 3 m")
+	fighter.mobile.dash_button.pressed.emit()
+	check(fighter.sim.hero.dash_cooldown > 1.5, "a second tap during the cooldown does nothing")
+	fighter.queue_free()
+
 	# --- Selection card for workers, buildings and nodes (either camera).
 	world.set_overview(false)
 	var worker_pos: Vector3 = world.sim.workers[0].position

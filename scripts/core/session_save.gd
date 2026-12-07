@@ -8,8 +8,8 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=4
-const LEGACY_VERSIONS:=[1,2,3]
+const VERSION:=5
+const LEGACY_VERSIONS:=[1,2,3,4]
 const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
@@ -28,7 +28,7 @@ static func capture(world) -> Dictionary:
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
-		"ledger":{"stock":world.inventory.stock_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
+		"ledger":{"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot(),"gold":world.inventory.gold()},
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
@@ -146,7 +146,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if migrate:
 		data=data.duplicate(true)
 		# v4 added the simulation clock and difficulty; older saves start day 1, relaxed.
-		data["sim"]={"ticks":0,"difficulty":"relaxed"}
+		if data.get("schema") in [1,2,3]:
+			data["sim"]={"ticks":0,"difficulty":"relaxed"}
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -185,7 +186,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var ld: Dictionary=data["ledger"]
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false) or not integer(ld.get("gold"),0,stock.treasury_capacity):
 		return {}
-	stock._stock=ld["stock"].duplicate()
+	if source_schema<5:
+		# Before v5 stock was one shared pool: HQ first, overflow into depots in build order.
+		if not stock.load_shared_stock(ld["stock"]):
+			return {}
+	else:
+		if not ld.get("holders") is Dictionary or not stock.restore_holder_stock(ld["holders"]) or stock.stock_snapshot()!=ld["stock"]:
+			return {}
 	stock._cargo=ld["cargo"].duplicate()
 	stock._cache=ld["cache"].duplicate()
 	stock._deposited=ld["deposited"].duplicate()

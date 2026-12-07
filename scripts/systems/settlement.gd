@@ -321,7 +321,7 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 		occupied[c]=kind
 	_rebuild_nav()
 	if kind=="depot":
-		ledger.storage_capacity+=depot_capacity(anchor)
+		ledger.add_holder(depot_id(anchor),depot_capacity(anchor),p["access"])
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" built."
 	return true
@@ -353,7 +353,12 @@ func destination(role: String,from: Vector3,post: String="") -> Vector3:
 				distance=route_length(from,candidate)
 	return best
 
+## Route to the nearest drop-off that has room; if every holder is full, the nearest one.
 func deposit_route(from: Vector3) -> Array[Vector3]:
+	var with_room:=deposit_route_with_room(from)
+	return with_room if not with_room.is_empty() else _nearest_dropoff_route(from)
+
+func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
 	var best:=worker_path(from,HQ)
 	var distance:=route_length(from,best) if not best.is_empty() else INF
 	for b in buildings:
@@ -423,10 +428,13 @@ func demolish(cell: Vector2i) -> bool:
 		return false
 	var item: Dictionary=buildings[p["index"]]
 	# Capacity and refund were validated together. No deletion and no partial refund.
+	# A depot's stock moves into the other holders first, then the refund is stored.
+	if item["kind"]=="depot" and not ledger.remove_holder(depot_id(item["anchor"])):
+		last_result="Free storage for the reduced capacity and refund."
+		return false
 	if not ledger.transact({},p["refund"]):
 		last_result="Refund cannot fit."
 		return false
-	ledger.storage_capacity=int(p["cap"])
 	for c in item["cells"]:
 		occupied.erase(c)
 	buildings.remove_at(p["index"])
@@ -451,6 +459,44 @@ func depot_count() -> int:
 		if b["kind"]=="depot":
 			count+=1
 	return count
+
+## Stable storage-holder id for a depot (its anchor cell).
+func depot_id(anchor: Vector2i) -> String:
+	return "depot_%d_%d" % [anchor.x,anchor.y]
+
+## Which holder a unit standing at this point drops goods into ("" if none).
+func holder_id_at(p: Vector3) -> String:
+	if Vector3(p.x,0,p.z).distance_to(HQ)<=0.2:
+		return Ledger.HQ_ID
+	var best:=""
+	var best_distance:=INF
+	for b in buildings:
+		if b["kind"]=="depot":
+			var d:=(Vector3(p.x,0,p.z)-Vector3(b["access"])).length()
+			if d<=1.05 and d<best_distance:
+				best=depot_id(b["anchor"])
+				best_distance=d
+	return best
+
+## Nearest drop-off (by walking route) whose holder still has room; empty if none.
+func deposit_route_with_room(from: Vector3) -> Array[Vector3]:
+	var best: Array[Vector3]=[]
+	var distance:=INF
+	var options: Array=[{"id":Ledger.HQ_ID,"point":HQ}]
+	for b in buildings:
+		if b["kind"]=="depot":
+			options.append({"id":depot_id(b["anchor"]),"point":b["access"]})
+	for option in options:
+		if ledger.holder_free(option["id"])<=0:
+			continue
+		var candidate:=worker_path(from,option["point"])
+		if candidate.is_empty():
+			continue
+		var length:=route_length(from,candidate)
+		if length<distance:
+			best=candidate
+			distance=length
+	return best
 
 func depot_capacity(anchor: Vector2i) -> int:
 	return int(cfg["buildings"]["depot"]["extra_storage"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
@@ -509,7 +555,7 @@ func restore_layout(sections: Array,records: Array) -> bool:
 		for cell in item["cells"]:
 			occupied[cell]=kind
 		if kind=="depot":
-			ledger.storage_capacity+=depot_capacity(anchor)
+			ledger.add_holder(depot_id(anchor),depot_capacity(anchor),access)
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
