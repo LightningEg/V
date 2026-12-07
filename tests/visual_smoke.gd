@@ -66,6 +66,12 @@ func _run() -> void:
 		check(inside(world.risk_panel.panel),"risk panel within portrait "+tag)
 		if dims==Vector2i(540,960):
 			capture("risk-"+tag)
+		world.hud.management_tab="auto"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.autonomy_panel.panel),"automation panel fits "+tag)
+		if dims==Vector2i(540,960):
+			capture("automation-"+tag)
 		world.set_management(false)
 	root.size=Vector2i(540,960)
 	world.nest_cleared=true

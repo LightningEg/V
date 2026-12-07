@@ -1,4 +1,4 @@
-name: P0–P4 Godot smoke
+name: P0–P5 Godot smoke
 on:
   push:
     branches: ["prototype/v0.1"]
@@ -102,6 +102,12 @@ jobs:
           set -euo pipefail
           timeout 150s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/coherence_tests.gd 2>&1 | tee coherence.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' coherence.log; then exit 1; fi
+      - name: P5 automation and bounded observation regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/p5_tests.gd 2>&1 | tee autonomy.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' autonomy.log; then exit 1; fi
       - name: Render portrait UI and test screen bounds
         shell: bash
         run: |
@@ -113,7 +119,7 @@ jobs:
       - name: Upload rendered UI previews
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.04-rendered-previews
+          name: Outpost-v0.05-rendered-previews
           path: screenshots/
           if-no-files-found: error
           retention-days: 90
@@ -183,7 +189,7 @@ jobs:
       - name: Upload Android playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.04-Android
+          name: Outpost-v0.05-Android
           path: build/android/Outpost.apk
           if-no-files-found: error
           retention-days: 90
@@ -209,7 +215,7 @@ jobs:
       - name: Upload Windows playtest
         uses: actions/upload-artifact@v4
         with:
-          name: Outpost-v0.04-Windows
+          name: Outpost-v0.05-Windows
           path: build/windows/
           if-no-files-found: error
           retention-days: 90
@@ -230,6 +236,7 @@ jobs:
             progression.log
             risk.log
             coherence.log
+            autonomy.log
             visual.log
             android.log
             android-badging.log

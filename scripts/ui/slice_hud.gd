@@ -3,6 +3,7 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
+signal speed_command
 signal restart_command
 signal sound_command
 signal close_management
@@ -11,6 +12,7 @@ var cache_line: Label
 var kind_select: OptionButton
 var source_select: OptionButton
 var pause_button: Button
+var speed_button: Button
 var sound_button: Button
 var faction_line: Label
 var nav_line: Label
@@ -50,6 +52,7 @@ func _ready() -> void:
 	column.add_child(top)
 	var brand := _line(top,"OUTPOST",20,Color("#e8c681"))
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speed_button=_button(top,"1×",func():speed_command.emit(),40)
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
 	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
 	stock_line = _line(column,"",18)
@@ -81,6 +84,7 @@ func _ready() -> void:
 	_button(choices,"Gear",func(): management_tab="gear",48)
 	_button(choices,"Build",func(): management_tab="build",48)
 	_button(choices,"Risk",func(): management_tab="risk",48)
+	_button(choices,"Auto",func(): management_tab="auto",48)
 	_button(choices,"Close",func(): close_management.emit(),48)
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
@@ -243,3 +247,9 @@ func _apply_safe_area() -> void:
 
 func update_risk_status(value: String) -> void:
 	risk_line.text=value
+
+func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> void:
+	speed_button.text="Stop" if not goal.is_empty() else "%d×" % speed
+	speed_button.disabled=not safe or management_open
+	if not goal.is_empty():
+		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]

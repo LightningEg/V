@@ -217,7 +217,7 @@ func _run() -> void:
 	for worker in legacy["workers"]:
 		worker.erase("health")
 	var staged:=Save.decode(legacy,cfg)
-	check(not staged.is_empty() and staged["data"]["schema"]==2 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
+	check(not staged.is_empty() and staged["data"]["schema"]==3 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
 	var invalid:=loss_snap.duplicate(true)
 	invalid["threats"]["gate"]=101
 	check(Save.decode(invalid,cfg).is_empty(),"invalid gate cannot restore")

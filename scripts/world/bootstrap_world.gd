@@ -17,6 +17,8 @@ const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
+const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 
 var boot_ok := false
 var config: Dictionary = {}
@@ -75,6 +77,8 @@ var save_blocked:=false
 var save_elapsed:=0.0
 var save_path:=Save.DEFAULT_PATH
 var save_status:="Not saved"
+var autonomy:=Autonomy.new()
+var autonomy_panel: AutonomyPanel
 var risk: Threats
 var risk_panel: RiskPanel
 var risk_root: Node3D
@@ -249,6 +253,11 @@ func _ready() -> void:
 	risk_panel.name="RiskPanel"
 	add_child(risk_panel)
 	risk_panel.command.connect(risk_command)
+	autonomy_panel=AutonomyPanel.new()
+	autonomy_panel.name="AutonomyPanel"
+	add_child(autonomy_panel)
+	autonomy_panel.command.connect(autonomy_command)
+	hud.speed_command.connect(cycle_observation_speed)
 	build_ghost=_box(self,"BuildGhost",Vector3.ONE,Vector3.ZERO,Color(0.4,0.9,0.55,0.32)).get_child(0) as MeshInstance3D
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -302,6 +311,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
 		return
+	if autonomy.speed>1 and (not _safe_observation() or _has_move_intent() or management_open):
+		_stop_observation("Observation canceled.",false)
 	_tick_return()
 	for walker in walkers:
 		if not encounter_active:
@@ -323,7 +334,9 @@ func _physics_process(delta: float) -> void:
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	if in_safe_zone() or settlement.at_depot(player.global_position):
 		deposit_and_recover()
-	_tick_workers(delta)
+	_tick_autonomy(delta)
+	if paused_game:
+		return
 	if risk.is_active():
 		_tick_risk(delta)
 		return
@@ -582,6 +595,8 @@ func _update_hud() -> void:
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
+	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
+	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_safe_observation())
 	_update_build_ghost()
 	var site:=risk.site_index(player.global_position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(player.global_position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(player.global_position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "")
@@ -700,6 +715,7 @@ func _tick_return() -> void:
 func toggle_pause() -> void:
 	paused_game = not paused_game
 	if paused_game:
+		_stop_observation("Paused.",false)
 		set_management(false)
 		mobile.cancel()
 	player.set_physics_process(not paused_game)
@@ -896,6 +912,8 @@ func _create_paths() -> void:
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
 
 func set_management(value: bool) -> void:
+	if value and autonomy.speed>1:
+		_stop_observation("Management opened.",false)
 	management_open = value and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
 	hud.set_management(management_open)
 	player.input_locked = management_open
@@ -963,6 +981,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 				_reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind]=mini(int(faction.targets[kind]),inventory.storage_capacity)
+				autonomy.clamp_limits(inventory)
 		"place":
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result="Deposit wood and scrap, then assign a recruit first."
@@ -1182,6 +1201,7 @@ func _restore_session(staged: Dictionary) -> void:
 	strategy=staged["strategy"]
 	faction=staged["faction"]
 	risk=staged["risk"]
+	autonomy=staged["autonomy"]
 	tracked_site=-1
 	risk_save_pending=false
 	# Restore geometry from validated layout. Discard old rendered nodes only.
@@ -1432,6 +1452,7 @@ func _confirm_risk(kind: String,index: int) -> void:
 func start_raid(index: int,exposure_cap: Dictionary={}) -> bool:
 	if not in_safe_zone() or paused_game or encounter_active or guided_return or risk.is_active() or risk_save_pending or save_blocked or not nest_cleared:
 		return false
+	_stop_observation("Accepted raid.",false)
 	var old:=risk.snapshot()
 	if not risk.begin_raid(index,settlement,faction.healthy_count(),faction.living_count(),exposure_cap):
 		notice=risk.last_result
@@ -1580,6 +1601,11 @@ func _tick_risk(delta: float) -> void:
 		if result["done"]:
 			_finish_risk(false)
 			return
+		if risk.active["kind"]=="raid" and autonomy.retreat_pressure>0 and float(risk.active["pressure"])>=float(autonomy.retreat_pressure):
+			_finish_risk(true)
+			_guide_home()
+			notice="Guard withdrawal policy ended the raid. Check Risk for losses."
+			return
 	if risk.active["kind"]=="raid":
 		interaction="Raid · %d infected · Gate pressure %.0f/%.0f" % [risk.alive_count(),risk.active["pressure"],risk.cfg["pressure_limit"]]
 		if float(risk.active["elapsed"])<float(risk.cfg["warning_seconds"]):
@@ -1601,5 +1627,105 @@ func _finish_risk(retreat: bool) -> bool:
 	# keeps the session playable but blocks new risk until retry succeeds.
 	_risk_persist()
 	_update_risk_visuals()
+	_update_hud()
+	return true
+
+func _safe_observation() -> bool:
+	return boot_ok and in_safe_zone() and not paused_game and not encounter_active and not risk.is_active() and not guided_return and not risk_save_pending and not save_blocked
+
+func _has_move_intent() -> bool:
+	return player.touch_intent.length_squared()>0.001 or Input.get_vector("move_left","move_right","move_up","move_down").length_squared()>0.001
+
+func cycle_observation_speed() -> void:
+	if not autonomy.goal.is_empty():
+		_stop_observation("Advance canceled.",false)
+	elif _safe_observation() and not management_open:
+		autonomy.speed=2 if autonomy.speed==1 else (4 if autonomy.speed==2 else 1)
+		notice="Settlement observation · %d×" % autonomy.speed
+	else:
+		_stop_observation("Speed available at safe HQ.",false)
+	_update_hud()
+
+func _stop_observation(reason: String,pause_after: bool) -> void:
+	var was_running:=autonomy.speed>1 or not autonomy.goal.is_empty()
+	if not was_running:
+		return
+	autonomy.reset_run(reason)
+	notice=reason
+	if pause_after:
+		# Pause without replacing the stop reason. No more policy ticks until Resume.
+		paused_game=true
+		player.set_physics_process(false)
+		mobile.cancel()
+		hud.set_paused_state(true)
+		_save_if_enabled()
+	_update_hud()
+
+func _tick_autonomy(delta: float) -> void:
+	if paused_game:
+		return
+	if not _safe_observation() or management_open:
+		if autonomy.speed>1:
+			_stop_observation("Unsafe or management open.",false)
+		_tick_workers(delta)
+		return
+	# Run exactly the same worker delta multiple times, not a larger movement
+	# step or global time_scale. Player movement, animation and enemies stay 1×.
+	var steps:=autonomy.speed
+	for i in range(steps):
+		_tick_workers(delta)
+		var reason:=autonomy.advance(self,delta)
+		if not reason.is_empty():
+			_stop_observation(reason,true)
+			return
+		if autonomy.step(delta,faction,risk,recruits):
+			notice=autonomy.last_result
+			_save_if_enabled()
+		if not autonomy.goal.is_empty() and autonomy.progress(self)>=autonomy.objective(self):
+			_stop_observation("Objective reached.",true)
+			return
+
+func autonomy_command(action: String,kind: String,value: int) -> bool:
+	if not _safe_observation():
+		return false
+	match action:
+		"enabled":
+			if not value in [0,1]:
+				return false
+			autonomy.enabled=value==1
+		"mode":
+			if not Inventory.KINDS.has(kind) or value<0 or value>=Autonomy.MODES.size():
+				return false
+			autonomy.modes[kind]=Autonomy.MODES[value]
+		"keep":
+			if not Inventory.KINDS.has(kind) or value<0 or value>inventory.storage_capacity:
+				return false
+			autonomy.keep[kind]=value
+		"gold_floor","budget":
+			if value<0 or value>inventory.treasury_capacity:
+				return false
+			if action=="gold_floor":
+				autonomy.gold_floor=value
+			else:
+				autonomy.spend_budget=value
+		"repair":
+			if value<0 or value>2:
+				return false
+			autonomy.repair_kind=["off","wood","scrap"][value]
+		"retreat":
+			if value<0 or value>3:
+				return false
+			autonomy.retreat_pressure=value*2
+		"advance":
+			if not autonomy.start(self,kind,value):
+				notice=autonomy.stop_reason
+				_update_hud()
+				return false
+			# Close UI without invoking the public management opening cancel path.
+			set_management(false)
+			notice="Advancing to "+kind+" objective · 4×."
+		_:
+			return false
+	_save_if_enabled()
 	_update_hud()
 	return true

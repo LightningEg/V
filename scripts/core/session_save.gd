@@ -7,7 +7,8 @@ const Economy=preload("res://scripts/systems/faction_economy.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
-const VERSION:=2
+const Autonomy=preload("res://scripts/systems/autonomy.gd")
+const VERSION:=3
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
@@ -29,7 +30,7 @@ static func capture(world) -> Dictionary:
 		"land":world.settlement.owned.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
-		"threats":world.risk.snapshot(),
+		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
 		"nest_cleared":world.nest_cleared,
 		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
@@ -54,7 +55,7 @@ static func read_raw(path: String) -> Dictionary:
 	if _digest(payload)!=bytes.slice(8,40):
 		return {}
 	var data: Variant=bytes_to_var(payload)
-	return data if data is Dictionary and data.get("schema") in [1,VERSION] else {}
+	return data if data is Dictionary and data.get("schema") in [1,2,VERSION] else {}
 
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg).is_empty():
@@ -120,9 +121,10 @@ static func position_ok(value: Variant) -> bool:
 
 static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var legacy: bool=data.get("schema")==1
-	if not legacy and data.get("schema")!=VERSION:
+	var migrate: bool=data.get("schema") in [1,2]
+	if not migrate and data.get("schema")!=VERSION:
 		return {}
-	if legacy:
+	if migrate:
 		data=data.duplicate(true)
 	for key in ["ledger","gear","faction","player","practice"]:
 		if not data.get(key) is Dictionary:
@@ -259,4 +261,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		return {}
 	if not data["nest_cleared"] and (risk.raids.any(func(state):return state!="open") or (risk.is_active() and risk.active["kind"]=="raid")):
 		return {}
-	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"data":data}
+	var autonomy:=Autonomy.new()
+	if migrate:
+		autonomy.clamp_limits(stock)
+		data["autonomy"]=autonomy.snapshot()
+		data["schema"]=VERSION
+	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
+		return {}
+	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
