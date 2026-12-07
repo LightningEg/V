@@ -165,11 +165,12 @@ func accept_cargo(reward: Dictionary) -> bool:
 		_cargo[kind]+=int(reward[kind])
 	return true
 
-func bounded_loss(fraction: float, cap: float) -> Dictionary:
+func bounded_loss(fraction: float, cap: float,exposure: Dictionary={}) -> Dictionary:
 	var losses: Dictionary={}
 	var rate:=clampf(fraction,0.0,clampf(cap,0.0,0.2))
 	for kind in KINDS:
-		losses[kind]=floori(float(available(kind))*rate)
+		var exposed:=mini(available(kind),maxi(0,int(exposure.get(kind,available(kind)))))
+		losses[kind]=floori(float(exposed)*rate)
 	if not transact(losses,{}):
 		return {}
 	return losses

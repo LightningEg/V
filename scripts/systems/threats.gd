@@ -63,7 +63,7 @@ func initialize_sites(town: Settlement,seed_input: int) -> bool:
 func raid_available(index: int,land: int,healthy: int) -> bool:
 	return index>=0 and index<raids.size() and raids[index]=="open" and active.is_empty() and not recovery_lock and healthy>=2 and gate_hp>0 and land>=int(cfg["raid_land"][index])
 
-func begin_raid(index: int,town: Settlement,healthy: int,living: int) -> bool:
+func begin_raid(index: int,town: Settlement,healthy: int,living: int,exposure_cap: Dictionary={}) -> bool:
 	if not raid_available(index,town.owned.size(),healthy):
 		last_result="Raid unavailable. Check territory and recovery."
 		return false
@@ -89,9 +89,12 @@ func begin_raid(index: int,town: Settlement,healthy: int,living: int) -> bool:
 			return false
 		units.append({"position":spawn,"hp":int(cfg["unit_hp"]),"target":target})
 		routes[i]=route
+	var exposure: Dictionary={}
+	for resource in Ledger.KINDS:
+		exposure[resource]=mini(town.ledger.available(resource),maxi(0,int(exposure_cap.get(resource,town.ledger.available(resource)))))
 	cycle_peak=maxi(cycle_peak,living)
 	serial+=1
-	active={"kind":"raid","index":index,"id":serial,"elapsed":0.0,"pressure":0.0,"guard_clock":0.0,"strike_clock":0.0,"units":units,"center":GATE}
+	active={"kind":"raid","index":index,"id":serial,"elapsed":0.0,"pressure":0.0,"guard_clock":0.0,"strike_clock":0.0,"units":units,"center":GATE,"exposure":exposure}
 	last_result="Raid accepted. Reach the north gate before contact."
 	return true
 
@@ -216,7 +219,7 @@ func resolve(ledger: Ledger,faction,workers: Array,retreat: bool=false) -> Dicti
 		if not victory and float(active["pressure"])>0.0:
 			damage=mini(gate_hp,ceili(25.0*severity))
 			gate_hp-=damage
-			lost=ledger.bounded_loss(0.2*severity,0.2)
+			lost=ledger.bounded_loss(0.2*severity,0.2,active["exposure"])
 			if faction.healthy_count()>2 and severity>=0.30:
 				var ordered: Array=workers.duplicate()
 				ordered.sort_custom(func(a,b):
@@ -386,6 +389,12 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 		if raid:
 			if index<0 or index>=3 or data["raids"][index]!="open" or wave["center"]!=GATE or data["lock"] or town.owned.size()<int(cfg["raid_land"][index]) or wave["units"].size()!=int(cfg["raid_units"][index]):
 				return false
+			if not wave.get("exposure") is Dictionary or wave["exposure"].size()!=3:
+				return false
+			for resource in Ledger.KINDS:
+				var amount: Variant=wave["exposure"].get(resource)
+				if not amount is int or amount<0 or amount>town.ledger.available(resource):
+					return false
 		elif index!=3 or wave["center"]!=data["sites"][3] or data["site_state"][3]!="open" or wave["units"].size()!=2:
 			return false
 		for key in ["elapsed","pressure","guard_clock","strike_clock"]:
@@ -401,13 +410,25 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 			elif unit["position"].distance_to(wave["center"])>3.2:
 				return false
 	var resolved_count:=0
+	var failed_raids:=0
 	for state in data["raids"]:
 		if state!="open":
 			resolved_count+=1
+		if state in ["lost","retreated"]:
+			failed_raids+=1
+	if data["deaths_total"]>failed_raids or faction.health.values().count("dead")>data["deaths_total"]:
+		return false
 	if data["site_state"][3]!="open":
 		resolved_count+=1
 	if resolved_count!=data["resolved"] or not _valid_report(data["loss"],data["resolved"]):
 		return false
+	if data["resolved"]>0:
+		var report: Dictionary=data["loss"]
+		if report["kind"]=="raid":
+			if report["index"]>=3 or data["raids"][report["index"]]=="open" or report["victory"]!=(data["raids"][report["index"]]=="won"):
+				return false
+		elif report["index"]!=3 or data["site_state"][3]=="open" or report["gate"]!=0 or not report["stock"].is_empty() or report["casualty"]!=-1:
+			return false
 	if faction.healthy_count()<2 or (faction.injured_count()>0 and not data["lock"]) or (data["gate"]<100 and not data["lock"]):
 		return false
 	seed_value=data["seed"]

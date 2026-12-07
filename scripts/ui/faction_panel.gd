@@ -21,6 +21,7 @@ var target_labels: Dictionary={}
 var recovery_button: Button
 var reward_button: Button
 var post_summary: Label
+var target_summary: Label
 
 func _ready() -> void:
 	panel = PanelContainer.new()
@@ -56,6 +57,8 @@ func _ready() -> void:
 	recruit_button = _button(column,"Recruit",func(): command.emit("recruit",-1,"",1))
 	recovery_button=_button(column,"Recovery recruit",func():command.emit("recruit_recovery",-1,"",1))
 	_line(column,"Production targets · stop once enough",16)
+	target_summary=_line(column,"",14)
+	target_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for kind in ["wood","scrap","food"]:
 		var row:=HBoxContainer.new()
 		column.add_child(row)
@@ -183,6 +186,13 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		if not target.get_line_edit().has_focus():
 			target.set_value_no_signal(mini(int(economy.targets[kind]),economy.ledger.storage_capacity))
 	_syncing = false
+	var target_total:=0
+	for kind in economy.targets:
+		target_total+=int(economy.targets[kind])
+	var headroom: int=economy.ledger.storage_capacity-target_total
+	target_summary.text="Targets total %d/%d · %d space for deliveries" % [target_total,economy.ledger.storage_capacity,maxi(0,headroom)]
+	if headroom<economy.ledger.cargo_capacity:
+		target_summary.text+="\nTargets may leave too little room for your backpack."
 	var ready:=0
 	for worker in workers:
 		if worker.ready_guard():

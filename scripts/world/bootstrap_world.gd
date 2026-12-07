@@ -83,6 +83,7 @@ var gate_visual: MeshInstance3D
 var risk_markers: Array=[]
 var risk_units: Array=[]
 var risk_save_pending:=false
+var tracked_site:=-1
 var patrol_visual: Node3D
 
 func _ready() -> void:
@@ -564,12 +565,19 @@ func _update_hud() -> void:
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
+	if tracked_site>=0 and risk.site_state[tracked_site]!="open":
+		tracked_site=-1
 	if settlement.owned.size()>1 and risk.recovery_lock:
 		hud.objective_line.text="Next · HQ → Risk → recover or repair"
 	elif settlement.owned.size()>1 and not nest_cleared:
 		hud.objective_line.text="Optional · clear the infected nest"
 	elif settlement.owned.size()>1 and nest_cleared and risk.raids[0]=="open":
 		hud.objective_line.text="Optional · HQ → Risk → counterattack"
+	if tracked_site>=0 and not risk.is_active() and not encounter_active:
+		var target:=risk.sites[tracked_site]
+		var delta:=Rules.planar_delta(player.global_position,target)
+		var direction: String=("N" if delta.z< -1.0 else ("S" if delta.z>1.0 else ""))+("W" if delta.x< -1.0 else ("E" if delta.x>1.0 else ""))
+		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	hud.update_risk_status("Gate %d/100 · Healthy %d/%d · %s" % [risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
@@ -714,7 +722,8 @@ func _ask_restart() -> void:
 			notice="Could not erase saved session."
 			dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
+	dialog.dialog_autowrap=true
+	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
 func _cache_command(action: String, kind: String, source: String) -> void:
 	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
@@ -736,7 +745,8 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 					_save_if_enabled()
 				dialog.queue_free())
 			dialog.canceled.connect(dialog.queue_free)
-			dialog.popup_centered()
+				dialog.dialog_autowrap=true
+			dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 			return
 	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
 	if amount>0:
@@ -1172,6 +1182,7 @@ func _restore_session(staged: Dictionary) -> void:
 	strategy=staged["strategy"]
 	faction=staged["faction"]
 	risk=staged["risk"]
+	tracked_site=-1
 	risk_save_pending=false
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
@@ -1395,10 +1406,13 @@ func _confirm_risk(kind: String,index: int) -> void:
 		return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Accept optional "+kind+"?"
+	dialog.dialog_autowrap=true
+	var exposure: Dictionary={}
 	if kind=="raid":
 		var loss: Dictionary={}
 		for resource in Inventory.KINDS:
-			loss[resource]=floori(inventory.available(resource)*0.2)
+			exposure[resource]=inventory.available(resource)
+			loss[resource]=floori(exposure[resource]*0.2)
 		var casualty: String="No casualty possible" if faction.healthy_count()<=2 else ("Up to one injury" if risk.deaths_cycle>=2 else "Up to one death or injury")
 		dialog.dialog_text="Ready guards covering gate: %d. Maximum loss: 25 gate HP; W%d/S%d/F%d exposed stock; %s. At least 2 healthy recruits and reserves protected. Pause is safe. Retreat before contact forfeits raid without damage." % [ready_coverage(Threats.GATE),loss["wood"],loss["scrap"],loss["food"],casualty]
 	else:
@@ -1407,18 +1421,19 @@ func _confirm_risk(kind: String,index: int) -> void:
 	add_child(dialog)
 	dialog.confirmed.connect(func():
 		if kind=="raid":
-			start_raid(index)
+			start_raid(index,exposure)
 		else:
 			visit_site(index,true)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
+	dialog.dialog_autowrap=true
+	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
-func start_raid(index: int) -> bool:
+func start_raid(index: int,exposure_cap: Dictionary={}) -> bool:
 	if not in_safe_zone() or paused_game or encounter_active or guided_return or risk.is_active() or risk_save_pending or save_blocked or not nest_cleared:
 		return false
 	var old:=risk.snapshot()
-	if not risk.begin_raid(index,settlement,faction.healthy_count(),faction.living_count()):
+	if not risk.begin_raid(index,settlement,faction.healthy_count(),faction.living_count(),exposure_cap):
 		notice=risk.last_result
 		return false
 	if not _risk_persist():
@@ -1455,6 +1470,12 @@ func visit_site(index: int,accepted: bool=false) -> bool:
 func risk_command(action: String,index: int=0) -> bool:
 	if not in_safe_zone() or paused_game or encounter_active or risk.is_active():
 		return false
+	if action=="track":
+		if index< -1 or index>=risk.sites.size() or (index>=0 and risk.site_state[index]!="open"):
+			return false
+		tracked_site=index
+		set_management(false)
+		return true
 	if action=="raid":
 		if nest_cleared and risk.raid_available(index,settlement.owned.size(),faction.healthy_count()) and not risk_save_pending and not save_blocked:
 			_confirm_risk("raid",index)

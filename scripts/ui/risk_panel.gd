@@ -13,6 +13,8 @@ var release: Button
 var retry: Button
 var site_rows: Array[Label]=[]
 var site_buttons: Array[Button]=[]
+var track_buttons: Array[Button]=[]
+var clear_track: Button
 var heal_rows: Array[HBoxContainer]=[]
 var heal_food: Array[Button]=[]
 var heal_wood: Array[Button]=[]
@@ -62,6 +64,8 @@ func _ready() -> void:
 	for i in range(4):
 		site_rows.append(_label(column,"",15))
 		site_buttons.append(_button(column,"Complete",func():command.emit("site_reward",i)))
+		track_buttons.append(_button(column,"Track",func():command.emit("track",i)))
+	clear_track=_button(column,"Clear waypoint",func():command.emit("track",-1))
 	panel.hide()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -130,8 +134,11 @@ func refresh(world,show_panel: bool) -> void:
 		var p: Vector3=risk.sites[i]
 		var direction: String=("N" if p.z<4 else "S")+("W" if p.x<0 else "E")
 		site_rows[i].text="%s · %s · %s %.0fm from HQ" % [Threats.SITE_NAMES[i],risk.site_state[i].capitalize(),direction,p.distance_to(Threats.GATE+Vector3(0,0,11.5))]
+		track_buttons[i].visible=risk.site_state[i]=="open"
+		track_buttons[i].text="Track "+Threats.SITE_NAMES[i]
 		site_buttons[i].visible=i>0 and risk.site_state[i]=="earned"
 		site_buttons[i].text=["","Recruit survivor · 4 food","Trade · 5 food → 9 gold","Claim patrol · 6 gold"][i]
+		clear_track.visible=world.tracked_site>=0
 		site_buttons[i].disabled=(i==1 and (faction.living_count()>=faction.max_recruits or ledger.available("food")<int(risk.cfg["rescue_food"]))) or (i==2 and (ledger.available("food")<5 or ledger.gold()+9>ledger.treasury_capacity)) or (i==3 and ledger.gold()+6>ledger.treasury_capacity)
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())

@@ -96,6 +96,12 @@ jobs:
           set -euo pipefail
           timeout 150s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/p4_tests.gd 2>&1 | tee risk.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' risk.log; then exit 1; fi
+      - name: P0-P4 full progression and cumulative-loss audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 150s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/coherence_tests.gd 2>&1 | tee coherence.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' coherence.log; then exit 1; fi
       - name: Render portrait UI and test screen bounds
         shell: bash
         run: |
@@ -223,6 +229,7 @@ jobs:
             refinement.log
             progression.log
             risk.log
+            coherence.log
             visual.log
             android.log
             android-badging.log

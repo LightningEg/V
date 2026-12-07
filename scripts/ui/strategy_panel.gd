@@ -278,7 +278,8 @@ func _confirm_demolition() -> void:
 	add_child(dialog)
 	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
+	dialog.dialog_autowrap=true
+	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())

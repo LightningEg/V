@@ -67,6 +67,34 @@ func _run() -> void:
 		if dims==Vector2i(540,960):
 			capture("risk-"+tag)
 		world.set_management(false)
+	root.size=Vector2i(540,960)
+	world.nest_cleared=true
+	world.settlement.owned[Vector2i(0,1)]=true
+	world.faction.market_stage=1
+	world.set_management(true)
+	world.hud.management_tab="risk"
+	world._update_hud()
+	await wait_layout()
+	check(world.risk_command("raid",0),"risk confirmation opens from HQ")
+	await wait_layout()
+	var confirmation: ConfirmationDialog=null
+	for node in world.get_children():
+		if node is ConfirmationDialog and node.visible:
+			confirmation=node
+	check(confirmation!=null and confirmation.size.x<=root.get_visible_rect().size.x and confirmation.size.y<=root.get_visible_rect().size.y,"risk confirmation fits portrait")
+	capture("risk-confirmation-540x960")
+	if confirmation!=null:
+		confirmation.hide()
+		confirmation.queue_free()
+	check(world.start_raid(0),"visual fixture accepts wave")
+	world.player.global_position=Vector3(0,0.8,-7.5)
+	world._update_camera()
+	for i in range(75):
+		world._tick_risk(0.1)
+	world._update_hud()
+	await wait_layout()
+	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
+	capture("active-raid-540x960")
 	world.queue_free()
 	await process_frame
 	print("Visual portrait smoke: ",n-fail,"/",n)
