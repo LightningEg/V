@@ -14,11 +14,9 @@ var walks: Dictionary = {}
 var dirt_walks := 40
 var worn_walks := 160
 var bonus: Array = [0.10, 0.20, 0.30]
-var apply_every := 50
 ## id -> last cell (transient, so a save never needs it)
 var _last: Dictionary = {}
 var _dirty := false
-var _since_apply := 0
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -26,7 +24,6 @@ func configure(world) -> void:
 	dirt_walks = int(cfg["dirt_walks"])
 	worn_walks = int(cfg["worn_walks"])
 	bonus = cfg["bonus"].duplicate()
-	apply_every = int(cfg["apply_every_steps"])
 
 ## 0 none, 1 dirt path, 2 worn road, 3 paved.
 func tier_at(cell: Vector2i) -> int:
@@ -68,12 +65,10 @@ func tier_cells() -> Dictionary:
 		cells[cell] = 3
 	return cells
 
-## Once per `apply_every` steps, push changed tiers into the pathfinding weights.
+## Changed tiers go into the pathfinding weights at the start of the next step. A cell changes
+## tier at most three times in its life, so this is cheap, and the weights are always an exact
+## function of the counted steps and paved cells (a loaded game continues identically).
 func tick() -> void:
-	_since_apply += 1
-	if _since_apply < apply_every:
-		return
-	_since_apply = 0
 	if _dirty:
 		apply_now()
 
@@ -92,7 +87,7 @@ func mark_dirty() -> void:
 
 # --- save --------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"walks": walks.duplicate(), "paved": sim.settlement.paved.keys()}
+	return {"walks": walks.duplicate(), "paved": sim.settlement.paved.keys(), "last": _last.duplicate()}
 
 static func valid_data(data: Variant, town) -> bool:
 	if not data is Dictionary or not data.get("walks") is Dictionary or not data.get("paved") is Array:
@@ -100,7 +95,15 @@ static func valid_data(data: Variant, town) -> bool:
 	if data["walks"].size() > 576 or data["paved"].size() > 576:
 		return false
 	for cell in data["walks"]:
-		if not cell is Vector2i or not town.valid_cell(cell) or not town.owned.has(town.section_of(cell)) or not data["walks"][cell] is int or int(data["walks"][cell]) < 1 or int(data["walks"][cell]) > MAX_WALKS:
+		# People walk outside owned land too (resource clusters), so walks only need a real cell.
+		if not cell is Vector2i or not town.valid_cell(cell) or not data["walks"][cell] is int or int(data["walks"][cell]) < 1 or int(data["walks"][cell]) > MAX_WALKS:
+			return false
+	# Where each person last stood (so a loaded game does not recount the cell they are on).
+	var last: Variant = data.get("last", {})
+	if not last is Dictionary or last.size() > 64:
+		return false
+	for who in last:
+		if not who is int or int(who) < -1 or int(who) > 64 or not last[who] is Vector2i or not town.valid_cell(last[who]):
 			return false
 	var seen := {}
 	for cell in data["paved"]:
@@ -114,7 +117,6 @@ func restore(data: Dictionary) -> bool:
 	sim.settlement.paved = {}
 	for cell in data["paved"]:
 		sim.settlement.paved[cell] = true
-	_last.clear()
+	_last = data.get("last", {}).duplicate()
 	_dirty = true
-	_since_apply = apply_every
 	return true

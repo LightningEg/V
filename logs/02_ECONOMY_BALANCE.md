@@ -66,3 +66,6 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 
 ## Phase 2 M4 (provisional, tuned in M7)
 - Day 120 s = 90 s daylight + 30 s night; year 11 days (3/3/2/3). Summer +15% gathering, autumn +25% farm output, winter -30% food gathering and -15% building speed, winter +1 fuel per house per day. Lamp fuel buffer 2, one fuel per night, radius 6/8/10 m by level.
+
+## Phase 2 M5 (provisional, tuned in M7)
+- Paths: dirt at 40 walks (+10%), worn at 160 (+20%), paved +30% (2 planks + 1 scrap, 2 work units). NPC backpacks 8/12/16/24: 12 = 2 planks + 2 scrap, 16 = 3 planks + 1 tools (Settlers), 24 = 4 planks + 2 metal + 1 tools (Engineers); hero backpacks I-III cost the same and add +8/+16/+28 slots.

@@ -253,7 +253,7 @@ static func validate(data: Dictionary) -> String:
 	if not combat_problem.is_empty():
 		return combat_problem
 	var paths: Variant = data.get("paths")
-	if not paths is Dictionary or not _positive(paths.get("dirt_walks")) or not _positive(paths.get("worn_walks")) or int(paths["worn_walks"]) <= int(paths["dirt_walks"]) or not paths.get("bonus") is Array or paths["bonus"].size() != 3 or not _positive(paths.get("apply_every_steps")):
+	if not paths is Dictionary or not _positive(paths.get("dirt_walks")) or not _positive(paths.get("worn_walks")) or int(paths["worn_walks"]) <= int(paths["dirt_walks"]) or not paths.get("bonus") is Array or paths["bonus"].size() != 3:
 		return "Invalid paths section (dirt < worn walk counts, three bonuses)"
 	var last_bonus := 0.0
 	for bonus in paths["bonus"]:

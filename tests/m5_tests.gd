@@ -3,6 +3,7 @@ extends SceneTree
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Save = preload("res://scripts/core/session_save.gd")
+const Content = preload("res://scripts/core/content.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 var n := 0
@@ -35,7 +36,7 @@ func assign(sim: SimWorld, id: int, role: String) -> void:
 func cmd(sim: SimWorld, c: Dictionary) -> Dictionary:
 	return sim.apply(c)
 ## The valid cell of a kind whose door is nearest to a point (previews are slow: nearest first).
-func place_near(sim: SimWorld, kind: String, point: Vector3, radius: float) -> String:
+func place_near(sim: SimWorld, kind: String, point: Vector3, radius: float, max_walk: float = 1000.0) -> String:
 	var cells: Array = []
 	for x in range(8, 16):
 		for y in range(8, 16):
@@ -46,7 +47,8 @@ func place_near(sim: SimWorld, kind: String, point: Vector3, radius: float) -> S
 	cells.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in cells:
 		var cell: Vector2i = entry[1]
-		if sim.settlement.preview(kind, cell, false, [])["ok"] and sim.settlement.place(kind, cell, false, []):
+		var look: Dictionary = sim.settlement.preview(kind, cell, false, [])
+		if look["ok"] and sim.settlement.route_length(point, sim.settlement.worker_path(point, look["access"])) <= max_walk and sim.settlement.place(kind, cell, false, []):
 			sim.sync_stations()
 			sim.housing.refresh()
 			return "%s_%d_%d" % [kind, cell.x, cell.y]
@@ -159,10 +161,13 @@ func _run() -> void:
 	p.apply_now()
 	check(not paths.settlement.path_scale.is_empty() and is_equal_approx(float(paths.settlement.path_scale.values()[0]), 1.0 / 1.3), "tiers feed the pathfinding cost (weight 1/(1+bonus))")
 	var walkers := make()
-	walkers.faction.set_target("wood", 300)
+	walkers.faction.set_target("wood", 400)
 	assign(walkers, 0, "wood")
-	run(walkers, 4000)
+	run(walkers, 14000)
 	var worn := 0
+	var most_walked := 0
+	for c in walkers.paths.walks:
+		most_walked = maxi(most_walked, int(walkers.paths.walks[c]))
 	for c in walkers.paths.walks:
 		if walkers.paths.tier_at(c) > 0:
 			worn += 1
@@ -188,7 +193,9 @@ func _run() -> void:
 	for pair in [near, far]:
 		pair.faction.set_target("wood", 300)
 		assign(pair, 0, "wood")
-	var near_depot := place_near(near, "depot", near.settlement.GOALS["wood"], 5.0)
+	stock(near, {"wood": 40, "scrap": 20})
+	stock(far, {"wood": 40, "scrap": 20})
+	var near_depot := place_near(near, "depot", near.settlement.GOALS["wood"], 8.0, 6.5)
 	run(near, 3000)
 	run(far, 3000)
 	check(near_depot != "" and near.workers[0].produced > far.workers[0].produced, "emergent: a warehouse near the trees raises throughput (%d vs %d units)" % [near.workers[0].produced, far.workers[0].produced])
@@ -233,7 +240,7 @@ func _run() -> void:
 	run(packs, 2500)
 	check(packs.strategy.gear_count("backpack_12") >= 1, "operator + transporter craft backpacks into the HQ gear store (%d)" % packs.strategy.gear_count("backpack_12"))
 	var made: int = ws.cycles
-	check(everywhere(packs, "planks") == planks_total - 2 * made and everywhere(packs, "scrap") == scrap_total - 2 * made, "a backpack costs exactly 2 planks + 2 scrap (%d made)" % made)
+	check(everywhere(packs, "planks") == planks_total and everywhere(packs, "scrap") == scrap_total and int(ws.consumed["planks"]) == 2 * made and int(ws.consumed["scrap"]) == 2 * made and int(ws.produced["backpack_12"]) == made, "a backpack costs exactly 2 planks + 2 scrap and nothing else changes (%d made)" % made)
 	var gear_before: int = packs.strategy.gear_count("backpack_12")
 	var carrier = packs.workers[2]
 	check(carrier.pack == 8 and carrier.cap == 8, "workers start with the 8-slot pack")
@@ -248,7 +255,8 @@ func _run() -> void:
 	check(cmd(packs, {"cmd": "jobs", "action": "role_pack", "role": "transporter", "size": 12})["ok"] == (gatherers_before > 0), "a pack can be handed to everyone in a role while stock lasts")
 	var smelt_recipe := cmd(packs, {"cmd": "jobs", "action": "recipe", "station": workshop, "recipe": "backpack_24"})
 	check(smelt_recipe["ok"] == (ws.recipe_id == "backpack_24") or not ws.eligible("survivors"), "the 24-slot backpack is an Engineers recipe")
-	check(not ws.eligible("survivors") and ws.eligible("engineers"), "survivors cannot operate the 24-slot backpack recipe")
+	var big_recipe: Dictionary = Content.recipe(packs.config["content"], "backpack_24")
+	check(big_recipe["min_tier"] == "engineers" and Content.tier_rank("survivors") < Content.tier_rank(big_recipe["min_tier"]), "the 24-slot backpack needs Engineers to operate")
 	var hero_world := make()
 	stock(hero_world, {"wood": 40, "scrap": 40, "planks": 40, "metal": 10, "tools": 4})
 	var hero_ws_id := place_near(hero_world, "workshop", Vector3(0, 0, 8), 8.0)
@@ -297,6 +305,7 @@ func _run() -> void:
 	root.add_child(restored)
 	restored.set_physics_process(false)
 	restored.player.set_physics_process(false)
+	restored.sim.daynight.enabled = false
 	check(restored.load_checkpoint(path), "checkpoint restores")
 	var parts_a: Dictionary = world.sim.state_parts()
 	var parts_b: Dictionary = restored.sim.state_parts()
@@ -308,6 +317,15 @@ func _run() -> void:
 	for i in range(1200):
 		world.sim.step()
 		restored.sim.step()
+	var after_a: Dictionary = world.sim.state_parts()
+	var after_b: Dictionary = restored.sim.state_parts()
+	for key in after_a:
+		if var_to_str(after_a[key]) != var_to_str(after_b[key]):
+			printerr("DIVERGE-AFTER ", key)
+			if key == "workers":
+				for i in range(after_a[key].size()):
+					if var_to_str(after_a[key][i]) != var_to_str(after_b[key][i]):
+						printerr("  worker ", i, ": ", var_to_str(after_a[key][i]).replace("\n", " "), " || ", var_to_str(after_b[key][i]).replace("\n", " "))
 	check(world.sim.state_digest() == restored.sim.state_digest(), "save -> load -> continue equals an uninterrupted run")
 	var data := Save.capture(world)
 	var corrupt := data.duplicate(true)

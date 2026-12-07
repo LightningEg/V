@@ -20,7 +20,11 @@ func mutated(content: Dictionary, mutator: Callable) -> String:
 func _run() -> void:
 	var content := Content.load_all()
 	check(not content.is_empty() and Content.validate(content).is_empty(), "shipped content loads and validates")
-	check(Content.good_ids(content).size() == 11 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold"), "the 11 goods of GDD 5.1 exist and there is no currency")
+	var ledger_goods := 0
+	for g in content["goods"]["goods"]:
+		if g["kind"] != "gear":
+			ledger_goods += 1
+	check(ledger_goods == 11 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 11 goods of GDD 5.1 exist (plus gear items from M5) and there is no currency")
 	var cfg := Config.load_data()
 	check(not cfg.is_empty() and cfg["content"].has("caravans") and cfg["buildings"]["depot"]["build_work"] == 6 and cfg["buildings"]["depot"]["extra_storage"] == 40, "balance loading merges content and keeps the classic building numbers")
 	# Buildings.
@@ -79,7 +83,7 @@ func _run() -> void:
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
 	# Phase 2 M2 data rules.
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (well, fishery) may take nothing in")
-	check(not mutated(content, func(c): c["recipes"]["recipes"][-1]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][8]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
 	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][10]["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["depot"]).is_empty(), "the starting crate cannot hold a blueprint for a building that needs none")
@@ -89,5 +93,8 @@ func _run() -> void:
 	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0].erase("good")).is_empty(), "a hut must name the good it collects")
 	var mill := Content.building(content, "sawmill")
 	check(mill["levels"].size() == 3 and mill["levels"][2]["spots"] == 3 and Content.recipe(content, "water")["source"] == true and Content.tier_rank("engineers") == 2, "content helpers: building levels, source recipes, tier ranks")
+	# Phase 2 M5 data rules.
+	check(not mutated(content, func(c): c["buildings"]["buildings"][0]["levels"][0]["cost"]["backpack_12"] = 1).is_empty(), "a gear item cannot be a building cost (it is not a stockable good)")
+	check(Content.building(content, "paving")["role"] == "path" and Content.recipe(content, "hero_pack_3")["min_tier"] == "engineers" and Content.recipe(content, "backpack_12")["outputs"].has("backpack_12"), "paving is a path building; backpack recipes exist with tiers")
 	print("Content: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
