@@ -327,7 +327,7 @@ func _ready() -> void:
 		var staged:=Save.read_best(save_path,config)
 		if not staged.is_empty():
 			_restore_session(staged)
-		elif FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path+".bak"):
+		elif Save.has_checkpoint_files(save_path):
 			save_blocked=true
 			save_status="Save invalid · reset to start fresh"
 			notice="Existing save could not be loaded. Reset explicitly to replace it."
@@ -1414,7 +1414,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_sync_risk_units()
 	_update_risk_visuals()
 	save_blocked=false
-	save_status="Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume"
+	save_status="Recovered interrupted save · tap Resume" if staged.get("recovered_temp",false) else ("Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume")
 	notice="Paused threat restored. Resume or retreat deliberately." if risk.is_active() else "Session restored safely. Tap Resume."
 	_update_hud()
 

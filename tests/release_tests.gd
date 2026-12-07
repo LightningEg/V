@@ -131,6 +131,47 @@ func balance(cfg: Dictionary) -> void:
 	for k in order:
 		print("BALANCE ",k," first_claim=",wins[k],"/",totals[k])
 		check(wins[k]==totals[k],k+" reaches first claim across 60 seeded trade variants")
+func endurance(w: World) -> void:
+	var path:="user://release-endurance-test.dat"
+	Save.clear(path)
+	for id in range(3):
+		w.faction_command("assign",id,Ledger.KINDS[id],1)
+	w.faction_command("target",-1,"wood",28)
+	w.faction_command("target",-1,"scrap",22)
+	w.faction_command("target",-1,"food",10)
+	w.autonomy_command("enabled","",1)
+	w.autonomy_command("mode","wood",2)
+	w.autonomy_command("keep","wood",20)
+	var last: Dictionary={}
+	var stable:=true
+	# 20 minutes of simulated settlement activity at ordinary fixed physics
+	# steps. Take 12 real validated checkpoints, no offline credit.
+	for minute in range(20):
+		for tick in range(3600):
+			w._tick_autonomy(1.0/60.0)
+		stable=stable and invariant(w.inventory) and w.risk.serial==0
+		if minute%2==0 or minute==19:
+			var snapshot:=Save.capture(w)
+			stable=stable and Save.write(path,snapshot,w.config) and Save.read_raw(path)==snapshot
+			last=snapshot
+	check(stable and not last.is_empty(),"20 simulated minutes with real worker/policy steps and repeated valid checkpoints")
+	check(w.risk.gate_hp==100 and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
+	check(w.faction.sell_left["wood"]==0 and w.inventory.gold()==30,"long simulation exhausts finite offers without restock")
+	check(w.inventory.stock_snapshot()["wood"]==28 and w.inventory.stock_snapshot()["scrap"]==22 and w.inventory.stock_snapshot()["food"]==10,"worker targets stabilize after offers exhaust")
+	var staged:=Save.read_best(path,w.config)
+	check(not staged.is_empty() and staged["data"]==last,"last valid session decodes exactly")
+	# Simulate failure at first rename, with valid completed temp snapshot.
+	Save.clear(path+".interrupted")
+	var interrupted:=path+".interrupted"
+	check(Save.write(interrupted+".tmp",last,w.config) and Save.has_checkpoint_files(interrupted),"interrupted first-write fixture")
+	var recovered:=Save.read_best(interrupted,w.config)
+	check(not recovered.is_empty() and recovered.get("recovered_temp",false) and recovered["data"]==last,"validated temp recovered when no committed save exists")
+	var previous:=last.duplicate(true)
+	previous["sound"]=not bool(previous["sound"])
+	check(Save.write(interrupted,previous,w.config) and Save.read_best(interrupted,w.config)["data"]==previous,"temp cannot override committed primary")
+	Save.clear(interrupted)
+	Save.clear(path)
+
 func _run() -> void:
 	var cfg:=Config.load_data()
 	fuzz(cfg)
@@ -193,6 +234,13 @@ func _run() -> void:
 	check(corruptions==4 and Save.read_raw(save_path)==snapshot,"malformed saves cannot overwrite checkpoint")
 	Save.clear(save_path)
 	w.queue_free()
+	await process_frame
+	var session:=MAIN.instantiate() as World
+	root.add_child(session)
+	session.set_physics_process(false)
+	session.player.set_physics_process(false)
+	endurance(session)
+	session.queue_free()
 	await process_frame
 	print("Release adversarial and balance: ",n-fail,"/",n)
 	quit(0 if fail==0 else 1)

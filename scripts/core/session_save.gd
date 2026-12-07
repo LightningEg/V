@@ -87,12 +87,13 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
 
 static func read_best(path: String,cfg: Dictionary) -> Dictionary:
-	for candidate in [path,path+".bak"]:
+	for candidate in [path,path+".bak",path+".tmp",path+".bak.tmp"]:
 		var data:=read_raw(candidate)
 		if not data.is_empty():
 			var staged:=decode(data,cfg)
 			if not staged.is_empty():
 				staged["backup"]=candidate!=path
+				staged["recovered_temp"]=candidate==path+".tmp" or candidate==path+".bak.tmp"
 				return staged
 	return {}
 
@@ -269,3 +270,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
 		return {}
 	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
+
+static func has_checkpoint_files(path: String) -> bool:
+	for suffix in ["",".bak",".tmp",".bak.tmp"]:
+		if FileAccess.file_exists(path+suffix):
+			return true
+	return false

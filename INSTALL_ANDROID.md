@@ -1,2 +1,4 @@
 # Outpost v0.20 — Android demo
 ARM64, portrait, offline, test-signed. Extract the downloaded ZIP and install Outpost.apk. If Android asks, temporarily allow installation from the app you used to open the APK. Disable that permission after installation. If updating v0.032 or later with the same certificate, install over the existing app; do not uninstall if preserving saves. An uninstall deletes local data. Not a Play Store release. SHA256SUMS.txt identifies the exact APK. Manage HQ → Cache → Display cycles Battery / Balanced / Detail. No online account, ads, or purchases.
+
+If a write is interrupted, the game tries the last valid committed save first, then its backup, then a fully validated temporary copy. No offline income or risk. If all copies are invalid, preserve them until you explicitly choose Restart.
