@@ -80,7 +80,7 @@ func serve_stations(sim) -> void:
 		var home: Dictionary = sim.housing.building_of(hid)
 		if Vector3(sim.hero.position.x - home["access"].x, 0.0, sim.hero.position.z - home["access"].z).length() > 1.6:
 			continue
-		for good in sim.housing.daily_need(home):
+		for good in sim.housing.wanted_goods(home):
 			var held: int = sim.inventory.cargo_snapshot().get(good, 0)
 			if held > 0:
 				var given: int = sim.housing.accept(hid, good, held)

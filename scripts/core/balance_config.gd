@@ -271,6 +271,13 @@ static func validate_clock(clock: Variant) -> String:
 			return "clock.%s must be an integer" % key
 	if not clock.get("seasons") is Array or clock["seasons"].is_empty():
 		return "Invalid clock.seasons"
+	if not _positive(clock.get("daylight_seconds")) or float(clock["daylight_seconds"]) >= float(clock["day_seconds"]) or absf(float(clock["daylight_seconds"]) / float(clock["fixed_step"]) - roundf(float(clock["daylight_seconds"]) / float(clock["fixed_step"]))) > 0.0001:
+		return "clock.daylight_seconds must be shorter than the day and a whole number of steps"
+	if not clock.get("season_days") is Array or clock["season_days"].size() != clock["seasons"].size():
+		return "clock.season_days needs one length per season"
+	for count in clock["season_days"]:
+		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
+			return "clock.season_days must be whole days"
 	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
 		return "Invalid clock.default_difficulty"
 	var speeds: Variant = clock.get("speeds")

@@ -36,6 +36,8 @@ var tier := "survivors"
 ## Highest tier earned in a supplied house (paused, not lost, when supplies run out).
 var earned_tier := "survivors"
 var house_id := ""
+## Asleep (or walking to bed) because it is night and the workplace is not lit.
+var sleeping := false
 var person_name := ""
 var survivor_trait := ""
 ## Work actions per role category (gather, transport, operate, build) for the specialist rule.

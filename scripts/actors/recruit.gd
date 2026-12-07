@@ -180,6 +180,8 @@ func _pose_figure(delta: float=0.0) -> void:
 			speed=loco[1]
 		elif state=="gathering":
 			name="gather_chop" if role=="wood" else "gather_pick"
+		elif state=="sleeping":
+			name="sleep"
 		elif state=="operating":
 			name="operate"
 		elif state=="building":

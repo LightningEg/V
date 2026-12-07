@@ -70,15 +70,49 @@ func population_cap() -> int:
 func supply_key(building: Dictionary) -> String:
 	return "shelter" if building["kind"] == "shelter" else "house_%d" % level_of(building)
 
-func daily_need(building: Dictionary) -> Dictionary:
-	var table: Dictionary = content["tiers"]["house_daily_supplies"].get(supply_key(building), {})
+## Winter heating (GDD 8.4): +1 fuel per house per day as a household supply.
+func heating_today() -> bool:
+	return sim.clock.season() == "winter"
+
+## Heating is stocked from the day before winter so the first cold day starts supplied.
+func heating_soon() -> bool:
+	return heating_today() or sim.clock.season_at(sim.clock.day_index() + 1) == "winter"
+
+func heating_need() -> Dictionary:
+	var table: Dictionary = content["tiers"]["house_daily_supplies"]["winter_heating"]
 	var need := {}
 	for good in table:
 		need[good] = int(table[good])
 	return need
 
+## What this house uses today.
+func daily_need(building: Dictionary) -> Dictionary:
+	var table: Dictionary = content["tiers"]["house_daily_supplies"].get(supply_key(building), {})
+	var need := {}
+	for good in table:
+		need[good] = int(table[good])
+	if heating_today():
+		var heat := heating_need()
+		for good in heat:
+			need[good] = int(need.get(good, 0)) + int(heat[good])
+	return need
+
+## What transporters should bring: today's goods plus next-day heating.
+func wanted_goods(building: Dictionary) -> Array:
+	var goods: Array = daily_need(building).keys()
+	if heating_soon():
+		for good in heating_need():
+			if not goods.has(good):
+				goods.append(good)
+	return goods
+
 func buffer_cap(building: Dictionary, good: String) -> int:
-	return int(daily_need(building).get(good, 0)) * BUFFER_DAYS
+	var per_day := 0
+	var table: Dictionary = content["tiers"]["house_daily_supplies"].get(supply_key(building), {})
+	per_day += int(table.get(good, 0))
+	if heating_soon():
+		per_day += int(heating_need().get(good, 0))
+	return per_day * BUFFER_DAYS
 
 ## The tier a house grants its residents (shelter: Survivors, house L1..L3: Settlers..Pioneers).
 func house_tier(building: Dictionary) -> String:

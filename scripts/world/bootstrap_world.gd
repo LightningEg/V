@@ -108,6 +108,10 @@ var settlement: Settlement:
 	get: return sim.settlement
 	set(value): sim.settlement=value
 var strategy_panel: StrategyPanel
+## Light and lamp visuals (placeholders: tint and flat pools, no per-lamp real lights).
+var _environment: Environment
+var _sun: DirectionalLight3D
+var _lamp_pools: Dictionary = {}
 var building_root: Node3D
 var site_root: Node3D
 var _site_views: Dictionary = {}
@@ -166,6 +170,7 @@ func _ready() -> void:
 	environment.ambient_light_color = Pal.color("cream")
 	environment.ambient_light_energy = 0.4
 	env_node.environment = environment
+	_environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
@@ -174,6 +179,7 @@ func _ready() -> void:
 	sun.light_color=Color("#f5e4c6")
 	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
+	_sun = sun
 	add_child(sun)
 	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Pal.color("olive_dk"), true)
 	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Pal.color("wood_dark"), true)
@@ -714,7 +720,53 @@ func _refresh_house_icons() -> void:
 				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
 				badge.set_meta("tier",tier_name)
 
+## Night as a light lerp (ambient never below 0.3 so silhouettes stay readable), winter as a cool tint.
+func _update_daylight() -> void:
+	if _sun==null or _environment==null:
+		return
+	var clock=sim.clock
+	var t:=clock.tick_of_day()
+	var ramp:=60.0
+	var night:=0.0
+	if sim.daynight.enabled:
+		if t>=clock.daylight_ticks:
+			night=clampf(float(t-clock.daylight_ticks)/ramp,0.0,1.0)
+		elif t<int(ramp) and clock.day_index()>0:
+			night=1.0-float(t)/ramp
+		elif t>=clock.daylight_ticks-int(ramp):
+			night=float(t-(clock.daylight_ticks-int(ramp)))/ramp
+	var winter:=1.0 if clock.season()=="winter" else 0.0
+	_sun.light_energy=lerpf(0.8,0.12,night)
+	_sun.light_color=Color("#f5e4c6").lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
+	_environment.ambient_light_energy=lerpf(0.4,0.3,night)
+	_environment.ambient_light_color=Pal.color("cream").lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
+
+## A warm flat pool under every burning lamp, as wide as its gameplay radius.
+func _refresh_lamp_pools() -> void:
+	if building_root==null:
+		return
+	var wanted:={}
+	for id in sim.daynight.lamp_ids():
+		if bool(sim.daynight.lamps[id]["lit"]):
+			wanted[id]=true
+	for id in _lamp_pools.keys():
+		if not wanted.has(id) or not is_instance_valid(_lamp_pools[id]):
+			if is_instance_valid(_lamp_pools[id]):
+				_lamp_pools[id].queue_free()
+			_lamp_pools.erase(id)
+	for id in wanted:
+		if _lamp_pools.has(id):
+			continue
+		var building: Dictionary=sim.daynight.lamp_building(id)
+		var access: Vector3=building["access"]
+		var pool:=_disk(building_root,"LampPool_"+id,sim.daynight.lamp_radius(building),Vector3(access.x,0.05,access.z),Color(1.0,0.86,0.5,0.16))
+		var mat: StandardMaterial3D=pool.material_override
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_lamp_pools[id]=pool
+
 func _update_hud() -> void:
+	_update_daylight()
+	_refresh_lamp_pools()
 	_refresh_house_icons()
 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
 	var combat_text := "Combat: safe / not engaged"
@@ -749,7 +801,7 @@ func _update_hud() -> void:
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	var date:=sim.clock.describe()
-	hud.update_risk_status("%s D%d · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"]),risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
+	hud.update_risk_status("%s D%d%s · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"])," · NIGHT" if bool(date["night"]) else "",risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	if risk.is_active():
@@ -1681,7 +1733,9 @@ func _restore_session(staged: Dictionary) -> void:
 	autonomy=staged["autonomy"]
 	sim.stations=staged["stations"]
 	sim.sites=staged["sites"]
+	sim.clock.restore(data["sim"])
 	sim.housing.restore(data["housing"])
+	sim.daynight.restore(data["daynight"])
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
@@ -1741,6 +1795,7 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.person_name=str(record.get("name",""))
 		recruit.sim.survivor_trait=str(record.get("trait",""))
 		recruit.sim.actions=record.get("actions",{}).duplicate()
+		recruit.sim.sleeping=bool(record.get("sleeping",false))
 		sim.housing.apply_traits(recruit.sim)
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)

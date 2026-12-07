@@ -206,7 +206,7 @@
   },
   "clock": {
     "fixed_step": 0.1,
-    "day_seconds": 60,
+    "day_seconds": 120,
     "days_per_season": 3,
     "seasons": [
       "spring",
@@ -222,7 +222,14 @@
       8,
       16
     ],
-    "max_steps_per_frame": 48
+    "max_steps_per_frame": 48,
+    "daylight_seconds": 90,
+    "season_days": [
+      3,
+      3,
+      2,
+      3
+    ]
   },
   "hero": {
     "aura_radius": 4.0,

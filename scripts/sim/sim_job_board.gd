@@ -144,8 +144,7 @@ func transport_jobs() -> Array:
 	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction.
 	for hid in world.housing.house_ids():
 		var building: Dictionary = world.housing.building_of(hid)
-		var need_list: Dictionary = world.housing.daily_need(building)
-		for good in need_list:
+		for good in world.housing.wanted_goods(building):
 			var cap: int = world.housing.buffer_cap(building, good)
 			if float(world.housing.supply_count(hid, good)) >= float(cap) * fraction + 0.001:
 				continue
@@ -159,6 +158,21 @@ func transport_jobs() -> Array:
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
 						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"])})
+	# Lamp posts ask for fuel (one unit burns per night).
+	for lid in world.daynight.lamp_ids():
+		if float(world.daynight.lamp_fuel(lid)) >= float(world.daynight.LAMP_FUEL_CAP) * fraction + 0.001:
+			continue
+		var lamp_want: int = world.daynight.lamp_room(lid) - in_transit_to("fuel", "lamp", lid)
+		if lamp_want <= 0:
+			continue
+		var lamp: Dictionary = world.daynight.lamp_building(lid)
+		for holder in ledger.holder_ids():
+			var fuel_have: int = int(ledger.holder_stock(holder).get("fuel", 0)) - in_transit_from("fuel", "holder", holder)
+			var fuel_qty := mini(lamp_want, mini(fuel_have, ledger.available("fuel")))
+			if fuel_qty > 0:
+				jobs.append({"type": "transport", "id": "lamp:%s:fuel:%s" % [lid, holder], "good": "fuel", "qty": fuel_qty,
+					"from": {"type": "holder", "id": holder}, "to": {"type": "lamp", "id": lid},
+					"category": "supply", "weight": category_weight("supply") * building_weight(lamp["anchor"])})
 	# Construction sites ask for the materials reserved for them (picked up from holders).
 	for site_id in world.site_ids():
 		var site = world.sites[site_id]
@@ -200,6 +214,9 @@ func point_of(end: Dictionary) -> Vector3:
 		"house":
 			var home: Dictionary = sim().housing.building_of(end["id"])
 			return Vector3(home["access"].x, 0.0, home["access"].z) if not home.is_empty() else Vector3.INF
+		"lamp":
+			var post: Dictionary = sim().daynight.lamp_building(end["id"])
+			return Vector3(post["access"].x, 0.0, post["access"].z) if not post.is_empty() else Vector3.INF
 		"holder", "locker":
 			return holder_point(end["id"])
 	return Vector3.ZERO

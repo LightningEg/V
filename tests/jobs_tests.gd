@@ -28,6 +28,8 @@ func make(seed_value: int, anchor: Vector2i = Vector2i(8, 14), scrap: int = 30) 
 	if not placed:
 		printerr("fixture: ammo bench failed at ", anchor, ": ", sim.settlement.last_result)
 	sim.hero.teleport(Vector3(-20, 0.8, -20)) # keep the hero away from the bench
+	# These fixtures test jobs and stations over long runs, not sleep (m4_tests covers night).
+	sim.daynight.enabled = false
 	return sim
 func assign(sim: SimWorld, id: int, role: String) -> void:
 	var result: Dictionary = sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role, "quantity": 1})

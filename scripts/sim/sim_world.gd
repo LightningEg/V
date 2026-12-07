@@ -19,6 +19,7 @@ const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Station = preload("res://scripts/sim/sim_station.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
+const DayNight = preload("res://scripts/sim/sim_daynight.gd")
 const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Site = preload("res://scripts/sim/sim_site.gd")
@@ -45,6 +46,8 @@ var enemies: Array = []
 var stations: Dictionary = {}
 ## Houses, household supplies, tiers and wanderers.
 var housing: Housing = Housing.new()
+## Night, sleep, lamps and seasons.
+var daynight: DayNight = DayNight.new()
 var job_board: JobBoard = JobBoard.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
@@ -84,6 +87,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	risk = Threats.new(config)
 	job_board.configure(self, config)
 	housing.configure(self)
+	daynight.configure(self)
 	for i in range(int(config["combat"]["walker_count"])):
 		var enemy := Enemy.new()
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
@@ -196,7 +200,7 @@ func tick_workers(delta: float) -> void:
 		var kind: String = worker.work_kind() if worker.work_kind() in ["wood", "scrap", "food"] else worker.requested_role
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
-		worker.work_factor = settlement.regional_factor(kind) / housing.work_bonus(worker, "gather")
+		worker.work_factor = settlement.regional_factor(kind) / housing.work_bonus(worker, "gather") / daynight.gather_factor(kind)
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
 		if Rules.planar_delta(hero.position, worker.position).length() <= float(config["hero"]["aura_radius"]):
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
@@ -209,6 +213,10 @@ func tick_workers(delta: float) -> void:
 		var before_position: Vector3 = worker.position
 		var before_cargo: int = worker.cargo
 		var before_produced: int = worker.produced
+		# Night: people walk home and sleep unless their workplace is lit (or they are Early birds).
+		if daynight.rest_step(worker, delta):
+			_account_time(worker, delta, before_position)
+			continue
 		# Quick and the transport specialist move faster; the base speed is the trait-adjusted one.
 		worker.speed = housing.speed_for(worker)
 		if JobRunner.active(worker):
@@ -349,7 +357,7 @@ func builders_at(site) -> float:
 	for worker in workers:
 		if worker.health_status == "healthy" and worker.state == "building" and site.within_reach(worker.position):
 			total += housing.work_bonus(worker, "build")
-	return total
+	return total * daynight.build_factor()
 
 func tick_sites(delta: float) -> void:
 	for id in site_ids():
@@ -374,6 +382,7 @@ func finish_site(id: String) -> void:
 	sites.erase(id)
 	sync_stations()
 	housing.refresh()
+	daynight.sync_lamps()
 	emit_event({"type": "site_completed", "id": id, "kind": kind})
 
 ## Delivered goods needing room before a cancel (they go back to the holders).
@@ -420,7 +429,7 @@ func operators_at(station) -> float:
 		count += 1.0
 	for worker in workers:
 		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind)
+			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind)
 	return count
 
 func tick_stations(delta: float) -> void:
@@ -492,6 +501,7 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 ## One deterministic fixed step: clock, workers, then policies and objectives.
 func step() -> void:
 	clock.advance(1)
+	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
 		housing.on_day(clock.day_index())
 	hero.step(fixed_step, hero_colliders())
@@ -525,12 +535,12 @@ func state_digest() -> int:
 func state_parts() -> Dictionary:
 	var crew: Array = []
 	for worker in workers:
-		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions])
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping])
 	var foes: Array = []
 	for enemy in enemies:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

@@ -9,8 +9,9 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=10
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9]
+const VERSION:=11
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10]
+const DayNight=preload("res://scripts/sim/sim_daynight.gd")
 const Housing=preload("res://scripts/sim/sim_housing.gd")
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
@@ -19,7 +20,7 @@ const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
 const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"]
-const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
 
 static func capture(world) -> Dictionary:
 	world.ensure_recruit_views()
@@ -28,7 +29,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate()})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -43,6 +44,7 @@ static func capture(world) -> Dictionary:
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
 		"blueprints":world.settlement.blueprints.keys(),
 		"housing":world.sim.housing.snapshot(),
+		"daynight":world.sim.daynight.snapshot(),
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
@@ -173,7 +175,7 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp"] or not e.get("id") is String:
 			return false
 		if e["type"]=="station" and not e["id"] in station_ids:
 			return false
@@ -273,6 +275,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
+	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
+	if not DayNight.valid_data(night_data,town):
+		return {}
+	data["daynight"]=night_data
 	var gear:=Strategy.new(stock,cfg)
 	var gd: Dictionary=data["gear"]
 	if not gd.get("unlocked") is Dictionary or gd["unlocked"].size()!=gear.unlocked.size():
@@ -375,6 +381,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not saved_route is Array or saved_route.size()>512 or not saved_route.all(func(point):return position_ok(point)):
 			return {}
 		if not integer(worker.get("produced",0),0,1000000000):
+			return {}
+		if not worker.get("sleeping",false) is bool:
 			return {}
 		if not worker.get("tier","survivors") in Content.TIER_IDS or not worker.get("earned","survivors") in Content.TIER_IDS or not worker.get("house","") is String or not worker.get("name","") is String or str(worker.get("name","")).length()>24:
 			return {}

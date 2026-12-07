@@ -109,6 +109,11 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					settlement.last_result = "Free storage for the house supplies first."
 					result["reason"] = settlement.last_result
 					return
+			if house_index >= 0 and sim.daynight.is_lamp(settlement.buildings[house_index]):
+				if not sim.daynight.release_lamp(sim.daynight.lamp_id(settlement.buildings[house_index])):
+					settlement.last_result = "Free storage for the lamp's fuel first."
+					result["reason"] = settlement.last_result
+					return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
 				settlement.last_result = "Empty the station before removing the building."
