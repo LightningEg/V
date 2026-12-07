@@ -8,22 +8,23 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
-const VERSION:=5
-const LEGACY_VERSIONS:=[1,2,3,4]
+const VERSION:=6
+const LEGACY_VERSIONS:=[1,2,3,4,5]
+const Station=preload("res://scripts/sim/sim_station.gd")
 const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
-const ROLES=["idle","wood","scrap","food","guard"]
-const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead"]
+const ROLES=["idle","wood","scrap","food","guard","transporter","operator","generalist"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating"]
 
 static func capture(world) -> Dictionary:
 	var items:Array=[]
 	for b in world.settlement.buildings:
-		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"]})
+		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal")})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -33,6 +34,10 @@ static func capture(world) -> Dictionary:
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"buy":world.faction.buy_left.duplicate(),"sell":world.faction.sell_left.duplicate(),"stage":world.faction.market_stage,"contract":world.faction.contract_done,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
+		"stations":world.sim.station_ids().reduce(func(acc,id):
+			acc[id]=world.sim.stations[id].snapshot()
+			return acc,{}),
+		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate()},
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
 		"nest_cleared":world.nest_cleared,
@@ -133,6 +138,35 @@ static func quantities(data: Variant,cap: int,shared: bool=true) -> bool:
 			return false
 		total+=int(data[kind])
 	return not shared or total<=cap
+
+static func valid_time_in(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	if value.is_empty():
+		return true
+	for key in ["working","walking_loaded","walking_empty","waiting","idle"]:
+		var seconds: Variant=value.get(key)
+		if not (seconds is float or seconds is int) or not is_finite(float(seconds)) or float(seconds)<0.0:
+			return false
+	return true
+
+## A saved job is empty, or a well-formed transport/operate record naming known stations.
+static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array) -> bool:
+	if not job is Dictionary:
+		return false
+	if job.is_empty():
+		return true
+	if job.get("type")=="operate":
+		return job.get("station") in station_ids
+	if job.get("type")!="transport" or not job.get("good") in ["wood","scrap","food","ammo"] or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])):
+		return false
+	for end in ["from","to"]:
+		var e: Variant=job.get(end)
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker"] or not e.get("id") is String:
+			return false
+		if e["type"]=="station" and not e["id"] in station_ids:
+			return false
+	return true
 
 static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
@@ -244,6 +278,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	faction.market_stage=fd["stage"]
 	faction.contract_done=fd["contract"]
 	faction.first_assigned=fd["assigned"]
+	var station_ids: Array=[]
+	for b in town.buildings:
+		if b["kind"]==cfg["stations"]["ammo_bench"]["building"]:
+			station_ids.append("ammo_bench_%d_%d" % [b["anchor"].x,b["anchor"].y])
 	if data["workers"].size()!=faction.recruited:
 		return {}
 	for id in range(faction.recruited):
@@ -266,6 +304,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not saved_route is Array or saved_route.size()>512 or not saved_route.all(func(point):return position_ok(point)):
 			return {}
 		if not integer(worker.get("produced",0),0,1000000000):
+			return {}
+		if not worker.get("task","") in ["","wood","scrap","food","transporter"] or not valid_job(worker.get("job",{}),cfg,station_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}
@@ -306,7 +346,33 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	elif not data.get("autonomy") is Dictionary or not autonomy.restore(data["autonomy"],stock):
 		return {}
 	data["schema"]=VERSION
-	return {"inventory":stock,"settlement":town,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
+	var jobs_data: Variant=data.get("jobs",{"order":cfg["jobs"]["priority_default"].duplicate(),"keep":{}})
+	if not jobs_data is Dictionary or not jobs_data.get("order") is Array or jobs_data["order"].size()!=cfg["jobs"]["priority_default"].size() or not jobs_data.get("keep") is Dictionary:
+		return {}
+	for category in cfg["jobs"]["priority_default"]:
+		if jobs_data["order"].count(category)!=1:
+			return {}
+	for good in jobs_data["keep"]:
+		if not good in Ledger.KINDS or not integer(jobs_data["keep"][good],1,stock.holder_capacity(Ledger.HQ_ID)):
+			return {}
+	data["jobs"]=jobs_data
+	# Stations follow the built workshops; v6 saves carry their buffers and fact counters.
+	var spec: Dictionary=cfg["stations"]["ammo_bench"]
+	var station_map:={}
+	for b in town.buildings:
+		if b["kind"]==spec["building"]:
+			var station:=Station.new()
+			station.configure("ammo_bench_%d_%d" % [b["anchor"].x,b["anchor"].y],b["anchor"],b["access"],spec,cfg["combat"]["ammo_recipe"])
+			station_map[station.id]=station
+	if source_schema>=6:
+		var saved: Variant=data.get("stations")
+		if not saved is Dictionary or saved.size()!=station_map.size():
+			return {}
+		for id in station_map:
+			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
+				return {}
+	data["schema"]=VERSION
+	return {"inventory":stock,"settlement":town,"stations":station_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
 	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:

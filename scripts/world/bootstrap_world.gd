@@ -1398,6 +1398,9 @@ func _restore_session(staged: Dictionary) -> void:
 	faction=staged["faction"]
 	risk=staged["risk"]
 	autonomy=staged["autonomy"]
+	sim.stations=staged["stations"]
+	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
+	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.clock.restore(data["sim"])
 	sim.set_difficulty(data["sim"]["difficulty"])
 	sim.reset_accumulator()
@@ -1445,6 +1448,10 @@ func _restore_session(staged: Dictionary) -> void:
 		var saved_route: Array=record.get("route",[])
 		recruit.sim.route.assign(saved_route)
 		recruit.sim.produced=int(record.get("produced",0))
+		recruit.sim.task=str(record.get("task",""))
+		recruit.sim.job=record.get("job",{}).duplicate(true)
+		if record.get("time_in",{}).size()>0:
+			recruit.sim.time_in=record["time_in"].duplicate()
 		# A stored route is exact for this restored layout; legacy saves recompute it.
 		recruit.route_revision=settlement.revision if bool(record.get("route_fresh",false)) else -1
 		recruit._sync()

@@ -550,7 +550,10 @@ func restore_layout(sections: Array,records: Array) -> bool:
 		var rect: Rect2=p["rect"]
 		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)) or Layout.inside_arena(access):
 			return false
-		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access}
+		var level: Variant=record.get("priority","normal")
+		if not level is String or not cfg["jobs"]["building_weights"].has(level):
+			return false
+		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level}
 		buildings.append(item)
 		for cell in item["cells"]:
 			occupied[cell]=kind

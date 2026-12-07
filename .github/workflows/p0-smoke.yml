@@ -138,6 +138,12 @@ jobs:
           set -euo pipefail
           timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/milestone_b_tests.gd 2>&1 | tee milestone_b.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' milestone_b.log; then exit 1; fi
+      - name: Phase 1 Milestone C (jobs, stations, facts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/jobs_tests.gd 2>&1 | tee jobs.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' jobs.log; then exit 1; fi
       - name: Render portrait UI and test screen bounds
         shell: bash
         run: |
@@ -275,6 +281,7 @@ jobs:
             release.log
             sim.log
             milestone_b.log
+            jobs.log
             visual.log
             android.log
             android-badging.log

@@ -21,6 +21,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_cache(sim, command, result)
 		"hero":
 			_hero(sim, command, result)
+		"jobs":
+			_jobs(sim, command, result)
 		_:
 			result["reason"] = "Unknown command."
 	return result
@@ -86,14 +88,21 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			elif id in ["armor", "no_armor"]:
 				success = strategy.equip_armor(id == "armor")
 		"craft":
-			success = strategy.craft_ammo(settlement.has_building("workshop"))
+			# Crafting is a station now: stand at the Workshop door (bring scrap) to operate the ammo bench.
+			strategy.last_result = "Operate the ammo bench: bring scrap to the Workshop door and stand there." if settlement.has_building("workshop") else "Workshop and ranged weapon required."
 		"store_ammo":
 			success = strategy.store_ammo()
 		"retrieve_ammo":
 			success = strategy.retrieve_ammo()
 		"demolish":
+			var bench = sim.station_blocking_demolition(cell)
+			if bench != null:
+				settlement.last_result = "Empty the ammo bench before removing the workshop."
+				result["reason"] = settlement.last_result
+				return
 			success = settlement.demolish(cell)
 			if success:
+				sim.sync_stations()
 				sim.reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)
@@ -105,6 +114,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			else:
 				success = settlement.place(id, cell, bool(c.get("rotated", false)), sim.actor_points())
 				if success:
+					sim.sync_stations()
 					_event(result, "building_placed", {"index": settlement.buildings.size() - 1})
 		"claim", "claim_recovery":
 			var payment: Dictionary = {}
@@ -216,3 +226,34 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
 		_:
 			result["reason"] = "Unknown hero action."
+
+## Player controls for the job board: category order, storage rules, per-building priority.
+static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+	var board = sim.job_board
+	match str(c.get("action", "")):
+		"order":
+			result["ok"] = board.set_priority_order(c.get("order", []))
+			result["reason"] = "Job priorities updated." if result["ok"] else "Invalid priority list."
+		"keep":
+			var good := str(c.get("good", ""))
+			var amount := int(c.get("amount", 0))
+			if not Inventory.KINDS.has(good) or amount < 0 or amount > sim.inventory.holder_capacity(Inventory.HQ_ID):
+				result["reason"] = "Invalid storage rule."
+				return
+			if amount == 0:
+				board.keep_at_hq.erase(good)
+			else:
+				board.keep_at_hq[good] = amount
+			result["ok"] = true
+			result["reason"] = "Keep %d %s at HQ." % [amount, good] if amount > 0 else "Storage rule cleared."
+		"building_priority":
+			var level := str(c.get("value", ""))
+			var index := int(c.get("index", -1))
+			if not sim.config["jobs"]["building_weights"].has(level) or index < 0 or index >= sim.settlement.buildings.size():
+				result["reason"] = "Invalid building priority."
+				return
+			sim.settlement.buildings[index]["priority"] = level
+			result["ok"] = true
+			result["reason"] = "Building priority: " + level + "."
+		_:
+			result["reason"] = "Unknown jobs action."

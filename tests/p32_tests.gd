@@ -82,6 +82,16 @@ func opening(world: World,mode: String) -> bool:
 func run_workers(world: World,seconds: float) -> void:
 	for i in range(int(seconds*10)):
 		world._tick_workers(0.1)
+## Crafting is a station: feed scrap into the ammo bench and stand at it so the hero operates it.
+func craft_at_bench(world: World) -> bool:
+	var bench = world.sim.stations[world.sim.station_ids()[0]]
+	if not world.inventory.transact({"scrap":2},{}) or bench.accept_input("scrap",2)!=2:
+		return false
+	world.place_hero(Vector3(bench.point.x,0.8,bench.point.z))
+	for i in range(4):
+		world._tick_workers(1.0)
+	world.player.reset_position()
+	return world.strategy.magazine+world.strategy.reserve>0
 func _run() -> void:
 	var cfg:=Config.load_data()
 	if cfg.is_empty():
@@ -173,7 +183,7 @@ func _run() -> void:
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
 	check(fund_cost(world,world.settlement.cost("workshop")) and world.strategy_command("place","workshop",Vector2i(8,14),true),"workshop for save")
 	check(fund_cost(world,world.strategy.cost("ranged")) and world.strategy_command("upgrade","ranged"),"ranged unlocked from actual gathered stock")
-	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and world.strategy_command("craft","ammo"),"crafted rounds")
+	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
 	world.strategy_command("store_ammo","ammo")
 	world.faction_command("target",-1,"wood",50)
 	run_workers(world,8)

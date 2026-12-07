@@ -90,6 +90,14 @@ func remove_holder(id: String) -> bool:
 		assert(left == 0)
 	return true
 
+## A transporter picks goods up from one holder (never below the protected reserve).
+func take_from_holder(id: String, kind: String, amount: int) -> int:
+	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := mini(amount, mini(int(_holders[id]["stock"][kind]), available(kind)))
+	_holders[id]["stock"][kind] -= moved
+	return moved
+
 ## Copies of every holder for saving.
 func holders_snapshot() -> Dictionary:
 	var out := {}
@@ -204,6 +212,14 @@ func deposit(holder_id: String = "") -> int:
 		_cargo[kind] = int(_cargo[kind]) - placed
 		_deposited[kind] = int(_deposited[kind]) + placed
 		moved += placed
+	return moved
+
+## Take goods out of the backpack (e.g. delivering them into a station input).
+func remove_cargo(kind: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := mini(amount, int(_cargo[kind]))
+	_cargo[kind] = int(_cargo[kind]) - moved
 	return moved
 
 func cache_total() -> int:

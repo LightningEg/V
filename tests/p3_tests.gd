@@ -20,6 +20,16 @@ func funded(cfg: Dictionary) -> Ledger:
 	var stock:=Ledger.new(20,1000,{"wood":180,"scrap":180,"food":20,"gold":50})
 	stock.reserves=cfg["economy"]["reserve"].duplicate()
 	return stock
+## Crafting is a station: feed scrap into the ammo bench and stand at it so the hero operates it.
+func craft_at_bench(world: World) -> bool:
+	var bench = world.sim.stations[world.sim.station_ids()[0]]
+	if not world.inventory.transact({"scrap":2},{}) or bench.accept_input("scrap",2)!=2:
+		return false
+	world.place_hero(Vector3(bench.point.x,0.8,bench.point.z))
+	for i in range(4):
+		world._tick_workers(1.0)
+	world.player.reset_position()
+	return world.strategy.magazine+world.strategy.reserve>0
 func _run() -> void:
 	var cfg:=Config.load_data()
 	if cfg.is_empty():
@@ -111,7 +121,7 @@ func _run() -> void:
 	check(world.building_root.get_child_count()>0,"building rendered with collider")
 	check(world.strategy_command("place","workshop",Vector2i(8,14),true),"scene builds workshop: "+world.settlement.last_result)
 	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
-	check(world.strategy_command("equip","ranged") and world.strategy_command("craft","ammo"),"scene equips and crafts ammo")
+	check(world.strategy_command("equip","ranged") and craft_at_bench(world),"scene equips and crafts ammo at the bench")
 	world.place_hero(Vector3(10,0.8,-10))
 	world.begin_encounter()
 	world.walkers[0].place(Vector3(9.6,0,-13))

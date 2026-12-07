@@ -1,0 +1,211 @@
+extends RefCounted
+## The job board: open jobs, priorities and reservations.
+## Reservations are DERIVED from what workers currently hold (their `job`), so they can
+## never go stale or be double-booked. Job categories (player-ordered) weight requests;
+## buildings carry a low/normal/high priority. Requests are facts of the world: stations
+## ask for inputs below 50% and offer outputs at 50%+; storage rules ("keep X at HQ")
+## ask for goods too. No rates are hard-coded: the board only matches people to requests.
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+var _sim: WeakRef
+## Player-ordered job categories, first = most important.
+var priority_order: Array = []
+## Storage rules: keep at least this much of a good in the HQ ("keep X at HQ").
+var keep_at_hq: Dictionary = {}
+
+func configure(sim, cfg: Dictionary) -> void:
+	_sim = weakref(sim)
+	priority_order = cfg["jobs"]["priority_default"].duplicate()
+
+func sim():
+	return _sim.get_ref() if _sim != null else null
+
+func set_priority_order(order: Array) -> bool:
+	if order.size() != priority_order.size():
+		return false
+	for category in priority_order:
+		if order.count(category) != 1:
+			return false
+	priority_order = order.duplicate()
+	return true
+
+## Category weight: the first category weighs the most.
+func category_weight(category: String) -> float:
+	var rank := priority_order.find(category)
+	return float(priority_order.size() - rank) if rank >= 0 else 1.0
+
+func building_weight(anchor: Vector2i) -> float:
+	var weights: Dictionary = sim().config["jobs"]["building_weights"]
+	for building in sim().settlement.buildings:
+		if building["anchor"] == anchor:
+			return float(weights[str(building.get("priority", "normal"))])
+	return 1.0
+
+# --- reservations (derived from workers' current jobs) -------------------------
+func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
+	var total := 0
+	for worker in sim().workers:
+		var job: Dictionary = worker.job
+		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == to_type and job["to"]["id"] == to_id:
+			total += int(job["qty"])
+	return total
+
+func in_transit_from(kind: String, from_type: String, from_id: String) -> int:
+	var total := 0
+	for worker in sim().workers:
+		var job: Dictionary = worker.job
+		if job.get("type") == "transport" and job["good"] == kind and job["from"]["type"] == from_type and job["from"]["id"] == from_id and worker.state == "to_source":
+			total += int(job["qty"])
+	return total
+
+func spots_taken(station_id: String) -> int:
+	var count := 0
+	for worker in sim().workers:
+		if worker.job.get("type") == "operate" and worker.job.get("station") == station_id:
+			count += 1
+	return count
+
+# --- open jobs ------------------------------------------------------------------
+func holder_point(id: String) -> Vector3:
+	return Settlement.HQ if id == Ledger.HQ_ID else sim().inventory.holder_position(id)
+
+func station_weight(station) -> float:
+	return building_weight(station.anchor)
+
+## Every currently open transport request, net of goods already in transit.
+func transport_jobs() -> Array:
+	var world = sim()
+	var jobs: Array = []
+	var fraction := float(world.config["jobs"]["request_fraction"])
+	var ledger: Ledger = world.inventory
+	for sid in world.station_ids():
+		var station = world.stations[sid]
+		# Input below the request fraction: bring the missing goods from holders that have them.
+		if float(station.input_total()) < float(station.input_capacity) * fraction + 0.001 and station.input_total() < station.input_capacity:
+			for good in station.recipe_in:
+				var need: int = station.input_capacity - station.input_total() - in_transit_to(good, "station", sid)
+				if need <= 0:
+					continue
+				for holder in ledger.holder_ids():
+					var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+					var qty := mini(need, mini(have, ledger.available(good)))
+					if qty > 0:
+						jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
+							"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
+							"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+		# Output at the request fraction or more: carry finished goods to the HQ locker.
+		for good in station.output:
+			var waiting: int = int(station.output[good]) - in_transit_from(good, "station", sid)
+			var locker_room: int = world.strategy.locker_capacity() - world.strategy.ammo_locker - in_transit_to(good, "locker", Ledger.HQ_ID)
+			if float(station.output_total()) >= float(station.output_capacity) * fraction and waiting > 0 and locker_room > 0:
+				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, locker_room),
+					"from": {"type": "station", "id": sid}, "to": {"type": "locker", "id": Ledger.HQ_ID},
+					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+	# Storage rules: keep X of a good at the HQ by moving surplus from depots.
+	for good in keep_at_hq:
+		var short: int = int(keep_at_hq[good]) - int(ledger.holder_stock(Ledger.HQ_ID).get(good, 0)) - in_transit_to(good, "holder", Ledger.HQ_ID)
+		short = mini(short, ledger.holder_free(Ledger.HQ_ID) - in_transit_to(good, "holder", Ledger.HQ_ID))
+		if short <= 0:
+			continue
+		for holder in ledger.holder_ids():
+			if holder == Ledger.HQ_ID:
+				continue
+			var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+			var qty := mini(short, mini(have, ledger.available(good)))
+			if qty > 0:
+				jobs.append({"type": "transport", "id": "keep:%s:%s" % [good, holder], "good": good, "qty": qty,
+					"from": {"type": "holder", "id": holder}, "to": {"type": "holder", "id": Ledger.HQ_ID},
+					"category": "storage", "weight": category_weight("storage")})
+	return jobs
+
+func point_of(end: Dictionary) -> Vector3:
+	match str(end["type"]):
+		"station":
+			return sim().stations[end["id"]].point
+		"holder", "locker":
+			return holder_point(end["id"])
+	return Vector3.ZERO
+
+## Score = weight / (walk to source + walk source -> destination). Best first; ties by job id.
+func best_transport_job(worker) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := -1.0
+	for job in transport_jobs():
+		var source := point_of(job["from"])
+		var dest := point_of(job["to"])
+		var walk := Rules.planar_delta(worker.position, source).length() + Rules.planar_delta(source, dest).length()
+		var score: float = float(job["weight"]) / (walk + 1.0)
+		if score > best_score + 0.000001 or (absf(score - best_score) <= 0.000001 and str(job["id"]) < str(best.get("id", "~"))):
+			best = job
+			best_score = score
+	return best
+
+## An operator spot: the heaviest-weighted station with a free spot, nearest first.
+func best_operator_station(worker) -> String:
+	var world = sim()
+	var best := ""
+	var best_score := -1.0
+	for sid in world.station_ids():
+		var station = world.stations[sid]
+		if spots_taken(sid) >= station.spots:
+			continue
+		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
+		if score > best_score + 0.000001:
+			best = sid
+			best_score = score
+	return best
+
+## Open gather work for a kind (production target not met and room to store it).
+func gather_open(kind: String) -> bool:
+	var world = sim()
+	var target := int(world.faction.targets.get(kind, -1))
+	var ledger: Ledger = world.inventory
+	if ledger.free_storage() <= 0:
+		return false
+	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
+
+func _carried(kind: String) -> int:
+	var total := 0
+	for worker in sim().workers:
+		if worker.health_status == "healthy" and worker.cargo_kind == kind:
+			total += worker.cargo
+	return total
+
+## Generalist: the best available job among gather (food/wood/scrap) and transport (supply/storage),
+## in the player's category order. Returns "wood"/"scrap"/"food"/"transporter" or "".
+func generalist_choice(worker) -> String:
+	for category in priority_order:
+		match str(category):
+			"food", "wood", "scrap":
+				if gather_open(category):
+					return category
+			"supply", "storage":
+				for job in transport_jobs():
+					if job["category"] == category:
+						return "transporter"
+	return ""
+
+## Snapshot of every job and who holds it, for the UI and tests.
+func listing() -> Array:
+	var world = sim()
+	var out: Array = []
+	for kind in ["food", "wood", "scrap"]:
+		var holders: Array = []
+		for worker in world.workers:
+			if worker.health_status == "healthy" and worker.work_kind() == kind:
+				holders.append(worker.recruit_id)
+		out.append({"type": "gather", "id": "gather:" + kind, "category": kind, "open": gather_open(kind), "workers": holders})
+	for job in transport_jobs():
+		var holders: Array = []
+		for worker in world.workers:
+			if worker.job.get("type") == "transport" and worker.job["good"] == job["good"] and worker.job["to"] == job["to"]:
+				holders.append(worker.recruit_id)
+		out.append({"type": "transport", "id": job["id"], "category": job["category"], "open": true, "workers": holders, "qty": job["qty"]})
+	for sid in world.station_ids():
+		var holders: Array = []
+		for worker in world.workers:
+			if worker.job.get("type") == "operate" and worker.job.get("station") == sid:
+				holders.append(worker.recruit_id)
+		out.append({"type": "operate", "id": "operate:" + sid, "category": "supply", "open": holders.size() < world.stations[sid].spots, "workers": holders})
+	return out
