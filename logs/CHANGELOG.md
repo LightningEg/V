@@ -176,6 +176,6 @@ Append new dated entries below. Summaries should describe what actually changed,
 - UI: Facts tab (`facts_panel.gd`, facts only, station rows jump the camera) and the barter sheet
   (`trade_panel.gd`, visible only with the hero at the wagon); wagon prop `props/caravan_wagon.glb` shown while a
   caravan is present.
-- Evidence: m6_tests 50/50 desktop headless Godot 4.4.1. Gate and rendered smoke results are recorded below once run.
+- Evidence (desktop headless/xvfb Godot 4.4.1, not a phone): full local gate green, all 27 scripts incl. m6_tests 50/50; rendered portrait smoke 63/63. CI result pending at time of writing.
 - Not done in M6 (open): people +/- panel and logistics tab controls (routes/rules/filters/backpacks/recipes),
   build walking-seconds overlay, HUD icon rebuild. No phone measurements.
