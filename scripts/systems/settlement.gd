@@ -191,15 +191,25 @@ func route_length(from: Vector3,route: Array) -> float:
 func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 	var center:=rect.get_center()
 	var candidates: Array[Vector3]=[]
-	for p in [Vector2(center.x,rect.position.y-1.05),Vector2(center.x,rect.end.y+1.05),Vector2(rect.position.x-1.05,center.y),Vector2(rect.end.x+1.05,center.y)]:
-		var id:=nav_id(Vector3(p.x,0,p.y))
-		if not g.is_point_solid(id):
+	# Sample the closest navigable point outside each face. The nearest 1m
+	# navigation center can round toward the footprint, so test extra clearance.
+	for side in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		for clearance in [1.05,1.45,1.85,2.25]:
+			var extent:=rect.size.x*0.5 if side.x!=0 else rect.size.y*0.5
+			var p: Vector2=center+side*(extent+float(clearance))
+			if absf(p.x)>=23.5 or absf(p.y)>=23.5:
+				continue
+			var id:=nav_id(Vector3(p.x,0,p.y))
+			if g.is_point_solid(id):
+				continue
 			var point:=nav_point(id)
-			if absf(point.x-p.x)<0.8 and absf(point.z-p.y)<0.8 and not path(HQ,point,g).is_empty():
+			if Layout.inside_arena(point):
+				continue
+			if not path(HQ,point,g).is_empty():
 				candidates.append(point)
+				break
 	if candidates.is_empty():
 		return Vector3.INF
-	# Prefer the closest reachable entrance to HQ; deterministic tie order.
 	var best:=candidates[0]
 	var distance:=INF
 	for point in candidates:
