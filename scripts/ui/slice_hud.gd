@@ -65,15 +65,12 @@ func _ready() -> void:
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
 	objective_line = _line(column,"",17,Color("#e8c681"))
-	objective_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	objective_line.max_lines_visible=2
+
 	faction_line = _line(column,"",15)
 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
-	interaction_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	interaction_line.max_lines_visible=2
+
 	notice_line = _line(column,"",14,Color("#bed4b4"))
-	notice_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	notice_line.max_lines_visible=2
+
 	nav_line = _line(column,"",14,Color("#b1bdb0"))
 	combat_line = _line(column,"",13)
 	combat_line.visible = false
@@ -215,7 +212,9 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	objective_line.text="Deposit complete ✓" if complete else "01 / DELIVER · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	combat_line.text=combat
 	interaction_line.text=interaction
+	interaction_line.visible=not interaction.is_empty()
 	notice_line.text=notice
+	notice_line.visible=not notice.is_empty()
 	interaction_line.tooltip_text=interaction
 	notice_line.tooltip_text=notice
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
