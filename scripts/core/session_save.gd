@@ -33,7 +33,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -400,6 +400,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not worker.get("sleeping",false) is bool or not integer(worker.get("until",-1),-1,stock.storage_capacity) or not worker.get("pack",8) in [8,12,16,24]:
 			return {}
 		if not worker.get("drop","") is String or (worker.get("drop","")!="" and not worker["drop"] in station_ids):
+			return {}
+		# Optional (WO-07): older saves have no pin.
+		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
 			return {}
 		var route_record: Variant=worker.get("route_def",{})
 		if not route_record is Dictionary:

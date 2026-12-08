@@ -1981,6 +1981,7 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.actions=record.get("actions",{}).duplicate()
 		recruit.sim.sleeping=bool(record.get("sleeping",false))
 		recruit.sim.drop_station=str(record.get("drop",""))
+		recruit.sim.workplace=str(record.get("workplace",""))
 		recruit.sim.route_def=record.get("route_def",{}).duplicate(true)
 		recruit.sim.gather_until=int(record.get("until",-1))
 		recruit.sim.pack=int(record.get("pack",8))

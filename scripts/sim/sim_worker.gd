@@ -42,6 +42,8 @@ var sleeping := false
 var route_def: Dictionary = {}
 ## A station this gatherer is carrying its load to instead of a warehouse (it asks for the good).
 var drop_station := ""
+## Pinned operator station ("" = automatic). A pinned person works only there (WO-07).
+var workplace := ""
 ## Backpack size in use (8 by default; crafted packs raise it).
 var pack := 8
 ## "Gather until storage has X" for this assignment (-1 = use the settlement target).

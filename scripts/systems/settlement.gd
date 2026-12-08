@@ -380,12 +380,12 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		if not allowed:
 			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
 	for c in cells:
+		if not restoring_layout and valid_cell(c) and (cell_center(c)-WAGON_STOP).length()<=WAGON_CLEAR:
+			return {"ok":false,"reason":"The caravan stops here."}
 		if not valid_cell(c) or not owned.has(section_of(c)):
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
 		if not restoring_layout and section_of(c)!=section_of(anchor):
 			return {"ok":false,"reason":"Keep each building within one section."}
-		if not restoring_layout and (cell_center(c)-WAGON_STOP).length()<=WAGON_CLEAR:
-			return {"ok":false,"reason":"The caravan stops here."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):

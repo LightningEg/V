@@ -389,6 +389,8 @@ func output_holder(station, good: String) -> String:
 ## first), for an eligible tier, nearest first.
 func best_operator_station(worker) -> String:
 	var world = sim()
+	if worker.workplace != "":
+		return pinned_station(worker)
 	var best := ""
 	var best_score := -1.0
 	for sid in world.station_ids():
@@ -402,6 +404,25 @@ func best_operator_station(worker) -> String:
 			best = sid
 			best_score = score
 	return best
+
+## The station a pinned operator works at, or "" while it cannot (not eligible or no free spot).
+func pinned_station(worker) -> String:
+	return "" if pin_problem(worker) != "" else str(worker.workplace)
+
+## Why a pinned person cannot work at their station right now ("" when they can).
+func pin_problem(worker) -> String:
+	var world = sim()
+	if worker.workplace == "":
+		return ""
+	if not world.stations.has(worker.workplace):
+		return "Waiting: the station is gone."
+	var station = world.stations[worker.workplace]
+	if not station.eligible(world.housing.operating_tier(worker, station)):
+		return "Waiting: not eligible (operators must be %s)." % str(station.min_tier).capitalize()
+	var mine: bool = worker.job.get("type") == "operate" and worker.job.get("station") == worker.workplace
+	if not mine and spots_taken(worker.workplace) >= station.spots:
+		return "Waiting: no free spot."
+	return ""
 
 ## Open gather work for a kind (production target not met and room to store it).
 func gather_open(kind: String) -> bool:

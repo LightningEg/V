@@ -6,6 +6,7 @@ const Config = preload("res://scripts/core/balance_config.gd")
 const Caravans = preload("res://scripts/sim/sim_caravans.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
+const Save = preload("res://scripts/core/session_save.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -20,7 +21,7 @@ func check(ok: bool, caption: String) -> void:
 func _run() -> void:
 	var cfg := Config.load_data()
 	# --- WO-12: no caravan sells a blueprint the starting crate already holds.
-	var starting: Array = cfg["buildings"]["starting_blueprints"]
+	var starting: Array = cfg["content"]["buildings"]["starting_blueprints"]
 	var clash := false
 	var bought := {}
 	for caravan in cfg["content"]["caravans"]["caravans"]:
@@ -74,5 +75,94 @@ func _run() -> void:
 	check(world.management_open and world.strategy_panel.build_panel.visible, "the Build tab shows away from HQ")
 	var equip: bool = world.strategy_command("equip", "wood_axe")
 	check(not equip, "gear commands are refused away from HQ")
+	_wo07()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
+
+func spot(sim: SimWorld, kind: String) -> Vector2i:
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+func _wo07() -> void:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), 77)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.daynight.enabled = false
+	for good in {"wood": 80, "scrap": 60, "planks": 30}:
+		sim.inventory.receive_worker(good, {"wood": 80, "scrap": 60, "planks": 30}[good])
+	var ids := {}
+	for kind in ["sawmill", "well"]:
+		var cell := spot(sim, kind)
+		sim.settlement.place(kind, cell, false, [])
+		sim.sync_stations()
+		for sid in sim.station_ids():
+			if sid.begins_with(kind):
+				ids[kind] = sid
+	check(ids.has("sawmill") and ids.has("well"), "WO-07 fixture: a sawmill and a well exist")
+	for w in sim.workers:
+		sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": "operator"})
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": ids["well"]})
+	check(r["ok"] and sim.workers[0].workplace == ids["well"], "a person can be pinned to a specific station")
+	var wrong := false
+	var operated_well := false
+	for i in range(3000):
+		sim.step()
+		var j: Dictionary = sim.workers[0].job
+		if j.get("type") == "operate":
+			if j.get("station") == ids["well"]:
+				operated_well = true
+			else:
+				wrong = true
+	check(operated_well and not wrong, "a pinned operator works only at their station")
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": ""})
+	check(sim.workers[0].workplace == "", "unpinning returns the person to automatic")
+	# Ineligible pin: the kiln-like case. The workshop needs Engineers, the founders are Survivors.
+	sim.settlement.tier = "engineers"
+	var wcell := spot(sim, "workshop")
+	sim.settlement.place("workshop", wcell, false, [])
+	sim.sync_stations()
+	var shop := ""
+	for sid in sim.station_ids():
+		if sid.begins_with("workshop"):
+			shop = sid
+	var pin: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": shop})
+	var problem: String = sim.job_board.pin_problem(sim.workers[1])
+	check(pin["ok"] and problem.begins_with("Waiting: not eligible"), "an ineligible pin is reported as a fact, not silently ignored: " + problem)
+	# (+)/(-) on the building.
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": ""})
+	var plus: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": 1})
+	var staffed := 0
+	for w in sim.workers:
+		if w.workplace == ids["sawmill"]:
+			staffed += 1
+	check(plus["ok"] and staffed == 1, "(+) pins the nearest suitable person")
+	var minus: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": -1})
+	check(minus["ok"] and sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": -1})["ok"] == false, "(-) releases the latest pin; with none pinned it says so")
+	# Save/load keeps the pin.
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 2, "target": ids["well"]})
+	var packed: Dictionary = {"w": sim.workers[2].workplace}
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.settlement.tier = "engineers"
+	var cell2 := spot(world.sim, "well")
+	world.settlement.place("well", cell2, false, [])
+	world.sim.sync_stations()
+	var well2 := ""
+	for sid in world.sim.station_ids():
+		if sid.begins_with("well"):
+			well2 = sid
+	world.sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": well2})
+	var path := "user://wo07.dat"
+	Save.clear(path)
+	var saved: bool = world.save_checkpoint(path)
+	var restored := MAIN.instantiate() as World
+	root.add_child(restored)
+	restored.set_physics_process(false)
+	restored.player.set_physics_process(false)
+	check(saved and restored.load_checkpoint(path) and restored.sim.workers[0].workplace == well2, "the pin survives save and load")
