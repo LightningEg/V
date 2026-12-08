@@ -242,6 +242,8 @@ func step(delta: float, ledger: Ledger) -> void:
 			while elapsed >= cadence and cargo < cap and needs_production(ledger):
 				elapsed -= cadence
 				cargo_kind = work_kind()
+				if board != null and board.sim() != null and board.sim().fields.take(cargo_kind, position, 1) < 1:
+					break
 				cargo += 1
 				produced += 1
 			if cargo >= cap or not needs_production(ledger):
@@ -308,6 +310,9 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	if not ["wood","scrap","food"].has(chosen):
 		return false
 	if ledger.free_storage()<=0:
+		return false
+	# An empty field is "target met" until it regrows (WO-06).
+	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))

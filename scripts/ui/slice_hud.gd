@@ -131,7 +131,7 @@ func _ready() -> void:
 	var choices:=GridContainer.new()
 	choices.columns=4
 	tabs.add_child(choices)
-	for item in [["faction","Faction"],["build","Build"],["gear","Gear"],["auto","Auto"],["risk","Risk"],["facts","Facts"],["cache","Cache"]]:
+	for item in [["faction","People"],["build","Build"],["facts","Facts"],["gear","Hero"],["auto","Auto"],["risk","Risk"],["cache","Cache"]]:
 		var key: String=item[0]
 		var b:=_button(choices,item[1],func():management_tab=key,42)
 		b.toggle_mode=true
@@ -378,6 +378,13 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 	speed_button.disabled=not safe or management_open
 	if not goal.is_empty():
 		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]
+
+## WO-14: on Relaxed (no raids) the v0.20 Risk, Auto and Cache tabs stay out of the way; the sim code
+## and its tests are unchanged and they show again on Standard and Challenge.
+func set_legacy_tabs(show_legacy: bool) -> void:
+	for key in ["auto","risk","cache"]:
+		if tab_buttons.has(key):
+			tab_buttons[key].visible=show_legacy
 
 func position_tabs() -> void:
 	var start:=top_panel.offset_top+top_panel.size.y+6.0

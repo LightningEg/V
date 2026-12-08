@@ -429,7 +429,7 @@ func gather_open(kind: String) -> bool:
 	var world = sim()
 	var target := int(world.faction.targets.get(kind, -1))
 	var ledger: Ledger = world.inventory
-	if ledger.free_storage() <= 0:
+	if ledger.free_storage() <= 0 or not world.fields.has_any(kind):
 		return false
 	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
 

@@ -22,7 +22,7 @@ func gather_once(sim) -> int:
 	if gather_blocked(sim):
 		return 0
 	var gather: Dictionary = sim.config["gather"]
-	var targets := selected(sim)
+	var targets := selected(sim).filter(func(node): return sim.fields.has_any(str(node["kind"])))
 	var previous: Dictionary = sim.inventory.cargo_snapshot()
 	var gained: int = sim.inventory.gather(targets, int(gather["units_per_target"]), int(gather["max_targets"]))
 	if gained > 0:
@@ -39,6 +39,7 @@ func gather_once(sim) -> int:
 			var added := int(current[kind]) - int(previous[kind])
 			if added > 0:
 				changes[kind] = added
+				sim.fields.take(kind, sim.hero.position, added)
 		sim.emit_event({"type": "hero_gathered", "targets": hit, "changes": changes})
 	return gained
 

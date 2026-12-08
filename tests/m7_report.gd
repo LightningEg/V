@@ -62,6 +62,9 @@ func _run() -> void:
 	print("roles (working / walking / idle):")
 	for r in sim.facts.role_rows():
 		print("  %s x%d  %d%% / %d%% / %d%%" % [r["role"], r["count"], roundi(r["working"] * 100.0), roundi(r["walking"] * 100.0), roundi(r["idle"] * 100.0)])
+	print("fields:")
+	for f in sim.facts.field_rows():
+		print("  %s %d/%d" % [f["id"], f["left"], f["max"]])
 	print("houses:")
 	for h in sim.housing.house_ids():
 		print("  %s residents %d supplied %s buffer %d" % [h, sim.housing.residents_of(h).size(), sim.housing.supplied(h), sim.housing.supply_total(h)])

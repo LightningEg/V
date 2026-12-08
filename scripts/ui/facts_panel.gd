@@ -8,6 +8,7 @@ var panel: PanelContainer
 var goods_label: Label
 var forecast_label: Label
 var roles_label: Label
+var fields_label: Label
 var stations_box: VBoxContainer
 var _stations_key := ""
 
@@ -39,6 +40,9 @@ func _ready() -> void:
 	col.add_child(HSeparator.new())
 	_label(col,"STOCK · made / used per day (last days)",17)
 	goods_label=_label(col,"",15)
+	col.add_child(HSeparator.new())
+	_label(col,"FIELDS · units left (regrowth per day)",17)
+	fields_label=_label(col,"",15)
 	col.add_child(HSeparator.new())
 	_label(col,"PEOPLE · working / walking / idle",17)
 	roles_label=_label(col,"",15)
@@ -125,6 +129,10 @@ func refresh(world,show_panel: bool) -> void:
 	forecast_label.text=storage_text(world.sim)+"\n"+forecast_text(facts.forecast())
 	goods_label.text=goods_text(facts.rows())
 	roles_label.text=roles_text(facts.role_rows())
+	var field_lines: Array=[]
+	for f in facts.field_rows():
+		field_lines.append("%s field: %d/%d%s" % [str(f["kind"]).capitalize(),int(f["left"]),int(f["max"]),(" · regrows %d/day" % int(f["regrow"])) if int(f["regrow"])>0 else " · never regrows"])
+	fields_label.text="\n".join(field_lines)
 	var rows: Array=facts.station_rows()
 	var key: String=str(rows.size())
 	if key != _stations_key:

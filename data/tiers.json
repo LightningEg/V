@@ -57,7 +57,7 @@
         "medicine": 0.2
       },
       "reached_when": {
-        "settlers": 10,
+        "settlers": 8,
         "blueprint": "workshop",
         "house_level": 2
       }

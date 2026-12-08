@@ -86,6 +86,14 @@ static func validate(data: Dictionary) -> String:
 	for key in ["radius", "max_targets", "units_per_target", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
+	if not gather.get("fields") is Dictionary:
+		return "Invalid gather.fields"
+	for kind in ["wood", "scrap", "food"]:
+		var field: Variant = gather["fields"].get(kind)
+		if not field is Dictionary or not _positive(field.get("amount")) or not field.get("regrow") is float and not field.get("regrow") is int or float(field["regrow"]) < 0.0 or float(field["regrow"]) > float(field["amount"]):
+			return "Invalid gather.fields." + kind
+	if float(gather["fields"]["scrap"]["regrow"]) != 0.0:
+		return "Scrap never regrows"
 	for key in ["max_hp", "retreat_hp", "backpack_capacity"]:
 		if not _positive(player.get(key)):
 			return "Invalid player." + key

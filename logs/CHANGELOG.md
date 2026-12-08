@@ -215,4 +215,8 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Data: Settlers needs 6 housed people again (M7's 5 reverted, GDD value); `rr3` stock 3; farm/smelter not in the starting crate.
 - Fix: `SimJobRunner` route assignment (script error on settlement change while a worker travels).
 - Tests: new `tests/wo_tests.gd` (WO-07/08/09/10/12/13/15); `m7_report` gate mode = median of seeds 1-3.
-- Not done in this batch: WO-06 resource fields, WO-11 population cap (owner decision, needs device FPS), WO-14 legacy tabs (owner decision), WO-16 build drawer, WO-17..WO-27.
+- Owner decisions answered 2026-12-08 and applied: WO-06 regrowth on the day tick is allowed; WO-11 keep the population cap at 12 and lower Engineers to 8 housed Settlers (`tiers.json`); WO-14 retire legacy tabs on Relaxed.
+- WO-06 (fields, partial): `sim_fields.gd` makes the start-map areas and claimed-section areas finite pools (`gather.fields`: wood 260 +40/day, scrap 300 never regrows, food 160 +40/day), takes from them on every worker and hero gather, treats an empty field as target met, regrows on the day tick, adds Facts rows, saves amounts as an optional field (older saves start full). Not done: per-node gather spots, trees turning to stumps in the view.
+- WO-14: Relaxed shows People · Build · Facts · Hero; Auto, Risk and Cache return on Standard/Challenge (sim code and tests unchanged).
+- WO-11: `tests/wo_tests.gd` checks the cap stays 12 and that 7 housed Settlers do not reach Engineers but the 8th does.
+- Not done in this batch: WO-16 build drawer, WO-17..WO-27 (polish), Engineers still not reached by the bot.

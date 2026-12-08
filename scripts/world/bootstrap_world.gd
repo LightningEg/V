@@ -944,6 +944,7 @@ func _update_hud() -> void:
 	_refresh_selection()
 	_refresh_route_markers()
 	# Real layout height drives all management panels; no dead gap on tall displays.
+	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
 	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel]:
@@ -2040,6 +2041,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
 	sim.caravans.restore(data["caravans"])
+	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}

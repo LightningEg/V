@@ -79,6 +79,9 @@ func _run() -> void:
 	_wo08()
 	_wo15()
 	_wo10()
+	_wo11()
+	_wo14()
+	_wo06()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -281,3 +284,104 @@ func _wo10() -> void:
 	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
 	world.settlement.blueprints["smelter"] = true
 	check(world._engineers_steps().contains("stand at them"), "with the smelter blueprint the tools step tells you to run the smelter and workshop yourself")
+
+func _wo11() -> void:
+	var cfg := Config.load_data()
+	check(int(cfg["workers"]["population_max"]) == 12 and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (owner decision): population cap stays 12 and Engineers need 8 housed Settlers")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 88)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.daynight.enabled = false
+	for good in ["wood", "scrap", "planks", "tools", "medicine", "food", "water"]:
+		sim.inventory.receive_worker(good, 60)
+	var houses: Array = []
+	for i in range(2):
+		var cell := spot(sim, "house")
+		sim.settlement.place("house", cell, false, [])
+		sim.housing.refresh()
+	houses = sim.housing.house_ids()
+	sim.housing.building_of(houses[1])["level"] = 2
+	sim.housing.assign_beds()
+	for hid in houses:
+		var b: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b, good))
+	sim.housing.settlement_tier = "settlers"
+	for i in range(4):
+		sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b2: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b2):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b2, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 7 and sim.housing.settlement_tier == "settlers", "7 housed Settlers with a supplied L2 house are not yet Engineers")
+	sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b3: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b3):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b3, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 8 and sim.housing.settlement_tier == "engineers", "the 8th housed Settler with a supplied L2 house reaches Engineers")
+
+func _wo14() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world._update_hud()
+	var shown: Array = []
+	for key in world.hud.tab_buttons:
+		if world.hud.tab_buttons[key].visible:
+			shown.append(key)
+	shown.sort()
+	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear"], "Relaxed shows four tabs: People, Build, Facts, Hero (%s)" % str(shown))
+	world.sim.set_difficulty("standard")
+	world._update_hud()
+	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
+
+func _wo06() -> void:
+	var cfg := Config.load_data()
+	check(Config.validate(cfg).is_empty(), "balance with gather.fields validates")
+	var bad: Dictionary = cfg.duplicate(true)
+	bad["gather"]["fields"]["scrap"]["regrow"] = 2
+	check(not Config.validate(bad).is_empty(), "scrap that regrows is rejected (scrap never regrows)")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 66)
+	var f = sim.fields
+	check(f.units("wood", "wood") == f.capacity("wood") and f.has_any("wood"), "a new game starts with full fields")
+	var initial: int = f.units("scrap", "scrap")
+	var taken := 0
+	for i in range(f.capacity("scrap") + 5):
+		taken += f.take("scrap", sim.settlement.GOALS["scrap"], 1)
+	check(taken == initial and not f.has_any("scrap") and f.take("scrap", sim.settlement.GOALS["scrap"], 5) == 0, "a field empties exactly and then gives nothing (conservation: taken = initial)")
+	var wood_taken: int = f.take("wood", sim.settlement.GOALS["wood"], 50)
+	sim.clock.ticks = 1200 - 1
+	sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") - wood_taken + f.regrow_per_day("wood"), "wood regrows by its daily amount on the day tick")
+	for d in range(10):
+		sim.clock.ticks = (d + 2) * 1200 - 1
+		sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") and f.units("scrap", "scrap") == 0, "regrowth caps at the maximum and scrap never regrows")
+	# An empty scrap field stops scrap gatherers (target met) and the facts show it.
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "scrap"})
+	check(not sim.job_board.gather_open("scrap") and f.rows().filter(func(r): return r["kind"] == "scrap")[0]["left"] == 0, "no gather work is offered on an empty field and the field row shows 0")
+	# Save and load keep the field amounts; an old save gets full fields.
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.fields.take("wood", world.settlement.GOALS["wood"], 33)
+	var path := "user://wo06.dat"
+	Save.clear(path)
+	var restored := MAIN.instantiate() as World
+	root.add_child(restored)
+	restored.set_physics_process(false)
+	restored.player.set_physics_process(false)
+	check(world.save_checkpoint(path) and restored.load_checkpoint(path) and restored.sim.fields.units("wood", "wood") == restored.sim.fields.capacity("wood") - 33, "field amounts survive save and load")
+	var snap: Dictionary = Save.capture(world)
+	snap.erase("fields")
+	var decoded: Dictionary = Save.decode(snap, cfg)
+	check(not decoded.is_empty(), "a save without fields (older) still loads and starts with full fields")

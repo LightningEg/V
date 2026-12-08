@@ -33,7 +33,12 @@
     "max_targets": 3,
     "units_per_target": 1,
     "swing_seconds": 0.75,
-    "stationary_speed": 0.15
+    "stationary_speed": 0.15,
+    "fields": {
+      "wood": {"amount": 260, "regrow": 40},
+      "scrap": {"amount": 300, "regrow": 0},
+      "food": {"amount": 160, "regrow": 40}
+    }
   },
   "economy": {
     "initial": {

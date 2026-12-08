@@ -130,10 +130,10 @@ func refresh(world) -> void:
 			recommended="scrap"
 			next_action.text="NEXT · Gather %d more scrap" % scrap_need
 	elif not world.faction.first_assigned:
-		next_action.text="NEXT · Manage HQ → Faction → assign a recruit"
+		next_action.text="NEXT · Manage → People → assign a recruit"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif not build:
-		next_action.text="NEXT · Manage HQ → Build → choose a depot or guard post"
+		next_action.text="NEXT · Manage → Build → choose a depot or guard post"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.settlement.owned.size()==1:
 		next_action.text="NEXT · Build → choose an adjacent region and claim it"
