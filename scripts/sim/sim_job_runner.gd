@@ -136,6 +136,9 @@ static func _pickup(w, sim) -> void:
 				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":
 			got = sim.stations[job["from"]["id"]].take_output(good, amount) if sim.stations.has(job["from"]["id"]) else 0
+		"village":
+			# Phase C: a trade hauler buys into its own pack with the town's coins.
+			got = sim.neighbors.worker_buy(job["from"]["id"], w.recruit_id, good, amount) if sim.neighbors.found(job["from"]["id"]) else 0
 	if got <= 0:
 		w.job = {}
 		w.state = "waiting"
@@ -168,6 +171,9 @@ static func _deliver(w, sim) -> void:
 			w.cargo = 0
 		"holder":
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
+		"village":
+			# Phase C: sell what they will take for coins; the rest comes home.
+			w.cargo -= sim.neighbors.worker_sell(end["id"], w.recruit_id, good, w.cargo)
 		"locker":
 			var moved := mini(w.cargo, sim.strategy.locker_capacity() - sim.strategy.ammo_locker)
 			if moved > 0:
@@ -181,6 +187,13 @@ static func _deliver(w, sim) -> void:
 		return
 	w.cargo_kind = ""
 	w.state = "waiting"
+	if str(end["type"]) == "village" and w.route_def.has("trade"):
+		# Already at the post: buy now if the route wants something, and carry it home.
+		var buy: Dictionary = sim.job_board.trade_buy_job(w)
+		if not buy.is_empty():
+			w.job = buy
+			_pickup(w, sim)
+			return
 	if w.role in w.TASK_ROLES and w.requested_role == w.role:
 		# Task roles choose again after every delivery (the most needed work may have changed).
 		w.task = ""

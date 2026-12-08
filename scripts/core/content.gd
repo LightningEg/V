@@ -3,7 +3,7 @@ extends RefCounted
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
 const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans", "neighbors"]
-const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path", "market"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -248,6 +248,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 					return "buildings.%s: station buffers hold 6-12" % id
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
+		if b["role"] == "market" and (not _pos_int(level.get("routes")) or int(level["routes"]) > 8):
+			return "buildings.%s: a trading post opens 1-8 trade routes" % id
 		if b["role"] == "hut":
 			if not goods.has(level.get("good")) or not _pos_int(level.get("capacity")) or int(level["capacity"]) < previous_capacity:
 				return "buildings.%s: huts need a good and a capacity that grows with level" % id

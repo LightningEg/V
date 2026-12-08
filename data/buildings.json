@@ -810,6 +810,35 @@
           "build_work": 2
         }
       ]
+    },
+    {
+      "id": "trading_post",
+      "name": "Trading post",
+      "size": [
+        2,
+        2
+      ],
+      "role": "market",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 14,
+            "scrap": 8
+          },
+          "build_work": 8,
+          "routes": 2
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4
+          },
+          "build_work": 10,
+          "routes": 4
+        }
+      ]
     }
   ],
   "starting_blueprints": [

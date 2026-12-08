@@ -249,6 +249,86 @@ func on_revealed(sections: Array) -> void:
 		if sections.has(places[id]["section"]):
 			sim.emit_event({"type": "neighbor_found", "id": id})
 
+# --- Phase C: trade routes run by haulers ---------------------------------------------------
+## Route slots open: the sum of `routes` over built trading posts.
+func trade_slots() -> int:
+	var slots := 0
+	for building in sim.settlement.buildings:
+		if str(building.get("kind", "")) == "trading_post":
+			slots += int(sim.settlement.level_spec("trading_post", int(building.get("level", 1))).get("routes", 0))
+	return slots
+
+func trade_routes_used(except_id: int = -1) -> int:
+	var used := 0
+	for w in sim.workers:
+		if w.recruit_id != except_id and w.route_def.has("trade") and w.requested_role == "transporter":
+			used += 1
+	return used
+
+## Units of a good the village will take now (until double its target).
+func room_for(id: String, good: String) -> int:
+	if not places.has(id) or not def(id)["wants"].has(good):
+		return 0
+	return maxi(0, 2 * int(_row(id, good)["target"]) - int(places[id]["stock"][good]))
+
+## How many units coins can buy now (price rises as their stock falls), capped by stock and qty.
+func affordable(id: String, good: String, qty: int) -> int:
+	if not places.has(id) or not def(id)["sells"].has(good):
+		return 0
+	var n := mini(qty, int(places[id]["stock"][good]))
+	while n > 0 and buy_total(id, good, n) > coins:
+		n -= 1
+	return n
+
+## Why a route cannot be set ("" = it can). rule: {trade, sell, sell_above, buy, buy_below}.
+func route_problem(worker_id: int, rule: Dictionary) -> String:
+	if worker_id < 0 or worker_id >= sim.workers.size() or sim.workers[worker_id].requested_role != "transporter":
+		return "Pick a Hauler (People tab: set someone to Hauler)."
+	var id := str(rule.get("trade", ""))
+	if not places.has(id) or not found(id):
+		return "Find that village first (walk there)."
+	var sell := str(rule.get("sell", ""))
+	var buy := str(rule.get("buy", ""))
+	if sell == "" and buy == "":
+		return "Choose something to sell or to buy."
+	if sell != "" and not def(id)["wants"].has(sell):
+		return "%s does not buy %s." % [def(id)["name"], sell]
+	if buy != "" and (not def(id)["sells"].has(buy) or not sim.inventory.KINDS.has(buy)):
+		return "%s does not sell %s." % [def(id)["name"], buy]
+	for key in ["sell_above", "buy_below"]:
+		var v: Variant = rule.get(key, 0)
+		if not v is int or int(v) < 0 or int(v) > 9999:
+			return "Amounts must be 0-9999."
+	if not sim.workers[worker_id].route_def.has("trade") and trade_routes_used(worker_id) >= trade_slots():
+		return "Build a Trading post first." if trade_slots() == 0 else "All %d trade routes are in use (upgrade or build another Trading post)." % trade_slots()
+	return ""
+
+## A hauler standing at the post sells what it carries (what they take). Returns units sold.
+func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
+	var n := mini(qty, room_for(id, good))
+	while n > 0 and sell_total(id, good, n) < 1:
+		n -= 1
+	if n <= 0:
+		return 0
+	var paid := sell_total(id, good, n)
+	coins += paid
+	places[id]["stock"][good] = int(places[id]["stock"][good]) + n
+	trades += 1
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
+	return n
+
+## A hauler buys into its own pack with the town's coins. Returns units bought.
+func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
+	var n := affordable(id, good, qty)
+	if n <= 0:
+		return 0
+	var cost := buy_total(id, good, n)
+	coins -= cost
+	places[id]["stock"][good] = int(places[id]["stock"][good]) - n
+	trades += 1
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": n, "coins": -cost, "worker": worker_id})
+	return n
+
 # --- save ---------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	var list := {}

@@ -187,13 +187,28 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear","village"] or not e.get("id") is String:
 			return false
 		if e["type"]=="station" and not e["id"] in station_ids:
 			return false
 		if e["type"]=="site" and not e["id"] in site_ids:
 			return false
 	return true
+
+static func valid_trade_route(r: Dictionary,cfg: Dictionary) -> bool:
+	if r.size()!=5 or not r.get("trade") is String or not r.get("sell") is String or not r.get("buy") is String:
+		return false
+	var n: Dictionary={}
+	for row in cfg["content"]["neighbors"]["neighbors"]:
+		if str(row["id"])==r["trade"]:
+			n=row
+	if n.is_empty() or (r["sell"]=="" and r["buy"]==""):
+		return false
+	if r["sell"]!="" and not n["wants"].has(r["sell"]):
+		return false
+	if r["buy"]!="" and (not n["sells"].has(r["buy"]) or not r["buy"] in Ledger.KINDS):
+		return false
+	return integer(r.get("sell_above"),0,9999) and integer(r.get("buy_below"),0,9999)
 
 static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and value.x>=Valley.WORLD_MIN+0.2 and value.z>=Valley.WORLD_MIN+0.2 and value.x<=Valley.WORLD_MAX-0.2 and value.z<=Valley.WORLD_MAX-0.2 and value.y>=-0.1 and value.y<=3.0
@@ -444,7 +459,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		var route_record: Variant=worker.get("route_def",{})
 		if not route_record is Dictionary:
 			return {}
-		if not route_record.is_empty():
+		if route_record.has("trade"):
+			# Phase C trade route: village id + sell/buy rules (checked against content).
+			if not valid_trade_route(route_record,cfg):
+				return {}
+		elif not route_record.is_empty():
 			if not route_record.get("good") in Ledger.KINDS or not route_record.get("from") is Dictionary or not route_record.get("to") is Dictionary:
 				return {}
 			for end_key in ["from","to"]:

@@ -1,0 +1,201 @@
+extends CanvasLayer
+## Phase C "Trade" tab: trade routes run by Haulers. Shows coins and route slots (from Trading
+## posts), each Hauler on a route with what it is doing now, and a small form: pick a Hauler, a
+## found village, one good to sell above a line and one good to buy below a line, then Start.
+## Every change goes through the sim command `jobs/trade_route` (or `jobs/route_clear`).
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
+signal command(cmd: Dictionary)
+var panel: PanelContainer
+var help_label: Label
+var routes_box: VBoxContainer
+var message: Label
+var hauler_button: Button
+var village_button: Button
+var sell_button: Button
+var above_label: Label
+var buy_button: Button
+var below_label: Label
+var start_button: Button
+## Form state (indexes into the current option lists, and the two lines).
+var hauler_pick := 0
+var village_pick := 0
+var sell_pick := 0
+var buy_pick := 0
+var sell_above := 10
+var buy_below := 10
+var _haulers: Array = []
+var _villages: Array = []
+var _sells: Array = [""]
+var _buys: Array = [""]
+var _routes_key := ""
+
+func _ready() -> void:
+	layer=2
+	panel=PanelContainer.new()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=Color("#172820")
+	skin.border_color=Color("#798b73")
+	skin.set_border_width_all(1)
+	skin.set_corner_radius_all(10)
+	skin.content_margin_left=12
+	skin.content_margin_right=12
+	skin.content_margin_top=10
+	skin.content_margin_bottom=10
+	panel.add_theme_stylebox_override("panel",skin)
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var col:=VBoxContainer.new()
+	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",6)
+	scroll.add_child(col)
+	_label(col,"TRADE ROUTES",21)
+	help_label=_label(col,"",15)
+	routes_box=VBoxContainer.new()
+	routes_box.add_theme_constant_override("separation",4)
+	col.add_child(routes_box)
+	col.add_child(HSeparator.new())
+	_label(col,"NEW ROUTE",17)
+	hauler_button=_button(col,"",func():hauler_pick+=1)
+	village_button=_button(col,"",_next_village)
+	sell_button=_button(col,"",func():sell_pick+=1)
+	above_label=_stepper(col,func(d):sell_above=clampi(sell_above+d,0,9999))
+	buy_button=_button(col,"",func():buy_pick+=1)
+	below_label=_stepper(col,func(d):buy_below=clampi(buy_below+d,0,9999))
+	start_button=_button(col,"Start route",_start)
+	message=_label(col,"",15)
+	message.add_theme_color_override("font_color",Color("#e8c681"))
+	panel.hide()
+	get_viewport().size_changed.connect(_apply_safe_area)
+	_apply_safe_area()
+
+func _label(parent: Control,value: String,size: int) -> Label:
+	var label:=Label.new()
+	label.text=value
+	label.add_theme_font_size_override("font_size",size)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x=260
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	parent.add_child(label)
+	return label
+
+func _button(parent: Control,value: String,action: Callable) -> Button:
+	var b:=Button.new()
+	b.text=value
+	b.custom_minimum_size=Vector2(0,46)
+	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size",15)
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+## [−5] label [+5] row; returns the label.
+func _stepper(parent: Control,change: Callable) -> Label:
+	var row:=HBoxContainer.new()
+	parent.add_child(row)
+	var minus:=_button(row,"−5",func():change.call(-5))
+	minus.size_flags_horizontal=Control.SIZE_FILL
+	minus.custom_minimum_size.x=64
+	var label:=_label(row,"",15)
+	label.custom_minimum_size.x=160
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var plus:=_button(row,"+5",func():change.call(5))
+	plus.size_flags_horizontal=Control.SIZE_FILL
+	plus.custom_minimum_size.x=64
+	return label
+
+func _apply_safe_area() -> void:
+	var m:=SafeArea.margins(get_viewport())
+	panel.offset_left=m.x
+	panel.offset_right=-m.z
+	panel.offset_top=382+m.y
+	panel.offset_bottom=-m.w
+
+static func _good(g: String) -> String:
+	return "nothing" if g=="" else g.replace("_"," ")
+
+func _who(sim,id: int) -> String:
+	var w=sim.workers[id]
+	return w.person_name if w.person_name!="" else "Hauler %d" % (id+1)
+
+func _next_village() -> void:
+	village_pick+=1
+	sell_pick=0
+	buy_pick=0
+
+func _start() -> void:
+	if _haulers.is_empty() or _villages.is_empty():
+		return
+	command.emit({"cmd":"jobs","action":"trade_route","id":_haulers[hauler_pick%_haulers.size()],"village":_villages[village_pick%_villages.size()],"sell":_sells[sell_pick%_sells.size()],"sell_above":sell_above,"buy":_buys[buy_pick%_buys.size()],"buy_below":buy_below})
+
+func refresh(world,show_panel: bool) -> void:
+	panel.visible=show_panel
+	if not show_panel:
+		return
+	var sim=world.sim
+	var nb=sim.neighbors
+	var slots: int=nb.trade_slots()
+	var used: int=nb.trade_routes_used()
+	if slots==0:
+		help_label.text="%d coins. Build a Trading post (Build tab) to send Haulers trading with villages you have found." % nb.coins
+	else:
+		help_label.text="%d coins · routes %d/%d in use. A Hauler on a route walks to the village, sells what is above your line and buys what is below it." % [nb.coins,used,slots]
+	# Active routes.
+	var rows: Array=[]
+	for w in sim.workers:
+		if w.route_def.has("trade") and w.requested_role=="transporter":
+			var r: Dictionary=w.route_def
+			var plan: Array=[]
+			if r["sell"]!="":
+				plan.append("sell %s above %d" % [_good(r["sell"]),int(r["sell_above"])])
+			if r["buy"]!="":
+				plan.append("buy %s below %d" % [_good(r["buy"]),int(r["buy_below"])])
+			rows.append([w.recruit_id,"%s → %s: %s\n%s" % [_who(sim,w.recruit_id),nb.def(r["trade"])["name"],", ".join(plan),sim.job_board.trade_status(w)]])
+	var key:=str(rows)
+	if key!=_routes_key:
+		_routes_key=key
+		for child in routes_box.get_children():
+			routes_box.remove_child(child)
+			child.queue_free()
+		if rows.is_empty():
+			_label(routes_box,"No Hauler is trading yet.",14)
+		for row in rows:
+			var line:=HBoxContainer.new()
+			routes_box.add_child(line)
+			_label(line,row[1],14)
+			var rid: int=row[0]
+			var stop:=_button(line,"Stop",func():command.emit({"cmd":"jobs","action":"route_clear","id":rid}))
+			stop.size_flags_horizontal=Control.SIZE_FILL
+			stop.custom_minimum_size.x=80
+	# Form options.
+	_haulers=[]
+	for w in sim.workers:
+		if w.requested_role=="transporter" and w.health_status=="healthy":
+			_haulers.append(w.recruit_id)
+	_villages=[]
+	for id in nb.order:
+		if nb.found(id):
+			_villages.append(id)
+	hauler_button.text="Hauler: "+(_who(sim,_haulers[hauler_pick%_haulers.size()]) if not _haulers.is_empty() else "none (People tab: set someone to Hauler)")
+	if _villages.is_empty():
+		village_button.text="Village: none found yet (explore the valley)"
+		_sells=[""]
+		_buys=[""]
+	else:
+		var vid: String=_villages[village_pick%_villages.size()]
+		var d: Dictionary=nb.def(vid)
+		village_button.text="Village: %s" % d["name"]
+		_sells=[""]+(d["wants"] as Dictionary).keys()
+		_buys=[""]
+		for g in d["sells"]:
+			if sim.inventory.KINDS.has(g):
+				_buys.append(g)
+	var sell: String=_sells[sell_pick%_sells.size()]
+	var buy: String=_buys[buy_pick%_buys.size()]
+	sell_button.text="Sell: %s" % _good(sell)
+	above_label.text="keep at least %d" % sell_above if sell!="" else "—"
+	buy_button.text="Buy: %s" % _good(buy)
+	below_label.text="until storage has %d" % buy_below if buy!="" else "—"
+	start_button.disabled=_haulers.is_empty() or _villages.is_empty() or (sell=="" and buy=="")

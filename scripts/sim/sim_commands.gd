@@ -390,6 +390,19 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.workers[id].route_def = {"good": good, "from": {"type": str(src["type"]), "id": str(src["id"])}, "to": {"type": str(dst["type"]), "id": str(dst["id"])}}
 			result["ok"] = true
 			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
+		"trade_route":
+			# Phase C: a Hauler runs sell/buy rules to a found village (needs a Trading post slot).
+			var tid := int(c.get("id", -1))
+			var rule := {"trade": str(c.get("village", "")), "sell": str(c.get("sell", "")), "sell_above": c.get("sell_above", 0), "buy": str(c.get("buy", "")), "buy_below": c.get("buy_below", 0)}
+			var problem: String = sim.neighbors.route_problem(tid, rule)
+			if problem != "":
+				result["reason"] = problem
+				return
+			rule["sell_above"] = int(rule["sell_above"])
+			rule["buy_below"] = int(rule["buy_below"])
+			sim.workers[tid].route_def = rule
+			result["ok"] = true
+			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Hauler %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
 		"route_clear":
 			var rid := int(c.get("id", -1))
 			if rid < 0 or rid >= sim.workers.size():

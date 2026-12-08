@@ -28,6 +28,7 @@ const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
 const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
+const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
@@ -157,6 +158,7 @@ var autonomy: Autonomy:
 var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
+var routes_panel: RoutesPanel
 var trade_panel: TradePanel
 var neighbor_panel: NeighborPanel
 var wagon_view: Node3D
@@ -378,6 +380,10 @@ func _ready() -> void:
 	chains_panel.name="ChainsPanel"
 	add_child(chains_panel)
 	chains_panel.focus.connect(_facts_focus)
+	routes_panel=RoutesPanel.new()
+	routes_panel.name="RoutesPanel"
+	add_child(routes_panel)
+	routes_panel.command.connect(_routes_command)
 	trade_panel=TradePanel.new()
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
@@ -961,7 +967,7 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root)
 	_refresh_wagon()
@@ -1006,6 +1012,7 @@ func _update_hud() -> void:
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
+	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
 	trade_panel.refresh(self,not management_open and not paused_game)
 	neighbor_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
@@ -1028,7 +1035,7 @@ func _update_hud() -> void:
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel]:
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -2174,6 +2181,7 @@ func _roof_color(kind: String) -> Color:
 		"house": return Pal.color("housing_red")
 		"post": return Pal.color("military_olive")
 		"lamp": return Pal.color("cream")
+		"market": return Pal.color("rust")
 	return Pal.color("concrete_dark")
 
 func _spawn_building(item: Dictionary) -> void:
@@ -3063,6 +3071,12 @@ func _facts_focus(point: Vector3) -> void:
 		_update_camera()
 
 ## Phase B: a button on the neighbor sheet (sell / buy / blueprint) through the sim command.
+## Phase C: Trade tab commands (set or stop a Hauler's trade route).
+func _routes_command(command: Dictionary) -> void:
+	var result: Dictionary=sim.apply(command)
+	routes_panel.message.text=str(result.get("reason",""))
+	_update_hud()
+
 func neighbor_trade(action: String,id: String,good: String,qty: int) -> Dictionary:
 	var command:={"cmd":"neighbor","action":action,"id":id,"good":good,"qty":qty}
 	if action=="blueprint":

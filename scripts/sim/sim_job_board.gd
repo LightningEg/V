@@ -263,10 +263,14 @@ func point_of(end: Dictionary) -> Vector3:
 			return Vector3(post["access"].x, 0.0, post["access"].z) if not post.is_empty() else Vector3.INF
 		"holder", "locker", "gear":
 			return holder_point(end["id"])
+		"village":
+			return sim().neighbors.post(end["id"]) if sim().neighbors.places.has(end["id"]) else Vector3.INF
 	return Vector3.ZERO
 
 ## Score = weight / (walk to source + walk source -> destination). Best first; ties by job id.
 func best_transport_job(worker) -> Dictionary:
+	if worker.route_def.has("trade"):
+		return trade_job(worker)
 	if not worker.route_def.is_empty():
 		return route_job(worker)
 	var best: Dictionary = {}
@@ -356,6 +360,103 @@ func route_job(worker) -> Dictionary:
 	if qty <= 0:
 		return {}
 	return {"type": "transport", "id": "route:%d" % worker.recruit_id, "good": good, "qty": qty, "from": src.duplicate(), "to": dst.duplicate(), "category": "supply", "weight": 1.0}
+
+# --- Phase C: trade routes ------------------------------------------------------------------
+## The next trip for a hauler on a trade route: carry surplus of the sell good to the village,
+## or (nothing to sell) walk there to buy the buy good while storage is below its line.
+func trade_job(worker) -> Dictionary:
+	var world = sim()
+	var r: Dictionary = worker.route_def
+	var id: String = r.get("trade", "")
+	if not world.neighbors.found(id) or world.neighbors.trade_slots() == 0:
+		return {}
+	var sell: String = r.get("sell", "")
+	if sell != "":
+		var ledger: Ledger = world.inventory
+		var surplus: int = mini(ledger.available(sell), int(ledger.stock_snapshot().get(sell, 0)) - int(r.get("sell_above", 0)))
+		surplus -= _trade_carried(sell, id, worker)
+		var qty: int = mini(mini(worker.cap, surplus), world.neighbors.room_for(id, sell) - _trade_carried(sell, id, worker))
+		if qty > 0:
+			var best := ""
+			var most := 0
+			for holder in ledger.holder_ids():
+				var have: int = int(ledger.holder_stock(holder).get(sell, 0)) - in_transit_from(sell, "holder", holder)
+				if have > most:
+					best = holder
+					most = have
+			if best != "":
+				return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": sell, "qty": mini(qty, most), "from": {"type": "holder", "id": best}, "to": {"type": "village", "id": id}, "category": "supply", "weight": 1.0}
+	return trade_buy_job(worker)
+
+## Buy trip (or the buy half after selling): only while storage is below the line and coins allow.
+func trade_buy_job(worker) -> Dictionary:
+	var world = sim()
+	var r: Dictionary = worker.route_def
+	var id: String = r.get("trade", "")
+	var buy: String = r.get("buy", "")
+	if buy == "" or not world.neighbors.found(id):
+		return {}
+	var need: int = int(r.get("buy_below", 0)) - int(world.inventory.stock_snapshot().get(buy, 0)) - _trade_bringing(buy, worker)
+	var qty: int = world.neighbors.affordable(id, buy, mini(worker.cap, need))
+	if qty <= 0:
+		return {}
+	var post: Vector3 = world.neighbors.post(id)
+	var holder := holder_with_room(buy, post, qty)
+	if holder == "":
+		return {}
+	return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": buy, "qty": qty, "from": {"type": "village", "id": id}, "to": {"type": "holder", "id": holder}, "category": "supply", "weight": 1.0}
+
+## The nearest storage that accepts the good and has room for it (after goods on the way).
+func holder_with_room(good: String, near: Vector3, qty: int = 1) -> String:
+	var ledger: Ledger = sim().inventory
+	var best := ""
+	var best_distance := INF
+	for holder in ledger.holder_ids():
+		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) < qty:
+			continue
+		var d: float = Rules.planar_delta(ledger.holder_position(holder), near).length()
+		if d < best_distance:
+			best = holder
+			best_distance = d
+	return best
+
+## Units of a good other haulers are taking to this village right now.
+func _trade_carried(good: String, id: String, except) -> int:
+	var total := 0
+	for w in sim().workers:
+		if w != except and w.job.get("type") == "transport" and w.job["good"] == good and w.job["to"]["type"] == "village" and w.job["to"]["id"] == id:
+			total += int(w.job["qty"])
+	return total
+
+## Units of a good haulers are bringing back from villages (bought or about to be).
+func _trade_bringing(good: String, except) -> int:
+	var total := 0
+	for w in sim().workers:
+		if w != except and w.job.get("type") == "transport" and w.job["good"] == good and w.job["from"]["type"] == "village":
+			total += int(w.job["qty"])
+	return total
+
+## What a trade hauler is doing, in plain words.
+func trade_status(worker) -> String:
+	var world = sim()
+	var r: Dictionary = worker.route_def
+	var name: String = str(world.neighbors.def(r.get("trade", "")).get("name", "?"))
+	var job: Dictionary = worker.job
+	if job.get("type") == "transport":
+		if job["to"]["type"] == "village":
+			return ("Taking %d %s to %s" % [worker.cargo, job["good"], name]) if worker.cargo > 0 else "Fetching %s to sell" % job["good"]
+		if job["from"]["type"] == "village":
+			return ("Bringing %d %s home" % [worker.cargo, job["good"]]) if worker.cargo > 0 else "Walking to %s to buy %s" % [name, job["good"]]
+	if worker.cargo > 0:
+		return "Bringing %d %s home" % [worker.cargo, worker.cargo_kind]
+	var sell: String = r.get("sell", "")
+	var buy: String = r.get("buy", "")
+	var why: Array = []
+	if sell != "":
+		why.append("%s at or below %d" % [sell, int(r.get("sell_above", 0))] if world.neighbors.room_for(r["trade"], sell) > 0 else "%s has enough %s" % [name, sell])
+	if buy != "":
+		why.append("%s at %d+" % [buy, int(r.get("buy_below", 0))] if int(world.inventory.stock_snapshot().get(buy, 0)) >= int(r.get("buy_below", 0)) else "not enough coins or room for %s" % buy)
+	return "Waiting: " + ", ".join(why)
 
 ## Does an endpoint refer to something that exists? (route commands and saved routes)
 func endpoint_exists(end: Dictionary, as_source: bool) -> bool:

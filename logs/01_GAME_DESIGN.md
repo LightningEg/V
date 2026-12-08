@@ -56,3 +56,7 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 ## Phase B: neighbors and coins (2026-12-08)
 - Three settlements live in the valley for good: **Timberhold** (wood), **Ashforge** (metal and weapons), **Greenrow** (farmers). Explore to find them; each has a stall (trading post).
 - **Coins** come only from selling. Carry goods there in your backpack and sell what they want; buy their specialty (into your backpack) or blueprints (Ashforge: smelter, electronics lab; Greenrow: farm). Prices move with their stock: the more you sell, the less they pay; they make their specialty and use their wants each day.
+
+## Phase C: trade routes (2026-12-08)
+- Build a **Trading post** (2 routes; level 2: 4 routes). Owner answers: the driver is just a **Hauler**; simple rules; no risk on the road for now.
+- **Trade tab**: pick a Hauler, a village you have found, one good to **sell** (keep at least N at home) and one good to **buy** (until storage has N), then Start route. The Hauler fetches the surplus from storage, walks the real path to the village post, sells it for coins, buys with the town's coins if storage is below the line, walks home and stores it. With nothing to do it waits and says why. Stop frees the slot.
