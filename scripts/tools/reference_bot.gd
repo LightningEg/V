@@ -52,10 +52,6 @@ func _track(sim) -> void:
 
 # --- staffing -------------------------------------------------------------------------
 func _staff(sim) -> void:
-	# A player puts construction first while something is being built, supplies first otherwise.
-	var order: Array = ["build", "supply", "food", "wood", "scrap", "storage"] if not sim.site_ids().is_empty() else ["supply", "build", "food", "wood", "scrap", "storage"]
-	if sim.job_board.priority_order != order:
-		sim.apply({"cmd": "jobs", "action": "order", "order": order})
 	for kind in WANT:
 		if int(sim.faction.targets[kind]) != int(WANT[kind]):
 			sim.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": int(WANT[kind])})
