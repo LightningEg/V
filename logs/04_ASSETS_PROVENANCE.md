@@ -1,0 +1,81 @@
+# Assets, origins and licensing — v0.20
+## Current asset provenance
+**Updated 2026-12-07:** a CC0 KayKit-derived asset pack (Batch 0) is now in the repo; see "Asset pipeline v1" at the end of this file. Everything else below remains original procedural content or Godot engine-provided primitives/default font. No downloaded third-party textures, models, audio, fonts, asset packs or code dependencies are recorded in [ASSET_CREDITS.md](../ASSET_CREDITS.md). Last Stronghold is inspiration for UX, not a source of graphics, sound, maps, models, branding or extracted files. The current game does not require Blender/manual rigging.
+
+| Asset category | Origin / location | Method |
+|---|---|---|
+| Player, recruit, infected models | scripts/view/field_art.gd + scripts/actors/*.gd | primitive mesh combinations, original stylized figures and poses |
+| Tools, weapon, backpacks, armor | field_art.gd / bootstrap_player.gd | procedural equipment geometry, changes with actual effective loadout |
+| HQ, depot, workshop, guard posts | field_art.gd + world/bootstrap_world.gd | procedural building detail on separate authoritative colliders; solar panels, crates, roofs |
+| Trees, food, scrap, salvage | field_art.gd | original low-poly mesh combinations |
+| Terrain, patches, region decorations | field_art.gd | deterministic procedural decoration; MultiMesh and batched static meshes |
+| Locator, breadcrumbs, feedback | bootstrap_world.gd / field_feedback.gd | world markers and reusable labels |
+| Map and minimap | scripts/ui/field_map.gd / mini_navigation.gd | code-drawn actual topology, original markers |
+| UI | assets/outpost_theme.tres + scripts/ui/ | original theme and programmatically constructed controls, Godot default font |
+| Launcher icon | assets/outpost_icon.svg | original vector icon |
+| Sound effects | scripts/ui/slice_sound.gd | original generated PCM tones, independent bounded audio voices |
+| Engine | Godot 4.4.1 standard | engine built-in meshes/font/renderer and official export templates |
+
+## Visual direction
+Muted olive greens, warm earth/sand, dark industrial HQ, amber caution, readable silhouettes and clear separation of safe/dangerous areas. Fixed elevated orthographic mobile view, portrait. Character equipment and worker role colors communicate actual state. Avoid decorative clutter masking interactions. Keep visual geometry separate from colliders/nav, preserve player locator, readable labels and contrast.
+
+## If using external assets in future
+Kenney (https://kenney.nl/assets) and Quaternius (https://quaternius.com/) were candidate sources only; **not downloaded or license-verified for this project**. Before import, verify the exact pack's license and rights (commercial use, modification, distribution), record URL/version/author/license/date/checksum and attribution, retain license text, store originals under assets/source/<pack> and wrappers under assets/wrappers/<pack>, test export and mobile performance. No extracting competitor assets, unverified free packs or copyrighted music. Do not invent a project license or claim ownership of engine assets. Consult owner before paid assets or material art-direction changes. Update both this file and ASSET_CREDITS.md with actual provenance, not guesses.
+
+
+---
+
+## Asset pipeline v1 — Batch 0 (style sample), 2026-12-07
+
+Original files are kit-bashed and re-proportioned from three CC0 packs by **Kay Lousberg** (KayKit). The packs are
+not committed; `tools/assets/fetch_sources.sh` fetches them at the pinned commits below. CC0 text kept at
+`assets/models/LICENSE_KayKit_CC0.txt`. License verified 2026-12-07 on the creator's official itch.io page
+(https://kaylousberg.itch.io/kaykit-adventurers — "Asset license: Creative Commons Zero v1.0 Universal"; the
+creator asks not to resell unmodified copies) and in each pack's `LICENSE.txt` ("License: (Creative Commons Zero,
+CC0)", created/distributed by Kay Lousberg). Downloads came from the KayKit-Game-Assets GitHub organisation (the
+packs' Godot Asset Library distribution), not a third-party mirror.
+
+| Pack (version, commit) | Official page | License | Files used | Changes made |
+|---|---|---|---|---|
+| KayKit Medieval Hexagon Pack 1.0 (`84fa4e9`) | https://kaylousberg.itch.io/kaykit-medieval-hexagon | CC0 1.0 | `pallet`, `building_lumbermill_red` (saw node only), `tree_single_B_cut`, `resource_lumber`, `crate_long_empty`, `ladder`, `building_stage_B` (.gltf) | rescaled/rotated, recoloured face-by-face to the Outpost palette atlas, baked ambient occlusion, combined with original geometry (corrugated roofs, posts, plank wall, roof patches, belts, exhaust pipes, string lights, scaffold, sawdust/chips, contact-shadow skirts), markers + collision added — `tools/assets/gen_sawmill.py` |
+| KayKit City Builder Bits 1.0 (`6397691`) | https://kaylousberg.itch.io/city-builder-bits | CC0 1.0 | `dumpster` (.gltf) | reshaped/recoloured as the L2/L3 scrap engine block (exhaust pipe added) |
+| KayKit Character Pack: Adventurers 1.0 (`672074b`) | https://kaylousberg.itch.io/kaykit-adventurers | CC0 1.0 | `Rogue.glb` (body, head, arms, legs), `Barbarian.glb` (same), and 15 of their animation clips | skeleton cut to 23 deform bones + `back` socket, `handslot.*` renamed `hand_r`/`hand_l`; proportions retargeted (head 0.45×, legs 2.4×, arms 1.75×, torso 1.4×), scaled to 1.75 m; meshes decimated to ≤ 1,920 tris; all faces recoloured to palette swatches with baked AO (new outfits, infected look: veins, stains, tears, hunch); clips renamed to Outpost names, arm-splay correction, constant tracks compressed; `operate`, `carry_idle`, `carry_walk`, `idle_2`, `walk_shamble`, `idle_shamble` are new keyed clips layered on Idle/Walk — `tools/assets/rig.py`, `gen_characters.py` |
+
+Original, generated by script (no third-party input): `assets/materials/palette_atlas.png` + `palette.json`
+(`tools/assets/palette.py`, shade swatches derived from the palette); `assets/materials/*.tres`,
+`assets/models/props/shadow_blob.glb`, `light_pool.glb` (`tools/assets/gen_shared.py`); goods icons `assets/ui/icons/goods/{wood,scrap,food,water}.svg` (hand-written SVG).
+No AI image-generator output, no traced art from other games.
+
+### 2026-12-07 — asset patch (hero, Shambler, carry_run)
+Same CC0 sources and pinned commits as Batch 0 (KayKit Adventurers 1.0, `Rogue.glb`/`Barbarian.glb` and their
+clips); no new third-party files. Regenerated with `tools/assets/gen_characters.py`:
+`presets/hero_scavenger.glb` + `parts/outfit_hero_scavenger_slim.glb` (patched blue-grey jacket, original
+lamp-yellow scarf geometry, 1,938 tris), darker `shambler` / `infected_shambler`, and a keyed `carry_run` clip
+(carry arm pose layered on `Running_A`) in every rig file. Asset validator 168/168 incl. Khronos glTF-Validator.
+
+### 2026-12-07 — art batch M3 (housing)
+`shelter_l1`, `house_l1..l3`, `house_site_frame`, `shelter_site_frame`: original geometry from
+`tools/assets/archi.py` + `gen_houses.py` (plank walls, windows, doors, gable roofs, chimneys, planters, barrels),
+dressed with CC0 KayKit props already listed above (City Builder `bush`; Medieval Hexagon `sack`, `resource_lumber`).
+Icons `ui/icons/facts/missing_supplies.svg`, `ui/icons/tiers/{settlers,engineers,pioneers}.svg`: original SVG.
+
+### 2026-12-07 — art batch M4 (lamps, night, winter)
+`lamp_post_l1..l3`, `lamp_post_site_frame`: original geometry (`tools/assets/gen_lamps.py`). `props/light_pool.glb`
+regenerated at 6 m radius (`gen_shared.py`). Palette swatch `winter_ground #A3AD93` appended in atlas cell 25
+(no existing cell moved). No third-party input.
+
+### 2026-12-07 — art batch M5 (logistics)
+`carry/<good>.glb` (11 goods), `carry/backpack_8|12|16|24.glb`, `paths/path_dirt|worn|paved.glb`: original geometry
+(`tools/assets/gen_carry.py`). No third-party input.
+
+### 2026-12-07 — art batch M6 (caravan, trader, icons)
+`props/caravan_wagon.glb`: original geometry (`tools/assets/gen_caravan.py`). `characters/presets/trader.glb` +
+`parts/outfit_trader_broad.glb`: KayKit Adventurers `Barbarian.glb` (CC0, same pinned commit) re-proportioned and
+recoloured, with original hat/scarf/pack geometry (`gen_characters.py`). Icons `ui/icons/goods` (7 new),
+`ui/icons/roles` (8), `ui/icons/facts` (8 new): original SVG from `tools/assets/gen_icons.py`.
+
+### 2026-12-07 — art batch 5 (remaining building models)
+`buildings/{kiln,smelter,workshop,herb_garden,ammo_bench,well,farm,woodcutter_lodge,scavenger_hut,forager_hut,depot}_l1..l3.glb`
++ `_site_frame.glb`: original geometry from `tools/assets/gen_stations.py` (archi.py / gen_sawmill.py helpers, carried-goods
+props for the input/output piles), plus three CC0 KayKit parts re-coloured to the palette: Medieval Hexagon `pallet.gltf`
+(workshop bench), `tree_single_B_cut.gltf` (logs), City Builder Bits `watertower.gltf` (well L3), same pinned commits.

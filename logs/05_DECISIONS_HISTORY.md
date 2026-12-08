@@ -1,0 +1,59 @@
+# Design decisions and milestone history
+Original detailed approval record: [DECISIONS.md](../DECISIONS.md). This is a compact chronological map; later decisions supersede earlier implementation details.
+
+## Owner-approved principles
+D01 fixed elevated camera/follow; D02 stop-to-gather, explicit combat with optional auto; D03 finite single weapon/bag/armor loadout with melee fallback; D04 delivery/assignment/construction before claim, no required combat; D05 hybrid adjacent territory claims and free placement within grid; D06 stop-loss, protected reserves, healthy floor; D07 muted original low-poly industrial art; D08 provisional starting balance. Initial Windows-first was superseded by Android-first portrait after owner asked to emulate Last Stronghold. P1.1 approved bounded cache/confirmed discard, physical guided retreat, nearest eligible stationary auto-aim and surviving enemies' physical return with HP preserved. Owner asked to fix all P3 review recommendations, then P4 and whole-game coherence, P5, P6 and deep polish, then P7–P11.
+
+| Milestone | What shipped |
+|---|---|
+| P0 | Godot foundation, config, generated map, bootstrap tests |
+| P1 | movement, gathering/deposit, optional melee nest |
+| P1.1 | cache/overflow recovery, physical retreat, target-aware combat, feedback |
+| P2 | recruits, physical gather/carry/deposit, finite market and contract |
+| P2m | Android-first portrait, joystick, contextual touch/HQ panel, APK |
+| P3 | shared-budget upgrades, finite ammo and equipment, hybrid construction and expansion |
+| P3.1 | demolition/refund, ammo locker, worker-safe routing and recovery |
+| P3.2 | gold shortfall closure, region benefits, stock targets, staffed guards, versioned saves |
+| P4 | finite raids, optional patrol/sites, capped injury/casualty/gate/resource losses, recovery, full coherence |
+| P5 | policy trade/repair/withdrawal, bounded worker speed and objective runs, save schema 3 |
+| P6 | v0.10 demo: original art/theme, map/guide/physical routes, multitouch, full live journey |
+| Deep polish | v0.11: camera/locator, minimap, feedback, improved guide, layered audio, touch cancellation |
+| P7 | optimized geometry, equivalent nav computation/cache, display profiles |
+| P8 | adversarial ledger and save validation, interruption recovery and long simulation |
+| P9 | 240 seeded model openings; kept defaults pending human playtest |
+| P10 | loadout-aware visual models, worker role tints and art optimization |
+| P11 | v0.20 packaged release candidate, signatures/checksums, full regression evidence |
+
+## Historical pitfalls fixed (do not regress)
+- Full bag + full stock prevented opening objective → cache, protected discard, partial transfers.
+- Instant normal retreat trivialized logistics → guided return; emergency stop-loss remains instant.
+- Stacked enemies and auto attacks facing away → separation and target-aware logic.
+- Finite lifetime gold exhausted expansion → direct material substitution and claim-milestone offers.
+- Irreversible poor placement → confirmed capacity-safe demolition.
+- Blocked entrance rounding and route crossing arena → validated endpoint clearance and worker-safe grid.
+- Removed depot accepted remote deposits → replan and active dropoff checks.
+- Ammo capacity change after clearing arena → bounded HQ locker and optional practice.
+- Empty guard post counted as defense → exclusive assignment and actual arrival.
+- Stock targets filled whole HQ → reserve backpack headroom, count in-flight cargo.
+- Danger before persistence → local saves moved earlier, validated backup and migration.
+- Mobile overlay and stuck touch risks → independent fingers, cancellation, safe area, render checks.
+- Interrupted first write and arithmetic overflow → validated orphan recovery, bounded numeric operations.
+
+## Values requiring review
+Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewards) is provisional within design contract. Major changes to player promise, risk caps, automation, monetization, platform, asset policy or release on main require owner approval. Do not interpret successful CI as approval of a commercial launch.
+
+
+## Phase 1 decisions (owner-approved scope: SONNET_PROMPT_PHASE1.md)
+- 2026-12-07 Milestone A: extracted `scripts/sim/` (SimWorld, SimWorker, SimEnemy, SimClock, commands). Recruit/Walker became views that forward to sim objects so existing tests keep their access paths. Chose a fixed 0.1 s step with an integer-microsecond accumulator (no float drift in step counts). Chose to persist each worker's remaining route in save v4 for exact continuation (legacy saves recompute it). Owner directive recorded: stress-free, plays itself, no offline simulation, all future pressure on simulated time.
+- Enemy combat remains scene/hero-driven; only its state lives in the sim. Hero movement is intentionally not part of the sim.
+
+## Phase 2 decisions
+- 2026-12-07 M1: gold, treasury, market and supply contract removed; barter arrives with caravans. Raid exposure stays wood/scrap/food. The brief says "v4 → v5"; the live schema was v7 so the migration is v7 → v8.
+- Removed P5 buy/sell/budget/gold-floor policy tests (the policies no longer exist); replaced by repair/keep-level, removed-command rejection and v8 migration tests (`barter_tests`).
+- 2026-12-07 M2: the Workshop is now the tools station and the v0.20 ammo bench is its own building (v8 workshops migrate to ammo benches; unfinished workshop sites stay workshops). The ranged/armor gear gate accepts a workshop or an ammo bench. Well and Fishery are operated source stations (no input) rather than a new gather role. Huts are storage holders limited to their good. Building tier unlocks (Settlers/Engineers) arrive with M3; only the lab (Pioneers) and blueprints gate placement now.
+- 2026-12-07 M3: housing, supplies and tiers live in `sim_housing.gd`; effective tier is derived (earned tier while supplied). Goods recruiting removed in favour of wanderers. Founders have no trait; the 15% no-bed slowdown is deferred (owner question). Smelter placement unlocks at Settlers (operation still needs Engineers; the hero can run it) to avoid a tools-for-Engineers deadlock.
+- 2026-12-07 M4: night is a rest rule evaluated from work points (resource goals, stations, sites, transport endpoints) against burning lamps, cached every 10 steps; people finish their delivery before sleeping. Lamps burn at dusk, one fuel per lamp per night. Heating is stocked from the day before winter. `daynight.enabled` exists so long-run fixtures that are not about night stay readable.
+- 2026-12-07 M5: routes are per-transporter data (route_def) consulted by the job board; keep rules generalised to any holder; path tiers are derived from counted steps and applied the next step (not on a timer) so saves continue identically; backpacks are gear items in an HQ store, produced by a multi-recipe workshop (recipe switch only when empty). Route/rule/backpack UI is deferred to M6 with the people panel.
+- 2026-12-07 Owner decisions on the open-items list (unnumbered items take my recommendation): founders stay trait-less until after M7; no 15% bedless slowdown; smelter placement stays at Settlers; carrying speed drops to about 2.2 m/s (M7 rebalance); the top HUD is rebuilt around icons in M6; routes/rules/filters/backpacks get a Logistics tab; overnight rest in a bed heals for free; the Pioneers tier stays locked until Phase 4.
+- Owner: gatherers with cargo choose a station that asks for that good over a warehouse ("depends on distance, smarter later": for now the nearest asking station always wins).
+- Owner: **time is never a resource.** Progress must come from people working at a rate (stations, gatherers, builders), never from waiting on timers or gates; the player must never be made to wait. The "Settlers in about 20 minutes" and "Engineers in about 1.5 h" figures are measurements of the reference bot's efficient play (M7), not pacing gates; fast-forward (1-16x) and "run until" stay the answer to long runs. Seasons, caravan visits and the day cycle are world rhythm, never a lock on progress.

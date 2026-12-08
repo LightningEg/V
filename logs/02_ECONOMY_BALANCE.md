@@ -1,0 +1,71 @@
+# Economy, balance and invariants
+All numeric values are **provisional**. Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
+
+| System | Current defaults |
+|---|---|
+| Player | HP 100, emergency retreat 20, speed 5m/s, bag 20 |
+| Gathering | radius 2m, up to 3 distinct nodes, 1 unit each / 0.75s, stationary threshold .15m/s |
+| Shared stock | start 12 wood / 8 scrap / 6 food, capacity 80, reserve 10/6/4 |
+| Cache | cache cap 40 physical units (no gold or treasury since Phase 2 M1) |
+| Workforce | 3 starting, 6 max living; 3.5m/s, 8 cargo, 1 unit/1s; recruit 6 food + 4 wood |
+| Initial production targets | wood 28, scrap 22, food 10; leaves standard backpack space |
+| Market | wood buy/sell 3/2, scrap 4/3, food 3/2; 10 units each side/kind; +5 each claim capped at 10 |
+| Melee | range 2.4m, arc 110°, damage 20, interval .55s |
+| Ranged | range 5.2m, arc 70°, damage 24, interval .8s, mag 6 + 18 reserve; 2 scrap → 3 rounds, 1 round/attack |
+| Hauler | bag 32, speed 4.2m/s, reserve 9; HQ locker 24 rounds |
+| Depot | 12W+6S, +40 shared storage; south district adds another 20 |
+| Workshop / guard | 14W+10S / 10W+10S |
+| Claim | 30W+20S+10G; adjacent and opening gate |
+| Demolition | 50% refund floored by resource; no overflow |
+| Tool / logistics | each 10W+8S; respective work interval ×0.75 |
+| Hauler / ranged / armor / guard training | 8W+6S / 6W+12S / 4W+10S / 8W+8S |
+| Armor / guard training | damage taken ×0.75; guard radius 6→9m |
+| Walkers | HP40, speed2.2m/s, range1.35, damage12, windup .65s, recovery .9s; 3 nest enemies |
+| Raids | land 2/4/6; 3/4/5 units; 4s warning, 8s pressure limit, 36s max; rewards scrap6+wood4 / scrap8+wood6 / scrap10+wood8 |
+| Repair / treatment | 2 wood or scrap per 5 missing gate HP; treatment 3 food or 5 wood |
+| Field rewards | supply 6W+4S; rescue 4 food cost; trader 5 food→4 scrap (value return ≤ 85%); patrol 5 scrap; training reward 8 wood once |
+| Policy | disabled; keep W20/S14/F8; manual repair and withdrawal; 1s cadence |
+| Safe speed | 1/2/4× worker steps; objective 45s stall /120s max |
+
+## Regions (row= north to south)
+| NW Timber reserve | N Watch ridge | NE Training grounds |
+|---|---|---|
+| new wood cluster | northern guard posts +2m | one finite practice reward |
+| W Woodland | Center HQ | E Scrapyard |
+| wood worker interval ×0.85 | starting territory | scrap worker interval ×0.85 |
+| SW Farmland | S Warehouse district | SE Salvage yard |
+| food worker interval ×0.85 | southern depot +20 storage | new scrap cluster |
+
+## Conservation contract
+Nonnegative integer quantities; one owner per unit. Source/sink operations explicitly cost or yield materials. Shared physical storage means sum of wood/scrap/food ≤ capacity, separate treasury. Partial deposit retains remainder. Costs and reward capacity/reserve checks before mutation; invalid transaction leaves snapshots identical. No duplicated deposit objectives or rewards. Trade quotas only refresh via new claim, never reopening/waiting. Gold recovery must never create free transferable money. Keep reserves intact even after accepted losses. Capacity reduction and refund validated together; no inventory destruction. Worker cargo survives reassignment, path failure and invalidated dropoff; casualty handling is explicit and bound by risk resolution. In-flight cargo considered by targets and policy purchases. Ammo pool exact conservation except actual recipes and attacks; cannot shrink loadout below contents.
+
+## Strategic evaluation
+Tools vs logistics share price but accelerate different roles. Recruits trade investment for productivity; guards compete with productive jobs. Hauler trades speed/ammo for cargo; ranged trades convenience for scrap. Location of depots changes trip distance. Region specialization changes future value. P7–P11 verified 240 seeded model scenarios, 60 each for tool/logistics/recruitment/hauler openings reaching first claim; this proves reachability under fixtures, not equality or fun. Full live demo journey independently starts with original stock and physical gathering. Do not tune by making every option identical or forcing upkeep. Measure actual time to first deposit/depot/claim, trips, saturation, target attainment, combat choices and recovery. Never change approved safety bounds without owner review.
+
+
+## Phase 1 Milestone A: `clock` config (data/balance.json)
+`fixed_step` 0.1 s, `day_seconds` 60, `days_per_season` 3, `seasons` [spring, summer, autumn, winter], `default_difficulty` relaxed, `speeds` [1,2,4,8,16], `max_steps_per_frame` 48. Validated by `balance_config.gd` (`validate_clock`). No economy numbers changed; worker timing now advances in whole 0.1 s steps (previously real frame deltas), so very short intervals quantize to 0.1 s.
+
+
+## Phase 1 C0: per-holder storage
+Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depot's capacity (`buildings.depot.extra_storage`, +20 in the warehouse district). Totals and reserves behave as before; what changed is where goods physically sit. A full HQ no longer accepts hero deposits even if a depot has room: walk the cargo to the depot. No numbers changed.
+
+## Phase 2 M1 changes (provisional values, tuned in M7)
+- Content now lives in `data/*.json` (goods, recipes, buildings, tiers, roles, caravans), validated by `scripts/core/content.gd` at load. Claim cost: wood 30, scrap 20, food 6 (GDD planks arrive with the Sawmill in M2). Depot wood 12 + scrap 6, guard post wood 10 + scrap 10, workshop wood 14 + scrap 10.
+- Leftover gold in v7 saves is dropped by the v8 migration (owner-approved loss); new goods start at zero.
+- Raids still expose and can only take wood/scrap/food (v0.20 behaviour kept for Phase 2).
+
+## Phase 2 M2 (provisional, tuned in M7)
+- Recipes (data/recipes.json): planks 2 wood→1 (3 s), fuel 2 wood→1 (3 s), metal 2 scrap+1 fuel→1 (5 s), tools 1 planks+1 metal→1 (6 s), medicine 2 water→1 (5 s), farm 1 water→2 food (4 s), components 2 metal+1 scrap→1 (8 s), ammo 2 scrap→3 rounds (2 s), well →1 water (3 s), fishery →1 food (4 s). Work is a short action; there are no production timers.
+- Operator min tier by recipe: survivors (planks, ammo, water, fish), settlers (fuel, medicine, farm), engineers (metal, tools, components). NPC operators below the tier are never assigned and do not count; the hero can run any station. Everyone is a Survivor until houses/tiers arrive in M3, so Settlers/Engineers stations are hero-run (or via test-set tiers) until then.
+- Levels: L2/L3 add operator spots (1→2→3), bigger buffers, warehouse capacity 40→80→140, hut storage 20→30→40. Upgrade costs are in the building data. Demolition refunds 50% of the cost of every level built.
+
+## Phase 2 M3 (provisional, tuned in M7)
+- Beds: shelter 2, house 4 per level. Daily supplies (data/tiers.json): shelter 2 food; house L1 4 food + 2 water; L2 + 1 tools + 1 medicine; L3 + 1 component. Buffer = 2 days. Population cap = beds + 2 (technical 12). One wanderer per day at most.
+- Milestones: Settlers 6 people in supplied L1+ houses; Engineers 10 such people + workshop blueprint + supplied L2 house. Traits: strong +4 carry, quick +10% speed, handy +10% build/operate, green thumb +15% farm/herb garden, specialist +10% after 200 actions.
+
+## Phase 2 M4 (provisional, tuned in M7)
+- Day 120 s = 90 s daylight + 30 s night; year 11 days (3/3/2/3). Summer +15% gathering, autumn +25% farm output, winter -30% food gathering and -15% building speed, winter +1 fuel per house per day. Lamp fuel buffer 2, one fuel per night, radius 6/8/10 m by level.
+
+## Phase 2 M5 (provisional, tuned in M7)
+- Paths: dirt at 40 walks (+10%), worn at 160 (+20%), paved +30% (2 planks + 1 scrap, 2 work units). NPC backpacks 8/12/16/24: 12 = 2 planks + 2 scrap, 16 = 3 planks + 1 tools (Settlers), 24 = 4 planks + 2 metal + 1 tools (Engineers); hero backpacks I-III cost the same and add +8/+16/+28 slots.

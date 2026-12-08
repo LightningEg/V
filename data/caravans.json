@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "arrive_every_days": 6,
+  "arrive_every_days_patrolled": 4,
+  "stay_days": 3,
+  "offers_min": 3,
+  "offers_max": 5,
+  "max_value_return": 0.85,
+  "caravans": [
+    {
+      "id": "rust_road_traders",
+      "name": "Rust Road Traders",
+      "offers": [
+        {
+          "id": "rr1",
+          "give": {
+            "scrap": 6
+          },
+          "get": {
+            "wood": 5
+          },
+          "stock": 3
+        },
+        {
+          "id": "rr2",
+          "give": {
+            "scrap": 8
+          },
+          "get": {
+            "planks": 2
+          },
+          "stock": 3
+        },
+        {
+          "id": "rr3",
+          "give": {
+            "planks": 4
+          },
+          "get": {
+            "metal": 1
+          },
+          "stock": 3
+        },
+        {
+          "id": "rr4",
+          "give": {
+            "metal": 4,
+            "planks": 5
+          },
+          "get": {
+            "blueprint:farm": 1
+          },
+          "stock": 1
+        },
+        {
+          "id": "rr5",
+          "give": {
+            "scrap": 10,
+            "planks": 4,
+            "metal": 3
+          },
+          "get": {
+            "blueprint:smelter": 1
+          },
+          "stock": 1
+        }
+      ]
+    },
+    {
+      "id": "green_hands",
+      "name": "Green Hands",
+      "offers": [
+        {
+          "id": "gh1",
+          "give": {
+            "scrap": 4
+          },
+          "get": {
+            "food": 3
+          },
+          "stock": 4
+        },
+        {
+          "id": "gh2",
+          "give": {
+            "wood": 6
+          },
+          "get": {
+            "food": 4
+          },
+          "stock": 3
+        },
+        {
+          "id": "gh3",
+          "give": {
+            "planks": 3
+          },
+          "get": {
+            "medicine": 1
+          },
+          "stock": 2
+        },
+        {
+          "id": "gh4",
+          "give": {
+            "food": 16,
+            "planks": 6
+          },
+          "get": {
+            "survivor:green_thumb": 1
+          },
+          "stock": 1
+        }
+      ]
+    },
+    {
+      "id": "tinkers",
+      "name": "Tinkers",
+      "offers": [
+        {
+          "id": "tk1",
+          "give": {
+            "metal": 3
+          },
+          "get": {
+            "tools": 1
+          },
+          "stock": 2
+        },
+        {
+          "id": "tk2",
+          "give": {
+            "scrap": 6
+          },
+          "get": {
+            "ammo": 6
+          },
+          "stock": 3
+        },
+        {
+          "id": "tk3",
+          "give": {
+            "planks": 6,
+            "tools": 1
+          },
+          "get": {
+            "backpack:npc_12": 1
+          },
+          "stock": 1
+        },
+        {
+          "id": "tk4",
+          "give": {
+            "metal": 8,
+            "tools": 2
+          },
+          "get": {
+            "components": 1
+          },
+          "stock": 1
+        }
+      ]
+    },
+    {
+      "id": "wanderers",
+      "name": "Wanderers",
+      "offers": [
+        {
+          "id": "wd1",
+          "give": {
+            "food": 16,
+            "planks": 6
+          },
+          "get": {
+            "survivor:any": 1
+          },
+          "stock": 2
+        },
+        {
+          "id": "wd2",
+          "give": {
+            "wood": 8
+          },
+          "get": {
+            "water": 8
+          },
+          "stock": 2
+        },
+        {
+          "id": "wd3",
+          "give": {
+            "food": 5
+          },
+          "get": {
+            "scrap": 4
+          },
+          "stock": 3
+        }
+      ]
+    }
+  ],
+  "special_values": {
+    "blueprint": 60,
+    "survivor": 50,
+    "backpack": 40
+  }
+}

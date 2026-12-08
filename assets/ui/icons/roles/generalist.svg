@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- roles/generalist: generalist -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="32" cy="20" r="11" fill="#E8DFC8"/>
+    <path d="M12 58 C12 40 22 34 32 34 C42 34 52 40 52 58 Z" fill="#5F7482"/>
+    <path d="M32 34 V58" fill="none" stroke="#4C5D68"/>
+    <circle cx="48" cy="14" r="7" fill="#F2C14E"/>
+    <path d="M48 10 V18 M44 14 H52" fill="none" stroke-width="2"/>
+  </g>
+</svg>

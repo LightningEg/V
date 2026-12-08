@@ -1,0 +1,126 @@
+extends Node3D
+## Building view from the art pipeline (`assets/models/buildings/<kind>_l<level>.glb`, `<kind>_site_frame.glb`).
+## Same runtime-GLTF approach as `actor_model.gd` (importer "keep"), shared .tres materials per surface.
+## Purely visual: collision, footprint and access stay with the existing building code. If no model exists for a
+## kind/level, `create()` returns null and callers keep the procedural box look.
+const ROOT := "res://assets/models/buildings/"
+const MATERIALS := {
+	"palette": "res://assets/materials/palette.tres",
+	"palette_emissive": "res://assets/materials/palette_emissive.tres",
+	"shadow": "res://assets/materials/shadow.tres",
+	"glow": "res://assets/materials/glow.tres",
+}
+## Models are authored for a footprint of (cells * CELL_METRES) metres, origin at the footprint centre, front +Z.
+const CELL_METRES := 2.0
+## Radians per second for animated parts while the station is working.
+const BLADE_SPIN := 14.0
+static var _parsed: Dictionary = {}
+static var _materials: Dictionary = {}
+var kind := ""
+var level := 1
+var blade: Node3D
+var height := 0.0
+
+static func path_for(kind_id: String, level_id: int) -> String:
+	return ROOT + ("%s_site_frame.glb" % kind_id if level_id <= 0 else "%s_l%d.glb" % [kind_id, level_id])
+
+static func has_model(kind_id: String, level_id: int) -> bool:
+	return FileAccess.file_exists(path_for(kind_id, level_id))
+
+## Place the model for kind/level (level 0 = construction frame) inside rect, facing the access point.
+## The authored footprint is measured from the model itself (rounded up to 2 m cells), so a 1x2 building authored
+## with its long side as the front still fits a plot whose entry is on either the long or the short side: only
+## rotations that fit the plot's proportions are used, and among those the one facing the entry best wins.
+static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i) -> Node3D:
+	var scene := _instance(path_for(kind_id, level_id))
+	if scene == null:
+		return null
+	var view := (load("res://scripts/view/building_model.gd") as GDScript).new() as Node3D
+	view.name = "Model"
+	view.kind = kind_id
+	view.level = level_id
+	var center := rect.get_center()
+	view.position = Vector3(center.x, 0.0, center.y)
+	var bounds := _bounds(scene)
+	var authored := Vector2(cells.x, cells.y) * CELL_METRES
+	if bounds.size.x > 0.01 and bounds.size.z > 0.01:
+		authored = Vector2(ceilf((bounds.size.x + 0.15) / CELL_METRES), ceilf((bounds.size.z + 0.15) / CELL_METRES)) * CELL_METRES
+	var dir := Vector2(access.x - center.x, access.z - center.y)
+	dir = dir.normalized() if dir.length() > 0.01 else Vector2(0, 1)
+	var plot_aspect := rect.size.x / maxf(rect.size.y, 0.01)
+	var best_yaw := 0.0
+	var best_score := -INF
+	for yaw in [0.0, PI / 2.0, PI, -PI / 2.0]:
+		var dims := authored if absf(sin(yaw)) < 0.5 else Vector2(authored.y, authored.x)
+		var fits := absf(dims.x / maxf(dims.y, 0.01) - plot_aspect) < 0.2
+		var score := Vector2(sin(yaw), cos(yaw)).dot(dir) + (10.0 if fits else 0.0)
+		if score > best_score:
+			best_score = score
+			best_yaw = yaw
+	var placed := authored if absf(sin(best_yaw)) < 0.5 else Vector2(authored.y, authored.x)
+	var s := minf(rect.size.x / maxf(placed.x, 0.01), rect.size.y / maxf(placed.y, 0.01))
+	view.rotation.y = best_yaw
+	scene.scale = Vector3.ONE * s
+	view.add_child(scene)
+	parent.add_child(view)
+	_apply_materials(scene)
+	view.blade = scene.find_child("saw_blade", true, false) as Node3D
+	view.height = maxf(bounds.end.y, 0.0) * s
+	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
+		if (mesh as MeshInstance3D).name.ends_with("-colonly"):
+			(mesh as MeshInstance3D).visible = false
+	return view
+
+## Bounds of the visible meshes in the scene's own space (collision boxes excluded).
+static func _bounds(scene: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := mesh as MeshInstance3D
+		if mi.name.ends_with("-colonly") or mi.mesh == null:
+			continue
+		var xf := Transform3D.IDENTITY
+		var node: Node = mi
+		while node != null and node != scene:
+			if node is Node3D:
+				xf = (node as Node3D).transform * xf
+			node = node.get_parent()
+		var box := xf * mi.mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+## Spin moving parts while the station works (view only; call every frame).
+func animate(delta: float, working: bool) -> void:
+	if blade != null and working:
+		blade.rotate_object_local(Vector3.FORWARD, BLADE_SPIN * delta)
+
+static func _instance(path: String) -> Node3D:
+	if not _parsed.has(path):
+		_parsed[path] = null
+		if FileAccess.file_exists(path):
+			var document := GLTFDocument.new()
+			var state := GLTFState.new()
+			if document.append_from_file(path, state) == OK:
+				_parsed[path] = [document, state]
+	var pair: Variant = _parsed[path]
+	if pair == null:
+		return null
+	return (pair[0] as GLTFDocument).generate_scene(pair[1]) as Node3D
+
+static func _material(name: String) -> Material:
+	if not _materials.has(name):
+		_materials[name] = load(MATERIALS[name]) if MATERIALS.has(name) and ResourceLoader.exists(MATERIALS[name]) else null
+	return _materials[name]
+
+static func _apply_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := (node as MeshInstance3D).mesh
+		if mesh != null:
+			for i in range(mesh.get_surface_count()):
+				var source := mesh.surface_get_material(i)
+				var shared := _material(source.resource_name) if source != null else null
+				if shared != null:
+					(node as MeshInstance3D).set_surface_override_material(i, shared)
+	for child in node.get_children():
+		_apply_materials(child)

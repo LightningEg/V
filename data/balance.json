@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "status": "provisional",
+  "world": {
+    "size": 48,
+    "cell_size": 2,
+    "section_cells": 8,
+    "deposit_radius": 2.1
+  },
+  "player": {
+    "move_speed": 5,
+    "spawn": [
+      0,
+      0.8,
+      4
+    ],
+    "max_hp": 100,
+    "retreat_hp": 20,
+    "backpack_capacity": 20
+  },
+  "camera": {
+    "size": 20,
+    "height": 14,
+    "offset_z": 14,
+    "overview_unlock_seconds": 0,
+    "overview_size": 30,
+    "overview_min_size": 16,
+    "overview_max_size": 46,
+    "overview_pan_speed": 16
+  },
+  "gather": {
+    "radius": 2,
+    "max_targets": 3,
+    "units_per_target": 1,
+    "swing_seconds": 0.75,
+    "stationary_speed": 0.15,
+    "fields": {
+      "wood": {"amount": 260, "regrow": 40},
+      "scrap": {"amount": 300, "regrow": 0},
+      "food": {"amount": 160, "regrow": 40}
+    }
+  },
+  "economy": {
+    "initial": {
+      "wood": 12,
+      "scrap": 8,
+      "food": 6
+    },
+    "storage_capacity": 80,
+    "reserve": {
+      "wood": 10,
+      "scrap": 6,
+      "food": 4
+    },
+    "cache_capacity": 40
+  },
+  "workers": {
+    "initial": 3,
+    "max": 6,
+    "speed": 3.5,
+    "cargo": 8,
+    "work_seconds": 1,
+    "recruit_cost": {
+      "food": 6,
+      "wood": 4
+    },
+    "population_max": 12
+  },
+  "combat": {
+    "melee_range": 2.4,
+    "melee_arc_degrees": 110,
+    "melee_damage": 20,
+    "magazine": 6,
+    "ammo_reserve": 18,
+    "ammo_per_attack": 1,
+    "ammo_recipe": {
+      "scrap": 2,
+      "rounds": 3
+    },
+    "swing_seconds": 0.55,
+    "walker_hp": 40,
+    "walker_speed": 2.2,
+    "walker_range": 1.35,
+    "walker_damage": 12,
+    "walker_windup": 0.65,
+    "walker_recovery": 0.9,
+    "walker_count": 3,
+    "hero_melee_windup": 0.15,
+    "hero_melee_recovery": 0.35,
+    "hero_ranged_windup": 0.1,
+    "attack_move_factor": 0.7,
+    "dash_distance": 3.0,
+    "dash_seconds": 0.2,
+    "dash_cooldown": 2.0
+  },
+  "expansion": {
+    "wood": 30,
+    "scrap": 20,
+    "food": 6
+  },
+  "objectives": {
+    "first_deposit": {
+      "wood": 12,
+      "scrap": 8
+    },
+    "assign_recruit": true
+  },
+  "recovery": {
+    "healthy_floor": 2,
+    "max_deaths_per_encounter": 1,
+    "max_deaths_until_recovery": 2,
+    "gate_max_hp": 100,
+    "max_gate_damage": 25,
+    "max_exposed_loss_fraction": 0.2
+  },
+  "strategy": {
+    "upgrades": {
+      "tool": {
+        "wood": 10,
+        "scrap": 8
+      },
+      "logistics": {
+        "wood": 10,
+        "scrap": 8
+      },
+      "guard_training": {
+        "wood": 8,
+        "scrap": 8
+      },
+      "hauler": {
+        "wood": 8,
+        "scrap": 6
+      },
+      "ranged": {
+        "wood": 6,
+        "scrap": 12
+      },
+      "armor": {
+        "wood": 4,
+        "scrap": 10
+      }
+    },
+    "hauler_capacity": 32,
+    "hauler_ammo": 9,
+    "hauler_speed_factor": 0.84,
+    "tool_factor": 0.75,
+    "logistics_factor": 0.75,
+    "armor_factor": 0.75,
+    "ranged_range": 5.2,
+    "ranged_arc": 70,
+    "ranged_damage": 24,
+    "ranged_cooldown": 0.8,
+    "guard_radius": 6,
+    "guard_bonus": 3,
+    "demolition_refund": 0.5,
+    "regional_work_factor": 0.85,
+    "max_depots": 4
+  },
+  "threats": {
+    "raid_land": [
+      2,
+      4,
+      6
+    ],
+    "raid_units": [
+      3,
+      4,
+      5
+    ],
+    "unit_hp": 40,
+    "unit_speed": 2.2,
+    "warning_seconds": 4,
+    "pressure_limit": 8,
+    "guard_damage": 9,
+    "guard_interval": 1,
+    "player_damage": 12,
+    "player_strike_interval": 1.4,
+    "max_seconds": 36,
+    "raid_rewards": [
+      {
+        "scrap": 6,
+        "wood": 4
+      },
+      {
+        "scrap": 8,
+        "wood": 6
+      },
+      {
+        "scrap": 10,
+        "wood": 8
+      }
+    ],
+    "repair_wood_per_5": 2,
+    "repair_scrap_per_5": 2,
+    "heal_food": 3,
+    "heal_wood": 5,
+    "rescue_food": 4,
+    "patrol_reward": {
+      "scrap": 5
+    },
+    "cache_reward": {
+      "wood": 6,
+      "scrap": 4
+    },
+    "trade_cost": {
+      "food": 5
+    },
+    "trade_reward": {
+      "scrap": 4
+    }
+  },
+  "clock": {
+    "fixed_step": 0.1,
+    "day_seconds": 120,
+    "days_per_season": 3,
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn",
+      "winter"
+    ],
+    "default_difficulty": "relaxed",
+    "speeds": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "max_steps_per_frame": 48,
+    "daylight_seconds": 90,
+    "season_days": [
+      3,
+      3,
+      2,
+      3
+    ]
+  },
+  "hero": {
+    "aura_radius": 4.0,
+    "aura_interval_factor": 0.85,
+    "site_work_factor": 1.5
+  },
+  "stations": {
+    "reach": 1.3
+  },
+  "jobs": {
+    "priority_default": [
+      "supply",
+      "build",
+      "food",
+      "wood",
+      "scrap",
+      "storage"
+    ],
+    "building_weights": {
+      "low": 0.5,
+      "normal": 1.0,
+      "high": 2.0
+    },
+    "request_fraction": 0.5,
+    "default_max_stock": {
+      "planks": 30,
+      "water": 20,
+      "fuel": 30,
+      "metal": 20,
+      "tools": 10,
+      "medicine": 10,
+      "components": 10
+    }
+  },
+  "construction": {
+    "work_unit_seconds": 2.0,
+    "max_builders": 3,
+    "reach": 1.6
+  },
+  "paths": {
+    "dirt_walks": 40,
+    "worn_walks": 160,
+    "bonus": [
+      0.1,
+      0.2,
+      0.3
+    ]
+  }
+}

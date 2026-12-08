@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "roles": [
+    {
+      "id": "gatherer",
+      "automates": "gather",
+      "min_tier": "survivors"
+    },
+    {
+      "id": "transporter",
+      "automates": "transport",
+      "min_tier": "survivors"
+    },
+    {
+      "id": "operator",
+      "automates": "operate",
+      "min_tier": "survivors"
+    },
+    {
+      "id": "builder",
+      "automates": "build",
+      "min_tier": "survivors"
+    },
+    {
+      "id": "fighter",
+      "automates": "fight",
+      "min_tier": "survivors"
+    },
+    {
+      "id": "generalist",
+      "automates": "gather+transport+build",
+      "min_tier": "survivors"
+    }
+  ],
+  "traits": [
+    {
+      "id": "strong",
+      "name": "Strong",
+      "effect": {
+        "carry": 4
+      }
+    },
+    {
+      "id": "quick",
+      "name": "Quick",
+      "effect": {
+        "speed": 0.1
+      }
+    },
+    {
+      "id": "handy",
+      "name": "Handy",
+      "effect": {
+        "build": 0.1,
+        "operate": 0.1
+      }
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "effect": {
+        "fight": 0.1
+      }
+    },
+    {
+      "id": "early_bird",
+      "name": "Early bird",
+      "effect": {
+        "night_fraction": 0.33
+      }
+    },
+    {
+      "id": "green_thumb",
+      "name": "Green thumb",
+      "effect": {
+        "farm": 0.15
+      }
+    }
+  ],
+  "specialist": {
+    "actions": 200,
+    "bonus": 0.1
+  }
+}

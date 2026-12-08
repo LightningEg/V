@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- facts/injured: injured -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 40 L40 10 L54 24 L24 54 Z" fill="#E8DFC8"/>
+    <path d="M24 26 L38 40 L32 46 L18 32 Z" fill="#A9774F"/>
+    <circle cx="26" cy="34" r="1.6" fill="#6F4B30" stroke="none"/>
+    <circle cx="31" cy="38" r="1.6" fill="#6F4B30" stroke="none"/>
+    <circle cx="30" cy="31" r="1.6" fill="#6F4B30" stroke="none"/>
+    <circle cx="48" cy="48" r="10" fill="#A8463A"/>
+    <path d="M48 42 V54 M42 48 H54" fill="none" stroke="#E8DFC8" stroke-width="3"/>
+  </g>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- roles/operator: operator -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 6 L36 12 L43 10 L44 17 L51 19 L49 26 L55 31 L50 36 L53 43 L46 45 L45 52 L38 50 L34 56 L30 56 L26 50 L19 52 L18 45 L11 43 L14 36 L9 31 L15 26 L13 19 L20 17 L21 10 L28 12 Z" fill="#8C8C86"/>
+    <circle cx="32" cy="31" r="9" fill="#F2C14E"/>
+  </g>
+</svg>

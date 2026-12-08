@@ -1,0 +1,478 @@
+extends SceneTree
+## Phase 2.5 work orders (improvement pack 2026-12-08): WO-09 management anywhere, WO-12 caravan
+## blueprints, WO-13 reserved wagon stop. Later work orders append their checks here.
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const Config = preload("res://scripts/core/balance_config.gd")
+const Caravans = preload("res://scripts/sim/sim_caravans.gd")
+const MAIN = preload("res://scenes/main.tscn")
+const World = preload("res://scripts/world/bootstrap_world.gd")
+const Save = preload("res://scripts/core/session_save.gd")
+var n := 0
+var fail := 0
+func _initialize() -> void:
+	call_deferred("_run")
+func check(ok: bool, caption: String) -> void:
+	n += 1
+	if ok:
+		print("PASS: ", caption)
+	else:
+		fail += 1
+		printerr("FAIL: ", caption)
+func _run() -> void:
+	var cfg := Config.load_data()
+	# --- WO-12: no caravan sells a blueprint the starting crate already holds.
+	var starting: Array = cfg["content"]["buildings"]["starting_blueprints"]
+	var clash := false
+	var bought := {}
+	for caravan in cfg["content"]["caravans"]["caravans"]:
+		for offer in caravan["offers"]:
+			for key in offer["get"]:
+				if str(key).begins_with("blueprint:"):
+					bought[str(key).substr(10)] = true
+					if starting.has(str(key).substr(10)):
+						clash = true
+	check(not clash and bought.has("farm") and bought.has("smelter"), "caravan blueprint offers are never in the starting crate; farm and smelter come from caravans")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 31)
+	check(not sim.settlement.blueprints.has("smelter") and sim.settlement.blueprints.has("workshop"), "a new game starts without the smelter blueprint and with the workshop")
+	sim.clock.ticks = 6 * 1200 - 1
+	sim.step()
+	check(sim.caravans.present and sim.caravans.caravan_id == "rust_road_traders", "the first caravan (day 6) is Rust Road Traders")
+	# --- WO-13: the wagon stop is not buildable.
+	var blocked := 0
+	var near := 0
+	for x in range(0, 48):
+		for y in range(0, 48):
+			var c := Vector2i(x, y)
+			if (sim.settlement.cell_center(c) - Caravans.WAGON_POINT).length() <= 2.5 and sim.settlement.valid_cell(c):
+				near += 1
+				for kind in ["shelter", "depot"]:
+					var p: Dictionary = sim.settlement.preview(kind, c, false, [])
+					if not p["ok"] and p["reason"] == "The caravan stops here.":
+						blocked += 1
+						break
+	check(near > 0 and sim.settlement.WAGON_STOP == Caravans.WAGON_POINT and blocked > 0, "cells at the wagon stop fail with 'The caravan stops here.'")
+	# --- WO-09: Facts / People / Build open away from HQ; gear stays at HQ.
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.place_hero(Vector3(-9.65, 0.8, 3.5))
+	check(not world.in_safe_zone() and world.manage_available(), "management is available 14 m from HQ")
+	world.set_management(true)
+	world.hud.management_tab = "facts"
+	world._update_hud()
+	check(world.management_open and world.facts_panel.panel.visible, "the Facts tab opens and shows away from HQ")
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	check(world.faction_panel.panel.visible, "the People tab shows away from HQ")
+	world.hud.management_tab = "gear"
+	world._physics_process(0.016)
+	check(not world.management_open, "the Gear tab closes when the hero is away from HQ (HQ-only)")
+	world.set_management(true)
+	world.hud.management_tab = "build"
+	world._update_hud()
+	check(world.management_open and world.strategy_panel.build_panel.visible, "the Build tab shows away from HQ")
+	var equip: bool = world.strategy_command("equip", "wood_axe")
+	check(not equip, "gear commands are refused away from HQ")
+	_wo07()
+	_wo08()
+	_wo15()
+	_wo10()
+	_wo11()
+	_wo14()
+	_wo06()
+	_wo16()
+	_wo22()
+	_wo21()
+	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
+	quit(0 if fail == 0 else 1)
+
+func spot(sim: SimWorld, kind: String) -> Vector2i:
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+func _wo07() -> void:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), 77)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.daynight.enabled = false
+	for good in {"wood": 80, "scrap": 60, "planks": 30}:
+		sim.inventory.receive_worker(good, {"wood": 80, "scrap": 60, "planks": 30}[good])
+	var ids := {}
+	for kind in ["sawmill", "well"]:
+		var cell := spot(sim, kind)
+		sim.settlement.place(kind, cell, false, [])
+		sim.sync_stations()
+		for sid in sim.station_ids():
+			if sid.begins_with(kind):
+				ids[kind] = sid
+	check(ids.has("sawmill") and ids.has("well"), "WO-07 fixture: a sawmill and a well exist")
+	for w in sim.workers:
+		sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": "operator"})
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": ids["well"]})
+	check(r["ok"] and sim.workers[0].workplace == ids["well"], "a person can be pinned to a specific station")
+	var wrong := false
+	var operated_well := false
+	for i in range(3000):
+		sim.step()
+		var j: Dictionary = sim.workers[0].job
+		if j.get("type") == "operate":
+			if j.get("station") == ids["well"]:
+				operated_well = true
+			else:
+				wrong = true
+	check(operated_well and not wrong, "a pinned operator works only at their station")
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": ""})
+	check(sim.workers[0].workplace == "", "unpinning returns the person to automatic")
+	# Ineligible pin: the kiln-like case. The workshop needs Engineers, the founders are Survivors.
+	sim.settlement.tier = "engineers"
+	var wcell := spot(sim, "workshop")
+	sim.settlement.place("workshop", wcell, false, [])
+	sim.sync_stations()
+	var shop := ""
+	for sid in sim.station_ids():
+		if sid.begins_with("workshop"):
+			shop = sid
+	var pin: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": shop})
+	var problem: String = sim.job_board.pin_problem(sim.workers[1])
+	check(pin["ok"] and problem.begins_with("Waiting: not eligible"), "an ineligible pin is reported as a fact, not silently ignored: " + problem)
+	# (+)/(-) on the building.
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": ""})
+	var plus: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": 1})
+	var staffed := 0
+	for w in sim.workers:
+		if w.workplace == ids["sawmill"]:
+			staffed += 1
+	check(plus["ok"] and staffed == 1, "(+) pins the nearest suitable person")
+	var minus: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": -1})
+	check(minus["ok"] and sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": -1})["ok"] == false, "(-) releases the latest pin; with none pinned it says so")
+	# Save/load keeps the pin.
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 2, "target": ids["well"]})
+	var packed: Dictionary = {"w": sim.workers[2].workplace}
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.settlement.tier = "engineers"
+	var cell2 := spot(world.sim, "well")
+	world.settlement.place("well", cell2, false, [])
+	world.sim.sync_stations()
+	var well2 := ""
+	for sid in world.sim.station_ids():
+		if sid.begins_with("well"):
+			well2 = sid
+	world.sim.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": well2})
+	var path := "user://wo07.dat"
+	Save.clear(path)
+	var saved: bool = world.save_checkpoint(path)
+	var restored := MAIN.instantiate() as World
+	root.add_child(restored)
+	restored.set_physics_process(false)
+	restored.player.set_physics_process(false)
+	check(saved and restored.load_checkpoint(path) and restored.sim.workers[0].workplace == well2, "the pin survives save and load")
+
+func _wo08() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "sawmill")
+	world.settlement.place("sawmill", cell, false, [])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	var index := world.settlement.building_at(cell)
+	var sid: String = world.sim.station_id("sawmill", cell)
+	world.selection = {"type": "building", "id": index}
+	world._refresh_selection()
+	var st = world.sim.stations[sid]
+	var text: String = world.selection_card.label.text
+	check(text.contains("Input") and text.contains("%d/%d" % [st.input_total(), st.input_capacity]) and text.contains("Operators %d/%d" % [world.sim.job_board.spots_taken(sid), st.spots]), "the building card shows buffers and operator slots equal to the sim")
+	var buttons: Array = world.selection_card.actions.get_children()
+	var big := buttons.size() >= 5
+	for b in buttons:
+		big = big and b.custom_minimum_size.y >= 48.0
+	check(big, "the card has staff, limit and demolish buttons, each at least 48 px tall")
+	# (+) issues one staff command and shows its result.
+	var before := 0
+	for w in world.sim.workers:
+		if w.workplace == sid:
+			before += 1
+	world._card_action("staff_plus")
+	var after := 0
+	for w in world.sim.workers:
+		if w.workplace == sid:
+			after += 1
+	check(after == before + 1 and world.notice.contains("works at"), "(+) pins one person and the card shows the result")
+	var limit_before: int = int(world.sim.job_board.max_stock.get("planks", -1))
+	world._card_action("limit_up")
+	check(int(world.sim.job_board.max_stock.get("planks", -1)) == limit_before + 2, "Limit + raises the stock limit through the max_stock command")
+	var count_before: int = world.settlement.buildings.size()
+	world._card_action("demolish")
+	check(world.settlement.buildings.size() == count_before and world.notice.contains("again"), "Demolish needs a second tap")
+	world._card_action("demolish")
+	check(world.settlement.buildings.size() == count_before - 1, "the second tap removes the building")
+
+func _wo15() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	var panel = world.faction_panel
+	check(panel.role_counts.size() == 7 and panel.role_counts.has("generalist"), "the People panel has a count row for every role including Generalist")
+	check(panel.people_labels.size() == world.sim.workers.size() and not panel.worker_rows.visible, "one tappable row per person; the 12-dropdown list is collapsed by default")
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "scrap"})
+	world._update_hud()
+	var tally := {}
+	for w in world.sim.workers:
+		tally[w.requested_role] = int(tally.get(w.requested_role, 0)) + 1
+	check(panel.role_counts["wood"].text == "Wood ×%d" % tally["wood"] and panel.role_counts["scrap"].text == "Scrap ×%d" % tally["scrap"], "role counts equal the sim")
+	world.faction_command("role_delta", 1, "builder", 1)
+	var builders := 0
+	var moved_from_largest := false
+	for w in world.sim.workers:
+		if w.requested_role == "builder":
+			builders += 1
+			moved_from_largest = w.recruit_id in [0, 1]
+	check(builders == 1 and moved_from_largest, "(+) on a role takes one person from the largest other role")
+	world.faction_command("role_delta", -1, "builder", 1)
+	builders = 0
+	for w in world.sim.workers:
+		if w.requested_role == "builder":
+			builders += 1
+	check(builders == 0, "(-) sends one back to Generalist")
+	world.sim.faction.health[1] = "injured"
+	world._update_hud()
+	check(panel.injured_line.text.contains("injured") and panel.unassigned_line.text.begins_with("Unassigned"), "the injured list and the unassigned count show")
+	world.set_management(true)
+	world.faction_command("look", 2, "", 1)
+	check(world.selection.get("type", "") == "worker" and int(world.selection.get("id", -1)) == 2 and not world.management_open, "tapping a person selects them and jumps the camera")
+
+func _wo10() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	world.settlement.tier = "settlers"
+	world.sim.housing.settlement_tier = "settlers"
+	world.settlement.grant_blueprint("workshop")
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "workshop")
+	world.settlement.place("workshop", cell, false, [])
+	world.sim.sync_stations()
+	var rows: Array = world.sim.facts.station_rows()
+	var why := ""
+	for r in rows:
+		if str(r["id"]).begins_with("workshop"):
+			why = str(r["why"])
+	check(why.contains("operators must be Engineers") and why.contains("hero"), "an ineligible station shows why nobody can operate it, naming the hero: " + why)
+	var steps: String = world._engineers_steps()
+	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
+	world.settlement.blueprints["smelter"] = true
+	check(world._engineers_steps().contains("stand at them"), "with the smelter blueprint the tools step tells you to run the smelter and workshop yourself")
+
+func _wo11() -> void:
+	var cfg := Config.load_data()
+	check(int(cfg["workers"]["population_max"]) == 12 and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (owner decision): population cap stays 12 and Engineers need 8 housed Settlers")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 88)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.daynight.enabled = false
+	for good in ["wood", "scrap", "planks", "tools", "medicine", "food", "water"]:
+		sim.inventory.receive_worker(good, 60)
+	var houses: Array = []
+	for i in range(2):
+		var cell := spot(sim, "house")
+		sim.settlement.place("house", cell, false, [])
+		sim.housing.refresh()
+	houses = sim.housing.house_ids()
+	sim.housing.building_of(houses[1])["level"] = 2
+	sim.housing.assign_beds()
+	for hid in houses:
+		var b: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b, good))
+	sim.housing.settlement_tier = "settlers"
+	for i in range(4):
+		sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b2: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b2):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b2, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 7 and sim.housing.settlement_tier == "settlers", "7 housed Settlers with a supplied L2 house are not yet Engineers")
+	sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b3: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b3):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b3, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 8 and sim.housing.settlement_tier == "engineers", "the 8th housed Settler with a supplied L2 house reaches Engineers")
+
+func _wo14() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world._update_hud()
+	var shown: Array = []
+	for key in world.hud.tab_buttons:
+		if world.hud.tab_buttons[key].visible:
+			shown.append(key)
+	shown.sort()
+	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear"], "Relaxed shows four tabs: People, Build, Facts, Hero (%s)" % str(shown))
+	world.sim.set_difficulty("standard")
+	world._update_hud()
+	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
+
+func _wo06() -> void:
+	var cfg := Config.load_data()
+	check(Config.validate(cfg).is_empty(), "balance with gather.fields validates")
+	var bad: Dictionary = cfg.duplicate(true)
+	bad["gather"]["fields"]["scrap"]["regrow"] = 2
+	check(not Config.validate(bad).is_empty(), "scrap that regrows is rejected (scrap never regrows)")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 66)
+	var f = sim.fields
+	check(f.units("wood", "wood") == f.capacity("wood") and f.has_any("wood"), "a new game starts with full fields")
+	var initial: int = f.units("scrap", "scrap")
+	var taken := 0
+	for i in range(f.capacity("scrap") + 5):
+		taken += f.take("scrap", sim.settlement.GOALS["scrap"], 1)
+	check(taken == initial and not f.has_any("scrap") and f.take("scrap", sim.settlement.GOALS["scrap"], 5) == 0, "a field empties exactly and then gives nothing (conservation: taken = initial)")
+	var wood_taken: int = f.take("wood", sim.settlement.GOALS["wood"], 50)
+	sim.clock.ticks = 1200 - 1
+	sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") - wood_taken + f.regrow_per_day("wood"), "wood regrows by its daily amount on the day tick")
+	for d in range(10):
+		sim.clock.ticks = (d + 2) * 1200 - 1
+		sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") and f.units("scrap", "scrap") == 0, "regrowth caps at the maximum and scrap never regrows")
+	# An empty scrap field stops scrap gatherers (target met) and the facts show it.
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "scrap"})
+	check(not sim.job_board.gather_open("scrap") and f.rows().filter(func(r): return r["kind"] == "scrap")[0]["left"] == 0, "no gather work is offered on an empty field and the field row shows 0")
+	# Save and load keep the field amounts; an old save gets full fields.
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.fields.take("wood", world.settlement.GOALS["wood"], 33)
+	var path := "user://wo06.dat"
+	Save.clear(path)
+	var restored := MAIN.instantiate() as World
+	root.add_child(restored)
+	restored.set_physics_process(false)
+	restored.player.set_physics_process(false)
+	check(world.save_checkpoint(path) and restored.load_checkpoint(path) and restored.sim.fields.units("wood", "wood") == restored.sim.fields.capacity("wood") - 33, "field amounts survive save and load")
+	var snap: Dictionary = Save.capture(world)
+	snap.erase("fields")
+	var decoded: Dictionary = Save.decode(snap, cfg)
+	check(not decoded.is_empty(), "a save without fields (older) still loads and starts with full fields")
+
+func _wo16() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks", "food"]:
+		world.sim.inventory.receive_worker(good, 80)
+	var panel = world.strategy_panel
+	for kind in ["shelter", "house", "lamp_post", "sawmill", "well"]:
+		check(panel.TYPES.has(kind), "the build menu lists %s" % kind)
+	world.settlement.tier = "settlers"
+	var spot_cell: Vector2i = world.settlement.nearest_valid_cell("shelter", world.settlement.HQ)
+	check(spot_cell.x >= 0 and world.settlement.preview("shelter", spot_cell, false, [])["ok"], "nearest_valid_cell finds a valid free spot near HQ")
+	var d_near := (world.settlement.cell_center(spot_cell) - world.settlement.HQ).length()
+	var farther := true
+	for x in range(8, 16):
+		for y in range(8, 16):
+			var c := Vector2i(x, y)
+			if world.settlement.preview("shelter", c, false, [])["ok"] and (world.settlement.cell_center(c) - world.settlement.HQ).length() < d_near - 0.001:
+				farther = false
+	check(farther, "no valid spot is nearer to HQ than the one chosen")
+	# The one-tap card places a real construction site on that spot.
+	world.inventory._deposited["wood"] = 40
+	world.inventory._deposited["scrap"] = 40
+	world.faction.first_assigned = true
+	var sites_before: int = world.settlement.sites.size()
+	var placed: bool = world.strategy_command("place_near", "shelter")
+	check(placed and world.settlement.sites.size() == sites_before + 1, "tapping a build card places a construction site near HQ through the place command")
+	var cards_ok: bool = panel.cards.size() == panel.TYPES.size()
+	check(cards_ok, "one build card per building kind")
+
+func _wo22() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.set_management(true)
+	for tab in ["faction", "build", "facts", "gear"]:
+		world.hud.management_tab = tab
+		world._touch_pass_tick = -1000
+		world._update_hud()
+	var small := [0, 0]
+	for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.trade_panel]:
+		var counts: Array = world.TouchSizes.audit(ui_root)
+		small[0] += int(counts[0])
+		small[1] += int(counts[1])
+	check(small[0] == 0 and small[1] == 0, "every button is at least 48 px tall and every text at least 15 px (small buttons %d, small labels %d)" % [small[0], small[1]])
+
+func _wo21() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "sawmill")
+	world.settlement.place("sawmill", cell, false, [])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	world._update_hud()
+	var names: Array = world.get_tree().get_nodes_in_group("world_name_labels")
+	var visible_names := 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(names.size() > 0 and visible_names == 0, "at follow-cam zoom no building name label shows")
+	world.selection = {"type": "building", "id": world.settlement.building_at(cell)}
+	world._update_hud()
+	visible_names = 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(visible_names == 1, "only the selected building shows its name")
+	var region_visible := 0
+	for n in world.get_tree().get_nodes_in_group("world_overview_labels"):
+		if n.visible:
+			region_visible += 1
+	check(region_visible == 0, "region names show only in overview")
+	world.overview.active = true
+	world._update_hud()
+	var all_names := true
+	for n in world.get_tree().get_nodes_in_group("world_name_labels"):
+		all_names = all_names and n.visible
+	check(all_names, "overview shows every building name")

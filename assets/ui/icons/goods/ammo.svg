@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- goods/ammo: ammo -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="8" y="30" width="48" height="26" rx="3" fill="#5B6B3A"/>
+    <path d="M8 44 H56 V53 A3 3 0 0 1 53 56 H11 A3 3 0 0 1 8 53 Z" fill="#49562E" stroke="none"/>
+    <rect x="8" y="30" width="48" height="26" rx="3" fill="none"/>
+    <path d="M17 30 V16 A4 4 0 0 1 25 16 V30 Z" fill="#C9733A"/>
+    <path d="M29 30 V12 A4 4 0 0 1 37 12 V30 Z" fill="#C9733A"/>
+    <path d="M41 30 V16 A4 4 0 0 1 49 16 V30 Z" fill="#C9733A"/>
+    <rect x="28" y="38" width="8" height="5" fill="#F2C14E"/>
+  </g>
+</svg>

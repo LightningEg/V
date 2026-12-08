@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Tier badge: pioneers (3 chevron(s)); count and colour tell the tiers apart at 24 px -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="#F2C14E"/>
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 Z" fill="#C9733A" stroke="none"/>
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="none"/>
+    <path d="M32 9 L34.5 14.5 L40 15 L36 19 L37 24.5 L32 21.5 L27 24.5 L28 19 L24 15 L29.5 14.5 Z" fill="#E8DFC8"/>
+    <path d="M20 26 L32 34 L44 26" fill="none" stroke="#2B2B28" stroke-width="7"/>
+    <path d="M20 26 L32 34 L44 26" fill="none" stroke="#5C3D26" stroke-width="3.5"/>
+    <path d="M20 35 L32 43 L44 35" fill="none" stroke="#2B2B28" stroke-width="7"/>
+    <path d="M20 35 L32 43 L44 35" fill="none" stroke="#5C3D26" stroke-width="3.5"/>
+    <path d="M20 44 L32 52 L44 44" fill="none" stroke="#2B2B28" stroke-width="7"/>
+    <path d="M20 44 L32 52 L44 44" fill="none" stroke="#5C3D26" stroke-width="3.5"/>
+  </g>
+</svg>

@@ -1,0 +1,931 @@
+extends RefCounted
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+const Content = preload("res://scripts/core/content.gd")
+const GRID := 24
+const SECTION := 8
+const LIMIT := 24.0
+const STEP := 2.0
+const HQ := Vector3(0,0,4)
+## Where the caravan wagon stops (same point as SimCaravans.WAGON_POINT); nothing is built within WAGON_CLEAR.
+const WAGON_STOP := Vector3(0.0,0.0,15.0)
+const WAGON_CLEAR := 2.5
+const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
+const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
+const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
+## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
+const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
+## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
+const HOLDER_KINDS := ["depot","woodcutter_lodge","scavenger_hut","forager_hut"]
+const HUT_GOODS := {"woodcutter_lodge":"wood","scavenger_hut":"scrap","forager_hut":"food"}
+var ledger: Ledger
+var cfg: Dictionary
+var owned := {Vector2i(1,1):true}
+var buildings: Array[Dictionary]=[]
+## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
+var sites: Array[Dictionary]=[]
+var reserved := {}
+var occupied := {}
+var obstacles: Array[Rect2]=[]
+var nav: AStarGrid2D
+var worker_nav: AStarGrid2D
+var last_result := ""
+var revision := 0
+var opportunity_points: Array[Vector3]=[]
+var restoring_layout:=false
+## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
+var blueprints: Dictionary={}
+## The settlement tier (set by housing): buildings unlock with it.
+var tier:="survivors"
+## Paved cells (2x2 m settlement cells) and the A* weights path tiers give (nav point -> scale).
+var paved: Dictionary={}
+var path_scale: Dictionary={}
+
+func _init(stock: Ledger, settings: Dictionary) -> void:
+	ledger=stock
+	cfg=settings
+	# Actual static collider bounds; padded navigation and reserved construction cells.
+	_add_static(Rect2(-2,-3.5,4,3))
+	_add_static(Rect2(3.5,3,3,2))
+	for i in range(3):
+		_add_static(Rect2(-11+i*1.35-0.35,1.65,0.7,0.7))
+		_add_static(Rect2(10+i*1.35-0.5,-1.4,1,0.8))
+		_reserve_rect(Rect2(-11+i*1.35-0.6,-6.6,1.2,1.2))
+	_reserve_rect(Rect2(-2.5,1.5,5,5))
+	_reserve_rect(Rect2(6,-14,8,6))
+	for point in GOALS.values():
+		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
+	_reserve_rect(Rect2(-1,-8,2,2))
+	# Protect all six recruit home positions and their approach.
+	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
+	for section in EXTRA_GOALS:
+		for point in EXTRA_GOALS[section].values():
+			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
+	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
+		blueprints[id]=true
+	_rebuild_nav()
+
+func _reserve_rect(rect: Rect2) -> void:
+	for x in range(GRID):
+		for y in range(GRID):
+			var c := Vector2i(x,y)
+			if cell_rect(c).intersects(rect):
+				reserved[c]=true
+
+func _add_static(rect: Rect2) -> void:
+	obstacles.append(rect)
+	_reserve_rect(rect.grow(0.25))
+
+func cell_rect(c: Vector2i) -> Rect2:
+	return Rect2(Vector2(c)*STEP-Vector2(LIMIT,LIMIT),Vector2(STEP,STEP))
+
+## Settlement cell (2 m) containing a world point, or (-1,-1) outside the map.
+func cell_at(p: Vector3) -> Vector2i:
+	var c:=Vector2i(floori((p.x+LIMIT)/STEP),floori((p.z+LIMIT)/STEP))
+	return c if valid_cell(c) else Vector2i(-1,-1)
+
+## Path tiers make walking cheaper for A*: every nav point of a path cell gets weight 1/(1+bonus).
+## Existing routes stay valid (workers pick the cheaper way on their next trip).
+func apply_path_weights(bonuses: Dictionary) -> void:
+	path_scale={}
+	for c in bonuses:
+		var base:=Vector2i(c.x*2,c.y*2)
+		for dx in range(2):
+			for dy in range(2):
+				path_scale[base+Vector2i(dx,dy)]=1.0/(1.0+float(bonuses[c]))
+	for grid in [nav,worker_nav]:
+		if grid==null:
+			continue
+		for point in path_scale:
+			if not grid.is_point_solid(point):
+				grid.set_point_weight_scale(point,float(path_scale[point]))
+		grid.set_meta("routes",{})
+
+func cell_center(c: Vector2i) -> Vector3:
+	var p:=cell_rect(c).get_center()
+	return Vector3(p.x,0,p.y)
+
+func section_of(c: Vector2i) -> Vector2i:
+	return Vector2i(c.x/SECTION,c.y/SECTION)
+
+func valid_cell(c: Vector2i) -> bool:
+	return c.x>=0 and c.y>=0 and c.x<GRID and c.y<GRID
+
+func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
+	var result: Array[Vector2i]=[]
+	var size:=kind_size(kind)
+	if size==Vector2i.ZERO:
+		return result
+	if rotated:
+		size=Vector2i(size.y,size.x)
+	for x in range(size.x):
+		for y in range(size.y):
+			result.append(anchor+Vector2i(x,y))
+	return result
+
+func kind_size(kind: String) -> Vector2i:
+	if TYPES.has(kind):
+		return TYPES[kind]
+	var spec:=Content.building(cfg["content"],kind)
+	if spec.is_empty():
+		return Vector2i.ZERO
+	return Vector2i(int(spec["size"][0]),int(spec["size"][1]))
+
+func spec(kind: String) -> Dictionary:
+	return Content.building(cfg["content"],kind)
+
+func max_level(kind: String) -> int:
+	var s:=spec(kind)
+	return s["levels"].size() if not s.is_empty() else 0
+
+func level_spec(kind: String,level: int) -> Dictionary:
+	var s:=spec(kind)
+	if s.is_empty() or level<1 or level>s["levels"].size():
+		return {}
+	return s["levels"][level-1]
+
+## Tier needed to place a building: the data `unlock` field names a tier, or is a
+## start/prerequisite hint (workshop, shelter+planks, blueprint) that needs no tier.
+func unlock_rank(kind: String) -> int:
+	var rank:=Content.tier_rank(str(spec(kind).get("unlock","start")))
+	return maxi(rank,0)
+
+func has_blueprint(kind: String) -> bool:
+	var s:=spec(kind)
+	return not s.is_empty() and (not s["requires_blueprint"] or blueprints.has(kind))
+
+func grant_blueprint(kind: String) -> bool:
+	var s:=spec(kind)
+	if s.is_empty() or not s["requires_blueprint"]:
+		return false
+	blueprints[kind]=true
+	return true
+
+## Which map sections a region tag (farmland, shore) covers.
+func region_sections(tag: String) -> Array:
+	var out:Array=[]
+	for pair in cfg["content"]["buildings"]["region_tags"].get(tag,[]):
+		out.append(Vector2i(int(pair[0]),int(pair[1])))
+	return out
+
+func building_rect(cells: Array) -> Rect2:
+	var first: Vector2i=cells[0]
+	var rect:=cell_rect(first)
+	for c in cells:
+		rect=rect.merge(cell_rect(c))
+	# Leave a small visible setback from cell edges.
+	return rect.grow(-0.15)
+
+func _goods_text(costs: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for good in costs:
+		parts.append("%d %s" % [int(costs[good]),good])
+	return ", ".join(parts)
+
+func cost(kind: String,level: int=1) -> Dictionary:
+	var result: Dictionary={}
+	var source: Dictionary
+	if kind=="claim":
+		source=cfg["expansion"]
+	else:
+		source=level_spec(kind,level).get("cost",{})
+	for k in Ledger.KINDS:
+		if source.has(k):
+			result[k]=int(source[k])
+	return result
+
+func build_work(kind: String,level: int=1) -> int:
+	return int(level_spec(kind,level).get("build_work",1))
+
+func has_building(kind: String) -> bool:
+	for b in buildings:
+		if b["kind"]==kind:
+			return true
+	return false
+
+## The v0.20 gear gate: anywhere with a workbench (workshop or ammo bench).
+func has_workbench() -> bool:
+	return has_building("workshop") or has_building("ammo_bench")
+
+func opening_complete(assigned: bool) -> bool:
+	var p:=ledger.deposited_snapshot()
+	var goal: Dictionary=cfg["objectives"]["first_deposit"]
+	return assigned and int(p["wood"])>=int(goal["wood"]) and int(p["scrap"])>=int(goal["scrap"])
+
+func adjacent(section: Vector2i) -> bool:
+	if section.x<0 or section.y<0 or section.x>=3 or section.y>=3 or owned.has(section):
+		return false
+	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		if owned.has(section+d):
+			return true
+	return false
+
+func claim(section: Vector2i,assigned: bool) -> bool:
+	if not adjacent(section):
+		last_result="Select an adjacent unowned section."
+		return false
+	if not opening_complete(assigned) or not (has_building("depot") or has_building("guard_post")):
+		last_result="Complete deposits, assign a recruit, build a depot or guard post."
+		return false
+	var payment:=cost("claim")
+	if not ledger.transact(payment,{}):
+		last_result="Claim needs surplus goods: "+_goods_text(payment)+"."
+		return false
+	owned[section]=true
+	revision+=1
+	last_result=REGIONS[section][0]+" claimed · "+REGIONS[section][1]
+	return true
+
+func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
+	var grid:=AStarGrid2D.new()
+	grid.region=Rect2i(0,0,48,48)
+	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	var blocks:=obstacles.duplicate()
+	for b in buildings:
+		blocks.append(b["rect"])
+	for site in sites:
+		# Paving is walked on: its site never blocks movement.
+		if not site.get("walkable",false):
+			blocks.append(site["rect"])
+	blocks.append_array(extra)
+	if avoid_arena:
+		blocks.append(Rect2(6,-14,8,6))
+	grid.set_meta("blocks",blocks)
+	for i in range(48):
+		for c in [Vector2i(i,0),Vector2i(i,47),Vector2i(0,i),Vector2i(47,i)]:
+			grid.set_point_solid(c,true)
+	for rect in blocks:
+		var padded: Rect2=rect.grow(0.7)
+		# Cell centres are x-23.5,y-23.5. Extra candidate cell protects
+		# floating-point edges; exact has_point preserves former semantics.
+		var low:=Vector2i(floori(padded.position.x+23.5),floori(padded.position.y+23.5))
+		var high:=Vector2i(ceili(padded.end.x+23.5),ceili(padded.end.y+23.5))
+		for x in range(maxi(1,low.x),mini(46,high.x)+1):
+			for y in range(maxi(1,low.y),mini(46,high.y)+1):
+				if padded.has_point(Vector2(x-23.5,y-23.5)):
+					grid.set_point_solid(Vector2i(x,y),true)
+	for point in path_scale:
+		if not grid.is_point_solid(point):
+			grid.set_point_weight_scale(point,float(path_scale[point]))
+	grid.set_meta("routes",{})
+	return grid
+
+func nav_id(p: Vector3) -> Vector2i:
+	return Vector2i(clampi(floori(p.x+LIMIT),0,47),clampi(floori(p.z+LIMIT),0,47))
+
+func nav_point(id: Vector2i) -> Vector3:
+	return Vector3(id.x-23.5,0,id.y-23.5)
+
+func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
+	var id:=nav_id(p)
+	if not g.is_point_solid(id) and segment_clear(p,nav_point(id),g):
+		return id
+	var best:=Vector2i(-1,-1)
+	var distance:=INF
+	for x in range(-2,3):
+		for y in range(-2,3):
+			var c:=id+Vector2i(x,y)
+			if g.region.has_point(c) and not g.is_point_solid(c) and segment_clear(p,nav_point(c),g):
+				var d:=nav_point(c).distance_squared_to(Vector3(p.x,0,p.z))
+				if d<distance:
+					distance=d
+					best=c
+	return best
+
+func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
+	var g:=nav if grid==null else grid
+	var result: Array[Vector3]=[]
+	var a:=_nearest(from,g)
+	var b:=nav_id(to)
+	# Never report arrival at a substitute destination behind a blocker.
+	if absf(to.x)>=23.5 or absf(to.z)>=23.5 or g.is_point_solid(b) or not segment_clear(nav_point(b),to,g):
+		return result
+	if a.x<0 or b.x<0:
+		return result
+	var cache: Dictionary=g.get_meta("routes",{})
+	var key:=Vector4i(a.x,a.y,b.x,b.y)
+	var ids: Array[Vector2i]
+	if cache.has(key):
+		ids=cache[key]
+	else:
+		ids=g.get_id_path(a,b)
+		if cache.size()>=256:
+			cache.clear()
+		cache[key]=ids
+		g.set_meta("routes",cache)
+	if ids.is_empty():
+		return result
+	# All interior segments are orthogonal. Do not smooth across corners.
+	for id in ids:
+		result.append(nav_point(id))
+	result.append(Vector3(to.x,0,to.z))
+	return result
+
+func route_length(from: Vector3,route: Array) -> float:
+	var previous:=Vector3(from.x,0,from.z)
+	var total:=0.0
+	for p in route:
+		total+=previous.distance_to(p)
+		previous=p
+	return total
+
+func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
+	var center:=rect.get_center()
+	var candidates: Array[Vector3]=[]
+	# Sample the closest navigable point outside each face. The nearest 1m
+	# navigation center can round toward the footprint, so test extra clearance.
+	for side in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		for clearance in [1.05,1.45,1.85,2.25]:
+			var extent:=rect.size.x*0.5 if side.x!=0 else rect.size.y*0.5
+			var p: Vector2=center+side*(extent+float(clearance))
+			if absf(p.x)>=23.5 or absf(p.y)>=23.5:
+				continue
+			var id:=nav_id(Vector3(p.x,0,p.y))
+			if g.is_point_solid(id):
+				continue
+			var point:=nav_point(id)
+			if Layout.inside_arena(point):
+				continue
+			if not path(HQ,point,g).is_empty():
+				candidates.append(point)
+				break
+	if candidates.is_empty():
+		return Vector3.INF
+	var best:=candidates[0]
+	var distance:=INF
+	for point in candidates:
+		var d:=route_length(HQ,path(HQ,point,g))
+		if d<distance:
+			best=point
+			distance=d
+	return best
+
+## The free spot nearest to a point inside owned land (Vector2i(-1,-1) when none): the one-tap build card.
+func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i:
+	var cells: Array=[]
+	for section in owned:
+		for x in range(8):
+			for y in range(8):
+				var cell: Vector2i=section*8+Vector2i(x,y)
+				cells.append([(cell_center(cell)-near).length(),cell])
+	cells.sort_custom(func(a,b): return a[0]<b[0])
+	for entry in cells:
+		if preview(kind,entry[1],false,actors)["ok"]:
+			return entry[1]
+	return Vector2i(-1,-1)
+
+func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Dictionary:
+	var cells:=footprint(kind,anchor,rotated)
+	if cells.is_empty():
+		return {"ok":false,"reason":"Unknown building."}
+	if kind=="paving":
+		return {"ok":false,"reason":"Use the paving command on a cell."}
+	var building_spec:=spec(kind)
+	if not restoring_layout and not has_blueprint(kind):
+		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
+	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
+		return {"ok":false,"reason":"Unlocks at the %s tier." % Content.TIER_IDS[unlock_rank(kind)].capitalize()}
+	if building_spec.has("regions"):
+		var allowed:=false
+		for tag in building_spec["regions"]:
+			if region_sections(tag).has(section_of(anchor)):
+				allowed=true
+		if not allowed:
+			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
+	for c in cells:
+		if not restoring_layout and valid_cell(c) and (cell_center(c)-WAGON_STOP).length()<=WAGON_CLEAR:
+			return {"ok":false,"reason":"The caravan stops here."}
+		if not valid_cell(c) or not owned.has(section_of(c)):
+			return {"ok":false,"reason":"Footprint must be inside owned territory."}
+		if not restoring_layout and section_of(c)!=section_of(anchor):
+			return {"ok":false,"reason":"Keep each building within one section."}
+		if reserved.has(c) or occupied.has(c):
+			return {"ok":false,"reason":"Occupied or protected cell."}
+	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
+		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
+	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
+		return {"ok":false,"reason":"Guard post limit reached."}
+	if kind=="depot":
+		var section:=section_of(anchor)
+		for b in buildings+sites:
+			if b["kind"]=="depot" and not b.get("upgrade",false) and section_of(b["anchor"])==section:
+				return {"ok":false,"reason":"One depot per section."}
+		if planned_count("depot")>=int(cfg["strategy"]["max_depots"]):
+			return {"ok":false,"reason":"Settlement depot limit reached."}
+	var rect:=building_rect(cells)
+	for point in opportunity_points:
+		var clearance:=3.5 if point==opportunity_points.back() else 1.5
+		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
+			return {"ok":false,"reason":"Keep opportunity site accessible."}
+	for actor in actors:
+		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
+			return {"ok":false,"reason":"An actor is too close to this footprint."}
+	var proposed:=_make_nav([rect],true)
+	var access:=_access(rect,proposed)
+	if access==Vector3.INF:
+		return {"ok":false,"reason":"Building has no safe entrance."}
+	for goal in all_goals()+opportunity_points:
+		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
+			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
+	for b in buildings+sites:
+		var entry: Vector3=b["access"]
+		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
+			return {"ok":false,"reason":"Would obstruct an existing entrance."}
+	for actor in actors:
+		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
+			return {"ok":false,"reason":"Would trap an actor."}
+	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
+
+## Finished buildings plus planned sites of a kind (limits count both).
+func planned_count(kind: String) -> int:
+	var count:=0
+	for b in buildings+sites:
+		if b["kind"]==kind and not b.get("upgrade",false):
+			count+=1
+	return count
+
+func site_id(kind: String,anchor: Vector2i) -> String:
+	return "site_%s_%d_%d" % [kind,anchor.x,anchor.y]
+
+func upgrade_site_id(kind: String,anchor: Vector2i,level: int) -> String:
+	return "upgrade_%s_%d_%d_L%d" % [kind,anchor.x,anchor.y,level]
+
+func site_at(cell: Vector2i) -> int:
+	for i in range(sites.size()):
+		if sites[i]["cells"].has(cell):
+			return i
+	return -1
+
+## Place a construction site instead of an instant building: cells and nav are claimed now,
+## the materials are only RESERVED in the ledger (delivered later by people). Atomic.
+func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool:
+	var p:=preview(kind,anchor,rotated,actors)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	var id:=site_id(kind,anchor)
+	if not ledger.reserve_for_site(id,cost(kind)):
+		last_result="Insufficient surplus resources."
+		return false
+	var item: Dictionary={"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
+	sites.append(item)
+	for c in item["cells"]:
+		occupied[c]="site"
+	_rebuild_nav()
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
+	return true
+
+## Turn a finished site into the real building (the sim has already consumed the materials).
+## An upgrade site raises the existing building's level instead.
+func complete_site(id: String) -> bool:
+	for i in range(sites.size()):
+		if sites[i]["id"]==id:
+			var item: Dictionary=sites[i]
+			sites.remove_at(i)
+			if item["kind"]=="paving":
+				paved[item["anchor"]]=true
+				revision+=1
+				last_result="Paving finished."
+				return true
+			if item.get("upgrade",false):
+				var index:=building_at(item["anchor"])
+				if index<0:
+					return false
+				buildings[index]["level"]=int(item["level_to"])
+				_register_holder(buildings[index])
+				revision+=1
+				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
+				return true
+			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":1}
+			buildings.append(building)
+			for c in item["cells"]:
+				occupied[c]=item["kind"]
+			_register_holder(building)
+			_rebuild_nav()
+			revision+=1
+			last_result=String(item["kind"]).replace("_"," ").capitalize()+" built."
+			return true
+	return false
+
+## Paving is a construction site on one cell: planks + scrap delivered, builder work, no timer.
+func place_paving_site(cell: Vector2i) -> bool:
+	if not valid_cell(cell) or not owned.has(section_of(cell)):
+		last_result="Pave a cell inside owned territory."
+		return false
+	if paved.has(cell) or occupied.has(cell) or site_at(cell)>=0:
+		last_result="That cell is already paved, built on or planned."
+		return false
+	var id:="pave_%d_%d" % [cell.x,cell.y]
+	if not ledger.reserve_for_site(id,cost("paving")):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append(_paving_item(cell))
+	revision+=1
+	last_result="Paving planned. Materials reserved; builders and transporters will pave it."
+	return true
+
+func _paving_item(cell: Vector2i) -> Dictionary:
+	var center:=cell_center(cell)
+	return {"id":"pave_%d_%d" % [cell.x,cell.y],"kind":"paving","anchor":cell,"rotated":false,"cells":[cell],"rect":cell_rect(cell).grow(-0.3),"access":center,"priority":"normal","walkable":true}
+
+## Start an upgrade: a site on an existing building whose materials are reserved now and
+## delivered/built by people like any other site. Atomic.
+func place_upgrade_site(cell: Vector2i) -> bool:
+	var index:=building_at(cell)
+	if index<0:
+		last_result="Select a constructed building."
+		return false
+	var item: Dictionary=buildings[index]
+	var kind: String=item["kind"]
+	var target:=int(item.get("level",1))+1
+	if target>max_level(kind):
+		last_result="Already at the highest level."
+		return false
+	for site in sites:
+		if site["anchor"]==item["anchor"]:
+			last_result="An upgrade or site is already planned here."
+			return false
+	var id:=upgrade_site_id(kind,item["anchor"],target)
+	if not ledger.reserve_for_site(id,cost(kind,target)):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append({"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
+	_rebuild_nav()
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" upgrade to level %d planned. Materials reserved." % target
+	return true
+
+func building_level(index: int) -> int:
+	return int(buildings[index].get("level",1)) if index>=0 and index<buildings.size() else 0
+
+## Add or resize the storage holder of a warehouse or hut building.
+func _register_holder(building: Dictionary) -> void:
+	var kind: String=building["kind"]
+	if not HOLDER_KINDS.has(kind):
+		return
+	var id:=holder_id(kind,building["anchor"])
+	var capacity:=holder_capacity_of(building)
+	if ledger.has_holder(id):
+		ledger.set_holder_capacity(id,capacity)
+	else:
+		ledger.add_holder(id,capacity,building["access"])
+		if HUT_GOODS.has(kind):
+			ledger.set_filter(id,[HUT_GOODS[kind]])
+
+func holder_capacity_of(building: Dictionary) -> int:
+	var level:=int(building.get("level",1))
+	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
+	if building["kind"]=="depot" and section_of(building["anchor"])==Vector2i(1,2):
+		capacity+=20
+	return capacity
+
+## Remove a site's layout (cells and nav). Materials are handled by the caller.
+func remove_site(id: String) -> bool:
+	for i in range(sites.size()):
+		if sites[i]["id"]==id:
+			if not sites[i].get("upgrade",false):
+				for c in sites[i]["cells"]:
+					occupied.erase(c)
+			sites.remove_at(i)
+			_rebuild_nav()
+			revision+=1
+			last_result="Construction site cancelled."
+			return true
+	return false
+
+func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool:
+	var p:=preview(kind,anchor,rotated,actors)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	if not ledger.transact(cost(kind),{}):
+		last_result="Insufficient surplus resources."
+		return false
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
+	buildings.append(item)
+	for c in item["cells"]:
+		occupied[c]=kind
+	_rebuild_nav()
+	_register_holder(item)
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" built."
+	return true
+
+func destination(role: String,from: Vector3,post: String="") -> Vector3:
+	if role=="guard" and not post.is_empty():
+		return post_position(post)
+	if role=="guard":
+		var nearest: Vector3=GOALS["guard"]
+		var best_distance:=INF
+		for b in buildings:
+			if b["kind"]=="guard_post":
+				var candidate:=worker_path(from,b["access"])
+				if not candidate.is_empty():
+					var d:=route_length(from,candidate)
+					if d<best_distance:
+						best_distance=d
+						nearest=b["access"]
+		return nearest
+	var best: Vector3=GOALS.get(role,HQ)
+	var best_path:=worker_path(from,best)
+	var distance:=route_length(from,best_path) if not best_path.is_empty() else INF
+	for section in EXTRA_GOALS:
+		if owned.has(section) and EXTRA_GOALS[section].has(role):
+			var point: Vector3=EXTRA_GOALS[section][role]
+			var candidate:=worker_path(from,point)
+			if not candidate.is_empty() and route_length(from,candidate)<distance:
+				best=point
+				distance=route_length(from,candidate)
+	return best
+
+## Route to the nearest drop-off that has room; if every holder is full, the nearest one.
+func deposit_route(from: Vector3,good: String="") -> Array[Vector3]:
+	var with_room:=deposit_route_with_room(from,good)
+	return with_room if not with_room.is_empty() else _nearest_dropoff_route(from)
+
+func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
+	var best:=worker_path(from,HQ)
+	var distance:=route_length(from,best) if not best.is_empty() else INF
+	for b in buildings:
+		if b["kind"]!="depot":
+			continue
+		var candidate:=worker_path(from,b["access"])
+		if candidate.is_empty():
+			continue
+		var length:=route_length(from,candidate)
+		if length<distance:
+			best=candidate
+			distance=length
+	return best
+
+func at_depot(p: Vector3) -> bool:
+	for b in buildings:
+		if HOLDER_KINDS.has(b["kind"]):
+			var offset:=Vector3(p.x,0,p.z)-Vector3(b["access"])
+			if offset.length()<=1.05:
+				return true
+	return false
+
+func coverage(point: Vector3,radius: float) -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]=="guard_post" and Vector3(point.x,0,point.z).distance_to(b["access"])<=radius:
+			count+=1
+	return count
+
+func _rebuild_nav() -> void:
+	nav=_make_nav([])
+	worker_nav=_make_nav([],true)
+
+func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
+	return path(from,to,worker_nav)
+
+func building_at(cell: Vector2i) -> int:
+	for i in range(buildings.size()):
+		if buildings[i]["cells"].has(cell):
+			return i
+	return -1
+
+func demolition_preview(cell: Vector2i) -> Dictionary:
+	var index:=building_at(cell)
+	if index<0:
+		return {"ok":false,"reason":"Select a constructed building.","refund":{}}
+	var item: Dictionary=buildings[index]
+	var kind: String=item["kind"]
+	var cap:=ledger.storage_capacity
+	if HOLDER_KINDS.has(kind):
+		cap-=holder_capacity_of(item)
+	for site in sites:
+		if site["anchor"]==item["anchor"]:
+			return {"ok":false,"reason":"Cancel the upgrade first.","refund":{}}
+	# Half of everything actually spent on the building, every level included.
+	var spent: Dictionary={}
+	for level in range(1,int(item.get("level",1))+1):
+		var level_cost:=cost(kind,level)
+		for key in level_cost:
+			spent[key]=int(spent.get(key,0))+int(level_cost[key])
+	var refund: Dictionary={}
+	var total:=0
+	for key in spent:
+		var amount:=floori(float(spent[key])*float(cfg["strategy"]["demolition_refund"]))
+		if amount>0:
+			refund[key]=amount
+			total+=amount
+	if ledger.stock_total()+total>cap:
+		return {"ok":false,"reason":"Free storage for the reduced capacity and refund.","refund":refund}
+	return {"ok":true,"reason":"Remove "+kind.replace("_"," ")+" and recover materials.","refund":refund,"cap":cap,"index":index}
+
+func demolish(cell: Vector2i) -> bool:
+	var p:=demolition_preview(cell)
+	if not p["ok"]:
+		last_result=p["reason"]
+		return false
+	var item: Dictionary=buildings[p["index"]]
+	# Capacity and refund were validated together. No deletion and no partial refund.
+	# A depot's stock moves into the other holders first, then the refund is stored.
+	if HOLDER_KINDS.has(item["kind"]) and not ledger.remove_holder(holder_id(item["kind"],item["anchor"])):
+		last_result="Free storage for the reduced capacity and refund."
+		return false
+	if not ledger.transact({},p["refund"]):
+		last_result="Refund cannot fit."
+		return false
+	for c in item["cells"]:
+		occupied.erase(c)
+	buildings.remove_at(p["index"])
+	_rebuild_nav()
+	revision+=1
+	last_result="Building removed. Materials refunded."
+	return true
+
+func is_dropoff(point: Vector3) -> bool:
+	return Vector3(point.x,0,point.z).distance_to(HQ)<=0.2 or at_depot(point)
+
+func all_goals() -> Array:
+	var result:=GOALS.values()
+	# Preserve access even before the new region is bought.
+	for section in EXTRA_GOALS:
+		result.append_array(EXTRA_GOALS[section].values())
+	return result
+
+func depot_count() -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]=="depot":
+			count+=1
+	return count
+
+## Stable storage-holder id for a depot (its anchor cell).
+func depot_id(anchor: Vector2i) -> String:
+	return "depot_%d_%d" % [anchor.x,anchor.y]
+
+func holder_id(kind: String,anchor: Vector2i) -> String:
+	return "%s_%d_%d" % [kind,anchor.x,anchor.y]
+
+## Which holder a unit standing at this point drops goods into ("" if none).
+func holder_id_at(p: Vector3) -> String:
+	if Vector3(p.x,0,p.z).distance_to(HQ)<=0.2:
+		return Ledger.HQ_ID
+	var best:=""
+	var best_distance:=INF
+	for b in buildings:
+		if HOLDER_KINDS.has(b["kind"]):
+			var d:=(Vector3(p.x,0,p.z)-Vector3(b["access"])).length()
+			if d<=1.05 and d<best_distance:
+				best=holder_id(b["kind"],b["anchor"])
+				best_distance=d
+	return best
+
+## Nearest drop-off (by walking route) whose holder still has room; empty if none.
+func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
+	var best: Array[Vector3]=[]
+	var distance:=INF
+	var options: Array=[{"id":Ledger.HQ_ID,"point":HQ}]
+	for b in buildings:
+		if HOLDER_KINDS.has(b["kind"]):
+			options.append({"id":holder_id(b["kind"],b["anchor"]),"point":b["access"]})
+	for option in options:
+		if ledger.holder_free(option["id"])<=0 or (not good.is_empty() and not ledger.accepts(option["id"],good)):
+			continue
+		var candidate:=worker_path(from,option["point"])
+		if candidate.is_empty():
+			continue
+		var length:=route_length(from,candidate)
+		if length<distance:
+			best=candidate
+			distance=length
+	return best
+
+func depot_capacity(anchor: Vector2i) -> int:
+	var index:=building_at_anchor(anchor)
+	var level:=int(buildings[index].get("level",1)) if index>=0 else 1
+	return int(level_spec("depot",level)["capacity"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
+
+func building_at_anchor(anchor: Vector2i) -> int:
+	for i in range(buildings.size()):
+		if buildings[i]["anchor"]==anchor:
+			return i
+	return -1
+
+func post_key(anchor: Vector2i) -> String:
+	return "Post %d,%d" % [anchor.x,anchor.y]
+
+func post_keys() -> Array:
+	var result:Array=["HQ watch"]
+	for b in buildings:
+		if b["kind"]=="guard_post":
+			result.append(post_key(b["anchor"]))
+	return result
+
+func post_position(key: String) -> Vector3:
+	for b in buildings:
+		if b["kind"]=="guard_post" and post_key(b["anchor"])==key:
+			return b["access"]
+	return GOALS["guard"]
+
+func post_radius(key: String,base_radius: float) -> float:
+	for b in buildings:
+		if b["kind"]=="guard_post" and post_key(b["anchor"])==key and section_of(b["anchor"])==Vector2i(1,0):
+			return base_radius+2.0
+	return base_radius
+
+func regional_factor(role: String) -> float:
+	if (role=="wood" and owned.has(Vector2i(0,1))) or (role=="scrap" and owned.has(Vector2i(2,1))) or (role=="food" and owned.has(Vector2i(0,2))):
+		return float(cfg["strategy"]["regional_work_factor"])
+	return 1.0
+
+func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
+	restoring_layout=true
+	# Called only on a fresh staged settlement, never the live session.
+	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>9 or records.size()>576:
+		return false
+	for i in range(1,sections.size()):
+		if not sections[i] is Vector2i or not adjacent(sections[i]):
+			return false
+		owned[sections[i]]=true
+	for record in records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
+			return false
+		var kind: String=record["kind"]
+		var anchor: Vector2i=record["anchor"]
+		var rotated: bool=record["rotated"]
+		var p:=preview(kind,anchor,rotated)
+		if not p["ok"]:
+			return false
+		var access: Vector3=record["access"]
+		var rect: Rect2=p["rect"]
+		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)) or Layout.inside_arena(access):
+			return false
+		var level: Variant=record.get("priority","normal")
+		if not level is String or not cfg["jobs"]["building_weights"].has(level):
+			return false
+		var saved_level: Variant=record.get("level",1)
+		if not saved_level is int or saved_level<1 or saved_level>max_level(kind):
+			return false
+		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level,"level":saved_level}
+		buildings.append(item)
+		for cell in item["cells"]:
+			occupied[cell]=kind
+		_register_holder(item)
+		_rebuild_nav()
+		if worker_path(HQ,access).is_empty():
+			return false
+	if site_records.size()>16:
+		return false
+	for record in site_records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
+			return false
+		var site_kind: String=record["kind"]
+		if site_kind=="paving":
+			var pcell: Vector2i=record["anchor"]
+			if not valid_cell(pcell) or not owned.has(section_of(pcell)) or paved.has(pcell) or occupied.has(pcell):
+				return false
+			sites.append(_paving_item(pcell))
+			continue
+		if record.get("upgrade",false)==true:
+			var host:=building_at_anchor(record["anchor"])
+			var target: Variant=record.get("level_to")
+			if host<0 or buildings[host]["kind"]!=site_kind or not target is int or target!=int(buildings[host].get("level",1))+1 or target>max_level(site_kind):
+				return false
+			var upgrade_level: Variant=record.get("priority","normal")
+			if not upgrade_level is String or not cfg["jobs"]["building_weights"].has(upgrade_level):
+				return false
+			var host_item: Dictionary=buildings[host]
+			sites.append({"id":upgrade_site_id(site_kind,record["anchor"],target),"kind":site_kind,"anchor":host_item["anchor"],"rotated":host_item["rotated"],"cells":host_item["cells"],"rect":host_item["rect"],"access":host_item["access"],"priority":upgrade_level,"upgrade":true,"level_to":target})
+			continue
+		var site_preview:=preview(site_kind,record["anchor"],record["rotated"])
+		if not site_preview["ok"]:
+			return false
+		var site_level: Variant=record.get("priority","normal")
+		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not record["access"].is_equal_approx(site_preview["access"]):
+			return false
+		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":site_preview["access"],"priority":site_level}
+		sites.append(site_item)
+		for cell in site_item["cells"]:
+			occupied[cell]="site"
+		_rebuild_nav()
+	restoring_layout=false
+	_rebuild_nav()
+	revision+=1
+	return true
+
+func building_count(kind: String) -> int:
+	var count:=0
+	for b in buildings:
+		if b["kind"]==kind:
+			count+=1
+	return count
+
+func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D) -> bool:
+	var from:=Vector2(a.x,a.z)
+	var to:=Vector2(b.x,b.z)
+	for block in g.get_meta("blocks",[]):
+		var rect: Rect2=block.grow(0.33)
+		if rect.has_point(from) or rect.has_point(to):
+			return false
+		var corners: Array[Vector2]=[rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+		for i in range(4):
+			if Geometry2D.segment_intersects_segment(from,to,corners[i],corners[(i+1)%4])!=null:
+				return false
+	return true
