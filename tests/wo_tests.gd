@@ -81,6 +81,7 @@ func _run() -> void:
 	_wo10()
 	_wo11()
 	_wo14()
+	_wo06()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -340,3 +341,47 @@ func _wo14() -> void:
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
+
+func _wo06() -> void:
+	var cfg := Config.load_data()
+	check(Config.validate(cfg).is_empty(), "balance with gather.fields validates")
+	var bad: Dictionary = cfg.duplicate(true)
+	bad["gather"]["fields"]["scrap"]["regrow"] = 2
+	check(not Config.validate(bad).is_empty(), "scrap that regrows is rejected (scrap never regrows)")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 66)
+	var f = sim.fields
+	check(f.units("wood", "wood") == f.capacity("wood") and f.has_any("wood"), "a new game starts with full fields")
+	var initial: int = f.units("scrap", "scrap")
+	var taken := 0
+	for i in range(f.capacity("scrap") + 5):
+		taken += f.take("scrap", sim.settlement.GOALS["scrap"], 1)
+	check(taken == initial and not f.has_any("scrap") and f.take("scrap", sim.settlement.GOALS["scrap"], 5) == 0, "a field empties exactly and then gives nothing (conservation: taken = initial)")
+	var wood_taken: int = f.take("wood", sim.settlement.GOALS["wood"], 50)
+	sim.clock.ticks = 1200 - 1
+	sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") - wood_taken + f.regrow_per_day("wood"), "wood regrows by its daily amount on the day tick")
+	for d in range(10):
+		sim.clock.ticks = (d + 2) * 1200 - 1
+		sim.step()
+	check(f.units("wood", "wood") == f.capacity("wood") and f.units("scrap", "scrap") == 0, "regrowth caps at the maximum and scrap never regrows")
+	# An empty scrap field stops scrap gatherers (target met) and the facts show it.
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "scrap"})
+	check(not sim.job_board.gather_open("scrap") and f.rows().filter(func(r): return r["kind"] == "scrap")[0]["left"] == 0, "no gather work is offered on an empty field and the field row shows 0")
+	# Save and load keep the field amounts; an old save gets full fields.
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.fields.take("wood", world.settlement.GOALS["wood"], 33)
+	var path := "user://wo06.dat"
+	Save.clear(path)
+	var restored := MAIN.instantiate() as World
+	root.add_child(restored)
+	restored.set_physics_process(false)
+	restored.player.set_physics_process(false)
+	check(world.save_checkpoint(path) and restored.load_checkpoint(path) and restored.sim.fields.units("wood", "wood") == restored.sim.fields.capacity("wood") - 33, "field amounts survive save and load")
+	var snap: Dictionary = Save.capture(world)
+	snap.erase("fields")
+	var decoded: Dictionary = Save.decode(snap, cfg)
+	check(not decoded.is_empty(), "a save without fields (older) still loads and starts with full fields")

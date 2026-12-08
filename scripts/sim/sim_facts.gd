@@ -121,6 +121,10 @@ func station_rows() -> Array:
 		out.append({"id": id, "kind": st.kind, "recipe": st.recipe_id, "state": st.state, "shares": st.fact_shares(), "point": st.point, "why": operate_problem(st)})
 	return out
 
+## Resource fields: units left, capacity and daily regrowth (WO-06).
+func field_rows() -> Array:
+	return sim.fields.rows()
+
 ## Why nobody can operate this station right now ("" when someone can).
 func operate_problem(st) -> String:
 	for w in sim.workers:

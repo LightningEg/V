@@ -2041,6 +2041,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
 	sim.caravans.restore(data["caravans"])
+	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}

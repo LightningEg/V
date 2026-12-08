@@ -12,6 +12,7 @@ const Content=preload("res://scripts/core/content.gd")
 const VERSION:=13
 const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
 const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
@@ -55,6 +56,7 @@ static func capture(world) -> Dictionary:
 		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
+		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
@@ -537,6 +539,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not caravan_check.valid_data(caravan_data):
 		return {}
 	data["caravans"]=caravan_data
+	# Fields arrived with WO-06: older saves start with full fields.
+	var fields_data: Variant=data.get("fields",{})
+	var fields_check:=Fields.new()
+	fields_check.cfg=cfg["gather"]["fields"]
+	if not fields_check.valid_data(fields_data):
+		return {}
+	data["fields"]=fields_data
 	var zero_table:={}
 	for good in Ledger.KINDS:
 		zero_table[good]=0
