@@ -739,6 +739,13 @@ func coverage(point: Vector3,radius: float) -> int:
 			count+=1
 	return count
 
+## Phase B: ground a neighbor settlement stands on (blocks building and walking, like a wall).
+func add_static_block(rect: Rect2) -> void:
+	_add_static(rect)
+
+func rebuild_navigation() -> void:
+	_rebuild_nav()
+
 func _rebuild_nav() -> void:
 	nav=_make_nav([])
 	worker_nav=_make_nav([],true)

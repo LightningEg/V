@@ -52,3 +52,7 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 - The map is a valley of 6 × 6 regions (96 m), four times the old map; the starting town is the 3 × 3 middle-west part and is unchanged. The 27 new regions (forests, scrap fields, farmland, open land) start under **fog**. Walking within about 6 m of a region lifts its fog for good and shows "Discovered <name> · <what it holds>".
 - Valley regions hold their own trees, scrap and bushes; they grow back where they stand. People only gather in explored land, so exploring opens new resources.
 - **Claiming land**: Build tab → LAND (at the top). Tap a square: gold is yours, + can be claimed next, ? is unexplored. The card lists exactly what is missing (✗ explore it, ✗ must touch your land, ✗ finish the opening goal, ✗ build a Warehouse or Guard post, ✗ goods needed) or "✓ Ready". Claimed valley land can be built on like town land.
+
+## Phase B: neighbors and coins (2026-12-08)
+- Three settlements live in the valley for good: **Timberhold** (wood), **Ashforge** (metal and weapons), **Greenrow** (farmers). Explore to find them; each has a stall (trading post).
+- **Coins** come only from selling. Carry goods there in your backpack and sell what they want; buy their specialty (into your backpack) or blueprints (Ashforge: smelter, electronics lab; Greenrow: farm). Prices move with their stock: the more you sell, the less they pay; they make their specialty and use their wants each day.

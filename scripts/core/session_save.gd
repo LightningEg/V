@@ -13,6 +13,7 @@ const Content=preload("res://scripts/core/content.gd")
 const VERSION:=13
 const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
@@ -57,6 +58,7 @@ static func capture(world) -> Dictionary:
 		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
+		"neighbors":world.sim.neighbors.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -280,6 +282,25 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not section is Vector2i or not Valley.valid_section(section) or Valley.is_home(section):
 			return {}
 		town.revealed[section]=true
+	# Phase B neighbors (optional): their ground is blocked before the layout is checked. Saves
+	# from before Phase B get the settlements of a fixed seed, with fresh stocks and no coins.
+	var neighbor_data: Dictionary=cfg["content"]["neighbors"]
+	var neighbor_record: Variant=data.get("neighbors",null)
+	if neighbor_record==null:
+		var fresh_sections:=Neighbors.choose_sections(neighbor_data,1)
+		var fresh_places:={}
+		for n in neighbor_data["neighbors"]:
+			var start_stock:={}
+			for good in n["sells"]:
+				start_stock[good]=int(n["sells"][good]["target"])
+			for good in n["wants"]:
+				start_stock[good]=int(n["wants"][good]["target"])
+			fresh_places[str(n["id"])]={"section":fresh_sections[str(n["id"])],"stock":start_stock}
+		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[]}
+	if not Neighbors.valid_data(neighbor_record,neighbor_data):
+		return {}
+	data["neighbors"]=neighbor_record
+	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
 	if data.has("blueprints"):

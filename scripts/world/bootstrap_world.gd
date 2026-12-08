@@ -32,6 +32,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
+const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
@@ -157,6 +158,7 @@ var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
 var trade_panel: TradePanel
+var neighbor_panel: NeighborPanel
 var wagon_view: Node3D
 var risk: Threats:
 	get: return sim.risk
@@ -380,6 +382,11 @@ func _ready() -> void:
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
 	trade_panel.trade.connect(_caravan_trade)
+	neighbor_panel=NeighborPanel.new()
+	neighbor_panel.name="NeighborPanel"
+	add_child(neighbor_panel)
+	neighbor_panel.trade.connect(neighbor_trade)
+	_build_neighbor_views()
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -664,6 +671,10 @@ func _apply_sim_events() -> void:
 				var info: Array=Settlement.region_info(event["section"])
 				notice="Discovered %s · %s" % [info[0],info[1]]
 				_refresh_fog()
+			"neighbor_found":
+				var d: Dictionary=sim.neighbors.def(str(event["id"]))
+				notice="You found %s · %s. %s Walk to its trading post (the stall) to trade." % [d["name"],d["trait"],d["pitch"]]
+				_refresh_neighbor_views()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
@@ -950,7 +961,7 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,trade_panel,risk_panel,autonomy_panel]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root)
 	_refresh_wagon()
@@ -972,7 +983,7 @@ func _update_hud() -> void:
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
-	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
+	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (hud.management_tab=="build" or in_safe_zone()) and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
@@ -996,6 +1007,7 @@ func _update_hud() -> void:
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	trade_panel.refresh(self,not management_open and not paused_game)
+	neighbor_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -2476,6 +2488,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
 	sim.caravans.restore(data["caravans"])
+	sim.neighbors.restore(data["neighbors"])
 	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
@@ -2509,6 +2522,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_rebuild_sites()
 	_refresh_perimeter()
 	_refresh_fog()
+	_build_neighbor_views()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
 		child.queue_free()
@@ -3047,6 +3061,61 @@ func _facts_focus(point: Vector3) -> void:
 		overview.enter(sim.hero.position)
 		overview.focus=Vector3(point.x,0.0,point.z)
 		_update_camera()
+
+## Phase B: a button on the neighbor sheet (sell / buy / blueprint) through the sim command.
+func neighbor_trade(action: String,id: String,good: String,qty: int) -> Dictionary:
+	var command:={"cmd":"neighbor","action":action,"id":id,"good":good,"qty":qty}
+	if action=="blueprint":
+		command["building"]=good
+	var result:=_run_command(command)
+	neighbor_panel.message.text=str(result.get("reason",""))
+	if result.get("ok",false):
+		sound.feedback("deposit")
+	return result
+
+## Phase B: each neighbor is a small village (houses, a market stall at its trading post and a
+## name sign) standing on the ground the sim blocked for it. Hidden under the fog until found.
+var neighbor_root: Node3D
+
+func _build_neighbor_views() -> void:
+	if neighbor_root!=null:
+		remove_child(neighbor_root)
+		neighbor_root.queue_free()
+	neighbor_root=Node3D.new()
+	neighbor_root.name="Neighbors"
+	add_child(neighbor_root)
+	var colors:={"timberhold":Color("#8a6a45"),"ashforge":Color("#6d6f73"),"greenrow":Color("#7f9a5a")}
+	for id in sim.neighbors.order:
+		var village:=Node3D.new()
+		village.name="Village_"+id
+		village.set_meta("neighbor",id)
+		neighbor_root.add_child(village)
+		var r: Rect2=sim.neighbors.footprint(sim.neighbors.data,sim.neighbors.places[id]["section"])
+		var c:=Vector3(r.get_center().x,0,r.get_center().y)
+		var wall: Color=colors.get(id,Pal.color("wood_dark"))
+		for spot in [Vector3(-1.6,0,-1.4),Vector3(1.5,0,-1.2),Vector3(0.0,0,1.2)]:
+			_box(village,"House",Vector3(2.2,1.6,2.0),c+spot+Vector3(0,0.8,0),wall)
+			_box(village,"Roof",Vector3(2.5,0.5,2.3),c+spot+Vector3(0,1.85,0),Pal.color("cream_dk"))
+		var post: Vector3=sim.neighbors.post(id)
+		_box(village,"Stall",Vector3(1.8,0.9,0.8),post+Vector3(0,0.45,-0.9),Pal.color("wood_dark"))
+		_box(village,"Awning",Vector3(2.0,0.12,1.0),post+Vector3(0,1.6,-0.9),Color("#d1b46a"))
+		var sign:=Label3D.new()
+		sign.text=sim.neighbors.def(id)["name"]+"\n"+sim.neighbors.def(id)["trait"]
+		sign.position=c+Vector3(0,3.2,0)
+		sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		sign.no_depth_test=true
+		sign.font_size=40
+		sign.outline_size=8
+		sign.pixel_size=0.012
+		sign.modulate=Color("#f1dca2")
+		village.add_child(sign)
+	_refresh_neighbor_views()
+
+func _refresh_neighbor_views() -> void:
+	if neighbor_root==null:
+		return
+	for village in neighbor_root.get_children():
+		village.visible=sim.neighbors.found(str(village.get_meta("neighbor")))
 
 func _caravan_trade(offer_id: String) -> void:
 	var result:=_run_command({"cmd":"caravan","action":"trade","offer":offer_id,"times":1})

@@ -46,6 +46,9 @@ func _draw() -> void:
 		draw_circle(point(resource["position"]),1.2,color)
 	for b in session.settlement.buildings:
 		draw_rect(area(b["rect"]),Color("#8c9c8a"))
+	for id in session.sim.neighbors.order:
+		if session.sim.neighbors.found(id):
+			draw_rect(area(session.sim.neighbors.footprint(session.sim.neighbors.data,session.sim.neighbors.places[id]["section"])),Color("#d1b46a"))
 	for i in range(session.risk.sites.size()):
 		if session.risk.site_state[i]=="open":
 			var p:=point(session.risk.sites[i])

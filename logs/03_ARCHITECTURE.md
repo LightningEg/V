@@ -83,3 +83,6 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 | tests/phase0_tests.gd | Phase 0 suite (in `run_gate.sh` and CI). |
 | scripts/core/valley.gd | Phase A valley constants: sections −1..4 (16 m), world −40..56, cells −8..39, nav −16..79, `OUTER` names/types, `MIX`, helpers (`section_at`, `section_rect`, `section_center`, `inside`, `is_home`). The town keeps its old coordinates. |
 | tests/phaseA_tests.gd | Phase A suite (in `run_gate.sh` and CI). |
+| scripts/sim/sim_neighbors.gd | Phase B: `SimWorld.neighbors` — three permanent settlements (`choose_sections`, `footprint`, `post`, `block_ground`), coins, per-unit prices (`buy_price_at`/`sell_price_at`), `buy`/`sell`/`buy_blueprint` (hero at the post, backpack only, atomic), `on_day`, `on_revealed`, save `snapshot`/`valid_data`/`restore`. Command `{"cmd":"neighbor","action":"buy|sell|blueprint",...}`. Data `data/neighbors.json`. |
+| scripts/ui/neighbor_panel.gd | Phase B trading sheet shown at a settlement's post; `bootstrap_world.neighbor_trade`, villages `_build_neighbor_views`. |
+| tests/phaseB_tests.gd | Phase B suite (in `run_gate.sh` and CI). |

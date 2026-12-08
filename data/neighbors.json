@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "trade_reach": 3.0,
+  "sell_ratio": 0.7,
+  "price_swing": 0.5,
+  "footprint": [6, 6],
+  "min_distance": 30,
+  "neighbors": [
+    {
+      "id": "timberhold",
+      "name": "Timberhold",
+      "trait": "Wood specialists",
+      "region": "forest",
+      "pitch": "Sells wood, planks and fuel cheap. Wants scrap, metal and tools.",
+      "sells": {"wood": {"target": 40, "per_day": 12}, "planks": {"target": 20, "per_day": 5}, "fuel": {"target": 14, "per_day": 3}},
+      "wants": {"scrap": {"target": 30, "per_day": 8}, "metal": {"target": 8, "per_day": 2}, "tools": {"target": 5, "per_day": 1}},
+      "blueprints": {}
+    },
+    {
+      "id": "ashforge",
+      "name": "Ashforge",
+      "trait": "Metal and weapon makers",
+      "region": "scrap",
+      "pitch": "Sells metal, tools and components. Wants scrap, food and fuel.",
+      "sells": {"metal": {"target": 14, "per_day": 3}, "tools": {"target": 6, "per_day": 1}, "components": {"target": 5, "per_day": 1}},
+      "wants": {"scrap": {"target": 50, "per_day": 14}, "food": {"target": 24, "per_day": 6}, "fuel": {"target": 12, "per_day": 3}},
+      "blueprints": {"smelter": 60, "electronics_lab": 140}
+    },
+    {
+      "id": "greenrow",
+      "name": "Greenrow",
+      "trait": "Farmers",
+      "region": "farm",
+      "pitch": "Sells food, water and medicine. Wants planks, tools and fuel.",
+      "sells": {"food": {"target": 40, "per_day": 12}, "water": {"target": 30, "per_day": 10}, "medicine": {"target": 8, "per_day": 2}},
+      "wants": {"planks": {"target": 20, "per_day": 5}, "tools": {"target": 5, "per_day": 1}, "fuel": {"target": 12, "per_day": 3}},
+      "blueprints": {"farm": 45}
+    }
+  ]
+}

@@ -2,7 +2,7 @@ extends RefCounted
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and caravans live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans", "neighbors"]
 const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
@@ -173,7 +173,44 @@ static func validate(content: Dictionary) -> String:
 	var specialist: Variant = content["roles"].get("specialist")
 	if not specialist is Dictionary or not _pos_int(specialist.get("actions")) or float(specialist.get("bonus", 0.0)) <= 0.0:
 		return "roles: invalid specialist rule"
-	return _validate_caravans(content["caravans"], goods, buildings, trait_ids)
+	var caravan_problem := _validate_caravans(content["caravans"], goods, buildings, trait_ids)
+	if not caravan_problem.is_empty():
+		return caravan_problem
+	return _validate_neighbors(content["neighbors"], goods, buildings)
+
+## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,
+## positive targets), blueprints for existing buildings, and selling always paying less than buying.
+static func _validate_neighbors(data: Dictionary, goods: Dictionary, buildings: Dictionary) -> String:
+	var ratio: Variant = data.get("sell_ratio")
+	if not (ratio is float or ratio is int) or float(ratio) <= 0.0 or float(ratio) >= 0.8:
+		return "neighbors: sell_ratio must be in (0, 0.8): selling always pays less than buying"
+	var swing: Variant = data.get("price_swing")
+	if not (swing is float or swing is int) or float(swing) < 0.0 or float(swing) > 0.6:
+		return "neighbors: price_swing must be in [0, 0.6]"
+	if not data.get("neighbors") is Array or data["neighbors"].size() != 3:
+		return "neighbors: exactly three settlements"
+	var seen := {}
+	for n in data["neighbors"]:
+		if not n is Dictionary or not n.get("id") is String or seen.has(n["id"]) or not n.get("region") in ["forest", "scrap", "farm", "open"]:
+			return "neighbors: invalid settlement"
+		seen[n["id"]] = true
+		for side in ["sells", "wants"]:
+			if not n.get(side) is Dictionary or n[side].is_empty():
+				return "neighbors: %s needs %s" % [n["id"], side]
+			for good in n[side]:
+				var g: Dictionary = goods.get(good, {})
+				var row: Variant = n[side][good]
+				if g.is_empty() or not bool(g.get("ledger", false)) or not row is Dictionary or not _pos_int(row.get("target")) or not _is_int(row.get("per_day")) or int(row["per_day"]) < 0 or int(row["target"]) < 5:
+					return "neighbors: %s %s %s" % [n["id"], side, good]
+		for good in n["sells"]:
+			if n["wants"].has(good):
+				return "neighbors: %s both sells and wants %s" % [n["id"], good]
+		if not n.get("blueprints") is Dictionary:
+			return "neighbors: %s blueprints" % n["id"]
+		for b in n["blueprints"]:
+			if not buildings.has(b) or not _pos_int(n["blueprints"][b]):
+				return "neighbors: %s blueprint %s" % [n["id"], b]
+	return ""
 
 static func _validate_building(b: Variant, goods: Dictionary) -> String:
 	if not b is Dictionary or not b.get("id") is String:

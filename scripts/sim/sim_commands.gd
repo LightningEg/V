@@ -24,6 +24,22 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"neighbor":
+			var id := str(command.get("id", ""))
+			var good := str(command.get("good", ""))
+			var qty := int(command.get("qty", 1))
+			var done: Dictionary
+			match str(command.get("action", "")):
+				"buy":
+					done = sim.neighbors.buy(id, good, qty)
+				"sell":
+					done = sim.neighbors.sell(id, good, qty)
+				"blueprint":
+					done = sim.neighbors.buy_blueprint(id, str(command.get("building", "")))
+				_:
+					done = {"ok": false, "reason": "Unknown trade action."}
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		"caravan":
 			var done: Dictionary = sim.caravans.trade(str(command.get("offer", "")), int(command.get("times", 1))) if str(command.get("action", "")) == "trade" else {"ok": false, "reason": "Unknown caravan action."}
 			result["ok"] = done["ok"]

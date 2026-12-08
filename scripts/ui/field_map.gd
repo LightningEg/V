@@ -45,6 +45,12 @@ func _draw() -> void:
 	caption(arena.get_center()+Vector2(0,4),"NEST",Color("#f8d4a9"),10)
 	for building in world.settlement.buildings:
 		draw_rect(area(building["rect"]),Color("#a5b9a2"))
+	# Phase B: found neighbor settlements.
+	for id in world.sim.neighbors.order:
+		if world.sim.neighbors.found(id):
+			var r: Rect2=world.sim.neighbors.footprint(world.sim.neighbors.data,world.sim.neighbors.places[id]["section"])
+			draw_rect(area(r),Color("#d1b46a"))
+			caption(area(r).get_center()+Vector2(0,-6),str(world.sim.neighbors.def(id)["name"]),Color("#f1dca2"),10)
 	draw_rect(area(Rect2(-2,-3.5,4,3)),Color("#dbca9c"))
 	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
 	for kind in ["wood","scrap","food"]:
