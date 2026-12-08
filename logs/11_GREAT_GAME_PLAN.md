@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`13_R1_EXECUTION_PLAN.md`](13_R1_EXECUTION_PLAN.md) wherever they disagree. Kept as history.
+
 # Game plan: a trading valley (draft for owner decision)
 
 Written 2026-12-08, revised the same day after the owner described how they want to play.

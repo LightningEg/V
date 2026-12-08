@@ -1,0 +1,75 @@
+Godot Engine v4.4.1.stable.official.49a5bc7b6 - https://godotengine.org
+
+=== Reference bot report: seed 7, 120 simulated minutes ===
+first_station: 1.3 min
+first_claim: 6.2 min
+settlers: 18.0 min
+engineers: 34.0 min
+people: 12, houses: 8, stations: 6, tier: engineers
+  0.7 min: placed sawmill
+  0.7 min: placed shelter
+  1.0 min: placed depot
+  1.6 min: placed shelter
+  2.1 min: placed well
+  6.2 min: claimed (1, 2)
+  6.3 min: placed house
+  6.3 min: placed house
+  6.9 min: placed depot
+  7.4 min: placed shelter
+  7.5 min: placed kiln
+  9.2 min: placed house
+  9.5 min: claimed (0, 2)
+  10.6 min: placed depot
+  12.1 min: traded rr3
+  12.1 min: traded rr3
+  12.5 min: traded rr3
+  12.5 min: traded rr5
+  18.1 min: placed herb_garden
+  18.1 min: claimed (2, 1)
+  18.7 min: placed depot
+  19.9 min: placed smelter
+  20.2 min: placed workshop
+  21.3 min: placed house
+  25.0 min: placed house
+  32.6 min: upgrading house_10_16 to level 2
+carry share: hero 1606 / workers 771 (hero 67%)
+t=10 min  stock { "wood": 18, "scrap": 26, "food": 22, "water": 8, "planks": 10, "fuel": 0, "metal": 0, "tools": 0, "medicine": 0, "components": 0 }  people 6  tier survivors
+t=20 min  stock { "wood": 36, "scrap": 34, "food": 22, "water": 7, "planks": 14, "fuel": 13, "metal": 0, "tools": 0, "medicine": 0, "components": 0 }  people 11  tier settlers
+t=30 min  stock { "wood": 35, "scrap": 24, "food": 21, "water": 9, "planks": 12, "fuel": 2, "metal": 8, "tools": 0, "medicine": 7, "components": 0 }  people 12  tier settlers
+t=40 min  stock { "wood": 54, "scrap": 36, "food": 27, "water": 6, "planks": 15, "fuel": 7, "metal": 6, "tools": 10, "medicine": 4, "components": 0 }  people 12  tier engineers
+t=50 min  stock { "wood": 56, "scrap": 36, "food": 26, "water": 11, "planks": 15, "fuel": 10, "metal": 6, "tools": 5, "medicine": 4, "components": 0 }  people 12  tier engineers
+t=60 min  stock { "wood": 41, "scrap": 44, "food": 39, "water": 6, "planks": 16, "fuel": 10, "metal": 8, "tools": 6, "medicine": 5, "components": 0 }  people 12  tier engineers
+t=70 min  stock { "wood": 48, "scrap": 38, "food": 35, "water": 8, "planks": 18, "fuel": 3, "metal": 5, "tools": 7, "medicine": 8, "components": 0 }  people 12  tier engineers
+t=80 min  stock { "wood": 52, "scrap": 40, "food": 38, "water": 6, "planks": 14, "fuel": 7, "metal": 8, "tools": 8, "medicine": 8, "components": 0 }  people 12  tier engineers
+t=90 min  stock { "wood": 59, "scrap": 34, "food": 38, "water": 11, "planks": 8, "fuel": 9, "metal": 1, "tools": 10, "medicine": 5, "components": 0 }  people 12  tier engineers
+t=100 min  stock { "wood": 45, "scrap": 28, "food": 42, "water": 8, "planks": 14, "fuel": 8, "metal": 6, "tools": 5, "medicine": 7, "components": 0 }  people 12  tier engineers
+t=110 min  stock { "wood": 41, "scrap": 33, "food": 32, "water": 9, "planks": 19, "fuel": 8, "metal": 10, "tools": 7, "medicine": 9, "components": 0 }  people 12  tier engineers
+roles (working / walking / idle):
+  builder x2  10% / 11% / 79%
+  transporter x3  6% / 44% / 50%
+  maker x1  7% / 52% / 42%
+  wood x2  6% / 17% / 78%
+  scrap x2  5% / 20% / 75%
+  food x2  12% / 20% / 69%
+fields:
+  wood 1710/1780
+  scrap 687/704
+  food 340/387
+houses:
+  house_10_16 residents 4 supplied true buffer 10
+  house_14_16 residents 3 supplied true buffer 8
+  house_14_20 residents 0 supplied true buffer 14
+  house_16_9 residents 0 supplied true buffer 14
+  house_8_18 residents 1 supplied true buffer 8
+  shelter_8_14 residents 2 supplied true buffer 4
+  shelter_9_10 residents 0 supplied true buffer 6
+  shelter_9_14 residents 2 supplied true buffer 4
+stations:
+  herb_garden medicine: working 5%, waiting_input 1%, no_operator 94%
+  kiln fuel: working 8%, waiting_input 3%, no_operator 89%
+  sawmill planks: working 7%, waiting_input 3%, no_operator 89%
+  smelter metal: working 6%, waiting_input 16%, no_operator 78%
+  well water: working 21%, no_operator 79%
+  workshop tools: working 7%, waiting_input 3%, no_operator 90%
+settlers window 15-25 min: OK
+M7 reference bot: 1/1 checks passed

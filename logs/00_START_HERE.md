@@ -1,3 +1,5 @@
+> **Update 2026-12-08:** the current design is [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) (Part A); the R1 plan is [`13_R1_EXECUTION_PLAN.md`](13_R1_EXECUTION_PLAN.md); implementation work is split into cards in [`tasks/`](../tasks/README.md) (board: `tasks/STATUS.md`). The working line is the valley line (`audit/valley-trade-integrity` lineage). Status text below is older.
+
 # Quick handoff
 ## What is Outpost?
 An Android-first, portrait, continuous low-poly 3D settlement strategy/automation sandbox with optional survival combat. The player builds a small outpost, delegates work to visible recruits, manages finite capacity and shared resources, chooses investments, expands territory, and decides whether to accept bounded danger. Inspiration: Last Stronghold: Idle Survival's accessible one-thumb movement, elevated camera, auto-gathering and base progression; Outpost is an original game, not a clone or asset extraction.

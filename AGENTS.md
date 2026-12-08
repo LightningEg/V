@@ -1,6 +1,8 @@
 # Agent instructions — Project Outpost
 Read [logs/README.md](logs/README.md) and [logs/00_START_HERE.md](logs/00_START_HERE.md) first. The knowledge base contains the current game design, economy, source map, original asset provenance, decisions, release evidence and next-work process. Inspect the current branch head and real source before editing; historical milestone descriptions can be outdated.
 
+Current design: [design/outpost_pack/OUTPOST_MASTER.md](design/outpost_pack/OUTPOST_MASTER.md) Part A. R1 scope and milestones: [logs/13_R1_EXECUTION_PLAN.md](logs/13_R1_EXECUTION_PLAN.md). Implementation cards and workflow: [tasks/README.md](tasks/README.md), board in [tasks/STATUS.md](tasks/STATUS.md).
+
 Work on `prototype/v0.1` unless owner directs otherwise. Do not force-push, merge main, publish a store release, weaken approved safety bounds, or introduce new material game systems without approval. Preserve voluntary risk, finite capacities, protected reserves, atomic transactions, actual worker routes and local save recovery. Android-first Godot 4.4.1 standard/GL Compatibility. No offline accrual or loss. No copying competitor assets. Keep secrets out of source.
 
 Use existing model/command APIs and add regressions for new defects. Verify the complete CI gate for runtime changes, distinguish desktop/headless evidence from physical device tests, and never claim unexecuted tests. Update relevant `logs/` files and append [logs/CHANGELOG.md](logs/CHANGELOG.md) with actual evidence and limitations after substantive changes. See [logs/07_OPEN_ISSUES_AND_WORKFLOW.md](logs/07_OPEN_ISSUES_AND_WORKFLOW.md).

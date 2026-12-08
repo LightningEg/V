@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`13_R1_EXECUTION_PLAN.md`](13_R1_EXECUTION_PLAN.md) wherever they disagree. Kept as history.
+
 # Game plan — Phase 3 (proposed 2026-12-08, awaiting owner approval)
 Status: **Phase 3 (P1–P3) implemented 2026-12-08** on the owner's answers below; P4 (playtest build from CI) pending. Written after the owner's first hands-on play of the Phase 2.5 build.
 

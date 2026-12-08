@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`13_R1_EXECUTION_PLAN.md`](13_R1_EXECUTION_PLAN.md) wherever they disagree. Kept as history.
+
 # Project Outpost · A working trading valley
 
 **Design target.** A player can point at a person on the road and say “That’s my Hauler taking spare planks to Greenrow. I need the food they’ll bring back.” Make that journey understandable before expanding the economy. Keep the valley playable as an open-ended town even for someone who never clears a nest.

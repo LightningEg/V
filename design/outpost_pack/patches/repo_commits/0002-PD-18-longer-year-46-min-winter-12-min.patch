@@ -1,0 +1,103 @@
+From b2ccecf03bcede3390d18e7994507ad4f5d83c81b36e7cee413da09944b816f1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 20:42:42 +0200
+Subject: [PATCH 2/3] PD-18: longer year (~46 min, winter ~12 min)
+
+Owner decision 2026-12-08: one winter per session, time to prepare.
+- data/balance.json clock.season_days [3,3,2,3] -> [6,6,5,6] (23 days x 2 min). Day length and
+  every per-day rate (regrowth, restock, house use, wanderers) unchanged.
+- sim_tests checks the shipped calendar (23-day year, season boundaries).
+- m4/m6 season-rule tests run on a compact fixture calendar (3/3/2/3) set in their make(); the
+  rules they check (season modifiers, heating, forecasts) are unchanged.
+Ran: m4 49/49, m6 50/50, sim 115/115, m3, econ, look, phase0, m7_report green. Full gate at
+the end of batch 1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ data/balance.json  |  8 ++++----
+ tests/m4_tests.gd  |  3 +++
+ tests/m6_tests.gd  |  3 +++
+ tests/sim_tests.gd | 19 ++++++++++---------
+ 4 files changed, 20 insertions(+), 13 deletions(-)
+
+diff --git a/data/balance.json b/data/balance.json
+index 0150ffb..dd94acb 100644
+--- a/data/balance.json
++++ b/data/balance.json
+@@ -249,10 +249,10 @@
+     "max_steps_per_frame": 48,
+     "daylight_seconds": 90,
+     "season_days": [
+-      3,
+-      3,
+-      2,
+-      3
++      6,
++      6,
++      5,
++      6
+     ]
+   },
+   "hero": {
+diff --git a/tests/m4_tests.gd b/tests/m4_tests.gd
+index 9ab5541..a67acfd 100644
+--- a/tests/m4_tests.gd
++++ b/tests/m4_tests.gd
+@@ -21,6 +21,9 @@ const DUSK := 900
+ func make(seed_value: int = 501, day: int = 0) -> SimWorld:
+ 	var sim := SimWorld.new()
+ 	sim.setup(Config.load_data(), seed_value)
++	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
++	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
++	sim.clock.season_days = [3, 3, 2, 3]
+ 	sim.inventory.storage_capacity = 400
+ 	sim.settlement.tier = "engineers"
+ 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
+diff --git a/tests/m6_tests.gd b/tests/m6_tests.gd
+index 6019af2..683d601 100644
+--- a/tests/m6_tests.gd
++++ b/tests/m6_tests.gd
+@@ -23,6 +23,9 @@ const DAY := 1200
+ func make(seed_value: int = 701) -> SimWorld:
+ 	var sim := SimWorld.new()
+ 	sim.setup(Config.load_data(), seed_value)
++	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
++	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
++	sim.clock.season_days = [3, 3, 2, 3]
+ 	sim.inventory.storage_capacity = 400
+ 	sim.settlement.tier = "engineers"
+ 	sim.daynight.enabled = false
+diff --git a/tests/sim_tests.gd b/tests/sim_tests.gd
+index a90fa34..2db31bc 100644
+--- a/tests/sim_tests.gd
++++ b/tests/sim_tests.gd
+@@ -49,15 +49,16 @@ func _run() -> void:
+ 	check(sim.clock.describe()["day"] == 2, "one day of ticks advances the day")
+ 	var clock := Clock.new()
+ 	clock.configure(cfg["clock"])
+-	check(clock.days_per_year() == 11 and clock.ticks_per_day == 1200 and clock.daylight_ticks == 900, "a year is 11 days; a day is 120 s with 90 s of daylight")
+-	clock.advance(per_day * 3)
+-	check(clock.season() == "summer", "spring lasts 3 days, then summer")
+-	clock.advance(per_day * 3)
+-	check(clock.season() == "autumn", "summer lasts 3 days, then autumn")
+-	clock.advance(per_day * 2)
+-	check(clock.season() == "winter", "autumn lasts 2 days, then winter")
+-	clock.advance(per_day * 3)
+-	check(clock.season() == "spring" and clock.year() == 1 and clock.day_of_year() == 0, "winter lasts 3 days, then the year rolls over")
++	# PD-18 (owner decision 2026-12-08): a ~46-minute year, winter about 12 minutes.
++	check(clock.days_per_year() == 23 and clock.ticks_per_day == 1200 and clock.daylight_ticks == 900, "a year is 23 days; a day is 120 s with 90 s of daylight")
++	clock.advance(per_day * 6)
++	check(clock.season() == "summer", "spring lasts 6 days, then summer")
++	clock.advance(per_day * 6)
++	check(clock.season() == "autumn", "summer lasts 6 days, then autumn")
++	clock.advance(per_day * 5)
++	check(clock.season() == "winter", "autumn lasts 5 days, then winter")
++	clock.advance(per_day * 6)
++	check(clock.season() == "spring" and clock.year() == 1 and clock.day_of_year() == 0, "winter lasts 6 days (12 min), then the year rolls over")
+ 	clock.restore({"ticks": 0})
+ 	check(not clock.is_night() and clock.night_progress() == 0.0, "the day starts at dawn")
+ 	clock.advance(899)
+-- 
+2.43.0
+

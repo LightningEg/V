@@ -1,0 +1,420 @@
+From 143c235f2f248e64ac920d5cd6fb2502ca5596098fa1bd0be4bda5248efb9188 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 19:05:58 +0200
+Subject: [PATCH 3/5] Art track: world colours from the brief palette, warmer
+ light, roofs by role, labels never hidden
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- scripts/view/outpost_palette.gd: the ASSET_BRIEF palette + derived shades (same as
+  assets/materials/palette.json); snap() maps any opaque world colour to the nearest
+  palette colour in the SAME hue family (greens stay green). One switch (ENABLED) restores
+  the old colours. Translucent feedback overlays keep their colours.
+- Ground, regions, territory, HQ, deposit, nest, paths and borders use explicit palette
+  colours; the nest boundary is Blight purple instead of amber tape.
+- Building roofs follow §2.2 by data role: station rust, holder/hut blue-grey, house red,
+  post military olive, lamp cream.
+- Warmer sun and cream ambient light (energy 0.8 / 0.4).
+- Every billboard Label3D gets no_depth_test so labels are never hidden behind trees/models.
+
+Evidence: visual smoke 63/63; draw calls 351 -> 347 at the raid capture (fewer distinct
+materials batch better). Desktop/xvfb only, not a phone measurement.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ scripts/view/field_art.gd           | 19 ++++--
+ scripts/view/outpost_palette.gd     | 92 +++++++++++++++++++++++++++++
+ scripts/view/outpost_palette.gd.uid |  1 +
+ scripts/world/bootstrap_world.gd    | 64 ++++++++++++--------
+ tests/look_tests.gd                 | 30 +++++++++-
+ 5 files changed, 174 insertions(+), 32 deletions(-)
+ create mode 100644 scripts/view/outpost_palette.gd
+ create mode 100644 scripts/view/outpost_palette.gd.uid
+
+diff --git a/scripts/view/field_art.gd b/scripts/view/field_art.gd
+index 174d8f2..49b37f1 100644
+--- a/scripts/view/field_art.gd
++++ b/scripts/view/field_art.gd
+@@ -1,10 +1,13 @@
+ extends RefCounted
+ # Original low-poly geometry. No new collision objects or gameplay state.
++const Pal=preload("res://scripts/view/outpost_palette.gd")
++## Region ground by 3x3 index (row-major from the north-west); the HQ centre (4) uses the main ground.
++const REGION_COLORS:=["sage_dk2","olive","concrete_dark","leaf_dk","olive_dk","concrete_dk","olive_dk","sage_dk","military_olive"]
+ static var box_meshes: Dictionary={}
+ static var flat_materials: Dictionary={}
+ static func material(color: Color) -> StandardMaterial3D:
+ 	var mat:=StandardMaterial3D.new()
+-	mat.albedo_color=color
++	mat.albedo_color=Pal.snap(color) if color.a>=0.99 else color
+ 	mat.roughness=0.96
+ 	return mat
+ 
+@@ -138,7 +141,7 @@ static func terrain(parent: Node3D) -> void:
+ 	for i in range(points.size()):
+ 		var transform:=Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),points[i])
+ 		batch.set_instance_transform(i,transform)
+-		batch.set_instance_color(i,Color("#829473") if i%3==0 else Color("#536e57"))
++		batch.set_instance_color(i,Pal.color("sage") if i%3==0 else Pal.color("olive_dk"))
+ 	var instance:=MultiMeshInstance3D.new()
+ 	instance.name="GroundFlecks"
+ 	instance.multimesh=batch
+@@ -240,7 +243,9 @@ static func regions(parent: Node3D) -> void:
+ 	var root:=Node3D.new()
+ 	root.name="RegionTerrain"
+ 	parent.add_child(root)
+-	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
++	var colors: Array[Color]=[]
++	for n in REGION_COLORS:
++		colors.append(Pal.color(n))
+ 	for i in range(9):
+ 		if i==4:
+ 			continue
+@@ -255,9 +260,9 @@ static func nest(parent: Node3D,center: Vector3,half: Vector2) -> void:
+ 	# Amber dashed outline marks the exact arena boundary without new collision.
+ 	for side in [-1,1]:
+ 		for i in range(8):
+-			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Color("#bf9667"))
++			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Pal.color("blight_purple"))
+ 		for i in range(6):
+-			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Color("#bf9667"))
++			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Pal.color("blight_purple"))
+ 	# Low-profile debris is purely decorative and does not obstruct pathing.
+ 	for i in range(5):
+ 		var piece:=box(root,"Rubble",Vector3(0.32,0.09,0.22),center+Vector3(-2.9+i*1.4,0.08,-2.35),Color("#87796a"))
+@@ -268,7 +273,9 @@ static func _terrain_patches(parent: Node3D) -> void:
+ 	# no colliders, no random gameplay state, no overhead on owned building tiles.
+ 	var rng:=RandomNumberGenerator.new()
+ 	rng.seed=19372
+-	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
++	var colors: Array[Color]=[]
++	for n in REGION_COLORS:
++		colors.append(Pal.color(n))
+ 	var positions: Array[Vector3]=[]
+ 	for i in range(560):
+ 		var p:=Vector3(rng.randf_range(-23.5,23.5),0.019,rng.randf_range(-23.5,23.5))
+diff --git a/scripts/view/outpost_palette.gd b/scripts/view/outpost_palette.gd
+new file mode 100644
+index 0000000..1505b7a
+--- /dev/null
++++ b/scripts/view/outpost_palette.gd
+@@ -0,0 +1,92 @@
++extends RefCounted
++## Project Outpost palette (ASSET_BRIEF §2.1/§2.2) for code-drawn world geometry.
++## Mirrors assets/materials/palette.json: base colours plus the derived shades used by the 3D assets
++## (_dk = x0.80, _dk2 = x0.64, _lt = +18 % toward white). `snap()` maps any world colour onto the palette
++## while keeping its hue family, so placeholder geometry sits in the same world as the models.
++## Set ENABLED=false to see the old colours (one switch, no other code changes).
++const ENABLED := true
++
++const BASE := {
++	"olive_dark": "#4A5638", "olive": "#6B7B4B", "sage": "#8A9A5B", "leaf": "#7E9A4E",
++	"wood_dark": "#5C3D26", "wood": "#8B5E3C", "wood_light": "#A9774F", "rust": "#B5562B", "rust_light": "#C9733A",
++	"concrete_dark": "#5E5E5A", "concrete": "#8C8C86", "concrete_light": "#B4B2A9", "cream": "#E8DFC8",
++	"water": "#4E8FA3", "snow": "#F2F4F5", "lamp_yellow": "#F2C14E", "blight_purple": "#8E3FD1",
++	"blight_glow": "#C77DFF", "storage_bluegrey": "#5F7482", "housing_red": "#A8463A", "military_olive": "#5B6B3A",
++	"ink": "#2B2B28",
++}
++const FAMILIES := {
++	"green": ["olive_dark", "olive", "sage", "leaf", "military_olive"],
++	"brown": ["wood_dark", "wood", "wood_light"],
++	"orange": ["rust", "rust_light", "wood_light"],
++	"grey": ["concrete_dark", "concrete", "concrete_light", "ink"],
++	"blue": ["storage_bluegrey", "water"],
++	"red": ["housing_red", "rust"],
++	"yellow": ["lamp_yellow", "cream", "wood_light"],
++	"light": ["cream", "concrete_light", "snow"],
++	"purple": ["blight_purple", "blight_glow"],
++}
++static var _family_colors: Dictionary = {}
++static var _cache: Dictionary = {}
++
++static func color(name: String) -> Color:
++	var parts := name.rsplit("_", true, 1)
++	if parts.size() == 2 and parts[1] in ["dk", "dk2", "lt"] and BASE.has(parts[0]):
++		return shade(Color(BASE[parts[0]]), parts[1])
++	return Color(BASE[name])
++
++static func shade(c: Color, level: String) -> Color:
++	match level:
++		"dk": return Color(c.r * 0.80, c.g * 0.80, c.b * 0.80, c.a)
++		"dk2": return Color(c.r * 0.64, c.g * 0.64, c.b * 0.64, c.a)
++		"lt": return Color(c.r + (1.0 - c.r) * 0.18, c.g + (1.0 - c.g) * 0.18, c.b + (1.0 - c.b) * 0.18, c.a)
++	return c
++
++static func _family(c: Color) -> String:
++	var h := c.h * 360.0
++	if c.s < 0.13:
++		return "light" if c.v > 0.86 else "grey"
++	if h >= 255.0 and h < 320.0:
++		return "purple"
++	if h >= 170.0 and h < 255.0:
++		return "blue"
++	if h >= 65.0 and h < 170.0:
++		return "green"
++	if h >= 42.0:
++		return "yellow" if c.v > 0.72 else "green"
++	if h >= 18.0:
++		if c.v > 0.84 and c.s < 0.45:
++			return "light"
++		return "orange" if c.s > 0.5 and c.v > 0.6 else "brown"
++	return "red" if c.s > 0.35 else "brown"
++
++static func _candidates(family: String) -> Array:
++	if not _family_colors.has(family):
++		var out: Array = []
++		for base_name in FAMILIES[family]:
++			var base := Color(BASE[base_name])
++			for level in ["", "dk", "dk2", "lt"]:
++				if level != "" and base_name in ["lamp_yellow", "blight_glow"]:
++					continue
++				out.append(shade(base, level) if level != "" else base)
++		_family_colors[family] = out
++	return _family_colors[family]
++
++## Nearest palette colour (base or shade) within the colour's hue family; alpha is preserved.
++static func snap(c: Color) -> Color:
++	if not ENABLED:
++		return c
++	var key := c.to_rgba32()
++	if _cache.has(key):
++		return _cache[key]
++	var best: Color = c
++	var best_d: float = INF
++	for item in _candidates(_family(c)):
++		var p: Color = item
++		var rm: float = (c.r + p.r) * 0.5
++		var d: float = (2.0 + rm) * pow(c.r - p.r, 2) + 4.0 * pow(c.g - p.g, 2) + (3.0 - rm) * pow(c.b - p.b, 2)
++		if d < best_d:
++			best_d = d
++			best = p
++	var out: Color = Color(best.r, best.g, best.b, c.a)
++	_cache[key] = out
++	return out
+diff --git a/scripts/view/outpost_palette.gd.uid b/scripts/view/outpost_palette.gd.uid
+new file mode 100644
+index 0000000..850751d
+--- /dev/null
++++ b/scripts/view/outpost_palette.gd.uid
+@@ -0,0 +1 @@
++uid://x8d6cwyo8my5
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index c227d72..892e8bc 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -24,6 +24,8 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
+ const Autonomy = preload("res://scripts/systems/autonomy.gd")
+ const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
+ const Art=preload("res://scripts/view/field_art.gd")
++const Pal=preload("res://scripts/view/outpost_palette.gd")
++const Content=preload("res://scripts/core/content.gd")
+ const DisplayProfile=preload("res://scripts/view/display_profile.gd")
+ var display_profile:=DisplayProfile.new()
+ var baked_draw_reduction:=0
+@@ -156,25 +158,25 @@ func _ready() -> void:
+ 	var env_node := WorldEnvironment.new()
+ 	var environment := Environment.new()
+ 	environment.background_mode = Environment.BG_COLOR
+-	environment.background_color = Color("#25352e")
++	environment.background_color = Pal.color("olive_dark_dk2")
+ 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+-	environment.ambient_light_color = Color("#d6e0ce")
+-	environment.ambient_light_energy = 0.36
++	environment.ambient_light_color = Pal.color("cream")
++	environment.ambient_light_energy = 0.4
+ 	env_node.environment = environment
+ 	add_child(env_node)
+ 	var sun := DirectionalLight3D.new()
+ 	sun.name = "Sun"
+ 	sun.rotation_degrees = Vector3(-50, -30, 0)
+-	sun.light_energy = 0.78
+-	sun.light_color=Color("#f4e9d5")
++	sun.light_energy = 0.8
++	sun.light_color=Color("#f5e4c6")
+ 	sun.directional_shadow_max_distance=46.0
+ 	sun.shadow_enabled = true
+ 	add_child(sun)
+-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#617861"), true)
+-	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
+-	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
+-	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Color("#445b4f"), true)
+-	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Color("#445b4f"), true)
++	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Pal.color("olive_dk"), true)
++	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Pal.color("wood_dark"), true)
++	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Pal.color("wood_dark"), true)
++	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Pal.color("wood_dark"), true)
++	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Pal.color("wood_dark"), true)
+ 
+ 	var territory := Node3D.new()
+ 	territory.name = "Territory"
+@@ -182,13 +184,13 @@ func _ready() -> void:
+ 	var cell := float(world["cell_size"])
+ 	var cells := int(world["section_cells"])
+ 	var section := cell * cells
+-	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#798b72"))
++	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Pal.color("olive"))
+ 	for i in range(cells + 1):
+ 		var p := -section / 2.0 + i * cell
+-		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#70826c"))
+-		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#70826c"))
+-	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Color("#354b47"), true)
+-	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Color("#263833"))
++		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Pal.color("olive_dk"))
++		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Pal.color("olive_dk"))
++	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Pal.color("concrete"), true)
++	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Pal.color("storage_bluegrey"))
+ 	Art.hq(self)
+ 	Art.terrain(self)
+ 	Art.regions(self)
+@@ -217,7 +219,7 @@ func _ready() -> void:
+ 		Art.food(resources,pos,i)
+ 		_add_resource(resources, "food", i, pos)
+ 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
+-	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#78564b"))
++	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Pal.color("concrete_dark_dk"))
+ 	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
+ 	for root_name in ["HQDetails","SupplyStackDetails","NestDetails"]:
+ 		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
+@@ -239,7 +241,7 @@ func _ready() -> void:
+ 	player.bind(sim.hero)
+ 	player.move_speed = float(player_config["move_speed"])
+ 	_deposit_center = Layout.HQ_PAD
+-	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
++	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Pal.color("storage_bluegrey_lt"))
+ 	pad.visible = true
+ 	_label("DEPOSIT", Vector3(_deposit_center.x, 0.58, _deposit_center.z + 2.32), Color("#fff4d6"))
+ 	add_child(player)
+@@ -1143,7 +1145,7 @@ func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color:
+ 	mesh.size = size
+ 	visual.mesh = mesh
+ 	var mat := StandardMaterial3D.new()
+-	mat.albedo_color = color
++	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
+ 	visual.material_override = mat
+ 	node.add_child(visual)
+ 	parent.add_child(node)
+@@ -1159,7 +1161,7 @@ func _disk(parent: Node3D, node_name: String, radius: float, pos: Vector3, color
+ 	mesh.height = 0.02
+ 	visual.mesh = mesh
+ 	var mat := StandardMaterial3D.new()
+-	mat.albedo_color = color
++	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
+ 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+ 	visual.material_override = mat
+ 	parent.add_child(visual)
+@@ -1258,7 +1260,7 @@ func _create_paths() -> void:
+ 			var a: Vector3 = route[i]
+ 			var b: Vector3 = route[i+1]
+ 			var offset := b-a
+-			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Color("#9f977a"))
++			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Pal.color("concrete_light_dk"))
+ 			strip.rotation.y = atan2(offset.x,offset.z)
+ 			index += 1
+ 	# Non-solid decorative crates/low crops mark the resource types without blocking routes.
+@@ -1342,6 +1344,18 @@ const BUILDING_LOOK:={
+ 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
+ 	"_default":{"height":2.0,"color":Color("#888888")}}
+ 
++## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
++## military olive, infrastructure cream).
++func _roof_color(kind: String) -> Color:
++	var role: String=str(Content.building(config["content"],kind).get("role","")) if config.has("content") else ""
++	match role:
++		"station": return Pal.color("rust")
++		"holder", "hut": return Pal.color("storage_bluegrey")
++		"house": return Pal.color("housing_red")
++		"post": return Pal.color("military_olive")
++		"lamp": return Pal.color("cream")
++	return Pal.color("concrete_dark")
++
+ func _spawn_building(item: Dictionary) -> void:
+ 	var rect: Rect2=item["rect"]
+ 	var center:=rect.get_center()
+@@ -1354,7 +1368,7 @@ func _spawn_building(item: Dictionary) -> void:
+ 	group.name=name_id
+ 	building_root.add_child(group)
+ 	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
+-	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
++	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
+ 	Art.building(group,kind,rect,height)
+ 	var entry: Vector3=item["access"]
+ 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
+@@ -1426,11 +1440,11 @@ func _rebuild_buildings() -> void:
+ 
+ func _spawn_section(section: Vector2i) -> void:
+ 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
+-	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
++	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
+ 	for i in range(9):
+ 		var p: float=-8.0+i*2
+-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#70826c"))
+-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#70826c"))
++		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
++		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+ 
+ func _refresh_perimeter() -> void:
+ 	var old:=territory_extra.get_node_or_null("Perimeter")
+@@ -1446,7 +1460,7 @@ func _refresh_perimeter() -> void:
+ 			if settlement.owned.has(section+d):
+ 				continue
+ 			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
+-			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
++			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Pal.color("cream_dk"))
+ 
+ ## Advance workers only (no policies), e.g. for fixtures and unsafe-context frames.
+ func _tick_workers(delta: float) -> void:
+diff --git a/tests/look_tests.gd b/tests/look_tests.gd
+index 601bba4..8afa092 100644
+--- a/tests/look_tests.gd
++++ b/tests/look_tests.gd
+@@ -1,9 +1,10 @@
+ extends SceneTree
+ ## Look & animation wiring: clips follow sim state, feet stay planted, crowds desync,
+-## labels stay visible. (Palette checks are added by the art-track palette patch.)
++## world colours stay on the asset palette, roofs follow the brief's category code, labels stay visible.
+ const MAIN = preload("res://scenes/main.tscn")
+ const World = preload("res://scripts/world/bootstrap_world.gd")
+ const ActorModel = preload("res://scripts/view/actor_model.gd")
++const Pal = preload("res://scripts/view/outpost_palette.gd")
+ var n := 0
+ var fail := 0
+ func _initialize() -> void:
+@@ -70,6 +71,33 @@ func _run() -> void:
+ 	walker._pose_figure()
+ 	check(wf.clip == "hit", "struck infected plays the hit flinch (got %s)" % wf.clip)
+ 
++	# --- world colours stay on the asset palette (palette.json is the art pipeline's source of truth)
++	var json := JSON.new()
++	check(json.parse(FileAccess.get_file_as_string("res://assets/materials/palette.json")) == OK, "palette.json parses")
++	var colors: Dictionary = json.data["colors"]
++	var mismatched := []
++	var keys: Array = Pal.BASE.keys() + ["olive_dk", "sage_dk2", "concrete_light_dk", "storage_bluegrey_lt", "wood_light_dk"]
++	for key in keys:
++		if not colors.has(key):
++			mismatched.append(key)
++			continue
++		var want := Color(colors[key]["hex"])
++		var got := Pal.color(key)
++		if maxf(absf(want.r - got.r), maxf(absf(want.g - got.g), absf(want.b - got.b))) > 1.5 / 255.0:
++			mismatched.append(key)
++	check(mismatched.is_empty(), "code palette matches palette.json (mismatch: %s)" % str(mismatched))
++	var g := Pal.snap(Color("#617861"))
++	check(g.g > g.r and g.g > g.b, "snapping keeps greens green (%s)" % g.to_html(false))
++	var overlay: Node3D = world._box(world, "LookTestOverlay", Vector3.ONE, Vector3(0, -5, 0), Color(0.9, 0.3, 0.2, 0.4))
++	var overlay_mat := (overlay.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
++	check(overlay_mat.albedo_color == Color(0.9, 0.3, 0.2, 0.4), "translucent feedback colours are not snapped")
++	var opaque: Node3D = world._box(world, "LookTestOpaque", Vector3.ONE, Vector3(0, -5, 0), Color("#445b4f"))
++	check(((opaque.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color == Pal.snap(Color("#445b4f")), "opaque world colours are snapped to the palette")
++	check(Pal.snap(Color("#9a9d98")).s < 0.13, "greys snap to greys")
++
++	# --- roofs follow ASSET_BRIEF §2.2 by building role
++	check(world._roof_color("sawmill") == Pal.color("rust") and world._roof_color("depot") == Pal.color("storage_bluegrey") and world._roof_color("house") == Pal.color("housing_red") and world._roof_color("guard_post") == Pal.color("military_olive"), "roof colours follow building roles")
++
+ 	# --- billboard labels are never hidden behind geometry
+ 	var hidden := 0
+ 	for label in world.find_children("*", "Label3D", true, false):
+-- 
+2.43.0
+

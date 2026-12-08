@@ -1,0 +1,644 @@
+From 875cb0855339ed0a334e32661fdef6a5d826ea3e1d2115c59e39b7c9d5c56fe6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 11:01:00 +0200
+Subject: [PATCH 12/12] Readable HUD and world: icon resource bar, storage
+ warning, goal ribbon, role/state icons, carried goods
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+UI audit (screenshots in the improvement pack): the top bar showed 3 of 10 goods as text, so the
+goods filling storage (water, planks) were invisible; no goal after the opening; a raid line always
+on; workers labelled 'R4 · W0'; no in-world sign of a stuck station.
+
+- HUD (slice_hud.gd): one icon chip per good (wood/scrap/food/water always, others once stored),
+  storage meter 'used/cap' (amber at 90%, red 'FULL'), clock 'Winter 9 ☾' replaces the brand text,
+  HP/Bag text inside the bars, the Phase 1 raid line hides while safe.
+- Goal ribbon (bootstrap_world._update_goal_ribbon): 'Goal · Settlers: 4/5 people in supplied
+  houses' then 'Engineers: 7/10 Settlers · supplied L2 house ✗', with a progress bar; replaces the
+  Phase 1 'Set Auto policies or explore' lines.
+- Workers (recruit.gd): role icon over the head (good icon for gatherers, role icons, night,
+  injured); text only when injured; the carried good's prop on the back socket instead of a crate.
+- Stations: a fact icon over each station while it is not working (no operator, waiting for input,
+  output full), GDD 5.3.
+- Desire paths use the dirt/worn/paved tile models (flat boxes stay as fallback).
+- Facts: a storage line (fill, biggest goods, FULL warning) and the stock limits reached.
+- tests/ui_tests.gd 19/19 (in gate and CI). Full gate green, visual smoke 63/63.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ .github/workflows/p0-smoke.yml   |   2 +-
+ logs/CHANGELOG.md                |  16 +++++
+ scripts/actors/recruit.gd        |  39 ++++++++++--
+ scripts/ui/facts_panel.gd        |  24 +++++++-
+ scripts/ui/slice_hud.gd          | 102 +++++++++++++++++++++++++++++--
+ scripts/world/bootstrap_world.gd |  98 +++++++++++++++++++++++++----
+ tests/econ_tests.gd.uid          |   1 +
+ tests/run_gate.sh                |   2 +-
+ tests/ui_tests.gd                | 100 ++++++++++++++++++++++++++++++
+ tests/ui_tests.gd.uid            |   1 +
+ 10 files changed, 362 insertions(+), 23 deletions(-)
+ create mode 100644 tests/econ_tests.gd.uid
+ create mode 100644 tests/ui_tests.gd
+ create mode 100644 tests/ui_tests.gd.uid
+
+diff --git a/.github/workflows/p0-smoke.yml b/.github/workflows/p0-smoke.yml
+index 096bfca..9a572a8 100644
+--- a/.github/workflows/p0-smoke.yml
++++ b/.github/workflows/p0-smoke.yml
+@@ -154,7 +154,7 @@ jobs:
+         shell: bash
+         run: |
+           set -euo pipefail
+-          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests; do
++          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests; do
+             limit=240; [ "$t" = m4_tests ] && limit=600
+             timeout ${limit}s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
+             if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi
+diff --git a/logs/CHANGELOG.md b/logs/CHANGELOG.md
+index ae662b5..dfbea1b 100644
+--- a/logs/CHANGELOG.md
++++ b/logs/CHANGELOG.md
+@@ -192,3 +192,19 @@ Append new dated entries below. Summaries should describe what actually changed,
+   Settlers needs 5 people in supplied houses instead of 6 (26 -> 22 min). Owner can revert either.
+ - Not done: claim cost to planks, carry speed 2.2 m/s, 60 NPC + 40 building perf run, rendered mid-game captures,
+   Engineers bot plan, phone measurements.
++
++## Economy and readability audit (2026-12-08)
++- Evidence: reference bot run for 120 simulated min (seeds 7, 3). Before: the economy froze from ~55 min
++  (storage 180/180 with water and planks, food 4, every house unsupplied, kiln "no operator" 100%) and
++  Settlers was 22.0 min on every seed = the first day of spring (calendar-set, not play-set).
++- Economy (commit "Economy audit"): kiln is a start building operable by Survivors (GDD 11.2; owner may
++  revert: 3 data lines); recovery exemption for paused residents (`SimHousing.operating_tier`); station
++  stock limits (`jobs.default_max_stock`, command `jobs/max_stock`, saved). After: 120 min keep moving,
++  all houses supplied, Settlers 18.0 min. `tests/econ_tests.gd` 21/21.
++- Readability (commit "Readable HUD and world"): icon chip per good + storage meter (amber 90%, FULL),
++  season/day clock, tier goal ribbon with progress, raid line hidden while safe, role icons over workers
++  (debug "R4 · W0" text removed), carried goods on the back socket, station state icons, path tile
++  models, storage line in facts. `tests/ui_tests.gd` 19/19.
++- Limitations: desktop headless + xvfb only; no device FPS measured for the extra sprites/props.
++  Open work: `Outpost_Improvement_Pack/02_WORK_ORDERS.md` (resource fields, building assignment,
++  building card, people panel, build drawer, camera, legacy tabs, population cap decision).
+diff --git a/scripts/actors/recruit.gd b/scripts/actors/recruit.gd
+index 45b31d6..0a002db 100644
+--- a/scripts/actors/recruit.gd
++++ b/scripts/actors/recruit.gd
+@@ -81,6 +81,14 @@ var _label: Label3D
+ var _body: MeshInstance3D
+ var _material: StandardMaterial3D
+ var _cargo_mesh: MeshInstance3D
++## Readability (UI audit): a small role icon over the head instead of "R4 · W0" debug text, and the
++## carried good itself on the back (the carried-goods props), so every number has a person carrying it.
++var _role_icon: Sprite3D
++var _shown_icon := ""
++var _shown_cargo := "-"
++const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "transporter": "roles/transporter",
++	"operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "guard": "roles/fighter",
++	"idle": "facts/idle"}
+ var _shown := Vector3.ZERO
+ 
+ func bind(worker: SimWorker) -> void:
+@@ -125,6 +133,13 @@ func _ready() -> void:
+ 	_label.outline_size=7
+ 	_label.pixel_size = 0.009
+ 	add_child(_label)
++	_role_icon = Sprite3D.new()
++	_role_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	_role_icon.no_depth_test = true
++	_role_icon.pixel_size = 0.0055
++	_role_icon.position.y = 1.62
++	_role_icon.render_priority = 2
++	add_child(_role_icon)
+ 	_refresh()
+ 
+ func request_role(value: String) -> void:
+@@ -209,11 +224,25 @@ func _refresh() -> void:
+ 	if _label == null:
+ 		return
+ 	visible=health_status!="dead"
+-	_label.visible=health_status=="injured" or (role!="idle" and state!="target met")
+-	var abbrev: String={"wood":"W","scrap":"S","food":"F","guard":"G","idle":"-"}.get(role,"-")
+-	_label.text="R%d · %s%d" % [recruit_id+1,abbrev,cargo] if health_status=="healthy" else "R%d · INJURED" % (recruit_id+1)
+-	_label.position.y=1.48+float(recruit_id%3)*0.16
+-	_cargo_mesh.visible = cargo > 0
++	# Text only when something needs attention; otherwise the role icon says what they do.
++	_label.visible=health_status=="injured"
++	_label.text="%s · injured" % sim.person_name if "person_name" in sim and sim.person_name!="" else "R%d · injured" % (recruit_id+1)
++	_label.position.y=1.9
++	var icon_key: String="facts/injured" if health_status=="injured" else ("facts/night" if state=="sleeping" else str(ROLE_ICONS.get(role,"facts/idle")))
++	if icon_key!=_shown_icon:
++		_shown_icon=icon_key
++		var path:="res://assets/ui/icons/%s.svg" % icon_key
++		_role_icon.texture=load(path) if ResourceLoader.exists(path) else null
++	_role_icon.visible=_role_icon.texture!=null and health_status!="dead"
++	var carried: String=cargo_kind if cargo>0 else ""
++	if _figure is ActorModel:
++		_cargo_mesh.visible=false
++		if carried!=_shown_cargo:
++			_shown_cargo=carried
++			var prop_path:="res://assets/models/carry/%s.glb" % carried
++			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
++	else:
++		_cargo_mesh.visible = cargo > 0
+ 	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0")}
+ 	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
+ 
+diff --git a/scripts/ui/facts_panel.gd b/scripts/ui/facts_panel.gd
+index 4aa79e1..6cfd9a1 100644
+--- a/scripts/ui/facts_panel.gd
++++ b/scripts/ui/facts_panel.gd
+@@ -82,6 +82,28 @@ static func forecast_text(f: Dictionary) -> String:
+ 		text+=" Heating %d fuel/day for %d houses; fuel lasts %s." % [int(f["heating_fuel_per_day"]),int(f["houses"]),"—" if float(f["fuel_days"]) < 0.0 else "%.1f days" % float(f["fuel_days"])]
+ 	return text
+ 
++## Storage at a glance (economy audit): how full it is, what fills it, and the stock limits that
++## stop stations from flooding it. Facts only; the player changes limits.
++static func storage_text(sim) -> String:
++	var ledger=sim.inventory
++	var stock: Dictionary=ledger.stock_snapshot()
++	var stored: int=ledger.stock_total()
++	var cap: int=ledger.storage_capacity
++	var goods: Array=stock.keys()
++	goods.sort_custom(func(a,b): return int(stock[a])>int(stock[b]))
++	var top: Array=[]
++	for g in goods.slice(0,3):
++		if int(stock[g])>0:
++			top.append("%s %d" % [str(g),int(stock[g])])
++	var text: String="Storage %d/%d%s · most: %s." % [stored,cap," — FULL: gatherers cannot drop off" if stored>=cap else "",", ".join(top)]
++	var limited: Array=[]
++	for g in sim.job_board.max_stock:
++		if int(stock.get(g,0))>=int(sim.job_board.max_stock[g]):
++			limited.append("%s (limit %d)" % [str(g),int(sim.job_board.max_stock[g])])
++	if not limited.is_empty():
++		text+=" Stations paused at their stock limit: %s." % ", ".join(limited)
++	return text
++
+ static func goods_text(rows: Array) -> String:
+ 	var lines: Array = []
+ 	for r in rows:
+@@ -100,7 +122,7 @@ func refresh(world,show_panel: bool) -> void:
+ 	if not show_panel:
+ 		return
+ 	var facts=world.sim.facts
+-	forecast_label.text=forecast_text(facts.forecast())
++	forecast_label.text=storage_text(world.sim)+"\n"+forecast_text(facts.forecast())
+ 	goods_label.text=goods_text(facts.rows())
+ 	roles_label.text=roles_text(facts.role_rows())
+ 	var rows: Array=facts.station_rows()
+diff --git a/scripts/ui/slice_hud.gd b/scripts/ui/slice_hud.gd
+index ca6092e..41e6dec 100644
+--- a/scripts/ui/slice_hud.gd
++++ b/scripts/ui/slice_hud.gd
+@@ -7,6 +7,17 @@ signal speed_command
+ signal guide_command
+ var guide_button: Button
+ var tab_buttons: Dictionary={}
++## Readable top bar (UI audit, GDD 21): every stored good as an icon chip, a storage meter that
++## warns before it is full, the day/season clock and a goal bar under the objective.
++const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
++const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
++var clock_label: Label
++var resource_strip: HFlowContainer
++var resource_chips: Dictionary = {}
++var storage_chip: Label
++var goal_bar: ProgressBar
++var health_text: Label
++var cargo_text: Label
+ signal restart_command
+ signal sound_command
+ signal display_command
+@@ -57,18 +68,40 @@ func _ready() -> void:
+ 	panel.add_child(column)
+ 	var top := HBoxContainer.new()
+ 	column.add_child(top)
+-	var brand := _line(top,"OUTPOST",20,Color("#e8c681"))
+-	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	clock_label = _line(top,"OUTPOST",17,Color("#e8c681"))
++	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	clock_label.size_flags_stretch_ratio = 1.6
+ 	speed_button=_button(top,"1×",func():speed_command.emit(),40)
+ 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
+ 	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
+ 	guide_button=_button(top,"Map",func():guide_command.emit(),40)
+ 	stock_line = _line(column,"",16)
++	stock_line.hide()
++	var resources := HBoxContainer.new()
++	resources.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	column.add_child(resources)
++	resource_strip = HFlowContainer.new()
++	resource_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	resource_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	resource_strip.add_theme_constant_override("h_separation",10)
++	resource_strip.add_theme_constant_override("v_separation",2)
++	resources.add_child(resource_strip)
++	for kind in GOODS:
++		resource_chips[kind] = _chip(resource_strip, kind)
++	storage_chip = _line(resources,"",15,Color("#cfd8c8"))
++	storage_chip.clip_text=false
++	storage_chip.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+ 	var bars := HBoxContainer.new()
+ 	column.add_child(bars)
+ 	health = _bar(bars,Color("#8baf83"))
+ 	cargo = _bar(bars,Color("#d3ac65"))
++	health_text = _bar_text(health)
++	cargo_text = _bar_text(cargo)
+ 	objective_line = _line(column,"",17,Color("#e8c681"))
++	goal_bar = _bar(column,Color("#e2bc78"))
++	goal_bar.custom_minimum_size=Vector2(0,6)
++	goal_bar.max_value=1.0
++	goal_bar.hide()
+ 
+ 	faction_line = _line(column,"",15)
+ 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
+@@ -167,6 +200,61 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
+ 	parent.add_child(button)
+ 	return button
+ 
++## One resource chip: the good's icon and its stored amount.
++func _chip(parent: Control, kind: String) -> HBoxContainer:
++	var chip := HBoxContainer.new()
++	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	chip.add_theme_constant_override("separation",3)
++	var icon := TextureRect.new()
++	var path := "res://assets/ui/icons/goods/%s.svg" % kind
++	if ResourceLoader.exists(path):
++		icon.texture = load(path)
++	icon.custom_minimum_size = Vector2(22,22)
++	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
++	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
++	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	chip.add_child(icon)
++	var value := _line(chip,"0",16)
++	value.clip_text=false
++	value.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
++	value.custom_minimum_size.x=18
++	chip.tooltip_text = kind.capitalize()
++	parent.add_child(chip)
++	return chip
++
++func _bar_text(bar: ProgressBar) -> Label:
++	var label := Label.new()
++	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
++	label.add_theme_font_size_override("font_size",13)
++	label.add_theme_color_override("font_color",Color("#16241c"))
++	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
++	bar.add_child(label)
++	return label
++
++## Stored goods as icon chips: wood, scrap, food and water always, other goods once there are some.
++func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
++	for kind in GOODS:
++		var chip: HBoxContainer = resource_chips[kind]
++		var amount := int(stock.get(kind,0))
++		chip.visible = ALWAYS_SHOWN.has(kind) or amount > 0
++		(chip.get_child(1) as Label).text = str(amount)
++	var share := float(stored) / float(maxi(1,storage_cap))
++	storage_chip.text = ("FULL %d/%d" if stored >= storage_cap else "%d/%d") % [stored,storage_cap]
++	storage_chip.add_theme_color_override("font_color",Color("#ef8f78") if share >= 1.0 else (Color("#f0c776") if share >= 0.9 else Color("#cfd8c8")))
++	storage_chip.tooltip_text = "Storage used. When it is full, gatherers cannot drop off."
++
++## The clock replaces the old brand text: day, season and night at a glance.
++func update_clock(season: String, day: int, night: bool) -> void:
++	clock_label.text = "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
++	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
++
++## Goal ribbon progress (0..1); a negative value hides the bar.
++func update_goal_progress(fraction: float) -> void:
++	goal_bar.visible = fraction >= 0.0
++	goal_bar.value = clampf(fraction,0.0,1.0)
++
+ func _line(parent: Control, caption: String, font_size: int, color: Color = Color("#e7e7db")) -> Label:
+ 	var label := Label.new()
+ 	label.text=caption
+@@ -233,17 +321,21 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag:
+ 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
+ 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
+ 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
++	faction_line.visible=false
++	health_text.text="HP %d" % hp
++	cargo_text.text="Bag %d/%d" % [carry,cap]
++	update_resources(stock,stored,storage_cap)
+ 
+ func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: bool) -> void:
+ 	if safe:
+-		nav_line.text="Recruits %d · %s" % [population,"HQ ready" if assigned else "Assign a recruit"]
++		nav_line.text="People %d · %s" % [population,"at HQ" if assigned else "Manage HQ → give someone a job"]
+ 	else:
+ 		var direction := ""
+ 		if absf(offset.z)>1.0:
+ 			direction+="N" if offset.z<0 else "S"
+ 		if absf(offset.x)>1.0:
+ 			direction+="W" if offset.x<0 else "E"
+-		nav_line.text="Recruits %d · HQ %s %.0fm" % [population,direction,offset.length()]
++		nav_line.text="People %d · HQ %s %.0fm" % [population,direction,offset.length()]
+ 
+ func update_gear(text: String) -> void:
+ 	gear_line.text=text
+@@ -277,6 +369,8 @@ func _apply_safe_area() -> void:
+ 
+ func update_risk_status(value: String) -> void:
+ 	risk_line.text=value
++	# Phase 1 raid status: only worth a line when something is actually wrong.
++	risk_line.visible=not (value.ends_with("SAFE") and value.contains("Gate 100/100"))
+ 	risk_line.add_theme_color_override("font_color",Color("#b9c6b5") if value.ends_with("SAFE") else (Color("#e4c081") if value.ends_with("RECOVER") else Color("#efa58b")))
+ 
+ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> void:
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index fe28a48..81b5006 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -736,6 +736,25 @@ func _refresh_house_icons() -> void:
+ 				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
+ 				badge.set_meta("tier",tier_name)
+ 
++## Station fact icons: waiting for input, output full, no operator (hidden while working).
++const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator"}
++func _refresh_station_icons() -> void:
++	if building_root==null:
++		return
++	for sid in sim.station_ids():
++		var group: Node=building_root.get_node_or_null(sid)
++		if group==null:
++			continue
++		var icon: Sprite3D=group.get_node_or_null("StateIcon")
++		if icon==null:
++			continue
++		var station=sim.stations[sid]
++		var key: String=STATION_STATE_ICONS.get(station.state,"")
++		icon.visible=key!=""
++		if icon.visible and icon.get_meta("state","")!=key:
++			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
++			icon.set_meta("state",key)
++
+ ## Night as a light lerp (ambient never below 0.3 so silhouettes stay readable), winter as a cool tint.
+ func _update_daylight() -> void:
+ 	if _sun==null or _environment==null:
+@@ -766,12 +785,16 @@ func _refresh_path_tiles() -> void:
+ 			layer.name="PathTier%d" % (tier+1)
+ 			var multimesh:=MultiMesh.new()
+ 			multimesh.transform_format=MultiMesh.TRANSFORM_3D
+-			var mesh:=BoxMesh.new()
+-			mesh.size=Vector3(1.96,0.03,1.96)
+-			var material:=StandardMaterial3D.new()
+-			material.albedo_color=colors[tier]
+-			mesh.material=material
+-			multimesh.mesh=mesh
++			# The 2x2 m path tiles from the asset set (dirt, worn, paved); a flat box if one is missing.
++			var tile: Mesh=_glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
++			if tile==null:
++				var mesh:=BoxMesh.new()
++				mesh.size=Vector3(1.96,0.03,1.96)
++				var material:=StandardMaterial3D.new()
++				material.albedo_color=colors[tier]
++				mesh.material=material
++				tile=mesh
++			multimesh.mesh=tile
+ 			layer.multimesh=multimesh
+ 			add_child(layer)
+ 			_path_layers.append(layer)
+@@ -787,6 +810,27 @@ func _refresh_path_tiles() -> void:
+ 			var center: Vector3=settlement.cell_center(picked[i])
+ 			multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(center.x,0.02+0.005*tier,center.z)))
+ 
++## The first mesh of a static glb, with the shared palette material (view only; null if missing).
++func _glb_mesh(path: String) -> Mesh:
++	if not FileAccess.file_exists(path):
++		return null
++	var document:=GLTFDocument.new()
++	var state:=GLTFState.new()
++	if document.append_from_file(path,state)!=OK:
++		return null
++	var scene:=document.generate_scene(state)
++	var found: Mesh=null
++	for node in scene.find_children("*","MeshInstance3D",true,false):
++		if not str(node.name).ends_with("-colonly"):
++			found=(node as MeshInstance3D).mesh.duplicate()
++			break
++	scene.free()
++	if found!=null:
++		var palette: Material=load("res://assets/materials/palette.tres")
++		for i in found.get_surface_count():
++			found.surface_set_material(i,palette)
++	return found
++
+ ## A warm flat pool under every burning lamp, as wide as its gameplay radius.
+ func _refresh_lamp_pools() -> void:
+ 	if building_root==null:
+@@ -838,6 +882,7 @@ func _update_hud() -> void:
+ 	_update_daylight()
+ 	_refresh_lamp_pools()
+ 	_refresh_house_icons()
++	_refresh_station_icons()
+ 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
+ 	var combat_text := "Combat: safe / not engaged"
+ 	if guided_return:
+@@ -854,20 +899,18 @@ func _update_hud() -> void:
+ 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
+ 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
+ 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
++	var date_now:=sim.clock.describe()
++	_update_goal_ribbon()
+ 	if tracked_site>=0 and risk.site_state[tracked_site]!="open":
+ 		tracked_site=-1
+ 	if settlement.owned.size()>1 and risk.recovery_lock:
+ 		hud.objective_line.text="Next · HQ → Risk → recover or repair"
+-	elif settlement.owned.size()>1:
+-		if not autonomy.enabled:
+-			hud.objective_line.text="Next · Set Auto policies or explore"
+-		else:
+-			hud.objective_line.text="Outpost running · expand or explore"
+ 	if tracked_site>=0 and not risk.is_active() and not encounter_active:
+ 		var target:=risk.sites[tracked_site]
+ 		var delta:=Rules.planar_delta(sim.hero.position,target)
+ 		var direction: String=("N" if delta.z< -1.0 else ("S" if delta.z>1.0 else ""))+("W" if delta.x< -1.0 else ("E" if delta.x>1.0 else ""))
+ 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
++	hud.update_clock(str(date_now["season"]),int(date_now["day_of_year"]),bool(date_now["night"]))
+ 	hud.update_save_status(save_status)
+ 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
+ 	var date:=sim.clock.describe()
+@@ -901,6 +944,28 @@ func _update_hud() -> void:
+ 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
+ 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
+ 
++## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
++func _update_goal_ribbon() -> void:
++	if not hud.deposits_complete or not faction.first_assigned or risk.recovery_lock:
++		hud.update_goal_progress(-1.0)
++		return
++	var tiers: Array = sim.config["content"]["tiers"]["tiers"]
++	match sim.housing.settlement_tier:
++		"survivors":
++			var need: int = int(tiers[1]["reached_when"]["people_in_supplied_houses"])
++			var have: int = sim.housing.housed_count(1)
++			hud.objective_line.text="Goal · Settlers: %d/%d people in supplied houses" % [mini(have,need),need]
++			hud.update_goal_progress(float(have)/float(need))
++		"settlers":
++			var need2: Dictionary = tiers[2]["reached_when"]
++			var settlers: int = sim.housing.housed_count(1)
++			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
++			hud.objective_line.text="Goal · Engineers: %d/%d Settlers · supplied L2 house %s" % [mini(settlers,int(need2["settlers"])),int(need2["settlers"]),"✓" if l2 else "✗"]
++			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
++		_:
++			hud.objective_line.text="Goal · keep your outpost supplied and growing"
++			hud.update_goal_progress(-1.0)
++
+ func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
+ 	var id := "%s_%d" % [kind, index]
+ 	var marker := _disk(parent, "Marker_" + id, 0.75, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
+@@ -1621,6 +1686,17 @@ func _spawn_building(item: Dictionary) -> void:
+ 			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
+ 			icon.visible=false
+ 			group.add_child(icon)
++	if sim.stations.has(name_id) or settlement.spec(kind).has("station"):
++		# The station's fact state in the world (GDD 5.3): an icon only while it is NOT working,
++		# so a glance over the outpost shows every bottleneck.
++		var state_icon:=Sprite3D.new()
++		state_icon.name="StateIcon"
++		state_icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		state_icon.no_depth_test=true
++		state_icon.pixel_size=0.013
++		state_icon.position=Vector3(center.x,height+1.25,center.y)
++		state_icon.visible=false
++		group.add_child(state_icon)
+ 	if kind=="guard_post":
+ 		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
+ 		var mat: StandardMaterial3D=ring.material_override
+diff --git a/tests/econ_tests.gd.uid b/tests/econ_tests.gd.uid
+new file mode 100644
+index 0000000..60dabe3
+--- /dev/null
++++ b/tests/econ_tests.gd.uid
+@@ -0,0 +1 @@
++uid://cwjqi2wqmdeed
+diff --git a/tests/run_gate.sh b/tests/run_gate.sh
+index 787bc9f..5ef2862 100755
+--- a/tests/run_gate.sh
++++ b/tests/run_gate.sh
+@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
+ LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
+ mkdir -p "$LOGDIR"
+ status=0
+-for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests; do
++for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests; do
+   [ -f "tests/$t.gd" ] || continue
+   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
+   limit=240; [ "$t" = m4_tests ] && limit=600
+diff --git a/tests/ui_tests.gd b/tests/ui_tests.gd
+new file mode 100644
+index 0000000..90bdcf5
+--- /dev/null
++++ b/tests/ui_tests.gd
+@@ -0,0 +1,100 @@
++extends SceneTree
++## UI and readability audit (2026-12-08): the top bar shows every stored good as an icon chip
++## and warns when storage is full; the clock and the tier goal are always readable; stations
++## show their fact state as an icon; workers show their role as an icon and carry the real good
++## on their back; the facts tab explains storage and stock limits. View-only: no sim changes.
++const MAIN = preload("res://scenes/main.tscn")
++const World = preload("res://scripts/world/bootstrap_world.gd")
++const ActorModel = preload("res://scripts/view/actor_model.gd")
++const Facts = preload("res://scripts/ui/facts_panel.gd")
++var n := 0
++var fail := 0
++func _initialize() -> void:
++	call_deferred("_run")
++func check(ok: bool, caption: String) -> void:
++	n += 1
++	if ok:
++		print("PASS: ", caption)
++	else:
++		fail += 1
++		printerr("FAIL: ", caption)
++
++func _run() -> void:
++	var world := MAIN.instantiate() as World
++	root.add_child(world)
++	world.set_physics_process(false)
++	world.player.set_physics_process(false)
++	for i in 3:
++		await process_frame
++	var hud = world.hud
++
++	# --- top bar: icon chips for goods
++	hud.update_resources({"wood": 12, "scrap": 3, "food": 6, "water": 0, "planks": 5, "fuel": 0}, 26, 80)
++	var wood_chip: HBoxContainer = hud.resource_chips["wood"]
++	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
++	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
++	check(wood_chip.visible and (wood_chip.get_child(0) as TextureRect).texture != null and (wood_chip.get_child(1) as Label).text == "12", "wood shows as an icon chip with its amount")
++	check(hud.resource_chips["water"].visible, "the four basics are always shown, even at zero")
++	check(planks_chip.visible and not fuel_chip.visible, "other goods appear only once there are some")
++	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
++	hud.update_resources({"wood": 80}, 80, 80)
++	check(hud.storage_chip.text.begins_with("FULL"), "a full storage says FULL")
++	hud.update_clock("winter", 9, true)
++	check(hud.clock_label.text.begins_with("Winter 9"), "the clock shows season and day (%s)" % hud.clock_label.text)
++	hud.update_goal_progress(0.4)
++	check(hud.goal_bar.visible and is_equal_approx(hud.goal_bar.value, 0.4), "the goal ribbon has a progress bar")
++	hud.update_goal_progress(-1.0)
++	check(not hud.goal_bar.visible, "and hides it when there is no tier goal")
++	hud.update_risk_status("Spr D1 · Gate 100/100 · Healthy 3/3 · SAFE")
++	check(not hud.risk_line.visible, "the old raid status line stays hidden while all is well")
++	hud.update_risk_status("Spr D1 · Gate 80/100 · Healthy 3/3 · RAID")
++	check(hud.risk_line.visible, "and comes back when something is wrong")
++
++	# --- stations show their fact state as an icon (only when not working)
++	world.sim.inventory.receive_worker("wood", 40)
++	world.sim.inventory.receive_worker("scrap", 40)
++	var placed := false
++	for x in range(8, 16):
++		for y in range(8, 16):
++			if not placed and world.settlement.preview("kiln", Vector2i(x, y), false, [])["ok"]:
++				placed = world.settlement.place("kiln", Vector2i(x, y), false, [])
++	world.sim.sync_stations()
++	world._rebuild_buildings()
++	var sid: String = world.sim.station_ids()[0] if not world.sim.station_ids().is_empty() else ""
++	check(placed and sid != "", "fixture: a kiln is built")
++	world.sim.stations[sid].state = "no_operator"
++	world._refresh_station_icons()
++	var icon: Sprite3D = world.building_root.get_node(sid).get_node("StateIcon")
++	check(icon.visible and icon.texture != null and str(icon.get_meta("state")) == "no_operator", "a station without an operator shows the no-operator icon")
++	world.sim.stations[sid].state = "working"
++	world._refresh_station_icons()
++	check(not icon.visible, "a working station shows no icon")
++
++	# --- workers: role icon instead of debug text, the real good on their back
++	var r = world.recruits[0]
++	r.sim.role = "wood"
++	r.sim.cargo_kind = "wood"
++	r.sim.cargo = 4
++	r._refresh()
++	check(r._role_icon.visible and r._role_icon.texture != null and r._shown_icon == "goods/wood", "a wood gatherer shows the wood icon")
++	check(not r._label.visible, "no debug text over a healthy worker")
++	var figure := r.get_node_or_null("Figure") as ActorModel
++	if figure != null:
++		var socket := figure.find_child("Socket_back", true, false)
++		check(socket != null and socket.get_child_count() == 1, "the carried wood hangs on the back socket")
++		r.sim.cargo = 0
++		r._refresh()
++		check(socket.get_child_count() == 0 or socket.get_child(0).is_queued_for_deletion(), "and is gone after the drop-off")
++	r.sim.health_status = "injured"
++	r._refresh()
++	check(r._label.visible and r._shown_icon == "facts/injured", "an injured worker shows the injured icon and a name tag")
++	r.sim.health_status = "healthy"
++	r._refresh()
++
++	# --- facts: storage line names what fills it and any stock limit reached
++	world.sim.inventory.receive_worker("water", 25)
++	var text: String = Facts.storage_text(world.sim)
++	check(text.begins_with("Storage ") and text.contains("water") and text.contains("limit 20"), "facts explain storage and the water stock limit (%s)" % text)
++
++	print("UI and readability: %d/%d" % [n - fail, n])
++	quit(0 if fail == 0 else 1)
+diff --git a/tests/ui_tests.gd.uid b/tests/ui_tests.gd.uid
+new file mode 100644
+index 0000000..77d0d44
+--- /dev/null
++++ b/tests/ui_tests.gd.uid
+@@ -0,0 +1 @@
++uid://y3ucvrpp2dgf
+-- 
+2.43.0
+

@@ -1,0 +1,90 @@
+From fbcae608c7d03b89112f3683e71ccaebd134b33ed333613823cb592894569231 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 18:47:23 +0200
+Subject: [PATCH 1/5] Visual smoke: sandboxed save, close intro guide; guard
+ _tick_risk
+
+- tests/visual_smoke.gd used the real user:// session, so results depended on
+  whatever save existed (a stale save gave 6 FAIL + 75 script errors; a fresh
+  one left the intro guide covering 5 panel captures while checks passed).
+  It now uses its own save file, clears it before/after, closes the intro guide.
+- The raid fixture ticked _tick_risk 75x even when start_raid() was refused;
+  it now only ticks an accepted wave. _tick_risk also returns early when no
+  wave is active (defensive; the game loop already checks).
+
+Visual smoke: 63/63 on three consecutive runs, incl. one with a stale real save.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ scripts/world/bootstrap_world.gd |  2 ++
+ tests/visual_smoke.gd            | 14 ++++++++++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index b4d9426..dc16348 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -1950,6 +1950,8 @@ func _risk_attack(automatic: bool) -> int:
+ 	return hits
+ 
+ func _tick_risk(delta: float) -> void:
++	if not risk.is_active():
++		return
+ 	gather_elapsed=0.0
+ 	_highlight([])
+ 	if risk.active["kind"]=="patrol" and Vector3(sim.hero.position.x,0,sim.hero.position.z).distance_to(risk.active["center"])>5.5:
+diff --git a/tests/visual_smoke.gd b/tests/visual_smoke.gd
+index f1df3f5..d1e2ffb 100644
+--- a/tests/visual_smoke.gd
++++ b/tests/visual_smoke.gd
+@@ -1,6 +1,9 @@
+ extends SceneTree
+ const MAIN=preload("res://scenes/main.tscn")
+ const World=preload("res://scripts/world/bootstrap_world.gd")
++const Save=preload("res://scripts/core/session_save.gd")
++## Sandboxed save so results never depend on (or overwrite) a real player's session on this machine.
++const SMOKE_SAVE:="user://visual-smoke-session.dat"
+ var n:=0
+ var fail:=0
+ func _initialize() -> void:
+@@ -27,9 +30,13 @@ func capture(label: String) -> void:
+ 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
+ 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
+ func _run() -> void:
++	Save.clear(SMOKE_SAVE)
+ 	var world:=MAIN.instantiate() as World
++	world.save_path=SMOKE_SAVE
+ 	root.add_child(world)
+ 	world.autosave_enabled=false
++	# A fresh session opens the intro guide; close it so panel captures show the panels.
++	world.close_guide()
+ 	world.set_physics_process(false)
+ 	world.player.set_physics_process(false)
+ 	for dims in [Vector2i(540,960),Vector2i(450,1000),Vector2i(480,800)]:
+@@ -122,11 +129,13 @@ func _run() -> void:
+ 	if confirmation!=null:
+ 		confirmation.hide()
+ 		confirmation.queue_free()
+-	check(world.start_raid(0),"visual fixture accepts wave")
++	var wave_started:=world.start_raid(0)
++	check(wave_started,"visual fixture accepts wave")
+ 	world.place_hero(Vector3(0,0.8,-7.5))
+ 	world._update_camera()
+ 	for i in range(75):
+-		world._tick_risk(0.1)
++		if wave_started and world.risk.is_active():
++			world._tick_risk(0.1)
+ 	world._update_hud()
+ 	await wait_layout()
+ 	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
+@@ -144,5 +153,6 @@ func _run() -> void:
+ 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+ 	world.queue_free()
+ 	await process_frame
++	Save.clear(SMOKE_SAVE)
+ 	print("Visual portrait smoke: ",n-fail,"/",n)
+ 	quit(0 if fail==0 else 1)
+-- 
+2.43.0
+

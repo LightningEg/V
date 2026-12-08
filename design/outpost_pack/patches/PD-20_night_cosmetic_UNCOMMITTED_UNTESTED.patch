@@ -1,0 +1,112 @@
+diff --git a/data/balance.json b/data/balance.json
+index dd94acb..300ac63 100644
+--- a/data/balance.json
++++ b/data/balance.json
+@@ -248,6 +248,7 @@
+     ],
+     "max_steps_per_frame": 48,
+     "daylight_seconds": 90,
++    "night_sleep": false,
+     "season_days": [
+       6,
+       6,
+diff --git a/data/buildings.json b/data/buildings.json
+index 9de9c08..f1d714e 100644
+--- a/data/buildings.json
++++ b/data/buildings.json
+@@ -709,6 +709,7 @@
+     },
+     {
+       "id": "lamp_post",
++      "retired": true,
+       "name": "Lamp post",
+       "size": [
+         1,
+diff --git a/data/tiers.json b/data/tiers.json
+index aacd0ac..e8808bc 100644
+--- a/data/tiers.json
++++ b/data/tiers.json
+@@ -26,7 +26,6 @@
+         "herb_garden",
+         "clinic",
+         "barracks",
+-        "lamp_post",
+         "farm"
+       ],
+       "house_level": 1,
+diff --git a/scripts/sim/sim_daynight.gd b/scripts/sim/sim_daynight.gd
+index fe88c67..78d6e51 100644
+--- a/scripts/sim/sim_daynight.gd
++++ b/scripts/sim/sim_daynight.gd
+@@ -28,6 +28,10 @@ var _request_points: Array = []
+ 
+ func configure(world) -> void:
+ 	_world_ref = weakref(world)
++	# PD-20 (owner decision 2026-12-08): night is cosmetic. With clock.night_sleep false nobody
++	# goes to bed and work never stops at night; the sleep/lamp rules stay for fixtures that
++	# turn them back on.
++	enabled = bool(world.config["clock"].get("night_sleep", true))
+ 
+ # --- seasons ----------------------------------------------------------------
+ func season() -> String:
+diff --git a/scripts/systems/settlement.gd b/scripts/systems/settlement.gd
+index 83be29c..ad982b0 100644
+--- a/scripts/systems/settlement.gd
++++ b/scripts/systems/settlement.gd
+@@ -450,6 +450,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
+ 	if kind=="paving":
+ 		return {"ok":false,"reason":"Use the paving command on a cell."}
+ 	var building_spec:=spec(kind)
++	if not restoring_layout and bool(building_spec.get("retired",false)):
++		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
+ 	if not restoring_layout and not has_blueprint(kind):
+ 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
+ 	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
+@@ -795,6 +797,18 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
+ 		return {"ok":false,"reason":"Free storage for the reduced capacity and refund.","refund":refund}
+ 	return {"ok":true,"reason":"Remove "+kind.replace("_"," ")+" and recover materials.","refund":refund,"cap":cap,"index":index}
+ 
++## PD-20: buildings whose kind was retired (lamp posts) are demolished on load with the normal
++## refund. Returns how many were removed; any that cannot be refunded stay (harmless).
++func retire_old_buildings() -> int:
++	var removed:=0
++	var i:=buildings.size()-1
++	while i>=0:
++		var item: Dictionary=buildings[i]
++		if bool(spec(str(item["kind"])).get("retired",false)) and demolish(item["cells"][0]):
++			removed+=1
++		i-=1
++	return removed
++
+ func demolish(cell: Vector2i) -> bool:
+ 	var p:=demolition_preview(cell)
+ 	if not p["ok"]:
+diff --git a/scripts/ui/strategy_panel.gd b/scripts/ui/strategy_panel.gd
+index 9691246..f61fe47 100644
+--- a/scripts/ui/strategy_panel.gd
++++ b/scripts/ui/strategy_panel.gd
+@@ -35,7 +35,7 @@ var preview_reason:=""
+ var preview_elapsed:=0.0
+ const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+ const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
+-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","lamp_post","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
++const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
+ var cards: Dictionary={}
+ var pave_button: Button
+ func _ready() -> void:
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index 8336208..5e536ee 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -2553,6 +2553,11 @@ func _restore_session(staged: Dictionary) -> void:
+ 		if section!=Vector2i(1,1):
+ 			_spawn_section(section)
+ 			_spawn_region_resources(section)
++	# PD-20: lamp posts were retired; old saves get them demolished with the normal refund.
++	if settlement.retire_old_buildings()>0:
++		sim.sync_stations()
++		sim.daynight.sync_lamps()
++		notice="Lamp posts were retired (night is only scenery now); their materials were refunded."
+ 	_rebuild_buildings()
+ 	_rebuild_sites()
+ 	_refresh_perimeter()
