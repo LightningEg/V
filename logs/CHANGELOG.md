@@ -220,3 +220,10 @@ Append new dated entries below. Summaries should describe what actually changed,
 - WO-14: Relaxed shows People · Build · Facts · Hero; Auto, Risk and Cache return on Standard/Challenge (sim code and tests unchanged).
 - WO-11: `tests/wo_tests.gd` checks the cap stays 12 and that 7 housed Settlers do not reach Engineers but the 8th does.
 - Not done in this batch: WO-16 build drawer, WO-17..WO-27 (polish), Engineers still not reached by the bot.
+
+## 2026-12-08 — Phase 2.5 (part 3): playable first test
+- Found while preparing a first playtest: the Build tab could not place shelters, houses or lamp posts at all (its list was the Phase 1 set), so houses, Settlers and lamps were only reachable through tests and the bot. Fixed (WO-16, lean form): the Build tab now opens with one card per building (shelter, house, depot, sawmill, well, kiln, farm, herb garden, workshop, smelter, lamp post, fishery, huts, guard post, ammo bench, electronics lab) showing cost and why it cannot be placed yet; tapping a card places a construction site on the nearest free spot to HQ in owned land (`Settlement.nearest_valid_cell`, command `place_near` -> the normal `place`). A paving button and the manual spot picker stay below. The in-world ghost with drag and per-input walking seconds is still open.
+- WO-22: `scripts/ui/touch_sizes.gd` lifts every button to 48 px and every text to 15 px across the HUD and panels (re-applied about once a second); the test audits the tree.
+- WO-21: building names show only for the selected building (or in overview); region names only in overview.
+- Tests: `wo_tests` 62 checks (cards, nearest spot, one-tap placement, touch sizes, labels).
+- Not done: WO-16 in-world ghost, WO-17 camera, WO-18 trader, WO-19/20 night staging and light pool, WO-23 icons and bars in Facts, WO-24..27; bot Engineers.

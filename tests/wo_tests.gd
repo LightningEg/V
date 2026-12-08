@@ -84,6 +84,7 @@ func _run() -> void:
 	_wo06()
 	_wo16()
 	_wo22()
+	_wo21()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -437,3 +438,41 @@ func _wo22() -> void:
 		small[0] += int(counts[0])
 		small[1] += int(counts[1])
 	check(small[0] == 0 and small[1] == 0, "every button is at least 48 px tall and every text at least 15 px (small buttons %d, small labels %d)" % [small[0], small[1]])
+
+func _wo21() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "sawmill")
+	world.settlement.place("sawmill", cell, false, [])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	world._update_hud()
+	var names: Array = world.get_tree().get_nodes_in_group("world_name_labels")
+	var visible_names := 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(names.size() > 0 and visible_names == 0, "at follow-cam zoom no building name label shows")
+	world.selection = {"type": "building", "id": world.settlement.building_at(cell)}
+	world._update_hud()
+	visible_names = 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(visible_names == 1, "only the selected building shows its name")
+	var region_visible := 0
+	for n in world.get_tree().get_nodes_in_group("world_overview_labels"):
+		if n.visible:
+			region_visible += 1
+	check(region_visible == 0, "region names show only in overview")
+	world.overview.active = true
+	world._update_hud()
+	var all_names := true
+	for n in world.get_tree().get_nodes_in_group("world_name_labels"):
+		all_names = all_names and n.visible
+	check(all_names, "overview shows every building name")
