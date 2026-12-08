@@ -38,6 +38,17 @@ flowchart TD
 
 For a controlled demonstration, use 11 planks in storage, a sell floor of 10, one free route slot, a healthy Hauler, spare holder room, and a buy target one food above current stock. Keep other workers from moving those two goods while observing. With unchanged initial village stocks and no injury, the trip leaves 10 planks at home, adds one food on return and nets 3 coins. After that the Hauler waits. A disabled route or blocked path must leave goods traceable to a holder, a pack, a village stock, or a recorded nest loss.
 
+**Observed in the headless sim.** In that seed-41 fixture, Xan reached Greenrow on tick 151. Both trade events occurred at distance 0.0 m from the stall. At tick 292 the town held 10 planks, one extra food and 3 coins, and Xan’s pack was empty. The fixture supplied the post and stock to isolate the trip. It does not measure how long a new player takes to reach this point.
+
+## After the first shipment
+
+| Player decision | Existing systems to connect | Visible payoff |
+|---|---|---|
+| “Should I make fuel or planks?” | The kiln and sawmill compete for wood. Two buyers want fuel. Greenrow also wants planks. The same goods have local uses. | Compare found buyers, local consumption and storage reserves. Let the player change one existing route rule and watch the next load. |
+| “Can trading replace a missing chain?” | Earn coins by selling. Buy metal from Ashforge or save 60 coins for its smelter blueprint. The smelter also needs scrap, fuel, staffing and its required tier. | The player can buy a batch now or invest in making the good locally. Chains should make the dependency visible before a blueprint purchase. |
+| “Is this road worth protecting?” | An escort consumes a real Guard who could defend town. The hero can approach with followers, retreat, or leave the nest alone. | Compare a protected run, a different buyer and an optional clearance. A cleared region can still need adjacent land and materials. |
+| “What should I do tomorrow?” | Found buyers replenish supplies and consume wanted goods at dawn. Houses, production tiers, finite storage and route limits already compete for labour and materials. | Choose another buyer, fix a bottleneck or save for a blueprint. A future request can suggest a shipment while leaving these choices intact. |
+
 ## What exists and what the player still needs
 
 | Moment | Working today | What should be apparent on a portrait screen |
