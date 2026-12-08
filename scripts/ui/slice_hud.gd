@@ -382,7 +382,11 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 ## WO-14: on Relaxed (no raids) the v0.20 Risk, Auto and Cache tabs stay out of the way; the sim code
 ## and its tests are unchanged and they show again on Standard and Challenge.
 func set_legacy_tabs(show_legacy: bool) -> void:
-	for key in ["auto","risk","cache"]:
+	# The Risk tab (raids, the nest: all opt-in combat) shows on every difficulty: there is no
+	# difficulty picker, so hiding it on Relaxed made combat unreachable (owner, 2026-12-08).
+	if tab_buttons.has("risk"):
+		tab_buttons["risk"].visible=true
+	for key in ["auto","cache"]:
 		if tab_buttons.has(key):
 			tab_buttons[key].visible=show_legacy
 

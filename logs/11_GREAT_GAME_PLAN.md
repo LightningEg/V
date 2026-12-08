@@ -1,123 +1,114 @@
-# Game plan: from sandbox to a great game (draft for owner decision)
+# Game plan: a trading valley (draft for owner decision)
 
-Written 2026-12-08 after the owner asked for a bigger map and said the refinement list "does not
-scream great game". Nothing here is implemented. It respects the project rules (voluntary danger,
-no offline loss, no passive decay, finite capacities, real worker trips) unless a decision below
-says otherwise. It needs owner answers in section 7 before work starts.
+Written 2026-12-08, revised the same day after the owner described how they want to play.
+Nothing below is implemented except the Risk-tab fix in section 2. It keeps the project rules
+(danger only by choice, no offline loss, no passive decay, finite capacities, real trips) unless a
+decision in section 8 says otherwise.
 
-## 1. Honest diagnosis
+## 1. What the owner wants (cleaned up)
+> I want to explore and eventually reach **other settlements** I can interact with, and set up
+> **trade routes** with them. Settlements **appear at random** and each has **different traits**:
+> one is great at wood, another makes weapons and asks for scrap, and so on. I want **deeper
+> automation**. Today the **production chains are not clear** to me, the mechanics don't feel
+> polished as a concept yet, and **combat isn't there**.
 
-The current build is a well-tested **sandbox without a pull**. You can do things, but nothing asks
-you to:
-- **No destination.** There is no place you want to reach and no reason to expand beyond more storage.
-- **No stakes.** Nothing you prepare for and nothing that can go wrong in an interesting way. Days and
-  seasons barely matter.
-- **No discovery.** The whole map is visible at once and small (48 × 48 m): the first glance shows everything.
-- **Logistics without distance.** Everything is a few seconds' walk away, so placement, roads and
-  hauling barely matter, even though the game is built to make them matter.
-- **No ending.** There is no moment where you win and feel done.
+## 2. Honest diagnosis
+- **Chains are invisible.** No screen shows "wood → sawmill → planks → houses". A building card shows its own buffers, but not where its goods come from, where they go, or why it is idle.
+- **Chains are pointless.** Most goods have one weak use. Metal only makes tools; tools only upgrade a house. Nothing asks for more, so making more feels like nothing.
+- **Combat was unreachable (fixed now).** Hero attacks, the infected nest and opt-in raids are all in the code. But the game starts on Relaxed difficulty, an earlier change (WO-14) hid the Risk tab on Relaxed, and there is no difficulty picker. **Fix in this commit:** the Risk tab shows on every difficulty. Combat is still shallow, though: there is little reason to fight and little to fight with.
+- **No world beyond your walls.** There is no one to meet, sell to or buy from, apart from visiting caravans with fixed offers.
 
-The earlier refinement list polished what exists. A great game needs these five things added, and the
-bigger map is the foundation for three of them.
+**The root cause is demand.** A production game is fun when someone wants what you make. Other settlements with traits give every chain a buyer, a price and a reason to automate.
 
-## 2. The pitch
+## 3. The game in one paragraph
+**Build the valley's trade network.** You start with three survivors in a big, mostly hidden valley.
+Exploring reveals other settlements, each with a specialty and needs: Pinewood cuts timber and wants
+tools; Ironhold forges weapons and wants scrap and fuel; Greenfield grows food and wants planks. You
+trade by hand at first, then build a trading post and wagons and set up **trade routes** that run on
+their own: "Every day: 20 planks to Greenfield, bring back food; sell metal above 30 to Ironhold." Your
+town specialises, the routes carry the valley's economy, and the weapons you buy or make arm your guards
+to clear the nests and bandit camps that block the roads to new settlements, always when you decide.
+Settlements grow, change their needs, move away, and new ones appear somewhere else, so the network
+keeps changing.
 
-**"Reclaim the valley."** You arrive with three survivors in a small clearing in a large, ruined,
-mostly unknown valley. The valley *is* the content: every region has a purpose, a resource, a danger
-and a secret. Over one run (about 4–6 hours of play) you explore outward with your hero, claim land,
-build production chains across real distances, prepare each year for winter, gather the parts to
-restart the **old relay tower**, and defend it on the night you choose to switch it on. Then you win.
-Keep playing, or start a new valley from a new seed.
+## 4. The loop
+**Gather → Make → Trade → Grow → Explore → (fight to open the way) → repeat.**
 
-What makes it good, in one line each:
-- **Explore → claim → connect → prepare → triumph** gives every session a direction.
-- **Distance is the puzzle.** Where you put a depot, a road or a sawmill decides how fast the town runs.
-- **Danger is always your choice.** It also guards the best land and the best rewards, so taking it is tempting.
-- **Winter is the yearly exam.** Being unprepared stalls you. It never wipes you.
-- **Your people are characters.** You rescue them out in the valley; they are not spawned.
+| Scale | What you do | What you get |
+|---|---|---|
+| Minutes | Fix a jam, place a building, make one trade, clear a path | A visible flow starts moving |
+| Session (20–40 min) | Find a settlement, open a route, add a chain step | A new buyer/seller, a new good, a new person |
+| Run (hours) | Become the valley's hub, reach every settlement, finish the valley goal | Win screen, then keep playing or start a new valley |
 
-## 3. The three time scales (the loop)
+## 5. Systems
 
-| Scale | Length | What you do | What you get |
-|---|---|---|---|
-| Moment | 1–5 min | Walk out with the hero, gather, find something, place a building, solve a hauling jam | A visible result: a pile delivered, a building up, a new spot revealed |
-| Session | 20–40 min | Claim and connect a region, reach a tier, get through a season | A new region, a new chain, a new person, a blueprint |
-| Run | 4–6 h | Four regions of tower parts, three winters, the finale | Win screen, valley stats, new seed |
+### S1. Clear production (first, small, fixes "I don't get the chains")
+- **Production map:** a screen that draws every good you can make as a tree: what makes it, from what, and what uses it, with live rates ("planks +6/min, used −4/min"). Tap a good to see who wants it, including other settlements.
+- **Building card in/out:** inputs on the left, outputs on the right, a live arrow, and **one clear reason** when idle ("No wood: nobody is hauling to me", "Output full: build storage or sell planks").
+- **"Used for" on every good:** planks → buildings, tools, Greenfield wants it.
+- **World flow:** small icons over haulers show what they carry and where it is going.
 
-## 4. Pillars and the systems behind them
+### S2. Neighbor settlements (the heart)
+- **Found by exploring** the big valley (see S5). Each has:
+  - **Traits** (1–2 from a list): Lumber town, Forge, Farm village, Salvagers, Fishers, Herbalists, Tinkerers, Trading hub.
+  - **Offers** (what it makes cheaply) and **wants** (what it pays well for).
+  - **Stock and prices** that move with supply: sell them too much wood and wood gets cheap there.
+  - **Relationship level:** trading raises it and unlocks better prices, rare goods (weapons, blueprints, specialists to recruit) and requests.
+  - **A life:** settlements grow, change their wants with the seasons, sometimes move away (open routes just stop; your goods are never taken), and **new settlements appear at random** in unexplored or empty regions.
+- **Barter, no money** (consistent with today's design): goods for goods, at the prices above. A later option is a valley currency, if the owner wants one.
+- **Visiting:** your hero walks there to meet them and trade by hand. That's the first, manual step.
 
-### P-A. A big valley you discover
-- **Map about 4× today's area:** 96 × 96 m, a 6 × 6 grid of regions of 16 m (8 × 8 build cells each).
-  Optional 9× (144 m) only if 4× feels small on a phone.
-- **Fog of war:** unexplored regions are dark. The hero reveals them by walking. Workers only go where you have been.
-- **Region identities** (examples): Forest, Old farm, Scrapyard, Collapsed highway, Flooded quarry,
-  Radio hill, Infected hospital, Rail depot. Each has a resource, a natural chain site and one
-  **landmark** to find (a ruin to salvage once, a stranded survivor, a blueprint cache, a trader camp).
-- **Seeded valleys:** the region layout comes from the seed, so every run looks different, while hand-written region types keep it designed.
+### S3. Trade routes (deeper automation)
+- **Trading post** building plus **wagons** (driven by a person). Wagons really travel the roads; travel time depends on distance and road quality.
+- **Route editor:** stops (your post → Greenfield → Pinewood → back), what to load and unload at each stop, and simple rules: "sell if we have more than 30", "buy until we have 20", "only if the price is at least …".
+- **Route board:** each route's last trips, what it moved and whether it is stuck (and why).
+- Works together with today's haulers: haulers feed the trading post, wagons feed the world.
 
-### P-B. Expedition and claiming (voluntary danger with a real reason)
-- The best regions are **guarded by nests** (they already exist in the arena/raid code). They never attack you.
-  You choose to clear one, with your hero and optional guards, and the safe retreat rules stay as they are.
-  A cleared region becomes claimable and often holds the landmark.
-- **Rescue survivors** at landmarks: population grows from the map, not by waiting.
-- Risk scales by distance from HQ. Far regions are harder and richer.
+### S4. Combat that matters
+- **A reason to fight:** nests and bandit camps sit on the roads to settlements and good regions. They **never attack** (project rule): a blocked road just waits until you choose to clear it.
+- **Something to fight with:** weapons and armour as goods (made with a forge chain or bought from a Forge settlement); guards equip them; the hero gets gear and two or three abilities (dash exists, plus e.g. a heavy swing and a rally).
+- **Escorts (optional):** a valuable contract can ask for an escorted wagon. You accept or decline.
+- **Readable fights:** clear enemy types (fast, tough, ranged), health bars, a retreat that stays safe.
 
-### P-C. Logistics across real distance
-- **Walk time shown in build mode** ("Sawmill: 7 s from forest, 11 s to storage").
-- **Roads matter more:** path tiers already exist; on a big map they become a network you plan.
-- **Outposts:** a depot or lodge in a far region is a drop-off point, and haulers keep a route between outposts and the HQ.
-- **Handcart (later):** a hauler upgrade that carries more but needs a road.
-- Region bonuses become visible: the claim card and build mode show "+15% wood work here".
+### S5. A bigger valley with fog
+- About **4× today's area** (6 × 6 regions), unexplored regions dark until the hero walks there.
+- Region types with a resource, a chain site and sometimes a settlement or a blocker (nest/camp).
+- Layout from the seed: every valley differs.
 
-### P-D. Seasons with stakes (within the no-passive-decay rule)
-- Winter stops farms and berries and slows outdoor work. **Houses need fuel to stay supplied** in winter.
-- An unsupplied house drops its people to Survivors (paused, not lost; this already exists), so production
-  above Survivors stalls until spring or until you bring fuel. Nothing dies and nothing is deleted.
-- Autumn becomes preparation season: stock fuel and food, finish roofs. A winter forecast in the HUD
-  ("Winter in 2 days: 14/20 fuel ready") makes it a goal, not a surprise.
+### S6. Requests and a valley goal
+- Settlements post **requests** ("Ironhold needs 40 scrap within 3 days → reward: guard armour blueprint").
+  These give short goals without forced pressure: missing one only costs the reward.
+- **Valley goal** (owner's choice, section 8): e.g. "become the hub: an active route to every settlement",
+  or "unite the valley": max relationship with all settlements, then a final celebration or defense.
 
-### P-E. A goal arc with a finale
-- **The relay tower** on Radio hill needs parts from four far regions: generator, cable, antenna
-  and battery, each made by a chain that uses that region.
-- When the tower is built, **you choose the night to switch it on**. The signal draws a final wave
-  (opt-in, as with every danger) that you defend with your guards, lamps and hero. If you lose, you
-  retreat safely and can try again after repairs; if you win, the win screen shows.
-- After winning: a valley summary (days, people rescued, regions, buildings), keep playing, or new valley.
+## 6. Phases (each ends with a phone build for the owner to play)
 
-### P-F. Feel and onboarding
-- Sound for every action (chop, drop, build, claim). Satisfying placement. Readable feedback.
-- A short guided first 15 minutes that teaches by doing: first deposit, first job, first building, first exploration.
-- Phone playtest after every phase. The owner's hands-on feel decides, not the tests.
+| Phase | What | Done when |
+|---|---|---|
+| **0. Clarity** | Production map, in/out building cards with idle reasons, "used for", carry icons (+ Risk tab fix, done) | The owner can explain every chain after 10 minutes of play |
+| **A. Big valley** | 6×6 regions, fog, region types, seeded layout, camera/minimap | Walking out and revealing regions feels good on the phone |
+| **B. Settlements** | Settlement generator with traits, offers/wants, moving prices, relationships, visits, manual barter, random appearance/departure | Meeting a new settlement is a highlight; trades change its prices |
+| **C. Trade routes** | Trading post, wagons, route editor with rules, route board | A town runs a 3-stop route for an hour without help, and the owner tweaks rules to improve it |
+| **D. Combat** | Weapons/armour chain and trade, guard gear, hero abilities, nests and bandit camps blocking roads, escorts | Clearing a camp to reach a Forge town feels earned |
+| **E. Requests + goal** | Requests board, valley goal, win screen, new valley | A full run has a clear end |
+| **F. Feel** | Sound, onboarding, balance from playtests | The owner wants to start a second valley |
 
-## 5. Phases (fun is validated early, the big map comes first)
+Recommended order: **0 → A → B → C → D → E → F**. Phase 0 is small and fixes the confusion now; B and C
+are the core of the owner's vision; D can start earlier if combat is the priority.
 
-| Phase | What | Why first | Done when |
-|---|---|---|---|
-| **A. Big valley** | 6×6 regions, fog of war, region types with landmarks, seeded layout, camera/minimap updated, resources per region | The foundation for discovery and distance | Hero can walk out, reveal regions, find a landmark; all tests pass; phone build feels smooth |
-| **B. Expedition** | Nests guard regions, opt-in clearing, rescue survivors, blueprint caches, risk by distance | Gives the hero a purpose and exploring a payoff | A run has 3+ "I found something!" moments in the first hour |
-| **C. Logistics** | Walk times in build mode, outposts and routes, road network, visible region bonuses | Makes the big map a puzzle instead of a chore | Moving a depot visibly speeds the town (bot measures it) |
-| **D. Seasons** | Winter fuel for houses, forecast, farm/berry stop, autumn prep | Gives each year a rhythm and a test | An unprepared winter stalls; a prepared one doesn't; nothing is lost |
-| **E. Tower and finale** | Tower parts chains, opt-in finale wave, win screen, new valley | Gives the run an end | Bot (or player) can win in 4–6 h |
-| **F. Feel** | Sound, onboarding, juice, balance pass from playtests | Turns a working game into a good one | Owner plays a full run on the phone and wants another |
+## 7. Fit with the project rules
+- Real trips: wagons physically travel; no remote magic trades.
+- Danger only by choice: blockers never attack; escorts are optional; a route through an uncleared
+  region simply doesn't run.
+- No offline loss or growth: settlements, prices and routes only change while the game runs.
+- Finite capacities: wagons, the post and settlement stocks are finite; a full post stops routes instead of deleting goods.
+- Departing settlements never take your goods: a wagon on the way turns back.
+- This is a set of **new material systems**: it needs the owner's approval (section 8).
 
-Each phase ships a phone build for the owner to play before the next phase starts.
-
-## 6. What Phase A changes technically (honest cost)
-- The map size is hard-coded in a handful of places: settlement grid (24 cells, ±24 m limit, 48 × 48 nav
-  grid), save position validation (±24 m), resource generation, the bot, field art, the autonomy view and
-  the camera bounds. They become one config value.
-- Many tests use fixed coordinates of the current map. The starting area keeps its coordinates
-  (re-centred inside the bigger valley), so most fixtures keep working. Map-edge tests are updated.
-- Saves from the current build stay loadable: an old save becomes the centre of a bigger valley.
-- Performance risk on Android: path grid 4× larger, about 4× more resource nodes. Mitigations:
-  fog hides far regions, MultiMesh for nodes, route cache already exists. This needs a phone check.
-- Estimate: Phase A is about the size of Phase 3.
-
-## 7. Decisions for the owner
-1. **Map size:** 4× area (96 m, 6×6 regions), recommended, or 9× (144 m)?
-2. **Fog of war:** yes (recommended), or a fully visible big map?
-3. **Winter with stakes:** "unprepared winter stalls progress, nothing lost" (recommended, within the rules),
-   or real losses (that would change a project rule)?
-4. **Goal theme:** the relay tower (call for rescue, recommended), restore the dam, or reach the city?
-5. **Finale:** an opt-in final defense night when you switch the tower on (recommended), or a peaceful finish?
-6. **Order:** Phase A first (recommended), or something else first?
+## 8. Decisions for the owner
+1. **Direction:** approve "trading valley" (S1–S6) as the game's core?
+2. **Order:** 0 → A → B → C → D → E → F, or combat (D) earlier?
+3. **Trade:** barter only (recommended, fits today), or add a valley currency?
+4. **Settlements leaving and appearing at random:** yes (your idea, recommended), and how often? (Suggested: a new one every ~2 in-game weeks, one may leave each season.)
+5. **Valley goal:** "hub of the valley" (routes to every settlement), "unite the valley" (max relationships), or the relay tower?
+6. **Map size:** 4× today's area (recommended) or 9×?

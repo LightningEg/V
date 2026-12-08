@@ -254,3 +254,7 @@ Append new dated entries below. Summaries should describe what actually changed,
 
 ## 2026-12-08 — Great-game plan (docs only)
 - Owner asked for a bigger map and a real plan for a great game. Added `logs/11_GREAT_GAME_PLAN.md`: diagnosis (no destination, stakes, discovery, distance or ending), pitch "Reclaim the valley", three time scales, pillars (big valley with fog, opt-in expeditions, logistics across distance, winter that stalls but never wipes, relay-tower finale), phases A–F with a phone build after each, Phase A technical cost, six owner decisions. Nothing implemented; no tests run for this entry.
+
+## 2026-12-08 — Combat reachable again; plan revised to "trading valley"
+- Found: combat (hero attacks, nest, opt-in raids) was unreachable in the owner's build. The game starts on Relaxed, WO-14 hid the Risk tab on Relaxed, and no screen lets you change difficulty. Fix: `slice_hud.set_legacy_tabs` always shows Risk (Auto and Cache stay hidden on Relaxed). `wo_tests` updated: Relaxed shows People, Build, Facts, Hero and Risk. Checked: wo 63/63, ui 19/19, mobile 14/14, p4 55/55; full gate in the commit report.
+- `logs/11_GREAT_GAME_PLAN.md` rewritten from the owner's description: neighbor settlements with traits that appear/leave at random, barter with moving prices and relationships, trading post + wagons + route rules (deeper automation), combat with weapons/gear and road blockers that never attack, production map and idle reasons (Phase 0), big valley with fog. Decisions pending; nothing else implemented.

@@ -341,7 +341,7 @@ func _wo14() -> void:
 		if world.hud.tab_buttons[key].visible:
 			shown.append(key)
 	shown.sort()
-	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear"], "Relaxed shows four tabs: People, Build, Facts, Hero (%s)" % str(shown))
+	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear", "risk"], "Relaxed shows People, Build, Facts, Hero and Risk (combat stays reachable) (%s)" % str(shown))
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
