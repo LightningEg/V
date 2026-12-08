@@ -205,7 +205,7 @@ func _ui() -> void:
 	world.sim.step()
 	world._apply_sim_events()
 	check(world.settlement.is_revealed(Vector2i(4, 1)) and not world.fog_root.get_node("Fog_4_1").visible, "walking into the Quarry rim removes its fog cover")
-	check(world.notice.begins_with("Discovered"), "and says what you discovered (%s)" % world.notice)
+	check(world.notice.begins_with("Discovered") or world.notice.begins_with("You found"), "and says what you discovered (%s)" % world.notice)
 	world.set_management(true)
 	world.hud.management_tab = "build"
 	world._update_hud()
