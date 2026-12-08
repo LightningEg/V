@@ -1,6 +1,7 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
+const Content=preload("res://scripts/core/content.gd")
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 var gear_panel: PanelContainer
 var build_panel: PanelContainer
@@ -32,7 +33,9 @@ var preview_reason:=""
 var preview_elapsed:=0.0
 const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["depot","guard_post","workshop","ammo_bench","sawmill","kiln","smelter","herb_garden","farm","well","fishery","woodcutter_lodge","scavenger_hut","forager_hut"]
+const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","lamp_post","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab"]
+var cards: Dictionary={}
+var pave_button: Button
 func _ready() -> void:
 	layer=2
 	gear_panel=_panel()
@@ -51,7 +54,15 @@ func _ready() -> void:
 	equip_buttons["retrieve"]=_button(gear,"Retrieve ammo",func(): command.emit("retrieve_ammo","ammo",Vector2i.ZERO,false))
 	message=_label(gear,"",15)
 	var build:=_scroll(build_panel)
-	_label(build,"TERRITORY & CONSTRUCTION",21)
+	_label(build,"BUILD · tap a building to place it near HQ",21)
+	_label(build,"It goes on the nearest free spot in your land. Use the manual spot picker below to choose exactly where.",14)
+	for kind in TYPES:
+		var card_kind: String=kind
+		cards[kind]=_button(build,kind.replace("_"," ").capitalize(),func(): command.emit("place_near",card_kind,Vector2i.ZERO,false))
+		cards[kind].custom_minimum_size.y=52
+	pave_button=_button(build,"Pave the selected cell (a road tile)",func(): command.emit("pave","",anchor,false))
+	build.add_child(HSeparator.new())
+	_label(build,"TERRITORY & MANUAL SPOT",19)
 	section_picker=OptionButton.new()
 	section_picker.custom_minimum_size.y=46
 	for s in SECTIONS:
@@ -206,6 +217,28 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
 		claim_button.disabled=not _affordable(town.cost("claim")) or not town.adjacent(selected) or not town.opening_complete(assigned) or not (town.has_building("depot") or town.has_building("guard_post"))
 		_refresh_grid()
+
+## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
+func _refresh_cards() -> void:
+	for kind in cards:
+		var b: Button=cards[kind]
+		var spec:=settlement.spec(kind)
+		var cost:=settlement.cost(kind)
+		var reason:=""
+		if spec.is_empty():
+			reason="not in this build"
+		elif not settlement.has_blueprint(kind):
+			reason="needs the %s blueprint (caravan)" % kind.replace("_"," ")
+		elif settlement.unlock_rank(kind)>Content.tier_rank(settlement.tier):
+			reason="unlocks at %s" % Content.TIER_IDS[settlement.unlock_rank(kind)].capitalize()
+		elif not _affordable(cost):
+			reason="not enough goods"
+		elif not ready_to_build:
+			reason="finish the opening first"
+		b.text="%s · %s%s" % [kind.replace("_"," ").capitalize(),_cost(cost),(" — "+reason) if reason!="" else ""]
+		b.modulate=Color(1,1,1,0.6) if reason!="" else Color(1,1,1,1)
+	var pave_cost:=settlement.cost("paving") if not settlement.spec("paving").is_empty() else {}
+	pave_button.text="Pave the selected cell · %s" % _cost(pave_cost) if not pave_cost.is_empty() else "Pave the selected cell"
 
 func _refresh_grid() -> void:
 	if settlement==null or not build_panel.visible:

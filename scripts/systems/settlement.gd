@@ -361,6 +361,20 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 			distance=d
 	return best
 
+## The free spot nearest to a point inside owned land (Vector2i(-1,-1) when none): the one-tap build card.
+func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i:
+	var cells: Array=[]
+	for section in owned:
+		for x in range(8):
+			for y in range(8):
+				var cell: Vector2i=section*8+Vector2i(x,y)
+				cells.append([(cell_center(cell)-near).length(),cell])
+	cells.sort_custom(func(a,b): return a[0]<b[0])
+	for entry in cells:
+		if preview(kind,entry[1],false,actors)["ok"]:
+			return entry[1]
+	return Vector2i(-1,-1)
+
 func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Dictionary:
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
