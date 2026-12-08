@@ -93,3 +93,10 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 | scripts/sim/sim_groups.gd | Phase D: `SimWorld.groups` — uncapped guard groups (`add_group`, `remove_group`, `set_member`, `set_order`), orders guard/follow/patrol/escort, `drives` + `step` walk group Guards (called from `tick_workers`). Commands `jobs/group`, `group_add`, `group_remove`, `group_order`. |
 | scripts/ui/groups_panel.gd | Phase D "Guards" tab; `bootstrap_world._groups_command`, nest views `_build_nest_views`/`_refresh_nest_views`. |
 | tests/phaseD_tests.gd | Phase D suite (in `run_gate.sh` and CI). |
+
+## Valley integrity audit · 2026-12-08
+
+- The trading runner checks position at both ends of village jobs. At exchange it checks the Hauler's current village, rule, role, discovery and Trading post. Pickup rechecks the current stock line. Empty paths cannot complete an exchange. Transport reservations come from live jobs, so clearing an interrupted job releases the booking.
+- Navigation accepts all valid indices in the valley grid. A failed nearest-point search returns the grid's exclusive end. Guards retain a path to a stable target until the target moves, the layout revision changes or an empty route needs a retry.
+- The digest now distinguishes worker jobs, nest engagement, infected movement and attack state, worker wounds and Guard attack cooldowns. Nest saves still retain health and clearance between sessions. Engagement, positions inside a fight, wounds and strike timers reset on load. The digest is a replay diagnostic, and equality of active-fight state across save/load is outside this change.
+- Group ids are positive integers. Ordinary group creation and validation use the same domain. The existing maximum save-file size still applies. Invalid target syntax fails decode. A well-formed escort whose Hauler has since changed roles falls back to guarding on restore.

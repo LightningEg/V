@@ -15,6 +15,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [09_BOT_BASELINE.md](09_BOT_BASELINE.md) | Reference bot baseline report (Phase 2 M7) |
 | [10_GAMEPLAN.md](10_GAMEPLAN.md) | Proposed Phase 3 plan (grid placement, scattered resources, economy fixes) and the road to a full game |
 | [11_GREAT_GAME_PLAN.md](11_GREAT_GAME_PLAN.md) | Draft "trading valley" plan: clear production, neighbor settlements with traits, automated trade routes, combat that matters, big valley with fog (owner decisions pending) |
+| [12_VALLEY_BLUEPRINT.md](12_VALLEY_BLUEPRINT.md) | Seed-41 region map, gameplay flow, implementation briefs, acceptance cases and owner proposals |
 | [CHANGELOG.md](CHANGELOG.md) | Append-only handoff entries for future AI developers |
 
 ## Which source wins?

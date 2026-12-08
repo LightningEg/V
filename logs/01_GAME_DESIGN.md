@@ -67,3 +67,9 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 - **Guards tab**: make as many groups as you like, put Guards in them (each Guard still needs a guard post) and give each group an order: **Guard town**, **Follow me**, **Patrol** an explored region (tap again for the next), **Escort** a Hauler (tap again for the next). Group Guards walk real paths and fight infected they meet.
 - **Danger only by choice**: the infected only attack the hero, Guards on a follow/patrol/escort order and Haulers on a trade route. An unescorted trade Hauler that is hit loses the one load it carries and is injured (a bed heals it overnight). The Trade tab warns when a village's road passes a nest. Gatherers never go near an uncleared nest.
 
+
+## Trading valley audit · 2026-12-08
+
+A Hauler must reach its source and destination to trade. Stopping the route, replacing the buyer or removing the last Trading post prevents an outstanding sale. The worker keeps undelivered goods for a physical return trip. The sell floor is checked when loading. The Trade form previews nest danger on the reference path from town before Start. An escort fights only once in range. Changing a healthy group member to another role removes it from the displayed Guard count.
+
+The developer map, current gameplay journey and proposed work orders are in the [valley blueprint](12_VALLEY_BLUEPRINT.md).
