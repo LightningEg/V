@@ -82,6 +82,9 @@ func _run() -> void:
 	_wo11()
 	_wo14()
 	_wo06()
+	_wo16()
+	_wo22()
+	_wo21()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -385,3 +388,91 @@ func _wo06() -> void:
 	snap.erase("fields")
 	var decoded: Dictionary = Save.decode(snap, cfg)
 	check(not decoded.is_empty(), "a save without fields (older) still loads and starts with full fields")
+
+func _wo16() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks", "food"]:
+		world.sim.inventory.receive_worker(good, 80)
+	var panel = world.strategy_panel
+	for kind in ["shelter", "house", "lamp_post", "sawmill", "well"]:
+		check(panel.TYPES.has(kind), "the build menu lists %s" % kind)
+	world.settlement.tier = "settlers"
+	var spot_cell: Vector2i = world.settlement.nearest_valid_cell("shelter", world.settlement.HQ)
+	check(spot_cell.x >= 0 and world.settlement.preview("shelter", spot_cell, false, [])["ok"], "nearest_valid_cell finds a valid free spot near HQ")
+	var d_near := (world.settlement.cell_center(spot_cell) - world.settlement.HQ).length()
+	var farther := true
+	for x in range(8, 16):
+		for y in range(8, 16):
+			var c := Vector2i(x, y)
+			if world.settlement.preview("shelter", c, false, [])["ok"] and (world.settlement.cell_center(c) - world.settlement.HQ).length() < d_near - 0.001:
+				farther = false
+	check(farther, "no valid spot is nearer to HQ than the one chosen")
+	# The one-tap card places a real construction site on that spot.
+	world.inventory._deposited["wood"] = 40
+	world.inventory._deposited["scrap"] = 40
+	world.faction.first_assigned = true
+	var sites_before: int = world.settlement.sites.size()
+	var placed: bool = world.strategy_command("place_near", "shelter")
+	check(placed and world.settlement.sites.size() == sites_before + 1, "tapping a build card places a construction site near HQ through the place command")
+	var cards_ok: bool = panel.cards.size() == panel.TYPES.size()
+	check(cards_ok, "one build card per building kind")
+
+func _wo22() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.set_management(true)
+	for tab in ["faction", "build", "facts", "gear"]:
+		world.hud.management_tab = tab
+		world._touch_pass_tick = -1000
+		world._update_hud()
+	var small := [0, 0]
+	for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.trade_panel]:
+		var counts: Array = world.TouchSizes.audit(ui_root)
+		small[0] += int(counts[0])
+		small[1] += int(counts[1])
+	check(small[0] == 0 and small[1] == 0, "every button is at least 48 px tall and every text at least 15 px (small buttons %d, small labels %d)" % [small[0], small[1]])
+
+func _wo21() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "sawmill")
+	world.settlement.place("sawmill", cell, false, [])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	world._update_hud()
+	var names: Array = world.get_tree().get_nodes_in_group("world_name_labels")
+	var visible_names := 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(names.size() > 0 and visible_names == 0, "at follow-cam zoom no building name label shows")
+	world.selection = {"type": "building", "id": world.settlement.building_at(cell)}
+	world._update_hud()
+	visible_names = 0
+	for n in names:
+		if n.visible:
+			visible_names += 1
+	check(visible_names == 1, "only the selected building shows its name")
+	var region_visible := 0
+	for n in world.get_tree().get_nodes_in_group("world_overview_labels"):
+		if n.visible:
+			region_visible += 1
+	check(region_visible == 0, "region names show only in overview")
+	world.overview.active = true
+	world._update_hud()
+	var all_names := true
+	for n in world.get_tree().get_nodes_in_group("world_name_labels"):
+		all_names = all_names and n.visible
+	check(all_names, "overview shows every building name")

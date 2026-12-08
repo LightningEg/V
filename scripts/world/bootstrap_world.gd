@@ -24,6 +24,7 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
+const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
@@ -885,8 +886,26 @@ func _refresh_wagon() -> void:
 		add_child(wagon_view)
 	wagon_view.visible=sim.caravans.present
 
+## WO-21: building names only for the selected building (or in overview); region names in overview.
+func _refresh_world_labels() -> void:
+	var picked: Vector2i=Vector2i(-9,-9)
+	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+		picked=settlement.buildings[int(selection["id"])]["anchor"]
+	for node in get_tree().get_nodes_in_group("world_name_labels"):
+		(node as Label3D).visible=overview.active or node.get_meta("name_anchor")==picked
+	for node in get_tree().get_nodes_in_group("world_overview_labels"):
+		(node as Label3D).visible=overview.active
+
+var _touch_pass_tick:=-1000
 func _update_hud() -> void:
+	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
+	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
+		_touch_pass_tick=sim.clock.ticks
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,trade_panel,risk_panel,autonomy_panel]:
+			if ui_root!=null:
+				TouchSizes.apply(ui_root)
 	_refresh_wagon()
+	_refresh_world_labels()
 	_update_daylight()
 	_refresh_lamp_pools()
 	_refresh_house_icons()
@@ -1707,6 +1726,14 @@ func _actor_points() -> Array:
 	return sim.actor_points()
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
+	if action=="place_near":
+		# The one-tap build card: the nearest free spot to HQ in owned land.
+		var found:=settlement.nearest_valid_cell(id,Layout.HQ_PAD,_actor_points())
+		if found.x<0:
+			notice="No free spot for %s in your land. Claim more land or clear space." % id.replace("_"," ")
+			return false
+		action="place"
+		cell=found
 	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack"]
 	if (hq_only and not in_safe_zone()) or encounter_active or risk.is_active() or paused_game:
 		notice="Manage gear at HQ." if hq_only else "Not while fighting or paused."
@@ -1796,6 +1823,8 @@ func _spawn_building(item: Dictionary) -> void:
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	var label:=Label3D.new()
 	label.text=kind.replace("_"," ").to_upper()
+	label.set_meta("name_anchor",item["anchor"])
+	label.add_to_group("world_name_labels")
 	label.position=Vector3(center.x,height+0.4,center.y)
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test=true
@@ -1961,6 +1990,7 @@ func _spawn_region_resources(section: Vector2i) -> void:
 			_add_resource(region_root,kind,index_base+i,pos)
 		var label:=Label3D.new()
 		label.text=Settlement.REGIONS[section][0].to_upper()
+		label.add_to_group("world_overview_labels")
 		label.position=approach+Vector3(0,1.6,-1.2)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test=true
@@ -1975,6 +2005,7 @@ func _create_world_signs() -> void:
 		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
 		var marker:=Label3D.new()
 		marker.text=Settlement.REGIONS[section][0]
+		marker.add_to_group("world_overview_labels")
 		marker.position=center+Vector3(0,0.45,0)
 		marker.set_meta("region_marker",true)
 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
