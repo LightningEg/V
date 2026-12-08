@@ -82,6 +82,28 @@ static func forecast_text(f: Dictionary) -> String:
 		text+=" Heating %d fuel/day for %d houses; fuel lasts %s." % [int(f["heating_fuel_per_day"]),int(f["houses"]),"—" if float(f["fuel_days"]) < 0.0 else "%.1f days" % float(f["fuel_days"])]
 	return text
 
+## Storage at a glance (economy audit): how full it is, what fills it, and the stock limits that
+## stop stations from flooding it. Facts only; the player changes limits.
+static func storage_text(sim) -> String:
+	var ledger=sim.inventory
+	var stock: Dictionary=ledger.stock_snapshot()
+	var stored: int=ledger.stock_total()
+	var cap: int=ledger.storage_capacity
+	var goods: Array=stock.keys()
+	goods.sort_custom(func(a,b): return int(stock[a])>int(stock[b]))
+	var top: Array=[]
+	for g in goods.slice(0,3):
+		if int(stock[g])>0:
+			top.append("%s %d" % [str(g),int(stock[g])])
+	var text: String="Storage %d/%d%s · most: %s." % [stored,cap," — FULL: gatherers cannot drop off" if stored>=cap else "",", ".join(top)]
+	var limited: Array=[]
+	for g in sim.job_board.max_stock:
+		if int(stock.get(g,0))>=int(sim.job_board.max_stock[g]):
+			limited.append("%s (limit %d)" % [str(g),int(sim.job_board.max_stock[g])])
+	if not limited.is_empty():
+		text+=" Stations paused at their stock limit: %s." % ", ".join(limited)
+	return text
+
 static func goods_text(rows: Array) -> String:
 	var lines: Array = []
 	for r in rows:
@@ -100,7 +122,7 @@ func refresh(world,show_panel: bool) -> void:
 	if not show_panel:
 		return
 	var facts=world.sim.facts
-	forecast_label.text=forecast_text(facts.forecast())
+	forecast_label.text=storage_text(world.sim)+"\n"+forecast_text(facts.forecast())
 	goods_label.text=goods_text(facts.rows())
 	roles_label.text=roles_text(facts.role_rows())
 	var rows: Array=facts.station_rows()

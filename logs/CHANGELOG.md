@@ -192,3 +192,19 @@ Append new dated entries below. Summaries should describe what actually changed,
   Settlers needs 5 people in supplied houses instead of 6 (26 -> 22 min). Owner can revert either.
 - Not done: claim cost to planks, carry speed 2.2 m/s, 60 NPC + 40 building perf run, rendered mid-game captures,
   Engineers bot plan, phone measurements.
+
+## Economy and readability audit (2026-12-08)
+- Evidence: reference bot run for 120 simulated min (seeds 7, 3). Before: the economy froze from ~55 min
+  (storage 180/180 with water and planks, food 4, every house unsupplied, kiln "no operator" 100%) and
+  Settlers was 22.0 min on every seed = the first day of spring (calendar-set, not play-set).
+- Economy (commit "Economy audit"): kiln is a start building operable by Survivors (GDD 11.2; owner may
+  revert: 3 data lines); recovery exemption for paused residents (`SimHousing.operating_tier`); station
+  stock limits (`jobs.default_max_stock`, command `jobs/max_stock`, saved). After: 120 min keep moving,
+  all houses supplied, Settlers 18.0 min. `tests/econ_tests.gd` 21/21.
+- Readability (commit "Readable HUD and world"): icon chip per good + storage meter (amber 90%, FULL),
+  season/day clock, tier goal ribbon with progress, raid line hidden while safe, role icons over workers
+  (debug "R4 · W0" text removed), carried goods on the back socket, station state icons, path tile
+  models, storage line in facts. `tests/ui_tests.gd` 19/19.
+- Limitations: desktop headless + xvfb only; no device FPS measured for the extra sprites/props.
+  Open work: `Outpost_Improvement_Pack/02_WORK_ORDERS.md` (resource fields, building assignment,
+  building card, people panel, build drawer, camera, legacy tabs, population cap decision).

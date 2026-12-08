@@ -736,6 +736,25 @@ func _refresh_house_icons() -> void:
 				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
 				badge.set_meta("tier",tier_name)
 
+## Station fact icons: waiting for input, output full, no operator (hidden while working).
+const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator"}
+func _refresh_station_icons() -> void:
+	if building_root==null:
+		return
+	for sid in sim.station_ids():
+		var group: Node=building_root.get_node_or_null(sid)
+		if group==null:
+			continue
+		var icon: Sprite3D=group.get_node_or_null("StateIcon")
+		if icon==null:
+			continue
+		var station=sim.stations[sid]
+		var key: String=STATION_STATE_ICONS.get(station.state,"")
+		icon.visible=key!=""
+		if icon.visible and icon.get_meta("state","")!=key:
+			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
+			icon.set_meta("state",key)
+
 ## Night as a light lerp (ambient never below 0.3 so silhouettes stay readable), winter as a cool tint.
 func _update_daylight() -> void:
 	if _sun==null or _environment==null:
@@ -766,12 +785,16 @@ func _refresh_path_tiles() -> void:
 			layer.name="PathTier%d" % (tier+1)
 			var multimesh:=MultiMesh.new()
 			multimesh.transform_format=MultiMesh.TRANSFORM_3D
-			var mesh:=BoxMesh.new()
-			mesh.size=Vector3(1.96,0.03,1.96)
-			var material:=StandardMaterial3D.new()
-			material.albedo_color=colors[tier]
-			mesh.material=material
-			multimesh.mesh=mesh
+			# The 2x2 m path tiles from the asset set (dirt, worn, paved); a flat box if one is missing.
+			var tile: Mesh=_glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			if tile==null:
+				var mesh:=BoxMesh.new()
+				mesh.size=Vector3(1.96,0.03,1.96)
+				var material:=StandardMaterial3D.new()
+				material.albedo_color=colors[tier]
+				mesh.material=material
+				tile=mesh
+			multimesh.mesh=tile
 			layer.multimesh=multimesh
 			add_child(layer)
 			_path_layers.append(layer)
@@ -786,6 +809,27 @@ func _refresh_path_tiles() -> void:
 		for i in range(picked.size()):
 			var center: Vector3=settlement.cell_center(picked[i])
 			multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(center.x,0.02+0.005*tier,center.z)))
+
+## The first mesh of a static glb, with the shared palette material (view only; null if missing).
+func _glb_mesh(path: String) -> Mesh:
+	if not FileAccess.file_exists(path):
+		return null
+	var document:=GLTFDocument.new()
+	var state:=GLTFState.new()
+	if document.append_from_file(path,state)!=OK:
+		return null
+	var scene:=document.generate_scene(state)
+	var found: Mesh=null
+	for node in scene.find_children("*","MeshInstance3D",true,false):
+		if not str(node.name).ends_with("-colonly"):
+			found=(node as MeshInstance3D).mesh.duplicate()
+			break
+	scene.free()
+	if found!=null:
+		var palette: Material=load("res://assets/materials/palette.tres")
+		for i in found.get_surface_count():
+			found.surface_set_material(i,palette)
+	return found
 
 ## A warm flat pool under every burning lamp, as wide as its gameplay radius.
 func _refresh_lamp_pools() -> void:
@@ -838,6 +882,7 @@ func _update_hud() -> void:
 	_update_daylight()
 	_refresh_lamp_pools()
 	_refresh_house_icons()
+	_refresh_station_icons()
 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
 	var combat_text := "Combat: safe / not engaged"
 	if guided_return:
@@ -854,20 +899,18 @@ func _update_hud() -> void:
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
+	var date_now:=sim.clock.describe()
+	_update_goal_ribbon()
 	if tracked_site>=0 and risk.site_state[tracked_site]!="open":
 		tracked_site=-1
 	if settlement.owned.size()>1 and risk.recovery_lock:
 		hud.objective_line.text="Next · HQ → Risk → recover or repair"
-	elif settlement.owned.size()>1:
-		if not autonomy.enabled:
-			hud.objective_line.text="Next · Set Auto policies or explore"
-		else:
-			hud.objective_line.text="Outpost running · expand or explore"
 	if tracked_site>=0 and not risk.is_active() and not encounter_active:
 		var target:=risk.sites[tracked_site]
 		var delta:=Rules.planar_delta(sim.hero.position,target)
 		var direction: String=("N" if delta.z< -1.0 else ("S" if delta.z>1.0 else ""))+("W" if delta.x< -1.0 else ("E" if delta.x>1.0 else ""))
 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
+	hud.update_clock(str(date_now["season"]),int(date_now["day_of_year"]),bool(date_now["night"]))
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	var date:=sim.clock.describe()
@@ -900,6 +943,28 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
+
+## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
+func _update_goal_ribbon() -> void:
+	if not hud.deposits_complete or not faction.first_assigned or risk.recovery_lock:
+		hud.update_goal_progress(-1.0)
+		return
+	var tiers: Array = sim.config["content"]["tiers"]["tiers"]
+	match sim.housing.settlement_tier:
+		"survivors":
+			var need: int = int(tiers[1]["reached_when"]["people_in_supplied_houses"])
+			var have: int = sim.housing.housed_count(1)
+			hud.objective_line.text="Goal · Settlers: %d/%d people in supplied houses" % [mini(have,need),need]
+			hud.update_goal_progress(float(have)/float(need))
+		"settlers":
+			var need2: Dictionary = tiers[2]["reached_when"]
+			var settlers: int = sim.housing.housed_count(1)
+			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
+			hud.objective_line.text="Goal · Engineers: %d/%d Settlers · supplied L2 house %s" % [mini(settlers,int(need2["settlers"])),int(need2["settlers"]),"✓" if l2 else "✗"]
+			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
+		_:
+			hud.objective_line.text="Goal · keep your outpost supplied and growing"
+			hud.update_goal_progress(-1.0)
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
@@ -1621,6 +1686,17 @@ func _spawn_building(item: Dictionary) -> void:
 			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
 			icon.visible=false
 			group.add_child(icon)
+	if sim.stations.has(name_id) or settlement.spec(kind).has("station"):
+		# The station's fact state in the world (GDD 5.3): an icon only while it is NOT working,
+		# so a glance over the outpost shows every bottleneck.
+		var state_icon:=Sprite3D.new()
+		state_icon.name="StateIcon"
+		state_icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		state_icon.no_depth_test=true
+		state_icon.pixel_size=0.013
+		state_icon.position=Vector3(center.x,height+1.25,center.y)
+		state_icon.visible=false
+		group.add_child(state_icon)
 	if kind=="guard_post":
 		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
 		var mat: StandardMaterial3D=ring.material_override
