@@ -1,5 +1,7 @@
 # Project Outpost — Design Direction: Pressure, Time and Endgame
 
+> **SUPERSEDED** by [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md) (v2.0, complete). Kept for history and reasoning only; where they differ, the GDD wins.
+
 > **Note:** `GAME_BLUEPRINT.md` (FINAL PLAN v1.0) is authoritative. This document gives the detailed reasoning for pressure, time and endgame. Where they differ, the blueprint wins: the game is an endless sandbox with the Beacon as a milestone; the Last Stronghold-style hero is always player-controlled; currency is barter.
 
 Status: proposed by the AI design partner. The owner delegated the pressure design ("do what you think is best"), decided **no offline simulation**, and left the endgame open. This document is the reference for Phase 2+ work. Phase 1 (`SONNET_PROMPT_PHASE1.md`) only needs to leave room for it.

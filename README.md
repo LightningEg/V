@@ -47,3 +47,9 @@ Verified source: 309553a54e42a3bdb07034a7f974bd0c6f318dce0d6bf457ee588e0d8f59704
 - P11: Android ARM64 and Windows ZIP exports with versioned build, clean runtime content, installation notes and SHA-256 checksums. Android version code 11, package com.lightningeg.outpost, same debug signing certificate as v0.032 onward; not production signing.
 
 **684/684 automated checks passed** (590 existing nonvisual +31 release +63 rendered). Desktop raid sample: 433 draw calls / 683 objects / 22,811 primitives versus v0.11 481 / 731 / 35,477. Desktop rendering evidence only, not a measured Android frame-rate or thermal improvement. Android ZIP 27,344,956 bytes; Windows ZIP 34,361,343 bytes. Physical Android installation, touch/cutouts, FPS, thermals, player enjoyment and owner acceptance remain outstanding; Windows export was not launched on Windows. Prototype branch only; main unchanged.
+
+## Design documents (from `main`)
+- [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md): the complete game design (v2.0, authoritative).
+- [PHASE2_BRIEF.md](PHASE2_BRIEF.md): implementation brief for Phase 2 (economy, mechanics only); [SONNET_PROMPT_PHASE1.md](SONNET_PROMPT_PHASE1.md): Phase 1 brief; [ASSET_BRIEF.md](ASSET_BRIEF.md): asset designer brief.
+- [GAME_BLUEPRINT.md](GAME_BLUEPRINT.md), [DESIGN_DIRECTION.md](DESIGN_DIRECTION.md): superseded earlier drafts (history).
+- Code and knowledge base: this branch (`prototype/v0.1`); see [logs/README.md](logs/README.md).
