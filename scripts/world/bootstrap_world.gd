@@ -457,7 +457,7 @@ func _physics_process(delta: float) -> void:
 		_ranged_swing.visible=false
 	_aim.visible=encounter_active or risk.is_active()
 	_aim.global_position = Vector3(sim.hero.position.x,0.08,sim.hero.position.z) + player.facing * 1.15
-	if management_open and not in_safe_zone():
+	if management_open and (in_arena(sim.hero.position) or (not in_safe_zone() and hud.management_tab in HQ_ONLY_TABS)):
 		set_management(false)
 	if encounter_active and not in_arena(sim.hero.position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
@@ -513,6 +513,12 @@ func place_hero(point: Vector3) -> void:
 
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
+
+## Menus that need the HQ pad (R3: physical participation). Facts, People and Build are management
+## and open anywhere; trading needs the wagon and gear/cache/risk stay at HQ.
+const HQ_ONLY_TABS := ["gear","cache","risk","auto"]
+func manage_available() -> bool:
+	return boot_ok and not in_arena(sim.hero.position) and not encounter_active and not risk.is_active() and not guided_return
 
 func in_safe_zone() -> bool:
 	return sim.in_safe_zone()
@@ -895,9 +901,9 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (hud.management_tab=="build" or in_safe_zone()) and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -943,6 +949,7 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
+	mobile.manage_button.visible=manage_available() and not paused_game and not guide_open and not guided_return
 
 ## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
 func _update_goal_ribbon() -> void:
@@ -1451,8 +1458,8 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
-		faction.last_result = "Manage faction at safe HQ."
+	if encounter_active or risk.is_active() or paused_game:
+		faction.last_result = "Not while fighting or paused."
 		return false
 	var success := false
 	if action=="job_move":
@@ -1534,7 +1541,7 @@ func set_management(value: bool) -> void:
 		return
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
-	management_open = value and not guided_return and in_safe_zone() and not encounter_active and not risk.is_active() and not paused_game
+	management_open = value and manage_available() and not paused_game
 	hud.set_management(management_open)
 	player.input_locked = management_open
 	mobile.cancel()
@@ -1580,8 +1587,9 @@ func _actor_points() -> Array:
 	return sim.actor_points()
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
-	if not in_safe_zone() or encounter_active or risk.is_active() or paused_game:
-		notice="Manage gear and construction at HQ."
+	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack"]
+	if (hq_only and not in_safe_zone()) or encounter_active or risk.is_active() or paused_game:
+		notice="Manage gear at HQ." if hq_only else "Not while fighting or paused."
 		return false
 	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
 	var success: bool=result["ok"]

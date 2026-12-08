@@ -36,7 +36,7 @@ func _ready() -> void:
 	attack_button.button_up.connect(func(): attack_changed.emit(false))
 	dash_button = _button("Dash","dash")
 	return_button = _button("Retreat","retreat")
-	manage_button = _button("Manage HQ","manage")
+	manage_button = _button("Manage","manage")
 	practice_button=_button("Practice fight","practice")
 	site_button=_button("Explore site","site")
 	get_viewport().size_changed.connect(_apply_safe_area)

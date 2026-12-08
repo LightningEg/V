@@ -814,8 +814,6 @@
   ],
   "starting_blueprints": [
     "workshop",
-    "farm",
-    "smelter",
     "herb_garden"
   ],
   "region_tags": {

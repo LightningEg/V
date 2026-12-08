@@ -7,6 +7,9 @@ const SECTION := 8
 const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
+## Where the caravan wagon stops (same point as SimCaravans.WAGON_POINT); nothing is built within WAGON_CLEAR.
+const WAGON_STOP := Vector3(0.0,0.0,15.0)
+const WAGON_CLEAR := 2.5
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
 const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
 const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
@@ -381,6 +384,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
 		if not restoring_layout and section_of(c)!=section_of(anchor):
 			return {"ok":false,"reason":"Keep each building within one section."}
+		if not restoring_layout and (cell_center(c)-WAGON_STOP).length()<=WAGON_CLEAR:
+			return {"ok":false,"reason":"The caravan stops here."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
