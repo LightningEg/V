@@ -1,8 +1,14 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal command(action: String, id: int, value: String, quantity: int)
+signal focus(point: Vector3)
 var panel: PanelContainer
 var role_counts: Dictionary={}
+var people_rows: VBoxContainer
+var people_labels: Dictionary={}
+var unassigned_line: Label
+var injured_line: Label
+var individual_toggle: Button
 var summary: Label
 var feedback: Label
 var worker_rows: VBoxContainer
@@ -51,11 +57,21 @@ func _ready() -> void:
 	_line(column,"FACTION",18)
 	summary = _line(column,"",15)
 	post_summary=_line(column,"",14)
+	unassigned_line=_line(column,"",15)
+	injured_line=_line(column,"",14)
+	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_line(column,"PEOPLE · tap a person to look at them",16)
+	people_rows=VBoxContainer.new()
+	column.add_child(people_rows)
+	individual_toggle=_button(column,"Individual assignments ▾",func():
+		worker_rows.visible=not worker_rows.visible
+		individual_toggle.text="Individual assignments ▴" if worker_rows.visible else "Individual assignments ▾")
 	worker_rows = VBoxContainer.new()
+	worker_rows.visible=false
 	column.add_child(worker_rows)
 	var role_help:=_line(column,"People per role · + takes one from the largest other role, − sends one to Generalist",13)
 	role_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	for role in ["wood","scrap","food","transporter","operator","builder"]:
+	for role in ["wood","scrap","food","transporter","operator","builder","generalist"]:
 		var count_row:=HBoxContainer.new()
 		column.add_child(count_row)
 		var count_label:=_line(count_row,role.capitalize(),15)
@@ -149,12 +165,23 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		child.queue_free()
 	worker_selects.clear()
 	worker_labels.clear()
+	for child in people_rows.get_children():
+		people_rows.remove_child(child)
+		child.queue_free()
+	people_labels.clear()
+	for worker in workers:
+		var pid: int = worker.recruit_id
+		var look:=_button(people_rows,"",func():command.emit("look",pid,"",1))
+		look.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		look.custom_minimum_size.y=48
+		people_labels[pid]=look
 	for worker in workers:
 		var id: int = worker.recruit_id
 		var row := HBoxContainer.new()
 		worker_rows.add_child(row)
-		var caption := _line(row,"R%d" % (id+1),14)
-		caption.custom_minimum_size.x = 25
+		var caption := _line(row,"%s" % (worker.sim.person_name if worker.sim.person_name!="" else "R%d" % (id+1)),14)
+		caption.custom_minimum_size.x = 90
+		caption.clip_text=true
 		caption.tooltip_text = "%s · %s" % [worker.sim.person_name,str(worker.sim.survivor_trait).replace("_"," ") if worker.sim.survivor_trait != "" else "no trait"]
 		var select := OptionButton.new()
 		select.add_theme_font_size_override("font_size",17)
@@ -200,6 +227,17 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
 	for role in role_counts:
 		role_counts[role].text="%s ×%d" % [role.capitalize(),int(tally.get(role,0))]
+	var idle_count:=int(tally.get("idle",0))
+	unassigned_line.text="Unassigned: %d" % idle_count
+	var hurt: PackedStringArray=[]
+	for w in workers:
+		if not economy.is_healthy(w.recruit_id):
+			hurt.append("%s (%s)" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),str(economy.health[w.recruit_id])])
+	injured_line.text="Injured: "+(", ".join(hurt) if not hurt.is_empty() else "none")
+	for w in workers:
+		if people_labels.has(w.recruit_id):
+			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
+			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),str(w.requested_role).capitalize(),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
 	summary.text = "Recruits %d/%d" % [economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:

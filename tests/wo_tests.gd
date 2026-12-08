@@ -77,6 +77,7 @@ func _run() -> void:
 	check(not equip, "gear commands are refused away from HQ")
 	_wo07()
 	_wo08()
+	_wo15()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -212,3 +213,44 @@ func _wo08() -> void:
 	check(world.settlement.buildings.size() == count_before and world.notice.contains("again"), "Demolish needs a second tap")
 	world._card_action("demolish")
 	check(world.settlement.buildings.size() == count_before - 1, "the second tap removes the building")
+
+func _wo15() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	var panel = world.faction_panel
+	check(panel.role_counts.size() == 7 and panel.role_counts.has("generalist"), "the People panel has a count row for every role including Generalist")
+	check(panel.people_labels.size() == world.sim.workers.size() and not panel.worker_rows.visible, "one tappable row per person; the 12-dropdown list is collapsed by default")
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "scrap"})
+	world._update_hud()
+	var tally := {}
+	for w in world.sim.workers:
+		tally[w.requested_role] = int(tally.get(w.requested_role, 0)) + 1
+	check(panel.role_counts["wood"].text == "Wood ×%d" % tally["wood"] and panel.role_counts["scrap"].text == "Scrap ×%d" % tally["scrap"], "role counts equal the sim")
+	world.faction_command("role_delta", 1, "builder", 1)
+	var builders := 0
+	var moved_from_largest := false
+	for w in world.sim.workers:
+		if w.requested_role == "builder":
+			builders += 1
+			moved_from_largest = w.recruit_id in [0, 1]
+	check(builders == 1 and moved_from_largest, "(+) on a role takes one person from the largest other role")
+	world.faction_command("role_delta", -1, "builder", 1)
+	builders = 0
+	for w in world.sim.workers:
+		if w.requested_role == "builder":
+			builders += 1
+	check(builders == 0, "(-) sends one back to Generalist")
+	world.sim.faction.health[1] = "injured"
+	world._update_hud()
+	check(panel.injured_line.text.contains("injured") and panel.unassigned_line.text.begins_with("Unassigned"), "the injured list and the unassigned count show")
+	world.set_management(true)
+	world.faction_command("look", 2, "", 1)
+	check(world.selection.get("type", "") == "worker" and int(world.selection.get("id", -1)) == 2 and not world.management_open, "tapping a person selects them and jumps the camera")

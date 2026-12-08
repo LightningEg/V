@@ -335,6 +335,7 @@ func _ready() -> void:
 	faction_panel.name = "FactionPanel"
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
+	faction_panel.focus.connect(_facts_focus)
 	strategy_panel=StrategyPanel.new()
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
@@ -1565,6 +1566,12 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		var reordered:=_run_command({"cmd":"jobs","action":"order","order":order})
 		notice=reordered["reason"]
 		return reordered["ok"]
+	if action=="look":
+		if id>=0 and id<recruits.size():
+			_facts_focus(sim.workers[id].position)
+			selection={"type":"worker","id":id}
+			_refresh_selection()
+		return true
 	if action=="role_delta":
 		var moved_id:=-1
 		var moved_count:=-1
