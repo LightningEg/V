@@ -297,6 +297,9 @@ func _node_point(sim, kind: String) -> Vector3:
 		var node: Dictionary = sim.fields.nodes[id]
 		if str(node["kind"]) != kind or int(node["units"]) <= 0:
 			continue
+		# Phase A: the bot plays the town; it does not walk into the fogged valley.
+		if sim.fields.is_valley_node(str(id)):
+			continue
 		var p: Vector3 = node["point"]
 		ranked.append([Rules.planar_delta(sim.hero.position, p).length() + 0.35 * Rules.planar_delta(Layout.HQ_PAD, p).length(), id])
 	ranked.sort_custom(func(a, b): return a[0] < b[0])
