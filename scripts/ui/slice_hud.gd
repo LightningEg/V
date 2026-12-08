@@ -7,6 +7,17 @@ signal speed_command
 signal guide_command
 var guide_button: Button
 var tab_buttons: Dictionary={}
+## Readable top bar (UI audit, GDD 21): every stored good as an icon chip, a storage meter that
+## warns before it is full, the day/season clock and a goal bar under the objective.
+const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
+const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
+var clock_label: Label
+var resource_strip: HFlowContainer
+var resource_chips: Dictionary = {}
+var storage_chip: Label
+var goal_bar: ProgressBar
+var health_text: Label
+var cargo_text: Label
 signal restart_command
 signal sound_command
 signal display_command
@@ -57,18 +68,40 @@ func _ready() -> void:
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
-	var brand := _line(top,"OUTPOST",20,Color("#e8c681"))
-	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clock_label = _line(top,"OUTPOST",17,Color("#e8c681"))
+	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clock_label.size_flags_stretch_ratio = 1.6
 	speed_button=_button(top,"1×",func():speed_command.emit(),40)
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
 	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
 	guide_button=_button(top,"Map",func():guide_command.emit(),40)
 	stock_line = _line(column,"",16)
+	stock_line.hide()
+	var resources := HBoxContainer.new()
+	resources.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(resources)
+	resource_strip = HFlowContainer.new()
+	resource_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resource_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resource_strip.add_theme_constant_override("h_separation",10)
+	resource_strip.add_theme_constant_override("v_separation",2)
+	resources.add_child(resource_strip)
+	for kind in GOODS:
+		resource_chips[kind] = _chip(resource_strip, kind)
+	storage_chip = _line(resources,"",15,Color("#cfd8c8"))
+	storage_chip.clip_text=false
+	storage_chip.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
 	var bars := HBoxContainer.new()
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
+	health_text = _bar_text(health)
+	cargo_text = _bar_text(cargo)
 	objective_line = _line(column,"",17,Color("#e8c681"))
+	goal_bar = _bar(column,Color("#e2bc78"))
+	goal_bar.custom_minimum_size=Vector2(0,6)
+	goal_bar.max_value=1.0
+	goal_bar.hide()
 
 	faction_line = _line(column,"",15)
 	interaction_line = _line(column,"",16,Color("#e9e0bb"))
@@ -167,6 +200,61 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 	parent.add_child(button)
 	return button
 
+## One resource chip: the good's icon and its stored amount.
+func _chip(parent: Control, kind: String) -> HBoxContainer:
+	var chip := HBoxContainer.new()
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_theme_constant_override("separation",3)
+	var icon := TextureRect.new()
+	var path := "res://assets/ui/icons/goods/%s.svg" % kind
+	if ResourceLoader.exists(path):
+		icon.texture = load(path)
+	icon.custom_minimum_size = Vector2(22,22)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(icon)
+	var value := _line(chip,"0",16)
+	value.clip_text=false
+	value.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	value.custom_minimum_size.x=18
+	chip.tooltip_text = kind.capitalize()
+	parent.add_child(chip)
+	return chip
+
+func _bar_text(bar: ProgressBar) -> Label:
+	var label := Label.new()
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",13)
+	label.add_theme_color_override("font_color",Color("#16241c"))
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.add_child(label)
+	return label
+
+## Stored goods as icon chips: wood, scrap, food and water always, other goods once there are some.
+func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
+	for kind in GOODS:
+		var chip: HBoxContainer = resource_chips[kind]
+		var amount := int(stock.get(kind,0))
+		chip.visible = ALWAYS_SHOWN.has(kind) or amount > 0
+		(chip.get_child(1) as Label).text = str(amount)
+	var share := float(stored) / float(maxi(1,storage_cap))
+	storage_chip.text = ("FULL %d/%d" if stored >= storage_cap else "%d/%d") % [stored,storage_cap]
+	storage_chip.add_theme_color_override("font_color",Color("#ef8f78") if share >= 1.0 else (Color("#f0c776") if share >= 0.9 else Color("#cfd8c8")))
+	storage_chip.tooltip_text = "Storage used. When it is full, gatherers cannot drop off."
+
+## The clock replaces the old brand text: day, season and night at a glance.
+func update_clock(season: String, day: int, night: bool) -> void:
+	clock_label.text = "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
+	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
+
+## Goal ribbon progress (0..1); a negative value hides the bar.
+func update_goal_progress(fraction: float) -> void:
+	goal_bar.visible = fraction >= 0.0
+	goal_bar.value = clampf(fraction,0.0,1.0)
+
 func _line(parent: Control, caption: String, font_size: int, color: Color = Color("#e7e7db")) -> Label:
 	var label := Label.new()
 	label.text=caption
@@ -233,17 +321,21 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
+	faction_line.visible=false
+	health_text.text="HP %d" % hp
+	cargo_text.text="Bag %d/%d" % [carry,cap]
+	update_resources(stock,stored,storage_cap)
 
 func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: bool) -> void:
 	if safe:
-		nav_line.text="Recruits %d · %s" % [population,"HQ ready" if assigned else "Assign a recruit"]
+		nav_line.text="People %d · %s" % [population,"at HQ" if assigned else "Manage HQ → give someone a job"]
 	else:
 		var direction := ""
 		if absf(offset.z)>1.0:
 			direction+="N" if offset.z<0 else "S"
 		if absf(offset.x)>1.0:
 			direction+="W" if offset.x<0 else "E"
-		nav_line.text="Recruits %d · HQ %s %.0fm" % [population,direction,offset.length()]
+		nav_line.text="People %d · HQ %s %.0fm" % [population,direction,offset.length()]
 
 func update_gear(text: String) -> void:
 	gear_line.text=text
@@ -277,6 +369,8 @@ func _apply_safe_area() -> void:
 
 func update_risk_status(value: String) -> void:
 	risk_line.text=value
+	# Phase 1 raid status: only worth a line when something is actually wrong.
+	risk_line.visible=not (value.ends_with("SAFE") and value.contains("Gate 100/100"))
 	risk_line.add_theme_color_override("font_color",Color("#b9c6b5") if value.ends_with("SAFE") else (Color("#e4c081") if value.ends_with("RECOVER") else Color("#efa58b")))
 
 func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> void:

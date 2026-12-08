@@ -81,6 +81,14 @@ var _label: Label3D
 var _body: MeshInstance3D
 var _material: StandardMaterial3D
 var _cargo_mesh: MeshInstance3D
+## Readability (UI audit): a small role icon over the head instead of "R4 · W0" debug text, and the
+## carried good itself on the back (the carried-goods props), so every number has a person carrying it.
+var _role_icon: Sprite3D
+var _shown_icon := ""
+var _shown_cargo := "-"
+const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "transporter": "roles/transporter",
+	"operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "guard": "roles/fighter",
+	"idle": "facts/idle"}
 var _shown := Vector3.ZERO
 
 func bind(worker: SimWorker) -> void:
@@ -125,6 +133,13 @@ func _ready() -> void:
 	_label.outline_size=7
 	_label.pixel_size = 0.009
 	add_child(_label)
+	_role_icon = Sprite3D.new()
+	_role_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_role_icon.no_depth_test = true
+	_role_icon.pixel_size = 0.0055
+	_role_icon.position.y = 1.62
+	_role_icon.render_priority = 2
+	add_child(_role_icon)
 	_refresh()
 
 func request_role(value: String) -> void:
@@ -209,11 +224,25 @@ func _refresh() -> void:
 	if _label == null:
 		return
 	visible=health_status!="dead"
-	_label.visible=health_status=="injured" or (role!="idle" and state!="target met")
-	var abbrev: String={"wood":"W","scrap":"S","food":"F","guard":"G","idle":"-"}.get(role,"-")
-	_label.text="R%d · %s%d" % [recruit_id+1,abbrev,cargo] if health_status=="healthy" else "R%d · INJURED" % (recruit_id+1)
-	_label.position.y=1.48+float(recruit_id%3)*0.16
-	_cargo_mesh.visible = cargo > 0
+	# Text only when something needs attention; otherwise the role icon says what they do.
+	_label.visible=health_status=="injured"
+	_label.text="%s · injured" % sim.person_name if "person_name" in sim and sim.person_name!="" else "R%d · injured" % (recruit_id+1)
+	_label.position.y=1.9
+	var icon_key: String="facts/injured" if health_status=="injured" else ("facts/night" if state=="sleeping" else str(ROLE_ICONS.get(role,"facts/idle")))
+	if icon_key!=_shown_icon:
+		_shown_icon=icon_key
+		var path:="res://assets/ui/icons/%s.svg" % icon_key
+		_role_icon.texture=load(path) if ResourceLoader.exists(path) else null
+	_role_icon.visible=_role_icon.texture!=null and health_status!="dead"
+	var carried: String=cargo_kind if cargo>0 else ""
+	if _figure is ActorModel:
+		_cargo_mesh.visible=false
+		if carried!=_shown_cargo:
+			_shown_cargo=carried
+			var prop_path:="res://assets/models/carry/%s.glb" % carried
+			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
+	else:
+		_cargo_mesh.visible = cargo > 0
 	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0")}
 	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
 

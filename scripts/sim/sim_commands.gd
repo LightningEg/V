@@ -250,12 +250,80 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 ## Player controls for the job board: category order, storage rules, per-building priority.
 const Content = preload("res://scripts/core/content.gd")
 
+static func _pinned_count(sim, sid: String) -> int:
+	var count := 0
+	for w in sim.workers:
+		if w.workplace == sid:
+			count += 1
+	return count
+
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
 	match str(c.get("action", "")):
 		"order":
 			result["ok"] = board.set_priority_order(c.get("order", []))
 			result["reason"] = "Job priorities updated." if result["ok"] else "Invalid priority list."
+		"workplace":
+			# Pin one operator to a station ("" clears the pin and returns them to automatic).
+			var wid := int(c.get("id", -1))
+			var wtarget := str(c.get("target", ""))
+			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget)):
+				result["reason"] = "Pick a person and one of your stations."
+				return
+			var pinned = sim.workers[wid]
+			if wtarget != "" and pinned.requested_role not in ["operator", "generalist"]:
+				result["reason"] = "Only operators and generalists work at stations."
+				return
+			pinned.workplace = wtarget
+			if pinned.job.get("type") == "operate" and pinned.job.get("station") != wtarget and wtarget != "":
+				pinned.job = {}
+			result["ok"] = true
+			var problem: String = board.pin_problem(pinned)
+			result["reason"] = ("Pinned to %s." % wtarget.replace("_", " ") if wtarget != "" else "Back to automatic.") + ((" " + problem) if problem != "" else "")
+		"staff":
+			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
+			var sid := str(c.get("target", ""))
+			var delta := int(c.get("delta", 0))
+			if not sim.stations.has(sid) or delta == 0:
+				result["reason"] = "Pick a station."
+				return
+			if delta < 0:
+				var latest = null
+				for w in sim.workers:
+					if w.workplace == sid and (latest == null or w.recruit_id > latest.recruit_id):
+						latest = w
+				if latest == null:
+					result["reason"] = "No one is pinned here."
+					return
+				latest.workplace = ""
+				result["ok"] = true
+				result["reason"] = "%s released to automatic." % latest.person_name
+				return
+			var station = sim.stations[sid]
+			if _pinned_count(sim, sid) >= station.spots:
+				result["reason"] = "Every spot here is taken."
+				return
+			var pick = null
+			var pick_score := INF
+			for w in sim.workers:
+				if w.health_status != "healthy" or w.workplace != "" or w.requested_role == "guard":
+					continue
+				if not station.eligible(sim.housing.operating_tier(w, station)):
+					continue
+				var rank := 0.0 if w.requested_role == "operator" else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
+				if score < pick_score:
+					pick_score = score
+					pick = w
+			if pick == null:
+				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
+				return
+			if pick.requested_role not in ["operator", "generalist"]:
+				sim.faction.assign(pick.recruit_id, "operator")
+				pick.request_role("operator")
+			pick.workplace = sid
+			result["ok"] = true
+			result["reason"] = "%s works at %s." % [pick.person_name, sid.replace("_", " ")]
 		"keep":
 			var good := str(c.get("good", ""))
 			var amount := int(c.get("amount", 0))
@@ -275,6 +343,18 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					board.keep_at[target] = rules
 			result["ok"] = true
 			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+		"max_stock":
+			var limit_good := str(c.get("good", ""))
+			var limit := int(c.get("amount", -1))
+			if not Inventory.KINDS.has(limit_good) or limit > 9999:
+				result["reason"] = "Invalid stock limit."
+				return
+			if limit < 0:
+				board.max_stock.erase(limit_good)
+			else:
+				board.max_stock[limit_good] = limit
+			result["ok"] = true
+			result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit] if limit >= 0 else "No stock limit for %s." % limit_good
 		"route":
 			var id := int(c.get("id", -1))
 			var good := str(c.get("good", ""))

@@ -270,6 +270,50 @@ func update_people() -> void:
 				effective = Content.TIER_IDS[mini(tier_rank(worker.earned_tier), granted)]
 		worker.tier = effective
 
+## Recovery exemption (economy audit): a resident whose tier is paused by missing supplies may
+## still operate, up to their EARNED tier, a station whose product is something their own house
+## is short of, or an ingredient of it (e.g. fuel for heating, metal and planks for tools). So a
+## shortage can always be fixed by the people it affects; promotion, wanderers and the tier
+## milestone stay paused exactly as before (GDD 5.7). Returns the tier to check eligibility with.
+func operating_tier(worker, station) -> String:
+	if worker.house_id == "" or Content.tier_rank(worker.earned_tier) <= Content.tier_rank(worker.tier):
+		return worker.tier
+	var building := building_of(worker.house_id)
+	if building.is_empty():
+		return worker.tier
+	var short: Array = []
+	var need := daily_need(building)
+	if heating_soon():
+		for good in heating_need():
+			need[good] = maxi(int(need.get(good, 0)), int(heating_need()[good]))
+	for good in need:
+		if supply_count(worker.house_id, good) < int(need[good]):
+			short.append(good)
+	if short.is_empty():
+		return worker.tier
+	var chain := supply_chain(short)
+	for good in station.recipe_out:
+		if chain.has(good):
+			return worker.earned_tier
+	return worker.tier
+
+## Every good needed to make `goods`: the goods themselves plus, recursively, the inputs of
+## each recipe that outputs one of them.
+func supply_chain(goods: Array) -> Dictionary:
+	var chain := {}
+	var frontier: Array = goods.duplicate()
+	while not frontier.is_empty():
+		var good: String = frontier.pop_back()
+		if chain.has(good):
+			continue
+		chain[good] = true
+		for r in content["recipes"]["recipes"]:
+			if (r.get("outputs", {}) as Dictionary).has(good):
+				for input in r.get("inputs", {}):
+					if not chain.has(input):
+						frontier.append(input)
+	return chain
+
 func refresh() -> void:
 	assign_beds()
 	update_settlement_tier()

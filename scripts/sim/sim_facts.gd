@@ -118,8 +118,15 @@ func station_rows() -> Array:
 	var out: Array = []
 	for id in sim.station_ids():
 		var st = sim.stations[id]
-		out.append({"id": id, "kind": st.kind, "recipe": st.recipe_id, "state": st.state, "shares": st.fact_shares(), "point": st.point})
+		out.append({"id": id, "kind": st.kind, "recipe": st.recipe_id, "state": st.state, "shares": st.fact_shares(), "point": st.point, "why": operate_problem(st)})
 	return out
+
+## Why nobody can operate this station right now ("" when someone can).
+func operate_problem(st) -> String:
+	for w in sim.workers:
+		if w.health_status == "healthy" and st.eligible(sim.housing.operating_tier(w, st)):
+			return ""
+	return "%s: operators must be %s; you (the hero) can operate it by standing at it." % [str(st.kind).replace("_", " ").capitalize(), str(st.min_tier).capitalize()]
 
 ## Per role: working / walking / idle shares and head count.
 func role_rows() -> Array:

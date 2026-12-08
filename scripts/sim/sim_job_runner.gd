@@ -17,7 +17,7 @@ static func step(w, sim, delta: float) -> void:
 	if w.settlement != null and w.route_revision != w.settlement.revision and w.state in ["to_source", "to_dest", "to_station", "to_site"]:
 		w.route_revision = w.settlement.revision
 		var target := _target(w, sim)
-		w.route = w.settlement.worker_path(w.position, target) if target != Vector3.INF else [] as Array[Vector3]
+		w.route.assign(w.settlement.worker_path(w.position, target) if target != Vector3.INF else [])
 	match w.state:
 		"waiting":
 			_take_work(w, sim)
@@ -59,7 +59,7 @@ static func _target(w, sim) -> Vector3:
 	return Vector3.INF
 
 static func _go(w, point: Vector3, state: String) -> void:
-	w.route = w.settlement.worker_path(w.position, point) if w.settlement != null else [] as Array[Vector3]
+	w.route.assign(w.settlement.worker_path(w.position, point) if w.settlement != null else [])
 	w.route_revision = w.settlement.revision if w.settlement != null else -1
 	w.state = state
 

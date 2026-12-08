@@ -33,7 +33,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -52,7 +52,7 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true)},
+		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
 		"facts":world.sim.facts.snapshot(),
@@ -401,6 +401,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("drop","") is String or (worker.get("drop","")!="" and not worker["drop"] in station_ids):
 			return {}
+		# Optional (WO-07): older saves have no pin.
+		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
+			return {}
 		var route_record: Variant=worker.get("route_def",{})
 		if not route_record is Dictionary:
 			return {}
@@ -512,6 +515,17 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
 				return {}
 	jobs_data["keep_at"]=keep_at_data
+	# Stock limits arrived with the economy audit: older saves get the data default.
+	var default_limits:={}
+	for good in cfg["jobs"].get("default_max_stock",{}):
+		default_limits[good]=int(cfg["jobs"]["default_max_stock"][good])
+	var max_stock_data: Variant=jobs_data.get("max_stock",default_limits)
+	if not max_stock_data is Dictionary:
+		return {}
+	for good in max_stock_data:
+		if not good in Ledger.KINDS or not integer(max_stock_data[good],0,9999):
+			return {}
+	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})
 	if not Paths.valid_data(paths_data,town):

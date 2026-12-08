@@ -474,7 +474,7 @@ func operators_at(station) -> float:
 	if not combat_active and station.within_reach(hero.position):
 		count += 1.0
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
+		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(housing.operating_tier(worker, station)):
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind)
 	return count
 
@@ -485,7 +485,7 @@ func tick_stations(delta: float) -> void:
 		station.step(delta, operators_at(station))
 		if station.cycles > cycles_before:
 			for worker in workers:
-				if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
+				if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(housing.operating_tier(worker, station)):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
 

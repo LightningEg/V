@@ -15,10 +15,36 @@ var priority_order: Array = []
 var keep_at_hq: Dictionary = {}
 ## Keep rules for every other holder: holder id -> {good: amount} (GDD 18.2 storage rules).
 var keep_at: Dictionary = {}
+## Stock limits ("make until stored", economy audit): good -> the most of it that station
+## output is hauled into storage for. At the limit the output buffer fills and the station
+## shows Output full, so a well or a sawmill can never flood shared storage and block every
+## gatherer. Player rule with a data default (jobs.default_max_stock); a missing good = no limit.
+var max_stock: Dictionary = {}
 
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
 	priority_order = cfg["jobs"]["priority_default"].duplicate()
+	max_stock = {}
+	var limits: Dictionary = cfg["jobs"].get("default_max_stock", {})
+	for good in limits:
+		max_stock[good] = int(limits[good])
+
+## Units of a good on their way into any storage holder.
+func in_transit_to_storage(kind: String) -> int:
+	var total := 0
+	for worker in sim().workers:
+		var job: Dictionary = worker.job
+		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == "holder":
+			total += int(job["qty"])
+	return total
+
+## How many more units of a station's output may go into storage under the stock limit
+## (a large number when the good has no limit).
+func stock_room(kind: String) -> int:
+	if not max_stock.has(kind):
+		return 1 << 30
+	var stored: int = int(sim().inventory.stock_snapshot().get(kind, 0)) + in_transit_to_storage(kind)
+	return maxi(0, int(max_stock[kind]) - stored)
 
 func sim():
 	return _sim.get_ref() if _sim != null else null
@@ -141,10 +167,13 @@ func transport_jobs() -> Array:
 					"from": {"type": "station", "id": sid}, "to": {"type": "gear", "id": Ledger.HQ_ID},
 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
 				continue
+			var limit_room := stock_room(good)
+			if limit_room <= 0:
+				continue
 			var target := output_holder(station, good)
 			if target.is_empty():
 				continue
-			var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
+			var room: int = mini(ledger.holder_free(target) - in_transit_to(good, "holder", target), limit_room)
 			if room > 0:
 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, room),
 					"from": {"type": "station", "id": sid}, "to": {"type": "holder", "id": target},
@@ -360,11 +389,13 @@ func output_holder(station, good: String) -> String:
 ## first), for an eligible tier, nearest first.
 func best_operator_station(worker) -> String:
 	var world = sim()
+	if worker.workplace != "":
+		return pinned_station(worker)
 	var best := ""
 	var best_score := -1.0
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier):
+		if spots_taken(sid) >= station.spots or not station.eligible(world.housing.operating_tier(worker, station)):
 			continue
 		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
 		if not (station.has_inputs() and station.output_fits()):
@@ -373,6 +404,25 @@ func best_operator_station(worker) -> String:
 			best = sid
 			best_score = score
 	return best
+
+## The station a pinned operator works at, or "" while it cannot (not eligible or no free spot).
+func pinned_station(worker) -> String:
+	return "" if pin_problem(worker) != "" else str(worker.workplace)
+
+## Why a pinned person cannot work at their station right now ("" when they can).
+func pin_problem(worker) -> String:
+	var world = sim()
+	if worker.workplace == "":
+		return ""
+	if not world.stations.has(worker.workplace):
+		return "Waiting: the station is gone."
+	var station = world.stations[worker.workplace]
+	if not station.eligible(world.housing.operating_tier(worker, station)):
+		return "Waiting: not eligible (operators must be %s)." % str(station.min_tier).capitalize()
+	var mine: bool = worker.job.get("type") == "operate" and worker.job.get("station") == worker.workplace
+	if not mine and spots_taken(worker.workplace) >= station.spots:
+		return "Waiting: no free spot."
+	return ""
 
 ## Open gather work for a kind (production target not met and room to store it).
 func gather_open(kind: String) -> bool:

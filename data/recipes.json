@@ -23,7 +23,7 @@
         "fuel": 1
       },
       "work_seconds": 3.0,
-      "min_tier": "settlers"
+      "min_tier": "survivors"
     },
     {
       "id": "metal",

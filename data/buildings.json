@@ -519,7 +519,7 @@
         2
       ],
       "role": "station",
-      "unlock": "settlers",
+      "unlock": "start",
       "requires_blueprint": false,
       "levels": [
         {
@@ -814,8 +814,6 @@
   ],
   "starting_blueprints": [
     "workshop",
-    "farm",
-    "smelter",
     "herb_garden"
   ],
   "region_tags": {

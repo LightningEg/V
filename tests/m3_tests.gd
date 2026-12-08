@@ -21,6 +21,9 @@ func make(seed_value: int = 401) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
+	# Phase 2.5 WO-12: farm and smelter blueprints come from caravans; the fixture grants them as a purchase would.
+	sim.settlement.grant_blueprint("smelter")
+	sim.settlement.grant_blueprint("farm")
 	sim.hero.teleport(Vector3(-20, 0.8, -20))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
@@ -152,11 +155,14 @@ func _run() -> void:
 		fill(tiers, id)
 	tiers.housing.refresh()
 	check(tiers.housing.settlement_tier == "settlers" and tiers.workers.all(func(w): return w.tier == "settlers"), "6 people in supplied L1 houses make the settlement Settlers, and its residents are promoted")
-	var kiln_at := spot(tiers, "kiln")
-	check(kiln_at.x >= 0 and tiers.settlement.preview("kiln", kiln_at, false, [])["ok"], "Settlers unlock the kiln")
+	# The kiln is a start building since the economy audit (fuel heats Survivors' shelters in the
+	# first winter, GDD 11.2); the lamp post is the Settlers unlock checked here.
+	var lamp_at := spot(tiers, "lamp_post")
+	check(lamp_at.x >= 0 and tiers.settlement.preview("lamp_post", lamp_at, false, [])["ok"], "Settlers unlock the lamp post")
 	var locked := make(403)
-	var kiln_try: Dictionary = locked.settlement.preview("kiln", Vector2i(9, 9), false, [])
-	check(not kiln_try["ok"] and str(kiln_try["reason"]).contains("Settlers"), "a Survivors settlement cannot place a kiln (unlocks at Settlers)")
+	var lamp_try: Dictionary = locked.settlement.preview("lamp_post", Vector2i(9, 9), false, [])
+	check(not lamp_try["ok"] and str(lamp_try["reason"]).contains("Settlers"), "a Survivors settlement cannot place a lamp post (unlocks at Settlers)")
+	check(locked.settlement.preview("kiln", spot(locked, "kiln"), false, [])["ok"], "a Survivors settlement can place a kiln (first-winter fuel)")
 	# Pause: take the supplies away, nothing is lost but the status.
 	var paused_house: String = houses[0]
 	var resident_ids: Array = tiers.housing.residents_of(paused_house)
