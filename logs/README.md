@@ -13,6 +13,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [06_TESTING_RELEASE.md](06_TESTING_RELEASE.md) | Reproducible tests, CI, artifacts, signing and evidence |
 | [07_OPEN_ISSUES_AND_WORKFLOW.md](07_OPEN_ISSUES_AND_WORKFLOW.md) | Remaining work, safe change process, acceptance checklist |
 | [09_BOT_BASELINE.md](09_BOT_BASELINE.md) | Reference bot baseline report (Phase 2 M7) |
+| [10_GAMEPLAN.md](10_GAMEPLAN.md) | Proposed Phase 3 plan (grid placement, scattered resources, economy fixes) and the road to a full game |
 | [CHANGELOG.md](CHANGELOG.md) | Append-only handoff entries for future AI developers |
 
 ## Which source wins?

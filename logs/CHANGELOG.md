@@ -227,3 +227,9 @@ Append new dated entries below. Summaries should describe what actually changed,
 - WO-21: building names show only for the selected building (or in overview); region names only in overview.
 - Tests: `wo_tests` 62 checks (cards, nearest spot, one-tap placement, touch sizes, labels).
 - Not done: WO-16 in-world ghost, WO-17 camera, WO-18 trader, WO-19/20 night staging and light pool, WO-23 icons and bars in Facts, WO-24..27; bot Engineers.
+
+## 2026-12-08 — Phase 3 game plan (docs only, nothing implemented)
+- Owner request after first hands-on play: free grid placement, scattered explorable trees/scrap instead of 3 fixed clusters, the road to a proper game, an economy review.
+- Added `logs/10_GAMEPLAN.md`: cleaned-up request, verified current state, economy findings (tool deadlock at Settlers blocks Engineers; flat economy after ~30 min; workers 80–95% idle; hero carries 79%), the Phase 3 plan (P1 build mode with ghost on a visible grid, P2 seeded scattered nodes with depletion/regrowth and roaming gatherers, P3 economy fixes, P4 playtest build) and Phases 4–8.
+- Evidence: reading of source at `69d027c` and `logs/09_BOT_BASELINE.md`; no tests run, no code changed.
+- Waiting on owner decisions listed in §6 of the plan.
