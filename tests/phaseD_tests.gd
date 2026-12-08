@@ -284,6 +284,10 @@ func _save() -> void:
 	old.erase("nests")
 	old.erase("groups")
 	check(not Save.decode(old, world.config).is_empty(), "an older save without nests or groups still loads")
+	var older := snap.duplicate(true)
+	older.erase("neighbors")
+	var staged_older: Dictionary = Save.decode(older, world.config)
+	check(not staged_older.is_empty() and not staged_older["data"].has("nests"), "a save without settlements gets fresh nests too (regression: it was rejected)")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

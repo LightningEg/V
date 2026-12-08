@@ -306,6 +306,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var neighbor_data: Dictionary=cfg["content"]["neighbors"]
 	var neighbor_record: Variant=data.get("neighbors",null)
 	if neighbor_record==null:
+		# Settlements are placed fresh here, so any saved nests are placed fresh too (they must
+		# never sit on a settlement).
+		data.erase("nests")
 		var fresh_sections:=Neighbors.choose_sections(neighbor_data,1)
 		var fresh_places:={}
 		for n in neighbor_data["neighbors"]:
