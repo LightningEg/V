@@ -275,6 +275,18 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					board.keep_at[target] = rules
 			result["ok"] = true
 			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+		"max_stock":
+			var limit_good := str(c.get("good", ""))
+			var limit := int(c.get("amount", -1))
+			if not Inventory.KINDS.has(limit_good) or limit > 9999:
+				result["reason"] = "Invalid stock limit."
+				return
+			if limit < 0:
+				board.max_stock.erase(limit_good)
+			else:
+				board.max_stock[limit_good] = limit
+			result["ok"] = true
+			result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit] if limit >= 0 else "No stock limit for %s." % limit_good
 		"route":
 			var id := int(c.get("id", -1))
 			var good := str(c.get("good", ""))

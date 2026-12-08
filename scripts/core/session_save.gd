@@ -52,7 +52,7 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true)},
+		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
 		"facts":world.sim.facts.snapshot(),
@@ -512,6 +512,17 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
 				return {}
 	jobs_data["keep_at"]=keep_at_data
+	# Stock limits arrived with the economy audit: older saves get the data default.
+	var default_limits:={}
+	for good in cfg["jobs"].get("default_max_stock",{}):
+		default_limits[good]=int(cfg["jobs"]["default_max_stock"][good])
+	var max_stock_data: Variant=jobs_data.get("max_stock",default_limits)
+	if not max_stock_data is Dictionary:
+		return {}
+	for good in max_stock_data:
+		if not good in Ledger.KINDS or not integer(max_stock_data[good],0,9999):
+			return {}
+	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})
 	if not Paths.valid_data(paths_data,town):

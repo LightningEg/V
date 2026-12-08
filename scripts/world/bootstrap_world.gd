@@ -1834,6 +1834,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
 	sim.caravans.restore(data["caravans"])
 	sim.facts.restore(data["facts"])

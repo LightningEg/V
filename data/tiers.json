@@ -9,7 +9,8 @@
         "transport",
         "build",
         "fight",
-        "sawmill"
+        "sawmill",
+        "kiln"
       ],
       "house_level": 0,
       "supplies_per_person": {
@@ -20,7 +21,6 @@
       "id": "settlers",
       "name": "Settlers",
       "unlocks": [
-        "kiln",
         "well",
         "fishery",
         "herb_garden",

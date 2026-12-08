@@ -253,7 +253,16 @@
       "normal": 1.0,
       "high": 2.0
     },
-    "request_fraction": 0.5
+    "request_fraction": 0.5,
+    "default_max_stock": {
+      "planks": 30,
+      "water": 20,
+      "fuel": 30,
+      "metal": 20,
+      "tools": 10,
+      "medicine": 10,
+      "components": 10
+    }
   },
   "construction": {
     "work_unit_seconds": 2.0,

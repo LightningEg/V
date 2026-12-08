@@ -347,6 +347,12 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 			return "Invalid jobs.building_weights." + key
 	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
 		return "Invalid jobs.request_fraction"
+	var limits: Variant = jobs.get("default_max_stock", {})
+	if not limits is Dictionary:
+		return "Invalid jobs.default_max_stock"
+	for good in limits:
+		if not good in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"] or not (limits[good] is int or limits[good] is float) or float(limits[good]) < 0.0 or float(limits[good]) != floor(float(limits[good])):
+			return "Invalid jobs.default_max_stock." + str(good)
 	return ""
 
 static func validate_construction(data: Dictionary) -> String:
