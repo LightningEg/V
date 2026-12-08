@@ -17,6 +17,7 @@ const Hero = preload("res://scripts/sim/sim_hero.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Station = preload("res://scripts/sim/sim_station.gd")
+const Flow = preload("res://scripts/sim/sim_flow.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
@@ -61,6 +62,8 @@ var caravans: Caravans = Caravans.new()
 ## Finite gather fields with day-tick regrowth (WO-06).
 var fields: Fields = Fields.new()
 var facts: Facts = Facts.new()
+## Phase 0: live made/used rates per good (derived, not saved).
+var flow: Flow = Flow.new()
 var job_board: JobBoard = JobBoard.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
@@ -574,6 +577,8 @@ func step() -> void:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
 	tick_workers(fixed_step)
+	if clock.ticks % Flow.EVERY == 0:
+		flow.sample(self)
 	if not policy_active:
 		return
 	var reason := autonomy.advance(self, fixed_step)

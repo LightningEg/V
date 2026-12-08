@@ -77,3 +77,7 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 | scripts/ui/build_mode.gd | Build-mode state and bottom bar; the world (`begin_build_mode`, `move_build_ghost`, `rotate_build_ghost`, `confirm_build_mode`, `cancel_build_mode`, `build_tap_world`, `_refresh_build_grid`) owns the ghost and the grid MultiMesh and routes taps/drags in `_unhandled_input`. |
 | scripts/ui/faction_panel.gd | Four job rows, `group_of`, `job_name`, Balance / Unassigned → Auto; world commands `role_delta`, `auto_split` (`job_split_plan`), `all_auto`. |
 | tests/phase3_tests.gd | Phase 3 regression suite (in `run_gate.sh`). |
+| scripts/core/production_map.gd | Phase 0: pure functions over content: `goods`, `makers(good)`, `users(good)`, `chain_steps(good)` (raw first), `recipe_text`, and `station_reason(sim, station)` (one plain line per station state; reads, never writes). |
+| scripts/sim/sim_flow.gd | Phase 0: `SimWorld.flow`, samples `facts.totals_made/used` every 300 ticks (window 6); `per_minute(good, sim)`, `rates(sim)`, `ready()`. Derived only: not saved, not in the digest. |
+| scripts/ui/chains_panel.gd | Phase 0 Chains tab (`hud.management_tab == "chains"`): good buttons with rates, `detail_text` (Made by / Used for / Full chain), station rows with `station_reason`; `focus` signal jumps the camera. Station card flow: `bootstrap_world.station_flow_line`. |
+| tests/phase0_tests.gd | Phase 0 suite (in `run_gate.sh` and CI). |

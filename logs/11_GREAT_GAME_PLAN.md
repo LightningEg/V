@@ -38,7 +38,7 @@ keeps changing.
 |---|---|---|
 | Minutes | Fix a jam, place a building, make one trade, clear a path | A visible flow starts moving |
 | Session (20–40 min) | Find a settlement, open a route, add a chain step | A new buyer/seller, a new good, a new person |
-| Run (hours) | Become the valley's hub, reach every settlement, finish the valley goal | Win screen, then keep playing or start a new valley |
+| Long play (hours) | Become the valley's hub, reach every settlement, specialise your town | An ever-growing trade network (open-ended, no win screen) |
 
 ## 5. Systems
 
@@ -54,8 +54,8 @@ keeps changing.
   - **Offers** (what it makes cheaply) and **wants** (what it pays well for).
   - **Stock and prices** that move with supply: sell them too much wood and wood gets cheap there.
   - **Relationship level:** trading raises it and unlocks better prices, rare goods (weapons, blueprints, specialists to recruit) and requests.
-  - **A life:** settlements grow, change their wants with the seasons, sometimes move away (open routes just stop; your goods are never taken), and **new settlements appear at random** in unexplored or empty regions.
-- **Barter, no money** (consistent with today's design): goods for goods, at the prices above. A later option is a valley currency, if the owner wants one.
+  - **A life:** settlements grow and change their wants with the seasons. They are **permanent** (owner decision): placed when the valley is generated and found by exploring.
+- **A currency** (owner decision): one valley coin, earned only by selling goods and spent buying them; prices move with each settlement's stock.
 - **Visiting:** your hero walks there to meet them and trade by hand. That's the first, manual step.
 
 ### S3. Trade routes (deeper automation)
@@ -75,22 +75,21 @@ keeps changing.
 - Region types with a resource, a chain site and sometimes a settlement or a blocker (nest/camp).
 - Layout from the seed: every valley differs.
 
-### S6. Requests and a valley goal
+### S6. Requests (no game goal)
 - Settlements post **requests** ("Ironhold needs 40 scrap within 3 days → reward: guard armour blueprint").
   These give short goals without forced pressure: missing one only costs the reward.
-- **Valley goal** (owner's choice, section 8): e.g. "become the hub: an active route to every settlement",
-  or "unite the valley": max relationship with all settlements, then a final celebration or defense.
+- **No valley goal** (owner decision): the game is open-ended. Requests are optional short goals only.
 
 ## 6. Phases (each ends with a phone build for the owner to play)
 
 | Phase | What | Done when |
 |---|---|---|
-| **0. Clarity** | Production map, in/out building cards with idle reasons, "used for", carry icons (+ Risk tab fix, done) | The owner can explain every chain after 10 minutes of play |
+| **0. Clarity** — *built 2026-12-08, awaiting owner play* | Production map (Chains tab with live rates), in/out building cards with one reason line, "used for", carry props (already existed), Risk tab fix | The owner can explain every chain after 10 minutes of play |
 | **A. Big valley** | 6×6 regions, fog, region types, seeded layout, camera/minimap | Walking out and revealing regions feels good on the phone |
 | **B. Settlements** | Settlement generator with traits, offers/wants, moving prices, relationships, visits, manual barter, random appearance/departure | Meeting a new settlement is a highlight; trades change its prices |
 | **C. Trade routes** | Trading post, wagons, route editor with rules, route board | A town runs a 3-stop route for an hour without help, and the owner tweaks rules to improve it |
 | **D. Combat** | Weapons/armour chain and trade, guard gear, hero abilities, nests and bandit camps blocking roads, escorts | Clearing a camp to reach a Forge town feels earned |
-| **E. Requests + goal** | Requests board, valley goal, win screen, new valley | A full run has a clear end |
+| **E. Requests** | Requests board with optional contracts from settlements (no win screen: open-ended, owner decision) | Requests give a steady stream of short, optional goals |
 | **F. Feel** | Sound, onboarding, balance from playtests | The owner wants to start a second valley |
 
 Recommended order: **0 → A → B → C → D → E → F**. Phase 0 is small and fixes the confusion now; B and C
@@ -105,7 +104,14 @@ are the core of the owner's vision; D can start earlier if combat is the priorit
 - Departing settlements never take your goods: a wagon on the way turns back.
 - This is a set of **new material systems**: it needs the owner's approval (section 8).
 
-## 8. Decisions for the owner
+## 8. Owner decisions (answered 2026-12-08)
+- Direction "trading valley": **approved**. Order **0 → A → B → C → D → E → F**: **approved**; Phase 0 started.
+- Trade: **a currency** (not barter only). Design: one valley coin; settlements buy and sell goods for coins at prices that move with their stock; coins are a finite ledger good (never minted from nothing: they come from selling goods), shown in the HUD.
+- Settlements: **permanent** (they do not leave or appear at random). They are placed when the valley is generated (from the seed) and found by exploring; they grow and change what they want, but stay.
+- Goal: **no game goal**: an open-ended sandbox. Phase E becomes "requests" only (optional short contracts from settlements); no win screen.
+- Map: **4× today's area** (6 × 6 regions, 96 m).
+
+## 8a. Original questions (kept for the record)
 1. **Direction:** approve "trading valley" (S1–S6) as the game's core?
 2. **Order:** 0 → A → B → C → D → E → F, or combat (D) earlier?
 3. **Trade:** barter only (recommended, fits today), or add a valley currency?

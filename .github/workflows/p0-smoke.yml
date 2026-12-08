@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests; do
+          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests phase0_tests; do
             limit=240; [ "$t" = m4_tests ] && limit=600
             timeout ${limit}s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
             if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi

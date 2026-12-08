@@ -67,6 +67,13 @@ func _run() -> void:
 		await wait_layout()
 		if dims==Vector2i(540,960):
 			capture("build-"+tag)
+		world.hud.management_tab="chains"
+		world.chains_panel.select("tools")
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.hud.tabs) and inside(world.chains_panel.panel),"chains tab and panel fit "+tag)
+		if dims==Vector2i(540,960):
+			capture("chains-"+tag)
 		world.hud.management_tab="gear"
 		world._update_hud()
 		await wait_layout()

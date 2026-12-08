@@ -27,6 +27,8 @@ const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
+const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
@@ -152,6 +154,7 @@ var autonomy: Autonomy:
 	set(value): sim.autonomy=value
 var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
+var chains_panel: ChainsPanel
 var trade_panel: TradePanel
 var wagon_view: Node3D
 var risk: Threats:
@@ -365,6 +368,10 @@ func _ready() -> void:
 	facts_panel.name="FactsPanel"
 	add_child(facts_panel)
 	facts_panel.focus.connect(_facts_focus)
+	chains_panel=ChainsPanel.new()
+	chains_panel.name="ChainsPanel"
+	add_child(chains_panel)
+	chains_panel.focus.connect(_facts_focus)
 	trade_panel=TradePanel.new()
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
@@ -935,7 +942,7 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,trade_panel,risk_panel,autonomy_panel]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,trade_panel,risk_panel,autonomy_panel]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root)
 	_refresh_wagon()
@@ -979,6 +986,7 @@ func _update_hud() -> void:
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
+	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	trade_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
@@ -1000,7 +1008,7 @@ func _update_hud() -> void:
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel]:
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -1201,13 +1209,21 @@ func _selection_text() -> String:
 			for w in sim.workers:
 				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
 					near+=1
-			var text:="%s · %s · priority %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal")),near]
+			var text:="%s · %s · priority %s" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal"))]
 			var sid:=sim.station_id(kind,b["anchor"])
-			if sim.stations.has(sid):
+			if not sim.stations.has(sid):
+				text+="\nWorkers within 6 m: %d" % near
+			else:
 				var st=sim.stations[sid]
 				var sh: Dictionary=st.fact_shares()
-				text+="\n%s (%s): %s · in %d/%d · out %d/%d · spots %d · needs %s operator\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [kind.replace("_"," ").capitalize(),st.recipe_id,str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,st.spots,st.min_tier,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
+				# Phase 0: what goes in and out, then the one reason, then what the product is for.
+				text+="\n"+station_flow_line(st)
+				text+="\n▶ "+ProductionMap.station_reason(sim,st)
+				var used:=station_used_for(st)
+				if used!="":
+					text+="\n"+used
 				text+="\n"+_station_card_extra(sid,st)
+				text+="\nTime: %d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
 			return text
 		"site":
 			var site_id:=str(selection["id"])
@@ -1223,15 +1239,45 @@ func _selection_text() -> String:
 			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
 	return ""
 
-func _bar(have: int,cap: int) -> String:
-	var cells:=8
-	var filled:=0 if cap<=0 else clampi(roundi(float(have)/float(cap)*cells),0,cells)
-	return "▮".repeat(filled)+"▯".repeat(cells-filled)
+## Phase 0: the station's recipe as a flow, "2 Wood → 1 Planks · 6 s · Settlers operator", then
+## what the product is used for, so a card answers "what is this building for".
+func station_flow_line(st) -> String:
+	var content: Dictionary=config["content"]
+	var ins: PackedStringArray=[]
+	for g in st.recipe_in:
+		ins.append("%d %s" % [int(st.recipe_in[g]),ProductionMap.good_name(content,str(g))])
+	var outs: PackedStringArray=[]
+	for g in st.recipe_out:
+		outs.append("%d %s" % [int(st.recipe_out[g]),ProductionMap.good_name(content,str(g))])
+	return "%s%s · %.0f s per batch%s" % [(" + ".join(ins)+" → ") if not ins.is_empty() else "makes ",
+		" + ".join(outs),float(st.work_seconds)," · %s operator" % str(st.min_tier).capitalize() if str(st.min_tier)!="survivors" else ""]
+
+## "Planks is used for: Tools at the Workshop; Gear at the Workshop (6 kinds) · more in Chains":
+## the first two uses only, so the card stays short; the Chains tab lists them all.
+func station_used_for(st) -> String:
+	if st.recipe_out.is_empty():
+		return ""
+	var content: Dictionary=config["content"]
+	var good:=str(st.recipe_out.keys()[0])
+	var used: PackedStringArray=[]
+	var all: Array=ProductionMap.users(content,good)
+	for u in all.slice(0,2):
+		used.append(str(u["label"]))
+	if used.is_empty():
+		return ""
+	return "%s is used for: %s%s" % [ProductionMap.good_name(content,good),"; ".join(used)," · more in Chains" if all.size()>2 else ""]
 
 ## Buffers, operator slots with names, pinned people and limits for a station card (WO-08).
 func _station_card_extra(sid: String,st) -> String:
 	var lines: PackedStringArray=[]
-	lines.append("Input %s %d/%d · Output %s %d/%d" % [_bar(st.input_total(),st.input_capacity),st.input_total(),st.input_capacity,_bar(st.output_total(),st.output_capacity),st.output_total(),st.output_capacity])
+	var held_in: PackedStringArray=[]
+	for g in st.input:
+		held_in.append("%d %s" % [int(st.input[g]),str(g)])
+	var held_out: PackedStringArray=[]
+	for g in st.output:
+		held_out.append("%d %s" % [int(st.output[g]),str(g)])
+	# Numbers only: the ▮▯ bar glyphs are missing from the game font and drew as empty boxes.
+	lines.append("Input %d/%d%s · Output %d/%d%s" % [st.input_total(),st.input_capacity,(" ("+", ".join(held_in)+")") if not held_in.is_empty() else "",st.output_total(),st.output_capacity,(" ("+", ".join(held_out)+")") if not held_out.is_empty() else ""])
 	var slots: PackedStringArray=[]
 	for w in sim.workers:
 		if (w.job.get("type")=="operate" and w.job.get("station")==sid) or w.workplace==sid:
