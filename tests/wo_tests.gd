@@ -76,6 +76,7 @@ func _run() -> void:
 	var equip: bool = world.strategy_command("equip", "wood_axe")
 	check(not equip, "gear commands are refused away from HQ")
 	_wo07()
+	_wo08()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -166,3 +167,48 @@ func _wo07() -> void:
 	restored.set_physics_process(false)
 	restored.player.set_physics_process(false)
 	check(saved and restored.load_checkpoint(path) and restored.sim.workers[0].workplace == well2, "the pin survives save and load")
+
+func _wo08() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "sawmill")
+	world.settlement.place("sawmill", cell, false, [])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	var index := world.settlement.building_at(cell)
+	var sid: String = world.sim.station_id("sawmill", cell)
+	world.selection = {"type": "building", "id": index}
+	world._refresh_selection()
+	var st = world.sim.stations[sid]
+	var text: String = world.selection_card.label.text
+	check(text.contains("Input") and text.contains("%d/%d" % [st.input_total(), st.input_capacity]) and text.contains("Operators %d/%d" % [world.sim.job_board.spots_taken(sid), st.spots]), "the building card shows buffers and operator slots equal to the sim")
+	var buttons: Array = world.selection_card.actions.get_children()
+	var big := buttons.size() >= 5
+	for b in buttons:
+		big = big and b.custom_minimum_size.y >= 48.0
+	check(big, "the card has staff, limit and demolish buttons, each at least 48 px tall")
+	# (+) issues one staff command and shows its result.
+	var before := 0
+	for w in world.sim.workers:
+		if w.workplace == sid:
+			before += 1
+	world._card_action("staff_plus")
+	var after := 0
+	for w in world.sim.workers:
+		if w.workplace == sid:
+			after += 1
+	check(after == before + 1 and world.notice.contains("works at"), "(+) pins one person and the card shows the result")
+	var limit_before: int = int(world.sim.job_board.max_stock.get("planks", -1))
+	world._card_action("limit_up")
+	check(int(world.sim.job_board.max_stock.get("planks", -1)) == limit_before + 2, "Limit + raises the stock limit through the max_stock command")
+	var count_before: int = world.settlement.buildings.size()
+	world._card_action("demolish")
+	check(world.settlement.buildings.size() == count_before and world.notice.contains("again"), "Demolish needs a second tap")
+	world._card_action("demolish")
+	check(world.settlement.buildings.size() == count_before - 1, "the second tap removes the building")

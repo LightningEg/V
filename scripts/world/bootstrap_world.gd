@@ -309,6 +309,7 @@ func _ready() -> void:
 	hud.add_child(selection_card)
 	selection_card.priority_cycle.connect(_cycle_building_priority)
 	selection_card.cancel_requested.connect(_cancel_selected_site)
+	selection_card.action.connect(_card_action)
 	mini_navigation=Navigation.new()
 	mini_navigation.name="MiniNavigation"
 	hud.add_child(mini_navigation)
@@ -1130,6 +1131,7 @@ func _selection_text() -> String:
 				var st=sim.stations[sid]
 				var sh: Dictionary=st.fact_shares()
 				text+="\n%s (%s): %s · in %d/%d · out %d/%d · spots %d · needs %s operator\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [kind.replace("_"," ").capitalize(),st.recipe_id,str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,st.spots,st.min_tier,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
+				text+="\n"+_station_card_extra(sid,st)
 			return text
 		"site":
 			var site_id:=str(selection["id"])
@@ -1144,6 +1146,94 @@ func _selection_text() -> String:
 		"node":
 			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
 	return ""
+
+func _bar(have: int,cap: int) -> String:
+	var cells:=8
+	var filled:=0 if cap<=0 else clampi(roundi(float(have)/float(cap)*cells),0,cells)
+	return "▮".repeat(filled)+"▯".repeat(cells-filled)
+
+## Buffers, operator slots with names, pinned people and limits for a station card (WO-08).
+func _station_card_extra(sid: String,st) -> String:
+	var lines: PackedStringArray=[]
+	lines.append("Input %s %d/%d · Output %s %d/%d" % [_bar(st.input_total(),st.input_capacity),st.input_total(),st.input_capacity,_bar(st.output_total(),st.output_capacity),st.output_total(),st.output_capacity])
+	var slots: PackedStringArray=[]
+	for w in sim.workers:
+		if (w.job.get("type")=="operate" and w.job.get("station")==sid) or w.workplace==sid:
+			var note:=""
+			if w.workplace==sid:
+				note=" (pinned)"
+				var problem: String=sim.job_board.pin_problem(w)
+				if problem!="":
+					note+=" — "+problem
+			slots.append("%s%s" % [w.person_name if w.person_name!="" else "R%d" % (w.recruit_id+1),note])
+	lines.append("Operators %d/%d: %s" % [sim.job_board.spots_taken(sid),st.spots,", ".join(slots) if not slots.is_empty() else "none"])
+	var product:String=str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+	if product!="":
+		var limit:int=int(sim.job_board.max_stock.get(product,-1))
+		lines.append("Storing %s: %s" % [product,"no limit" if limit<0 else "stops at %d" % limit])
+	return "\n".join(lines)
+
+var _demolish_armed:=-1
+
+## Buttons for the selected building card (WO-08).
+func _card_actions() -> Array:
+	var items: Array=[]
+	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
+		return items
+	var index:=int(selection["id"])
+	var b: Dictionary=settlement.buildings[index]
+	var sid:=sim.station_id(b["kind"],b["anchor"])
+	if sim.stations.has(sid):
+		var st=sim.stations[sid]
+		items.append({"id":"staff_minus","caption":"−"})
+		items.append({"id":"staff_plus","caption":"+"})
+		var product:String=str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+		if product!="":
+			items.append({"id":"limit_down","caption":"Limit −"})
+			items.append({"id":"limit_up","caption":"Limit +"})
+	items.append({"id":"demolish","caption":"Tap again to remove" if _demolish_armed==index else "Demolish"})
+	return items
+
+func _card_action(id: String) -> void:
+	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
+		return
+	var index:=int(selection["id"])
+	var b: Dictionary=settlement.buildings[index]
+	var sid:=sim.station_id(b["kind"],b["anchor"])
+	if id!="demolish":
+		_demolish_armed=-1
+	var result:={"ok":false,"reason":""}
+	match id:
+		"staff_plus":
+			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":1})
+		"staff_minus":
+			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":-1})
+		"limit_up","limit_down":
+			var st=sim.stations.get(sid)
+			if st!=null and not st.recipe_out.is_empty():
+				var product:String=str(st.recipe_out.keys()[0])
+				var current:int=int(sim.job_board.max_stock.get(product,-1))
+				var step:=2
+				var next:int=(current+step) if id=="limit_up" else maxi(0,current-step) if current>=0 else 0
+				result=_run_command({"cmd":"jobs","action":"max_stock","good":product,"amount":next})
+		"demolish":
+			if _demolish_armed!=index:
+				_demolish_armed=index
+				var removal:=settlement.demolition_preview(b["anchor"])
+				var refund: PackedStringArray=[]
+				for good in removal.get("refund",{}):
+					refund.append("%d %s" % [removal["refund"][good],good])
+				notice="Tap Demolish again to remove · refund %s" % (", ".join(refund) if not refund.is_empty() else "nothing")
+				_refresh_selection()
+				return
+			_demolish_armed=-1
+			result=_run_command({"cmd":"strategy","action":"demolish","id":"","cell":b["anchor"]})
+			if result["ok"]:
+				selection={}
+				_rebuild_buildings()
+	notice=result["reason"] if result["reason"]!="" else notice
+	_refresh_selection()
+	_update_hud()
 
 ## Cycle the selected building's job priority: low -> normal -> high.
 func _cycle_building_priority() -> void:
@@ -1200,6 +1290,7 @@ func _refresh_selection() -> void:
 			cancel_caption="Cancel site · materials return to storage"
 			caption=""
 		selection_card.show_text(text,caption,cancel_caption)
+		selection_card.set_actions(_card_actions())
 
 func _input(event: InputEvent) -> void:
 	if not boot_ok or paused_game:
