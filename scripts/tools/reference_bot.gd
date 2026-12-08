@@ -82,10 +82,12 @@ func _staff(sim) -> void:
 			healthy.append(w)
 	# Priority: one builder, one transporter (two once the crew is large), then gatherers in turn.
 	var wanted: Array = ["builder", "transporter", "transporter"] if healthy.size() >= 5 else ["builder", "transporter"]
-	# A growing settlement carries more than it gathers: extra transporters and a second builder.
-	for extra in ["transporter", "builder", "transporter"]:
-		if healthy.size() >= 5 + 2 * (wanted.size() - 2) and wanted.size() < 5:
-			wanted.append(extra)
+	# A growing settlement carries more than it gathers: more transporters, then a second builder.
+	if healthy.size() >= 8:
+		wanted.append("transporter")
+	if healthy.size() >= 10:
+		wanted.append("transporter")
+		wanted.append("builder")
 	var gatherers := ["wood", "scrap", "food"]
 	var turn := 0
 	while wanted.size() < healthy.size():
