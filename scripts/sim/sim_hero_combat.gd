@@ -17,7 +17,19 @@ static func recovery_for(sim) -> float:
 	return maxf(0.05, float(profile["cooldown"]) - windup_for(sim)) if profile["kind"] == "ranged" else float(sim.config["combat"]["hero_melee_recovery"])
 
 static func can_fight(sim) -> bool:
-	return sim.combat_active and Layout.inside_arena(sim.hero.position)
+	return (sim.combat_active and Layout.inside_arena(sim.hero.position)) or sim.nests.hero_engaged()
+
+## Every enemy the hero can hit now: arena walkers and engaged valley nest infected (Phase D).
+static func foes(sim) -> Array:
+	var out: Array = sim.enemies.duplicate() if sim.combat_active else []
+	out.append_array(sim.nests.engaged_enemies())
+	return out
+
+static func _by_id(sim, id: int):
+	for e in foes(sim):
+		if e.id == id:
+			return e
+	return null
 
 ## Start an attack if allowed. The swing resolves at the impact tick.
 static func begin_attack(sim) -> bool:
@@ -37,7 +49,7 @@ static func impact(sim) -> int:
 	var profile: Dictionary = sim.strategy.profile()
 	var fired: bool = sim.strategy.consume_attack()
 	var hits: Array = []
-	for enemy in sim.enemies:
+	for enemy in foes(sim):
 		if enemy.is_alive() and Rules.in_arc(hero.position, hero.facing, enemy.position, float(profile["reach"]), float(profile["arc"])):
 			var previous: int = enemy.hp
 			if enemy.damage(int(profile["damage"])):
@@ -45,7 +57,7 @@ static func impact(sim) -> int:
 	hero.attack_phase = "recovery"
 	hero.attack_timer = recovery_for(sim)
 	sim.emit_event({"type": "hero_impact", "fired": fired, "kind": profile["kind"], "hits": hits})
-	if sim.alive_enemies() == 0:
+	if sim.combat_active and sim.alive_enemies() == 0:
 		hero.target_id = -1
 		sim.combat_active = false
 		sim.emit_event({"type": "arena_cleared"})
@@ -62,13 +74,13 @@ static func acquire_target(sim) -> int:
 	var hero = sim.hero
 	var reach := float(sim.strategy.profile()["reach"])
 	if hero.target_id >= 0:
-		var locked = sim.enemies[hero.target_id]
-		if locked.is_alive() and Rules.planar_delta(hero.position, locked.position).length() <= reach + LOCK_SLACK:
+		var locked = _by_id(sim, hero.target_id)
+		if locked != null and locked.is_alive() and Rules.planar_delta(hero.position, locked.position).length() <= reach + LOCK_SLACK:
 			return hero.target_id
 		hero.target_id = -1
 	var best := -1
 	var best_distance := INF
-	for enemy in sim.enemies:
+	for enemy in foes(sim):
 		if not enemy.is_alive():
 			continue
 		var distance: float = Rules.planar_delta(hero.position, enemy.position).length()
@@ -104,21 +116,26 @@ static func tick(sim, delta: float) -> void:
 		hero.attack_timer -= delta
 		if hero.attack_timer <= 0.0:
 			hero.attack_phase = "idle"
-	if not sim.combat_active:
+	var valley: bool = not sim.combat_active and sim.nests.hero_engaged()
+	if not sim.combat_active and not valley:
 		return
-	sim.separate_enemies(delta)
+	if sim.combat_active:
+		sim.separate_enemies(delta)
 	if hero.attack_phase == "idle" and hero.attack_cooldown <= 0.0 and can_fight(sim):
 		if hero.attack_held:
 			begin_attack(sim)
-		elif hero.auto_attack:
+		elif hero.auto_attack or valley:
+			# Valley nests: the hero always fights back on its own (walk away to retreat).
 			var id := acquire_target(sim)
 			if id >= 0:
-				var enemy = sim.enemies[id]
+				var enemy = _by_id(sim, id)
 				var moving: bool = hero.direction.length_squared() > 0.001
 				if not moving:
 					hero.face(Rules.planar_delta(hero.position, enemy.position))
 				if not moving or Rules.in_arc(hero.position, hero.facing, enemy.position, float(sim.strategy.profile()["reach"]), float(sim.strategy.profile()["arc"])):
 					begin_attack(sim)
+	if valley:
+		return
 	for enemy in sim.enemies:
 		if enemy.step(delta, hero.position, sim.enemies):
 			take_damage(sim, int(sim.config["combat"]["walker_damage"]))

@@ -49,6 +49,10 @@ func _draw() -> void:
 	for id in session.sim.neighbors.order:
 		if session.sim.neighbors.found(id):
 			draw_rect(area(session.sim.neighbors.footprint(session.sim.neighbors.data,session.sim.neighbors.places[id]["section"])),Color("#d1b46a"))
+	for nest in session.sim.nests.nests:
+		if not nest["cleared"] and session.settlement.is_revealed(nest["section"]):
+			var nc: Vector3=nest["center"]
+			draw_rect(area(Rect2(nc.x-2.5,nc.z-2.5,5,5)),Color("#c0634e"))
 	for i in range(session.risk.sites.size()):
 		if session.risk.site_state[i]=="open":
 			var p:=point(session.risk.sites[i])

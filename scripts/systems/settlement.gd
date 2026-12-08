@@ -24,6 +24,8 @@ var cfg: Dictionary
 var owned := {Vector2i(1,1):true}
 ## Phase A fog: sections the hero has seen. The nine home sections always count as revealed.
 var revealed: Dictionary={}
+## Phase D: sections holding an uncleared infected nest (section -> nest name); set by sim_nests.
+var nest_sections: Dictionary={}
 var buildings: Array[Dictionary]=[]
 ## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
 var sites: Array[Dictionary]=[]
@@ -154,6 +156,8 @@ func claim_problems(section: Vector2i,assigned: bool) -> Array:
 		return ["Outside the valley."]
 	if not is_revealed(section):
 		out.append("Explore it first: walk there to lift the fog.")
+	elif nest_sections.has(section):
+		out.append("Clear the %s first (fight the infected there)." % nest_sections[section])
 	var next_to:=false
 	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 		if owned.has(section+d):
@@ -282,6 +286,9 @@ func adjacent(section: Vector2i) -> bool:
 	return false
 
 func claim(section: Vector2i,assigned: bool) -> bool:
+	if nest_sections.has(section) and is_revealed(section):
+		last_result="Clear the %s first." % nest_sections[section]
+		return false
 	if not adjacent(section):
 		last_result="Explore it first (walk there)." if Valley.valid_section(section) and not is_revealed(section) and not owned.has(section) else "Select an adjacent unowned section."
 		return false

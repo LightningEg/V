@@ -51,6 +51,14 @@ func _draw() -> void:
 			var r: Rect2=world.sim.neighbors.footprint(world.sim.neighbors.data,world.sim.neighbors.places[id]["section"])
 			draw_rect(area(r),Color("#d1b46a"))
 			caption(area(r).get_center()+Vector2(0,-6),str(world.sim.neighbors.def(id)["name"]),Color("#f1dca2"),10)
+	# Phase D: explored, uncleared valley nests.
+	for nest in world.sim.nests.nests:
+		if not nest["cleared"] and world.settlement.is_revealed(nest["section"]):
+			var c: Vector3=nest["center"]
+			var r:=area(Rect2(c.x-2.5,c.z-2.5,5,5))
+			draw_rect(r,Color("#83594a"))
+			draw_rect(r,Color("#d59b74"),false,1.5)
+			caption(r.get_center()+Vector2(0,-6),"NEST %d" % world.sim.nests.alive(nest),Color("#f8d4a9"),10)
 	draw_rect(area(Rect2(-2,-3.5,4,3)),Color("#dbca9c"))
 	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
 	for kind in ["wood","scrap","food"]:

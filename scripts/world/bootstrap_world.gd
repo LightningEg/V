@@ -29,6 +29,7 @@ const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
 const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
+const GroupsPanel = preload("res://scripts/ui/groups_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
@@ -159,6 +160,7 @@ var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
 var routes_panel: RoutesPanel
+var groups_panel: GroupsPanel
 var trade_panel: TradePanel
 var neighbor_panel: NeighborPanel
 var wagon_view: Node3D
@@ -384,6 +386,10 @@ func _ready() -> void:
 	routes_panel.name="RoutesPanel"
 	add_child(routes_panel)
 	routes_panel.command.connect(_routes_command)
+	groups_panel=GroupsPanel.new()
+	groups_panel.name="GroupsPanel"
+	add_child(groups_panel)
+	groups_panel.command.connect(_groups_command)
 	trade_panel=TradePanel.new()
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
@@ -393,6 +399,7 @@ func _ready() -> void:
 	add_child(neighbor_panel)
 	neighbor_panel.trade.connect(neighbor_trade)
 	_build_neighbor_views()
+	_build_nest_views()
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -676,7 +683,22 @@ func _apply_sim_events() -> void:
 			"revealed":
 				var info: Array=Settlement.region_info(event["section"])
 				notice="Discovered %s · %s" % [info[0],info[1]]
+				var nest_here: Dictionary=sim.nests.nest_at(event["section"])
+				if not nest_here.is_empty() and not nest_here["cleared"]:
+					notice="Discovered %s · an infected nest (%s, %d infected). Clear it to claim this land." % [info[0],nest_here["name"],sim.nests.alive(nest_here)]
 				_refresh_fog()
+				_refresh_nest_views()
+			"nest_engaged":
+				notice="The %s attacks! Fight back (you strike on your own) or walk away." % sim.nests.nests[int(event["id"])]["name"]
+			"nest_cleared":
+				notice="%s cleared! The land here can now be claimed." % str(event["name"])
+				sound.feedback("complete")
+				_refresh_nest_views()
+				_save_if_enabled()
+			"worker_injured":
+				notice="%s was hurt by the %s and limps home." % [sim.workers[int(event["id"])].person_name,sim.nests.nests[int(event["nest"])]["name"]]
+			"cargo_lost":
+				notice="%s dropped %d %s fleeing the infected." % [sim.workers[int(event["id"])].person_name,int(event["qty"]),str(event["good"])]
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				notice="You found %s · %s. %s Walk to its trading post (the stall) to trade." % [d["name"],d["trait"],d["pitch"]]
@@ -967,7 +989,7 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root)
 	_refresh_wagon()
@@ -1013,6 +1035,7 @@ func _update_hud() -> void:
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
+	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	trade_panel.refresh(self,not management_open and not paused_game)
 	neighbor_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
@@ -1035,7 +1058,7 @@ func _update_hud() -> void:
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel]:
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel,groups_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -2497,6 +2520,10 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.paths.restore(data["paths"])
 	sim.caravans.restore(data["caravans"])
 	sim.neighbors.restore(data["neighbors"])
+	if data.get("nests") is Dictionary:
+		sim.nests.restore(data["nests"])
+	else:
+		sim.nests.place(1)
 	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
@@ -2531,6 +2558,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_refresh_perimeter()
 	_refresh_fog()
 	_build_neighbor_views()
+	_build_nest_views()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
 		child.queue_free()
@@ -2579,6 +2607,12 @@ func _restore_session(staged: Dictionary) -> void:
 		# A stored route is exact for this restored layout; legacy saves recompute it.
 		recruit.route_revision=settlement.revision if bool(record.get("route_fresh",false)) else -1
 		recruit._sync()
+	# Phase D: groups need the workers back first.
+	if data.get("groups") is Dictionary:
+		sim.groups.restore(data["groups"])
+	else:
+		sim.groups.members={}
+		sim.groups.configure(sim)
 	for i in range(walkers.size()):
 		var walker: Walker=walkers[i]
 		walker.reset_practice()
@@ -3056,6 +3090,8 @@ func _tick_autonomy(delta: float) -> void:
 		recruit._sync()
 	for walker in walkers:
 		walker._sync()
+	for walker in nest_walkers:
+		walker._sync()
 	player.sync_view(sim.step_progress_seconds())
 	if sim.policy_acted:
 		notice=autonomy.last_result
@@ -3075,6 +3111,13 @@ func _facts_focus(point: Vector3) -> void:
 func _routes_command(command: Dictionary) -> void:
 	var result: Dictionary=sim.apply(command)
 	routes_panel.message.text=str(result.get("reason",""))
+	_update_hud()
+
+## Phase D: Guards tab commands (groups and their orders).
+func _groups_command(command: Dictionary) -> void:
+	var result: Dictionary=sim.apply(command)
+	groups_panel.message.text=str(result.get("reason",""))
+	_save_if_enabled()
 	_update_hud()
 
 func neighbor_trade(action: String,id: String,good: String,qty: int) -> Dictionary:
@@ -3130,6 +3173,59 @@ func _refresh_neighbor_views() -> void:
 		return
 	for village in neighbor_root.get_children():
 		village.visible=sim.neighbors.found(str(village.get_meta("neighbor")))
+
+## Phase D: each valley nest is a ring of debris with its infected (arena walker views bound to
+## the sim's nest enemies). Hidden under the fog; the nest marks go when it is cleared.
+var nest_root: Node3D
+var nest_walkers: Array = []
+
+func _build_nest_views() -> void:
+	if nest_root!=null:
+		remove_child(nest_root)
+		nest_root.queue_free()
+	nest_walkers=[]
+	nest_root=Node3D.new()
+	nest_root.name="ValleyNests"
+	add_child(nest_root)
+	for nest in sim.nests.nests:
+		var root:=Node3D.new()
+		root.name="Nest_%d" % int(nest["id"])
+		root.set_meta("nest",int(nest["id"]))
+		nest_root.add_child(root)
+		var marks:=Node3D.new()
+		marks.name="Marks"
+		root.add_child(marks)
+		var c: Vector3=nest["center"]
+		_box(marks,"NestGround",Vector3(5.0,0.03,5.0),c+Vector3(0,0.02,0),Pal.color("concrete_dark_dk"))
+		for k in range(6):
+			var a:=TAU*float(k)/6.0
+			_box(marks,"Debris",Vector3(0.7,0.5+0.2*float(k%3),0.6),c+Vector3(cos(a)*2.6,0.3,sin(a)*2.6),Color("#5b4636"))
+		var sign:=Label3D.new()
+		sign.text=str(nest["name"]).to_upper()+"\nINFECTED · clear it to claim"
+		sign.position=c+Vector3(0,2.6,0)
+		sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		sign.no_depth_test=true
+		sign.font_size=36
+		sign.outline_size=8
+		sign.pixel_size=0.012
+		sign.modulate=Color("#ffb59a")
+		marks.add_child(sign)
+		for e in nest["enemies"]:
+			var walker:=Walker.new()
+			walker.name="NestWalker%d" % e.id
+			walker.bind(e)
+			root.add_child(walker)
+			nest_walkers.append(walker)
+	_refresh_nest_views()
+
+func _refresh_nest_views() -> void:
+	if nest_root==null:
+		return
+	for root in nest_root.get_children():
+		var nest: Dictionary=sim.nests.nests[int(root.get_meta("nest"))] if int(root.get_meta("nest"))<sim.nests.nests.size() else {}
+		root.visible=not nest.is_empty() and settlement.is_revealed(nest["section"])
+		if root.has_node("Marks"):
+			root.get_node("Marks").visible=not nest.is_empty() and not nest["cleared"]
 
 func _caravan_trade(offer_id: String) -> void:
 	var result:=_run_command({"cmd":"caravan","action":"trade","offer":offer_id,"times":1})

@@ -205,6 +205,9 @@ func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = IN
 		# Phase A: people only go where the fog has lifted.
 		if is_valley_node(id) and not sim.settlement.is_revealed(Valley.section_at(node["point"])):
 			continue
+		# Phase D: nobody gathers near an uncleared nest (danger only by choice).
+		if is_valley_node(id) and sim.nests.danger_at(node["point"], 3.0) != "":
+			continue
 		var d: float = Rules.planar_delta(from, node["point"]).length()
 		if d > max_distance:
 			continue

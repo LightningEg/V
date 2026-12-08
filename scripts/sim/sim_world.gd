@@ -19,6 +19,8 @@ const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const Station = preload("res://scripts/sim/sim_station.gd")
 const Flow = preload("res://scripts/sim/sim_flow.gd")
 const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
+const Nests = preload("res://scripts/sim/sim_nests.gd")
+const Groups = preload("res://scripts/sim/sim_groups.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
@@ -67,6 +69,8 @@ var facts: Facts = Facts.new()
 var flow: Flow = Flow.new()
 ## Phase B: the three neighbor settlements and the valley coin.
 var neighbors: Neighbors = Neighbors.new()
+var nests: Nests = Nests.new()
+var groups: Groups = Groups.new()
 var job_board: JobBoard = JobBoard.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
@@ -112,6 +116,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	fields.configure(self)
 	facts.configure(self)
 	neighbors.configure(self)
+	nests.configure(self)
+	groups.configure(self)
 	for i in range(int(config["combat"]["walker_count"])):
 		var enemy := Enemy.new()
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
@@ -134,6 +140,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
 	# Phase B: the neighbors' ground is blocked before nodes are scattered around it.
 	neighbors.place(seed_value)
+	nests.place(seed_value)
 	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
 	fields.generate(seed_value)
 	for i in range(faction.recruited):
@@ -253,7 +260,9 @@ func tick_workers(delta: float) -> void:
 			continue
 		# Quick and the transport specialist move faster; the base speed is the trait-adjusted one.
 		worker.speed = housing.speed_for(worker) * paths.speed_factor(worker.position)
-		if JobRunner.active(worker):
+		if groups.drives(worker):
+			groups.step(worker, delta)
+		elif JobRunner.active(worker):
 			JobRunner.step(worker, self, delta)
 		else:
 			worker.step(delta, inventory)
@@ -571,6 +580,7 @@ func step() -> void:
 		housing.on_day(clock.day_index())
 		caravans.on_day(clock.day_index())
 		neighbors.on_day()
+		nests.on_day()
 		fields.on_day()
 		facts.on_day()
 	hero.step(fixed_step, hero_colliders())
@@ -584,6 +594,7 @@ func step() -> void:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
 	tick_workers(fixed_step)
+	nests.step(fixed_step)
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
 	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
@@ -627,5 +638,5 @@ func state_parts() -> Dictionary:
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

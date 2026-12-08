@@ -80,6 +80,12 @@ func _run() -> void:
 		check(inside(world.routes_panel.panel),"trade routes panel fits "+tag)
 		if dims==Vector2i(540,960):
 			capture("routes-"+tag)
+		world.hud.management_tab="groups"
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.groups_panel.panel),"guard groups panel fits "+tag)
+		if dims==Vector2i(540,960):
+			capture("groups-"+tag)
 		world.hud.management_tab="gear"
 		world._update_hud()
 		await wait_layout()

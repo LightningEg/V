@@ -16,6 +16,8 @@ var remaining := 0.0
 var active := false
 var flash := 0.0
 var stagger := 0.0
+## Phase D: valley nest infected stay inside their own area (empty = the arena).
+var bounds := Rect2()
 
 func configure(index: int, values: Dictionary, start: Vector3) -> void:
 	id = index
@@ -27,6 +29,11 @@ func configure(index: int, values: Dictionary, start: Vector3) -> void:
 	reach = float(values["walker_range"])
 	windup = float(values["walker_windup"])
 	recovery = float(values["walker_recovery"])
+func _clamp(p: Vector3) -> Vector3:
+	if not bounds.has_area():
+		return Layout.clamp_arena(p)
+	return Vector3(clampf(p.x, bounds.position.x, bounds.end.x), p.y, clampf(p.z, bounds.position.y, bounds.end.y))
+
 func is_alive() -> bool:
 	return hp > 0
 
@@ -73,7 +80,7 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 	if distance < 0.62:
 		var away := -offset.normalized() if distance > 0.0001 else Vector3.RIGHT
 		position += away * minf(0.62 - distance, speed * delta)
-		position=Layout.clamp_arena(position)
+		position=_clamp(position)
 		offset = Rules.planar_delta(position, target)
 		distance = offset.length()
 	if state == "windup":
@@ -104,7 +111,7 @@ func step(delta: float, target: Vector3, neighbors: Array) -> bool:
 		var travel := minf(speed * delta, maxf(0.0, distance - reach * 0.8))
 		position += direction * travel
 		# The fixed arena contains no solid obstacles and cannot be left by walkers.
-		position = Layout.clamp_arena(position)
+		position = _clamp(position)
 	return false
 func reset_practice() -> void:
 	hp=max_hp

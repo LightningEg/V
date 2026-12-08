@@ -403,6 +403,24 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.workers[tid].route_def = rule
 			result["ok"] = true
 			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Hauler %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
+		"group":
+			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
+			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
+			result["ok"] = gr["ok"]
+			result["reason"] = gr["reason"]
+		"group_add":
+			var made: int = sim.groups.add_group()
+			result["ok"] = made > 0
+			result["group"] = made
+			result["reason"] = "Group %d made." % made if made > 0 else "No more groups."
+		"group_remove":
+			var gone: Dictionary = sim.groups.remove_group(int(c.get("group", -1)))
+			result["ok"] = gone["ok"]
+			result["reason"] = gone["reason"]
+		"group_order":
+			var go: Dictionary = sim.groups.set_order(int(c.get("group", -1)), str(c.get("order", "")), str(c.get("target", "")))
+			result["ok"] = go["ok"]
+			result["reason"] = go["reason"]
 		"route_clear":
 			var rid := int(c.get("id", -1))
 			if rid < 0 or rid >= sim.workers.size():

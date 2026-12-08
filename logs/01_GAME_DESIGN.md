@@ -60,3 +60,10 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 ## Phase C: trade routes (2026-12-08)
 - Build a **Trading post** (2 routes; level 2: 4 routes). Owner answers: the driver is just a **Hauler**; simple rules; no risk on the road for now.
 - **Trade tab**: pick a Hauler, a village you have found, one good to **sell** (keep at least N at home) and one good to **buy** (until storage has N), then Start route. The Hauler fetches the surplus from storage, walks the real path to the village post, sells it for coins, buys with the town's coins if storage is below the line, walks home and stores it. With nothing to do it waits and says why. Stop frees the slot.
+
+## Phase D: nests and guard groups (2026-12-08)
+- Owner answers: infected nests block land; clearing gives safe, claimable land; Haulers can be hurt, "better to assign a guard to traders"; fighters can guard, follow or patrol, in groups; groups are **not capped**.
+- Four **infected nests** sit in valley regions (from the seed; never the town or a settlement). Their region cannot be claimed until every infected there is dead. Walk up and they attack; the hero strikes back on their own; walk away to retreat (at low health the hero falls back to HQ, as in the arena). Survivors heal at dawn; dead infected stay dead; a cleared nest is gone for good.
+- **Guards tab**: make as many groups as you like, put Guards in them (each Guard still needs a guard post) and give each group an order: **Guard town**, **Follow me**, **Patrol** an explored region (tap again for the next), **Escort** a Hauler (tap again for the next). Group Guards walk real paths and fight infected they meet.
+- **Danger only by choice**: the infected only attack the hero, Guards on a follow/patrol/escort order and Haulers on a trade route. An unescorted trade Hauler that is hit loses the one load it carries and is injured (a bed heals it overnight). The Trade tab warns when a village's road passes a nest. Gatherers never go near an uncleared nest.
+

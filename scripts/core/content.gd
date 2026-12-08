@@ -2,7 +2,7 @@ extends RefCounted
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and caravans live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans", "neighbors"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans", "neighbors", "nests"]
 const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path", "market"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
@@ -176,7 +176,29 @@ static func validate(content: Dictionary) -> String:
 	var caravan_problem := _validate_caravans(content["caravans"], goods, buildings, trait_ids)
 	if not caravan_problem.is_empty():
 		return caravan_problem
-	return _validate_neighbors(content["neighbors"], goods, buildings)
+	var neighbor_problem := _validate_neighbors(content["neighbors"], goods, buildings)
+	if not neighbor_problem.is_empty():
+		return neighbor_problem
+	return _validate_nests(content["nests"])
+
+## Phase D valley nests: 1-6 named nests of 1-8 infected each, bounded areas, and hits before a
+## guard or hauler is injured (at least one).
+static func _validate_nests(data: Dictionary) -> String:
+	if not data.get("names") is Array or data["names"].is_empty() or data["names"].size() > 6:
+		return "nests: 1-6 names"
+	var lo: Variant = data.get("infected_min")
+	var hi: Variant = data.get("infected_max")
+	if not _pos_int(lo) or not _pos_int(hi) or int(lo) > int(hi) or int(hi) > 8:
+		return "nests: infected 1-8, min <= max"
+	for key in ["aggro", "leash", "area", "guard_reach"]:
+		var v: Variant = data.get(key)
+		if not (v is float or v is int) or float(v) <= 0.0 or float(v) > 16.0:
+			return "nests: %s must be in (0, 16]" % key
+	if float(data["aggro"]) > float(data["leash"]) or float(data["area"]) > float(data["leash"]):
+		return "nests: aggro and area must fit inside the leash"
+	if not _pos_int(data.get("guard_hits")) or not _pos_int(data.get("hauler_hits")) or not _pos_int(data.get("min_distance")):
+		return "nests: hits and min_distance must be positive"
+	return ""
 
 ## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,
 ## positive targets), blueprints for existing buildings, and selling always paying less than buying.

@@ -130,6 +130,24 @@ func _start() -> void:
 		return
 	command.emit({"cmd":"jobs","action":"trade_route","id":_haulers[hauler_pick%_haulers.size()],"village":_villages[village_pick%_villages.size()],"sell":_sells[sell_pick%_sells.size()],"sell_above":sell_above,"buy":_buys[buy_pick%_buys.size()],"buy_below":buy_below})
 
+## Phase D: the nest a village's road passes (cached until a nest is cleared).
+var _danger_cache: Dictionary = {}
+func route_danger(sim,village: String) -> String:
+	var key:="%s:%d" % [village,sim.nests.cleared_count()]
+	if not _danger_cache.has(key):
+		_danger_cache[key]=sim.nests.route_danger(sim.settlement.path(Vector3(0,0,8),nb_post(sim,village)))
+	return _danger_cache[key]
+
+static func nb_post(sim,village: String) -> Vector3:
+	return sim.neighbors.post(village)
+
+static func _escorted(sim,id: int) -> bool:
+	for g in sim.groups.groups():
+		var o: Dictionary=sim.groups.orders[g]
+		if str(o["order"])=="escort" and str(o["target"])==str(id) and sim.groups.group_size(g)>0:
+			return true
+	return false
+
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel
 	if not show_panel:
@@ -152,7 +170,11 @@ func refresh(world,show_panel: bool) -> void:
 				plan.append("sell %s above %d" % [_good(r["sell"]),int(r["sell_above"])])
 			if r["buy"]!="":
 				plan.append("buy %s below %d" % [_good(r["buy"]),int(r["buy_below"])])
-			rows.append([w.recruit_id,"%s → %s: %s\n%s" % [_who(sim,w.recruit_id),nb.def(r["trade"])["name"],", ".join(plan),sim.job_board.trade_status(w)]])
+			var line:="%s → %s: %s\n%s" % [_who(sim,w.recruit_id),nb.def(r["trade"])["name"],", ".join(plan),sim.job_board.trade_status(w)]
+			var danger:=route_danger(sim,r["trade"])
+			if danger!="" and not _escorted(sim,w.recruit_id):
+				line+="\nDanger: the road passes the %s: send an escort (Guards tab)." % danger
+			rows.append([w.recruit_id,line])
 	var key:=str(rows)
 	if key!=_routes_key:
 		_routes_key=key

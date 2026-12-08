@@ -14,6 +14,8 @@ const VERSION:=13
 const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
+const Nests=preload("res://scripts/sim/sim_nests.gd")
+const Groups=preload("res://scripts/sim/sim_groups.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
@@ -59,6 +61,8 @@ static func capture(world) -> Dictionary:
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
 		"neighbors":world.sim.neighbors.snapshot(),
+		"nests":world.sim.nests.snapshot(),
+		"groups":world.sim.groups.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -317,6 +321,18 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	data["neighbors"]=neighbor_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
+		return {}
+	# Phase D (optional): nests and guard groups. Older saves get nests placed on load (never on
+	# owned land) and one group on "guard".
+	var nest_record: Variant=data.get("nests",null)
+	if nest_record!=null:
+		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"])):
+			return {}
+		for row in nest_record["nests"]:
+			if not row["cleared"] and (town.owned.has(row["section"]) or Neighbors.sections_of(neighbor_record).values().has(row["section"])):
+				return {}
+	var group_record: Variant=data.get("groups",null)
+	if group_record!=null and (not data.get("workers") is Array or not Groups.valid_data(group_record,data["workers"].size())):
 		return {}
 	if data.has("blueprints"):
 		if not data["blueprints"] is Array:
