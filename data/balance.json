@@ -249,10 +249,10 @@
     "max_steps_per_frame": 48,
     "daylight_seconds": 90,
     "season_days": [
-      3,
-      3,
-      2,
-      3
+      6,
+      6,
+      5,
+      6
     ]
   },
   "hero": {

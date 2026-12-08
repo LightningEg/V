@@ -21,6 +21,9 @@ const DUSK := 900
 func make(seed_value: int = 501, day: int = 0) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
+	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
+	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
+	sim.clock.season_days = [3, 3, 2, 3]
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
