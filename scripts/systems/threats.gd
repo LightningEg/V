@@ -90,7 +90,7 @@ func begin_raid(index: int,town: Settlement,healthy: int,living: int,exposure_ca
 		units.append({"position":spawn,"hp":int(cfg["unit_hp"]),"target":target})
 		routes[i]=route
 	var exposure: Dictionary={}
-	for resource in Ledger.KINDS:
+	for resource in Ledger.RAW3:
 		exposure[resource]=mini(town.ledger.available(resource),maxi(0,int(exposure_cap.get(resource,town.ledger.available(resource)))))
 	cycle_peak=maxi(cycle_peak,living)
 	serial+=1
@@ -296,8 +296,11 @@ func release_recovery(faction) -> bool:
 func claim_raid_reward(index: int,ledger: Ledger) -> bool:
 	if index<0 or index>=3 or raids[index]!="won" or raid_paid[index] or is_active():
 		return false
-	if not ledger.transact({},{"gold":int(cfg["raid_rewards"][index])}):
-		last_result="Treasury full. Reward remains available."
+	var reward: Dictionary={}
+	for kind in cfg["raid_rewards"][index]:
+		reward[kind]=int(cfg["raid_rewards"][index][kind])
+	if not ledger.transact({},reward):
+		last_result="Storage full. Reward remains available."
 		return false
 	raid_paid[index]=true
 	last_result="Raid reward claimed."
@@ -332,7 +335,7 @@ func claim_site(index: int,ledger: Ledger,faction) -> int:
 	if is_active() or index<1 or index>3 or site_state[index]!="earned":
 		return -2
 	if index==1:
-		var id: int=faction.recruit(false,true)
+		var id: int=faction.recruit(true)
 		if id<0:
 			last_result=faction.last_result
 			return -2
@@ -347,7 +350,8 @@ func claim_site(index: int,ledger: Ledger,faction) -> int:
 		for key in cfg["trade_reward"]:
 			reward[key]=int(cfg["trade_reward"][key])
 	else:
-		reward["gold"]=int(cfg["patrol_reward"])
+		for key in cfg["patrol_reward"]:
+			reward[key]=int(cfg["patrol_reward"][key])
 	if not ledger.transact(costs,reward):
 		last_result="Offer cannot fit or needs surplus stock."
 		return -2
@@ -391,7 +395,7 @@ func restore(data: Dictionary,town: Settlement,faction) -> bool:
 				return false
 			if not wave.get("exposure") is Dictionary or wave["exposure"].size()!=3:
 				return false
-			for resource in Ledger.KINDS:
+			for resource in Ledger.RAW3:
 				var amount: Variant=wave["exposure"].get(resource)
 				if not amount is int or amount<0 or amount>town.ledger.available(resource):
 					return false

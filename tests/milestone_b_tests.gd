@@ -83,9 +83,11 @@ func _run() -> void:
 	# --- Follow-cam is the default; overview is locked early, optional, and snaps back.
 	var world := new_world()
 	check(world.boot_ok and not world.overview.active, "follow-cam is the default at start")
-	check(not world.overview_unlocked() and not world.set_overview(true) and not world.overview.active, "overview is locked in a fresh game")
-	world.sim.clock.advance(int(float(cfg["camera"]["overview_unlock_seconds"]) / world.sim.fixed_step) + 1)
-	check(world.overview_unlocked() and world.set_overview(true) and world.overview.active, "overview unlocks around minute 5 and can be entered")
+	# Owner decision (time is not a resource): the overview used to unlock after 5 minutes; it is available from the start.
+	check(world.overview_unlocked() and world.set_overview(true) and world.overview.active, "the overview is available immediately and can be entered (no wait)")
+	var gated: Dictionary = cfg.duplicate(true)
+	gated["camera"]["overview_unlock_seconds"] = 300
+	check(not Config.validate(gated).is_empty(), "a time gate on the overview is rejected by validation")
 	var focus: Vector3 = world.overview.focus
 	world.overview.pan(Vector3(5, 0, -3))
 	check(world.overview.focus.distance_to(focus + Vector3(5, 0, -3)) < 0.001, "overview pans freely")

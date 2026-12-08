@@ -62,11 +62,7 @@ func fund(world: World,cost: Dictionary) -> bool:
 	return true
 func claim(world: World,cell: Vector2i) -> bool:
 	var cost:=world.settlement.cost("claim")
-	var action:="claim"
-	if world.inventory.gold()<int(cost["gold"]):
-		cost=world.faction.recovery_cost(cost)
-		action="claim_recovery"
-	return fund(world,cost) and world.strategy_command(action,"claim",cell)
+	return fund(world,cost) and world.strategy_command("claim","claim",cell)
 func opening(world: World) -> bool:
 	return gather(world,"wood",12) and gather(world,"scrap",8) and world.faction_command("assign",0,"wood",1) and fund(world,world.settlement.cost("depot")) and Build.place(world,"depot",Vector2i(8,10)) and claim(world,Vector2i(0,1))
 func clear_nest(world: World) -> bool:
@@ -119,9 +115,8 @@ func _run() -> void:
 	var before:=world.inventory.stock_snapshot()
 	var cargo:=world.inventory.cargo_snapshot()
 	var cache:=world.inventory.cache_snapshot()
-	var gold:=world.inventory.gold()
 	check(world.start_raid(0) and world.risk.is_active() and world.risk.serial==1,"explicit raid acceptance")
-	check(not world.start_raid(0) and not world.faction_command("recruit",-1,"",1) and not world.strategy_command("upgrade","tool"),"no parallel risk or mid-raid management")
+	check(not world.start_raid(0) and not world.faction_command("assign",0,"wood",1) and not world.strategy_command("upgrade","tool"),"no parallel risk or mid-raid management")
 	check(world.risk.gate_hp==100,"warning itself applies no loss")
 	# Suspend active threat, save, then restore into a new scene paused.
 	step_wave(world,6)
@@ -143,7 +138,7 @@ func _run() -> void:
 	for kind in Ledger.KINDS:
 		bounded=bounded and int(before[kind])-int(world.inventory.stock_snapshot()[kind])<=floori((int(before[kind])-int(world.inventory.reserves[kind]))*0.2) and int(world.inventory.stock_snapshot()[kind])>=int(world.inventory.reserves[kind])
 	check(bounded,"exposed loss bounded by per-kind 20%; reserves intact")
-	check(world.inventory.cargo_snapshot()==cargo and world.inventory.cache_snapshot()==cache and world.inventory.gold()==gold,"raid leaves cargo, cache and treasury untouched")
+	check(world.inventory.cargo_snapshot()==cargo and world.inventory.cache_snapshot()==cache,"raid leaves cargo and cache untouched (no treasury exists any more)")
 	check(world.faction.healthy_count()==2 and world.faction.living_count()==2 and world.risk.deaths_cycle==1 and world.risk.deaths_total==1,"one death, healthy floor two")
 	var dead_id: int=world.risk.last_loss["casualty"]
 	check(world.recruits[dead_id].health_status=="dead" and not world.recruits[dead_id].visible and not world.faction_command("assign",dead_id,"wood",1),"dead cannot work or defend")
@@ -163,7 +158,7 @@ func _run() -> void:
 	check(not resumed._finish_risk(false),"restored resolved encounter cannot resolve again")
 	resumed.queue_free()
 	await process_frame
-	check(fund(world,{"food":6,"wood":8}) and world.faction_command("recruit_recovery",-1,"",1),"gold-free replacement available after loss")
+	check(world.debug_admit_survivor()==dead_id,"a new survivor takes the empty slot after a loss (no goods recruit any more)")
 	check(world.faction.recruited==3 and world.faction.living_count()==3 and world.recruits[dead_id].health_status=="healthy","replacement reuses stable slot, no phantom worker")
 	check(world.risk_command("recover") and world.risk.deaths_cycle==0,"full replacement restores casualty budget explicitly")
 	# Seeded opportunities: exact finite cache, trade and rescue from world visits.
@@ -180,8 +175,8 @@ func _run() -> void:
 	world.place_hero(world.risk.sites[2]+Vector3(0,0.8,0))
 	check(world.visit_site(2),"find trader in field")
 	world.player.reset_position()
-	var old_gold:=world.inventory.gold()
-	check(fund(world,{"food":5}) and world.risk_command("site_reward",2) and world.inventory.gold()==old_gold+9 and not world.risk_command("site_reward",2),"finite trade offer is atomic")
+	var scrap_before:=int(world.inventory.stock_snapshot()["scrap"])
+	check(fund(world,{"food":5}) and world.risk_command("site_reward",2) and int(world.inventory.stock_snapshot()["scrap"])==scrap_before+4 and not world.risk_command("site_reward",2),"finite barter offer is atomic and one-time")
 	world.place_hero(world.risk.sites[3]+Vector3(0,0.8,0))
 	check(not world.visit_site(3) and world.visit_site(3,true),"patrol requires explicit acceptance")
 	var before_patrol:=world.inventory.stock_snapshot()
@@ -190,7 +185,7 @@ func _run() -> void:
 	step_wave(world,1)
 	check(not world.risk.is_active() and world.risk.site_state[3]=="spent" and world.risk.gate_hp==before_gate and world.inventory.stock_snapshot()==before_patrol,"patrol retreat cannot harm settlement")
 	world.player.reset_position()
-	# Additional claims remain possible with no gold (coherent recovery economy).
+	# Additional claims remain possible from gathered goods.
 	check(claim(world,Vector2i(1,0)) and claim(world,Vector2i(2,1)),"expand to second raid using existing recovery economy")
 	# Build a real staffed north guard; only actual line-of-sight coverage contributes.
 	var guard_cell:=Vector2i(13,7)
@@ -217,8 +212,12 @@ func _run() -> void:
 		step_wave(world,0.5)
 	check(not world.risk.is_active() and world.risk.raids[1]=="won","guard plus player wins actual wave")
 	world.player.reset_position()
-	old_gold=world.inventory.gold()
-	check(world.risk_command("raid_reward",1) and world.inventory.gold()==old_gold+14 and not world.risk_command("raid_reward",1),"victory reward paid once")
+	var reward_before:=world.inventory.stock_total()
+	var reward:Dictionary=world.risk.cfg["raid_rewards"][1]
+	var reward_total:=0
+	for kind in reward:
+		reward_total+=int(reward[kind])
+	check(world.risk_command("raid_reward",1) and world.inventory.stock_total()==reward_before+reward_total and not world.risk_command("raid_reward",1),"victory reward (goods) paid once")
 	# Legacy schema migration, corrupted risk record rejection.
 	var legacy:=base.duplicate(true)
 	legacy["schema"]=1
@@ -228,7 +227,7 @@ func _run() -> void:
 	for worker in legacy["workers"]:
 		worker.erase("health")
 	var staged:=Save.decode(legacy,cfg)
-	check(not staged.is_empty() and staged["data"]["schema"]==7 and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
+	check(not staged.is_empty() and staged["data"]["schema"]==Save.VERSION and staged["faction"].healthy_count()==3 and staged["risk"].gate_hp==100,"P3.2 save migrates without resource changes")
 	var invalid:=loss_snap.duplicate(true)
 	invalid["threats"]["gate"]=101
 	check(Save.decode(invalid,cfg).is_empty(),"invalid gate cannot restore")

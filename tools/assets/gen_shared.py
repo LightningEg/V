@@ -6,7 +6,8 @@
   assets/materials/shadow.tres             translucent unshaded contact shadows (`shadow`)
   assets/materials/glow.tres               additive light pool under lamps at night (`glow`)
   assets/models/props/shadow_blob.glb      stepped contact shadow for props / nodes / anything without one (12 x 3 tris)
-  assets/models/props/light_pool.glb       stepped warm light pool, 3 m radius - instance at `light` markers at night
+  assets/models/props/light_pool.glb       stepped warm light pool, 6 m radius (= lamp_post L1 gameplay radius); scale by
+                                           radius / 6 for higher lamp levels; instance at `light` markers at night
 
 Run: python3 tools/assets/gen_shared.py <repo_root>
 """
@@ -62,7 +63,7 @@ def build(root):
     props = os.path.join(root, "assets/models/props")
     for name, swatch, mat, r, seg, steps in (
             ("shadow_blob", "ink", "shadow", 0.5, 12, ((1.0, 0.004), (0.76, 0.008), (0.52, 0.012))),
-            ("light_pool", "lamp_yellow", "glow", 3.0, 16, ((1.0, 0.02), (0.72, 0.024), (0.45, 0.028)))):
+            ("light_pool", "lamp_yellow", "glow", 6.0, 20, ((1.0, 0.02), (0.72, 0.024), (0.45, 0.028)))):
         w = GLBWriter(atlas)
         t = stepped_disc(r, seg, steps)
         w.node(name, mesh=w.mesh(name, [flat_prim(t, np.tile(P.uv(swatch), (len(t), 1)), material=mat)]))

@@ -1,6 +1,9 @@
 extends SceneTree
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
+const Save=preload("res://scripts/core/session_save.gd")
+## Sandboxed save so results never depend on (or overwrite) a real player's session on this machine.
+const SMOKE_SAVE:="user://visual-smoke-session.dat"
 var n:=0
 var fail:=0
 func _initialize() -> void:
@@ -27,9 +30,13 @@ func capture(label: String) -> void:
 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
 func _run() -> void:
+	Save.clear(SMOKE_SAVE)
 	var world:=MAIN.instantiate() as World
+	world.save_path=SMOKE_SAVE
 	root.add_child(world)
 	world.autosave_enabled=false
+	# A fresh session opens the intro guide; close it so panel captures show the panels.
+	world.close_guide()
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	for dims in [Vector2i(540,960),Vector2i(450,1000),Vector2i(480,800)]:
@@ -107,7 +114,6 @@ func _run() -> void:
 	world._update_camera()
 	world.nest_cleared=true
 	world.settlement.owned[Vector2i(0,1)]=true
-	world.faction.market_stage=1
 	world.set_management(true)
 	world.hud.management_tab="risk"
 	world._update_hud()
@@ -123,11 +129,13 @@ func _run() -> void:
 	if confirmation!=null:
 		confirmation.hide()
 		confirmation.queue_free()
-	check(world.start_raid(0),"visual fixture accepts wave")
+	var wave_started:=world.start_raid(0)
+	check(wave_started,"visual fixture accepts wave")
 	world.place_hero(Vector3(0,0.8,-7.5))
 	world._update_camera()
 	for i in range(75):
-		world._tick_risk(0.1)
+		if wave_started and world.risk.is_active():
+			world._tick_risk(0.1)
 	world._update_hud()
 	await wait_layout()
 	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
@@ -145,5 +153,6 @@ func _run() -> void:
 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	world.queue_free()
 	await process_frame
+	Save.clear(SMOKE_SAVE)
 	print("Visual portrait smoke: ",n-fail,"/",n)
 	quit(0 if fail==0 else 1)

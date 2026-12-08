@@ -1,5 +1,6 @@
 extends RefCounted
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Content = preload("res://scripts/core/content.gd")
 ## Validate fields consumed by P0/P1. Later systems validate their own fields.
 const PATH := "res://data/balance.json"
 
@@ -15,11 +16,32 @@ static func load_data(path: String = PATH) -> Dictionary:
 		push_error("Balance root must be a dictionary")
 		return {}
 	var data: Dictionary = parser.data
+	var content := Content.load_all()
+	if content.is_empty():
+		return {}
+	merge_content(data, content)
 	var problem := validate(data)
 	if not problem.is_empty():
 		push_error(problem)
 		return {}
 	return data
+
+## Attach the validated content tables and expose the three classic buildings in the
+## flat shape older code reads: goods costs of level 1, build_work, depot extra_storage.
+static func merge_content(data: Dictionary, content: Dictionary) -> void:
+	data["content"] = content
+	var flat := {}
+	for id in ["depot", "guard_post", "workshop"]:
+		var spec := Content.building(content, id)
+		var level: Dictionary = spec["levels"][0]
+		var entry := {}
+		for good in level["cost"]:
+			entry[good] = int(level["cost"][good])
+		entry["build_work"] = int(level["build_work"])
+		if level.has("capacity"):
+			entry["extra_storage"] = int(level["capacity"])
+		flat[id] = entry
+	data["buildings"] = flat
 
 static func _positive(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) > 0.0
@@ -103,19 +125,17 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid deposit objective: " + key
 	if int(objectives["first_deposit"]["wood"]) + int(objectives["first_deposit"]["scrap"]) > int(economy["storage_capacity"]) - total:
 		return "Opening objective does not fit initial storage"
-	for key in ["cache_capacity","treasury_capacity"]:
-		if not _positive(economy.get(key)) or fmod(float(economy[key]),1.0) != 0.0:
-			return "Invalid economy." + key
-	var initial_gold: Variant = economy["initial"].get("gold")
-	if not (initial_gold is float or initial_gold is int) or float(initial_gold) < 0.0 or float(initial_gold) > float(economy["treasury_capacity"]) or fmod(float(initial_gold),1.0) != 0.0:
-		return "Invalid initial gold"
+	if not _positive(economy.get("cache_capacity")) or fmod(float(economy["cache_capacity"]),1.0) != 0.0:
+		return "Invalid economy.cache_capacity"
+	if economy["initial"].has("gold") or data.has("market"):
+		return "There is no currency or market: barter only"
 	if not economy.get("reserve") is Dictionary:
 		return "Missing reserve"
 	for kind in ["wood","scrap","food"]:
 		var floor_amount: Variant = economy["reserve"].get(kind)
 		if not (floor_amount is float or floor_amount is int) or float(floor_amount) < 0.0 or float(floor_amount) > float(economy["initial"][kind]) or fmod(float(floor_amount),1.0) != 0.0:
 			return "Invalid protected reserve"
-	for key in ["workers","market"]:
+	for key in ["workers"]:
 		if not data.get(key) is Dictionary:
 			return "Missing section: " + key
 	var workers: Dictionary = data["workers"]
@@ -125,40 +145,21 @@ static func validate(data: Dictionary) -> String:
 	for key in ["initial","max","cargo"]:
 		if fmod(float(workers[key]),1.0) != 0.0:
 			return "Invalid integer workers." + key
+	if not _positive(workers.get("population_max")) or int(workers["population_max"]) < int(workers["max"]) or int(workers["population_max"]) > 12 or fmod(float(workers["population_max"]), 1.0) != 0.0:
+		return "workers.population_max must be an integer from max up to 12 (home slots)"
 	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:
 		return "Missing recruitment costs"
-	for key in ["food","gold"]:
+	for key in ["food","wood"]:
 		if not _positive(workers["recruit_cost"].get(key)) or fmod(float(workers["recruit_cost"][key]),1.0) != 0.0:
 			return "Invalid recruitment costs"
-	var market: Dictionary = data["market"]
-	if not _positive(market.get("offer_units")) or fmod(float(market["offer_units"]),1.0) != 0.0:
-		return "Invalid market quantity"
-	for kind in ["wood","scrap","food"]:
-		if not market.get(kind) is Dictionary:
-			return "Missing market offer"
-		for side in ["buy","sell"]:
-			if not _positive(market[kind].get(side)) or fmod(float(market[kind][side]),1.0) != 0.0:
-				return "Invalid market price"
-		if int(market[kind]["buy"]) <= int(market[kind]["sell"]):
-			return "Market spread must be positive"
-	if not market.get("contract") is Dictionary:
-		return "Missing contract"
-	for key in ["wood","scrap","gold"]:
-		if not _positive(market["contract"].get(key)) or fmod(float(market["contract"][key]),1.0) != 0.0:
-			return "Invalid contract"
-	if int(market["contract"]["gold"]) > int(market["contract"]["wood"])*int(market["wood"]["buy"]) + int(market["contract"]["scrap"])*int(market["scrap"]["buy"]):
-		return "Contract may not profit from pure buy/resell"
 	if float(world["size"])!=48.0 or float(world["cell_size"])!=2.0 or int(world["section_cells"])!=8:
 		return "P3 layout requires 48m, 2m cells and eight cells per section"
 	for key in ["strategy","buildings","expansion"]:
 		if not data.get(key) is Dictionary:
 			return "Missing P3 section: "+key
 	var strategy: Dictionary=data["strategy"]
-	for key in ["recovery_wood_per_gold","milestone_units"]:
-		if not _positive(market.get(key)) or fmod(float(market[key]),1.0)!=0.0:
-			return "Invalid recovery or milestone quantity"
 	if not _positive(strategy.get("regional_work_factor")) or float(strategy["regional_work_factor"])>1.0 or not _positive(strategy.get("max_depots")) or int(strategy["max_depots"])>9:
 		return "Invalid regional balance"
 	if not _positive(strategy.get("demolition_refund")) or float(strategy["demolition_refund"])>1.0:
@@ -195,7 +196,7 @@ static func validate(data: Dictionary) -> String:
 				return "Invalid building cost"
 	if not _positive(data["buildings"]["depot"].get("extra_storage")):
 		return "Invalid depot capacity"
-	for kind in ["wood","scrap","gold"]:
+	for kind in ["wood","scrap","food"]:
 		if not _positive(data["expansion"].get(kind)) or fmod(float(data["expansion"][kind]),1.0)!=0.0:
 			return "Invalid expansion cost"
 	var recovery: Dictionary=data.get("recovery",{})
@@ -204,25 +205,41 @@ static func validate(data: Dictionary) -> String:
 	if not data.get("threats") is Dictionary:
 		return "Missing threats"
 	var threats: Dictionary=data["threats"]
-	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food","patrol_reward"]:
+	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food"]:
 		if not _positive(threats.get(key)):
 			return "Invalid threats."+key
-	for key in ["raid_land","raid_units","raid_rewards"]:
+	for key in ["raid_land","raid_units"]:
 		if not threats.get(key) is Array or threats[key].size()!=3:
 			return "Invalid finite raid list"
 		for value in threats[key]:
 			if not _positive(value) or fmod(float(value),1.0)!=0.0:
 				return "Invalid raid number"
+	if not threats.get("raid_rewards") is Array or threats["raid_rewards"].size()!=3:
+		return "Invalid finite raid reward list"
+	for reward in threats["raid_rewards"]:
+		if not reward is Dictionary or reward.is_empty():
+			return "Raid rewards are goods"
+		for kind in reward:
+			if not ["wood","scrap","food"].has(kind) or not _positive(reward[kind]) or fmod(float(reward[kind]),1.0)!=0.0:
+				return "Invalid raid reward goods"
 	if threats["raid_land"]!=[2.0,4.0,6.0] and threats["raid_land"]!=[2,4,6]:
 		return "Invalid raid unlock milestones"
 	if int(threats["raid_units"].max())>6:
 		return "Too many raid actors"
-	for key in ["cache_reward","trade_cost","trade_reward"]:
+	for key in ["cache_reward","trade_cost","trade_reward","patrol_reward"]:
 		if not threats.get(key) is Dictionary:
 			return "Missing opportunity terms"
 		for kind in threats[key]:
-			if not ["wood","scrap","food","gold"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
+			if not ["wood","scrap","food"].has(kind) or not _positive(threats[key][kind]) or fmod(float(threats[key][kind]),1.0)!=0.0:
 				return "Invalid opportunity terms"
+	# The trader site is barter: it must return less value than it takes (no arbitrage).
+	var goods := {}
+	for good in data["content"]["goods"]["goods"]:
+		goods[good["id"]] = good
+	var give_value := Content.side_value(threats["trade_cost"], goods, {})
+	var get_value := Content.side_value(threats["trade_reward"], goods, {})
+	if float(get_value) > float(give_value) * 0.85:
+		return "Trader barter must return at most 85% of the value it takes"
 	var construction_problem := validate_construction(data)
 	if not construction_problem.is_empty():
 		return construction_problem
@@ -235,6 +252,14 @@ static func validate(data: Dictionary) -> String:
 	var combat_problem := validate_combat_timing(data.get("combat"))
 	if not combat_problem.is_empty():
 		return combat_problem
+	var paths: Variant = data.get("paths")
+	if not paths is Dictionary or not _positive(paths.get("dirt_walks")) or not _positive(paths.get("worn_walks")) or int(paths["worn_walks"]) <= int(paths["dirt_walks"]) or not paths.get("bonus") is Array or paths["bonus"].size() != 3:
+		return "Invalid paths section (dirt < worn walk counts, three bonuses)"
+	var last_bonus := 0.0
+	for bonus in paths["bonus"]:
+		if not _positive(bonus) or float(bonus) < last_bonus or float(bonus) > 0.5:
+			return "paths.bonus must grow with the tier and stay at or below +50%"
+		last_bonus = float(bonus)
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem
@@ -254,6 +279,13 @@ static func validate_clock(clock: Variant) -> String:
 			return "clock.%s must be an integer" % key
 	if not clock.get("seasons") is Array or clock["seasons"].is_empty():
 		return "Invalid clock.seasons"
+	if not _positive(clock.get("daylight_seconds")) or float(clock["daylight_seconds"]) >= float(clock["day_seconds"]) or absf(float(clock["daylight_seconds"]) / float(clock["fixed_step"]) - roundf(float(clock["daylight_seconds"]) / float(clock["fixed_step"]))) > 0.0001:
+		return "clock.daylight_seconds must be shorter than the day and a whole number of steps"
+	if not clock.get("season_days") is Array or clock["season_days"].size() != clock["seasons"].size():
+		return "clock.season_days needs one length per season"
+	for count in clock["season_days"]:
+		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
+			return "clock.season_days must be whole days"
 	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
 		return "Invalid clock.default_difficulty"
 	var speeds: Variant = clock.get("speeds")
@@ -281,7 +313,10 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 	if not hero is Dictionary or not _positive(hero.get("aura_radius")) or not _positive(hero.get("aura_interval_factor")) or float(hero["aura_interval_factor"]) > 1.0:
 		return "Invalid hero aura (radius > 0, interval factor in (0,1])"
 	var cam: Dictionary = data["camera"]
-	for key in ["overview_unlock_seconds", "overview_size", "overview_min_size", "overview_max_size", "overview_pan_speed"]:
+	# The overview is never locked behind a wait (owner: time is not a resource), so 0 is valid.
+	if not (cam.get("overview_unlock_seconds") is int or cam.get("overview_unlock_seconds") is float) or float(cam["overview_unlock_seconds"]) < 0.0 or float(cam["overview_unlock_seconds"]) > 0.0:
+		return "camera.overview_unlock_seconds must be 0: no time gates"
+	for key in ["overview_size", "overview_min_size", "overview_max_size", "overview_pan_speed"]:
 		if not _positive(cam.get(key)):
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
@@ -291,19 +326,13 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
 static func validate_stations_and_jobs(data: Dictionary) -> String:
 	var stations: Variant = data.get("stations")
-	if not stations is Dictionary or not stations.get("ammo_bench") is Dictionary:
-		return "Missing stations.ammo_bench"
-	var bench: Dictionary = stations["ammo_bench"]
-	for key in ["input_capacity", "output_capacity", "work_seconds", "spots", "reach"]:
-		if not _positive(bench.get(key)):
-			return "Invalid stations.ammo_bench." + key
-	if int(bench["spots"]) > 3 or fmod(float(bench["spots"]), 1.0) != 0.0:
-		return "stations: 1-3 operator spots"
-	if int(bench["input_capacity"]) < 6 or int(bench["input_capacity"]) > 12 or int(bench["output_capacity"]) < 6 or int(bench["output_capacity"]) > 12:
-		return "station buffers must hold 6-12 units"
+	if not stations is Dictionary or not _positive(stations.get("reach")) or float(stations["reach"]) > 3.0:
+		return "Invalid stations.reach"
+	# The v0.20 ammo numbers and the content recipe must describe the same craft.
+	var ammo: Dictionary = Content.recipe(data["content"], "ammo")
 	var recipe: Dictionary = data["combat"]["ammo_recipe"]
-	if int(recipe["scrap"]) > int(bench["input_capacity"]) or int(recipe["rounds"]) > int(bench["output_capacity"]):
-		return "station buffers must fit one recipe cycle"
+	if ammo.is_empty() or int(ammo["inputs"].get("scrap", -1)) != int(recipe["scrap"]) or int(ammo["outputs"].get("ammo", -1)) != int(recipe["rounds"]):
+		return "combat.ammo_recipe must match the ammo recipe in data/recipes.json"
 	var jobs: Variant = data.get("jobs")
 	if not jobs is Dictionary or not jobs.get("priority_default") is Array or not jobs.get("building_weights") is Dictionary:
 		return "Missing jobs section"

@@ -134,7 +134,8 @@ func _run() -> void:
 	assign(many, 0, "transporter")
 	for id in [1, 2]:
 		assign(many, id, "builder")
-	many.apply({"cmd": "faction", "action": "recruit", "id": -1})
+	var extra_builder: int = many.debug_admit_survivor()
+	assign(many, extra_builder, "builder")
 	var most := 0
 	for i in range(3000):
 		many.step()
@@ -188,7 +189,7 @@ func _run() -> void:
 	# --- Long soak with several sites worth of work: conservation holds.
 	var soak := make(210, 30, 30)
 	soak.place_site("depot", Vector2i(8, 10), false)
-	soak.place_site("workshop", Vector2i(8, 14), false)
+	soak.place_site("ammo_bench", Vector2i(8, 14), false)
 	assign(soak, 0, "transporter")
 	assign(soak, 1, "builder")
 	assign(soak, 2, "generalist")
@@ -202,7 +203,7 @@ func _run() -> void:
 		ok = ok and everywhere(soak, "wood") + everywhere(soak, "scrap") + everywhere(soak, "food") == all_total + produced
 	check(ok, "conservation holds every 1,000 steps while two sites are built")
 	check(soak.settlement.buildings.size() == 2, "both sites finished (buildings %d, sites %d, t=%.0fs)" % [soak.settlement.buildings.size(), soak.settlement.sites.size(), soak.clock.seconds()])
-	check(soak.stations.size() == 1, "a finished workshop immediately gets its ammo bench station")
+	check(soak.stations.size() == 1, "a finished ammo bench immediately gets its station")
 
 	await _world_suite(cfg)
 	print("Construction: ", n - fail, "/", n)
@@ -274,7 +275,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	v6.erase("sites")
 	v6["ledger"].erase("site_reserved")
 	var migrated := Save.decode(v6, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["sites"].is_empty(), "a v6 save migrates: no sites, no reservations")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["sites"].is_empty(), "a v6 save migrates: no sites, no reservations")
 	# Cancel from the card.
 	mid.selection = {"type": "site", "id": mid.settlement.sites[0]["id"]}
 	var stock_total: int = mid.inventory.stock_total()

@@ -1,10 +1,13 @@
 extends RefCounted
 # Original low-poly geometry. No new collision objects or gameplay state.
+const Pal=preload("res://scripts/view/outpost_palette.gd")
+## Region ground by 3x3 index (row-major from the north-west); the HQ centre (4) uses the main ground.
+const REGION_COLORS:=["sage_dk2","olive","concrete_dark","leaf_dk","olive_dk","concrete_dk","olive_dk","sage_dk","military_olive"]
 static var box_meshes: Dictionary={}
 static var flat_materials: Dictionary={}
 static func material(color: Color) -> StandardMaterial3D:
 	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=color
+	mat.albedo_color=Pal.snap(color) if color.a>=0.99 else color
 	mat.roughness=0.96
 	return mat
 
@@ -138,7 +141,7 @@ static func terrain(parent: Node3D) -> void:
 	for i in range(points.size()):
 		var transform:=Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)),points[i])
 		batch.set_instance_transform(i,transform)
-		batch.set_instance_color(i,Color("#829473") if i%3==0 else Color("#536e57"))
+		batch.set_instance_color(i,Pal.color("sage") if i%3==0 else Pal.color("olive_dk"))
 	var instance:=MultiMeshInstance3D.new()
 	instance.name="GroundFlecks"
 	instance.multimesh=batch
@@ -240,7 +243,9 @@ static func regions(parent: Node3D) -> void:
 	var root:=Node3D.new()
 	root.name="RegionTerrain"
 	parent.add_child(root)
-	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
+	var colors: Array[Color]=[]
+	for n in REGION_COLORS:
+		colors.append(Pal.color(n))
 	for i in range(9):
 		if i==4:
 			continue
@@ -255,9 +260,9 @@ static func nest(parent: Node3D,center: Vector3,half: Vector2) -> void:
 	# Amber dashed outline marks the exact arena boundary without new collision.
 	for side in [-1,1]:
 		for i in range(8):
-			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Color("#bf9667"))
+			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Pal.color("blight_purple"))
 		for i in range(6):
-			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Color("#bf9667"))
+			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Pal.color("blight_purple"))
 	# Low-profile debris is purely decorative and does not obstruct pathing.
 	for i in range(5):
 		var piece:=box(root,"Rubble",Vector3(0.32,0.09,0.22),center+Vector3(-2.9+i*1.4,0.08,-2.35),Color("#87796a"))
@@ -268,7 +273,9 @@ static func _terrain_patches(parent: Node3D) -> void:
 	# no colliders, no random gameplay state, no overhead on owned building tiles.
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=19372
-	var colors: Array[Color]=[Color("#526c53"),Color("#65766a"),Color("#77786d"),Color("#59745a"),Color("#798b72"),Color("#737b70"),Color("#817e5d"),Color("#6e7961"),Color("#727968")]
+	var colors: Array[Color]=[]
+	for n in REGION_COLORS:
+		colors.append(Pal.color(n))
 	var positions: Array[Vector3]=[]
 	for i in range(560):
 		var p:=Vector3(rng.randf_range(-23.5,23.5),0.019,rng.randf_range(-23.5,23.5))

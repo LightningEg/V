@@ -23,7 +23,12 @@ const Threats = preload("res://scripts/systems/threats.gd")
 const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
+const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
+const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
+const Pal=preload("res://scripts/view/outpost_palette.gd")
+const Content=preload("res://scripts/core/content.gd")
+const BuildingModel=preload("res://scripts/view/building_model.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
@@ -105,11 +110,18 @@ var settlement: Settlement:
 	get: return sim.settlement
 	set(value): sim.settlement=value
 var strategy_panel: StrategyPanel
+## Light and lamp visuals (placeholders: tint and flat pools, no per-lamp real lights).
+var _environment: Environment
+var _sun: DirectionalLight3D
+var _lamp_pools: Dictionary = {}
+var _path_layers: Array = []
 var building_root: Node3D
 var site_root: Node3D
 var _site_views: Dictionary = {}
 var territory_extra: Node3D
 var guard_rings: Array = []
+## Art-pipeline building views (BuildingModel) currently in the world, for per-frame animation.
+var building_models: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
@@ -127,6 +139,9 @@ var autonomy: Autonomy:
 	get: return sim.autonomy
 	set(value): sim.autonomy=value
 var autonomy_panel: AutonomyPanel
+var facts_panel: FactsPanel
+var trade_panel: TradePanel
+var wagon_view: Node3D
 var risk: Threats:
 	get: return sim.risk
 	set(value): sim.risk=value
@@ -156,25 +171,27 @@ func _ready() -> void:
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#25352e")
+	environment.background_color = Pal.color("olive_dark_dk2")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#d6e0ce")
-	environment.ambient_light_energy = 0.36
+	environment.ambient_light_color = Pal.color("cream")
+	environment.ambient_light_energy = 0.4
 	env_node.environment = environment
+	_environment = environment
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-50, -30, 0)
-	sun.light_energy = 0.78
-	sun.light_color=Color("#f4e9d5")
+	sun.light_energy = 0.8
+	sun.light_color=Color("#f5e4c6")
 	sun.directional_shadow_max_distance=46.0
 	sun.shadow_enabled = true
+	_sun = sun
 	add_child(sun)
-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Color("#617861"), true)
-	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Color("#445b4f"), true)
-	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Color("#445b4f"), true)
-	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Color("#445b4f"), true)
-	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Color("#445b4f"), true)
+	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Pal.color("olive_dk"), true)
+	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Pal.color("wood_dark"), true)
+	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Pal.color("wood_dark"), true)
+	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Pal.color("wood_dark"), true)
+	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Pal.color("wood_dark"), true)
 
 	var territory := Node3D.new()
 	territory.name = "Territory"
@@ -182,13 +199,13 @@ func _ready() -> void:
 	var cell := float(world["cell_size"])
 	var cells := int(world["section_cells"])
 	var section := cell * cells
-	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Color("#798b72"))
+	_box(territory, "OwnedSection", Vector3(section, 0.025, section), Vector3(0, 0.0125, 0), Pal.color("olive"))
 	for i in range(cells + 1):
 		var p := -section / 2.0 + i * cell
-		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Color("#70826c"))
-		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Color("#70826c"))
-	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Color("#354b47"), true)
-	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Color("#263833"))
+		_box(territory, "GridX%d" % i, Vector3(0.035, 0.015, section), Vector3(p, 0.034, 0), Pal.color("olive_dk"))
+		_box(territory, "GridZ%d" % i, Vector3(section, 0.015, 0.035), Vector3(0, 0.034, p), Pal.color("olive_dk"))
+	_box(self, "HQ", Vector3(4, 2.4, 3), Vector3(0, 1.2, -2), Pal.color("concrete"), true)
+	_box(self, "HQRoof", Vector3(4.4, 0.25, 3.4), Vector3(0, 2.55, -2), Pal.color("storage_bluegrey"))
 	Art.hq(self)
 	Art.terrain(self)
 	Art.regions(self)
@@ -217,7 +234,7 @@ func _ready() -> void:
 		Art.food(resources,pos,i)
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
-	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Color("#78564b"))
+	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Pal.color("concrete_dark_dk"))
 	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
 	for root_name in ["HQDetails","SupplyStackDetails","NestDetails"]:
 		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
@@ -239,7 +256,7 @@ func _ready() -> void:
 	player.bind(sim.hero)
 	player.move_speed = float(player_config["move_speed"])
 	_deposit_center = Layout.HQ_PAD
-	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Color("#608e70"))
+	var pad := _disk(self, "DepositPad", float(world["deposit_radius"]), Vector3(_deposit_center.x, 0.055, _deposit_center.z), Pal.color("storage_bluegrey_lt"))
 	pad.visible = true
 	_label("DEPOSIT", Vector3(_deposit_center.x, 0.58, _deposit_center.z + 2.32), Color("#fff4d6"))
 	add_child(player)
@@ -278,6 +295,7 @@ func _ready() -> void:
 	add_child(field_feedback)
 	_gain_label = Label3D.new()
 	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_gain_label.no_depth_test=true
 	_gain_label.pixel_size = 0.012
 	_gain_label.font_size = 44
 	_gain_label.modulate = Color("#ffdc8b")
@@ -328,6 +346,14 @@ func _ready() -> void:
 	autonomy_panel.name="AutonomyPanel"
 	add_child(autonomy_panel)
 	autonomy_panel.command.connect(autonomy_command)
+	facts_panel=FactsPanel.new()
+	facts_panel.name="FactsPanel"
+	add_child(facts_panel)
+	facts_panel.focus.connect(_facts_focus)
+	trade_panel=TradePanel.new()
+	trade_panel.name="TradePanel"
+	add_child(trade_panel)
+	trade_panel.trade.connect(_caravan_trade)
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -458,6 +484,7 @@ func _process(delta: float) -> void:
 		_update_camera(delta)
 		if not paused_game:
 			field_feedback.tick(delta)
+			_animate_buildings(delta)
 		if autosave_enabled and not encounter_active and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
@@ -577,6 +604,15 @@ func deposit_and_recover() -> int:
 func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		match event["type"]:
+			"paths_changed":
+				_refresh_path_tiles()
+			"wanderer_arrived":
+				_admit_recruit(int(event["id"]))
+				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
+			"promoted":
+				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
+			"tier_reached":
+				notice="The settlement reached the %s tier." % str(event["tier"]).capitalize()
 			"hero_impact":
 				var fired: bool=event["fired"]
 				player.swing_tool()
@@ -676,7 +712,132 @@ func _refresh_gather_view() -> void:
 	var interval := strategy.gather_interval()
 	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
 
+## Missing-supplies icon over unsupplied houses; tier badge for supplied ones (facts, not buttons).
+func _refresh_house_icons() -> void:
+	if building_root==null:
+		return
+	for building in settlement.buildings:
+		if not sim.housing.is_house(building):
+			continue
+		var group: Node=building_root.get_node_or_null("%s_%d_%d" % [building["kind"],building["anchor"].x,building["anchor"].y])
+		if group==null:
+			continue
+		var hid: String=sim.housing.house_id(building)
+		var supply: Sprite3D=group.get_node_or_null("SupplyIcon")
+		var badge: Sprite3D=group.get_node_or_null("TierIcon")
+		if supply!=null:
+			if supply.texture==null:
+				supply.texture=load("res://assets/ui/icons/facts/missing_supplies.svg")
+			supply.visible=not sim.housing.residents_of(hid).is_empty() and not sim.housing.supplied(hid)
+		if badge!=null:
+			var tier_name: String=sim.housing.house_tier(building)
+			badge.visible=tier_name!="survivors" and sim.housing.supplied(hid)
+			if badge.visible and badge.get_meta("tier","")!=tier_name:
+				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
+				badge.set_meta("tier",tier_name)
+
+## Night as a light lerp (ambient never below 0.3 so silhouettes stay readable), winter as a cool tint.
+func _update_daylight() -> void:
+	if _sun==null or _environment==null:
+		return
+	var clock=sim.clock
+	var t:=clock.tick_of_day()
+	var ramp:=60.0
+	var night:=0.0
+	if sim.daynight.enabled:
+		if t>=clock.daylight_ticks:
+			night=clampf(float(t-clock.daylight_ticks)/ramp,0.0,1.0)
+		elif t<int(ramp) and clock.day_index()>0:
+			night=1.0-float(t)/ramp
+		elif t>=clock.daylight_ticks-int(ramp):
+			night=float(t-(clock.daylight_ticks-int(ramp)))/ramp
+	var winter:=1.0 if clock.season()=="winter" else 0.0
+	_sun.light_energy=lerpf(0.8,0.12,night)
+	_sun.light_color=Color("#f5e4c6").lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
+	_environment.ambient_light_energy=lerpf(0.4,0.3,night)
+	_environment.ambient_light_color=Pal.color("cream").lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
+
+## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
+func _refresh_path_tiles() -> void:
+	var colors: Array=[Color("#8a6f4a"),Color("#7b6a58"),Color("#9a9a96")]
+	if _path_layers.is_empty():
+		for tier in range(3):
+			var layer:=MultiMeshInstance3D.new()
+			layer.name="PathTier%d" % (tier+1)
+			var multimesh:=MultiMesh.new()
+			multimesh.transform_format=MultiMesh.TRANSFORM_3D
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(1.96,0.03,1.96)
+			var material:=StandardMaterial3D.new()
+			material.albedo_color=colors[tier]
+			mesh.material=material
+			multimesh.mesh=mesh
+			layer.multimesh=multimesh
+			add_child(layer)
+			_path_layers.append(layer)
+	var cells: Dictionary=sim.paths.tier_cells()
+	for tier in range(3):
+		var picked: Array=[]
+		for cell in cells:
+			if int(cells[cell])==tier+1:
+				picked.append(cell)
+		var multimesh: MultiMesh=_path_layers[tier].multimesh
+		multimesh.instance_count=picked.size()
+		for i in range(picked.size()):
+			var center: Vector3=settlement.cell_center(picked[i])
+			multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(center.x,0.02+0.005*tier,center.z)))
+
+## A warm flat pool under every burning lamp, as wide as its gameplay radius.
+func _refresh_lamp_pools() -> void:
+	if building_root==null:
+		return
+	var wanted:={}
+	for id in sim.daynight.lamp_ids():
+		if bool(sim.daynight.lamps[id]["lit"]):
+			wanted[id]=true
+	for id in _lamp_pools.keys():
+		if not wanted.has(id) or not is_instance_valid(_lamp_pools[id]):
+			if is_instance_valid(_lamp_pools[id]):
+				_lamp_pools[id].queue_free()
+			_lamp_pools.erase(id)
+	for id in wanted:
+		if _lamp_pools.has(id):
+			continue
+		var building: Dictionary=sim.daynight.lamp_building(id)
+		var access: Vector3=building["access"]
+		var pool:=_disk(building_root,"LampPool_"+id,sim.daynight.lamp_radius(building),Vector3(access.x,0.05,access.z),Color(1.0,0.86,0.5,0.16))
+		var mat: StandardMaterial3D=pool.material_override
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_lamp_pools[id]=pool
+
+func _refresh_wagon() -> void:
+	if wagon_view == null:
+		wagon_view=Node3D.new()
+		wagon_view.name="CaravanWagon"
+		wagon_view.position=sim.caravans.WAGON_POINT
+		var path:="res://assets/models/props/caravan_wagon.glb"
+		var scene: Node3D=null
+		if FileAccess.file_exists(path):
+			var document:=GLTFDocument.new()
+			var state:=GLTFState.new()
+			if document.append_from_file(path,state)==OK:
+				scene=document.generate_scene(state) as Node3D
+		if scene==null:
+			var box:=MeshInstance3D.new()
+			var mesh:=BoxMesh.new()
+			mesh.size=Vector3(2.4,1.4,1.4)
+			box.mesh=mesh
+			box.position.y=0.7
+			scene=box
+		wagon_view.add_child(scene)
+		add_child(wagon_view)
+	wagon_view.visible=sim.caravans.present
+
 func _update_hud() -> void:
+	_refresh_wagon()
+	_update_daylight()
+	_refresh_lamp_pools()
+	_refresh_house_icons()
 	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
 	var combat_text := "Combat: safe / not engaged"
 	if guided_return:
@@ -688,8 +849,8 @@ func _update_hud() -> void:
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
-	hud.update_faction_status(faction.first_assigned, faction.living_count(), inventory.gold(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts())
+	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and in_safe_zone() and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and in_safe_zone() and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
@@ -710,9 +871,11 @@ func _update_hud() -> void:
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	var date:=sim.clock.describe()
-	hud.update_risk_status("%s D%d · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"]),risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
+	hud.update_risk_status("%s D%d%s · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"])," · NIGHT" if bool(date["night"]) else "",risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
+	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
+	trade_panel.refresh(self,not management_open and not paused_game)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -732,7 +895,7 @@ func _update_hud() -> void:
 	# Real layout height drives all management panels; no dead gap on tall displays.
 	hud.position_tabs()
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel]:
+	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel]:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -877,17 +1040,24 @@ func _selection_text() -> String:
 				return ""
 			var b: Dictionary=settlement.buildings[index]
 			var kind:String=b["kind"]
-			var detail:="+%d storage" % settlement.depot_capacity(b["anchor"]) if kind=="depot" else ("post %s" % settlement.post_key(b["anchor"]) if kind=="guard_post" else "crafting site")
+			var level:=int(b.get("level",1))
+			var detail:="level %d" % level
+			if settlement.HOLDER_KINDS.has(kind):
+				var hid:=settlement.holder_id(kind,b["anchor"])
+				var filter:Array=inventory.holder_filter(hid)
+				detail+=" · storage %d/%d · %s" % [inventory.holder_total(hid),inventory.holder_capacity(hid),("only "+", ".join(filter)) if not filter.is_empty() else "accepts everything"]
+			elif kind=="guard_post":
+				detail="post %s" % settlement.post_key(b["anchor"])
 			var near:=0
 			for w in sim.workers:
 				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
 					near+=1
 			var text:="%s · %s · priority %s\nWorkers within 6 m: %d" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal")),near]
-			var sid:=sim.station_id(b["anchor"])
+			var sid:=sim.station_id(kind,b["anchor"])
 			if sim.stations.has(sid):
 				var st=sim.stations[sid]
 				var sh: Dictionary=st.fact_shares()
-				text+="\nAmmo bench: %s · in %d/%d · out %d/%d\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
+				text+="\n%s (%s): %s · in %d/%d · out %d/%d · spots %d · needs %s operator\n%d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [kind.replace("_"," ").capitalize(),st.recipe_id,str(st.state).replace("_"," "),st.input_total(),st.input_capacity,st.output_total(),st.output_capacity,st.spots,st.min_tier,int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
 			return text
 		"site":
 			var site_id:=str(selection["id"])
@@ -916,6 +1086,14 @@ func _cycle_building_priority() -> void:
 
 ## Cancel the selected construction site; delivered materials return, the reservation is released.
 func _cancel_selected_site() -> void:
+	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+		# The card's secondary button on a finished building starts an upgrade site.
+		var upgrade:=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":settlement.buildings[int(selection["id"])]["anchor"]})
+		notice=upgrade["reason"]
+		if upgrade["ok"]:
+			_rebuild_sites()
+		_refresh_selection()
+		return
 	if str(selection.get("type",""))!="site":
 		return
 	for item in settlement.sites:
@@ -937,6 +1115,15 @@ func _refresh_selection() -> void:
 		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
 			caption="Priority: %s (tap to change)" % str(settlement.buildings[int(selection["id"])].get("priority","normal")).capitalize()
 		var cancel_caption:=""
+		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
+			var shown: Dictionary=settlement.buildings[int(selection["id"])]
+			var next_level:=int(shown.get("level",1))+1
+			if next_level<=settlement.max_level(shown["kind"]) and settlement.site_at(shown["anchor"])<0:
+				var upgrade_cost:=settlement.cost(shown["kind"],next_level)
+				var parts: PackedStringArray=[]
+				for good in upgrade_cost:
+					parts.append("%d %s" % [upgrade_cost[good],good])
+				cancel_caption="Upgrade to level %d · %s" % [next_level,", ".join(parts)]
 		if str(selection.get("type",""))=="site":
 			cancel_caption="Cancel site · materials return to storage"
 			caption=""
@@ -1118,7 +1305,7 @@ func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color:
 	mesh.size = size
 	visual.mesh = mesh
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
 	visual.material_override = mat
 	node.add_child(visual)
 	parent.add_child(node)
@@ -1134,7 +1321,7 @@ func _disk(parent: Node3D, node_name: String, radius: float, pos: Vector3, color
 	mesh.height = 0.02
 	visual.mesh = mesh
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Pal.snap(color) if color.a >= 0.99 else color
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	visual.material_override = mat
 	parent.add_child(visual)
@@ -1145,6 +1332,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	label.text = caption
 	label.position = pos
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
 	label.font_size = 42
 	label.outline_size=8
 	label.pixel_size = 0.011
@@ -1157,6 +1345,19 @@ func _spawn_recruit(id: int) -> void:
 	recruit.bind(sim.workers[id] if id<sim.workers.size() else sim.add_worker(id))
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
+
+## Facts only: beds, population cap, supplies and tier. No auto-fix buttons.
+func _housing_text() -> String:
+	var h=sim.housing
+	var lines: PackedStringArray=["Settlement tier: %s · people %d · beds %d · population cap %d · wanderers so far %d" % [h.settlement_tier.capitalize(),faction.living_count(),h.total_beds(),h.population_cap(),h.wanderers_total]]
+	for id in h.house_ids():
+		var building: Dictionary=h.building_of(id)
+		var need: Dictionary=h.daily_need(building)
+		var parts: PackedStringArray=[]
+		for good in need:
+			parts.append("%s %d/%d" % [good,h.supply_count(id,good),h.buffer_cap(building,good)])
+		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "MISSING SUPPLIES",", ".join(parts)])
+	return "\n".join(lines)
 
 func _sync_sim_inputs() -> void:
 	sim.combat_active=encounter_active
@@ -1201,13 +1402,36 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		var reordered:=_run_command({"cmd":"jobs","action":"order","order":order})
 		notice=reordered["reason"]
 		return reordered["ok"]
+	if action=="role_delta":
+		var moved_id:=-1
+		var moved_count:=-1
+		var tally:={}
+		for w in sim.workers:
+			if w.health_status=="healthy" and w.requested_role!="guard":
+				tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
+		for w in sim.workers:
+			if w.health_status!="healthy" or w.requested_role=="guard":
+				continue
+			if id>0 and w.requested_role!=value and int(tally[w.requested_role])>moved_count:
+				moved_id=w.recruit_id
+				moved_count=int(tally[w.requested_role])
+			elif id<0 and w.requested_role==value:
+				moved_id=w.recruit_id
+		if moved_id<0:
+			notice="No one to move."
+			return false
+		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":value if id>0 else "generalist"})
+		notice=("%s now %s." % [sim.workers[moved_id].display_name() if sim.workers[moved_id].has_method("display_name") else "Worker",value if id>0 else "generalist"]) if moved["ok"] else moved["reason"]
+		if moved["ok"]:
+			_save_if_enabled()
+		return moved["ok"]
 	if action=="practice_reward":
-		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"gold":8}):
+		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"wood":8}):
 			practice_reward_claimed=true
-			faction.last_result="Training contract: +8 gold (one time)."
+			faction.last_result="Training reward: +8 wood (one time)."
 			success=true
 		else:
-			faction.last_result="No unclaimed reward or treasury full."
+			faction.last_result="No unclaimed reward or storage full."
 	else:
 		var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
 		success=result["ok"]
@@ -1232,7 +1456,7 @@ func _create_paths() -> void:
 			var a: Vector3 = route[i]
 			var b: Vector3 = route[i+1]
 			var offset := b-a
-			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Color("#9f977a"))
+			var strip := _box(paths,"Trail%d" % index,Vector3(0.76,0.009,offset.length()),(a+b)*0.5+Vector3(0,0.045,0),Pal.color("concrete_light_dk"))
 			strip.rotation.y = atan2(offset.x,offset.z)
 			index += 1
 	# Non-solid decorative crates/low crops mark the resource types without blocking routes.
@@ -1306,29 +1530,97 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	_update_hud()
 	return success
 
+## Placeholder visuals only (Phase 2 owner directive): a coloured box per building kind.
+const BUILDING_LOOK:={
+	"depot":{"height":1.5,"color":Color("#798d75")},"workshop":{"height":2.2,"color":Color("#526b68")},"guard_post":{"height":2.8,"color":Color("#b79b64")},
+	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
+	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
+	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},"fishery":{"height":1.4,"color":Color("#4a7a86")},
+	"woodcutter_lodge":{"height":1.4,"color":Color("#7a5a3a")},"scavenger_hut":{"height":1.4,"color":Color("#6b6b6b")},"forager_hut":{"height":1.4,"color":Color("#6a8a4a")},
+	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
+	"_default":{"height":2.0,"color":Color("#888888")}}
+
+## Footprint in cells from content (models are authored for this many 2 m cells).
+func _building_cells(kind: String) -> Vector2i:
+	var size: Variant=Content.building(config["content"],kind).get("size",[1,1]) if config.has("content") else [1,1]
+	return Vector2i(int(size[0]),int(size[1])) if size is Array and size.size()==2 else Vector2i.ONE
+
+## Spin station parts while they work; re-spawn a building view when its level changed (upgrade finished).
+func _animate_buildings(delta: float) -> void:
+	if building_models.is_empty():
+		return
+	var working: Dictionary={}
+	for id in sim.station_ids():
+		var station=sim.stations[id]
+		working[station.anchor]=station.state=="working"
+	for model in building_models:
+		if not is_instance_valid(model):
+			continue
+		var anchor: Vector2i=model.get_meta("anchor",Vector2i(-999,-999))
+		var index:=settlement.building_at_anchor(anchor)
+		if index>=0 and int(settlement.buildings[index].get("level",1))!=model.level:
+			_rebuild_buildings()
+			return
+		model.animate(delta,working.get(anchor,false))
+
+## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
+## military olive, infrastructure cream).
+func _roof_color(kind: String) -> Color:
+	var role: String=str(Content.building(config["content"],kind).get("role","")) if config.has("content") else ""
+	match role:
+		"station": return Pal.color("rust")
+		"holder", "hut": return Pal.color("storage_bluegrey")
+		"house": return Pal.color("housing_red")
+		"post": return Pal.color("military_olive")
+		"lamp": return Pal.color("cream")
+	return Pal.color("concrete_dark")
+
 func _spawn_building(item: Dictionary) -> void:
 	var rect: Rect2=item["rect"]
 	var center:=rect.get_center()
 	var kind: String=item["kind"]
-	var height:=1.5 if kind=="depot" else (2.2 if kind=="workshop" else 2.8)
-	var color:=Color("#798d75") if kind=="depot" else (Color("#526b68") if kind=="workshop" else Color("#b79b64"))
+	var look: Dictionary=BUILDING_LOOK.get(kind,BUILDING_LOOK["_default"])
+	var height: float=look["height"]
+	var color: Color=look["color"]
 	var name_id: String="%s_%d_%d" % [kind,item["anchor"].x,item["anchor"].y]
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
-	_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),Color("#35493d"))
-	Art.building(group,kind,rect,height)
+	var body:=_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
+	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind))
+	if model==null:
+		_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
+		Art.building(group,kind,rect,height)
+	else:
+		# The model replaces the placeholder look; the box keeps collision and stays invisible.
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible=false
+		model.set_meta("anchor",item["anchor"])
+		height=maxf(height,model.height)
+		building_models.append(model)
 	var entry: Vector3=item["access"]
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	var label:=Label3D.new()
 	label.text=kind.replace("_"," ").to_upper()
 	label.position=Vector3(center.x,height+0.4,center.y)
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
 	label.font_size=36
 	label.pixel_size=0.01
 	label.modulate=Color("#f5e4b5")
 	group.add_child(label)
+	if sim.housing.is_house(item):
+		# Facts over a house: a missing-supplies icon and, once earned, the tier badge (icons from the asset set).
+		for icon_name in ["SupplyIcon","TierIcon"]:
+			var icon:=Sprite3D.new()
+			icon.name=icon_name
+			icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			icon.no_depth_test=true
+			icon.pixel_size=0.012
+			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
+			icon.visible=false
+			group.add_child(icon)
 	if kind=="guard_post":
 		var ring:=_disk(group,name_id+"Coverage",1,entry+Vector3(0,0.04,0),Color(0.86,0.71,0.34,0.12))
 		var mat: StandardMaterial3D=ring.material_override
@@ -1350,10 +1642,14 @@ func _rebuild_sites() -> void:
 		group.name=item["id"]
 		site_root.add_child(group)
 		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
+		if not item.get("upgrade",false):
+			# Construction-frame model (scaffold + partial structure) when the art pipeline provides one.
+			BuildingModel.create(group,str(item["kind"]),0,rect,item.get("access",Vector3(center.x,0,rect.end.y)),_building_cells(str(item["kind"])))
 		var frame:=_box(group,"Rising",Vector3(rect.size.x*0.9,1.0,rect.size.y*0.9),Vector3(center.x,0.0,center.y),Color(0.82,0.66,0.34,0.45))
 		var label:=Label3D.new()
 		label.position=Vector3(center.x,2.2,center.y)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.font_size=34
 		label.pixel_size=0.01
 		label.outline_size=8
@@ -1379,6 +1675,7 @@ func _update_sites_view() -> void:
 
 func _rebuild_buildings() -> void:
 	guard_rings.clear()
+	building_models.clear()
 	for child in building_root.get_children():
 		building_root.remove_child(child)
 		child.queue_free()
@@ -1387,11 +1684,11 @@ func _rebuild_buildings() -> void:
 
 func _spawn_section(section: Vector2i) -> void:
 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
-	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Color("#96a78a"))
+	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Color("#70826c"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Color("#70826c"))
+		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
+		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
 
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")
@@ -1407,7 +1704,7 @@ func _refresh_perimeter() -> void:
 			if settlement.owned.has(section+d):
 				continue
 			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
-			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Color("#b9a87b"))
+			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Pal.color("cream_dk"))
 
 ## Advance workers only (no policies), e.g. for fixtures and unsafe-context frames.
 func _tick_workers(delta: float) -> void:
@@ -1462,6 +1759,7 @@ func _spawn_region_resources(section: Vector2i) -> void:
 		label.text=Settlement.REGIONS[section][0].to_upper()
 		label.position=approach+Vector3(0,1.6,-1.2)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.font_size=38
 		label.pixel_size=0.012
 		region_root.add_child(label)
@@ -1476,6 +1774,7 @@ func _create_world_signs() -> void:
 		marker.position=center+Vector3(0,0.45,0)
 		marker.set_meta("region_marker",true)
 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		marker.no_depth_test=true
 		marker.font_size=32
 		marker.outline_size=6
 		marker.pixel_size=0.011
@@ -1529,9 +1828,19 @@ func _restore_session(staged: Dictionary) -> void:
 	autonomy=staged["autonomy"]
 	sim.stations=staged["stations"]
 	sim.sites=staged["sites"]
+	sim.clock.restore(data["sim"])
+	sim.housing.restore(data["housing"])
+	sim.daynight.restore(data["daynight"])
 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
+	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.paths.restore(data["paths"])
+	sim.caravans.restore(data["caravans"])
+	sim.facts.restore(data["facts"])
 	sim.clock.restore(data["sim"])
+	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
+	for good in data.get("consumed",{}):
+		sim.construction_consumed[good]=int(data["consumed"][good])
 	sim.set_difficulty(data["sim"]["difficulty"])
 	sim.reset_accumulator()
 	overview.leave()
@@ -1579,6 +1888,18 @@ func _restore_session(staged: Dictionary) -> void:
 		var saved_route: Array=record.get("route",[])
 		recruit.sim.route.assign(saved_route)
 		recruit.sim.produced=int(record.get("produced",0))
+		recruit.sim.tier=str(record.get("tier","survivors"))
+		recruit.sim.earned_tier=str(record.get("earned","survivors"))
+		recruit.sim.house_id=str(record.get("house",""))
+		recruit.sim.person_name=str(record.get("name",""))
+		recruit.sim.survivor_trait=str(record.get("trait",""))
+		recruit.sim.actions=record.get("actions",{}).duplicate()
+		recruit.sim.sleeping=bool(record.get("sleeping",false))
+		recruit.sim.drop_station=str(record.get("drop",""))
+		recruit.sim.route_def=record.get("route_def",{}).duplicate(true)
+		recruit.sim.gather_until=int(record.get("until",-1))
+		recruit.sim.pack=int(record.get("pack",8))
+		sim.housing.apply_traits(recruit.sim)
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)
 		if record.get("time_in",{}).size()>0:
@@ -1632,6 +1953,23 @@ func _restore_session(staged: Dictionary) -> void:
 	notice="Paused threat restored. Resume or retreat deliberately." if risk.is_active() else "Session restored safely. Tap Resume."
 	_update_hud()
 
+## Walking seconds from a prospective building to the nearest storage (HQ or depot), by the
+## real route a worker would take at base speed. Facts only.
+func walking_seconds_to_storage(point: Vector3) -> float:
+	var best:=INF
+	for id in sim.inventory.holder_ids():
+		var target: Vector3=sim.job_board.holder_point(id)
+		var route: Array=settlement.worker_path(point,target)
+		var length:=0.0
+		var prev:=point
+		for step in route:
+			length+=Rules.planar_delta(prev,step).length()
+			prev=step
+		if route.is_empty():
+			length=Rules.planar_delta(point,target).length()
+		best=minf(best,length)
+	return best/float(config["workers"]["speed"]) if best<INF else -1.0
+
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null:
 		return
@@ -1648,8 +1986,26 @@ func _update_build_ghost() -> void:
 	var center:=rect.get_center()
 	build_ghost.position=Vector3(center.x,0.28,center.y)
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+	var walk:=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	if walk>=0.0 and strategy_panel.build_info.text.find("Walk to storage")<0:
+		strategy_panel.build_info.text+="\nWalk to storage: %.0f s (one way, empty-handed)" % walk
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.32) if strategy_panel.valid_preview else Color(0.9,0.35,0.22,0.36)
+
+## Make sure every sim worker has a view (a wanderer may have arrived since the last frame).
+func ensure_recruit_views() -> void:
+	while recruits.size()<sim.workers.size():
+		_spawn_recruit(recruits.size())
+	# A save must describe the sim, never a stale view.
+	for recruit in recruits:
+		recruit._sync()
+
+## Fixture helper (tests only): see SimWorld.debug_admit_survivor.
+func debug_admit_survivor() -> int:
+	var id: int=sim.debug_admit_survivor()
+	if id>=0:
+		_admit_recruit(id)
+	return id
 
 func _admit_recruit(id: int) -> void:
 	if id<recruits.size():
@@ -1669,6 +2025,7 @@ func _create_risk_visuals() -> void:
 	gate_label=Label3D.new()
 	gate_label.position=Threats.GATE+Vector3(0,3.12,-0.65)
 	gate_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	gate_label.no_depth_test=true
 	gate_label.pixel_size=0.012
 	gate_label.font_size=34
 	gate_label.outline_size=8
@@ -1692,6 +2049,7 @@ func _rebuild_risk_markers() -> void:
 		label.text=Threats.SITE_NAMES[i]
 		label.position=Vector3(0,1.4,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.pixel_size=0.011
 		label.font_size=36
 		node.add_child(label)
@@ -1716,6 +2074,7 @@ func _sync_risk_units() -> void:
 		label.name="HP"
 		label.position.y=1.6
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test=true
 		label.pixel_size=0.01
 		label.font_size=31
 		label.outline_size=6
@@ -1911,6 +2270,8 @@ func _risk_attack(automatic: bool) -> int:
 	return hits
 
 func _tick_risk(delta: float) -> void:
+	if not risk.is_active():
+		return
 	gather_elapsed=0.0
 	_highlight([])
 	if risk.active["kind"]=="patrol" and Vector3(sim.hero.position.x,0,sim.hero.position.z).distance_to(risk.active["center"])>5.5:
@@ -2029,6 +2390,18 @@ func _tick_autonomy(delta: float) -> void:
 		_save_if_enabled()
 	if not sim.halt_reason.is_empty():
 		_stop_observation(sim.halt_reason,true)
+
+func _facts_focus(point: Vector3) -> void:
+	set_management(false)
+	if overview_unlocked():
+		overview.enter(sim.hero.position)
+		overview.focus=Vector3(point.x,0.0,point.z)
+		_update_camera()
+
+func _caravan_trade(offer_id: String) -> void:
+	var result:=_run_command({"cmd":"caravan","action":"trade","offer":offer_id,"times":1})
+	notice=result["reason"]
+	_update_hud()
 
 func autonomy_command(action: String,kind: String,value: int) -> bool:
 	if not _safe_observation():

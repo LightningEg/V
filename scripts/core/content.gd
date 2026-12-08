@@ -1,0 +1,310 @@
+extends RefCounted
+## Data-driven content: goods, recipes, buildings, tiers, roles/traits and caravans live in
+## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
+const DIR := "res://data/"
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "hut", "node", "lamp", "path"]
+const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
+const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
+
+static func load_all(dir: String = DIR) -> Dictionary:
+	var content := {}
+	for name in FILES:
+		var data: Variant = _read(dir + name + ".json")
+		if not data is Dictionary:
+			push_error("Missing or invalid content file: %s%s.json" % [dir, name])
+			return {}
+		content[name] = data
+	var problem := validate(content)
+	if not problem.is_empty():
+		push_error("Content invalid: " + problem)
+		return {}
+	return content
+
+static func _read(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(path)) != OK:
+		return null
+	return parser.data
+
+static func _is_int(value: Variant) -> bool:
+	return (value is int) or (value is float and fmod(value, 1.0) == 0.0)
+
+static func _pos_int(value: Variant) -> bool:
+	return _is_int(value) and int(value) > 0
+
+static func good_ids(content: Dictionary) -> Array:
+	var ids: Array = []
+	for good in content["goods"]["goods"]:
+		ids.append(good["id"])
+	return ids
+
+static func recipe(content: Dictionary, id: String) -> Dictionary:
+	for r in content["recipes"]["recipes"]:
+		if r["id"] == id:
+			return r
+	return {}
+
+## Position of a tier id (survivors 0 .. pioneers 3); -1 for unknown.
+static func tier_rank(id: String) -> int:
+	return TIER_IDS.find(id)
+
+static func building(content: Dictionary, id: String) -> Dictionary:
+	for b in content["buildings"]["buildings"]:
+		if b["id"] == id:
+			return b
+	return {}
+
+## Returns "" when everything is consistent, otherwise the first problem found.
+static func validate(content: Dictionary) -> String:
+	for name in FILES:
+		if not content.get(name) is Dictionary or content[name].get("schema") != 1:
+			return "%s: unsupported schema" % name
+	var goods: Dictionary = {}
+	if not content["goods"].get("goods") is Array or content["goods"]["goods"].size() < 11:
+		return "goods: expected the 11 goods of GDD 5.1"
+	for g in content["goods"]["goods"]:
+		if not g is Dictionary or not g.get("id") is String or goods.has(g["id"]):
+			return "goods: bad or duplicate id"
+		if not g.get("kind") in ["raw", "processed", "ammo", "gear"] or not _pos_int(g.get("value")) or not g.get("ledger") is bool:
+			return "goods.%s: invalid kind/value/ledger" % g["id"]
+		goods[g["id"]] = g
+	for required in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "ammo"]:
+		if not goods.has(required):
+			return "goods: missing " + required
+	if goods.has("gold") or goods.has("coin"):
+		return "goods: there is no currency (barter only)"
+	# Buildings first (recipes refer to their stations).
+	var buildings := {}
+	var stations := {}
+	if not content["buildings"].get("buildings") is Array or content["buildings"]["buildings"].is_empty():
+		return "buildings: empty"
+	for b in content["buildings"]["buildings"]:
+		var problem := _validate_building(b, goods)
+		if not problem.is_empty():
+			return problem
+		if buildings.has(b["id"]):
+			return "buildings: duplicate id " + str(b["id"])
+		buildings[b["id"]] = b
+		if b.has("station"):
+			stations[b["station"]] = b["id"]
+	var tags: Variant = content["buildings"].get("region_tags")
+	if not tags is Dictionary or tags.is_empty():
+		return "buildings: region_tags missing"
+	for tag in tags:
+		if not tags[tag] is Array or tags[tag].is_empty():
+			return "buildings.region_tags.%s: needs sections" % str(tag)
+		for section in tags[tag]:
+			if not section is Array or section.size() != 2 or not _is_int(section[0]) or not _is_int(section[1]) or int(section[0]) < 0 or int(section[0]) > 2 or int(section[1]) < 0 or int(section[1]) > 2:
+				return "buildings.region_tags.%s: sections are [x,y] inside the 3x3 map" % str(tag)
+	for b in buildings.values():
+		for tag in b.get("regions", []):
+			if not tags.has(tag):
+				return "buildings.%s: unknown region tag %s" % [b["id"], str(tag)]
+	var crate: Variant = content["buildings"].get("starting_blueprints")
+	if not crate is Array:
+		return "buildings: starting_blueprints missing"
+	for id in crate:
+		if not buildings.has(id) or not buildings[id]["requires_blueprint"]:
+			return "buildings.starting_blueprints: %s needs no blueprint" % str(id)
+	if not content["tiers"].get("tiers") is Array or content["tiers"]["tiers"].size() != 4:
+		return "tiers: expected four tiers"
+	for i in range(4):
+		var tier: Dictionary = content["tiers"]["tiers"][i]
+		if tier.get("id") != TIER_IDS[i] or not tier.get("unlocks") is Array or not tier.get("supplies_per_person") is Dictionary:
+			return "tiers: bad tier %d" % i
+		for good in tier["supplies_per_person"]:
+			if not goods.has(good) or float(tier["supplies_per_person"][good]) <= 0.0:
+				return "tiers.%s: bad supply %s" % [tier["id"], good]
+	var daily: Variant = content["tiers"].get("house_daily_supplies")
+	if not daily is Dictionary:
+		return "tiers: missing house_daily_supplies"
+	for house in daily:
+		for good in daily[house]:
+			if not goods.has(good) or not _pos_int(daily[house][good]):
+				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
+	var recipes := {}
+	if not content["recipes"].get("recipes") is Array:
+		return "recipes: missing"
+	for r in content["recipes"]["recipes"]:
+		var problem := _validate_recipe(r, goods, stations)
+		if not problem.is_empty():
+			return problem
+		if recipes.has(r["id"]):
+			return "recipes: duplicate id " + str(r["id"])
+		recipes[r["id"]] = r
+	for b in buildings.values():
+		for recipe_id in b.get("recipes", []):
+			if not recipes.has(recipe_id):
+				return "buildings.%s: unknown recipe %s" % [b["id"], recipe_id]
+			# Every level's buffers must hold at least one whole cycle of every recipe.
+			var r: Dictionary = recipes[recipe_id]
+			if r["station"] != b.get("station"):
+				return "buildings.%s: recipe %s belongs to station %s" % [b["id"], recipe_id, str(r["station"])]
+			var in_sum := 0
+			var out_sum := 0
+			for g in r["inputs"]:
+				in_sum += int(r["inputs"][g])
+			for g in r["outputs"]:
+				out_sum += int(r["outputs"][g])
+			for level in b["levels"]:
+				if in_sum > int(level["input_capacity"]) or out_sum > int(level["output_capacity"]):
+					return "buildings.%s: buffers cannot hold one %s cycle" % [b["id"], recipe_id]
+	# Roles and traits.
+	var role_ids := {}
+	for r in content["roles"].get("roles", []):
+		if not r is Dictionary or not r.get("id") is String or role_ids.has(r["id"]):
+			return "roles: bad or duplicate id"
+		role_ids[r["id"]] = true
+	if role_ids.size() < 6:
+		return "roles: expected the six mirror roles"
+	var trait_ids := {}
+	for t in content["roles"].get("traits", []):
+		if not t is Dictionary or not t.get("id") is String or trait_ids.has(t["id"]) or not t.get("effect") is Dictionary or t["effect"].is_empty():
+			return "traits: bad or duplicate trait"
+		for key in t["effect"]:
+			if not (t["effect"][key] is float or t["effect"][key] is int):
+				return "traits.%s: non-numeric effect" % t["id"]
+		trait_ids[t["id"]] = true
+	if trait_ids.size() < 6:
+		return "traits: expected the six traits of GDD 4.5"
+	var specialist: Variant = content["roles"].get("specialist")
+	if not specialist is Dictionary or not _pos_int(specialist.get("actions")) or float(specialist.get("bonus", 0.0)) <= 0.0:
+		return "roles: invalid specialist rule"
+	return _validate_caravans(content["caravans"], goods, buildings, trait_ids)
+
+static func _validate_building(b: Variant, goods: Dictionary) -> String:
+	if not b is Dictionary or not b.get("id") is String:
+		return "buildings: bad entry"
+	var id: String = b["id"]
+	if not b.get("size") is Array or b["size"].size() != 2 or not _pos_int(b["size"][0]) or not _pos_int(b["size"][1]) or int(b["size"][0]) > 4 or int(b["size"][1]) > 4:
+		return "buildings.%s: invalid size" % id
+	if not b.get("role") in BUILDING_ROLES or not b.get("requires_blueprint") is bool:
+		return "buildings.%s: invalid role or requires_blueprint" % id
+	var levels: Variant = b.get("levels")
+	if not levels is Array or levels.is_empty() or levels.size() > 3:
+		return "buildings.%s: 1-3 levels" % id
+	var previous_capacity := 0
+	var previous_spots := 0
+	for level in levels:
+		if not level is Dictionary or not level.get("cost") is Dictionary or level["cost"].is_empty():
+			return "buildings.%s: level needs a cost" % id
+		for good in level["cost"]:
+			if not goods.has(good) or not goods[good]["ledger"] or not _pos_int(level["cost"][good]):
+				return "buildings.%s: bad cost good %s" % [id, good]
+		var work: Variant = level.get("build_work")
+		if not _is_int(work) or int(work) < 1 or int(work) > 40:
+			return "buildings.%s: build_work must be 1-40 work units" % id
+		if b["role"] == "holder":
+			if not _pos_int(level.get("capacity")) or int(level["capacity"]) < previous_capacity:
+				return "buildings.%s: capacity must grow with level" % id
+			previous_capacity = int(level["capacity"])
+		if b["role"] == "station":
+			var spots: Variant = level.get("spots")
+			if not _is_int(spots) or int(spots) < 1 or int(spots) > 3 or int(spots) < previous_spots:
+				return "buildings.%s: 1-3 operator spots, not shrinking" % id
+			previous_spots = int(spots)
+			for key in ["input_capacity", "output_capacity"]:
+				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 12:
+					return "buildings.%s: station buffers hold 6-12" % id
+		if b["role"] == "house" and not _pos_int(level.get("beds")):
+			return "buildings.%s: houses need beds" % id
+		if b["role"] == "hut":
+			if not goods.has(level.get("good")) or not _pos_int(level.get("capacity")) or int(level["capacity"]) < previous_capacity:
+				return "buildings.%s: huts need a good and a capacity that grows with level" % id
+			previous_capacity = int(level["capacity"])
+	if b["role"] == "station" and (not b.get("station") is String or not b.get("recipes") is Array or b["recipes"].is_empty()):
+		return "buildings.%s: stations need a station id and recipes" % id
+	return ""
+
+static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary) -> String:
+	if not r is Dictionary or not r.get("id") is String:
+		return "recipes: bad entry"
+	var id: String = r["id"]
+	if not stations.has(r.get("station")):
+		return "recipes.%s: no building provides station %s" % [id, str(r.get("station"))]
+	var source: bool = r.get("source", false) == true
+	for side in ["inputs", "outputs"]:
+		if not r.get(side) is Dictionary or (r[side].is_empty() and not (side == "inputs" and source)):
+			return "recipes.%s: needs %s" % [id, side]
+		if source and side == "inputs" and not r[side].is_empty():
+			return "recipes.%s: a source recipe takes nothing in" % id
+		for good in r[side]:
+			if not goods.has(good) or not _pos_int(r[side][good]):
+				return "recipes.%s: bad %s good %s" % [id, side, str(good)]
+	var seconds: Variant = r.get("work_seconds")
+	if not (seconds is float or seconds is int) or float(seconds) < 1.0 or float(seconds) > 10.0:
+		return "recipes.%s: work is a short action (1-10 s), never a timer" % id
+	if not r.get("min_tier") in TIER_IDS:
+		return "recipes.%s: unknown min_tier" % id
+	return ""
+
+## Worth of a barter side. Goods use their `value`; blueprint/survivor/backpack use the special table.
+static func side_value(side: Dictionary, goods: Dictionary, specials: Dictionary) -> int:
+	var total := 0
+	for key in side:
+		var qty := int(side[key])
+		if goods.has(key):
+			total += int(goods[key]["value"]) * qty
+		else:
+			total += int(specials.get(str(key).get_slice(":", 0), 0)) * qty
+	return total
+
+static func _validate_caravans(data: Dictionary, goods: Dictionary, buildings: Dictionary, trait_ids: Dictionary) -> String:
+	for key in ["arrive_every_days", "arrive_every_days_patrolled", "stay_days", "offers_min", "offers_max"]:
+		if not _pos_int(data.get(key)):
+			return "caravans: invalid " + key
+	if int(data["arrive_every_days_patrolled"]) >= int(data["arrive_every_days"]) or int(data["offers_min"]) > int(data["offers_max"]):
+		return "caravans: patrolled roads must bring caravans sooner; offers_min <= offers_max"
+	var ratio: Variant = data.get("max_value_return")
+	if not (ratio is float or ratio is int) or float(ratio) <= 0.0 or float(ratio) >= 1.0:
+		return "caravans: max_value_return must be in (0,1): buying always costs more than selling"
+	var specials: Variant = data.get("special_values")
+	if not specials is Dictionary:
+		return "caravans: missing special_values"
+	for prefix in SPECIAL_PREFIXES:
+		if not _pos_int(specials.get(prefix)):
+			return "caravans: special value for " + prefix
+	if not data.get("caravans") is Array or data["caravans"].size() < 4:
+		return "caravans: expected the four caravans of GDD 22.3"
+	var seen := {}
+	for c in data["caravans"]:
+		if not c is Dictionary or not c.get("id") is String or seen.has(c["id"]) or not c.get("offers") is Array:
+			return "caravans: bad caravan"
+		seen[c["id"]] = true
+		var count: int = c["offers"].size()
+		if count < int(data["offers_min"]) or count > int(data["offers_max"]):
+			return "caravans.%s: %d offers (need %d-%d)" % [c["id"], count, int(data["offers_min"]), int(data["offers_max"])]
+		for offer in c["offers"]:
+			var problem := _validate_offer(offer, goods, buildings, trait_ids, specials, float(ratio))
+			if not problem.is_empty():
+				return "caravans.%s.%s: %s" % [c["id"], str(offer.get("id")), problem]
+	return ""
+
+static func _validate_offer(offer: Variant, goods: Dictionary, buildings: Dictionary, trait_ids: Dictionary, specials: Dictionary, ratio: float) -> String:
+	if not offer is Dictionary or not offer.get("id") is String or not _pos_int(offer.get("stock")):
+		return "needs an id and a finite stock >= 1"
+	for side in ["give", "get"]:
+		if not offer.get(side) is Dictionary or offer[side].is_empty():
+			return "needs give and get"
+		for key in offer[side]:
+			if not _pos_int(offer[side][key]):
+				return "quantities are positive integers"
+			if goods.has(key):
+				continue
+			var parts := str(key).split(":")
+			if parts.size() != 2 or not parts[0] in SPECIAL_PREFIXES:
+				return "unknown item " + str(key)
+			if parts[0] == "blueprint" and not (buildings.has(parts[1]) and buildings[parts[1]]["requires_blueprint"]):
+				return "blueprint for a building that does not need one: " + parts[1]
+			if parts[0] == "survivor" and parts[1] != "any" and not trait_ids.has(parts[1]):
+				return "unknown trait " + parts[1]
+			if side == "give":
+				return "players cannot give " + parts[0] + "s"
+	var given := side_value(offer["give"], goods, specials)
+	var received := side_value(offer["get"], goods, specials)
+	if float(received) > float(given) * ratio + 0.0001:
+		return "arbitrage: receives %d of value for %d (max return %.2f)" % [received, given, ratio]
+	return ""

@@ -65,6 +65,72 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Migrated tests (same intent): world fixtures that placed buildings now use `tests/build_helper.gd` (`Build.place`: a borrowed transporter + builder crew actually builds the site, then roles are restored) in p3, p31, p32, p4, p6 and coherence; `milestone_b_tests` opening-to-claim has a generalist build the depot; priority lists gained the `build` category; schema expectations → 7. No assertion weakened.
 - Limitations: claim expansion stays instant (per brief); no builder-specific repair jobs (repair is the existing HQ command); one site-ghost visual (no per-building scaffold art); sites do not get night/weather effects; max-3 builders counts workers (the hero is extra); cancelling while goods are in transit relies on the carrier walking them back.
 
+## 2026-12-07 — Phase 2 start (docs only)
+- Phase 1 is complete and merged (see `logs/08_PHASE1_FINAL_REPORT.md`). `PHASE2_BRIEF.md` and the current `GAME_DESIGN_DOCUMENT.md` are copied from `main` (no merge). Phase 2 works on `phase1/commander` with commits prefixed `Phase 2 Mx:`. No code changed in this commit.
+- Note for M1: the brief says "v4 → v5" for the gold removal; the live schema is v7, so the gold-dropping migration will be v7 → v8.
+
+## 2026-12-07 — Phase 2 / M1: data-driven content; barter replaces gold
+- Content: `data/goods|recipes|buildings|tiers|roles|caravans.json` validated at load by `scripts/core/content.gd` (11 goods, recipes, building levels L1–L3 with costs/build_work/spots/buffers, `requires_blueprint` flags, tiers/household supplies, caravan offers with an arbitrage check: value return ≤ 85%). `balance_config.gd` merges buildings in the old flat shape and validates the new sections; invalid data fails in `content_tests`.
+- Removed gold, treasury, market, supply contract, gold-recovery recruiting/claims and the P5 buy/sell/budget/gold-floor policies. Claims (wood 30 / scrap 20 / food 6), recruits (food 6 + wood 4), raid/patrol/trader rewards and the training reward are goods. Ledger holds ten goods (ammo stays in the locker). Raids still only expose and take wood/scrap/food (v0.20 behaviour kept).
+- Save schema 8: v1–v7 migrate; leftover gold, offers and contract are dropped (owner-approved loss); new goods start at zero.
+- Evidence (desktop headless/xvfb, not phone): full `tests/run_gate.sh` after test migration — run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 108, milestone_b 36, jobs 43, construction 47, content 39, barter 24 (new); rendered portrait smoke 63 passes, no script errors. Visual smoke caught a missing `Autonomy.incoming` that the headless tests did not (restored).
+- Migrated tests, same intent: gold balance/trade/contract/recovery checks became goods-cost, atomicity and reserve checks (p2, p31, p32, p4, p6, coherence, release); P5 trading-policy tests removed because the policies no longer exist and replaced with repair/keep-level, removed-command rejection and legacy-field tolerance; schema expectations → 8; `barter_tests` adds v7→v8 migration, no-currency identifier scan and goods-only recruit checks.
+- Limitations / owner questions: claim uses food instead of GDD planks until the Sawmill (M2); recruiting is by goods until wanderers (M3); caravans/barter UI come in M6; costs are provisional (M7). CI result for this commit not yet seen.
+
+## 2026-12-07 — Phase 2 / M2: stations, chains, storage holders, levels
+- Generic `sim_station.gd` built from content (`Station.for_building`): any recipe, per-good input caps (a two-input recipe can never deadlock on a full buffer), level-based operator spots and buffers, `min_tier`, `produced` counters. Stations exist for the workshop (tools), ammo bench, sawmill, kiln, smelter, herb garden, farm, electronics lab (locked), and the well/fishery (source recipes, operated, no input). The job board requests inputs per good and delivers outputs to the nearest holder that accepts the good (ammo still goes to the locker); the hero collects non-ammo output into the backpack.
+- Operator eligibility: NPC operators need the recipe's tier (assignment and the operator count both check it); the hero can run any station. Everyone is a Survivor until M3.
+- Settlement: every content building is placeable (sizes from data; the three v0.20 footprints kept), blueprint gating (starting crate: workshop, farm, smelter, herb garden), `max_count`, region tags (farmland, shore are placeholder section tags), electronics lab locked until Pioneers. Buildings carry a level; upgrades are sites on the building (materials reserved, delivered, built by people, lossless cancel); demolition refunds 50% of the cost of every level built. The workshop is now the tools station and the v0.20 ammo bench is its own 1x1 building.
+- Holders: warehouse L1-L3 (40/80/140) and gathering huts (20/30/40, filter = their good) are storage holders; per-good filters (`jobs/filter` command) are respected by drop-off routing, deposits, reward placement (`transact` rolls back if no accepting holder can store a unit) and holder removal (refused atomically).
+- Save schema 9: levels, upgrade sites, holder filters, worker tier, blueprints, construction-consumed counters (a latent save/restore divergence found by the new digest test), ammo as a valid cargo kind; v1-v8 migrate (v8 workshops become ammo benches; unfinished workshop sites stay workshops).
+- Evidence (desktop headless/xvfb, not phone): full `tests/run_gate.sh` green: run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 108, milestone_b 36, jobs 43, construction 47, content 49, barter 24, new m2_tests 76 (every recipe converts exactly; No operator / Waiting for input / Output full / Working; tier rejection; real wood->planks chain conserved; upgrades L1-L3 with exact consumption and kept buffers; 50% refunds; filters; huts; blueprint/region/lock rules; save -> load -> continue digest equality; v8 migration). Rendered portrait smoke: 63 passes, no script errors.
+- Migrated tests (same intent): ammo-bench fixtures place an `ammo_bench` instead of a workshop (jobs, sim, p3, p32, construction); the one "spots > 3 rejected" check moved to content validation (`stations.reach` is validated instead); schema expectations use `Save.VERSION`; content tests gained M2 data-rule mutations.
+- Limitations / owner questions: kiln/smelter/workshop/farm/herb recipes need Settlers/Engineers, so only the hero (or test-set tiers) can run them until M3; no warehouse-filter or hut-selection UI beyond the building card text and the Upgrade button (storage-rule UI is M5); NPC/hero backpack recipes at the workshop come in M5; building tier unlocks come in M3; the shore/farmland sections are placeholder tags until the procedural map in Phase 3; gatherers still drop off at holders only (no direct drop into station inputs). CI result for this commit not yet seen.
+
+## 2026-12-07 — Asset-designer handoff: patches 0001-0002 applied (view/test only)
+- Source: `Outpost_Handoff_for_AI.zip` (README prompt, five patches, bundle). Per its prompt only 0001-0002 are applied now; 0003-0005 (art track: palette, building models, hero/Shambler look) are held until the owner approves, because the Phase 2 brief keeps placeholder visuals during the mechanics milestones.
+- 0001: the rendered smoke test uses its own save file (cleared before and after) and closes the intro guide; the refused-raid fixture no longer ticks risk; `_tick_risk` returns early with no active wave. 0002: animation uses existing rig clips (operate/build/idle_2/hit), feet-planted `ActorModel.locomotion()`, no-depth-test billboard labels; new `tests/look_tests.gd` in the gate and CI.
+- Evidence (desktop headless/xvfb, not phone): full gate 22 scripts green after applying (look_tests 13/13, m2 76, content 49, sim 108, jobs 43, construction 47, others unchanged); rendered smoke 63/63; CI result for this push not yet seen. The handoff's own measurements (30/30 look tests after all five patches, asset validator) were not re-run because 0003-0005 are not applied.
+- Handoff suggestions for M3-M7 (beds in house models, light pools instead of per-lamp lights, worker speed vs figure size, HUD density) are recorded for the owner; none acted on.
+
+## 2026-12-07 — Art track applied (handoff patches 0003-0005), owner approved
+- Applied on request: 0003 world colours from the asset palette (`outpost_palette.gd`, warmer light, roofs by data role), 0004 building models (`building_model.gd`, sawmill L1-L3 + construction frame; kinds without a model keep placeholders, the model swaps on upgrade, the sawmill blade spins only while the station is working), 0005 hero Scavenger look, darker readable Shambler, `carry_run` clip. The patches carry their own provenance/changelog entries (`logs/04_ASSETS_PROVENANCE.md`). One merge conflict, a generated `look_tests.gd.uid` (kept the tracked uid).
+- Evidence (desktop headless/xvfb, not phone): Godot 4.4.1 import has no ERROR lines; full gate 22 scripts green (look_tests 30/30, m2 76, content 49, sim 108, jobs 43, construction 47, others unchanged); rendered smoke 63/63, render workload 355 draw calls / 607 objects / 35,827 primitives. CI result for this push not yet seen.
+- Not re-run: `tools/assets/validate_assets.py` (needs `rsvg-convert`, not installable in this container) and the Khronos glTF validator, so the handoff's "168/168" is the asset designer's claim, not ours. Phone FPS, heat and memory with the models are unmeasured.
+- Note: the Phase 2 brief's placeholder-visuals directive is superseded for these assets by the owner's request; mechanics milestones continue unchanged.
+
+## 2026-12-07 — Phase 2 / M3: houses, household supplies, tiers, wanderers, identity (+ art batches 0006-0010)
+- Art batches 0006-0010 (houses with beds, lamps/light pool/winter swatch, path tiles/carried goods/backpacks, caravan wagon/trader/icons, every remaining building model) applied cleanly from the asset designer's zip and pushed earlier; gate and smoke were green on them (look_tests 54/54). Asset validator not re-run (needs rsvg-convert).
+- New `sim_housing.gd`. Shelter (2 beds) and House L1-L3 (4 beds); people keep their bed, the rest take the first free one in house order, bedless people sleep at HQ (data only for now). Household supply buffers (2 days of each needed good, GDD 5.7) are filled by transporters through normal `supply` requests and by the hero standing at the door; a house uses one day of supplies at each day boundary, all or nothing; missing supplies only stop promotion, stop wanderers choosing it and pause residents' tier. No hunger: nobody eats, nobody slows down (tested: supplied vs unsupplied worlds produce identical unit counts).
+- Tiers: a resident of a supplied house is promoted to the house's tier but never above the settlement tier; the effective tier (`worker.tier`) is the earned tier while the house is supplied, else Survivors. Settlement milestones: Settlers = 6 people in supplied L1+ houses; Engineers = 10 such people + workshop blueprint + a supplied L2 house; Pioneers stay locked (no radio blueprint/gathering hall). Buildings unlock by settlement tier (kiln, well, fishery, herb garden, lamp post, smelter at Settlers; data change: the smelter's placement unlock is Settlers so the metal/tools chain can be started by the hero before Engineers, because Engineers need an L2 house that costs tools).
+- Wanderers: at most one per day, needs a free bed in a supplied house, food in storage, population <= beds + 2 (technical cap 12 home slots, `workers.population_max`); they appear at the end of the road and walk to their bed. The goods `recruit` command is gone (rescues still work).
+- Identity: name for everyone; one trait for every survivor who arrives later (founders keep none so the tuned opening stays identical, owner question). Strong +4 carry, Quick +10% speed, Handy +10% build/operate, Green thumb +15% farm/herb garden, specialist +10% after 200 actions in a role (gather/transport/operate/build). Brave and Early bird are recorded; their effects land in Phase 3 / M4.
+- Save schema 10: housing state, worker identity/earned tier/house/actions; v1-v9 migrate (empty buffers, Survivors, anonymous people). UI: faction panel shows the facts (tier, beds, supplies per house, no Recruit button); houses show a missing-supplies icon and a tier badge from the asset set.
+- Fixed on the way: a Housing<->SimWorld reference cycle (resources leaked at exit and would have tripped CI's ERROR grep); save capture now makes sure every sim worker has a view.
+- Evidence (desktop headless/xvfb, not phone): full gate 23 scripts green: run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 108, milestone_b 36, jobs 43, construction 47, content 49, barter 23, m2 76, look 54, new m3_tests 63 (beds, cap, supply conservation, no hunger, transporter/hero supply, promotion/pause/resume, Settlers and Engineers milestones, unlocks, wanderer rate/cap/food/walk-in, traits and specialist, demolition, save/load across a day boundary, v9 migration). Rendered smoke 63/63, 355 draw calls.
+- Migrated tests (same intent): fixtures that recruited for goods use `debug_admit_survivor()` (tests only); the mid-raid "no management" check now uses an assign command; M2/look fixtures start at the Engineers tier because buildings unlock by tier now; the barter test checks the removed recruit command instead of paying for one.
+- Open for the owner: founders without traits; the GDD's 15% slowdown for people sleeping at HQ without a bed is not implemented (it would slow the whole opening, since everyone starts bedless); the bed/supply facts are text plus icons only (the people panel arrives in M6). CI result for this push not yet seen.
+
+## 2026-12-07 — Phase 2 / M4: day and night, sleep, lamps, seasons, heating
+- Calendar: a day is 120 s (90 s daylight, 30 s night); an 11-day year (spring 3, summer 3, autumn 2, winter 3). `clock.is_night()`, `night_progress()`, per-season lengths in `data/balance.json` (validated).
+- New `sim_daynight.gd`. At night people walk home (their bed's door, else their HQ spot) and sleep unless their workplace is lit by a burning lamp or they are an Early bird in the first third of the night; guards keep their posts; the hero acts at night. A person finishes any delivery in hand before going to bed and goes back to work at dawn or when their workplace becomes lit. Lamps (lamp post L1-L3, radius 6/8/10 m) hold up to 2 fuel, are fuelled by transporters through normal requests, burn exactly one fuel at dusk if they have any (lit all night) and go out at dawn; a lamp with no fuel gives no light. Demolishing a lamp returns its fuel.
+- Seasons: summer gathering +15%; autumn farms +25%; winter food gathering -30% and outdoor building -15% (builders). Winter heating: +1 fuel per house per day as a household supply, stocked from the day before winter so the first cold day starts supplied; a winter house without fuel is not supplied (tier paused, no wanderers).
+- Save schema 11: lamp state, per-person sleeping flag, `sleeping` worker state; v1-v10 migrate. Saves now sync the views to the sim first (a stale view could be saved).
+- Visuals (placeholders): night as a light lerp (ambient never below 0.3), cool winter tint, flat warm pools at the gameplay radius under burning lamps (no per-lamp real lights, as the asset notes advise), "NIGHT" in the date line, sleeping workers play the `sleep` clip.
+- Evidence (desktop headless/xvfb, not phone): full gate 24 scripts green: run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 115, milestone_b 36, jobs 43, construction 47, content 49, barter 23, m2 76, look 54, m3 63, new m4_tests 49 (calendar and season days, each modifier on the right days and as real production/build differences, sleep at night and work at dawn, lamp keeps its own workplace awake while others sleep, one fuel per night conserved, unfuelled lamp, Early bird window, hero builds at night, heating forecast/use/conservation, 16x equals 1x across a full day and night, save/load mid-night, corrupt-lamp rejection, v10 migration). Rendered smoke 63/63. Step cost with three workers: 0.19 ms (night disabled) vs 0.21 ms.
+- Migrated tests (same intent): the sim calendar test now checks the 11-day year and daylight; the jobs fixtures (long station runs) switch night off, because a 240-second run crosses a night, and night behaviour has its own tests.
+- Limitations: resting in a bed does not heal injuries yet (v0.20 healing unchanged); brave and the Pioneers tier still have no effect; the lamp light is a flat pool, not a model; hero cannot hand fuel to a lamp directly (transporters only); the day/night switch exists for test fixtures only.
+
+## 2026-12-07 — Phase 2 / M5: logistics depth (routes, storage rules, desire paths, paving, backpacks)
+- Transporter routes (`jobs/route`, `jobs/route_clear`): a transporter can be given source -> destination for one good (source: holder or station; destination: holder, station, house or lamp). A routed transporter loops only on its route (and only while the source has stock and the destination has room), conserving goods; clearing the route returns it to open requests. Requests already include house supply buffers and lamps.
+- Storage rules: `jobs/worker_rule` = "gather until storage has X" per assignment (overrides the settlement target for that worker, -1 clears); `jobs/keep` now takes any holder ("keep X of a good at this holder"), moved in by transporters, never stripping another holder below its own keep level.
+- Desire paths: new `sim_paths.gd`. Every step onto a 2x2 m settlement cell counts; 40 walks make a dirt path (+10% speed), 160 a worn road (+20%); paving (a construction site on one cell: 2 planks + 1 scrap, builder work, never blocks movement) gives +30%. Tier changes feed A* weights (1/(1+bonus)) immediately and deterministically; the hero's steps count too. Data in `balance.json: paths`. Three MultiMesh layers draw the tiles (3 draw calls).
+- Backpacks: the workshop is a multi-recipe station (tools, 12/16/24-slot NPC backpacks, hero backpacks I-III); `jobs/recipe` switches recipe only while the station is empty and idle. Crafted items go to an HQ gear store (like the ammo locker); `jobs/pack` and `jobs/role_pack` assign a pack (old one returns to the store; Strong stacks +4), `strategy/hero_pack` wears the next hero backpack (+8/+16/+28 slots). Gear items are goods of kind `gear` (not stockable, not usable as costs).
+- Save schema 12: routes, gather rules, keep rules per holder, walk counts and paved cells (plus where everyone last stood, so a loaded game does not recount), gear store, hero pack, worker backpack, station recipe; v1-v11 migrate. Saves sync views first.
+- Evidence (desktop headless/xvfb, not phone): full gate 25 scripts green: run_tests 81, audit_p1 16, p2 34, live_playtest 12, mobile 14, p3 79, p31 28, p32 55, p4 55, coherence 68, p5 58, p6_demo 40, polish 26, release 31, sim 115, milestone_b 36, jobs 43, construction 47, content 51, barter 23, m2 82, look 54, m3 63, m4 49, new m5_tests 69 (routes honoured and conserved, rules stop/start gathering, keep rules, path tiers and speed, emergent throughput from a paved commute and from a depot near the trees, paving as a site, backpack crafting with exact costs and carry changes, hero pack, save/load continuation equality, corrupt-data rejection, v11 migration). Rendered smoke 63/63.
+- Findings fixed on the way: path walk validation wrongly required owned land (people walk outside it); path weights applied on a timer made a loaded game diverge from the live one (now exact function of counted steps).
+- Tuning/limitations: thresholds and bonuses are provisional (M7); the hero's own speed gets no path bonus yet; no route-drawing UI yet (the commands exist; the drag-source-to-destination overview UI, storage-rule panel and warehouse-filter UI belong with the M6 people/facts panels); path tiles are placeholder boxes, not the art tiles; backpack assignment is a command, not yet a panel; the 8->12->16->24 and hero tiers are hand-set data.
+
 ## Template for future entries
 - Date / version / author or agent:
 - Owner request and scope:
@@ -72,3 +138,57 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Decisions and rationale:
 - Evidence (commit, tests, CI, artifacts; or explicitly not run):
 - Remaining issues / next step:
+
+## 2026-12-07 — Look & animation pass (5 patches on top of `9e1dc11`, art-track designer)
+- Patch 1 (apply now): visual smoke uses a sandboxed save and closes the intro guide (results no longer depend on
+  the machine's real save; a stale save had caused 6 FAIL + 75 script errors, a fresh one hid 5 panel captures
+  behind the guide); the raid fixture only ticks an accepted wave; `_tick_risk` returns early with no wave.
+- Patch 2 (apply now): workers play operate/build/idle_2, idle phases desync, walk/run playback matched to ground
+  speed (measured clip speeds), infected flinch; every billboard label has `no_depth_test`. `tests/look_tests.gd`.
+- Patch 3 (art track): world colours from the asset palette (`scripts/view/outpost_palette.gd`), warmer light,
+  roofs by role (§2.2), Blight-purple nest boundary.
+- Patch 4 (art track): `scripts/view/building_model.gd` wires `<kind>_l<level>.glb` and site frames (sawmill today),
+  blade spins only while working, upgrade swaps model; placeholder box keeps collision.
+- Patch 5 (art track): hero Scavenger preset with lamp-yellow scarf, darker Shambler on the rim-less material,
+  `carry_run` clip.
+- Evidence (desktop xvfb, Godot 4.4.1, GL Compatibility on llvmpipe; not a phone): full gate 22 scripts green
+  (look_tests 30/30), visual smoke 63/63 on three consecutive runs incl. a stale real save; asset validator 168/168.
+- Not measured: Android FPS/thermals; HUD text density unchanged (left for M6 facts/people UI).
+
+## Art batch 5 — every building has a model (2026-12-07)
+- 44 new building files: kiln, smelter, workshop, herb garden, ammo bench, well, farm, woodcutter lodge,
+  scavenger hut, forager hut, depot (warehouse) — L1–L3 + construction frame each. No code change: picked up by
+  `BuildingModel` through the file-naming rule; the old coloured box is no longer used for any building kind.
+- `palette_emissive.tres` is now unshaded: in GL Compatibility the emission term blew lamp_yellow out to white;
+  lit windows, kiln mouths, lamp bulbs and string lights now show the exact palette yellow by day and night.
+- look_tests: every model file (116 placements, both plot orientations) must fill its plot at full size.
+
+## 2026-12-07 — Phase 2 M6: caravans, facts, quartermaster tab, trade sheet
+- Sim: `sim_caravans.gd` (walk-up barter at the wagon on the south road; arrives on days divisible by 6, 4 when
+  `patrolled`; stays 3 days; atomic finite offers, backpack pays first; blueprint / survivor / backpack specials;
+  every offer returns <= 85% of value given, validated and fuzz-tested) and `sim_facts.gd` (made/used per day,
+  trend, runs-out days, station state shares, role shares, season + winter heating forecast). Command
+  `{"cmd":"caravan","action":"trade","offer","times"}`. Overnight rest in a bed heals injured people free.
+  Gatherers drop cargo at an asking station before the warehouse (nearest asking station wins).
+- No time gating: camera overview unlocked from the start (`overview_unlock_seconds` must be 0; any other value is
+  rejected by `balance_config.gd`); milestone_b_tests migrated with the same intent.
+- Save schema v13 (caravans, facts, worker drop); v1-v12 migrate.
+- UI: Facts tab (`facts_panel.gd`, facts only, station rows jump the camera) and the barter sheet
+  (`trade_panel.gd`, visible only with the hero at the wagon); wagon prop `props/caravan_wagon.glb` shown while a
+  caravan is present.
+- Evidence (desktop headless/xvfb Godot 4.4.1, not a phone): full local gate green, all 27 scripts incl. m6_tests 50/50; rendered portrait smoke 63/63. CI result pending at time of writing.
+- Also in M6: per-role +/- people counts in the Faction tab; build tab shows walking seconds to the nearest storage
+  (real route / base speed).
+- Not done in M6 (open): logistics tab controls for routes/rules/filters/backpacks/recipes (commands exist and are
+  tested; no screen yet), HUD icon rebuild. No phone measurements.
+
+## 2026-12-07 — Phase 2 M7: reference-player bot and baseline
+- `scripts/tools/reference_bot.gd` plays through commands and hero steering only; `tests/m7_report.gd` prints time to
+  first station / claim / Settlers / Engineers, carry share, role and station shares, houses; it fails if Settlers is
+  outside 15-25 simulated minutes. Wired into `tests/run_gate.sh` and the CI loop (log in the CI step output).
+- Baseline in `logs/09_BOT_BASELINE.md`: first station 1.1 min, first claim 7 min, Settlers 22 min (seeds 1-4), Engineers
+  not reached in 60 min (bot limitation, documented).
+- Data tuning (no timers): `well` unlock `start` (Settlers houses need water; it was locked behind Settlers);
+  Settlers needs 5 people in supplied houses instead of 6 (26 -> 22 min). Owner can revert either.
+- Not done: claim cost to planks, carry speed 2.2 m/s, 60 NPC + 40 building perf run, rendered mid-game captures,
+  Engineers bot plan, phone measurements.

@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "recipes": [
+    {
+      "id": "planks",
+      "station": "sawmill",
+      "inputs": {
+        "wood": 2
+      },
+      "outputs": {
+        "planks": 1
+      },
+      "work_seconds": 3.0,
+      "min_tier": "survivors"
+    },
+    {
+      "id": "fuel",
+      "station": "kiln",
+      "inputs": {
+        "wood": 2
+      },
+      "outputs": {
+        "fuel": 1
+      },
+      "work_seconds": 3.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "metal",
+      "station": "smelter",
+      "inputs": {
+        "scrap": 2,
+        "fuel": 1
+      },
+      "outputs": {
+        "metal": 1
+      },
+      "work_seconds": 5.0,
+      "min_tier": "engineers"
+    },
+    {
+      "id": "tools",
+      "station": "workshop",
+      "inputs": {
+        "planks": 1,
+        "metal": 1
+      },
+      "outputs": {
+        "tools": 1
+      },
+      "work_seconds": 6.0,
+      "min_tier": "engineers"
+    },
+    {
+      "id": "medicine",
+      "station": "herb_garden",
+      "inputs": {
+        "water": 2
+      },
+      "outputs": {
+        "medicine": 1
+      },
+      "work_seconds": 5.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "food_farm",
+      "station": "farm",
+      "inputs": {
+        "water": 1
+      },
+      "outputs": {
+        "food": 2
+      },
+      "work_seconds": 4.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "components",
+      "station": "electronics_lab",
+      "inputs": {
+        "metal": 2,
+        "scrap": 1
+      },
+      "outputs": {
+        "components": 1
+      },
+      "work_seconds": 8.0,
+      "min_tier": "engineers"
+    },
+    {
+      "id": "ammo",
+      "station": "ammo_bench",
+      "inputs": {
+        "scrap": 2
+      },
+      "outputs": {
+        "ammo": 3
+      },
+      "work_seconds": 2.0,
+      "min_tier": "survivors"
+    },
+    {
+      "id": "water",
+      "station": "well",
+      "inputs": {},
+      "outputs": {
+        "water": 1
+      },
+      "work_seconds": 3.0,
+      "min_tier": "survivors",
+      "source": true
+    },
+    {
+      "id": "fish",
+      "station": "fishery",
+      "inputs": {},
+      "outputs": {
+        "food": 1
+      },
+      "work_seconds": 4.0,
+      "min_tier": "survivors",
+      "source": true
+    },
+    {
+      "id": "backpack_12",
+      "station": "workshop",
+      "inputs": {
+        "planks": 2,
+        "scrap": 2
+      },
+      "outputs": {
+        "backpack_12": 1
+      },
+      "work_seconds": 6.0,
+      "min_tier": "survivors"
+    },
+    {
+      "id": "backpack_16",
+      "station": "workshop",
+      "inputs": {
+        "planks": 3,
+        "tools": 1
+      },
+      "outputs": {
+        "backpack_16": 1
+      },
+      "work_seconds": 7.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "backpack_24",
+      "station": "workshop",
+      "inputs": {
+        "planks": 4,
+        "metal": 2,
+        "tools": 1
+      },
+      "outputs": {
+        "backpack_24": 1
+      },
+      "work_seconds": 8.0,
+      "min_tier": "engineers"
+    },
+    {
+      "id": "hero_pack_1",
+      "station": "workshop",
+      "inputs": {
+        "planks": 2,
+        "scrap": 2
+      },
+      "outputs": {
+        "hero_pack_1": 1
+      },
+      "work_seconds": 6.0,
+      "min_tier": "survivors"
+    },
+    {
+      "id": "hero_pack_2",
+      "station": "workshop",
+      "inputs": {
+        "planks": 3,
+        "tools": 1
+      },
+      "outputs": {
+        "hero_pack_2": 1
+      },
+      "work_seconds": 7.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "hero_pack_3",
+      "station": "workshop",
+      "inputs": {
+        "planks": 4,
+        "metal": 2,
+        "tools": 1
+      },
+      "outputs": {
+        "hero_pack_3": 1
+      },
+      "work_seconds": 8.0,
+      "min_tier": "engineers"
+    }
+  ]
+}

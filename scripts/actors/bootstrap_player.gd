@@ -70,7 +70,10 @@ func _ready() -> void:
 	visual.material_override = material
 	add_child(visual)
 	visual.hide()
-	var model: Node3D=ActorModel.create(self,"survivor_b",1.5,-0.75)
+	# The hero wears the tier-1 Scavenger look (lamp-yellow scarf); older asset sets fall back to a survivor.
+	var model: Node3D=ActorModel.create(self,"hero_scavenger",1.5,-0.75)
+	if model==null:
+		model=ActorModel.create(self,"survivor_b",1.5,-0.75)
 	_figure=model if model!=null else Art.figure(self,material,1.5,-0.75,false,true)
 	var ring:=CylinderMesh.new()
 	ring.top_radius=0.51
@@ -214,7 +217,8 @@ func _pose_figure() -> void:
 		elif hero.attack_phase=="windup" or hero.attack_phase=="recovery":
 			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
 		elif moving:
-			view.play("run" if hero.velocity.length()>4.0 else "walk",clampf(hero.velocity.length()/4.0,0.6,1.4))
+			var loco: Array=view.locomotion(Vector2(hero.velocity.x,hero.velocity.z).length(),false)
+			view.play(loco[0],loco[1])
 		else:
 			view.play("idle")
 	else:

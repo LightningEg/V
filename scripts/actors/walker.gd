@@ -87,6 +87,7 @@ func _ready() -> void:
 	_caption = Label3D.new()
 	_caption.position.y = 1.75
 	_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_caption.no_depth_test=true
 	_caption.font_size = 34
 	_caption.outline_size=7
 	_caption.pixel_size = 0.009
@@ -148,6 +149,8 @@ func _pose_figure() -> void:
 		var moved:=view.face_movement(position)
 		if not sim.is_alive():
 			view.play("knocked_out")
+		elif sim.flash>0.0:
+			view.play("hit",1.3)
 		elif sim.state=="windup" or sim.state=="recover":
 			view.play("attack_melee",1.0)
 		elif moved>0.0001 or sim.state in ["chase","return"]:

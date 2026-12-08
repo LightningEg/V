@@ -10,15 +10,24 @@ import palette as P
 from gltf_io import Doc
 from pose import posed_triangles
 
-FOOTPRINT = {"sawmill": (2, 2)}                     # cells (1 cell = 2 m); extend per batch
-STATION_SPOTS = {"sawmill": {"l1": 1, "l2": 2, "l3": 3}}
+# Footprints, roles and per-level values come from the game's own data (data/buildings.json), so new buildings
+# are validated against what the game will place. Models may be authored in either orientation (w x d or d x w).
+BUILDINGS = {}
+
+
+def load_buildings(root):
+    path = os.path.join(root, "data/buildings.json")
+    if os.path.exists(path):
+        for b in json.load(open(path))["buildings"]:
+            BUILDINGS[b["id"]] = b
+PROP_BUDGET = {"caravan_wagon": 800, "radio_tower": 2500}   # ASSET_BRIEF §6 exceptions
 BUDGET = {"buildings": 1500, "characters": 2000, "props": 300, "nodes": 300, "carry": 80}
 REQUIRED_BONES = {"hand_r", "back", "head"}
 REQUIRED_CLIPS = {"idle", "walk", "operate"}       # Batch 0; the full §4 list is checked as a warning
 ALL_CLIPS = {"idle", "walk", "run", "gather_chop", "gather_pick", "carry_idle", "carry_walk", "operate", "build",
              "attack_melee", "attack_ranged", "throw", "hit", "knocked_out", "get_up", "sleep", "cheer"}
 ALLOWED_MATERIALS = {"palette", "palette_emissive", "shadow", "glow"}
-LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "sleep", "walk_shamble", "idle_shamble"}
+LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "carry_run", "sleep", "walk_shamble", "idle_shamble"}
 SWATCH_UVS = np.stack([P.uv(n) for n in P.NAMES])
 
 results = []
@@ -42,7 +51,19 @@ def common(path, d, atlas_bytes):
         im = d.j["images"][0]
         bv = d.j["bufferViews"][im["bufferView"]]
         data = d.buffers[0][bv.get("byteOffset", 0): bv.get("byteOffset", 0) + bv["byteLength"]]
-        check(len(d.j["images"]) == 1 and data == atlas_bytes, f"{rel}: only texture is palette_atlas.png")
+        # The embedded atlas may predate appended swatches; every swatch the model uses must match today's atlas.
+        from PIL import Image
+        import io as _io
+        emb = np.asarray(Image.open(_io.BytesIO(data)).convert("RGB"))
+        cur = np.asarray(Image.open(_io.BytesIO(atlas_bytes)).convert("RGB"))
+        used = set()
+        for n in d.j["nodes"]:
+            if "mesh" in n:
+                for pr in d.j["meshes"][n["mesh"]]["primitives"]:
+                    for u, w in np.round(d.acc(pr["attributes"]["TEXCOORD_0"]) * 256).astype(int):
+                        used.add((min(255, max(0, w)), min(255, max(0, u))))
+        same = emb.shape == cur.shape and all((emb[r, c] == cur[r, c]).all() for r, c in used)
+        check(len(d.j["images"]) == 1 and same, f"{rel}: only texture is the palette atlas (used swatches match)")
     bad = 0
     for n in d.j["nodes"]:
         if "mesh" not in n:
@@ -62,7 +83,14 @@ def building(path, d):
     check(tris_of(d) <= BUDGET["buildings"], f"{rel}: triangles <= {BUDGET['buildings']}", str(tris_of(d)))
     T, _, _ = posed_triangles(d, skip=lambda n: n.endswith("-colonly"))
     v = T.reshape(-1, 3)
-    cw, cd = FOOTPRINT[bid]
+    spec = BUILDINGS.get(bid, {})
+    size = spec.get("size", [1, 1])
+    level_n = int(lvl[1:]) if lvl.startswith("l") else 0
+    lv = spec.get("levels", [{}])[max(0, min(level_n, len(spec.get("levels", [{}]))) - 1)] if level_n else {}
+    check(bool(spec), f"{rel}: building id exists in data/buildings.json", bid)
+    check(not level_n or level_n <= len(spec.get("levels", [])), f"{rel}: level exists in data", lvl)
+    xs, zs = np.abs(v[:, 0]).max(), np.abs(v[:, 2]).max()
+    cw, cd = (size[0], size[1]) if (xs <= size[0] - 0.1 + 1e-6 and zs <= size[1] - 0.1 + 1e-6) else (size[1], size[0])
     hx, hz = cw - 0.1, cd - 0.1                     # half extents: cells*2m/2 - 0.1 m margin
     check(v[:, 1].min() > -0.02 and v[:, 1].min() < 0.05, f"{rel}: sits on y=0", f"min y {v[:, 1].min():.3f}")
     check(np.abs(v[:, 0]).max() <= hx + 1e-6 and np.abs(v[:, 2]).max() <= hz + 1e-6,
@@ -75,8 +103,19 @@ def building(path, d):
         prims = d.j["meshes"][col["mesh"]]["primitives"]
         check(len(prims) == 1 and len(d.prim_data(prims[0])["idx"]) == 36, f"{rel}: collision is a single box")
     markers = {n["name"]: n.get("translation", [0, 0, 0]) for n in d.j["nodes"] if "mesh" not in n}
-    need = {"input"} if lvl == "site_frame" else {"input", "output"} | {f"op_spot_{i + 1}" for i in
-                                                                     range(STATION_SPOTS.get(bid, {}).get(lvl, 0))}
+    role = spec.get("role", "")
+    if lvl == "site_frame":
+        need = {"input"}
+    elif role == "station":
+        need = {"input", "output"} | {f"op_spot_{i + 1}" for i in range(int(lv.get("spots", 1)))}
+    elif role == "house":
+        need = {"door"} | {f"bed_{i + 1}" for i in range(int(lv.get("beds", 0)))}
+    elif role in ("holder", "hut"):
+        need = {"deposit", "door"}
+    elif role == "lamp":
+        need = {"light"}
+    else:
+        need = set()
     if any(m["name"] == "palette_emissive" for m in d.j.get("materials", [])) and lvl != "site_frame":
         need.add("light")
     check(need <= set(markers), f"{rel}: required markers present", ", ".join(sorted(need - set(markers))) or
@@ -143,6 +182,7 @@ def icon(path):
 
 
 def main(root, khronos=None):
+    load_buildings(root)
     atlas = open(os.path.join(root, "assets/materials/palette_atlas.png"), "rb").read()
     pj = json.load(open(os.path.join(root, "assets/materials/palette.json")))
     check(set(pj["colors"]) == set(P.NAMES), "palette.json matches palette.py")
@@ -158,7 +198,21 @@ def main(root, khronos=None):
         elif "/characters/" in g:
             character(g, d)
         elif "/props/" in g:
+            lim = PROP_BUDGET.get(os.path.basename(g)[:-4], BUDGET["props"])
+            check(tris_of(d) <= lim, f"{os.path.relpath(g)}: triangles <= {lim}", str(tris_of(d)))
+        elif "/carry/" in g:
+            lim = 150 if os.path.basename(g).startswith("backpack_") else BUDGET["carry"]
+            check(tris_of(d) <= lim, f"{os.path.relpath(g)}: triangles <= {lim}", str(tris_of(d)))
+            T, _, _ = posed_triangles(d)
+            v = T.reshape(-1, 3)
+            check(v[:, 2].max() <= 0.01 and abs(v[:, 0]).max() <= 0.35, f"{os.path.relpath(g)}: sits behind the back socket",
+                  f"z max {v[:, 2].max():.2f}, |x| {abs(v[:, 0]).max():.2f}")
+        elif "/paths/" in g:
             check(tris_of(d) <= BUDGET["props"], f"{os.path.relpath(g)}: triangles <= {BUDGET['props']}", str(tris_of(d)))
+            T, _, _ = posed_triangles(d)
+            v = T.reshape(-1, 3)
+            edges = all(abs(abs(x) - 1.0) < 1e-4 for x in (v[:, 0].min(), v[:, 0].max(), v[:, 2].min(), v[:, 2].max()))
+            check(edges and v[:, 1].max() < 0.05 and v[:, 1].min() >= 0.0, f"{os.path.relpath(g)}: flat 2x2 m tile with straight edges")
         used = {m["name"] for m in d.j.get("materials", [])}
         missing = [m for m in used if not os.path.exists(os.path.join(root, "assets/materials", m + ".tres"))]
         check(not missing, f"{os.path.relpath(g)}: every material has a shared .tres", ",".join(missing))

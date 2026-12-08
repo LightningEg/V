@@ -23,11 +23,13 @@ func make(seed_value: int, anchor: Vector2i = Vector2i(8, 14), scrap: int = 30) 
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.receive_worker("wood", 30)
 	sim.inventory.receive_worker("scrap", scrap)
-	var placed: bool = sim.settlement.place("workshop", anchor, false, [])
+	var placed: bool = sim.settlement.place("ammo_bench", anchor, false, [])
 	sim.sync_stations()
 	if not placed:
-		printerr("fixture: workshop failed at ", anchor, ": ", sim.settlement.last_result)
+		printerr("fixture: ammo bench failed at ", anchor, ": ", sim.settlement.last_result)
 	sim.hero.teleport(Vector3(-20, 0.8, -20)) # keep the hero away from the bench
+	# These fixtures test jobs and stations over long runs, not sleep (m4_tests covers night).
+	sim.daynight.enabled = false
 	return sim
 func assign(sim: SimWorld, id: int, role: String) -> void:
 	var result: Dictionary = sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role, "quantity": 1})
@@ -53,8 +55,8 @@ func _run() -> void:
 	var cfg := Config.load_data()
 	check(Config.validate_stations_and_jobs(cfg).is_empty(), "station and job balance validate")
 	var bad: Dictionary = cfg.duplicate(true)
-	bad["stations"]["ammo_bench"]["spots"] = 5
-	check(not Config.validate_stations_and_jobs(bad).is_empty(), "more than 3 operator spots rejected")
+	bad["stations"]["reach"] = 9.0
+	check(not Config.validate_stations_and_jobs(bad).is_empty(), "an absurd station reach is rejected (operator spot limits are validated with the content)")
 	bad = cfg.duplicate(true)
 	bad["jobs"]["priority_default"] = ["supply", "supply", "build", "wood", "scrap", "storage"]
 	check(not Config.validate_stations_and_jobs(bad).is_empty(), "duplicate job category rejected")
@@ -259,7 +261,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	var world := new_world()
 	world.inventory.receive_worker("wood", 30)
 	world.inventory.receive_worker("scrap", 30)
-	check(world.settlement.place("workshop", Vector2i(8, 14), false, []), "workshop fixture placed")
+	check(world.settlement.place("ammo_bench", Vector2i(8, 14), false, []), "ammo bench fixture placed")
 	world.sim.sync_stations()
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
@@ -270,13 +272,13 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(not world.faction_command("job_move", 0, "up", 1), "the top category cannot move further up")
 	var index := 0
 	for i in range(world.settlement.buildings.size()):
-		if world.settlement.buildings[i]["kind"] == "workshop":
+		if world.settlement.buildings[i]["kind"] == "ammo_bench":
 			index = i
 	world.selection = {"type": "building", "id": index}
 	var before_weight: float = world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]])
 	world._cycle_building_priority()
 	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == before_weight * 2.0, "tapping the building priority raises its request weight (x2)")
-	check(world._selection_text().contains("Ammo bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
+	check(world._selection_text().contains("Ammo Bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
 		world._tick_workers(0.1)
@@ -308,13 +310,13 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(Save.decode(bad, cfg).is_empty(), "a corrupt priority order is rejected")
 	bad = data.duplicate(true)
 	bad["stations"] = {}
-	check(Save.decode(bad, cfg).is_empty(), "stations must match the built workshops")
+	check(Save.decode(bad, cfg).is_empty(), "stations must match the built station buildings")
 	var v5 := data.duplicate(true)
 	v5["schema"] = 5
 	v5.erase("stations")
 	v5.erase("jobs")
 	var migrated := Save.decode(v5, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == 7 and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the workshop")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["stations"].size() == 1, "a v5 save migrates: stations are created fresh from the ammo bench")
 	world.queue_free()
 	restored.queue_free()
 	await process_frame

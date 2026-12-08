@@ -3,53 +3,23 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const KINDS = ["wood","scrap","food"]
 var ledger: Ledger
 var config: Dictionary
-var buy_left := {}
-var sell_left := {}
 var recruited := 0
 var max_recruits := 6
-var contract_done := false
 var assignments := {}
 var first_assigned := false
 var last_result := ""
 var targets := {"wood":28,"scrap":22,"food":10}
 var guard_posts := {}
-var market_stage := 0
 var health := {}
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
 	config = settings
 	recruited = int(settings["workers"]["initial"])
-	max_recruits = int(settings["workers"]["max"])
-	for kind in KINDS:
-		buy_left[kind] = int(settings["market"]["offer_units"])
-		sell_left[kind] = int(settings["market"]["offer_units"])
+	max_recruits = int(settings["workers"].get("population_max", settings["workers"]["max"]))
 	for i in range(recruited):
 		assignments[i] = "idle"
 		health[i]="healthy"
-
-func price(kind: String, side: String) -> int:
-	if not KINDS.has(kind) or not ["buy","sell"].has(side):
-		return 0
-	return int(config["market"][kind][side])
-
-func trade(kind: String, side: String, quantity: int) -> bool:
-	if not KINDS.has(kind) or quantity <= 0 or not ["buy","sell"].has(side):
-		last_result = "Invalid trade."
-		return false
-	var offers := buy_left if side == "buy" else sell_left
-	if quantity > int(offers[kind]):
-		last_result = "Market offer exhausted."
-		return false
-	var rate := price(kind, side)
-	var cost := {"gold": rate * quantity} if side == "buy" else {kind: quantity}
-	var reward := {kind: quantity} if side == "buy" else {"gold": rate * quantity}
-	if not ledger.transact(cost, reward):
-		last_result = "Trade blocked: check stock, protected reserve, gold or capacity."
-		return false
-	offers[kind] -= quantity
-	last_result = "%s %d %s for %d gold." % [side.capitalize(),quantity,kind,rate*quantity]
-	return true
 
 func assign(id: int, role: String) -> bool:
 	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"].has(role):
@@ -63,21 +33,19 @@ func assign(id: int, role: String) -> bool:
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
 	return true
 
-func recruit(recovery: bool = false, rescue: bool = false) -> int:
+## Recruit a survivor for goods (until wanderers arrive in M3). Rescues cost food only.
+func recruit(rescue: bool = false) -> int:
 	if living_count() >= max_recruits:
 		last_result = "Population capacity reached."
 		return -1
 	var price_data: Dictionary = config["workers"]["recruit_cost"]
-	var costs: Dictionary={"food":int(price_data["food"]),"gold":int(price_data["gold"])}
+	var costs: Dictionary = {}
+	for good in price_data:
+		costs[good] = int(price_data[good])
 	if rescue:
-		costs={"food":int(config["threats"]["rescue_food"])}
-	elif recovery:
-		costs=recovery_cost(costs)
-		if costs.is_empty():
-			last_result="Recovery only when gold is insufficient."
-			return -1
-	if not ledger.transact(costs,{}):
-		last_result = "Recruitment needs surplus food and gold."
+		costs = {"food": int(config["threats"]["rescue_food"])}
+	if not ledger.transact(costs, {}):
+		last_result = "Recruitment needs surplus food and wood."
 		return -1
 	var id := recruited
 	for slot in range(recruited):
@@ -92,41 +60,23 @@ func recruit(recovery: bool = false, rescue: bool = false) -> int:
 	last_result = "Recruit %d joined." % (id+1)
 	return id
 
-func complete_contract() -> bool:
-	if contract_done:
-		last_result = "Contract already fulfilled."
-		return false
-	var c: Dictionary = config["market"]["contract"]
-	if not ledger.transact({"wood":int(c["wood"]),"scrap":int(c["scrap"])},{"gold":int(c["gold"])}):
-		last_result = "Contract blocked: reserve, material or treasury limit."
-		return false
-	contract_done = true
-	last_result = "Supply contract completed: +%d gold." % int(c["gold"])
-	return true
-
-# Direct non-transferable substitution. Only the missing gold for this goal is
-# replaced by surplus materials, never credited to treasury. No repeat grant.
-func recovery_cost(normal: Dictionary) -> Dictionary:
-	var missing:=int(normal.get("gold",0))-ledger.gold()
-	if missing<=0:
-		return {}
-	var result:=normal.duplicate()
-	result["gold"]=ledger.gold()
-	result["wood"]=int(result.get("wood",0))+missing*int(config["market"]["recovery_wood_per_gold"])
-	return result
-
-func on_claim(count: int) -> void:
-	var stage:=count-1
-	if stage<=market_stage:
-		return
-	# Only a new territory can unlock a new batch; no opening/closing or waiting.
-	var units:=int(config["market"]["milestone_units"])*(stage-market_stage)
-	var cap:=int(config["market"]["offer_units"])
-	for kind in KINDS:
-		buy_left[kind]=mini(cap,int(buy_left[kind])+units)
-		sell_left[kind]=mini(cap,int(sell_left[kind])+units)
-	market_stage=stage
-	last_result="New finite market offers unlocked."
+## A wanderer joins for free: housing (beds, supplies, food) decides when, never goods.
+func arrive() -> int:
+	if living_count() >= max_recruits:
+		last_result = "Population capacity reached."
+		return -1
+	var id := recruited
+	for slot in range(recruited):
+		if health.get(slot) == "dead":
+			id = slot
+			break
+	if id == recruited:
+		recruited += 1
+	assignments[id] = "idle"
+	health[id] = "healthy"
+	guard_posts.erase(id)
+	last_result = "A wanderer joined."
+	return id
 
 func set_target(kind: String, amount: int) -> bool:
 	if not KINDS.has(kind) or amount<0 or amount>ledger.storage_capacity:

@@ -23,6 +23,10 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"caravan":
+			var done: Dictionary = sim.caravans.trade(str(command.get("offer", "")), int(command.get("times", 1))) if str(command.get("action", "")) == "trade" else {"ok": false, "reason": "Unknown caravan action."}
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		_:
 			result["reason"] = "Unknown command."
 	return result
@@ -54,16 +58,10 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.workers[id].set_guard_post(value)
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
-		"buy", "sell":
-			success = faction.trade(value, str(c["action"]), int(c.get("quantity", 0)))
-		"recruit", "recruit_recovery":
-			var new_id: int = faction.recruit(str(c["action"]) == "recruit_recovery")
-			if new_id >= 0:
-				sim.admit_worker(new_id)
-				_event(result, "worker_admitted", {"id": new_id})
-				success = true
-		"contract":
-			success = faction.complete_contract()
+		"recruit":
+			# Recruiting for goods is gone (Phase 2 M3): survivors walk in by themselves
+			# when a house has a free bed, supplies and the settlement has food.
+			faction.last_result = "Survivors arrive on their own: build houses and keep them supplied."
 	result["ok"] = success
 	result["reason"] = faction.last_result
 	if success and str(c.get("action", "")) == "assign":
@@ -79,7 +77,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match action:
 		"upgrade":
-			success = strategy.buy(id, settlement.has_building("workshop"), settlement.has_building("guard_post"))
+			success = strategy.buy(id, settlement.has_workbench(), settlement.has_building("guard_post"))
 		"equip":
 			if id in ["standard", "hauler"]:
 				success = strategy.equip_bag(id)
@@ -89,7 +87,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = strategy.equip_armor(id == "armor")
 		"craft":
 			# Crafting is a station now: stand at the Workshop door (bring scrap) to operate the ammo bench.
-			strategy.last_result = "Operate the ammo bench: bring scrap to the Workshop door and stand there." if settlement.has_building("workshop") else "Workshop and ranged weapon required."
+			strategy.last_result = "Operate the ammo bench: bring scrap to its door and stand there." if settlement.has_building("ammo_bench") else "Build an ammo bench (and own a ranged weapon) first."
 		"store_ammo":
 			success = strategy.store_ammo()
 		"retrieve_ammo":
@@ -108,14 +106,27 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				result["ok"] = success
 				result["reason"] = settlement.last_result
 				return
+			var house_index: int = settlement.building_at(cell)
+			if house_index >= 0 and sim.housing.is_house(settlement.buildings[house_index]):
+				var hid: String = sim.housing.house_id(settlement.buildings[house_index])
+				if not sim.housing.release(hid):
+					settlement.last_result = "Free storage for the house supplies first."
+					result["reason"] = settlement.last_result
+					return
+			if house_index >= 0 and sim.daynight.is_lamp(settlement.buildings[house_index]):
+				if not sim.daynight.release_lamp(sim.daynight.lamp_id(settlement.buildings[house_index])):
+					settlement.last_result = "Free storage for the lamp's fuel first."
+					result["reason"] = settlement.last_result
+					return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
-				settlement.last_result = "Empty the ammo bench before removing the workshop."
+				settlement.last_result = "Empty the station before removing the building."
 				result["reason"] = settlement.last_result
 				return
 			success = settlement.demolish(cell)
 			if success:
 				sim.sync_stations()
+				sim.housing.refresh()
 				sim.reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)
@@ -130,20 +141,26 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
 				if success:
 					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
-		"claim", "claim_recovery":
-			var payment: Dictionary = {}
-			if action == "claim_recovery":
-				payment = faction.recovery_cost(settlement.cost("claim"))
-				if payment.is_empty():
-					settlement.last_result = "Recovery not needed."
-					result["reason"] = settlement.last_result
-					return
-			success = settlement.claim(cell, faction.first_assigned, payment)
+		"pave":
+			success = sim.place_paving(cell)
 			if success:
-				faction.on_claim(settlement.owned.size())
+				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+		"hero_pack":
+			success = sim.strategy.equip_hero_pack()
+			result["reason"] = sim.strategy.last_result
+			result["ok"] = success
+			return
+		"upgrade_building":
+			success = settlement.place_upgrade_site(cell)
+			if success:
+				sim.sync_sites()
+				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+		"claim":
+			success = settlement.claim(cell, faction.first_assigned)
+			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "claim_recovery", "demolish", "cancel_site"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building", "pave"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -157,21 +174,10 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not value in [0, 1]:
 				return
 			autonomy.enabled = value == 1
-		"mode":
-			if not Inventory.KINDS.has(kind) or value < 0 or value >= Autonomy.MODES.size():
-				return
-			autonomy.modes[kind] = Autonomy.MODES[value]
 		"keep":
-			if not Inventory.KINDS.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
+			if not Inventory.RAW3.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
 				return
 			autonomy.keep[kind] = value
-		"gold_floor", "budget":
-			if value < 0 or value > sim.inventory.treasury_capacity:
-				return
-			if str(c["action"]) == "gold_floor":
-				autonomy.gold_floor = value
-			else:
-				autonomy.spend_budget = value
 		"repair":
 			if value < 0 or value > 2:
 				return
@@ -242,6 +248,8 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = "Unknown hero action."
 
 ## Player controls for the job board: category order, storage rules, per-building priority.
+const Content = preload("res://scripts/core/content.gd")
+
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
 	match str(c.get("action", "")):
@@ -251,15 +259,89 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 		"keep":
 			var good := str(c.get("good", ""))
 			var amount := int(c.get("amount", 0))
-			if not Inventory.KINDS.has(good) or amount < 0 or amount > sim.inventory.holder_capacity(Inventory.HQ_ID):
+			var target := str(c.get("holder", Inventory.HQ_ID))
+			if not Inventory.KINDS.has(good) or amount < 0 or not sim.inventory.has_holder(target) or amount > sim.inventory.holder_capacity(target):
 				result["reason"] = "Invalid storage rule."
 				return
+			var rules: Dictionary = board.keep_at_hq if target == Inventory.HQ_ID else board.keep_at.get(target, {})
 			if amount == 0:
-				board.keep_at_hq.erase(good)
+				rules.erase(good)
 			else:
-				board.keep_at_hq[good] = amount
+				rules[good] = amount
+			if target != Inventory.HQ_ID:
+				if rules.is_empty():
+					board.keep_at.erase(target)
+				else:
+					board.keep_at[target] = rules
 			result["ok"] = true
-			result["reason"] = "Keep %d %s at HQ." % [amount, good] if amount > 0 else "Storage rule cleared."
+			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+		"route":
+			var id := int(c.get("id", -1))
+			var good := str(c.get("good", ""))
+			var src: Variant = c.get("from")
+			var dst: Variant = c.get("to")
+			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+				result["reason"] = "Routes need a transporter, a good, a source and a destination."
+				return
+			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
+				result["reason"] = "Invalid route endpoints."
+				return
+			sim.workers[id].route_def = {"good": good, "from": {"type": str(src["type"]), "id": str(src["id"])}, "to": {"type": str(dst["type"]), "id": str(dst["id"])}}
+			result["ok"] = true
+			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
+		"route_clear":
+			var rid := int(c.get("id", -1))
+			if rid < 0 or rid >= sim.workers.size():
+				result["reason"] = "No such worker."
+				return
+			sim.workers[rid].route_def = {}
+			result["ok"] = true
+			result["reason"] = "Route cleared: back to open requests."
+		"recipe":
+			var station_id := str(c.get("station", ""))
+			var recipe_id := str(c.get("recipe", ""))
+			if not sim.stations.has(station_id):
+				result["reason"] = "No such station."
+				return
+			var station = sim.stations[station_id]
+			var recipes: Array = sim.settlement.spec(station.kind).get("recipes", [])
+			if not recipes.has(recipe_id):
+				result["reason"] = "This station cannot make that."
+				return
+			if not station.change_recipe(Content.recipe(sim.config["content"], recipe_id)):
+				result["reason"] = "Empty the station and let it finish before changing its recipe."
+				return
+			result["ok"] = true
+			result["reason"] = "%s now makes %s." % [station.kind.capitalize(), recipe_id.replace("_", " ")]
+		"pack":
+			var pid := int(c.get("id", -1))
+			var size := int(c.get("size", 8))
+			if pid < 0 or pid >= sim.workers.size() or not [8, 12, 16, 24].has(size):
+				result["reason"] = "Invalid backpack."
+				return
+			result["ok"] = sim.assign_pack(pid, size)
+			result["reason"] = "Backpack %d assigned." % size if result["ok"] else "No such backpack in stock, or the worker is carrying too much."
+		"role_pack":
+			var role := str(c.get("role", ""))
+			var role_size := int(c.get("size", 8))
+			if not [8, 12, 16, 24].has(role_size):
+				result["reason"] = "Invalid backpack."
+				return
+			var given := 0
+			for w in sim.workers:
+				if w.requested_role == role and w.pack != role_size and sim.assign_pack(w.recruit_id, role_size):
+					given += 1
+			result["ok"] = given > 0
+			result["reason"] = "%d %s workers carry a %d-slot backpack." % [given, role, role_size] if given > 0 else "No backpacks could be assigned."
+		"worker_rule":
+			var wid := int(c.get("id", -1))
+			var limit := int(c.get("amount", -1))
+			if wid < 0 or wid >= sim.workers.size() or limit < -1 or limit > sim.inventory.storage_capacity:
+				result["reason"] = "Invalid gathering rule."
+				return
+			sim.workers[wid].gather_until = limit
+			result["ok"] = true
+			result["reason"] = "Gather until storage has %d." % limit if limit >= 0 else "Gathering follows the settlement targets."
 		"building_priority":
 			var level := str(c.get("value", ""))
 			var index := int(c.get("index", -1))
@@ -269,5 +351,13 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.settlement.buildings[index]["priority"] = level
 			result["ok"] = true
 			result["reason"] = "Building priority: " + level + "."
+		"filter":
+			var holder := str(c.get("holder", ""))
+			var goods: Variant = c.get("goods", [])
+			if not goods is Array or not sim.inventory.set_filter(holder, goods):
+				result["reason"] = "Invalid storage filter (the HQ accepts everything)."
+				return
+			result["ok"] = true
+			result["reason"] = "Filter set." if not goods.is_empty() else "Filter cleared: accepts everything."
 		_:
 			result["reason"] = "Unknown jobs action."

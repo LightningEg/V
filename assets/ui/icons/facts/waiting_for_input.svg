@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- facts/waiting_for_input: waiting for input -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 6 H48 V12 C48 24 38 28 34 32 C38 36 48 40 48 52 V58 H16 V52 C16 40 26 36 30 32 C26 28 16 24 16 12 Z" fill="#E8DFC8"/>
+    <path d="M22 52 C22 46 28 42 32 42 C36 42 42 46 42 52 Z" fill="#A9774F"/>
+    <path d="M12 6 H52 M12 58 H52" fill="none" stroke-width="4"/>
+    <path d="M32 32 V40" fill="none" stroke="#A9774F" stroke-width="2"/>
+  </g>
+</svg>

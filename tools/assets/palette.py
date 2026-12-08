@@ -50,9 +50,13 @@ def _derive():
 
 SHADE_ENTRIES = _derive()
 SHADE_START = 32
-NAMES = BASE_NAMES + [e[0] for e in SHADE_ENTRIES]
-HEX = {p[0]: p[1] for p in PALETTE + SHADE_ENTRIES}
-_SRC = {p[0]: p[2] for p in PALETTE + SHADE_ENTRIES}
+# Extra single swatches in the free cells 25-31 of row 1 (append-only; never shaded so no other cell moves).
+# winter_ground: the olive grass ~45 % toward snow, for code-drawn ground in winter (GDD M4).
+EXTRA = [("winter_ground", "#A3AD93", "addition (M4 winter tint)")]
+EXTRA_START = 25
+NAMES = BASE_NAMES + [e[0] for e in SHADE_ENTRIES] + [e[0] for e in EXTRA]
+HEX = {p[0]: p[1] for p in PALETTE + SHADE_ENTRIES + EXTRA}
+_SRC = {p[0]: p[2] for p in PALETTE + SHADE_ENTRIES + EXTRA}
 
 
 def shade(name, level):
@@ -70,6 +74,9 @@ def rgb(name):
 def _index(name):
     if name in BASE_NAMES:
         return BASE_NAMES.index(name)
+    extra = [e[0] for e in EXTRA]
+    if name in extra:
+        return EXTRA_START + extra.index(name)
     return SHADE_START + [e[0] for e in SHADE_ENTRIES].index(name)
 
 

@@ -62,7 +62,7 @@ func _ready() -> void:
 	progress=_label(col,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. Deliver on the green HQ pad. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom and gold are limited.",16)
+	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. Deliver on the green HQ pad. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom are limited.",16)
 	_label(col,"At HQ, use Auto to set trade and repair policies. Tap the speed button to observe at 2× or 4×. Advance to a goal stops and pauses on completion or blockage.",16)
 	_label(col,"Orange zones and patrols are optional. Nothing attacks while you wait or explore peacefully. Accept a raid only when ready; retreat may cost materials or recruits. Protected stock and a minimum healthy population remain. Repair and recover before the next challenge.",16,Color("#dfc18e"))
 	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income. Tap any manual movement to cancel a guided walk.",15)

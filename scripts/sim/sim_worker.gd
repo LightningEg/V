@@ -31,6 +31,25 @@ var routes := {}
 var route: Array[Vector3] = []
 ## Cumulative units gathered by this worker; used for conservation audits.
 var produced := 0
+## Tier of this person (survivors until houses grant more in M3): gates station operation.
+var tier := "survivors"
+## Highest tier earned in a supplied house (paused, not lost, when supplies run out).
+var earned_tier := "survivors"
+var house_id := ""
+## Asleep (or walking to bed) because it is night and the workplace is not lit.
+var sleeping := false
+## A fixed transport route {good, from, to}: this transporter loops only on it (empty = open requests).
+var route_def: Dictionary = {}
+## A station this gatherer is carrying its load to instead of a warehouse (it asks for the good).
+var drop_station := ""
+## Backpack size in use (8 by default; crafted packs raise it).
+var pack := 8
+## "Gather until storage has X" for this assignment (-1 = use the settlement target).
+var gather_until := -1
+var person_name := ""
+var survivor_trait := ""
+## Work actions per role category (gather, transport, operate, build) for the specialist rule.
+var actions: Dictionary = {}
 ## Generalist: the job kind currently being done ("wood"/"scrap"/"food"/"transporter" or "").
 var task := ""
 ## Current transport/operate job (the reservation lives here; the board derives from it).
@@ -124,8 +143,21 @@ func _begin_return() -> void:
 		return
 	job = {}
 	route.clear()
+	drop_station = ""
+	if cargo > 0 and board != null and settlement != null:
+		# A station that asks for this good wins over a warehouse (owner: smarter by distance later).
+		var wanted: String = board.station_dropoff(self)
+		if wanted != "":
+			var there: Vector3 = board.station_point(wanted)
+			var walk := settlement.worker_path(position, there)
+			if not walk.is_empty():
+				drop_station = wanted
+				route = walk
+				state = "returning"
+				elapsed = 0.0
+				return
 	if settlement != null:
-		route = settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
+		route = settlement.deposit_route(position,cargo_kind) if cargo>0 else settlement.worker_path(position,home)
 		state = "returning" if not route.is_empty() else "path blocked"
 		elapsed=0.0
 		return
@@ -168,10 +200,10 @@ func step(delta: float, ledger: Ledger) -> void:
 			route=settlement.worker_path(position,home)
 			state="going_home" if not route.is_empty() else "path blocked"
 		elif state=="blocked" and cargo>0 and not settlement.is_dropoff(position):
-			route=settlement.deposit_route(position)
+			route=settlement.deposit_route(position,cargo_kind)
 			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="returning":
-			route=settlement.deposit_route(position) if cargo>0 else settlement.worker_path(position,home)
+			route=settlement.deposit_route(position,cargo_kind) if cargo>0 else settlement.worker_path(position,home)
 			state="returning" if not route.is_empty() else "path blocked"
 		elif state=="path blocked":
 			if cargo>0:
@@ -221,9 +253,14 @@ func step(delta: float, ledger: Ledger) -> void:
 		if _travel(delta):
 			state = "blocked"
 	elif state == "blocked":
+		if drop_station != "":
+			var sid := drop_station
+			drop_station = ""
+			if board != null:
+				board.deliver_gathered(self, sid)
 		if cargo > 0:
 			if settlement!=null and not settlement.is_dropoff(position):
-				route=settlement.deposit_route(position)
+				route=settlement.deposit_route(position,cargo_kind)
 				state="returning" if not route.is_empty() else "path blocked"
 				return
 			var here:=settlement.holder_id_at(position) if settlement!=null else ""
@@ -244,7 +281,7 @@ func step(delta: float, ledger: Ledger) -> void:
 				return # locker full: keep the rounds until there is room
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
 			if settlement!=null and ledger.free_storage()>0:
-				var alternative:=settlement.deposit_route_with_room(position)
+				var alternative:=settlement.deposit_route_with_room(position,cargo_kind)
 				if not alternative.is_empty():
 					route=alternative
 					state="returning"

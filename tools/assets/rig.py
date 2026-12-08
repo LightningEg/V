@@ -50,7 +50,7 @@ def custom_clip(src, key, fps=24):
     """Keyed clips that the CC0 set lacks. '@operate': working at a bench (two-handed push-pull), 1.0 s loop,
     layered on the Idle clip for breathing/weight shift."""
     d = src.doc
-    base_clip = {"@operate": "Idle", "@carry_idle": "Idle", "@carry_walk": "Walking_A"}[key]
+    base_clip = {"@operate": "Idle", "@carry_idle": "Idle", "@carry_walk": "Walking_A", "@carry_run": "Running_A"}[key]
     carry = key != "@operate"
     idle = next(x for x in d.j["animations"] if x["name"] == base_clip)
     idle_len = max(float(d.acc(idle["samplers"][c["sampler"]]["input"]).max()) for c in idle["channels"])
@@ -200,8 +200,8 @@ def variant_clip(src, key, fps=24):
     return {k: (times, np.array(v)) for k, v in tracks.items()}
 
 
-LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "sleep", "walk_shamble",
-           "idle_shamble"}
+LOOPING = {"idle", "idle_2", "walk", "run", "operate", "carry_idle", "carry_walk", "carry_run", "sleep",
+           "walk_shamble", "idle_shamble"}
 
 
 def tidy(name, ti, vo, cpath):
@@ -238,7 +238,7 @@ BODY = {"slim": {"spine": (0.95, 1, 0.95), "chest": (0.93, 1, 0.95)},
                   "hand": (1.1, 1.1, 1.1), "wrist": (1.1, 1.1, 1.1)}}
 
 ANIM_MAP = {  # outpost name -> KayKit Adventurers animation
-    "idle": "Idle", "walk": "Walking_A", "operate": "@operate", "carry_idle": "@carry_idle", "carry_walk": "@carry_walk", "run": "Running_A",
+    "idle": "Idle", "walk": "Walking_A", "operate": "@operate", "carry_idle": "@carry_idle", "carry_walk": "@carry_walk", "carry_run": "@carry_run", "run": "Running_A",
     "gather_chop": "1H_Melee_Attack_Chop", "gather_pick": "PickUp", "build": "1H_Melee_Attack_Stab",
     "attack_melee": "1H_Melee_Attack_Slice_Diagonal", "attack_ranged": "1H_Ranged_Shoot", "throw": "Throw",
     "hit": "Hit_A", "knocked_out": "Death_A", "get_up": "Lie_StandUp", "sleep": "Lie_Idle", "cheer": "Cheer",

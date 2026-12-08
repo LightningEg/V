@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- goods/metal: metal -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 44 L18 34 L46 34 L54 44 Z" fill="#B4B2A9"/>
+    <path d="M10 44 L54 44 L54 52 L10 52 Z" fill="#8C8C86"/>
+    <path d="M18 26 L26 16 L50 16 L56 26 Z" fill="#B4B2A9"/>
+    <path d="M18 26 L56 26 L56 33 L18 33 Z" fill="#70706B"/>
+  </g>
+</svg>

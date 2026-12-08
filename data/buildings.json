@@ -1,0 +1,839 @@
+{
+  "schema": 1,
+  "buildings": [
+    {
+      "id": "depot",
+      "name": "Warehouse",
+      "size": [
+        1,
+        2
+      ],
+      "role": "holder",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 12,
+            "scrap": 6
+          },
+          "build_work": 6,
+          "capacity": 40
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 6
+          },
+          "build_work": 8,
+          "capacity": 80
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4
+          },
+          "build_work": 10,
+          "capacity": 140
+        }
+      ]
+    },
+    {
+      "id": "guard_post",
+      "name": "Guard post",
+      "size": [
+        1,
+        1
+      ],
+      "role": "post",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 10,
+            "scrap": 10
+          },
+          "build_work": 7
+        }
+      ]
+    },
+    {
+      "id": "workshop",
+      "name": "Workshop",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "wood": 14,
+            "scrap": 10
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "scrap": 8
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 12,
+            "metal": 6
+          },
+          "build_work": 12,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "workshop",
+      "recipes": [
+        "tools",
+        "backpack_12",
+        "backpack_16",
+        "backpack_24",
+        "hero_pack_1",
+        "hero_pack_2",
+        "hero_pack_3"
+      ],
+      "max_count": 1
+    },
+    {
+      "id": "shelter",
+      "name": "Shelter",
+      "size": [
+        1,
+        2
+      ],
+      "role": "house",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 10
+          },
+          "build_work": 6,
+          "beds": 2
+        }
+      ]
+    },
+    {
+      "id": "house",
+      "name": "House",
+      "size": [
+        2,
+        2
+      ],
+      "role": "house",
+      "unlock": "shelter+planks",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "wood": 4
+          },
+          "build_work": 10,
+          "beds": 4,
+          "tier": "settlers"
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "scrap": 6,
+            "tools": 1
+          },
+          "build_work": 12,
+          "beds": 4,
+          "tier": "engineers"
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4,
+            "tools": 2
+          },
+          "build_work": 14,
+          "beds": 4,
+          "tier": "pioneers"
+        }
+      ]
+    },
+    {
+      "id": "woodcutter_lodge",
+      "name": "Woodcutter lodge",
+      "size": [
+        1,
+        2
+      ],
+      "role": "hut",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 8
+          },
+          "build_work": 5,
+          "store": 20,
+          "good": "wood",
+          "slots": 1,
+          "capacity": 20
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 6,
+          "store": 20,
+          "good": "wood",
+          "slots": 2,
+          "capacity": 30
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 8,
+          "store": 20,
+          "good": "wood",
+          "slots": 3,
+          "capacity": 40
+        }
+      ]
+    },
+    {
+      "id": "scavenger_hut",
+      "name": "Scavenger hut",
+      "size": [
+        1,
+        2
+      ],
+      "role": "hut",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 8
+          },
+          "build_work": 5,
+          "store": 20,
+          "good": "scrap",
+          "slots": 1,
+          "capacity": 20
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 6,
+          "store": 20,
+          "good": "scrap",
+          "slots": 2,
+          "capacity": 30
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 8,
+          "store": 20,
+          "good": "scrap",
+          "slots": 3,
+          "capacity": 40
+        }
+      ]
+    },
+    {
+      "id": "forager_hut",
+      "name": "Forager hut",
+      "size": [
+        1,
+        2
+      ],
+      "role": "hut",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 8
+          },
+          "build_work": 5,
+          "store": 20,
+          "good": "food",
+          "slots": 1,
+          "capacity": 20
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 6,
+          "store": 20,
+          "good": "food",
+          "slots": 2,
+          "capacity": 30
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 8,
+          "store": 20,
+          "good": "food",
+          "slots": 3,
+          "capacity": 40
+        }
+      ]
+    },
+    {
+      "id": "well",
+      "name": "Well",
+      "size": [
+        1,
+        1
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 6,
+            "scrap": 4
+          },
+          "build_work": 4,
+          "slots": 1,
+          "spots": 1,
+          "input_capacity": 6,
+          "output_capacity": 8
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 5,
+          "slots": 2,
+          "spots": 2,
+          "input_capacity": 6,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 6,
+          "slots": 3,
+          "spots": 3,
+          "input_capacity": 6,
+          "output_capacity": 12
+        }
+      ],
+      "station": "well",
+      "recipes": [
+        "water"
+      ]
+    },
+    {
+      "id": "fishery",
+      "name": "Fishery",
+      "size": [
+        1,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 8,
+            "scrap": 4
+          },
+          "build_work": 5,
+          "slots": 1,
+          "shore": true,
+          "spots": 1,
+          "input_capacity": 6,
+          "output_capacity": 8
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 6,
+          "slots": 2,
+          "spots": 2,
+          "input_capacity": 6,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 8,
+          "slots": 3,
+          "spots": 3,
+          "input_capacity": 6,
+          "output_capacity": 12
+        }
+      ],
+      "station": "fishery",
+      "recipes": [
+        "fish"
+      ],
+      "regions": [
+        "shore"
+      ]
+    },
+    {
+      "id": "farm",
+      "name": "Farm",
+      "size": [
+        3,
+        3
+      ],
+      "role": "station",
+      "unlock": "blueprint",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 10,
+            "scrap": 6
+          },
+          "build_work": 12,
+          "spots": 1,
+          "input_capacity": 8,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "tools": 1
+          },
+          "build_work": 14,
+          "spots": 2,
+          "input_capacity": 10,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4,
+            "tools": 2
+          },
+          "build_work": 16,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "farm",
+      "recipes": [
+        "food_farm"
+      ],
+      "regions": [
+        "farmland"
+      ]
+    },
+    {
+      "id": "sawmill",
+      "name": "Sawmill",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 12,
+            "scrap": 8
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 6
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4
+          },
+          "build_work": 12,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "sawmill",
+      "recipes": [
+        "planks"
+      ]
+    },
+    {
+      "id": "kiln",
+      "name": "Kiln",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 10,
+            "scrap": 10
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 6
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 4
+          },
+          "build_work": 12,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "kiln",
+      "recipes": [
+        "fuel"
+      ]
+    },
+    {
+      "id": "smelter",
+      "name": "Smelter",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "scrap": 12
+          },
+          "build_work": 10,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 4
+          },
+          "build_work": 12,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 8
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "smelter",
+      "recipes": [
+        "metal"
+      ]
+    },
+    {
+      "id": "herb_garden",
+      "name": "Herb garden",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 4
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 4
+          },
+          "build_work": 12,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "herb_garden",
+      "recipes": [
+        "medicine"
+      ],
+      "farmland_only": true,
+      "regions": [
+        "farmland"
+      ]
+    },
+    {
+      "id": "electronics_lab",
+      "name": "Electronics lab",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "pioneers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 8,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 8
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 6,
+            "tools": 2
+          },
+          "build_work": 16,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 10,
+            "metal": 10,
+            "tools": 4
+          },
+          "build_work": 18,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "electronics_lab",
+      "recipes": [
+        "components"
+      ],
+      "locked_until": "pioneers"
+    },
+    {
+      "id": "lamp_post",
+      "name": "Lamp post",
+      "size": [
+        1,
+        1
+      ],
+      "role": "lamp",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 4,
+            "scrap": 4
+          },
+          "build_work": 3,
+          "radius": 6
+        },
+        {
+          "cost": {
+            "planks": 3,
+            "scrap": 3
+          },
+          "build_work": 4,
+          "radius": 8
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "metal": 2
+          },
+          "build_work": 5,
+          "radius": 10
+        }
+      ]
+    },
+    {
+      "id": "ammo_bench",
+      "name": "Ammo bench",
+      "size": [
+        1,
+        1
+      ],
+      "role": "station",
+      "unlock": "workshop",
+      "requires_blueprint": false,
+      "station": "ammo_bench",
+      "recipes": [
+        "ammo"
+      ],
+      "levels": [
+        {
+          "cost": {
+            "wood": 6,
+            "scrap": 6
+          },
+          "build_work": 4,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 5,
+          "spots": 2,
+          "input_capacity": 10,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 6,
+          "spots": 3,
+          "input_capacity": 10,
+          "output_capacity": 12
+        }
+      ]
+    },
+    {
+      "id": "paving",
+      "name": "Paving",
+      "size": [
+        1,
+        1
+      ],
+      "role": "path",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 2,
+            "scrap": 1
+          },
+          "build_work": 2
+        }
+      ]
+    }
+  ],
+  "starting_blueprints": [
+    "workshop",
+    "farm",
+    "smelter",
+    "herb_garden"
+  ],
+  "region_tags": {
+    "farmland": [
+      [
+        0,
+        2
+      ]
+    ],
+    "shore": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        2
+      ]
+    ]
+  }
+}

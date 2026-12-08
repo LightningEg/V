@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Tier badge: settlers (1 chevron(s)); count and colour tell the tiers apart at 24 px -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="#A9774F"/>
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 Z" fill="#875F3F" stroke="none"/>
+    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="none"/>
+    <path d="M20 30 L32 38 L44 30" fill="none" stroke="#2B2B28" stroke-width="7"/>
+    <path d="M20 30 L32 38 L44 30" fill="none" stroke="#E8DFC8" stroke-width="3.5"/>
+  </g>
+</svg>

@@ -18,7 +18,7 @@ func check(ok: bool,caption: String) -> void:
 		fail+=1
 		printerr("FAIL: ",caption)
 func funded(cfg: Dictionary) -> Ledger:
-	var stock:=Ledger.new(20,1000,{"wood":180,"scrap":180,"food":20,"gold":50})
+	var stock:=Ledger.new(20,1000,{"wood":180,"scrap":180,"food":20})
 	stock.reserves=cfg["economy"]["reserve"].duplicate()
 	return stock
 ## Crafting is a station: feed scrap into the ammo bench and stand at it so the hero operates it.
@@ -94,11 +94,11 @@ func _run() -> void:
 	check(gear.buy("guard_training",true,true) and gear.guard_radius()==9,"military investment extends radius")
 	check(not town.path(Settlement.HQ,Settlement.GOALS["scrap"]).is_empty(),"resource route remains connected")
 	# Two equally priced first investments cannot both be bought with the same budget.
-	var limited:=Ledger.new(20,80,{"wood":20,"scrap":14,"food":4,"gold":10})
+	var limited:=Ledger.new(20,80,{"wood":20,"scrap":14,"food":4})
 	limited.reserves=cfg["economy"]["reserve"].duplicate()
 	var personal:=Strategy.new(limited,cfg)
 	check(personal.buy("tool",false,false) and not personal.buy("logistics",false,false),"personal opening spends shared budget")
-	var limited2:=Ledger.new(20,80,{"wood":20,"scrap":14,"food":4,"gold":10})
+	var limited2:=Ledger.new(20,80,{"wood":20,"scrap":14,"food":4})
 	limited2.reserves=cfg["economy"]["reserve"].duplicate()
 	var economy:=Strategy.new(limited2,cfg)
 	check(economy.buy("logistics",false,false) and not economy.buy("tool",false,false),"faction opening spends same budget")
@@ -120,7 +120,7 @@ func _run() -> void:
 	world.faction_command("assign",0,"wood",1)
 	check(Build.place(world,"depot",Vector2i(8,10),false),"scene builds physical depot: "+world.settlement.last_result)
 	check(world.building_root.get_child_count()>0,"building rendered with collider")
-	check(Build.place(world,"workshop",Vector2i(8,14),true),"scene builds workshop: "+world.settlement.last_result)
+	check(Build.place(world,"ammo_bench",Vector2i(8,14),true),"scene builds an ammo bench: "+world.settlement.last_result)
 	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
 	check(world.strategy_command("equip","ranged") and craft_at_bench(world),"scene equips and crafts ammo at the bench")
 	world.place_hero(Vector3(10,0.8,-10))

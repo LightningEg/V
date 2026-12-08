@@ -20,13 +20,13 @@ func check(ok: bool,label: String) -> void:
 		fail+=1
 		printerr("FAIL: ",label)
 func model(cfg: Dictionary) -> Ledger:
-	var l:=Ledger.new(20,80,cfg["economy"]["initial"],100)
+	var l:=Ledger.new(20,80,cfg["economy"]["initial"])
 	l.reserves=cfg["economy"]["reserve"].duplicate()
 	return l
 func state(l: Ledger) -> Array:
-	return [l.stock_snapshot(),l.cargo_snapshot(),l.cache_snapshot(),l.deposited_snapshot(),l.gold()]
+	return [l.stock_snapshot(),l.cargo_snapshot(),l.cache_snapshot(),l.deposited_snapshot()]
 func invariant(l: Ledger) -> bool:
-	if l.stock_total()>l.storage_capacity or l.cargo_total()>l.cargo_capacity or l.cache_total()>l.cache_capacity or l.gold()<0 or l.gold()>l.treasury_capacity:
+	if l.stock_total()>l.storage_capacity or l.cargo_total()>l.cargo_capacity or l.cache_total()>l.cache_capacity:
 		return false
 	for k in Ledger.KINDS:
 		if l.stock_snapshot()[k]<int(l.reserves[k]) or l.cargo_snapshot()[k]<0 or l.cache_snapshot()[k]<0:
@@ -61,14 +61,14 @@ func fuzz(cfg: Dictionary) -> void:
 				var discarded:=l.discard_surplus(k,"stock",q)
 				ok=ok and l.stock_total()+l.cargo_total()+l.cache_total()==total-discarded
 			5:
-				var side: String="buy" if i%2==0 else "sell"
-				if not e.trade(k,side,q):
+				# Phase 2 M1: gold and the market are gone; a currency transaction must be rejected untouched.
+				if not l.transact({k:q},{"gold":q}):
 					rejected+=1
 					ok=ok and state(l)==before
 				else:
-					ok=ok and l.gold()==int(before[4])+q*e.price(k,side)*(1 if side=="sell" else -1)
+					ok=false
 			6:
-				if not l.transact({k:q},{"gold":q}):
+				if not l.transact({k:q},{"planks":q}):
 					rejected+=1
 					ok=ok and state(l)==before
 			7:
@@ -96,7 +96,7 @@ func balance(cfg: Dictionary) -> void:
 	var wins: Dictionary={"tool":0,"logistics":0,"recruitment":0,"hauler":0}
 	var totals: Dictionary={"tool":0,"logistics":0,"recruitment":0,"hauler":0}
 	# Model-level first-claim simulations, not 240 physical playthroughs.
-	# Each case uses actual ledger, upgrades, finite market and claim payments.
+	# Each case uses actual ledger, upgrades, claim payments in goods.
 	var order:=["tool","logistics","recruitment","hauler"]
 	for i in range(240):
 		var mode: String=order[i%4]
@@ -110,27 +110,20 @@ func balance(cfg: Dictionary) -> void:
 		e.assign(0,"wood")
 		var success:=true
 		if mode=="recruitment":
-			success=fund(l,{"food":6}) and e.recruit()>=0
+			success=fund(l,{"food":6,"wood":4}) and e.recruit()>=0
 		else:
 			success=fund(l,gear.cost(mode)) and gear.buy(mode,false,false)
 		if success:
 			success=fund(l,town.cost("depot")) and town.place("depot",Vector2i(8,10),false)
-		# Valid, bounded trade variation from the actual market.
-		for j in range(4):
-			var k: String=Ledger.KINDS[rng.randi_range(0,2)]
-			e.trade(k,"sell" if rng.randi_range(0,1)==0 else "buy",rng.randi_range(1,3))
 		var payment:=town.cost("claim")
-		var recovery:=e.recovery_cost(payment)
-		if not recovery.is_empty():
-			payment=recovery
 		if success:
-			success=fund(l,payment) and town.claim(Vector2i(0,1),true,recovery)
+			success=fund(l,payment) and town.claim(Vector2i(0,1),true)
 		totals[mode]+=1
 		if success and invariant(l):
 			wins[mode]+=1
 	for k in order:
 		print("BALANCE ",k," first_claim=",wins[k],"/",totals[k])
-		check(wins[k]==totals[k],k+" reaches first claim across 60 seeded trade variants")
+		check(wins[k]==totals[k],k+" reaches first claim in every one of 60 seeded model runs")
 func endurance(w: World) -> void:
 	var path:="user://release-endurance-test.dat"
 	Save.clear(path)
@@ -156,8 +149,8 @@ func endurance(w: World) -> void:
 			last=snapshot
 	check(stable and not last.is_empty(),"20 simulated minutes with real worker/policy steps and repeated valid checkpoints")
 	check(w.risk.gate_hp==100 and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
-	check(w.faction.sell_left["wood"]==0 and w.inventory.gold()==30,"long simulation exhausts finite offers without restock")
-	check(w.inventory.stock_snapshot()["wood"]==28 and w.inventory.stock_snapshot()["scrap"]==22 and w.inventory.stock_snapshot()["food"]==10,"worker targets stabilize after offers exhaust")
+	check(invariant(w.inventory),"long simulation keeps every ledger invariant (no market left to exhaust)")
+	check(w.inventory.stock_snapshot()["wood"]==28 and w.inventory.stock_snapshot()["scrap"]==22 and w.inventory.stock_snapshot()["food"]==10,"worker targets stabilize after production reaches target")
 	var staged:=Save.read_best(path,w.config)
 	check(not staged.is_empty() and staged["data"]==last,"last valid session decodes exactly")
 	# Simulate failure at first rename, with valid completed temp snapshot.
@@ -227,12 +220,12 @@ func _run() -> void:
 	# Restore layout fixture is legitimate: no direct edits to a saved ledger.
 	check(Save.write(save_path,snapshot,w.config),"checkpoint valid after optimized topology")
 	var corruptions:=0
-	for field in ["gold","stock","cargo","cache"]:
+	for field in ["stock","cargo","cache"]:
 		var broken:=snapshot.duplicate(true)
 		broken["ledger"][field]=-1
 		if Save.decode(broken,w.config).is_empty() and not Save.write(save_path,broken,w.config):
 			corruptions+=1
-	check(corruptions==4 and Save.read_raw(save_path)==snapshot,"malformed saves cannot overwrite checkpoint")
+	check(corruptions==3 and Save.read_raw(save_path)==snapshot,"malformed saves cannot overwrite checkpoint")
 	Save.clear(save_path)
 	w.queue_free()
 	await process_frame

@@ -1,6 +1,7 @@
 extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Content = preload("res://scripts/core/content.gd")
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -9,7 +10,11 @@ const HQ := Vector3(0,0,4)
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
 const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
 const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
+## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
+## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
+const HOLDER_KINDS := ["depot","woodcutter_lodge","scavenger_hut","forager_hut"]
+const HUT_GOODS := {"woodcutter_lodge":"wood","scavenger_hut":"scrap","forager_hut":"food"}
 var ledger: Ledger
 var cfg: Dictionary
 var owned := {Vector2i(1,1):true}
@@ -25,6 +30,13 @@ var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
 var restoring_layout:=false
+## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
+var blueprints: Dictionary={}
+## The settlement tier (set by housing): buildings unlock with it.
+var tier:="survivors"
+## Paved cells (2x2 m settlement cells) and the A* weights path tiers give (nav point -> scale).
+var paved: Dictionary={}
+var path_scale: Dictionary={}
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
@@ -46,6 +58,8 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	for section in EXTRA_GOALS:
 		for point in EXTRA_GOALS[section].values():
 			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
+	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
+		blueprints[id]=true
 	_rebuild_nav()
 
 func _reserve_rect(rect: Rect2) -> void:
@@ -62,6 +76,28 @@ func _add_static(rect: Rect2) -> void:
 func cell_rect(c: Vector2i) -> Rect2:
 	return Rect2(Vector2(c)*STEP-Vector2(LIMIT,LIMIT),Vector2(STEP,STEP))
 
+## Settlement cell (2 m) containing a world point, or (-1,-1) outside the map.
+func cell_at(p: Vector3) -> Vector2i:
+	var c:=Vector2i(floori((p.x+LIMIT)/STEP),floori((p.z+LIMIT)/STEP))
+	return c if valid_cell(c) else Vector2i(-1,-1)
+
+## Path tiers make walking cheaper for A*: every nav point of a path cell gets weight 1/(1+bonus).
+## Existing routes stay valid (workers pick the cheaper way on their next trip).
+func apply_path_weights(bonuses: Dictionary) -> void:
+	path_scale={}
+	for c in bonuses:
+		var base:=Vector2i(c.x*2,c.y*2)
+		for dx in range(2):
+			for dy in range(2):
+				path_scale[base+Vector2i(dx,dy)]=1.0/(1.0+float(bonuses[c]))
+	for grid in [nav,worker_nav]:
+		if grid==null:
+			continue
+		for point in path_scale:
+			if not grid.is_point_solid(point):
+				grid.set_point_weight_scale(point,float(path_scale[point]))
+		grid.set_meta("routes",{})
+
 func cell_center(c: Vector2i) -> Vector3:
 	var p:=cell_rect(c).get_center()
 	return Vector3(p.x,0,p.y)
@@ -74,15 +110,60 @@ func valid_cell(c: Vector2i) -> bool:
 
 func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
 	var result: Array[Vector2i]=[]
-	if not TYPES.has(kind):
+	var size:=kind_size(kind)
+	if size==Vector2i.ZERO:
 		return result
-	var size: Vector2i=TYPES[kind]
 	if rotated:
 		size=Vector2i(size.y,size.x)
 	for x in range(size.x):
 		for y in range(size.y):
 			result.append(anchor+Vector2i(x,y))
 	return result
+
+func kind_size(kind: String) -> Vector2i:
+	if TYPES.has(kind):
+		return TYPES[kind]
+	var spec:=Content.building(cfg["content"],kind)
+	if spec.is_empty():
+		return Vector2i.ZERO
+	return Vector2i(int(spec["size"][0]),int(spec["size"][1]))
+
+func spec(kind: String) -> Dictionary:
+	return Content.building(cfg["content"],kind)
+
+func max_level(kind: String) -> int:
+	var s:=spec(kind)
+	return s["levels"].size() if not s.is_empty() else 0
+
+func level_spec(kind: String,level: int) -> Dictionary:
+	var s:=spec(kind)
+	if s.is_empty() or level<1 or level>s["levels"].size():
+		return {}
+	return s["levels"][level-1]
+
+## Tier needed to place a building: the data `unlock` field names a tier, or is a
+## start/prerequisite hint (workshop, shelter+planks, blueprint) that needs no tier.
+func unlock_rank(kind: String) -> int:
+	var rank:=Content.tier_rank(str(spec(kind).get("unlock","start")))
+	return maxi(rank,0)
+
+func has_blueprint(kind: String) -> bool:
+	var s:=spec(kind)
+	return not s.is_empty() and (not s["requires_blueprint"] or blueprints.has(kind))
+
+func grant_blueprint(kind: String) -> bool:
+	var s:=spec(kind)
+	if s.is_empty() or not s["requires_blueprint"]:
+		return false
+	blueprints[kind]=true
+	return true
+
+## Which map sections a region tag (farmland, shore) covers.
+func region_sections(tag: String) -> Array:
+	var out:Array=[]
+	for pair in cfg["content"]["buildings"]["region_tags"].get(tag,[]):
+		out.append(Vector2i(int(pair[0]),int(pair[1])))
+	return out
 
 func building_rect(cells: Array) -> Rect2:
 	var first: Vector2i=cells[0]
@@ -92,19 +173,36 @@ func building_rect(cells: Array) -> Rect2:
 	# Leave a small visible setback from cell edges.
 	return rect.grow(-0.15)
 
-func cost(kind: String) -> Dictionary:
+func _goods_text(costs: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for good in costs:
+		parts.append("%d %s" % [int(costs[good]),good])
+	return ", ".join(parts)
+
+func cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
-	var spec: Dictionary=cfg["expansion"] if kind=="claim" else cfg["buildings"].get(kind,{})
-	for k in ["wood","scrap","food","gold"]:
-		if spec.has(k):
-			result[k]=int(spec[k])
+	var source: Dictionary
+	if kind=="claim":
+		source=cfg["expansion"]
+	else:
+		source=level_spec(kind,level).get("cost",{})
+	for k in Ledger.KINDS:
+		if source.has(k):
+			result[k]=int(source[k])
 	return result
+
+func build_work(kind: String,level: int=1) -> int:
+	return int(level_spec(kind,level).get("build_work",1))
 
 func has_building(kind: String) -> bool:
 	for b in buildings:
 		if b["kind"]==kind:
 			return true
 	return false
+
+## The v0.20 gear gate: anywhere with a workbench (workshop or ammo bench).
+func has_workbench() -> bool:
+	return has_building("workshop") or has_building("ammo_bench")
 
 func opening_complete(assigned: bool) -> bool:
 	var p:=ledger.deposited_snapshot()
@@ -119,7 +217,7 @@ func adjacent(section: Vector2i) -> bool:
 			return true
 	return false
 
-func claim(section: Vector2i,assigned: bool,recovery_cost: Dictionary={}) -> bool:
+func claim(section: Vector2i,assigned: bool) -> bool:
 	if not adjacent(section):
 		last_result="Select an adjacent unowned section."
 		return false
@@ -127,18 +225,8 @@ func claim(section: Vector2i,assigned: bool,recovery_cost: Dictionary={}) -> boo
 		last_result="Complete deposits, assign a recruit, build a depot or guard post."
 		return false
 	var payment:=cost("claim")
-	if not recovery_cost.is_empty():
-		var missing:=int(payment["gold"])-ledger.gold()
-		if missing<=0:
-			last_result="Recovery not needed."
-			return false
-		payment["gold"]=ledger.gold()
-		payment["wood"]+=missing*int(cfg["market"]["recovery_wood_per_gold"])
-		if payment!=recovery_cost:
-			last_result="Invalid recovery payment."
-			return false
 	if not ledger.transact(payment,{}):
-		last_result="Claim needs surplus wood, scrap and gold."
+		last_result="Claim needs surplus goods: "+_goods_text(payment)+"."
 		return false
 	owned[section]=true
 	revision+=1
@@ -154,7 +242,9 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	for b in buildings:
 		blocks.append(b["rect"])
 	for site in sites:
-		blocks.append(site["rect"])
+		# Paving is walked on: its site never blocks movement.
+		if not site.get("walkable",false):
+			blocks.append(site["rect"])
 	blocks.append_array(extra)
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
@@ -172,6 +262,9 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 			for y in range(maxi(1,low.y),mini(46,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
+	for point in path_scale:
+		if not grid.is_point_solid(point):
+			grid.set_point_weight_scale(point,float(path_scale[point]))
 	grid.set_meta("routes",{})
 	return grid
 
@@ -269,6 +362,20 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
 		return {"ok":false,"reason":"Unknown building."}
+	if kind=="paving":
+		return {"ok":false,"reason":"Use the paving command on a cell."}
+	var building_spec:=spec(kind)
+	if not restoring_layout and not has_blueprint(kind):
+		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
+	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
+		return {"ok":false,"reason":"Unlocks at the %s tier." % Content.TIER_IDS[unlock_rank(kind)].capitalize()}
+	if building_spec.has("regions"):
+		var allowed:=false
+		for tag in building_spec["regions"]:
+			if region_sections(tag).has(section_of(anchor)):
+				allowed=true
+		if not allowed:
+			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
 	for c in cells:
 		if not valid_cell(c) or not owned.has(section_of(c)):
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
@@ -276,14 +383,14 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
-	if kind=="workshop" and planned_count("workshop")>0:
-		return {"ok":false,"reason":"One workshop per settlement."}
+	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
+		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
 	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
 		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
 		for b in buildings+sites:
-			if b["kind"]=="depot" and section_of(b["anchor"])==section:
+			if b["kind"]=="depot" and not b.get("upgrade",false) and section_of(b["anchor"])==section:
 				return {"ok":false,"reason":"One depot per section."}
 		if planned_count("depot")>=int(cfg["strategy"]["max_depots"]):
 			return {"ok":false,"reason":"Settlement depot limit reached."}
@@ -315,12 +422,15 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 func planned_count(kind: String) -> int:
 	var count:=0
 	for b in buildings+sites:
-		if b["kind"]==kind:
+		if b["kind"]==kind and not b.get("upgrade",false):
 			count+=1
 	return count
 
 func site_id(kind: String,anchor: Vector2i) -> String:
 	return "site_%s_%d_%d" % [kind,anchor.x,anchor.y]
+
+func upgrade_site_id(kind: String,anchor: Vector2i,level: int) -> String:
+	return "upgrade_%s_%d_%d_L%d" % [kind,anchor.x,anchor.y,level]
 
 func site_at(cell: Vector2i) -> int:
 	for i in range(sites.size()):
@@ -349,29 +459,116 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	return true
 
 ## Turn a finished site into the real building (the sim has already consumed the materials).
+## An upgrade site raises the existing building's level instead.
 func complete_site(id: String) -> bool:
 	for i in range(sites.size()):
 		if sites[i]["id"]==id:
 			var item: Dictionary=sites[i]
 			sites.remove_at(i)
-			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal")}
+			if item["kind"]=="paving":
+				paved[item["anchor"]]=true
+				revision+=1
+				last_result="Paving finished."
+				return true
+			if item.get("upgrade",false):
+				var index:=building_at(item["anchor"])
+				if index<0:
+					return false
+				buildings[index]["level"]=int(item["level_to"])
+				_register_holder(buildings[index])
+				revision+=1
+				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
+				return true
+			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":1}
 			buildings.append(building)
 			for c in item["cells"]:
 				occupied[c]=item["kind"]
-			if item["kind"]=="depot":
-				ledger.add_holder(depot_id(item["anchor"]),depot_capacity(item["anchor"]),item["access"])
+			_register_holder(building)
 			_rebuild_nav()
 			revision+=1
 			last_result=String(item["kind"]).replace("_"," ").capitalize()+" built."
 			return true
 	return false
 
+## Paving is a construction site on one cell: planks + scrap delivered, builder work, no timer.
+func place_paving_site(cell: Vector2i) -> bool:
+	if not valid_cell(cell) or not owned.has(section_of(cell)):
+		last_result="Pave a cell inside owned territory."
+		return false
+	if paved.has(cell) or occupied.has(cell) or site_at(cell)>=0:
+		last_result="That cell is already paved, built on or planned."
+		return false
+	var id:="pave_%d_%d" % [cell.x,cell.y]
+	if not ledger.reserve_for_site(id,cost("paving")):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append(_paving_item(cell))
+	revision+=1
+	last_result="Paving planned. Materials reserved; builders and transporters will pave it."
+	return true
+
+func _paving_item(cell: Vector2i) -> Dictionary:
+	var center:=cell_center(cell)
+	return {"id":"pave_%d_%d" % [cell.x,cell.y],"kind":"paving","anchor":cell,"rotated":false,"cells":[cell],"rect":cell_rect(cell).grow(-0.3),"access":center,"priority":"normal","walkable":true}
+
+## Start an upgrade: a site on an existing building whose materials are reserved now and
+## delivered/built by people like any other site. Atomic.
+func place_upgrade_site(cell: Vector2i) -> bool:
+	var index:=building_at(cell)
+	if index<0:
+		last_result="Select a constructed building."
+		return false
+	var item: Dictionary=buildings[index]
+	var kind: String=item["kind"]
+	var target:=int(item.get("level",1))+1
+	if target>max_level(kind):
+		last_result="Already at the highest level."
+		return false
+	for site in sites:
+		if site["anchor"]==item["anchor"]:
+			last_result="An upgrade or site is already planned here."
+			return false
+	var id:=upgrade_site_id(kind,item["anchor"],target)
+	if not ledger.reserve_for_site(id,cost(kind,target)):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append({"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
+	_rebuild_nav()
+	revision+=1
+	last_result=kind.replace("_"," ").capitalize()+" upgrade to level %d planned. Materials reserved." % target
+	return true
+
+func building_level(index: int) -> int:
+	return int(buildings[index].get("level",1)) if index>=0 and index<buildings.size() else 0
+
+## Add or resize the storage holder of a warehouse or hut building.
+func _register_holder(building: Dictionary) -> void:
+	var kind: String=building["kind"]
+	if not HOLDER_KINDS.has(kind):
+		return
+	var id:=holder_id(kind,building["anchor"])
+	var capacity:=holder_capacity_of(building)
+	if ledger.has_holder(id):
+		ledger.set_holder_capacity(id,capacity)
+	else:
+		ledger.add_holder(id,capacity,building["access"])
+		if HUT_GOODS.has(kind):
+			ledger.set_filter(id,[HUT_GOODS[kind]])
+
+func holder_capacity_of(building: Dictionary) -> int:
+	var level:=int(building.get("level",1))
+	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
+	if building["kind"]=="depot" and section_of(building["anchor"])==Vector2i(1,2):
+		capacity+=20
+	return capacity
+
 ## Remove a site's layout (cells and nav). Materials are handled by the caller.
 func remove_site(id: String) -> bool:
 	for i in range(sites.size()):
 		if sites[i]["id"]==id:
-			for c in sites[i]["cells"]:
-				occupied.erase(c)
+			if not sites[i].get("upgrade",false):
+				for c in sites[i]["cells"]:
+					occupied.erase(c)
 			sites.remove_at(i)
 			_rebuild_nav()
 			revision+=1
@@ -387,13 +584,12 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	if not ledger.transact(cost(kind),{}):
 		last_result="Insufficient surplus resources."
 		return false
-	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"]}
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
 	buildings.append(item)
 	for c in item["cells"]:
 		occupied[c]=kind
 	_rebuild_nav()
-	if kind=="depot":
-		ledger.add_holder(depot_id(anchor),depot_capacity(anchor),p["access"])
+	_register_holder(item)
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" built."
 	return true
@@ -426,8 +622,8 @@ func destination(role: String,from: Vector3,post: String="") -> Vector3:
 	return best
 
 ## Route to the nearest drop-off that has room; if every holder is full, the nearest one.
-func deposit_route(from: Vector3) -> Array[Vector3]:
-	var with_room:=deposit_route_with_room(from)
+func deposit_route(from: Vector3,good: String="") -> Array[Vector3]:
+	var with_room:=deposit_route_with_room(from,good)
 	return with_room if not with_room.is_empty() else _nearest_dropoff_route(from)
 
 func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
@@ -447,7 +643,7 @@ func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
 
 func at_depot(p: Vector3) -> bool:
 	for b in buildings:
-		if b["kind"]=="depot":
+		if HOLDER_KINDS.has(b["kind"]):
 			var offset:=Vector3(p.x,0,p.z)-Vector3(b["access"])
 			if offset.length()<=1.05:
 				return true
@@ -480,12 +676,21 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 	var item: Dictionary=buildings[index]
 	var kind: String=item["kind"]
 	var cap:=ledger.storage_capacity
-	if kind=="depot":
-		cap-=depot_capacity(item["anchor"])
+	if HOLDER_KINDS.has(kind):
+		cap-=holder_capacity_of(item)
+	for site in sites:
+		if site["anchor"]==item["anchor"]:
+			return {"ok":false,"reason":"Cancel the upgrade first.","refund":{}}
+	# Half of everything actually spent on the building, every level included.
+	var spent: Dictionary={}
+	for level in range(1,int(item.get("level",1))+1):
+		var level_cost:=cost(kind,level)
+		for key in level_cost:
+			spent[key]=int(spent.get(key,0))+int(level_cost[key])
 	var refund: Dictionary={}
 	var total:=0
-	for key in cost(kind):
-		var amount:=floori(float(cost(kind)[key])*float(cfg["strategy"]["demolition_refund"]))
+	for key in spent:
+		var amount:=floori(float(spent[key])*float(cfg["strategy"]["demolition_refund"]))
 		if amount>0:
 			refund[key]=amount
 			total+=amount
@@ -501,7 +706,7 @@ func demolish(cell: Vector2i) -> bool:
 	var item: Dictionary=buildings[p["index"]]
 	# Capacity and refund were validated together. No deletion and no partial refund.
 	# A depot's stock moves into the other holders first, then the refund is stored.
-	if item["kind"]=="depot" and not ledger.remove_holder(depot_id(item["anchor"])):
+	if HOLDER_KINDS.has(item["kind"]) and not ledger.remove_holder(holder_id(item["kind"],item["anchor"])):
 		last_result="Free storage for the reduced capacity and refund."
 		return false
 	if not ledger.transact({},p["refund"]):
@@ -536,6 +741,9 @@ func depot_count() -> int:
 func depot_id(anchor: Vector2i) -> String:
 	return "depot_%d_%d" % [anchor.x,anchor.y]
 
+func holder_id(kind: String,anchor: Vector2i) -> String:
+	return "%s_%d_%d" % [kind,anchor.x,anchor.y]
+
 ## Which holder a unit standing at this point drops goods into ("" if none).
 func holder_id_at(p: Vector3) -> String:
 	if Vector3(p.x,0,p.z).distance_to(HQ)<=0.2:
@@ -543,23 +751,23 @@ func holder_id_at(p: Vector3) -> String:
 	var best:=""
 	var best_distance:=INF
 	for b in buildings:
-		if b["kind"]=="depot":
+		if HOLDER_KINDS.has(b["kind"]):
 			var d:=(Vector3(p.x,0,p.z)-Vector3(b["access"])).length()
 			if d<=1.05 and d<best_distance:
-				best=depot_id(b["anchor"])
+				best=holder_id(b["kind"],b["anchor"])
 				best_distance=d
 	return best
 
 ## Nearest drop-off (by walking route) whose holder still has room; empty if none.
-func deposit_route_with_room(from: Vector3) -> Array[Vector3]:
+func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 	var best: Array[Vector3]=[]
 	var distance:=INF
 	var options: Array=[{"id":Ledger.HQ_ID,"point":HQ}]
 	for b in buildings:
-		if b["kind"]=="depot":
-			options.append({"id":depot_id(b["anchor"]),"point":b["access"]})
+		if HOLDER_KINDS.has(b["kind"]):
+			options.append({"id":holder_id(b["kind"],b["anchor"]),"point":b["access"]})
 	for option in options:
-		if ledger.holder_free(option["id"])<=0:
+		if ledger.holder_free(option["id"])<=0 or (not good.is_empty() and not ledger.accepts(option["id"],good)):
 			continue
 		var candidate:=worker_path(from,option["point"])
 		if candidate.is_empty():
@@ -571,7 +779,15 @@ func deposit_route_with_room(from: Vector3) -> Array[Vector3]:
 	return best
 
 func depot_capacity(anchor: Vector2i) -> int:
-	return int(cfg["buildings"]["depot"]["extra_storage"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
+	var index:=building_at_anchor(anchor)
+	var level:=int(buildings[index].get("level",1)) if index>=0 else 1
+	return int(level_spec("depot",level)["capacity"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
+
+func building_at_anchor(anchor: Vector2i) -> int:
+	for i in range(buildings.size()):
+		if buildings[i]["anchor"]==anchor:
+			return i
+	return -1
 
 func post_key(anchor: Vector2i) -> String:
 	return "Post %d,%d" % [anchor.x,anchor.y]
@@ -625,12 +841,14 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		var level: Variant=record.get("priority","normal")
 		if not level is String or not cfg["jobs"]["building_weights"].has(level):
 			return false
-		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level}
+		var saved_level: Variant=record.get("level",1)
+		if not saved_level is int or saved_level<1 or saved_level>max_level(kind):
+			return false
+		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level,"level":saved_level}
 		buildings.append(item)
 		for cell in item["cells"]:
 			occupied[cell]=kind
-		if kind=="depot":
-			ledger.add_holder(depot_id(anchor),depot_capacity(anchor),access)
+		_register_holder(item)
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
@@ -640,6 +858,23 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
 			return false
 		var site_kind: String=record["kind"]
+		if site_kind=="paving":
+			var pcell: Vector2i=record["anchor"]
+			if not valid_cell(pcell) or not owned.has(section_of(pcell)) or paved.has(pcell) or occupied.has(pcell):
+				return false
+			sites.append(_paving_item(pcell))
+			continue
+		if record.get("upgrade",false)==true:
+			var host:=building_at_anchor(record["anchor"])
+			var target: Variant=record.get("level_to")
+			if host<0 or buildings[host]["kind"]!=site_kind or not target is int or target!=int(buildings[host].get("level",1))+1 or target>max_level(site_kind):
+				return false
+			var upgrade_level: Variant=record.get("priority","normal")
+			if not upgrade_level is String or not cfg["jobs"]["building_weights"].has(upgrade_level):
+				return false
+			var host_item: Dictionary=buildings[host]
+			sites.append({"id":upgrade_site_id(site_kind,record["anchor"],target),"kind":site_kind,"anchor":host_item["anchor"],"rotated":host_item["rotated"],"cells":host_item["cells"],"rect":host_item["rect"],"access":host_item["access"],"priority":upgrade_level,"upgrade":true,"level_to":target})
+			continue
 		var site_preview:=preview(site_kind,record["anchor"],record["rotated"])
 		if not site_preview["ok"]:
 			return false
@@ -652,6 +887,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			occupied[cell]="site"
 		_rebuild_nav()
 	restoring_layout=false
+	_rebuild_nav()
 	revision+=1
 	return true
 

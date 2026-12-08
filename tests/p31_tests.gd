@@ -22,7 +22,7 @@ func check(ok: bool,caption: String) -> void:
 		printerr("FAIL: ",caption)
 func _run() -> void:
 	var cfg:=Config.load_data()
-	var ledger:=Ledger.new(20,500,{"wood":150,"scrap":150,"food":10,"gold":10})
+	var ledger:=Ledger.new(20,500,{"wood":150,"scrap":150,"food":10 })
 	ledger.reserves=cfg["economy"]["reserve"].duplicate()
 	var gear:=Strategy.new(ledger,cfg)
 	check(gear.buy("ranged",true,false) and gear.equip_weapon("ranged"),"ranged available")
@@ -76,18 +76,18 @@ func _run() -> void:
 	check(ledger.stock_snapshot()["wood"]==before["wood"]+5,"worker cargo conserved")
 	worker.queue_free()
 	await process_frame
-	# Reproduce previous economic hole, then verify the non-transferable recovery.
-	var poor:=Ledger.new(20,500,{"wood":100,"scrap":100,"food":100,"gold":10})
+	# Phase 2 M1: the gold economic hole (and its recovery path) no longer exists;
+	# recruiting is a plain goods transaction that never spends protected reserves.
+	var poor:=Ledger.new(20,500,{"wood":100,"scrap":100,"food":100})
 	poor.reserves=cfg["economy"]["reserve"].duplicate()
 	var econ:=Economy.new(poor,cfg)
-	econ.complete_contract()
-	for kind in ["wood","scrap","food"]:
-		econ.trade(kind,"sell",10)
-		econ.trade(kind,"buy",10)
-	econ.recruit()
-	check(poor.gold()<10 and econ.contract_done and econ.sell_left.values().all(func(v):return v==0),"bad trade sequence exhausts ordinary gold")
-	var recovery:=econ.recovery_cost({"wood":30,"scrap":20,"gold":10})
-	check(recovery["wood"]==40 and recovery["gold"]==0,"recovery substitutes only missing gold, never mints it")
+	var before_food:=int(poor.stock_snapshot()["food"])
+	var recruited:=econ.recruit()
+	check(recruited>=0 and int(poor.stock_snapshot()["food"])==before_food-int(cfg["workers"]["recruit_cost"]["food"]),"recruiting costs goods exactly")
+	var drained:=Ledger.new(20,500,{"wood":5,"scrap":0,"food":5})
+	drained.reserves=cfg["economy"]["reserve"].duplicate()
+	var broke:=Economy.new(drained,cfg)
+	check(broke.recruit()==-1 and drained.stock_snapshot()["food"]==5,"unaffordable recruit changes nothing")
 	var world:=MAIN.instantiate() as World
 	root.add_child(world)
 	await process_frame

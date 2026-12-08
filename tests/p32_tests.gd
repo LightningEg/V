@@ -66,7 +66,7 @@ func fund_cost(world: World,cost: Dictionary) -> bool:
 	return true
 func opening(world: World,mode: String) -> bool:
 	if mode=="recruitment":
-		if not fund_cost(world,{"food":6}) or not world.faction_command("recruit",-1,"",1):
+		if world.debug_admit_survivor()<0:
 			return false
 	if not gather(world,"wood",12) or not gather(world,"scrap",8):
 		return false
@@ -101,45 +101,28 @@ func _run() -> void:
 	for mode in ["tool","logistics","recruitment"]:
 		var world:=make_world()
 		check(world.boot_ok and opening(world,mode),"starting stock → "+mode+" → depot, no grants")
-		var before_gold:=world.inventory.gold()
 		var cost:=world.settlement.cost("claim")
-		var recovery:=before_gold<int(cost["gold"])
-		if recovery:
-			cost=world.faction.recovery_cost(cost)
 		check(fund_cost(world,cost),"produce first claim materials: "+mode)
-		var action: String="claim_recovery" if recovery else "claim"
-		check(world.strategy_command(action,"claim",Vector2i(0,1)),"first claim reachable: "+mode+" · "+world.settlement.last_result)
-		check(world.settlement.owned.size()==2 and world.faction.market_stage==1 and world.inventory.gold()==0,"claim spends existing gold only: "+mode)
+		check(world.strategy_command("claim","claim",Vector2i(0,1)),"first claim reachable: "+mode+" · "+world.settlement.last_result)
+		check(world.settlement.owned.size()==2,"claim spends goods only: "+mode)
 		check(world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"reserves intact: "+mode)
-		print("PROGRESSION ",mode," stock=",world.inventory.stock_snapshot()," gold=",world.inventory.gold()," population=",world.recruits.size()," land=",world.settlement.owned.size())
+		print("PROGRESSION ",mode," stock=",world.inventory.stock_snapshot()," population=",world.recruits.size()," land=",world.settlement.owned.size())
 		world.queue_free()
 		await process_frame
-	# Bad market sequence with finite stock. Same funded fixture as prior diagnostic, then demonstrate actual recovery and restock.
-	var ledger:=Ledger.new(20,500,{"wood":140,"scrap":140,"food":100,"gold":10})
+	# Phase 2 M1: the market and gold recovery no longer exist. A depleted ledger can still
+	# recruit and claim from plain gathered goods without minting anything.
+	var ledger:=Ledger.new(20,500,{"wood":140,"scrap":140,"food":100})
 	ledger.reserves=cfg["economy"]["reserve"].duplicate()
 	var econ:=Economy.new(ledger,cfg)
 	var town:=Settlement.new(ledger,cfg)
-	econ.complete_contract()
-	for kind in Ledger.KINDS:
-		econ.trade(kind,"sell",10)
-		econ.trade(kind,"buy",10)
-	econ.recruit()
-	check(ledger.gold()==0 and econ.sell_left.values().all(func(v):return v==0),"exhaust every ordinary gold source")
-	check(econ.recruit(true)>=0 and ledger.gold()==0,"recovery recruitment does not mint gold")
-	check(town.place("depot",Vector2i(8,10),false),"recovery fixture depot")
+	check(econ.recruit()>=0 and econ.recruit(true)>=0,"recruit and rescue recruit both cost goods only")
+	check(town.place("depot",Vector2i(8,10),false),"fixture depot")
 	ledger.gather([{"id":"w","kind":"wood"}],12,1)
 	ledger.gather([{"id":"s","kind":"scrap"}],8,1)
 	ledger.deposit()
-	var payment:=econ.recovery_cost(town.cost("claim"))
-	var bad:=payment.duplicate()
-	bad["wood"]-=1
-	check(not town.claim(Vector2i(0,1),true,bad),"forged recovery rejected")
-	check(town.claim(Vector2i(0,1),true,payment) and ledger.gold()==0,"claim recovered after all finite income exhausted")
-	econ.on_claim(town.owned.size())
-	check(econ.sell_left["wood"]==5,"new territory unlocks finite offers")
-	econ.trade("wood","sell",1)
-	econ.on_claim(town.owned.size())
-	check(econ.sell_left["wood"]==4,"same territory cannot refresh market twice")
+	var payment:=town.cost("claim")
+	var total_before:=ledger.stock_total()
+	check(town.claim(Vector2i(0,1),true) and ledger.stock_total()==total_before-int(payment["wood"])-int(payment["scrap"])-int(payment["food"]),"claim consumes exactly its goods cost")
 	check(town.regional_factor("wood")==0.85 and town.regional_factor("scrap")==1.0,"regional specialization only affects intended work")
 	check(not town.place("depot",Vector2i(8,14),false),"second depot in same section blocked")
 	# Real dynamic route segments and actor travel, not a vacuous all() on an empty route.
@@ -163,7 +146,7 @@ func _run() -> void:
 	var before: int=world.inventory.stock_snapshot()["wood"]
 	run_workers(world,60)
 	check(world.inventory.stock_snapshot()["wood"]==before,"no pointless production after target")
-	world.faction_command("sell",-1,"wood",5)
+	check(world.inventory.transact({"wood":5},{}),"spend five wood (storage rule fixture)")
 	run_workers(world,100)
 	check(world.inventory.stock_snapshot()["wood"]==32,"production resumes after stock falls")
 	world.faction_command("target",-1,"wood",0)
@@ -182,7 +165,7 @@ func _run() -> void:
 	check(world.recruits[0].state=="idle" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
-	check(fund_cost(world,world.settlement.cost("workshop")) and Build.place(world,"workshop",Vector2i(8,14),true),"workshop for save")
+	check(fund_cost(world,world.settlement.cost("ammo_bench")) and Build.place(world,"ammo_bench",Vector2i(8,14),true),"ammo bench for save")
 	check(fund_cost(world,world.strategy.cost("ranged")) and world.strategy_command("upgrade","ranged"),"ranged unlocked from actual gathered stock")
 	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
 	world.strategy_command("store_ammo","ammo")
@@ -194,7 +177,7 @@ func _run() -> void:
 	check(world.save_checkpoint(path),"atomic snapshot written")
 	check(Save.read_raw(path)==snap,"serialized data exact roundtrip")
 	var malformed:=snap.duplicate(true)
-	malformed["ledger"]["gold"]=-1
+	malformed["ledger"]["stock"]["wood"]=-1
 	check(Save.decode(malformed,cfg).is_empty() and not Save.write(path,malformed,cfg),"invalid state rejected without replacing save")
 	world.faction_command("target",-1,"wood",49)
 	var snap2:=Save.capture(world)
@@ -204,7 +187,7 @@ func _run() -> void:
 	check(fresh.load_checkpoint(path) and fresh.paused_game,"restore into new world paused")
 	check(fresh.inventory.stock_snapshot()==snap2["ledger"]["stock"] and fresh.inventory.cargo_snapshot()==snap2["ledger"]["cargo"] and fresh.inventory.cache_snapshot()==snap2["ledger"]["cache"],"stock cargo cache exactly restored")
 	check(fresh.strategy.ammo_locker==snap2["gear"]["locker"] and fresh.strategy.unlocked==snap2["gear"]["unlocked"] and fresh.settlement.owned.size()==2 and fresh.settlement.buildings.size()==2,"gear, buildings and land restored")
-	check(fresh.faction.targets==snap2["faction"]["targets"] and fresh.faction.buy_left==snap2["faction"]["buy"] and fresh.faction.assignments==snap2["faction"]["assignments"],"targets, market and assignments restored")
+	check(fresh.faction.targets==snap2["faction"]["targets"] and fresh.faction.assignments==snap2["faction"]["assignments"],"targets and assignments restored")
 	var same_cargo:=true
 	for i in range(fresh.recruits.size()):
 		same_cargo=same_cargo and fresh.recruits[i].cargo==snap2["workers"][i]["cargo"] and fresh.recruits[i].position==snap2["workers"][i]["position"]
