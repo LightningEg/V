@@ -1,6 +1,6 @@
 # Reference-player bot: baseline report (Phase 2 M7, updated by Phase 2.5)
 
-Produced by `tests/m7_report.gd` driving `scripts/tools/reference_bot.gd` (commands + hero steering only, no sim writes). Desktop headless Godot 4.4.1, deterministic sim, seed 1, 120 simulated minutes, default map. Full report: `godot --headless --script res://tests/m7_report.gd -- --minutes=120 --seed=1`. Gate mode (no arguments) runs seeds 1-3 for up to 30 minutes and requires the **median** Settlers time in 15-25 min. Targets are measurements of this bot, never pacing gates.
+Produced by `tests/m7_report.gd` driving `scripts/tools/reference_bot.gd` (commands + hero steering only, no sim writes). Desktop headless Godot 4.4.1, deterministic sim, seed 1, 120 simulated minutes, default map, finite fields. Full report: `godot --headless --script res://tests/m7_report.gd -- --minutes=120 --seed=1`. Gate mode (no arguments) runs seeds 1-3 for up to 30 minutes and requires the **median** Settlers time in 15-25 min. Targets are measurements of this bot, never pacing gates.
 
 ```
 === Reference bot report: seed 1, 120 simulated minutes ===
@@ -49,6 +49,10 @@ roles (working / walking / idle):
   wood x3  4% / 15% / 81%
   scrap x2  0% / 6% / 94%
   food x2  2% / 16% / 82%
+fields:
+  food 160/160
+  scrap 146/300
+  wood 260/260
 houses:
   house_10_16 residents 4 supplied true buffer 8
   house_14_16 residents 3 supplied true buffer 8
@@ -65,8 +69,8 @@ M7 reference bot: 1/1 checks passed
 ```
 
 ## Reading the baseline (2026-12-08)
-- Settlers: seeds 1-3 give 18, 18, 22 min (median 18) with the GDD value restored (6 people in supplied houses). The M7 tune to 5 is reverted: with the improved bot it gave 14 min, below the window, and the economy audit's own test (`econ_tests`) passes with 6 once the bot pins operators.
-- The bot now: pins one operator per station that is short (jobs/staff), keeps a builder and two transporters first, buys metal then the smelter blueprint from the first Rust Road Traders visit (day 6; `rr3` stock raised 2 -> 3 so the 3 metal for `rr5` are buyable), claims the farmland section for the herb garden, builds depots per section, steers the hero to the smelter/workshop while tools are short, upgrades one house to L2 when a tool exists, and un-sticks the hero when it stops moving (the worker grid is coarser than the hero's collision rectangles).
-- Engineers: NOT reached in 120 min. Observed blockers: (1) only 12 people (population cap) and the founders keep three shelter beds, so at most 9 people live in houses while Engineers need 10 Settlers in supplied houses (owner decision WO-11; retiring shelters shrinks the cap and was rejected); (2) transport throughput: with 12 people the 22 open transport jobs are served by two or three carriers, so construction sites wait for planks; (3) the hero does ~80% of the carrying. The Engineers time (target about 1.5 h) is therefore unmeasured.
-- Bug found by the 120-min run and fixed: `SimJobRunner` assigned an untyped array to `worker.route` when the settlement changed under a travelling worker (script error in rare timing); now `route.assign(...)`.
-- Open design observations: one wanderer per day makes Settlers day-count bound (about day 7-9 at the earliest); storage fills with side products unless production is pinned down; the first winter (days 8-10) briefly un-supplies houses until fuel arrives.
+- Settlers: seeds 1-3 give 18, 18, 22 min (median 18) with the GDD value (6 people in supplied houses; M7's 5 reverted) and finite fields (wood 260 +40/day, scrap 300, food 160 +40/day; see `gather.fields`).
+- The bot pins one operator per short station (jobs/staff), keeps a builder and two transporters first, buys metal then the smelter blueprint from the first Rust Road Traders visit (`rr3` stock 3 so the 3 metal for `rr5` are buyable), claims farmland for the herb garden, builds a depot per section, steers the hero to the smelter/workshop while tools are short, upgrades one house to L2 when a tool exists, and un-sticks the hero when it stops moving (the worker grid is coarser than the hero's collision rectangles).
+- Engineers (now 8 housed Settlers + supplied L2 house, owner decision): NOT reached in 120-150 min. After Settlers the smelter/workshop sites wait for planks: transport jobs for houses, stations and sites compete for 2-3 carriers over long routes, and the hero (about 80% of carrying) cannot withdraw inputs from storage for the smelter. Tried and rejected: build-first priority (froze supply and the economy), more transporters (starved the build plan), retiring shelters (shrinks the population cap). The Engineers time (target about 1.5 h) is unmeasured.
+- Likely levers for a later pass (owner/design): hero storage withdrawal, a station-input priority category, shorter carrier routes (depot per section helps), transporter count in the People panel defaults.
+- Bug found by the long runs and fixed: `SimJobRunner` assigned an untyped array to `worker.route` when the settlement changed under a travelling worker (script error); now `route.assign(...)`.
