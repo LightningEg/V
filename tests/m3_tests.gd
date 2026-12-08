@@ -275,6 +275,14 @@ func _run() -> void:
 	var slow := make(410)
 	fast.workers[0].actions["gather"] = 200
 	for pair in [fast, slow]:
+		# Measure the gather bonus, not walking: deep starting trees and no scattered ones (Phase 3).
+		for id in pair.fields.order.duplicate():
+			if str(id) in ["wood_0", "wood_1", "wood_2"]:
+				pair.fields.nodes[id]["units"] = 900
+				pair.fields.nodes[id]["max"] = 900
+			elif pair.fields.nodes[id]["kind"] == "wood":
+				pair.fields._remove(id)
+		pair.fields._sync_blocking()
 		pair.faction.set_target("wood", 300)
 		assign(pair, 0, "wood")
 		run(pair, 3000)

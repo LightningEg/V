@@ -86,6 +86,12 @@ func _nodes() -> void:
 		if not a.settlement.section_of(cell) in home:
 			off_region += 1
 	check(f.order.size() >= 60 and per_kind["wood"] >= 30 and per_kind["scrap"] >= 18 and per_kind["food"] >= 15, "the map holds many trees, scrap piles and bushes (%s)" % str(per_kind))
+	var farm_side := 0
+	for id in f.order:
+		var fc: Vector2i = a.settlement.cell_at(f.nodes[id]["point"])
+		if a.settlement.section_of(fc) == Vector2i(0, 2) and fc.x % 8 >= 4:
+			farm_side += 1
+	check(farm_side == 0, "the town-side half of the Farmland stays free for farms and herb gardens (%d nodes there)" % farm_side)
 	check(off_region == 0, "each resource lives in its own region: trees in the Timber reserve and Woodland, scrap in the Scrapyard and Salvage yard, berries on Farmland (%d elsewhere)" % off_region)
 	check(not clash and not bad_place, "no two scattered nodes share a cell; none in the nest, on a building or on a protected cell")
 	check(in_hq_section == 0, "no scattered node lands in the HQ section (your first building land stays clear)")

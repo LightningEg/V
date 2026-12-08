@@ -18,11 +18,12 @@ const SECTION_MIX := {
 	Vector2i(0, 0): {"wood": 14, "scrap": 0, "food": 0},
 	Vector2i(0, 1): {"wood": 16, "scrap": 0, "food": 2},
 	Vector2i(2, 1): {"wood": 0, "scrap": 9, "food": 0},
-	Vector2i(0, 2): {"wood": 0, "scrap": 0, "food": 12},
+	Vector2i(0, 2): {"wood": 0, "scrap": 0, "food": 10},
 	Vector2i(2, 2): {"wood": 0, "scrap": 9, "food": 0},
 }
 ## Where new trees sprout and new scrap piles turn up (the forest and the scrap regions).
 const REGIONS_OF := {"wood": [Vector2i(0, 0), Vector2i(0, 1)], "scrap": [Vector2i(2, 1), Vector2i(2, 2)], "food": [Vector2i(0, 2)]}
+const FARMLAND := Vector2i(0, 2)
 ## The three starting trees have solid trunks in the world: they stay put and grow back in place.
 const FIXED_TREES := ["wood_0", "wood_1", "wood_2"]
 var _world_ref: WeakRef
@@ -69,7 +70,7 @@ func generate(seed_value: int) -> void:
 	for section in sections:
 		for kind in KINDS:
 			for i in range(int(SECTION_MIX[section][kind])):
-				var cell := _free_cell(rng, [section])
+				var cell := _free_cell(rng, [section], kind)
 				if cell.x < 0:
 					continue
 				var id := "%s_n%d" % [kind, index]
@@ -80,7 +81,7 @@ func generate(seed_value: int) -> void:
 	revision += 1
 
 ## A random buildable-looking, walkable, unused cell in one of the sections (or (-1,-1)).
-func _free_cell(rng: RandomNumberGenerator, sections: Array) -> Vector2i:
+func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") -> Vector2i:
 	var town = sim.settlement
 	var used := {}
 	for id in order:
@@ -88,7 +89,10 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array) -> Vector2i:
 			used[town.cell_at(nodes[id]["point"])] = true
 	for attempt in range(40):
 		var section: Vector2i = sections[rng.randi_range(0, sections.size() - 1)]
-		var cell := Vector2i(section.x * town.SECTION + rng.randi_range(0, town.SECTION - 1), section.y * town.SECTION + rng.randi_range(0, town.SECTION - 1))
+		# Berry bushes keep to the outer (west) half of the Farmland: the half next to town stays
+		# free for farms and herb gardens, which can only be built on farmland.
+		var max_x: int = 3 if kind == "food" and section == FARMLAND else town.SECTION - 1
+		var cell := Vector2i(section.x * town.SECTION + rng.randi_range(0, max_x), section.y * town.SECTION + rng.randi_range(0, town.SECTION - 1))
 		# The outer ring hugs the boundary wall (and the corner the clamped hero can reach): keep it clear.
 		if cell.x == 0 or cell.y == 0 or cell.x == town.GRID - 1 or cell.y == town.GRID - 1:
 			continue
