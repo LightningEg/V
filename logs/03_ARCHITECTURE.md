@@ -68,7 +68,7 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 ## Phase 3 additions (2026-12-08)
 | File | Responsibility |
 |---|---|
-| scripts/sim/sim_fields.gd | Resource nodes (rewritten): seeded generation (`generate`), per-node units, worker claims (`claim`/`release`/`claimed_by`), `take_node`, compatibility `take(kind, point, want)` within reach, day tick (regrowth, clearing, random scrap), `node_cells` blocking in `settlement`, facts rows per kind, save `{nodes:[[id,kind,x,z,units,max,regrow]], spawned}`; old WO-06 amount dictionaries are accepted and keep the fresh map. `sim.resource_nodes` mirrors the node list for the hero. |
+| scripts/sim/sim_fields.gd | Resource nodes (rewritten): seeded generation (`generate`), per-node units, worker claims (`claim`/`release`/`claimed_by`), `take_node`, compatibility `take(kind, point, want)` within reach, day tick (cut trees removed and re-sprouted in `REGIONS_OF["wood"]` via `replant`, bush refill, clearing, random scrap in the scrap regions), `node_cells` blocking in `settlement`, facts rows per kind, save `{nodes:[[id,kind,x,z,units,max,regrow]], spawned, replant, planted}` (last two optional); old WO-06 amount dictionaries are accepted and keep the fresh map. `sim.resource_nodes` mirrors the node list for the hero. |
 | scripts/sim/sim_worker.gd | `TASK_ROLES` (generalist, gatherer, maker) choose a task by need; `gather_node`; gatherers roam from node to node (`gather.nodes.roam`, default 9 m). |
 | scripts/sim/sim_job_board.gd | `gatherer_choice`, `maker_choice`. |
 | scripts/sim/sim_hero_work.gd | hero gathers only from live nodes, one unit per hit node; `station_shortfall`, `fetch_for_stations`; deposit keeps `sim.hero_fetch`. |

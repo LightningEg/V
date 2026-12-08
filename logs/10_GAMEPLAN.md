@@ -90,3 +90,6 @@ What to cut or hide for a proper game: tabs and systems a new player doesn't nee
 3. **Scrap:** never regrows, new piles only from claimed land and exploration (recommended), *or* slow regrowth?
 4. **Final goal for Phase 4:** a "win" moment (beacon/convoy) and keep playing after — OK?
 5. Start with **P1 (grid placement)** first, or **P2 (scattered resources)** first? Recommended: P1, it's smaller and you'll feel it immediately.
+
+### Owner follow-up (2026-12-08): trees move, resources by region
+- "Make trees disappear and appear somewhere else, concentrated in the forest grid so I can build a chain nearby." Done: a cut tree is removed and a new one sprouts at a random free cell of the Timber reserve / Woodland after 3 days; scrap only in the Scrapyard / Salvage yard; berries on Farmland. Other regions are open land. The three starting trees keep growing back in place (their trunks are solid world objects).

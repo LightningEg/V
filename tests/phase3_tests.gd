@@ -68,6 +68,7 @@ func _nodes() -> void:
 	var clash := false
 	var bad_place := false
 	var in_hq_section := 0
+	var off_region := 0
 	for id in f.order:
 		var node: Dictionary = f.nodes[id]
 		per_kind[node["kind"]] += 1
@@ -81,7 +82,11 @@ func _nodes() -> void:
 			bad_place = true
 		if a.settlement.section_of(cell) == Vector2i(1, 1):
 			in_hq_section += 1
-	check(f.order.size() >= 80 and per_kind["wood"] >= 40 and per_kind["scrap"] >= 20 and per_kind["food"] >= 15, "the map holds many trees, scrap piles and bushes (%s)" % str(per_kind))
+		var home: Array = f.REGIONS_OF[node["kind"]] + ([Vector2i(0, 1)] if node["kind"] == "food" else [])
+		if not a.settlement.section_of(cell) in home:
+			off_region += 1
+	check(f.order.size() >= 60 and per_kind["wood"] >= 30 and per_kind["scrap"] >= 18 and per_kind["food"] >= 15, "the map holds many trees, scrap piles and bushes (%s)" % str(per_kind))
+	check(off_region == 0, "each resource lives in its own region: trees in the Timber reserve and Woodland, scrap in the Scrapyard and Salvage yard, berries on Farmland (%d elsewhere)" % off_region)
 	check(not clash and not bad_place, "no two scattered nodes share a cell; none in the nest, on a building or on a protected cell")
 	check(in_hq_section == 0, "no scattered node lands in the HQ section (your first building land stays clear)")
 	check(a.resource_nodes.size() == f.order.size(), "every node is a gather target for the hero (sim.resource_nodes)")
@@ -94,13 +99,26 @@ func _nodes() -> void:
 	var blocked: Dictionary = a.settlement.preview("well", free, false, [])
 	check(not blocked["ok"] and str(blocked["reason"]).contains("tree is in the way"), "a tree blocks building on its cell: " + str(blocked["reason"]))
 	f.take_node("wood_test", 999)
-	check(a.settlement.preview("well", free, false, [])["ok"], "once cut (a stump) the cell can be built on")
-	check(a.settlement.place("well", free, false, []), "a well is built on the stump")
+	check(not f.nodes.has("wood_test") and not a.resource_nodes.any(func(r): return r["id"] == "wood_test"), "a cut tree is gone (no stump left behind)")
+	check(f.replant.size() == 1, "and a new tree is waiting to sprout somewhere in the forest")
+	check(a.settlement.preview("well", free, false, [])["ok"], "once cut the cell can be built on")
+	check(a.settlement.place("well", free, false, []), "a well is built where the tree stood")
 	var regrow_days := int(f.cfg["wood"]["regrow_days"])
+	var wood_before: Array = f.order.filter(func(id): return f.nodes[id]["kind"] == "wood")
 	for d in range(regrow_days):
 		a.clock.ticks = (d + 1) * 1200 - 1
 		a.step()
-	check(not f.nodes.has("wood_test"), "a stump under a building never grows back (the node is gone)")
+	var sprouted: Array = f.order.filter(func(id): return f.nodes[id]["kind"] == "wood" and not id in wood_before)
+	check(sprouted.size() == 1 and f.replant.is_empty(), "after %d days a new tree sprouts (%s)" % [regrow_days, str(sprouted)])
+	check(not sprouted.is_empty() and a.settlement.section_of(a.settlement.cell_at(f.nodes[sprouted[0]]["point"])) in f.REGIONS_OF["wood"] and a.settlement.cell_at(f.nodes[sprouted[0]]["point"]) != free, "it sprouts at another spot inside the forest regions, not where the old tree stood")
+	var twin1 := make(5)
+	var twin2 := make(5)
+	for twin in [twin1, twin2]:
+		twin.fields.take_node("wood_n0", 999)
+		for d in range(regrow_days):
+			twin.clock.ticks = (d + 1) * 1200 - 1
+			twin.step()
+	check(twin1.fields.snapshot() == twin2.fields.snapshot() and twin1.fields.nodes.has("wood_r0"), "new trees sprout at the same spots for the same seed and day")
 	# New scrap piles turn up each day at random free spots, capped, deterministic by seed and day.
 	var before: int = f.live_count("scrap")
 	a.clock.ticks = (regrow_days + 1) * 1200 - 1
@@ -144,6 +162,7 @@ func _roaming() -> void:
 	for id in f.order:
 		if f.nodes[id]["kind"] == "wood":
 			units_before += f.units_of(id)
+	sim.faction.set_target("wood", 200)
 	assign(sim, 0, "wood")
 	assign(sim, 1, "wood")
 	run(sim, 30)
@@ -157,11 +176,7 @@ func _roaming() -> void:
 			units_after += f.units_of(id)
 	var produced: int = sim.workers[0].produced + sim.workers[1].produced
 	check(produced > 0 and units_before - units_after == produced, "wood is conserved: units out of trees = units gathered (%d)" % produced)
-	var stumps := 0
-	for id in f.order:
-		if f.nodes[id]["kind"] == "wood" and f.units_of(id) == 0:
-			stumps += 1
-	check(stumps >= 3, "gatherers cut tree after tree, leaving stumps (%d)" % stumps)
+	check(f.replant.size() >= 3, "gatherers cut tree after tree; each cut tree is gone and waits to sprout again (%d)" % f.replant.size())
 	check(int(sim.inventory.stock_snapshot()["wood"]) > 12, "the wood reached storage (%d)" % int(sim.inventory.stock_snapshot()["wood"]))
 
 # --- four jobs ---------------------------------------------------------------------------------
