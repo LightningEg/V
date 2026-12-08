@@ -970,10 +970,31 @@ func _update_goal_ribbon() -> void:
 			var settlers: int = sim.housing.housed_count(1)
 			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
 			hud.objective_line.text="Goal · Engineers: %d/%d Settlers · supplied L2 house %s" % [mini(settlers,int(need2["settlers"])),int(need2["settlers"]),"✓" if l2 else "✗"]
+			hud.objective_line.text+="\n"+_engineers_steps()
 			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
 		_:
 			hud.objective_line.text="Goal · keep your outpost supplied and growing"
 			hud.update_goal_progress(-1.0)
+
+## The steps toward Engineers, in order, as facts (WO-10).
+func _engineers_steps() -> String:
+	var steps: PackedStringArray=[]
+	var stock: Dictionary=sim.inventory.stock_snapshot()
+	var has_house_l2:=false
+	for hid in sim.housing.house_ids():
+		var hb: Dictionary=sim.housing.building_of(hid)
+		if hb["kind"]=="house" and sim.housing.level_of(hb)>=2:
+			has_house_l2=true
+	if not has_house_l2:
+		steps.append("1 Upgrade a house to L2 (needs %d tools)" % int(settlement.cost("house",2).get("tools",1)))
+	if int(stock["tools"])<1 and not has_house_l2:
+		if not settlement.blueprints.has("smelter"):
+			steps.append("2 Tools: the smelter blueprint comes from the Rust Road Traders caravan")
+		else:
+			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until Engineers do")
+	if int(stock["medicine"])<1 and sim.station_ids().filter(func(k): return k.begins_with("herb_garden")).is_empty():
+		steps.append("3 Medicine: build a herb garden on farmland")
+	return "\n".join(steps) if not steps.is_empty() else "Keep the L2 house supplied with tools and medicine each day."
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]

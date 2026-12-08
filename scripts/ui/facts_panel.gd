@@ -151,4 +151,9 @@ func refresh(world,show_panel: bool) -> void:
 			if float(shares[k]) >= 0.005:
 				parts.append("%s %d%%" % [str(k).replace("_"," "),roundi(float(shares[k])*100.0)])
 		b.text="%s · %s · %s" % [str(r["kind"]).capitalize(),str(r["recipe"]).replace("_"," "),", ".join(parts) if not parts.is_empty() else str(r["state"])]
+		if str(r.get("why","")) != "":
+			b.text+="\n"+str(r["why"])
+			b.custom_minimum_size.y=72
+		else:
+			b.custom_minimum_size.y=46
 		i+=1

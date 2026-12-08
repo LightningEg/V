@@ -9,12 +9,26 @@ func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
 	var minutes := 30
-	var seed_value := 7
+	var seed_value := -1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = int(a.substr(10))
 		if a.begins_with("--seed="):
 			seed_value = int(a.substr(7))
+	if seed_value < 0:
+		# Gate mode: Settlers must land in 15-25 min for the median of three seeds.
+		var times: Array = []
+		for sd in [1, 2, 3]:
+			times.append(_settlers_time(sd, 30))
+		times.sort()
+		var median: float = times[1]
+		print("Settlers minutes for seeds 1-3 (sorted): %s, median %.1f" % [str(times), median])
+		var good: bool = times[0] >= 0.0 and median >= 15.0 and median <= 25.0
+		if not good:
+			printerr("FAIL: reference bot Settlers median outside 15-25 min")
+		print("M7 reference bot: %d/1 checks passed" % (1 if good else 0))
+		quit(0 if good else 1)
+		return
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	# The three fixed resource clusters of the default map (mirrors bootstrap_world.gd).
@@ -66,3 +80,19 @@ func _run() -> void:
 	quit(0 if ok else 1)
 func _sample(sim, bot) -> String:
 	return "t=%2d min  stock %s  people %d  tier %s" % [roundi(sim.clock.seconds() / 60.0), sim.inventory.stock_snapshot(), sim.workers.size(), sim.housing.settlement_tier]
+
+func _settlers_time(seed_value: int, minutes: int) -> float:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), seed_value)
+	for i in range(3):
+		sim.add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
+		sim.add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
+		sim.add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
+	var bot = Bot.new()
+	for i in range(int(minutes * 60.0 / sim.fixed_step)):
+		bot.act(sim)
+		sim.step()
+		sim.drain_events()
+		if bot.report["settlers"] >= 0.0:
+			break
+	return bot.report["settlers"]

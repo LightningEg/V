@@ -208,3 +208,11 @@ Append new dated entries below. Summaries should describe what actually changed,
 - Limitations: desktop headless + xvfb only; no device FPS measured for the extra sprites/props.
   Open work: `Outpost_Improvement_Pack/02_WORK_ORDERS.md` (resource fields, building assignment,
   building card, people panel, build drawer, camera, legacy tabs, population cap decision).
+
+## 2026-12-08 — Phase 2.5 improvement pack (patches 0011/0012 + work orders)
+- Applied `0011` (economy audit: kiln at start, recovery exemption, station stock limits) and `0012` (readable HUD and world icons) unchanged; gate green with both.
+- WO-09: Facts, People and Build open anywhere; Gear/Cache/Risk/Auto stay at the HQ pad; trade still needs the wagon. WO-12: farm and smelter blueprints come from caravans only; `rr3` stock 3. WO-13: cells within 2.5 m of the wagon stop are not buildable ("The caravan stops here."). WO-07: `{cmd:"jobs", action:"workplace"|"staff"}` pins operators to a station, ineligible pins report a reason, saved as an optional worker field. WO-08: building card shows buffers, operator slots with names, stock limit and has (+)/(−), Limit ±, two-tap Demolish. WO-15: People panel with role counts incl. Generalist, unassigned count, injured list, tap-a-person to look, per-person dropdowns collapsed. WO-10 (partial): Engineers sub-steps in the goal ribbon, a facts line for stations nobody can operate, and a bot that trades, runs the smelter/workshop and upgrades a house; Engineers still not reached (see `logs/09_BOT_BASELINE.md`).
+- Data: Settlers needs 6 housed people again (M7's 5 reverted, GDD value); `rr3` stock 3; farm/smelter not in the starting crate.
+- Fix: `SimJobRunner` route assignment (script error on settlement change while a worker travels).
+- Tests: new `tests/wo_tests.gd` (WO-07/08/09/10/12/13/15); `m7_report` gate mode = median of seeds 1-3.
+- Not done in this batch: WO-06 resource fields, WO-11 population cap (owner decision, needs device FPS), WO-14 legacy tabs (owner decision), WO-16 build drawer, WO-17..WO-27.

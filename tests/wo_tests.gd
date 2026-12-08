@@ -78,6 +78,7 @@ func _run() -> void:
 	_wo07()
 	_wo08()
 	_wo15()
+	_wo10()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -254,3 +255,29 @@ func _wo15() -> void:
 	world.set_management(true)
 	world.faction_command("look", 2, "", 1)
 	check(world.selection.get("type", "") == "worker" and int(world.selection.get("id", -1)) == 2 and not world.management_open, "tapping a person selects them and jumps the camera")
+
+func _wo10() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.sim.inventory.storage_capacity = 400
+	world.settlement.tier = "settlers"
+	world.sim.housing.settlement_tier = "settlers"
+	world.settlement.grant_blueprint("workshop")
+	for good in ["wood", "scrap", "planks"]:
+		world.sim.inventory.receive_worker(good, 60)
+	var cell := spot(world.sim, "workshop")
+	world.settlement.place("workshop", cell, false, [])
+	world.sim.sync_stations()
+	var rows: Array = world.sim.facts.station_rows()
+	var why := ""
+	for r in rows:
+		if str(r["id"]).begins_with("workshop"):
+			why = str(r["why"])
+	check(why.contains("operators must be Engineers") and why.contains("hero"), "an ineligible station shows why nobody can operate it, naming the hero: " + why)
+	var steps: String = world._engineers_steps()
+	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
+	world.settlement.blueprints["smelter"] = true
+	check(world._engineers_steps().contains("stand at them"), "with the smelter blueprint the tools step tells you to run the smelter and workshop yourself")
