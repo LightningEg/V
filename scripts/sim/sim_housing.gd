@@ -3,8 +3,8 @@ extends RefCounted
 ## There is NO hunger: nobody eats individually and nobody works slower from missing
 ## supplies. A house keeps a small buffer of the goods it needs, filled by transporters (or
 ## the hero walking in). Once a day it uses one day of supplies, all or nothing. Missing
-## supplies only stop promotion, stop wanderers choosing that house and pause its residents'
-## tier status. Everything is deterministic and runs in simulated time only.
+## supplies only stop growth: no promotion, no wanderer choosing that house, and its residents
+## don't count toward the next settlement tier; nobody's tier ever drops (PD-19). Everything is deterministic and runs in simulated time only.
 const Content = preload("res://scripts/core/content.gd")
 const NAMES: Array = ["Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gala", "Hux", "Ines", "Jory", "Kit", "Lena", "Milo", "Nell", "Oren", "Pia", "Quin", "Rhea", "Sol", "Tove", "Ugo", "Vera", "Wren", "Xan", "Yara", "Zed", "Alma", "Bo", "Cass", "Dara", "Eli", "Faye"]
 const BUFFER_DAYS := 2
@@ -253,13 +253,13 @@ func update_settlement_tier() -> void:
 		apply_hq_storage()
 	sim.settlement.tier = settlement_tier
 
-## Promote residents of supplied houses (never above the settlement tier), then publish
-## each person's effective tier: their earned tier while their house is supplied, otherwise
-## Survivors (paused, not lost).
+## Promote residents of supplied houses (never above the settlement tier). PD-19 (owner
+## decision 2026-12-08): a person's tier is their earned tier and never drops. A house missing
+## a supply only stops growth there: no promotion, no wanderer choosing it, and its residents
+## don't count toward the next settlement tier (housed_count uses supplied houses).
 func update_people() -> void:
 	var cap := tier_rank(settlement_tier)
 	for worker in sim.workers:
-		var effective := "survivors"
 		if worker.house_id != "":
 			var id: String = worker.house_id
 			var building := building_of(id)
@@ -268,52 +268,7 @@ func update_people() -> void:
 				if granted > tier_rank(worker.earned_tier):
 					worker.earned_tier = Content.TIER_IDS[granted]
 					sim.emit_event({"type": "promoted", "id": worker.recruit_id, "tier": worker.earned_tier})
-				effective = Content.TIER_IDS[mini(tier_rank(worker.earned_tier), granted)]
-		worker.tier = effective
-
-## Recovery exemption (economy audit): a resident whose tier is paused by missing supplies may
-## still operate, up to their EARNED tier, a station whose product is something their own house
-## is short of, or an ingredient of it (e.g. fuel for heating, metal and planks for tools). So a
-## shortage can always be fixed by the people it affects; promotion, wanderers and the tier
-## milestone stay paused exactly as before (GDD 5.7). Returns the tier to check eligibility with.
-func operating_tier(worker, station) -> String:
-	if worker.house_id == "" or Content.tier_rank(worker.earned_tier) <= Content.tier_rank(worker.tier):
-		return worker.tier
-	var building := building_of(worker.house_id)
-	if building.is_empty():
-		return worker.tier
-	var short: Array = []
-	var need := daily_need(building)
-	if heating_soon():
-		for good in heating_need():
-			need[good] = maxi(int(need.get(good, 0)), int(heating_need()[good]))
-	for good in need:
-		if supply_count(worker.house_id, good) < int(need[good]):
-			short.append(good)
-	if short.is_empty():
-		return worker.tier
-	var chain := supply_chain(short)
-	for good in station.recipe_out:
-		if chain.has(good):
-			return worker.earned_tier
-	return worker.tier
-
-## Every good needed to make `goods`: the goods themselves plus, recursively, the inputs of
-## each recipe that outputs one of them.
-func supply_chain(goods: Array) -> Dictionary:
-	var chain := {}
-	var frontier: Array = goods.duplicate()
-	while not frontier.is_empty():
-		var good: String = frontier.pop_back()
-		if chain.has(good):
-			continue
-		chain[good] = true
-		for r in content["recipes"]["recipes"]:
-			if (r.get("outputs", {}) as Dictionary).has(good):
-				for input in r.get("inputs", {}):
-					if not chain.has(input):
-						frontier.append(input)
-	return chain
+		worker.tier = worker.earned_tier
 
 func refresh() -> void:
 	assign_beds()

@@ -170,13 +170,14 @@ func _run() -> void:
 	tiers.housing.refresh()
 	var paused_ok := true
 	for id in resident_ids:
-		paused_ok = paused_ok and tiers.workers[id].tier == "survivors" and tiers.workers[id].earned_tier == "settlers"
-	check(paused_ok, "missing supplies pause the tier (effective Survivors) but the earned tier is kept")
+		paused_ok = paused_ok and tiers.workers[id].tier == "settlers" and tiers.workers[id].earned_tier == "settlers"
+	# PD-19 (owner decision 2026-12-08): a shortage stops growth only; nobody's tier drops.
+	check(paused_ok and not tiers.housing.supplied(paused_house), "missing supplies keep the residents' tier (PD-19: growth stops, tier stays)")
 	var smelter_spot := spot(tiers, "smelter")
 	tiers.settlement.place("smelter", smelter_spot, false, [])
 	tiers.sync_stations()
 	var smelter = tiers.stations["smelter_%d_%d" % [smelter_spot.x, smelter_spot.y]]
-	check(not smelter.eligible(tiers.workers[resident_ids[0]].tier), "a paused resident cannot operate a station above Survivors")
+	check(smelter.eligible(tiers.workers[resident_ids[0]].tier), "a Settler in a house short of supplies can still run a Settlers station (fixing shortages stays possible)")
 	fill(tiers, paused_house)
 	tiers.housing.refresh()
 	check(tiers.workers[resident_ids[0]].tier == "settlers", "resupplied: the tier status resumes")

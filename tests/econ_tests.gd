@@ -3,8 +3,8 @@ extends SceneTree
 ## for 120 simulated minutes, and the rules that remove them.
 ##  1. First winter: heating needs fuel before the Settlers tier exists -> the kiln is a start
 ##     building that Survivors may operate.
-##  2. Tier pause trap: residents paused by missing supplies keep running the stations that
-##     make what their own house is short of (recovery exemption), nothing else.
+##  2. Tier pause trap: since PD-19 a tier never drops, so residents of a house short of
+##     supplies keep running the stations that fix it.
 ##  3. Storage flood: station output is hauled into storage only up to a stock limit
 ##     ("make until stored"), so a well or a sawmill cannot fill shared storage and block
 ##     every gatherer.
@@ -76,20 +76,20 @@ func _run() -> void:
 	tiers.housing.refresh()
 	var resident = tiers.workers[tiers.housing.residents_of(houses[0])[0]]
 	check(resident.earned_tier == "settlers" and resident.tier == "settlers", "fixture: a supplied L1 house makes its residents Settlers")
+	# PD-19 (owner decision 2026-12-08) replaced the recovery exemption: a tier never drops, so
+	# the people a shortage affects can always run the stations that fix it.
 	var farm := fake_station({"food": 2}, "settlers")
-	var herb := fake_station({"medicine": 1}, "settlers")
 	var smelter := fake_station({"metal": 1}, "engineers")
-	check(tiers.housing.operating_tier(resident, farm) == "settlers", "supplied: the operating tier is the person's tier")
 	tiers.housing.state_of(houses[0])["supplies"]["food"] = 0
 	tiers.housing.refresh()
-	check(resident.tier == "survivors" and resident.earned_tier == "settlers", "missing food pauses the tier (unchanged rule)")
-	check(farm.eligible(tiers.housing.operating_tier(resident, farm)), "a paused Settler may still run the farm: it makes the food their house is missing")
-	check(not herb.eligible(tiers.housing.operating_tier(resident, herb)), "a paused Settler may NOT run the herb garden: medicine does not fix their house")
-	check(not smelter.eligible(tiers.housing.operating_tier(resident, smelter)), "the exemption never lifts anyone above their earned tier")
-	var chain: Dictionary = tiers.housing.supply_chain(["tools"])
-	check(chain.has("tools") and chain.has("metal") and chain.has("planks") and chain.has("fuel") and chain.has("scrap") and chain.has("wood") and not chain.has("medicine"), "the supply chain of tools is tools, metal, planks, scrap, fuel, wood")
+	check(not tiers.housing.supplied(houses[0]), "fixture: the house is missing food")
+	check(resident.tier == "settlers" and resident.earned_tier == "settlers", "missing food keeps the resident a Settler (tier never drops)")
+	check(farm.eligible(resident.tier), "so they can still run the farm that fixes the shortage")
+	check(not smelter.eligible(resident.tier), "nobody is lifted above their earned tier")
+	var before := tiers.housing.housed_count(1)
+	check(before == tiers.housing.residents_of(houses[1]).size(), "an unsupplied house's residents don't count toward the next tier (%d counted)" % before)
 	var other = tiers.workers[tiers.housing.residents_of(houses[1])[0]]
-	check(other.tier == "settlers" and tiers.housing.operating_tier(other, herb) == "settlers", "a resident of a supplied house is unaffected")
+	check(other.tier == "settlers", "a resident of a supplied house is unaffected")
 
 	# --- 3. Stock limits stop station output from flooding storage.
 	var flood := make(503)

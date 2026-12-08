@@ -1707,7 +1707,7 @@ func _housing_text() -> String:
 		var parts: PackedStringArray=[]
 		for good in need:
 			parts.append("%s %d/%d" % [good,h.supply_count(id,good),h.buffer_cap(building,good)])
-		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "MISSING SUPPLIES",", ".join(parts)])
+		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "missing supplies · no newcomers or promotions here until supplied",", ".join(parts)])
 	return "\n".join(lines)
 
 func _sync_sim_inputs() -> void:

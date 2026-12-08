@@ -128,7 +128,7 @@ func field_rows() -> Array:
 ## Why nobody can operate this station right now ("" when someone can).
 func operate_problem(st) -> String:
 	for w in sim.workers:
-		if w.health_status == "healthy" and st.eligible(sim.housing.operating_tier(w, st)):
+		if w.health_status == "healthy" and st.eligible(w.tier):
 			return ""
 	return "%s: operators must be %s; you (the hero) can operate it by standing at it." % [str(st.kind).replace("_", " ").capitalize(), str(st.min_tier).capitalize()]
 

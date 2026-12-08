@@ -496,7 +496,7 @@ func best_operator_station(worker) -> String:
 	var best_score := -1.0
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if spots_taken(sid) >= station.spots or not station.eligible(world.housing.operating_tier(worker, station)):
+		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier):
 			continue
 		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
 		if not (station.has_inputs() and station.output_fits()):
@@ -518,7 +518,7 @@ func pin_problem(worker) -> String:
 	if not world.stations.has(worker.workplace):
 		return "Waiting: the station is gone."
 	var station = world.stations[worker.workplace]
-	if not station.eligible(world.housing.operating_tier(worker, station)):
+	if not station.eligible(worker.tier):
 		return "Waiting: not eligible (operators must be %s)." % str(station.min_tier).capitalize()
 	var mine: bool = worker.job.get("type") == "operate" and worker.job.get("station") == worker.workplace
 	if not mine and spots_taken(worker.workplace) >= station.spots:

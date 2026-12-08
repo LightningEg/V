@@ -329,7 +329,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			for w in sim.workers:
 				if w.health_status != "healthy" or w.workplace != "" or w.requested_role == "guard":
 					continue
-				if not station.eligible(sim.housing.operating_tier(w, station)):
+				if not station.eligible(w.tier):
 					continue
 				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
