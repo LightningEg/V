@@ -45,7 +45,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.place_hero(positions[kind])
+		world.place_hero(world.gather_spot(kind))
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:

@@ -22,7 +22,7 @@ func make(seed_value: int, wood: int = 40, scrap: int = 40) -> SimWorld:
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.receive_worker("wood", wood)
 	sim.inventory.receive_worker("scrap", scrap)
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func assign(sim: SimWorld, id: int, role: String) -> void:
 	var result: Dictionary = sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role, "quantity": 1})

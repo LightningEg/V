@@ -54,11 +54,11 @@ func _ready() -> void:
 	equip_buttons["retrieve"]=_button(gear,"Retrieve ammo",func(): command.emit("retrieve_ammo","ammo",Vector2i.ZERO,false))
 	message=_label(gear,"",15)
 	var build:=_scroll(build_panel)
-	_label(build,"BUILD · tap a building to place it near HQ",21)
-	_label(build,"It goes on the nearest free spot in your land. Use the manual spot picker below to choose exactly where.",14)
+	_label(build,"BUILD · tap a building, then choose its spot",21)
+	_label(build,"The map shows your land as a grid. Drag the outline (or tap the ground) to where you want it, then press Place. Trees and scrap piles must be gathered before you can build on their cell.",14).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for kind in TYPES:
 		var card_kind: String=kind
-		cards[kind]=_button(build,kind.replace("_"," ").capitalize(),func(): command.emit("place_near",card_kind,Vector2i.ZERO,false))
+		cards[kind]=_button(build,kind.replace("_"," ").capitalize(),func(): command.emit("build_mode",card_kind,Vector2i.ZERO,false))
 		cards[kind].custom_minimum_size.y=52
 	pave_button=_button(build,"Pave the selected cell (a road tile)",func(): command.emit("pave","",anchor,false))
 	build.add_child(HSeparator.new())

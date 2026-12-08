@@ -4,7 +4,9 @@ extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const JOB_ROLES := ["transporter", "operator", "builder"]
-const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "builder", "generalist"]
+const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "builder", "generalist", "gatherer", "maker"]
+## Roles that choose a task by need (Phase 3): Auto (generalist), Gatherer (any raw good) and Maker (build + operate).
+const TASK_ROLES := ["generalist", "gatherer", "maker"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
@@ -54,6 +56,8 @@ var survivor_trait := ""
 var actions: Dictionary = {}
 ## Generalist: the job kind currently being done ("wood"/"scrap"/"food"/"transporter" or "").
 var task := ""
+## Phase 3: the resource node this gatherer is walking to or gathering at ("" = none).
+var gather_node := ""
 ## Current transport/operate job (the reservation lives here; the board derives from it).
 var job: Dictionary = {}
 ## Optional refs set by the sim: job board (task choice) and strategy (ammo locker).
@@ -64,7 +68,7 @@ var time_in := {"working": 0.0, "walking_loaded": 0.0, "walking_empty": 0.0, "wa
 
 ## The activity this worker is performing now (generalists switch between tasks).
 func work_kind() -> String:
-	return task if role == "generalist" else role
+	return task if role in TASK_ROLES else role
 
 func configure(id: int, settings: Dictionary) -> void:
 	recruit_id = id
@@ -89,6 +93,10 @@ func request_role(value: String) -> void:
 	requested_role = value
 	if requested_role == role:
 		return
+	if state == "to_dest" and cargo > 0 and not job.is_empty():
+		# A carrier mid-delivery finishes the trip first: goods taken against a site's reservation
+		# must arrive there, or the site would wait for them forever. The new role starts after.
+		return
 	if state == "idle" or position.distance_to(home) <= 0.15:
 		if cargo == 0:
 			_start_role()
@@ -99,6 +107,9 @@ func request_role(value: String) -> void:
 		_begin_return()
 
 func _start_role() -> void:
+	if _fields() != null:
+		_fields().release(recruit_id)
+	gather_node = ""
 	role = requested_role
 	elapsed = 0.0
 	route.clear()
@@ -115,7 +126,7 @@ func _start_role() -> void:
 		# Transporters and operators wait at their workplace until the job runner gives them work.
 		state = "waiting"
 		return
-	if role == "generalist":
+	if role in TASK_ROLES:
 		_pick_task()
 		return
 	_head_out(role)
@@ -125,8 +136,28 @@ func _head_out(kind: String) -> void:
 	if kind in ["wood","scrap","food"] and int(target_policy.get(kind,production_target))==0:
 		state="target met"
 		return
+	if kind in ["wood","scrap","food"] and _fields() != null:
+		# Claim the nearest live node this worker can actually walk to (a few tries: a tree boxed in
+		# by buildings is skipped instead of looping on "path blocked").
+		var skip := {}
+		for attempt in range(4):
+			gather_node = _fields().claim(kind, position, recruit_id, INF, skip)
+			if gather_node == "":
+				state = "target met"
+				return
+			if settlement == null:
+				break
+			route = settlement.worker_path(position, _work_point(kind))
+			if not route.is_empty():
+				state = "outbound"
+				return
+			skip[gather_node] = true
+		_fields().release(recruit_id)
+		gather_node = ""
+		state = "path blocked"
+		return
 	if settlement != null:
-		route = settlement.worker_path(position,settlement.destination(kind,position,guard_post))
+		route = settlement.worker_path(position,_work_point(kind))
 		state = "outbound" if not route.is_empty() else "path blocked"
 	else:
 		route.assign(routes[kind])
@@ -134,13 +165,33 @@ func _head_out(kind: String) -> void:
 
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
 func _pick_task() -> void:
-	task = board.generalist_choice(self) if board != null else ""
-	if task == "" or task == "transporter" or task == "builder":
+	if board == null:
+		task = ""
+	elif role == "gatherer":
+		task = board.gatherer_choice(self)
+	elif role == "maker":
+		task = board.maker_choice(self)
+	else:
+		task = board.generalist_choice(self)
+	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
 		return
 	_head_out(task)
 
+## The sim's resource nodes (null in a bare test worker without a board).
+func _fields():
+	return board.sim().fields if board != null and board.sim() != null else null
+
+## Where this worker works for a kind: its claimed node for gathering, else the role destination.
+func _work_point(kind: String) -> Vector3:
+	if kind in ["wood","scrap","food"] and _fields() != null and gather_node != "" and _fields().nodes.has(gather_node):
+		return _fields().stand_point(gather_node)
+	return settlement.destination(kind,position,guard_post)
+
 func _begin_return() -> void:
+	if gather_node != "" and _fields() != null:
+		_fields().release(recruit_id)
+	gather_node = ""
 	if state in ["returning","blocked"]:
 		return
 	job = {}
@@ -196,7 +247,7 @@ func step(delta: float, ledger: Ledger) -> void:
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
 		if state=="outbound" or state=="guarding":
-			route=settlement.worker_path(position,settlement.destination(work_kind(),position,guard_post))
+			route=settlement.worker_path(position,_work_point(work_kind()))
 			state="outbound" if not route.is_empty() else "path blocked"
 		elif state=="going_home":
 			route=settlement.worker_path(position,home)
@@ -216,7 +267,7 @@ func step(delta: float, ledger: Ledger) -> void:
 		if requested_role != role:
 			_start_role()
 	elif state=="waiting":
-		if role == "generalist":
+		if role in TASK_ROLES and requested_role == role:
 			_pick_task()
 		elif requested_role != role:
 			_start_role()
@@ -242,12 +293,28 @@ func step(delta: float, ledger: Ledger) -> void:
 			while elapsed >= cadence and cargo < cap and needs_production(ledger):
 				elapsed -= cadence
 				cargo_kind = work_kind()
-				if board != null and board.sim() != null and board.sim().fields.take(cargo_kind, position, 1) < 1:
-					break
+				if _fields() != null:
+					if _fields().take_node(gather_node, 1) < 1:
+						break
 				cargo += 1
 				produced += 1
 			if cargo >= cap or not needs_production(ledger):
 				_begin_return()
+			elif _fields() != null and _fields().units_of(gather_node) <= 0:
+				# This tree or pile is used up: walk on to the next one nearby, else carry the load home.
+				var next: String = _fields().claim(work_kind(), position, recruit_id, float(_fields().cfg.get("roam", 9.0)))
+				var walk: Array[Vector3] = []
+				if next != "" and settlement != null:
+					walk = settlement.worker_path(position, _fields().stand_point(next))
+				if next != "" and not walk.is_empty():
+					gather_node = next
+					route = walk
+					state = "outbound"
+				elif cargo > 0:
+					_begin_return()
+				else:
+					gather_node = ""
+					_start_role()
 	elif state=="going_home":
 		if requested_role!="idle":
 			_start_role()

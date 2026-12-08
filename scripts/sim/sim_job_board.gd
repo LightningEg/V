@@ -456,6 +456,45 @@ func generalist_choice(worker) -> String:
 						return "transporter"
 	return ""
 
+## Gatherer (Phase 3): the raw good that is furthest below its target among the open ones (a
+## good with no target counts as stock / a third of storage). Ties follow the player's priority
+## order. With nothing to gather, a gatherer carries a waiting delivery instead of standing idle.
+func gatherer_choice(worker) -> String:
+	var world = sim()
+	var stock: Dictionary = world.inventory.stock_snapshot()
+	var best := ""
+	var best_need := INF
+	for category in priority_order:
+		var kind := str(category)
+		if not kind in ["food", "wood", "scrap"] or not gather_open(kind):
+			continue
+		var target := int(world.faction.targets.get(kind, -1))
+		if worker.gather_until >= 0:
+			target = worker.gather_until
+		var basis: float = float(target) if target > 0 else maxf(1.0, float(world.inventory.storage_capacity) / 3.0)
+		var have := float(int(stock.get(kind, 0)) + _carried(kind))
+		var fill := have / basis
+		if fill < best_need - 0.000001:
+			best = kind
+			best_need = fill
+	if best != "":
+		return best
+	return "transporter" if not best_transport_job(worker).is_empty() else ""
+
+## Maker (Phase 3): build a site that can take work, else run a station, else carry a waiting
+## delivery. A Maker pinned to a station always runs that station.
+func maker_choice(worker) -> String:
+	if worker.workplace != "":
+		return "operator"
+	if best_build_site(worker) != "":
+		return "builder"
+	var sid := best_operator_station(worker)
+	if sid != "" and sim().stations[sid].has_inputs() and sim().stations[sid].output_fits():
+		return "operator"
+	if not best_transport_job(worker).is_empty():
+		return "transporter"
+	return "operator" if sid != "" else ""
+
 ## Snapshot of every job and who holds it, for the UI and tests.
 func listing() -> Array:
 	var world = sim()

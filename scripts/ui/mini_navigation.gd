@@ -39,7 +39,9 @@ func _draw() -> void:
 			var tile:=area(Rect2(Vector2(x*16-24,y*16-24),Vector2(16,16)))
 			draw_rect(tile.grow(-0.65),Color("#4f6d50") if session.settlement.owned.has(Vector2i(x,y)) else Color("#283c32"))
 	draw_rect(area(Rect2(6,-14,8,6)),Color("#8d5c4c"))
-	for resource in session.resource_nodes:
+	for resource in session.sim.resource_nodes:
+		if session.sim.fields.units_of(str(resource["id"]))<=0:
+			continue
 		var color: Color={"wood":Color("#a0cd88"),"scrap":Color("#b3cbd0"),"food":Color("#e0b663")}[resource["kind"]]
 		draw_circle(point(resource["position"]),2.0,color)
 	for b in session.settlement.buildings:

@@ -24,7 +24,7 @@ const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
-const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"]
+const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"]
 const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
 
 static func capture(world) -> Dictionary:
@@ -34,7 +34,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -284,6 +284,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
+	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
+	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
 	if not DayNight.valid_data(night_data,town):
 		return {}
@@ -402,6 +404,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not worker.get("sleeping",false) is bool or not integer(worker.get("until",-1),-1,stock.storage_capacity) or not worker.get("pack",8) in [8,12,16,24]:
 			return {}
 		if not worker.get("drop","") is String or (worker.get("drop","")!="" and not worker["drop"] in station_ids):
+			return {}
+		# Optional (Phase 3): the resource node a gatherer has claimed; older saves have none.
+		if not worker.get("node","") is String or str(worker.get("node","")).length()>32:
 			return {}
 		# Optional (WO-07): older saves have no pin.
 		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
@@ -542,7 +547,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	# Fields arrived with WO-06: older saves start with full fields.
 	var fields_data: Variant=data.get("fields",{})
 	var fields_check:=Fields.new()
-	fields_check.cfg=cfg["gather"]["fields"]
+	fields_check.cfg=cfg["gather"]["nodes"]
 	if not fields_check.valid_data(fields_data):
 		return {}
 	data["fields"]=fields_data

@@ -39,7 +39,7 @@ func _run() -> void:
 	near.hero.teleport(near.workers[0].position)
 	var far := SimWorld.new()
 	far.setup(cfg, 3)
-	far.hero.teleport(Vector3(-20, 0.8, -20))
+	far.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	for sim in [near, far]:
 		sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood", "quantity": 1})
 		sim.policy_active = false
@@ -59,7 +59,7 @@ func _run() -> void:
 	aura_world.hero.teleport(aura_world.workers[0].position)
 	aura_world.tick_workers(0.1)
 	var factor_near: float = aura_world.workers[0].work_factor
-	aura_world.hero.teleport(Vector3(-20, 0.8, -20))
+	aura_world.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	aura_world.tick_workers(0.1)
 	check(is_equal_approx(factor_near, aura_world.workers[0].work_factor * float(cfg["hero"]["aura_interval_factor"])), "aura multiplies work interval by the configured factor only inside its radius")
 

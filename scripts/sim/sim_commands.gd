@@ -5,6 +5,7 @@ extends RefCounted
 ## View-level gating (hero position, UI state) stays with the caller.
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 
 static func apply(sim, command: Dictionary) -> Dictionary:
 	var result := {"ok": false, "reason": "", "events": []}
@@ -244,6 +245,10 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var toward: Vector3 = c.get("dir", Vector3.ZERO)
 			result["ok"] = sim.hero.start_dash(toward)
 			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
+		"fetch":
+			var done: Dictionary = HeroWork.fetch_for_stations(sim)
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		_:
 			result["reason"] = "Unknown hero action."
 
@@ -271,8 +276,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Pick a person and one of your stations."
 				return
 			var pinned = sim.workers[wid]
-			if wtarget != "" and pinned.requested_role not in ["operator", "generalist"]:
-				result["reason"] = "Only operators and generalists work at stations."
+			if wtarget != "" and pinned.requested_role not in ["operator", "generalist", "maker"]:
+				result["reason"] = "Only Makers work at stations."
 				return
 			pinned.workplace = wtarget
 			if pinned.job.get("type") == "operate" and pinned.job.get("station") != wtarget and wtarget != "":
@@ -310,7 +315,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					continue
 				if not station.eligible(sim.housing.operating_tier(w, station)):
 					continue
-				var rank := 0.0 if w.requested_role == "operator" else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
 				if score < pick_score:
 					pick_score = score
@@ -318,9 +323,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if pick == null:
 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
 				return
-			if pick.requested_role not in ["operator", "generalist"]:
-				sim.faction.assign(pick.recruit_id, "operator")
-				pick.request_role("operator")
+			if pick.requested_role not in ["operator", "generalist", "maker"]:
+				sim.faction.assign(pick.recruit_id, "maker")
+				pick.request_role("maker")
 			pick.workplace = sid
 			result["ok"] = true
 			result["reason"] = "%s works at %s." % [pick.person_name, sid.replace("_", " ")]

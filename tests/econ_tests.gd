@@ -28,7 +28,7 @@ func make(seed_value: int = 501) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:

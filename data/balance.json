@@ -34,10 +34,25 @@
     "units_per_target": 1,
     "swing_seconds": 0.75,
     "stationary_speed": 0.15,
-    "fields": {
-      "wood": {"amount": 260, "regrow": 40},
-      "scrap": {"amount": 300, "regrow": 0},
-      "food": {"amount": 160, "regrow": 40}
+    "nodes": {
+      "reach": 2.6,
+      "wood": {
+        "start_units": 20,
+        "units": 10,
+        "regrow_days": 3
+      },
+      "scrap": {
+        "start_units": 20,
+        "units": 8,
+        "spawn_per_day": 3,
+        "max_live": 34
+      },
+      "food": {
+        "start_units": 15,
+        "units": 6,
+        "regrow_days": 2
+      },
+      "roam": 9
     }
   },
   "economy": {
@@ -52,7 +67,11 @@
       "scrap": 6,
       "food": 4
     },
-    "cache_capacity": 40
+    "cache_capacity": 40,
+    "hq_tier_bonus": {
+      "settlers": 40,
+      "engineers": 40
+    }
   },
   "workers": {
     "initial": 3,

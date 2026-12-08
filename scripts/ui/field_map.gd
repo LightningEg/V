@@ -48,9 +48,10 @@ func _draw() -> void:
 	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
 	for kind in ["wood","scrap","food"]:
 		var pos: Vector3=Settlement.GOALS[kind]
-		for resource in world.resource_nodes:
-			if resource["kind"]==kind:
-				draw_circle(point(resource["position"]),3.5,COLORS[kind])
+		# Phase 3: every live tree, scrap pile and bush (stumps and empty piles are not shown).
+		for resource in world.sim.resource_nodes:
+			if resource["kind"]==kind and world.sim.fields.units_of(str(resource["id"]))>0:
+				draw_circle(point(resource["position"]),2.6,COLORS[kind])
 		var p:=point(pos)+Vector2(0,13)
 		caption(p,kind.to_upper(),COLORS[kind],11)
 	for i in range(world.risk.sites.size()):

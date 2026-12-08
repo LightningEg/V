@@ -1,5 +1,5 @@
 # Game plan — Phase 3 (proposed 2026-12-08, awaiting owner approval)
-Status: **plan only, nothing implemented yet.** Written after the owner's first hands-on play of the Phase 2.5 build.
+Status: **Phase 3 (P1–P3) implemented 2026-12-08** on the owner's answers below; P4 (playtest build from CI) pending. Written after the owner's first hands-on play of the Phase 2.5 build.
 
 ## 1. Owner request (cleaned up)
 > I played the game. It feels fairly smooth. Here is what I want next:
@@ -80,7 +80,11 @@ Today Outpost is a deep, well-tested **systems prototype**: lots of mechanics, l
 
 What to cut or hide for a proper game: tabs and systems a new player doesn't need yet (cache, autonomy, risk panels) stay hidden until unlocked; anything that adds stress without fun.
 
-## 6. Decisions needed from the owner
+## 6. Owner decisions (answered 2026-12-08)
+- E1: recommended (Settlers make metal/tools). Trees block building: yes. Scrap: never regrows, **new piles appear randomly**. Final goal for Phase 4: recommended (win moment, keep playing). Order: **do everything** (P1, P2, P3).
+- New request: **narrow the roles and make assigning easier** → four jobs (Gatherer, Hauler, Maker, Auto) with Balance for me / Unassigned → Auto (see `01_GAME_DESIGN.md` Phase 3).
+
+### Original questions
 1. **E1 fix:** Settlers can make metal/tools (recommended), *or* L2 houses cost no tool to build?
 2. **Trees block building** until cut (recommended: yes, it makes clearing land part of the game)?
 3. **Scrap:** never regrows, new piles only from claimed land and exploration (recommended), *or* slow regrowth?

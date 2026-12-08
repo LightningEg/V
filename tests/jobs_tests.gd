@@ -27,7 +27,7 @@ func make(seed_value: int, anchor: Vector2i = Vector2i(8, 14), scrap: int = 30) 
 	sim.sync_stations()
 	if not placed:
 		printerr("fixture: ammo bench failed at ", anchor, ": ", sim.settlement.last_result)
-	sim.hero.teleport(Vector3(-20, 0.8, -20)) # keep the hero away from the bench
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4)) # keep the hero away from the bench
 	# These fixtures test jobs and stations over long runs, not sleep (m4_tests covers night).
 	sim.daynight.enabled = false
 	return sim
@@ -266,7 +266,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
 	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
-	check(world.recruits[1].requested_role == "transporter" and world.faction_panel.ROLE_OPTIONS.has("operator"), "the people panel offers the new roles")
+	check(world.recruits[1].requested_role == "transporter" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
 	var first: String = world.sim.job_board.priority_order[0]
 	check(world.faction_command("job_move", 1, "up", 1) and world.sim.job_board.priority_order[0] != first, "a priority category moves up with the panel command")
 	check(not world.faction_command("job_move", 0, "up", 1), "the top category cannot move further up")

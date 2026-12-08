@@ -344,11 +344,12 @@ func gather(targets: Array, units_per_target: int, max_targets: int) -> int:
 
 ## Move backpack cargo into a holder (physical drop-off). With no id, fill holders
 ## in order. Overflow stays in the backpack.
-func deposit(holder_id: String = "") -> int:
+func deposit(holder_id: String = "", keep: Dictionary = {}) -> int:
 	var moved := 0
-	# Stable order: wood, scrap, food.
+	# Stable order: wood, scrap, food. `keep`: units of a kind that stay in the backpack
+	# (goods the hero took out of storage to carry to a station, Phase 3).
 	for kind in KINDS:
-		var placed := _put(kind, int(_cargo[kind]), holder_id)
+		var placed := _put(kind, maxi(0, int(_cargo[kind]) - int(keep.get(kind, 0))), holder_id)
 		_cargo[kind] = int(_cargo[kind]) - placed
 		_deposited[kind] = int(_deposited[kind]) + placed
 		moved += placed

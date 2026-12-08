@@ -86,14 +86,16 @@ static func validate(data: Dictionary) -> String:
 	for key in ["radius", "max_targets", "units_per_target", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
-	if not gather.get("fields") is Dictionary:
-		return "Invalid gather.fields"
+	if not gather.get("nodes") is Dictionary or not _positive(gather["nodes"].get("reach")):
+		return "Invalid gather.nodes"
 	for kind in ["wood", "scrap", "food"]:
-		var field: Variant = gather["fields"].get(kind)
-		if not field is Dictionary or not _positive(field.get("amount")) or not field.get("regrow") is float and not field.get("regrow") is int or float(field["regrow"]) < 0.0 or float(field["regrow"]) > float(field["amount"]):
-			return "Invalid gather.fields." + kind
-	if float(gather["fields"]["scrap"]["regrow"]) != 0.0:
-		return "Scrap never regrows"
+		var node: Variant = gather["nodes"].get(kind)
+		if not node is Dictionary or not _positive(node.get("start_units")) or not _positive(node.get("units")) or float(node["units"]) > 200.0 or float(node["start_units"]) > 200.0:
+			return "Invalid gather.nodes." + kind
+	if gather["nodes"]["scrap"].has("regrow_days"):
+		return "Scrap never regrows (new piles turn up instead)"
+	if not _positive(gather["nodes"]["wood"].get("regrow_days")) or not _positive(gather["nodes"]["food"].get("regrow_days")):
+		return "Invalid gather.nodes regrow_days"
 	for key in ["max_hp", "retreat_hp", "backpack_capacity"]:
 		if not _positive(player.get(key)):
 			return "Invalid player." + key

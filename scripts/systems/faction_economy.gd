@@ -22,13 +22,13 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 		health[i]="healthy"
 
 func assign(id: int, role: String) -> bool:
-	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"].has(role):
+	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"].has(role):
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
 	if role!="guard":
 		guard_posts.erase(id)
-	if KINDS.has(role):
+	if KINDS.has(role) or role == "gatherer":
 		first_assigned = true
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
 	return true

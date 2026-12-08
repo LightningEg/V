@@ -23,9 +23,21 @@ func make(seed_value: int = 501, day: int = 0) -> SimWorld:
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	sim.clock.ticks = day * DAY
+	deep_start_nodes(sim)
 	return sim
+## Phase 3 nodes deplete and are scattered; these checks measure season and night rules at the
+## starting clusters (lamps light the wood goal), so the fixtures keep only the starting nodes and
+## make them deep enough that nobody runs out or walks off to another tree.
+func deep_start_nodes(sim: SimWorld) -> void:
+	for id in sim.fields.order.duplicate():
+		if str(id) in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"]:
+			sim.fields.nodes[id]["units"] = 900
+			sim.fields.nodes[id]["max"] = 900
+		else:
+			sim.fields._remove(id)
+	sim.fields._sync_blocking()
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
 		sim.inventory.receive_worker(good, int(goods[good]))

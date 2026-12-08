@@ -250,6 +250,7 @@ func update_settlement_tier() -> void:
 	if new_tier != settlement_tier:
 		settlement_tier = new_tier
 		sim.emit_event({"type": "tier_reached", "tier": new_tier})
+		apply_hq_storage()
 	sim.settlement.tier = settlement_tier
 
 ## Promote residents of supplied houses (never above the settlement tier), then publish
@@ -433,6 +434,22 @@ func count_action(worker, role: String) -> void:
 
 # --- save ------------------------------------------------------------------
 ## Fresh data for a save that predates housing (every house starts with empty buffers).
+## HQ storage for a settlement tier (Phase 3, economy fix E6): the base capacity plus the
+## bonus of every tier reached (balance.json economy.hq_tier_bonus). Never shrinks.
+static func hq_capacity(cfg: Dictionary, tier: String) -> int:
+	var economy: Dictionary = cfg["economy"]
+	var capacity := int(economy["storage_capacity"])
+	var bonus: Dictionary = economy.get("hq_tier_bonus", {})
+	for id in Content.TIER_IDS.slice(1, Content.TIER_IDS.find(tier) + 1):
+		capacity += int(bonus.get(id, 0))
+	return capacity
+
+func apply_hq_storage() -> void:
+	var ledger = sim.inventory
+	var wanted := hq_capacity(sim.config, settlement_tier)
+	if wanted > ledger.holder_capacity(ledger.HQ_ID):
+		ledger.set_holder_capacity(ledger.HQ_ID, wanted)
+
 static func default_data(town) -> Dictionary:
 	var houses := {}
 	for b in town.buildings:
@@ -492,6 +509,7 @@ func restore(data: Dictionary) -> bool:
 		restored[id] = record.duplicate(true)
 	houses = restored
 	settlement_tier = str(data["tier"])
+	apply_hq_storage()
 	wanderers_total = int(data["wanderers"])
 	last_arrival_day = int(data["last_arrival"])
 	last_day = int(data["last_day"])

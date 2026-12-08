@@ -13,6 +13,7 @@ const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house
 ## Stop making a good once this much is stored.
 const LIMIT := {"planks": 14, "water": 6, "fuel": 6, "metal": 6, "tools": 4, "medicine": 4, "components": 4}
 const WANT := {"wood": 40, "scrap": 26, "food": 22}
+const OPENING_WANT := {"wood": 16, "scrap": 10, "food": 12}
 var upgraded := false
 var _last_hero := Vector3.ZERO
 var _stuck := 0
@@ -23,6 +24,8 @@ var hero_gathered := 0
 var _last_cargo := 0
 var _fail_until := {}
 var log: Array = []
+## Nodes the hero walked to but could not gather from (out of reach behind an obstacle).
+var _skip_nodes := {}
 
 func act(sim) -> void:
 	_track(sim)
@@ -52,9 +55,13 @@ func _track(sim) -> void:
 
 # --- staffing -------------------------------------------------------------------------
 func _staff(sim) -> void:
+	# Until the opening deposit is done, keep the crew's targets low so the HQ keeps room for the
+	# hero's own deliveries (Phase 3: the starting trees deplete, so the hero's trips take longer).
+	var opening: bool = sim.settlement.opening_complete(sim.faction.first_assigned)
 	for kind in WANT:
-		if int(sim.faction.targets[kind]) != int(WANT[kind]):
-			sim.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": int(WANT[kind])})
+		var want: int = int(WANT[kind]) if opening else int(OPENING_WANT[kind])
+		if int(sim.faction.targets[kind]) != want:
+			sim.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": want})
 	# Stations: pin one operator where the product is short, release them where it is stored enough
 	# (storage is finite; a flooded warehouse starves everything else). Command: jobs/staff.
 	var stock: Dictionary = sim.inventory.stock_snapshot()
@@ -281,7 +288,32 @@ func _want_kind(sim) -> String:
 			best = kind
 	return best if ratio < 1.0 else ""
 
-## Where the hero stands to gather a kind: the open ground at the resource cluster (the same
-## spot the crew uses), within the hero's gather radius of the nodes.
+## Where the hero stands to gather a kind (Phase 3: nodes deplete and are scattered): the nearest
+## node of that kind that still holds something, like a player walking to the next tree. Falls back
+## to the starting cluster's open ground.
 func _node_point(sim, kind: String) -> Vector3:
+	var ranked: Array = []
+	for id in sim.fields.order:
+		var node: Dictionary = sim.fields.nodes[id]
+		if str(node["kind"]) != kind or int(node["units"]) <= 0:
+			continue
+		var p: Vector3 = node["point"]
+		ranked.append([Rules.planar_delta(sim.hero.position, p).length() + 0.35 * Rules.planar_delta(Layout.HQ_PAD, p).length(), id])
+	ranked.sort_custom(func(a, b): return a[0] < b[0])
+	# Skip a node the hero cannot walk to (boxed in by buildings) or could not reach to gather.
+	ranked = ranked.filter(func(e): return not _skip_nodes.has(e[1]))
+	for entry in ranked.slice(0, 6):
+		var stand: Vector3 = sim.fields.stand_point(entry[1])
+		var at: Vector3 = sim.fields.nodes[entry[1]]["point"]
+		var reach: float = float(sim.config["gather"]["radius"]) * 0.8
+		if Rules.planar_delta(stand, at).length() > reach:
+			# The shared crew spot can be just outside the hero's own reach: step closer to the node.
+			stand = at + Rules.planar_delta(at, stand).normalized() * reach
+		if Rules.planar_delta(sim.hero.position, stand).length() <= 0.6:
+			if sim.hero_work.selected(sim).is_empty():
+				_skip_nodes[entry[1]] = true # arrived, yet out of reach: try the next one
+				continue
+			return stand
+		if not sim.settlement.worker_path(sim.hero.position, stand).is_empty():
+			return stand
 	return sim.settlement.GOALS.get(kind, Layout.HQ_PAD)

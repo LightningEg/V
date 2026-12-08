@@ -63,3 +63,17 @@ UI emits intent → world command (`faction_command`, `strategy_command`, `risk_
 
 ## Performance
 Original procedural meshes/materials, batched static decoration, MultiMesh ground, route caching, no imported giant asset packs. Battery: 30 FPS cap, shadows off, half terrain instances. Balanced: 30 FPS, shorter shadows. Detail: 60 FPS, longer shadows. All profiles are presentation only. Batching must not remove gameplay colliders, position semantics or interaction. Desktop render statistics are not Android FPS/heat metrics.
+
+
+## Phase 3 additions (2026-12-08)
+| File | Responsibility |
+|---|---|
+| scripts/sim/sim_fields.gd | Resource nodes (rewritten): seeded generation (`generate`), per-node units, worker claims (`claim`/`release`/`claimed_by`), `take_node`, compatibility `take(kind, point, want)` within reach, day tick (regrowth, clearing, random scrap), `node_cells` blocking in `settlement`, facts rows per kind, save `{nodes:[[id,kind,x,z,units,max,regrow]], spawned}`; old WO-06 amount dictionaries are accepted and keep the fresh map. `sim.resource_nodes` mirrors the node list for the hero. |
+| scripts/sim/sim_worker.gd | `TASK_ROLES` (generalist, gatherer, maker) choose a task by need; `gather_node`; gatherers roam from node to node (`gather.nodes.roam`, default 9 m). |
+| scripts/sim/sim_job_board.gd | `gatherer_choice`, `maker_choice`. |
+| scripts/sim/sim_hero_work.gd | hero gathers only from live nodes, one unit per hit node; `station_shortfall`, `fetch_for_stations`; deposit keeps `sim.hero_fetch`. |
+| scripts/sim/sim_housing.gd | `hq_capacity(cfg, tier)`, `apply_hq_storage()`. |
+| scripts/view/resource_field_view.gd | Draws all nodes with eight MultiMeshes (trunk, two crowns, stump, scrap plate, pipe, bush, berries); redraws on `fields.revision`. |
+| scripts/ui/build_mode.gd | Build-mode state and bottom bar; the world (`begin_build_mode`, `move_build_ghost`, `rotate_build_ghost`, `confirm_build_mode`, `cancel_build_mode`, `build_tap_world`, `_refresh_build_grid`) owns the ghost and the grid MultiMesh and routes taps/drags in `_unhandled_input`. |
+| scripts/ui/faction_panel.gd | Four job rows, `group_of`, `job_name`, Balance / Unassigned → Auto; world commands `role_delta`, `auto_split` (`job_split_plan`), `all_auto`. |
+| tests/phase3_tests.gd | Phase 3 regression suite (in `run_gate.sh`). |

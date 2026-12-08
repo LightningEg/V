@@ -39,7 +39,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.place_hero(positions[kind])
+		world.place_hero(world.gather_spot(kind))
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:
@@ -102,7 +102,7 @@ func _run() -> void:
 		check(claim(world,cells[i]),"claim %d paid in gathered goods" % (i+1))
 		check(world.settlement.owned.size()==i+2,"one milestone per owned section %d" % (i+1))
 	check(world.settlement.owned.size()==9 and world.risk.serial==0 and world.faction.healthy_count()==3,"all land reachable without accepting any threat")
-	check(world.resource_nodes.size()==15,"regional clusters spawn once")
+	check(world.resource_nodes.size()==9 and world.sim.resource_nodes.size()==world.sim.fields.order.size(),"claiming spawns no extra nodes (Phase 3: every node is generated once in sim.fields)")
 	check(world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"all claims preserve protected reserves")
 	check(not world.settlement.preview("depot",Vector2i(7,12),true)["ok"],"cross-section footprint cannot bypass per-section limits")
 	for i in range(3):
@@ -168,7 +168,7 @@ func _run() -> void:
 	check(world.save_checkpoint(path),"full map, casualty history and recovery state save")
 	var fresh:=make_world()
 	check(fresh.load_checkpoint(path) and fresh.paused_game and fresh.settlement.owned.size()==9 and fresh.faction.health==world.faction.health and fresh.risk.snapshot()==world.risk.snapshot(),"full-map save restores all interdependent state")
-	check(fresh.resource_nodes.size()==15 and fresh.recruits.size()==6,"restore spawns no duplicate nodes or recruits")
+	check(fresh.resource_nodes.size()==9 and fresh.sim.resource_nodes.size()==fresh.sim.fields.order.size() and fresh.sim.fields.snapshot()==world.sim.fields.snapshot() and fresh.recruits.size()==6,"restore spawns no duplicate nodes or recruits")
 	Save.clear(path)
 	fresh.queue_free()
 	world.queue_free()

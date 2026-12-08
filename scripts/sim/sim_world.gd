@@ -41,6 +41,8 @@ var clock: Clock = Clock.new()
 var workers: Array = []
 var hero: Hero = Hero.new()
 var hero_work: HeroWork = HeroWork.new()
+## Goods the hero took from storage for stations (good -> units); not deposited back at the pad (Phase 3).
+var hero_fetch: Dictionary = {}
 ## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
 var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
@@ -123,6 +125,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 		add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
 		add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
 		add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
+	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
+	fields.generate(seed_value)
 	for i in range(faction.recruited):
 		add_worker(i)
 	housing.refresh()
@@ -293,6 +297,8 @@ func add_resource_node(id: String, kind: String, point: Vector3) -> void:
 		if node["id"] == id:
 			return
 	resource_nodes.append({"id": id, "kind": kind, "position": point})
+	# The starting clusters hold more (they are the only nodes in the HQ section).
+	fields.register(id, kind, point, id in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"])
 
 func alive_enemies() -> int:
 	var count := 0

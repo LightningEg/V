@@ -20,13 +20,32 @@ var _last_count := -1
 var _post_list: Array=[]
 var target_labels: Dictionary={}
 var reward_button: Button
-const ROLE_OPTIONS := ["idle","wood","scrap","food","transporter","operator","builder","generalist"]
+## Phase 3: four jobs instead of eight roles. Legacy roles (wood, scrap, food, operator, builder)
+## still exist in the sim and in old saves; the panel folds them into these groups.
+const ROLE_OPTIONS := ["idle","gatherer","transporter","maker","generalist"]
+const JOB_GROUPS := ["gatherer","transporter","maker","generalist"]
+const JOB_NAMES := {"idle":"Unassigned","gatherer":"Gatherer","transporter":"Hauler","maker":"Maker","generalist":"Auto","guard":"Guard"}
+const JOB_HELP := {"gatherer":"collects wood, scrap and food, whatever is lowest","transporter":"carries goods to stations, houses and sites","maker":"builds sites and runs stations","generalist":"does whatever is most needed"}
+var balance_button: Button
+var all_auto_button: Button
+
+## The job group a sim role belongs to.
+static func group_of(role: String) -> String:
+	if role in ["wood","scrap","food","gatherer"]:
+		return "gatherer"
+	if role in ["operator","builder","maker"]:
+		return "maker"
+	return role
+
+static func job_name(role: String) -> String:
+	return str(JOB_NAMES.get(group_of(role),role.capitalize()))
 var post_summary: Label
 var priority_rows: VBoxContainer
 var priority_labels: Dictionary={}
 var _priority_shown: Array=[]
 var facts_line: Label
 var target_summary: Label
+var _jobs_anchor := 0
 
 func _ready() -> void:
 	panel = PanelContainer.new()
@@ -54,12 +73,18 @@ func _ready() -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",8)
 	scroll.add_child(column)
-	_line(column,"FACTION",18)
+	_line(column,"PEOPLE & JOBS",18)
 	summary = _line(column,"",15)
 	post_summary=_line(column,"",14)
 	unassigned_line=_line(column,"",15)
 	injured_line=_line(column,"",14)
 	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_line(column,"JOBS · + takes someone from Unassigned/Auto first, − sends them to Auto",14).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var quick:=HBoxContainer.new()
+	column.add_child(quick)
+	balance_button=_button(quick,"Balance for me",func():command.emit("auto_split",-1,"",1))
+	all_auto_button=_button(quick,"Unassigned → Auto",func():command.emit("all_auto",-1,"",1))
+	_jobs_anchor=column.get_child_count()
 	_line(column,"PEOPLE · tap a person to look at them",16)
 	people_rows=VBoxContainer.new()
 	column.add_child(people_rows)
@@ -69,13 +94,12 @@ func _ready() -> void:
 	worker_rows = VBoxContainer.new()
 	worker_rows.visible=false
 	column.add_child(worker_rows)
-	var role_help:=_line(column,"People per role · + takes one from the largest other role, − sends one to Generalist",13)
-	role_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	for role in ["wood","scrap","food","transporter","operator","builder","generalist"]:
+	for role in JOB_GROUPS:
 		var count_row:=HBoxContainer.new()
 		column.add_child(count_row)
-		var count_label:=_line(count_row,role.capitalize(),15)
+		var count_label:=_line(count_row,str(JOB_NAMES[role]),15)
 		count_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		count_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		role_counts[role]=count_label
 		var minus:=_button(count_row,"−",func():command.emit("role_delta",-1,role,1))
 		minus.custom_minimum_size=Vector2(56,48)
@@ -83,6 +107,12 @@ func _ready() -> void:
 		var plus:=_button(count_row,"+",func():command.emit("role_delta",1,role,1))
 		plus.custom_minimum_size=Vector2(56,48)
 		plus.size_flags_horizontal=Control.SIZE_SHRINK_END
+	# Show the four job rows right under the quick buttons (above the people list).
+	var rows_made: Array=[]
+	for role in JOB_GROUPS:
+		rows_made.append(role_counts[role].get_parent())
+	for i in range(rows_made.size()):
+		column.move_child(rows_made[i],_jobs_anchor+i)
 	housing_line = _line(column,"",14)
 	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line(column,"Job priority · first is most important",16)
@@ -189,12 +219,13 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		select.fit_to_longest_item=false
 		select.focus_mode = Control.FOCUS_NONE
 		for role in ROLE_OPTIONS:
-			select.add_item(role)
+			select.add_item(str(JOB_NAMES[role]))
+			select.set_item_metadata(select.item_count-1,role)
 		for post in posts:
 			select.add_item("Guard: "+post)
 		select.item_selected.connect(func(index: int):
 			if not _syncing:
-				var role:=select.get_item_text(index)
+				var role:=str(select.get_item_metadata(index)) if select.get_item_metadata(index)!=null else select.get_item_text(index)
 				if role.begins_with("Guard: "):
 					command.emit("guard",id,role.trim_prefix("Guard: "),1)
 				else:
@@ -224,9 +255,12 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		facts_line.text="\n".join(lines)
 	var tally:={}
 	for w in workers:
-		tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
+		if economy.is_healthy(w.recruit_id):
+			var g:=group_of(w.requested_role)
+			tally[g]=int(tally.get(g,0))+1
 	for role in role_counts:
-		role_counts[role].text="%s ×%d" % [role.capitalize(),int(tally.get(role,0))]
+		role_counts[role].text="%s ×%d · %s" % [str(JOB_NAMES[role]),int(tally.get(role,0)),str(JOB_HELP[role])]
+	all_auto_button.disabled=int(tally.get("idle",0))==0
 	var idle_count:=int(tally.get("idle",0))
 	unassigned_line.text="Unassigned: %d" % idle_count
 	var hurt: PackedStringArray=[]
@@ -237,13 +271,13 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	for w in workers:
 		if people_labels.has(w.recruit_id):
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
-			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),str(w.requested_role).capitalize(),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
+			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
 	summary.text = "Recruits %d/%d" % [economy.living_count(),economy.max_recruits]
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id
 		var select: OptionButton = worker_selects[id]
-		var index:=ROLE_OPTIONS.find(worker.requested_role)
+		var index:=ROLE_OPTIONS.find(group_of(worker.requested_role))
 		if worker.requested_role=="guard":
 			index=ROLE_OPTIONS.size()+posts.find(worker.guard_post)
 		select.select(maxi(0,index))

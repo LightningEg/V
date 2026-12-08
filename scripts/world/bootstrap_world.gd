@@ -1,4 +1,7 @@
 extends Node3D
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
+const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
@@ -54,6 +57,8 @@ var inventory: Inventory:
 	get: return sim.inventory
 	set(value): sim.inventory=value
 var resource_nodes: Array = []
+## Phase 3: every tree, scrap pile and bush, drawn from sim.fields.
+var resource_view: Node3D
 var walkers: Array = []
 var hud: Hud
 var hp: int:
@@ -126,6 +131,12 @@ var building_models: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
+## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
+var build_mode: BuildModeUI
+var build_grid: MultiMeshInstance3D
+var _build_drag := false
+var _build_dragged := false
+var _overview_size_before := -1.0
 var nest_cleared:=false
 var practice_active:=false
 var practice_reward_earned:=false
@@ -219,22 +230,23 @@ func _ready() -> void:
 	add_child(resources)
 	for i in range(3):
 		var pos := Vector3(-11 + i * 1.35, 0, 2)
-		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true)
-		Art.tree(resources,pos,i)
+		# The trunk stays solid; every tree (these included) is drawn by ResourceFieldView.
+		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true).get_child(1).visible = false
 		_add_resource(resources, "wood", i, pos)
 	_label("WOOD", Vector3(-9.5, 3, 2), Color("#f4ead5"))
 	for i in range(3):
 		var pos := Vector3(10 + i * 1.35, 0, -1)
-		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true)
-		Art.scrap(resources,pos,i)
+		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true).get_child(1).visible = false
 		_add_resource(resources, "scrap", i, pos)
 	_label("SCRAP", Vector3(11.5, 1.6, -1), Color("#f4ead5"))
 	for i in range(3):
 		var pos := Vector3(-11 + i * 1.35, 0, -6)
 		_box(resources, "Food%d" % i, Vector3(0.8, 0.14, 0.8), pos + Vector3(0, 0.07, 0), Color("#8d754d"))
-		Art.food(resources,pos,i)
 		_add_resource(resources, "food", i, pos)
 	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
+	resource_view = ResourceFieldView.new()
+	add_child(resource_view)
+	resource_view.refresh(sim)
 	_box(self, "EnemyZone", Vector3(Layout.ARENA_HALF.x*2, 0.03, Layout.ARENA_HALF.y*2), Layout.ARENA_CENTER + Vector3(0,0.015,0), Pal.color("concrete_dark_dk"))
 	Art.nest(self,Layout.ARENA_CENTER,Layout.ARENA_HALF)
 	for root_name in ["HQDetails","SupplyStackDetails","NestDetails"]:
@@ -368,6 +380,27 @@ func _ready() -> void:
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	build_ghost.hide()
+	build_mode=BuildModeUI.new()
+	build_mode.name="BuildMode"
+	add_child(build_mode)
+	build_mode.command.connect(_build_command)
+	build_grid=MultiMeshInstance3D.new()
+	build_grid.name="BuildGrid"
+	var grid_mesh:=MultiMesh.new()
+	grid_mesh.transform_format=MultiMesh.TRANSFORM_3D
+	grid_mesh.use_colors=true
+	var tile:=PlaneMesh.new()
+	tile.size=Vector2(1.84,1.84)
+	grid_mesh.mesh=tile
+	build_grid.multimesh=grid_mesh
+	var grid_mat:=StandardMaterial3D.new()
+	grid_mat.vertex_color_use_as_albedo=true
+	grid_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	grid_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	build_grid.material_override=grid_mat
+	build_grid.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(build_grid)
+	build_grid.hide()
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
@@ -488,6 +521,7 @@ func _process(delta: float) -> void:
 		if not paused_game:
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
+		resource_view.refresh(sim)
 		if autosave_enabled and not encounter_active and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
@@ -970,7 +1004,7 @@ func _update_hud() -> void:
 		p.offset_top=panel_top
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return)
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
 	mobile.manage_button.visible=manage_available() and not paused_game and not guide_open and not guided_return
 
 ## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
@@ -1011,7 +1045,7 @@ func _engineers_steps() -> String:
 		if not settlement.blueprints.has("smelter"):
 			steps.append("2 Tools: the smelter blueprint comes from the Rust Road Traders caravan")
 		else:
-			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until Engineers do")
+			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until housed Settlers do")
 	if int(stock["medicine"])<1 and sim.station_ids().filter(func(k): return k.begins_with("herb_garden")).is_empty():
 		steps.append("3 Medicine: build a herb garden on farmland")
 	return "\n".join(steps) if not steps.is_empty() else "Keep the L2 house supplied with tools and medicine each day."
@@ -1366,6 +1400,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			overview.zoom(1.12)
 			if not overview.active:
 				set_overview(false)
+		elif button.button_index==MOUSE_BUTTON_LEFT and build_mode.active:
+			# Build mode: press on the outline and drag it, or tap the ground to move it there.
+			var ground: Variant=_ground_point(button.position)
+			if button.pressed:
+				_press_position=button.position
+				_build_dragged=false
+				_build_drag=ground!=null and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
+			else:
+				if not _build_dragged and ground!=null and button.position.distance_to(_press_position)<10.0:
+					build_tap_world(ground)
+				_build_drag=false
 		elif button.button_index==MOUSE_BUTTON_LEFT:
 			if button.pressed:
 				_press_position=button.position
@@ -1375,6 +1420,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				var tap:=button.position.distance_to(_press_position)<10.0 and Time.get_ticks_usec()-_press_usec<450000
 				if tap and not _press_blocked:
 					select_at_screen(button.position)
+	elif event is InputEventMouseMotion and build_mode.active and _build_drag and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
+		var drag_ground: Variant=_ground_point(event.position)
+		if drag_ground!=null:
+			_build_dragged=true
+			build_tap_world(drag_ground)
 	elif event is InputEventMouseMotion and overview.active and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and not overview.pinching():
 		var mpp:=camera.size/get_viewport().get_visible_rect().size.x
 		overview.pan(Vector3(-event.relative.x*mpp,0.0,-event.relative.y*mpp*1.414))
@@ -1614,28 +1664,49 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 			_refresh_selection()
 		return true
 	if action=="role_delta":
-		var moved_id:=-1
-		var moved_count:=-1
+		# Phase 3 jobs: + takes someone from Unassigned, then Auto, then the largest other job;
+		# − sends the newest person of that job to Auto. Guards are never moved here.
+		var group: String=FactionPanel.group_of(value)
 		var tally:={}
 		for w in sim.workers:
 			if w.health_status=="healthy" and w.requested_role!="guard":
-				tally[w.requested_role]=int(tally.get(w.requested_role,0))+1
+				var g: String=FactionPanel.group_of(w.requested_role)
+				tally[g]=int(tally.get(g,0))+1
+		var moved_id:=-1
+		var best_rank:=-1
 		for w in sim.workers:
 			if w.health_status!="healthy" or w.requested_role=="guard":
 				continue
-			if id>0 and w.requested_role!=value and int(tally[w.requested_role])>moved_count:
-				moved_id=w.recruit_id
-				moved_count=int(tally[w.requested_role])
-			elif id<0 and w.requested_role==value:
+			var g: String=FactionPanel.group_of(w.requested_role)
+			if id>0 and g!=group:
+				var rank:=3000 if g=="idle" else (2000 if g=="generalist" else 1000+int(tally[g]))
+				if rank>best_rank:
+					best_rank=rank
+					moved_id=w.recruit_id
+			elif id<0 and g==group:
 				moved_id=w.recruit_id
 		if moved_id<0:
 			notice="No one to move."
 			return false
-		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":value if id>0 else "generalist"})
-		notice=("%s now %s." % [sim.workers[moved_id].display_name() if sim.workers[moved_id].has_method("display_name") else "Worker",value if id>0 else "generalist"]) if moved["ok"] else moved["reason"]
+		var target_role: String=value if id>0 else "generalist"
+		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":target_role})
+		notice=("%s is now %s." % [sim.workers[moved_id].person_name if sim.workers[moved_id].person_name!="" else "Worker",FactionPanel.job_name(target_role)]) if moved["ok"] else moved["reason"]
 		if moved["ok"]:
 			_save_if_enabled()
 		return moved["ok"]
+	if action=="all_auto" or action=="auto_split":
+		var plan:=job_split_plan() if action=="auto_split" else {}
+		var changed:=0
+		for w in sim.workers:
+			if w.health_status!="healthy" or w.requested_role=="guard":
+				continue
+			var want: String=str(plan.get(w.recruit_id,"generalist" if w.requested_role=="idle" else w.requested_role))
+			if want!=w.requested_role and _run_command({"cmd":"faction","action":"assign","id":w.recruit_id,"value":want})["ok"]:
+				changed+=1
+		notice="%d people changed jobs." % changed if changed>0 else "Jobs already fit."
+		if changed>0:
+			_save_if_enabled()
+		return true
 	if action=="practice_reward":
 		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"wood":8}):
 			practice_reward_claimed=true
@@ -1678,6 +1749,8 @@ func _create_paths() -> void:
 func set_management(value: bool) -> void:
 	if guide_open and value:
 		return
+	if value and build_mode!=null and build_mode.active:
+		cancel_build_mode()
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
 	management_open = value and manage_available() and not paused_game
@@ -1686,10 +1759,216 @@ func set_management(value: bool) -> void:
 	mobile.cancel()
 	_update_hud()
 
+# --- Phase 3 build mode ---------------------------------------------------------------
+## Open build mode for a building: grid over owned land, a ghost on the nearest free spot,
+## the bottom bar. Nothing is placed or paid until confirm_build_mode().
+func begin_build_mode(kind: String) -> bool:
+	if encounter_active or risk.is_active() or paused_game:
+		notice="Not while fighting or paused."
+		return false
+	if settlement.kind_size(kind)==Vector2i.ZERO:
+		notice="Unknown building."
+		return false
+	set_management(false)
+	build_mode.active=true
+	build_mode.kind=kind
+	build_mode.rotated=false
+	var start:=settlement.nearest_valid_cell(kind,Layout.HQ_PAD,_actor_points())
+	if start.x<0:
+		start=settlement.cell_at(Vector3(sim.hero.position.x,0,sim.hero.position.z))
+	player.input_locked=true
+	mobile.cancel()
+	_refresh_build_grid()
+	build_grid.show()
+	move_build_ghost(start)
+	notice="Build mode · drag the outline or tap the ground, then Place."
+	if overview_unlocked() and not overview.active:
+		overview.enter(build_ghost.position)
+	if overview.active:
+		# Fit the owned land's width (plus a margin) so 2 m cells are big enough to tap.
+		var xs: Array=settlement.owned.keys().map(func(sec): return sec.x)
+		var span:=int(xs.max())-int(xs.min())+1
+		_overview_size_before=overview.size
+		overview.size=clampf(float(span)*16.0+4.0,float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
+		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+	_update_camera()
+	_update_hud()
+	return true
+
+## Move the ghost to an anchor cell and judge it with the real placement check.
+func move_build_ghost(cell: Vector2i) -> void:
+	if not build_mode.active:
+		return
+	build_mode.anchor=cell
+	var kind: String=build_mode.kind
+	var cells:=settlement.footprint(kind,cell,build_mode.rotated)
+	var check:Dictionary=settlement.preview(kind,cell,build_mode.rotated,_actor_points()) if settlement.valid_cell(cell) else {"ok":false,"reason":"Outside the map."}
+	build_mode.valid=bool(check["ok"])
+	build_mode.reason=str(check.get("reason",""))
+	if build_mode.valid and not settlement.opening_complete(faction.first_assigned):
+		build_mode.valid=false
+		build_mode.reason="First deliver wood and scrap yourself and assign a recruit (see the goal)."
+	if build_mode.valid and not _affordable_now(settlement.cost(kind)):
+		build_mode.valid=false
+		build_mode.reason="Good spot, but you need more materials (%s)." % _cost_line(settlement.cost(kind))
+	var all_valid:=cells.all(func(c): return settlement.valid_cell(c))
+	if not cells.is_empty() and all_valid:
+		var rect:=settlement.building_rect(cells)
+		var center:=rect.get_center()
+		build_ghost.position=Vector3(center.x,0.28,center.y)
+		build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+	build_ghost.visible=true
+	var mat: StandardMaterial3D=build_ghost.material_override
+	mat.albedo_color=Color(0.4,0.9,0.55,0.42) if build_mode.valid else Color(0.9,0.35,0.22,0.46)
+	var size:=settlement.kind_size(kind)
+	build_mode.show_state(kind.replace("_"," ").capitalize(),_cost_line(settlement.cost(kind)),size.x!=size.y)
+	if overview.active:
+		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+
+func rotate_build_ghost() -> void:
+	if build_mode.active:
+		build_mode.rotated=not build_mode.rotated
+		move_build_ghost(build_mode.anchor)
+
+## Place the site where the ghost is (the normal place command validates again and pays).
+func confirm_build_mode() -> bool:
+	if not build_mode.active:
+		return false
+	if not build_mode.valid:
+		notice=build_mode.reason
+		return false
+	var placed:=strategy_command("place",build_mode.kind,build_mode.anchor,build_mode.rotated)
+	if placed:
+		var said:=notice
+		cancel_build_mode()
+		notice=said
+	else:
+		move_build_ghost(build_mode.anchor)
+	return placed
+
+func cancel_build_mode() -> void:
+	build_mode.active=false
+	build_mode.hide_bar()
+	build_ghost.hide()
+	build_grid.hide()
+	_build_drag=false
+	player.input_locked=management_open
+	if overview.active:
+		overview.leave()
+	if _overview_size_before>0.0:
+		overview.size=_overview_size_before
+		_overview_size_before=-1.0
+	_update_camera()
+	_update_hud()
+
+## A tap (or drag) on the ground: centre the footprint on the touched cell.
+func build_tap_world(point: Vector3) -> void:
+	if not build_mode.active:
+		return
+	var cell:=settlement.cell_at(point)
+	if cell.x<0:
+		return
+	var size:=settlement.kind_size(build_mode.kind)
+	if build_mode.rotated:
+		size=Vector2i(size.y,size.x)
+	move_build_ghost(cell-Vector2i((size.x-1)/2,(size.y-1)/2))
+
+func _build_command(action: String) -> void:
+	match action:
+		"rotate":
+			rotate_build_ghost()
+		"cancel":
+			cancel_build_mode()
+		"place":
+			confirm_build_mode()
+		"nearest":
+			var found:=settlement.nearest_valid_cell(build_mode.kind,Layout.HQ_PAD,_actor_points())
+			if found.x>=0:
+				move_build_ghost(found)
+			else:
+				notice="No free spot for this building in your land."
+	_update_hud()
+
+## Tint every cell of owned land: free (green), blocked by a building, protected area or a
+## tree/pile (red). One draw call.
+func _refresh_build_grid() -> void:
+	var tiles: Array=[]
+	for section in settlement.owned:
+		for x in range(8):
+			for y in range(8):
+				var c:=Vector2i(section.x*8+x,section.y*8+y)
+				var blocked:=settlement.reserved.has(c) or settlement.occupied.has(c) or settlement.node_cells.has(c)
+				for site in settlement.sites:
+					if site["cells"].has(c):
+						blocked=true
+				tiles.append([settlement.cell_center(c),blocked])
+	var multi: MultiMesh=build_grid.multimesh
+	multi.instance_count=tiles.size()
+	for i in range(tiles.size()):
+		multi.set_instance_transform(i,Transform3D(Basis(),tiles[i][0]+Vector3(0,0.06,0)))
+		multi.set_instance_color(i,Color(0.86,0.32,0.24,0.30) if tiles[i][1] else Color(0.55,0.95,0.6,0.22))
+
+func _affordable_now(cost: Dictionary) -> bool:
+	for kind in cost:
+		if inventory.available(kind)<int(cost[kind]):
+			return false
+	return true
+
+static func _cost_line(cost: Dictionary) -> String:
+	var parts: PackedStringArray=[]
+	for kind in cost:
+		parts.append("%d %s" % [int(cost[kind]),kind])
+	return " + ".join(parts)
+
+## Where the hero stands to gather a kind (tests, guide): beside the nearest live node to HQ.
+## The starting clusters keep their v0.20 standing spots.
+func gather_spot(kind: String) -> Vector3:
+	var legacy:={"wood":Vector3(-9.65,0.8,3.2),"scrap":Vector3(11.35,0.8,0.2),"food":Vector3(-9.65,0.8,-4.8)}
+	var ranked:=[]
+	for id in sim.fields.order:
+		var node: Dictionary=sim.fields.nodes[id]
+		if node["kind"]!=kind or int(node["units"])<=0:
+			continue
+		ranked.append([Vector2(node["point"].x-Layout.HQ_PAD.x,node["point"].z-Layout.HQ_PAD.z).length(),id])
+	ranked.sort_custom(func(a,b): return a[0]<b[0])
+	# Test helper: the nearest spot where the hero really gathers this kind (not in a safe zone,
+	# on a depot pad or in the arena, and within reach of a live node of that kind).
+	var saved: Vector3=sim.hero.position
+	var found:=Vector3.INF
+	for entry in ranked:
+		var at: Vector3=sim.fields.nodes[entry[1]]["point"]
+		var stand: Vector3=sim.fields.stand_point(entry[1])
+		for candidate in [legacy[kind] if stand==settlement.GOALS[kind] else Vector3(stand.x+0.55,0.8,stand.z),Vector3(at.x+1.0,0.8,at.z),Vector3(at.x-1.0,0.8,at.z),Vector3(at.x,0.8,at.z+1.0),Vector3(at.x,0.8,at.z-1.0)]:
+			sim.hero.teleport(candidate)
+			if not sim.hero_work.gather_blocked(sim) and sim.hero_work.selected(sim).any(func(t): return t["kind"]==kind):
+				found=candidate
+				break
+		if found!=Vector3.INF:
+			break
+	sim.hero.teleport(saved)
+	return found if found!=Vector3.INF else legacy[kind]
+
+## The "Take for stations" button shows at HQ or a warehouse while a station is short of a good
+## that storage can spare (Phase 3, economy fix E4).
+func _fetch_offered() -> bool:
+	if not (in_safe_zone() or settlement.at_depot(sim.hero.position)) or sim.station_ids().is_empty():
+		return false
+	if sim.inventory.cargo_total() >= sim.inventory.cargo_capacity:
+		return false
+	var want: Dictionary=HeroWork.station_shortfall(sim)
+	for good in want:
+		if sim.inventory.available(good)>0:
+			return true
+	return false
+
 func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
+		"fetch":
+			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
+			notice=fetched["reason"]
+			_update_hud()
 		"site":
 			var index:=risk.site_index(sim.hero.position)
 			if index>=0:
@@ -1721,11 +2000,47 @@ func _mobile_command(action: String) -> void:
 			dash()
 	_update_hud()
 
+## "Balance for me" (Phase 3): a suggested split of healthy, non-guard people into jobs.
+## Makers: one per free station spot plus one per open site (at most half the people); Haulers:
+## about a quarter once there is anything to carry; everyone else gathers. People already in a
+## fitting job keep it, so pressing it twice changes nothing. Returns recruit id -> role.
+func job_split_plan() -> Dictionary:
+	var people: Array=[]
+	for w in sim.workers:
+		if w.health_status=="healthy" and w.requested_role!="guard":
+			people.append(w)
+	var n:=people.size()
+	var spots:=0
+	for sid in sim.station_ids():
+		spots+=int(sim.stations[sid].spots)
+	var makers:=mini(spots+mini(sim.site_ids().size(),2),n/2)
+	var haulers:=0 if n<3 or (sim.station_ids().is_empty() and sim.site_ids().is_empty() and sim.housing.house_ids().is_empty()) else maxi(1,int(round(float(n)/4.0)))
+	haulers=mini(haulers,n-makers)
+	var quota:={"maker":makers,"transporter":haulers,"gatherer":n-makers-haulers}
+	var plan:={}
+	var left: Array=[]
+	for w in people:
+		var g: String=FactionPanel.group_of(w.requested_role)
+		if quota.has(g) and int(quota[g])>0:
+			quota[g]=int(quota[g])-1
+			plan[w.recruit_id]=w.requested_role
+		else:
+			left.append(w)
+	for w in left:
+		for g in ["maker","transporter","gatherer"]:
+			if int(quota[g])>0:
+				quota[g]=int(quota[g])-1
+				plan[w.recruit_id]=g
+				break
+	return plan
+
 func _actor_points() -> Array:
 	_sync_sim_inputs()
 	return sim.actor_points()
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
+	if action=="build_mode":
+		return begin_build_mode(id)
 	if action=="place_near":
 		# The one-tap build card: the nearest free spot to HQ in owned land.
 		var found:=settlement.nearest_valid_cell(id,Layout.HQ_PAD,_actor_points())
@@ -1978,16 +2293,8 @@ func _spawn_region_resources(section: Vector2i) -> void:
 		return
 	for kind in Settlement.EXTRA_GOALS[section]:
 		var approach: Vector3=Settlement.EXTRA_GOALS[section][kind]
-		var index_base:=100+section.x*30+section.y*10
-		for i in range(3):
-			var pos:=approach+Vector3((i-1)*1.15,0,-1.2)
-			var color:=Color("#587e4e") if kind=="wood" else Color("#a5aba0")
-			_box(region_root,"RegionalNode%d" % (index_base+i),Vector3(0.65,0.85,0.65),pos+Vector3(0,0.425,0),color)
-			if kind=="wood":
-				Art.tree(region_root,pos,i)
-			else:
-				Art.scrap(region_root,pos,i)
-			_add_resource(region_root,kind,index_base+i,pos)
+		# Phase 3: the region's trees and scrap piles are scattered resource nodes (sim.fields);
+		# claiming the section only adds its name sign here.
 		var label:=Label3D.new()
 		label.text=Settlement.REGIONS[section][0].to_upper()
 		label.add_to_group("world_overview_labels")
@@ -2094,8 +2401,8 @@ func _restore_session(staged: Dictionary) -> void:
 	for child in region_root.get_children():
 		region_root.remove_child(child)
 		child.queue_free()
-	resource_nodes=resource_nodes.filter(func(item):return int(str(item["id"]).get_slice("_",1))<100)
-	sim.resource_nodes=sim.resource_nodes.filter(func(item):return int(str(item["id"]).get_slice("_",1))<100)
+	# Only the nine starting clusters have view markers; every node lives in sim.fields (saved).
+	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
@@ -2137,6 +2444,13 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.sim.route_def=record.get("route_def",{}).duplicate(true)
 		recruit.sim.gather_until=int(record.get("until",-1))
 		recruit.sim.pack=int(record.get("pack",8))
+		# Phase 3: keep the gatherer on the node it had claimed (a node gone since is simply dropped).
+		var claimed:=str(record.get("node",""))
+		recruit.sim.gather_node=claimed if sim.fields.nodes.has(claimed) else ""
+		if recruit.sim.gather_node!="":
+			sim.fields.claims[recruit.sim.recruit_id]=claimed
+		else:
+			sim.fields.release(recruit.sim.recruit_id)
 		sim.housing.apply_traits(recruit.sim)
 		recruit.sim.task=str(record.get("task",""))
 		recruit.sim.job=record.get("job",{}).duplicate(true)
@@ -2209,7 +2523,7 @@ func walking_seconds_to_storage(point: Vector3) -> float:
 	return best/float(config["workers"]["speed"]) if best<INF else -1.0
 
 func _update_build_ghost() -> void:
-	if build_ghost==null or strategy_panel==null:
+	if build_ghost==null or strategy_panel==null or (build_mode!=null and build_mode.active):
 		return
 	var show_ghost:=management_open and hud.management_tab=="build" and not paused_game
 	build_ghost.visible=show_ghost

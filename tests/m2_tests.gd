@@ -29,7 +29,7 @@ func make(seed_value: int = 301) -> SimWorld:
 	# Phase 2.5 WO-12: farm and smelter blueprints now come from caravans, not the crate; the fixture grants them as a purchase would.
 	sim.settlement.grant_blueprint("smelter")
 	sim.settlement.grant_blueprint("farm")
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
@@ -133,23 +133,21 @@ func _run() -> void:
 	check(smelter_at.x >= 0 and sawmill_at.x >= 0, "a smelter (blueprint bought from a caravan; the fixture grants it) and a sawmill can be built")
 	var smelter = station_at(sim, "smelter", smelter_at)
 	var sawmill = station_at(sim, "sawmill", sawmill_at)
-	check(smelter.min_tier == "engineers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: engineers, planks: survivors)")
+	check(smelter.min_tier == "settlers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: settlers since Phase 3 E1, planks: survivors)")
 	var worker = sim.workers[0]
 	check(worker.tier == "survivors" and not smelter.eligible(worker.tier) and sawmill.eligible(worker.tier), "a survivor may run the sawmill but not the smelter")
 	assign(sim, 0, "operator")
 	run(sim, 200)
 	check(sim.job_board.best_operator_station(worker) == sim.station_id("sawmill", sawmill_at) or worker.job.get("station", "") == sim.station_id("sawmill", sawmill_at), "a survivor operator is only ever sent to the sawmill")
-	worker.tier = "engineers"
-	check(smelter.eligible(worker.tier), "an Engineer is eligible for the smelter")
-	# Standing at an Engineer station does not count as operating for a lower tier.
+	worker.tier = "settlers"
+	check(smelter.eligible(worker.tier), "a Settler is eligible for the smelter (Phase 3 E1)")
+	# Standing at a Settlers station does not count as operating for a lower tier.
 	worker.tier = "survivors"
 	worker.position = smelter.point
 	worker.state = "operating"
 	check(sim.operators_at(smelter) == 0, "a survivor standing at the smelter is not counted as an operator")
 	worker.tier = "settlers"
-	check(sim.operators_at(smelter) == 0, "Settlers are still below Engineers")
-	worker.tier = "engineers"
-	check(sim.operators_at(smelter) == 1, "an Engineer at the smelter counts")
+	check(sim.operators_at(smelter) == 1, "a Settler at the smelter counts (Phase 3 E1: metal and tools are Settlers work)")
 	sim.hero.teleport(Vector3(smelter.point.x, 0.8, smelter.point.z))
 	worker.state = "idle"
 	check(sim.operators_at(smelter) == 1, "the hero can operate any station")

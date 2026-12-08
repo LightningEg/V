@@ -74,3 +74,31 @@ M7 reference bot: 1/1 checks passed
 - Engineers (now 8 housed Settlers + supplied L2 house, owner decision): NOT reached in 120-150 min. After Settlers the smelter/workshop sites wait for planks: transport jobs for houses, stations and sites compete for 2-3 carriers over long routes, and the hero (about 80% of carrying) cannot withdraw inputs from storage for the smelter. Tried and rejected: build-first priority (froze supply and the economy), more transporters (starved the build plan), retiring shelters (shrinks the population cap). The Engineers time (target about 1.5 h) is unmeasured.
 - Likely levers for a later pass (owner/design): hero storage withdrawal, a station-input priority category, shorter carrier routes (depot per section helps), transporter count in the People panel defaults.
 - Bug found by the long runs and fixed: `SimJobRunner` assigned an untyped array to `worker.route` when the settlement changed under a travelling worker (script error); now `route.assign(...)`.
+
+## Phase 3 re-run (2026-12-08): scattered nodes, Settlers make metal/tools, HQ storage per tier
+
+Same command, seed 1, 120 simulated minutes, after Phase 3 (P1–P3). The bot was adapted only
+where Phase 3 changed what a player does: its hero walks to the nearest live node of the kind it
+wants (the starting trees now run out), skips a node it cannot reach, and keeps the crew's targets
+low until the opening deposit is done (the HQ holds 80 at Survivors). It still staffs with the
+legacy direct roles (wood/scrap/food/transporter/builder), not the new Gatherer/Maker/Auto jobs.
+
+```
+first_station: 1.2 min
+first_claim: 5.2 min
+settlers: 18.0 min
+engineers: 38.0 min        (before Phase 3: not reached in 120 min)
+people: 12, houses: 8, stations: 6, tier: engineers
+carry share: hero 1464 / workers 656 (hero 69%)   (before: 79%)
+t=40 min  metal 10, tools 15 (before: metal 0, tools 0 at every sample)
+roles (working / walking / idle): builder x2 7/14/79 · transporter x3 6/50/43 · wood x3 9/20/71 · scrap x2 7/19/74 · food x2 3/14/83
+stations: smelter working 5%, no_operator 81% · workshop working 6%, no_operator 89%
+```
+
+Gate mode (seeds 1-3, 30 min): Settlers [18.0, 18.0, 18.0], median 18.0 — inside 15-25.
+
+Reading: the tool deadlock is gone (Settlers make metal and tools, Engineers arrive at 38 min).
+People are still mostly idle in this bot because it pins legacy gather roles with low targets and
+releases station operators once a product is stocked; the new Auto/Gatherer jobs and E3 (idle
+people take waiting work) are exercised by `tests/phase3_tests.gd`, not by this bot. Measurements
+of this bot only; desktop headless.

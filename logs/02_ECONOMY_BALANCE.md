@@ -1,5 +1,5 @@
 # Economy, balance and invariants
-All numeric values are **provisional**. Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
+All numeric values are **provisional**. **The table below is the v0.20 baseline (historical: gold and the market were removed in Phase 2 M1; claims now cost goods). Current values: the Phase sections at the end and `data/*.json`.** Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
 
 | System | Current defaults |
 |---|---|
@@ -69,3 +69,13 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 
 ## Phase 2 M5 (provisional, tuned in M7)
 - Paths: dirt at 40 walks (+10%), worn at 160 (+20%), paved +30% (2 planks + 1 scrap, 2 work units). NPC backpacks 8/12/16/24: 12 = 2 planks + 2 scrap, 16 = 3 planks + 1 tools (Settlers), 24 = 4 planks + 2 metal + 1 tools (Engineers); hero backpacks I-III cost the same and add +8/+16/+28 slots.
+
+
+## Phase 3 (2026-12-08)
+Review that led to these changes: `logs/10_GAMEPLAN.md` §3 (tool deadlock at Settlers, flat economy after ~30 min, workers 80–95% idle, hero carrying 79%).
+- **E1** metal and tools recipes: `min_tier` settlers (was engineers). Components stay Engineers. Breaks the loop "Engineers need an L2 house, an L2 house needs tools, tools need Engineers".
+- **E3** Gatherers and Makers (new jobs) carry a waiting delivery when their own work has none; Makers leave a station that cannot work when there is building or carrying to do (checked once a second).
+- **E4** hero `{"cmd":"hero","action":"fetch"}` at HQ/warehouse: takes station shortfalls out of that holder (reserve respected, backpack room), kept in the backpack at the pad (`sim.hero_fetch`), handed over at the station. Not saved: after a reload those goods are ordinary backpack cargo.
+- **E6** HQ storage `economy.hq_tier_bonus`: +40 at Settlers, +40 at Engineers (80 → 120 → 160). Never shrinks; applied on the tier event and before holder stock is restored from a save.
+- **Resource nodes** (`gather.nodes`): reach 2.6 m; wood start 20 / node 10 / regrow 3 days; scrap start 20 / node 8 / 3 new piles a day, cap 34, never regrows; food start 15 / node 6 / regrow 2 days. Replaces the WO-06 pools (`gather.fields`, removed). Totals at a new game: about 60+380 wood, 60+175 scrap, 45+100 food.
+- E5 (caravan prices) and E8 (this table) only documented; no numbers changed.

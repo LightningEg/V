@@ -9,6 +9,8 @@ const ARRIVED := 0.35
 
 ## True when this worker should be driven by the runner instead of the gatherer machine.
 static func active(w) -> bool:
+	if w.health_status == "healthy" and w.state == "to_dest" and w.cargo > 0 and not w.job.is_empty():
+		return true # finishing a delivery, even if a new role is already requested
 	return w.health_status == "healthy" and w.work_kind() in ["transporter", "operator", "builder"] and w.requested_role == w.role and w.state in RUNNER_STATES
 
 static func step(w, sim, delta: float) -> void:
@@ -43,6 +45,13 @@ static func step(w, sim, delta: float) -> void:
 			if not sim.stations.has(w.job.get("station", "")):
 				w.job = {}
 				w.state = "waiting"
+			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
+				# A Maker leaves a station that cannot work (no inputs / output full) for better work.
+				var here = sim.stations[w.job["station"]]
+				if not (here.has_inputs() and here.output_fits()) and (sim.job_board.best_build_site(w) != "" or not sim.job_board.best_transport_job(w).is_empty()):
+					w.job = {}
+					w.task = ""
+					w._pick_task()
 
 static func _target(w, sim) -> Vector3:
 	match w.state:
@@ -68,6 +77,9 @@ static func _take_work(w, sim) -> void:
 	if w.work_kind() == "operator":
 		var sid: String = board.best_operator_station(w)
 		if sid.is_empty():
+			if w.role in w.TASK_ROLES:
+				w.task = ""
+				w._pick_task()
 			return
 		w.job = {"type": "operate", "station": sid}
 		var station = sim.stations[sid]
@@ -81,7 +93,7 @@ static func _take_work(w, sim) -> void:
 	if w.work_kind() == "builder":
 		var site_id: String = board.best_build_site(w)
 		if site_id.is_empty():
-			if w.role == "generalist":
+			if w.role in w.TASK_ROLES:
 				w.task = ""
 				w._pick_task()
 			return
@@ -96,7 +108,7 @@ static func _take_work(w, sim) -> void:
 		return
 	var job: Dictionary = board.best_transport_job(w)
 	if job.is_empty():
-		if w.role == "generalist":
+		if w.role in w.TASK_ROLES:
 			w.task = ""
 			w._pick_task()
 		return
@@ -169,3 +181,7 @@ static func _deliver(w, sim) -> void:
 		return
 	w.cargo_kind = ""
 	w.state = "waiting"
+	if w.role in w.TASK_ROLES and w.requested_role == w.role:
+		# Task roles choose again after every delivery (the most needed work may have changed).
+		w.task = ""
+		w._pick_task()

@@ -27,6 +27,8 @@ var sites: Array[Dictionary]=[]
 var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
+## Cells with a live resource node (tree, scrap pile, bush): not buildable until gathered (Phase 3).
+var node_cells := {}
 var nav: AStarGrid2D
 var worker_nav: AStarGrid2D
 var last_result := ""
@@ -402,6 +404,9 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
+		if not restoring_layout and node_cells.has(c):
+			var what: String={"wood":"A tree","scrap":"A scrap pile","food":"A berry bush"}.get(str(node_cells[c]),"A resource")
+			return {"ok":false,"reason":"%s is in the way. Gather it first." % what}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
 		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
 	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
