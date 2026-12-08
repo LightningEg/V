@@ -79,6 +79,8 @@ func _run() -> void:
 	_wo08()
 	_wo15()
 	_wo10()
+	_wo11()
+	_wo14()
 	print("Phase 2.5 work orders: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -281,3 +283,60 @@ func _wo10() -> void:
 	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
 	world.settlement.blueprints["smelter"] = true
 	check(world._engineers_steps().contains("stand at them"), "with the smelter blueprint the tools step tells you to run the smelter and workshop yourself")
+
+func _wo11() -> void:
+	var cfg := Config.load_data()
+	check(int(cfg["workers"]["population_max"]) == 12 and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (owner decision): population cap stays 12 and Engineers need 8 housed Settlers")
+	var sim := SimWorld.new()
+	sim.setup(cfg, 88)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.daynight.enabled = false
+	for good in ["wood", "scrap", "planks", "tools", "medicine", "food", "water"]:
+		sim.inventory.receive_worker(good, 60)
+	var houses: Array = []
+	for i in range(2):
+		var cell := spot(sim, "house")
+		sim.settlement.place("house", cell, false, [])
+		sim.housing.refresh()
+	houses = sim.housing.house_ids()
+	sim.housing.building_of(houses[1])["level"] = 2
+	sim.housing.assign_beds()
+	for hid in houses:
+		var b: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b, good))
+	sim.housing.settlement_tier = "settlers"
+	for i in range(4):
+		sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b2: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b2):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b2, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 7 and sim.housing.settlement_tier == "settlers", "7 housed Settlers with a supplied L2 house are not yet Engineers")
+	sim.debug_admit_survivor()
+	sim.housing.refresh()
+	for hid in houses:
+		var b3: Dictionary = sim.housing.building_of(hid)
+		for good in sim.housing.daily_need(b3):
+			sim.housing.accept(hid, good, sim.housing.buffer_cap(b3, good))
+	sim.housing.update_settlement_tier()
+	check(sim.housing.housed_count(1) == 8 and sim.housing.settlement_tier == "engineers", "the 8th housed Settler with a supplied L2 house reaches Engineers")
+
+func _wo14() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world._update_hud()
+	var shown: Array = []
+	for key in world.hud.tab_buttons:
+		if world.hud.tab_buttons[key].visible:
+			shown.append(key)
+	shown.sort()
+	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear"], "Relaxed shows four tabs: People, Build, Facts, Hero (%s)" % str(shown))
+	world.sim.set_difficulty("standard")
+	world._update_hud()
+	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
