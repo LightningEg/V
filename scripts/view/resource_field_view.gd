@@ -1,4 +1,5 @@
 extends Node3D
+const Valley = preload("res://scripts/core/valley.gd")
 ## Draws every resource node (Phase 3) with a handful of MultiMeshes: one per model part, so a
 ## map of ~100 trees, scrap piles and bushes costs about eight draw calls. Live trees, stumps,
 ## piles, full and picked bushes are separate parts; a hidden instance is scaled to zero.
@@ -6,6 +7,7 @@ extends Node3D
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 var _parts: Dictionary = {}
 var _shown_revision := -1
+var _shown_fog := -1
 var _shown_count := -1
 
 func _ready() -> void:
@@ -52,10 +54,13 @@ static func _box(size: Vector3) -> Mesh:
 func refresh(sim) -> void:
 	if sim == null or sim.fields == null:
 		return
-	if sim.fields.revision == _shown_revision and sim.fields.order.size() == _shown_count:
+	# Phase A: nodes under the fog are not drawn; the fog count changes when a section is revealed.
+	var fog_key: int = sim.settlement.revealed.size()
+	if sim.fields.revision == _shown_revision and sim.fields.order.size() == _shown_count and fog_key == _shown_fog:
 		return
 	_shown_revision = sim.fields.revision
 	_shown_count = sim.fields.order.size()
+	_shown_fog = fog_key
 	var per_part: Dictionary = {}
 	for id in _parts:
 		per_part[id] = []
@@ -63,6 +68,8 @@ func refresh(sim) -> void:
 	for id in sim.fields.order:
 		var node: Dictionary = sim.fields.nodes[id]
 		var p: Vector3 = node["point"]
+		if not sim.settlement.is_revealed(Valley.section_at(p)):
+			continue
 		var live: bool = int(node["units"]) > 0
 		# A stable per-node turn and size so the scattered forest does not look stamped.
 		var h := absi(hash(id))

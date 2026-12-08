@@ -47,3 +47,8 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 - **Station card**: the recipe as a flow ("2 Wood → 1 Planks · 6 s per batch · Settlers operator"), what the product is used for, then **one reason line** (▶) saying what is happening and the single most useful fix: give someone the Maker job, which tier is needed, storage has the input but no Hauler brings it, no input anywhere and where it comes from, the stock limit was reached (Limit +), storage is full, or nobody carries the output away. Buffers now list the goods they hold.
 - **Carry props** were already in place: people carry a prop of the good on their back (`assets/models/carry/*.glb`).
 - Read only: none of this changes the simulation, saves or balance.
+
+## Phase A: the big valley (2026-12-08)
+- The map is a valley of 6 × 6 regions (96 m), four times the old map; the starting town is the 3 × 3 middle-west part and is unchanged. The 27 new regions (forests, scrap fields, farmland, open land) start under **fog**. Walking within about 6 m of a region lifts its fog for good and shows "Discovered <name> · <what it holds>".
+- Valley regions hold their own trees, scrap and bushes; they grow back where they stand. People only gather in explored land, so exploring opens new resources.
+- **Claiming land**: Build tab → LAND (at the top). Tap a square: gold is yours, + can be claimed next, ? is unexplored. The card lists exactly what is missing (✗ explore it, ✗ must touch your land, ✗ finish the opening goal, ✗ build a Warehouse or Guard post, ✗ goods needed) or "✓ Ready". Claimed valley land can be built on like town land.

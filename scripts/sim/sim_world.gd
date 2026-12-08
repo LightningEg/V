@@ -579,6 +579,10 @@ func step() -> void:
 	tick_workers(fixed_step)
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
+	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
+	if clock.ticks % 5 == 0:
+		for section in settlement.reveal_around(hero.position, 6.0):
+			emit_event({"type": "revealed", "section": section})
 	if not policy_active:
 		return
 	var reason := autonomy.advance(self, fixed_step)
@@ -592,6 +596,11 @@ func step() -> void:
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
+
+func _fog_keys() -> Array:
+	var keys: Array = settlement.revealed.keys()
+	keys.sort()
+	return keys
 
 ## Stable digest for determinism tests. Dictionary keys are sorted.
 func state_digest() -> int:
@@ -608,5 +617,5 @@ func state_parts() -> Dictionary:
 	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

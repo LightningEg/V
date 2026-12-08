@@ -81,3 +81,5 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 | scripts/sim/sim_flow.gd | Phase 0: `SimWorld.flow`, samples `facts.totals_made/used` every 300 ticks (window 6); `per_minute(good, sim)`, `rates(sim)`, `ready()`. Derived only: not saved, not in the digest. |
 | scripts/ui/chains_panel.gd | Phase 0 Chains tab (`hud.management_tab == "chains"`): good buttons with rates, `detail_text` (Made by / Used for / Full chain), station rows with `station_reason`; `focus` signal jumps the camera. Station card flow: `bootstrap_world.station_flow_line`. |
 | tests/phase0_tests.gd | Phase 0 suite (in `run_gate.sh` and CI). |
+| scripts/core/valley.gd | Phase A valley constants: sections −1..4 (16 m), world −40..56, cells −8..39, nav −16..79, `OUTER` names/types, `MIX`, helpers (`section_at`, `section_rect`, `section_center`, `inside`, `is_home`). The town keeps its old coordinates. |
+| tests/phaseA_tests.gd | Phase A suite (in `run_gate.sh` and CI). |

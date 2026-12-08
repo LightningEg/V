@@ -28,6 +28,7 @@ const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
 const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const TradePanel = preload("res://scripts/ui/trade_panel.gd")
@@ -178,7 +179,6 @@ func _ready() -> void:
 	var player_config: Dictionary = config["player"]
 	var camera_config: Dictionary = config["camera"]
 	var size := float(world["size"])
-	var half := size / 2.0
 	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
 	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
@@ -202,11 +202,15 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	_sun = sun
 	add_child(sun)
-	_box(self, "Ground", Vector3(size, 0.2, size), Vector3(0, -0.1, 0), Pal.color("olive_dk"), true)
-	_box(self, "NorthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, -half), Pal.color("wood_dark"), true)
-	_box(self, "SouthWall", Vector3(size, 1.0, 0.4), Vector3(0, 0.5, half), Pal.color("wood_dark"), true)
-	_box(self, "WestWall", Vector3(0.4, 1.0, size), Vector3(-half, 0.5, 0), Pal.color("wood_dark"), true)
-	_box(self, "EastWall", Vector3(0.4, 1.0, size), Vector3(half, 0.5, 0), Pal.color("wood_dark"), true)
+	# Phase A: ground and walls span the whole valley (96 m); the town keeps its old place.
+	var vsize:=Valley.size()
+	var vc:=Valley.center()
+	_box(self, "Ground", Vector3(vsize, 0.2, vsize), Vector3(vc.x, -0.1, vc.z), Pal.color("olive_dk"), true)
+	_box(self, "NorthWall", Vector3(vsize, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.WORLD_MIN), Pal.color("wood_dark"), true)
+	_box(self, "SouthWall", Vector3(vsize, 1.0, 0.4), Vector3(vc.x, 0.5, Valley.WORLD_MAX), Pal.color("wood_dark"), true)
+	_box(self, "WestWall", Vector3(0.4, 1.0, vsize), Vector3(Valley.WORLD_MIN, 0.5, vc.z), Pal.color("wood_dark"), true)
+	_box(self, "EastWall", Vector3(0.4, 1.0, vsize), Vector3(Valley.WORLD_MAX, 0.5, vc.z), Pal.color("wood_dark"), true)
+	_build_fog()
 
 	var territory := Node3D.new()
 	territory.name = "Territory"
@@ -656,6 +660,10 @@ func _apply_sim_events() -> void:
 		match event["type"]:
 			"paths_changed":
 				_refresh_path_tiles()
+			"revealed":
+				var info: Array=Settlement.region_info(event["section"])
+				notice="Discovered %s · %s" % [info[0],info[1]]
+				_refresh_fog()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
@@ -935,7 +943,7 @@ func _refresh_world_labels() -> void:
 	for node in get_tree().get_nodes_in_group("world_name_labels"):
 		(node as Label3D).visible=overview.active or node.get_meta("name_anchor")==picked
 	for node in get_tree().get_nodes_in_group("world_overview_labels"):
-		(node as Label3D).visible=overview.active
+		(node as Label3D).visible=overview.active and (not node.has_meta("fog_section") or settlement.is_revealed(node.get_meta("fog_section")))
 
 var _touch_pass_tick:=-1000
 func _update_hud() -> void:
@@ -964,7 +972,7 @@ func _update_hud() -> void:
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
-	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/9" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
+	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size()])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (hud.management_tab=="build" or in_safe_zone()) and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
@@ -2284,6 +2292,47 @@ func _spawn_section(section: Vector2i) -> void:
 		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
 		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
 
+## Phase A fog: a dark cover over each section the hero has not seen yet (view only; the sim
+## decides what is revealed). One box per section, removed when it is revealed.
+var fog_root: Node3D
+
+func _build_fog() -> void:
+	fog_root=Node3D.new()
+	fog_root.name="Fog"
+	add_child(fog_root)
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=Color(0.07,0.09,0.08,0.93)
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(Valley.SECTION_SIZE,2.6,Valley.SECTION_SIZE)
+	for section in Valley.all_sections():
+		if Valley.is_home(section):
+			continue
+		var cover:=MeshInstance3D.new()
+		cover.name="Fog_%d_%d" % [section.x,section.y]
+		cover.mesh=mesh
+		cover.material_override=mat
+		cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cover.position=Valley.section_center(section)+Vector3(0,1.3,0)
+		cover.set_meta("section",section)
+		fog_root.add_child(cover)
+	_refresh_fog()
+
+func _refresh_fog() -> void:
+	if fog_root==null:
+		return
+	for cover in fog_root.get_children():
+		cover.visible=not settlement.is_revealed(cover.get_meta("section"))
+
+## Sections still under fog (tests and the map read this).
+func fogged_sections() -> Array:
+	var out: Array=[]
+	for section in Valley.all_sections():
+		if not settlement.is_revealed(section):
+			out.append(section)
+	return out
+
 func _refresh_perimeter() -> void:
 	var old:=territory_extra.get_node_or_null("Perimeter")
 	if old!=null:
@@ -2352,12 +2401,14 @@ func _spawn_region_resources(section: Vector2i) -> void:
 		region_root.add_child(label)
 
 func _create_world_signs() -> void:
-	for section in Settlement.REGIONS:
+	for section in Valley.all_sections():
 		if section==Vector2i(1,1):
 			continue
-		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
+		var center:=Valley.section_center(section)
 		var marker:=Label3D.new()
-		marker.text=Settlement.REGIONS[section][0]
+		marker.text=Settlement.region_info(section)[0]
+		if not Valley.is_home(section):
+			marker.set_meta("fog_section",section)
 		marker.add_to_group("world_overview_labels")
 		marker.position=center+Vector3(0,0.45,0)
 		marker.set_meta("region_marker",true)
@@ -2457,6 +2508,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_rebuild_buildings()
 	_rebuild_sites()
 	_refresh_perimeter()
+	_refresh_fog()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
 		child.queue_free()
@@ -3093,7 +3145,7 @@ func _cancel_walk(reason: String) -> void:
 func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
-			child.visible=not risk.is_active() and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0
+			child.visible=not risk.is_active() and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
 
 func _refresh_route_markers() -> void:
 	for i in range(route_markers.size()):

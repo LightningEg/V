@@ -1,4 +1,5 @@
 extends RefCounted
+const Valley = preload("res://scripts/core/valley.gd")
 # Binary variant snapshots, no object decoding, bounded reads, checksum and
 # backup rotation. Decode into staged models before touching the active world.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
@@ -40,7 +41,7 @@ static func capture(world) -> Dictionary:
 		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
-		"land":world.settlement.owned.keys(),"buildings":items,
+		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
@@ -193,7 +194,7 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 	return true
 
 static func position_ok(value: Variant) -> bool:
-	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
+	return value is Vector3 and value.is_finite() and value.x>=Valley.WORLD_MIN+0.2 and value.z>=Valley.WORLD_MIN+0.2 and value.x<=Valley.WORLD_MAX-0.2 and value.z<=Valley.WORLD_MAX-0.2 and value.y>=-0.1 and value.y<=3.0
 
 ## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
 ## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
@@ -271,6 +272,14 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
+	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
+	var fog: Variant=data.get("fog",[])
+	if not fog is Array or fog.size()>36:
+		return {}
+	for section in fog:
+		if not section is Vector2i or not Valley.valid_section(section) or Valley.is_home(section):
+			return {}
+		town.revealed[section]=true
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
 	if data.has("blueprints"):
@@ -330,7 +339,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock._deposited=ld["deposited"].duplicate()
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
-	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,8) or fd["stage"]!=town.owned.size()-1:
+	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
 		return {}
 	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
 		return {}

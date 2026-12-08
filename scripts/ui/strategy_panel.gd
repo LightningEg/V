@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
@@ -23,6 +24,7 @@ var rotate_button: CheckButton
 var grid: GridContainer
 var tiles: Dictionary={}
 var selected:=Vector2i(1,1)
+var _assigned:=false
 var anchor:=Vector2i(8,8)
 var settlement: Settlement
 var actor_points: Array=[]
@@ -65,31 +67,43 @@ func _ready() -> void:
 	_label(build,"TERRITORY & MANUAL SPOT",19)
 	section_picker=OptionButton.new()
 	section_picker.custom_minimum_size.y=46
-	for s in SECTIONS:
-		section_picker.add_item(s)
-	section_picker.select(4)
+	# Phase A: the land picker covers the whole valley (6 x 6); unexplored land shows "?".
+	var all_sections: Array=Valley.all_sections()
+	for section in all_sections:
+		section_picker.add_item(str(Settlement.region_info(section)[0]))
+	section_picker.select(all_sections.find(Vector2i(1,1)))
 	section_picker.item_selected.connect(func(i: int):
-		selected=Vector2i(i%3,i/3)
+		selected=all_sections[i]
 		anchor=selected*8
 		last_key=""
 		_refresh_grid())
 	build.add_child(section_picker)
+	var land_title:=_label(build,"LAND · claim more to build further out",19)
+	var land_help:=_label(build,"Tap a square. Gold = yours · + = claim next · ? = unexplored (walk there first)",13)
 	mini_map=GridContainer.new()
-	mini_map.columns=3
+	mini_map.columns=Valley.MAX_SECTION-Valley.MIN_SECTION+1
 	build.add_child(mini_map)
-	for y in range(3):
-		for x in range(3):
-			var section:=Vector2i(x,y)
-			var tile:=_button(mini_map,SECTIONS[y*3+x],func():
-				selected=section
-				section_picker.select(section.y*3+section.x)
-				anchor=section*8
-				last_key=""
-				_refresh_grid())
-			tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			region_buttons[section]=tile
+	for section in all_sections:
+		var tile:=_button(mini_map,"?",func():
+			selected=section
+			section_picker.select(all_sections.find(section))
+			anchor=section*8
+			last_key=""
+			_refresh_grid())
+		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size=Vector2(44,40)
+		tile.add_theme_font_size_override("font_size",11)
+		region_buttons[section]=tile
 	region_info=_label(build,"",15)
 	claim_button=_button(build,"Claim section",func(): command.emit("claim","claim",selected,false))
+	# Phase A (owner: "I don't know how to claim"): the land block sits at the top of Build.
+	var at:=2
+	for node in [land_title,land_help,mini_map,region_info,claim_button]:
+		build.move_child(node,at)
+		at+=1
+	var sep:=HSeparator.new()
+	build.add_child(sep)
+	build.move_child(sep,at)
 	type_picker=OptionButton.new()
 	type_picker.custom_minimum_size.y=46
 	for kind in TYPES:
@@ -185,6 +199,7 @@ func _cost(costs: Dictionary) -> String:
 func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array) -> void:
 	settlement=town
 	ready_to_build=town.opening_complete(assigned)
+	_assigned=assigned
 	actor_points=actors
 	gear_panel.visible=can_manage and tab=="gear"
 	build_panel.visible=can_manage and tab=="build"
@@ -215,7 +230,7 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		message.text=model.last_result
 	if build_panel.visible:
 		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
-		claim_button.disabled=not _affordable(town.cost("claim")) or not town.adjacent(selected) or not town.opening_complete(assigned) or not (town.has_building("depot") or town.has_building("guard_post"))
+		claim_button.disabled=not town.claim_problems(selected,assigned).is_empty()
 		_refresh_grid()
 
 ## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
@@ -247,13 +262,17 @@ func _refresh_grid() -> void:
 	var turn:=rotate_button.button_pressed
 	for section in region_buttons:
 		var tile: Button=region_buttons[section]
-		tile.modulate=Color("#b9cf9c") if settlement.owned.has(section) else (Color("#dfbf82") if settlement.adjacent(section) else Color("#777e77"))
-		tile.text=SECTIONS[section.y*3+section.x]+(" ✓" if settlement.owned.has(section) else (" +" if settlement.adjacent(section) else ""))
-	region_info.text=Settlement.REGIONS[selected][0]+" · "+Settlement.REGIONS[selected][1]
+		var seen: bool=settlement.is_revealed(section)
+		tile.modulate=Color("#e6cf8c") if settlement.owned.has(section) else (Color("#a9c99a") if settlement.adjacent(section) else (Color("#777e77") if seen else Color("#3d4541")))
+		var short:=4 if settlement.adjacent(section) else 6
+		tile.text=("HQ" if section==Vector2i(1,1) else str(Settlement.region_info(section)[0]).get_slice(" ",0).left(short)) if seen else "?"
+		if settlement.adjacent(section):
+			tile.text+="+"
+		tile.set_pressed_no_signal(section==selected)
+	region_info.text=claim_text(settlement,selected,_assigned)
 	var cost:=settlement.cost("claim")
-	var eligible:=settlement.adjacent(selected) and ready_to_build and (settlement.has_building("depot") or settlement.has_building("guard_post"))
-	claim_button.text="Owned section ✓" if settlement.owned.has(selected) else "Claim · "+_cost(cost)
-	claim_button.disabled=not eligible or not _affordable(cost)
+	claim_button.text="Owned land ✓" if settlement.owned.has(selected) else "Claim this land · "+_cost(cost)
+	claim_button.disabled=not settlement.claim_problems(selected,_assigned).is_empty()
 	var actor_key:=""
 	for point in actor_points:
 		actor_key+="%d,%d;" % [floori(point.x),floori(point.z)]
@@ -282,6 +301,20 @@ func _refresh_grid() -> void:
 	demolish_button.disabled=not removal["ok"]
 	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
 	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Insufficient surplus.\n" if not _affordable(settlement.cost(kind)) else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+
+## The claim card: the land's name and what it offers, then either "ready" or every step missing.
+static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:
+	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
+	var text:="%s · %s" % [info[0],info[1]]
+	if town.owned.has(section):
+		return text+"\n✓ You own this land: build here."
+	var problems: Array=town.claim_problems(section,assigned)
+	if problems.is_empty():
+		return text+"\n✓ Ready: tap Claim this land."
+	var lines: Array=[]
+	for p in problems:
+		lines.append("✗ "+str(p))
+	return text+"\nTo claim it:\n"+"\n".join(lines)
 
 func _affordable(costs: Dictionary) -> bool:
 	if settlement==null:

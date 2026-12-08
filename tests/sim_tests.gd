@@ -296,8 +296,8 @@ func _hero_suite() -> void:
 	sim.hero.direction = Vector3(1, 0, 1)
 	for i in range(200):
 		sim.step()
-	var limit: float = sim.hero.limit
-	check(absf(sim.hero.position.x) <= limit + 0.0001 and absf(sim.hero.position.z) <= limit + 0.0001, "hero cannot leave the world bounds")
+	# Phase A: the bounds are the valley's walls (96 m), not the old 48 m town.
+	check(sim.hero.position.x <= sim.hero.hi + 0.0001 and sim.hero.position.z <= sim.hero.hi + 0.0001 and sim.hero.position.x > 40.0, "hero walks out into the valley but cannot leave its bounds (%s)" % str(sim.hero.position))
 	# Placed buildings become hero colliders.
 	var built := make(52)
 	built.inventory.receive_worker("wood", 20)

@@ -83,7 +83,8 @@ func _nodes() -> void:
 		if a.settlement.section_of(cell) == Vector2i(1, 1):
 			in_hq_section += 1
 		var home: Array = f.REGIONS_OF[node["kind"]] + ([Vector2i(0, 1)] if node["kind"] == "food" else [])
-		if not a.settlement.section_of(cell) in home:
+		# Phase A: the valley's own nodes live outside the town (phase_a_tests checks them).
+		if not f.is_valley_node(str(id)) and not a.settlement.section_of(cell) in home:
 			off_region += 1
 	check(f.order.size() >= 60 and per_kind["wood"] >= 30 and per_kind["scrap"] >= 18 and per_kind["food"] >= 15, "the map holds many trees, scrap piles and bushes (%s)" % str(per_kind))
 	var farm_side := 0
@@ -134,14 +135,14 @@ func _nodes() -> void:
 	for twin in [c1, c2]:
 		twin.clock.ticks = 1200 - 1
 		twin.step()
-	check(f.live_count("scrap") > before or f.live_count("scrap") >= int(f.cfg["scrap"]["max_live"]), "new scrap piles turn up on the day tick (%d -> %d)" % [before, f.live_count("scrap")])
+	check(f.live_count("scrap") > before or f.live_count("scrap", true) >= int(f.cfg["scrap"]["max_live"]), "new scrap piles turn up on the day tick (%d -> %d)" % [before, f.live_count("scrap")])
 	var spawned_a: Array = c1.fields.order.filter(func(id): return str(id).begins_with("scrap_s")).map(func(id): return c1.fields.nodes[id]["point"])
 	var spawned_b: Array = c2.fields.order.filter(func(id): return str(id).begins_with("scrap_s")).map(func(id): return c2.fields.nodes[id]["point"])
 	check(spawned_a == spawned_b and not spawned_a.is_empty(), "new piles land in the same places for the same seed and day")
 	for d in range(40):
 		a.clock.ticks = (regrow_days + 2 + d) * 1200 - 1
 		a.step()
-	check(f.live_count("scrap") <= int(f.cfg["scrap"]["max_live"]), "live scrap piles never exceed the cap (%d)" % f.live_count("scrap"))
+	check(f.live_count("scrap", true) <= int(f.cfg["scrap"]["max_live"]), "live scrap piles in the town never exceed the cap (%d)" % f.live_count("scrap"))
 	# Hero: gathers only from live nodes and each unit comes out of a node.
 	var h := make(9)
 	var node_id := "wood_n0"

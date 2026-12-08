@@ -85,7 +85,7 @@ keeps changing.
 | Phase | What | Done when |
 |---|---|---|
 | **0. Clarity** — *built 2026-12-08, awaiting owner play* | Production map (Chains tab with live rates), in/out building cards with one reason line, "used for", carry props (already existed), Risk tab fix | The owner can explain every chain after 10 minutes of play |
-| **A. Big valley** | 6×6 regions, fog, region types, seeded layout, camera/minimap | Walking out and revealing regions feels good on the phone |
+| **A. Big valley** — *built 2026-12-08, awaiting owner play* | 6×6 regions, fog, region types, seeded layout, camera/minimap, land claiming explained | Walking out and revealing regions feels good on the phone |
 | **B. Settlements** | Settlement generator with traits, offers/wants, moving prices, relationships, visits, manual barter, random appearance/departure | Meeting a new settlement is a highlight; trades change its prices |
 | **C. Trade routes** | Trading post, wagons, route editor with rules, route board | A town runs a 3-stop route for an hour without help, and the owner tweaks rules to improve it |
 | **D. Combat** | Weapons/armour chain and trade, guard gear, hero abilities, nests and bandit camps blocking roads, escorts | Clearing a camp to reach a Forge town feels earned |

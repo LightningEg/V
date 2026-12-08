@@ -1,4 +1,5 @@
 extends RefCounted
+const Valley = preload("res://scripts/core/valley.gd")
 ## Resource nodes (Phase 3, replaces the WO-06 cluster pools): every tree, scrap pile and berry
 ## bush on the map is its own node with a few units. Gatherers (people and the hero) walk to a
 ## node, take its units and move on to the next one. A cut tree is gone, and a new tree sprouts
@@ -26,6 +27,10 @@ const REGIONS_OF := {"wood": [Vector2i(0, 0), Vector2i(0, 1)], "scrap": [Vector2
 const FARMLAND := Vector2i(0, 2)
 ## The three starting trees have solid trunks in the world: they stay put and grow back in place.
 const FIXED_TREES := ["wood_0", "wood_1", "wood_2"]
+## Phase A: valley nodes (ids "<kind>_v<n>") grow back where they stand; scrap there after this many days.
+const VALLEY_SCRAP_DAYS := 4
+## The hero's parking corner in tests and the old town corner: no valley node within this distance.
+const PARKING := Vector3(-23.4, 0, -23.4)
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -79,7 +84,32 @@ func generate(seed_value: int) -> void:
 				register(id, kind, point)
 				sim.add_resource_node(id, kind, point)
 	revision += 1
+	generate_valley(seed_value)
 
+## Phase A: resource nodes in the 27 outer sections, by section type (Valley.MIX). A separate
+## seeded stream, so the home town's nodes are exactly what they were before the valley.
+func generate_valley(seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "valley"])
+	var index := 0
+	for section in Valley.all_sections():
+		if Valley.is_home(section):
+			continue
+		var mix: Dictionary = Valley.MIX[Valley.OUTER[section][1]]
+		for kind in KINDS:
+			for i in range(int(mix.get(kind, 0))):
+				var cell := _free_cell(rng, [section], kind)
+				if cell.x < Valley.CELL_MIN:
+					continue
+				var id := "%s_v%d" % [kind, index]
+				index += 1
+				var point := _point_in(cell, rng)
+				register(id, kind, point)
+				sim.add_resource_node(id, kind, point)
+	revision += 1
+
+static func is_valley_node(id: String) -> bool:
+	return id.contains("_v")
 ## A random buildable-looking, walkable, unused cell in one of the sections (or (-1,-1)).
 func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") -> Vector2i:
 	var town = sim.settlement
@@ -93,8 +123,13 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 		# free for farms and herb gardens, which can only be built on farmland.
 		var max_x: int = 3 if kind == "food" and section == FARMLAND else town.SECTION - 1
 		var cell := Vector2i(section.x * town.SECTION + rng.randi_range(0, max_x), section.y * town.SECTION + rng.randi_range(0, town.SECTION - 1))
-		# The outer ring hugs the boundary wall (and the corner the clamped hero can reach): keep it clear.
-		if cell.x == 0 or cell.y == 0 or cell.x == town.GRID - 1 or cell.y == town.GRID - 1:
+		# The old town's outer ring stays clear (the home map is unchanged since Phase 3), and so
+		# does the valley's ring along its boundary wall and the area around the parking corner.
+		if Valley.is_home(section) and (cell.x == 0 or cell.y == 0 or cell.x == town.GRID - 1 or cell.y == town.GRID - 1):
+			continue
+		if cell.x <= Valley.CELL_MIN or cell.y <= Valley.CELL_MIN or cell.x >= Valley.CELL_MAX or cell.y >= Valley.CELL_MAX:
+			continue
+		if not Valley.is_home(section) and Rules.planar_delta(town.cell_center(cell), PARKING).length() < 6.0:
 			continue
 		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell):
 			continue
@@ -132,9 +167,12 @@ func has_any(kind: String) -> bool:
 			return true
 	return false
 
-func live_count(kind: String) -> int:
+## Live nodes of a kind (home_only: the town's nodes, without the valley's; the scrap cap counts those).
+func live_count(kind: String, home_only: bool = false) -> int:
 	var count := 0
 	for id in order:
+		if home_only and is_valley_node(str(id)):
+			continue
 		if nodes[id]["kind"] == kind and int(nodes[id]["units"]) > 0:
 			count += 1
 	return count
@@ -163,6 +201,9 @@ func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = IN
 	for id in order:
 		var node: Dictionary = nodes[id]
 		if node["kind"] != kind or int(node["units"]) <= 0 or skip.has(id):
+			continue
+		# Phase A: people only go where the fog has lifted.
+		if is_valley_node(id) and not sim.settlement.is_revealed(Valley.section_at(node["point"])):
 			continue
 		var d: float = Rules.planar_delta(from, node["point"]).length()
 		if d > max_distance:
@@ -216,7 +257,9 @@ func take(kind: String, point: Vector3, want: int) -> int:
 func _emptied(id: String) -> void:
 	var node: Dictionary = nodes[id]
 	var days := int(cfg[node["kind"]].get("regrow_days", -1))
-	if node["kind"] == "wood" and not id in FIXED_TREES:
+	if is_valley_node(id) and node["kind"] == "scrap":
+		days = VALLEY_SCRAP_DAYS
+	if node["kind"] == "wood" and not id in FIXED_TREES and not is_valley_node(id):
 		# The tree is gone (its cell is free to build on); a new one will sprout in the forest.
 		replant.append(days)
 		_remove(id)
@@ -240,7 +283,7 @@ func on_day() -> void:
 		var node: Dictionary = nodes[id]
 		if int(node["units"]) > 0:
 			continue
-		if node["kind"] == "wood" and not id in FIXED_TREES:
+		if node["kind"] == "wood" and not id in FIXED_TREES and not is_valley_node(id):
 			# A stump from a save made before trees moved: it becomes a pending sprout.
 			replant.append(maxi(1, int(node["regrow"])))
 			gone.append(id)
@@ -265,7 +308,7 @@ func on_day() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([sim.seed_value, "scrap", sim.clock.day_index()])
 		for i in range(spawn):
-			if live_count("scrap") >= cap:
+			if live_count("scrap", true) >= cap:
 				break
 			var cell := _free_cell(rng, REGIONS_OF["scrap"])
 			if cell.x < 0:
@@ -386,7 +429,7 @@ func valid_data(data: Variant) -> bool:
 			return false
 		seen[row[0]] = true
 		for i in [2, 3]:
-			if not (row[i] is float or row[i] is int) or absf(float(row[i])) > 24.0:
+			if not (row[i] is float or row[i] is int) or float(row[i]) < Valley.WORLD_MIN or float(row[i]) > Valley.WORLD_MAX:
 				return false
 		var most: Variant = row[5]
 		if not most is int or int(most) <= 0 or int(most) > 200 or not row[4] is int or int(row[4]) < 0 or int(row[4]) > int(most) or not row[6] is int or int(row[6]) < -1 or int(row[6]) > 30:
@@ -413,4 +456,7 @@ func restore(data: Dictionary) -> bool:
 	planted = int(data.get("planted", 0))
 	revision += 1
 	_sync_blocking()
+	# A save from before the valley has no valley nodes: grow them now (seeded, so the same each load).
+	if not order.any(func(id): return is_valley_node(str(id))):
+		generate_valley(sim.seed_value)
 	return true

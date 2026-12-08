@@ -1,4 +1,5 @@
 extends Control
+const Valley=preload("res://scripts/core/valley.gd")
 # Small read-only tactical inset. Full interactive planning remains in Field Guide.
 const Layout=preload("res://scripts/core/world_layout.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
@@ -24,9 +25,9 @@ func refresh(world,allowed: bool) -> void:
 	if allowed:
 		queue_redraw()
 func point(p: Vector3) -> Vector2:
-	return Vector2(9,22)+(Vector2(p.x,p.z)+Vector2(24,24))/48.0*114.0
+	return Vector2(9,22)+(Vector2(p.x,p.z)-Vector2(Valley.WORLD_MIN,Valley.WORLD_MIN))/Valley.size()*114.0
 func area(rect: Rect2) -> Rect2:
-	return Rect2(point(Vector3(rect.position.x,0,rect.position.y)),rect.size/48.0*114.0)
+	return Rect2(point(Vector3(rect.position.x,0,rect.position.y)),rect.size/Valley.size()*114.0)
 func _draw() -> void:
 	if session==null or not shown:
 		return
@@ -34,16 +35,15 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DIM),Color("#82957a"),false,1.0)
 	var font:=ThemeDB.fallback_font
 	draw_string(font,Vector2(9,16),"FIELD   N ↑",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#e7d2a3"))
-	for y in range(3):
-		for x in range(3):
-			var tile:=area(Rect2(Vector2(x*16-24,y*16-24),Vector2(16,16)))
-			draw_rect(tile.grow(-0.65),Color("#4f6d50") if session.settlement.owned.has(Vector2i(x,y)) else Color("#283c32"))
+	for c in Valley.all_sections():
+		var tile:=area(Valley.section_rect(c))
+		draw_rect(tile.grow(-0.4),Color("#4f6d50") if session.settlement.owned.has(c) else (Color("#283c32") if session.settlement.is_revealed(c) else Color("#0d1411")))
 	draw_rect(area(Rect2(6,-14,8,6)),Color("#8d5c4c"))
 	for resource in session.sim.resource_nodes:
-		if session.sim.fields.units_of(str(resource["id"]))<=0:
+		if session.sim.fields.units_of(str(resource["id"]))<=0 or not session.settlement.is_revealed(Valley.section_at(resource["position"])):
 			continue
 		var color: Color={"wood":Color("#a0cd88"),"scrap":Color("#b3cbd0"),"food":Color("#e0b663")}[resource["kind"]]
-		draw_circle(point(resource["position"]),2.0,color)
+		draw_circle(point(resource["position"]),1.2,color)
 	for b in session.settlement.buildings:
 		draw_rect(area(b["rect"]),Color("#8c9c8a"))
 	for i in range(session.risk.sites.size()):
