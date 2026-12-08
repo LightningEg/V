@@ -21,6 +21,9 @@ func make(seed_value: int = 401) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
+	# Phase 2.5 WO-12: farm and smelter blueprints come from caravans; the fixture grants them as a purchase would.
+	sim.settlement.grant_blueprint("smelter")
+	sim.settlement.grant_blueprint("farm")
 	sim.hero.teleport(Vector3(-20, 0.8, -20))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:

@@ -26,6 +26,9 @@ func make(seed_value: int = 301) -> SimWorld:
 	sim.inventory.storage_capacity = 400
 	# M3 unlocks buildings by settlement tier; the M2 fixtures start at Engineers (M3 tests cover the climb).
 	sim.settlement.tier = "engineers"
+	# Phase 2.5 WO-12: farm and smelter blueprints now come from caravans, not the crate; the fixture grants them as a purchase would.
+	sim.settlement.grant_blueprint("smelter")
+	sim.settlement.grant_blueprint("farm")
 	sim.hero.teleport(Vector3(-20, 0.8, -20))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
@@ -127,7 +130,7 @@ func _run() -> void:
 	stock(sim, {"wood": 30, "scrap": 30, "planks": 30, "fuel": 10, "metal": 10})
 	var smelter_at := build(sim, "smelter")
 	var sawmill_at := build(sim, "sawmill")
-	check(smelter_at.x >= 0 and sawmill_at.x >= 0, "a smelter (blueprint in the starting crate) and a sawmill can be built")
+	check(smelter_at.x >= 0 and sawmill_at.x >= 0, "a smelter (blueprint bought from a caravan; the fixture grants it) and a sawmill can be built")
 	var smelter = station_at(sim, "smelter", smelter_at)
 	var sawmill = station_at(sim, "sawmill", sawmill_at)
 	check(smelter.min_tier == "engineers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: engineers, planks: survivors)")
@@ -351,7 +354,7 @@ func _run() -> void:
 	if not migrated.is_empty():
 		var bench_id := "ammo_bench_%d_%d" % [bench_at.x, bench_at.y]
 		check(migrated["stations"].has(bench_id) and int(migrated["stations"][bench_id].input["scrap"]) == 4, "the old workshop's ammo bench state survives as an ammo bench")
-		check(migrated["settlement"].has_blueprint("smelter") and migrated["settlement"].building_level(0) == 1, "migrated saves get the starting blueprints and level 1")
+		check(migrated["settlement"].has_blueprint("herb_garden") and migrated["settlement"].has_blueprint("workshop") and not migrated["settlement"].has_blueprint("smelter") and migrated["settlement"].building_level(0) == 1, "migrated saves get the starting blueprints (workshop, herb garden; smelter and farm come from caravans since WO-12) and level 1")
 	for item in [world, restored, legacy]:
 		item.queue_free()
 	await process_frame
