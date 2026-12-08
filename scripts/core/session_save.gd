@@ -193,6 +193,14 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		var e: Variant=job.get(end)
 		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear","village"] or not e.get("id") is String:
 			return false
+		if e["type"]=="village":
+			var allowed:=false
+			for village in cfg["content"]["neighbors"]["neighbors"]:
+				if village["id"]==e["id"] and village["sells" if end=="from" else "wants"].has(job["good"]):
+					allowed=true
+			var other: Variant=job.get("to" if end=="from" else "from")
+			if not allowed or not other is Dictionary or other.get("type")!="holder":
+				return false
 		if e["type"]=="station" and not e["id"] in station_ids:
 			return false
 		if e["type"]=="site" and not e["id"] in site_ids:
@@ -332,7 +340,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"])):
 			return {}
 		for row in nest_record["nests"]:
-			if not row["cleared"] and (town.owned.has(row["section"]) or Neighbors.sections_of(neighbor_record).values().has(row["section"])):
+			if (not row["cleared"] and town.owned.has(row["section"])) or Neighbors.sections_of(neighbor_record).values().has(row["section"]):
 				return {}
 	var group_record: Variant=data.get("groups",null)
 	if group_record!=null and (not data.get("workers") is Array or not Groups.valid_data(group_record,data["workers"].size())):

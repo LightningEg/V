@@ -133,13 +133,10 @@ func _start() -> void:
 ## Phase D: the nest a village's road passes (cached until a nest is cleared).
 var _danger_cache: Dictionary = {}
 func route_danger(sim,village: String) -> String:
-	var key:="%s:%d" % [village,sim.nests.cleared_count()]
+	var key:="%d:%d:%s:%d" % [sim.get_instance_id(),sim.settlement.revision,village,sim.nests.cleared_count()]
 	if not _danger_cache.has(key):
-		_danger_cache[key]=sim.nests.route_danger(sim.settlement.path(Vector3(0,0,8),nb_post(sim,village)))
+		_danger_cache[key]=sim.nests.route_danger(sim.settlement.worker_path(Vector3(0,0,8),sim.neighbors.post(village)))
 	return _danger_cache[key]
-
-static func nb_post(sim,village: String) -> Vector3:
-	return sim.neighbors.post(village)
 
 static func _escorted(sim,id: int) -> bool:
 	for g in sim.groups.groups():
@@ -207,6 +204,9 @@ func refresh(world,show_panel: bool) -> void:
 		_buys=[""]
 	else:
 		var vid: String=_villages[village_pick%_villages.size()]
+		var danger:=route_danger(sim,vid)
+		if danger!="":
+			help_label.text+=" The road from town passes %s. Infected can injure the Hauler and take its load." % danger
 		var d: Dictionary=nb.def(vid)
 		village_button.text="Village: %s" % d["name"]
 		_sells=[""]+(d["wants"] as Dictionary).keys()

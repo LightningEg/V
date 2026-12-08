@@ -10,15 +10,13 @@ extends RefCounted
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const ORDERS := ["guard", "follow", "patrol", "escort"]
-## Save sanity bound only (group numbers); not a gameplay cap.
-const MAX_GROUP := 999
 ## How far a group Guard looks for infected to fight.
 const FIGHT_SIGHT := 9.0
 var _world_ref: WeakRef
 var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
-## worker id -> group (1..3)
+## Worker id -> group number.
 var members: Dictionary = {}
 ## group -> {order, target} for every group that exists; target is a section "x,y" (patrol) or a worker id as text (escort)
 var orders: Dictionary = {}
@@ -39,8 +37,6 @@ func add_group() -> int:
 	var g := 1
 	while orders.has(g):
 		g += 1
-	if g > MAX_GROUP:
-		return -1
 	orders[g] = {"order": "guard", "target": ""}
 	return g
 
@@ -69,7 +65,7 @@ func drives(w) -> bool:
 func group_size(g: int) -> int:
 	var n := 0
 	for id in members:
-		if int(members[id]) == g and id < sim.workers.size() and sim.workers[id].health_status == "healthy":
+		if int(members[id]) == g and id < sim.workers.size() and sim.workers[id].health_status == "healthy" and sim.workers[id].requested_role == "guard":
 			n += 1
 	return n
 
@@ -90,7 +86,7 @@ func set_member(id: int, g: int) -> Dictionary:
 		members.erase(id)
 		_restart(id)
 		return {"ok": true, "reason": "Left the group."}
-	if g < 1 or g > MAX_GROUP:
+	if g < 1:
 		return {"ok": false, "reason": "No such group."}
 	if sim.workers[id].requested_role != "guard":
 		return {"ok": false, "reason": "Only Guards join groups (People tab: set them to Guard)."}
@@ -200,8 +196,9 @@ func step(w, delta: float) -> void:
 	var close := Rules.planar_delta(w.position, target).length() <= 1.1
 	if close:
 		w.route.clear()
-	elif float(st["timer"]) <= 0.0 or st["goal"] == Vector3.INF or Rules.planar_delta(st["goal"], target).length() > 1.5:
+	elif (w.route.is_empty() and float(st["timer"]) <= 0.0) or w.route_revision != w.settlement.revision or st.get("goal", Vector3.INF) == Vector3.INF or Rules.planar_delta(st["goal"], target).length() > 1.5:
 		w.route.assign(w.settlement.worker_path(w.position, target))
+		w.route_revision = w.settlement.revision
 		st["goal"] = target
 		st["timer"] = 1.0
 	_walk[w.recruit_id] = st
@@ -216,14 +213,25 @@ static func valid_data(record: Variant, worker_count: int) -> bool:
 	if not record is Dictionary or not record.get("members") is Dictionary or not record.get("orders") is Dictionary:
 		return false
 	for id in record["members"]:
-		if not id is int or int(id) < 0 or int(id) >= worker_count or not record["orders"].has(record["members"][id]):
+		if not id is int or int(id) < 0 or int(id) >= worker_count or not record["members"][id] is int or not record["orders"].has(record["members"][id]):
 			return false
 	if record["orders"].is_empty():
 		return false
 	for g in record["orders"]:
 		var o: Variant = record["orders"][g]
-		if not g is int or int(g) < 1 or int(g) > MAX_GROUP or not o is Dictionary or not o.get("order") in ORDERS or not o.get("target") is String or str(o["target"]).length() > 12:
+		if not g is int or int(g) < 1 or not o is Dictionary or not o.get("order") in ORDERS or not o.get("target") is String or str(o["target"]).length() > 12:
 			return false
+		var target: String = o["target"]
+		match o["order"]:
+			"guard", "follow":
+				if target != "":
+					return false
+			"patrol":
+				if not Valley.valid_section(parse_section(target)):
+					return false
+			"escort":
+				if not target.is_valid_int() or int(target) < 0:
+					return false
 	return true
 
 func restore(record: Dictionary) -> bool:

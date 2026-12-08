@@ -394,7 +394,7 @@ func trade_buy_job(worker) -> Dictionary:
 	var r: Dictionary = worker.route_def
 	var id: String = r.get("trade", "")
 	var buy: String = r.get("buy", "")
-	if buy == "" or not world.neighbors.found(id):
+	if buy == "" or not world.neighbors.found(id) or world.neighbors.trade_slots() == 0:
 		return {}
 	var need: int = int(r.get("buy_below", 0)) - int(world.inventory.stock_snapshot().get(buy, 0)) - _trade_bringing(buy, worker)
 	var qty: int = world.neighbors.affordable(id, buy, mini(worker.cap, need))

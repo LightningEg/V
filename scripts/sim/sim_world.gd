@@ -631,11 +631,17 @@ func state_digest() -> int:
 func state_parts() -> Dictionary:
 	var crew: Array = []
 	for worker in workers:
-		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack, worker.drop_station])
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack, worker.drop_station, worker.job])
 	var foes: Array = []
 	for enemy in enemies:
 		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
-	var state := {"clock": clock.snapshot(), "difficulty": difficulty,
+	var nest_fights := []
+	for nest in nests.nests:
+		var infected := []
+		for enemy in nest["enemies"]:
+			infected.append([enemy.position, enemy.state, enemy.remaining, enemy.active])
+		nest_fights.append([nest["engaged"], infected])
+	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}

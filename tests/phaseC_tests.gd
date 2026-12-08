@@ -57,6 +57,7 @@ func route(sim: SimWorld, id: int, village: String, sell: String, above: int, bu
 func _run() -> void:
 	_rules()
 	_trip()
+	_interrupted_trips()
 	_buy_only()
 	_save()
 	await _ui()
@@ -127,6 +128,53 @@ func _trip() -> void:
 	check(sim.neighbors.trades == idle_before, "with nothing above the line and metal stocked, it waits instead of trading")
 	check(sim.job_board.trade_status(w).begins_with("Waiting"), "and says why it waits (%s)" % sim.job_board.trade_status(w))
 
+func _interrupted_trips() -> void:
+	var sim := make()
+	var nb = sim.neighbors
+	build_post(sim)
+	hauler(sim, 0)
+	for village in ["greenrow", "ashforge"]:
+		sim.settlement.revealed[nb.places[village]["section"]] = true
+	var w = sim.workers[0]
+	sim.inventory.receive_worker("scrap", 30)
+	route(sim, 0, "ashforge", "scrap", 20, "metal", 4)
+	var job: Dictionary = sim.job_board.trade_job(w)
+	w.job = job.duplicate(true)
+	w.position = sim.job_board.point_of(job["from"])
+	var stock: int = sim.inventory.stock_snapshot()["scrap"]
+	sim.inventory.take_from_holder(job["from"]["id"], "scrap", stock - 21)
+	const Runner = preload("res://scripts/sim/sim_job_runner.gd")
+	Runner._pickup(w, sim)
+	check(w.cargo == 1 and sim.inventory.stock_snapshot()["scrap"] == 20, "pickup rechecks the sell floor after other spending")
+	var initial := nb.snapshot() as Dictionary
+	w.route.clear()
+	Runner.step(w, sim, 0.1)
+	check(nb.snapshot() == initial and w.cargo == 1, "empty path away from a stall cannot sell or discard cargo")
+	w.position = nb.post("ashforge")
+	w.job = job.duplicate(true)
+	w.state = "to_dest"
+	route(sim, 0, "greenrow", "", 0, "food", 5)
+	nb.coins = 100
+	initial = nb.snapshot()
+	Runner._deliver(w, sim)
+	check(nb.snapshot() == initial and w.cargo == 1, "changing villages in flight cannot sell at the old stall or buy remotely")
+	route(sim, 0, "ashforge", "scrap", 20, "metal", 4)
+	w.job = job.duplicate(true)
+	w.state = "to_dest"
+	sim.settlement.buildings = sim.settlement.buildings.filter(func(b): return b["kind"] != "trading_post")
+	Runner._deliver(w, sim)
+	check(nb.snapshot() == initial and w.cargo == 1 and sim.job_board.trade_buy_job(w).is_empty(), "losing the last post prevents both halves of an outstanding trade")
+	build_post(sim)
+	w.cargo = 0
+	w.cargo_kind = ""
+	w.job = sim.job_board.trade_buy_job(w)
+	w.position = sim.settlement.HQ
+	w.state = "to_source"
+	w.route_revision = sim.settlement.revision
+	w.route.clear()
+	Runner.step(w, sim, 0.1)
+	check(nb.snapshot() == initial and w.cargo == 0 and w.job.is_empty(), "an unreachable village cannot charge for a remote pickup")
+
 func _buy_only() -> void:
 	var sim := make()
 	sim.settlement.revealed[sim.neighbors.places["greenrow"]["section"]] = true
@@ -166,6 +214,9 @@ func _save() -> void:
 	bad = snap.duplicate(true)
 	bad["workers"][0]["route_def"]["sell_above"] = -3
 	check(Save.decode(bad, world.config).is_empty(), "a negative line is rejected")
+	bad = snap.duplicate(true)
+	bad["workers"][0]["job"] = {"type": "transport", "good": "food", "qty": 1, "from": {"type": "village", "id": "unknown"}, "to": {"type": "holder", "id": "hq"}}
+	check(Save.decode(bad, world.config).is_empty(), "saved purchase must name a village that sells the good")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame
@@ -191,6 +242,11 @@ func _ui() -> void:
 	while world.routes_panel.village_button.text != "Village: Ashforge":
 		world.routes_panel.village_button.pressed.emit()
 		world._update_hud()
+	var valley_nest: Dictionary = world.sim.nests.nests[0]
+	valley_nest["center"] = world.sim.neighbors.post("ashforge")
+	world.routes_panel._danger_cache.clear()
+	world._update_hud()
+	check("infected" in world.routes_panel.help_label.text.to_lower(), "the selected dangerous road warns before Start")
 	world.routes_panel.sell_button.pressed.emit()
 	world._update_hud()
 	check(world.routes_panel.sell_button.text == "Sell: scrap", "the form steps through what the village buys (%s)" % world.routes_panel.sell_button.text)

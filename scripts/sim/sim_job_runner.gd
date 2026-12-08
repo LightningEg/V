@@ -124,8 +124,20 @@ static func _take_work(w, sim) -> void:
 static func _pickup(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
+	var trade_sale: bool = job["to"]["type"] == "village"
+	var trade_buy: bool = job["from"]["type"] == "village"
+	if trade_sale or trade_buy:
+		var village: String = job["to"]["id"] if trade_sale else job["from"]["id"]
+		if not _route_allows(w, sim, village, "sell" if trade_sale else "buy", good) or not _at_endpoint(w, sim, job["from"]):
+			w.job = {}
+			w.state = "waiting"
+			return
 	var room: int = w.cap - w.cargo
 	var amount := mini(int(job["qty"]), room)
+	if trade_sale:
+		amount = mini(amount, int(sim.inventory.stock_snapshot()[good]) - int(w.route_def["sell_above"]))
+	elif trade_buy:
+		amount = mini(amount, int(w.route_def["buy_below"]) - int(sim.inventory.stock_snapshot()[good]))
 	var got := 0
 	match str(job["from"]["type"]):
 		"holder":
@@ -151,10 +163,20 @@ static func _pickup(w, sim) -> void:
 	if w.route.is_empty():
 		_deliver(w, sim)
 
+static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
+	return w.requested_role == "transporter" and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
+
+static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
+	var target: Vector3 = sim.job_board.point_of(endpoint)
+	return Vector2(w.position.x - target.x, w.position.z - target.z).length() <= ARRIVED
+
 static func _deliver(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
 	var end: Dictionary = job["to"]
+	if (end["type"] == "village" or job["from"]["type"] == "village") and not _at_endpoint(w, sim, end):
+		w._begin_return()
+		return
 	match str(end["type"]):
 		"station":
 			if sim.stations.has(end["id"]):
@@ -173,7 +195,8 @@ static func _deliver(w, sim) -> void:
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
 		"village":
 			# Phase C: sell what they will take for coins; the rest comes home.
-			w.cargo -= sim.neighbors.worker_sell(end["id"], w.recruit_id, good, w.cargo)
+			if _route_allows(w, sim, end["id"], "sell", good):
+				w.cargo -= sim.neighbors.worker_sell(end["id"], w.recruit_id, good, w.cargo)
 		"locker":
 			var moved := mini(w.cargo, sim.strategy.locker_capacity() - sim.strategy.ammo_locker)
 			if moved > 0:
@@ -187,7 +210,7 @@ static func _deliver(w, sim) -> void:
 		return
 	w.cargo_kind = ""
 	w.state = "waiting"
-	if str(end["type"]) == "village" and w.route_def.has("trade"):
+	if str(end["type"]) == "village" and w.route_def.get("trade") == end["id"]:
 		# Already at the post: buy now if the route wants something, and carry it home.
 		var buy: Dictionary = sim.job_board.trade_buy_job(w)
 		if not buy.is_empty():

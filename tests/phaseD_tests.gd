@@ -129,6 +129,13 @@ func _groups() -> void:
 	check(jobs(sim, {"action": "group_order", "group": 6, "order": "follow"})["ok"] and sim.groups.drives(sim.workers[0]), "Follow me: the group walks by its order")
 	check(jobs(sim, {"action": "group_remove", "group": 6})["ok"] and not sim.groups.members.has(0) and not sim.groups.drives(sim.workers[0]), "removing a group sends its Guards back to the guard job")
 
+	for g in range(1, 1000):
+		sim.groups.orders[g] = {"order": "guard", "target": ""}
+	check(sim.groups.add_group() == 1000 and sim.groups.valid_data(sim.groups.snapshot(), sim.workers.size()), "group 1000 can be created and saved")
+	sim.groups.members[0] = 1
+	sim.workers[0].requested_role = "gatherer"
+	check(sim.groups.group_size(1) == 0, "a former Guard cannot count as a staffed escort")
+
 func _hauler_risk() -> void:
 	var sim := make()
 	var nest := small_nest(sim)
@@ -151,6 +158,13 @@ func _hauler_risk() -> void:
 			break
 	check(lost_event and w.cargo == 0 and int(sim.nests.lost.get("scrap", 0)) == 6, "an unescorted trade Hauler at a nest loses the one load it carries (6 scrap)")
 	check(injured and w.health_status == "injured" and sim.faction.health[0] == "injured", "and is injured (heals in a bed overnight)")
+
+	var floor_worker = sim.workers[1]
+	floor_worker.job = {"type": "transport", "from": {"type": "holder", "id": "hq"}, "to": {"type": "village", "id": "ashforge"}, "good": "scrap", "qty": 2}
+	floor_worker.state = "to_source"
+	check(sim.job_board.in_transit_from("scrap", "holder", "hq") == 2, "the pending pickup reserves two scrap")
+	sim.nests._hit(nest, 1)
+	check(floor_worker.health_status == "healthy" and sim.job_board.in_transit_from("scrap", "holder", "hq") == 0 and sim.job_board.in_transit_to("scrap", "village", "ashforge") == 0, "healthy floor holds and both job reservations release after the hit")
 
 func _escort() -> void:
 	var sim := make()
@@ -242,6 +256,9 @@ func _patrol_follow() -> void:
 	jobs(sim, {"action": "group", "id": 0, "group": 1})
 	jobs(sim, {"action": "group_order", "group": 1, "order": "follow"})
 	sim.hero.teleport(Vector3(14, 0.8, 14))
+	for tick in range(15):
+		sim.step()
+	check(float(sim.groups._walk[0]["timer"]) <= 0.0 and not sim.workers[0].route.is_empty(), "Guard retains an unfinished path to a stationary target across the old one-second timeout")
 	for i in range(400):
 		sim.step()
 	var d: float = Rules.planar_delta(sim.workers[0].position, sim.hero.position).length()
@@ -280,6 +297,18 @@ func _save() -> void:
 	bad = snap.duplicate(true)
 	bad["groups"]["members"][7] = 1
 	check(Save.decode(bad, world.config).is_empty(), "a group member who does not exist is rejected")
+	bad = snap.duplicate(true)
+	bad["groups"]["orders"][1] = {"order": "escort", "target": "abc"}
+	check(Save.decode(bad, world.config).is_empty(), "malformed escort target is rejected")
+	bad = snap.duplicate(true)
+	var cleared: Dictionary = bad["nests"]["nests"][0]
+	cleared["hp"].fill(0)
+	cleared["cleared"] = true
+	cleared["section"] = bad["neighbors"]["places"]["ashforge"]["section"]
+	check(Save.decode(bad, world.config).is_empty(), "even a cleared nest cannot occupy a village")
+	var digest: int = world.sim.state_digest()
+	world.sim.nests.wounds[0] = 1
+	check(world.sim.state_digest() != digest, "digest distinguishes wounded Guards at identical positions")
 	var old := snap.duplicate(true)
 	old.erase("nests")
 	old.erase("groups")

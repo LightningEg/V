@@ -65,6 +65,9 @@ func _layout() -> void:
 	var route: Array = town.path(Vector3(0, 0, 8), Vector3(45, 0, 45))
 	check(not route.is_empty(), "people can path from the town out into the valley (%d waypoints)" % route.size())
 
+	var west := Vector3(-28.5, 0, 6.5)
+	check(not town.worker_path(town.HQ, west).is_empty() and not town.worker_path(west, town.HQ).is_empty(), "workers can walk to a negative-x navigation cell and back")
+
 func _fog() -> void:
 	var sim := make()
 	var town = sim.settlement

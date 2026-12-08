@@ -349,7 +349,7 @@ func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 	var id:=nav_id(p)
 	if not g.is_point_solid(id) and segment_clear(p,nav_point(id),g):
 		return id
-	var best:=Vector2i(-1,-1)
+	var best:=g.region.end
 	var distance:=INF
 	for x in range(-2,3):
 		for y in range(-2,3):
@@ -369,7 +369,7 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	# Never report arrival at a substitute destination behind a blocker.
 	if not Valley.inside(to) or g.is_point_solid(b) or not segment_clear(nav_point(b),to,g):
 		return result
-	if a.x<0 or b.x<0:
+	if not g.region.has_point(a):
 		return result
 	var cache: Dictionary=g.get_meta("routes",{})
 	var key:=Vector4i(a.x,a.y,b.x,b.y)
