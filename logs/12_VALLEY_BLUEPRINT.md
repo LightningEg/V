@@ -40,6 +40,16 @@ For a controlled demonstration, use 11 planks in storage, a sell floor of 10, on
 
 **Observed in the headless sim.** In that seed-41 fixture, Xan reached Greenrow on tick 151. Both trade events occurred at distance 0.0 m from the stall. At tick 292 the town held 10 planks, one extra food and 3 coins, and Xan’s pack was empty. The fixture supplied the post and stock to isolate the trip. It does not measure how long a new player takes to reach this point.
 
+## Strategy brief for the owner
+
+The owner wants StarCraft’s tension between economic growth and military commitment, the ease of watching a town work in Last Stronghold, and Anno 1800’s connected production and trade. The intended feeling is having time to think and satisfaction in watching a plan execute.
+
+**Recommended first decision.** Once an economy can make planks, give the player a reason to consider one more Hauler versus one more Guard. The Hauler can earn coins sooner. The Guard can accompany an expedition that clears land near a useful road. Both choices should leave a working town. Show which worker leaves their current job and what they were contributing. An estimate such as “the sawmill will have no Maker” is easier to trust than a predicted income number based on uncertain path and market conditions.
+
+**Recommended pacing.** Let safe work repeat until a limit is reached, then show the reason and leave the choice for the player's return. Reserve interruptions for events that need a decision. A player who spends a session improving the food chain should have a complete session even if they walk past the Guards tab.
+
+**Decisions still with the owner.** Which work should occupy the player most often: choosing products and buyers, staffing the town, or planning expeditions? Should a clearance primarily open a safer shortcut, a richer production site, or a distinct optional opportunity? Once the player approves a dangerous route, should the next trip wait for approval, run until an injury pauses it, or stay safe unless the hero personally leads an expedition? These are design choices for a later brief. Current danger and automation rules remain as documented above.
+
 ## After the first shipment
 
 | Player decision | Existing systems to connect | Visible payoff |
