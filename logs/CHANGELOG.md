@@ -329,3 +329,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - New `logs/13_R1_EXECUTION_PLAN.md`: R1 scope decisions. Owner: remove the population cap with no LOD/FPS work. Moved to R2: move buildings, town map view, map-drawn routes (R1 keeps route cards plus a read-only line), generated 10×10 valley, Guard roles/kits, hub balancing. Proposals I1, I2, I7, I8, I11 and I21 pulled into R1.
 - New `tasks/`: workflow README, 66 cards in milestones M0–M6, `STATUS.md` board, `R2_BACKLOG.md`. Superseded banners added to logs 10–12; pointers added in `AGENTS.md`, `logs/00` and `logs/README`.
 - No runtime change, so the gate was not run. Godot is not installed in this session.
+
+## 2026-12-08 — M0-01: PD-18 (longer year) and PD-19 (shortage stops growth, tier stays)
+- Applied `design/outpost_pack/patches/repo_commits/0002` and `0003` with `git am --3way` (clean, authorship kept; 0001 skipped as superseded). Commits `ec34a4a` (PD-18: `clock.season_days` [6,6,5,6] = 23-day years) and `b5fe475` (PD-19: unsupplied houses keep their tier, no newcomers or promotions there; 0003's `.uid` files kept).
+- Baseline before the patches (desktop headless, Godot 4.4.1): full gate 37 suites all rc=0 bad=0 (e.g. sim 115, m3 64, m4 49, econ 21, wo 63); `m7_report` gate median Settlers 20.0 min ([18, 20, 26]).
+- After the patches: all 37 suites rc=0 bad=0 (sim 115, m3 64, m4 49, m5 69, m6 50, econ 20, wo 63, phaseD 51); `m7_report` gate median Settlers 22.0 min ([18, 22, 26]) — inside the 15-25 target.
+- Gate runner: the suites were run with a parallel mirror of `tests/run_gate.sh` (same per-suite command, time limit and bad-count; 4 at a time) because the serial script takes ~20 min here. The serial `tests/run_gate.sh` is re-run before the end of M0.
+- Unverified: device behaviour; the visual smoke was not run for this data-only/sim change.
