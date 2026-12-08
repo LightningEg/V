@@ -192,10 +192,11 @@ func _run() -> void:
 	var town:=w.settlement
 	var exact:=true
 	for grid in [town.nav,town.worker_nav]:
-		for x in range(48):
-			for y in range(48):
+		# Phase A: the grid spans the valley (-16..79); its walls are the valley's edge.
+		for x in range(-16,80):
+			for y in range(-16,80):
 				var p:=Vector2(x-23.5,y-23.5)
-				var blocked:=x==0 or x==47 or y==0 or y==47
+				var blocked:=x==-16 or x==79 or y==-16 or y==79
 				for rect in grid.get_meta("blocks"):
 					blocked=blocked or rect.grow(0.7).has_point(p)
 				exact=exact and grid.is_point_solid(Vector2i(x,y))==blocked
