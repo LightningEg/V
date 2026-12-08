@@ -1,5 +1,7 @@
 # Project Outpost — Game Blueprint: How Everything Connects
 
+> **SUPERSEDED** by [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md) (v2.0, complete). Kept for history and reasoning only; where they differ, the GDD wins.
+
 **Status: FINAL PLAN v1.0, approved by the owner.** This is the authoritative design document. Where `DESIGN_DIRECTION.md` or older repo docs disagree, this document wins.
 
 Owner directives this blueprint obeys:
