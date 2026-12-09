@@ -1,0 +1,705 @@
+diff --git a/data/roles.json b/data/roles.json
+index bb0c35e..2c2b427 100644
+--- a/data/roles.json
++++ b/data/roles.json
+@@ -1,35 +1,35 @@
+ {
+   "schema": 1,
+   "roles": [
++    {
++      "id": "unassigned",
++      "automates": "gather+transport+build",
++      "min_tier": "survivors"
++    },
+     {
+       "id": "gatherer",
+       "automates": "gather",
+       "min_tier": "survivors"
+     },
+     {
+-      "id": "transporter",
++      "id": "hauler",
+       "automates": "transport",
+       "min_tier": "survivors"
+     },
+     {
+-      "id": "operator",
+-      "automates": "operate",
++      "id": "maker",
++      "automates": "operate+build",
+       "min_tier": "survivors"
+     },
+     {
+-      "id": "builder",
+-      "automates": "build",
++      "id": "trader",
++      "automates": "transport+trade",
+       "min_tier": "survivors"
+     },
+     {
+-      "id": "fighter",
++      "id": "guard",
+       "automates": "fight",
+       "min_tier": "survivors"
+-    },
+-    {
+-      "id": "generalist",
+-      "automates": "gather+transport+build",
+-      "min_tier": "survivors"
+     }
+   ],
+   "traits": [
+diff --git a/scripts/actors/recruit.gd b/scripts/actors/recruit.gd
+index 0a002db..963c821 100644
+--- a/scripts/actors/recruit.gd
++++ b/scripts/actors/recruit.gd
+@@ -86,9 +86,9 @@ var _cargo_mesh: MeshInstance3D
+ var _role_icon: Sprite3D
+ var _shown_icon := ""
+ var _shown_cargo := "-"
+-const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "transporter": "roles/transporter",
+-	"operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "guard": "roles/fighter",
+-	"idle": "facts/idle"}
++const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "hauler": "roles/transporter", "trader": "roles/transporter",
++	"maker": "roles/builder", "gatherer": "roles/generalist", "unassigned": "roles/generalist", "guard": "roles/fighter",
++	"transporter": "roles/transporter", "operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "idle": "facts/idle"}
+ var _shown := Vector3.ZERO
+ 
+ func bind(worker: SimWorker) -> void:
+@@ -243,6 +243,6 @@ func _refresh() -> void:
+ 			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
+ 	else:
+ 		_cargo_mesh.visible = cargo > 0
+-	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0")}
++	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
+ 	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
+ 
+diff --git a/scripts/core/roles.gd b/scripts/core/roles.gd
+new file mode 100644
+index 0000000..f7edd57
+--- /dev/null
++++ b/scripts/core/roles.gd
+@@ -0,0 +1,19 @@
++extends RefCounted
++## R1 job ids (M1-01, master 1a / 4.2): Unassigned, Gatherer, Hauler, Maker, Trader and Guard.
++## Older ids still arrive from fixtures, the bot and old saves; canonical() maps them at the boundary.
++## wood / scrap / food stay as directed gatherer roles until M1-05 replaces them with days of cover.
++const JOBS := ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"]
++const DIRECTED := ["wood", "scrap", "food"]
++const ALL := ["unassigned", "gatherer", "hauler", "maker", "trader", "guard", "wood", "scrap", "food"]
++## old id -> job. A transporter that runs a trade route is a Trader (see save migration).
++const LEGACY := {"idle": "unassigned", "generalist": "unassigned", "transporter": "hauler", "operator": "maker", "builder": "maker", "fighter": "guard"}
++
++static func canonical(role: String) -> String:
++	return str(LEGACY.get(role, role))
++
++static func valid(role: String) -> bool:
++	return ALL.has(role)
++
++## Jobs that carry goods (until M4-04 a Trader is a Hauler that runs a route).
++static func hauls(role: String) -> bool:
++	return role == "hauler" or role == "trader"
+diff --git a/scripts/core/session_save.gd b/scripts/core/session_save.gd
+index 040f4f2..b55c137 100644
+--- a/scripts/core/session_save.gd
++++ b/scripts/core/session_save.gd
+@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
+ const Threats=preload("res://scripts/systems/threats.gd")
+ const Autonomy=preload("res://scripts/systems/autonomy.gd")
+ const Content=preload("res://scripts/core/content.gd")
+-const VERSION:=15
+-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14]
++const VERSION:=16
++const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+ const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+ const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
+ const Nests=preload("res://scripts/sim/sim_nests.gd")
+@@ -22,6 +22,7 @@ const Paths=preload("res://scripts/sim/sim_paths.gd")
+ const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
+ const DayNight=preload("res://scripts/sim/sim_daynight.gd")
+ const Retired=preload("res://scripts/core/retired_buildings.gd")
++const Roles=preload("res://scripts/core/roles.gd")
+ const Housing=preload("res://scripts/sim/sim_housing.gd")
+ const Site=preload("res://scripts/sim/sim_site.gd")
+ const Station=preload("res://scripts/sim/sim_station.gd")
+@@ -29,7 +30,7 @@ const DIFFICULTIES:=["relaxed","standard","challenge"]
+ const MAX_BYTES:=1048576
+ const MAGIC:="OUTPOST1"
+ const DEFAULT_PATH:="user://outpost-session.dat"
+-const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"]
++const ROLES=Roles.ALL
+ const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
+ 
+ static func capture(world) -> Dictionary:
+@@ -273,6 +274,30 @@ const RETIRED_V15:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scr
+ static func _migrate_v15(data: Dictionary) -> void:
+ 	Retired.retire(data,RETIRED_V15)
+ 
++## v16 (M1-01, master 1a): five jobs plus Unassigned. transporter -> Hauler (Trader when it runs a trade
++## route), operator and builder -> Maker, generalist and no role -> Unassigned, fighter -> Guard.
++## wood / scrap / food stay as directed gatherer roles until M1-05. Pins (workplace) are kept.
++static func _migrate_v16(data: Dictionary) -> void:
++	var traders: Dictionary={}
++	if data.get("workers") is Array:
++		for worker in data["workers"]:
++			if not worker is Dictionary:
++				continue
++			var trade: bool=worker.get("route_def") is Dictionary and worker["route_def"].has("trade")
++			for key in ["role","requested"]:
++				var old: String=str(worker.get(key,"idle"))
++				var job: String=Roles.canonical(old)
++				if old=="transporter" and trade:
++					job="trader"
++				worker[key]=job
++			if worker.get("requested")=="trader" and worker.get("id") is int:
++				traders[int(worker["id"])]=true
++	var faction: Variant=data.get("faction")
++	if faction is Dictionary and faction.get("assignments") is Dictionary:
++		for id in faction["assignments"]:
++			var old: String=str(faction["assignments"][id])
++			faction["assignments"][id]="trader" if traders.has(int(id)) else Roles.canonical(old)
++
+ static func _pad_goods(d: Dictionary) -> void:
+ 	for kind in Ledger.KINDS:
+ 		if not d.has(kind):
+@@ -297,6 +322,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 			_migrate_v14(data)
+ 		if source_schema<15:
+ 			_migrate_v15(data)
++		if source_schema<16:
++			_migrate_v16(data)
+ 	var sim_state: Variant=data.get("sim")
+ 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
+ 		return {}
+@@ -443,7 +470,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 	for id in range(faction.recruited):
+ 		if not fd["health"].get(id) in ["healthy","injured","dead"]:
+ 			return {}
+-		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="idle":
++		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="unassigned":
+ 			return {}
+ 	faction.health=fd["health"].duplicate()
+ 	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
+@@ -483,7 +510,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 			worker["health"]="healthy"
+ 		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
+ 			return {}
+-		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="idle")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
++		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
+ 			return {}
+ 		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo" or worker["cargo_kind"] in GEAR_ITEMS)):
+ 			return {}
+diff --git a/scripts/sim/sim_commands.gd b/scripts/sim/sim_commands.gd
+index deb79a2..5697db7 100644
+--- a/scripts/sim/sim_commands.gd
++++ b/scripts/sim/sim_commands.gd
+@@ -4,6 +4,7 @@ extends RefCounted
+ ## what to materialize (new worker, building, section) without the sim touching nodes.
+ ## View-level gating (hero position, UI state) stays with the caller.
+ const Inventory = preload("res://scripts/core/slice_inventory.gd")
++const Roles = preload("res://scripts/core/roles.gd")
+ const Autonomy = preload("res://scripts/systems/autonomy.gd")
+ const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+ 
+@@ -292,7 +293,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 				result["reason"] = "Pick a person and one of your stations."
+ 				return
+ 			var pinned = sim.workers[wid]
+-			if wtarget != "" and pinned.requested_role not in ["operator", "generalist", "maker"]:
++			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
+ 				result["reason"] = "Only Makers work at stations."
+ 				return
+ 			pinned.workplace = wtarget
+@@ -335,7 +336,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 				# the walk home), so the pin would never begin: pick a person who can move.
+ 				if w.state == "path blocked":
+ 					continue
+-				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
++				var rank := 0.0 if w.requested_role == "maker" else (1.0 if w.requested_role == "unassigned" else 2.0)
+ 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
+ 				if score < pick_score:
+ 					pick_score = score
+@@ -343,7 +344,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 			if pick == null:
+ 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
+ 				return
+-			if pick.requested_role not in ["operator", "generalist", "maker"]:
++			if pick.requested_role not in ["unassigned", "maker"]:
+ 				sim.faction.assign(pick.recruit_id, "maker")
+ 				pick.request_role("maker")
+ 			pick.workplace = sid
+@@ -389,7 +390,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 			var good := str(c.get("good", ""))
+ 			var src: Variant = c.get("from")
+ 			var dst: Variant = c.get("to")
+-			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
++			if id < 0 or id >= sim.workers.size() or not Roles.hauls(sim.workers[id].requested_role) or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+ 				result["reason"] = "Routes need a transporter, a good, a source and a destination."
+ 				return
+ 			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
+diff --git a/scripts/sim/sim_daynight.gd b/scripts/sim/sim_daynight.gd
+index 60bbfcc..7cdaa82 100644
+--- a/scripts/sim/sim_daynight.gd
++++ b/scripts/sim/sim_daynight.gd
+@@ -187,21 +187,21 @@ func _any_lit(points: Array) -> bool:
+ func work_points(worker) -> Array:
+ 	var points: Array = []
+ 	var role: String = worker.requested_role
+-	if role in ["wood", "scrap", "food", "generalist", "gatherer"]:
++	if role in ["wood", "scrap", "food", "unassigned", "gatherer"]:
+ 		var kinds: Array = [role] if role in ["wood", "scrap", "food"] else ["wood", "scrap", "food"]
+ 		for kind in kinds:
+ 			points.append(sim.settlement.GOALS[kind])
+ 			for section in sim.settlement.EXTRA_GOALS:
+ 				if sim.settlement.owned.has(section) and sim.settlement.EXTRA_GOALS[section].has(kind):
+ 					points.append(sim.settlement.EXTRA_GOALS[section][kind])
+-	if role in ["operator", "generalist", "maker"]:
++	if role in ["unassigned", "maker"]:
+ 		for sid in sim.station_ids():
+ 			if sim.stations[sid].eligible(worker.tier):
+ 				points.append(sim.stations[sid].point)
+-	if role in ["builder", "generalist", "maker"]:
++	if role in ["unassigned", "maker"]:
+ 		for site_id in sim.site_ids():
+ 			points.append(sim.sites[site_id].point)
+-	if role in ["transporter", "generalist", "gatherer", "maker"]:
++	if role in ["hauler", "trader", "unassigned", "gatherer", "maker"]:
+ 		if worker.job.get("type") == "transport":
+ 			points.append(sim.job_board.point_of(worker.job["from"]))
+ 			points.append(sim.job_board.point_of(worker.job["to"]))
+diff --git a/scripts/sim/sim_groups.gd b/scripts/sim/sim_groups.gd
+index 41cf6e4..9fea182 100644
+--- a/scripts/sim/sim_groups.gd
++++ b/scripts/sim/sim_groups.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Phase D (owner approved 2026-12-08): Guards in groups. Groups are not capped (owner): a new
+ ## group is made whenever you need one (numbered 1, 2, 3, ...). Each group has one order:
+ ##   guard  - the usual guard job (guard post or town); the default
+@@ -106,7 +107,7 @@ func order_problem(g: int, order: String, target: String) -> String:
+ 		if not Valley.valid_section(s) or not sim.settlement.is_revealed(s):
+ 			return "Patrol an explored region."
+ 	if order == "escort":
+-		if not target.is_valid_int() or int(target) < 0 or int(target) >= sim.workers.size() or sim.workers[int(target)].requested_role != "transporter":
++		if not target.is_valid_int() or int(target) < 0 or int(target) >= sim.workers.size() or not Roles.hauls(sim.workers[int(target)].requested_role):
+ 			return "Escort a Hauler."
+ 	return ""
+ 
+diff --git a/scripts/sim/sim_job_runner.gd b/scripts/sim/sim_job_runner.gd
+index 6384f49..b9e028b 100644
+--- a/scripts/sim/sim_job_runner.gd
++++ b/scripts/sim/sim_job_runner.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Runs transporters and operators (and generalists doing transport). Decision order for
+ ## these roles: pick a job from the board, walk, pick up / deliver / operate, repeat.
+ ## Transporters carry one good per trip; operators never fetch inputs; nobody drops cargo.
+@@ -164,7 +165,7 @@ static func _pickup(w, sim) -> void:
+ 		_deliver(w, sim)
+ 
+ static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
+-	return w.requested_role == "transporter" and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
++	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
+ 
+ static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
+ 	var target: Vector3 = sim.job_board.point_of(endpoint)
+diff --git a/scripts/sim/sim_neighbors.gd b/scripts/sim/sim_neighbors.gd
+index f137e5f..b893906 100644
+--- a/scripts/sim/sim_neighbors.gd
++++ b/scripts/sim/sim_neighbors.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Phase B (owner approved 2026-12-08): three permanent neighbor settlements in the valley and
+ ## the valley coin. Each settlement is placed once from the seed in a section of its region type
+ ## and never moves or leaves. It sells its specialty goods and wants others; prices move with its
+@@ -261,7 +262,7 @@ func trade_slots() -> int:
+ func trade_routes_used(except_id: int = -1) -> int:
+ 	var used := 0
+ 	for w in sim.workers:
+-		if w.recruit_id != except_id and w.route_def.has("trade") and w.requested_role == "transporter":
++		if w.recruit_id != except_id and w.route_def.has("trade") and Roles.hauls(w.requested_role):
+ 			used += 1
+ 	return used
+ 
+@@ -282,7 +283,7 @@ func affordable(id: String, good: String, qty: int) -> int:
+ 
+ ## Why a route cannot be set ("" = it can). rule: {trade, sell, sell_above, buy, buy_below}.
+ func route_problem(worker_id: int, rule: Dictionary) -> String:
+-	if worker_id < 0 or worker_id >= sim.workers.size() or sim.workers[worker_id].requested_role != "transporter":
++	if worker_id < 0 or worker_id >= sim.workers.size() or not Roles.hauls(sim.workers[worker_id].requested_role):
+ 		return "Pick a Hauler (People tab: set someone to Hauler)."
+ 	var id := str(rule.get("trade", ""))
+ 	if not places.has(id) or not found(id):
+diff --git a/scripts/sim/sim_nests.gd b/scripts/sim/sim_nests.gd
+index ac4a039..8d0104d 100644
+--- a/scripts/sim/sim_nests.gd
++++ b/scripts/sim/sim_nests.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Phase D (owner approved 2026-12-08): infected nests in the valley. A few nests are placed once
+ ## from the seed in valley sections (never the town, never a settlement's section). Each holds a
+ ## handful of infected (the arena's walker rules: telegraphed strikes, finite hp). Their section
+@@ -135,7 +136,7 @@ func cleared_count() -> int:
+ func exposed(w) -> bool:
+ 	if w.health_status != "healthy":
+ 		return false
+-	if w.route_def.has("trade") and w.requested_role == "transporter":
++	if w.route_def.has("trade") and Roles.hauls(w.requested_role):
+ 		return true
+ 	return sim.groups.drives(w)
+ 
+diff --git a/scripts/sim/sim_worker.gd b/scripts/sim/sim_worker.gd
+index aea5960..60f8ed0 100644
+--- a/scripts/sim/sim_worker.gd
++++ b/scripts/sim/sim_worker.gd
+@@ -3,10 +3,12 @@ extends RefCounted
+ ## Movement is kinematic along AStarGrid2D routes; the view only displays it.
+ const Ledger = preload("res://scripts/core/slice_inventory.gd")
+ const Settlement = preload("res://scripts/systems/settlement.gd")
+-const JOB_ROLES := ["transporter", "operator", "builder"]
+-const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "builder", "generalist", "gatherer", "maker"]
+-## Roles that choose a task by need (Phase 3): Auto (generalist), Gatherer (any raw good) and Maker (build + operate).
+-const TASK_ROLES := ["generalist", "gatherer", "maker"]
++const Roles = preload("res://scripts/core/roles.gd")
++## Jobs that wait at their workplace for the job runner: Hauler and Trader.
++const JOB_ROLES := ["hauler", "trader"]
++const ALL_ROLES := Roles.ALL
++## Jobs that choose a task by need: Unassigned (gather, carry or build by need), Gatherer (any raw good) and Maker (build + operate).
++const TASK_ROLES := ["unassigned", "gatherer", "maker"]
+ var settlement: Settlement
+ var position := Vector3.ZERO
+ var route_revision := -1
+@@ -18,8 +20,8 @@ var in_flight_other := 0
+ var work_factor := 1.0
+ var recruit_id := 0
+ var health_status := "healthy"
+-var requested_role := "idle"
+-var role := "idle"
++var requested_role := "unassigned"
++var role := "unassigned"
+ var state := "idle"
+ var cargo_kind := ""
+ var cargo := 0
+@@ -68,6 +70,8 @@ var time_in := {"working": 0.0, "walking_loaded": 0.0, "walking_empty": 0.0, "wa
+ 
+ ## The activity this worker is performing now (generalists switch between tasks).
+ func work_kind() -> String:
++	if role in JOB_ROLES:
++		return "transporter"
+ 	return task if role in TASK_ROLES else role
+ 
+ func configure(id: int, settings: Dictionary) -> void:
+@@ -88,6 +92,7 @@ func configure(id: int, settings: Dictionary) -> void:
+ 	}
+ 
+ func request_role(value: String) -> void:
++	value = Roles.canonical(value)
+ 	if health_status!="healthy" or not ALL_ROLES.has(value):
+ 		return
+ 	requested_role = value
+@@ -115,13 +120,6 @@ func _start_role() -> void:
+ 	route.clear()
+ 	job = {}
+ 	task = ""
+-	if role == "idle":
+-		if settlement!=null and position.distance_to(home)>0.2:
+-			route=settlement.worker_path(position,home)
+-			state="going_home" if not route.is_empty() else "path blocked"
+-		else:
+-			state = "idle"
+-		return
+ 	if role in JOB_ROLES:
+ 		# Transporters and operators wait at their workplace until the job runner gives them work.
+ 		state = "waiting"
+@@ -264,7 +262,7 @@ func step(delta: float, ledger: Ledger) -> void:
+ 			else:
+ 				_start_role()
+ 	if state == "idle":
+-		if requested_role != role:
++		if requested_role != role or role in TASK_ROLES:
+ 			_start_role()
+ 	elif state=="waiting":
+ 		if role in TASK_ROLES and requested_role == role:
+@@ -316,10 +314,7 @@ func step(delta: float, ledger: Ledger) -> void:
+ 					gather_node = ""
+ 					_start_role()
+ 	elif state=="going_home":
+-		if requested_role!="idle":
+-			_start_role()
+-		elif _travel(delta):
+-			state="idle"
++		_start_role()
+ 	elif state == "returning":
+ 		if _travel(delta):
+ 			state = "blocked"
+@@ -400,8 +395,8 @@ func ready_guard() -> bool:
+ 
+ func casualty(status: String) -> void:
+ 	health_status=status
+-	role="idle"
+-	requested_role="idle"
++	role="unassigned"
++	requested_role="unassigned"
+ 	guard_post=""
+ 	route.clear()
+ 	elapsed=0.0
+@@ -412,8 +407,8 @@ func casualty(status: String) -> void:
+ func recover_health() -> void:
+ 	health_status="healthy"
+ 	state="idle"
+-	requested_role="idle"
+-	role="idle"
++	requested_role="unassigned"
++	role="unassigned"
+ 	route.clear()
+ 	guard_post=""
+ 	route_revision=-1
+diff --git a/scripts/sim/sim_world.gd b/scripts/sim/sim_world.gd
+index 3b5d298..29735a9 100644
+--- a/scripts/sim/sim_world.gd
++++ b/scripts/sim/sim_world.gd
+@@ -195,9 +195,9 @@ func step_progress_seconds() -> float:
+ func reconcile_guard_posts() -> void:
+ 	for id in faction.guard_posts.keys():
+ 		if not settlement.post_keys().has(faction.guard_posts[id]):
+-			faction.assign(id, "idle")
++			faction.assign(id, "unassigned")
+ 			workers[id].guard_post = ""
+-			workers[id].request_role("idle")
++			workers[id].request_role("unassigned")
+ 
+ ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
+ ## people). Players only ever get people through wanderers, rescues and caravans.
+diff --git a/scripts/systems/faction_economy.gd b/scripts/systems/faction_economy.gd
+index 76ea114..0cd8f0e 100644
+--- a/scripts/systems/faction_economy.gd
++++ b/scripts/systems/faction_economy.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const Roles = preload("res://scripts/core/roles.gd")
+ const Ledger = preload("res://scripts/core/slice_inventory.gd")
+ const KINDS = ["wood","scrap","food"]
+ var ledger: Ledger
+@@ -16,11 +17,12 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
+ 	config = settings
+ 	recruited = int(settings["workers"]["initial"])
+ 	for i in range(recruited):
+-		assignments[i] = "idle"
++		assignments[i] = "unassigned"
+ 		health[i]="healthy"
+ 
+ func assign(id: int, role: String) -> bool:
+-	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"].has(role):
++	role = Roles.canonical(role)
++	if not is_healthy(id) or not Roles.valid(role):
+ 		last_result = "Invalid assignment."
+ 		return false
+ 	assignments[id] = role
+@@ -49,7 +51,7 @@ func recruit(rescue: bool = false) -> int:
+ 			break
+ 	if id==recruited:
+ 		recruited += 1
+-	assignments[id] = "idle"
++	assignments[id] = "unassigned"
+ 	health[id]="healthy"
+ 	guard_posts.erase(id)
+ 	last_result = "Recruit %d joined." % (id+1)
+@@ -64,7 +66,7 @@ func arrive() -> int:
+ 			break
+ 	if id == recruited:
+ 		recruited += 1
+-	assignments[id] = "idle"
++	assignments[id] = "unassigned"
+ 	health[id] = "healthy"
+ 	guard_posts.erase(id)
+ 	last_result = "A wanderer joined."
+@@ -107,7 +109,7 @@ func set_casualty(id: int, status: String) -> bool:
+ 	if not is_healthy(id) or not status in ["injured","dead"] or healthy_count()<=int(config["recovery"]["healthy_floor"]):
+ 		return false
+ 	health[id]=status
+-	assignments[id]="idle"
++	assignments[id]="unassigned"
+ 	guard_posts.erase(id)
+ 	return true
+ 
+diff --git a/scripts/tools/reference_bot.gd b/scripts/tools/reference_bot.gd
+index 4bf5470..ca66c50 100644
+--- a/scripts/tools/reference_bot.gd
++++ b/scripts/tools/reference_bot.gd
+@@ -84,9 +84,9 @@ func _staff(sim) -> void:
+ 		if w.health_status == "healthy" and w.requested_role != "guard" and w.workplace == "":
+ 			healthy.append(w)
+ 	# Priority: one builder, one transporter (two once the crew is large), then gatherers in turn.
+-	var wanted: Array = ["builder", "transporter", "transporter"] if healthy.size() >= 5 else ["builder", "transporter"]
++	var wanted: Array = ["maker", "hauler", "hauler"] if healthy.size() >= 5 else ["maker", "hauler"]
+ 	# A growing settlement carries more than it gathers: extra transporters and a second builder.
+-	for extra in ["transporter", "builder", "transporter"]:
++	for extra in ["hauler", "maker", "hauler"]:
+ 		if healthy.size() >= 5 + 2 * (wanted.size() - 2) and wanted.size() < 5:
+ 			wanted.append(extra)
+ 	var gatherers := ["wood", "scrap", "food"]
+diff --git a/scripts/ui/faction_panel.gd b/scripts/ui/faction_panel.gd
+index 740265d..b91d937 100644
+--- a/scripts/ui/faction_panel.gd
++++ b/scripts/ui/faction_panel.gd
+@@ -22,19 +22,21 @@ var target_labels: Dictionary={}
+ var reward_button: Button
+ ## Phase 3: four jobs instead of eight roles. Legacy roles (wood, scrap, food, operator, builder)
+ ## still exist in the sim and in old saves; the panel folds them into these groups.
+-const ROLE_OPTIONS := ["idle","gatherer","transporter","maker","generalist"]
+-const JOB_GROUPS := ["gatherer","transporter","maker","generalist"]
+-const JOB_NAMES := {"idle":"Unassigned","gatherer":"Gatherer","transporter":"Hauler","maker":"Maker","generalist":"Auto","guard":"Guard"}
+-const JOB_HELP := {"gatherer":"collects wood, scrap and food, whatever is lowest","transporter":"carries goods to stations, houses and sites","maker":"builds sites and runs stations","generalist":"does whatever is most needed"}
++const Roles = preload("res://scripts/core/roles.gd")
++const ROLE_OPTIONS := ["unassigned","gatherer","hauler","maker"]
++const JOB_GROUPS := ["gatherer","hauler","maker","unassigned"]
++const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker","guard":"Guard"}
++const JOB_HELP := {"gatherer":"collects wood, scrap and food, whatever is lowest","hauler":"carries goods to stations, houses and sites","maker":"builds sites and runs stations","unassigned":"gathers, carries or builds whatever is most needed"}
+ var balance_button: Button
+ var all_auto_button: Button
+ 
+ ## The job group a sim role belongs to.
+ static func group_of(role: String) -> String:
++	role=Roles.canonical(role)
+ 	if role in ["wood","scrap","food","gatherer"]:
+ 		return "gatherer"
+-	if role in ["operator","builder","maker"]:
+-		return "maker"
++	if role=="trader":
++		return "hauler"
+ 	return role
+ 
+ static func job_name(role: String) -> String:
+@@ -260,8 +262,8 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
+ 			tally[g]=int(tally.get(g,0))+1
+ 	for role in role_counts:
+ 		role_counts[role].text="%s ×%d · %s" % [str(JOB_NAMES[role]),int(tally.get(role,0)),str(JOB_HELP[role])]
+-	all_auto_button.disabled=int(tally.get("idle",0))==0
+-	var idle_count:=int(tally.get("idle",0))
++	all_auto_button.disabled=int(tally.get("unassigned",0))==0
++	var idle_count:=int(tally.get("unassigned",0))
+ 	unassigned_line.text="Unassigned: %d" % idle_count
+ 	var hurt: PackedStringArray=[]
+ 	for w in workers:
+diff --git a/scripts/ui/groups_panel.gd b/scripts/ui/groups_panel.gd
+index 5acd5c8..cd600db 100644
+--- a/scripts/ui/groups_panel.gd
++++ b/scripts/ui/groups_panel.gd
+@@ -1,4 +1,5 @@
+ extends CanvasLayer
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Phase D "Guards" tab: guard groups (as many as you like). Each group shows its Guards and one
+ ## order: Guard town, Follow me, Patrol a region (tap again for the next explored region) or
+ ## Escort a Hauler (tap again for the next Hauler). Every Guard can be moved between groups.
+@@ -96,7 +97,7 @@ static func patrol_targets(sim) -> Array:
+ static func hauler_targets(sim) -> Array:
+ 	var out: Array=[]
+ 	for w in sim.workers:
+-		if w.requested_role=="transporter" and w.health_status=="healthy":
++		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
+ 			out.append(w.recruit_id)
+ 	return out
+ 
+diff --git a/scripts/ui/routes_panel.gd b/scripts/ui/routes_panel.gd
+index 78ce3f2..9e065d1 100644
+--- a/scripts/ui/routes_panel.gd
++++ b/scripts/ui/routes_panel.gd
+@@ -1,4 +1,5 @@
+ extends CanvasLayer
++const Roles = preload("res://scripts/core/roles.gd")
+ ## Phase C "Trade" tab: trade routes run by Haulers. Shows coins and route slots (from Trading
+ ## posts), each Hauler on a route with what it is doing now, and a small form: pick a Hauler, a
+ ## found village, one good to sell above a line and one good to buy below a line, then Start.
+@@ -160,7 +161,7 @@ func refresh(world,show_panel: bool) -> void:
+ 	# Active routes.
+ 	var rows: Array=[]
+ 	for w in sim.workers:
+-		if w.route_def.has("trade") and w.requested_role=="transporter":
++		if w.route_def.has("trade") and Roles.hauls(w.requested_role):
+ 			var r: Dictionary=w.route_def
+ 			var plan: Array=[]
+ 			if r["sell"]!="":
+@@ -191,7 +192,7 @@ func refresh(world,show_panel: bool) -> void:
+ 	# Form options.
+ 	_haulers=[]
+ 	for w in sim.workers:
+-		if w.requested_role=="transporter" and w.health_status=="healthy":
++		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
+ 			_haulers.append(w.recruit_id)
+ 	_villages=[]
+ 	for id in nb.order:
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index 05e6ad7..6ff8f81 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -1775,7 +1775,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
+ 				continue
+ 			var g: String=FactionPanel.group_of(w.requested_role)
+ 			if id>0 and g!=group:
+-				var rank:=3000 if g=="idle" else (2000 if g=="generalist" else 1000+int(tally[g]))
++				var rank:=3000 if g=="unassigned" else 1000+int(tally[g])
+ 				if rank>best_rank:
+ 					best_rank=rank
+ 					moved_id=w.recruit_id
+@@ -1784,7 +1784,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
+ 		if moved_id<0:
+ 			notice="No one to move."
+ 			return false
+-		var target_role: String=value if id>0 else "generalist"
++		var target_role: String=value if id>0 else "unassigned"
+ 		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":target_role})
+ 		notice=("%s is now %s." % [sim.workers[moved_id].person_name if sim.workers[moved_id].person_name!="" else "Worker",FactionPanel.job_name(target_role)]) if moved["ok"] else moved["reason"]
+ 		if moved["ok"]:
+@@ -1796,7 +1796,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
+ 		for w in sim.workers:
+ 			if w.health_status!="healthy" or w.requested_role=="guard":
+ 				continue
+-			var want: String=str(plan.get(w.recruit_id,"generalist" if w.requested_role=="idle" else w.requested_role))
++			var want: String=str(plan.get(w.recruit_id,"unassigned" if w.requested_role=="unassigned" else w.requested_role))
+ 			if want!=w.requested_role and _run_command({"cmd":"faction","action":"assign","id":w.recruit_id,"value":want})["ok"]:
+ 				changed+=1
+ 		notice="%d people changed jobs." % changed if changed>0 else "Jobs already fit."
+@@ -2112,7 +2112,7 @@ func job_split_plan() -> Dictionary:
+ 	var makers:=mini(spots+mini(sim.site_ids().size(),2),n/2)
+ 	var haulers:=0 if n<3 or (sim.station_ids().is_empty() and sim.site_ids().is_empty() and sim.housing.house_ids().is_empty()) else maxi(1,int(round(float(n)/4.0)))
+ 	haulers=mini(haulers,n-makers)
+-	var quota:={"maker":makers,"transporter":haulers,"gatherer":n-makers-haulers}
++	var quota:={"maker":makers,"hauler":haulers,"gatherer":n-makers-haulers}
+ 	var plan:={}
+ 	var left: Array=[]
+ 	for w in people:
+@@ -2123,7 +2123,7 @@ func job_split_plan() -> Dictionary:
+ 		else:
+ 			left.append(w)
+ 	for w in left:
+-		for g in ["maker","transporter","gatherer"]:
++		for g in ["maker","hauler","gatherer"]:
+ 			if int(quota[g])>0:
+ 				quota[g]=int(quota[g])-1
+ 				plan[w.recruit_id]=g
+diff --git a/tests/r1_m0_tests.gd b/tests/r1_m0_tests.gd
+index da4dc8e..4f9f7a4 100644
+--- a/tests/r1_m0_tests.gd
++++ b/tests/r1_m0_tests.gd
+@@ -143,7 +143,7 @@ func _m0_02() -> void:
+ 	world.sim.settlement.allow_retired = false
+ 	var base := Save.capture(world)
+ 	var before := goods_total(world.sim.inventory)
+-	check(base["schema"] == Save.VERSION and Save.VERSION == 15 and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14), "the save is schema 15 and v13 and v14 are legacy versions")
++	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14) and Save.LEGACY_VERSIONS.has(15), "the save is schema 16 and v13, v14 and v15 are legacy versions")
+ 	var v13 := base.duplicate(true)
+ 	v13["schema"] = 13
+ 	v13["buildings"].append({"kind": "lamp_post", "anchor": cell, "rotated": false, "access": placed["access"], "priority": "normal", "level": 2})
+@@ -353,7 +353,7 @@ func _m0_04() -> void:
+ 	world.player.set_physics_process(false)
+ 	var base := Save.capture(world)
+ 	var before := goods_total(world.sim.inventory)
+-	check(base["schema"] == Save.VERSION and Save.VERSION == 15 and Save.LEGACY_VERSIONS.has(13), "the save is schema 15 and v13 is a legacy version")
++	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(13), "the save is schema 16 and v13 is a legacy version")
+ 	var cell := Vector2i(9, 9)
+ 	var hq_cell := Vector2i(12, 12)
+ 	var access := Vector3(0.5, 0.0, 4.5)

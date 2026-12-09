@@ -386,3 +386,6 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Evidence (desktop/headless): parallel mirror of `tests/run_gate.sh` (same per-suite command, timeout and bad-count check, 4 at a time): 37 suites all rc=0 bad=0, econ_tests 21/21 with the owner-approved check, m7_report gate median Settlers 22.0 min. Bot before/after table in `logs/09_BOT_BASELINE.md`: Engineers not reached in 120 min, hero carry 85%.
 - Unverified: serial `run_gate.sh` with the retune (run at the end of the session), visual smoke (no visible change), device behaviour and how 6 s gathering feels on a phone.
 - M0-05 serial `tests/run_gate.sh` on the pushed head (`4f4abe1`): 37 suites, all rc=0 bad=0 (desktop/headless).
+
+## 2026-12-09 · M1-01 started, blocked (patch saved, not applied)
+- Wrote the six-job role model (`scripts/core/roles.gd`, save v16 role migration, roles.json, Unassigned as generalist, Trader as a route-running Hauler, panel and bot updates) as `tasks/wip/M1-01_roles_wip.patch`. Not committed to the game: parallel gate with it had 19 suites red (old role ids in tests, plus the bot no longer reaching Settlers on seeds 1 and 2 because a Maker also runs stations). Details and options in `tasks/STATUS.md`. No game files changed in this entry.
