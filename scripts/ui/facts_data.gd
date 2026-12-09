@@ -1,8 +1,6 @@
 extends RefCounted
 ## Facts sheet models (M2-09, U28): Numbers and Storage, built only from sim snapshots. Every row carries
 ## the field it came from and where tapping it leads: a point to look at, or the tab that owns it.
-const Ledger = preload("res://scripts/sim/sim_inventory.gd")
-const RAW := ["wood", "scrap", "food"]
 
 static func _source_point(sim, good: String) -> Vector3:
 	for id in sim.station_ids():
@@ -53,6 +51,8 @@ static func storage(sim) -> Dictionary:
 	return {"used": used, "capacity": cap, "full": used >= cap, "top": top, "limits": limits}
 
 static func good_line(row: Dictionary) -> String:
+	if float(row["made"]) <= 0.0 and float(row["used"]) <= 0.0 and float(row["trip_seconds"]) < 0.0:
+		return "nothing made or used yet"
 	var lasts := "—" if float(row["used"]) <= 0.0 else ("%.1f days" % float(row["cover_days"]))
 	var text := "+%.0f −%.0f a day · lasts %s" % [float(row["made"]), float(row["used"]), lasts]
 	if float(row["trip_seconds"]) >= 0.0:

@@ -7,6 +7,7 @@ const World = preload("res://scripts/world/bootstrap_world.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
+const FactsData = preload("res://scripts/ui/facts_data.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -46,6 +47,7 @@ func _run() -> void:
 	_components()
 	_building_card()
 	_person_house_field()
+	await _facts_sheet()
 	await process_frame
 	await process_frame
 	print("R1 M2 UI shell: %d/%d" % [n - fail, n])
@@ -160,3 +162,78 @@ func _person_house_field() -> void:
 			row = r
 	check(fm["title"] == "%s field" % str(row["kind"]).capitalize() and str(fm["lines"][0]).begins_with("%d/%d" % [int(row["left"]), int(row["max"])]), "a field card shows kind, left/max and when it is full again")
 	fw.queue_free()
+
+func _facts_sheet() -> void:
+	var made := world_with("sawmill")
+	var world: World = made[0]
+	var sim = world.sim
+	for i in range(3):
+		sim.facts.on_day()
+	world.set_management(true, "facts")
+	world._update_hud()
+	await process_frame
+	var panel = world.facts_panel
+	var numbers: Dictionary = FactsData.numbers(sim)
+	var rows: Array = sim.facts.rows()
+	var mapped := true
+	for g in numbers["goods"]:
+		var found := false
+		for r in rows:
+			if r["good"] == g["good"] and absf(float(r["made_per_day"]) - float(g["made"])) < 0.0001 and int(r["stock"]) == int(g["stock"]) and absf(float(r["cover_days"]) - float(g["cover_days"])) < 0.0001 and absf(float(r["trip_seconds"]) - float(g["trip_seconds"])) < 0.0001:
+				found = true
+		mapped = mapped and found
+	check(mapped and numbers["goods"].size() > 0, "every Numbers row maps to a facts snapshot field (made, used, cover days, trip time)")
+	var no_zero := true
+	for g in numbers["goods"]:
+		no_zero = no_zero and (int(g["stock"]) > 0 or float(g["made"]) > 0.0 or float(g["used"]) > 0.0)
+	check(no_zero, "no good with nothing to say gets a row")
+	var jobs_ok := true
+	for j in numbers["jobs"]:
+		jobs_ok = jobs_ok and int(j["people"]) > 0
+	check(jobs_ok and not numbers["jobs"].is_empty(), "job activity rows exist only for jobs that have people")
+	# Tapping a row emits one focus command (to its source) or opens the tab that owns it.
+	var focused := []
+	var opened := []
+	panel.focus.connect(func(p: Vector3): focused.append(p))
+	panel.open_tab.connect(func(t: String): opened.append(t))
+	panel.refresh(world, true)
+	var buttons: Array = panel.numbers_box.find_children("*", "Button", true, false)
+	var first_good: Button = null
+	var first_job: Button = null
+	for b in buttons:
+		var src: Dictionary = b.get_meta("source")
+		if src.has("good") and first_good == null:
+			first_good = b
+		if src.has("job") and first_job == null:
+			first_job = b
+	first_good.pressed.emit()
+	first_job.pressed.emit()
+	check(focused.size() == 1 and focused[0] == first_good.get_meta("source")["point"] and opened == ["faction"], "tapping a good row looks at its source; tapping a job row opens People")
+	var tall := true
+	for b in buttons:
+		tall = tall and b.custom_minimum_size.y >= 48.0
+	check(tall, "Numbers rows are at least 48 px tall")
+	# Storage: used/limit, the top 3, the limits and the FULL fact.
+	sim.inventory.receive_worker("water", 25)
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 5})
+	var storage: Dictionary = FactsData.storage(sim)
+	check(storage["used"] == sim.inventory.stock_total() and storage["capacity"] == sim.inventory.storage_capacity and storage["top"].size() <= 3 and not storage["full"], "Storage shows used/limit and at most the top 3 goods")
+	var planks_limit := false
+	for l in storage["limits"]:
+		planks_limit = planks_limit or (l["good"] == "planks" and int(l["limit"]) == 5 and bool(l["reached"]) == (int(sim.inventory.stock_snapshot()["planks"]) >= 5))
+	check(planks_limit, "the stock limits show with whether each is reached")
+	sim.inventory.storage_capacity = sim.inventory.stock_total()
+	check(FactsData.storage(sim)["full"], "a full storage says so (gatherers cannot drop off)")
+	# The sheet's Numbers | Storage switch and the HUD storage meter shortcut (the job row above opened People).
+	world.set_management(true, "facts")
+	world._update_hud()
+	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 2 and panel.numbers_box.visible and not panel.storage_box.visible, "the sheet shows a Numbers | Storage switch on Numbers")
+	world.management_sheet.segments.get_child(1).pressed.emit()
+	await process_frame
+	check(panel.mode == 1 and panel.storage_box.visible and not panel.numbers_box.visible, "choosing Storage on the switch shows the Storage view")
+	world.set_management(false)
+	world._update_hud()
+	world.hud.storage_requested.emit()
+	await process_frame
+	check(world.management_open and world.hud.management_tab == "facts" and panel.mode == 1, "tapping the HUD storage meter opens Facts on Storage")
+	world.queue_free()

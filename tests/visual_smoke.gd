@@ -25,7 +25,7 @@ func inside(control: Control) -> bool:
 func capture(label: String) -> void:
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
-	if label in ["hq-540x960","field-guide-540x960","people-540x960","card-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
+	if label in ["hq-540x960","field-guide-540x960","people-540x960","card-540x960","facts-numbers-540x960","facts-storage-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
 		var preview:=image.duplicate() as Image
 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
@@ -58,6 +58,16 @@ func _run() -> void:
 		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.faction_panel.panel.get_global_rect().end.y <= world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
 		if dims==Vector2i(540,960):
 			capture("people-"+tag)
+		# M2-09: Facts on Numbers and on Storage fit the sheet.
+		for facts_mode in [0,1]:
+			world.facts_panel.set_mode(facts_mode)
+			world.hud.management_tab="facts"
+			world._update_hud()
+			await wait_layout()
+			check(world.facts_panel.panel.visible and inside(world.management_sheet.frame),"Facts %s fits the sheet %s" % [["Numbers","Storage"][facts_mode],tag])
+			if dims==Vector2i(540,960):
+				capture("facts-%s-%s" % [["numbers","storage"][facts_mode],tag])
+		world.facts_panel.set_mode(0)
 		world.hud.management_tab="build"
 		world._update_hud()
 		await wait_layout()

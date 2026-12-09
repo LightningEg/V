@@ -398,6 +398,10 @@ func _ready() -> void:
 	facts_panel.name="FactsPanel"
 	add_child(facts_panel)
 	facts_panel.focus.connect(_facts_focus)
+	facts_panel.open_tab.connect(_open_management_tab)
+	facts_panel.mode_changed.connect(func(index: int):
+		if _segments_for=="facts":
+			management_sheet.set_segments(FactsPanel.MODES,index))
 	chains_panel=ChainsPanel.new()
 	chains_panel.name="ChainsPanel"
 	add_child(chains_panel)
@@ -414,6 +418,9 @@ func _ready() -> void:
 	hud.add_child(management_sheet)
 	management_sheet.dismissed.connect(func(): set_management(false))
 	management_sheet.resized.connect(management_sheet.layout_changed)
+	management_sheet.segment_selected.connect(func(index: int):
+		if _segments_for=="facts":
+			facts_panel.set_mode(index))
 	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel]]:
 		management_sheet.host(view[0], view[1])
 	trade_panel=TradePanel.new()
@@ -1116,6 +1123,10 @@ func _update_hud() -> void:
 		p.offset_bottom = -margins.w - hud.navigation_height()
 	management_sheet.world_hit_area.position.y = panel_top
 	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
+	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
+	if segments_view!=_segments_for:
+		_segments_for=segments_view
+		management_sheet.set_segments(FactsPanel.MODES if segments_view=="facts" else [],facts_panel.mode)
 	mobile.set_navigation_inset(hud.navigation_height())
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
@@ -1348,6 +1359,8 @@ func _card_model() -> Dictionary:
 	return {}
 
 var _demolish_armed:=-1
+## Which sheet view the sheet's Numbers | Storage switch is shown for ("" = none).
+var _segments_for:=""
 ## A person waiting for the next tapped station or Camp to be pinned to (person card, M2-08); -1 = none.
 var _pin_person:=-1
 

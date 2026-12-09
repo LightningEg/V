@@ -6,7 +6,7 @@ extends SceneTree
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
-const Facts = preload("res://scripts/ui/facts_panel.gd")
+const FactsData = preload("res://scripts/ui/facts_data.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -93,8 +93,15 @@ func _run() -> void:
 
 	# --- facts: storage line names what fills it and any stock limit reached
 	world.sim.inventory.receive_worker("water", 25)
-	var text: String = Facts.storage_text(world.sim)
-	check(text.begins_with("Storage ") and text.contains("water") and text.contains("limit 20"), "facts explain storage and the water stock limit (%s)" % text)
+	var storage: Dictionary = FactsData.storage(world.sim)
+	var water_limit := 0
+	for l in storage["limits"]:
+		if l["good"] == "water":
+			water_limit = int(l["limit"])
+	var water_top := false
+	for t in storage["top"]:
+		water_top = water_top or t["good"] == "water"
+	check(water_top and water_limit == 20 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence)")
 
 	# --- simpler management screen (owner, 2026-12-09): picture tabs, a calm top bar, a short People tab
 	world.set_management(true)
