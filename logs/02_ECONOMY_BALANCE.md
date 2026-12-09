@@ -9,6 +9,7 @@ Where this file disagrees with the list below, the list wins (details in `design
 - **Fishery removed** (master §2 Building placement): food comes from gathering and farms.
 - **Lamp posts removed; night is cosmetic** (master §2 Night, §4.1): nobody sleeps, output per day is unchanged.
 - **Five jobs** (master §4.2): Gatherer, Hauler, Maker, Trader, Guard, plus an optional pin; unassigned people help where stock is lowest.
+- **Gathering targets** (M1-13 follow-up, 2026-12-09): Gatherers and Unassigned pick by days of cover where fields and storage are available. Legacy production targets apply to directed wood, scrap and food assignments.
 - **Year ~46 min** (master §4.1): seasons of 6/6/5/6 days of 2 minutes; winter about 12 minutes and needs fuel.
 - **Shortage stops growth, the tier stays** (master §4.3): an unsupplied house keeps its tier and takes no newcomers.
 - **Calm rules C1–C7** (master §1.1): danger never enters your land; losses are small; no countdowns or spoilage; every number has a person carrying it; one change then watch; a session closes a loop; facts, never nagging.

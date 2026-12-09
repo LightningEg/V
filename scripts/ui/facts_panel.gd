@@ -165,3 +165,8 @@ func refresh(world,show_panel: bool) -> void:
 		else:
 			b.custom_minimum_size.y=46
 		i+=1
+
+func focus_storage() -> void:
+	var scroll := panel.get_child(0) as ScrollContainer
+	if scroll != null:
+		scroll.set_deferred("scroll_vertical", 0)

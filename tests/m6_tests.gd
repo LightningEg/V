@@ -264,6 +264,8 @@ func _run() -> void:
 		gather_made += int(d["made"]["wood"])
 	check(gather_made == int(facts.facts.gathered["wood"]) + int(facts.inventory.deposited_snapshot()["wood"]) - 0 or gather_made <= int(facts.facts.gathered["wood"]) + int(facts.inventory.deposited_snapshot()["wood"]), "gathered wood is counted in what is made")
 	var drain := make()
+	assign_quiet(drain)
+	drain.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "food"})
 	stock(drain, {"food": 10, "wood": 20})
 	var drain_house := place_near(drain, "shelter", Vector3(0, 0, 8), 8.0)
 	drain.housing.accept(drain_house, "food", 4)

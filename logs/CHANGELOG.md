@@ -498,3 +498,41 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Person card: name, trait line, tier badge, job, current activity or waiting reason, pin, and [Pin to building] (next tapped station or Camp becomes the workplace through `jobs workplace`). House card: a bar per supply and "Missing: ...". Field card: "Wood field - 64/120 - full again in ~N days".
 - The simple management screen (icon tabs, People/Build/Guards) is untouched. Old tests changed (rule named): `wo_tests` building card check (buffers/operator slots now read from the model; staff/limit steppers, 2 more buttons), `jobs_tests` (priority is now a command-only check; the card shows the recipe and no empty yesterday bar), `milestone_b_tests` (worker and building cards read from the model), `phase0_tests` (the sawmill recipe is checked as icons; the Phase 0 text flow and the "used for" line are gone from the card, Chains still lists them).
 - Tests: new `tests/r1_m2_tests.gd` 22/22 (wired into `run_gate.sh` and the CI workflow); `visual_smoke` 81/81 with a new `card-540x960` capture, inspected (the card fits, bars and steppers readable). Evidence is desktop/headless + xvfb, not a phone. Not done: M2-01..M2-06 (bottom bar, sheet container, 4-row HUD, toasts, context button, world icons) are separate cards and were not part of this request, so the card still floats above the joystick instead of living in a sheet.
+## 2026-12-09 · M1-13 follow-up · Owner option (a) and directed legacy staffing
+
+- Gatherers and Unassigned gather by days of cover and free storage. Directed wood, scrap and food roles keep production targets. No save fields changed.
+- Tests first: the new zero-target regression failed on the original head and passed after implementation. The old `r1_m1_tests` “Gatherer with nothing wanted” fixture now checks “target met” on a directed worker. The old `phase3_tests` Gatherer haul fallback fixture now uses empty fields in place of met production targets. Stock, route, safety and save-continuation assertions were retained. Fixtures use explicit zero-target directed roles for isolation, and the save fixture applies the navigation effect of its directly inserted paved cell.
+- Desktop/headless evidence on Godot 4.4.1: the parallel gate and isolated retries passed 38 of 39 suites. `sim_tests` (115/115) and `econ_tests` were rerun with a longer local timeout after the parallel attempts timed out. `r1_m1_tests` passed 102/102 and the counts-only run passed 3/3. `econ_tests` scored 20/21. The legacy bot reached Settlers at 24.0 minutes on seed 7 and the audit requires under 22.0.
+- Xvfb portrait smoke passed 75/75 on rerun. The first invocation timed out after capturing portrait images. Android hardware remains untested.
+- Counts-only results are in [the bot baseline](09_BOT_BASELINE.md). No first claim or Settlers in 30 minutes on seeds 1–3. The owner approved adjusting the legacy reference bot’s directed staffing while retaining the cutoff. The opening builder and other gatherer slots choose a directed assignment by cover within their production targets, and can haul when all targets are satisfied. The counts-only bot’s plan is identical.
+- Final four-at-a-time gate: 39/39 suites with rc=0 and bad=0 (600 s local limits for the simulation and economy suites). R1 people passed 103/103, the economy audit passed 21/21 at 20.0 minutes for seed 7, and legacy pacing passed with a 20.0-minute median. The counts-only run passed 3/3 and reproduced the original candidate measurements.
+
+## 2026-12-09 · M2-01 · Bottom navigation and menu
+- Five bottom buttons open People, Build, Trade, Valley and Facts. The HP and bag bars link to Hero. The menu holds Resume, Settings, Save, Help and More. Risk, Cache and Auto are under More on Standard and Challenge. Menu opening is available away from HQ, and physical command guards continue to apply to trade, equipment and legacy actions.
+- Updated the old WO-09 and WO-14 assertions for the view-anywhere gear rule and the five-button navigation. Updated the mobile arena fixture for access before combat and the visual smoke for the new layout and menu.
+- Verification deferred at the owner's request to prioritize implementation. No new gate, rendered smoke or device evidence for this card.
+
+## 2026-12-09 · M2-02 · Bottom sheets
+- People, Build, Trade, Valley and Facts use one half-height sheet. Drag the handle to expand or collapse it, tap the world to dismiss it, or use Back. The frame moves over 150 ms and the full sheet dims the world by 10%.
+- Verification deferred at the owner's request. Viewport behavior and physical touch remain unverified for this card.
+
+## 2026-12-09 · M2-03 · Four-row HUD
+- The HUD groups the season clock and controls, goods and storage, HP and bag, and the current goal in four rows. Resource counts animate for 200 ms. Goods open their daily flow summary, storage opens Facts, and the goal arrow opens the current objective. Coins appear after village discovery.
+- The Godot world script compiled. Gate, portrait measurements and device verification were deferred at the owner's request.
+
+## 2026-12-09 · M2-04 · Toasts and interaction pill
+- A four-second toast replaces the persistent notice line. One toast is visible and up to three wait. Same-day arrivals merge into one count. Village discoveries, tier milestones and the day-before-winter event feed the queue.
+- The action and its progress sit above the joystick. Godot compilation passed. Behavioral, rendered and device checks were deferred at the owner's request.
+
+## 2026-12-09 · M2-05 · Context action
+- The action switches between Return to HQ, Trade at a discovered stall, and Lead clearing by a revealed nest. Lead clearing is disabled until M5-03. Build mode uses the existing bottom-right Place control and its placement command.
+- Godot compilation passed. Position fixtures, rendered smoke and device verification were deferred at the owner's request.
+
+## 2026-12-09 · M2-06 · World icons
+- Gatherers show the good they fetch. The five jobs have distinct role icons, and recruit names appear on selection or injury. Houses show their tier shield or a missing-supply marker. Stations distinguish stock reached from output full and show their state icons only while idle or waiting. Building names still follow selection and overview.
+- Added original vector icons for Trader, Survivors and stock reached. Godot compilation passed. The look suite, rendered portrait review and device checks were deferred at the owner's request.
+
+## 2026-12-09 · Merge of Opus's M2-01..M2-06 UI with M2-07/M2-08 (same branch)
+- The branch also carried M2-01..M2-06 (bottom bar, sheets, 4-row HUD, toasts, context button, world icons). Merged: their `slice_hud.gd` and bootstrap layout win wherever they conflicted with the earlier icon-tab management screen (the icon tab row, `apply_management_compact` and their tests are gone); my card components sit inside it unchanged (`card-540x960` capture inspected).
+- Those four suites were already red on their head `f43f7a5` (old rules the bottom bar replaced) and are fixed here, rules named: `mobile_tests` (joystick start now above the bottom bar: `size.y - bottom_inset - 100`), `phase0_tests` (Chains is in the menu's More list, no longer a top tab), `phaseD_tests` (same for Guards), `wo_tests` (Hero gear opens through `_open_management_tab("gear")`). `ui_tests` drops the icon-tab/top-bar checks of the superseded management screen and keeps the People/Build/Guards panel checks (32/32).
+- Evidence (desktop/headless + xvfb, not a phone): parallel mirror of the gate on the merged tree: 36 of 40 suites rc=0 bad=0, the other four were these and now pass when run individually after the fixes (the whole mirror was not re-run after the test-only edits); `r1_m2_tests` 22/22; visual smoke 86/86.

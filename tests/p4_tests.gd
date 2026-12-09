@@ -23,10 +23,9 @@ func make_world() -> World:
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	# M1-01: Unassigned people gather, so fixtures start with nothing to gather (targets 0); tests that
-	# need production set their own targets.
-	for kind in ["wood","scrap","food"]:
-		world.faction_command("target",-1,kind,0)
+	Build.stand_by(world.sim, [0, 1, 2])
+	world.faction_command("target", -1, "wood", 0)
+	world.faction_command("target", -1, "scrap", 0)
 	return world
 ## Physical overflow: carry leftover cargo to each depot entry (the HQ pad only feeds the HQ).
 func drop_overflow(world: World) -> void:
@@ -113,7 +112,7 @@ func _run() -> void:
 	check(clear_nest(world),"clear nest using actual melee")
 	check(world.risk.raid_available(0,world.settlement.owned.size(),world.faction.healthy_count()),"counterattack explicitly available")
 	# Weak defense: leave all recruits at home; loss caps use exposed stock.
-	world.faction_command("assign",0,"idle",1)
+	Build.stand_by(world.sim, [0])
 	workers(world,30)
 	check(fund(world,{"wood":30,"scrap":20,"food":15}),"prepare exposed stock from real gathering")
 	var before:=world.inventory.stock_snapshot()

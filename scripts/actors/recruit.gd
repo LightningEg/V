@@ -2,6 +2,7 @@ extends Node3D
 ## Thin view of a SimWorker. All state lives in the sim; fields forward to it.
 ## Standalone use (tests) still works: a recruit creates its own SimWorker.
 const Art=preload("res://scripts/view/field_art.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const SimWorker=preload("res://scripts/sim/sim_worker.gd")
 const ActorModel=preload("res://scripts/view/actor_model.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
@@ -86,9 +87,15 @@ var _cargo_mesh: MeshInstance3D
 var _role_icon: Sprite3D
 var _shown_icon := ""
 var _shown_cargo := "-"
-const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "hauler": "roles/transporter", "trader": "roles/transporter",
-	"maker": "roles/builder", "gatherer": "roles/generalist", "unassigned": "roles/generalist", "guard": "roles/fighter",
-	"transporter": "roles/transporter", "operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "idle": "facts/idle"}
+const ROLE_ICONS := {
+	"hauler": "roles/transporter",
+	"trader": "roles/trader",
+	"maker": "roles/builder",
+	"gatherer": "roles/gatherer",
+	"unassigned": "roles/generalist",
+	"guard": "roles/fighter",
+}
+var _selected := false
 var _shown := Vector3.ZERO
 
 func bind(worker: SimWorker) -> void:
@@ -220,15 +227,31 @@ func _process(delta: float) -> void:
 	_figure.position.z = _shown.z - position.z
 	_pose_figure(delta)
 
+func set_selected(selected: bool) -> void:
+	if _selected != selected:
+		_selected = selected
+		_refresh()
+
+func _activity_icon() -> String:
+	if health_status == "injured":
+		return "facts/injured"
+	if state == "sleeping":
+		return "facts/night"
+	var job := Roles.job_of(role)
+	var good := sim.work_kind()
+	if job == "gatherer" and Roles.DIRECTED.has(good):
+		return "goods/" + good
+	return ROLE_ICONS.get(job, "facts/idle")
+
 func _refresh() -> void:
 	if _label == null:
 		return
 	visible=health_status!="dead"
-	# Text only when something needs attention; otherwise the role icon says what they do.
-	_label.visible=health_status=="injured"
-	_label.text="%s · injured" % sim.person_name if "person_name" in sim and sim.person_name!="" else "R%d · injured" % (recruit_id+1)
-	_label.position.y=1.9
-	var icon_key: String="facts/injured" if health_status=="injured" else ("facts/night" if state=="sleeping" else str(ROLE_ICONS.get(role,"facts/idle")))
+	_label.visible = _selected or health_status == "injured"
+	var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
+	_label.text = "%s · injured" % display_name if health_status == "injured" else display_name
+	_label.position.y = 1.9
+	var icon_key := _activity_icon()
 	if icon_key!=_shown_icon:
 		_shown_icon=icon_key
 		var path:="res://assets/ui/icons/%s.svg" % icon_key

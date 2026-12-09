@@ -110,6 +110,8 @@ func _run() -> void:
 	check(world.faction.living_count()==6 and world.recruits.size()==6,"six survivors")
 	# A worker changing resource must read the destination's production target,
 	# not reuse the previous role's satisfied target.
+	Build.stand_by(world.sim, [0, 1, 2, 3, 4, 5])
+	workers(world, 30)
 	var scrap_goal:=int(world.inventory.stock_snapshot()["scrap"])+6
 	world.faction_command("target",-1,"wood",0)
 	world.faction_command("target",-1,"scrap",scrap_goal)
@@ -118,7 +120,7 @@ func _run() -> void:
 	world.faction_command("assign",0,"scrap",1)
 	workers(world,80)
 	check(world.inventory.stock_snapshot()["scrap"]==scrap_goal,"role change honors new target")
-	world.faction_command("assign",0,"idle",1)
+	Build.stand_by(world.sim, [0])
 	workers(world,30)
 	check(clear_nest(world),"nest prerequisite cleared")
 	for i in range(3):
@@ -158,9 +160,8 @@ func _run() -> void:
 			check(not world.risk_command("recover"),"untreated injury keeps recovery locked")
 			check(fund(world,{"wood":5}) and world.risk_command("heal_wood",injured),"alternative injury treatment")
 			var previous: int=world.inventory.stock_snapshot()["scrap"]
-			# M1-01: Unassigned people gather, so nobody may gather scrap while the deposit is counted.
-			for kind in ["wood","scrap","food"]:
-				world.faction_command("target",-1,kind,0)
+			# Direct the recovered worker to stand by after delivering the conserved load.
+			Build.stand_by(world.sim, [injured])
 			workers(world,30)
 			check(world.recruits[injured].cargo==0 and world.inventory.stock_snapshot()["scrap"]==previous+3,"treated worker deposits exactly conserved cargo")
 		check(world.risk_command("recover"),"explicit recovery release %d" % (i+1))

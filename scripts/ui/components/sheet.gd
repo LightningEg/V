@@ -1,0 +1,160 @@
+extends Control
+## A bottom sheet hosts a management view and keeps the world visible above it.
+signal dismissed
+signal segment_selected(index: int)
+
+const ANIMATION_SECONDS := 0.15
+const DRAG_THRESHOLD := 48.0
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Valley", "facts": "Facts"}
+
+var frame: PanelContainer
+var content: VBoxContainer
+var title: Label
+var segments: HBoxContainer
+var world_hit_area: Control
+var shade: ColorRect
+var views: Dictionary = {}
+var active_view := ""
+var expanded := false
+var _motion: Tween
+var _drag_origin := 0.0
+var _dragging := false
+var _margins := Vector4.ZERO
+var _bottom_inset := 0.0
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade = ColorRect.new()
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0, 0, 0, 0.1)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.hide()
+	world_hit_area = Control.new()
+	add_child(world_hit_area)
+	world_hit_area.gui_input.connect(_world_input)
+	world_hit_area.hide()
+	frame = PanelContainer.new()
+	add_child(frame)
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color("#1a2b22eb")
+	skin.border_color = Color("#a9b895")
+	skin.set_border_width_all(2)
+	skin.set_corner_radius_all(12)
+	skin.set_content_margin_all(8.0)
+	frame.add_theme_stylebox_override("panel", skin)
+	var column := VBoxContainer.new()
+	frame.add_child(column)
+	var handle := Button.new()
+	handle.text = "━"
+	handle.tooltip_text = "Drag sheet up or down"
+	handle.flat = true
+	handle.custom_minimum_size.y = 48
+	handle.focus_mode = Control.FOCUS_NONE
+	handle.gui_input.connect(_handle_input)
+	column.add_child(handle)
+	title = Label.new()
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color("#e8c681"))
+	column.add_child(title)
+	segments = HBoxContainer.new()
+	column.add_child(segments)
+	segments.hide()
+	content = VBoxContainer.new()
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(content)
+	frame.hide()
+
+func host(key: String, view: Control) -> void:
+	view.reparent(content, false)
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	views[key] = view
+
+func set_segments(labels: Array, selected: int) -> void:
+	for child in segments.get_children():
+		segments.remove_child(child)
+		child.queue_free()
+	for index in range(labels.size()):
+		var button := Button.new()
+		button.text = str(labels[index])
+		button.custom_minimum_size.y = 48
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.toggle_mode = true
+		button.button_pressed = index == selected
+		button.pressed.connect(func(): segment_selected.emit(index))
+		segments.add_child(button)
+	segments.visible = not labels.is_empty()
+
+func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
+	var changed := key != active_view
+	var resized := margins != _margins or bottom_inset != _bottom_inset
+	_margins = margins
+	_bottom_inset = bottom_inset
+	if not changed:
+		if resized and frame.visible:
+			_layout(false)
+		return
+	active_view = key
+	expanded = false
+	shade.hide()
+	if not views.has(key):
+		world_hit_area.hide()
+		_animate_out()
+		return
+	title.text = TITLE[key]
+	if not frame.visible:
+		frame.position.y = size.y
+	frame.show()
+	world_hit_area.show()
+	_layout(true)
+
+func layout_changed() -> void:
+	if frame.visible and views.has(active_view):
+		_layout(false)
+
+func _layout(animated: bool) -> void:
+	if _motion != null:
+		_motion.kill()
+	var top := _margins.y
+	var bottom := size.y - _margins.w - _bottom_inset
+	var height := bottom - top if expanded else minf(size.y * 0.5, bottom - top)
+	frame.position.x = _margins.x
+	frame.size = Vector2(size.x - _margins.x - _margins.z, height)
+	var target_y := bottom - height
+	world_hit_area.size = Vector2(size.x, maxf(0.0, target_y - world_hit_area.position.y))
+	if animated:
+		_motion = create_tween()
+		_motion.tween_property(frame, "position:y", target_y, ANIMATION_SECONDS)
+	else:
+		frame.position.y = target_y
+	shade.visible = expanded
+
+func _animate_out() -> void:
+	if _motion != null:
+		_motion.kill()
+	if not frame.visible:
+		return
+	_motion = create_tween()
+	_motion.tween_property(frame, "position:y", size.y, ANIMATION_SECONDS)
+	_motion.tween_callback(frame.hide)
+
+func _world_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		accept_event()
+		dismissed.emit()
+
+func _handle_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event.pressed:
+		_drag_origin = get_global_mouse_position().y
+		_dragging = true
+	elif _dragging:
+		_dragging = false
+		var delta := get_global_mouse_position().y - _drag_origin
+		if delta >= DRAG_THRESHOLD and not expanded:
+			dismissed.emit()
+		elif absf(delta) >= DRAG_THRESHOLD:
+			expanded = delta < 0.0
+			_layout(true)

@@ -38,7 +38,7 @@ func play(seed_value: int, minutes: int) -> Dictionary:
 	var worker_gathered := 0
 	for k in sim.facts.gathered:
 		worker_gathered += int(sim.facts.gathered[k])
-	return {"settlers": float(bot.report["settlers"]), "first_claim": float(bot.report["first_claim"]), "hero_after": int(bot.hero_gathered_after_opening), "hero": int(bot.hero_gathered), "workers": worker_gathered, "camps": camps, "people": sim.workers.size(), "houses": sim.housing.house_ids().size(), "stations": sim.station_ids().size(), "tier": sim.housing.settlement_tier, "jobs": sim.job_counts(), "idle": sim.jobs_activity()}
+	return {"settlers": float(bot.report["settlers"]), "first_claim": float(bot.report["first_claim"]), "hero_after": int(bot.hero_gathered_after_opening), "hero": int(bot.hero_gathered), "workers": worker_gathered, "camps": camps, "people": sim.workers.size(), "houses": sim.housing.house_ids().size(), "stations": sim.station_ids().size(), "tier": sim.housing.settlement_tier, "jobs": sim.job_counts(), "idle": sim.jobs_activity(), "stock": sim.inventory.stock_snapshot(), "free_storage": sim.inventory.free_storage()}
 
 func _run() -> void:
 	var times: Array = []
@@ -47,6 +47,7 @@ func _run() -> void:
 		times.append(r["settlers"])
 		print("seed %d: Settlers %s min · first claim %.1f · people %d · houses %d · stations %d · camps %d · tier %s" % [seed_value, ("%.1f" % r["settlers"]) if r["settlers"] >= 0.0 else "not reached", r["first_claim"], r["people"], r["houses"], r["stations"], r["camps"], r["tier"]])
 		print("  carry: hero %d (after the opening: %d) / workers %d · jobs %s" % [r["hero"], r["hero_after"], r["workers"], str(r["jobs"])])
+		print("  stock: %s · free storage: %d" % [str(r["stock"]), r["free_storage"]])
 		check(r["hero_after"] == 0, "seed %d: the hero gathers nothing after the opening deposit (%d)" % [seed_value, r["hero_after"]])
 	times.sort()
 	var median: float = times[1]

@@ -1,20 +1,41 @@
 extends CanvasLayer
+const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal speed_command
 signal guide_command
+signal panel_requested(key: String)
+signal menu_requested(action: String)
+signal storage_requested
+signal good_requested(kind: String)
+signal goal_requested
 var guide_button: Button
 var tab_buttons: Dictionary={}
+var menu_button: Button
+var menu: PanelContainer
+var menu_buttons: Dictionary = {}
+var more_buttons: Dictionary = {}
+var _menu_pages: Dictionary = {}
+var _show_legacy := false
+var _menu_page := "home"
 ## Readable top bar (UI audit, GDD 21): every stored good as an icon chip, a storage meter that
 ## warns before it is full, the day/season clock and a goal bar under the objective.
 const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
 const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
 var clock_label: Label
-var resource_strip: HFlowContainer
+var season_glyph: Label
+var resource_strip: HBoxContainer
+var hud_rows: VBoxContainer
+var status_column: VBoxContainer
+var coin_chip: Label
+var good_popup: PopupPanel
+var good_fact: Label
+var _chip_targets: Dictionary = {}
+var _chip_tweens: Dictionary = {}
 var resource_chips: Dictionary = {}
-var storage_chip: Label
+var storage_chip: Button
 var goal_bar: ProgressBar
 var health_text: Label
 var cargo_text: Label
@@ -37,7 +58,9 @@ var cargo: ProgressBar
 var stock_line: Label
 var objective_line: Label
 var interaction_line: Label
-var notice_line: Label
+var toast: Toast
+var interaction_pill: PanelContainer
+var _last_notice := ""
 var combat_line: Label
 var gear_line: Label
 var save_line: Label
@@ -48,14 +71,6 @@ var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
 var tabs: PanelContainer
-var tab_grid: GridContainer
-var bar_row: HBoxContainer
-var tab_title: Label
-var close_button: Button
-## Management tabs: key, name, icon (assets/ui/icons/tabs).
-const TABS := [["faction","People","people"],["build","Build","build"],["facts","Facts","facts"],["chains","Chains","chains"],["routes","Trade","trade"],["groups","Guards","guards"],["gear","Hero","hero"],["auto","Auto","auto"],["risk","Risk","risk"],["cache","Cache","cache"]]
-var faction_tab: Button
-var cache_tab: Button
 
 func _ready() -> void:
 	layer = 2
@@ -69,93 +84,129 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel",_skin())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
+	hud_rows = column
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation",4)
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
+	season_glyph = _line(top, "", 17)
 	clock_label = _line(top,"OUTPOST",17,Color("#e8c681"))
 	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	clock_label.size_flags_stretch_ratio = 1.6
-	speed_button=_button(top,"1×",func():speed_command.emit(),40)
-	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
-	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
-	guide_button=_button(top,"Map",func():guide_command.emit(),40)
-	stock_line = _line(column,"",16)
-	stock_line.hide()
+	speed_button=_button(top,"1×",func():speed_command.emit(),48)
+	pause_button = _button(top,"Pause",func(): pause_command.emit(),48)
+	menu_button = _button(top, "≡", func(): toggle_menu(), 48)
+	menu_button.tooltip_text = "Menu"
 	var resources := HBoxContainer.new()
-	resources.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(resources)
-	resource_strip = HFlowContainer.new()
-	resource_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resource_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resource_strip.add_theme_constant_override("h_separation",10)
-	resource_strip.add_theme_constant_override("v_separation",2)
-	resources.add_child(resource_strip)
+	var resource_scroll := ScrollContainer.new()
+	resource_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resource_scroll.custom_minimum_size.y = 36
+	resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	resources.add_child(resource_scroll)
+	resource_strip = HBoxContainer.new()
+	resource_strip.add_theme_constant_override("separation", 10)
+	resource_scroll.add_child(resource_strip)
 	for kind in GOODS:
 		resource_chips[kind] = _chip(resource_strip, kind)
-	storage_chip = _line(resources,"",15,Color("#cfd8c8"))
-	storage_chip.clip_text=false
-	storage_chip.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	storage_chip = _button(resources, "", func(): storage_requested.emit(), 36)
+	storage_chip.flat = true
+	storage_chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	storage_chip.clip_text = false
+	coin_chip = _line(resources, "", 16, Color("#e8c681"))
+	coin_chip.hide()
+	good_popup = PopupPanel.new()
+	add_child(good_popup)
+	good_fact = Label.new()
+	good_fact.add_theme_font_size_override("font_size", 16)
+	good_popup.add_child(good_fact)
 	var bars := HBoxContainer.new()
-	bar_row=bars
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
+	health.custom_minimum_size.y = 36
+	cargo.custom_minimum_size.y = 36
 	health_text = _bar_text(health)
 	cargo_text = _bar_text(cargo)
-	objective_line = _line(column,"",17,Color("#e8c681"))
-	goal_bar = _bar(column,Color("#e2bc78"))
+	for bar in [health, cargo]:
+		var hero_button := Button.new()
+		hero_button.flat = true
+		hero_button.focus_mode = Control.FOCUS_NONE
+		hero_button.tooltip_text = "Hero"
+		bar.add_child(hero_button)
+		hero_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hero_button.pressed.connect(func(): panel_requested.emit("gear"))
+	var goal_row := HBoxContainer.new()
+	column.add_child(goal_row)
+	var goal_progress := VBoxContainer.new()
+	goal_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goal_row.add_child(goal_progress)
+	objective_line = _line(goal_progress, "", 17, Color("#e8c681"))
+	var goal_button := _button(goal_row, "▸", func(): goal_requested.emit(), 30)
+	goal_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	goal_button.custom_minimum_size.x = 48
+	goal_button.tooltip_text = "Goal details"
+	goal_bar = _bar(goal_progress,Color("#e2bc78"))
 	goal_bar.custom_minimum_size=Vector2(0,6)
 	goal_bar.max_value=1.0
 	goal_bar.hide()
 
-	faction_line = _line(column,"",15)
-	interaction_line = _line(column,"",16,Color("#e9e0bb"))
-	activity_bar=_bar(column,Color("#e2bc78"))
+	status_column = VBoxContainer.new()
+	add_child(status_column)
+	status_column.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	status_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_line = _line(status_column, "", 16)
+	stock_line.hide()
+	faction_line = _line(status_column,"",15)
+	faction_line.hide()
+	interaction_pill = PanelContainer.new()
+	add_child(interaction_pill)
+	interaction_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	interaction_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	interaction_pill.add_theme_stylebox_override("panel", _skin())
+	interaction_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var interaction_content := VBoxContainer.new()
+	interaction_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	interaction_pill.add_child(interaction_content)
+	interaction_line = _line(interaction_content, "", 16, Color("#e9e0bb"))
+	activity_bar = _bar(interaction_content, Color("#e2bc78"))
 	activity_bar.custom_minimum_size=Vector2(0,5)
 	activity_bar.max_value=1.0
 	activity_fill=activity_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	activity_bar.hide()
 
-	notice_line = _line(column,"",14,Color("#bed4b4"))
+	toast = Toast.new()
+	add_child(toast)
+	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 
-	nav_line = _line(column,"",14,Color("#b1bdb0"))
-	combat_line = _line(column,"",13)
+	nav_line = _line(status_column,"",14,Color("#b1bdb0"))
+	combat_line = _line(status_column,"",13)
 	combat_line.visible = false
-	gear_line = _line(column,"",13,Color("#d7be82"))
+	gear_line = _line(status_column,"",13,Color("#d7be82"))
 	gear_line.hide()
-	save_line=_line(column,"",12,Color("#a7b9a3"))
+	save_line=_line(status_column,"",12,Color("#a7b9a3"))
 	save_line.hide()
-	risk_line=_line(column,"",14,Color("#e1c18a"))
+	risk_line=_line(status_column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
-	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	tabs.offset_left = 12
-	tabs.offset_right = -12
-	tabs.offset_top = 294
-	tabs.add_theme_stylebox_override("panel",_skin())
-	# Icon tabs (owner, 2026-12-09): one row of pictures instead of three rows of words. The name of
-	# the open tab shows under the row; every icon keeps its name as a tooltip.
-	var tab_column:=VBoxContainer.new()
-	tab_column.add_theme_constant_override("separation",2)
-	tabs.add_child(tab_column)
-	tab_grid=GridContainer.new()
-	tab_grid.columns=TABS.size()+1
-	tab_grid.add_theme_constant_override("h_separation",4)
-	tab_grid.add_theme_constant_override("v_separation",4)
-	tab_column.add_child(tab_grid)
-	for item in TABS:
-		var key: String=item[0]
-		var b:=_icon_button(tab_grid,str(item[2]),str(item[1]),func():management_tab=key)
-		b.toggle_mode=true
-		tab_buttons[key]=b
-	faction_tab=tab_buttons["faction"]
-	cache_tab=tab_buttons["cache"]
-	close_button=_icon_button(tab_grid,"close","Close",func():close_management.emit())
-	tab_title=_line(tab_column,"",15,Color("#e8c681"))
-	tab_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	tabs.visible = false
+	tabs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tabs.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tabs.add_theme_stylebox_override("panel", _skin())
+	var choices := HBoxContainer.new()
+	tabs.add_child(choices)
+	for item in [["faction", "People", "roles/generalist"], ["build", "Build", "roles/builder"], ["routes", "Trade", "roles/transporter"], ["valley", "Valley", "roles/scout"], ["facts", "Facts", "facts/working"]]:
+		var key: String = item[0]
+		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
+		button.add_theme_font_size_override("font_size", 15)
+		button.icon = load("res://assets/ui/icons/%s.svg" % item[2])
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override("icon_max_width", 24)
+		button.toggle_mode = true
+		tab_buttons[key] = button
+	_build_menu()
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
 	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -187,10 +238,62 @@ func _ready() -> void:
 		source_select.add_item(source)
 	cache_column.add_child(source_select)
 	_button(cache_column,"Discard surplus 10…",func(): cache_command.emit("discard",kind_select.get_item_text(kind_select.selected),source_select.get_item_text(source_select.selected)),48)
-	_button(cache_column,"Restart session…",func(): restart_command.emit(),48)
 	cache_panel.visible=false
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
+
+func _build_menu() -> void:
+	menu = PanelContainer.new()
+	add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	menu.add_theme_stylebox_override("panel", _skin())
+	var pages := VBoxContainer.new()
+	menu.add_child(pages)
+	for key in ["home", "settings", "more"]:
+		var page := VBoxContainer.new()
+		pages.add_child(page)
+		_menu_pages[key] = page
+	var home: VBoxContainer = _menu_pages["home"]
+	menu_buttons["resume"] = _button(home, "Resume", func(): _menu_action("resume"), 48)
+	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
+	menu_buttons["save"] = _button(home, "Save", func(): _menu_action("save"), 48)
+	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
+	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
+	var settings: VBoxContainer = _menu_pages["settings"]
+	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
+	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
+	_button(settings, "Back", func(): _show_menu_page("home"), 48)
+	var more: VBoxContainer = _menu_pages["more"]
+	for item in [["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
+		var key: String = item[0]
+		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
+	_button(more, "Restart session…", func(): close_menu(); restart_command.emit(), 48)
+	_button(more, "Back", func(): _show_menu_page("home"), 48)
+	close_menu()
+
+func _menu_action(action: String) -> void:
+	close_menu()
+	menu_requested.emit(action)
+
+func toggle_menu() -> void:
+	if menu.visible:
+		close_menu()
+	else:
+		_show_menu_page("home")
+		move_child(menu, -1)
+		menu.show()
+
+func close_menu() -> void:
+	menu.hide()
+
+func _show_menu_page(page: String) -> void:
+	_menu_page = page
+	for key in _menu_pages:
+		_menu_pages[key].visible = key == _menu_page
+	menu.reset_size()
+
+func navigation_height() -> float:
+	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -216,29 +319,14 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 	parent.add_child(button)
 	return button
 
-## A square picture button; the name is the tooltip (and the tab title when it is open).
-func _icon_button(parent: Control, icon_name: String, caption: String, callback: Callable) -> Button:
-	var button := Button.new()
-	var path := "res://assets/ui/icons/tabs/%s.svg" % icon_name
-	if ResourceLoader.exists(path):
-		button.icon = load(path)
-	else:
-		button.text = caption
-	button.tooltip_text = caption
-	button.set_meta("caption", caption)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", 30)
-	button.custom_minimum_size = Vector2(44, 48)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(callback)
-	parent.add_child(button)
-	return button
-
 ## One resource chip: the good's icon and its stored amount.
 func _chip(parent: Control, kind: String) -> HBoxContainer:
 	var chip := HBoxContainer.new()
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.custom_minimum_size.y = 30
+	chip.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			good_requested.emit(kind))
 	chip.add_theme_constant_override("separation",3)
 	var icon := TextureRect.new()
 	var path := "res://assets/ui/icons/goods/%s.svg" % kind
@@ -274,14 +362,36 @@ func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
 		var chip: HBoxContainer = resource_chips[kind]
 		var amount := int(stock.get(kind,0))
 		chip.visible = ALWAYS_SHOWN.has(kind) or amount > 0
-		(chip.get_child(1) as Label).text = str(amount)
+		var label := chip.get_child(1) as Label
+		if not _chip_targets.has(kind):
+			label.text = str(amount)
+		elif _chip_targets[kind] != amount:
+			if _chip_tweens.has(kind):
+				_chip_tweens[kind].kill()
+			var tween := create_tween()
+			tween.tween_method(func(count: float): label.text = str(roundi(count)), float(label.text), float(amount), 0.2)
+			_chip_tweens[kind] = tween
+		_chip_targets[kind] = amount
 	var share := float(stored) / float(maxi(1,storage_cap))
 	storage_chip.text = ("FULL %d/%d" if stored >= storage_cap else "%d/%d") % [stored,storage_cap]
 	storage_chip.add_theme_color_override("font_color",Color("#ef8f78") if share >= 1.0 else (Color("#f0c776") if share >= 0.9 else Color("#cfd8c8")))
 	storage_chip.tooltip_text = "Storage used. When it is full, gatherers cannot drop off."
 
+func update_coins(coins: int, discovered: bool) -> void:
+	coin_chip.visible = discovered
+	coin_chip.text = "◉ %d" % coins
+	coin_chip.tooltip_text = "Coins"
+
+func show_good_fact(row: Dictionary) -> void:
+	good_fact.text = "%s\nMade %.1f/day · Used %.1f/day" % [str(row["good"]).capitalize(), row["made_per_day"], row["used_per_day"]]
+	good_popup.popup_centered(Vector2i(290, 72))
+
 ## The clock replaces the old brand text: day, season and night at a glance.
 func update_clock(season: String, day: int, night: bool) -> void:
+	var glyphs := {"spring": "✿", "summer": "☀", "autumn": "◆", "winter": "❄"}
+	var colors := {"spring": Color("#8baf83"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
+	season_glyph.text = glyphs.get(season, "·")
+	season_glyph.add_theme_color_override("font_color", colors.get(season, Color.WHITE))
 	clock_label.text = "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
 	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
 
@@ -320,9 +430,6 @@ func _bar(parent: Control, color: Color) -> ProgressBar:
 
 func set_management(value: bool) -> void:
 	management_open=value
-	if value:
-		management_tab="faction"
-	tabs.visible=value
 	cache_panel.visible=value and management_tab=="cache"
 
 func set_paused_state(value: bool) -> void:
@@ -332,7 +439,8 @@ func set_sound_state(value: bool) -> void:
 	sound_button.text="Sound" if value else "Muted"
 
 func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void:
-	cache_panel.visible=available and management_open and management_tab=="cache"
+	cache_panel.visible=management_open and management_tab=="cache"
+	(cache_panel.get_child(0) as Control).modulate.a = 1.0 if available else 0.65
 	cache_line.text="Cache %d/%d · W %d  S %d  F %d" % [total,cap,stock["wood"],stock["scrap"],stock["food"]]
 
 func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: Dictionary,stored: int,storage_cap: int,progress: Dictionary,goals: Dictionary,combat: String,interaction: String,notice: String) -> void:
@@ -349,10 +457,12 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	combat_line.text=combat
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
-	notice_line.text=notice
-	notice_line.visible=not notice.is_empty() and notice!=interaction and (interaction.is_empty() or notice not in ["Resumed.","Explore; stop near resources."])
-	interaction_line.tooltip_text=interaction
-	notice_line.tooltip_text=notice
+	interaction_pill.visible = interaction_line.visible
+	interaction_line.tooltip_text = interaction
+	if notice != _last_notice:
+		_last_notice = notice
+		if notice != interaction and notice not in ["Resumed.", "Explore; stop near resources."]:
+			toast.push(notice)
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
@@ -374,7 +484,7 @@ func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: 
 
 func update_gear(text: String) -> void:
 	gear_line.text=text
-	gear_line.visible="ranged" in text
+	gear_line.visible=management_open or "ranged" in text
 
 func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bool) -> void:
 	if not deposits_complete:
@@ -390,17 +500,21 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
-	save_line.visible="failed" in value or "invalid" in value or "backup" in value
+	save_line.visible=management_open or "failed" in value or "invalid" in value or "backup" in value
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
-	for panel in [top_panel,tabs,cache_panel]:
-		panel.offset_left=m.x
-		panel.offset_right=-m.z
-	top_panel.offset_top=m.y
+	for panel in [top_panel, tabs, cache_panel, status_column]:
+		panel.offset_left = m.x
+		panel.offset_right = -m.z
+	top_panel.offset_top = m.y
+	tabs.offset_bottom = -m.w
+	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
+	cache_panel.offset_bottom = -m.w
+	menu.offset_left = -m.z - 250.0
+	menu.offset_right = -m.z
 	position_tabs()
-	cache_panel.offset_top=tabs.offset_top+tabs.size.y+8.0
-	cache_panel.offset_bottom=-m.w
+
 
 func update_risk_status(value: String) -> void:
 	risk_line.text=value
@@ -414,31 +528,24 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 	if not goal.is_empty():
 		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]
 
-## WO-14: on Relaxed (no raids) the v0.20 Risk, Auto and Cache tabs stay out of the way; the sim code
-## and its tests are unchanged and they show again on Standard and Challenge.
 func set_legacy_tabs(show_legacy: bool) -> void:
-	# The Risk tab (raids, the nest: all opt-in combat) shows on every difficulty: there is no
-	# difficulty picker, so hiding it on Relaxed made combat unreachable (owner, 2026-12-08).
-	if tab_buttons.has("risk"):
-		tab_buttons["risk"].visible=true
-	for key in ["auto","cache"]:
-		if tab_buttons.has(key):
-			tab_buttons[key].visible=show_legacy
-	# One row while the icons stay at least 48 px wide on a 540 px screen; two even rows past that.
-	var shown:=1
-	for key in tab_buttons:
-		if tab_buttons[key].visible:
-			shown+=1
-	tab_grid.columns=shown if shown<=9 else int(ceil(shown/2.0))
+	_show_legacy = show_legacy
+	for key in ["risk", "cache", "auto"]:
+		more_buttons[key].visible = _show_legacy
 
 func position_tabs() -> void:
-	var start:=top_panel.offset_top+top_panel.size.y+6.0
-	tabs.offset_top=start
-	tabs.offset_bottom=start+tabs.get_combined_minimum_size().y
+	menu.offset_top = top_panel.offset_top + top_panel.size.y + 6.0
+	status_column.offset_top = menu.offset_top
+	toast.offset_top = menu.offset_top + 6.0
+	toast.offset_left = 32.0
+	toast.offset_right = -32.0
+	var m := SafeArea.margins(get_viewport())
+	interaction_pill.offset_left = m.x
+	interaction_pill.offset_right = -m.z
+	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
+	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
 	for key in tab_buttons:
-		tab_buttons[key].set_pressed_no_signal(key==management_tab)
-	if tab_buttons.has(management_tab):
-		tab_title.text=str(tab_buttons[management_tab].get_meta("caption"))
+		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
 func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: float) -> void:
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
@@ -447,14 +554,3 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"
-
-## While the management screen is open the top bar keeps only the clock, the goods and the goal:
-## HP/bag, directions, gear and the save line come back when it closes (failures still show).
-func apply_management_compact() -> void:
-	bar_row.visible=not management_open
-	nav_line.visible=not management_open
-	if not management_open:
-		return
-	gear_line.visible=management_tab=="gear"
-	interaction_line.visible=false
-	save_line.visible="failed" in save_line.text or "invalid" in save_line.text

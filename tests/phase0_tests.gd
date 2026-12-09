@@ -173,7 +173,8 @@ func _ui() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world.sim.daynight.enabled = false
-	check(world.hud.tab_buttons.has("chains") and world.hud.tab_buttons["chains"].visible, "a Chains tab sits in management")
+	# M2-01 moved Chains from a top tab into the menu's More list; the old tab-button rule is replaced.
+	check(world.hud.more_buttons.has("chains") and world.hud.more_buttons["chains"].visible, "Chains sits in the menu's More list")
 	world.set_management(true)
 	world.hud.management_tab = "chains"
 	world._update_hud()

@@ -1,7 +1,7 @@
 extends RefCounted
 ## R1 job ids (M1-01, master 1a / 4.2): Unassigned, Gatherer, Hauler, Maker, Trader and Guard.
 ## Older ids still arrive from fixtures, the bot and old saves; canonical() maps them at the boundary.
-## wood / scrap / food stay as directed gatherer roles until M1-05 replaces them with days of cover.
+## Wood, scrap and food remain directed gatherer roles with production targets.
 const JOBS := ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"]
 const DIRECTED := ["wood", "scrap", "food"]
 const ALL := ["unassigned", "gatherer", "hauler", "maker", "trader", "guard", "wood", "scrap", "food"]

@@ -1,6 +1,9 @@
 extends Node3D
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
+const SafeArea = preload("res://scripts/ui/safe_area.gd")
+const Sheet = preload("res://scripts/ui/components/sheet.gd")
+const ValleyMap = preload("res://scripts/ui/field_map.gd")
 const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -139,6 +142,11 @@ var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
+var management_sheet: Sheet
+var valley_panel: PanelContainer
+var valley_map: ValleyMap
+var _context_stall := ""
+var _stall_dismissed := false
 var build_mode: BuildModeUI
 var build_grid: MultiMeshInstance3D
 var _build_drag := false
@@ -331,6 +339,18 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
+	hud.panel_requested.connect(_open_management_tab)
+	hud.menu_requested.connect(_menu_command)
+	hud.good_requested.connect(func(kind: String): hud.show_good_fact(sim.facts.good_row(kind)))
+	hud.storage_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_storage())
+	hud.goal_requested.connect(_show_goal_card)
+	valley_panel = PanelContainer.new()
+	add_child(valley_panel)
+	valley_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	valley_map = ValleyMap.new()
+	valley_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	valley_panel.add_child(valley_map)
+	valley_panel.hide()
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
@@ -390,6 +410,12 @@ func _ready() -> void:
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
 	groups_panel.command.connect(_groups_command)
+	management_sheet = Sheet.new()
+	hud.add_child(management_sheet)
+	management_sheet.dismissed.connect(func(): set_management(false))
+	management_sheet.resized.connect(management_sheet.layout_changed)
+	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel]]:
+		management_sheet.host(view[0], view[1])
 	trade_panel=TradePanel.new()
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
@@ -471,6 +497,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if code == KEY_ESCAPE:
 		if guide_open:
 			close_guide()
+		elif hud.menu.visible:
+			hud.close_menu()
+		elif management_open:
+			set_management(false)
 		else:
 			toggle_pause()
 		return
@@ -524,8 +554,6 @@ func _physics_process(delta: float) -> void:
 		_ranged_swing.visible=false
 	_aim.visible=encounter_active or risk.is_active()
 	_aim.global_position = Vector3(sim.hero.position.x,0.08,sim.hero.position.z) + player.facing * 1.15
-	if management_open and (in_arena(sim.hero.position) or (not in_safe_zone() and hud.management_tab in HQ_ONLY_TABS)):
-		set_management(false)
 	if encounter_active and not in_arena(sim.hero.position):
 		end_encounter("Disengaged. Walk back to HQ to recover.")
 	_tick_autonomy(delta)
@@ -565,6 +593,16 @@ func _process(delta: float) -> void:
 			_update_region_labels()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
+		if guide_open:
+			close_guide()
+		elif hud.menu.visible:
+			hud.close_menu()
+		elif management_open:
+			set_management(false)
+		else:
+			toggle_pause()
+		return
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST) and boot_ok:
 		mobile.cancel()
 		if guide_open:
@@ -582,11 +620,8 @@ func place_hero(point: Vector3) -> void:
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
-## Menus that need the HQ pad (R3: physical participation). Facts, People and Build are management
-## and open anywhere; trading needs the wagon and gear/cache/risk stay at HQ.
-const HQ_ONLY_TABS := ["gear","cache","risk","auto"]
 func manage_available() -> bool:
-	return boot_ok and not in_arena(sim.hero.position) and not encounter_active and not risk.is_active() and not guided_return
+	return boot_ok and not encounter_active and not risk.is_active() and not guided_return
 
 func in_safe_zone() -> bool:
 	return sim.in_safe_zone()
@@ -612,6 +647,8 @@ func begin_encounter() -> bool:
 		notice = "Arena cleared. Practice is available by explicit choice."
 		return false
 	encounter_active = true
+	if management_open:
+		set_management(false)
 	auto_melee = false
 	sim.hero.target_id = -1
 	gather_elapsed = 0.0
@@ -701,15 +738,17 @@ func _apply_sim_events() -> void:
 				notice="%s dropped %d %s fleeing the infected." % [sim.workers[int(event["id"])].person_name,int(event["qty"]),str(event["good"])]
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
-				notice="You found %s · %s. %s Walk to its trading post (the stall) to trade." % [d["name"],d["trait"],d["pitch"]]
+				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
 				_refresh_neighbor_views()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
-				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
+				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
 			"promoted":
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":
-				notice="The settlement reached the %s tier." % str(event["tier"]).capitalize()
+				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
+			"winter_coming":
+				hud.toast.push("Winter starts tomorrow", "❄")
 			"hero_impact":
 				var fired: bool=event["fired"]
 				player.swing_tool()
@@ -820,21 +859,22 @@ func _refresh_house_icons() -> void:
 		if group==null:
 			continue
 		var hid: String=sim.housing.house_id(building)
+		var supplied: bool = sim.housing.supplied(hid)
 		var supply: Sprite3D=group.get_node_or_null("SupplyIcon")
 		var badge: Sprite3D=group.get_node_or_null("TierIcon")
 		if supply!=null:
 			if supply.texture==null:
 				supply.texture=load("res://assets/ui/icons/facts/missing_supplies.svg")
-			supply.visible=not sim.housing.residents_of(hid).is_empty() and not sim.housing.supplied(hid)
+			supply.visible = not supplied
 		if badge!=null:
 			var tier_name: String=sim.housing.house_tier(building)
-			badge.visible=tier_name!="survivors" and sim.housing.supplied(hid)
+			badge.visible = supplied
 			if badge.visible and badge.get_meta("tier","")!=tier_name:
 				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
 				badge.set_meta("tier",tier_name)
 
 ## Station fact icons: waiting for input, output full, no operator (hidden while working).
-const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"output_full"}
+const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"stock_reached"}
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
@@ -976,6 +1016,9 @@ func _refresh_wagon() -> void:
 
 ## WO-21: building names only for the selected building (or in overview); region names in overview.
 func _refresh_world_labels() -> void:
+	var selected_worker := int(selection.get("id", -1)) if selection.get("type") == "worker" else -1
+	for recruit in recruits:
+		recruit.set_selected(recruit.recruit_id == selected_worker)
 	var picked: Vector2i=Vector2i(-9,-9)
 	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
 		picked=settlement.buildings[int(selection["id"])]["anchor"]
@@ -1011,8 +1054,9 @@ func _update_hud() -> void:
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
+	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (hud.management_tab=="build" or in_safe_zone()) and not paused_game,faction.first_assigned,_actor_points())
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -1030,14 +1074,18 @@ func _update_hud() -> void:
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	var date:=sim.clock.describe()
 	hud.update_risk_status("%s D%d%s · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"])," · NIGHT" if bool(date["night"]) else "",risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
-	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and in_safe_zone() and not paused_game and not risk.is_active())
-	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto" and _safe_observation())
+	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and not paused_game and not risk.is_active())
+	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto")
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	trade_panel.refresh(self,not management_open and not paused_game)
-	neighbor_panel.refresh(self,not management_open and not paused_game)
+	var context := sim.context_snapshot()
+	if _context_stall != context["stall"]:
+		_context_stall = context["stall"]
+		_stall_dismissed = false
+	neighbor_panel.refresh(self, not management_open and not paused_game and not build_mode.active and not _stall_dismissed)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -1047,7 +1095,6 @@ func _update_hud() -> void:
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
 	hud.gear_line.visible=strategy.weapon=="ranged" or encounter_active or risk.is_active()
-	hud.apply_management_compact()
 	if guide_open:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
@@ -1055,21 +1102,32 @@ func _update_hud() -> void:
 	_update_sites_view()
 	_refresh_selection()
 	_refresh_route_markers()
-	# Real layout height drives all management panels; no dead gap on tall displays.
+	valley_panel.visible = management_open and hud.management_tab == "valley"
+	if valley_panel.visible:
+		valley_map.refresh(self)
+	hud.tabs.visible = not guide_open and not encounter_active and not risk.is_active() and not build_mode.active
+	hud.menu_button.disabled = guide_open or encounter_active or risk.is_active()
+	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
-	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel,groups_panel.panel]:
-		p.offset_top=panel_top
-	if faction_panel.panel.visible:
-		faction_panel.fit_to_content()
-	for p in [strategy_panel.build_panel,groups_panel.panel]:
-		if p.visible:
-			_fit_panel_to_content(p)
+	var panel_top: float = hud.top_panel.offset_top + hud.top_panel.size.y + 8.0
+	for p in [hud.cache_panel,strategy_panel.gear_panel,risk_panel.panel,autonomy_panel.panel,chains_panel.panel,groups_panel.panel]:
+		p.offset_top = panel_top
+		p.offset_bottom = -margins.w - hud.navigation_height()
+	management_sheet.world_hit_area.position.y = panel_top
+	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
+	mobile.set_navigation_inset(hud.navigation_height())
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
-	mobile.manage_button.visible=manage_available() and not paused_game and not guide_open and not guided_return
+	mobile.manage_button.hide()
+	if manage_available() and not paused_game and not management_open and not build_mode.active:
+		if not _context_stall.is_empty():
+			mobile.show_context("stall", "Trade")
+		elif context["near_nest"]:
+			mobile.show_context("clearing", "Lead clearing", false)
+		elif not context["at_hq"] and not mobile.action_button.visible and not mobile.practice_button.visible:
+			mobile.show_context("retreat", "Return to HQ")
 
 ## A management panel is only as tall as its content (capped at the screen), so short tabs leave
 ## the world visible below them; long ones (the building cards) still scroll.
@@ -1718,7 +1776,37 @@ func _create_paths() -> void:
 		_box(paths,"FarmRow%d" % i,Vector3(2.8,0.04,0.4),Vector3(-9.65,0.024,-7.2-i*0.55),Color("#a38b54"))
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
 
-func set_management(value: bool) -> void:
+func _show_goal_card() -> void:
+	var card := AcceptDialog.new()
+	card.title = "Goal"
+	card.dialog_text = hud.objective_line.text
+	card.dialog_autowrap = true
+	add_child(card)
+	card.confirmed.connect(card.queue_free)
+	card.canceled.connect(card.queue_free)
+	card.popup_centered_clamped(Vector2i(380, 160), 0.85)
+
+func _open_management_tab(key: String) -> void:
+	if key in ["risk", "cache", "auto"] and sim.difficulty == "relaxed":
+		return
+	if management_open and hud.management_tab == key:
+		set_management(false)
+	else:
+		set_management(true, key)
+
+func _menu_command(action: String) -> void:
+	match action:
+		"resume":
+			if paused_game:
+				toggle_pause()
+			elif management_open:
+				set_management(false)
+		"save":
+			if not save_blocked:
+				save_checkpoint(save_path)
+	_update_hud()
+
+func set_management(value: bool, tab: String = "faction") -> void:
 	if guide_open and value:
 		return
 	if value and build_mode!=null and build_mode.active:
@@ -1726,6 +1814,8 @@ func set_management(value: bool) -> void:
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
 	management_open = value and manage_available() and not paused_game
+	if management_open:
+		hud.management_tab = tab
 	hud.set_management(management_open)
 	player.input_locked = management_open
 	mobile.cancel()
@@ -1937,6 +2027,9 @@ func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
+		"stall":
+			if not sim.neighbors.at_post().is_empty() and not encounter_active and not risk.is_active():
+				_stall_dismissed = neighbor_panel.panel.visible
 		"fetch":
 			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
 			notice=fetched["reason"]
@@ -2095,7 +2188,7 @@ func _spawn_building(item: Dictionary) -> void:
 			icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 			icon.no_depth_test=true
 			icon.pixel_size=0.012
-			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
+			icon.position=Vector3(center.x,height+1.3,center.y)
 			icon.visible=false
 			group.add_child(icon)
 	if sim.stations.has(name_id) or settlement.spec(kind).has("station"):
@@ -2345,6 +2438,7 @@ func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 
 func _restore_session(staged: Dictionary) -> void:
 	var data: Dictionary=staged["data"]
+	hud.toast.clear()
 	inventory=staged["inventory"]
 	settlement=staged["settlement"]
 	strategy=staged["strategy"]

@@ -101,26 +101,10 @@ func _run() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	await process_frame
-	var pictures := true
-	var shown := 0
-	for key in hud.tab_buttons:
-		var b: Button = hud.tab_buttons[key]
-		pictures = pictures and b.icon != null and b.text == "" and b.tooltip_text != ""
-		if b.visible:
-			shown += 1
-	check(pictures and hud.close_button.icon != null, "every management tab and Close is a picture with its name as a tooltip")
-	check(hud.tab_grid.columns == shown + 1 and hud.tab_title.text == "People", "Relaxed fits every tab in one row and names the open tab (%d tabs)" % shown)
-	check(not hud.bar_row.visible and not hud.nav_line.visible and not hud.save_line.visible, "while managing, the top bar drops HP/bag, directions and the save line")
 	var people = world.faction_panel
 	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"].has("bar_box") and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and an activity bar per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
-	world._update_hud()
-	check(hud.bar_row.visible and hud.nav_line.visible, "closing management brings HP/bag and directions back")
-	world.sim.set_difficulty("standard")
-	world._update_hud()
-	check(hud.tab_grid.columns == 6, "with the extra Standard tabs the icons wrap into two even rows")
-	world.sim.set_difficulty("relaxed")
 
 	# --- simpler Build tab: Buildings | Land, cards with cost icons, ready cards first, manual grid behind More
 	world.set_management(true)

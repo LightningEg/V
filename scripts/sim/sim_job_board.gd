@@ -565,14 +565,10 @@ func pin_problem(worker) -> String:
 		return "Waiting: no free spot."
 	return ""
 
-## Open gather work for a kind (production target not met and room to store it).
+## Open work for undirected gatherers requires a live field and free storage.
 func gather_open(kind: String, center: Vector3 = Vector3.INF, radius: float = INF) -> bool:
 	var world = sim()
-	var target := int(world.faction.targets.get(kind, -1))
-	var ledger: Ledger = world.inventory
-	if ledger.free_storage() <= 0 or not world.fields.has_gatherable(kind, center, radius):
-		return false
-	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
+	return world.inventory.free_storage() > 0 and world.fields.has_gatherable(kind, center, radius)
 
 func _carried(kind: String) -> int:
 	var total := 0
@@ -597,13 +593,11 @@ func generalist_choice(worker) -> String:
 						return "transporter"
 	return ""
 
-## Gatherer (Phase 3): the raw good that is furthest below its target among the open ones (a
-## good with no target counts as stock / a third of storage). Ties follow the player's priority
-## order. With nothing to gather, a gatherer carries a waiting delivery instead of standing idle.
+## Gatherers seek the fewest days of cover and carry deliveries when gathering is unavailable.
 func gatherer_choice(worker) -> String:
 	return _gather_pick(worker, true)
 
-## Unassigned (M1-01): gathers whatever is furthest below its limit; never hauls or builds.
+## Unassigned gather the good with the fewest days of cover.
 func unassigned_choice(worker) -> String:
 	return _gather_pick(worker, false)
 
