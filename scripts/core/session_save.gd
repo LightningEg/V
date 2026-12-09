@@ -402,7 +402,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock._deposited=ld["deposited"].duplicate()
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
-	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
+	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
 		return {}
 	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
 		return {}

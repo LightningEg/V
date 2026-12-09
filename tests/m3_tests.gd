@@ -68,7 +68,7 @@ func fill(sim: SimWorld, id: String, goods: Dictionary = {}) -> void:
 		sim.housing.accept(id, good, sim.housing.buffer_cap(building, good))
 func _run() -> void:
 	var cfg := Config.load_data()
-	check(Config.validate(cfg).is_empty() and int(cfg["workers"]["population_max"]) == 12, "balance validates with a population cap of 12 home slots")
+	check(Config.validate(cfg).is_empty() and not cfg["workers"].has("population_max"), "balance validates and has no population cap (M0-03, owner rule change: the cap of 12 is removed)")
 
 	# --- Beds, population cap, shelter and house capacity.
 	var sim := make()
@@ -235,7 +235,10 @@ func _run() -> void:
 		last_count = cap_world.faction.living_count()
 		seen.append(arrived)
 	check(per_day and cap_world.faction.living_count() <= cap_world.housing.population_cap(), "never more than one a day, and the population stops at beds + 2 (%d of %d)" % [cap_world.faction.living_count(), cap_world.housing.population_cap()])
-	check(cap_world.faction.living_count() == mini(cap_world.housing.population_cap(), cap_world.faction.max_recruits), "the cap is actually reached when beds, supplies and food allow it (beds + 2 = %d, home slots %d)" % [cap_world.housing.population_cap(), cap_world.faction.max_recruits])
+	var free_left := 0
+	for hid in cap_world.housing.house_ids():
+		free_left += cap_world.housing.free_beds(hid)
+	check(free_left == 0 and cap_world.faction.living_count() >= cap_world.housing.total_beds(), "arrivals stop exactly when every bed is taken (M0-03 removed the cap of 12; %d people, %d beds)" % [cap_world.faction.living_count(), cap_world.housing.total_beds()])
 	var no_food := make(407)
 	stock(no_food, {"wood": 60, "planks": 60})
 	var empty_house := build(no_food, "shelter")

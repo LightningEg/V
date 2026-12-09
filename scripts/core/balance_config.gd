@@ -155,8 +155,9 @@ static func validate(data: Dictionary) -> String:
 	for key in ["initial","max","cargo"]:
 		if fmod(float(workers[key]),1.0) != 0.0:
 			return "Invalid integer workers." + key
-	if not _positive(workers.get("population_max")) or int(workers["population_max"]) < int(workers["max"]) or int(workers["population_max"]) > 12 or fmod(float(workers["population_max"]), 1.0) != 0.0:
-		return "workers.population_max must be an integer from max up to 12 (home slots)"
+	# R1 M0-03 (owner, 2026-12-08): no population cap; beds in supplied houses are the only limit.
+	if workers.has("population_max"):
+		return "workers.population_max was removed: beds in supplied houses are the only limit"
 	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:

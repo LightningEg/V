@@ -298,7 +298,7 @@ func on_day(day: int) -> void:
 	try_wanderer(day)
 
 ## At most one wanderer per day: needs a free bed in a supplied house, food in storage and
-## room under the population cap. They walk in along the road (GDD 4.6).
+## a free bed under the bed count. They walk in along the road (GDD 4.6).
 func try_wanderer(day: int) -> bool:
 	if day <= last_arrival_day:
 		return false
@@ -309,7 +309,7 @@ func try_wanderer(day: int) -> bool:
 			break
 	if home.is_empty() or sim.inventory.available("food") < 1:
 		return false
-	if sim.faction.living_count() >= mini(population_cap(), sim.faction.max_recruits):
+	if sim.faction.living_count() >= population_cap():
 		return false
 	var arrival: int = sim.faction.arrive()
 	if arrival < 0:

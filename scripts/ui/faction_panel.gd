@@ -272,7 +272,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 		if people_labels.has(w.recruit_id):
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
 			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
-	summary.text = "Recruits %d/%d" % [economy.living_count(),economy.max_recruits]
+	summary.text = "Recruits %d" % economy.living_count()
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id

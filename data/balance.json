@@ -82,8 +82,7 @@
     "recruit_cost": {
       "food": 6,
       "wood": 4
-    },
-    "population_max": 12
+    }
   },
   "combat": {
     "melee_range": 2.4,

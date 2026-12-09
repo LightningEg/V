@@ -291,7 +291,7 @@ func _wo10() -> void:
 
 func _wo11() -> void:
 	var cfg := Config.load_data()
-	check(int(cfg["workers"]["population_max"]) == 12 and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (owner decision): population cap stays 12 and Engineers need 8 housed Settlers")
+	check(not cfg["workers"].has("population_max") and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (M0-03 owner rule change: the population cap of 12 is removed) Engineers still need 8 housed Settlers")
 	var sim := SimWorld.new()
 	sim.setup(cfg, 88)
 	sim.inventory.storage_capacity = 400

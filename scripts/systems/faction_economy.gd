@@ -4,7 +4,6 @@ const KINDS = ["wood","scrap","food"]
 var ledger: Ledger
 var config: Dictionary
 var recruited := 0
-var max_recruits := 6
 var assignments := {}
 var first_assigned := false
 var last_result := ""
@@ -16,7 +15,6 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
 	config = settings
 	recruited = int(settings["workers"]["initial"])
-	max_recruits = int(settings["workers"].get("population_max", settings["workers"]["max"]))
 	for i in range(recruited):
 		assignments[i] = "idle"
 		health[i]="healthy"
@@ -35,9 +33,6 @@ func assign(id: int, role: String) -> bool:
 
 ## Recruit a survivor for goods (until wanderers arrive in M3). Rescues cost food only.
 func recruit(rescue: bool = false) -> int:
-	if living_count() >= max_recruits:
-		last_result = "Population capacity reached."
-		return -1
 	var price_data: Dictionary = config["workers"]["recruit_cost"]
 	var costs: Dictionary = {}
 	for good in price_data:
@@ -62,9 +57,6 @@ func recruit(rescue: bool = false) -> int:
 
 ## A wanderer joins for free: housing (beds, supplies, food) decides when, never goods.
 func arrive() -> int:
-	if living_count() >= max_recruits:
-		last_result = "Population capacity reached."
-		return -1
 	var id := recruited
 	for slot in range(recruited):
 		if health.get(slot) == "dead":
