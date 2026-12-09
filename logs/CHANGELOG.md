@@ -358,3 +358,6 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Superseded banners added to `logs/01`, `02`, `05`, `07`, root `GAME_DESIGN_DOCUMENT.md`, `DESIGN.md`, `DESIGN_DIRECTION.md`, `ROADMAP.md` (`logs/10`, `11`, `12` already had one). `logs/01` and `02` got a "Current rule (2026-12-08)" list (no cap, no caravans, no fishery, no lamp posts and cosmetic night, five jobs, 46-minute year, shortage stops growth, calm rules C1-C7, no spoilage) and every line that mentions the cap, caravans, fishery or lamps is marked historical. `logs/05` got the owner decisions of 2026-12-08 appended.
 - Check: `grep -n "population_max\|cap stays 12\|caravan" logs/01* logs/02*` shows only lines marked historical. Docs only; the gate was not rerun for this commit (no runtime change).
 - Note: the lamp/night rule is listed as the current design although M0-02's code is still blocked (see STATUS.md).
+
+## 2026-12-09 — M0 serial gate on the branch head
+- `GODOT=... tests/run_gate.sh` (the serial script itself) on the head after M0-06: 37 suites, every one rc=0 bad=0, exit 0 (`r1_m0_tests` 15/15). M0-02 and M0-05 are blocked (see STATUS.md); M0 is not complete until the owner answers the econ_tests question.
