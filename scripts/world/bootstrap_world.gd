@@ -10,6 +10,7 @@ const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
 const SelectionCard = preload("res://scripts/ui/selection_card.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
+const UiProgress = preload("res://scripts/ui/ui_progress.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -1038,6 +1039,24 @@ func _refresh_world_labels() -> void:
 		(node as Label3D).visible=overview.active and (not node.has_meta("fog_section") or settlement.is_revealed(node.get_meta("fog_section")))
 
 var _touch_pass_tick:=-1000
+## M2-11: what the screen has revealed so far (saved), and the tick it was last evaluated.
+var ui_progress:=UiProgress.new()
+var _progress_tick:=-1000
+
+## Evaluate the reveal triggers about twice a second; a new bottom-bar button gets a "New: ..." toast.
+## `quiet` (after a load) reveals without toasts.
+func _update_ui_progress(quiet: bool=false) -> void:
+	if not quiet and sim.clock.ticks-_progress_tick<5 and sim.clock.ticks>=_progress_tick:
+		return
+	_progress_tick=sim.clock.ticks
+	var fresh:=ui_progress.update(self)
+	if fresh.is_empty() and hud.revealed!=null:
+		return
+	hud.apply_reveal(ui_progress.revealed)
+	if not quiet:
+		for key in fresh:
+			if UiProgress.NAV_NAMES.has(key):
+				hud.toast.push("New: %s" % UiProgress.NAV_NAMES[key],"✦","new:%s" % key)
 func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
@@ -1045,6 +1064,7 @@ func _update_hud() -> void:
 		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel,selection_card]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root,text_scale())
+	_update_ui_progress()
 	_refresh_wagon()
 	_refresh_world_labels()
 	_update_daylight()
@@ -2456,6 +2476,8 @@ func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 func _restore_session(staged: Dictionary) -> void:
 	var data: Dictionary=staged["data"]
 	hud.toast.clear()
+	ui_progress.restore(data.get("ui",{}))
+	_progress_tick=-1000
 	inventory=staged["inventory"]
 	settlement=staged["settlement"]
 	strategy=staged["strategy"]
@@ -2610,6 +2632,7 @@ func _restore_session(staged: Dictionary) -> void:
 	save_blocked=false
 	save_status="Recovered interrupted save · tap Resume" if staged.get("recovered_temp",false) else ("Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume")
 	notice="Paused threat restored. Resume or retreat deliberately." if risk.is_active() else "Session restored safely. Tap Resume."
+	_update_ui_progress(true)
 	_update_hud()
 
 ## Walking seconds from a prospective building to the nearest storage (HQ or depot), by the

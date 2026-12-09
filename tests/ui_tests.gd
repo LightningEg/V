@@ -34,7 +34,8 @@ func _run() -> void:
 	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
 	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
 	check(wood_chip.visible and (wood_chip.get_child(0) as TextureRect).texture != null and (wood_chip.get_child(1) as Label).text == "12", "wood shows as an icon chip with its amount")
-	check(hud.resource_chips["water"].visible, "the four basics are always shown, even at zero")
+	# M2-11: a goods chip appears when that good is first stored, so an unused water chip stays hidden.
+	check(not hud.resource_chips["water"].visible and hud.resource_chips["planks"].visible, "a chip shows only for goods that have been stored (water at zero stays hidden)")
 	check(planks_chip.visible and not fuel_chip.visible, "other goods appear only once there are some")
 	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
 	hud.update_resources({"wood": 80}, 80, 80)

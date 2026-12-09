@@ -13,6 +13,9 @@ signal good_requested(kind: String)
 signal goal_requested
 var guide_button: Button
 var tab_buttons: Dictionary={}
+## M2-11: what the screen has revealed so far; null until the world applies it (then only revealed elements show).
+var revealed: Variant = null
+var bars_row: HBoxContainer
 var menu_button: Button
 var menu: PanelContainer
 var menu_buttons: Dictionary = {}
@@ -129,6 +132,7 @@ func _ready() -> void:
 	good_fact.add_theme_font_size_override("font_size", 16)
 	good_popup.add_child(good_fact)
 	var bars := HBoxContainer.new()
+	bars_row = bars
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
@@ -368,7 +372,7 @@ func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
 	for kind in GOODS:
 		var chip: HBoxContainer = resource_chips[kind]
 		var amount := int(stock.get(kind,0))
-		chip.visible = ALWAYS_SHOWN.has(kind) or amount > 0
+		chip.visible = amount > 0 or (revealed == null and ALWAYS_SHOWN.has(kind)) or (revealed != null and revealed.has("goods:" + kind))
 		var label := chip.get_child(1) as Label
 		if not _chip_targets.has(kind):
 			label.text = str(amount)
@@ -383,6 +387,22 @@ func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
 	storage_chip.text = ("FULL %d/%d" if stored >= storage_cap else "%d/%d") % [stored,storage_cap]
 	storage_chip.add_theme_color_override("font_color",Color("#ef8f78") if share >= 1.0 else (Color("#f0c776") if share >= 0.9 else Color("#cfd8c8")))
 	storage_chip.tooltip_text = "Storage used. When it is full, gatherers cannot drop off."
+
+## Show what the town has earned (M2-11): bottom-bar buttons, the HP/bag row and the storage meter.
+## A button that appears fades in over 200 ms.
+func apply_reveal(keys: Dictionary) -> void:
+	revealed = keys
+	for key in ["routes", "valley", "facts"]:
+		var wanted: bool = keys.has("trade" if key == "routes" else key)
+		var button: Button = tab_buttons.get(key)
+		if button == null:
+			continue
+		if wanted and not button.visible:
+			button.modulate.a = 0.0
+			create_tween().tween_property(button, "modulate:a", 1.0, 0.2)
+		button.visible = wanted
+	bars_row.visible = keys.has("bag")
+	storage_chip.visible = keys.has("storage")
 
 func update_coins(coins: int, discovered: bool) -> void:
 	coin_chip.visible = discovered

@@ -230,7 +230,8 @@ func _ui() -> void:
 	root.add_child(world)
 	world.autosave_enabled = false
 	await process_frame
-	check(world.hud.tab_buttons.has("routes") and world.hud.tab_buttons["routes"].visible, "a Trade tab sits in management")
+	# M2-11: the Trade button appears when the first village is found (r1_m2_tests covers the trigger); it exists from the start.
+	check(world.hud.tab_buttons.has("routes") and not world.hud.tab_buttons["routes"].visible, "a Trade button exists and waits for the first village")
 	world.management_open = true
 	world.hud.management_tab = "routes"
 	world._update_hud()

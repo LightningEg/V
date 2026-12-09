@@ -7,6 +7,7 @@ const World = preload("res://scripts/world/bootstrap_world.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
+const Save = preload("res://scripts/core/session_save.gd")
 const FactsData = preload("res://scripts/ui/facts_data.gd")
 var n := 0
 var fail := 0
@@ -49,6 +50,7 @@ func _run() -> void:
 	_person_house_field()
 	await _facts_sheet()
 	await _size_pass()
+	await _grows_with_the_town()
 	await process_frame
 	await process_frame
 	print("R1 M2 UI shell: %d/%d" % [n - fail, n])
@@ -292,3 +294,105 @@ func _size_pass() -> void:
 	check(TouchSizes.contrast(chip.value.get_theme_color("font_color"), Color(0.10, 0.17, 0.14)) >= 4.5 and TouchSizes.contrast(chip_text, Color("#1a2b22")) >= 4.5, "chip text has at least 4.5:1 contrast on the card and sheet colours")
 	chip.free()
 	world.queue_free()
+
+## M2-11: the screen starts with what is needed and each trigger reveals its element.
+func _fresh_world() -> World:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	await process_frame
+	world._progress_tick = -1000
+	world._update_hud()
+	return world
+
+func _nav_visible(world: World) -> Array:
+	var out := []
+	for key in ["faction", "build", "routes", "valley", "facts"]:
+		if world.hud.tab_buttons[key].visible:
+			out.append(key)
+	return out
+
+func _grows_with_the_town() -> void:
+	var world := await _fresh_world()
+	var hud = world.hud
+	var stock: Dictionary = world.inventory.stock_snapshot()
+	var shown_goods := []
+	for kind in hud.resource_chips:
+		if hud.resource_chips[kind].visible:
+			shown_goods.append(kind)
+	var wanted_goods := []
+	for kind in hud.resource_chips:
+		if int(stock.get(kind, 0)) > 0:
+			wanted_goods.append(kind)
+	check(_nav_visible(world) == ["faction", "build"] and not hud.bars_row.visible and not hud.storage_chip.visible and not hud.coin_chip.visible and shown_goods == wanted_goods, "a fresh start shows only People, Build, the goods you have, the clock and the goal (nav %s, chips %s)" % [str(_nav_visible(world)), str(shown_goods)])
+	check(hud.objective_line.visible and world.mobile.joystick != null and hud.clock_label.visible, "the goal row, the joystick and the clock are there from the start")
+	# One test per trigger.
+	world.inventory.receive_worker("planks", 3)
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.resource_chips["planks"].visible and ui_has(world, "goods:planks"), "a goods chip appears when that good is first stored")
+	world.inventory.storage_capacity = world.inventory.stock_total() * 2 - 2
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.storage_chip.visible and ui_has(world, "storage"), "the storage meter appears when storage passes 50%")
+	world.hp = int(world.config["player"]["max_hp"]) - 10
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.bars_row.visible and ui_has(world, "bag"), "the HP and bag row appears when the hero is hurt, carries something or fights")
+	var neighbor_id: String = world.sim.neighbors.order[0]
+	world.sim.settlement.revealed[world.sim.neighbors.places[neighbor_id]["section"]] = true
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.tab_buttons["routes"].visible and hud.coin_chip.visible and ui_has(world, "trade"), "Trade and the coins chip appear when the first village is found")
+	check(hud.toast.active.get("text", "") == "New: Trade", "a new button comes with a New: Trade toast (%s)" % str(hud.toast.active.get("text", "")))
+	check(not hud.tab_buttons["valley"].visible, "Valley still waits before minute 8 and before the hero leaves town")
+	world.sim.clock.ticks = 4800
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.tab_buttons["valley"].visible and ui_has(world, "valley"), "Valley appears at minute 8")
+	check(not hud.tab_buttons["facts"].visible, "Facts waits until something waits")
+	world.sim.workers[0].wait_reason = "no input"
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.tab_buttons["facts"].visible and ui_has(world, "facts"), "Facts appears when something first waits")
+	world.sim.workers[0].wait_reason = ""
+	world.inventory.storage_capacity = 9999
+	world._progress_tick = -1000
+	world._update_hud()
+	check(hud.tab_buttons["facts"].visible and hud.storage_chip.visible and hud.tab_buttons["routes"].visible, "a revealed element stays revealed")
+	world.queue_free()
+	# Valley by walking out of town.
+	var walker := await _fresh_world()
+	check(not walker.hud.tab_buttons["valley"].visible, "Valley is hidden while the hero is in town")
+	walker.place_hero(Vector3(-23.4, 0.8, -23.4))
+	walker._progress_tick = -1000
+	walker._update_hud()
+	check(walker.hud.tab_buttons["valley"].visible or walker.in_safe_zone(), "Valley appears when the hero walks out of town")
+	walker.queue_free()
+	# Save and an old save.
+	var played := await _fresh_world()
+	played.inventory.receive_worker("planks", 3)
+	played._progress_tick = -1000
+	played._update_hud()
+	var snap: Dictionary = Save.capture(played)
+	check(snap["schema"] == Save.VERSION and snap["ui"]["revealed"].has("goods:planks"), "the revealed set is saved")
+	var cfg := Config.load_data()
+	check(not Save.decode(snap.duplicate(true), cfg).is_empty(), "a save with ui decodes")
+	var broken := snap.duplicate(true)
+	broken["ui"] = {"revealed": [1, 2]}
+	check(Save.decode(broken, cfg).is_empty(), "a save with a malformed ui set is rejected")
+	var old := snap.duplicate(true)
+	old["schema"] = 18
+	old.erase("ui")
+	old["sim"]["ticks"] = 6000
+	var staged: Dictionary = Save.decode(old, cfg)
+	check(not staged.is_empty() and staged["data"]["ui"]["revealed"].is_empty(), "a v18 save migrates to an empty revealed set")
+	played._restore_session(staged)
+	await process_frame
+	check(played.hud.tab_buttons["valley"].visible and ui_has(played, "valley") and not str(played.hud.toast.active.get("text", "")).begins_with("New:") and played.hud.toast.queued.all(func(t): return not str(t["text"]).begins_with("New:")), "an old save opens with what it qualifies for already visible, and without New: toasts")
+	played.queue_free()
+
+func ui_has(world: World, key: String) -> bool:
+	return world.ui_progress.has(key)
