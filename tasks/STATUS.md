@@ -23,7 +23,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M1-10 | Capacity next to counts | S | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b9c1da5) |
 | M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (ff86083) |
 | M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (075bb4d) |
-| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (HASH); acceptance NOT MET, see Questions |
+| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (9c6b1b5); acceptance NOT MET, see Questions |
 | M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
