@@ -36,7 +36,7 @@ func update(world) -> Array:
 		_reveal("trade", fresh)
 	if sim.clock.ticks >= VALLEY_TICKS or not world.in_safe_zone():
 		_reveal("valley", fresh)
-	if something_waits(sim):
+	if something_waits(sim) or inv.stock_total() >= inv.storage_capacity:
 		_reveal("facts", fresh)
 	if sim.nests_revealed():
 		_reveal("guards", fresh)

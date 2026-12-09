@@ -16,6 +16,9 @@ var tab_buttons: Dictionary={}
 ## M2-11: what the screen has revealed so far; null until the world applies it (then only revealed elements show).
 var revealed: Variant = null
 var bars_row: HBoxContainer
+## M2-12: the one bottom-bar button that pulses softly ("" = none); it stops when tapped or after 10 s.
+var pulse_key := ""
+var _pulse_tween: Tween
 var menu_button: Button
 var menu: PanelContainer
 var menu_buttons: Dictionary = {}
@@ -403,6 +406,29 @@ func apply_reveal(keys: Dictionary) -> void:
 		button.visible = wanted
 	bars_row.visible = keys.has("bag")
 	storage_chip.visible = keys.has("storage")
+
+func set_pulse(key: String) -> void:
+	stop_pulse()
+	var button: Button = tab_buttons.get(key)
+	if key == "" or button == null or not button.visible:
+		return
+	pulse_key = key
+	button.pressed.connect(stop_pulse, CONNECT_ONE_SHOT)
+	_pulse_tween = create_tween().set_loops(5)
+	_pulse_tween.tween_property(button, "self_modulate", Color(1.35, 1.2, 0.75), 1.0)
+	_pulse_tween.tween_property(button, "self_modulate", Color.WHITE, 1.0)
+	_pulse_tween.finished.connect(stop_pulse)
+
+func stop_pulse() -> void:
+	if _pulse_tween != null:
+		_pulse_tween.kill()
+		_pulse_tween = null
+	var button: Button = tab_buttons.get(pulse_key)
+	if button != null:
+		button.self_modulate = Color.WHITE
+		if button.pressed.is_connected(stop_pulse):
+			button.pressed.disconnect(stop_pulse)
+	pulse_key = ""
 
 func update_coins(coins: int, discovered: bool) -> void:
 	coin_chip.visible = discovered

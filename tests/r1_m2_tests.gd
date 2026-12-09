@@ -22,8 +22,8 @@ func check(ok: bool, caption: String) -> void:
 		printerr("FAIL: ", caption)
 
 func spot(sim: SimWorld, kind: String) -> Vector2i:
-	for x in range(8, 16):
-		for y in range(8, 16):
+	for x in range(4, 26):
+		for y in range(4, 26):
 			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
@@ -51,6 +51,7 @@ func _run() -> void:
 	await _facts_sheet()
 	await _size_pass()
 	await _grows_with_the_town()
+	await _teaching()
 	await process_frame
 	await process_frame
 	print("R1 M2 UI shell: %d/%d" % [n - fail, n])
@@ -396,3 +397,99 @@ func _grows_with_the_town() -> void:
 
 func ui_has(world: World, key: String) -> bool:
 	return world.ui_progress.has(key)
+
+## M2-12: the goal row teaches the first 10 minutes one step at a time.
+func _pulsing(world: World) -> int:
+	var count := 0
+	for key in world.hud.tab_buttons:
+		if world.hud.tab_buttons[key].self_modulate != Color.WHITE:
+			count += 1
+	return count
+
+func _tick_ui(world: World) -> void:
+	world._progress_tick = -1000
+	world._update_hud()
+
+func _build(world: World, kind: String) -> void:
+	var cell := spot(world.sim, kind)
+	for good in ["wood", "scrap", "planks", "metal"]:
+		world.sim.inventory.receive_worker(good, 40, world.sim.inventory.HQ_ID)
+	check(world.settlement.place(kind, cell, false, []), "fixture: a %s is placed (%s)" % [kind, world.settlement.last_result])
+	world.sim.sync_stations()
+	world.sim.housing.refresh()
+
+func _teaching() -> void:
+	var world := await _fresh_world()
+	world.sim.inventory.storage_capacity = 400
+	world.inventory._deposited["wood"] = 99
+	world.inventory._deposited["scrap"] = 99
+	world.faction.first_assigned = true
+	world.inventory.receive_worker("wood", 60)
+	world.inventory.receive_worker("scrap", 60)
+	var hud = world.hud
+	_tick_ui(world)
+	var max_pulses := _pulsing(world)
+	check(hud.objective_line.text == "1/7 · Place a Camp by the trees" and hud.pulse_key == "build", "the goal row starts with the Camp and the Build button pulses (%s | %s)" % [hud.objective_line.text, hud.pulse_key])
+	check(not world.paused_game and _pulsing(world) <= 1, "nothing pauses the game and only one button pulses")
+	hud.tab_buttons["build"].pressed.emit()
+	world.set_management(false)
+	check(hud.pulse_key == "" and _pulsing(world) == 0, "the pulse stops when the button is tapped")
+	_tick_ui(world)
+	check(hud.pulse_key == "", "a step's pulse does not come back")
+	_build(world, "camp")
+	_tick_ui(world)
+	check(hud.objective_line.text == "2/7 · Set 2 people to gather" and hud.pulse_key == "faction", "placing a Camp moves the goal row to Set 2 people to gather and pulses People")
+	hud.stop_pulse()
+	world.sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+	world.sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+	_tick_ui(world)
+	check(hud.objective_line.text.begins_with("3/7 · Build a shelter"), "two Gatherers complete step 2 (%s)" % hud.objective_line.text)
+	# Doing step 4 before step 3: the sawmill is built first, the shelter step is skipped and marked done.
+	hud.stop_pulse()
+	_build(world, "sawmill")
+	_tick_ui(world)
+	check(hud.objective_line.text.begins_with("5/7 · Build a house and a well") and world.ui_teaching.done.has("shelter"), "building the sawmill first skips the shelter step: the row moves on to house and well (%s)" % hud.objective_line.text)
+	_build(world, "house")
+	_tick_ui(world)
+	check(hud.objective_line.text.begins_with("5/7"), "a house alone does not finish house and well")
+	_build(world, "well")
+	_tick_ui(world)
+	check(hud.objective_line.text.begins_with("6/7 · Walk east to explore"), "house and well move the row to the walk east step")
+	world.place_hero(Vector3(21.5, 0.8, 4.0))
+	_tick_ui(world)
+	check(hud.objective_line.text.begins_with("7/7 · Trade with a village") and world.ui_teaching.walked, "walking 20 m east completes the explore step")
+	# Save and an old save, from a town that has a Camp and a sawmill only (the later steps are done in the live world).
+	check(world.ui_teaching.done.has("house_well") and world.ui_teaching.done.has("explore"), "the live world has done the house and well and the walk")
+	var small := await _fresh_world()
+	small.sim.inventory.storage_capacity = 80
+	for kind in ["camp", "sawmill"]:
+		var cost: Dictionary = small.settlement.cost(kind)
+		for g in cost:
+			if small.sim.inventory.available(g) < int(cost[g]):
+				small.sim.inventory.receive_worker(g, int(cost[g]) - small.sim.inventory.available(g), small.sim.inventory.HQ_ID)
+		small.settlement.place(kind, spot(small.sim, kind), false, [])
+		small.sim.sync_stations()
+	small.ui_teaching.walked = true
+	small.ui_teaching.done = {"camp": true}
+	var snap: Dictionary = Save.capture(small)
+	check(snap["ui"]["teach"]["done"] == ["camp"] and snap["ui"]["teach"]["walked"], "the teaching steps are saved")
+	var cfg := Config.load_data()
+	var old := snap.duplicate(true)
+	old["schema"] = 18
+	old.erase("ui")
+	var staged: Dictionary = Save.decode(old, cfg)
+	check(not staged.is_empty(), "a v18 save with a Camp and a sawmill migrates")
+	small._restore_session(staged)
+	await process_frame
+	_tick_ui(small)
+	check(small.ui_teaching.done.has("camp") and small.ui_teaching.done.has("sawmill") and small.ui_teaching.done.has("shelter") and not small.ui_teaching.done.has("house_well"), "an old save opens with the steps it already did marked done (Camp, sawmill, and the skipped shelter)")
+	small.queue_free()
+	for step in world.ui_teaching.STEPS:
+		world.ui_teaching.done[step["id"]] = true
+	_tick_ui(world)
+	check(not world.ui_teaching.active(world) and world.ui_teaching.line() == "", "the last step ends the teaching; the goal row goes back to the tier checklist")
+	var broken := snap.duplicate(true)
+	broken["ui"]["teach"] = {"done": [3], "highlighted": [], "walked": false}
+	check(Save.decode(broken, cfg).is_empty(), "a save with a malformed teaching set is rejected")
+	check(max_pulses <= 1, "never more than one highlight at a time")
+	world.queue_free()

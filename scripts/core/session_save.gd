@@ -4,6 +4,7 @@ const Valley = preload("res://scripts/core/valley.gd")
 # backup rotation. Decode into staged models before touching the active world.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
 const UiProgress=preload("res://scripts/ui/ui_progress.gd")
+const UiTeaching=preload("res://scripts/ui/ui_teaching.gd")
 const Strategy=preload("res://scripts/systems/strategy.gd")
 const Economy=preload("res://scripts/systems/faction_economy.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
@@ -70,7 +71,7 @@ static func capture(world) -> Dictionary:
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
-		"nest_cleared":world.nest_cleared,"ui":world.ui_progress.snapshot(),
+		"nest_cleared":world.nest_cleared,"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),
 		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -397,7 +398,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 	if not data.get("sound") is bool:
 		return {}
-	if data.has("ui") and not UiProgress.valid_data(data["ui"]):
+	if data.has("ui") and (not UiProgress.valid_data(data["ui"]) or (data["ui"].has("teach") and not UiTeaching.valid_data(data["ui"]["teach"]))):
 		return {}
 	var consumed: Variant=data.get("consumed",{})
 	if not consumed is Dictionary:

@@ -11,6 +11,7 @@ const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
 const SelectionCard = preload("res://scripts/ui/selection_card.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const UiProgress = preload("res://scripts/ui/ui_progress.gd")
+const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -1041,6 +1042,7 @@ func _refresh_world_labels() -> void:
 var _touch_pass_tick:=-1000
 ## M2-11: what the screen has revealed so far (saved), and the tick it was last evaluated.
 var ui_progress:=UiProgress.new()
+var ui_teaching:=UiTeaching.new()
 var _progress_tick:=-1000
 
 ## Evaluate the reveal triggers about twice a second; a new bottom-bar button gets a "New: ..." toast.
@@ -1050,9 +1052,14 @@ func _update_ui_progress(quiet: bool=false) -> void:
 		return
 	_progress_tick=sim.clock.ticks
 	var fresh:=ui_progress.update(self)
-	if fresh.is_empty() and hud.revealed!=null:
-		return
-	hud.apply_reveal(ui_progress.revealed)
+	if not fresh.is_empty() or hud.revealed==null:
+		hud.apply_reveal(ui_progress.revealed)
+	ui_teaching.update(self)
+	if not quiet and ui_teaching.active(self) and hud.pulse_key=="" and not paused_game and not management_open:
+		var key:=ui_teaching.peek_highlight()
+		if key!="" and hud.tab_buttons.has(key) and hud.tab_buttons[key].visible:
+			ui_teaching.mark_highlighted()
+			hud.set_pulse(key)
 	if not quiet:
 		for key in fresh:
 			if UiProgress.NAV_NAMES.has(key):
@@ -1122,6 +1129,10 @@ func _update_hud() -> void:
 		hud.objective_line.text="NEST · %d infected remaining" % alive_count()
 	elif guided_return:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
+	# M2-12: the first-10-minutes steps own the goal row unless a raid, a walk or a recovery does.
+	if ui_teaching.active(self) and not (risk.is_active() or encounter_active or guided_return or tracked_site>=0 or risk.recovery_lock) and hud.deposits_complete:
+		hud.objective_line.text=ui_teaching.line()
+		hud.update_goal_progress(ui_teaching.fraction())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
 	hud.gear_line.visible=strategy.weapon=="ranged" or encounter_active or risk.is_active()
@@ -2477,6 +2488,7 @@ func _restore_session(staged: Dictionary) -> void:
 	var data: Dictionary=staged["data"]
 	hud.toast.clear()
 	ui_progress.restore(data.get("ui",{}))
+	ui_teaching.restore(data.get("ui",{}).get("teach",{}))
 	_progress_tick=-1000
 	inventory=staged["inventory"]
 	settlement=staged["settlement"]
