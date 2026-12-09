@@ -122,7 +122,7 @@ func _layout(animated: bool) -> void:
 	frame.position.x = _margins.x
 	frame.size = Vector2(size.x - _margins.x - _margins.z, height)
 	var target_y := bottom - height
-	world_hit_area.size = Vector2(size.x, maxf(0.0, target_y))
+	world_hit_area.size = Vector2(size.x, maxf(0.0, target_y - world_hit_area.position.y))
 	if animated:
 		_motion = create_tween()
 		_motion.tween_property(frame, "position:y", target_y, ANIMATION_SECONDS)

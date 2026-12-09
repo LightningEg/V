@@ -338,6 +338,9 @@ func _ready() -> void:
 	add_child(hud)
 	hud.panel_requested.connect(_open_management_tab)
 	hud.menu_requested.connect(_menu_command)
+	hud.good_requested.connect(func(kind: String): hud.show_good_fact(sim.facts.good_row(kind)))
+	hud.storage_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_storage())
+	hud.goal_requested.connect(_show_goal_card)
 	valley_panel = PanelContainer.new()
 	add_child(valley_panel)
 	valley_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1043,6 +1046,7 @@ func _update_hud() -> void:
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
+	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
@@ -1098,6 +1102,7 @@ func _update_hud() -> void:
 	for p in [hud.cache_panel,strategy_panel.gear_panel,risk_panel.panel,autonomy_panel.panel,chains_panel.panel,groups_panel.panel]:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - hud.navigation_height()
+	management_sheet.world_hit_area.position.y = panel_top
 	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
 	mobile.set_navigation_inset(hud.navigation_height())
 	_update_build_ghost()
@@ -1844,6 +1849,16 @@ func _create_paths() -> void:
 	for i in range(3):
 		_box(paths,"FarmRow%d" % i,Vector3(2.8,0.04,0.4),Vector3(-9.65,0.024,-7.2-i*0.55),Color("#a38b54"))
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
+
+func _show_goal_card() -> void:
+	var card := AcceptDialog.new()
+	card.title = "Goal"
+	card.dialog_text = hud.objective_line.text
+	card.dialog_autowrap = true
+	add_child(card)
+	card.confirmed.connect(card.queue_free)
+	card.canceled.connect(card.queue_free)
+	card.popup_centered_clamped(Vector2i(380, 160), 0.85)
 
 func _open_management_tab(key: String) -> void:
 	if key in ["risk", "cache", "auto"] and sim.difficulty == "relaxed":

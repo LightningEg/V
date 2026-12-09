@@ -490,3 +490,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-09 · M2-02 · Bottom sheets
 - People, Build, Trade, Valley and Facts use one half-height sheet. Drag the handle to expand or collapse it, tap the world to dismiss it, or use Back. The frame moves over 150 ms and the full sheet dims the world by 10%.
 - Verification deferred at the owner's request. Viewport behavior and physical touch remain unverified for this card.
+
+## 2026-12-09 · M2-03 · Four-row HUD
+- The HUD groups the season clock and controls, goods and storage, HP and bag, and the current goal in four rows. Resource counts animate for 200 ms. Goods open their daily flow summary, storage opens Facts, and the goal arrow opens the current objective. Coins appear after village discovery.
+- The Godot world script compiled. Gate, portrait measurements and device verification were deferred at the owner's request.

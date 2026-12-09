@@ -7,6 +7,9 @@ signal speed_command
 signal guide_command
 signal panel_requested(key: String)
 signal menu_requested(action: String)
+signal storage_requested
+signal good_requested(kind: String)
+signal goal_requested
 var guide_button: Button
 var tab_buttons: Dictionary={}
 var menu_button: Button
@@ -21,9 +24,17 @@ var _menu_page := "home"
 const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
 const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
 var clock_label: Label
-var resource_strip: HFlowContainer
+var season_glyph: Label
+var resource_strip: HBoxContainer
+var hud_rows: VBoxContainer
+var status_column: VBoxContainer
+var coin_chip: Label
+var good_popup: PopupPanel
+var good_fact: Label
+var _chip_targets: Dictionary = {}
+var _chip_tweens: Dictionary = {}
 var resource_chips: Dictionary = {}
-var storage_chip: Label
+var storage_chip: Button
 var goal_bar: ProgressBar
 var health_text: Label
 var cargo_text: Label
@@ -70,38 +81,50 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel",_skin())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
+	hud_rows = column
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation",4)
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
+	season_glyph = _line(top, "", 17)
 	clock_label = _line(top,"OUTPOST",17,Color("#e8c681"))
 	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	clock_label.size_flags_stretch_ratio = 1.6
-	speed_button=_button(top,"1×",func():speed_command.emit(),40)
-	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
+	speed_button=_button(top,"1×",func():speed_command.emit(),48)
+	pause_button = _button(top,"Pause",func(): pause_command.emit(),48)
 	menu_button = _button(top, "≡", func(): toggle_menu(), 48)
 	menu_button.tooltip_text = "Menu"
-	stock_line = _line(column,"",16)
-	stock_line.hide()
 	var resources := HBoxContainer.new()
-	resources.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(resources)
-	resource_strip = HFlowContainer.new()
-	resource_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resource_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resource_strip.add_theme_constant_override("h_separation",10)
-	resource_strip.add_theme_constant_override("v_separation",2)
-	resources.add_child(resource_strip)
+	var resource_scroll := ScrollContainer.new()
+	resource_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resource_scroll.custom_minimum_size.y = 36
+	resource_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	resource_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	resources.add_child(resource_scroll)
+	resource_strip = HBoxContainer.new()
+	resource_strip.add_theme_constant_override("separation", 10)
+	resource_scroll.add_child(resource_strip)
 	for kind in GOODS:
 		resource_chips[kind] = _chip(resource_strip, kind)
-	storage_chip = _line(resources,"",15,Color("#cfd8c8"))
-	storage_chip.clip_text=false
-	storage_chip.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	storage_chip = _button(resources, "", func(): storage_requested.emit(), 36)
+	storage_chip.flat = true
+	storage_chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	storage_chip.clip_text = false
+	coin_chip = _line(resources, "", 16, Color("#e8c681"))
+	coin_chip.hide()
+	good_popup = PopupPanel.new()
+	add_child(good_popup)
+	good_fact = Label.new()
+	good_fact.add_theme_font_size_override("font_size", 16)
+	good_popup.add_child(good_fact)
 	var bars := HBoxContainer.new()
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
+	health.custom_minimum_size.y = 36
+	cargo.custom_minimum_size.y = 36
 	health_text = _bar_text(health)
 	cargo_text = _bar_text(cargo)
 	for bar in [health, cargo]:
@@ -112,30 +135,46 @@ func _ready() -> void:
 		bar.add_child(hero_button)
 		hero_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hero_button.pressed.connect(func(): panel_requested.emit("gear"))
-	objective_line = _line(column,"",17,Color("#e8c681"))
-	goal_bar = _bar(column,Color("#e2bc78"))
+	var goal_row := HBoxContainer.new()
+	column.add_child(goal_row)
+	var goal_progress := VBoxContainer.new()
+	goal_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goal_row.add_child(goal_progress)
+	objective_line = _line(goal_progress, "", 17, Color("#e8c681"))
+	var goal_button := _button(goal_row, "▸", func(): goal_requested.emit(), 30)
+	goal_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	goal_button.custom_minimum_size.x = 48
+	goal_button.tooltip_text = "Goal details"
+	goal_bar = _bar(goal_progress,Color("#e2bc78"))
 	goal_bar.custom_minimum_size=Vector2(0,6)
 	goal_bar.max_value=1.0
 	goal_bar.hide()
 
-	faction_line = _line(column,"",15)
-	interaction_line = _line(column,"",16,Color("#e9e0bb"))
-	activity_bar=_bar(column,Color("#e2bc78"))
+	status_column = VBoxContainer.new()
+	add_child(status_column)
+	status_column.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	status_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_line = _line(status_column, "", 16)
+	stock_line.hide()
+	faction_line = _line(status_column,"",15)
+	faction_line.hide()
+	interaction_line = _line(status_column,"",16,Color("#e9e0bb"))
+	activity_bar=_bar(status_column,Color("#e2bc78"))
 	activity_bar.custom_minimum_size=Vector2(0,5)
 	activity_bar.max_value=1.0
 	activity_fill=activity_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	activity_bar.hide()
 
-	notice_line = _line(column,"",14,Color("#bed4b4"))
+	notice_line = _line(status_column,"",14,Color("#bed4b4"))
 
-	nav_line = _line(column,"",14,Color("#b1bdb0"))
-	combat_line = _line(column,"",13)
+	nav_line = _line(status_column,"",14,Color("#b1bdb0"))
+	combat_line = _line(status_column,"",13)
 	combat_line.visible = false
-	gear_line = _line(column,"",13,Color("#d7be82"))
+	gear_line = _line(status_column,"",13,Color("#d7be82"))
 	gear_line.hide()
-	save_line=_line(column,"",12,Color("#a7b9a3"))
+	save_line=_line(status_column,"",12,Color("#a7b9a3"))
 	save_line.hide()
-	risk_line=_line(column,"",14,Color("#e1c18a"))
+	risk_line=_line(status_column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -227,6 +266,7 @@ func toggle_menu() -> void:
 		close_menu()
 	else:
 		_show_menu_page("home")
+		move_child(menu, -1)
 		menu.show()
 
 func close_menu() -> void:
@@ -268,7 +308,11 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 ## One resource chip: the good's icon and its stored amount.
 func _chip(parent: Control, kind: String) -> HBoxContainer:
 	var chip := HBoxContainer.new()
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	chip.custom_minimum_size.y = 30
+	chip.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			good_requested.emit(kind))
 	chip.add_theme_constant_override("separation",3)
 	var icon := TextureRect.new()
 	var path := "res://assets/ui/icons/goods/%s.svg" % kind
@@ -304,14 +348,36 @@ func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
 		var chip: HBoxContainer = resource_chips[kind]
 		var amount := int(stock.get(kind,0))
 		chip.visible = ALWAYS_SHOWN.has(kind) or amount > 0
-		(chip.get_child(1) as Label).text = str(amount)
+		var label := chip.get_child(1) as Label
+		if not _chip_targets.has(kind):
+			label.text = str(amount)
+		elif _chip_targets[kind] != amount:
+			if _chip_tweens.has(kind):
+				_chip_tweens[kind].kill()
+			var tween := create_tween()
+			tween.tween_method(func(count: float): label.text = str(roundi(count)), float(label.text), float(amount), 0.2)
+			_chip_tweens[kind] = tween
+		_chip_targets[kind] = amount
 	var share := float(stored) / float(maxi(1,storage_cap))
 	storage_chip.text = ("FULL %d/%d" if stored >= storage_cap else "%d/%d") % [stored,storage_cap]
 	storage_chip.add_theme_color_override("font_color",Color("#ef8f78") if share >= 1.0 else (Color("#f0c776") if share >= 0.9 else Color("#cfd8c8")))
 	storage_chip.tooltip_text = "Storage used. When it is full, gatherers cannot drop off."
 
+func update_coins(coins: int, discovered: bool) -> void:
+	coin_chip.visible = discovered
+	coin_chip.text = "◉ %d" % coins
+	coin_chip.tooltip_text = "Coins"
+
+func show_good_fact(row: Dictionary) -> void:
+	good_fact.text = "%s\nMade %.1f/day · Used %.1f/day" % [str(row["good"]).capitalize(), row["made_per_day"], row["used_per_day"]]
+	good_popup.popup_centered(Vector2i(290, 72))
+
 ## The clock replaces the old brand text: day, season and night at a glance.
 func update_clock(season: String, day: int, night: bool) -> void:
+	var glyphs := {"spring": "✿", "summer": "☀", "autumn": "◆", "winter": "❄"}
+	var colors := {"spring": Color("#8baf83"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
+	season_glyph.text = glyphs.get(season, "·")
+	season_glyph.add_theme_color_override("font_color", colors.get(season, Color.WHITE))
 	clock_label.text = "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
 	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
 
@@ -422,7 +488,7 @@ func update_save_status(value: String) -> void:
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
-	for panel in [top_panel, tabs, cache_panel]:
+	for panel in [top_panel, tabs, cache_panel, status_column]:
 		panel.offset_left = m.x
 		panel.offset_right = -m.z
 	top_panel.offset_top = m.y
@@ -453,6 +519,7 @@ func set_legacy_tabs(show_legacy: bool) -> void:
 
 func position_tabs() -> void:
 	menu.offset_top = top_panel.offset_top + top_panel.size.y + 6.0
+	status_column.offset_top = menu.offset_top
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
