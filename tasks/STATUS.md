@@ -6,10 +6,10 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | Card | Title | Size | Depends | File | Status |
 |---|---|---|---|---|---|
 | M0-01 | Apply PD-18 (longer year) and PD-19 (shortage stops growth, tier stays) | S | — | [M0_foundation.md](M0_foundation.md) | done (ec34a4a, b5fe475) |
-| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | blocked (econ_tests "every house supplied" 7/8 at the minute-70 day boundary; patch v15 in tasks/wip, root cause in Questions) |
+| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | done (HASH) |
 | M0-03 | Remove the population cap | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (78c2430) |
 | M0-04 | Remove the fishery | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (b71f0b9) |
-| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | blocked (needs M0-02) |
+| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | todo |
 | M0-06 | Docs: bring `logs/` in line with the master file | S | — (can run in parallel) | [M0_foundation.md](M0_foundation.md) | done (dc4a7ed) |
 | M1-01 | Five jobs + Unassigned in the sim and the save | M | M0-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-02 | Job totals command with trait-based picking | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
@@ -79,8 +79,4 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 _(add defects or ideas outside your card's scope here)_
 
 ## Questions for the owner
-- **M0-02 (night cosmetic) vs `tests/econ_tests.gd` "after 70 minutes every house is supplied" (still blocked, 2026-12-09, second worker).** The patch in `tasks/wip/` is now renumbered to save v15, merged with M0-04, and applies cleanly to this branch head (`r1_m0_tests` 43/43). What I found:
-  1. **One real defect, fixed in the patch:** `jobs staff` (the pin) picks the nearest person; at minute ~37 of the seed-7 bot run that was a gatherer stranded in `path blocked` at (-16.8, 19.3), so the Maker role never started. The herb garden had no operator, medicine stayed 0 and the L2 house (needs medicine) was unsupplied for the rest of the run. The pin now skips `path blocked` people (regression test in `r1_m0_tests`, verified to fail without the fix). With it the run is back to 7/8, not 6/8.
-  2. **The remaining 7/8 is a timing artifact of where the check samples.** A day is 120 s, so minute 70 is exactly tick 42000, a day boundary. `on_day` has just used one day of supplies, so a house counts as `supplied` only if it held its full two-day buffer before the tick. At minute 70 one house (a water gap) had taken a partial delivery (2 to 3 of 4 water, storage was low at that moment); at 3/4 it is above the 50% request fraction, so nobody tops it up even though storage then holds 9 water, and the tick leaves it at 1 of 2. Minutes 68 and 69 and the other even minutes are fine. HEAD without the patch passes only because all houses happen to be full at that tick; night work does not change station output (well cycles 331 vs 330).
-  3. **Tried and rejected (game logic):** (a) houses ask whenever the buffer is below full: econ 3/8, haulers are tied up in top-ups; (b) ask only when storage can fill the whole gap: also 3/8. Both reverted, nothing of them is in the patch.
-  Candidate fixes for the owner: (i) change the check as proposed before ("all houses supplied in at least 4 of 5 one-minute samples before minute 70, at most one waiting at minute 70", or sample at a mid-day minute such as 69); (ii) keep the check and change the bot (for example a second Hauler before minute 60); (iii) investigate why any extra top-up traffic collapses the boundary state (3/8), possibly a hauler-count issue the retune in M0-05 would change anyway. I did not change any test or the bot. M0-05 and everything after it waits on this; M1 cards depend on M0-05.
+_(none open. M0-02 question answered 2026-12-09: the owner chose to change the econ check; see logs/CHANGELOG.md.)_

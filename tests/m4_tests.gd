@@ -24,6 +24,10 @@ func make(seed_value: int = 501, day: int = 0) -> SimWorld:
 	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
 	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
 	sim.clock.season_days = [3, 3, 2, 3]
+	# PD-20: the shipped game has cosmetic night and no lamp posts. These fixtures test the old
+	# bed/lamp rules, so they switch them back on (night_sleep) and allow the retired lamp post.
+	sim.daynight.night_sleep = true
+	sim.settlement.allow_retired = true
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
@@ -273,6 +277,8 @@ func _run() -> void:
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
+	world.sim.daynight.night_sleep = true
+	world.sim.settlement.allow_retired = true
 	world.settlement.tier = "engineers"
 	world.inventory.receive_worker("wood", 24)
 	world.inventory.receive_worker("fuel", 4)
@@ -292,6 +298,7 @@ func _run() -> void:
 	root.add_child(restored)
 	restored.set_physics_process(false)
 	restored.player.set_physics_process(false)
+	restored.sim.daynight.night_sleep = true
 	check(restored.load_checkpoint(path), "checkpoint restores")
 	var parts_a: Dictionary = world.sim.state_parts()
 	var parts_b: Dictionary = restored.sim.state_parts()
@@ -323,7 +330,7 @@ func _run() -> void:
 	for record in v10["workers"]:
 		record.erase("sleeping")
 	var migrated := Save.decode(v10, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["data"]["daynight"]["lamps"].size() == 1, "a v10 save migrates: lamps start empty and nobody is asleep")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["data"]["daynight"]["lamps"].is_empty(), "a v10 save migrates: nobody is asleep, and (PD-20, owner rule change: lamp posts are retired) its lamp post is removed and refunded")
 	for item in [world, restored]:
 		item.queue_free()
 	await process_frame

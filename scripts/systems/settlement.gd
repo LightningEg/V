@@ -40,6 +40,8 @@ var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
 var restoring_layout:=false
+## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
+var allow_retired:=false
 ## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
 var blueprints: Dictionary={}
 ## The settlement tier (set by housing): buildings unlock with it.
@@ -450,6 +452,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	if kind=="paving":
 		return {"ok":false,"reason":"Use the paving command on a cell."}
 	var building_spec:=spec(kind)
+	if not restoring_layout and not allow_retired and bool(building_spec.get("retired",false)):
+		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
 	if not restoring_layout and not has_blueprint(kind):
 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
 	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):

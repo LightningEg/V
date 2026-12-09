@@ -331,6 +331,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					continue
 				if not station.eligible(w.tier):
 					continue
+				# Someone stranded with no walkable route cannot take the new role (it starts only after
+				# the walk home), so the pin would never begin: pick a person who can move.
+				if w.state == "path blocked":
+					continue
 				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
 				if score < pick_score:
@@ -343,6 +347,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.faction.assign(pick.recruit_id, "maker")
 				pick.request_role("maker")
 			pick.workplace = sid
+			# Same as the "workplace" command: a Maker already operating another station moves on
+			# (otherwise a pinned Maker stays at a full station and the pin never starts).
+			if pick.job.get("type") == "operate" and pick.job.get("station") != sid:
+				pick.job = {}
 			result["ok"] = true
 			result["reason"] = "%s works at %s." % [pick.person_name, sid.replace("_", " ")]
 		"keep":

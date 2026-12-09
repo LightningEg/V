@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=14
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13]
+const VERSION:=15
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -266,6 +266,13 @@ const RETIRED_V14:={"fishery":{"levels":[{"wood":8,"scrap":4},{"planks":4,"scrap
 static func _migrate_v14(data: Dictionary) -> void:
 	Retired.retire(data,RETIRED_V14)
 
+## v15 (PD-20, owner 2026-12-08): lamp posts are retired because night is only scenery. Each old
+## lamp post (and unfinished lamp site) is removed with a full refund of everything it cost and
+## held; the Nothing-deleted rule is in retired_buildings.gd.
+const RETIRED_V15:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scrap":3},{"planks":4,"metal":2}]}}
+static func _migrate_v15(data: Dictionary) -> void:
+	Retired.retire(data,RETIRED_V15)
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -288,6 +295,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v9(data)
 		if source_schema<14:
 			_migrate_v14(data)
+		if source_schema<15:
+			_migrate_v15(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -398,8 +407,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
 	var ld: Dictionary=data["ledger"]
-	if source_schema<14 and ld.get("cache") is Dictionary:
-		# A refund that found no room in storage waits in the cache (never deleted).
+	if source_schema<15 and ld.get("cache") is Dictionary:
+		# Refunds of retired buildings that found no room in storage wait in the cache (never deleted).
 		var cached:=0
 		for good in ld["cache"]:
 			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0

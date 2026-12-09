@@ -124,6 +124,7 @@ func _run() -> void:
 	var per_min := int(60.0 / live.fixed_step)
 	var snapshots: Array = []
 	var full_minutes := 0
+	var unsupplied_by_minute: Array = []
 	for minute in range(70):
 		for i in range(per_min):
 			bot.act(live)
@@ -133,16 +134,26 @@ func _run() -> void:
 			full_minutes += 1
 		if minute >= 49:
 			snapshots.append(live.inventory.stock_snapshot())
+		var waiting := 0
+		for id in live.housing.house_ids():
+			if not live.housing.supplied(id):
+				waiting += 1
+		unsupplied_by_minute.append(waiting)
 	var changed := false
 	for s in snapshots:
 		changed = changed or s != snapshots[0]
 	check(changed, "minutes 50-70: the stock still changes (no frozen economy)")
 	check(full_minutes <= 5, "storage is full in at most 5 of 70 minutes (%d)" % full_minutes)
-	var supplied := 0
-	for id in live.housing.house_ids():
-		if live.housing.supplied(id):
-			supplied += 1
-	check(supplied == live.housing.house_ids().size(), "after 70 minutes every house is supplied (%d/%d)" % [supplied, live.housing.house_ids().size()])
+	# Owner decision 2026-12-09 (M0-02): a day is 120 s, so minute 70 is a day boundary, where one
+	# house that took a partial delivery is still waiting for its refill. The check now reads the last
+	# five one-minute samples: all houses supplied in at least four of minutes 65-69, and at most one
+	# house waiting at minute 70.
+	var clean := 0
+	for m in range(64, 69):
+		if int(unsupplied_by_minute[m]) == 0:
+			clean += 1
+	check(clean >= 4, "minutes 65-69: every house is supplied in at least 4 of the 5 one-minute samples (%d: %s)" % [clean, str(unsupplied_by_minute.slice(64, 69))])
+	check(int(unsupplied_by_minute[69]) <= 1, "after 70 minutes at most one house is waiting for a refill (%d of %d)" % [unsupplied_by_minute[69], live.housing.house_ids().size()])
 	check(bot.report["settlers"] > 0.0 and bot.report["settlers"] < 22.0, "Settlers is reached by play, before the first winter ends (%.1f min)" % bot.report["settlers"])
 
 	print("Economy audit: %d/%d" % [n - fail, n])

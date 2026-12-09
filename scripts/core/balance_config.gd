@@ -297,6 +297,8 @@ static func validate_clock(clock: Variant) -> String:
 	for count in clock["season_days"]:
 		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
 			return "clock.season_days must be whole days"
+	if clock.has("night_sleep") and not clock["night_sleep"] is bool:
+		return "clock.night_sleep must be true or false"
 	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
 		return "Invalid clock.default_difficulty"
 	var speeds: Variant = clock.get("speeds")

@@ -655,6 +655,7 @@
     },
     {
       "id": "lamp_post",
+      "retired": true,
       "name": "Lamp post",
       "size": [
         1,

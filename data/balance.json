@@ -247,6 +247,7 @@
     ],
     "max_steps_per_frame": 48,
     "daylight_seconds": 90,
+    "night_sleep": false,
     "season_days": [
       6,
       6,

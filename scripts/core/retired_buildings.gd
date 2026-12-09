@@ -1,5 +1,5 @@
 extends RefCounted
-## Save migration for building kinds the owner retired (the fishery in v14; lamp posts follow with M0-02).
+## Save migration for building kinds the owner retired (the fishery in v14, lamp posts in v15).
 ## Works on the raw save dictionary before it is validated: every retired building and unfinished
 ## site is removed, everything it cost (all levels) and everything it held goes back into
 ## storage. Nothing is deleted: what does not fit in a holder goes to the cache, and what does

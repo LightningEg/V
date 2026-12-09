@@ -403,8 +403,9 @@ func _wo16() -> void:
 	for good in ["wood", "scrap", "planks", "food"]:
 		world.sim.inventory.receive_worker(good, 80)
 	var panel = world.strategy_panel
-	for kind in ["shelter", "house", "lamp_post", "sawmill", "well"]:
+	for kind in ["shelter", "house", "sawmill", "well"]:
 		check(panel.TYPES.has(kind), "the build menu lists %s" % kind)
+	check(not panel.TYPES.has("lamp_post"), "PD-20: the build menu no longer lists the retired lamp post")
 	world.settlement.tier = "settlers"
 	var spot_cell: Vector2i = world.settlement.nearest_valid_cell("shelter", world.settlement.HQ)
 	check(spot_cell.x >= 0 and world.settlement.preview("shelter", spot_cell, false, [])["ok"], "nearest_valid_cell finds a valid free spot near HQ")
