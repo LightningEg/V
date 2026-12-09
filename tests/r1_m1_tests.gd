@@ -47,6 +47,7 @@ func _run() -> void:
 	_camps()
 	_activity()
 	_trips()
+	await _people_sheet()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -589,6 +590,63 @@ func _trips() -> void:
 	var split: Dictionary = w.facts.wood_split()
 	var sum := float(split["planks"]) + float(split["fuel"]) + float(split["construction"])
 	check(int(split["total"]) > 0 and absf(sum - 1.0) < 0.000001 and float(split["planks"]) > 0.0 and float(split["fuel"]) > 0.0 and float(split["construction"]) > 0.0, "the wood split sums to 100%% (%s)" % str(split))
+
+## M1-12: the People sheet drives the job commands.
+func _people_sheet() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	var panel = world.faction_panel
+	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"] and panel.role_counts.size() == 6, "the sheet has the five rows: Unassigned, Gatherer, Hauler, Maker, Trader")
+	check(not panel.job_rows["guard"]["root"].visible, "the Guards row is hidden until a nest has been revealed")
+	var unassigned_before: int = world.sim.job_counts()["unassigned"]
+	panel.job_rows["hauler"]["plus"].pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["hauler"] == 1 and world.sim.job_counts()["unassigned"] == unassigned_before - 1 and panel.role_counts["hauler"].text == "Hauler ×1", "+ sends the count command and the label updates (%s)" % panel.role_counts["hauler"].text)
+	panel.job_rows["hauler"]["minus"].pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["hauler"] == 0 and panel.role_counts["hauler"].text == "Hauler ×0", "- sends the count command and the label updates")
+	var small := 0
+	for role in panel.job_rows:
+		for key in ["minus", "plus"]:
+			var button: Button = panel.job_rows[role][key]
+			if button.custom_minimum_size.x < 48.0 or button.custom_minimum_size.y < 48.0:
+				small += 1
+	check(small == 0 and panel.balance_button.custom_minimum_size.y >= 44.0, "touch sizes: every - and + is at least 48 px")
+	for pid in panel.pin_buttons:
+		if panel.pin_buttons[pid].custom_minimum_size.y < 48.0:
+			small += 1
+	check(small == 0, "and so is every Pin button")
+	panel.balance_button.pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["unassigned"] == 0, "[Balance for me] runs jobs balance: nobody is left Unassigned")
+	# Pinning through the person row: Pin steps through the buildings and back to automatic.
+	world.inventory.receive_worker("wood", 40)
+	world.inventory.receive_worker("scrap", 30)
+	check(world.settlement.place("well", spot(world.sim, "well"), false, []), "fixture: a well to pin to")
+	world.sim.sync_stations()
+	world._update_hud()
+	check(panel.pin_targets.size() == 1, "the Pin button knows the building to pin to (%s)" % str(panel.pin_targets))
+	panel.pin_buttons[1].pressed.emit()
+	check(world.sim.workers[1].workplace == panel.pin_targets[0] and world.sim.workers[1].requested_role == "maker", "[Pin to building] pins the person through their row")
+	world._update_hud()
+	check(world.sim.job_pins()["maker"] == 1 and panel.job_rows["maker"]["pinned"].text == "1 pinned", "the Maker row shows '1 pinned'")
+	panel.pin_buttons[1].pressed.emit()
+	check(world.sim.workers[1].workplace == "", "pressing Pin again returns them to automatic")
+	# The Guards row appears once a nest is revealed.
+	for nest in world.sim.nests.nests:
+		var section: Variant = nest.get("section", null)
+		if section is Vector2i:
+			world.sim.settlement.revealed[section] = true
+	world._update_hud()
+	check((not world.sim.nests.nests.is_empty()) == panel.job_rows["guard"]["root"].visible, "the Guards row shows once a nest is revealed")
+	world.queue_free()
+	await process_frame
 
 func _old_save() -> void:
 	var cfg := Config.load_data()

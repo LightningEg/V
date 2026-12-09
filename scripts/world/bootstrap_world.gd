@@ -1010,7 +1010,7 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text())
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (hud.management_tab=="build" or in_safe_zone()) and not paused_game,faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
@@ -1748,49 +1748,24 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 			_refresh_selection()
 		return true
 	if action=="role_delta":
-		# Phase 3 jobs: + takes someone from Unassigned, then Auto, then the largest other job;
-		# − sends the newest person of that job to Auto. Guards are never moved here.
-		var group: String=FactionPanel.group_of(value)
-		var tally:={}
-		for w in sim.workers:
-			if w.health_status=="healthy" and w.requested_role!="guard":
-				var g: String=FactionPanel.group_of(w.requested_role)
-				tally[g]=int(tally.get(g,0))+1
-		var moved_id:=-1
-		var best_rank:=-1
-		for w in sim.workers:
-			if w.health_status!="healthy" or w.requested_role=="guard":
-				continue
-			var g: String=FactionPanel.group_of(w.requested_role)
-			if id>0 and g!=group:
-				var rank:=3000 if g=="unassigned" else 1000+int(tally[g])
-				if rank>best_rank:
-					best_rank=rank
-					moved_id=w.recruit_id
-			elif id<0 and g==group:
-				moved_id=w.recruit_id
-		if moved_id<0:
-			notice="No one to move."
-			return false
-		var target_role: String=value if id>0 else "unassigned"
-		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":target_role})
-		notice=("%s is now %s." % [sim.workers[moved_id].person_name if sim.workers[moved_id].person_name!="" else "Worker",FactionPanel.job_name(target_role)]) if moved["ok"] else moved["reason"]
-		if moved["ok"]:
+		# M1-12: the People sheet's - / + send the M1-02 count command (id is +1 or -1).
+		var counted:=_run_command({"cmd":"jobs","action":"count","job":value,"delta":1 if id>0 else -1})
+		notice=str(counted["reason"])
+		if counted["ok"]:
 			_save_if_enabled()
-		return moved["ok"]
-	if action=="all_auto" or action=="auto_split":
-		var plan:=job_split_plan() if action=="auto_split" else {}
-		var changed:=0
-		for w in sim.workers:
-			if w.health_status!="healthy" or w.requested_role=="guard":
-				continue
-			var want: String=str(plan.get(w.recruit_id,"unassigned" if w.requested_role=="unassigned" else w.requested_role))
-			if want!=w.requested_role and _run_command({"cmd":"faction","action":"assign","id":w.recruit_id,"value":want})["ok"]:
-				changed+=1
-		notice="%d people changed jobs." % changed if changed>0 else "Jobs already fit."
-		if changed>0:
+		return counted["ok"]
+	if action=="balance" or action=="auto_split":
+		var balanced:=_run_command({"cmd":"jobs","action":"balance"})
+		notice=str(balanced["reason"])
+		if balanced["ok"]:
 			_save_if_enabled()
-		return true
+		return balanced["ok"]
+	if action=="pin":
+		var pinned:=_run_command({"cmd":"jobs","action":"workplace","id":id,"target":value})
+		notice=str(pinned["reason"])
+		if pinned["ok"]:
+			_save_if_enabled()
+		return pinned["ok"]
 	if action=="practice_reward":
 		if practice_reward_earned and not practice_reward_claimed and inventory.transact({},{"wood":8}):
 			practice_reward_claimed=true
@@ -2085,39 +2060,6 @@ func _mobile_command(action: String) -> void:
 	_update_hud()
 
 ## "Balance for me" (Phase 3): a suggested split of healthy, non-guard people into jobs.
-## Makers: one per free station spot plus one per open site (at most half the people); Haulers:
-## about a quarter once there is anything to carry; everyone else gathers. People already in a
-## fitting job keep it, so pressing it twice changes nothing. Returns recruit id -> role.
-func job_split_plan() -> Dictionary:
-	var people: Array=[]
-	for w in sim.workers:
-		if w.health_status=="healthy" and w.requested_role!="guard":
-			people.append(w)
-	var n:=people.size()
-	var spots:=0
-	for sid in sim.station_ids():
-		spots+=int(sim.stations[sid].spots)
-	var makers:=mini(spots+mini(sim.site_ids().size(),2),n/2)
-	var haulers:=0 if n<3 or (sim.station_ids().is_empty() and sim.site_ids().is_empty() and sim.housing.house_ids().is_empty()) else maxi(1,int(round(float(n)/4.0)))
-	haulers=mini(haulers,n-makers)
-	var quota:={"maker":makers,"hauler":haulers,"gatherer":n-makers-haulers}
-	var plan:={}
-	var left: Array=[]
-	for w in people:
-		var g: String=FactionPanel.group_of(w.requested_role)
-		if quota.has(g) and int(quota[g])>0:
-			quota[g]=int(quota[g])-1
-			plan[w.recruit_id]=w.requested_role
-		else:
-			left.append(w)
-	for w in left:
-		for g in ["maker","hauler","gatherer"]:
-			if int(quota[g])>0:
-				quota[g]=int(quota[g])-1
-				plan[w.recruit_id]=g
-				break
-	return plan
-
 func _actor_points() -> Array:
 	_sync_sim_inputs()
 	return sim.actor_points()

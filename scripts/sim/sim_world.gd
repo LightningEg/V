@@ -662,6 +662,25 @@ func job_capacity() -> Dictionary:
 		"hauler": {"count": int(counts["hauler"])},
 	}
 
+## Everything the People sheet shows (M1-12): counts, capacity, pins, last-day activity, what can be pinned
+## to, and whether the Guards row is shown (a nest has been revealed).
+func jobs_snapshot() -> Dictionary:
+	var targets: Array = []
+	for sid in station_ids():
+		targets.append(sid)
+	var camp_info: Dictionary = job_board.camps()
+	for id in camp_info:
+		targets.append(id)
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed()}
+
+## A nest lies in a section the fog has lifted from.
+func nests_revealed() -> bool:
+	for nest in nests.nests:
+		var section: Variant = nest.get("section", null)
+		if section is Vector2i and settlement.is_revealed(section):
+			return true
+	return false
+
 ## Pinned people per job (M1-08): the snapshot shows "pinned 1" under a job.
 func job_pins() -> Dictionary:
 	var pins := {"unassigned": 0, "gatherer": 0, "hauler": 0, "maker": 0, "trader": 0, "guard": 0}
