@@ -148,6 +148,9 @@ func _nodes() -> void:
 	check(f.live_count("scrap", true) <= int(f.cfg["scrap"]["max_live"]), "live scrap piles in the town never exceed the cap (%d)" % f.live_count("scrap"))
 	# Hero: gathers only from live nodes and each unit comes out of a node.
 	var h := make(9)
+	# M1-01: Unassigned people gather, so keep them off every good: only the hero takes from nodes here.
+	for kind in ["wood", "scrap", "food"]:
+		h.faction.set_target(kind, 0)
 	var node_id := "wood_n0"
 	var at: Vector3 = h.fields.nodes[node_id]["point"]
 	h.hero.teleport(Vector3(at.x + 0.6, 0.8, at.z))
@@ -175,6 +178,9 @@ func _roaming() -> void:
 	sim.faction.set_target("wood", 200)
 	assign(sim, 0, "wood")
 	assign(sim, 1, "wood")
+	# M1-01: the third person is Unassigned and gathers too; keep them off wood so only 0 and 1 count.
+	assign(sim, 2, "food")
+	sim.faction.set_target("food", 0)
 	run(sim, 30)
 	var n0: String = f.claimed_by(0)
 	var n1: String = f.claimed_by(1)
@@ -280,7 +286,7 @@ func _ui() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.ROLE_OPTIONS == ["idle", "gatherer", "transporter", "maker", "generalist"], "a person's job is one of five choices: Unassigned, Gatherer, Hauler, Maker, Auto")
+	check(panel.ROLE_OPTIONS == ["unassigned", "gatherer", "hauler", "maker"], "a person's job is one of four choices: Unassigned, Gatherer, Hauler, Maker (Guard is separate; M1-01 folds Auto into Unassigned)")
 	check(panel.group_of("wood") == "gatherer" and panel.group_of("builder") == "maker" and panel.group_of("operator") == "maker" and panel.job_name("transporter") == "Hauler", "old roles fold into the four jobs")
 	check(world.faction_command("all_auto", -1, "", 1), "Unassigned -> Auto runs")
 	var idle := 0
@@ -300,7 +306,7 @@ func _ui() -> void:
 	for w in world.sim.workers:
 		var g: String = panel.group_of(w.requested_role)
 		groups[g] = int(groups.get(g, 0)) + 1
-	check(int(groups.get("maker", 0)) >= 1 and int(groups.get("transporter", 0)) >= 1 and int(groups.get("gatherer", 0)) >= 1, "the balance gives Makers for the station, Haulers and Gatherers (%s)" % str(groups))
+	check(int(groups.get("maker", 0)) >= 1 and int(groups.get("hauler", 0)) >= 1 and int(groups.get("gatherer", 0)) >= 1, "the balance gives Makers for the station, Haulers and Gatherers (%s)" % str(groups))
 	var plan: Dictionary = world.job_split_plan()
 	var same := true
 	for w in world.sim.workers:

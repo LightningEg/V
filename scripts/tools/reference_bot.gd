@@ -75,7 +75,8 @@ func _staff(sim) -> void:
 		for w in sim.workers:
 			if w.workplace == sid:
 				pinned += 1
-		if needs and pinned == 0 and _free_crew(sim) > 2:
+		# Water is staffed first (houses cannot be supplied without it), the rest once the crew has grown.
+		if needs and pinned == 0 and _free_crew(sim) > (1 if good == "water" else 2):
 			sim.apply({"cmd": "jobs", "action": "staff", "target": sid, "delta": 1})
 		elif not needs and pinned > 0:
 			sim.apply({"cmd": "jobs", "action": "staff", "target": sid, "delta": -1})
@@ -83,12 +84,19 @@ func _staff(sim) -> void:
 	for w in sim.workers:
 		if w.health_status == "healthy" and w.requested_role != "guard" and w.workplace == "":
 			healthy.append(w)
-	# Priority: one builder, one transporter (two once the crew is large), then gatherers in turn.
-	var wanted: Array = ["builder", "transporter", "transporter"] if healthy.size() >= 5 else ["builder", "transporter"]
-	# A growing settlement carries more than it gathers: extra transporters and a second builder.
-	for extra in ["transporter", "builder", "transporter"]:
+	# Priority: one builder, one hauler (two once the crew is large), then gatherers in turn.
+	# M1-01: a Maker also runs any station with inputs, so the builder slot is a Maker only while a
+	# site waits; with no site that person gathers (the slot keeps its place so nobody else shifts).
+	var sites: int = sim.site_ids().size()
+	var builder: String = "maker" if sites > 0 else "gatherer"
+	var wanted: Array = [builder, "hauler", "hauler"] if healthy.size() >= 5 else [builder, "hauler"]
+	# A growing settlement carries more than it gathers: extra haulers and a second builder.
+	for extra in ["hauler", "maker" if sites > 1 else "gatherer", "hauler"]:
 		if healthy.size() >= 5 + 2 * (wanted.size() - 2) and wanted.size() < 5:
 			wanted.append(extra)
+	# A large town refills its houses every day: one more Hauler once the crew has grown.
+	if healthy.size() >= 10:
+		wanted.append("hauler")
 	var gatherers := ["wood", "scrap", "food"]
 	var turn := 0
 	while wanted.size() < healthy.size():

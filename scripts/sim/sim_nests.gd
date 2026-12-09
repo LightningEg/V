@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 ## Phase D (owner approved 2026-12-08): infected nests in the valley. A few nests are placed once
 ## from the seed in valley sections (never the town, never a settlement's section). Each holds a
 ## handful of infected (the arena's walker rules: telegraphed strikes, finite hp). Their section
@@ -135,7 +136,7 @@ func cleared_count() -> int:
 func exposed(w) -> bool:
 	if w.health_status != "healthy":
 		return false
-	if w.route_def.has("trade") and w.requested_role == "transporter":
+	if w.route_def.has("trade") and Roles.hauls(w.requested_role):
 		return true
 	return sim.groups.drives(w)
 

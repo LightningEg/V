@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=15
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14]
+const VERSION:=16
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -22,6 +22,7 @@ const Paths=preload("res://scripts/sim/sim_paths.gd")
 const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
 const DayNight=preload("res://scripts/sim/sim_daynight.gd")
 const Retired=preload("res://scripts/core/retired_buildings.gd")
+const Roles=preload("res://scripts/core/roles.gd")
 const Housing=preload("res://scripts/sim/sim_housing.gd")
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
@@ -29,7 +30,7 @@ const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
-const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"]
+const ROLES=Roles.ALL
 const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
 
 static func capture(world) -> Dictionary:
@@ -273,6 +274,30 @@ const RETIRED_V15:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scr
 static func _migrate_v15(data: Dictionary) -> void:
 	Retired.retire(data,RETIRED_V15)
 
+## v16 (M1-01, master 1a): five jobs plus Unassigned. transporter -> Hauler (Trader when it runs a trade
+## route), operator and builder -> Maker, generalist and no role -> Unassigned, fighter -> Guard.
+## wood / scrap / food stay as directed gatherer roles until M1-05. Pins (workplace) are kept.
+static func _migrate_v16(data: Dictionary) -> void:
+	var traders: Dictionary={}
+	if data.get("workers") is Array:
+		for worker in data["workers"]:
+			if not worker is Dictionary:
+				continue
+			var trade: bool=worker.get("route_def") is Dictionary and worker["route_def"].has("trade")
+			for key in ["role","requested"]:
+				var old: String=str(worker.get(key,"idle"))
+				var job: String=Roles.canonical(old)
+				if old=="transporter" and trade:
+					job="trader"
+				worker[key]=job
+			if worker.get("requested")=="trader" and worker.get("id") is int:
+				traders[int(worker["id"])]=true
+	var faction: Variant=data.get("faction")
+	if faction is Dictionary and faction.get("assignments") is Dictionary:
+		for id in faction["assignments"]:
+			var old: String=str(faction["assignments"][id])
+			faction["assignments"][id]="trader" if traders.has(int(id)) else Roles.canonical(old)
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -297,6 +322,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v14(data)
 		if source_schema<15:
 			_migrate_v15(data)
+		if source_schema<16:
+			_migrate_v16(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -443,7 +470,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	for id in range(faction.recruited):
 		if not fd["health"].get(id) in ["healthy","injured","dead"]:
 			return {}
-		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="idle":
+		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="unassigned":
 			return {}
 	faction.health=fd["health"].duplicate()
 	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
@@ -483,7 +510,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			worker["health"]="healthy"
 		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
 			return {}
-		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="idle")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
+		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
 		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo" or worker["cargo_kind"] in GEAR_ITEMS)):
 			return {}
@@ -535,7 +562,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 				return {}
 		if worker.get("house","")!="" and not town.spec(str(worker["house"]).get_slice("_",0)).get("role","")=="house":
 			return {}
-		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
+		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}

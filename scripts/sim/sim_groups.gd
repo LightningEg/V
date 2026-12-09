@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 ## Phase D (owner approved 2026-12-08): Guards in groups. Groups are not capped (owner): a new
 ## group is made whenever you need one (numbered 1, 2, 3, ...). Each group has one order:
 ##   guard  - the usual guard job (guard post or town); the default
@@ -106,7 +107,7 @@ func order_problem(g: int, order: String, target: String) -> String:
 		if not Valley.valid_section(s) or not sim.settlement.is_revealed(s):
 			return "Patrol an explored region."
 	if order == "escort":
-		if not target.is_valid_int() or int(target) < 0 or int(target) >= sim.workers.size() or sim.workers[int(target)].requested_role != "transporter":
+		if not target.is_valid_int() or int(target) < 0 or int(target) >= sim.workers.size() or not Roles.hauls(sim.workers[int(target)].requested_role):
 			return "Escort a Hauler."
 	return ""
 

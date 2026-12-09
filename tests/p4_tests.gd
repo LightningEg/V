@@ -23,6 +23,10 @@ func make_world() -> World:
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
+	# M1-01: Unassigned people gather, so fixtures start with nothing to gather (targets 0); tests that
+	# need production set their own targets.
+	for kind in ["wood","scrap","food"]:
+		world.faction_command("target",-1,kind,0)
 	return world
 ## Physical overflow: carry leftover cargo to each depot entry (the HQ pad only feeds the HQ).
 func drop_overflow(world: World) -> void:

@@ -195,9 +195,9 @@ func step_progress_seconds() -> float:
 func reconcile_guard_posts() -> void:
 	for id in faction.guard_posts.keys():
 		if not settlement.post_keys().has(faction.guard_posts[id]):
-			faction.assign(id, "idle")
+			faction.assign(id, "unassigned")
 			workers[id].guard_post = ""
-			workers[id].request_role("idle")
+			workers[id].request_role("unassigned")
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
 ## people). Players only ever get people through wanderers, rescues and caravans.

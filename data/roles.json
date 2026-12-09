@@ -2,33 +2,33 @@
   "schema": 1,
   "roles": [
     {
+      "id": "unassigned",
+      "automates": "gather+transport+build",
+      "min_tier": "survivors"
+    },
+    {
       "id": "gatherer",
       "automates": "gather",
       "min_tier": "survivors"
     },
     {
-      "id": "transporter",
+      "id": "hauler",
       "automates": "transport",
       "min_tier": "survivors"
     },
     {
-      "id": "operator",
-      "automates": "operate",
+      "id": "maker",
+      "automates": "operate+build",
       "min_tier": "survivors"
     },
     {
-      "id": "builder",
-      "automates": "build",
+      "id": "trader",
+      "automates": "transport+trade",
       "min_tier": "survivors"
     },
     {
-      "id": "fighter",
+      "id": "guard",
       "automates": "fight",
-      "min_tier": "survivors"
-    },
-    {
-      "id": "generalist",
-      "automates": "gather+transport+build",
       "min_tier": "survivors"
     }
   ],

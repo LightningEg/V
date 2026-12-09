@@ -561,6 +561,13 @@ func generalist_choice(worker) -> String:
 ## good with no target counts as stock / a third of storage). Ties follow the player's priority
 ## order. With nothing to gather, a gatherer carries a waiting delivery instead of standing idle.
 func gatherer_choice(worker) -> String:
+	return _gather_pick(worker, true)
+
+## Unassigned (M1-01): gathers whatever is furthest below its limit; never hauls or builds.
+func unassigned_choice(worker) -> String:
+	return _gather_pick(worker, false)
+
+func _gather_pick(worker, carry_fallback: bool) -> String:
 	var world = sim()
 	var stock: Dictionary = world.inventory.stock_snapshot()
 	var best := ""
@@ -580,6 +587,8 @@ func gatherer_choice(worker) -> String:
 			best_need = fill
 	if best != "":
 		return best
+	if not carry_fallback:
+		return ""
 	return "transporter" if not best_transport_job(worker).is_empty() else ""
 
 ## Maker (Phase 3): build a site that can take work, else run a station, else carry a waiting

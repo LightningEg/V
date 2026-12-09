@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const KINDS = ["wood","scrap","food"]
 var ledger: Ledger
@@ -16,11 +17,12 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	config = settings
 	recruited = int(settings["workers"]["initial"])
 	for i in range(recruited):
-		assignments[i] = "idle"
+		assignments[i] = "unassigned"
 		health[i]="healthy"
 
 func assign(id: int, role: String) -> bool:
-	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist","gatherer","maker"].has(role):
+	role = Roles.canonical(role)
+	if not is_healthy(id) or not Roles.valid(role):
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
@@ -49,7 +51,7 @@ func recruit(rescue: bool = false) -> int:
 			break
 	if id==recruited:
 		recruited += 1
-	assignments[id] = "idle"
+	assignments[id] = "unassigned"
 	health[id]="healthy"
 	guard_posts.erase(id)
 	last_result = "Recruit %d joined." % (id+1)
@@ -64,7 +66,7 @@ func arrive() -> int:
 			break
 	if id == recruited:
 		recruited += 1
-	assignments[id] = "idle"
+	assignments[id] = "unassigned"
 	health[id] = "healthy"
 	guard_posts.erase(id)
 	last_result = "A wanderer joined."
@@ -107,7 +109,7 @@ func set_casualty(id: int, status: String) -> bool:
 	if not is_healthy(id) or not status in ["injured","dead"] or healthy_count()<=int(config["recovery"]["healthy_floor"]):
 		return false
 	health[id]=status
-	assignments[id]="idle"
+	assignments[id]="unassigned"
 	guard_posts.erase(id)
 	return true
 

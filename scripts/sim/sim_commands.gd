@@ -4,6 +4,7 @@ extends RefCounted
 ## what to materialize (new worker, building, section) without the sim touching nodes.
 ## View-level gating (hero position, UI state) stays with the caller.
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 
@@ -292,7 +293,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Pick a person and one of your stations."
 				return
 			var pinned = sim.workers[wid]
-			if wtarget != "" and pinned.requested_role not in ["operator", "generalist", "maker"]:
+			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
 				result["reason"] = "Only Makers work at stations."
 				return
 			pinned.workplace = wtarget
@@ -335,7 +336,11 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				# the walk home), so the pin would never begin: pick a person who can move.
 				if w.state == "path blocked":
 					continue
-				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+				var rank := 0.0 if w.requested_role == "maker" else (1.0 if w.requested_role == "unassigned" else 2.0)
+				# A Maker who is building, or while a site waits, is the builder: pinning them would stall
+				# the site, so they are the last choice (M1-01).
+				if w.requested_role == "maker" and (w.job.get("type") == "build" or not sim.site_ids().is_empty()):
+					rank = 3.0
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
 				if score < pick_score:
 					pick_score = score
@@ -343,7 +348,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if pick == null:
 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
 				return
-			if pick.requested_role not in ["operator", "generalist", "maker"]:
+			if pick.requested_role not in ["unassigned", "maker"]:
 				sim.faction.assign(pick.recruit_id, "maker")
 				pick.request_role("maker")
 			pick.workplace = sid
@@ -389,7 +394,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var good := str(c.get("good", ""))
 			var src: Variant = c.get("from")
 			var dst: Variant = c.get("to")
-			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+			if id < 0 or id >= sim.workers.size() or not Roles.hauls(sim.workers[id].requested_role) or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
 				result["reason"] = "Routes need a transporter, a good, a source and a destination."
 				return
 			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
@@ -462,7 +467,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = sim.assign_pack(pid, size)
 			result["reason"] = "Backpack %d assigned." % size if result["ok"] else "No such backpack in stock, or the worker is carrying too much."
 		"role_pack":
-			var role := str(c.get("role", ""))
+			var role := Roles.canonical(str(c.get("role", "")))
 			var role_size := int(c.get("size", 8))
 			if not [8, 12, 16, 24].has(role_size):
 				result["reason"] = "Invalid backpack."

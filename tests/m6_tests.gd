@@ -31,6 +31,11 @@ func make(seed_value: int = 701) -> SimWorld:
 	sim.daynight.enabled = false
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
+## Workers 1 and 2 stand by (directed to food with a food target of 0) so only worker 0 gathers.
+func assign_quiet(sim: SimWorld) -> void:
+	sim.faction.set_target("food", 0)
+	for id in [1, 2]:
+		sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": "food", "quantity": 1})
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
 		sim.inventory.receive_worker(good, int(goods[good]))
@@ -285,6 +290,8 @@ func _run() -> void:
 	drop.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood", "quantity": 1})
 	check(drop_saw != "", "fixture: a sawmill to deliver to")
 	var wood_total_before: int = drop.inventory.stock_snapshot()["wood"] + drop.stations[drop_saw].input["wood"]
+	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
+	assign_quiet(drop)
 	run(drop, 1500)
 	var drop_station = drop.stations[drop_saw]
 	var gathered: int = drop.workers[0].produced

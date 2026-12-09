@@ -86,9 +86,9 @@ var _cargo_mesh: MeshInstance3D
 var _role_icon: Sprite3D
 var _shown_icon := ""
 var _shown_cargo := "-"
-const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "transporter": "roles/transporter",
-	"operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "guard": "roles/fighter",
-	"idle": "facts/idle"}
+const ROLE_ICONS := {"wood": "goods/wood", "scrap": "goods/scrap", "food": "goods/food", "hauler": "roles/transporter", "trader": "roles/transporter",
+	"maker": "roles/builder", "gatherer": "roles/generalist", "unassigned": "roles/generalist", "guard": "roles/fighter",
+	"transporter": "roles/transporter", "operator": "roles/operator", "builder": "roles/builder", "generalist": "roles/generalist", "idle": "facts/idle"}
 var _shown := Vector3.ZERO
 
 func bind(worker: SimWorker) -> void:
@@ -243,6 +243,6 @@ func _refresh() -> void:
 			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
 	else:
 		_cargo_mesh.visible = cargo > 0
-	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0")}
+	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
 	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
 

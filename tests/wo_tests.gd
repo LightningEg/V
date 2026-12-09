@@ -231,7 +231,7 @@ func _wo15() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.role_counts.size() == 4 and panel.role_counts.has("generalist") and panel.role_counts.has("gatherer"), "the People panel has a count row for every job (Phase 3: Gatherer, Hauler, Maker, Auto)")
+	check(panel.role_counts.size() == 4 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer"), "the People panel has a count row for every job (Gatherer, Hauler, Maker, Unassigned)")
 	check(panel.people_labels.size() == world.sim.workers.size() and not panel.worker_rows.visible, "one tappable row per person; the 12-dropdown list is collapsed by default")
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
