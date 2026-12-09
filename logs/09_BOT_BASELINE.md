@@ -117,3 +117,14 @@ Changes: station cycles planks 24 s, fuel 24, metal 40, tools 48, medicine 40, f
 | Stock at 110 min (sum of 10 goods) | 220 | 156 |
 
 Reading: Settlers stays inside the 15-25 min gate. Engineers is **not reached** by this bot after the retune (it stalls at Settlers with 6 houses; metal, tools and medicine stock are 0 at minute 110). The hero now carries 85% of everything, so the delegation promise (master 0f: one Gatherer fills storage in 4-5 days) is not met by this bot yet. Not tuned away: the Engineers 60-100 min target is M5-09 ("Bot reaches Engineers"), and the jobs rewrite in M1 changes who gathers. See STATUS "Found while working".
+
+## M1-13 counts-only town (2026-12-09, `tests/r1_m1_run.gd`, seeds 1-3, 30 simulated minutes)
+The new `mode = "counts"` of `scripts/tools/reference_bot.gd` plays only through job counts (`jobs count`: Makers = station spots plus one while a site waits, Haulers about 1 per 3 stations and houses, Gatherers = Camp slots, never more than a third of the crew each; everyone else stays Unassigned and gathers by cover), Camp placements beside the wood, scrap and food clusters, and the buildings a first town needs (sawmill, shelters, depot, well, houses, kiln) with their land claims. No per-person roles, pins, production targets or trading, and the hero stops gathering once the opening deposit is done (`hero_gathered_after_opening` = 0 on every seed; checked). The legacy per-person mode stays the default because it drives the pacing gate (`m7_report`) and the economy audit until M5-09.
+
+| Seed | Settlers | First claim | People | Houses/shelters | Stations | Camps | Hero carry (after opening) / workers |
+|---|---|---|---|---|---|---|---|
+| 1 | not reached | none | 4 | 2 | 2 | 0 | 40 (0) / 182 |
+| 2 | not reached | none | 4 | 2 | 2 | 0 | 40 (0) / 182 |
+| 3 | not reached | none | 4 | 2 | 2 | 0 | 40 (0) / 180 |
+
+**Section acceptance: NOT MET** (median not reached). Cause and options are in `tasks/STATUS.md` (Questions): stock stops at the default production targets (wood 28, scrap 22, food 10) and a land claim needs stock of 40/26/10 once the reserves are counted, so the town never claims, never reaches the Camp items of the plan and never gets more people. Not retuned. The first attempt had a bot flaw of my own (2 Makers and no Hauler out of 4 people) that was fixed before these numbers (Makers and Haulers capped at a third of the crew).

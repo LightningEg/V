@@ -9,6 +9,13 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const DECIDE_EVERY := 5
 ## Build order; an entry is skipped while unaffordable and retried. "claim" takes a section.
 const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house", "house", "well", "depot", "shelter", "kiln", "house", "claim_farm", "farm", "depot", "herb_garden", "well", "claim", "depot", "smelter", "workshop", "house", "house"]
+## M1-13 "counts" mode: the town is run only through job counts, Camp placements and the buildings houses
+## and the sawmill need (plus the land claims for them). No per-person roles, no pins, no production
+## targets, no trading, and the hero stops gathering once the opening deposit is done.
+const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "camp_wood", "camp_scrap", "house", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+## "legacy" = the per-person staffing the pacing gate and economy audit are measured with; "counts" = M1-13.
+var mode := "legacy"
+var hero_gathered_after_opening := 0
 ## Role plan by crew size (index = crew position). Operators only count when a station exists.
 ## Stop making a good once this much is stored.
 const LIMIT := {"planks": 14, "water": 6, "fuel": 6, "metal": 6, "tools": 4, "medicine": 4, "components": 4}
@@ -31,6 +38,11 @@ func act(sim) -> void:
 	_track(sim)
 	if sim.clock.ticks % DECIDE_EVERY != 0:
 		return
+	if mode == "counts":
+		_counts(sim)
+		_build(sim)
+		_steer_hero_counts(sim)
+		return
 	_staff(sim)
 	_build(sim)
 	_trade(sim)
@@ -41,6 +53,8 @@ func _track(sim) -> void:
 	var cargo: int = sim.inventory.cargo_total()
 	if cargo > _last_cargo and not sim.in_safe_zone():
 		hero_gathered += cargo - _last_cargo
+		if sim.settlement.opening_complete(sim.faction.first_assigned):
+			hero_gathered_after_opening += cargo - _last_cargo
 	_last_cargo = cargo
 	var minute: float = sim.clock.seconds() / 60.0
 	if report["first_station"] < 0 and not sim.stations.is_empty():
@@ -121,15 +135,21 @@ func _product(sim, sid: String) -> String:
 
 # --- building ---------------------------------------------------------------------------
 func _build(sim) -> void:
-	if plan_index >= PLAN.size() or not sim.settlement.opening_complete(sim.faction.first_assigned):
+	var plan: Array = PLAN_COUNTS if mode == "counts" else PLAN
+	if plan_index >= plan.size() or not sim.settlement.opening_complete(sim.faction.first_assigned):
 		return
 	if sim.site_ids().size() >= 2:
 		return
 	# Items are tried in order; a claim that cannot be paid yet never blocks the rest.
-	for i in range(plan_index, PLAN.size()):
+	for i in range(plan_index, plan.size()):
 		if done.has(i):
 			continue
-		var kind: String = PLAN[i]
+		var kind: String = plan[i]
+		var near: Vector3 = Layout.HQ_PAD
+		if kind.begins_with("camp_"):
+			# A Camp goes beside the field it should work: the wood, scrap or food cluster.
+			near = sim.settlement.GOALS[kind.trim_prefix("camp_")]
+			kind = "camp"
 		if _fail_until.get(i, -1) > sim.clock.ticks:
 			return
 		if kind == "claim" or kind == "claim_farm":
@@ -146,7 +166,7 @@ func _build(sim) -> void:
 		for good in cost:
 			if sim.inventory.available(good) < int(cost[good]):
 				return
-		var cell := _find_cell(sim, kind)
+		var cell := _find_cell(sim, kind, near)
 		if cell.x < 0:
 			_fail_until[i] = sim.clock.ticks + 200
 			return
@@ -162,14 +182,14 @@ func _advance() -> void:
 	while done.has(plan_index):
 		plan_index += 1
 
-func _find_cell(sim, kind: String) -> Vector2i:
+func _find_cell(sim, kind: String, near: Vector3 = Layout.HQ_PAD) -> Vector2i:
 	var cells: Array = []
 	for section in sim.settlement.owned:
 		for x in range(8):
 			for y in range(8):
 				var cell: Vector2i = section * 8 + Vector2i(x, y)
 				var c: Vector3 = sim.settlement.cell_center(cell)
-				cells.append([Rules.planar_delta(Layout.HQ_PAD, c).length(), cell])
+				cells.append([Rules.planar_delta(near, c).length(), cell])
 	cells.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in cells:
 		if sim.settlement.preview(kind, entry[1], false, [])["ok"]:
@@ -328,3 +348,45 @@ func _node_point(sim, kind: String) -> Vector3:
 		if not sim.settlement.worker_path(sim.hero.position, stand).is_empty():
 			return stand
 	return sim.settlement.GOALS.get(kind, Layout.HQ_PAD)
+
+# --- M1-13: the counts-only town ----------------------------------------------------------
+## Job counts only (`jobs count`), one step per decision: Makers = station spots (plus one while a site
+## waits), Haulers about one per 3 stations and houses, Gatherers = the slots of the Camps built; everyone
+## else stays Unassigned and gathers whatever runs out soonest.
+func _counts(sim) -> void:
+	var counts: Dictionary = sim.job_counts()
+	var capacity: Dictionary = sim.job_capacity()
+	if not sim.faction.first_assigned:
+		# The first count also starts the opening objective (a Gatherer for the first deposit).
+		sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+		return
+	var stations: int = sim.station_ids().size()
+	var houses: int = sim.housing.house_ids().size()
+	var want_makers: int = int(capacity["maker"]["stations"]) + (1 if int(capacity["maker"]["sites"]) > 0 else 0)
+	var want_haulers: int = 0 if stations + houses == 0 else maxi(1, int(round(float(stations + houses) / 3.0)))
+	var want_gatherers: int = int(capacity["gatherer"]["camp_slots"])
+	var people: int = sim.workers.size()
+	# Never more than a third of the crew each as Makers and as Haulers (one of each once there is work),
+	# so most people keep gathering.
+	var third: int = maxi(1, people / 3)
+	want_makers = mini(want_makers, third)
+	want_haulers = mini(want_haulers, third)
+	for pair in [["maker", want_makers], ["hauler", want_haulers], ["gatherer", want_gatherers]]:
+		var job: String = pair[0]
+		var want: int = int(pair[1])
+		if int(counts[job]) < want:
+			if int(counts["unassigned"]) > 0 or sim.job_counts()["gatherer"] > 0:
+				sim.apply({"cmd": "jobs", "action": "count", "job": job, "delta": 1})
+				return
+		elif int(counts[job]) > want and job != "gatherer":
+			sim.apply({"cmd": "jobs", "action": "count", "job": job, "delta": -1})
+			return
+
+## The hero finishes the opening deposit like a player, then stays at the HQ pad: no gathering.
+func _steer_hero_counts(sim) -> void:
+	if not sim.settlement.opening_complete(sim.faction.first_assigned):
+		_steer_hero(sim)
+		return
+	var hero = sim.hero
+	if hero.route.is_empty() and Rules.planar_delta(hero.position, Layout.HQ_PAD).length() > 0.6:
+		hero.route = sim.settlement.worker_path(hero.position, Layout.HQ_PAD)
