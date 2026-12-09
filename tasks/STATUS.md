@@ -6,7 +6,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | Card | Title | Size | Depends | File | Status |
 |---|---|---|---|---|---|
 | M0-01 | Apply PD-18 (longer year) and PD-19 (shortage stops growth, tier stays) | S | — | [M0_foundation.md](M0_foundation.md) | done (ec34a4a, b5fe475) |
-| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | done (HASH) |
+| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | done (871b80e) |
 | M0-03 | Remove the population cap | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (78c2430) |
 | M0-04 | Remove the fishery | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (b71f0b9) |
 | M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | todo |
