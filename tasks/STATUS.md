@@ -9,7 +9,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | done (871b80e) |
 | M0-03 | Remove the population cap | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (78c2430) |
 | M0-04 | Remove the fishery | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (b71f0b9) |
-| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | todo |
+| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | blocked (econ_tests houses short of water after the retune; patch in tasks/wip, see Questions) |
 | M0-06 | Docs: bring `logs/` in line with the master file | S | — (can run in parallel) | [M0_foundation.md](M0_foundation.md) | done (dc4a7ed) |
 | M1-01 | Five jobs + Unassigned in the sim and the save | M | M0-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-02 | Job totals command with trait-based picking | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
@@ -78,5 +78,9 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 ## Found while working
 _(add defects or ideas outside your card's scope here)_
 
+## Found while working
+- **Autonomy "advance" stall window vs the new gather time (M0-05):** `scripts/systems/autonomy.gd` `STALL_SECONDS` is 45 s and `LIMIT_SECONDS` 120 s. With `workers.work_seconds` 6, a Gatherer needs 48 s or more before its first 8-unit load reaches storage, so the advance mode stops with "No objective progress for 45 simulation seconds." in real play. Not changed (safety bound). `p5_tests` and `p6_demo` fixtures keep a 1 s gather interval for their workers, named in the changelog. To decide in M2 when the automation UI is reworked.
+
 ## Questions for the owner
+- **M0-05 retune vs `tests/econ_tests.gd` (2026-12-09).** The retune numbers are in `tasks/wip/M0-05_retune_wip.patch` (8 recipe cycles, gather 6 s, the validator ceiling for recipe seconds raised 10 to 90 s as you approved, old-timing fixtures and assertions updated). The gate is green except `econ_tests` 19/21: after the retune the reference bot (seed 7) never has enough water. Storage water is 0 from minute 25 on, because the bot builds one well (24 s per unit, about 2.5 water a minute) for 5 houses that need about 5 a minute, so 1 to 2 houses are unsupplied in every minute 30-70. Gate median Settlers 22.0 min (OK, in 15-25). May I make the reference bot build a second well when water is short (a bot change, not a game change)? Or change the economy check? Until answered M0-05 stays blocked and M1 waits.
 _(none open. M0-02 question answered 2026-12-09: the owner chose to change the econ check; see logs/CHANGELOG.md.)_
