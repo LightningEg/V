@@ -102,3 +102,18 @@ People are still mostly idle in this bot because it pins legacy gather roles wit
 releases station operators once a product is stocked; the new Auto/Gatherer jobs and E3 (idle
 people take waiting work) are exercised by `tests/phase3_tests.gd`, not by this bot. Measurements
 of this bot only; desktop headless.
+
+## M0-05 economy retune: before vs after (2026-12-09, seed 7, 120 simulated min, headless)
+Changes: station cycles planks 24 s, fuel 24, metal 40, tools 48, medicine 40, farm 32, components 64, water 24; `workers.work_seconds` 1 to 6 (economy model, Changes tab). Owner-approved side changes: recipe-seconds validator ceiling 10 to 90 s; the reference bot's plan gains two extra wells and a farm (without them 1-2 houses stayed short of water and food).
+
+| Measure | Before | After |
+|---|---|---|
+| Settlers minute (seed 7) | 18.0 | 20.0 |
+| Settlers, gate median of seeds 1-3 | 16.0 ([16, 16, 28]) | 22.0 ([20, 22, 26]) |
+| Engineers minute (seed 7) | 34.0 | **not reached in 120 min** |
+| Hero carry share | 63% (1835 / 1035) | 85% (1426 / 241) |
+| Gatherers idle (wood / scrap / food) | 78% / 91% / 86% | 74% / 91% / 91% |
+| People, houses, stations at 120 min | 26, 8, 6 | 18, 6, 4 |
+| Stock at 110 min (sum of 10 goods) | 220 | 156 |
+
+Reading: Settlers stays inside the 15-25 min gate. Engineers is **not reached** by this bot after the retune (it stalls at Settlers with 6 houses; metal, tools and medicine stock are 0 at minute 110). The hero now carries 85% of everything, so the delegation promise (master 0f: one Gatherer fills storage in 4-5 days) is not met by this bot yet. Not tuned away: the Engineers 60-100 min target is M5-09 ("Bot reaches Engineers"), and the jobs rewrite in M1 changes who gathers. See STATUS "Found while working".

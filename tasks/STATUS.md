@@ -9,7 +9,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | done (871b80e) |
 | M0-03 | Remove the population cap | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (78c2430) |
 | M0-04 | Remove the fishery | S | M0-01 | [M0_foundation.md](M0_foundation.md) | done (b71f0b9) |
-| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | blocked (econ_tests houses short of water after the retune; patch in tasks/wip, see Questions) |
+| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | done (ad847ad) |
 | M0-06 | Docs: bring `logs/` in line with the master file | S | — (can run in parallel) | [M0_foundation.md](M0_foundation.md) | done (dc4a7ed) |
 | M1-01 | Five jobs + Unassigned in the sim and the save | M | M0-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-02 | Job totals command with trait-based picking | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
@@ -76,10 +76,11 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 - **0a** (valley line becomes the working line): this branch was started from `audit/valley-trade-integrity` `5a3151a`, a fast-forward of `prototype/v0.1` (2026-12-08).
 
 ## Found while working
+- **After the M0-05 retune the reference bot does not reach Engineers in 120 minutes (seed 7) and the hero carries 85% of goods** (before: Engineers 34.0 min, hero 63%). Settlers gate median 22.0 min is fine. Recorded in `logs/09_BOT_BASELINE.md`, not tuned away; M1 (who gathers) and M5-09 (bot reaches Engineers) should revisit it. A later card should check whether metal/tools/medicine production (stock 0 at minute 110) is a bot-plan gap or a station-staffing limit.
 _(add defects or ideas outside your card's scope here)_
 
 ## Found while working
 - **Autonomy "advance" stall window vs the new gather time (M0-05):** `scripts/systems/autonomy.gd` `STALL_SECONDS` is 45 s and `LIMIT_SECONDS` 120 s. With `workers.work_seconds` 6, a Gatherer needs 48 s or more before its first 8-unit load reaches storage, so the advance mode stops with "No objective progress for 45 simulation seconds." in real play. Not changed (safety bound). `p5_tests` and `p6_demo` fixtures keep a 1 s gather interval for their workers, named in the changelog. To decide in M2 when the automation UI is reworked.
 
 ## Questions for the owner
-- **M0-05 retune vs `tests/econ_tests.gd` (2026-12-09, updated).** `tasks/wip/M0-05_retune_wip.patch` holds the retune (8 recipe cycles, gather 6 s, recipe-seconds validator ceiling 10 to 90 s as you approved, old-timing fixtures updated) plus the bot change you approved: the reference bot now builds a second well, and I also added a third. Gate: everything green except `econ_tests` 20/21 (minutes 65-69 give [0,1,0,1,1] waiting houses, need 4 of 5 clean; minute 70 passes). Gate median Settlers 20.0 min (seeds 20/20/24, inside 15-25). With one well it was 19/21; the second and third well each helped. What remains is not a missing building: water stock is 0-7 and food dipped to 4 at minute 69 in the last minutes, because gathering is 6 times slower and the bot's gatherers no longer keep stock ahead of what houses use, so one house is short at most samples. That is the pacing the retune is meant to create (people have real work), so I stopped tuning the bot. Options: (a) more gatherers or a second farm in the bot plan (more bot changes, I need your OK), (b) relax the check again (for example 3 of 5 clean), (c) accept the retune as is and treat the shortage as the intended pressure, which means changing the check. Until answered M0-05 stays blocked and M1 waits.
+_(none open.)_
