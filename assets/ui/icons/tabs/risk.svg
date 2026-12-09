@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- tabs/risk: management tab: risk and opt-in combat -->
+  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 6 L60 56 H4 Z" fill="#F2C14E"/>
+    <path d="M32 22 V40" fill="none" stroke-width="6"/>
+    <circle cx="32" cy="48" r="3" fill="#2B2B28"/>
+  </g>
+</svg>

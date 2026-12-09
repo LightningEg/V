@@ -48,6 +48,12 @@ var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
 var tabs: PanelContainer
+var tab_grid: GridContainer
+var bar_row: HBoxContainer
+var tab_title: Label
+var close_button: Button
+## Management tabs: key, name, icon (assets/ui/icons/tabs).
+const TABS := [["faction","People","people"],["build","Build","build"],["facts","Facts","facts"],["chains","Chains","chains"],["routes","Trade","trade"],["groups","Guards","guards"],["gear","Hero","hero"],["auto","Auto","auto"],["risk","Risk","risk"],["cache","Cache","cache"]]
 var faction_tab: Button
 var cache_tab: Button
 
@@ -92,6 +98,7 @@ func _ready() -> void:
 	storage_chip.clip_text=false
 	storage_chip.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
 	var bars := HBoxContainer.new()
+	bar_row=bars
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
@@ -128,17 +135,26 @@ func _ready() -> void:
 	tabs.offset_right = -12
 	tabs.offset_top = 294
 	tabs.add_theme_stylebox_override("panel",_skin())
-	var choices:=GridContainer.new()
-	choices.columns=4
-	tabs.add_child(choices)
-	for item in [["faction","People"],["build","Build"],["facts","Facts"],["chains","Chains"],["routes","Trade"],["groups","Guards"],["gear","Hero"],["auto","Auto"],["risk","Risk"],["cache","Cache"]]:
+	# Icon tabs (owner, 2026-12-09): one row of pictures instead of three rows of words. The name of
+	# the open tab shows under the row; every icon keeps its name as a tooltip.
+	var tab_column:=VBoxContainer.new()
+	tab_column.add_theme_constant_override("separation",2)
+	tabs.add_child(tab_column)
+	tab_grid=GridContainer.new()
+	tab_grid.columns=TABS.size()+1
+	tab_grid.add_theme_constant_override("h_separation",4)
+	tab_grid.add_theme_constant_override("v_separation",4)
+	tab_column.add_child(tab_grid)
+	for item in TABS:
 		var key: String=item[0]
-		var b:=_button(choices,item[1],func():management_tab=key,42)
+		var b:=_icon_button(tab_grid,str(item[2]),str(item[1]),func():management_tab=key)
 		b.toggle_mode=true
 		tab_buttons[key]=b
 	faction_tab=tab_buttons["faction"]
 	cache_tab=tab_buttons["cache"]
-	_button(choices,"Close",func():close_management.emit(),42)
+	close_button=_icon_button(tab_grid,"close","Close",func():close_management.emit())
+	tab_title=_line(tab_column,"",15,Color("#e8c681"))
+	tab_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	tabs.visible = false
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
@@ -196,6 +212,25 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 	button.focus_mode=Control.FOCUS_NONE
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button.clip_text=true
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+## A square picture button; the name is the tooltip (and the tab title when it is open).
+func _icon_button(parent: Control, icon_name: String, caption: String, callback: Callable) -> Button:
+	var button := Button.new()
+	var path := "res://assets/ui/icons/tabs/%s.svg" % icon_name
+	if ResourceLoader.exists(path):
+		button.icon = load(path)
+	else:
+		button.text = caption
+	button.tooltip_text = caption
+	button.set_meta("caption", caption)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", 30)
+	button.custom_minimum_size = Vector2(44, 48)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -339,7 +374,7 @@ func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: 
 
 func update_gear(text: String) -> void:
 	gear_line.text=text
-	gear_line.visible=management_open or "ranged" in text
+	gear_line.visible="ranged" in text
 
 func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bool) -> void:
 	if not deposits_complete:
@@ -355,7 +390,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
-	save_line.visible=management_open or "failed" in value or "invalid" in value or "backup" in value
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -389,6 +424,12 @@ func set_legacy_tabs(show_legacy: bool) -> void:
 	for key in ["auto","cache"]:
 		if tab_buttons.has(key):
 			tab_buttons[key].visible=show_legacy
+	# One row while the icons stay at least 48 px wide on a 540 px screen; two even rows past that.
+	var shown:=1
+	for key in tab_buttons:
+		if tab_buttons[key].visible:
+			shown+=1
+	tab_grid.columns=shown if shown<=9 else int(ceil(shown/2.0))
 
 func position_tabs() -> void:
 	var start:=top_panel.offset_top+top_panel.size.y+6.0
@@ -396,6 +437,8 @@ func position_tabs() -> void:
 	tabs.offset_bottom=start+tabs.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(key==management_tab)
+	if tab_buttons.has(management_tab):
+		tab_title.text=str(tab_buttons[management_tab].get_meta("caption"))
 
 func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: float) -> void:
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
@@ -404,3 +447,14 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"
+
+## While the management screen is open the top bar keeps only the clock, the goods and the goal:
+## HP/bag, directions, gear and the save line come back when it closes (failures still show).
+func apply_management_compact() -> void:
+	bar_row.visible=not management_open
+	nav_line.visible=not management_open
+	if not management_open:
+		return
+	gear_line.visible=management_tab=="gear"
+	interaction_line.visible=false
+	save_line.visible="failed" in save_line.text or "invalid" in save_line.text

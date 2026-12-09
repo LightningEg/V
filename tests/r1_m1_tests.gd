@@ -607,10 +607,10 @@ func _people_sheet() -> void:
 	var unassigned_before: int = world.sim.job_counts()["unassigned"]
 	panel.job_rows["hauler"]["plus"].pressed.emit()
 	world._update_hud()
-	check(world.sim.job_counts()["hauler"] == 1 and world.sim.job_counts()["unassigned"] == unassigned_before - 1 and panel.role_counts["hauler"].text == "Hauler ×1", "+ sends the count command and the label updates (%s)" % panel.role_counts["hauler"].text)
+	check(world.sim.job_counts()["hauler"] == 1 and world.sim.job_counts()["unassigned"] == unassigned_before - 1 and panel.role_counts["hauler"].text == "1", "+ sends the count command and the count updates (%s)" % panel.role_counts["hauler"].text)
 	panel.job_rows["hauler"]["minus"].pressed.emit()
 	world._update_hud()
-	check(world.sim.job_counts()["hauler"] == 0 and panel.role_counts["hauler"].text == "Hauler ×0", "- sends the count command and the label updates")
+	check(world.sim.job_counts()["hauler"] == 0 and panel.role_counts["hauler"].text == "0", "- sends the count command and the count updates")
 	var small := 0
 	for role in panel.job_rows:
 		for key in ["minus", "plus"]:

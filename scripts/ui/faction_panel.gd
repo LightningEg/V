@@ -29,6 +29,11 @@ var pin_buttons: Dictionary={}
 var pin_targets: Array=[]
 var people_toggle: Button
 var balance_button: Button
+var more_toggle: Button
+var more_box: VBoxContainer
+var content: VBoxContainer
+## Job pictures (owner, 2026-12-09: icons instead of words).
+const JOB_ICONS := {"unassigned":"res://assets/ui/icons/roles/generalist.svg","gatherer":"res://assets/ui/icons/roles/gatherer.svg","hauler":"res://assets/ui/icons/roles/transporter.svg","maker":"res://assets/ui/icons/roles/builder.svg","trader":"res://assets/ui/icons/tabs/trade.svg","guard":"res://assets/ui/icons/roles/fighter.svg"}
 
 ## The job group a sim role belongs to.
 static func group_of(role: String) -> String:
@@ -70,32 +75,50 @@ func _ready() -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",3)
 	scroll.add_child(column)
-	_line(column,"PEOPLE & JOBS",18)
-	summary = _line(column,"",15)
-	post_summary=_line(column,"",14)
-	unassigned_line=_line(column,"",15)
-	injured_line=_line(column,"",14)
+	content=column
+	column.add_theme_constant_override("separation",8)
+	# Simple People tab (owner, 2026-12-09) on the M1-12 data: a header line, a picture row per job
+	# (name, activity bar, one short status, − count +), Balance; people, pins, housing, targets behind More.
+	var header:=HBoxContainer.new()
+	column.add_child(header)
+	_icon(header,"res://assets/ui/icons/tabs/people.svg",28).tooltip_text="People"
+	summary=_line(header,"",17)
+	summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	unassigned_line=summary
+	injured_line=_line(column,"",15)
+	injured_line.add_theme_color_override("font_color",Color("#efa58b"))
 	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
-	_line(column,"+ takes an Unassigned person first",13).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for role in JOB_ROWS+["guard"]:
 		_build_job_row(column,role)
-	people_toggle=_button(column,"People ▾ · tap one to look at them",func():
+	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
+	balance_button.tooltip_text="Split everyone by what the town needs now"
+	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
+	feedback = _line(column,"",15)
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	feedback.custom_minimum_size.x = 300
+	more_toggle=_button(column,"More ▾",func():
+		more_box.visible=not more_box.visible
+		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
+	more_box=VBoxContainer.new()
+	more_box.add_theme_constant_override("separation",8)
+	more_box.visible=false
+	column.add_child(more_box)
+	people_toggle=_button(more_box,"People ▾ · tap one to look, Pin to keep them at a building",func():
 		people_rows.visible=not people_rows.visible
-		people_toggle.text="People ▴ · tap one to look at them" if people_rows.visible else "People ▾ · tap one to look at them")
+		people_toggle.text=("People ▴" if people_rows.visible else "People ▾")+" · tap one to look, Pin to keep them at a building")
 	people_rows=VBoxContainer.new()
 	people_rows.visible=false
-	column.add_child(people_rows)
-	housing_line = _line(column,"",14)
+	more_box.add_child(people_rows)
+	post_summary=_line(more_box,"",15)
+	housing_line = _line(more_box,"",15)
 	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	facts_line=_line(column,"",13)
+	facts_line=_line(more_box,"",15)
 	facts_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_line(column,"Production targets · stop once enough",16)
-	target_summary=_line(column,"",14)
-	target_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_line(more_box,"Stop gathering at",16)
 	for kind in ["wood","scrap","food"]:
 		var row:=HBoxContainer.new()
-		column.add_child(row)
+		more_box.add_child(row)
+		_icon(row,"res://assets/ui/icons/goods/%s.svg" % kind,28).tooltip_text=kind.capitalize()
 		var label:=_line(row,kind.capitalize(),15)
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var target:=SpinBox.new()
@@ -109,15 +132,8 @@ func _ready() -> void:
 				command.emit("target",-1,kind,int(value)))
 		row.add_child(target)
 		target_labels[kind]=target
-	column.add_child(HSeparator.new())
-	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
-	feedback = _line(column,"",14)
-	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	feedback.custom_minimum_size.x = 300
-	# The job rows carry these numbers now; the labels stay (hidden) for readers that still want the text.
-	summary.visible=false
-	post_summary.visible=false
-	unassigned_line.visible=false
+	target_summary=_line(more_box,"",15)
+	target_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	panel.visible = false
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -129,6 +145,17 @@ func _line(parent: Control, caption: String, size: int) -> Label:
 	label.add_theme_color_override("font_color",Color("#e7e7db"))
 	parent.add_child(label)
 	return label
+
+func _icon(parent: Control, path: String, size: int) -> TextureRect:
+	var icon := TextureRect.new()
+	if ResourceLoader.exists(path):
+		icon.texture = load(path)
+	icon.custom_minimum_size = Vector2(size,size)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(icon)
+	return icon
 
 func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -142,44 +169,63 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-## One job row: name and count with - / +, capacity, the last day's activity bar and top reason, "N pinned".
+## One job row: picture, name (+ "N pinned"), the last day's activity bar, one short status line
+## (the top waiting reason, else the capacity), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
-	var holder:=VBoxContainer.new()
-	holder.add_theme_constant_override("separation",2)
+	var holder:=HBoxContainer.new()
+	holder.add_theme_constant_override("separation",8)
 	column.add_child(holder)
+	_icon(holder,str(JOB_ICONS[role]),36).tooltip_text="%s · %s" % [JOB_NAMES[role],JOB_HELP[role]]
+	var middle:=VBoxContainer.new()
+	middle.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	middle.alignment=BoxContainer.ALIGNMENT_CENTER
+	middle.add_theme_constant_override("separation",3)
+	holder.add_child(middle)
 	var top:=HBoxContainer.new()
-	holder.add_child(top)
+	middle.add_child(top)
 	var name_label:=_line(top,str(JOB_NAMES[role]),16)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var pinned_label:=_line(top,"",13)
-	var minus:=_button(top,"−",func():command.emit("role_delta",-1,role,1))
-	var plus:=_button(top,"+",func():command.emit("role_delta",1,role,1))
-	for b in [minus,plus]:
-		b.custom_minimum_size=Vector2(56,48)
-		b.size_flags_horizontal=Control.SIZE_SHRINK_END
-	var capacity:=_line(holder,"",13)
-	capacity.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	name_label.tooltip_text=str(JOB_HELP[role])
+	name_label.mouse_filter=Control.MOUSE_FILTER_PASS
+	var pinned_label:=_line(top,"",15)
+	pinned_label.add_theme_color_override("font_color",Color("#b1bdb0"))
 	var bar:=HBoxContainer.new()
-	bar.custom_minimum_size=Vector2(0,8)
+	bar.custom_minimum_size=Vector2(0,6)
 	bar.add_theme_constant_override("separation",0)
-	holder.add_child(bar)
+	bar.mouse_filter=Control.MOUSE_FILTER_PASS
+	middle.add_child(bar)
 	var rects:={}
 	for key in BAR_COLORS:
 		var rect:=ColorRect.new()
 		rect.color=BAR_COLORS[key]
-		rect.custom_minimum_size=Vector2(1,8)
+		rect.custom_minimum_size=Vector2(1,6)
 		rect.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		rect.size_flags_stretch_ratio=0.001
+		rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		bar.add_child(rect)
 		rects[key]=rect
-	var reason:=_line(holder,"",13)
-	reason.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	role_counts[role]=name_label
-	job_rows[role]={"root":holder,"pinned":pinned_label,"minus":minus,"plus":plus,"capacity":capacity,"bar":rects,"bar_box":bar,"reason":reason}
+	var status:=_line(middle,"",15)
+	status.add_theme_color_override("font_color",Color("#b1bdb0"))
+	status.clip_text=true
+	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.custom_minimum_size.x=60
+	var minus:=_button(holder,"−",func():command.emit("role_delta",-1,role,1))
+	var count_label:=_line(holder,"0",22)
+	count_label.custom_minimum_size.x=34
+	count_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var plus:=_button(holder,"+",func():command.emit("role_delta",1,role,1))
+	for b in [minus,plus]:
+		b.custom_minimum_size=Vector2(52,48)
+		b.size_flags_horizontal=Control.SIZE_SHRINK_END
+	role_counts[role]=count_label
+	# "capacity" and "reason" both point at the one status line; refresh decides which text it shows.
+	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"capacity":status,"bar":rects,"bar_box":bar,"reason":status}
 	if role=="unassigned":
-		minus.visible=false
-		plus.visible=false
+		# Unassigned is whoever is left: no buttons, but keep the space so the counts line up.
+		minus.modulate=Color(1,1,1,0)
+		plus.modulate=Color(1,1,1,0)
+		minus.disabled=true
+		plus.disabled=true
 	if role=="guard":
 		holder.visible=false
 
@@ -247,36 +293,44 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]
 		var n:=int(counts.get(role,tally.get(role,0)))
-		role_counts[role].text="%s ×%d" % [str(JOB_NAMES[role]),n]
+		role_counts[role].text=str(n)
 		var pinned:=int(pins.get(role,0))
 		row["pinned"].text=("%d pinned" % pinned) if pinned>0 else ""
-		row["capacity"].text=_capacity_text(role,capacity.get(role,{}))
 		var info: Dictionary=activity.get(role,{})
 		var shares:={"working":float(info.get("working",0.0)),"walking":float(info.get("walking",0.0)),"waiting":float(info.get("waiting",0.0))}
 		for key in shares:
 			row["bar"][key].size_flags_stretch_ratio=maxf(0.001,float(shares[key]))
 		row["bar_box"].visible=float(shares["working"])+float(shares["walking"])+float(shares["waiting"])>0.0
-		row["reason"].text=_activity_text(role,info,n)
-		row["reason"].visible=row["reason"].text!=""
+		row["bar_box"].tooltip_text=_activity_text(role,info,n)
+		var status: Label=row["capacity"]
+		var reason:=str(info.get("top_reason","")) if n>0 else ""
+		if reason!="":
+			status.text="waiting: "+reason
+			status.add_theme_color_override("font_color",Color("#e1c18a"))
+		else:
+			status.text=_short_capacity(role,capacity.get(role,{}))
+			status.add_theme_color_override("font_color",Color("#b1bdb0"))
+		status.tooltip_text=_capacity_text(role,capacity.get(role,{}))
+		status.visible=status.text!=""
 	balance_button.disabled=false
-	unassigned_line.text="Unassigned: %d" % int(counts.get("unassigned",0))
+
 	var hurt: PackedStringArray=[]
 	for w in workers:
 		if not economy.is_healthy(w.recruit_id):
 			hurt.append("%s (%s)" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),str(economy.health[w.recruit_id])])
-	injured_line.text="Injured: "+(", ".join(hurt) if not hurt.is_empty() else "none")
+	injured_line.text="Hurt: "+", ".join(hurt)
 	injured_line.visible=not hurt.is_empty()
 	for w in workers:
 		if people_labels.has(w.recruit_id):
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
 			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
-	summary.text = "Recruits %d" % economy.living_count()
+	summary.text = "%d people · %d unassigned" % [economy.living_count(),int(counts.get("unassigned",0))]
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id
 		if pin_buttons.has(id):
 			var workplace:=str(worker.sim.workplace)
-			pin_buttons[id].text=("📌 "+workplace.replace("_"," ").get_slice(" ",0).capitalize()) if workplace!="" else "Pin"
+			pin_buttons[id].text=("@ "+workplace.replace("_"," ").get_slice(" ",0).capitalize()) if workplace!="" else "Pin"
 			pin_buttons[id].disabled=not economy.is_healthy(id) or pin_targets.is_empty() and workplace==""
 	for kind in target_labels:
 		var target: SpinBox=target_labels[kind]
@@ -299,6 +353,15 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	housing_line.text = housing_text
 	reward_button.visible=reward
 	feedback.text = economy.last_result
+	feedback.visible = not economy.last_result.is_empty()
+	fit_to_content()
+
+## The panel is only as tall as what it shows, so the world stays visible below a short People tab.
+func fit_to_content() -> void:
+	var view_h: float = get_viewport().get_visible_rect().size.y
+	var m:=SafeArea.margins(get_viewport())
+	var wanted: float = panel.offset_top + content.get_combined_minimum_size().y + 24.0
+	panel.offset_bottom = -maxf(m.w, view_h - wanted)
 
 ## "Makers 6 · 5 spots (1 waiting)"-style capacity text from the sim snapshot.
 static func _capacity_text(role: String, cap: Dictionary) -> String:
@@ -319,6 +382,23 @@ static func _capacity_text(role: String, cap: Dictionary) -> String:
 				return ""
 			return "%d route slots%s" % [int(cap.get("slots",0))," · %d waiting" % int(cap["waiting"]) if int(cap.get("waiting",0))>0 else ""]
 	return str(JOB_HELP.get(role,""))
+
+## One short status for the row: "3 spots · 1 waiting", "2 Camp slots", "1 route slot".
+static func _short_capacity(role: String, cap: Dictionary) -> String:
+	if cap.is_empty():
+		return ""
+	match role:
+		"maker":
+			if int(cap.get("spots",0))==0:
+				return ""
+			return "%d spots%s" % [int(cap.get("spots",0))," · %d waiting" % int(cap["waiting"]) if int(cap.get("waiting",0))>0 else ""]
+		"gatherer":
+			return "%d Camp slots" % int(cap.get("camp_slots",0)) if int(cap.get("camp_slots",0))>0 else ""
+		"trader":
+			if int(cap.get("slots",0))==0:
+				return ""
+			return "%d route slots%s" % [int(cap.get("slots",0))," · %d waiting" % int(cap["waiting"]) if int(cap.get("waiting",0))>0 else ""]
+	return ""
 
 ## "55% working · 25% waiting for no input" from the last day's activity (M1-09).
 static func _activity_text(role: String, info: Dictionary, people: int) -> String:
