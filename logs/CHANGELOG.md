@@ -374,3 +374,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Evidence (desktop/headless only): parallel mirror of `tests/run_gate.sh` (same per-suite command, timeout and bad-count check, 4 at a time): 37 suites, all rc=0 bad=0; econ_tests 21/21, r1_m0_tests 43/43, m7_report gate Settlers median 16.0 min ([16, 16, 28]). Visual smoke at 540x960: 75/75. Serial gate: see the line below.
 - Unverified: device behaviour of any kind; the visual look of night without lamps on a phone.
 - M0-02 serial `tests/run_gate.sh` on the committed tree: 37 suites, all rc=0 bad=0 (desktop/headless).
+
+## 2026-12-09 · M0-05 retune attempted, blocked (patch saved, not applied)
+- Bot report before the retune (seed 7, 120 min): Settlers 18.0 min, Engineers 34.0 min, hero carry 63%, gatherers idle wood 78% / scrap 91% / food 86%; gate median Settlers 16.0 ([16, 16, 28]).
+- With the retune applied (`tasks/wip/M0-05_retune_wip.patch`): gate median Settlers 20.0 ([20, 20, 24]); all suites green after updating old-timing fixtures and assertions except `econ_tests` 20/21 (houses short at minutes 66, 68, 69). The 120-minute after report was not produced because the card waits on the owner question. Question in `tasks/STATUS.md`. Nothing from the retune is committed to the game data.
+- Not verified: device behaviour; the serial gate with the retune (parallel runs only).
