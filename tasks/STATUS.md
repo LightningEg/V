@@ -24,13 +24,13 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (ff86083) |
 | M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (075bb4d) |
 | M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (9c6b1b5); acceptance NOT MET, see Found while working |
-| M1-13 follow-up | Apply owner decision (a) to undirected gathering | S | M1-13 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (this commit) |
-| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
+| M1-13 follow-up | Apply owner decision (a) to undirected gathering | S | M1-13 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b287529) |
+| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (141429e) |
+| M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (3387843) |
+| M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (5aad9b0) |
+| M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (659e020) |
+| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (bdaf10e) |
+| M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
 | M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-09 | Facts sheet: Numbers and Storage (U28) | M | M2-02, M1-09, M1-11 | [M2_ui_shell.md](M2_ui_shell.md) | todo |

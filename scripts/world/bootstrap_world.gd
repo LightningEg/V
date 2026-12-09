@@ -859,21 +859,22 @@ func _refresh_house_icons() -> void:
 		if group==null:
 			continue
 		var hid: String=sim.housing.house_id(building)
+		var supplied: bool = sim.housing.supplied(hid)
 		var supply: Sprite3D=group.get_node_or_null("SupplyIcon")
 		var badge: Sprite3D=group.get_node_or_null("TierIcon")
 		if supply!=null:
 			if supply.texture==null:
 				supply.texture=load("res://assets/ui/icons/facts/missing_supplies.svg")
-			supply.visible=not sim.housing.residents_of(hid).is_empty() and not sim.housing.supplied(hid)
+			supply.visible = not supplied
 		if badge!=null:
 			var tier_name: String=sim.housing.house_tier(building)
-			badge.visible=tier_name!="survivors" and sim.housing.supplied(hid)
+			badge.visible = supplied
 			if badge.visible and badge.get_meta("tier","")!=tier_name:
 				badge.texture=load("res://assets/ui/icons/tiers/%s.svg" % tier_name)
 				badge.set_meta("tier",tier_name)
 
 ## Station fact icons: waiting for input, output full, no operator (hidden while working).
-const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"output_full"}
+const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"stock_reached"}
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
@@ -1015,6 +1016,9 @@ func _refresh_wagon() -> void:
 
 ## WO-21: building names only for the selected building (or in overview); region names in overview.
 func _refresh_world_labels() -> void:
+	var selected_worker := int(selection.get("id", -1)) if selection.get("type") == "worker" else -1
+	for recruit in recruits:
+		recruit.set_selected(recruit.recruit_id == selected_worker)
 	var picked: Vector2i=Vector2i(-9,-9)
 	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
 		picked=settlement.buildings[int(selection["id"])]["anchor"]
@@ -2277,7 +2281,7 @@ func _spawn_building(item: Dictionary) -> void:
 			icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 			icon.no_depth_test=true
 			icon.pixel_size=0.012
-			icon.position=Vector3(center.x+(0.0 if icon_name=="SupplyIcon" else 1.0),height+1.3,center.y)
+			icon.position=Vector3(center.x,height+1.3,center.y)
 			icon.visible=false
 			group.add_child(icon)
 	if sim.stations.has(name_id) or settlement.spec(kind).has("station"):

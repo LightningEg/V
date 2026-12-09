@@ -502,3 +502,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-09 · M2-05 · Context action
 - The action switches between Return to HQ, Trade at a discovered stall, and Lead clearing by a revealed nest. Lead clearing is disabled until M5-03. Build mode uses the existing bottom-right Place control and its placement command.
 - Godot compilation passed. Position fixtures, rendered smoke and device verification were deferred at the owner's request.
+
+## 2026-12-09 · M2-06 · World icons
+- Gatherers show the good they fetch. The five jobs have distinct role icons, and recruit names appear on selection or injury. Houses show their tier shield or a missing-supply marker. Stations distinguish stock reached from output full and show their state icons only while idle or waiting. Building names still follow selection and overview.
+- Added original vector icons for Trader, Survivors and stock reached. Godot compilation passed. The look suite, rendered portrait review and device checks were deferred at the owner's request.
