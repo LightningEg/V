@@ -25,6 +25,10 @@ var role := "unassigned"
 ## M1-07 (runtime only, not saved): the Camp this Gatherer works from ("" = none) and why they wait.
 var camp_id := ""
 var wait_reason := ""
+## M1-09 (runtime only): seconds per activity this in-game day and in the last complete one:
+## "working", "walking" and "waiting:<reason>".
+var activity: Dictionary = {}
+var activity_prev: Dictionary = {}
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0

@@ -95,6 +95,10 @@ func daily_use(good: String) -> float:
 func cover_days(good: String, extra: int = 0) -> float:
 	return float(int(sim.inventory.stock_snapshot()[good]) + extra) / daily_use(good)
 
+## Per job: shares of working, walking and waiting over the last day and the top waiting reason (M1-09).
+func jobs_activity() -> Dictionary:
+	return sim.jobs_activity()
+
 ## One row of the per-good table.
 func good_row(good: String) -> Dictionary:
 	var made_yesterday := float(days[days.size() - 1]["made"][good]) if not days.is_empty() else 0.0

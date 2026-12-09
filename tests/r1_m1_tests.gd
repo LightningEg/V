@@ -45,6 +45,7 @@ func _run() -> void:
 	_cover()
 	_balance()
 	_camps()
+	_activity()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -451,6 +452,86 @@ func _camps() -> void:
 	# (worker backpacks are not in the ledger until deposit, so they count here)
 	var end_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total() + int(carried.call(gs))
 	check(gathered_total > 0 and end_total == start_total + gathered_total, "conservation over a 10-day fixture: %d + %d gathered = %d" % [start_total, gathered_total, end_total])
+
+## M1-09: waiting reasons per job over the last day.
+func top_reason(sim: SimWorld, job: String) -> String:
+	return str(sim.jobs_activity()[job]["top_reason"])
+
+func _activity() -> void:
+	# target met
+	var a := fixture(860)
+	for kind in ["wood", "scrap", "food"]:
+		a.faction.set_target(kind, 0)
+	assign(a, 0, "gatherer")
+	for i in range(600):
+		a.step()
+	check(top_reason(a, "gatherer") == "target met", "a Gatherer with nothing wanted waits for 'target met' (%s)" % top_reason(a, "gatherer"))
+	# storage full
+	var b := fixture(861)
+	for kind in ["wood", "scrap", "food"]:
+		b.faction.set_target(kind, 300)
+	b.inventory.storage_capacity = b.inventory.stock_total()
+	assign(b, 0, "gatherer")
+	for i in range(600):
+		b.step()
+	check(top_reason(b, "gatherer") == "storage full", "with storage full a Gatherer waits for 'storage full' (%s)" % top_reason(b, "gatherer"))
+	# no free spot: two Makers pinned to a one-spot kiln
+	var c := fixture(862)
+	for kind in ["wood", "scrap", "food"]:
+		c.faction.set_target(kind, 0)
+	c.settlement.place("kiln", spot(c, "kiln"), false, [])
+	c.sync_stations()
+	var kiln: String = c.station_ids()[0]
+	c.stations[kiln].accept_input("wood", 10)
+	c.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": kiln})
+	c.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": kiln})
+	for i in range(900):
+		c.step()
+	var act: Dictionary = c.jobs_activity()["maker"]
+	check(top_reason(c, "maker") == "no free spot" and float(act["working"]) > 0.0, "a Maker pinned to a taken spot waits for 'no free spot' while the other works (%s)" % str(act))
+	# no input: Haulers with nothing to carry
+	var d := fixture(863)
+	for kind in ["wood", "scrap", "food"]:
+		d.faction.set_target(kind, 0)
+	assign(d, 0, "hauler")
+	for i in range(600):
+		d.step()
+	check(top_reason(d, "hauler") == "no input", "a Hauler with nothing to carry waits for 'no input' (%s)" % top_reason(d, "hauler"))
+	# camp full
+	var f := camp_fixture(864)
+	var fs: SimWorld = f["sim"]
+	assign(fs, 0, "gatherer")
+	for i in range(7000):
+		fs.step()
+	check(top_reason(fs, "gatherer") == "camp full", "a Gatherer whose Camp is full waits for 'camp full' (%s)" % top_reason(fs, "gatherer"))
+	# no route: every field empty
+	var g := fixture(865)
+	for kind in ["wood", "scrap", "food"]:
+		g.faction.set_target(kind, 300)
+	for node_id in g.fields.order:
+		g.fields.nodes[node_id]["units"] = 0
+	assign(g, 0, "gatherer")
+	for i in range(600):
+		g.step()
+	check(top_reason(g, "gatherer") == "no route", "with every field empty a Gatherer waits for 'no route' (%s)" % top_reason(g, "gatherer"))
+	# nothing to build
+	var h := fixture(866)
+	for kind in ["wood", "scrap", "food"]:
+		h.faction.set_target(kind, 0)
+	assign(h, 0, "maker")
+	for i in range(600):
+		h.step()
+	check(top_reason(h, "maker") == "nothing to build", "a Maker with no station and no site waits for 'nothing to build' (%s)" % top_reason(h, "maker"))
+	# The list is fixed, and a closed day is the one reported.
+	var reasons_ok := true
+	for sim_world in [a, b, c, d, fs, g, h]:
+		for job in sim_world.jobs_activity():
+			var info: Dictionary = sim_world.jobs_activity()[job]
+			reasons_ok = reasons_ok and (info["top_reason"] == "" or SimWorld.WAIT_REASONS.has(info["top_reason"]))
+	check(reasons_ok, "every reported reason comes from the fixed list")
+	for i in range(1200):
+		a.step()
+	check(a.jobs_activity()["gatherer"]["top_reason"] == "target met" and a.facts.jobs_activity().has("gatherer"), "the last closed day is reported and the facts carry jobs_activity")
 
 func _old_save() -> void:
 	var cfg := Config.load_data()
