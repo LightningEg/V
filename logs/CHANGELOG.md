@@ -353,3 +353,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Tests: `m2_tests` fishery shore check removed (the building is gone), `content_tests` caption updated; `r1_m0_tests` now 15/15 (data checks, v13 save with a fishery and a fishery site: conservation +26 goods, full-storage overflow to the cache, a pinned Maker released).
 - Gate (parallel mirror of `run_gate.sh`): 37 suites all rc=0 bad=0; `m7_report` gate median Settlers 22.0 ([18, 22, 26]). Visual portrait smoke under xvfb (software GL): 75/75 (needed an empty `screenshots/` dir, which is git-ignored).
 - Unverified: device behaviour; old real-device saves were not available (migration tested on a captured v14 save rewritten as v13).
+
+## 2026-12-09 — M0-06: docs aligned with the master file
+- Superseded banners added to `logs/01`, `02`, `05`, `07`, root `GAME_DESIGN_DOCUMENT.md`, `DESIGN.md`, `DESIGN_DIRECTION.md`, `ROADMAP.md` (`logs/10`, `11`, `12` already had one). `logs/01` and `02` got a "Current rule (2026-12-08)" list (no cap, no caravans, no fishery, no lamp posts and cosmetic night, five jobs, 46-minute year, shortage stops growth, calm rules C1-C7, no spoilage) and every line that mentions the cap, caravans, fishery or lamps is marked historical. `logs/05` got the owner decisions of 2026-12-08 appended.
+- Check: `grep -n "population_max\|cap stays 12\|caravan" logs/01* logs/02*` shows only lines marked historical. Docs only; the gate was not rerun for this commit (no runtime change).
+- Note: the lamp/night rule is listed as the current design although M0-02's code is still blocked (see STATUS.md).

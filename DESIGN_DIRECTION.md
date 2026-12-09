@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`design/outpost_pack/OUTPOST_MASTER.md`](design/outpost_pack/OUTPOST_MASTER.md) and [`logs/13_R1_EXECUTION_PLAN.md`](logs/13_R1_EXECUTION_PLAN.md) where they disagree. Keep this file for history and detail only.
+
 # Project Outpost — Design Direction: Pressure, Time and Endgame
 
 > **SUPERSEDED** by [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md) (v2.0, complete). Kept for history and reasoning only; where they differ, the GDD wins.

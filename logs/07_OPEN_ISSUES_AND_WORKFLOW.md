@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`../design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`../logs/13_R1_EXECUTION_PLAN.md`](../logs/13_R1_EXECUTION_PLAN.md) where they disagree. Keep this file for history and detail only.
+
 # Next work and AI contribution protocol
 ## Current release gate
 P0–P11 scope is complete, v0.20 release candidate. Do not invent P12 or a broad feature expansion by default. Owner's next useful action is an actual phone session. Technical correctness is strong under tested scenarios but tests cannot establish whether this is fun.
