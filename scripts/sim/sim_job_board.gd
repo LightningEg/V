@@ -551,7 +551,7 @@ func gather_open(kind: String) -> bool:
 	var world = sim()
 	var target := int(world.faction.targets.get(kind, -1))
 	var ledger: Ledger = world.inventory
-	if ledger.free_storage() <= 0 or not world.fields.has_any(kind):
+	if ledger.free_storage() <= 0 or not world.fields.has_gatherable(kind):
 		return false
 	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
 
@@ -590,22 +590,20 @@ func unassigned_choice(worker) -> String:
 
 func _gather_pick(worker, carry_fallback: bool) -> String:
 	var world = sim()
-	var stock: Dictionary = world.inventory.stock_snapshot()
 	var best := ""
-	var best_need := INF
+	var best_cover := INF
+	var best_dist := INF
 	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not gather_open(kind):
 			continue
-		var target := int(world.faction.targets.get(kind, -1))
-		if worker.gather_until >= 0:
-			target = worker.gather_until
-		var basis: float = float(target) if target > 0 else maxf(1.0, float(world.inventory.storage_capacity) / 3.0)
-		var have := float(int(stock.get(kind, 0)) + _carried(kind))
-		var fill := have / basis
-		if fill < best_need - 0.000001:
+		# M1-05: the good with the fewest days of cover first, the nearer field breaking ties.
+		var cover: float = world.facts.cover_days(kind, _carried(kind))
+		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position)
+		if cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist):
 			best = kind
-			best_need = fill
+			best_cover = cover
+			best_dist = dist
 	if best != "":
 		return best
 	if not carry_fallback:

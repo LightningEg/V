@@ -115,7 +115,10 @@ func _nodes() -> void:
 			only[id] = true
 	check(f.claim("wood", f.nodes[far]["point"], 99, INF, only) == "", "people do not gather under the fog")
 	sim.settlement.revealed[Valley.section_at(f.nodes[far]["point"])] = true
-	check(f.claim("wood", f.nodes[far]["point"], 99, INF, only) == far, "once explored, they do")
+	# M1-05: explored is not enough any more; a valley node outside owned land is never chosen.
+	check(f.claim("wood", f.nodes[far]["point"], 99, INF, only) == "", "explored but not owned land: still not chosen (M1-05)")
+	sim.settlement.owned[Valley.section_at(f.nodes[far]["point"])] = true
+	check(f.claim("wood", f.nodes[far]["point"], 99, INF, only) == far, "once the section is owned, they do")
 	# Valley trees grow back where they stand (they do not move into the town forest).
 	f.take_node(far, 999)
 	check(f.nodes.has(far) and int(f.nodes[far]["regrow"]) > 0, "a cut valley tree grows back in place")

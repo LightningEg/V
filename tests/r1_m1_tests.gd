@@ -42,6 +42,7 @@ func _run() -> void:
 	_behaviour()
 	_counts()
 	_limits()
+	_cover()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -119,6 +120,20 @@ func _behaviour() -> void:
 	assign(pin, 0, "maker")
 	var staffed: Dictionary = pin.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
 	check(staffed["ok"] and pin.workers[0].workplace == "" and pin.workers[1].workplace == well, "(+) pins an Unassigned person, not the Maker who is the builder for a waiting site")
+	# A pinned Unassigned person becomes a Maker and really operates (Unassigned people only gather).
+	var op := fixture(806)
+	for kind in ["wood", "scrap", "food"]:
+		op.faction.set_target(kind, 0)
+	op.settlement.place("well", spot(op, "well"), false, [])
+	op.sync_stations()
+	var op_well: String = ""
+	for sid in op.station_ids():
+		if sid.begins_with("well"):
+			op_well = sid
+	check(op.apply({"cmd": "jobs", "action": "workplace", "id": 2, "target": op_well})["ok"] and op.workers[2].requested_role == "maker", "pinning an Unassigned person makes them a Maker")
+	for i in range(1000):
+		op.step()
+	check(op.stations[op_well].cycles > 0, "and they operate the station (%d cycles)" % op.stations[op_well].cycles)
 
 ## M1-02: job counts with trait-based picking.
 func _counts() -> void:
@@ -214,6 +229,41 @@ func _limits() -> void:
 	check(not sim.has_method("set_priority_order") and not sim.job_board.has_method("set_priority_order") and not "priority_order" in sim.job_board, "the priority order command and state are gone")
 	var refused: Dictionary = sim.apply({"cmd": "jobs", "action": "order", "order": ["food", "scrap", "wood", "supply", "build", "storage"]})
 	check(not refused["ok"], "the old priority order command is refused")
+
+## M1-05: gather by days of cover.
+func _cover() -> void:
+	var sim := fixture(830)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 300)
+	sim.inventory.receive_worker("food", 5)
+	var zeros := {}
+	for good in sim.inventory.stock_snapshot():
+		zeros[good] = 0
+	var used := zeros.duplicate()
+	used["wood"] = 16
+	used["food"] = 5
+	used["scrap"] = 10
+	sim.facts.days = [{"made": zeros.duplicate(), "used": used}]
+	var wood_cover: float = sim.facts.cover_days("wood")
+	var food_cover: float = sim.facts.cover_days("food")
+	var stock: Dictionary = sim.inventory.stock_snapshot()
+	check(absf(wood_cover - float(stock["wood"]) / 16.0) < 0.001 and absf(food_cover - float(stock["food"]) / 5.0) < 0.001 and wood_cover > food_cover, "cover days = stock over yesterday's use (wood %.1f, food %.1f)" % [wood_cover, food_cover])
+	check(sim.facts.good_row("wood")["cover_days"] == wood_cover and sim.facts.daily_use("components") == 1.0, "the facts row carries cover_days and the daily use is at least 1")
+	assign(sim, 0, "gatherer")
+	check(sim.job_board.gatherer_choice(sim.workers[0]) == "food", "with wood %.1f days and food %.1f days of cover, a free Gatherer picks food" % [wood_cover, food_cover])
+	for id in sim.fields.order:
+		if sim.fields.nodes[id]["kind"] == "food":
+			sim.fields.nodes[id]["units"] = 0
+	check(sim.job_board.gatherer_choice(sim.workers[0]) == "wood", "an empty field is skipped: food has no node left, so wood beats scrap")
+	# Valley nodes outside owned land are never chosen.
+	var far := fixture(831)
+	for id in far.fields.order.duplicate():
+		if far.fields.nodes[id]["kind"] == "wood":
+			far.fields.nodes[id]["units"] = 0
+	far.fields.register("wood_vtest", "wood", Vector3(-20.0, 0.0, -20.0))
+	check(not far.settlement.owned.has(Vector2i(0, 0)) and not far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "", "a valley node outside owned land is never chosen")
+	far.settlement.owned[Vector2i(0, 0)] = true
+	check(far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "wood_vtest", "the same node is chosen once its section is owned")
 
 func _old_save() -> void:
 	var cfg := Config.load_data()

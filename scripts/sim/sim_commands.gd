@@ -294,6 +294,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Only Makers work at stations."
 				return
 			pinned.workplace = wtarget
+			if wtarget != "" and pinned.requested_role != "maker":
+				sim.faction.assign(pinned.recruit_id, "maker")
+				pinned.request_role("maker")
 			if pinned.job.get("type") == "operate" and pinned.job.get("station") != wtarget and wtarget != "":
 				pinned.job = {}
 			result["ok"] = true
@@ -333,7 +336,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					continue
 				# Someone stranded with no walkable route cannot take the new role (it starts only after
 				# the walk home), so the pin would never begin: pick a person who can move.
-				if w.state == "path blocked":
+				if w.state == "path blocked" or not _can_change_role(w):
 					continue
 				var rank := 0.0 if w.requested_role == "maker" else (1.0 if w.requested_role == "unassigned" else 2.0)
 				# A Maker who is building, or while a site waits, is the builder: pinning them would stall
@@ -347,7 +350,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if pick == null:
 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
 				return
-			if pick.requested_role not in ["unassigned", "maker"]:
+			# A pinned person is a Maker (Unassigned people only gather, so they would never operate).
+			if pick.requested_role != "maker":
 				sim.faction.assign(pick.recruit_id, "maker")
 				pick.request_role("maker")
 			pick.workplace = sid
@@ -560,3 +564,12 @@ static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	sim.apply({"cmd": "faction", "action": "assign", "id": worst.recruit_id, "value": "unassigned"})
 	result["ok"] = true
 	result["reason"] = "%s is Unassigned now." % (worst.person_name if worst.person_name != "" else "Someone")
+
+## A role change starts with the walk home (or to a drop-off with cargo); someone who has no route there
+## would stay stranded and the new job would never begin.
+static func _can_change_role(w) -> bool:
+	if w.settlement == null:
+		return true
+	if w.cargo > 0:
+		return not w.settlement.deposit_route(w.position, w.cargo_kind).is_empty()
+	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()

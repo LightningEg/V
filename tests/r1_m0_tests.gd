@@ -226,7 +226,7 @@ func _m0_02_fixes() -> void:
 	var stuck = sim.workers[0]
 	var free = sim.workers[1]
 	stuck.position = sim.stations[well].point
-	free.position = sim.stations[well].point + Vector3(8, 0, 0)
+	free.position = free.home # a spot with a route home (the pin also checks that now)
 	stuck.state = "path blocked"
 	free.state = "target met"
 	var staffed: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})

@@ -10,7 +10,7 @@ static func finish_sites(world, max_seconds: float = 600.0) -> bool:
 	var crew: Array = []
 	for pass_index in range(2):
 		for w in world.sim.workers:
-			var idle: bool = w.requested_role == "idle"
+			var idle: bool = w.requested_role == "unassigned"
 			if crew.size() < 2 and (idle == (pass_index == 0)) and w.requested_role != "guard" and w.health_status == "healthy" and not crew.has(w):
 				crew.append(w)
 	if crew.size() < 2:

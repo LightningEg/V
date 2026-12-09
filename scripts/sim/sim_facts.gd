@@ -85,6 +85,16 @@ func _average(key: String, good: String, last: int) -> float:
 		total += float(days[i][key][good])
 	return total / float(count)
 
+## Measured use of a good yesterday (house supplies, station inputs, construction), at least 1 so a
+## good nobody uses yet still has a finite cover.
+func daily_use(good: String) -> float:
+	var yesterday := float(days[days.size() - 1]["used"][good]) if not days.is_empty() else 0.0
+	return maxf(1.0, yesterday)
+
+## Days of cover (M1-05): stock (plus what is already on its way, `extra`) over the daily use.
+func cover_days(good: String, extra: int = 0) -> float:
+	return float(int(sim.inventory.stock_snapshot()[good]) + extra) / daily_use(good)
+
 ## One row of the per-good table.
 func good_row(good: String) -> Dictionary:
 	var made_yesterday := float(days[days.size() - 1]["made"][good]) if not days.is_empty() else 0.0
@@ -105,7 +115,7 @@ func good_row(good: String) -> Dictionary:
 	var runs_out := -1.0
 	if net < -0.001 and stock > 0:
 		runs_out = float(stock) / -net
-	return {"good": good, "stock": stock, "made_per_day": made_avg, "used_per_day": used_avg, "made_yesterday": made_yesterday, "used_yesterday": used_yesterday, "trend": trend, "runs_out_days": runs_out}
+	return {"good": good, "stock": stock, "made_per_day": made_avg, "used_per_day": used_avg, "made_yesterday": made_yesterday, "used_yesterday": used_yesterday, "trend": trend, "runs_out_days": runs_out, "cover_days": cover_days(good)}
 
 func rows() -> Array:
 	var out: Array = []
