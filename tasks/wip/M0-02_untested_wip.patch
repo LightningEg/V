@@ -1,0 +1,181 @@
+diff --git a/data/balance.json b/data/balance.json
+index dd94acb..300ac63 100644
+--- a/data/balance.json
++++ b/data/balance.json
+@@ -248,6 +248,7 @@
+     ],
+     "max_steps_per_frame": 48,
+     "daylight_seconds": 90,
++    "night_sleep": false,
+     "season_days": [
+       6,
+       6,
+diff --git a/data/buildings.json b/data/buildings.json
+index 9de9c08..f1d714e 100644
+--- a/data/buildings.json
++++ b/data/buildings.json
+@@ -709,6 +709,7 @@
+     },
+     {
+       "id": "lamp_post",
++      "retired": true,
+       "name": "Lamp post",
+       "size": [
+         1,
+diff --git a/data/tiers.json b/data/tiers.json
+index aacd0ac..e8808bc 100644
+--- a/data/tiers.json
++++ b/data/tiers.json
+@@ -26,7 +26,6 @@
+         "herb_garden",
+         "clinic",
+         "barracks",
+-        "lamp_post",
+         "farm"
+       ],
+       "house_level": 1,
+diff --git a/scripts/core/balance_config.gd b/scripts/core/balance_config.gd
+index 0060148..61eaa36 100644
+--- a/scripts/core/balance_config.gd
++++ b/scripts/core/balance_config.gd
+@@ -296,6 +296,8 @@ static func validate_clock(clock: Variant) -> String:
+ 	for count in clock["season_days"]:
+ 		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
+ 			return "clock.season_days must be whole days"
++	if clock.has("night_sleep") and not clock["night_sleep"] is bool:
++		return "clock.night_sleep must be true or false"
+ 	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
+ 		return "Invalid clock.default_difficulty"
+ 	var speeds: Variant = clock.get("speeds")
+diff --git a/scripts/core/session_save.gd b/scripts/core/session_save.gd
+index 7c5801c..707b350 100644
+--- a/scripts/core/session_save.gd
++++ b/scripts/core/session_save.gd
+@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
+ const Threats=preload("res://scripts/systems/threats.gd")
+ const Autonomy=preload("res://scripts/systems/autonomy.gd")
+ const Content=preload("res://scripts/core/content.gd")
+-const VERSION:=13
+-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
++const VERSION:=14
++const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13]
+ const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+ const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
+ const Nests=preload("res://scripts/sim/sim_nests.gd")
+@@ -21,6 +21,7 @@ const Facts=preload("res://scripts/sim/sim_facts.gd")
+ const Paths=preload("res://scripts/sim/sim_paths.gd")
+ const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
+ const DayNight=preload("res://scripts/sim/sim_daynight.gd")
++const Retired=preload("res://scripts/core/retired_buildings.gd")
+ const Housing=preload("res://scripts/sim/sim_housing.gd")
+ const Site=preload("res://scripts/sim/sim_site.gd")
+ const Station=preload("res://scripts/sim/sim_station.gd")
+@@ -258,6 +259,13 @@ static func _migrate_v9(data: Dictionary) -> void:
+ 			if record is Dictionary and record.get("kind")=="workshop":
+ 				record["kind"]="ammo_bench"
+ 
++## v14 (PD-20, owner 2026-12-08): lamp posts are retired because night is only scenery. Each old
++## lamp post (and unfinished lamp site) is removed with a full refund of everything it cost and
++## held; the Nothing-deleted rule is in retired_buildings.gd.
++const RETIRED_LAMP:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scrap":3},{"planks":4,"metal":2}]}}
++static func _migrate_v14(data: Dictionary) -> void:
++	Retired.retire(data,RETIRED_LAMP)
++
+ static func _pad_goods(d: Dictionary) -> void:
+ 	for kind in Ledger.KINDS:
+ 		if not d.has(kind):
+@@ -278,6 +286,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 			_migrate_v8(data)
+ 		if source_schema<9:
+ 			_migrate_v9(data)
++		if source_schema<14:
++			_migrate_v14(data)
+ 	var sim_state: Variant=data.get("sim")
+ 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
+ 		return {}
+@@ -388,6 +398,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 	gear.reserve=gd["reserve"]
+ 	gear.ammo_locker=gd["locker"]
+ 	var ld: Dictionary=data["ledger"]
++	if source_schema<14 and ld.get("cache") is Dictionary:
++		# Refunds of retired buildings that found no room in storage wait in the cache (never deleted).
++		var cached:=0
++		for good in ld["cache"]:
++			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
++		stock.cache_capacity=maxi(stock.cache_capacity,cached)
+ 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
+ 		return {}
+ 	if source_schema<5:
+diff --git a/scripts/sim/sim_daynight.gd b/scripts/sim/sim_daynight.gd
+index fe88c67..60bbfcc 100644
+--- a/scripts/sim/sim_daynight.gd
++++ b/scripts/sim/sim_daynight.gd
+@@ -20,6 +20,8 @@ var sim:
+ 	get:
+ 		return _world_ref.get_ref() if _world_ref != null else null
+ var enabled := true
++## False (the game): night changes only the look. True: the old rules (bed, lamps) apply.
++var night_sleep := true
+ ## lamp id -> {"fuel": n, "lit": bool, "burned": n}
+ var lamps: Dictionary = {}
+ var _cache_tick := -1000
+@@ -28,6 +30,10 @@ var _request_points: Array = []
+ 
+ func configure(world) -> void:
+ 	_world_ref = weakref(world)
++	# PD-20 (owner decision 2026-12-08): night is cosmetic. With clock.night_sleep false nobody
++	# goes to bed and work never stops at night (the clock, the dusk/dawn events and the visual
++	# night stay). The sleep/lamp rules remain only for fixtures that turn night_sleep back on.
++	night_sleep = bool(world.config["clock"].get("night_sleep", true))
+ 
+ # --- seasons ----------------------------------------------------------------
+ func season() -> String:
+@@ -207,7 +213,7 @@ func early_bird_awake(worker) -> bool:
+ 	return worker.survivor_trait == "early_bird" and sim.clock.night_progress() < sim.housing.trait_effect(worker, "night_fraction")
+ 
+ func may_work(worker) -> bool:
+-	if not is_night() or worker.requested_role == "guard":
++	if not night_sleep or not is_night() or worker.requested_role == "guard":
+ 		return true
+ 	if early_bird_awake(worker):
+ 		return true
+@@ -228,6 +234,13 @@ func rest_step(worker, delta: float) -> bool:
+ 	if not enabled or worker.health_status != "healthy":
+ 		worker.sleeping = false
+ 		return false
++	if not night_sleep:
++		if worker.sleeping:
++			# A save from before PD-20 may hold sleepers: wake them and send them back to work.
++			worker.sleeping = false
++			worker.route.clear()
++			worker._start_role()
++		return false
+ 	if worker.sleeping:
+ 		if not sim.clock.is_night() or may_work(worker):
+ 			worker.sleeping = false
+diff --git a/scripts/systems/settlement.gd b/scripts/systems/settlement.gd
+index 83be29c..d6aaa1a 100644
+--- a/scripts/systems/settlement.gd
++++ b/scripts/systems/settlement.gd
+@@ -450,6 +450,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
+ 	if kind=="paving":
+ 		return {"ok":false,"reason":"Use the paving command on a cell."}
+ 	var building_spec:=spec(kind)
++	if not restoring_layout and bool(building_spec.get("retired",false)):
++		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
+ 	if not restoring_layout and not has_blueprint(kind):
+ 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
+ 	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
+diff --git a/scripts/ui/strategy_panel.gd b/scripts/ui/strategy_panel.gd
+index 9691246..f61fe47 100644
+--- a/scripts/ui/strategy_panel.gd
++++ b/scripts/ui/strategy_panel.gd
+@@ -35,7 +35,7 @@ var preview_reason:=""
+ var preview_elapsed:=0.0
+ const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+ const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
+-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","lamp_post","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
++const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
+ var cards: Dictionary={}
+ var pave_button: Button
+ func _ready() -> void:
