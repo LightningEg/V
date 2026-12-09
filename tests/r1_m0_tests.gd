@@ -143,7 +143,7 @@ func _m0_02() -> void:
 	world.sim.settlement.allow_retired = false
 	var base := Save.capture(world)
 	var before := goods_total(world.sim.inventory)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14) and Save.LEGACY_VERSIONS.has(15), "the save is schema 16 and v13, v14 and v15 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 17 and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(16), "the save is schema 17 and v13 to v16 are legacy versions")
 	var v13 := base.duplicate(true)
 	v13["schema"] = 13
 	v13["buildings"].append({"kind": "lamp_post", "anchor": cell, "rotated": false, "access": placed["access"], "priority": "normal", "level": 2})
@@ -226,7 +226,7 @@ func _m0_02_fixes() -> void:
 	var stuck = sim.workers[0]
 	var free = sim.workers[1]
 	stuck.position = sim.stations[well].point
-	free.position = sim.stations[well].point + Vector3(8, 0, 0)
+	free.position = free.home # a spot with a route home (the pin also checks that now)
 	stuck.state = "path blocked"
 	free.state = "target met"
 	var staffed: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
@@ -353,7 +353,7 @@ func _m0_04() -> void:
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
 	var before := goods_total(world.sim.inventory)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(13), "the save is schema 16 and v13 is a legacy version")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 17 and Save.LEGACY_VERSIONS.has(13), "the save is schema 17 and v13 is a legacy version")
 	var cell := Vector2i(9, 9)
 	var hq_cell := Vector2i(12, 12)
 	var access := Vector3(0.5, 0.0, 4.5)

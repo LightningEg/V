@@ -511,6 +511,7 @@ func tick_stations(delta: float) -> void:
 	for id in station_ids():
 		var station = stations[id]
 		var cycles_before: int = station.cycles
+		station.at_limit = job_board.limit_reached(station)
 		station.step(delta, operators_at(station))
 		if station.cycles > cycles_before:
 			for worker in workers:

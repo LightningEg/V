@@ -9,8 +9,9 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 var _sim: WeakRef
-## Player-ordered job categories, first = most important.
-var priority_order: Array = []
+## Fixed job category order for tie-breaks and request weights (data: jobs.category_order). Not a player
+## control since M1-03: the stock limit is the only station control.
+var category_order: Array = []
 ## Storage rules: keep at least this much of a good in the HQ ("keep X at HQ").
 var keep_at_hq: Dictionary = {}
 ## Keep rules for every other holder: holder id -> {good: amount} (GDD 18.2 storage rules).
@@ -23,7 +24,7 @@ var max_stock: Dictionary = {}
 
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
-	priority_order = cfg["jobs"]["priority_default"].duplicate()
+	category_order = cfg["jobs"]["category_order"].duplicate()
 	max_stock = {}
 	var limits: Dictionary = cfg["jobs"].get("default_max_stock", {})
 	for good in limits:
@@ -49,19 +50,10 @@ func stock_room(kind: String) -> int:
 func sim():
 	return _sim.get_ref() if _sim != null else null
 
-func set_priority_order(order: Array) -> bool:
-	if order.size() != priority_order.size():
-		return false
-	for category in priority_order:
-		if order.count(category) != 1:
-			return false
-	priority_order = order.duplicate()
-	return true
-
 ## Category weight: the first category weighs the most.
 func category_weight(category: String) -> float:
-	var rank := priority_order.find(category)
-	return float(priority_order.size() - rank) if rank >= 0 else 1.0
+	var rank := category_order.find(category)
+	return float(category_order.size() - rank) if rank >= 0 else 1.0
 
 func building_weight(anchor: Vector2i, include_sites: bool = false) -> float:
 	var weights: Dictionary = sim().config["jobs"]["building_weights"]
@@ -121,8 +113,9 @@ func best_build_site(worker) -> String:
 func holder_point(id: String) -> Vector3:
 	return Settlement.HQ if id == Ledger.HQ_ID else sim().inventory.holder_position(id)
 
-func station_weight(station) -> float:
-	return building_weight(station.anchor)
+## Station priority is gone (M1-03): every station weighs the same; stock decides.
+func station_weight(_station) -> float:
+	return 1.0
 
 ## Every currently open transport request, net of goods already in transit.
 func transport_jobs() -> Array:
@@ -493,18 +486,46 @@ func best_operator_station(worker) -> String:
 	if worker.workplace != "":
 		return pinned_station(worker)
 	var best := ""
-	var best_score := -1.0
+	var best_need := -1.0
+	var best_dist := INF
+	var best_workable := false
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier):
+		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier) or limit_reached(station):
 			continue
-		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
-		if not (station.has_inputs() and station.output_fits()):
-			score *= 0.1
-		if score > best_score + 0.000001:
+		var workable: bool = station.has_inputs() and station.output_fits()
+		var need := stock_need(station)
+		var dist: float = Rules.planar_delta(worker.position, station.point).length()
+		# Workable first, then the product furthest below its limit, then the nearest.
+		var better := false
+		if best == "" or workable != best_workable:
+			better = best == "" or workable
+		elif absf(need - best_need) > 0.000001:
+			better = need > best_need
+		else:
+			better = dist < best_dist - 0.000001
+		if better:
 			best = sid
-			best_score = score
+			best_need = need
+			best_dist = dist
+			best_workable = workable
 	return best
+
+## How far a station's product is below its limit: (limit - stock) / limit, 1.0 with no limit.
+func stock_need(station) -> float:
+	var product := _product_of(station)
+	if product == "" or not max_stock.has(product) or int(max_stock[product]) <= 0:
+		return 1.0
+	var stored: float = float(sim().inventory.stock_snapshot().get(product, 0)) + float(in_transit_to_storage(product))
+	return clampf((float(max_stock[product]) - stored) / float(max_stock[product]), 0.0, 1.0)
+
+## True when storage holds the player's limit of this station's product ("stock reached").
+func limit_reached(station) -> bool:
+	var product := _product_of(station)
+	return product != "" and max_stock.has(product) and stock_room(product) <= 0
+
+func _product_of(station) -> String:
+	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""
 
 ## The station a pinned operator works at, or "" while it cannot (not eligible or no free spot).
 func pinned_station(worker) -> String:
@@ -530,7 +551,7 @@ func gather_open(kind: String) -> bool:
 	var world = sim()
 	var target := int(world.faction.targets.get(kind, -1))
 	var ledger: Ledger = world.inventory
-	if ledger.free_storage() <= 0 or not world.fields.has_any(kind):
+	if ledger.free_storage() <= 0 or not world.fields.has_gatherable(kind):
 		return false
 	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
 
@@ -544,7 +565,7 @@ func _carried(kind: String) -> int:
 ## Generalist: the best available job among gather (food/wood/scrap) and transport (supply/storage),
 ## in the player's category order. Returns "wood"/"scrap"/"food"/"transporter" or "".
 func generalist_choice(worker) -> String:
-	for category in priority_order:
+	for category in category_order:
 		match str(category):
 			"food", "wood", "scrap":
 				if gather_open(category):
@@ -569,22 +590,20 @@ func unassigned_choice(worker) -> String:
 
 func _gather_pick(worker, carry_fallback: bool) -> String:
 	var world = sim()
-	var stock: Dictionary = world.inventory.stock_snapshot()
 	var best := ""
-	var best_need := INF
-	for category in priority_order:
+	var best_cover := INF
+	var best_dist := INF
+	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not gather_open(kind):
 			continue
-		var target := int(world.faction.targets.get(kind, -1))
-		if worker.gather_until >= 0:
-			target = worker.gather_until
-		var basis: float = float(target) if target > 0 else maxf(1.0, float(world.inventory.storage_capacity) / 3.0)
-		var have := float(int(stock.get(kind, 0)) + _carried(kind))
-		var fill := have / basis
-		if fill < best_need - 0.000001:
+		# M1-05: the good with the fewest days of cover first, the nearer field breaking ties.
+		var cover: float = world.facts.cover_days(kind, _carried(kind))
+		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position)
+		if cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist):
 			best = kind
-			best_need = fill
+			best_cover = cover
+			best_dist = dist
 	if best != "":
 		return best
 	if not carry_fallback:

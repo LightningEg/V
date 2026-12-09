@@ -834,7 +834,7 @@ func _refresh_house_icons() -> void:
 				badge.set_meta("tier",tier_name)
 
 ## Station fact icons: waiting for input, output full, no operator (hidden while working).
-const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator"}
+const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"output_full"}
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
@@ -1741,18 +1741,6 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		faction.last_result = "Not while fighting or paused."
 		return false
 	var success := false
-	if action=="job_move":
-		# Reorder one job category up or down (id = its position in the list).
-		var order: Array=sim.job_board.priority_order.duplicate()
-		var swap:=id-1 if value=="up" else id+1
-		if id<0 or id>=order.size() or swap<0 or swap>=order.size():
-			return false
-		var moved: Variant=order[id]
-		order[id]=order[swap]
-		order[swap]=moved
-		var reordered:=_run_command({"cmd":"jobs","action":"order","order":order})
-		notice=reordered["reason"]
-		return reordered["ok"]
 	if action=="look":
 		if id>=0 and id<recruits.size():
 			_facts_focus(sim.workers[id].position)
@@ -2513,7 +2501,6 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.clock.restore(data["sim"])
 	sim.housing.restore(data["housing"])
 	sim.daynight.restore(data["daynight"])
-	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()

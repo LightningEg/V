@@ -161,6 +161,33 @@ func _point_in(cell: Vector2i, rng: RandomNumberGenerator) -> Vector3:
 func units_of(id: String) -> int:
 	return int(nodes[id]["units"]) if nodes.has(id) else 0
 
+## A node a gatherer may walk to (M1-05): it holds something and, in the valley, lies in owned land
+## with no uncleared nest nearby. Valley nodes outside owned land are never chosen.
+func gatherable(id: String) -> bool:
+	if not nodes.has(id) or int(nodes[id]["units"]) <= 0:
+		return false
+	var node: Dictionary = nodes[id]
+	if is_valley_node(id):
+		if not sim.settlement.owned.has(Valley.section_at(node["point"])):
+			return false
+		if sim.nests.danger_at(node["point"], 3.0) != "":
+			return false
+	return true
+
+func has_gatherable(kind: String) -> bool:
+	for id in order:
+		if nodes[id]["kind"] == kind and gatherable(id):
+			return true
+	return false
+
+## Distance to the nearest gatherable node of a kind (INF when there is none).
+func nearest_gatherable_distance(kind: String, from: Vector3) -> float:
+	var best := INF
+	for id in order:
+		if nodes[id]["kind"] == kind and gatherable(id):
+			best = minf(best, Rules.planar_delta(from, nodes[id]["point"]).length())
+	return best
+
 func has_any(kind: String) -> bool:
 	for id in order:
 		if nodes[id]["kind"] == kind and int(nodes[id]["units"]) > 0:
@@ -200,13 +227,7 @@ func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = IN
 	var fallback_d := INF
 	for id in order:
 		var node: Dictionary = nodes[id]
-		if node["kind"] != kind or int(node["units"]) <= 0 or skip.has(id):
-			continue
-		# Phase A: people only go where the fog has lifted.
-		if is_valley_node(id) and not sim.settlement.is_revealed(Valley.section_at(node["point"])):
-			continue
-		# Phase D: nobody gathers near an uncleared nest (danger only by choice).
-		if is_valley_node(id) and sim.nests.danger_at(node["point"], 3.0) != "":
+		if node["kind"] != kind or skip.has(id) or not gatherable(id):
 			continue
 		var d: float = Rules.planar_delta(from, node["point"]).length()
 		if d > max_distance:

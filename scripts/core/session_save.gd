@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=16
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+const VERSION:=17
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -59,7 +59,7 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
+		"jobs":{"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
 		"neighbors":world.sim.neighbors.snapshot(),
@@ -298,6 +298,17 @@ static func _migrate_v16(data: Dictionary) -> void:
 			var old: String=str(faction["assignments"][id])
 			faction["assignments"][id]="trader" if traders.has(int(id)) else Roles.canonical(old)
 
+## v17 (M1-03, master 4.2): the job priority order is gone (the stock limit is the only station control);
+## stations gain the "stock_reached" fact. Old saves drop jobs.order and get a zero fact.
+static func _migrate_v17(data: Dictionary) -> void:
+	if data.get("jobs") is Dictionary:
+		data["jobs"].erase("order")
+	if data.get("stations") is Dictionary:
+		for id in data["stations"]:
+			var record: Variant=data["stations"][id]
+			if record is Dictionary and record.get("facts") is Dictionary and not record["facts"].has("stock_reached"):
+				record["facts"]["stock_reached"]=0.0
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -324,6 +335,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v15(data)
 		if source_schema<16:
 			_migrate_v16(data)
+		if source_schema<17:
+			_migrate_v17(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -631,12 +644,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	else:
 		# Older saves had no sites; nothing is reserved.
 		stock.restore_site_reservations({})
-	var jobs_data: Variant=data.get("jobs",{"order":cfg["jobs"]["priority_default"].duplicate(),"keep":{}})
-	if not jobs_data is Dictionary or not jobs_data.get("order") is Array or jobs_data["order"].size()!=cfg["jobs"]["priority_default"].size() or not jobs_data.get("keep") is Dictionary:
+	var jobs_data: Variant=data.get("jobs",{"keep":{}})
+	if not jobs_data is Dictionary or not jobs_data.get("keep") is Dictionary:
 		return {}
-	for category in cfg["jobs"]["priority_default"]:
-		if jobs_data["order"].count(category)!=1:
-			return {}
 	for good in jobs_data["keep"]:
 		if not good in Ledger.KINDS or not integer(jobs_data["keep"][good],1,stock.holder_capacity(Ledger.HQ_ID)):
 			return {}

@@ -156,6 +156,9 @@ static func station_reason(sim, st) -> String:
 						sources.append("the " + building_name(content, str(src["building"])))
 				return "Needs %s and storage has none: it comes from %s" % [gname, " or ".join(sources) if not sources.is_empty() else "trade"]
 			return "Waiting for inputs"
+		"stock_reached":
+			var limit_product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+			return "Stock reached: storage holds your limit of %d %s, so it rests (Limit + on this card)" % [int(sim.job_board.max_stock.get(limit_product, 0)), good_name(content, limit_product)]
 		"output_full":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			if product != "" and sim.job_board.max_stock.has(product) and sim.job_board.stock_room(product) <= 0:

@@ -347,14 +347,14 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 	if ammo.is_empty() or int(ammo["inputs"].get("scrap", -1)) != int(recipe["scrap"]) or int(ammo["outputs"].get("ammo", -1)) != int(recipe["rounds"]):
 		return "combat.ammo_recipe must match the ammo recipe in data/recipes.json"
 	var jobs: Variant = data.get("jobs")
-	if not jobs is Dictionary or not jobs.get("priority_default") is Array or not jobs.get("building_weights") is Dictionary:
+	if not jobs is Dictionary or not jobs.get("category_order") is Array or not jobs.get("building_weights") is Dictionary:
 		return "Missing jobs section"
-	var order: Array = jobs["priority_default"]
+	var order: Array = jobs["category_order"]
 	if order.size() != JOB_CATEGORIES.size():
-		return "jobs.priority_default must list every category once"
+		return "jobs.category_order must list every category once"
 	for category in JOB_CATEGORIES:
 		if order.count(category) != 1:
-			return "jobs.priority_default must list every category once"
+			return "jobs.category_order must list every category once"
 	for key in ["low", "normal", "high"]:
 		if not _positive(jobs["building_weights"].get(key)):
 			return "Invalid jobs.building_weights." + key
