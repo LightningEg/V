@@ -42,6 +42,8 @@ var cargo_text: Label
 signal restart_command
 signal sound_command
 signal display_command
+signal text_command
+var text_button: Button
 var display_button: Button
 signal close_management
 var cache_panel: PanelContainer
@@ -81,12 +83,16 @@ func _ready() -> void:
 	panel.offset_left = 12
 	panel.offset_right = -12
 	panel.offset_top = 12
-	panel.add_theme_stylebox_override("panel",_skin())
+	# M2-10: the four rows must stay within 190 px at 540x960, so the HUD panel is tighter than the others.
+	var hud_skin := _skin()
+	hud_skin.content_margin_top = 4
+	hud_skin.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel",hud_skin)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
 	hud_rows = column
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation",4)
+	column.add_theme_constant_override("separation",2)
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
@@ -126,8 +132,8 @@ func _ready() -> void:
 	column.add_child(bars)
 	health = _bar(bars,Color("#8baf83"))
 	cargo = _bar(bars,Color("#d3ac65"))
-	health.custom_minimum_size.y = 36
-	cargo.custom_minimum_size.y = 36
+	health.custom_minimum_size.y = 30
+	cargo.custom_minimum_size.y = 30
 	health_text = _bar_text(health)
 	cargo_text = _bar_text(cargo)
 	for bar in [health, cargo]:
@@ -262,6 +268,7 @@ func _build_menu() -> void:
 	var settings: VBoxContainer = _menu_pages["settings"]
 	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
+	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
 	for item in [["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
@@ -551,6 +558,9 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
 	activity_bar.value=clampf(fraction,0.0,1.0) if gathering else clampf(1.0-cooldown/0.8,0.0,1.0)
 	activity_fill.bg_color=Color("#e2bc78") if gathering else Color("#df9478")
+
+func set_text_size(percent: int) -> void:
+	text_button.text = "Text size: %d%%" % percent
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"

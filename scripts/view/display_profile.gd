@@ -1,7 +1,9 @@
 extends RefCounted
 const PATH="user://outpost-display.cfg"
 const MODES=["battery","balanced","detail"]
+const TEXT_SCALES=[100,115,130]
 var mode:="balanced"
+var text_scale:=100
 var persisted:=false
 func load_setting(path: String=PATH) -> void:
 	var cfg:=ConfigFile.new()
@@ -9,6 +11,9 @@ func load_setting(path: String=PATH) -> void:
 		var value: Variant=cfg.get_value("display","profile","balanced")
 		if value is String and MODES.has(value):
 			mode=value
+		var scale: Variant=cfg.get_value("display","text_scale",100)
+		if scale is int and TEXT_SCALES.has(scale):
+			text_scale=scale
 func apply(world) -> void:
 	var sun:=world.get_node_or_null("Sun") as DirectionalLight3D
 	if sun!=null:
@@ -28,7 +33,23 @@ func choose(value: String,world,path: String=PATH,save: bool=true) -> bool:
 	if save:
 		var cfg:=ConfigFile.new()
 		cfg.set_value("display","profile",mode)
+		cfg.set_value("display","text_scale",text_scale)
 		persisted=cfg.save(path)==OK
 	return true
 func cycle(world,save: bool=true) -> void:
 	choose(MODES[(MODES.find(mode)+1)%MODES.size()],world,PATH,save)
+
+## M2-10: text size 100 / 115 / 130 %, kept next to the display profile (not in the game save).
+func choose_text(value: int,path: String=PATH,save: bool=true) -> bool:
+	if not TEXT_SCALES.has(value):
+		return false
+	text_scale=value
+	if save:
+		var cfg:=ConfigFile.new()
+		cfg.load(path)
+		cfg.set_value("display","profile",mode)
+		cfg.set_value("display","text_scale",text_scale)
+		persisted=cfg.save(path)==OK
+	return true
+func cycle_text(save: bool=true) -> void:
+	choose_text(TEXT_SCALES[(TEXT_SCALES.find(text_scale)+1)%TEXT_SCALES.size()],PATH,save)

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## (scripts/ui/facts_data.gd) and can be tapped: a row about a good looks at where it is made, a job row opens People.
 ## Nothing here changes the game.
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const FactsData=preload("res://scripts/ui/facts_data.gd")
 const StateBar=preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip=preload("res://scripts/ui/components/goods_chip.gd")
@@ -158,3 +159,4 @@ func refresh(world,show_panel: bool) -> void:
 		_build_numbers(world)
 	else:
 		_build_storage(world)
+	TouchSizes.apply(panel,world.text_scale())

@@ -50,6 +50,19 @@ func _run() -> void:
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
 		var locator_point:=world.camera.unproject_position(world.player.player_locator.global_position)
 		check(locator_point.y>world.hud.top_panel.get_global_rect().end.y and locator_point.y<root.get_visible_rect().end.y-120.0,"player locator remains in playfield "+tag)
+		if dims==Vector2i(540,960):
+			print("HUD HEIGHT 540x960: ",world.hud.top_panel.size.y)
+			check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at 540x960 (%d px)" % int(world.hud.top_panel.size.y))
+		if dims==Vector2i(540,960):
+			for percent in [115,130]:
+				world.display_profile.choose_text(percent,"",false)
+				world.apply_text_size()
+				await wait_layout()
+				print("HUD HEIGHT at text %d%%: %d" % [percent,int(world.hud.top_panel.size.y)])
+				check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at text %d%% (%d px)" % [percent,int(world.hud.top_panel.size.y)])
+			world.display_profile.choose_text(100,"",false)
+			world.apply_text_size()
+			await wait_layout()
 		capture("hq-"+tag)
 		world.set_management(true)
 		world.hud.management_tab="faction"

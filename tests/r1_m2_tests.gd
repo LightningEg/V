@@ -48,6 +48,7 @@ func _run() -> void:
 	_building_card()
 	_person_house_field()
 	await _facts_sheet()
+	await _size_pass()
 	await process_frame
 	await process_frame
 	print("R1 M2 UI shell: %d/%d" % [n - fail, n])
@@ -236,4 +237,58 @@ func _facts_sheet() -> void:
 	world.hud.storage_requested.emit()
 	await process_frame
 	check(world.management_open and world.hud.management_tab == "facts" and panel.mode == 1, "tapping the HUD storage meter opens Facts on Storage")
+	world.queue_free()
+
+## M2-10: every control of every new panel keeps 48 px targets and 15 px text at each text scale; chips have contrast.
+func _size_pass() -> void:
+	const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
+	const DisplayProfile = preload("res://scripts/view/display_profile.gd")
+	var made := world_with("sawmill")
+	var world: World = made[0]
+	var profile := DisplayProfile.new()
+	check(profile.choose_text(115, "user://m210-test.cfg", true) and profile.text_scale == 115 and not profile.choose_text(120, "", false), "the display setting accepts 100, 115 and 130 only")
+	var reloaded := DisplayProfile.new()
+	reloaded.load_setting("user://m210-test.cfg")
+	check(reloaded.text_scale == 115, "the text size is kept with the display setting")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://m210-test.cfg"))
+	var base_clock: int = world.hud.clock_label.get_theme_font_size("font_size")
+	for percent in [100, 115, 130]:
+		world.display_profile.choose_text(percent, "", false)
+		world.hud.set_text_size(percent)
+		var small := [0, 0]
+		for view in ["faction", "build", "routes", "valley", "facts", "gear", "chains", "groups"]:
+			if view == "facts":
+				world.facts_panel.set_mode(1)
+			world.set_management(true, view)
+			world._touch_pass_tick = -1000
+			world._update_hud()
+			await process_frame
+			world.facts_panel.set_mode(0)
+		world.selection = {"type": "building", "id": made[1]}
+		world._refresh_selection()
+		world.hud.toggle_menu()
+		world._touch_pass_tick = -1000
+		world._update_hud()
+		for page in ["home", "settings", "more"]:
+			world.hud._show_menu_page(page)
+			world._touch_pass_tick = -1000
+			world._update_hud()
+			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.trade_panel, world.routes_panel, world.groups_panel, world.chains_panel, world.selection_card]:
+				var counts: Array = TouchSizes.audit(ui_root)
+				small[0] += int(counts[0])
+				small[1] += int(counts[1])
+		world.hud.close_menu()
+		check(small[0] == 0 and small[1] == 0, "at text %d%% every button is at least 48 px tall and every text at least 15 px (small buttons %d, small labels %d)" % [percent, small[0], small[1]])
+		check(world.hud.clock_label.get_theme_font_size("font_size") == maxi(15, roundi(float(base_clock) * float(percent) / 100.0)) or percent == 100, "at text %d%% UI text is scaled from its base size once (no compounding)" % percent)
+	world.display_profile.choose_text(100, "", false)
+	world.hud.set_text_size(100)
+	world._touch_pass_tick = -1000
+	world._update_hud()
+	check(world.hud.clock_label.get_theme_font_size("font_size") == base_clock, "back at 100% the text returns to its base size")
+	# Chips: text colour against the card colour.
+	var chip_text: Color = Color("#e8f0e0")
+	var chip := preload("res://scripts/ui/components/goods_chip.gd").new()
+	chip.setup("wood", "12")
+	check(TouchSizes.contrast(chip.value.get_theme_color("font_color"), Color(0.10, 0.17, 0.14)) >= 4.5 and TouchSizes.contrast(chip_text, Color("#1a2b22")) >= 4.5, "chip text has at least 4.5:1 contrast on the card and sheet colours")
+	chip.free()
 	world.queue_free()

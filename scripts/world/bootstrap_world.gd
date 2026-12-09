@@ -436,6 +436,7 @@ func _ready() -> void:
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
+	hud.text_command.connect(_cycle_text)
 	guide=Guide.new()
 	guide.name="FieldGuide"
 	add_child(guide)
@@ -479,6 +480,8 @@ func _ready() -> void:
 		display_profile.mode="detail"
 	display_profile.apply(self)
 	hud.set_display_mode(display_profile.mode)
+	hud.set_text_size(display_profile.text_scale)
+	_touch_pass_tick=-1000
 	_update_region_labels()
 	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
 	if autosave_enabled:
@@ -1039,9 +1042,9 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel,selection_card]:
 			if ui_root!=null:
-				TouchSizes.apply(ui_root)
+				TouchSizes.apply(ui_root,text_scale())
 	_refresh_wagon()
 	_refresh_world_labels()
 	_update_daylight()
@@ -1447,6 +1450,7 @@ func _refresh_selection() -> void:
 	if model.is_empty():
 		selection={}
 	selection_card.show_card(model)
+	TouchSizes.apply(selection_card,text_scale())
 
 func _input(event: InputEvent) -> void:
 	if not boot_ok or paused_game:
@@ -3283,6 +3287,20 @@ func _refresh_route_markers() -> void:
 		marker.visible=shown
 		if shown:
 			marker.position=return_route[index]+Vector3(0,0.075,0)
+
+## M2-10: text size 100 / 115 / 130 % for every UI text; kept with the display setting, not in the save.
+func _cycle_text() -> void:
+	display_profile.cycle_text(DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
+	apply_text_size()
+
+## Shows the profile's text size on every UI text (also used after the profile is set directly).
+func apply_text_size() -> void:
+	hud.set_text_size(display_profile.text_scale)
+	_touch_pass_tick=-1000
+	_update_hud()
+
+func text_scale() -> float:
+	return float(display_profile.text_scale)/100.0
 
 func _cycle_display() -> void:
 	display_profile.cycle(self,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
