@@ -361,3 +361,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 ## 2026-12-09 — M0 serial gate on the branch head
 - `GODOT=... tests/run_gate.sh` (the serial script itself) on the head after M0-06: 37 suites, every one rc=0 bad=0, exit 0 (`r1_m0_tests` 15/15). M0-02 and M0-05 are blocked (see STATUS.md); M0 is not complete until the owner answers the econ_tests question.
+
+## 2026-12-09 · M0-02 still blocked (second attempt, docs only)
+- Renumbered the saved M0-02 patch to save v15 (lamp posts) on top of M0-04's v14 and merged its tests into `r1_m0_tests` (43/43 headless, including a v14-save lamp refund test and a v13 save). The patch applies cleanly to the branch head; no runtime change is committed.
+- Found and fixed (inside the patch) a real defect: the pin picked a stranded `path blocked` person, so a Maker never started, medicine stopped and a house stayed unsupplied. Regression test verified to fail without the fix.
+- `econ_tests` "every house is supplied" is still 7/8 with the patch: minute 70 is a day boundary and one house holding 3 of 4 water is not topped up. Two top-up rules were tried (3/8 each) and reverted. Details and candidate fixes in `tasks/STATUS.md`. Not verified: the full serial gate with the patch, device behaviour. Parallel runs of `econ_tests` only.

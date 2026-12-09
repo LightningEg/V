@@ -1,21 +1,8 @@
-diff --git a/.github/workflows/p0-smoke.yml b/.github/workflows/p0-smoke.yml
-index 2a347cc..12782ab 100644
---- a/.github/workflows/p0-smoke.yml
-+++ b/.github/workflows/p0-smoke.yml
-@@ -155,7 +155,7 @@ jobs:
-         shell: bash
-         run: |
-           set -euo pipefail
--          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests; do
-+          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests r1_m0_tests; do
-             limit=240; [ "$t" = m4_tests ] && limit=600
-             timeout ${limit}s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
-             if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi
 diff --git a/data/balance.json b/data/balance.json
-index dd94acb..300ac63 100644
+index e6ef3bd..48914b4 100644
 --- a/data/balance.json
 +++ b/data/balance.json
-@@ -248,6 +248,7 @@
+@@ -247,6 +247,7 @@
      ],
      "max_steps_per_frame": 48,
      "daylight_seconds": 90,
@@ -24,10 +11,10 @@ index dd94acb..300ac63 100644
        6,
        6,
 diff --git a/data/buildings.json b/data/buildings.json
-index 9de9c08..f1d714e 100644
+index b0493b6..86d5b51 100644
 --- a/data/buildings.json
 +++ b/data/buildings.json
-@@ -709,6 +709,7 @@
+@@ -655,6 +655,7 @@
      },
      {
        "id": "lamp_post",
@@ -36,10 +23,10 @@ index 9de9c08..f1d714e 100644
        "size": [
          1,
 diff --git a/data/tiers.json b/data/tiers.json
-index aacd0ac..e8808bc 100644
+index bfcccb6..0bc6358 100644
 --- a/data/tiers.json
 +++ b/data/tiers.json
-@@ -26,7 +26,6 @@
+@@ -25,7 +25,6 @@
          "herb_garden",
          "clinic",
          "barracks",
@@ -48,10 +35,10 @@ index aacd0ac..e8808bc 100644
        ],
        "house_level": 1,
 diff --git a/scripts/core/balance_config.gd b/scripts/core/balance_config.gd
-index 0060148..61eaa36 100644
+index 789a4e6..fae4fa4 100644
 --- a/scripts/core/balance_config.gd
 +++ b/scripts/core/balance_config.gd
-@@ -296,6 +296,8 @@ static func validate_clock(clock: Variant) -> String:
+@@ -297,6 +297,8 @@ static func validate_clock(clock: Variant) -> String:
  	for count in clock["season_days"]:
  		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
  			return "clock.season_days must be whole days"
@@ -61,226 +48,88 @@ index 0060148..61eaa36 100644
  		return "Invalid clock.default_difficulty"
  	var speeds: Variant = clock.get("speeds")
 diff --git a/scripts/core/retired_buildings.gd b/scripts/core/retired_buildings.gd
-new file mode 100644
-index 0000000..9cb5b32
---- /dev/null
+index 23cc626..68f5a3a 100644
+--- a/scripts/core/retired_buildings.gd
 +++ b/scripts/core/retired_buildings.gd
-@@ -0,0 +1,151 @@
-+extends RefCounted
-+## Save migration for building kinds the owner retired (lamp posts in v14, the fishery in v15).
-+## Works on the raw save dictionary before it is validated: every retired building and unfinished
-+## site is removed, everything it cost (all levels) and everything it held goes back into
-+## storage. Nothing is deleted: what does not fit in a holder goes to the cache, and what does
-+## not fit there either raises the cache limit for this save (the card's "over the cap" rule).
-+## Workers that were heading for a removed building drop that errand and keep their cargo.
-+const Ledger = preload("res://scripts/core/slice_inventory.gd")
-+
-+## table: kind -> {"levels": [cost per level], "fuel_good": "fuel" (optional lamp stock)}
-+## Returns {"removed": n, "refund": {good: n}}.
-+static func retire(data: Dictionary, table: Dictionary) -> Dictionary:
-+	var refund := {}
-+	var removed := 0
-+	var gone_ids: Array = []
-+	var gone_sites: Array = []
-+	var kept_buildings: Array = []
-+	for record in data.get("buildings", []):
-+		var kind := str(record.get("kind", "")) if record is Dictionary else ""
-+		if not table.has(kind):
-+			kept_buildings.append(record)
-+			continue
-+		removed += 1
-+		var anchor: Vector2i = record["anchor"]
-+		gone_ids.append("%s_%d_%d" % [kind, anchor.x, anchor.y])
-+		var levels: Array = table[kind]["levels"]
-+		for level in range(mini(int(record.get("level", 1)), levels.size())):
-+			_add(refund, levels[level])
-+		_add(refund, _held_by_station(data, gone_ids[-1]))
-+		_add(refund, _held_by_lamp(data, gone_ids[-1]))
-+	data["buildings"] = kept_buildings
-+	var kept_sites: Array = []
-+	for record in data.get("sites", []):
-+		var kind := str(record.get("kind", "")) if record is Dictionary else ""
-+		if not table.has(kind):
-+			kept_sites.append(record)
-+			continue
-+		removed += 1
-+		var anchor: Vector2i = record["anchor"]
-+		var site_id := "upgrade_%s_%d_%d_L%d" % [kind, anchor.x, anchor.y, int(record.get("level_to", 1))] if record.get("upgrade", false) == true else "site_%s_%d_%d" % [kind, anchor.x, anchor.y]
-+		gone_sites.append(site_id)
-+		var state: Variant = record.get("state", {})
-+		if state is Dictionary and state.get("delivered") is Dictionary:
-+			_add(refund, state["delivered"])
-+	if data.get("sites") is Array:
-+		data["sites"] = kept_sites
-+	var ledger: Variant = data.get("ledger")
-+	if ledger is Dictionary and ledger.get("site_reserved") is Dictionary:
-+		for id in gone_sites:
-+			ledger["site_reserved"].erase(id)
-+	if data.get("stations") is Dictionary:
-+		for id in gone_ids:
-+			data["stations"].erase(id)
-+	if data.get("daynight") is Dictionary and data["daynight"].get("lamps") is Dictionary:
-+		for id in gone_ids:
-+			data["daynight"]["lamps"].erase(id)
-+	_clear_errands(data, gone_ids + gone_sites)
-+	_store(data, refund)
-+	return {"removed": removed, "refund": refund}
-+
-+static func _add(into: Dictionary, goods: Variant) -> void:
-+	if not goods is Dictionary:
-+		return
-+	for good in goods:
-+		var amount: Variant = goods[good]
-+		if amount is int and int(amount) > 0:
-+			into[str(good)] = int(into.get(str(good), 0)) + int(amount)
-+
-+static func _held_by_station(data: Dictionary, id: String) -> Dictionary:
-+	var held := {}
-+	var record: Variant = data.get("stations", {}).get(id) if data.get("stations") is Dictionary else null
-+	if record is Dictionary:
-+		_add(held, record.get("input"))
-+		_add(held, record.get("output"))
-+	return held
-+
-+static func _held_by_lamp(data: Dictionary, id: String) -> Dictionary:
-+	var held := {}
-+	var lamps: Variant = data["daynight"].get("lamps") if data.get("daynight") is Dictionary else null
-+	if lamps is Dictionary and lamps.get(id) is Dictionary and int(lamps[id].get("fuel", 0)) > 0:
-+		held["fuel"] = int(lamps[id]["fuel"])
-+	return held
-+
-+## Workers drop errands that name a removed building or site (their cargo stays with them and
-+## goes home through the normal return path).
-+static func _clear_errands(data: Dictionary, ids: Array) -> void:
-+	if ids.is_empty() or not data.get("workers") is Array:
-+		return
-+	for worker in data["workers"]:
-+		if not worker is Dictionary:
-+			continue
-+		var touched := false
-+		if str(worker.get("drop", "")) in ids:
-+			worker["drop"] = ""
-+			touched = true
-+		if str(worker.get("workplace", "")) in ids:
-+			worker["workplace"] = ""
-+		if _mentions(worker.get("job"), ids):
-+			worker["job"] = {}
-+			touched = true
-+		if _mentions(worker.get("route_def"), ids):
-+			worker["route_def"] = {}
-+		if touched:
-+			worker["route"] = []
-+			worker["route_fresh"] = false
-+			worker["state"] = "returning" if int(worker.get("cargo", 0)) > 0 else "waiting"
-+			worker["task"] = "" if worker.get("task", "") in ["builder"] else worker.get("task", "")
-+
-+static func _mentions(value: Variant, ids: Array) -> bool:
-+	if value is Dictionary:
-+		for key in value:
-+			if _mentions(value[key], ids):
-+				return true
-+	elif value is String:
-+		return value in ids
-+	return false
-+
-+## Put the refund into storage: HQ first, then depots, then the cache (limit raised if needed).
-+static func _store(data: Dictionary, refund: Dictionary) -> void:
-+	if refund.is_empty():
-+		return
-+	var ledger: Variant = data.get("ledger")
-+	if not ledger is Dictionary or not ledger.get("holders") is Dictionary or not ledger.get("stock") is Dictionary:
-+		return
-+	var order: Array = [Ledger.HQ_ID]
-+	for id in ledger["holders"]:
-+		if id != Ledger.HQ_ID:
-+			order.append(id)
-+	var left := refund.duplicate()
-+	for id in order:
-+		var holder: Variant = ledger["holders"].get(id)
-+		if not holder is Dictionary or not holder.get("stock") is Dictionary:
-+			continue
-+		var used := 0
-+		for good in holder["stock"]:
-+			used += int(holder["stock"][good])
-+		var room := int(holder.get("capacity", 0)) - used
-+		for good in left.keys():
-+			var moved := mini(int(left[good]), maxi(room, 0))
-+			if moved <= 0:
-+				continue
-+			holder["stock"][good] = int(holder["stock"].get(good, 0)) + moved
-+			ledger["stock"][good] = int(ledger["stock"].get(good, 0)) + moved
-+			left[good] = int(left[good]) - moved
-+			room -= moved
-+	for good in left:
-+		if int(left[good]) <= 0:
-+			continue
-+		if not ledger.get("cache") is Dictionary:
-+			ledger["cache"] = {}
-+		ledger["cache"][good] = int(ledger["cache"].get(good, 0)) + int(left[good])
+@@ -1,5 +1,5 @@
+ extends RefCounted
+-## Save migration for building kinds the owner retired (the fishery in v14; lamp posts follow with M0-02).
++## Save migration for building kinds the owner retired (the fishery in v14, lamp posts in v15).
+ ## Works on the raw save dictionary before it is validated: every retired building and unfinished
+ ## site is removed, everything it cost (all levels) and everything it held goes back into
+ ## storage. Nothing is deleted: what does not fit in a holder goes to the cache, and what does
+diff --git a/scripts/core/retired_buildings.gd.uid b/scripts/core/retired_buildings.gd.uid
+new file mode 100644
+index 0000000..1d7af02
+--- /dev/null
++++ b/scripts/core/retired_buildings.gd.uid
+@@ -0,0 +1 @@
++uid://gbnu1xmjxorj
 diff --git a/scripts/core/session_save.gd b/scripts/core/session_save.gd
-index 7c5801c..707b350 100644
+index c6be8db..040f4f2 100644
 --- a/scripts/core/session_save.gd
 +++ b/scripts/core/session_save.gd
 @@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
  const Threats=preload("res://scripts/systems/threats.gd")
  const Autonomy=preload("res://scripts/systems/autonomy.gd")
  const Content=preload("res://scripts/core/content.gd")
--const VERSION:=13
--const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
-+const VERSION:=14
-+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13]
+-const VERSION:=14
+-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13]
++const VERSION:=15
++const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14]
  const Caravans=preload("res://scripts/sim/sim_caravans.gd")
  const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
  const Nests=preload("res://scripts/sim/sim_nests.gd")
-@@ -21,6 +21,7 @@ const Facts=preload("res://scripts/sim/sim_facts.gd")
- const Paths=preload("res://scripts/sim/sim_paths.gd")
- const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
- const DayNight=preload("res://scripts/sim/sim_daynight.gd")
-+const Retired=preload("res://scripts/core/retired_buildings.gd")
- const Housing=preload("res://scripts/sim/sim_housing.gd")
- const Site=preload("res://scripts/sim/sim_site.gd")
- const Station=preload("res://scripts/sim/sim_station.gd")
-@@ -258,6 +259,13 @@ static func _migrate_v9(data: Dictionary) -> void:
- 			if record is Dictionary and record.get("kind")=="workshop":
- 				record["kind"]="ammo_bench"
+@@ -266,6 +266,13 @@ const RETIRED_V14:={"fishery":{"levels":[{"wood":8,"scrap":4},{"planks":4,"scrap
+ static func _migrate_v14(data: Dictionary) -> void:
+ 	Retired.retire(data,RETIRED_V14)
  
-+## v14 (PD-20, owner 2026-12-08): lamp posts are retired because night is only scenery. Each old
++## v15 (PD-20, owner 2026-12-08): lamp posts are retired because night is only scenery. Each old
 +## lamp post (and unfinished lamp site) is removed with a full refund of everything it cost and
 +## held; the Nothing-deleted rule is in retired_buildings.gd.
-+const RETIRED_LAMP:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scrap":3},{"planks":4,"metal":2}]}}
-+static func _migrate_v14(data: Dictionary) -> void:
-+	Retired.retire(data,RETIRED_LAMP)
++const RETIRED_V15:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scrap":3},{"planks":4,"metal":2}]}}
++static func _migrate_v15(data: Dictionary) -> void:
++	Retired.retire(data,RETIRED_V15)
 +
  static func _pad_goods(d: Dictionary) -> void:
  	for kind in Ledger.KINDS:
  		if not d.has(kind):
-@@ -278,6 +286,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
- 			_migrate_v8(data)
- 		if source_schema<9:
+@@ -288,6 +295,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
  			_migrate_v9(data)
-+		if source_schema<14:
-+			_migrate_v14(data)
+ 		if source_schema<14:
+ 			_migrate_v14(data)
++		if source_schema<15:
++			_migrate_v15(data)
  	var sim_state: Variant=data.get("sim")
  	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
  		return {}
-@@ -388,6 +398,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+@@ -398,8 +407,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
  	gear.reserve=gd["reserve"]
  	gear.ammo_locker=gd["locker"]
  	var ld: Dictionary=data["ledger"]
-+	if source_schema<14 and ld.get("cache") is Dictionary:
+-	if source_schema<14 and ld.get("cache") is Dictionary:
+-		# A refund that found no room in storage waits in the cache (never deleted).
++	if source_schema<15 and ld.get("cache") is Dictionary:
 +		# Refunds of retired buildings that found no room in storage wait in the cache (never deleted).
-+		var cached:=0
-+		for good in ld["cache"]:
-+			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
-+		stock.cache_capacity=maxi(stock.cache_capacity,cached)
- 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
- 		return {}
- 	if source_schema<5:
+ 		var cached:=0
+ 		for good in ld["cache"]:
+ 			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
 diff --git a/scripts/sim/sim_commands.gd b/scripts/sim/sim_commands.gd
-index 41a5432..1579d85 100644
+index 41a5432..deb79a2 100644
 --- a/scripts/sim/sim_commands.gd
 +++ b/scripts/sim/sim_commands.gd
-@@ -343,6 +343,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+@@ -331,6 +331,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 					continue
+ 				if not station.eligible(w.tier):
+ 					continue
++				# Someone stranded with no walkable route cannot take the new role (it starts only after
++				# the walk home), so the pin would never begin: pick a person who can move.
++				if w.state == "path blocked":
++					continue
+ 				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+ 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
+ 				if score < pick_score:
+@@ -343,6 +347,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
  				sim.faction.assign(pick.recruit_id, "maker")
  				pick.request_role("maker")
  			pick.workplace = sid
@@ -361,20 +210,20 @@ index 83be29c..8849c70 100644
  		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
  	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
 diff --git a/scripts/ui/strategy_panel.gd b/scripts/ui/strategy_panel.gd
-index 9691246..f61fe47 100644
+index 8169c9b..0486935 100644
 --- a/scripts/ui/strategy_panel.gd
 +++ b/scripts/ui/strategy_panel.gd
 @@ -35,7 +35,7 @@ var preview_reason:=""
  var preview_elapsed:=0.0
  const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
  const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
--const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","lamp_post","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
-+const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","fishery","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
+-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","lamp_post","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
++const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
  var cards: Dictionary={}
  var pave_button: Button
  func _ready() -> void:
 diff --git a/tests/m3_tests.gd b/tests/m3_tests.gd
-index 33c6fb9..6c6fa9d 100644
+index 64f5c00..d1ccd9a 100644
 --- a/tests/m3_tests.gd
 +++ b/tests/m3_tests.gd
 @@ -156,12 +156,13 @@ func _run() -> void:
@@ -436,74 +285,39 @@ index a67acfd..cefdf73 100644
  		item.queue_free()
  	await process_frame
 diff --git a/tests/r1_m0_tests.gd b/tests/r1_m0_tests.gd
-new file mode 100644
-index 0000000..6d5493c
---- /dev/null
+index 3344674..64d87a0 100644
+--- a/tests/r1_m0_tests.gd
 +++ b/tests/r1_m0_tests.gd
-@@ -0,0 +1,223 @@
-+extends SceneTree
-+## R1 milestone M0 (foundation): night is cosmetic and lamp posts are retired (M0-02), later the
-+## population cap (M0-03), the fishery (M0-04) and the economy retune (M0-05) append here.
-+const SimWorld = preload("res://scripts/sim/sim_world.gd")
-+const Config = preload("res://scripts/core/balance_config.gd")
-+const Save = preload("res://scripts/core/session_save.gd")
-+const MAIN = preload("res://scenes/main.tscn")
-+const World = preload("res://scripts/world/bootstrap_world.gd")
+@@ -1,12 +1,14 @@
+ extends SceneTree
+-## R1 milestone M0 (foundation): the population cap is gone (M0-03); the fishery is gone (M0-04) and the
+-## economy retune (M0-05) append here. (M0-02's checks wait in tasks/wip until it is unblocked.)
++## R1 milestone M0 (foundation): night is cosmetic and lamp posts are retired (M0-02), the population cap is
++## gone (M0-03), the fishery is gone (M0-04); the economy retune (M0-05) appends here.
+ const SimWorld = preload("res://scripts/sim/sim_world.gd")
+ const Config = preload("res://scripts/core/balance_config.gd")
+ const Save = preload("res://scripts/core/session_save.gd")
+ const MAIN = preload("res://scenes/main.tscn")
+ const World = preload("res://scripts/world/bootstrap_world.gd")
 +const BuildPanel = preload("res://scripts/ui/strategy_panel.gd")
-+const DAY := 1200
+ const DAY := 1200
 +const DUSK := 900
-+var n := 0
-+var fail := 0
-+func _initialize() -> void:
-+	call_deferred("_run")
-+func check(ok: bool, caption: String) -> void:
-+	n += 1
-+	if ok:
-+		print("PASS: ", caption)
-+	else:
-+		fail += 1
-+		printerr("FAIL: ", caption)
-+
-+func spot(sim: SimWorld, kind: String) -> Vector2i:
-+	for x in range(8, 16):
-+		for y in range(8, 16):
-+			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
-+				return Vector2i(x, y)
-+	return Vector2i(-1, -1)
-+
-+## Three gatherers on deep starting nodes with a high target, hero parked far away.
-+func gatherers(seed_value: int) -> SimWorld:
-+	var sim := SimWorld.new()
-+	sim.setup(Config.load_data(), seed_value)
-+	sim.inventory.storage_capacity = 400
-+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
-+	for id in sim.fields.order.duplicate():
-+		if str(id) in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"]:
-+			sim.fields.nodes[id]["units"] = 900
-+			sim.fields.nodes[id]["max"] = 900
-+		else:
-+			sim.fields._remove(id)
-+	sim.fields._sync_blocking()
-+	for id in [0, 1, 2]:
-+		sim.faction.set_target(["wood", "scrap", "food"][id], 300)
-+		sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": ["wood", "scrap", "food"][id], "quantity": 1})
-+	return sim
-+
-+func gathered_total(sim: SimWorld) -> int:
-+	var total := 0
-+	for k in sim.facts.gathered:
-+		total += int(sim.facts.gathered[k])
-+	return total
-+
-+func goods_total(inv) -> int:
-+	var total := 0
-+	for good in inv.stock_snapshot():
-+		total += int(inv.stock_snapshot()[good])
-+	for good in inv.cache_snapshot():
-+		total += int(inv.cache_snapshot()[good])
-+	return total
-+
-+func _run() -> void:
+ var n := 0
+ var fail := 0
+ func _initialize() -> void:
+@@ -27,11 +29,208 @@ func spot(sim: SimWorld, kind: String) -> Vector2i:
+ 	return Vector2i(-1, -1)
+ 
+ func _run() -> void:
++	await _m0_02()
++	await _m0_02_fixes()
+ 	_m0_03()
+ 	await _m0_04()
+ 	print("R1 M0 foundation: ", n - fail, "/", n)
+ 	quit(0 if fail == 0 else 1)
+ 
++## M0-02 (PD-20, owner 2026-12-08): night is cosmetic and lamp posts are retired.
++func _m0_02() -> void:
 +	var cfg := Config.load_data()
 +	# --- M0-02 data: night is cosmetic, the lamp post is retired and not offered.
 +	check(cfg["clock"]["night_sleep"] == false and Config.validate(cfg).is_empty(), "PD-20: balance sets clock.night_sleep false and still validates")
@@ -585,7 +399,7 @@ index 0000000..6d5493c
 +			went = true
 +	check(went, "and then goes to work at the well")
 +
-+	# --- M0-02 save migration (v13 -> v14): lamp posts are removed with a full refund.
++	# --- M0-02 save migration (v13 and v14 -> v15): lamp posts are removed with a full refund.
 +	var world := MAIN.instantiate() as World
 +	root.add_child(world)
 +	world.set_physics_process(false)
@@ -608,7 +422,7 @@ index 0000000..6d5493c
 +	world.sim.settlement.allow_retired = false
 +	var base := Save.capture(world)
 +	var before := goods_total(world.sim.inventory)
-+	check(base["schema"] == Save.VERSION and Save.VERSION == 14 and Save.LEGACY_VERSIONS.has(13), "the save is schema 14 and v13 is a legacy version")
++	check(base["schema"] == Save.VERSION and Save.VERSION == 15 and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14), "the save is schema 15 and v13 and v14 are legacy versions")
 +	var v13 := base.duplicate(true)
 +	v13["schema"] = 13
 +	v13["buildings"].append({"kind": "lamp_post", "anchor": cell, "rotated": false, "access": placed["access"], "priority": "normal", "level": 2})
@@ -627,6 +441,11 @@ index 0000000..6d5493c
 +		check(goods_total(inv) == before + refund, "everything it cost, held and had delivered comes back: +%d goods (%d -> %d)" % [refund, before, goods_total(inv)])
 +		check(inv.cache_total() == 0 and inv.stock_snapshot()["fuel"] == base["ledger"]["stock"]["fuel"] + 1, "with room in storage the refund goes to storage (fuel is back)")
 +		check(not migrated["sites"].has(site_id), "no construction site is left behind")
++	# The same lamp post in a v14 save (the version M0-04 produced) is refunded too.
++	var v14 := v13.duplicate(true)
++	v14["schema"] = 14
++	var migrated14 := Save.decode(v14, cfg)
++	check(not migrated14.is_empty() and migrated14["data"]["schema"] == Save.VERSION and migrated14["settlement"].building_count("lamp_post") == 0 and goods_total(migrated14["inventory"]) == before + (4 + 4) + (3 + 3) + 1 + 2, "a v14 save holding a lamp post migrates to v15 with the same full refund")
 +	# Full storage: the refund waits in the cache and is never deleted.
 +	var full := v13.duplicate(true)
 +	var hq: Dictionary = full["ledger"]["holders"]["hq"]
@@ -662,23 +481,90 @@ index 0000000..6d5493c
 +	check(not carried.is_empty() and carried["data"]["workers"][0]["job"].is_empty() and int(carried["data"]["workers"][0]["cargo"]) == 1, "a hauler heading for a retired lamp keeps its cargo and drops the errand")
 +	world.queue_free()
 +	await process_frame
-+	print("R1 M0 foundation: ", n - fail, "/", n)
-+	quit(0 if fail == 0 else 1)
-diff --git a/tests/run_gate.sh b/tests/run_gate.sh
-index 6e5aa6f..5049d9d 100755
---- a/tests/run_gate.sh
-+++ b/tests/run_gate.sh
-@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
- LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
- mkdir -p "$LOGDIR"
- status=0
--for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests; do
-+for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests r1_m0_tests; do
-   [ -f "tests/$t.gd" ] || continue
-   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
-   limit=240; [ "$t" = m4_tests ] && limit=600
++
++## Defect found while making M0-02 pass the economy audit: a stranded person was picked for a pin.
++func _m0_02_fixes() -> void:
++	var cfg := Config.load_data()
++	# A pin never takes a stranded person (no walkable route): their new role would never start.
++	var sim := SimWorld.new()
++	sim.setup(cfg, 78)
++	sim.inventory.storage_capacity = 400
++	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
++	for good in {"wood": 80, "scrap": 60, "planks": 30}:
++		sim.inventory.receive_worker(good, {"wood": 80, "scrap": 60, "planks": 30}[good])
++	sim.settlement.place("well", spot(sim, "well"), false, [])
++	sim.sync_stations()
++	var well := ""
++	for sid in sim.station_ids():
++		if sid.begins_with("well"):
++			well = sid
++	check(well != "", "fixture: a well")
++	# Both candidates are Makers (the best rank), so only distance and the stranded state decide.
++	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "maker"})
++	sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "maker"})
++	var stuck = sim.workers[0]
++	var free = sim.workers[1]
++	stuck.position = sim.stations[well].point
++	free.position = sim.stations[well].point + Vector3(8, 0, 0)
++	stuck.state = "path blocked"
++	free.state = "target met"
++	var staffed: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
++	check(staffed["ok"] and free.workplace == well and stuck.workplace == "", "(+) skips the nearer person who is stranded (path blocked) and pins the one who can walk")
++
+ ## M0-03 (owner, 2026-12-08): the population cap of 12 is gone; beds in supplied houses are the limit.
+ func _m0_03() -> void:
+ 	var cfg := Config.load_data()
+@@ -74,6 +273,32 @@ func _m0_03() -> void:
+ 		bare.step()
+ 	check(bare.faction.living_count() == 3 and bare.housing.wanderers_total == 0, "arrivals still need a free bed in a supplied house: none come without one")
+ 
++
++## Three gatherers on deep starting nodes with a high target, hero parked far away.
++func gatherers(seed_value: int) -> SimWorld:
++	var sim := SimWorld.new()
++	sim.setup(Config.load_data(), seed_value)
++	sim.inventory.storage_capacity = 400
++	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
++	for id in sim.fields.order.duplicate():
++		if str(id) in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"]:
++			sim.fields.nodes[id]["units"] = 900
++			sim.fields.nodes[id]["max"] = 900
++		else:
++			sim.fields._remove(id)
++	sim.fields._sync_blocking()
++	for id in [0, 1, 2]:
++		sim.faction.set_target(["wood", "scrap", "food"][id], 300)
++		sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": ["wood", "scrap", "food"][id], "quantity": 1})
++	return sim
++
++func gathered_total(sim: SimWorld) -> int:
++	var total := 0
++	for k in sim.facts.gathered:
++		total += int(sim.facts.gathered[k])
++	return total
++
++
+ func goods_total(inv) -> int:
+ 	var total := 0
+ 	for good in inv.stock_snapshot():
+@@ -104,7 +329,7 @@ func _m0_04() -> void:
+ 	world.player.set_physics_process(false)
+ 	var base := Save.capture(world)
+ 	var before := goods_total(world.sim.inventory)
+-	check(base["schema"] == Save.VERSION and Save.VERSION == 14 and Save.LEGACY_VERSIONS.has(13), "the save is schema 14 and v13 is a legacy version")
++	check(base["schema"] == Save.VERSION and Save.VERSION == 15 and Save.LEGACY_VERSIONS.has(13), "the save is schema 15 and v13 is a legacy version")
+ 	var cell := Vector2i(9, 9)
+ 	var hq_cell := Vector2i(12, 12)
+ 	var access := Vector3(0.5, 0.0, 4.5)
+diff --git a/tests/r1_m0_tests.gd.uid b/tests/r1_m0_tests.gd.uid
+new file mode 100644
+index 0000000..08637e3
+--- /dev/null
++++ b/tests/r1_m0_tests.gd.uid
+@@ -0,0 +1 @@
++uid://dxtu0d8ko07md
 diff --git a/tests/wo_tests.gd b/tests/wo_tests.gd
-index 167712a..ccf703f 100644
+index 0b5580f..8070798 100644
 --- a/tests/wo_tests.gd
 +++ b/tests/wo_tests.gd
 @@ -403,8 +403,9 @@ func _wo16() -> void:
