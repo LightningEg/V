@@ -288,14 +288,8 @@ func _ui() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.ROLE_OPTIONS == ["unassigned", "gatherer", "hauler", "maker"], "a person's job is one of four choices: Unassigned, Gatherer, Hauler, Maker (Guard is separate; M1-01 folds Auto into Unassigned)")
+	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"], "the People sheet has a row for each job and Unassigned (Guard appears with a nest; M1-12)")
 	check(panel.group_of("wood") == "gatherer" and panel.group_of("builder") == "maker" and panel.group_of("operator") == "maker" and panel.job_name("transporter") == "Hauler", "old roles fold into the four jobs")
-	check(world.faction_command("all_auto", -1, "", 1), "Unassigned -> Auto runs")
-	var idle := 0
-	for w in world.sim.workers:
-		if w.requested_role == "idle":
-			idle += 1
-	check(idle == 0, "nobody is left unassigned")
 	world.inventory.receive_worker("wood", 30)
 	world.inventory.receive_worker("scrap", 30)
 	var cell := spot(world.sim, "sawmill")
@@ -303,17 +297,15 @@ func _ui() -> void:
 	world.sim.sync_stations()
 	for i in range(3):
 		world.sim.debug_admit_survivor()
-	check(world.faction_command("auto_split", -1, "", 1), "Balance for me runs")
+	check(world.faction_command("balance", -1, "", 1), "Balance for me runs (jobs balance)")
 	var groups := {}
 	for w in world.sim.workers:
 		var g: String = panel.group_of(w.requested_role)
 		groups[g] = int(groups.get(g, 0)) + 1
 	check(int(groups.get("maker", 0)) >= 1 and int(groups.get("hauler", 0)) >= 1 and int(groups.get("gatherer", 0)) >= 1, "the balance gives Makers for the station, Haulers and Gatherers (%s)" % str(groups))
-	var plan: Dictionary = world.job_split_plan()
-	var same := true
-	for w in world.sim.workers:
-		if plan.has(w.recruit_id) and plan[w.recruit_id] != w.requested_role:
-			same = false
+	var before_roles: Array = world.sim.workers.map(func(w): return w.requested_role)
+	world.faction_command("balance", -1, "", 1)
+	var same: bool = world.sim.workers.map(func(w): return w.requested_role) == before_roles
 	check(same, "pressing Balance again changes nothing")
 	world.queue_free()
 

@@ -308,8 +308,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["ok"] = true
 				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
 				return
-			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
-				result["reason"] = "Only Makers work at stations."
+			if wtarget != "" and pinned.requested_role == "guard":
+				result["reason"] = "Guards keep watch; they do not work at stations."
 				return
 			pinned.workplace = wtarget
 			if wtarget != "" and pinned.requested_role != "maker":

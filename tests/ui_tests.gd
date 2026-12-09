@@ -112,7 +112,7 @@ func _run() -> void:
 	check(hud.tab_grid.columns == shown + 1 and hud.tab_title.text == "People", "Relaxed fits every tab in one row and names the open tab (%d tabs)" % shown)
 	check(not hud.bar_row.visible and not hud.nav_line.visible and not hud.save_line.visible, "while managing, the top bar drops HP/bag, directions and the save line")
 	var people = world.faction_panel
-	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.busy_bars.size() == 4, "the People tab shows a picture, a number and a busy bar per job; the rest waits behind More")
+	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"].has("bar_box") and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and an activity bar per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
 	world._update_hud()
