@@ -6,10 +6,10 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | Card | Title | Size | Depends | File | Status |
 |---|---|---|---|---|---|
 | M0-01 | Apply PD-18 (longer year) and PD-19 (shortage stops growth, tier stays) | S | — | [M0_foundation.md](M0_foundation.md) | done (ec34a4a, b5fe475) |
-| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | todo |
+| M0-02 | Night is cosmetic; lamp posts retired (PD-20) | M | M0-01 | [M0_foundation.md](M0_foundation.md) | blocked (econ_tests 19/20 "every house supplied" 7/8 at minute 70; see Questions) |
 | M0-03 | Remove the population cap | S | M0-01 | [M0_foundation.md](M0_foundation.md) | todo |
 | M0-04 | Remove the fishery | S | M0-01 | [M0_foundation.md](M0_foundation.md) | todo |
-| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | todo |
+| M0-05 | Economy retune from the model | M | M0-02, M0-03, M0-04 | [M0_foundation.md](M0_foundation.md) | blocked (needs M0-02) |
 | M0-06 | Docs: bring `logs/` in line with the master file | S | — (can run in parallel) | [M0_foundation.md](M0_foundation.md) | todo |
 | M1-01 | Five jobs + Unassigned in the sim and the save | M | M0-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-02 | Job totals command with trait-based picking | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
@@ -79,4 +79,4 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 _(add defects or ideas outside your card's scope here)_
 
 ## Questions for the owner
-_(add design questions here instead of inventing answers)_
+- **M0-02 (night cosmetic) vs `tests/econ_tests.gd`:** with night work on, the 70-minute bot run (seed 7) has one of 8 houses waiting for a refill at the minute-70 snapshot ("after 70 minutes every house is supplied", 7/8), while storage holds plenty; minutes 65-69 flip between 0 and 1 unsupplied houses. It is timing, not a stall. May I change that check to "all houses supplied in at least 4 of the 5 one-minute samples before minute 70, at most one waiting at minute 70", or change the bot? Until answered M0-02 is saved as `tasks/wip/M0-02_untested_wip.patch` (everything else green, `r1_m0_tests` 25/25, bot Settlers median 16.0 min). M0-05 waits for it.

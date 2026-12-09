@@ -336,3 +336,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - After the patches: all 37 suites rc=0 bad=0 (sim 115, m3 64, m4 49, m5 69, m6 50, econ 20, wo 63, phaseD 51); `m7_report` gate median Settlers 22.0 min ([18, 22, 26]) — inside the 15-25 target.
 - Gate runner: the suites were run with a parallel mirror of `tests/run_gate.sh` (same per-suite command, time limit and bad-count; 4 at a time) because the serial script takes ~20 min here. The serial `tests/run_gate.sh` is re-run before the end of M0.
 - Unverified: device behaviour; the visual smoke was not run for this data-only/sim change.
+
+## 2026-12-09 — M0-02 blocked (work saved as a patch)
+- Built M0-02 (PD-20 night cosmetic via `clock.night_sleep`; lamp post retired; save v14 migration removing lamp posts and lamp sites with a full refund of all levels, held fuel and delivered goods, overflow to the cache, never deleted; new suite `tests/r1_m0_tests.gd` 25/25; m3/m4/wo tests updated for the owner rule change). While testing, found a latent defect that night work exposed: `jobs staff` did not clear the job of a Maker already operating another station, so the pin never started (the reference bot stalled: Settlers not reached on 2 of 3 seeds). Fixed it like the `workplace` command and covered it in `r1_m0_tests`.
+- Full gate (parallel mirror of `run_gate.sh`): all suites rc=0 bad=0 except `econ_tests` 19/20, "after 70 minutes every house is supplied (7/8)", a transient refill at a day boundary. I did not weaken the test; the change is saved as `tasks/wip/M0-02_untested_wip.patch` and the question is in STATUS.md. `m7_report` gate median Settlers 16.0 ([16, 16, 28]) with the patch.
+- Unverified: device behaviour; visual night look; no visual smoke run.

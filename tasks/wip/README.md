@@ -1,5 +1,5 @@
-# Unfinished work saved as patches
+# M0-02 work saved as a patch (blocked, not applied)
 
-`M0-02_untested_wip.patch`: an M0-02 attempt left uncommitted when the session container restarted on 2026-12-08/09. It covers night cosmetic and lamp-post retirement. **It has not been through the gate.**
+`M0-02_untested_wip.patch` is the complete M0-02 change (night cosmetic, lamp posts retired, v14 save migration with refund, the `jobs staff` pin fix, `tests/r1_m0_tests.gd` 25/25, m3/m4/wo test updates). Apply with `git apply --3way tasks/wip/M0-02_untested_wip.patch`.
 
-The next session doing M0-02 may apply it (`git apply --3way tasks/wip/M0-02_untested_wip.patch`), or may start again from `design/outpost_pack/patches/PD-20_…patch`. Either way it must run the full gate and then delete this file and the patch.
+Full gate with it: every suite rc=0 bad=0 except `econ_tests` 19/20: "after 70 minutes every house is supplied (7/8)". The reference bot (seed 7) has one house waiting for its refill at the minute-70 snapshot, with plenty in storage (transient at a day boundary; minutes 65-69 alternate between 0 and 1 unsupplied houses). `m7_report` gate median Settlers 16.0 min ([16, 16, 28]). Fixing it means changing a test or the bot, which the card does not allow; see STATUS.md "Questions for the owner". Delete this folder when M0-02 is committed.
