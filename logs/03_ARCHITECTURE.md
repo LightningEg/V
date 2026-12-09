@@ -63,3 +63,40 @@ UI emits intent → world command (`faction_command`, `strategy_command`, `risk_
 
 ## Performance
 Original procedural meshes/materials, batched static decoration, MultiMesh ground, route caching, no imported giant asset packs. Battery: 30 FPS cap, shadows off, half terrain instances. Balanced: 30 FPS, shorter shadows. Detail: 60 FPS, longer shadows. All profiles are presentation only. Batching must not remove gameplay colliders, position semantics or interaction. Desktop render statistics are not Android FPS/heat metrics.
+
+
+## Phase 3 additions (2026-12-08)
+| File | Responsibility |
+|---|---|
+| scripts/sim/sim_fields.gd | Resource nodes (rewritten): seeded generation (`generate`), per-node units, worker claims (`claim`/`release`/`claimed_by`), `take_node`, compatibility `take(kind, point, want)` within reach, day tick (cut trees removed and re-sprouted in `REGIONS_OF["wood"]` via `replant`, bush refill, clearing, random scrap in the scrap regions), `node_cells` blocking in `settlement`, facts rows per kind, save `{nodes:[[id,kind,x,z,units,max,regrow]], spawned, replant, planted}` (last two optional); old WO-06 amount dictionaries are accepted and keep the fresh map. `sim.resource_nodes` mirrors the node list for the hero. |
+| scripts/sim/sim_worker.gd | `TASK_ROLES` (generalist, gatherer, maker) choose a task by need; `gather_node`; gatherers roam from node to node (`gather.nodes.roam`, default 9 m). |
+| scripts/sim/sim_job_board.gd | `gatherer_choice`, `maker_choice`. |
+| scripts/sim/sim_hero_work.gd | hero gathers only from live nodes, one unit per hit node; `station_shortfall`, `fetch_for_stations`; deposit keeps `sim.hero_fetch`. |
+| scripts/sim/sim_housing.gd | `hq_capacity(cfg, tier)`, `apply_hq_storage()`. |
+| scripts/view/resource_field_view.gd | Draws all nodes with eight MultiMeshes (trunk, two crowns, stump, scrap plate, pipe, bush, berries); redraws on `fields.revision`. |
+| scripts/ui/build_mode.gd | Build-mode state and bottom bar; the world (`begin_build_mode`, `move_build_ghost`, `rotate_build_ghost`, `confirm_build_mode`, `cancel_build_mode`, `build_tap_world`, `_refresh_build_grid`) owns the ghost and the grid MultiMesh and routes taps/drags in `_unhandled_input`. |
+| scripts/ui/faction_panel.gd | Four job rows, `group_of`, `job_name`, Balance / Unassigned → Auto; world commands `role_delta`, `auto_split` (`job_split_plan`), `all_auto`. |
+| tests/phase3_tests.gd | Phase 3 regression suite (in `run_gate.sh`). |
+| scripts/core/production_map.gd | Phase 0: pure functions over content: `goods`, `makers(good)`, `users(good)`, `chain_steps(good)` (raw first), `recipe_text`, and `station_reason(sim, station)` (one plain line per station state; reads, never writes). |
+| scripts/sim/sim_flow.gd | Phase 0: `SimWorld.flow`, samples `facts.totals_made/used` every 300 ticks (window 6); `per_minute(good, sim)`, `rates(sim)`, `ready()`. Derived only: not saved, not in the digest. |
+| scripts/ui/chains_panel.gd | Phase 0 Chains tab (`hud.management_tab == "chains"`): good buttons with rates, `detail_text` (Made by / Used for / Full chain), station rows with `station_reason`; `focus` signal jumps the camera. Station card flow: `bootstrap_world.station_flow_line`. |
+| tests/phase0_tests.gd | Phase 0 suite (in `run_gate.sh` and CI). |
+| scripts/core/valley.gd | Phase A valley constants: sections −1..4 (16 m), world −40..56, cells −8..39, nav −16..79, `OUTER` names/types, `MIX`, helpers (`section_at`, `section_rect`, `section_center`, `inside`, `is_home`). The town keeps its old coordinates. |
+| tests/phaseA_tests.gd | Phase A suite (in `run_gate.sh` and CI). |
+| scripts/sim/sim_neighbors.gd | Phase B: `SimWorld.neighbors` — three permanent settlements (`choose_sections`, `footprint`, `post`, `block_ground`), coins, per-unit prices (`buy_price_at`/`sell_price_at`), `buy`/`sell`/`buy_blueprint` (hero at the post, backpack only, atomic), `on_day`, `on_revealed`, save `snapshot`/`valid_data`/`restore`. Command `{"cmd":"neighbor","action":"buy|sell|blueprint",...}`. Data `data/neighbors.json`. |
+| scripts/ui/neighbor_panel.gd | Phase B trading sheet shown at a settlement's post; `bootstrap_world.neighbor_trade`, villages `_build_neighbor_views`. |
+| tests/phaseB_tests.gd | Phase B suite (in `run_gate.sh` and CI). |
+| Phase C trade routes | `data/buildings.json` `trading_post` (role `market`, level `routes`); `sim_neighbors.gd` `trade_slots`/`route_problem`/`worker_sell`/`worker_buy`/`affordable`/`room_for`; `sim_job_board.gd` `trade_job`/`trade_buy_job`/`trade_status`, endpoint type `village`; `sim_job_runner.gd` buys on pickup and sells on delivery at a village; command `{"cmd":"jobs","action":"trade_route","id","village","sell","sell_above","buy","buy_below"}` (stored in the worker's `route_def`, saved and validated by `session_save.valid_trade_route`). |
+| scripts/ui/routes_panel.gd | Phase C "Trade" management tab (`bootstrap_world.routes_panel`, `_routes_command`). |
+| tests/phaseC_tests.gd | Phase C suite (in `run_gate.sh` and CI). |
+| scripts/sim/sim_nests.gd | Phase D: `SimWorld.nests` — seeded valley nests (`choose_sections`, `place`), enemies reuse `sim_enemy.gd` with `bounds`, `step` (engage/chase/strike only exposed targets), `_hit` (hero hp to stop-loss, worker wounds → lost load + injury), guard strikes, `on_day`, `danger_at`/`route_danger`, save `snapshot`/`valid_data`/`restore`; blocks claims via `settlement.nest_sections`. Data `data/nests.json`. `sim_hero_combat.gd` fights engaged nest enemies (`foes`, auto-strike in the valley). |
+| scripts/sim/sim_groups.gd | Phase D: `SimWorld.groups` — uncapped guard groups (`add_group`, `remove_group`, `set_member`, `set_order`), orders guard/follow/patrol/escort, `drives` + `step` walk group Guards (called from `tick_workers`). Commands `jobs/group`, `group_add`, `group_remove`, `group_order`. |
+| scripts/ui/groups_panel.gd | Phase D "Guards" tab; `bootstrap_world._groups_command`, nest views `_build_nest_views`/`_refresh_nest_views`. |
+| tests/phaseD_tests.gd | Phase D suite (in `run_gate.sh` and CI). |
+
+## Valley integrity audit · 2026-12-08
+
+- The trading runner checks position at both ends of village jobs. At exchange it checks the Hauler's current village, rule, role, discovery and Trading post. Pickup rechecks the current stock line. Empty paths cannot complete an exchange. Transport reservations come from live jobs, so clearing an interrupted job releases the booking.
+- Navigation accepts all valid indices in the valley grid. A failed nearest-point search returns the grid's exclusive end. Guards retain a path to a stable target until the target moves, the layout revision changes or an empty route needs a retry.
+- The digest now distinguishes worker jobs, nest engagement, infected movement and attack state, worker wounds and Guard attack cooldowns. Nest saves still retain health and clearance between sessions. Engagement, positions inside a fight, wounds and strike timers reset on load. The digest is a replay diagnostic, and equality of active-fight state across save/load is outside this change.
+- Group ids are positive integers. Ordinary group creation and validation use the same domain. The existing maximum save-file size still applies. Invalid target syntax fails decode. A well-formed escort whose Hauler has since changed roles falls back to guarding on restore.

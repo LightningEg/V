@@ -99,8 +99,7 @@ func blocked_reason(offer_id: String, times: int) -> String:
 					if sim.settlement.blueprints.has(parts[1]):
 						return "You already own that blueprint."
 				"survivor":
-					if sim.faction.living_count() + times > sim.faction.max_recruits:
-						return "No room for another survivor."
+					pass  # M0-03: no population cap; a survivor offer is always accepted.
 	# Payment: backpack first, then HQ stock (never below the protected reserve).
 	var cargo: Dictionary = sim.inventory.cargo_snapshot()
 	for good in offer["give"]:

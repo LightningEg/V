@@ -1,10 +1,10 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const KINDS = ["wood","scrap","food"]
 var ledger: Ledger
 var config: Dictionary
 var recruited := 0
-var max_recruits := 6
 var assignments := {}
 var first_assigned := false
 var last_result := ""
@@ -16,28 +16,25 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger = stock
 	config = settings
 	recruited = int(settings["workers"]["initial"])
-	max_recruits = int(settings["workers"].get("population_max", settings["workers"]["max"]))
 	for i in range(recruited):
-		assignments[i] = "idle"
+		assignments[i] = "unassigned"
 		health[i]="healthy"
 
 func assign(id: int, role: String) -> bool:
-	if not is_healthy(id) or not ["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"].has(role):
+	role = Roles.canonical(role)
+	if not is_healthy(id) or not Roles.valid(role):
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
 	if role!="guard":
 		guard_posts.erase(id)
-	if KINDS.has(role):
+	if KINDS.has(role) or role == "gatherer":
 		first_assigned = true
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
 	return true
 
 ## Recruit a survivor for goods (until wanderers arrive in M3). Rescues cost food only.
 func recruit(rescue: bool = false) -> int:
-	if living_count() >= max_recruits:
-		last_result = "Population capacity reached."
-		return -1
 	var price_data: Dictionary = config["workers"]["recruit_cost"]
 	var costs: Dictionary = {}
 	for good in price_data:
@@ -54,7 +51,7 @@ func recruit(rescue: bool = false) -> int:
 			break
 	if id==recruited:
 		recruited += 1
-	assignments[id] = "idle"
+	assignments[id] = "unassigned"
 	health[id]="healthy"
 	guard_posts.erase(id)
 	last_result = "Recruit %d joined." % (id+1)
@@ -62,9 +59,6 @@ func recruit(rescue: bool = false) -> int:
 
 ## A wanderer joins for free: housing (beds, supplies, food) decides when, never goods.
 func arrive() -> int:
-	if living_count() >= max_recruits:
-		last_result = "Population capacity reached."
-		return -1
 	var id := recruited
 	for slot in range(recruited):
 		if health.get(slot) == "dead":
@@ -72,7 +66,7 @@ func arrive() -> int:
 			break
 	if id == recruited:
 		recruited += 1
-	assignments[id] = "idle"
+	assignments[id] = "unassigned"
 	health[id] = "healthy"
 	guard_posts.erase(id)
 	last_result = "A wanderer joined."
@@ -115,7 +109,7 @@ func set_casualty(id: int, status: String) -> bool:
 	if not is_healthy(id) or not status in ["injured","dead"] or healthy_count()<=int(config["recovery"]["healthy_floor"]):
 		return false
 	health[id]=status
-	assignments[id]="idle"
+	assignments[id]="unassigned"
 	guard_posts.erase(id)
 	return true
 

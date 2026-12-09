@@ -99,7 +99,7 @@ func _wo07() -> void:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), 77)
 	sim.inventory.storage_capacity = 400
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	sim.daynight.enabled = false
 	for good in {"wood": 80, "scrap": 60, "planks": 30}:
 		sim.inventory.receive_worker(good, {"wood": 80, "scrap": 60, "planks": 30}[good])
@@ -231,33 +231,34 @@ func _wo15() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.role_counts.size() == 7 and panel.role_counts.has("generalist"), "the People panel has a count row for every role including Generalist")
+	check(panel.role_counts.size() == 4 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer"), "the People panel has a count row for every job (Gatherer, Hauler, Maker, Unassigned)")
 	check(panel.people_labels.size() == world.sim.workers.size() and not panel.worker_rows.visible, "one tappable row per person; the 12-dropdown list is collapsed by default")
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "scrap"})
 	world._update_hud()
-	var tally := {}
+	var gatherers := 0
 	for w in world.sim.workers:
-		tally[w.requested_role] = int(tally.get(w.requested_role, 0)) + 1
-	check(panel.role_counts["wood"].text == "Wood ×%d" % tally["wood"] and panel.role_counts["scrap"].text == "Scrap ×%d" % tally["scrap"], "role counts equal the sim")
-	world.faction_command("role_delta", 1, "builder", 1)
+		if w.requested_role in ["wood", "scrap", "food", "gatherer"]:
+			gatherers += 1
+	check(panel.role_counts["gatherer"].text == str(gatherers), "job counts equal the sim (wood and scrap fold into Gatherer)")
+	world.faction_command("role_delta", 1, "maker", 1)
 	var builders := 0
 	var moved_from_largest := false
 	for w in world.sim.workers:
-		if w.requested_role == "builder":
+		if w.requested_role == "maker":
 			builders += 1
-			moved_from_largest = w.recruit_id in [0, 1]
-	check(builders == 1 and moved_from_largest, "(+) on a role takes one person from the largest other role")
-	world.faction_command("role_delta", -1, "builder", 1)
+			moved_from_largest = w.recruit_id in [0, 1, 2]
+	check(builders == 1 and moved_from_largest, "(+) on a job takes one person from the largest other job when nobody is unassigned")
+	world.faction_command("role_delta", -1, "maker", 1)
 	builders = 0
 	for w in world.sim.workers:
-		if w.requested_role == "builder":
+		if w.requested_role == "maker":
 			builders += 1
-	check(builders == 0, "(-) sends one back to Generalist")
+	check(builders == 0, "(-) sends one back to Auto")
 	world.sim.faction.health[1] = "injured"
 	world._update_hud()
-	check(panel.injured_line.text.contains("injured") and panel.unassigned_line.text.begins_with("Unassigned"), "the injured list and the unassigned count show")
+	check(panel.injured_line.visible and panel.injured_line.text.contains("injured") and panel.unassigned_line.text.contains("unassigned"), "the injured list and the unassigned count show")
 	world.set_management(true)
 	world.faction_command("look", 2, "", 1)
 	check(world.selection.get("type", "") == "worker" and int(world.selection.get("id", -1)) == 2 and not world.management_open, "tapping a person selects them and jumps the camera")
@@ -282,7 +283,7 @@ func _wo10() -> void:
 	for r in rows:
 		if str(r["id"]).begins_with("workshop"):
 			why = str(r["why"])
-	check(why.contains("operators must be Engineers") and why.contains("hero"), "an ineligible station shows why nobody can operate it, naming the hero: " + why)
+	check(why.contains("operators must be Settlers") and why.contains("hero"), "an ineligible station shows why nobody can operate it, naming the hero: " + why)
 	var steps: String = world._engineers_steps()
 	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
 	world.settlement.blueprints["smelter"] = true
@@ -290,11 +291,11 @@ func _wo10() -> void:
 
 func _wo11() -> void:
 	var cfg := Config.load_data()
-	check(int(cfg["workers"]["population_max"]) == 12 and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (owner decision): population cap stays 12 and Engineers need 8 housed Settlers")
+	check(not cfg["workers"].has("population_max") and int(cfg["content"]["tiers"]["tiers"][2]["reached_when"]["settlers"]) == 8, "WO-11 (M0-03 owner rule change: the population cap of 12 is removed) Engineers still need 8 housed Settlers")
 	var sim := SimWorld.new()
 	sim.setup(cfg, 88)
 	sim.inventory.storage_capacity = 400
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	sim.daynight.enabled = false
 	for good in ["wood", "scrap", "planks", "tools", "medicine", "food", "water"]:
 		sim.inventory.receive_worker(good, 60)
@@ -340,54 +341,57 @@ func _wo14() -> void:
 		if world.hud.tab_buttons[key].visible:
 			shown.append(key)
 	shown.sort()
-	check(world.sim.difficulty == "relaxed" and shown == ["build", "faction", "facts", "gear"], "Relaxed shows four tabs: People, Build, Facts, Hero (%s)" % str(shown))
+	check(world.sim.difficulty == "relaxed" and shown == ["build", "chains", "faction", "facts", "gear", "groups", "risk", "routes"], "Relaxed shows People, Build, Facts, Chains, Trade, Guards, Hero and Risk (combat stays reachable) (%s)" % str(shown))
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
 
 func _wo06() -> void:
+	# Phase 3: the WO-06 cluster pools became individual resource nodes; same intent (finite,
+	# conserved, regrowing wood/food, scrap that never regrows, saved), now per node.
 	var cfg := Config.load_data()
-	check(Config.validate(cfg).is_empty(), "balance with gather.fields validates")
+	check(Config.validate(cfg).is_empty(), "balance with gather.nodes validates")
 	var bad: Dictionary = cfg.duplicate(true)
-	bad["gather"]["fields"]["scrap"]["regrow"] = 2
-	check(not Config.validate(bad).is_empty(), "scrap that regrows is rejected (scrap never regrows)")
+	bad["gather"]["nodes"]["scrap"]["regrow_days"] = 2
+	check(not Config.validate(bad).is_empty(), "scrap that regrows is rejected (scrap never regrows; new piles turn up)")
 	var sim := SimWorld.new()
 	sim.setup(cfg, 66)
 	var f = sim.fields
-	check(f.units("wood", "wood") == f.capacity("wood") and f.has_any("wood"), "a new game starts with full fields")
-	var initial: int = f.units("scrap", "scrap")
+	check(f.units_of("wood_0") == int(cfg["gather"]["nodes"]["wood"]["start_units"]) and f.has_any("wood"), "a new game starts with full nodes")
+	var initial: int = f.units_of("scrap_0")
 	var taken := 0
-	for i in range(f.capacity("scrap") + 5):
-		taken += f.take("scrap", sim.settlement.GOALS["scrap"], 1)
-	check(taken == initial and not f.has_any("scrap") and f.take("scrap", sim.settlement.GOALS["scrap"], 5) == 0, "a field empties exactly and then gives nothing (conservation: taken = initial)")
-	var wood_taken: int = f.take("wood", sim.settlement.GOALS["wood"], 50)
-	sim.clock.ticks = 1200 - 1
-	sim.step()
-	check(f.units("wood", "wood") == f.capacity("wood") - wood_taken + f.regrow_per_day("wood"), "wood regrows by its daily amount on the day tick")
-	for d in range(10):
-		sim.clock.ticks = (d + 2) * 1200 - 1
+	for i in range(initial + 5):
+		taken += f.take_node("scrap_0", 1)
+	check(taken == initial and f.units_of("scrap_0") == 0 and f.take_node("scrap_0", 5) == 0, "a node empties exactly and then gives nothing (conservation: taken = initial)")
+	var wood_taken: int = f.take_node("wood_0", 999)
+	check(wood_taken == initial and f.units_of("wood_0") == 0 and int(f.nodes["wood_0"]["regrow"]) == int(cfg["gather"]["nodes"]["wood"]["regrow_days"]), "a cut tree becomes a stump that waits to grow back")
+	for d in range(int(cfg["gather"]["nodes"]["wood"]["regrow_days"])):
+		sim.clock.ticks = (d + 1) * 1200 - 1
 		sim.step()
-	check(f.units("wood", "wood") == f.capacity("wood") and f.units("scrap", "scrap") == 0, "regrowth caps at the maximum and scrap never regrows")
-	# An empty scrap field stops scrap gatherers (target met) and the facts show it.
-	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "scrap"})
-	check(not sim.job_board.gather_open("scrap") and f.rows().filter(func(r): return r["kind"] == "scrap")[0]["left"] == 0, "no gather work is offered on an empty field and the field row shows 0")
-	# Save and load keep the field amounts; an old save gets full fields.
+	check(f.units_of("wood_0") == int(f.nodes["wood_0"]["max"]), "the stump grows back to a full tree on the day tick, never past its maximum")
+	check(not f.nodes.has("scrap_0"), "an empty scrap pile is cleared (scrap never regrows)")
+	# With no scrap anywhere, scrap gatherers have no work and the facts show it.
+	for id in f.order.duplicate():
+		if f.nodes[id]["kind"] == "scrap":
+			f.take_node(id, 999)
+	check(not sim.job_board.gather_open("scrap") and f.rows().filter(func(r): return r["kind"] == "scrap")[0]["left"] == 0, "no gather work is offered with every pile empty and the facts row shows 0")
+	# Save and load keep every node; an old save (WO-06 amounts) still loads with a fresh map.
 	var world := MAIN.instantiate() as World
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	world.sim.fields.take("wood", world.settlement.GOALS["wood"], 33)
+	world.sim.fields.take_node("wood_1", 7)
 	var path := "user://wo06.dat"
 	Save.clear(path)
 	var restored := MAIN.instantiate() as World
 	root.add_child(restored)
 	restored.set_physics_process(false)
 	restored.player.set_physics_process(false)
-	check(world.save_checkpoint(path) and restored.load_checkpoint(path) and restored.sim.fields.units("wood", "wood") == restored.sim.fields.capacity("wood") - 33, "field amounts survive save and load")
+	check(world.save_checkpoint(path) and restored.load_checkpoint(path) and restored.sim.fields.units_of("wood_1") == world.sim.fields.units_of("wood_1") and restored.sim.fields.snapshot() == world.sim.fields.snapshot(), "node amounts survive save and load")
 	var snap: Dictionary = Save.capture(world)
-	snap.erase("fields")
+	snap["fields"] = {"wood": 120, "scrap": 40}
 	var decoded: Dictionary = Save.decode(snap, cfg)
-	check(not decoded.is_empty(), "a save without fields (older) still loads and starts with full fields")
+	check(not decoded.is_empty(), "an older save with WO-06 field amounts still loads (the map starts fresh)")
 
 func _wo16() -> void:
 	var world := MAIN.instantiate() as World
@@ -399,8 +403,9 @@ func _wo16() -> void:
 	for good in ["wood", "scrap", "planks", "food"]:
 		world.sim.inventory.receive_worker(good, 80)
 	var panel = world.strategy_panel
-	for kind in ["shelter", "house", "lamp_post", "sawmill", "well"]:
+	for kind in ["shelter", "house", "sawmill", "well"]:
 		check(panel.TYPES.has(kind), "the build menu lists %s" % kind)
+	check(not panel.TYPES.has("lamp_post"), "PD-20: the build menu no longer lists the retired lamp post")
 	world.settlement.tier = "settlers"
 	var spot_cell: Vector2i = world.settlement.nearest_valid_cell("shelter", world.settlement.HQ)
 	check(spot_cell.x >= 0 and world.settlement.preview("shelter", spot_cell, false, [])["ok"], "nearest_valid_cell finds a valid free spot near HQ")

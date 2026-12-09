@@ -1,0 +1,1288 @@
+From 2f71770286abfa767861d34aa941721a0ab8fd0d60f5c6696f61dfacb723b17f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 20:18:05 +0200
+Subject: [PATCH 1/3] Docs: combine the Valley Blueprint with the polish
+ direction; deep dive; 24 work-order cards
+
+- logs/12_VALLEY_BLUEPRINT.md: one file for the owner's strategy brief and the polish direction
+  agreed on 2026-12-08, including the mechanics round: 45-minute year, automatic gathering,
+  shortages stop growth (tier stays), cosmetic night, lamp posts removed, four growth sources,
+  hero-led auto-fight clearings, Fighters as a staffing count, explorer gear, shared storage,
+  16x speed. Calm rules C1-C7, the four decisions, the four pulls, valley reference, rules.
+- logs/14_DEEP_DIVE.md: test of 5a3151a (gate green, visual smoke 75/75, 120-min bot: Settlers
+  18.0, Engineers 34.0, hero carry 67%, coins 0) with gameplay and UI findings.
+- docs/work_orders/: README (how a smaller model works a card) + PD-00..PD-23, each
+  self-contained with why, files to read, steps, don'ts, tests and done-when.
+
+Docs only; no runtime change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ docs/work_orders/PD-00.md   |  24 ++++
+ docs/work_orders/PD-01.md   |  30 +++++
+ docs/work_orders/PD-02.md   |  32 ++++++
+ docs/work_orders/PD-03.md   |  29 +++++
+ docs/work_orders/PD-04.md   |  27 +++++
+ docs/work_orders/PD-05.md   |  28 +++++
+ docs/work_orders/PD-06.md   |  32 ++++++
+ docs/work_orders/PD-07.md   |  27 +++++
+ docs/work_orders/PD-08.md   |  30 +++++
+ docs/work_orders/PD-09.md   |  30 +++++
+ docs/work_orders/PD-10.md   |  28 +++++
+ docs/work_orders/PD-11.md   |  29 +++++
+ docs/work_orders/PD-12.md   |  28 +++++
+ docs/work_orders/PD-13.md   |  26 +++++
+ docs/work_orders/PD-14.md   |  29 +++++
+ docs/work_orders/PD-15.md   |  24 ++++
+ docs/work_orders/PD-16.md   |  26 +++++
+ docs/work_orders/PD-17.md   |  26 +++++
+ docs/work_orders/PD-18.md   |  27 +++++
+ docs/work_orders/PD-19.md   |  28 +++++
+ docs/work_orders/PD-20.md   |  32 ++++++
+ docs/work_orders/PD-21.md   |  28 +++++
+ docs/work_orders/PD-22.md   |  32 ++++++
+ docs/work_orders/PD-23.md   |  31 ++++++
+ docs/work_orders/README.md  |  61 ++++++++++
+ logs/12_VALLEY_BLUEPRINT.md | 217 ++++++++++++++++--------------------
+ logs/14_DEEP_DIVE.md        |  75 +++++++++++++
+ 27 files changed, 917 insertions(+), 119 deletions(-)
+ create mode 100644 docs/work_orders/PD-00.md
+ create mode 100644 docs/work_orders/PD-01.md
+ create mode 100644 docs/work_orders/PD-02.md
+ create mode 100644 docs/work_orders/PD-03.md
+ create mode 100644 docs/work_orders/PD-04.md
+ create mode 100644 docs/work_orders/PD-05.md
+ create mode 100644 docs/work_orders/PD-06.md
+ create mode 100644 docs/work_orders/PD-07.md
+ create mode 100644 docs/work_orders/PD-08.md
+ create mode 100644 docs/work_orders/PD-09.md
+ create mode 100644 docs/work_orders/PD-10.md
+ create mode 100644 docs/work_orders/PD-11.md
+ create mode 100644 docs/work_orders/PD-12.md
+ create mode 100644 docs/work_orders/PD-13.md
+ create mode 100644 docs/work_orders/PD-14.md
+ create mode 100644 docs/work_orders/PD-15.md
+ create mode 100644 docs/work_orders/PD-16.md
+ create mode 100644 docs/work_orders/PD-17.md
+ create mode 100644 docs/work_orders/PD-18.md
+ create mode 100644 docs/work_orders/PD-19.md
+ create mode 100644 docs/work_orders/PD-20.md
+ create mode 100644 docs/work_orders/PD-21.md
+ create mode 100644 docs/work_orders/PD-22.md
+ create mode 100644 docs/work_orders/PD-23.md
+ create mode 100644 docs/work_orders/README.md
+ create mode 100644 logs/14_DEEP_DIVE.md
+
+diff --git a/docs/work_orders/PD-00.md b/docs/work_orders/PD-00.md
+new file mode 100644
+index 0000000..47459fc
+--- /dev/null
++++ b/docs/work_orders/PD-00.md
+@@ -0,0 +1,24 @@
++# PD-00 · Make the valley line the main line
++
++**Size:** S (human) · **Depends on:** — · **Owner decision needed:** No (already decided)
++
++## Why
++The valley work (`audit/valley-trade-integrity`) is built on top of `prototype/v0.1` and is fully green. Polish must happen on one line.
++
++## Read first
++- `logs/12_VALLEY_BLUEPRINT.md`
++- `AGENTS.md`
++
++## Do
++1. Open a pull request from `audit/valley-trade-integrity` into `prototype/v0.1`. It should fast-forward with no conflicts.
++2. After merging, create a new branch `polish/valley` from `prototype/v0.1`. Every PD card lands there, one commit per card.
++
++## Don't
++- Do not rebase or force-push either branch.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The full gate on `polish/valley` shows every suite `bad=0`.
++- [ ] Visual smoke passes 75/75.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-01.md b/docs/work_orders/PD-01.md
+new file mode 100644
+index 0000000..aefcb29
+--- /dev/null
++++ b/docs/work_orders/PD-01.md
+@@ -0,0 +1,30 @@
++# PD-01 · Calm Relaxed: nests only block, workers never walk into danger
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No (decided: nests only block)
++
++## Why
++Owner rule C1: danger never comes to you. Today `sim_nests.gd` has no difficulty switch, so Haulers on trade routes and driven Guard groups are `exposed()` on every difficulty.
++
++## Read first
++- `scripts/sim/sim_nests.gd (exposed, danger_at, tick)`
++- `scripts/sim/sim_job_runner.gd (trade route walking)`
++- `scripts/sim/sim_world.gd (difficulty field)`
++- `tests/phaseD_tests.gd`
++
++## Do
++1. Add `func calm() -> bool` to `sim_nests.gd`: true when `sim.difficulty == "relaxed"`.
++2. In `exposed(w)`: when `calm()`, return false for everyone except Fighters the hero is leading into a clearing (PD-22).
++3. Route planning for trade Haulers on Relaxed: before departing, check the path with `danger_at(point, margin)` every 1 m. If any point is in danger, try the alternative road (see PD-14 for the shorter road). If no safe path exists, don't depart; set the route's reason to `Waiting: no safe road to <village>`.
++4. Nests on Relaxed never grow and never move. Check `tick()` and keep it that way.
++
++## Don't
++- Do not change Standard or Challenge behaviour: the phaseD tests must pass unchanged.
++- Do not remove nests or their claim blocking.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] On Relaxed, a 120-minute bot run has zero worker injuries caused by infected.
++- [ ] On Relaxed, a route whose only road passes a nest shows the waiting reason and moves no goods.
++- [ ] On Standard, every phaseD test passes unchanged.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-02.md b/docs/work_orders/PD-02.md
+new file mode 100644
+index 0000000..eadf9cd
+--- /dev/null
++++ b/docs/work_orders/PD-02.md
+@@ -0,0 +1,32 @@
++# PD-02 · Six tabs on Relaxed
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No (decided)
++
++## Why
++There are 10 management tabs (People, Build, Facts, Chains, Trade, Guards, Hero, Auto, Risk, Cache) in a 4-column grid that pushes content halfway down a 540×960 screen. The calm direction is: People · Build · Trade · Valley · Facts · Hero.
++
++## Read first
++- `scripts/ui/slice_hud.gd (tab list ~line 134)`
++- `scripts/world/bootstrap_world.gd (_update_hud: which panel shows for which tab)`
++- `scripts/ui/chains_panel.gd`
++- `scripts/ui/groups_panel.gd`
++- `tests/wo_tests.gd (Relaxed tab list test)`
++
++## Do
++1. On Relaxed, show the tabs `faction` (People), `build`, `routes` (label **Trade**), `valley` (new), `facts`, `gear` (label **Hero**), in a 3-column grid of 2 rows.
++2. **Facts** gets a toggle at the top: [Numbers] [Chains]. Chains shows `chains_panel`.
++3. **Valley** = `field_map` at full panel width, plus finds, nests and friendship. On Relaxed there are no Guard groups (owner decision: Fighters are a staffing count, PD-22). On Standard/Challenge, Valley gets a [Guards] toggle showing `groups_panel`.
++4. On Standard/Challenge, add **Risk** as a 7th tab. Auto and Cache move into a **More…** button on every difficulty (settings, restart, auto policies).
++5. Hero tab = explorer gear (PD-23) and the hero's stats. The old loadout moves to Standard/Challenge only.
++
++## Don't
++- Do not delete panels or sim code.
++- Do not change commands.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Relaxed shows exactly 6 tabs; Standard shows 7.
++- [ ] Every old panel is still reachable on the difficulty where it applies (Chains via Facts, Auto/Cache via More, Guards via Valley on Standard).
++- [ ] At 540×960, the content of the selected panel starts above y = 300 px (screenshot check in visual smoke).
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-03.md b/docs/work_orders/PD-03.md
+new file mode 100644
+index 0000000..6d156f8
+--- /dev/null
++++ b/docs/work_orders/PD-03.md
+@@ -0,0 +1,29 @@
++# PD-03 · HUD diet: four lines at most
++
++**Size:** S · **Depends on:** PD-00 · **Owner decision needed:** No
++
++## Why
++Above any panel, the HUD stacks 6–8 text lines: the objective, 'SAFE HQ · automatic deposit and recovery', 'standard · melee · Ammo 0 + 0 · Land 1/36 · 0 coins', 'Saved locally' and notices. That's a third of the screen. Goal sub-steps also truncate ('…(stand at the…').
++
++## Read first
++- `scripts/ui/slice_hud.gd (update_view, update_notice, update_save_status, interaction line)`
++- `scripts/world/bootstrap_world.gd (_update_hud, _update_goal_ribbon, interaction text ~line 790)`
++
++## Do
++1. Fixed HUD = 4 rows: (1) clock + speed/pause/sound/map; (2) resource chips + storage + a **coins chip** with an icon; (3) HP and Bag bars; (4) goal line plus its progress bar.
++2. The goal row shows **only the current step**, one line, ending in '…▸'. Tap it to open a small card listing all the steps.
++3. Notices ('Deposited 15 units…', discoveries) become a toast that fades after 4 s, at most one at a time.
++4. The interaction line ('AUTO-GATHER…', 'BACKPACK FULL…') moves to a small pill above the joystick, shown only while relevant.
++5. Remove from the HUD: the loadout line (move it to the Hero tab), 'SAFE HQ · automatic deposit…' (show a small HQ icon instead), and 'Saved locally' (a 1-second save icon flash).
++6. Check 'Save failed · previous file retained' on a real device. If it only happens in headless/xvfb, ignore it; otherwise file a bug.
++
++## Don't
++- Do not drop information: everything removed must still be visible somewhere (toast, pill, Hero tab).
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] At 540×960 the HUD panel is ≤ 190 px tall in every state (new game, carrying, at a stall, goal with 3 steps).
++- [ ] A long goal step never truncates mid-word: it shows the step plus '…▸'.
++- [ ] A notice fires a toast that disappears after 4 s.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-04.md b/docs/work_orders/PD-04.md
+new file mode 100644
+index 0000000..d38afdf
+--- /dev/null
++++ b/docs/work_orders/PD-04.md
+@@ -0,0 +1,27 @@
++# PD-04 · Calm first five minutes
++
++**Size:** S · **Depends on:** PD-02, PD-03 · **Owner decision needed:** No
++
++## Why
++Two problems. (a) The opening objective says 'Wood 0/12' while the HUD already shows 12 wood in storage, because the objective counts what the hero carries in by hand. (b) The first guide screen offers 'Nest approach (safe)', so the first thing a calm player sees is combat.
++
++## Read first
++- `scripts/ui/field_guide.gd (buttons ~line 56, context text ~line 149)`
++- `scripts/ui/slice_hud.gd (objective text)`
++- `scripts/world/bootstrap_world.gd (_guide_command)`
++
++## Do
++1. Rename the objective to **'Carry in by hand · wood 0/12 · scrap 0/8'** with the backpack icon. Show it under the goal row, not mixed with the stock numbers.
++2. In the field guide: hide 'Nest approach' until the opening is complete (first claim). Then label it **'Training nest (optional)'**.
++3. Guide text after the first claim: one concrete invitation, e.g. 'North woods is just past Timber reserve. Walk there to find who lives in the valley.' Pick the nearest unrevealed region that touches the town edge.
++
++## Don't
++- Do not remove the training nest or its tests.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] A new game's guide has no nest button before the first claim.
++- [ ] After the first claim, the guide names one real unrevealed neighbouring region.
++- [ ] The objective text contains 'by hand'.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-05.md b/docs/work_orders/PD-05.md
+new file mode 100644
+index 0000000..1bbe64c
+--- /dev/null
++++ b/docs/work_orders/PD-05.md
+@@ -0,0 +1,28 @@
++# PD-05 · Stall panel: words for prices, no gathering while trading
++
++**Size:** S · **Depends on:** PD-00 · **Owner decision needed:** No (decided: price words)
++
++## Why
++At a stall, the hero auto-gathers nearby trees the moment they stop, so the backpack fills with wood and blocks buying. Rows for goods you don't carry show disabled Sell buttons. Prices have no cheap/fair/high, and the panel covers the stall itself.
++
++## Read first
++- `scripts/ui/neighbor_panel.gd`
++- `scripts/sim/sim_neighbors.gd (buy_price, sell_price, base, at_post)`
++- `scripts/world/bootstrap_world.gd (interaction / auto-gather ~line 790)`
++
++## Do
++1. Auto-gather does not run while `sim.neighbors.at_post() != ""` (inside stall reach).
++2. Price band: `ratio = price / base(good)` (for sell rows use `price / (base × sell_ratio)`). Below 0.85 = **cheap**, 0.85–1.15 = **fair**, above 1.15 = **high**. Show it as a coloured word after the coins: 'Planks · 7 coins · high'.
++3. Sell rows for goods you carry 0 of become one muted line: 'Also buys: metal, tools'.
++4. Move the panel to the bottom half of the screen (above the joystick), so the stall stays visible in the top half.
++
++## Don't
++- Do not change prices or the trade commands.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Standing still at a stall next to trees for 10 s adds 0 wood to the backpack.
++- [ ] The band word matches the formula for every row at three stock levels (empty, target, 2× target).
++- [ ] With an empty backpack, the panel shows no enabled Sell buttons.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-06.md b/docs/work_orders/PD-06.md
+new file mode 100644
+index 0000000..bd037c2
+--- /dev/null
++++ b/docs/work_orders/PD-06.md
+@@ -0,0 +1,32 @@
++# PD-06 · Caravans become village traders
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No (decided)
++
++## Why
++Two trade systems (HQ wagon caravans and village stalls) teach two sets of rules. Decision: the wagon brings a trader from a village.
++
++## Read first
++- `scripts/sim/sim_caravans.gd`
++- `data/caravans.json`
++- `scripts/sim/sim_neighbors.gd`
++- `scripts/ui/trade_panel.gd`
++- `tests/m6_tests.gd`
++
++## Do
++1. Each caravan visit picks a village: the found village least recently visited. Its offers = that village's `sells` (the player buys) and `wants` (the player sells), at that village's **current** prices, from its **own** stock. One stock, two places to trade.
++2. If no village is found yet, the trader comes from the nearest undiscovered village. The notice says: 'A trader from the north. Their village lies past North woods.' Use the real direction and region name, and do not reveal the name until it's found.
++3. Show the trader model `characters/presets/trader.glb` at the wagon while it's present.
++4. Keep the visit schedule from `caravans.json`; the fixed offer lists become fallback data only.
++
++## Don't
++- Do not create goods or coins: the stock comes from the village.
++- Do not reveal fog.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Wagon offers equal that village's stall offers at the same moment.
++- [ ] Selling at the wagon changes that village's stock exactly as at the stall.
++- [ ] Before any discovery, the hint's direction matches the nearest undiscovered village.
++- [ ] Update the m6 tests that encode the old fixed offers, and say why in the commit.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-07.md b/docs/work_orders/PD-07.md
+new file mode 100644
+index 0000000..5a714a8
+--- /dev/null
++++ b/docs/work_orders/PD-07.md
+@@ -0,0 +1,27 @@
++# PD-07 · Make the long chains pay (data tune)
++
++**Size:** S · **Depends on:** PD-00 · **Owner decision needed:** **Yes: show the owner the table first**
++
++## Why
++Value added per recipe: planks +1, metal +3, **tools +1**, medicine +8, components +9. Nobody buys medicine or components. So the hardest chain pays least, and the best goods have no buyer.
++
++## Read first
++- `data/goods.json (value)`
++- `data/neighbors.json (wants)`
++- `logs/14_DEEP_DIVE.md §2.1`
++
++## Do
++1. Proposal to show the owner: tools value 18 → **26**. Ashforge also wants **medicine** (target 8, per_day 2). Timberhold also wants **components** (target 4, per_day 1).
++2. After approval, change the data only. Recompute the value-added table and paste it into the commit message.
++
++## Don't
++- No code changes.
++- Do not touch village sells lists.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] A content test: for every craftable good with a value, at least one village wants it, or it is consumed in town (houses, recipes).
++- [ ] A content test: every recipe's output value ≥ inputs' value + 1.
++- [ ] The 120-minute bot still reaches Settlers in 15–25 min.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-08.md b/docs/work_orders/PD-08.md
+new file mode 100644
+index 0000000..f28cf6b
+--- /dev/null
++++ b/docs/work_orders/PD-08.md
+@@ -0,0 +1,30 @@
++# PD-08 · Route card that reads as one sentence, plus a trading bot
++
++**Size:** M · **Depends on:** PD-05, PD-07 · **Owner decision needed:** No
++
++## Why
++The route form is a stack of cycle buttons ('Hauler: Dov', 'Village: Ashforge', 'Sell: nothing', −5/+5) with no stated intention or payoff. The reference bot never trades, so pacing tests can't see the valley.
++
++## Read first
++- `scripts/ui/routes_panel.gd`
++- `scripts/sim/sim_job_board.gd + sim_job_runner.gd (trade route)`
++- `scripts/tools/reference_bot.gd`
++- `tests/phaseC_tests.gd`
++
++## Do
++1. Above the form, one sentence built from the route: **'Dov takes planks (keep 10 at home) to Greenrow and brings back food (up to 20).'**
++2. Below it, a payoff line: '+7 coins, +1 food per trip · 94 s round trip'. Use the last completed trip's real deltas and time; before the first trip, show 'estimate' with the path length ÷ walk speed.
++3. Show the next reason in one line ('Waiting: Greenrow is full of planks', 'Walking to Greenrow', 'Selling').
++4. Only found villages appear in the village picker.
++5. Bot: after Settlers, build a Trading post, set 1 Hauler, and run planks → Greenrow, buying food. Report `first_route_min` and `coins_at_60`.
++
++## Don't
++- Opening the panel never changes state (the digest is unchanged).
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The sentence and payoff equal the route's real settings and last trip deltas.
++- [ ] An undiscovered village never appears in the picker.
++- [ ] The 120-minute bot reports `first_route_min` ≤ 40 and `coins_at_60` > 0.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-09.md b/docs/work_orders/PD-09.md
+new file mode 100644
+index 0000000..a016cb8
+--- /dev/null
++++ b/docs/work_orders/PD-09.md
+@@ -0,0 +1,30 @@
++# PD-09 · Village friendship (3 levels)
++
++**Size:** M · **Depends on:** PD-06, PD-08 · **Owner decision needed:** **Yes: thresholds and L2 unlocks**
++
++## Why
++After Engineers (~34 min) nothing new happens. Friendship gives trade a long arc and a reason to visit each village.
++
++## Read first
++- `data/neighbors.json`
++- `scripts/sim/sim_neighbors.gd`
++- `scripts/core/session_save.gd`
++- `scripts/ui/neighbor_panel.gd, routes_panel.gd`
++
++## Do
++1. Data per village: `friendship: {levels: [0, 150, 500], l2_unlock: {...}, l3_price_band: 1}`. Use the owner's numbers.
++2. Points = coin value of every trade with that village (stall, route, wagon trader). Integer, never decays.
++3. L2: add the unlock to the village's lists (a good or a blueprint). L3: prices one band better for the player.
++4. Show a 3-pip friendship meter on the stall panel, route card and Valley map.
++5. Save: add a `friendship` dictionary. Old saves get 0 points (schema bump + migration + test).
++
++## Don't
++- Friendship never decays and never blocks basic trade.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Points add exactly once per trade, including after save/load mid-route.
++- [ ] The L2 unlock appears when the threshold is crossed and not before.
++- [ ] At L3 the price band shifts by one for that village only.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-10.md b/docs/work_orders/PD-10.md
+new file mode 100644
+index 0000000..f1791c8
+--- /dev/null
++++ b/docs/work_orders/PD-10.md
+@@ -0,0 +1,28 @@
++# PD-10 · Ambitions board
++
++**Size:** M–L · **Depends on:** PD-02 · **Owner decision needed:** **Yes: the first 20 templates**
++
++## Why
++An open sandbox needs goals the player picks. Three optional cards that never expire.
++
++## Read first
++- `scripts/sim/sim_world.gd (on_day hook)`
++- `scripts/core/session_save.gd`
++- `logs/12_VALLEY_BLUEPRINT.md §6`
++
++## Do
++1. `data/ambitions.json`: templates with `id`, `text`, `condition` (one of: house_people N, route_to village, pave_cells N, make good N, clear nest any, friendship village level, find_count N), `reward` (coins / friendship / blueprint / decoration) and `requires` (tier, found village).
++2. New `scripts/sim/sim_ambitions.gd`: always 3 active cards whose `requires` hold. Progress counts only what happens after the card appears. At dawn the player may swap one card (once per day). Rewards settle exactly once.
++3. UI: a card strip in the Valley tab, plus a small badge on the goal row when a card completes.
++
++## Don't
++- No timers, no expiry, no penalties.
++- Never auto-act to complete a card.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] 3 valid cards at every point of a 120-minute bot run.
++- [ ] Swap is limited to 1 per day.
++- [ ] A completed card's reward is paid exactly once across save/load.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-11.md b/docs/work_orders/PD-11.md
+new file mode 100644
+index 0000000..50ec0fb
+--- /dev/null
++++ b/docs/work_orders/PD-11.md
+@@ -0,0 +1,29 @@
++# PD-11 · Finds in the fog
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No
++
++## Why
++'Land to uncover' needs something to uncover. Today, outer regions only hold resources.
++
++## Read first
++- `scripts/core/valley.gd (OUTER region types)`
++- `scripts/systems/settlement.gd (reveal)`
++- `scripts/core/session_save.gd`
++
++## Do
++1. `data/finds.json`: per region type, a weighted list: ruin (one blueprint not yet owned), survivor (joins if there's a free bed, else waits at HQ), cache (5–12 of one raw good), scenic (just a notice and a marker).
++2. On new game: from the seed, choose a find for ~60% of outer regions, never in a nest region.
++3. Trigger when the hero enters the region's centre 4 m. Show a toast and pay the reward once.
++4. Show found finds as small icons on the Valley map.
++
++## Don't
++- Never reveal a find through fog.
++- Never create a find on save load.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The same seed gives the same finds.
++- [ ] Each find pays exactly once.
++- [ ] Save/load keeps found and unfound state.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-12.md b/docs/work_orders/PD-12.md
+new file mode 100644
+index 0000000..87fe34a
+--- /dev/null
++++ b/docs/work_orders/PD-12.md
+@@ -0,0 +1,28 @@
++# PD-12 · Hero becomes explorer and leader
++
++**Size:** S–M · **Depends on:** PD-04, PD-05, PD-23 · **Owner decision needed:** No (decided)
++
++## Why
++In the bot run the hero carried 67% of all goods. Auto-gather makes the hero the main labourer forever.
++
++## Read first
++- `scripts/world/bootstrap_world.gd (auto-gather ~line 790)`
++- `scripts/ui/field_guide.gd`
++- `scripts/sim/sim_neighbors.gd`
++
++## Do
++1. After Settlers, auto-gather becomes **off by default** with a small toggle on the Hero tab ('Gather when standing still').
++2. A village's routes unlock only after the hero has visited its stall once (`neighbors.visited[id]`, saved).
++3. After Settlers, the guide's next step is never 'carry X'. It points to the nearest unvisited village, a find (PD-11) or an ambition.
++4. Change the bot to match: after Settlers, the hero explores instead of gathering.
++
++## Don't
++- Do not remove hero gathering; it's still useful when the player chooses it.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] After Settlers, standing still near trees gathers nothing unless the toggle is on.
++- [ ] Routes to a village can't be created before the hero visits its stall.
++- [ ] In the 120-minute bot, the hero's carry share after Settlers is < 25%.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-13.md b/docs/work_orders/PD-13.md
+new file mode 100644
+index 0000000..8c5b702
+--- /dev/null
++++ b/docs/work_orders/PD-13.md
+@@ -0,0 +1,26 @@
++# PD-13 · Pacing after Engineers
++
++**Size:** S (data) + device test · **Depends on:** PD-08, PD-09 · **Owner decision needed:** Yes: the number (raising the cap is approved)
++
++## Why
++Engineers arrives at 34 min (the GDD aims for ~90). Then the town is capped at 12 people and plateaus.
++
++## Read first
++- `data/balance.json (workers.population_max)`
++- `data/tiers.json`
++- `tests/m3_tests.gd (cap test)`
++- `logs/06_TESTING_RELEASE.md`
++
++## Do
++1. Measure FPS on the target phone with 20 and 30 people (Balanced quality). Record the handset, FPS, thermal state and memory.
++2. Raising the cap is approved; show the owner the largest number the phone holds at steady FPS (20 or 30), and (b) Engineers `settlers` 8 → 10 to fit the 45-minute year (PD-18). Data only; update the m3 cap test to the owner's number.
++
++## Don't
++- Do not change caps before the device numbers exist.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The device numbers are recorded.
++- [ ] The 120-minute bot reaches Engineers between 60 and 100 min, and the stock still moves after 90 min.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-14.md b/docs/work_orders/PD-14.md
+new file mode 100644
+index 0000000..0a30371
+--- /dev/null
++++ b/docs/work_orders/PD-14.md
+@@ -0,0 +1,29 @@
++# PD-14 · Nest decision card and the shorter road
++
++**Size:** M · **Depends on:** PD-01, PD-08 · **Owner decision needed:** No
++
++## Why
++Clearing a nest should be a clear trade: people and time now for a shorter road later. Today nothing shows the payoff.
++
++## Read first
++- `scripts/sim/sim_nests.gd`
++- `scripts/sim/sim_groups.gd`
++- `scripts/ui/groups_panel.gd`
++- `logs/12_VALLEY_BLUEPRINT.md §5`
++
++## Do
++1. Tapping a revealed nest opens a card: living infected, a suggested Fighter count (living + 1) versus the Fighters you have, and **'Greenrow round trip: 94 s now → 61 s after clearing'**. Measure both from actual worker paths between the Trading post and that village's stall (with and without the danger area).
++2. Buttons: [Lead a clearing] (the hero walks there; the town's Fighters, set in People, follow; the fight plays itself, PD-22) and [Leave it]. Nothing starts automatically.
++3. After clearing, routes re-plan on their next departure.
++
++## Don't
++- Don't promise a saving that wasn't measured.
++- No auto-start.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The card's two times equal the measured paths (±1 s).
++- [ ] After clearing, the next trip uses the shorter path.
++- [ ] [Leave it] changes nothing.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-15.md b/docs/work_orders/PD-15.md
+new file mode 100644
+index 0000000..572d16f
+--- /dev/null
++++ b/docs/work_orders/PD-15.md
+@@ -0,0 +1,24 @@
++# PD-15 · Dawn summary
++
++**Size:** S · **Depends on:** PD-03 · **Owner decision needed:** No
++
++## Why
++With pause-on-close, each session should close a loop. A tiny 'yesterday' card helps the player notice what their plan did.
++
++## Read first
++- `scripts/sim/sim_world.gd (on_day)`
++- `scripts/ui/slice_hud.gd`
++
++## Do
++1. At dawn, a small dismissible card with 3 facts about yesterday: the top made good (+N), trades (coins ±, goods), and growth (people, houses, ambitions done).
++2. Add a setting to turn it off. It never pauses the game and never blocks input.
++
++## Don't
++- No advice, only facts.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] The numbers equal the day's ledger deltas.
++- [ ] Off in settings means it never shows.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-16.md b/docs/work_orders/PD-16.md
+new file mode 100644
+index 0000000..e6bfd6f
+--- /dev/null
++++ b/docs/work_orders/PD-16.md
+@@ -0,0 +1,26 @@
++# PD-16 · Decorations (coin sink, cosmetic)
++
++**Size:** S + art · **Depends on:** PD-03 · **Owner decision needed:** No
++
++## Why
++'A town that looks grown', plus a use for coins that never pressures optimization.
++
++## Read first
++- `data/buildings.json`
++- `scripts/systems/settlement.gd (1×1 placement)`
++- `assets/models/buildings/ (the art track supplies deco_*.glb)`
++
++## Do
++1. Six 1×1 buildings with `role: "decoration"` and a coin cost only: bench 10, flag 15, garden bed 20, decorative lantern 25 (no gameplay, unlike the removed lamp post), notice board 30, fountain 60.
++2. No sim effect beyond occupying the cell and the coin cost. Upgrades: none.
++
++## Don't
++- No stats, bonuses or happiness numbers.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Placing one spends exactly its coins.
++- [ ] Demolishing refunds by the normal demolish rule.
++- [ ] A town with decorations still passes all economy tests.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-17.md b/docs/work_orders/PD-17.md
+new file mode 100644
+index 0000000..0b389a5
+--- /dev/null
++++ b/docs/work_orders/PD-17.md
+@@ -0,0 +1,26 @@
++# PD-17 · Map and label readability
++
++**Size:** S · **Depends on:** PD-02 · **Owner decision needed:** No
++
++## Why
++The guide map is a 6×6 grid with ~9 px labels. The Build tab's land grid truncates names ('Watc+', 'Traini'). Overview region names are tiny.
++
++## Read first
++- `scripts/ui/field_map.gd`
++- `scripts/ui/strategy_panel.gd (land grid)`
++- `scripts/world/bootstrap_world.gd (overview labels)`
++
++## Do
++1. Valley map: full panel width, cells ≥ 56 px, one icon per cell (village, nest, find, your land). The name shows when you tap a cell, in a label under the map.
++2. Land grid in Build: the same icon approach, no truncated text; tap for the name and claim checklist.
++3. Overview labels: ≥ 15 px on screen at the default overview zoom; hide them when zoomed in.
++
++## Don't
++
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] No visible label anywhere below 15 px at 540×960 (visual smoke check).
++- [ ] No truncated region names.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-18.md b/docs/work_orders/PD-18.md
+new file mode 100644
+index 0000000..77645c9
+--- /dev/null
++++ b/docs/work_orders/PD-18.md
+@@ -0,0 +1,27 @@
++# PD-18 · Longer year: ~45 minutes
++
++**Size:** S (data + tests) · **Depends on:** PD-00 · **Owner decision needed:** No (decided)
++
++## Why
++A year is 22 minutes with 6 minutes of winter, so the fuel crunch comes back every 22 minutes. Owner decision: about 45 minutes a year and about 12 minutes of winter, so each session meets at most one winter, with time to prepare.
++
++## Read first
++- `data/balance.json (clock.day_seconds 120, clock.season_days [3,3,2,3])`
++- `scripts/sim/sim_clock.gd`
++- `tests that assume season lengths: grep `season_days` and 'winter' in tests/`
++
++## Do
++1. Keep `day_seconds` at 120 (2-minute days keep restock, regrowth and wanderers lively). Set `season_days` to **[6, 6, 5, 6]**: 23 days ≈ 46 minutes, winter 6 days = 12 minutes.
++2. Leave daily rates (regrowth, restock, house use) per day, unchanged.
++3. Re-run `m7_report --minutes=120` and record Settlers/Engineers times. Tune nothing else in this card.
++
++## Don't
++- Do not change day length; that would move every per-day rate.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] `clock.describe()` gives winter from day 18 to day 23 of each year.
++- [ ] Every test that assumed the old season lengths is updated to read the season data, not hard-coded days.
++- [ ] The 120-minute bot keeps all houses supplied through its winter.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-19.md b/docs/work_orders/PD-19.md
+new file mode 100644
+index 0000000..541163f
+--- /dev/null
++++ b/docs/work_orders/PD-19.md
+@@ -0,0 +1,28 @@
++# PD-19 · Shortages stop growth, tier stays
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No (decided; replaces GDD 5.7 tier pause)
++
++## Why
++Today a house missing one supply drops its residents a tier, which can block the station that would fix it. (The economy patch added a recovery exemption as a workaround.) Owner decision: residents keep their tier, and only growth pauses.
++
++## Read first
++- `scripts/sim/sim_housing.gd (refresh, effective tier, operating_tier, try_wanderer, promotions)`
++- `tests/m3_tests.gd ('paused resident cannot operate' test)`
++- `tests/econ_tests.gd (recovery exemption section)`
++
++## Do
++1. `worker.tier` = earned tier always. A house missing a supply never lowers it.
++2. An unsupplied house blocks: wanderers into that house, promotions of its residents, and counting those residents toward the next tier's `reached_when`.
++3. Delete the recovery exemption (`operating_tier` and `supply_chain`) and use `worker.tier` at the four call sites; it's no longer needed.
++4. Facts and house icon: 'Missing medicine · no newcomers or promotions here until supplied'.
++
++## Don't
++- Do not remove supplies or daily use.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] A resident of an unsupplied house keeps their tier and can operate their stations.
++- [ ] An unsupplied house gets no wanderer and its residents don't count toward the next tier.
++- [ ] Update the m3 'paused resident' test and the econ recovery-exemption tests to the new rule, and say so in the commit (owner decision, 2026-12-08).
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-20.md b/docs/work_orders/PD-20.md
+new file mode 100644
+index 0000000..f3ee869
+--- /dev/null
++++ b/docs/work_orders/PD-20.md
+@@ -0,0 +1,32 @@
++# PD-20 · Night is cosmetic; remove lamp posts
++
++**Size:** M · **Depends on:** PD-00 · **Owner decision needed:** No (decided)
++
++## Why
++Owner decision: night changes nothing in the sim, and lamp posts are removed because they no longer have a job.
++
++## Read first
++- `scripts/sim/sim_daynight.gd (sleep, lamps)`
++- `scripts/sim/sim_worker.gd ('sleeping')`
++- `data/buildings.json (lamp_post)`
++- `data/tiers.json (settlers unlocks)`
++- `scripts/core/session_save.gd`
++- `tests/m4_tests.gd, look_tests.gd, wo_tests.gd, phase0_tests.gd (lamp references)`
++
++## Do
++1. Workers never enter the sleeping state. Night only changes light, the sky and windows (view code).
++2. Remove `lamp_post` from buildings.json and from the Settlers unlock list.
++3. Save migration: lamp posts in old saves are removed and their level-1 cost refunded into storage (or the HQ cache if storage is full). Bump the schema and add a migration test.
++4. Remove the lamp UI, the light pool view and their tests. Replace the m4 night tests with: 'a worker's output per day is the same in any season, night included'.
++
++## Don't
++- Do not delete night lighting, the night sky or lit windows.
++- Do not refund twice on reload.
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] A 1-day run produces the same work with and without night.
++- [ ] An old save with 2 lamp posts loads, shows none, and gains their refund exactly once.
++- [ ] No build card shows a lamp post.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-21.md b/docs/work_orders/PD-21.md
+new file mode 100644
+index 0000000..0afb302
+--- /dev/null
++++ b/docs/work_orders/PD-21.md
+@@ -0,0 +1,28 @@
++# PD-21 · Growth: village migrants and valley rescues
++
++**Size:** M · **Depends on:** PD-09, PD-11, PD-19 · **Owner decision needed:** Yes: migrant rate per friendship level
++
++## Why
++Owner decision: people come from wanderers (current), friendly villages and rescues found in the valley, with a bigger cap (PD-13).
++
++## Read first
++- `scripts/sim/sim_housing.gd (try_wanderer)`
++- `scripts/sim/sim_neighbors.gd (friendship from PD-09)`
++- `data/finds.json (PD-11)`
++
++## Do
++1. **Village migrants:** each found village at friendship L2+ sends one settler every N days (owner's number; proposal: L2 every 4 days, L3 every 2). The usual rule applies: a free bed in a supplied house, food in storage, under the cap. They walk in from that village's direction, and the notice names the village.
++2. **Rescues:** the `survivor` find (PD-11) adds one person on discovery if there's a bed; otherwise they wait at HQ (shown in People) until there is one.
++3. All arrivals share one per-day limit with wanderers (data: `growth.max_per_day`, default 1).
++
++## Don't
++- No arrivals while blocked by the cap or a lack of beds.
++- No arrivals into an unsupplied house (PD-19).
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] An L2 village produces a migrant on the right days when a bed and food exist, and none when they don't.
++- [ ] A rescue with no bed waits and joins later exactly once.
++- [ ] The per-day limit holds across all sources.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-22.md b/docs/work_orders/PD-22.md
+new file mode 100644
+index 0000000..6a9b877
+--- /dev/null
++++ b/docs/work_orders/PD-22.md
+@@ -0,0 +1,32 @@
++# PD-22 · Fighters as a staffing count; hero-led clearings that play themselves
++
++**Size:** M–L · **Depends on:** PD-01, PD-02 · **Owner decision needed:** No (decided)
++
++## Why
++Owner decisions: Fighters are a number in town staffing (no guard posts or groups on Relaxed), and clearing a nest means the hero leads and the fight plays itself.
++
++## Read first
++- `scripts/ui/faction_panel.gd (staffing rows)`
++- `scripts/sim/sim_groups.gd`
++- `scripts/sim/sim_hero_combat.gd`
++- `scripts/sim/sim_nests.gd`
++- `data/buildings.json (guard_post)`
++- `tests/phaseD_tests.gd`
++
++## Do
++1. People panel: add a **Fighter** row (−/+) to the town totals. Fighters work as Generalists until a clearing starts.
++2. [Lead a clearing] (from the PD-14 card): the hero walks to the nest and the Fighters follow. Inside aggro range, hero and Fighters attack automatically (existing auto-strike), with no player attack input. A big **[Retreat]** button pulls everyone back; infected leash at their range.
++3. When the nest is cleared or the group retreats, Fighters go back to work.
++4. On Relaxed: hide the guard post building, groups and the Guards panel. Standard/Challenge keep them.
++
++## Don't
++- Never start a clearing automatically.
++- Keep the hero's retreat floor (the hero can always leave).
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Setting Fighter = 3 then leading a clearing brings 3 people; after it, they're back at work.
++- [ ] No attack input is needed to clear a nest; [Retreat] stops the fight within 2 s.
++- [ ] On Relaxed the build list has no guard post; on Standard it does (phaseD unchanged).
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/PD-23.md b/docs/work_orders/PD-23.md
+new file mode 100644
+index 0000000..1a2ed2d
+--- /dev/null
++++ b/docs/work_orders/PD-23.md
+@@ -0,0 +1,31 @@
++# PD-23 · Hero explorer gear replaces combat upgrades
++
++**Size:** S–M · **Depends on:** PD-02 · **Owner decision needed:** No (decided); item costs are data
++
++## Why
++The Hero tab sells Phase 1 combat upgrades (tool, logistics, guard training, hauler bag, ranged, armour). Owner decision: explorer gear.
++
++## Read first
++- `scripts/systems/strategy.gd (upgrades)`
++- `data/balance.json (strategy.upgrades)`
++- `scripts/ui/strategy_panel.gd or the Hero tab panel`
++- `scripts/core/session_save.gd`
++
++## Do
++1. Four items, each with one level, bought with goods or coins (data):
++2.   **Boots:** +15% hero walk speed.
++3.   **Big pack:** hero pack 20 → 32.
++4.   **Lantern:** fog reveals 1 section further around the hero.
++5.   **Trader's ledger:** −10% buy and +10% sell when the hero trades in person at a stall or the wagon (not on routes).
++6. On Relaxed, hide the old upgrades. Old saves keep what they bought: map `hauler` → Big pack, `tool` → Boots; others are kept silently with no effect on Relaxed. Add a migration test.
++
++## Don't
++- The ledger must not apply to Hauler routes (it rewards going in person).
++
++## Tests (add to a suite, then run the full gate and visual smoke)
++- [ ] Each item's effect is measured in a test (speed, pack size, reveal radius, prices).
++- [ ] Old saves with combat upgrades load and map as described.
++- [ ] The Hero tab on Relaxed shows 4 items and no weapons.
++
++## Done when
++All the test boxes pass, the full gate is green, visual smoke is green, and `logs/CHANGELOG.md` has an entry saying what ran and what is unverified.
+diff --git a/docs/work_orders/README.md b/docs/work_orders/README.md
+new file mode 100644
+index 0000000..d382605
+--- /dev/null
++++ b/docs/work_orders/README.md
+@@ -0,0 +1,61 @@
++# Work orders: one card at a time
++
++These cards implement `logs/12_VALLEY_BLUEPRINT.md` and fix the findings in `logs/14_DEEP_DIVE.md`. **Each card is self-contained:** a smaller model needs only this README, the card, `AGENTS.md`, and the files the card names.
++
++## How to work a card
++1. Branch from `polish/valley` (see PD-00): `git checkout -b pd-XX polish/valley`.
++2. Read the card's "Read first" files. Trace one normal player action through UI → command → sim → view.
++3. Write the failing test first (in the suite the card names, or a new `tests/pd_XX_tests.gd` added to `tests/run_gate.sh` and `.github/workflows/p0-smoke.yml`).
++4. Make the smallest change that passes it.
++5. Run:
++   ```sh
++   godot --headless --editor --import --path .
++   GODOT=godot tests/run_gate.sh
++   xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . --rendering-driver opengl3 --script res://tests/visual_smoke.gd
++   ```
++6. Append `logs/CHANGELOG.md`: what changed, what ran, and what is unverified (device!).
++7. Commit as `PD-XX: <title>`. One card per commit. Never force-push.
++
++**If a card says "Owner decision needed: Yes", stop after preparing the proposal and ask the owner.**
++
++## Always-on rules
++- The sim owns all mutations (0.1 s steps); the UI reads snapshots and emits existing commands.
++- Conservation: goods and coins are never created or lost silently.
++- Calm rules C1–C7 (`logs/12_VALLEY_BLUEPRINT.md` §3).
++- Never weaken a test. If a test encodes an old rule the owner changed, update it and say so in the commit.
++- Save format changes need a schema bump, a migration and a test.
++
++## Order and dependencies
++
++| Card | Title | Size | Depends on | Owner decision |
++|---|---|---|---|---|
++| [PD-00](PD-00.md) | Make the valley line the main line | S (human) | — | No (already decided) |
++| [PD-01](PD-01.md) | Calm Relaxed: nests only block, workers never walk into danger | M | PD-00 | No (decided: nests only block) |
++| [PD-02](PD-02.md) | Six tabs on Relaxed | M | PD-00 | No (decided) |
++| [PD-03](PD-03.md) | HUD diet: four lines at most | S | PD-00 | No |
++| [PD-04](PD-04.md) | Calm first five minutes | S | PD-02, PD-03 | No |
++| [PD-05](PD-05.md) | Stall panel: words for prices, no gathering while trading | S | PD-00 | No (decided: price words) |
++| [PD-06](PD-06.md) | Caravans become village traders | M | PD-00 | No (decided) |
++| [PD-07](PD-07.md) | Make the long chains pay (data tune) | S | PD-00 | Yes: show the owner the table first |
++| [PD-08](PD-08.md) | Route card that reads as one sentence, plus a trading bot | M | PD-05, PD-07 | No |
++| [PD-09](PD-09.md) | Village friendship (3 levels) | M | PD-06, PD-08 | Yes: thresholds and L2 unlocks |
++| [PD-10](PD-10.md) | Ambitions board | M–L | PD-02 | Yes: the first 20 templates |
++| [PD-11](PD-11.md) | Finds in the fog | M | PD-00 | No |
++| [PD-12](PD-12.md) | Hero becomes explorer and leader | S–M | PD-04, PD-05 | No (decided) |
++| [PD-13](PD-13.md) | Pacing after Engineers | S (data) + device test | PD-08, PD-09 | Yes: the cap number |
++| [PD-14](PD-14.md) | Nest decision card and the shorter road | M | PD-01, PD-08 | No |
++| [PD-15](PD-15.md) | Dawn summary | S | PD-03 | No |
++| [PD-16](PD-16.md) | Decorations (coin sink, cosmetic) | S + art | PD-03 | No |
++| [PD-17](PD-17.md) | Map and label readability | S | PD-02 | No |
++| [PD-18](PD-18.md) | Longer year: ~45 minutes | S (data + tests) | PD-00 | No (decided) |
++| [PD-19](PD-19.md) | Shortages stop growth, tier stays | M | PD-00 | No (decided; replaces GDD 5.7 tier pause) |
++| [PD-20](PD-20.md) | Night is cosmetic; remove lamp posts | M | PD-00 | No (decided) |
++| [PD-21](PD-21.md) | Growth: village migrants and valley rescues | M | PD-09, PD-11, PD-19 | Yes: migrant rate per friendship level |
++| [PD-22](PD-22.md) | Fighters as a staffing count; hero-led clearings that play themselves | M–L | PD-01, PD-02 | No (decided) |
++| [PD-23](PD-23.md) | Hero explorer gear replaces combat upgrades | S–M | PD-02 | No (decided); item costs are data |
++
++**Suggested batches:**
++- **A:** PD-00 → 18 → 19 → 20 → 01 → 02 → 03 → 04 → 05. Calm rules and a readable first hour.
++- **B:** PD-06 → 07 → 08 → 23 → 12. Trade as the engine, the hero as explorer.
++- **C:** PD-09 → 10 → 11 → 21 → 14 → 22 → 13. The long game: friendship, ambitions, finds, growth, clearings.
++- **D:** PD-15, 16, 17. Polish, any time after A.
+diff --git a/logs/12_VALLEY_BLUEPRINT.md b/logs/12_VALLEY_BLUEPRINT.md
+index 8ef77dc..2a7c49d 100644
+--- a/logs/12_VALLEY_BLUEPRINT.md
++++ b/logs/12_VALLEY_BLUEPRINT.md
+@@ -1,131 +1,110 @@
+-# Project Outpost · A working trading valley
+-
+-**Design target.** A player can point at a person on the road and say “That’s my Hauler taking spare planks to Greenrow. I need the food they’ll bring back.” Make that journey understandable before expanding the economy. Keep the valley playable as an open-ended town even for someone who never clears a nest.
+-
+-**Read this map as a developer.** This is an actual seed-41 layout queried from Godot 4.4.1. The region names and terrain are fixed. The villages, nests and resource placements depend on the seed. The player sees nine town regions at the start, owns HQ alone, and uncovers the rest by walking. Never show the developer map in the new-game guide.
+-
+-![All 36 sections of seed 41, starting HQ, village stalls and initial infected counts](valley-seed-41.svg)
+-
+-On this seed, walking north from HQ toward North woods reveals Timberhold. Walking east toward Orchard ruins reveals Greenrow. Ashforge stands farther east in Quarry rim. Visit the stall on the south side of each village footprint. A stall and a player-built Trading post serve different purposes. The stall is where goods change hands. The town post opens route slots. A player can visit a stall before building a town post. Nest regions block claims. A nest beside a road threatens exposed travellers within range, including travellers in a neighbouring region. The coloured squares describe terrain and ownership rules, not guaranteed safe paths.
+-
+-## How a session fits together
+-
+-```mermaid
+-flowchart TD
+-  HQ["HQ · deposit 12 wood and 8 scrap"] --> People["People · give a survivor a job"]
+-  People --> Local["Build a Warehouse or Guard post · claim adjacent land"]
+-  People --> Explore["Walk beyond town · reveal the valley"]
+-  Explore --> Village["Discover a stall · see what its village wants"]
+-  Village --> Manual["Carry wanted goods to the stall · sell from pack"]
+-  Manual --> Spend["Buy supplies for the return walk, or save for a blueprint"]
+-  Village --> Chains["Chains · find a good the town can supply"]
+-  Chains --> Mill["Feed a station · staff it · collect its output"]
+-  Mill --> Manual
+-  Mill --> Route["Build Trading post · assign Hauler · set stock lines"]
+-  Route --> Road{"Road passes an active nest?"}
+-  Road -->|Choose another buyer| Village
+-  Road -->|Accept the trip| Walk["Hauler walks to stall · sells · buys · carries goods home"]
+-  Road -->|Choose protection| Guards["Staff a Guard post · group Guards · Escort the Hauler"]
+-  Guards --> Walk
+-  Road -->|Choose to clear| Fight["Approach with hero · Follow group helps · retreat is available"]
+-  Fight --> Land["Last infected falls · land can now meet the claim checklist"]
+-  Land --> Local
+-  Walk --> Observe["Inspect stock, prices and idle reasons · adjust one rule"]
+-  Observe --> Chains
+-```
+-
+-**Worked journey.** Seed 41 gives a player two easy-to-explain businesses. For the first coin, carry gathered scrap past the HQ deposit pad to Timberhold and tap **Sell 1** at the stall. At initial stock it pays 2 coins. For the first production route, discover Greenrow, turn two wood into a plank at a staffed sawmill, then let a Hauler take surplus planks there. At starting stocks a plank earns 7 coins and one food costs 4. The return load goes into the Hauler’s pack before it reaches storage. These are first-unit examples. Prices move per unit and dawn changes local stock.
+-
+-For a controlled demonstration, use 11 planks in storage, a sell floor of 10, one free route slot, a healthy Hauler, spare holder room, and a buy target one food above current stock. Keep other workers from moving those two goods while observing. With unchanged initial village stocks and no injury, the trip leaves 10 planks at home, adds one food on return and nets 3 coins. After that the Hauler waits. A disabled route or blocked path must leave goods traceable to a holder, a pack, a village stock, or a recorded nest loss.
+-
+-**Observed in the headless sim.** In that seed-41 fixture, Xan reached Greenrow on tick 151. Both trade events occurred at distance 0.0 m from the stall. At tick 292 the town held 10 planks, one extra food and 3 coins, and Xan’s pack was empty. The fixture supplied the post and stock to isolate the trip. It does not measure how long a new player takes to reach this point.
+-
+-## Strategy brief for the owner
+-
+-The owner wants StarCraft’s tension between economic growth and military commitment, the ease of watching a town work in Last Stronghold, and Anno 1800’s connected production and trade. The intended feeling is having time to think and satisfaction in watching a plan execute.
+-
+-**Owner direction.** The player places buildings and sets town-wide counts for workers and Haulers. These are the controls for shaping the supply network. The town assigns people, picks deliveries and walks the routes. A nest clearance should open a shorter safe trade road, with a longer safe alternative available beforehand. Foreground simulation follows the same orders with or without touch input. Ordinary pause, app backgrounding and loading keep their existing behaviour.
+-
+-**First layout decision.** Put the sawmill near the wood source to shorten the incoming haul, or near storage and the export route to shorten the outgoing haul. A meaningful comparison counts loads as well as metres: two wood produce one plank, Hauler capacity is finite, and delivering from a distant holder can erase the apparent advantage of a nearby station. Show the real source, destination, carried quantity and waiting reason. Let the player decide where to build next.
+-
+-**First expedition decision.** Let the player establish a productive route on the safe detour. Show a prospective shorter road and the active nest near it. Pulling people from production to clear the nest costs current output and can reduce future round-trip time. Re-evaluate path safety on the return leg and after changes to holders or the layout. Never infer consent from a period without touch input.
+-
+-**Implementation gap.** The current worker pathfinder avoids the arena and respects obstacles and path weights. Valley trading currently warns about nests and exposes Haulers. Guaranteed safe detours require work on map generation and route choice. The model must prove an actual worker can walk a safe round trip for every served village, including around the full enemy threat area. If access is temporarily blocked, keep the cargo accounted for and show why the route waits. Preview the shorter path only when revealing it respects fog. Do not promise faster trips until measured with the actual endpoints and terrain.
++# Project Outpost · Valley Blueprint and polish direction
++
++*Combined 2026-12-08: the owner's Valley Blueprint and strategy brief, plus the polish direction agreed with the owner the same day. This file wins over older docs on the topics below. Implementation lives in small cards: `docs/work_orders/` (start with its README). Test findings: `logs/14_DEEP_DIVE.md`.*
++
++## 1. North star
++
++**Anno's connected production and trade, at Last Stronghold's pace, with StarCraft's question "grow now or secure the road?". Waiting is never punished.** The feeling: time to think, then satisfaction watching a plan execute.
++
++**Design target.** A player can point at a person on the road and say "That's my Hauler taking spare planks to Greenrow. I need the food they'll bring back." Make that journey understandable before expanding the economy. The valley stays playable as an open-ended town for someone who never clears a nest.
++
++## 2. Owner decisions (dated 2026-12-08)
++
++| Topic | Decision |
++|---|---|
++| Long-term goal | **Open-ended sandbox.** No finish line; motivation comes from goals the player picks (section 6). |
++| Nests on Relaxed | **They only block.** Never grow, spread or attack. They block the short road and land claims. |
++| Staffing | **Town totals + optional pin.** The player sets worker/Hauler counts town-wide; the town assigns people. Optionally pin one person to a building. No supplier links, no drawn routes. |
++| Layout | The player places buildings. Placement is the main strategic lever. |
++| App closed | **Pause** (unchanged). Foreground sim runs the same orders with or without touch input. |
++| Motivation | Pick-your-own ambitions, village friendship, a town that looks grown, land to uncover. |
++| Prices | Gentle drift, shown as words: **cheap / fair / high** next to the coin number. |
++| Hero | Hands-on until Settlers, then **explorer and leader**: opens villages, trades in person, finds things, leads clearings. |
++| Caravans | **Caravans = village traders.** One trade system, not two. |
++| Nest clearance | Opens a shorter safe road. A longer safe road always exists before it. |
++| Branches | The valley line is the main line; polish happens on it. |
++
++**Mechanics decisions (same day, round 2):**
++
++| Mechanic | Decision |
++|---|---|
++| Seasons | **Longer year: ~45 min**, winter ~12 min (data: `clock.season_days`). One winter per session; heating still needs fuel. |
++| Gathering | **Fully automatic** ("whatever is lowest"). The player's levers are layout, staffing counts and trade. |
++| Shortages | **Growth stops, tier stays.** A house missing a supply blocks newcomers and promotions until fixed; residents keep their tier and skills. Replaces the tier pause (GDD 5.7). |
++| Night | **Cosmetic only.** No sleep downtime; night is lighting and mood. |
++| Lamps | **Removed** as a building (no gameplay job left). A purely decorative lantern may exist as a decoration. |
++| Growth | **All four:** wanderers (current), village migrants (friendship), rescues found in the valley, and a bigger cap once the phone FPS test allows it. |
++| Nest clearing | **The hero leads, the fight plays itself.** The player chooses when to go, who joins and when to retreat; attacks are automatic. |
++| Fighters | **A Fighter count in town staffing.** No guard posts or groups on Relaxed. |
++| Hero gear | **Explorer gear** replaces combat upgrades: boots (speed), bigger pack, lantern (fog sight), trader's ledger (better prices in person). |
++| Storage | **Keep the shared limit** (HQ + warehouses). Full storage is a visible fact to fix. |
++| Tiers | **New buildings** (current); no extra ceremony. |
++| Speed | **Keep up to 16×.** |
++
++## 3. The calm rules (check every change against these)
++
++- **C1 Danger never comes to you.** It exists only where the player sends people. On Relaxed, workers never path through a nest's danger area. With no safe road, a route waits and says why.
++- **C2 Losses are small and visible:** at most one load or one injury. Never the town, never a building.
++- **C3 No clocks on the player.** No expiring requests or countdowns. Day rhythm (restock, regrowth, wanderers) is fine because it never punishes.
++- **C4 Every number has a person carrying it.**
++- **C5 One change, then watch.** Changing one thing (a building, a count, a route) shows its effect within 1–3 minutes.
++- **C6 A session closes a loop.** 10–20 minutes finishes at least one visible thing.
++- **C7 Facts, never nagging.** Problems show as facts with icons; nothing auto-fixes. "Balance for me" style buttons are fine because the player presses them.
++
++## 4. The valley (seed 41 reference)
++
++![Seed 41](valley-seed-41.svg)
++
++- **Map:** 6×6 sections of 16 m (96 m). The town is the middle 3×3 and starts revealed. HQ is owned; walking reveals the rest. Villages, nests and resources depend on the seed; region names and types are fixed (`scripts/core/valley.gd`). Never show the developer map in the new-game guide.
++- **Stalls and posts:** each village has a permanent stall on the south side of its footprint, where goods change hands. A player-built Trading post opens route slots (2 at L1, 4 at L2). Each route = one Hauler, one village, an optional sell and an optional buy.
++- **Nests** block claims in their region. On Standard, a nest beside a road threatens travellers in range.
++
++| Village | Buys from the player | Sells to the player | Blueprints |
++|---|---|---|---|
++| Timberhold | scrap, metal, tools | wood, planks, fuel | — |
++| Ashforge | scrap, food, fuel | metal, tools, components | smelter 60, electronics lab 140 |
++| Greenrow | planks, tools, fuel | food, water, medicine | farm 45 |
+ 
+-**Staffing example.** With six available people, the player can set four workers and two Haulers in one town panel. If planks pile up at the sawmill, moving one place from workers to Haulers makes the target three and three. The sim picks an eligible person, finishes any carried delivery, then takes the next hauling job. The player can watch how the change affects the pile. Setting up a productive town requires zero individual assignments, supplier links or drawn routes.
++**Prices** (`sim_neighbors.gd`): base = 2 × good value; factor = 1 + 0.5 × (1 − stock/target); the player receives 70% when selling. Stocks restock at dawn. Prices move per unit, so profitable trips shrink as stock moves; that is not a duplication bug.
+ 
+-## After the first shipment
++**Worked journey (test fixture).** First coin: carry scrap to Timberhold and tap **Sell 1** (2 coins at initial stock). First production route: discover Greenrow, make planks at a staffed sawmill, and let a Hauler take surplus planks there (7 coins per plank; food costs 4). Controlled demo:
++- Setup: 11 planks, sell floor 10, one free slot, a healthy Hauler, a buy target one food above stock.
++- Result: one trip leaves 10 planks, adds 1 food and nets 3 coins.
++- Seed-41 headless check: Xan reached Greenrow on tick 151 and traded at 0.0 m from the stall. At tick 292 the town held 10 planks, +1 food and 3 coins.
+ 
+-| Player decision | Existing systems to connect | Visible payoff |
+-|---|---|---|
+-| “Should I make fuel or planks?” | The kiln and sawmill compete for wood. Two buyers want fuel. Greenrow also wants planks. The same goods have local uses. | Compare found buyers, local consumption and storage reserves. Let the player change one existing route rule and watch the next load. |
+-| “Can trading replace a missing chain?” | Earn coins by selling. Buy metal from Ashforge or save 60 coins for its smelter blueprint. The smelter also needs scrap, fuel, staffing and its required tier. | The player can buy a batch now or invest in making the good locally. Chains should make the dependency visible before a blueprint purchase. |
+-| “Is this road worth protecting?” | An escort consumes a real Guard who could defend town. The hero can approach with followers, retreat, or leave the nest alone. | Compare a protected run, a different buyer and an optional clearance. A cleared region can still need adjacent land and materials. |
+-| “What should I do tomorrow?” | Found buyers replenish supplies and consume wanted goods at dawn. Houses, production tiers, finite storage and route limits already compete for labour and materials. | Choose another buyer, fix a bottleneck or save for a blueprint. A future request can suggest a shipment while leaving these choices intact. |
++## 5. The thinking: four decisions with visible payoffs
+ 
+-## What exists and what the player still needs
++| Decision | What the player sees |
++|---|---|
++| **Where to build** | Walking seconds to the source, storage and export route, shown while placing. Count loads, not only metres: 2 wood make 1 plank, Hauler packs are finite. |
++| **What to make with wood** | Planks or fuel: local use vs. which found buyer pays more. |
++| **Who to sell to** | Each route card shows net per trip ("+3 coins, +1 food") and trip seconds. |
++| **Whether to clear a nest** | "Uses 3 people for ~2 min. Greenrow trip 94 s → 61 s." Pulling people from production costs output now. |
+ 
+-| Moment | Working today | What should be apparent on a portrait screen |
+-|---|---|---|
+-| First five minutes | Guide tracks deposits, assignment, construction and a claim. The player can gather, deposit, delegate and pause. | After the first claim, give one concrete invitation to explore beyond a named, already visible town edge. Keep free walking available. |
+-| Discovery and first sale | Fog lifts, village appears on the map, notice names it, stall trades from the pack. | The discovery notice should explain one thing this buyer wants and how to reach its stall. An empty pack should suggest a good the player can actually get. |
+-| Production | Gatherers bring raw goods, Haulers move inputs and outputs, Makers work stations, Auto delegates. Chains exposes recipes, uses and rates. | Selecting planks should connect the sawmill, a found buyer, and the amount that can leave town after reserves. Unknown buyers stay hidden. |
+-| Automation | A built Trading post has 2 slots at level 1 and 4 at level 2. Each route has one Hauler, one village, an optional sell and an optional buy. | Before Start, show a single readable intention, the limiting prerequisite and road risk. After Start, distinguish a sale at the stall from goods delivered home. |
+-| Optional combat | Guard town, Follow, Patrol and Escort are real orders. Hero auto-strikes. Infected stay near their nests. Dawn heals surviving infected. Losses are bounded to the load and existing casualty rules. | Explain which Hauler a Guard is escorting, whether the Guard has caught up, and what remains in a nest. Give a clear choice to approach or leave. |
+-| Land | Adjacent revealed claims need opening progress, infrastructure, affordable surplus and a cleared local nest. Checks run again on claim. | Present the first actionable blocker and keep the whole checklist available. Clearing a nest opens eligibility. Claim costs and adjacency still apply. |
+-| Long play | Houses, tiers, blueprints, packs, lamps, ammo, paths, visiting caravans and opt-in risk already give goods other uses. | Use a found village’s demand to choose the next production investment. Introduce optional requests after the player can complete and explain a normal trade. |
++The core loop is 2–5 minutes: **notice a need → change one thing → watch carriers solve it.**
+ 
+-### Economy reference for implementers
++**Staffing example:** with 6 people, set 4 workers / 2 Haulers. If planks pile up at the sawmill, move one to Haulers (3/3) and watch the pile. The sim picks the person and finishes any carried delivery first.
+ 
+-| Village | Buys from the player | Sells to the player | One-time blueprint purchases |
+-|---|---|---|---|
+-| Timberhold | Scrap, metal, tools | Wood, planks, fuel | None |
+-| Ashforge | Scrap, food, fuel | Metal, tools, components | Smelter 60 coins, electronics lab 140 |
+-| Greenrow | Planks, tools, fuel | Food, water, medicine | Farm 45 coins |
++## 6. The four pulls (why come back)
+ 
+-Trace real recipes from `data/recipes.json`. Two wood become one plank at the sawmill or one fuel at the kiln. Two scrap and one fuel become one metal at the smelter. One plank and one metal become one tool at the workshop. The well supplies water, farms turn water into food, and herb gardens turn water into medicine. The electronics lab uses metal and scrap for components. The ammo bench, fishery and pack recipes have their own outputs. Show only the selected good’s immediate chain on the phone. The broader graph belongs in Chains.
++1. **Ambitions board:** 3 optional projects drawn from the town's current state. They never expire; swap one per day. Rewards are one-time: friendship, a blueprint, a decoration or coins.
++2. **Village friendship:** 3 levels from trade value with that village, including its traders at the HQ wagon. L2 unlocks a new good or blueprint; L3 moves prices one band in the player's favour and enables optional requests (no expiry). Friendship never decays.
++3. **A town that looks grown:** tier houses, paving where people walk, plus cosmetic decorations bought with coins (benches, flags, gardens, a decorative lantern).
++4. **Land to uncover:** each outer region holds 0–1 find, triggered when the hero walks in: a ruin with a blueprint, a survivor, a cache, or a scenic spot.
+ 
+-The economy deliberately changes during play. At maximum Timberhold plank stock and zero Greenrow plank stock, buying the first plank costs 5 and selling it at Greenrow pays 10. Repeating this consumes finite village supplies, decreases the spread and takes a real walk. Recheck both inventories, pack room, prices and elapsed simulation time before describing a profitable trip as a duplication bug. Prices and stock advance only in the running sim.
++## 7. Engineering rules (unchanged)
+ 
+-## The bridge · one small-model assignment at a time
++- The sim owns all mutations, in 0.1 s steps. UI reads snapshots and emits existing commands.
++- Keep stock, reserved stock, packs, payment and delivery distinct. Pausing, closing and opening panels never move goods.
++- Any new currency source, remote transport or compulsory fight needs an owner decision.
++- A save representation change needs a version bump, a migration that stages old data before replacing the live world, and a test.
++- Every runtime commit: Godot 4.4.1, fresh import, `GODOT=godot tests/run_gate.sh`, visual smoke under xvfb, and a `logs/CHANGELOG.md` entry stating what ran and what is unverified.
+ 
+-Land these in order. Each row can be given to a fresh implementation model with this file, AGENTS.md and the named tests. Estimates below are developer effort, including regressions, before hardware playtesting. The interface changes in this table are proposed polish.
++## 8. Still open for the owner
+ 
+-| Work order | Files to read first | Smallest change | Acceptance and regression |
+-|---|---|---|---|
+-| 0. Set town staffing · 2–3 days | `scripts/ui/faction_panel.gd`, `scripts/sim/sim_commands.gd`, `sim_job_board.gd`, `tests/jobs_tests.gd` | Give the player one town staffing control for worker and Hauler totals. Reuse the existing assignment commands and job board. Derive initial counts from existing assignments on load. | In a six-person fixture, change 4 workers / 2 Haulers to 3 / 3 in one action. No person or building link is selected. Respect available people, protected jobs, finite packs and in-progress deliveries. Verify save/load and repeat the edit while a Hauler carries goods. |
+-| 1. Connect the guide to discovery · 0.5–1 day | `scripts/ui/field_guide.gd`, `field_map.gd`, `scripts/sim/sim_neighbors.gd`, `tests/phaseB_tests.gd` | After opening goals, derive a next action from revealed land and found buyers. Give a player with a found village a stall direction and one wanted good. Label the optional training nest separately from valley nests. | Fresh seed shows zero hidden village names. Walk across discovery boundary, reopen guide, and see one actual buyer. Reopen an older game and derive the same hint. |
+-| 2. Connect Chains to a buyer · 0.5–1 day, after 1 | `scripts/core/production_map.gd`, `scripts/ui/chains_panel.gd`, `tests/phase0_tests.gd` | Add a “Found buyers” line for the selected good. Use village wants and discovery state. Give current unit price and remaining room. | For planks, Greenrow appears only after discovery. A full buyer shows its constraint. Opening the panel leaves stock, coins and state digest unchanged. |
+-| 3. Make the first route readable · 1–2 days, after 1–2 | `scripts/ui/routes_panel.gd`, `scripts/sim/sim_job_board.gd`, `sim_job_runner.gd`, `tests/phaseC_tests.gd` | Reuse the existing form. Show the worker, sale floor, buy target and next reason in one sentence. The audit branch adds a pre-Start warning for the reference road from town. Next, use the selected Hauler’s actual source and worker path for the estimate. | Exercise the worked Greenrow trip. Start with zero coins, a full buyer, a full destination and a changed route in separate fixtures. Verify accurate reasons and all account deltas. Keep previews read-only. |
+-| 3b. Prove the safe detour · 2–4 days for a prototype, after 3 | `scripts/systems/settlement.gd`, `scripts/sim/sim_nests.gd`, `sim_groups.gd`, `tests/phaseC_tests.gd`, `tests/phaseD_tests.gd` | Demonstrate a longer safe path and a shorter path after clearance in one controlled map. Inspect full path segments against the engagement and attack ranges. Extend to multiple seeds and holder locations before promising safe routes in general. | A Hauler completes outbound and return legs without entering danger, including while the hero has engaged a nearby nest. Clearing the selected nest makes a measured round trip shorter in the demonstration. Alter a building, invalidate the path and recheck safety before departure. |
+-| 4. Connect danger, Guards and land · 1–2 days, after 3 | `scripts/ui/groups_panel.gd`, `strategy_panel.gd`, `scripts/sim/sim_groups.gd`, `sim_nests.gd`, `tests/phaseD_tests.gd` | Show “Escorting [person]” and “catching up” when applicable. A revealed nest card shows living count, auto-fight on approach, and what clearing unlocks. Link back to the existing claim checklist. | Select a Guard who is far away, then injured, then reassigned. The road still shows danger. Clear a nest on a non-adjacent region and read the remaining blocker. Never auto-accept a dangerous journey. |
+-| 5. Verify portrait comprehension · 0.5–1 day plus device time, after 1–4 | `tests/visual_smoke.gd`, `scripts/world/bootstrap_world.gd`, `logs/06_TESTING_RELEASE.md` | Fix only the first observed confusing control or unreadable state per iteration. Use one primary action within thumb reach and preserve scrolling at 540×960. | Ask a new player to find a buyer, earn one coin, run one route, explain a waiting Hauler, and elect to clear or avoid a nest. Record completion, wrong turns and requests for help. Record actual handset, build, renderer, thermal state and frame times separately. |
+-| 6. Add a reason for the next shipment · owner approval, after 5 | Phase E proposal below, `data/neighbors.json`, `scripts/core/content.gd`, `session_save.gd` | First write a separate request lifecycle spec with reward accounting, save migration and repeated-submission cases. Build only after the owner accepts the rules. | A player can ignore or decline every request and keep the existing town running. Check expiry only on sim time. On restore, goods and rewards settle exactly once. |
+-
+-### Copyable assignment for a smaller model
+-
+-> Implement work order **[number]** only, on a new branch of the tested audit revision. Read the named files and trace one normal player action through the UI, command, model and view. State the reproducible symptom and expected result before editing. Use a fixture from the existing phase suite. Add the failing assertion, make the smallest production change, run that suite, then run the full gate and visual check. Append what ran and what remains unverified to the changelog. Return the commit, before/after evidence and the next work order’s dependencies.
+-
+-The sim owns all mutations and runs in 0.1 s steps. UI code reads snapshots and emits existing commands. Reuse content validation for any approved data change. Before changing a save representation, specify what an old save lacks and how decode will stage it before replacing the live world. Keep stock, reserved stock, packs, payment and delivery distinct. A Hauler can finish carrying home a purchased load after its route is stopped. Pausing, closing the game and opening panels cannot move goods. Any new currency source, remote transport or compulsory fight needs an owner decision.
+-
+-For each runtime commit, use Godot 4.4.1, import on a fresh clone, and run the repository commands:
+-
+-```sh
+-godot --headless --editor --import --path .
+-GODOT=godot tests/run_gate.sh
+-mkdir -p screenshots
+-xvfb-run -a -s "-screen 0 1280x1024x24" godot --path . --rendering-driver opengl3 --script res://tests/visual_smoke.gd
+-```
+-
+-## Decisions for the owner
+-
+-| Proposal | Player benefit | Rough cost | Main risk / decision |
+-|---|---|---:|---|
+-| Phase E requests board | A discovered village asks for one visible good, giving an existing chain a short optional goal. | 3–5 days | Decide whether an ordinary paid delivery can also satisfy a request. Duplicate payout, expiry during pause and save retries need explicit rules. |
+-| Wagon model | An original visual model makes a trading Hauler recognizable from the overview. | 1–2 days | Start with the same path, pack and speed. Separate vehicle capacity would need another decision. Check readability and draw calls on a phone. |
+-| Multi-stop routes | Deliver at Greenrow, buy for Ashforge, then walk home with one driver. | 5–8 days | Define what to do with unsold cargo, a full stall, injury or a stopped route. Mid-leg save migration and editor complexity dominate. |
+-| Weapons and armour | A forge shipment can equip a named Guard and support a chosen clearance. | 5–8 days | Scarce equipment must have a finite owner. Decide what injury does to it and preserve the hero’s retreat floor. |
+-| Guards independent of posts | Let the player gather a larger expedition while posts retain their local defensive purpose. | 2–4 days | Decide how many people remain available for economic work and how town coverage is calculated. Old assignments must stay valid. |
+-| Valley attack button | Give an exploring hero an explicit strike with visible range and cooldown. | 1–3 days | Decide how the tap interacts with auto-strike and retreat. A second thumb action may obscure movement at 540×960. |
+-
+-Start with work order 0 and the first trade journey in work orders 1–3. The first decision after a successful handset walkthrough should be whether a player who understands one trade wants a reason to make the next shipment. That result informs the Phase E investment.
++1. Friendship thresholds and each village's L2 unlock (proposal: Timberhold = kiln upgrade + wood cart; Greenrow = farm + richer seeds; Ashforge = smelter + tools).
++2. The first 20 ambition templates.
++3. Standard/Challenge: keep today's raids or a gentler version.
++4. The new population cap number (raise is approved; the number waits for the device FPS test).
++5. Migrant rate per friendship level and the rescue share of finds.
++6. Later proposals from the earlier blueprint: wagon vehicles with their own capacity, multi-stop routes, weapons and armour, Guards independent of posts, an explicit valley attack button.
+diff --git a/logs/14_DEEP_DIVE.md b/logs/14_DEEP_DIVE.md
+new file mode 100644
+index 0000000..8778fc9
+--- /dev/null
++++ b/logs/14_DEEP_DIVE.md
+@@ -0,0 +1,75 @@
++# Deep dive: gameplay and UI on the valley line (2026-12-08)
++
++**Build:** `audit/valley-trade-integrity` at `5a3151a`.
++**Tests:** full gate green (37 suites) and visual smoke 75/75.
++**Method:**
++- reference bot for 120 simulated minutes, seed 7
++- a scripted 540×960 journey: new game, every tab, all three stalls, a nest, the overview, and the town at 20 min
++- a read of the price, recipe and tier data
++
++Desktop + xvfb only; no device measurements.
++
++## 1. What works
++
++- **Economy holds.** It ran 120 minutes with no freeze and every house supplied. Settlers came at 18.0 min (by play), Engineers at 34.0 min.
++- **Town staffing exists:** People shows Gatherer / Hauler / Maker / Auto with −/+.
++- **The goal ribbon has sub-steps.**
++- **The stall panel is clear:** buy and sell rows with prices and stock.
++- **The valley reads as a place:** forests, scrap fields, a visible nest with infected, fog.
++
++## 2. Gameplay findings
++
++### 2.1 Coins have little to do, and the higher chains don't pay
++Using good values, the sell price at fair stock is ~1.4 × value:
++
++| Recipe | Inputs' value | Output value | Value added |
++|---|---|---|---|
++| planks | 2 wood = 4 | 5 | +1 |
++| metal | 2 scrap + 1 fuel = 9 | 12 | +3 |
++| **tools** | 1 plank + 1 metal = 17 | **18** | **+1** (longest chain, almost no gain) |
++| medicine | 2 water = 2 | 10 | +8, **but no village buys medicine** |
++| components | 2 metal + 1 scrap = 26 | 35 | +9, **but no village buys components** |
++
++The best goods to make have no buyer, and the hardest chain (tools) adds almost nothing. Coin sinks are 2 blueprints (45, 60) plus goods. → **WO PD-07** (data tune, owner OK needed).
++
++### 2.2 The hero is still the main labourer
++The bot's hero carried **67%** of all goods. The hero auto-gathers within reach of any node ("AUTO-GATHER 2 nodes"), including while standing at a stall, so the backpack fills with wood while you're trying to trade. This contradicts "hero becomes explorer after Settlers". → **PD-05, PD-12**.
++
++### 2.3 Nothing new after ~40 minutes
++- Engineers at 34 min, then the town plateaus: 12 people (hard cap `workers.population_max = 12`), stock steady, coins 0.
++- The bot never trades, so the valley is invisible to the pacing test.
++- The valley trade loop has to become the post-Engineers engine. → **PD-09** (friendship), **PD-10** (ambitions), **PD-13** (pacing, owner decision), and the bot needs a trade plan (**PD-08** acceptance).
++
++### 2.4 Combat is front and centre on Relaxed
++New games default to Relaxed (`clock.default_difficulty`), but the player still meets combat first:
++- The first guide screen offers "Nest approach (safe)".
++- The HUD shows "standard · melee · Ammo 0 + 0", which is the hero's bag and weapon loadout.
++- The Hero tab is a weapons and armour loadout, and the Risk and Guards tabs are always shown.
++- `sim_nests.gd` has no difficulty switch, so valley nests threaten exposed travellers on every difficulty.
++
++This conflicts with C1 and C7. → **PD-01, PD-02, PD-04**.
++
++### 2.5 Opening confusion
++The HUD shows 12 wood in storage while the objective says "Wood 0/12" (it counts what the hero delivers by hand). → **PD-04**.
++
++## 3. UI findings (540×960)
++
++| # | Finding | Card |
++|---|---|---|
++| U1 | **10 tabs** (People, Build, Facts, Chains, Trade, Guards, Hero, Risk, Close, …) in a 4-column grid that pushes content halfway down | PD-02 |
++| U2 | **HUD is 6–8 text lines** (objective, "SAFE HQ · automatic deposit…", "standard · melee · Ammo…", "Saved locally", notices), taking a third of the screen before any panel | PD-03 |
++| U3 | Goal sub-steps truncate: "2 Tools: run the smelter + workshop yourself (stand at the…" | PD-03 |
++| U4 | Guide map is a 6×6 grid with ~9 px labels; the overview's region names are tiny | PD-17 |
++| U5 | Build tab land grid truncates names ("Watc+", "Traini") | PD-17 |
++| U6 | Trade route form is cycle buttons ("Hauler: Dov", "Village: Ashforge", "Sell: nothing", −5/+5) with no single readable intention or payoff | PD-08 |
++| U7 | Stall rows for goods you don't carry still show disabled Sell buttons; no cheap/fair/high | PD-05 |
++| U8 | The stall panel covers the village itself; you never see the stall you're trading at | PD-05 |
++| U9 | Guards tab explains four orders and groups before you have a single Guard | PD-02 |
++| U10 | "Save failed · previous file retained" appeared in the xvfb run (probably the sandboxed user dir; check on device) | PD-03 (verify only) |
++
++## 4. Evidence
++Screenshots from the journey script are in the improvement pack (`evidence/valley/`), not committed. Bot output: `m7_report --minutes=120 --seed=7`.
++
++```
++settlers 18.0 · engineers 34.0 · people 12 · houses 8 · stations 6 · hero carry 67% · coins 0
++```
+-- 
+2.43.0
+

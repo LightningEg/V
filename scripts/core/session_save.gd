@@ -1,4 +1,5 @@
 extends RefCounted
+const Valley = preload("res://scripts/core/valley.gd")
 # Binary variant snapshots, no object decoding, bounded reads, checksum and
 # backup rotation. Decode into staged models before touching the active world.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
@@ -9,14 +10,19 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=13
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
+const VERSION:=18
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
+const Nests=preload("res://scripts/sim/sim_nests.gd")
+const Groups=preload("res://scripts/sim/sim_groups.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
 const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
 const DayNight=preload("res://scripts/sim/sim_daynight.gd")
+const Retired=preload("res://scripts/core/retired_buildings.gd")
+const Roles=preload("res://scripts/core/roles.gd")
 const Housing=preload("res://scripts/sim/sim_housing.gd")
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
@@ -24,7 +30,7 @@ const DIFFICULTIES:=["relaxed","standard","challenge"]
 const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
-const ROLES=["idle","wood","scrap","food","guard","transporter","operator","builder","generalist"]
+const ROLES=Roles.ALL
 const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
 
 static func capture(world) -> Dictionary:
@@ -34,13 +40,13 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node})
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
-		"land":world.settlement.owned.keys(),"buildings":items,
+		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
@@ -53,9 +59,12 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
+		"jobs":{"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"caravans":world.sim.caravans.snapshot(),
+		"neighbors":world.sim.neighbors.snapshot(),
+		"nests":world.sim.nests.snapshot(),
+		"groups":world.sim.groups.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -184,16 +193,39 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear","village"] or not e.get("id") is String:
 			return false
+		if e["type"]=="village":
+			var allowed:=false
+			for village in cfg["content"]["neighbors"]["neighbors"]:
+				if village["id"]==e["id"] and village["sells" if end=="from" else "wants"].has(job["good"]):
+					allowed=true
+			var other: Variant=job.get("to" if end=="from" else "from")
+			if not allowed or not other is Dictionary or other.get("type")!="holder":
+				return false
 		if e["type"]=="station" and not e["id"] in station_ids:
 			return false
 		if e["type"]=="site" and not e["id"] in site_ids:
 			return false
 	return true
 
+static func valid_trade_route(r: Dictionary,cfg: Dictionary) -> bool:
+	if r.size()!=5 or not r.get("trade") is String or not r.get("sell") is String or not r.get("buy") is String:
+		return false
+	var n: Dictionary={}
+	for row in cfg["content"]["neighbors"]["neighbors"]:
+		if str(row["id"])==r["trade"]:
+			n=row
+	if n.is_empty() or (r["sell"]=="" and r["buy"]==""):
+		return false
+	if r["sell"]!="" and not n["wants"].has(r["sell"]):
+		return false
+	if r["buy"]!="" and (not n["sells"].has(r["buy"]) or not r["buy"] in Ledger.KINDS):
+		return false
+	return integer(r.get("sell_above"),0,9999) and integer(r.get("buy_below"),0,9999)
+
 static func position_ok(value: Variant) -> bool:
-	return value is Vector3 and value.is_finite() and absf(value.x)<=23.8 and absf(value.z)<=23.8 and value.y>=-0.1 and value.y<=3.0
+	return value is Vector3 and value.is_finite() and value.x>=Valley.WORLD_MIN+0.2 and value.z>=Valley.WORLD_MIN+0.2 and value.x<=Valley.WORLD_MAX-0.2 and value.z<=Valley.WORLD_MAX-0.2 and value.y>=-0.1 and value.y<=3.0
 
 ## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
 ## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
@@ -228,6 +260,94 @@ static func _migrate_v9(data: Dictionary) -> void:
 			if record is Dictionary and record.get("kind")=="workshop":
 				record["kind"]="ammo_bench"
 
+## v14 (M0-04, owner 2026-12-08): the fishery is gone. Each old fishery (and unfinished fishery
+## site) is removed with a full refund of everything it cost (all levels), held and had delivered;
+## nothing is deleted (see retired_buildings.gd).
+const RETIRED_V14:={"fishery":{"levels":[{"wood":8,"scrap":4},{"planks":4,"scrap":4},{"planks":6,"metal":2}]}}
+static func _migrate_v14(data: Dictionary) -> void:
+	Retired.retire(data,RETIRED_V14)
+
+## v15 (PD-20, owner 2026-12-08): lamp posts are retired because night is only scenery. Each old
+## lamp post (and unfinished lamp site) is removed with a full refund of everything it cost and
+## held; the Nothing-deleted rule is in retired_buildings.gd.
+const RETIRED_V15:={"lamp_post":{"levels":[{"wood":4,"scrap":4},{"planks":3,"scrap":3},{"planks":4,"metal":2}]}}
+static func _migrate_v15(data: Dictionary) -> void:
+	Retired.retire(data,RETIRED_V15)
+
+## v16 (M1-01, master 1a): five jobs plus Unassigned. transporter -> Hauler (Trader when it runs a trade
+## route), operator and builder -> Maker, generalist and no role -> Unassigned, fighter -> Guard.
+## wood / scrap / food stay as directed gatherer roles until M1-05. Pins (workplace) are kept.
+static func _migrate_v16(data: Dictionary) -> void:
+	var traders: Dictionary={}
+	if data.get("workers") is Array:
+		for worker in data["workers"]:
+			if not worker is Dictionary:
+				continue
+			var trade: bool=worker.get("route_def") is Dictionary and worker["route_def"].has("trade")
+			for key in ["role","requested"]:
+				var old: String=str(worker.get(key,"idle"))
+				var job: String=Roles.canonical(old)
+				if old=="transporter" and trade:
+					job="trader"
+				worker[key]=job
+			if worker.get("requested")=="trader" and worker.get("id") is int:
+				traders[int(worker["id"])]=true
+	var faction: Variant=data.get("faction")
+	if faction is Dictionary and faction.get("assignments") is Dictionary:
+		for id in faction["assignments"]:
+			var old: String=str(faction["assignments"][id])
+			faction["assignments"][id]="trader" if traders.has(int(id)) else Roles.canonical(old)
+
+## v17 (M1-03, master 4.2): the job priority order is gone (the stock limit is the only station control);
+## stations gain the "stock_reached" fact. Old saves drop jobs.order and get a zero fact.
+static func _migrate_v17(data: Dictionary) -> void:
+	if data.get("jobs") is Dictionary:
+		data["jobs"].erase("order")
+	if data.get("stations") is Dictionary:
+		for id in data["stations"]:
+			var record: Variant=data["stations"][id]
+			if record is Dictionary and record.get("facts") is Dictionary and not record["facts"].has("stock_reached"):
+				record["facts"]["stock_reached"]=0.0
+
+## v18 (M1-06, master 1e): one Camp replaces the woodcutter lodge, scavenger hut and forager hut. Each old
+## hut (and unfinished hut site) becomes a Camp of the same level at the same place, keeping its stock; every
+## id that names it (holder ids, site ids, jobs, routes, keep rules) is renamed, and the Camp takes all three
+## raw goods where a hut took one.
+const HUT_KINDS:=["woodcutter_lodge","scavenger_hut","forager_hut"]
+static func _migrate_v18(data: Dictionary) -> void:
+	var regex:=RegEx.new()
+	regex.compile("^(site_|upgrade_)?(woodcutter_lodge|scavenger_hut|forager_hut)(_-?\\d+_-?\\d+(_L\\d+)?)$")
+	for key in data.keys():
+		data[key]=_rename_huts(data[key],regex)
+	var ledger: Variant=data.get("ledger")
+	if ledger is Dictionary and ledger.get("holders") is Dictionary:
+		for id in ledger["holders"]:
+			if str(id).begins_with("camp_") and ledger["holders"][id] is Dictionary:
+				ledger["holders"][id]["filter"]=["wood","scrap","food"]
+
+static func _rename_huts(value: Variant, regex: RegEx) -> Variant:
+	if value is Dictionary:
+		var out:={}
+		for key in value:
+			out[_rename_hut_string(key,regex) if key is String else key]=_rename_huts(value[key],regex)
+		return out
+	if value is Array:
+		var list: Array=[]
+		for item in value:
+			list.append(_rename_huts(item,regex))
+		return list
+	if value is String:
+		return _rename_hut_string(value,regex)
+	return value
+
+static func _rename_hut_string(text: String, regex: RegEx) -> String:
+	if text in HUT_KINDS:
+		return "camp"
+	var m:=regex.search(text)
+	if m==null:
+		return text
+	return m.get_string(1)+"camp"+m.get_string(3)
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -248,6 +368,16 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v8(data)
 		if source_schema<9:
 			_migrate_v9(data)
+		if source_schema<14:
+			_migrate_v14(data)
+		if source_schema<15:
+			_migrate_v15(data)
+		if source_schema<16:
+			_migrate_v16(data)
+		if source_schema<17:
+			_migrate_v17(data)
+		if source_schema<18:
+			_migrate_v18(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -271,7 +401,49 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
+	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
+	var fog: Variant=data.get("fog",[])
+	if not fog is Array or fog.size()>36:
+		return {}
+	for section in fog:
+		if not section is Vector2i or not Valley.valid_section(section) or Valley.is_home(section):
+			return {}
+		town.revealed[section]=true
+	# Phase B neighbors (optional): their ground is blocked before the layout is checked. Saves
+	# from before Phase B get the settlements of a fixed seed, with fresh stocks and no coins.
+	var neighbor_data: Dictionary=cfg["content"]["neighbors"]
+	var neighbor_record: Variant=data.get("neighbors",null)
+	if neighbor_record==null:
+		# Settlements are placed fresh here, so any saved nests are placed fresh too (they must
+		# never sit on a settlement).
+		data.erase("nests")
+		var fresh_sections:=Neighbors.choose_sections(neighbor_data,1)
+		var fresh_places:={}
+		for n in neighbor_data["neighbors"]:
+			var start_stock:={}
+			for good in n["sells"]:
+				start_stock[good]=int(n["sells"][good]["target"])
+			for good in n["wants"]:
+				start_stock[good]=int(n["wants"][good]["target"])
+			fresh_places[str(n["id"])]={"section":fresh_sections[str(n["id"])],"stock":start_stock}
+		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[]}
+	if not Neighbors.valid_data(neighbor_record,neighbor_data):
+		return {}
+	data["neighbors"]=neighbor_record
+	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
+		return {}
+	# Phase D (optional): nests and guard groups. Older saves get nests placed on load (never on
+	# owned land) and one group on "guard".
+	var nest_record: Variant=data.get("nests",null)
+	if nest_record!=null:
+		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"])):
+			return {}
+		for row in nest_record["nests"]:
+			if (not row["cleared"] and town.owned.has(row["section"])) or Neighbors.sections_of(neighbor_record).values().has(row["section"]):
+				return {}
+	var group_record: Variant=data.get("groups",null)
+	if group_record!=null and (not data.get("workers") is Array or not Groups.valid_data(group_record,data["workers"].size())):
 		return {}
 	if data.has("blueprints"):
 		if not data["blueprints"] is Array:
@@ -284,6 +456,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
+	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
+	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
 	if not DayNight.valid_data(night_data,town):
 		return {}
@@ -314,6 +488,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
 	var ld: Dictionary=data["ledger"]
+	if source_schema<15 and ld.get("cache") is Dictionary:
+		# Refunds of retired buildings that found no room in storage wait in the cache (never deleted).
+		var cached:=0
+		for good in ld["cache"]:
+			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+		stock.cache_capacity=maxi(stock.cache_capacity,cached)
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
 	if source_schema<5:
@@ -328,7 +508,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock._deposited=ld["deposited"].duplicate()
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
-	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),faction.max_recruits) or not integer(fd.get("stage"),0,8) or fd["stage"]!=town.owned.size()-1:
+	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
 		return {}
 	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
 		return {}
@@ -344,7 +524,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	for id in range(faction.recruited):
 		if not fd["health"].get(id) in ["healthy","injured","dead"]:
 			return {}
-		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="idle":
+		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="unassigned":
 			return {}
 	faction.health=fd["health"].duplicate()
 	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
@@ -384,7 +564,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			worker["health"]="healthy"
 		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
 			return {}
-		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="idle")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
+		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
 		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo" or worker["cargo_kind"] in GEAR_ITEMS)):
 			return {}
@@ -403,13 +583,20 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("drop","") is String or (worker.get("drop","")!="" and not worker["drop"] in station_ids):
 			return {}
+		# Optional (Phase 3): the resource node a gatherer has claimed; older saves have none.
+		if not worker.get("node","") is String or str(worker.get("node","")).length()>32:
+			return {}
 		# Optional (WO-07): older saves have no pin.
 		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
 			return {}
 		var route_record: Variant=worker.get("route_def",{})
 		if not route_record is Dictionary:
 			return {}
-		if not route_record.is_empty():
+		if route_record.has("trade"):
+			# Phase C trade route: village id + sell/buy rules (checked against content).
+			if not valid_trade_route(route_record,cfg):
+				return {}
+		elif not route_record.is_empty():
 			if not route_record.get("good") in Ledger.KINDS or not route_record.get("from") is Dictionary or not route_record.get("to") is Dictionary:
 				return {}
 			for end_key in ["from","to"]:
@@ -429,7 +616,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 				return {}
 		if worker.get("house","")!="" and not town.spec(str(worker["house"]).get_slice("_",0)).get("role","")=="house":
 			return {}
-		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
+		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}
@@ -498,12 +685,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	else:
 		# Older saves had no sites; nothing is reserved.
 		stock.restore_site_reservations({})
-	var jobs_data: Variant=data.get("jobs",{"order":cfg["jobs"]["priority_default"].duplicate(),"keep":{}})
-	if not jobs_data is Dictionary or not jobs_data.get("order") is Array or jobs_data["order"].size()!=cfg["jobs"]["priority_default"].size() or not jobs_data.get("keep") is Dictionary:
+	var jobs_data: Variant=data.get("jobs",{"keep":{}})
+	if not jobs_data is Dictionary or not jobs_data.get("keep") is Dictionary:
 		return {}
-	for category in cfg["jobs"]["priority_default"]:
-		if jobs_data["order"].count(category)!=1:
-			return {}
 	for good in jobs_data["keep"]:
 		if not good in Ledger.KINDS or not integer(jobs_data["keep"][good],1,stock.holder_capacity(Ledger.HQ_ID)):
 			return {}
@@ -542,7 +726,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	# Fields arrived with WO-06: older saves start with full fields.
 	var fields_data: Variant=data.get("fields",{})
 	var fields_check:=Fields.new()
-	fields_check.cfg=cfg["gather"]["fields"]
+	fields_check.cfg=cfg["gather"]["nodes"]
 	if not fields_check.valid_data(fields_data):
 		return {}
 	data["fields"]=fields_data

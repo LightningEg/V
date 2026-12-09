@@ -1,6 +1,7 @@
 extends Control
 const Layout=preload("res://scripts/core/world_layout.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
+const Valley=preload("res://scripts/core/valley.gd")
 var world
 var highlighted:=""
 const COLORS={"wood":Color("#8db77b"),"scrap":Color("#a7c0c4"),"food":Color("#e8bf75")}
@@ -16,10 +17,11 @@ func map_rect() -> Rect2:
 	return Rect2(Vector2((size.x-span)*0.5,12),Vector2(span,span))
 func point(p: Vector3) -> Vector2:
 	var rect:=map_rect()
-	return rect.position+(Vector2(p.x,p.z)+Vector2(24,24))/48.0*rect.size
+	# Phase A: the map shows the whole valley (96 m).
+	return rect.position+(Vector2(p.x,p.z)-Vector2(Valley.WORLD_MIN,Valley.WORLD_MIN))/Valley.size()*rect.size
 func area(rect: Rect2) -> Rect2:
 	var p:=point(Vector3(rect.position.x,0,rect.position.y))
-	return Rect2(p,rect.size/48.0*map_rect().size)
+	return Rect2(p,rect.size/Valley.size()*map_rect().size)
 func caption(p: Vector2,value: String,color: Color=Color("#e5e8d9"),sz: int=11) -> void:
 	var font:=ThemeDB.fallback_font
 	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x
@@ -29,28 +31,42 @@ func _draw() -> void:
 		return
 	var rect:=map_rect()
 	draw_rect(rect,Color("#21352c"))
-	for y in range(3):
-		for x in range(3):
-			var c:=Vector2i(x,y)
-			var region:=Rect2(Vector2(x*16-24,y*16-24),Vector2(16,16))
-			var tile:=area(region)
-			draw_rect(tile.grow(-1.0),Color("#496348") if world.settlement.owned.has(c) else Color("#2f4238"))
-			draw_rect(tile,Color("#7d9479") if world.settlement.owned.has(c) else Color("#526258"),false,1.0)
-			var names:=["NW","N","NE","W","HQ","E","SW","S","SE"]
-			caption(tile.position+Vector2(tile.size.x/2.0,13),names[y*3+x],Color("#ccd7bf"),11)
+	for c in Valley.all_sections():
+		var tile:=area(Valley.section_rect(c))
+		var seen: bool=world.settlement.is_revealed(c)
+		var mine: bool=world.settlement.owned.has(c)
+		draw_rect(tile.grow(-1.0),Color("#496348") if mine else (Color("#2f4238") if seen else Color("#121a16")))
+		draw_rect(tile,Color("#d8c48a") if mine else Color("#526258"),false,1.5 if mine else 1.0)
+		var label: String=("HQ" if c==Vector2i(1,1) else str(Settlement.region_info(c)[0]).get_slice(" ",0)) if seen else "?"
+		caption(tile.position+Vector2(tile.size.x/2.0,11),label,Color("#ccd7bf") if seen else Color("#5d6c62"),9)
 	var arena:=area(Rect2(6,-14,8,6))
 	draw_rect(arena,Color("#83594a"))
 	draw_rect(arena,Color("#d59b74"),false,1.5)
 	caption(arena.get_center()+Vector2(0,4),"NEST",Color("#f8d4a9"),10)
 	for building in world.settlement.buildings:
 		draw_rect(area(building["rect"]),Color("#a5b9a2"))
+	# Phase B: found neighbor settlements.
+	for id in world.sim.neighbors.order:
+		if world.sim.neighbors.found(id):
+			var r: Rect2=world.sim.neighbors.footprint(world.sim.neighbors.data,world.sim.neighbors.places[id]["section"])
+			draw_rect(area(r),Color("#d1b46a"))
+			caption(area(r).get_center()+Vector2(0,-6),str(world.sim.neighbors.def(id)["name"]),Color("#f1dca2"),10)
+	# Phase D: explored, uncleared valley nests.
+	for nest in world.sim.nests.nests:
+		if not nest["cleared"] and world.settlement.is_revealed(nest["section"]):
+			var c: Vector3=nest["center"]
+			var r:=area(Rect2(c.x-2.5,c.z-2.5,5,5))
+			draw_rect(r,Color("#83594a"))
+			draw_rect(r,Color("#d59b74"),false,1.5)
+			caption(r.get_center()+Vector2(0,-6),"NEST %d" % world.sim.nests.alive(nest),Color("#f8d4a9"),10)
 	draw_rect(area(Rect2(-2,-3.5,4,3)),Color("#dbca9c"))
 	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
 	for kind in ["wood","scrap","food"]:
 		var pos: Vector3=Settlement.GOALS[kind]
-		for resource in world.resource_nodes:
-			if resource["kind"]==kind:
-				draw_circle(point(resource["position"]),3.5,COLORS[kind])
+		# Phase 3: every live tree, scrap pile and bush (stumps and empty piles are not shown).
+		for resource in world.sim.resource_nodes:
+			if resource["kind"]==kind and world.sim.fields.units_of(str(resource["id"]))>0 and world.settlement.is_revealed(Valley.section_at(resource["position"])):
+				draw_circle(point(resource["position"]),1.8,COLORS[kind])
 		var p:=point(pos)+Vector2(0,13)
 		caption(p,kind.to_upper(),COLORS[kind],11)
 	for i in range(world.risk.sites.size()):

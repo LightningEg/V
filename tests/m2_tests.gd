@@ -29,7 +29,7 @@ func make(seed_value: int = 301) -> SimWorld:
 	# Phase 2.5 WO-12: farm and smelter blueprints now come from caravans, not the crate; the fixture grants them as a purchase would.
 	sim.settlement.grant_blueprint("smelter")
 	sim.settlement.grant_blueprint("farm")
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
@@ -116,7 +116,7 @@ func _run() -> void:
 	check(saw.state == "working", "room again -> Working")
 	var well := Station.new()
 	well.configure("w", "well", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "well")["levels"][0], Content.recipe(content, "water"), 1.3)
-	well.step(4.0, 1)
+	well.step(25.0, 1)
 	check(well.state == "working" and int(well.output["water"]) == 1 and well.input.is_empty(), "a well (water node) needs only an operator and makes water from nothing")
 	var smelt := Station.new()
 	smelt.configure("m", "smelter", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "smelter")["levels"][0], Content.recipe(content, "metal"), 1.3)
@@ -133,23 +133,21 @@ func _run() -> void:
 	check(smelter_at.x >= 0 and sawmill_at.x >= 0, "a smelter (blueprint bought from a caravan; the fixture grants it) and a sawmill can be built")
 	var smelter = station_at(sim, "smelter", smelter_at)
 	var sawmill = station_at(sim, "sawmill", sawmill_at)
-	check(smelter.min_tier == "engineers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: engineers, planks: survivors)")
+	check(smelter.min_tier == "settlers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: settlers since Phase 3 E1, planks: survivors)")
 	var worker = sim.workers[0]
 	check(worker.tier == "survivors" and not smelter.eligible(worker.tier) and sawmill.eligible(worker.tier), "a survivor may run the sawmill but not the smelter")
 	assign(sim, 0, "operator")
 	run(sim, 200)
 	check(sim.job_board.best_operator_station(worker) == sim.station_id("sawmill", sawmill_at) or worker.job.get("station", "") == sim.station_id("sawmill", sawmill_at), "a survivor operator is only ever sent to the sawmill")
-	worker.tier = "engineers"
-	check(smelter.eligible(worker.tier), "an Engineer is eligible for the smelter")
-	# Standing at an Engineer station does not count as operating for a lower tier.
+	worker.tier = "settlers"
+	check(smelter.eligible(worker.tier), "a Settler is eligible for the smelter (Phase 3 E1)")
+	# Standing at a Settlers station does not count as operating for a lower tier.
 	worker.tier = "survivors"
 	worker.position = smelter.point
 	worker.state = "operating"
 	check(sim.operators_at(smelter) == 0, "a survivor standing at the smelter is not counted as an operator")
 	worker.tier = "settlers"
-	check(sim.operators_at(smelter) == 0, "Settlers are still below Engineers")
-	worker.tier = "engineers"
-	check(sim.operators_at(smelter) == 1, "an Engineer at the smelter counts")
+	check(sim.operators_at(smelter) == 1, "a Settler at the smelter counts (Phase 3 E1: metal and tools are Settlers work)")
 	sim.hero.teleport(Vector3(smelter.point.x, 0.8, smelter.point.z))
 	worker.state = "idle"
 	check(sim.operators_at(smelter) == 1, "the hero can operate any station")
@@ -182,6 +180,10 @@ func _run() -> void:
 	check(not up.apply({"cmd": "strategy", "action": "demolish", "id": "", "cell": up_at})["ok"] or up.settlement.sites.is_empty(), "demolishing during an upgrade only cancels the upgrade")
 	if up.settlement.sites.is_empty():
 		up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})
+	# M1-01: Makers and Unassigned people build and carry, so "no builders" means everyone gathers.
+	assign(up, 0, "wood")
+	assign(up, 1, "scrap")
+	assign(up, 2, "food")
 	run(up, 600)
 	check(up.sites[up.site_ids()[0]].work_done == 0, "an upgrade does not progress without builders and materials (no timer)")
 	assign(up, 0, "builder")
@@ -192,7 +194,7 @@ func _run() -> void:
 	up_station = station_at(up, "sawmill", up_at)
 	var l2: Dictionary = up.settlement.level_spec("sawmill", 2)
 	check(up_station.spots == int(l2["spots"]) and up_station.input_capacity == int(l2["input_capacity"]) and up_station.output_capacity == int(l2["output_capacity"]) and up_station.spots == 2, "level 2 adds an operator spot and larger buffers")
-	check(int(up_station.input["wood"]) >= 4 and int(up_station.consumed["wood"]) == 0, "an upgrade keeps the station's contents")
+	check(int(up_station.input["wood"]) + int(up_station.consumed["wood"]) >= 4, "an upgrade keeps the station's contents (M1-01: the Maker who built it runs the station afterwards, so the wood is input or consumed, never lost)")
 	check(int(up.construction_consumed.get("planks", 0)) >= int(l2_cost["planks"]) and up.inventory.site_reserved_total("planks") == 0, "upgrade materials were consumed once and the reservation released")
 	check(up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"], "level 3 can be planned")
 	run(up, 8000)
@@ -247,14 +249,14 @@ func _run() -> void:
 	run(wh, 6000)
 	check(wh.settlement.building_level(wh.settlement.building_at(depot_at)) == 2 and wh.inventory.holder_capacity(depot_id) == int(wh.settlement.level_spec("depot", 2)["capacity"]) and wh.inventory.holder_capacity(depot_id) > cap1, "a warehouse upgrade raises its capacity (level 2: %d)" % wh.inventory.holder_capacity(depot_id))
 
-	# --- Gathering huts are storage holders limited to their good.
+	# --- A Camp (M1-06 replaced the three huts) is a storage holder for the raw goods people gather.
 	var huts := make(305)
 	stock(huts, {"wood": 30})
-	var lodge_at := build(huts, "woodcutter_lodge")
-	var lodge_id: String = huts.settlement.holder_id("woodcutter_lodge", lodge_at)
-	check(huts.inventory.has_holder(lodge_id) and huts.inventory.holder_filter(lodge_id) == ["wood"], "a woodcutter lodge is local storage that only takes wood")
-	check(huts.inventory.receive_worker("scrap", 3, lodge_id) == 0 and huts.inventory.receive_worker("wood", 3, lodge_id) == 3, "the lodge refuses scrap and accepts wood")
-	check(huts.settlement.at_depot(huts.settlement.buildings[0]["access"]), "a hut door is a drop-off point")
+	var lodge_at := build(huts, "camp")
+	var lodge_id: String = huts.settlement.holder_id("camp", lodge_at)
+	check(huts.inventory.has_holder(lodge_id) and huts.inventory.holder_filter(lodge_id) == ["wood", "scrap", "food"], "a camp is local storage that takes wood, scrap and food")
+	check(huts.inventory.receive_worker("planks", 3, lodge_id) == 0 and huts.inventory.receive_worker("wood", 3, lodge_id) == 3 and huts.inventory.receive_worker("scrap", 3, lodge_id) == 3, "the camp refuses planks and accepts wood and scrap")
+	check(huts.settlement.at_depot(huts.settlement.buildings[0]["access"]), "a camp door is a drop-off point")
 
 	# --- Blueprint gating, regions and locked buildings.
 	var gate := make(306)
@@ -274,9 +276,6 @@ func _run() -> void:
 	var garden_at := build(gate, "herb_garden", Vector2i(0, 2))
 	var farm_ok: Array = spot(gate, "farm", Vector2i(0, 2))
 	check(garden_at.x >= 0 and not farm_ok.is_empty(), "herb garden and farm can be placed on farmland")
-	var fishery_bad: Dictionary = gate.settlement.preview("fishery", Vector2i(9, 9), false, [])
-	var fishery_at := build(gate, "fishery", Vector2i(1, 2))
-	check(not fishery_bad["ok"] and fishery_at.x >= 0, "the fishery needs shore land and works there")
 	var second_workshop := build(gate, "workshop")
 	check(second_workshop.x >= 0 and not gate.settlement.preview("workshop", spot(gate, "ammo_bench")[0] if false else Vector2i(12, 12), false, [])["ok"] or gate.settlement.planned_count("workshop") == 1, "only one workshop per settlement (content max_count)")
 

@@ -13,6 +13,8 @@ var return_button: Button
 var manage_button: Button
 var practice_button: Button
 var site_button: Button
+## Phase 3: at HQ or a warehouse, take what your stations are short of into the backpack.
+var fetch_button: Button
 var _buttons: VBoxContainer
 var _touches: Dictionary={}
 
@@ -39,6 +41,7 @@ func _ready() -> void:
 	manage_button = _button("Manage","manage")
 	practice_button=_button("Practice fight","practice")
 	site_button=_button("Explore site","site")
+	fetch_button=_button("Take for stations","fetch")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
@@ -63,7 +66,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false) -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -81,6 +84,7 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
+	fetch_button.visible=fetch and not fighting and not walking
 	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")
 
 func cancel() -> void:

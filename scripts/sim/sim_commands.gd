@@ -4,7 +4,9 @@ extends RefCounted
 ## what to materialize (new worker, building, section) without the sim touching nodes.
 ## View-level gating (hero position, UI state) stays with the caller.
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 
 static func apply(sim, command: Dictionary) -> Dictionary:
 	var result := {"ok": false, "reason": "", "events": []}
@@ -23,6 +25,22 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"neighbor":
+			var id := str(command.get("id", ""))
+			var good := str(command.get("good", ""))
+			var qty := int(command.get("qty", 1))
+			var done: Dictionary
+			match str(command.get("action", "")):
+				"buy":
+					done = sim.neighbors.buy(id, good, qty)
+				"sell":
+					done = sim.neighbors.sell(id, good, qty)
+				"blueprint":
+					done = sim.neighbors.buy_blueprint(id, str(command.get("building", "")))
+				_:
+					done = {"ok": false, "reason": "Unknown trade action."}
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		"caravan":
 			var done: Dictionary = sim.caravans.trade(str(command.get("offer", "")), int(command.get("times", 1))) if str(command.get("action", "")) == "trade" else {"ok": false, "reason": "Unknown caravan action."}
 			result["ok"] = done["ok"]
@@ -244,6 +262,10 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var toward: Vector3 = c.get("dir", Vector3.ZERO)
 			result["ok"] = sim.hero.start_dash(toward)
 			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
+		"fetch":
+			var done: Dictionary = HeroWork.fetch_for_stations(sim)
+			result["ok"] = done["ok"]
+			result["reason"] = done["reason"]
 		_:
 			result["reason"] = "Unknown hero action."
 
@@ -260,26 +282,48 @@ static func _pinned_count(sim, sid: String) -> int:
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
 	match str(c.get("action", "")):
-		"order":
-			result["ok"] = board.set_priority_order(c.get("order", []))
-			result["reason"] = "Job priorities updated." if result["ok"] else "Invalid priority list."
 		"workplace":
 			# Pin one operator to a station ("" clears the pin and returns them to automatic).
 			var wid := int(c.get("id", -1))
 			var wtarget := str(c.get("target", ""))
-			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget)):
-				result["reason"] = "Pick a person and one of your stations."
+			var is_camp: bool = board.camps().has(wtarget)
+			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget) and not is_camp):
+				result["reason"] = "Pick a person and one of your stations or Camps."
 				return
 			var pinned = sim.workers[wid]
-			if wtarget != "" and pinned.requested_role not in ["operator", "generalist"]:
-				result["reason"] = "Only operators and generalists work at stations."
+			if is_camp:
+				# M1-08: a Camp can be pinned too; the person becomes a Gatherer who works from it for good.
+				var others := 0
+				for other in sim.workers:
+					if other != pinned and other.workplace == wtarget:
+						others += 1
+				if others >= int(board.camps()[wtarget]["slots"]):
+					result["reason"] = "Every spot here is taken."
+					return
+				if pinned.requested_role != "gatherer":
+					sim.faction.assign(pinned.recruit_id, "gatherer")
+					pinned.request_role("gatherer")
+				pinned.workplace = wtarget
+				board.camp_for(pinned)
+				result["ok"] = true
+				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
+				return
+			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
+				result["reason"] = "Only Makers work at stations."
 				return
 			pinned.workplace = wtarget
+			if wtarget != "" and pinned.requested_role != "maker":
+				sim.faction.assign(pinned.recruit_id, "maker")
+				pinned.request_role("maker")
 			if pinned.job.get("type") == "operate" and pinned.job.get("station") != wtarget and wtarget != "":
 				pinned.job = {}
 			result["ok"] = true
 			var problem: String = board.pin_problem(pinned)
 			result["reason"] = ("Pinned to %s." % wtarget.replace("_", " ") if wtarget != "" else "Back to automatic.") + ((" " + problem) if problem != "" else "")
+		"count":
+			_job_count(sim, c, result)
+		"balance":
+			_job_balance(sim, result)
 		"staff":
 			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
 			var sid := str(c.get("target", ""))
@@ -308,9 +352,17 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			for w in sim.workers:
 				if w.health_status != "healthy" or w.workplace != "" or w.requested_role == "guard":
 					continue
-				if not station.eligible(sim.housing.operating_tier(w, station)):
+				if not station.eligible(w.tier):
 					continue
-				var rank := 0.0 if w.requested_role == "operator" else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+				# Someone stranded with no walkable route cannot take the new role (it starts only after
+				# the walk home), so the pin would never begin: pick a person who can move.
+				if w.state == "path blocked" or not _can_change_role(w):
+					continue
+				var rank := 0.0 if w.requested_role == "maker" else (1.0 if w.requested_role == "unassigned" else 2.0)
+				# A Maker who is building, or while a site waits, is the builder: pinning them would stall
+				# the site, so they are the last choice (M1-01).
+				if w.requested_role == "maker" and (w.job.get("type") == "build" or not sim.site_ids().is_empty()):
+					rank = 3.0
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
 				if score < pick_score:
 					pick_score = score
@@ -318,10 +370,15 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if pick == null:
 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
 				return
-			if pick.requested_role not in ["operator", "generalist"]:
-				sim.faction.assign(pick.recruit_id, "operator")
-				pick.request_role("operator")
+			# A pinned person is a Maker (Unassigned people only gather, so they would never operate).
+			if pick.requested_role != "maker":
+				sim.faction.assign(pick.recruit_id, "maker")
+				pick.request_role("maker")
 			pick.workplace = sid
+			# Same as the "workplace" command: a Maker already operating another station moves on
+			# (otherwise a pinned Maker stays at a full station and the pin never starts).
+			if pick.job.get("type") == "operate" and pick.job.get("station") != sid:
+				pick.job = {}
 			result["ok"] = true
 			result["reason"] = "%s works at %s." % [pick.person_name, sid.replace("_", " ")]
 		"keep":
@@ -360,7 +417,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var good := str(c.get("good", ""))
 			var src: Variant = c.get("from")
 			var dst: Variant = c.get("to")
-			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+			if id < 0 or id >= sim.workers.size() or not Roles.hauls(sim.workers[id].requested_role) or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
 				result["reason"] = "Routes need a transporter, a good, a source and a destination."
 				return
 			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
@@ -369,6 +426,37 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.workers[id].route_def = {"good": good, "from": {"type": str(src["type"]), "id": str(src["id"])}, "to": {"type": str(dst["type"]), "id": str(dst["id"])}}
 			result["ok"] = true
 			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
+		"trade_route":
+			# Phase C: a Hauler runs sell/buy rules to a found village (needs a Trading post slot).
+			var tid := int(c.get("id", -1))
+			var rule := {"trade": str(c.get("village", "")), "sell": str(c.get("sell", "")), "sell_above": c.get("sell_above", 0), "buy": str(c.get("buy", "")), "buy_below": c.get("buy_below", 0)}
+			var problem: String = sim.neighbors.route_problem(tid, rule)
+			if problem != "":
+				result["reason"] = problem
+				return
+			rule["sell_above"] = int(rule["sell_above"])
+			rule["buy_below"] = int(rule["buy_below"])
+			sim.workers[tid].route_def = rule
+			result["ok"] = true
+			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Hauler %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
+		"group":
+			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
+			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
+			result["ok"] = gr["ok"]
+			result["reason"] = gr["reason"]
+		"group_add":
+			var made: int = sim.groups.add_group()
+			result["ok"] = made > 0
+			result["group"] = made
+			result["reason"] = "Group %d made." % made if made > 0 else "No more groups."
+		"group_remove":
+			var gone: Dictionary = sim.groups.remove_group(int(c.get("group", -1)))
+			result["ok"] = gone["ok"]
+			result["reason"] = gone["reason"]
+		"group_order":
+			var go: Dictionary = sim.groups.set_order(int(c.get("group", -1)), str(c.get("order", "")), str(c.get("target", "")))
+			result["ok"] = go["ok"]
+			result["reason"] = go["reason"]
 		"route_clear":
 			var rid := int(c.get("id", -1))
 			if rid < 0 or rid >= sim.workers.size():
@@ -402,7 +490,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = sim.assign_pack(pid, size)
 			result["reason"] = "Backpack %d assigned." % size if result["ok"] else "No such backpack in stock, or the worker is carrying too much."
 		"role_pack":
-			var role := str(c.get("role", ""))
+			var role := Roles.canonical(str(c.get("role", "")))
 			var role_size := int(c.get("size", 8))
 			if not [8, 12, 16, 24].has(role_size):
 				result["reason"] = "Invalid backpack."
@@ -441,3 +529,128 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = "Filter set." if not goods.is_empty() else "Filter cleared: accepts everything."
 		_:
 			result["reason"] = "Unknown jobs action."
+
+## {cmd:"jobs", action:"count", job, delta:+1|-1} (M1-02): the player sets counts, the town picks the people.
+## +1 takes an Unassigned person first, else one from the largest other job; inside that pool the best trait
+## fit wins, then the lowest id. -1 returns the worst fit to Unassigned. Pinned people never move.
+static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
+	var job := Roles.canonical(str(c.get("job", "")))
+	var delta := int(c.get("delta", 0))
+	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
+		result["reason"] = "Pick a job and + or -."
+		return
+	var movable: Array = []
+	var tally := {}
+	for w in sim.workers:
+		if w.health_status != "healthy" or w.requested_role == "guard":
+			continue
+		var group: String = Roles.job_of(w.requested_role)
+		tally[group] = int(tally.get(group, 0)) + 1
+		if w.workplace == "":
+			movable.append(w)
+	if delta == 1:
+		var pool: Array = []
+		for w in movable:
+			if Roles.job_of(w.requested_role) == "unassigned":
+				pool.append(w)
+		if pool.is_empty():
+			var largest := ""
+			for group in tally:
+				if group != job and group != "unassigned" and (largest == "" or int(tally[group]) > int(tally[largest]) or (int(tally[group]) == int(tally[largest]) and str(group) < largest)):
+					largest = str(group)
+			for w in movable:
+				if largest != "" and Roles.job_of(w.requested_role) == largest:
+					pool.append(w)
+		if pool.is_empty():
+			result["reason"] = "Nobody free."
+			return
+		var best = null
+		for w in pool:
+			if best == null or (Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job)):
+				best = w
+		sim.apply({"cmd": "faction", "action": "assign", "id": best.recruit_id, "value": job})
+		result["ok"] = true
+		result["reason"] = "%s is now a %s." % [best.person_name if best.person_name != "" else "Someone", job.capitalize()]
+		return
+	var worst = null
+	for w in movable:
+		if Roles.job_of(w.requested_role) != job:
+			continue
+		if worst == null or (not Roles.fits(w.survivor_trait, job) and Roles.fits(worst.survivor_trait, job)) or (Roles.fits(w.survivor_trait, job) == Roles.fits(worst.survivor_trait, job) and w.recruit_id > worst.recruit_id):
+			worst = w
+	if worst == null:
+		result["reason"] = "Nobody to move."
+		return
+	sim.apply({"cmd": "faction", "action": "assign", "id": worst.recruit_id, "value": "unassigned"})
+	result["ok"] = true
+	result["reason"] = "%s is Unassigned now." % (worst.person_name if worst.person_name != "" else "Someone")
+
+## A role change starts with the walk home (or to a drop-off with cargo); someone who has no route there
+## would stay stranded and the new job would never begin.
+static func _can_change_role(w) -> bool:
+	if w.settlement == null:
+		return true
+	if w.cargo > 0:
+		return not w.settlement.deposit_route(w.position, w.cargo_kind).is_empty()
+	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()
+
+## {cmd:"jobs", action:"balance"} (M1-04): a one-shot split from what the town needs now. The game never
+## changes the split by itself; only this command does. Makers = free spots at workable stations below their
+## limit (plus up to two open sites), capped by free people; Haulers about one per 3 stations and houses;
+## Traders (people who run a trade route) and pinned people are left alone; everyone else gathers.
+static func _job_balance(sim, result: Dictionary) -> void:
+	var people: Array = []
+	for w in sim.workers:
+		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
+			continue
+		people.append(w)
+	if people.is_empty():
+		result["reason"] = "Nobody to balance."
+		return
+	var maker_spots := 0
+	var stations := 0
+	for sid in sim.station_ids():
+		var station = sim.stations[sid]
+		stations += 1
+		if sim.job_board.limit_reached(station):
+			continue
+		var taken := 0
+		for w in sim.workers:
+			if w.workplace == sid:
+				taken += 1
+		maker_spots += maxi(0, int(station.spots) - taken)
+	var open_sites: int = mini(sim.site_ids().size(), 2)
+	var makers: int = mini(maker_spots + open_sites, people.size())
+	var carry_places: int = stations + sim.housing.house_ids().size()
+	var haulers := 0 if carry_places == 0 else maxi(1, int(round(float(carry_places) / 3.0)))
+	haulers = mini(haulers, people.size() - makers)
+	var quota := {"maker": makers, "hauler": haulers}
+	var plan := {}
+	var left: Array = people.duplicate()
+	# Keep people who already hold a fitting job (lowest ids first), so pressing it twice changes nothing.
+	for job in ["maker", "hauler"]:
+		for w in people:
+			if int(quota[job]) > 0 and Roles.job_of(w.requested_role) == job and left.has(w):
+				plan[w.recruit_id] = job
+				quota[job] = int(quota[job]) - 1
+				left.erase(w)
+	# Fill the rest of each quota from the others: best trait fit, then lowest id.
+	for job in ["maker", "hauler"]:
+		while int(quota[job]) > 0 and not left.is_empty():
+			var best = left[0]
+			for w in left:
+				if Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job):
+					best = w
+			plan[best.recruit_id] = job
+			quota[job] = int(quota[job]) - 1
+			left.erase(best)
+	for w in left:
+		plan[w.recruit_id] = "gatherer"
+	var changed := 0
+	for w in people:
+		var want: String = plan[w.recruit_id]
+		if Roles.job_of(w.requested_role) != want:
+			sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": want})
+			changed += 1
+	result["ok"] = true
+	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]

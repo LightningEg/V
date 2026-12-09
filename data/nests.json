@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "names": ["Rotwood nest", "Ashpit nest", "Hollow nest", "Blight nest"],
+  "infected_min": 3,
+  "infected_max": 5,
+  "aggro": 6.0,
+  "leash": 11.0,
+  "area": 5.0,
+  "min_distance": 22,
+  "guard_reach": 1.8,
+  "guard_hits": 3,
+  "hauler_hits": 1
+}

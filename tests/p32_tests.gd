@@ -45,7 +45,7 @@ func gather(world: World,kind: String,amount: int) -> bool:
 			return true
 		if world.inventory.free_storage()<=0:
 			return false
-		world.place_hero(positions[kind])
+		world.place_hero(world.gather_spot(kind))
 		var desired:=mini(goal-int(world.inventory.stock_snapshot()[kind]),world.inventory.free_storage())
 		for swing in range(20):
 			if world.inventory.cargo_total()>=desired:
@@ -162,7 +162,7 @@ func _run() -> void:
 	check(world.ready_guard_count()==1 and world.ready_coverage(world.settlement.post_position(key))==1,"arrived guard contributes actual coverage")
 	check(world.strategy_command("demolish","",Vector2i(14,15)) and not world.faction.guard_posts.has(0),"demolition clears obsolete assignment")
 	run_workers(world,30)
-	check(world.recruits[0].state=="idle" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
+	check(world.recruits[0].state!="guarding" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
 	check(fund_cost(world,world.settlement.cost("ammo_bench")) and Build.place(world,"ammo_bench",Vector2i(8,14),true),"ammo bench for save")

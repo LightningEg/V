@@ -1,4 +1,5 @@
 extends RefCounted
+const Valley = preload("res://scripts/core/valley.gd")
 ## Headless hero unit. Joystick/keyboard intent arrives as a plain direction;
 ## movement is kinematic on the plane against axis-aligned colliders, so no
 ## physics body is involved. Y is constant (the hero stands on flat ground).
@@ -30,14 +31,20 @@ var dash_direction := Vector3.ZERO
 var direction := Vector3.ZERO
 ## Guided walk: waypoints followed exactly when there is no manual input.
 var route: Array[Vector3] = []
-## Playable half-extent: world walls' inner face minus the body radius.
+## Playable half-extent of the home town (kept for older callers) and the valley bounds the hero
+## is clamped to (Phase A: the valley's walls' inner face minus the body radius).
 var limit := 23.0
+var lo := -23.0
+var hi := 23.0
 
 func configure(spawn_point: Vector3, speed: float, half_extent: float) -> void:
 	spawn = spawn_point
 	position = spawn_point
 	move_speed = speed
 	limit = half_extent
+	var margin := 24.0 - half_extent
+	lo = Valley.WORLD_MIN + margin
+	hi = Valley.WORLD_MAX - margin
 
 func attacking() -> bool:
 	return attack_phase != "idle"
@@ -125,8 +132,8 @@ func _follow_route(delta: float, colliders: Array) -> void:
 		route.pop_front()
 
 func _resolve(point: Vector3, colliders: Array) -> Vector3:
-	point.x = clampf(point.x, -limit, limit)
-	point.z = clampf(point.z, -limit, limit)
+	point.x = clampf(point.x, lo, hi)
+	point.z = clampf(point.z, lo, hi)
 	for pass_index in range(2):
 		for rect in colliders:
 			var r: Rect2 = rect

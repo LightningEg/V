@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- tabs/cache: management tab: cache and settings -->
+  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 26 H56 V54 H8 Z" fill="#A9774F"/>
+    <path d="M8 26 C8 14 18 10 32 10 C46 10 56 14 56 26 Z" fill="#C9733A"/>
+    <rect x="27" y="22" width="10" height="12" rx="2" fill="#F2C14E"/>
+  </g>
+</svg>

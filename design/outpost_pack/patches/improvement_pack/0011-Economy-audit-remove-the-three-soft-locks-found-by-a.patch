@@ -1,0 +1,597 @@
+From c13d64877e4191ccb2c5809ea9c0fbf06ec9c7981425d9fec93b0a0d5951b990 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 10:50:12 +0200
+Subject: [PATCH 11/12] Economy audit: remove the three soft-locks found by a
+ 120-minute bot run
+
+Evidence: the reference bot (seed 7 and 3, 120 simulated min) froze completely from ~55 min:
+stock identical for an hour, storage 180/180 (water 64 + planks 58), food 4, every house
+unsupplied, gatherers 80-87% idle, kiln 'no operator' 100%. Settlers was 22.0 min on every
+seed = the first day of spring, i.e. set by the calendar, not by play.
+
+1. First winter (data): heating needs fuel from day 8, but the kiln unlocked at Settlers and
+   Settlers needs supplied (= heated) houses. Kiln is now a start building and fuel's
+   min_tier is survivors (GDD 11.2: 'first winter: Kiln for fuel, heating ... Settlers ~20
+   min'). OWNER DECISION: this follows 11.2 over the 6 table; revert = 3 data lines.
+2. Tier-pause trap (code): paused residents could not run the station that makes what their
+   house lacks (fuel -> nobody can make fuel; tools -> nobody can make tools, forever).
+   SimHousing.operating_tier(): a paused resident may operate, up to their EARNED tier, a
+   station whose output is in the supply chain of what their own house is short of.
+   Promotion, wanderers and milestones stay paused exactly as GDD 5.7 says.
+3. Storage flood (code + data): source stations (well) and the sawmill hauled output into
+   shared storage until it was full, which blocks every gatherer. Job board stock limits
+   ('make until stored'): output is hauled only up to jobs.default_max_stock (planks 30,
+   water 20, fuel 30, metal 20, tools/medicine/components 10); then the station shows
+   Output full and its operator moves on. Player rule: {cmd: jobs, action: max_stock}.
+   Saved (older saves get the data default).
+
+After: 120 min bot run keeps moving, all houses supplied, Settlers 18.0 min (by play).
+tests/econ_tests.gd 21/21 (incl. a 70-minute bot run: no frozen stock, storage full <=5 min).
+m3_tests: the 'locked at Survivors' check now uses the lamp post (kiln moved to start);
+the 'paused resident cannot run the smelter' check is unchanged and still passes.
+Full gate green, visual smoke 63/63.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ .github/workflows/p0-smoke.yml     |   2 +-
+ data/balance.json                  |  11 ++-
+ data/buildings.json                |   2 +-
+ data/recipes.json                  |   2 +-
+ data/tiers.json                    |   4 +-
+ scripts/core/balance_config.gd     |   6 ++
+ scripts/core/session_save.gd       |  13 ++-
+ scripts/sim/sim_commands.gd        |  12 +++
+ scripts/sim/sim_daynight.gd        |   2 +-
+ scripts/sim/sim_housing.gd         |  44 +++++++++
+ scripts/sim/sim_job_board.gd       |  33 ++++++-
+ scripts/sim/sim_world.gd           |   4 +-
+ scripts/tools/reference_bot.gd.uid |   1 +
+ scripts/ui/facts_panel.gd.uid      |   1 +
+ scripts/ui/trade_panel.gd.uid      |   1 +
+ scripts/world/bootstrap_world.gd   |   1 +
+ tests/econ_tests.gd                | 149 +++++++++++++++++++++++++++++
+ tests/m3_tests.gd                  |  11 ++-
+ tests/run_gate.sh                  |   2 +-
+ 19 files changed, 284 insertions(+), 17 deletions(-)
+ create mode 100644 scripts/tools/reference_bot.gd.uid
+ create mode 100644 scripts/ui/facts_panel.gd.uid
+ create mode 100644 scripts/ui/trade_panel.gd.uid
+ create mode 100644 tests/econ_tests.gd
+
+diff --git a/.github/workflows/p0-smoke.yml b/.github/workflows/p0-smoke.yml
+index d338bb7..096bfca 100644
+--- a/.github/workflows/p0-smoke.yml
++++ b/.github/workflows/p0-smoke.yml
+@@ -154,7 +154,7 @@ jobs:
+         shell: bash
+         run: |
+           set -euo pipefail
+-          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report; do
++          for t in content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests; do
+             limit=240; [ "$t" = m4_tests ] && limit=600
+             timeout ${limit}s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
+             if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi
+diff --git a/data/balance.json b/data/balance.json
+index dbe6e5d..07f06c8 100644
+--- a/data/balance.json
++++ b/data/balance.json
+@@ -253,7 +253,16 @@
+       "normal": 1.0,
+       "high": 2.0
+     },
+-    "request_fraction": 0.5
++    "request_fraction": 0.5,
++    "default_max_stock": {
++      "planks": 30,
++      "water": 20,
++      "fuel": 30,
++      "metal": 20,
++      "tools": 10,
++      "medicine": 10,
++      "components": 10
++    }
+   },
+   "construction": {
+     "work_unit_seconds": 2.0,
+diff --git a/data/buildings.json b/data/buildings.json
+index aae6b40..04ce6fa 100644
+--- a/data/buildings.json
++++ b/data/buildings.json
+@@ -519,7 +519,7 @@
+         2
+       ],
+       "role": "station",
+-      "unlock": "settlers",
++      "unlock": "start",
+       "requires_blueprint": false,
+       "levels": [
+         {
+diff --git a/data/recipes.json b/data/recipes.json
+index c469dc6..294b0c4 100644
+--- a/data/recipes.json
++++ b/data/recipes.json
+@@ -23,7 +23,7 @@
+         "fuel": 1
+       },
+       "work_seconds": 3.0,
+-      "min_tier": "settlers"
++      "min_tier": "survivors"
+     },
+     {
+       "id": "metal",
+diff --git a/data/tiers.json b/data/tiers.json
+index 0484c18..b207e92 100644
+--- a/data/tiers.json
++++ b/data/tiers.json
+@@ -9,7 +9,8 @@
+         "transport",
+         "build",
+         "fight",
+-        "sawmill"
++        "sawmill",
++        "kiln"
+       ],
+       "house_level": 0,
+       "supplies_per_person": {
+@@ -20,7 +21,6 @@
+       "id": "settlers",
+       "name": "Settlers",
+       "unlocks": [
+-        "kiln",
+         "well",
+         "fishery",
+         "herb_garden",
+diff --git a/scripts/core/balance_config.gd b/scripts/core/balance_config.gd
+index c726fd1..df44985 100644
+--- a/scripts/core/balance_config.gd
++++ b/scripts/core/balance_config.gd
+@@ -347,6 +347,12 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
+ 			return "Invalid jobs.building_weights." + key
+ 	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
+ 		return "Invalid jobs.request_fraction"
++	var limits: Variant = jobs.get("default_max_stock", {})
++	if not limits is Dictionary:
++		return "Invalid jobs.default_max_stock"
++	for good in limits:
++		if not good in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"] or not (limits[good] is int or limits[good] is float) or float(limits[good]) < 0.0 or float(limits[good]) != floor(float(limits[good])):
++			return "Invalid jobs.default_max_stock." + str(good)
+ 	return ""
+ 
+ static func validate_construction(data: Dictionary) -> String:
+diff --git a/scripts/core/session_save.gd b/scripts/core/session_save.gd
+index db4397c..5adb602 100644
+--- a/scripts/core/session_save.gd
++++ b/scripts/core/session_save.gd
+@@ -52,7 +52,7 @@ static func capture(world) -> Dictionary:
+ 		"stations":world.sim.station_ids().reduce(func(acc,id):
+ 			acc[id]=world.sim.stations[id].snapshot()
+ 			return acc,{}),
+-		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true)},
++		"jobs":{"order":world.sim.job_board.priority_order.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
+ 		"paths":world.sim.paths.snapshot(),
+ 		"caravans":world.sim.caravans.snapshot(),
+ 		"facts":world.sim.facts.snapshot(),
+@@ -512,6 +512,17 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+ 			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
+ 				return {}
+ 	jobs_data["keep_at"]=keep_at_data
++	# Stock limits arrived with the economy audit: older saves get the data default.
++	var default_limits:={}
++	for good in cfg["jobs"].get("default_max_stock",{}):
++		default_limits[good]=int(cfg["jobs"]["default_max_stock"][good])
++	var max_stock_data: Variant=jobs_data.get("max_stock",default_limits)
++	if not max_stock_data is Dictionary:
++		return {}
++	for good in max_stock_data:
++		if not good in Ledger.KINDS or not integer(max_stock_data[good],0,9999):
++			return {}
++	jobs_data["max_stock"]=max_stock_data
+ 	data["jobs"]=jobs_data
+ 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})
+ 	if not Paths.valid_data(paths_data,town):
+diff --git a/scripts/sim/sim_commands.gd b/scripts/sim/sim_commands.gd
+index 54e9e15..d2ef0ed 100644
+--- a/scripts/sim/sim_commands.gd
++++ b/scripts/sim/sim_commands.gd
+@@ -275,6 +275,18 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
+ 					board.keep_at[target] = rules
+ 			result["ok"] = true
+ 			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
++		"max_stock":
++			var limit_good := str(c.get("good", ""))
++			var limit := int(c.get("amount", -1))
++			if not Inventory.KINDS.has(limit_good) or limit > 9999:
++				result["reason"] = "Invalid stock limit."
++				return
++			if limit < 0:
++				board.max_stock.erase(limit_good)
++			else:
++				board.max_stock[limit_good] = limit
++			result["ok"] = true
++			result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit] if limit >= 0 else "No stock limit for %s." % limit_good
+ 		"route":
+ 			var id := int(c.get("id", -1))
+ 			var good := str(c.get("good", ""))
+diff --git a/scripts/sim/sim_daynight.gd b/scripts/sim/sim_daynight.gd
+index c11c835..98cfd3b 100644
+--- a/scripts/sim/sim_daynight.gd
++++ b/scripts/sim/sim_daynight.gd
+@@ -190,7 +190,7 @@ func work_points(worker) -> Array:
+ 					points.append(sim.settlement.EXTRA_GOALS[section][kind])
+ 	if role == "operator" or role == "generalist":
+ 		for sid in sim.station_ids():
+-			if sim.stations[sid].eligible(worker.tier):
++			if sim.stations[sid].eligible(sim.housing.operating_tier(worker, sim.stations[sid])):
+ 				points.append(sim.stations[sid].point)
+ 	if role == "builder" or role == "generalist":
+ 		for site_id in sim.site_ids():
+diff --git a/scripts/sim/sim_housing.gd b/scripts/sim/sim_housing.gd
+index a43b9f4..5994bc8 100644
+--- a/scripts/sim/sim_housing.gd
++++ b/scripts/sim/sim_housing.gd
+@@ -270,6 +270,50 @@ func update_people() -> void:
+ 				effective = Content.TIER_IDS[mini(tier_rank(worker.earned_tier), granted)]
+ 		worker.tier = effective
+ 
++## Recovery exemption (economy audit): a resident whose tier is paused by missing supplies may
++## still operate, up to their EARNED tier, a station whose product is something their own house
++## is short of, or an ingredient of it (e.g. fuel for heating, metal and planks for tools). So a
++## shortage can always be fixed by the people it affects; promotion, wanderers and the tier
++## milestone stay paused exactly as before (GDD 5.7). Returns the tier to check eligibility with.
++func operating_tier(worker, station) -> String:
++	if worker.house_id == "" or Content.tier_rank(worker.earned_tier) <= Content.tier_rank(worker.tier):
++		return worker.tier
++	var building := building_of(worker.house_id)
++	if building.is_empty():
++		return worker.tier
++	var short: Array = []
++	var need := daily_need(building)
++	if heating_soon():
++		for good in heating_need():
++			need[good] = maxi(int(need.get(good, 0)), int(heating_need()[good]))
++	for good in need:
++		if supply_count(worker.house_id, good) < int(need[good]):
++			short.append(good)
++	if short.is_empty():
++		return worker.tier
++	var chain := supply_chain(short)
++	for good in station.recipe_out:
++		if chain.has(good):
++			return worker.earned_tier
++	return worker.tier
++
++## Every good needed to make `goods`: the goods themselves plus, recursively, the inputs of
++## each recipe that outputs one of them.
++func supply_chain(goods: Array) -> Dictionary:
++	var chain := {}
++	var frontier: Array = goods.duplicate()
++	while not frontier.is_empty():
++		var good: String = frontier.pop_back()
++		if chain.has(good):
++			continue
++		chain[good] = true
++		for r in content["recipes"]["recipes"]:
++			if (r.get("outputs", {}) as Dictionary).has(good):
++				for input in r.get("inputs", {}):
++					if not chain.has(input):
++						frontier.append(input)
++	return chain
++
+ func refresh() -> void:
+ 	assign_beds()
+ 	update_settlement_tier()
+diff --git a/scripts/sim/sim_job_board.gd b/scripts/sim/sim_job_board.gd
+index d39e30c..9eca71b 100644
+--- a/scripts/sim/sim_job_board.gd
++++ b/scripts/sim/sim_job_board.gd
+@@ -15,10 +15,36 @@ var priority_order: Array = []
+ var keep_at_hq: Dictionary = {}
+ ## Keep rules for every other holder: holder id -> {good: amount} (GDD 18.2 storage rules).
+ var keep_at: Dictionary = {}
++## Stock limits ("make until stored", economy audit): good -> the most of it that station
++## output is hauled into storage for. At the limit the output buffer fills and the station
++## shows Output full, so a well or a sawmill can never flood shared storage and block every
++## gatherer. Player rule with a data default (jobs.default_max_stock); a missing good = no limit.
++var max_stock: Dictionary = {}
+ 
+ func configure(sim, cfg: Dictionary) -> void:
+ 	_sim = weakref(sim)
+ 	priority_order = cfg["jobs"]["priority_default"].duplicate()
++	max_stock = {}
++	var limits: Dictionary = cfg["jobs"].get("default_max_stock", {})
++	for good in limits:
++		max_stock[good] = int(limits[good])
++
++## Units of a good on their way into any storage holder.
++func in_transit_to_storage(kind: String) -> int:
++	var total := 0
++	for worker in sim().workers:
++		var job: Dictionary = worker.job
++		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == "holder":
++			total += int(job["qty"])
++	return total
++
++## How many more units of a station's output may go into storage under the stock limit
++## (a large number when the good has no limit).
++func stock_room(kind: String) -> int:
++	if not max_stock.has(kind):
++		return 1 << 30
++	var stored: int = int(sim().inventory.stock_snapshot().get(kind, 0)) + in_transit_to_storage(kind)
++	return maxi(0, int(max_stock[kind]) - stored)
+ 
+ func sim():
+ 	return _sim.get_ref() if _sim != null else null
+@@ -141,10 +167,13 @@ func transport_jobs() -> Array:
+ 					"from": {"type": "station", "id": sid}, "to": {"type": "gear", "id": Ledger.HQ_ID},
+ 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+ 				continue
++			var limit_room := stock_room(good)
++			if limit_room <= 0:
++				continue
+ 			var target := output_holder(station, good)
+ 			if target.is_empty():
+ 				continue
+-			var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
++			var room: int = mini(ledger.holder_free(target) - in_transit_to(good, "holder", target), limit_room)
+ 			if room > 0:
+ 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, room),
+ 					"from": {"type": "station", "id": sid}, "to": {"type": "holder", "id": target},
+@@ -364,7 +393,7 @@ func best_operator_station(worker) -> String:
+ 	var best_score := -1.0
+ 	for sid in world.station_ids():
+ 		var station = world.stations[sid]
+-		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier):
++		if spots_taken(sid) >= station.spots or not station.eligible(world.housing.operating_tier(worker, station)):
+ 			continue
+ 		var score: float = station_weight(station) / (Rules.planar_delta(worker.position, station.point).length() + 1.0)
+ 		if not (station.has_inputs() and station.output_fits()):
+diff --git a/scripts/sim/sim_world.gd b/scripts/sim/sim_world.gd
+index 39e2283..dad7729 100644
+--- a/scripts/sim/sim_world.gd
++++ b/scripts/sim/sim_world.gd
+@@ -474,7 +474,7 @@ func operators_at(station) -> float:
+ 	if not combat_active and station.within_reach(hero.position):
+ 		count += 1.0
+ 	for worker in workers:
+-		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
++		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(housing.operating_tier(worker, station)):
+ 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind)
+ 	return count
+ 
+@@ -485,7 +485,7 @@ func tick_stations(delta: float) -> void:
+ 		station.step(delta, operators_at(station))
+ 		if station.cycles > cycles_before:
+ 			for worker in workers:
+-				if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
++				if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(housing.operating_tier(worker, station)):
+ 					for i in range(station.cycles - cycles_before):
+ 						housing.count_action(worker, "operate")
+ 
+diff --git a/scripts/tools/reference_bot.gd.uid b/scripts/tools/reference_bot.gd.uid
+new file mode 100644
+index 0000000..20a9a57
+--- /dev/null
++++ b/scripts/tools/reference_bot.gd.uid
+@@ -0,0 +1 @@
++uid://bximnc4j0ir5n
+diff --git a/scripts/ui/facts_panel.gd.uid b/scripts/ui/facts_panel.gd.uid
+new file mode 100644
+index 0000000..9c6b67d
+--- /dev/null
++++ b/scripts/ui/facts_panel.gd.uid
+@@ -0,0 +1 @@
++uid://ccgcq0fppnlp
+diff --git a/scripts/ui/trade_panel.gd.uid b/scripts/ui/trade_panel.gd.uid
+new file mode 100644
+index 0000000..14484ae
+--- /dev/null
++++ b/scripts/ui/trade_panel.gd.uid
+@@ -0,0 +1 @@
++uid://daltukn1dk8k5
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index 448924f..fe28a48 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -1834,6 +1834,7 @@ func _restore_session(staged: Dictionary) -> void:
+ 	sim.job_board.priority_order=data["jobs"]["order"].duplicate()
+ 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
+ 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
++	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
+ 	sim.paths.restore(data["paths"])
+ 	sim.caravans.restore(data["caravans"])
+ 	sim.facts.restore(data["facts"])
+diff --git a/tests/econ_tests.gd b/tests/econ_tests.gd
+new file mode 100644
+index 0000000..40c397f
+--- /dev/null
++++ b/tests/econ_tests.gd
+@@ -0,0 +1,149 @@
++extends SceneTree
++## Economy audit regressions (2026-12-08): the soft-locks found by running the reference bot
++## for 120 simulated minutes, and the rules that remove them.
++##  1. First winter: heating needs fuel before the Settlers tier exists -> the kiln is a start
++##     building that Survivors may operate.
++##  2. Tier pause trap: residents paused by missing supplies keep running the stations that
++##     make what their own house is short of (recovery exemption), nothing else.
++##  3. Storage flood: station output is hauled into storage only up to a stock limit
++##     ("make until stored"), so a well or a sawmill cannot fill shared storage and block
++##     every gatherer.
++##  4. The whole economy keeps moving for 70 minutes under the reference bot.
++const SimWorld = preload("res://scripts/sim/sim_world.gd")
++const Config = preload("res://scripts/core/balance_config.gd")
++const Station = preload("res://scripts/sim/sim_station.gd")
++const Bot = preload("res://scripts/tools/reference_bot.gd")
++var n := 0
++var fail := 0
++func _initialize() -> void:
++	call_deferred("_run")
++func check(ok: bool, caption: String) -> void:
++	n += 1
++	if ok:
++		print("PASS: ", caption)
++	else:
++		fail += 1
++		printerr("FAIL: ", caption)
++func make(seed_value: int = 501) -> SimWorld:
++	var sim := SimWorld.new()
++	sim.setup(Config.load_data(), seed_value)
++	sim.inventory.storage_capacity = 400
++	sim.hero.teleport(Vector3(-20, 0.8, -20))
++	return sim
++func stock(sim: SimWorld, goods: Dictionary) -> void:
++	for good in goods:
++		sim.inventory.receive_worker(good, int(goods[good]))
++func spot(sim: SimWorld, kind: String, section: Vector2i = Vector2i(1, 1)) -> Vector2i:
++	for x in range(section.x * 8, section.x * 8 + 8):
++		for y in range(section.y * 8, section.y * 8 + 8):
++			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
++				return Vector2i(x, y)
++	return Vector2i(-1, -1)
++func build(sim: SimWorld, kind: String) -> String:
++	var anchor := spot(sim, kind)
++	if anchor.x < 0 or not sim.settlement.place(kind, anchor, false, []):
++		printerr("fixture: cannot build ", kind, " ", sim.settlement.last_result)
++		return ""
++	sim.sync_stations()
++	sim.housing.refresh()
++	return "%s_%d_%d" % [kind, anchor.x, anchor.y]
++func fake_station(outputs: Dictionary, tier: String) -> Station:
++	var s := Station.new()
++	s.recipe_out = outputs
++	s.min_tier = tier
++	return s
++
++func _run() -> void:
++	# --- 1. The kiln is there for the first winter.
++	var early := make()
++	stock(early, {"wood": 40, "scrap": 40})
++	check(early.housing.settlement_tier == "survivors" and spot(early, "kiln").x >= 0, "a Survivors settlement can place a kiln before its first winter")
++	var kiln_id := build(early, "kiln")
++	check(kiln_id != "" and early.stations[kiln_id].eligible("survivors"), "a Survivor may operate the kiln (fuel heats shelters too)")
++
++	# --- 2. Recovery exemption.
++	var tiers := make(502)
++	stock(tiers, {"wood": 80, "planks": 120, "scrap": 60, "water": 60, "food": 60})
++	var houses: Array = []
++	for i in range(2):
++		houses.append(build(tiers, "house"))
++	for i in range(5):
++		tiers.debug_admit_survivor()
++	tiers.housing.refresh()
++	for id in houses:
++		for good in ["food", "water"]:
++			tiers.housing.accept(id, good, tiers.housing.room_for(id, good))
++	tiers.housing.refresh()
++	var resident = tiers.workers[tiers.housing.residents_of(houses[0])[0]]
++	check(resident.earned_tier == "settlers" and resident.tier == "settlers", "fixture: a supplied L1 house makes its residents Settlers")
++	var farm := fake_station({"food": 2}, "settlers")
++	var herb := fake_station({"medicine": 1}, "settlers")
++	var smelter := fake_station({"metal": 1}, "engineers")
++	check(tiers.housing.operating_tier(resident, farm) == "settlers", "supplied: the operating tier is the person's tier")
++	tiers.housing.state_of(houses[0])["supplies"]["food"] = 0
++	tiers.housing.refresh()
++	check(resident.tier == "survivors" and resident.earned_tier == "settlers", "missing food pauses the tier (unchanged rule)")
++	check(farm.eligible(tiers.housing.operating_tier(resident, farm)), "a paused Settler may still run the farm: it makes the food their house is missing")
++	check(not herb.eligible(tiers.housing.operating_tier(resident, herb)), "a paused Settler may NOT run the herb garden: medicine does not fix their house")
++	check(not smelter.eligible(tiers.housing.operating_tier(resident, smelter)), "the exemption never lifts anyone above their earned tier")
++	var chain: Dictionary = tiers.housing.supply_chain(["tools"])
++	check(chain.has("tools") and chain.has("metal") and chain.has("planks") and chain.has("fuel") and chain.has("scrap") and chain.has("wood") and not chain.has("medicine"), "the supply chain of tools is tools, metal, planks, scrap, fuel, wood")
++	var other = tiers.workers[tiers.housing.residents_of(houses[1])[0]]
++	check(other.tier == "settlers" and tiers.housing.operating_tier(other, herb) == "settlers", "a resident of a supplied house is unaffected")
++
++	# --- 3. Stock limits stop station output from flooding storage.
++	var flood := make(503)
++	stock(flood, {"wood": 40, "scrap": 40})
++	var well_id := build(flood, "well")
++	var well = flood.stations[well_id]
++	check(int(flood.job_board.max_stock.get("water", -1)) == 20, "data default: stations store water only up to 20")
++	well.output["water"] = well.output_capacity
++	var hauls := func(sim: SimWorld) -> int:
++		var count := 0
++		for job in sim.job_board.transport_jobs():
++			if str(job["id"]).begins_with("out:%s:water" % well_id):
++				count += int(job["qty"])
++		return count
++	check(hauls.call(flood) > 0, "below the limit, the well's output is hauled to storage")
++	stock(flood, {"water": 20})
++	check(hauls.call(flood) == 0, "at the limit, nothing more is hauled: the well fills up and shows Output full")
++	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": 60})["ok"] and hauls.call(flood) > 0, "the player can raise the limit")
++	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": -1})["ok"] and not flood.job_board.max_stock.has("water"), "and remove it")
++	check(not flood.apply({"cmd": "jobs", "action": "max_stock", "good": "gold", "amount": 5})["ok"], "unknown goods are rejected")
++	var room: int = flood.job_board.stock_room("planks")
++	check(room == 30, "planks: room up to the limit of 30 (%d)" % room)
++
++	# --- 4. Seventy minutes of the reference bot: nothing freezes, storage never jams full.
++	var live := SimWorld.new()
++	live.setup(Config.load_data(), 7)
++	for i in range(3):
++		live.add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
++		live.add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
++		live.add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
++	var bot = Bot.new()
++	var per_min := int(60.0 / live.fixed_step)
++	var snapshots: Array = []
++	var full_minutes := 0
++	for minute in range(70):
++		for i in range(per_min):
++			bot.act(live)
++			live.step()
++			live.drain_events()
++		if live.inventory.stock_total() >= live.inventory.storage_capacity:
++			full_minutes += 1
++		if minute >= 49:
++			snapshots.append(live.inventory.stock_snapshot())
++	var changed := false
++	for s in snapshots:
++		changed = changed or s != snapshots[0]
++	check(changed, "minutes 50-70: the stock still changes (no frozen economy)")
++	check(full_minutes <= 5, "storage is full in at most 5 of 70 minutes (%d)" % full_minutes)
++	var supplied := 0
++	for id in live.housing.house_ids():
++		if live.housing.supplied(id):
++			supplied += 1
++	check(supplied == live.housing.house_ids().size(), "after 70 minutes every house is supplied (%d/%d)" % [supplied, live.housing.house_ids().size()])
++	check(bot.report["settlers"] > 0.0 and bot.report["settlers"] < 22.0, "Settlers is reached by play, before the first winter ends (%.1f min)" % bot.report["settlers"])
++
++	print("Economy audit: %d/%d" % [n - fail, n])
++	quit(0 if fail == 0 else 1)
+diff --git a/tests/m3_tests.gd b/tests/m3_tests.gd
+index 1ea04fd..bc1bd4c 100644
+--- a/tests/m3_tests.gd
++++ b/tests/m3_tests.gd
+@@ -152,11 +152,14 @@ func _run() -> void:
+ 		fill(tiers, id)
+ 	tiers.housing.refresh()
+ 	check(tiers.housing.settlement_tier == "settlers" and tiers.workers.all(func(w): return w.tier == "settlers"), "6 people in supplied L1 houses make the settlement Settlers, and its residents are promoted")
+-	var kiln_at := spot(tiers, "kiln")
+-	check(kiln_at.x >= 0 and tiers.settlement.preview("kiln", kiln_at, false, [])["ok"], "Settlers unlock the kiln")
++	# The kiln is a start building since the economy audit (fuel heats Survivors' shelters in the
++	# first winter, GDD 11.2); the lamp post is the Settlers unlock checked here.
++	var lamp_at := spot(tiers, "lamp_post")
++	check(lamp_at.x >= 0 and tiers.settlement.preview("lamp_post", lamp_at, false, [])["ok"], "Settlers unlock the lamp post")
+ 	var locked := make(403)
+-	var kiln_try: Dictionary = locked.settlement.preview("kiln", Vector2i(9, 9), false, [])
+-	check(not kiln_try["ok"] and str(kiln_try["reason"]).contains("Settlers"), "a Survivors settlement cannot place a kiln (unlocks at Settlers)")
++	var lamp_try: Dictionary = locked.settlement.preview("lamp_post", Vector2i(9, 9), false, [])
++	check(not lamp_try["ok"] and str(lamp_try["reason"]).contains("Settlers"), "a Survivors settlement cannot place a lamp post (unlocks at Settlers)")
++	check(locked.settlement.preview("kiln", spot(locked, "kiln"), false, [])["ok"], "a Survivors settlement can place a kiln (first-winter fuel)")
+ 	# Pause: take the supplies away, nothing is lost but the status.
+ 	var paused_house: String = houses[0]
+ 	var resident_ids: Array = tiers.housing.residents_of(paused_house)
+diff --git a/tests/run_gate.sh b/tests/run_gate.sh
+index e40658e..787bc9f 100755
+--- a/tests/run_gate.sh
++++ b/tests/run_gate.sh
+@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
+ LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
+ mkdir -p "$LOGDIR"
+ status=0
+-for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report; do
++for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests m7_report econ_tests; do
+   [ -f "tests/$t.gd" ] || continue
+   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
+   limit=240; [ "$t" = m4_tests ] && limit=600
+-- 
+2.43.0
+

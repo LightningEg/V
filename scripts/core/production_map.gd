@@ -1,0 +1,173 @@
+extends RefCounted
+## Phase 0 (clarity): what makes each good, from what, and what uses it, read straight from the
+## content files (recipes, buildings, tiers). Pure functions: no sim state, so the Chains screen,
+## building cards and tests all read the same answer. Live rates come from SimFlow.
+const Content = preload("res://scripts/core/content.gd")
+## Raw goods people and the hero gather from the map.
+const GATHERED := {"wood": "trees", "scrap": "scrap piles", "food": "berry bushes"}
+
+## Ledger goods in content order: [{id, name, kind}].
+static func goods(content: Dictionary) -> Array:
+	var out: Array = []
+	for g in content["goods"]["goods"]:
+		if bool(g.get("ledger", false)):
+			out.append({"id": str(g["id"]), "name": str(g.get("name", str(g["id"]).capitalize())), "kind": str(g.get("kind", ""))})
+	return out
+
+static func good_name(content: Dictionary, id: String) -> String:
+	for g in content["goods"]["goods"]:
+		if str(g["id"]) == id:
+			return str(g.get("name", id.capitalize()))
+	return id.replace("_", " ").capitalize()
+
+## The building that hosts a station kind ("" if none).
+static func building_for_station(content: Dictionary, station: String) -> String:
+	for b in content["buildings"]["buildings"]:
+		if str(b.get("station", "")) == station:
+			return str(b["id"])
+	return ""
+
+static func building_name(content: Dictionary, id: String) -> String:
+	var b: Dictionary = Content.building(content, id)
+	return str(b.get("name", id.replace("_", " ").capitalize())) if not b.is_empty() else id.replace("_", " ").capitalize()
+
+## Who makes a good: [{type:"gather", from} | {type:"recipe", building, recipe, inputs, outputs, min_tier, seconds}].
+static func makers(content: Dictionary, good: String) -> Array:
+	var out: Array = []
+	if GATHERED.has(good):
+		out.append({"type": "gather", "from": GATHERED[good]})
+	for r in content["recipes"]["recipes"]:
+		if (r.get("outputs", {}) as Dictionary).has(good):
+			out.append({"type": "recipe", "building": building_for_station(content, str(r["station"])), "recipe": str(r["id"]), "inputs": r.get("inputs", {}), "outputs": r["outputs"], "min_tier": str(r.get("min_tier", "survivors")), "seconds": float(r.get("work_seconds", 2.0))})
+	return out
+
+## What uses a good: recipes that consume it, buildings that cost it, houses that need it daily,
+## lamps and winter heating (fuel). [{type, label, ...}] with a short label for each.
+static func users(content: Dictionary, good: String) -> Array:
+	var out: Array = []
+	var ledger := {}
+	for g in goods(content):
+		ledger[g["id"]] = true
+	var gear := {}
+	for r in content["recipes"]["recipes"]:
+		if (r.get("inputs", {}) as Dictionary).has(good):
+			var made: Array = (r["outputs"] as Dictionary).keys()
+			var product := str(made[0]) if not made.is_empty() else ""
+			var where := building_for_station(content, str(r["station"]))
+			if not ledger.has(product):
+				# Hero and worker gear (backpacks, hero packs): one line per building, not one per item.
+				if not gear.has(where):
+					gear[where] = []
+				gear[where].append(product.replace("_", " ").capitalize())
+				continue
+			out.append({"type": "recipe", "building": where, "recipe": str(r["id"]), "product": product, "gear": false, "label": "%s at the %s" % [good_name(content, product), building_name(content, where)]})
+	for where in gear:
+		out.append({"type": "recipe", "building": where, "gear": true, "items": gear[where], "label": "Gear at the %s (%s)" % [building_name(content, where), ", ".join(gear[where]) if gear[where].size() <= 2 else "%d kinds" % gear[where].size()]})
+	# Building costs: each building once (new or upgrade), the list capped so a card stays short.
+	var built: Array = []
+	for b in content["buildings"]["buildings"]:
+		var levels: Array = b.get("levels", [])
+		for i in range(levels.size()):
+			if (levels[i].get("cost", {}) as Dictionary).has(good):
+				built.append(str(b.get("name", b["id"])))
+				break
+	if not built.is_empty():
+		var shown: Array = built.slice(0, 5)
+		out.append({"type": "build", "buildings": built, "label": "Building and upgrading: %s%s" % [", ".join(shown), "" if built.size() <= 5 else " and %d more" % (built.size() - 5)]})
+	var homes: Array = []
+	var daily: Dictionary = content["tiers"].get("house_daily_supplies", {})
+	for key in daily:
+		if key != "winter_heating" and (daily[key] as Dictionary).has(good):
+			homes.append(str(key).replace("_", " L").replace("shelter", "Shelter").replace("house", "House"))
+	if not homes.is_empty():
+		out.append({"type": "house", "homes": homes, "label": "Daily supplies: " + ", ".join(homes)})
+	if (daily.get("winter_heating", {}) as Dictionary).has(good):
+		out.append({"type": "heating", "label": "Winter heating for houses"})
+	if good == "fuel":
+		out.append({"type": "lamp", "label": "Lamp posts at night"})
+	return out
+
+## The whole chain behind a good, raw goods first: one line per step, e.g.
+## ["Wood: gathered from trees", "Planks: Sawmill turns 2 Wood into 1 Planks", ...].
+static func chain_steps(content: Dictionary, good: String) -> Array:
+	var steps: Array = []
+	_walk(content, good, {}, steps)
+	return steps
+
+static func _walk(content: Dictionary, good: String, seen: Dictionary, steps: Array) -> void:
+	if seen.has(good):
+		return
+	seen[good] = true
+	var parts: Array = []
+	for m in makers(content, good):
+		if m["type"] == "gather":
+			parts.append("gathered from " + str(m["from"]))
+			continue
+		for input in m["inputs"]:
+			_walk(content, str(input), seen, steps)
+		parts.append(recipe_text(content, m))
+	steps.append("%s: %s" % [good_name(content, good), " or ".join(parts) if not parts.is_empty() else "found or traded only"])
+
+## "Sawmill turns 2 Wood into 1 Planks" (or "Well makes 1 Water" with no inputs).
+static func recipe_text(content: Dictionary, m: Dictionary) -> String:
+	var ins: Array = []
+	for g in m["inputs"]:
+		ins.append("%d %s" % [int(m["inputs"][g]), good_name(content, str(g))])
+	var outs: Array = []
+	for g in m["outputs"]:
+		outs.append("%d %s" % [int(m["outputs"][g]), good_name(content, str(g))])
+	var where := building_name(content, str(m["building"]))
+	if ins.is_empty():
+		return "%s makes %s" % [where, " + ".join(outs)]
+	return "%s turns %s into %s" % [where, " + ".join(ins), " + ".join(outs)]
+
+## One plain-language line saying what a station is doing and, when idle, the single most
+## useful fix. Reads live sim state but changes nothing.
+static func station_reason(sim, st) -> String:
+	var content: Dictionary = sim.config["content"]
+	var bname := building_name(content, str(st.kind))
+	var m := {"building": str(st.kind), "inputs": st.recipe_in, "outputs": st.recipe_out}
+	match str(st.state):
+		"working":
+			return "Working: " + recipe_text(content, m)
+		"no_operator":
+			var eligible := false
+			for w in sim.workers:
+				if st.eligible(str(w.tier)):
+					eligible = true
+					break
+			if not eligible:
+				return "Nobody here can run it: it needs a %s-tier operator (better houses raise tiers)" % str(st.min_tier).capitalize()
+			return "Nobody works here: give someone the Maker job (People) or tap +"
+		"waiting_input":
+			var stock: Dictionary = sim.inventory.stock_snapshot()
+			for good in st.recipe_in:
+				if int(st.input.get(good, 0)) >= int(st.recipe_in[good]):
+					continue
+				var gname := good_name(content, str(good))
+				var have := int(stock.get(good, 0))
+				if have > 0:
+					return "Needs %s: storage has %d but nobody brings it — add a Hauler" % [gname, have]
+				var sources: Array = []
+				for src in makers(content, str(good)):
+					if src["type"] == "gather":
+						sources.append("a Gatherer (%s)" % src["from"])
+					else:
+						sources.append("the " + building_name(content, str(src["building"])))
+				return "Needs %s and storage has none: it comes from %s" % [gname, " or ".join(sources) if not sources.is_empty() else "trade"]
+			return "Waiting for inputs"
+		"stock_reached":
+			var limit_product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+			return "Stock reached: storage holds your limit of %d %s, so it rests (Limit + on this card)" % [int(sim.job_board.max_stock.get(limit_product, 0)), good_name(content, limit_product)]
+		"output_full":
+			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+			if product != "" and sim.job_board.max_stock.has(product) and sim.job_board.stock_room(product) <= 0:
+				return "Paused: storage reached your limit of %d %s (Limit + on this card)" % [int(sim.job_board.max_stock[product]), good_name(content, product)]
+			var free := 0
+			for hid in sim.inventory.holder_ids():
+				if sim.inventory.accepts(hid, product):
+					free += sim.inventory.holder_free(hid)
+			if free <= 0:
+				return "Output full: storage has no room for %s — build or upgrade a warehouse" % good_name(content, product)
+			return "Output full: nobody carries %s away — add a Hauler" % good_name(content, product)
+	return bname

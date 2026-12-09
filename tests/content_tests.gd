@@ -47,8 +47,8 @@ func _run() -> void:
 	for r in content["recipes"]["recipes"]:
 		if r["id"] == "planks":
 			planks = r
-	check(int(planks["inputs"]["wood"]) == 2 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 1 and float(planks["work_seconds"]) == 3.0, "recipes match the GDD (2 wood -> 1 planks, 3 s)")
-	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["work_seconds"] = 90.0).is_empty(), "a long work time (a timer in disguise) is rejected")
+	check(int(planks["inputs"]["wood"]) == 2 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 1 and float(planks["work_seconds"]) == 24.0, "recipes match the model (2 wood -> 1 planks, 24 s)")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["work_seconds"] = 100.0).is_empty(), "a long work time (a timer in disguise) is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {"unobtainium": 1}).is_empty(), "a recipe using an unknown good is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["station"] = "teleporter").is_empty(), "a recipe for a station no building provides is rejected")
 	# Goods and tiers.
@@ -57,7 +57,7 @@ func _run() -> void:
 	var house2: Dictionary = content["tiers"]["house_daily_supplies"]["house_2"]
 	check(house2.size() == 4 and int(house2["food"]) == 4 and int(house2["water"]) == 2 and int(house2["tools"]) == 1 and int(house2["medicine"]) == 1, "household supplies match GDD 5.7")
 	check(not mutated(content, func(c): c["tiers"]["house_daily_supplies"]["shelter"]["gold"] = 1).is_empty(), "household supplies cannot name gold")
-	check(content["roles"]["traits"].size() == 6 and content["roles"]["specialist"]["actions"] == 200, "six traits and the 200-action specialist rule are data")
+	check(content["roles"]["traits"].size() == 7 and content["roles"]["specialist"]["actions"] == 200, "seven traits (M1-02 adds Trader) and the 200-action specialist rule are data")
 	# Caravans: finite, three to five offers, always a loss.
 	check(content["caravans"]["caravans"].size() == 4 and content["caravans"]["arrive_every_days"] == 6 and content["caravans"]["arrive_every_days_patrolled"] == 4 and content["caravans"]["stay_days"] == 3, "four caravans arrive every 6 days (4 if patrolled) and stay 3")
 	for caravan in content["caravans"]["caravans"]:
@@ -82,7 +82,7 @@ func _run() -> void:
 	# Broken files fail loudly.
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
 	# Phase 2 M2 data rules.
-	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (well, fishery) may take nothing in")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (the well) may take nothing in")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][8]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
 	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][10]["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
@@ -90,7 +90,13 @@ func _run() -> void:
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["gold_mine"]).is_empty(), "the starting crate cannot name an unknown building")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][3]["inputs"] = {"planks": 11, "metal": 11}).is_empty(), "a station's buffers must hold one whole cycle of each recipe")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0]["capacity"] = 99).is_empty(), "hut storage must not shrink with level")
-	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0].erase("good")).is_empty(), "a hut must name the good it collects")
+	# M1-06: the three huts are one Camp; a Camp needs Gatherer slots, a reach and a growing capacity.
+	var camp_index := 0
+	for i in range(content["buildings"]["buildings"].size()):
+		if content["buildings"]["buildings"][i]["id"] == "camp":
+			camp_index = i
+	check(not mutated(content, func(c): c["buildings"]["buildings"][camp_index]["levels"][0].erase("slots")).is_empty(), "a camp must have Gatherer slots")
+	check(not mutated(content, func(c): c["buildings"]["buildings"][camp_index]["levels"][0].erase("reach")).is_empty(), "a camp must have a reach")
 	var mill := Content.building(content, "sawmill")
 	check(mill["levels"].size() == 3 and mill["levels"][2]["spots"] == 3 and Content.recipe(content, "water")["source"] == true and Content.tier_rank("engineers") == 2, "content helpers: building levels, source recipes, tier ranks")
 	# Phase 2 M5 data rules.

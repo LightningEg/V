@@ -67,9 +67,19 @@ func _run() -> void:
 	check(await acquire(world,"wood",12),"actual walk / gather / walk / deposit wood")
 	check(await acquire(world,"scrap",8),"actual walk / gather / walk / deposit scrap")
 	check(world.inventory.cargo_total()==0 and world.settlement.opening_complete(true),"opening deliveries physically achieved")
+	# M1-05: Unassigned people gather by days of cover. Nothing is wanted until the journey sets its targets
+	# below, so they finish their trips and stay home instead of standing on the depot's footprint.
+	for kind in ["wood","scrap","food"]:
+		world.faction_command("target",-1,kind,0)
+	await frames(1200)
 	world.set_management(true)
 	check(world.faction_command("assign",0,"wood",1),"assign first worker from management")
 	check(Build.place(world,"depot",Vector2i(8,10)),"first depot from actual earned materials")
+	# M0-05: gathering takes 6 s per unit now and the advance mode stops after 45 s without progress
+	# (STATUS "Found while working"); this journey tests the opening flow, so its workers keep the
+	# old 1 s gather interval.
+	for w in world.sim.workers:
+		w.interval = 1.0
 	world.faction_command("assign",1,"scrap",1)
 	world.faction_command("assign",2,"food",1)
 	world.faction_command("target",-1,"wood",46)

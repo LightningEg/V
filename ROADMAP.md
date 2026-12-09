@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`design/outpost_pack/OUTPOST_MASTER.md`](design/outpost_pack/OUTPOST_MASTER.md) and [`logs/13_R1_EXECUTION_PLAN.md`](logs/13_R1_EXECUTION_PLAN.md) where they disagree. Keep this file for history and detail only.
+
 # Project Outpost — Development roadmap
 Status: v0.20 P0–P11 implemented; 684/684 checks passed, Android and Windows exports verified. Physical device playtest and owner acceptance remain.
 Owner: game design and playtest decisions (user). Implementation: coding agent.

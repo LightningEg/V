@@ -86,14 +86,16 @@ static func validate(data: Dictionary) -> String:
 	for key in ["radius", "max_targets", "units_per_target", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
-	if not gather.get("fields") is Dictionary:
-		return "Invalid gather.fields"
+	if not gather.get("nodes") is Dictionary or not _positive(gather["nodes"].get("reach")):
+		return "Invalid gather.nodes"
 	for kind in ["wood", "scrap", "food"]:
-		var field: Variant = gather["fields"].get(kind)
-		if not field is Dictionary or not _positive(field.get("amount")) or not field.get("regrow") is float and not field.get("regrow") is int or float(field["regrow"]) < 0.0 or float(field["regrow"]) > float(field["amount"]):
-			return "Invalid gather.fields." + kind
-	if float(gather["fields"]["scrap"]["regrow"]) != 0.0:
-		return "Scrap never regrows"
+		var node: Variant = gather["nodes"].get(kind)
+		if not node is Dictionary or not _positive(node.get("start_units")) or not _positive(node.get("units")) or float(node["units"]) > 200.0 or float(node["start_units"]) > 200.0:
+			return "Invalid gather.nodes." + kind
+	if gather["nodes"]["scrap"].has("regrow_days"):
+		return "Scrap never regrows (new piles turn up instead)"
+	if not _positive(gather["nodes"]["wood"].get("regrow_days")) or not _positive(gather["nodes"]["food"].get("regrow_days")):
+		return "Invalid gather.nodes regrow_days"
 	for key in ["max_hp", "retreat_hp", "backpack_capacity"]:
 		if not _positive(player.get(key)):
 			return "Invalid player." + key
@@ -153,8 +155,9 @@ static func validate(data: Dictionary) -> String:
 	for key in ["initial","max","cargo"]:
 		if fmod(float(workers[key]),1.0) != 0.0:
 			return "Invalid integer workers." + key
-	if not _positive(workers.get("population_max")) or int(workers["population_max"]) < int(workers["max"]) or int(workers["population_max"]) > 12 or fmod(float(workers["population_max"]), 1.0) != 0.0:
-		return "workers.population_max must be an integer from max up to 12 (home slots)"
+	# R1 M0-03 (owner, 2026-12-08): no population cap; beds in supplied houses are the only limit.
+	if workers.has("population_max"):
+		return "workers.population_max was removed: beds in supplied houses are the only limit"
 	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:
@@ -294,6 +297,8 @@ static func validate_clock(clock: Variant) -> String:
 	for count in clock["season_days"]:
 		if not _positive(count) or fmod(float(count), 1.0) != 0.0 or int(count) > 30:
 			return "clock.season_days must be whole days"
+	if clock.has("night_sleep") and not clock["night_sleep"] is bool:
+		return "clock.night_sleep must be true or false"
 	if not ["relaxed", "standard", "challenge"].has(str(clock.get("default_difficulty"))):
 		return "Invalid clock.default_difficulty"
 	var speeds: Variant = clock.get("speeds")
@@ -342,14 +347,14 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 	if ammo.is_empty() or int(ammo["inputs"].get("scrap", -1)) != int(recipe["scrap"]) or int(ammo["outputs"].get("ammo", -1)) != int(recipe["rounds"]):
 		return "combat.ammo_recipe must match the ammo recipe in data/recipes.json"
 	var jobs: Variant = data.get("jobs")
-	if not jobs is Dictionary or not jobs.get("priority_default") is Array or not jobs.get("building_weights") is Dictionary:
+	if not jobs is Dictionary or not jobs.get("category_order") is Array or not jobs.get("building_weights") is Dictionary:
 		return "Missing jobs section"
-	var order: Array = jobs["priority_default"]
+	var order: Array = jobs["category_order"]
 	if order.size() != JOB_CATEGORIES.size():
-		return "jobs.priority_default must list every category once"
+		return "jobs.category_order must list every category once"
 	for category in JOB_CATEGORIES:
 		if order.count(category) != 1:
-			return "jobs.priority_default must list every category once"
+			return "jobs.category_order must list every category once"
 	for key in ["low", "normal", "high"]:
 		if not _positive(jobs["building_weights"].get(key)):
 			return "Invalid jobs.building_weights." + key

@@ -1,5 +1,20 @@
+> **Superseded (2026-12-08)** by [`../design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`../logs/13_R1_EXECUTION_PLAN.md`](../logs/13_R1_EXECUTION_PLAN.md) where they disagree. Keep this file for history and detail only.
+
 # Economy, balance and invariants
-All numeric values are **provisional**. Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
+
+## Current rule (2026-12-08)
+Where this file disagrees with the list below, the list wins (details in `design/outpost_pack/OUTPOST_MASTER.md`).
+- **Population cap removed** (master §2 Growth, §4.3): beds in supplied houses are the only limit; no replacement cap.
+- **Caravans removed** (master §2, §4.9): trade is by villages, Traders and routes; blueprints come from fragments and finds.
+- **Fishery removed** (master §2 Building placement): food comes from gathering and farms.
+- **Lamp posts removed; night is cosmetic** (master §2 Night, §4.1): nobody sleeps, output per day is unchanged.
+- **Five jobs** (master §4.2): Gatherer, Hauler, Maker, Trader, Guard, plus an optional pin; unassigned people help where stock is lowest.
+- **Year ~46 min** (master §4.1): seasons of 6/6/5/6 days of 2 minutes; winter about 12 minutes and needs fuel.
+- **Shortage stops growth, the tier stays** (master §4.3): an unsupplied house keeps its tier and takes no newcomers.
+- **Calm rules C1–C7** (master §1.1): danger never enters your land; losses are small; no countdowns or spoilage; every number has a person carrying it; one change then watch; a session closes a loop; facts, never nagging.
+- **No spoilage, ever** (proposal I11, accepted into R1): goods never expire.
+
+All numeric values are **provisional**. **The table below is the v0.20 baseline (historical: gold and the market were removed in Phase 2 M1; claims now cost goods). Current values: the Phase sections at the end and `data/*.json`.** Source of tunable numbers: [data/balance.json](../data/balance.json). Some limits/defaults live in the subsystem scripts; inspect actual source before changing.
 
 | System | Current defaults |
 |---|---|
@@ -51,12 +66,12 @@ Tools vs logistics share price but accelerate different roles. Recruits trade in
 Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depot's capacity (`buildings.depot.extra_storage`, +20 in the warehouse district). Totals and reserves behave as before; what changed is where goods physically sit. A full HQ no longer accepts hero deposits even if a depot has room: walk the cargo to the depot. No numbers changed.
 
 ## Phase 2 M1 changes (provisional values, tuned in M7)
-- Content now lives in `data/*.json` (goods, recipes, buildings, tiers, roles, caravans), validated by `scripts/core/content.gd` at load. Claim cost: wood 30, scrap 20, food 6 (GDD planks arrive with the Sawmill in M2). Depot wood 12 + scrap 6, guard post wood 10 + scrap 10, workshop wood 14 + scrap 10.
+- Content now lives in `data/*.json` (goods, recipes, buildings, tiers, roles, caravans), validated by `scripts/core/content.gd` at load. Claim cost: wood 30, scrap 20, food 6 (GDD planks arrive with the Sawmill in M2). Depot wood 12 + scrap 6, guard post wood 10 + scrap 10, workshop wood 14 + scrap 10. *[historical: superseded by "Current rule (2026-12-08)" above]*
 - Leftover gold in v7 saves is dropped by the v8 migration (owner-approved loss); new goods start at zero.
 - Raids still expose and can only take wood/scrap/food (v0.20 behaviour kept for Phase 2).
 
 ## Phase 2 M2 (provisional, tuned in M7)
-- Recipes (data/recipes.json): planks 2 wood→1 (3 s), fuel 2 wood→1 (3 s), metal 2 scrap+1 fuel→1 (5 s), tools 1 planks+1 metal→1 (6 s), medicine 2 water→1 (5 s), farm 1 water→2 food (4 s), components 2 metal+1 scrap→1 (8 s), ammo 2 scrap→3 rounds (2 s), well →1 water (3 s), fishery →1 food (4 s). Work is a short action; there are no production timers.
+- Recipes (data/recipes.json): planks 2 wood→1 (3 s), fuel 2 wood→1 (3 s), metal 2 scrap+1 fuel→1 (5 s), tools 1 planks+1 metal→1 (6 s), medicine 2 water→1 (5 s), farm 1 water→2 food (4 s), components 2 metal+1 scrap→1 (8 s), ammo 2 scrap→3 rounds (2 s), well →1 water (3 s), fishery →1 food (4 s). Work is a short action; there are no production timers. *[historical: superseded by "Current rule (2026-12-08)" above]*
 - Operator min tier by recipe: survivors (planks, ammo, water, fish), settlers (fuel, medicine, farm), engineers (metal, tools, components). NPC operators below the tier are never assigned and do not count; the hero can run any station. Everyone is a Survivor until houses/tiers arrive in M3, so Settlers/Engineers stations are hero-run (or via test-set tiers) until then.
 - Levels: L2/L3 add operator spots (1→2→3), bigger buffers, warehouse capacity 40→80→140, hut storage 20→30→40. Upgrade costs are in the building data. Demolition refunds 50% of the cost of every level built.
 
@@ -65,7 +80,17 @@ Capacity is now the sum of holders: HQ `economy.storage_capacity` plus each depo
 - Milestones: Settlers 6 people in supplied L1+ houses; Engineers 10 such people + workshop blueprint + supplied L2 house. Traits: strong +4 carry, quick +10% speed, handy +10% build/operate, green thumb +15% farm/herb garden, specialist +10% after 200 actions.
 
 ## Phase 2 M4 (provisional, tuned in M7)
-- Day 120 s = 90 s daylight + 30 s night; year 11 days (3/3/2/3). Summer +15% gathering, autumn +25% farm output, winter -30% food gathering and -15% building speed, winter +1 fuel per house per day. Lamp fuel buffer 2, one fuel per night, radius 6/8/10 m by level.
+- Day 120 s = 90 s daylight + 30 s night; year 11 days (3/3/2/3). Summer +15% gathering, autumn +25% farm output, winter -30% food gathering and -15% building speed, winter +1 fuel per house per day. Lamp fuel buffer 2, one fuel per night, radius 6/8/10 m by level. *[historical: superseded by "Current rule (2026-12-08)" above]*
 
 ## Phase 2 M5 (provisional, tuned in M7)
 - Paths: dirt at 40 walks (+10%), worn at 160 (+20%), paved +30% (2 planks + 1 scrap, 2 work units). NPC backpacks 8/12/16/24: 12 = 2 planks + 2 scrap, 16 = 3 planks + 1 tools (Settlers), 24 = 4 planks + 2 metal + 1 tools (Engineers); hero backpacks I-III cost the same and add +8/+16/+28 slots.
+
+
+## Phase 3 (2026-12-08)
+Review that led to these changes: `logs/10_GAMEPLAN.md` §3 (tool deadlock at Settlers, flat economy after ~30 min, workers 80–95% idle, hero carrying 79%).
+- **E1** metal and tools recipes: `min_tier` settlers (was engineers). Components stay Engineers. Breaks the loop "Engineers need an L2 house, an L2 house needs tools, tools need Engineers".
+- **E3** Gatherers and Makers (new jobs) carry a waiting delivery when their own work has none; Makers leave a station that cannot work when there is building or carrying to do (checked once a second).
+- **E4** hero `{"cmd":"hero","action":"fetch"}` at HQ/warehouse: takes station shortfalls out of that holder (reserve respected, backpack room), kept in the backpack at the pad (`sim.hero_fetch`), handed over at the station. Not saved: after a reload those goods are ordinary backpack cargo.
+- **E6** HQ storage `economy.hq_tier_bonus`: +40 at Settlers, +40 at Engineers (80 → 120 → 160). Never shrinks; applied on the tier event and before holder stock is restored from a save.
+- **Resource nodes** (`gather.nodes`): reach 2.6 m; wood start 20 / node 10 / a cut tree is gone and a new one sprouts in the forest after 3 days (`regrow_days`; the three starting trees regrow in place); scrap start 20 / node 8 / 3 new piles a day in the scrap regions, cap 34, never regrows; food start 15 / node 6 / refills after 2 days. Per-region counts are in `sim_fields.gd` `SECTION_MIX` (forest 30 trees, scrap regions 18 piles, farmland 10 on its outer half + woodland 2 bushes). Totals at a new game: about 60+300 wood, 60+144 scrap, 45+72 food.
+- E5 (caravan prices) and E8 (this table) only documented; no numbers changed. *[historical: superseded by "Current rule (2026-12-08)" above]*

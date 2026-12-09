@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08)** by [`../design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) and [`../logs/13_R1_EXECUTION_PLAN.md`](../logs/13_R1_EXECUTION_PLAN.md) where they disagree. Keep this file for history and detail only.
+
 # Design decisions and milestone history
 Original detailed approval record: [DECISIONS.md](../DECISIONS.md). This is a compact chronological map; later decisions supersede earlier implementation details.
 
@@ -57,3 +59,13 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - 2026-12-07 Owner decisions on the open-items list (unnumbered items take my recommendation): founders stay trait-less until after M7; no 15% bedless slowdown; smelter placement stays at Settlers; carrying speed drops to about 2.2 m/s (M7 rebalance); the top HUD is rebuilt around icons in M6; routes/rules/filters/backpacks get a Logistics tab; overnight rest in a bed heals for free; the Pioneers tier stays locked until Phase 4.
 - Owner: gatherers with cargo choose a station that asks for that good over a warehouse ("depends on distance, smarter later": for now the nearest asking station always wins).
 - Owner: **time is never a resource.** Progress must come from people working at a rate (stations, gatherers, builders), never from waiting on timers or gates; the player must never be made to wait. The "Settlers in about 20 minutes" and "Engineers in about 1.5 h" figures are measurements of the reference bot's efficient play (M7), not pacing gates; fast-forward (1-16x) and "run until" stay the answer to long runs. Seasons, caravan visits and the day cycle are world rhythm, never a lock on progress.
+
+## Owner decisions of 2026-12-08 (master §2; supersede earlier entries above)
+- 2026-12-08 Population: **no cap**; beds in supplied houses are the only limit (the cap of 12 is gone; implemented in M0-03). No crowd LOD, no FPS work: the owner reports lag if any.
+- 2026-12-08 Fishery removed; building placement is a sandbox (any building on any owned land). Food comes from gathering and farms (M0-04).
+- 2026-12-08 Night is cosmetic only and lamp posts are removed (PD-20; design decided, implementation in M0-02 is pending, see `tasks/STATUS.md`).
+- 2026-12-08 Year about 46 minutes (seasons 6/6/5/6 days of 2 min, winter about 12 min); a shortage stops growth but the tier stays (PD-18, PD-19, applied in M0-01).
+- 2026-12-08 Staffing: five jobs (Gatherer, Hauler, Maker, Trader, Guard) plus an optional pin; unassigned people help where stock is lowest; Camps pull Gatherers and one Camp replaces the three hut kinds.
+- 2026-12-08 Caravans removed; a wanderer's line gives the direction hint. Villages open on the hero's first visit; friendship 150 / 500; trade routes are drawn Anno style (R1: route cards plus a read-only line, see `logs/13`).
+- 2026-12-08 Guards are one job with roles; clearing a nest is by preparation (strength words, Guards, medicine, Retreat keeps progress). Decorations, festivals and celebrations removed. Goal of the game: expansion, no final goal.
+- 2026-12-08 Nests never act on Relaxed; Drifters roam only the wilds; calm rules C1-C7 apply to every change; no spoilage ever (I11).

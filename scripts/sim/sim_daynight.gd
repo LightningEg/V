@@ -20,6 +20,8 @@ var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
 var enabled := true
+## False (the game): night changes only the look. True: the old rules (bed, lamps) apply.
+var night_sleep := true
 ## lamp id -> {"fuel": n, "lit": bool, "burned": n}
 var lamps: Dictionary = {}
 var _cache_tick := -1000
@@ -28,6 +30,10 @@ var _request_points: Array = []
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
+	# PD-20 (owner decision 2026-12-08): night is cosmetic. With clock.night_sleep false nobody
+	# goes to bed and work never stops at night (the clock, the dusk/dawn events and the visual
+	# night stay). The sleep/lamp rules remain only for fixtures that turn night_sleep back on.
+	night_sleep = bool(world.config["clock"].get("night_sleep", true))
 
 # --- seasons ----------------------------------------------------------------
 func season() -> String:
@@ -181,21 +187,21 @@ func _any_lit(points: Array) -> bool:
 func work_points(worker) -> Array:
 	var points: Array = []
 	var role: String = worker.requested_role
-	if role in ["wood", "scrap", "food"] or role == "generalist":
-		var kinds: Array = [role] if role != "generalist" else ["wood", "scrap", "food"]
+	if role in ["wood", "scrap", "food", "unassigned", "gatherer"]:
+		var kinds: Array = [role] if role in ["wood", "scrap", "food"] else ["wood", "scrap", "food"]
 		for kind in kinds:
 			points.append(sim.settlement.GOALS[kind])
 			for section in sim.settlement.EXTRA_GOALS:
 				if sim.settlement.owned.has(section) and sim.settlement.EXTRA_GOALS[section].has(kind):
 					points.append(sim.settlement.EXTRA_GOALS[section][kind])
-	if role == "operator" or role == "generalist":
+	if role == "maker":
 		for sid in sim.station_ids():
-			if sim.stations[sid].eligible(sim.housing.operating_tier(worker, sim.stations[sid])):
+			if sim.stations[sid].eligible(worker.tier):
 				points.append(sim.stations[sid].point)
-	if role == "builder" or role == "generalist":
+	if role == "maker":
 		for site_id in sim.site_ids():
 			points.append(sim.sites[site_id].point)
-	if role == "transporter" or role == "generalist":
+	if role in ["hauler", "trader", "gatherer", "maker"]:
 		if worker.job.get("type") == "transport":
 			points.append(sim.job_board.point_of(worker.job["from"]))
 			points.append(sim.job_board.point_of(worker.job["to"]))
@@ -207,7 +213,7 @@ func early_bird_awake(worker) -> bool:
 	return worker.survivor_trait == "early_bird" and sim.clock.night_progress() < sim.housing.trait_effect(worker, "night_fraction")
 
 func may_work(worker) -> bool:
-	if not is_night() or worker.requested_role == "guard":
+	if not night_sleep or not is_night() or worker.requested_role == "guard":
 		return true
 	if early_bird_awake(worker):
 		return true
@@ -227,6 +233,13 @@ func sleep_point(worker) -> Vector3:
 func rest_step(worker, delta: float) -> bool:
 	if not enabled or worker.health_status != "healthy":
 		worker.sleeping = false
+		return false
+	if not night_sleep:
+		if worker.sleeping:
+			# A save from before PD-20 may hold sleepers: wake them and send them back to work.
+			worker.sleeping = false
+			worker.route.clear()
+			worker._start_role()
 		return false
 	if worker.sleeping:
 		if not sim.clock.is_night() or may_work(worker):

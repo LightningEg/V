@@ -27,7 +27,7 @@ func make(seed_value: int, anchor: Vector2i = Vector2i(8, 14), scrap: int = 30) 
 	sim.sync_stations()
 	if not placed:
 		printerr("fixture: ammo bench failed at ", anchor, ": ", sim.settlement.last_result)
-	sim.hero.teleport(Vector3(-20, 0.8, -20)) # keep the hero away from the bench
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4)) # keep the hero away from the bench
 	# These fixtures test jobs and stations over long runs, not sleep (m4_tests covers night).
 	sim.daynight.enabled = false
 	return sim
@@ -58,13 +58,16 @@ func _run() -> void:
 	bad["stations"]["reach"] = 9.0
 	check(not Config.validate_stations_and_jobs(bad).is_empty(), "an absurd station reach is rejected (operator spot limits are validated with the content)")
 	bad = cfg.duplicate(true)
-	bad["jobs"]["priority_default"] = ["supply", "supply", "build", "wood", "scrap", "storage"]
+	bad["jobs"]["category_order"] = ["supply", "supply", "build", "wood", "scrap", "storage"]
 	check(not Config.validate_stations_and_jobs(bad).is_empty(), "duplicate job category rejected")
 
 	# --- Mirror roles end to end: operator + transporter run the bench with no hero input.
 	var crew := make(101)
 	assign(crew, 0, "operator")
 	assign(crew, 1, "transporter")
+	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		crew.faction.set_target(kind, 0)
 	var scrap_before := scrap_everywhere(crew)
 	run(crew, 2400)
 	var bench = crew.stations[crew.station_ids()[0]]
@@ -72,8 +75,8 @@ func _run() -> void:
 	check(crew.strategy.ammo_locker > 0 or bench.output_total() > 0, "the transporter fed the bench and ammo flows on (locker %d, buffer %d)" % [crew.strategy.ammo_locker, bench.output_total()])
 	check(scrap_everywhere(crew) == scrap_before, "scrap is conserved across holders, backpacks, the bench and recipes")
 	var facts: Dictionary = crew.role_facts()
-	check(facts.has("operator") and facts.has("transporter") and float(facts["operator"]["working"]) > 0.3, "facts report per-role working share (operator %.0f%% working)" % (float(facts["operator"]["working"]) * 100.0))
-	check(float(facts["transporter"]["walking_loaded"]) > 0.0 and float(facts["transporter"]["walking_empty"]) > 0.0, "facts split transporter walking into loaded and empty")
+	check(facts.has("maker") and facts.has("hauler") and float(facts["maker"]["working"]) > 0.3, "facts report per-role working share (maker %.0f%% working)" % (float(facts["maker"]["working"]) * 100.0))
+	check(float(facts["hauler"]["walking_loaded"]) > 0.0 and float(facts["hauler"]["walking_empty"]) > 0.0, "facts split hauler walking into loaded and empty")
 	var shares: Dictionary = bench.fact_shares()
 	check(absf(float(shares["working"]) + float(shares["waiting_input"]) + float(shares["output_full"]) + float(shares["no_operator"]) - 1.0) < 0.001, "station fact shares add up to 100%")
 
@@ -86,7 +89,12 @@ func _run() -> void:
 
 	# --- An operator alone cannot fetch inputs (strictly in role).
 	var alone := make(103)
-	assign(alone, 0, "operator")
+	# M1-01: an operator is a Maker pinned to the station (an unpinned Maker also carries). Pin first,
+	# then make them a Maker, so no haul starts before the pin.
+	for kind in ["wood", "scrap", "food"]:
+		alone.faction.set_target(kind, 0) # Unassigned gatherers would drop scrap into the bench
+	check(alone.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": alone.station_ids()[0]})["ok"], "fixture: the person is pinned to the bench")
+	assign(alone, 0, "maker")
 	run(alone, 1500)
 	var alone_bench = alone.stations[alone.station_ids()[0]]
 	check(alone_bench.cycles == 0 and alone_bench.input_total() == 0 and alone_bench.state == "waiting_input", "operators never fetch inputs: the bench reports waiting for input")
@@ -149,33 +157,15 @@ func _run() -> void:
 			spot_holders += 1
 	check(spot_holders == 1 and ops.job_board.spots_taken(ops.station_ids()[0]) == 1 and not double_booked, "one person per operator spot: three operators, one spot, one reservation")
 
-	# --- Starving category gets workers when its priority is raised (generalists).
+	# --- The job listing shows who holds a gather job. (M1-03: the player-ordered category priority and its
+	# "raising a category's priority" tests are gone with the priority order; the stock limit is the only control.)
 	var gen := SimWorld.new()
 	gen.setup(cfg, 107)
-	gen.apply({"cmd": "jobs", "action": "order", "order": ["food", "scrap", "wood", "supply", "build", "storage"]})
 	for kind in ["wood", "scrap", "food"]:
 		gen.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": 60})
 	for id in range(3):
-		assign(gen, id, "generalist")
+		assign(gen, id, "scrap")
 	run(gen, 20)
-	var kinds_first := []
-	for w in gen.workers:
-		kinds_first.append(w.work_kind())
-	check(kinds_first.count("food") == 3, "generalists all take the top-priority category (%s)" % str(kinds_first))
-	gen.apply({"cmd": "jobs", "action": "order", "order": ["scrap", "food", "wood", "supply", "build", "storage"]})
-	var steps_to_scrap := -1
-	for i in range(1500):
-		gen.step()
-		var scrap_count := 0
-		for w in gen.workers:
-			if w.work_kind() == "scrap":
-				scrap_count += 1
-		if scrap_count >= 2:
-			steps_to_scrap = i
-			break
-	check(steps_to_scrap >= 0 and steps_to_scrap < 900, "raising a category's priority sends generalists to it (after %.0f sim-s)" % (float(steps_to_scrap) / 10.0))
-	var invalid: Dictionary = gen.apply({"cmd": "jobs", "action": "order", "order": ["wood", "wood", "scrap", "supply", "build", "storage"]})
-	check(not invalid["ok"] and gen.job_board.priority_order[0] == "scrap", "an invalid priority list is rejected and changes nothing")
 	var listing: Array = gen.job_board.listing()
 	var gather_scrap := listing.filter(func(j): return j["id"] == "gather:scrap")
 	check(gather_scrap.size() == 1 and gather_scrap[0]["workers"].size() >= 2, "the job listing shows who holds the gather job (reservations are derived from workers)")
@@ -189,6 +179,9 @@ func _run() -> void:
 		swap_sim.step()
 		guard += 1
 	var in_hand: int = worker.cargo
+	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		swap_sim.faction.set_target(kind, 0)
 	var total_before: int = scrap_everywhere(swap_sim)
 	assign(swap_sim, 0, "wood")
 	run(swap_sim, 800)
@@ -266,18 +259,18 @@ func _world_suite(cfg: Dictionary) -> void:
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
 	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
-	check(world.recruits[1].requested_role == "transporter" and world.faction_panel.ROLE_OPTIONS.has("operator"), "the people panel offers the new roles")
-	var first: String = world.sim.job_board.priority_order[0]
-	check(world.faction_command("job_move", 1, "up", 1) and world.sim.job_board.priority_order[0] != first, "a priority category moves up with the panel command")
-	check(not world.faction_command("job_move", 0, "up", 1), "the top category cannot move further up")
+	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
 	var index := 0
 	for i in range(world.settlement.buildings.size()):
 		if world.settlement.buildings[i]["kind"] == "ammo_bench":
 			index = i
 	world.selection = {"type": "building", "id": index}
-	var before_weight: float = world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]])
+	var anchor: Vector2i = world.settlement.buildings[index]["anchor"]
+	var before_weight: float = world.sim.job_board.building_weight(anchor)
 	world._cycle_building_priority()
-	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == before_weight * 2.0, "tapping the building priority raises its request weight (x2)")
+	# M1-03: station priority is gone (the stock limit decides), so the card's priority only weighs houses
+	# and sites; a station's own weight stays 1.
+	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "tapping the building priority doubles the building's weight but no longer steers stations")
 	check(world._selection_text().contains("Ammo Bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
@@ -295,7 +288,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	var restored := new_world()
 	check(restored.load_checkpoint(path), "checkpoint restores")
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored job state digest equals the saved state")
-	check(restored.sim.workers[1].job == world.sim.workers[1].job and restored.sim.workers[1].cargo == world.sim.workers[1].cargo and restored.sim.job_board.priority_order == world.sim.job_board.priority_order, "job, cargo and priority order survive the save")
+	check(restored.sim.workers[1].job == world.sim.workers[1].job and restored.sim.workers[1].cargo == world.sim.workers[1].cargo, "job and cargo survive the save")
 	check(restored.settlement.buildings[index]["priority"] == "high", "building priority survives the save")
 	for i in range(600):
 		world._tick_workers(0.1)
@@ -305,9 +298,6 @@ func _world_suite(cfg: Dictionary) -> void:
 	var bad := data.duplicate(true)
 	bad["workers"][1]["job"] = {"type": "transport", "good": "diamonds", "qty": 3, "from": {"type": "holder", "id": "hq"}, "to": {"type": "holder", "id": "hq"}}
 	check(Save.decode(bad, cfg).is_empty(), "a saved job with an unknown good is rejected")
-	bad = data.duplicate(true)
-	bad["jobs"]["order"] = ["wood", "wood", "scrap", "supply", "build", "storage"]
-	check(Save.decode(bad, cfg).is_empty(), "a corrupt priority order is rejected")
 	bad = data.duplicate(true)
 	bad["stations"] = {}
 	check(Save.decode(bad, cfg).is_empty(), "stations must match the built station buildings")

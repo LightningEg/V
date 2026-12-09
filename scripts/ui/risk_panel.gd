@@ -139,7 +139,7 @@ func refresh(world,show_panel: bool) -> void:
 		site_buttons[i].visible=i>0 and risk.site_state[i]=="earned"
 		site_buttons[i].text=["","Recruit survivor · 4 food","Trade · %s → %s" % [_goods_text(risk.cfg["trade_cost"]),_goods_text(risk.cfg["trade_reward"])],"Claim patrol · "+_goods_text(risk.cfg["patrol_reward"])][i]
 		clear_track.visible=world.tracked_site>=0
-		site_buttons[i].disabled=(i==1 and (faction.living_count()>=faction.max_recruits or ledger.available("food")<int(risk.cfg["rescue_food"]))) or (i==2 and (not _has(ledger,risk.cfg["trade_cost"]) or ledger.free_storage()+_goods_count(risk.cfg["trade_cost"])<_goods_count(risk.cfg["trade_reward"]))) or (i==3 and ledger.free_storage()<_goods_count(risk.cfg["patrol_reward"]))
+		site_buttons[i].disabled=(i==1 and ledger.available("food")<int(risk.cfg["rescue_food"])) or (i==2 and (not _has(ledger,risk.cfg["trade_cost"]) or ledger.free_storage()+_goods_count(risk.cfg["trade_cost"])<_goods_count(risk.cfg["trade_reward"]))) or (i==3 and ledger.free_storage()<_goods_count(risk.cfg["patrol_reward"]))
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

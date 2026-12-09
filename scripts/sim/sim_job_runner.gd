@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 ## Runs transporters and operators (and generalists doing transport). Decision order for
 ## these roles: pick a job from the board, walk, pick up / deliver / operate, repeat.
 ## Transporters carry one good per trip; operators never fetch inputs; nobody drops cargo.
@@ -9,6 +10,8 @@ const ARRIVED := 0.35
 
 ## True when this worker should be driven by the runner instead of the gatherer machine.
 static func active(w) -> bool:
+	if w.health_status == "healthy" and w.state == "to_dest" and w.cargo > 0 and not w.job.is_empty():
+		return true # finishing a delivery, even if a new role is already requested
 	return w.health_status == "healthy" and w.work_kind() in ["transporter", "operator", "builder"] and w.requested_role == w.role and w.state in RUNNER_STATES
 
 static func step(w, sim, delta: float) -> void:
@@ -43,6 +46,14 @@ static func step(w, sim, delta: float) -> void:
 			if not sim.stations.has(w.job.get("station", "")):
 				w.job = {}
 				w.state = "waiting"
+			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
+				# A Maker leaves a station at once for a site that can take work (sites come first), and
+				# leaves one that cannot work (no inputs / output full) for any carry job.
+				var here = sim.stations[w.job["station"]]
+				if sim.job_board.best_build_site(w) != "" or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()):
+					w.job = {}
+					w.task = ""
+					w._pick_task()
 
 static func _target(w, sim) -> Vector3:
 	match w.state:
@@ -68,6 +79,9 @@ static func _take_work(w, sim) -> void:
 	if w.work_kind() == "operator":
 		var sid: String = board.best_operator_station(w)
 		if sid.is_empty():
+			if w.role in w.TASK_ROLES:
+				w.task = ""
+				w._pick_task()
 			return
 		w.job = {"type": "operate", "station": sid}
 		var station = sim.stations[sid]
@@ -81,7 +95,7 @@ static func _take_work(w, sim) -> void:
 	if w.work_kind() == "builder":
 		var site_id: String = board.best_build_site(w)
 		if site_id.is_empty():
-			if w.role == "generalist":
+			if w.role in w.TASK_ROLES:
 				w.task = ""
 				w._pick_task()
 			return
@@ -96,7 +110,7 @@ static func _take_work(w, sim) -> void:
 		return
 	var job: Dictionary = board.best_transport_job(w)
 	if job.is_empty():
-		if w.role == "generalist":
+		if w.role in w.TASK_ROLES:
 			w.task = ""
 			w._pick_task()
 		return
@@ -112,8 +126,20 @@ static func _take_work(w, sim) -> void:
 static func _pickup(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
+	var trade_sale: bool = job["to"]["type"] == "village"
+	var trade_buy: bool = job["from"]["type"] == "village"
+	if trade_sale or trade_buy:
+		var village: String = job["to"]["id"] if trade_sale else job["from"]["id"]
+		if not _route_allows(w, sim, village, "sell" if trade_sale else "buy", good) or not _at_endpoint(w, sim, job["from"]):
+			w.job = {}
+			w.state = "waiting"
+			return
 	var room: int = w.cap - w.cargo
 	var amount := mini(int(job["qty"]), room)
+	if trade_sale:
+		amount = mini(amount, int(sim.inventory.stock_snapshot()[good]) - int(w.route_def["sell_above"]))
+	elif trade_buy:
+		amount = mini(amount, int(w.route_def["buy_below"]) - int(sim.inventory.stock_snapshot()[good]))
 	var got := 0
 	match str(job["from"]["type"]):
 		"holder":
@@ -124,6 +150,9 @@ static func _pickup(w, sim) -> void:
 				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":
 			got = sim.stations[job["from"]["id"]].take_output(good, amount) if sim.stations.has(job["from"]["id"]) else 0
+		"village":
+			# Phase C: a trade hauler buys into its own pack with the town's coins.
+			got = sim.neighbors.worker_buy(job["from"]["id"], w.recruit_id, good, amount) if sim.neighbors.found(job["from"]["id"]) else 0
 	if got <= 0:
 		w.job = {}
 		w.state = "waiting"
@@ -136,10 +165,20 @@ static func _pickup(w, sim) -> void:
 	if w.route.is_empty():
 		_deliver(w, sim)
 
+static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
+	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
+
+static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
+	var target: Vector3 = sim.job_board.point_of(endpoint)
+	return Vector2(w.position.x - target.x, w.position.z - target.z).length() <= ARRIVED
+
 static func _deliver(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
 	var end: Dictionary = job["to"]
+	if (end["type"] == "village" or job["from"]["type"] == "village") and not _at_endpoint(w, sim, end):
+		w._begin_return()
+		return
 	match str(end["type"]):
 		"station":
 			if sim.stations.has(end["id"]):
@@ -156,6 +195,10 @@ static func _deliver(w, sim) -> void:
 			w.cargo = 0
 		"holder":
 			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
+		"village":
+			# Phase C: sell what they will take for coins; the rest comes home.
+			if _route_allows(w, sim, end["id"], "sell", good):
+				w.cargo -= sim.neighbors.worker_sell(end["id"], w.recruit_id, good, w.cargo)
 		"locker":
 			var moved := mini(w.cargo, sim.strategy.locker_capacity() - sim.strategy.ammo_locker)
 			if moved > 0:
@@ -169,3 +212,14 @@ static func _deliver(w, sim) -> void:
 		return
 	w.cargo_kind = ""
 	w.state = "waiting"
+	if str(end["type"]) == "village" and w.route_def.get("trade") == end["id"]:
+		# Already at the post: buy now if the route wants something, and carry it home.
+		var buy: Dictionary = sim.job_board.trade_buy_job(w)
+		if not buy.is_empty():
+			w.job = buy
+			_pickup(w, sim)
+			return
+	if w.role in w.TASK_ROLES and w.requested_role == w.role:
+		# Task roles choose again after every delivery (the most needed work may have changed).
+		w.task = ""
+		w._pick_task()

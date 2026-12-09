@@ -18,12 +18,15 @@ func check(ok: bool, caption: String) -> void:
 		fail += 1
 		printerr("FAIL: ", caption)
 func make(seed_value: int = 601) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
 	sim.daynight.enabled = false
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
@@ -104,6 +107,10 @@ func _run() -> void:
 	var rules := make()
 	rules.faction.set_target("wood", 300)
 	assign(rules, 0, "wood")
+	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
+	assign(rules, 1, "food")
+	assign(rules, 2, "food")
+	rules.faction.set_target("food", 0)
 	check(cmd(rules, {"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": 20})["ok"] and not cmd(rules, {"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": 99999})["ok"], "gather-until accepts a limit inside storage and rejects an absurd one")
 	run(rules, 2500)
 	var wood_now: int = rules.inventory.stock_snapshot()["wood"]
@@ -235,6 +242,9 @@ func _run() -> void:
 	check(not cmd(packs, {"cmd": "jobs", "action": "recipe", "station": workshop, "recipe": "tools"})["ok"] and ws.recipe_id == "backpack_12", "a station holding goods refuses to switch (nothing stranded)")
 	var planks_total := everywhere(packs, "planks")
 	var scrap_total := everywhere(packs, "scrap")
+	# M1-01: Unassigned people gather, so nobody may gather while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		packs.faction.set_target(kind, 0)
 	assign(packs, 0, "operator")
 	assign(packs, 1, "transporter")
 	run(packs, 2500)

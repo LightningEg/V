@@ -24,7 +24,7 @@ func make(seed_value: int = 401) -> SimWorld:
 	# Phase 2.5 WO-12: farm and smelter blueprints come from caravans; the fixture grants them as a purchase would.
 	sim.settlement.grant_blueprint("smelter")
 	sim.settlement.grant_blueprint("farm")
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
@@ -68,7 +68,7 @@ func fill(sim: SimWorld, id: String, goods: Dictionary = {}) -> void:
 		sim.housing.accept(id, good, sim.housing.buffer_cap(building, good))
 func _run() -> void:
 	var cfg := Config.load_data()
-	check(Config.validate(cfg).is_empty() and int(cfg["workers"]["population_max"]) == 12, "balance validates with a population cap of 12 home slots")
+	check(Config.validate(cfg).is_empty() and not cfg["workers"].has("population_max"), "balance validates and has no population cap (M0-03, owner rule change: the cap of 12 is removed)")
 
 	# --- Beds, population cap, shelter and house capacity.
 	var sim := make()
@@ -91,6 +91,8 @@ func _run() -> void:
 	# --- Supplies: daily use conserves goods; no hunger anywhere.
 	var day_ticks: int = sim.clock.ticks_per_day
 	h.accept(shelter, "food", 4)
+	# M1-01: Unassigned people gather, so nobody may gather the good this check counts.
+	sim.faction.set_target("food", 0)
 	var food_before := everywhere(sim, "food")
 	check(h.supplied(shelter) and not h.supplied(house), "a house is supplied when its buffer holds a full day of every needed good")
 	check(h.accept(shelter, "food", 99) == 0 and h.accept(shelter, "scrap", 5) == 0, "the buffer is bounded and takes only goods the house needs")
@@ -156,12 +158,13 @@ func _run() -> void:
 	tiers.housing.refresh()
 	check(tiers.housing.settlement_tier == "settlers" and tiers.workers.all(func(w): return w.tier == "settlers"), "6 people in supplied L1 houses make the settlement Settlers, and its residents are promoted")
 	# The kiln is a start building since the economy audit (fuel heats Survivors' shelters in the
-	# first winter, GDD 11.2); the lamp post is the Settlers unlock checked here.
+	# first winter, GDD 11.2). PD-20 (owner, 2026-12-08): lamp posts are retired, so they are no
+	# longer the Settlers unlock this test used to check; the retired kind can never be placed.
 	var lamp_at := spot(tiers, "lamp_post")
-	check(lamp_at.x >= 0 and tiers.settlement.preview("lamp_post", lamp_at, false, [])["ok"], "Settlers unlock the lamp post")
+	check(not tiers.settlement.preview("lamp_post", lamp_at if lamp_at.x >= 0 else Vector2i(9, 9), false, [])["ok"], "PD-20: Settlers can no longer place a lamp post (retired)")
 	var locked := make(403)
 	var lamp_try: Dictionary = locked.settlement.preview("lamp_post", Vector2i(9, 9), false, [])
-	check(not lamp_try["ok"] and str(lamp_try["reason"]).contains("Settlers"), "a Survivors settlement cannot place a lamp post (unlocks at Settlers)")
+	check(not lamp_try["ok"] and str(lamp_try["reason"]).contains("retired"), "PD-20: a lamp post is refused as retired, not as locked")
 	check(locked.settlement.preview("kiln", spot(locked, "kiln"), false, [])["ok"], "a Survivors settlement can place a kiln (first-winter fuel)")
 	# Pause: take the supplies away, nothing is lost but the status.
 	var paused_house: String = houses[0]
@@ -170,13 +173,14 @@ func _run() -> void:
 	tiers.housing.refresh()
 	var paused_ok := true
 	for id in resident_ids:
-		paused_ok = paused_ok and tiers.workers[id].tier == "survivors" and tiers.workers[id].earned_tier == "settlers"
-	check(paused_ok, "missing supplies pause the tier (effective Survivors) but the earned tier is kept")
+		paused_ok = paused_ok and tiers.workers[id].tier == "settlers" and tiers.workers[id].earned_tier == "settlers"
+	# PD-19 (owner decision 2026-12-08): a shortage stops growth only; nobody's tier drops.
+	check(paused_ok and not tiers.housing.supplied(paused_house), "missing supplies keep the residents' tier (PD-19: growth stops, tier stays)")
 	var smelter_spot := spot(tiers, "smelter")
 	tiers.settlement.place("smelter", smelter_spot, false, [])
 	tiers.sync_stations()
 	var smelter = tiers.stations["smelter_%d_%d" % [smelter_spot.x, smelter_spot.y]]
-	check(not smelter.eligible(tiers.workers[resident_ids[0]].tier), "a paused resident cannot operate a station above Survivors")
+	check(smelter.eligible(tiers.workers[resident_ids[0]].tier), "a Settler in a house short of supplies can still run a Settlers station (fixing shortages stays possible)")
 	fill(tiers, paused_house)
 	tiers.housing.refresh()
 	check(tiers.workers[resident_ids[0]].tier == "settlers", "resupplied: the tier status resumes")
@@ -234,7 +238,10 @@ func _run() -> void:
 		last_count = cap_world.faction.living_count()
 		seen.append(arrived)
 	check(per_day and cap_world.faction.living_count() <= cap_world.housing.population_cap(), "never more than one a day, and the population stops at beds + 2 (%d of %d)" % [cap_world.faction.living_count(), cap_world.housing.population_cap()])
-	check(cap_world.faction.living_count() == mini(cap_world.housing.population_cap(), cap_world.faction.max_recruits), "the cap is actually reached when beds, supplies and food allow it (beds + 2 = %d, home slots %d)" % [cap_world.housing.population_cap(), cap_world.faction.max_recruits])
+	var free_left := 0
+	for hid in cap_world.housing.house_ids():
+		free_left += cap_world.housing.free_beds(hid)
+	check(free_left == 0 and cap_world.faction.living_count() >= cap_world.housing.total_beds(), "arrivals stop exactly when every bed is taken (M0-03 removed the cap of 12; %d people, %d beds)" % [cap_world.faction.living_count(), cap_world.housing.total_beds()])
 	var no_food := make(407)
 	stock(no_food, {"wood": 60, "planks": 60})
 	var empty_house := build(no_food, "shelter")
@@ -275,6 +282,14 @@ func _run() -> void:
 	var slow := make(410)
 	fast.workers[0].actions["gather"] = 200
 	for pair in [fast, slow]:
+		# Measure the gather bonus, not walking: deep starting trees and no scattered ones (Phase 3).
+		for id in pair.fields.order.duplicate():
+			if str(id) in ["wood_0", "wood_1", "wood_2"]:
+				pair.fields.nodes[id]["units"] = 900
+				pair.fields.nodes[id]["max"] = 900
+			elif pair.fields.nodes[id]["kind"] == "wood":
+				pair.fields._remove(id)
+		pair.fields._sync_blocking()
 		pair.faction.set_target("wood", 300)
 		assign(pair, 0, "wood")
 		run(pair, 3000)

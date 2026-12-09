@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 702" role="img" aria-labelledby="title desc"><title id="title">The trading valley, seed 41</title><desc id="desc">All 36 regions, three villages, four infected nests and the starting HQ. The nine central town regions start revealed.</desc><rect width="1040" height="702" fill="#f9f7f0"/>
+<text x="32" y="47" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="33" font-weight="700">The trading valley</text>
+<text x="32" y="77" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400">Seed 41  /  96 × 96 m  /  each region is 16 m square</text>
+<text x="121" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">-1</text>
+<text x="17" y="155" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">-1</text>
+<text x="283" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">0</text>
+<text x="17" y="238" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">0</text>
+<text x="445" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">1</text>
+<text x="17" y="321" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">1</text>
+<text x="607" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">2</text>
+<text x="17" y="404" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">2</text>
+<text x="769" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">3</text>
+<text x="17" y="487" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">3</text>
+<text x="931" y="110" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">4</text>
+<text x="17" y="570" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="400">4</text>
+<rect x="44" y="120" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="52" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="52" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Old pines</text>
+<rect x="206" y="120" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="214" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="214" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">North woods</text>
+<text x="214" y="188" fill="#0a5753" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Stall  Timberhold</text>
+<rect x="368" y="120" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="376" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="376" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Ridge path</text>
+<rect x="530" y="120" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="538" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="538" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Rust gully</text>
+<rect x="692" y="120" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="700" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="700" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Pylon field</text>
+<rect x="854" y="120" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="862" y="135" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="862" y="156" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Far ridge</text>
+<rect x="44" y="203" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="52" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="52" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">West grove</text>
+<rect x="44" y="286" width="158" height="79" rx="5" fill="#f2e6b9"/>
+<text x="52" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FARM</text>
+<text x="52" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Creek bend</text>
+<rect x="44" y="369" width="158" height="79" rx="5" fill="#f2e6b9"/>
+<text x="52" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FARM</text>
+<text x="52" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Reed marsh</text>
+<rect x="44" y="452" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="52" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="52" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Stump hills</text>
+<rect x="44" y="535" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="52" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="52" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Southwest wilds</text>
+<rect x="692" y="203" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="700" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="700" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Car graveyard</text>
+<rect x="854" y="203" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="862" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="862" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">East pines</text>
+<text x="862" y="271" fill="#803a26" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Nest  Ashpit · 4</text>
+<rect x="692" y="286" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="700" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="700" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Road junction</text>
+<rect x="854" y="286" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="862" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="862" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Quarry rim</text>
+<text x="862" y="354" fill="#0a5753" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Stall  Ashforge</text>
+<rect x="692" y="369" width="158" height="79" rx="5" fill="#f2e6b9"/>
+<text x="700" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FARM</text>
+<text x="700" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Orchard ruins</text>
+<text x="700" y="437" fill="#0a5753" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Stall  Greenrow</text>
+<rect x="854" y="369" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="862" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="862" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Birch wood</text>
+<text x="862" y="437" fill="#803a26" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Nest  Hollow · 5</text>
+<rect x="206" y="452" width="158" height="79" rx="5" fill="#f2e6b9"/>
+<text x="214" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FARM</text>
+<text x="214" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">South meadow</text>
+<text x="214" y="520" fill="#803a26" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Nest  Blight · 5</text>
+<rect x="368" y="452" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="376" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="376" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Old highway</text>
+<rect x="530" y="452" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="538" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="538" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Depot ruins</text>
+<rect x="692" y="452" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="700" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="700" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Crossing</text>
+<rect x="854" y="452" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="862" y="467" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="862" y="488" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Deep forest</text>
+<rect x="206" y="535" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="214" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="214" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Fen woods</text>
+<rect x="368" y="535" width="158" height="79" rx="5" fill="#f2e6b9"/>
+<text x="376" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FARM</text>
+<text x="376" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Wild fields</text>
+<rect x="530" y="535" width="158" height="79" rx="5" fill="#e5d5c8"/>
+<text x="538" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">SCRAP</text>
+<text x="538" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Train yard</text>
+<rect x="692" y="535" width="158" height="79" rx="5" fill="#d6e7ce"/>
+<text x="700" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">FOREST</text>
+<text x="700" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">South pines</text>
+<text x="700" y="603" fill="#803a26" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Nest  Rotwood · 3</text>
+<rect x="854" y="535" width="158" height="79" rx="5" fill="#dde6de"/>
+<text x="862" y="550" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">OPEN</text>
+<text x="862" y="571" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Far corner</text>
+<rect x="206" y="203" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="214" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="214" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Timber reserve</text>
+<rect x="368" y="203" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="376" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="376" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Watch ridge</text>
+<rect x="530" y="203" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="538" y="218" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="538" y="239" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Training grounds</text>
+<rect x="206" y="286" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="214" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="214" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Woodland</text>
+<rect x="368" y="286" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="376" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="376" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">HQ</text>
+<text x="376" y="354" fill="#0a5753" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="700">Start</text>
+<rect x="530" y="286" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="538" y="301" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="538" y="322" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Scrapyard</text>
+<rect x="206" y="369" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="214" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="214" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Farmland</text>
+<rect x="368" y="369" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="376" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="376" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Warehouse district</text>
+<rect x="530" y="369" width="158" height="79" rx="5" fill="#cfdfeb"/>
+<text x="538" y="384" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="400">TOWN</text>
+<text x="538" y="405" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">Salvage yard</text>
+<text x="44" y="651" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400">Town (blue) starts revealed. HQ starts owned. Walking reveals the outer regions.</text>
+<text x="44" y="679" fill="#243b34" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="400">Stalls are permanent. Nest labels give the initial infected count. North is up. Coordinates are section x and y.</text>
+</svg>

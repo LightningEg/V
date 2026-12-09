@@ -3,8 +3,8 @@ extends SceneTree
 ## for 120 simulated minutes, and the rules that remove them.
 ##  1. First winter: heating needs fuel before the Settlers tier exists -> the kiln is a start
 ##     building that Survivors may operate.
-##  2. Tier pause trap: residents paused by missing supplies keep running the stations that
-##     make what their own house is short of (recovery exemption), nothing else.
+##  2. Tier pause trap: since PD-19 a tier never drops, so residents of a house short of
+##     supplies keep running the stations that fix it.
 ##  3. Storage flood: station output is hauled into storage only up to a stock limit
 ##     ("make until stored"), so a well or a sawmill cannot fill shared storage and block
 ##     every gatherer.
@@ -28,7 +28,7 @@ func make(seed_value: int = 501) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.storage_capacity = 400
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
@@ -76,20 +76,20 @@ func _run() -> void:
 	tiers.housing.refresh()
 	var resident = tiers.workers[tiers.housing.residents_of(houses[0])[0]]
 	check(resident.earned_tier == "settlers" and resident.tier == "settlers", "fixture: a supplied L1 house makes its residents Settlers")
+	# PD-19 (owner decision 2026-12-08) replaced the recovery exemption: a tier never drops, so
+	# the people a shortage affects can always run the stations that fix it.
 	var farm := fake_station({"food": 2}, "settlers")
-	var herb := fake_station({"medicine": 1}, "settlers")
 	var smelter := fake_station({"metal": 1}, "engineers")
-	check(tiers.housing.operating_tier(resident, farm) == "settlers", "supplied: the operating tier is the person's tier")
 	tiers.housing.state_of(houses[0])["supplies"]["food"] = 0
 	tiers.housing.refresh()
-	check(resident.tier == "survivors" and resident.earned_tier == "settlers", "missing food pauses the tier (unchanged rule)")
-	check(farm.eligible(tiers.housing.operating_tier(resident, farm)), "a paused Settler may still run the farm: it makes the food their house is missing")
-	check(not herb.eligible(tiers.housing.operating_tier(resident, herb)), "a paused Settler may NOT run the herb garden: medicine does not fix their house")
-	check(not smelter.eligible(tiers.housing.operating_tier(resident, smelter)), "the exemption never lifts anyone above their earned tier")
-	var chain: Dictionary = tiers.housing.supply_chain(["tools"])
-	check(chain.has("tools") and chain.has("metal") and chain.has("planks") and chain.has("fuel") and chain.has("scrap") and chain.has("wood") and not chain.has("medicine"), "the supply chain of tools is tools, metal, planks, scrap, fuel, wood")
+	check(not tiers.housing.supplied(houses[0]), "fixture: the house is missing food")
+	check(resident.tier == "settlers" and resident.earned_tier == "settlers", "missing food keeps the resident a Settler (tier never drops)")
+	check(farm.eligible(resident.tier), "so they can still run the farm that fixes the shortage")
+	check(not smelter.eligible(resident.tier), "nobody is lifted above their earned tier")
+	var before := tiers.housing.housed_count(1)
+	check(before == tiers.housing.residents_of(houses[1]).size(), "an unsupplied house's residents don't count toward the next tier (%d counted)" % before)
 	var other = tiers.workers[tiers.housing.residents_of(houses[1])[0]]
-	check(other.tier == "settlers" and tiers.housing.operating_tier(other, herb) == "settlers", "a resident of a supplied house is unaffected")
+	check(other.tier == "settlers", "a resident of a supplied house is unaffected")
 
 	# --- 3. Stock limits stop station output from flooding storage.
 	var flood := make(503)
@@ -124,6 +124,7 @@ func _run() -> void:
 	var per_min := int(60.0 / live.fixed_step)
 	var snapshots: Array = []
 	var full_minutes := 0
+	var unsupplied_by_minute: Array = []
 	for minute in range(70):
 		for i in range(per_min):
 			bot.act(live)
@@ -133,16 +134,26 @@ func _run() -> void:
 			full_minutes += 1
 		if minute >= 49:
 			snapshots.append(live.inventory.stock_snapshot())
+		var waiting := 0
+		for id in live.housing.house_ids():
+			if not live.housing.supplied(id):
+				waiting += 1
+		unsupplied_by_minute.append(waiting)
 	var changed := false
 	for s in snapshots:
 		changed = changed or s != snapshots[0]
 	check(changed, "minutes 50-70: the stock still changes (no frozen economy)")
 	check(full_minutes <= 5, "storage is full in at most 5 of 70 minutes (%d)" % full_minutes)
-	var supplied := 0
-	for id in live.housing.house_ids():
-		if live.housing.supplied(id):
-			supplied += 1
-	check(supplied == live.housing.house_ids().size(), "after 70 minutes every house is supplied (%d/%d)" % [supplied, live.housing.house_ids().size()])
+	# Owner decision 2026-12-09 (M0-02): a day is 120 s, so minute 70 is a day boundary, where one
+	# house that took a partial delivery is still waiting for its refill. The check now reads the last
+	# five one-minute samples: all houses supplied in at least four of minutes 65-69, and at most one
+	# house waiting at minute 70.
+	var clean := 0
+	for m in range(64, 69):
+		if int(unsupplied_by_minute[m]) == 0:
+			clean += 1
+	check(clean >= 4, "minutes 65-69: every house is supplied in at least 4 of the 5 one-minute samples (%d: %s)" % [clean, str(unsupplied_by_minute.slice(64, 69))])
+	check(int(unsupplied_by_minute[69]) <= 1, "after 70 minutes at most one house is waiting for a refill (%d of %d)" % [unsupplied_by_minute[69], live.housing.house_ids().size()])
 	check(bot.report["settlers"] > 0.0 and bot.report["settlers"] < 22.0, "Settlers is reached by play, before the first winter ends (%.1f min)" % bot.report["settlers"])
 
 	print("Economy audit: %d/%d" % [n - fail, n])

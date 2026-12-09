@@ -20,8 +20,11 @@ func check(ok: bool, caption: String) -> void:
 		fail += 1
 		printerr("FAIL: ", caption)
 func make(seed_value: int = 7) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	return sim
 func _run() -> void:
 	var cfg := Config.load_data()
@@ -49,15 +52,16 @@ func _run() -> void:
 	check(sim.clock.describe()["day"] == 2, "one day of ticks advances the day")
 	var clock := Clock.new()
 	clock.configure(cfg["clock"])
-	check(clock.days_per_year() == 11 and clock.ticks_per_day == 1200 and clock.daylight_ticks == 900, "a year is 11 days; a day is 120 s with 90 s of daylight")
-	clock.advance(per_day * 3)
-	check(clock.season() == "summer", "spring lasts 3 days, then summer")
-	clock.advance(per_day * 3)
-	check(clock.season() == "autumn", "summer lasts 3 days, then autumn")
-	clock.advance(per_day * 2)
-	check(clock.season() == "winter", "autumn lasts 2 days, then winter")
-	clock.advance(per_day * 3)
-	check(clock.season() == "spring" and clock.year() == 1 and clock.day_of_year() == 0, "winter lasts 3 days, then the year rolls over")
+	# PD-18 (owner decision 2026-12-08): a ~46-minute year, winter about 12 minutes.
+	check(clock.days_per_year() == 23 and clock.ticks_per_day == 1200 and clock.daylight_ticks == 900, "a year is 23 days; a day is 120 s with 90 s of daylight")
+	clock.advance(per_day * 6)
+	check(clock.season() == "summer", "spring lasts 6 days, then summer")
+	clock.advance(per_day * 6)
+	check(clock.season() == "autumn", "summer lasts 6 days, then autumn")
+	clock.advance(per_day * 5)
+	check(clock.season() == "winter", "autumn lasts 5 days, then winter")
+	clock.advance(per_day * 6)
+	check(clock.season() == "spring" and clock.year() == 1 and clock.day_of_year() == 0, "winter lasts 6 days (12 min), then the year rolls over")
 	clock.restore({"ticks": 0})
 	check(not clock.is_night() and clock.night_progress() == 0.0, "the day starts at dawn")
 	clock.advance(899)
@@ -190,11 +194,14 @@ func _world_suite(cfg: Dictionary) -> void:
 	live.faction_command("assign", 0, "wood", 1)
 	live.faction_command("assign", 1, "scrap", 1)
 	live.faction_command("target", -1, "wood", 40)
-	for i in range(170):
-		live._tick_workers(0.1)
+	# M0-05: a gather takes 6 s now, so step until a worker is really on the road home (not a fixed 170 ticks).
 	var mid_trip := false
-	for worker in live.sim.workers:
-		mid_trip = mid_trip or (not worker.route.is_empty() and worker.state in ["outbound", "returning"])
+	for i in range(3000):
+		live._tick_workers(0.1)
+		for worker in live.sim.workers:
+			mid_trip = mid_trip or (not worker.route.is_empty() and worker.state == "returning")
+		if mid_trip:
+			break
 	check(mid_trip, "continuation fixture saves while a worker is mid-route")
 	check(live.save_checkpoint(path), "mid-run checkpoint written")
 	var restored := new_world()
@@ -296,8 +303,8 @@ func _hero_suite() -> void:
 	sim.hero.direction = Vector3(1, 0, 1)
 	for i in range(200):
 		sim.step()
-	var limit: float = sim.hero.limit
-	check(absf(sim.hero.position.x) <= limit + 0.0001 and absf(sim.hero.position.z) <= limit + 0.0001, "hero cannot leave the world bounds")
+	# Phase A: the bounds are the valley's walls (96 m), not the old 48 m town.
+	check(sim.hero.position.x <= sim.hero.hi + 0.0001 and sim.hero.position.z <= sim.hero.hi + 0.0001 and sim.hero.position.x > 40.0, "hero walks out into the valley but cannot leave its bounds (%s)" % str(sim.hero.position))
 	# Placed buildings become hero colliders.
 	var built := make(52)
 	built.inventory.receive_worker("wood", 20)

@@ -39,7 +39,7 @@ func _run() -> void:
 	near.hero.teleport(near.workers[0].position)
 	var far := SimWorld.new()
 	far.setup(cfg, 3)
-	far.hero.teleport(Vector3(-20, 0.8, -20))
+	far.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	for sim in [near, far]:
 		sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood", "quantity": 1})
 		sim.policy_active = false
@@ -59,7 +59,7 @@ func _run() -> void:
 	aura_world.hero.teleport(aura_world.workers[0].position)
 	aura_world.tick_workers(0.1)
 	var factor_near: float = aura_world.workers[0].work_factor
-	aura_world.hero.teleport(Vector3(-20, 0.8, -20))
+	aura_world.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	aura_world.tick_workers(0.1)
 	check(is_equal_approx(factor_near, aura_world.workers[0].work_factor * float(cfg["hero"]["aura_interval_factor"])), "aura multiplies work interval by the configured factor only inside its radius")
 
@@ -181,14 +181,19 @@ func _run() -> void:
 	var depot_cost: Dictionary = auto.settlement.cost("depot")
 	var placed := false
 	var claimed := false
+	var fed := false
 	for i in range(30000):
 		auto.sim.policy_active = false
 		auto.sim.step()
 		if not placed and int(auto.inventory.available("wood")) >= int(depot_cost["wood"]) and int(auto.inventory.available("scrap")) >= int(depot_cost["scrap"]):
 			placed = bool(auto.sim.apply({"cmd": "strategy", "action": "place", "id": "depot", "cell": Vector2i(8, 10), "rotated": false})["ok"])
 			if placed:
-				# Construction is work: the third recruit (a generalist) hauls and builds the depot.
-				auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "generalist", "quantity": 1})
+				# Construction is work: the third recruit (a Maker, who also hauls) builds the depot.
+				auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "maker", "quantity": 1})
+		if placed and not fed and auto.sim.site_ids().is_empty():
+			# M1-01: the Maker does not gather; once the depot stands the third recruit fetches the food the claim needs.
+			fed = true
+			auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "food", "quantity": 1})
 		if placed and not claimed:
 			var result: Dictionary = auto.sim.apply({"cmd": "strategy", "action": "claim", "id": "", "cell": Vector2i(0, 1)})
 			claimed = bool(result["ok"])

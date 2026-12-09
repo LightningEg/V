@@ -4,6 +4,8 @@ A low-stress, Android-first 3D strategy and automation sandbox. Godot 4.4.1 stan
 ## Developer / AI handoff
 Start with [logs/README.md](logs/README.md) for the curated project knowledge base: design, mechanics, balance, architecture, asset provenance, decisions, CI and next-work checklist. [AGENTS.md](AGENTS.md) defines the contribution workflow. Keep the knowledge base current as the game evolves.
 
+For the trading-valley branch, the developer blueprint maps all 36 regions of seed 41 and traces a shipment from production to sale and return. [Gameplay map and implementation briefs](logs/12_VALLEY_BLUEPRINT.md)
+
 ## Install
 [Android v0.20](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040082940) — ARM64, 27.3 MB ZIP. Sign in to GitHub if required, extract Outpost.apk and install. Signing matches v0.032 through v0.11; updating these versions should preserve app data. Do not uninstall if you want to retain local progress. Earlier differently signed builds or signing cache eviction may require reinstall; uninstalling erases data. Test signing only.
 [Windows preview](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039784553) · [Rendered screenshots](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039673130) · [Test evidence](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040645172) · [Verified CI](https://github.com/LightningEg/V/actions/runs/47774968551).

@@ -1,0 +1,396 @@
+From 43abea570fe016b229b829be48a14d41166a28e1124bfd50aee6c7728910bf1d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 19:09:35 +0200
+Subject: [PATCH 2/5] Animation wiring and readable labels (existing clips, no
+ new art)
+
+- Workers play the clips the rig already ships: operate at stations, build at sites,
+  gather_chop/gather_pick, and every third idle worker uses idle_2 (look-around).
+- Looping idles start at a per-figure phase, so crowds never breathe in lockstep (view only).
+- Feet stay planted: ActorModel.locomotion() picks walk/run (carry_walk/carry_run when the
+  rig has it) and sets playback speed = ground speed / the clip's natural speed. Natural speeds
+  were measured from the clips' stance-foot velocity: walk 1.04 m/s, run 3.20 m/s (1.75 m).
+  Hero and workers use it; the hero's old 'run if >4 m/s, speed v/4' rule is replaced.
+- Infected play the hit flinch while their damage flash is on.
+- Every billboard Label3D gets no_depth_test, so labels (e.g. WOOD) are never hidden
+  behind trees or models.
+- tests/look_tests.gd (13 checks) added to tests/run_gate.sh and CI.
+
+Note: workers move at 3.5 m/s as 1.35 m figures (about 3x a natural walk for their size),
+so travelling workers now RUN; carrying workers need a carry_run clip (provided by the
+asset patch in this series) or a slower carry speed (design call for Phase 2 M5).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XjBiMMgNbakcCaqV42ZxeY
+---
+ .github/workflows/p0-smoke.yml     |  4 +-
+ scripts/actors/bootstrap_player.gd |  3 +-
+ scripts/actors/recruit.gd          | 26 ++++++---
+ scripts/actors/walker.gd           |  3 ++
+ scripts/view/actor_model.gd        | 30 ++++++++++-
+ scripts/world/bootstrap_world.gd   |  9 ++++
+ tests/look_tests.gd                | 84 ++++++++++++++++++++++++++++++
+ tests/run_gate.sh                  |  2 +-
+ 8 files changed, 149 insertions(+), 12 deletions(-)
+ create mode 100644 tests/look_tests.gd
+
+diff --git a/.github/workflows/p0-smoke.yml b/.github/workflows/p0-smoke.yml
+index 26effed..b703833 100644
+--- a/.github/workflows/p0-smoke.yml
++++ b/.github/workflows/p0-smoke.yml
+@@ -150,11 +150,11 @@ jobs:
+           set -euo pipefail
+           timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/construction_tests.gd 2>&1 | tee construction.log
+           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' construction.log; then exit 1; fi
+-      - name: Phase 2 M1-M2 (content, barter, stations, holders, upgrades)
++      - name: Phase 2 M1-M2 (content, barter, stations, holders, upgrades) + look wiring
+         shell: bash
+         run: |
+           set -euo pipefail
+-          for t in content_tests barter_tests m2_tests; do
++          for t in content_tests barter_tests m2_tests look_tests; do
+             timeout 240s "$RUNNER_TEMP/godot" --headless --path . --script res://tests/$t.gd 2>&1 | tee $t.log
+             if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' $t.log; then exit 1; fi
+           done
+diff --git a/scripts/actors/bootstrap_player.gd b/scripts/actors/bootstrap_player.gd
+index be13cdf..ed83c54 100644
+--- a/scripts/actors/bootstrap_player.gd
++++ b/scripts/actors/bootstrap_player.gd
+@@ -214,7 +214,8 @@ func _pose_figure() -> void:
+ 		elif hero.attack_phase=="windup" or hero.attack_phase=="recovery":
+ 			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
+ 		elif moving:
+-			view.play("run" if hero.velocity.length()>4.0 else "walk",clampf(hero.velocity.length()/4.0,0.6,1.4))
++			var loco: Array=view.locomotion(Vector2(hero.velocity.x,hero.velocity.z).length(),false)
++			view.play(loco[0],loco[1])
+ 		else:
+ 			view.play("idle")
+ 	else:
+diff --git a/scripts/actors/recruit.gd b/scripts/actors/recruit.gd
+index e26d2b4..fb892dd 100644
+--- a/scripts/actors/recruit.gd
++++ b/scripts/actors/recruit.gd
+@@ -120,6 +120,7 @@ func _ready() -> void:
+ 	_label = Label3D.new()
+ 	_label.position.y = 1.48
+ 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	_label.no_depth_test=true
+ 	_label.font_size = 32
+ 	_label.outline_size=7
+ 	_label.pixel_size = 0.009
+@@ -161,20 +162,31 @@ func _sync() -> void:
+ 	_refresh()
+ 
+ ## Procedural rigs pose limbs from motion; the model plays a clip chosen from sim state.
+-func _pose_figure() -> void:
++## Clip speed follows actual ground speed so feet don't slide; every third recruit idles with
++## the look-around variant so groups don't breathe in sync.
++func _pose_figure(delta: float=0.0) -> void:
+ 	if _figure is ActorModel:
+-		var moved: float=(_figure as ActorModel).face_movement(_shown)
++		var view:=_figure as ActorModel
++		var moved: float=view.face_movement(_shown)
++		var ground_speed: float=moved/delta if delta>0.0 else 0.0
+ 		var carrying: bool=cargo>0
+-		var name:="idle"
++		var name:="idle_2" if recruit_id%3==1 else "idle"
++		var speed:=1.0
+ 		if health_status!="healthy":
+ 			name="knocked_out"
+-		elif moved>0.0001 or state in ["outbound","returning","going_home"]:
+-			name="carry_walk" if carrying else "walk"
++		elif moved>0.0001 or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
++			var loco: Array=view.locomotion(ground_speed,carrying)
++			name=loco[0]
++			speed=loco[1]
+ 		elif state=="gathering":
+ 			name="gather_chop" if role=="wood" else "gather_pick"
++		elif state=="operating":
++			name="operate"
++		elif state=="building":
++			name="build"
+ 		elif carrying:
+ 			name="carry_idle"
+-		(_figure as ActorModel).play(name,1.0)
++		view.play(name,speed)
+ 	else:
+ 		Art.pose(_figure, _shown)
+ 
+@@ -189,7 +201,7 @@ func _process(delta: float) -> void:
+ 		_shown = _shown.lerp(sim.position, 1.0 - exp(-delta * 14.0))
+ 	_figure.position.x = _shown.x - position.x
+ 	_figure.position.z = _shown.z - position.z
+-	_pose_figure()
++	_pose_figure(delta)
+ 
+ func _refresh() -> void:
+ 	if _label == null:
+diff --git a/scripts/actors/walker.gd b/scripts/actors/walker.gd
+index 3b59b24..0ced6e2 100644
+--- a/scripts/actors/walker.gd
++++ b/scripts/actors/walker.gd
+@@ -87,6 +87,7 @@ func _ready() -> void:
+ 	_caption = Label3D.new()
+ 	_caption.position.y = 1.75
+ 	_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	_caption.no_depth_test=true
+ 	_caption.font_size = 34
+ 	_caption.outline_size=7
+ 	_caption.pixel_size = 0.009
+@@ -148,6 +149,8 @@ func _pose_figure() -> void:
+ 		var moved:=view.face_movement(position)
+ 		if not sim.is_alive():
+ 			view.play("knocked_out")
++		elif sim.flash>0.0:
++			view.play("hit",1.3)
+ 		elif sim.state=="windup" or sim.state=="recover":
+ 			view.play("attack_melee",1.0)
+ 		elif moved>0.0001 or sim.state in ["chase","return"]:
+diff --git a/scripts/view/actor_model.gd b/scripts/view/actor_model.gd
+index 165731f..41b99cd 100644
+--- a/scripts/view/actor_model.gd
++++ b/scripts/view/actor_model.gd
+@@ -12,6 +12,20 @@ const MATERIALS := {
+ const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
+ ## Source height of the rig in metres.
+ const RIG_HEIGHT := 1.75
++## Ground speed (m/s) at which clips look planted at playback speed 1.0 for a 1.75 m figure.
++## Measured from the clips (stance-foot velocity): walk 1.04, carry_walk 1.12, run 3.20, carry_run 3.20.
++const WALK_SPEED := 1.05
++const RUN_SPEED := 3.2
++## Above this speed (scaled) figures switch from walk to run.
++const RUN_BLEND_SPEED := 1.9
++
++## Clip + playback speed that keeps feet planted at `ground_speed` (m/s) for this figure.
++func locomotion(ground_speed: float, carrying: bool) -> Array:
++	if ground_speed > RUN_BLEND_SPEED * scale_factor:
++		var run := "carry_run" if carrying and player != null and player.has_animation("carry_run") else "run"
++		return [run, clampf(ground_speed / (RUN_SPEED * scale_factor), 0.6, 1.6)]
++	var walk := "carry_walk" if carrying else "walk"
++	return [walk, clampf(ground_speed / (WALK_SPEED * scale_factor), 0.6, 1.6) if ground_speed > 0.05 else 1.0]
+ static var _parsed: Dictionary = {}
+ static var _materials: Dictionary = {}
+ var player: AnimationPlayer
+@@ -19,6 +33,8 @@ var clip := ""
+ var _last_point := Vector3.ZERO
+ var _has_last := false
+ var yaw_offset := PI
++## height / RIG_HEIGHT, so speed thresholds scale with the figure.
++var scale_factor := 1.0
+ 
+ ## Build a model view named "Figure" under parent, or return null if unavailable.
+ static func create(parent: Node3D, kind: String, height: float, base_y: float) -> Node3D:
+@@ -30,6 +46,7 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
+ 	view.position.y = base_y
+ 	var scale_value := height / RIG_HEIGHT
+ 	scene.scale = Vector3.ONE * scale_value
++	view.scale_factor = scale_value
+ 	view.add_child(scene)
+ 	parent.add_child(view)
+ 	_apply_materials(scene)
+@@ -72,11 +89,22 @@ static func _apply_materials(node: Node) -> void:
+ 		_apply_materials(child)
+ 
+ func play(name: String, speed: float = 1.0) -> void:
+-	if player == null or not player.has_animation(name):
++	if player == null:
+ 		return
++	if not player.has_animation(name):
++		if name == "idle_2" and player.has_animation("idle"):
++			name = "idle"
++		else:
++			return
+ 	if clip != name:
++		var first := clip.is_empty()
+ 		clip = name
+ 		player.play(name, 0.18)
++		if first or name.begins_with("idle"):
++			# Start looping idles at a per-figure phase so crowds never move in lockstep (view-only).
++			var length := player.get_animation(name).length
++			if length > 0.0:
++				player.seek(fmod(float(get_instance_id() % 997) * 0.61, length), true)
+ 	player.speed_scale = speed
+ 
+ ## Face the way the figure moves between calls (like the procedural rig).
+diff --git a/scripts/world/bootstrap_world.gd b/scripts/world/bootstrap_world.gd
+index dc16348..c227d72 100644
+--- a/scripts/world/bootstrap_world.gd
++++ b/scripts/world/bootstrap_world.gd
+@@ -278,6 +278,7 @@ func _ready() -> void:
+ 	add_child(field_feedback)
+ 	_gain_label = Label3D.new()
+ 	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	_gain_label.no_depth_test=true
+ 	_gain_label.pixel_size = 0.012
+ 	_gain_label.font_size = 44
+ 	_gain_label.modulate = Color("#ffdc8b")
+@@ -1169,6 +1170,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
+ 	label.text = caption
+ 	label.position = pos
+ 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	label.no_depth_test=true
+ 	label.font_size = 42
+ 	label.outline_size=8
+ 	label.pixel_size = 0.011
+@@ -1360,6 +1362,7 @@ func _spawn_building(item: Dictionary) -> void:
+ 	label.text=kind.replace("_"," ").to_upper()
+ 	label.position=Vector3(center.x,height+0.4,center.y)
+ 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++	label.no_depth_test=true
+ 	label.font_size=36
+ 	label.pixel_size=0.01
+ 	label.modulate=Color("#f5e4b5")
+@@ -1389,6 +1392,7 @@ func _rebuild_sites() -> void:
+ 		var label:=Label3D.new()
+ 		label.position=Vector3(center.x,2.2,center.y)
+ 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		label.no_depth_test=true
+ 		label.font_size=34
+ 		label.pixel_size=0.01
+ 		label.outline_size=8
+@@ -1497,6 +1501,7 @@ func _spawn_region_resources(section: Vector2i) -> void:
+ 		label.text=Settlement.REGIONS[section][0].to_upper()
+ 		label.position=approach+Vector3(0,1.6,-1.2)
+ 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		label.no_depth_test=true
+ 		label.font_size=38
+ 		label.pixel_size=0.012
+ 		region_root.add_child(label)
+@@ -1511,6 +1516,7 @@ func _create_world_signs() -> void:
+ 		marker.position=center+Vector3(0,0.45,0)
+ 		marker.set_meta("region_marker",true)
+ 		marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		marker.no_depth_test=true
+ 		marker.font_size=32
+ 		marker.outline_size=6
+ 		marker.pixel_size=0.011
+@@ -1708,6 +1714,7 @@ func _create_risk_visuals() -> void:
+ 	gate_label=Label3D.new()
+ 	gate_label.position=Threats.GATE+Vector3(0,3.12,-0.65)
+ 	gate_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++	gate_label.no_depth_test=true
+ 	gate_label.pixel_size=0.012
+ 	gate_label.font_size=34
+ 	gate_label.outline_size=8
+@@ -1731,6 +1738,7 @@ func _rebuild_risk_markers() -> void:
+ 		label.text=Threats.SITE_NAMES[i]
+ 		label.position=Vector3(0,1.4,0)
+ 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		label.no_depth_test=true
+ 		label.pixel_size=0.011
+ 		label.font_size=36
+ 		node.add_child(label)
+@@ -1755,6 +1763,7 @@ func _sync_risk_units() -> void:
+ 		label.name="HP"
+ 		label.position.y=1.6
+ 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
++		label.no_depth_test=true
+ 		label.pixel_size=0.01
+ 		label.font_size=31
+ 		label.outline_size=6
+diff --git a/tests/look_tests.gd b/tests/look_tests.gd
+new file mode 100644
+index 0000000..601bba4
+--- /dev/null
++++ b/tests/look_tests.gd
+@@ -0,0 +1,84 @@
++extends SceneTree
++## Look & animation wiring: clips follow sim state, feet stay planted, crowds desync,
++## labels stay visible. (Palette checks are added by the art-track palette patch.)
++const MAIN = preload("res://scenes/main.tscn")
++const World = preload("res://scripts/world/bootstrap_world.gd")
++const ActorModel = preload("res://scripts/view/actor_model.gd")
++var n := 0
++var fail := 0
++func _initialize() -> void:
++	call_deferred("_run")
++func check(ok: bool, caption: String) -> void:
++	n += 1
++	if ok:
++		print("PASS: ", caption)
++	else:
++		fail += 1
++		printerr("FAIL: ", caption)
++func new_world() -> World:
++	var world := MAIN.instantiate() as World
++	root.add_child(world)
++	world.set_physics_process(false)
++	world.player.set_physics_process(false)
++	return world
++
++func _run() -> void:
++	var world := new_world()
++	var r0: ActorModel = world.recruits[0].get_node("Figure")
++	var r1: ActorModel = world.recruits[1].get_node("Figure")
++
++	# --- locomotion keeps feet planted: playback speed = ground speed / clip's natural speed
++	var s := r0.scale_factor
++	var slow: Array = r0.locomotion(0.8 * s, false)
++	var fast: Array = r0.locomotion(3.0 * s, false)
++	var laden: Array = r0.locomotion(3.0 * s, true)
++	check(slow[0] == "walk" and is_equal_approx(slow[1], 0.8 / ActorModel.WALK_SPEED), "slow movement walks at matched speed (%s %.2f)" % slow)
++	check(fast[0] == "run" and is_equal_approx(fast[1], 3.0 / ActorModel.RUN_SPEED), "fast movement runs at matched speed (%s %.2f)" % fast)
++	check(laden[0] == ("carry_run" if r0.player.has_animation("carry_run") else "run"), "fast carriers use the carry run when the rig has it (%s)" % laden[0])
++	check(r0.locomotion(0.0, true)[0] == "carry_walk" and r0.locomotion(0.0, false)[1] == 1.0, "standing still keeps normal playback")
++	check(r0.locomotion(50.0, false)[1] <= 1.6, "playback speed is clamped")
++
++	# --- clips follow sim state
++	var rec = world.recruits[0]
++	for state_name in ["operating", "building", "gathering"]:
++		rec.sim.state = state_name
++		rec.sim.cargo = 0
++		rec._shown = rec.sim.position
++		r0._last_point = rec._shown
++		rec._process(0.1)
++		var want: String = {"operating": "operate", "building": "build", "gathering": ("gather_chop" if rec.role == "wood" else "gather_pick")}[state_name]
++		check(r0.clip == want, "worker in state %s plays %s (got %s)" % [state_name, want, r0.clip])
++	rec.sim.state = "idle"
++	rec._process(0.1)
++	check(r0.clip == "idle", "idle worker 0 plays idle")
++	var rec1 = world.recruits[1]
++	rec1.sim.state = "idle"
++	rec1._process(0.1)
++	check(r1.clip == "idle_2", "every third worker uses the look-around idle variant (got %s)" % r1.clip)
++
++	# --- crowds desync: two figures entering the same idle start at different phases
++	var a: ActorModel = world.recruits[0].get_node("Figure")
++	var b: ActorModel = world.recruits[2].get_node("Figure")
++	a.clip = ""; b.clip = ""
++	a.play("idle"); b.play("idle")
++	check(absf(a.player.current_animation_position - b.player.current_animation_position) > 0.01, "idle phases differ between figures")
++
++	# --- infected flinch when struck
++	var walker = world.walkers[0]
++	var wf: ActorModel = walker.get_node("Figure")
++	walker.sim.flash = 0.2
++	walker._pose_figure()
++	check(wf.clip == "hit", "struck infected plays the hit flinch (got %s)" % wf.clip)
++
++	# --- billboard labels are never hidden behind geometry
++	var hidden := 0
++	for label in world.find_children("*", "Label3D", true, false):
++		var l := label as Label3D
++		if l.billboard == BaseMaterial3D.BILLBOARD_ENABLED and not l.no_depth_test:
++			hidden += 1
++	check(hidden == 0, "billboard labels draw over geometry (%d without no_depth_test)" % hidden)
++
++	world.queue_free()
++	await process_frame
++	print("Look and animation wiring: ", n - fail, "/", n)
++	quit(0 if fail == 0 else 1)
+diff --git a/tests/run_gate.sh b/tests/run_gate.sh
+index 6a4bac4..b64e7f8 100755
+--- a/tests/run_gate.sh
++++ b/tests/run_gate.sh
+@@ -5,7 +5,7 @@ GODOT="${GODOT:-godot}"
+ LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
+ mkdir -p "$LOGDIR"
+ status=0
+-for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests; do
++for t in run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests; do
+   [ -f "tests/$t.gd" ] || continue
+   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
+   timeout 240 "$GODOT" --headless $extra --path . --script "res://tests/$t.gd" > "$LOGDIR/$t.log" 2>&1
+-- 
+2.43.0
+

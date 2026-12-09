@@ -19,13 +19,35 @@ func check(ok: bool, caption: String) -> void:
 const DAY := 1200
 const DUSK := 900
 func make(seed_value: int = 501, day: int = 0) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
+	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
+	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
+	sim.clock.season_days = [3, 3, 2, 3]
+	# PD-20: the shipped game has cosmetic night and no lamp posts. These fixtures test the old
+	# bed/lamp rules, so they switch them back on (night_sleep) and allow the retired lamp post.
+	sim.daynight.night_sleep = true
+	sim.settlement.allow_retired = true
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	sim.clock.ticks = day * DAY
+	deep_start_nodes(sim)
 	return sim
+## Phase 3 nodes deplete and are scattered; these checks measure season and night rules at the
+## starting clusters (lamps light the wood goal), so the fixtures keep only the starting nodes and
+## make them deep enough that nobody runs out or walks off to another tree.
+func deep_start_nodes(sim: SimWorld) -> void:
+	for id in sim.fields.order.duplicate():
+		if str(id) in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"]:
+			sim.fields.nodes[id]["units"] = 900
+			sim.fields.nodes[id]["max"] = 900
+		else:
+			sim.fields._remove(id)
+	sim.fields._sync_blocking()
 func stock(sim: SimWorld, goods: Dictionary) -> void:
 	for good in goods:
 		sim.inventory.receive_worker(good, int(goods[good]))
@@ -258,6 +280,8 @@ func _run() -> void:
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
+	world.sim.daynight.night_sleep = true
+	world.sim.settlement.allow_retired = true
 	world.settlement.tier = "engineers"
 	world.inventory.receive_worker("wood", 24)
 	world.inventory.receive_worker("fuel", 4)
@@ -277,6 +301,7 @@ func _run() -> void:
 	root.add_child(restored)
 	restored.set_physics_process(false)
 	restored.player.set_physics_process(false)
+	restored.sim.daynight.night_sleep = true
 	check(restored.load_checkpoint(path), "checkpoint restores")
 	var parts_a: Dictionary = world.sim.state_parts()
 	var parts_b: Dictionary = restored.sim.state_parts()
@@ -308,7 +333,7 @@ func _run() -> void:
 	for record in v10["workers"]:
 		record.erase("sleeping")
 	var migrated := Save.decode(v10, cfg)
-	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["data"]["daynight"]["lamps"].size() == 1, "a v10 save migrates: lamps start empty and nobody is asleep")
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION and migrated["data"]["daynight"]["lamps"].is_empty(), "a v10 save migrates: nobody is asleep, and (PD-20, owner rule change: lamp posts are retired) its lamp post is removed and refunded")
 	for item in [world, restored]:
 		item.queue_free()
 	await process_frame

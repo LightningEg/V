@@ -49,7 +49,7 @@ func _run() -> void:
 	var flow := Ledger.new(20,80,{})
 	worker.request_role("wood")
 	check(worker.state == "outbound" and worker.cargo == 0,"worker starts physical travel")
-	for i in range(400):
+	for i in range(1500):
 		worker.step(0.1,flow)
 	check(flow.stock_snapshot()["wood"] >= 8,"worker automatically gathers and deposits repeatedly")
 	check(flow.stock_snapshot()["food"] == 0,"worker produces assigned resource only")
@@ -77,7 +77,7 @@ func _run() -> void:
 	root.add_child(blocked_worker)
 	var small := Ledger.new(20,3,{"food":2})
 	blocked_worker.request_role("wood")
-	for i in range(450):
+	for i in range(2500):
 		blocked_worker.step(0.1,small)
 	check(blocked_worker.state == "blocked" and blocked_worker.cargo == 7 and small.stock_total() == 3,"full stock blocks worker with conserved remainder")
 	blocked_worker.request_role("guard")
@@ -111,7 +111,7 @@ func _run() -> void:
 	world.player.reset_position()
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	for i in range(500):
+	for i in range(3000):
 		for recruit in world.recruits:
 			recruit.step(0.1,world.inventory)
 	check(world.inventory.stock_snapshot()["scrap"] > 8,"scene worker increases shared HQ stock")

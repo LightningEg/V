@@ -2,6 +2,7 @@ extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Content = preload("res://scripts/core/content.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -16,23 +17,32 @@ const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):
 ## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
 ## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
-const HOLDER_KINDS := ["depot","woodcutter_lodge","scavenger_hut","forager_hut"]
-const HUT_GOODS := {"woodcutter_lodge":"wood","scavenger_hut":"scrap","forager_hut":"food"}
+const HOLDER_KINDS := ["depot","camp"]
+## A Camp stores the raw goods people gather (M1-06); a warehouse takes everything.
+const CAMP_GOODS := ["wood","scrap","food"]
 var ledger: Ledger
 var cfg: Dictionary
 var owned := {Vector2i(1,1):true}
+## Phase A fog: sections the hero has seen. The nine home sections always count as revealed.
+var revealed: Dictionary={}
+## Phase D: sections holding an uncleared infected nest (section -> nest name); set by sim_nests.
+var nest_sections: Dictionary={}
 var buildings: Array[Dictionary]=[]
 ## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
 var sites: Array[Dictionary]=[]
 var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
+## Cells with a live resource node (tree, scrap pile, bush): not buildable until gathered (Phase 3).
+var node_cells := {}
 var nav: AStarGrid2D
 var worker_nav: AStarGrid2D
 var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
 var restoring_layout:=false
+## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
+var allow_retired:=false
 ## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
 var blueprints: Dictionary={}
 ## The settlement tier (set by housing): buildings unlock with it.
@@ -66,8 +76,10 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	_rebuild_nav()
 
 func _reserve_rect(rect: Rect2) -> void:
-	for x in range(GRID):
-		for y in range(GRID):
+	var low:=Vector2i(maxi(Valley.CELL_MIN,floori((rect.position.x+LIMIT)/STEP)-1),maxi(Valley.CELL_MIN,floori((rect.position.y+LIMIT)/STEP)-1))
+	var high:=Vector2i(mini(Valley.CELL_MAX,ceili((rect.end.x+LIMIT)/STEP)+1),mini(Valley.CELL_MAX,ceili((rect.end.y+LIMIT)/STEP)+1))
+	for x in range(low.x,high.x+1):
+		for y in range(low.y,high.y+1):
 			var c := Vector2i(x,y)
 			if cell_rect(c).intersects(rect):
 				reserved[c]=true
@@ -106,10 +118,66 @@ func cell_center(c: Vector2i) -> Vector3:
 	return Vector3(p.x,0,p.y)
 
 func section_of(c: Vector2i) -> Vector2i:
-	return Vector2i(c.x/SECTION,c.y/SECTION)
+	return Vector2i(floori(float(c.x)/SECTION),floori(float(c.y)/SECTION))
 
+## Any 2 m cell of the valley (Phase A: -8..39; the home town is 0..23).
 func valid_cell(c: Vector2i) -> bool:
-	return c.x>=0 and c.y>=0 and c.x<GRID and c.y<GRID
+	return c.x>=Valley.CELL_MIN and c.y>=Valley.CELL_MIN and c.x<=Valley.CELL_MAX and c.y<=Valley.CELL_MAX
+
+func is_revealed(section: Vector2i) -> bool:
+	return Valley.is_home(section) or revealed.has(section)
+
+## Reveal the section a point is in and any section within `radius` m of it. Returns the newly
+## revealed sections (fog lifts only by walking; nothing is revealed while the app is closed).
+func reveal_around(p: Vector3, radius: float) -> Array:
+	var fresh: Array=[]
+	for dx in [-radius,0.0,radius]:
+		for dz in [-radius,0.0,radius]:
+			var s:=Valley.section_at(Vector3(p.x+dx,0,p.z+dz))
+			if Valley.valid_section(s) and not is_revealed(s) and not fresh.has(s):
+				fresh.append(s)
+	for s in fresh:
+		revealed[s]=true
+	if not fresh.is_empty():
+		revision+=1
+	return fresh
+
+## A section's name and what it offers (home regions from REGIONS, the valley from Valley.OUTER).
+static func region_info(section: Vector2i) -> Array:
+	if REGIONS.has(section):
+		return REGIONS[section]
+	if Valley.OUTER.has(section):
+		return [Valley.OUTER[section][0],Valley.OUTER[section][2]]
+	return ["Unknown",""]
+
+## Why a section cannot be claimed right now ("" when it can): the checklist the claim card shows.
+func claim_problems(section: Vector2i,assigned: bool) -> Array:
+	var out: Array=[]
+	if owned.has(section):
+		return ["You own this land."]
+	if not Valley.valid_section(section):
+		return ["Outside the valley."]
+	if not is_revealed(section):
+		out.append("Explore it first: walk there to lift the fog.")
+	elif nest_sections.has(section):
+		out.append("Clear the %s first (fight the infected there)." % nest_sections[section])
+	var next_to:=false
+	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		if owned.has(section+d):
+			next_to=true
+	if not next_to:
+		out.append("It must touch land you own.")
+	if not opening_complete(assigned):
+		out.append("Finish the opening goal (deposit wood and scrap, give someone a job).")
+	if not (has_building("depot") or has_building("guard_post")):
+		out.append("Build a Warehouse or a Guard post first.")
+	var short:=false
+	for kind in cost("claim"):
+		if ledger.available(kind)<int(cost("claim")[kind]):
+			short=true
+	if short:
+		out.append("Needs "+_goods_text(cost("claim"))+" in storage.")
+	return out
 
 func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
 	var result: Array[Vector2i]=[]
@@ -213,7 +281,7 @@ func opening_complete(assigned: bool) -> bool:
 	return assigned and int(p["wood"])>=int(goal["wood"]) and int(p["scrap"])>=int(goal["scrap"])
 
 func adjacent(section: Vector2i) -> bool:
-	if section.x<0 or section.y<0 or section.x>=3 or section.y>=3 or owned.has(section):
+	if not Valley.valid_section(section) or owned.has(section) or not is_revealed(section):
 		return false
 	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 		if owned.has(section+d):
@@ -221,8 +289,11 @@ func adjacent(section: Vector2i) -> bool:
 	return false
 
 func claim(section: Vector2i,assigned: bool) -> bool:
+	if nest_sections.has(section) and is_revealed(section):
+		last_result="Clear the %s first." % nest_sections[section]
+		return false
 	if not adjacent(section):
-		last_result="Select an adjacent unowned section."
+		last_result="Explore it first (walk there)." if Valley.valid_section(section) and not is_revealed(section) and not owned.has(section) else "Select an adjacent unowned section."
 		return false
 	if not opening_complete(assigned) or not (has_building("depot") or has_building("guard_post")):
 		last_result="Complete deposits, assign a recruit, build a depot or guard post."
@@ -233,12 +304,12 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 		return false
 	owned[section]=true
 	revision+=1
-	last_result=REGIONS[section][0]+" claimed · "+REGIONS[section][1]
+	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
 func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
-	grid.region=Rect2i(0,0,48,48)
+	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
 	var blocks:=obstacles.duplicate()
@@ -252,8 +323,8 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	if avoid_arena:
 		blocks.append(Rect2(6,-14,8,6))
 	grid.set_meta("blocks",blocks)
-	for i in range(48):
-		for c in [Vector2i(i,0),Vector2i(i,47),Vector2i(0,i),Vector2i(47,i)]:
+	for i in range(Valley.NAV_MIN,Valley.NAV_MAX+1):
+		for c in [Vector2i(i,Valley.NAV_MIN),Vector2i(i,Valley.NAV_MAX),Vector2i(Valley.NAV_MIN,i),Vector2i(Valley.NAV_MAX,i)]:
 			grid.set_point_solid(c,true)
 	for rect in blocks:
 		var padded: Rect2=rect.grow(0.7)
@@ -261,8 +332,8 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 		# floating-point edges; exact has_point preserves former semantics.
 		var low:=Vector2i(floori(padded.position.x+23.5),floori(padded.position.y+23.5))
 		var high:=Vector2i(ceili(padded.end.x+23.5),ceili(padded.end.y+23.5))
-		for x in range(maxi(1,low.x),mini(46,high.x)+1):
-			for y in range(maxi(1,low.y),mini(46,high.y)+1):
+		for x in range(maxi(Valley.NAV_MIN+1,low.x),mini(Valley.NAV_MAX-1,high.x)+1):
+			for y in range(maxi(Valley.NAV_MIN+1,low.y),mini(Valley.NAV_MAX-1,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
 	for point in path_scale:
@@ -272,7 +343,7 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 	return grid
 
 func nav_id(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(floori(p.x+LIMIT),0,47),clampi(floori(p.z+LIMIT),0,47))
+	return Vector2i(clampi(floori(p.x+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX),clampi(floori(p.z+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX))
 
 func nav_point(id: Vector2i) -> Vector3:
 	return Vector3(id.x-23.5,0,id.y-23.5)
@@ -281,7 +352,7 @@ func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 	var id:=nav_id(p)
 	if not g.is_point_solid(id) and segment_clear(p,nav_point(id),g):
 		return id
-	var best:=Vector2i(-1,-1)
+	var best:=g.region.end
 	var distance:=INF
 	for x in range(-2,3):
 		for y in range(-2,3):
@@ -299,9 +370,9 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	var a:=_nearest(from,g)
 	var b:=nav_id(to)
 	# Never report arrival at a substitute destination behind a blocker.
-	if absf(to.x)>=23.5 or absf(to.z)>=23.5 or g.is_point_solid(b) or not segment_clear(nav_point(b),to,g):
+	if not Valley.inside(to) or g.is_point_solid(b) or not segment_clear(nav_point(b),to,g):
 		return result
-	if a.x<0 or b.x<0:
+	if not g.region.has_point(a):
 		return result
 	var cache: Dictionary=g.get_meta("routes",{})
 	var key:=Vector4i(a.x,a.y,b.x,b.y)
@@ -339,7 +410,7 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 		for clearance in [1.05,1.45,1.85,2.25]:
 			var extent:=rect.size.x*0.5 if side.x!=0 else rect.size.y*0.5
 			var p: Vector2=center+side*(extent+float(clearance))
-			if absf(p.x)>=23.5 or absf(p.y)>=23.5:
+			if not Valley.inside(Vector3(p.x,0,p.y)):
 				continue
 			var id:=nav_id(Vector3(p.x,0,p.y))
 			if g.is_point_solid(id):
@@ -382,6 +453,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	if kind=="paving":
 		return {"ok":false,"reason":"Use the paving command on a cell."}
 	var building_spec:=spec(kind)
+	if not restoring_layout and not allow_retired and bool(building_spec.get("retired",false)):
+		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
 	if not restoring_layout and not has_blueprint(kind):
 		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
 	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
@@ -402,6 +475,9 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 			return {"ok":false,"reason":"Keep each building within one section."}
 		if reserved.has(c) or occupied.has(c):
 			return {"ok":false,"reason":"Occupied or protected cell."}
+		if not restoring_layout and node_cells.has(c):
+			var what: String={"wood":"A tree","scrap":"A scrap pile","food":"A berry bush"}.get(str(node_cells[c]),"A resource")
+			return {"ok":false,"reason":"%s is in the way. Gather it first." % what}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
 		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
 	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
@@ -571,8 +647,8 @@ func _register_holder(building: Dictionary) -> void:
 		ledger.set_holder_capacity(id,capacity)
 	else:
 		ledger.add_holder(id,capacity,building["access"])
-		if HUT_GOODS.has(kind):
-			ledger.set_filter(id,[HUT_GOODS[kind]])
+		if kind=="camp":
+			ledger.set_filter(id,CAMP_GOODS)
 
 func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
@@ -674,6 +750,13 @@ func coverage(point: Vector3,radius: float) -> int:
 		if b["kind"]=="guard_post" and Vector3(point.x,0,point.z).distance_to(b["access"])<=radius:
 			count+=1
 	return count
+
+## Phase B: ground a neighbor settlement stands on (blocks building and walking, like a wall).
+func add_static_block(rect: Rect2) -> void:
+	_add_static(rect)
+
+func rebuild_navigation() -> void:
+	_rebuild_nav()
 
 func _rebuild_nav() -> void:
 	nav=_make_nav([])
@@ -838,7 +921,7 @@ func regional_factor(role: String) -> float:
 func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
 	restoring_layout=true
 	# Called only on a fresh staged settlement, never the live session.
-	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>9 or records.size()>576:
+	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>36 or records.size()>576:
 		return false
 	for i in range(1,sections.size()):
 		if not sections[i] is Vector2i or not adjacent(sections[i]):

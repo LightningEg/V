@@ -22,7 +22,7 @@ func make(seed_value: int, wood: int = 40, scrap: int = 40) -> SimWorld:
 	sim.setup(Config.load_data(), seed_value)
 	sim.inventory.receive_worker("wood", wood)
 	sim.inventory.receive_worker("scrap", scrap)
-	sim.hero.teleport(Vector3(-20, 0.8, -20))
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 func assign(sim: SimWorld, id: int, role: String) -> void:
 	var result: Dictionary = sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role, "quantity": 1})
@@ -68,11 +68,13 @@ func _run() -> void:
 
 	# --- A site never completes without delivered materials.
 	run(sim, 60 * 10)
-	assign(sim, 0, "builder")
-	assign(sim, 1, "builder")
+	# M1-01: Makers and Unassigned people also carry, so "nobody carries" means everyone gathers.
+	assign(sim, 0, "wood")
+	assign(sim, 1, "scrap")
+	assign(sim, 2, "food")
 	run(sim, 6000)
 	var site = sim.sites[sim.site_ids()[0]]
-	check(site.work_done == 0 and site.delivered_total() == 0 and not sim.settlement.sites.is_empty(), "builders alone cannot build: no materials, no progress")
+	check(site.work_done == 0 and site.delivered_total() == 0 and not sim.settlement.sites.is_empty(), "nobody carrying (everyone gathers): no materials, no progress")
 	sim.hero.teleport(site.point)
 	run(sim, 3000)
 	check(site.work_done == 0 and site.state == "waiting_materials", "the hero standing at a site without materials builds nothing (waiting for materials)")
@@ -94,7 +96,7 @@ func _run() -> void:
 	check(crew.inventory.stock_snapshot()["wood"] == stock_wood - int(cost["wood"]) and crew.inventory.stock_snapshot()["scrap"] == stock_scrap - int(cost["scrap"]), "materials were consumed exactly once, by delivery")
 	check(everywhere(crew, "wood") == stock_wood and everywhere(crew, "scrap") == stock_scrap, "goods are conserved through construction (stock + backpacks + sites + consumed)")
 	var shares: Dictionary = crew.role_facts()
-	check(shares.has("builder") and float(shares["builder"]["working"]) > 0.0, "builders report time working as a fact")
+	check(shares.has("maker") and float(shares["maker"]["working"]) > 0.0, "Makers (the old builders) report time working as a fact")
 
 	# --- Hero builds, and faster than one worker (hero.site_work_factor).
 	var hero_sim := make(204)
