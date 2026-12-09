@@ -40,6 +40,7 @@ func assign(sim: SimWorld, id: int, role: String) -> void:
 func _run() -> void:
 	_data_and_mapping()
 	_behaviour()
+	_counts()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -118,6 +119,62 @@ func _behaviour() -> void:
 	assign(pin, 0, "maker")
 	var staffed: Dictionary = pin.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
 	check(staffed["ok"] and pin.workers[0].workplace == "" and pin.workers[1].workplace == well, "(+) pins an Unassigned person, not the Maker who is the builder for a waiting site")
+
+## M1-02: job counts with trait-based picking.
+func _counts() -> void:
+	var cfg := Config.load_data()
+	var trait_ids: Array = cfg["content"]["roles"]["traits"].map(func(t): return t["id"])
+	check(trait_ids.has("trader") and trait_ids.has("green_thumb") and Config.validate(cfg).is_empty(), "M1-02: the Trader and Green thumb traits exist")
+	var sim := fixture(810)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.workers[1].survivor_trait = "handy"
+	sim.workers[2].survivor_trait = "strong"
+	sim.workers[3].survivor_trait = ""
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(r["ok"] and sim.workers[2].requested_role == "hauler" and sim.workers[1].requested_role == "unassigned", "+1 Hauler picks the Strong person over a Handy one (%s)" % r["reason"])
+	r = sim.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": 1})
+	check(r["ok"] and sim.workers[1].requested_role == "maker", "+1 Maker picks the Handy person")
+	var counts: Dictionary = sim.job_counts()
+	check(counts["hauler"] == 1 and counts["maker"] == 1 and counts["unassigned"] == 3 and counts["guard"] == 0, "the snapshot counts match (%s)" % str(counts))
+	# With nobody Unassigned, + takes from the largest other job.
+	for i in range(3):
+		sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+	check(sim.job_counts()["unassigned"] == 0 and sim.job_counts()["gatherer"] == 3, "+1 Gatherer takes the Unassigned first")
+	r = sim.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(r["ok"] and sim.job_counts()["gatherer"] == 2 and sim.job_counts()["hauler"] == 2, "with nobody Unassigned, + takes someone from the largest other job (%s)" % str(sim.job_counts()))
+	# - never takes a pinned person.
+	var pin := fixture(811)
+	for kind in ["wood", "scrap", "food"]:
+		pin.faction.set_target(kind, 0)
+	pin.settlement.place("sawmill", spot(pin, "sawmill"), false, [])
+	pin.sync_stations()
+	assign(pin, 0, "maker")
+	assign(pin, 1, "maker")
+	pin.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": pin.station_ids()[0]})
+	r = pin.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": -1})
+	check(r["ok"] and pin.workers[0].requested_role == "maker" and pin.workers[1].requested_role == "unassigned", "-1 Maker returns the unpinned one and never the pinned person")
+	r = pin.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": -1})
+	check(not r["ok"] and pin.workers[0].requested_role == "maker", "and says so when only the pinned person is left (%s)" % r["reason"])
+	var none := fixture(812)
+	r = none.apply({"cmd": "jobs", "action": "count", "job": "trader", "delta": -1})
+	check(not r["ok"], "-1 with nobody in that job is refused")
+	# Deterministic for a seed.
+	var picks: Array = []
+	for i in range(2):
+		var a := fixture(813)
+		for kind in ["wood", "scrap", "food"]:
+			a.faction.set_target(kind, 0)
+		a.debug_admit_survivor()
+		a.workers[3].survivor_trait = "quick"
+		a.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+		picks.append(a.workers.map(func(w): return w.requested_role))
+	check(picks[0] == picks[1] and a_is_quick_hauler(picks[0]), "picking is deterministic for a seed")
+
+func a_is_quick_hauler(roles: Array) -> bool:
+	return roles[3] == "hauler"
 
 func _old_save() -> void:
 	var cfg := Config.load_data()

@@ -11,6 +11,19 @@ const LEGACY := {"idle": "unassigned", "generalist": "unassigned", "transporter"
 static func canonical(role: String) -> String:
 	return str(LEGACY.get(role, role))
 
+## The job a role counts as: directed wood / scrap / food are Gatherers.
+static func job_of(role: String) -> String:
+	role = canonical(role)
+	return "gatherer" if DIRECTED.has(role) else role
+
+## Traits that suit a job (M1-02): the "+" button picks the best fit.
+const FIT := {"hauler": ["strong", "quick"], "maker": ["handy", "green_thumb"], "trader": ["trader"], "guard": ["brave"], "gatherer": []}
+## Jobs the player can set a count for.
+const COUNTED := ["gatherer", "hauler", "maker", "trader"]
+
+static func fits(trait_id: String, job: String) -> bool:
+	return FIT.get(job, []).has(trait_id)
+
 static func valid(role: String) -> bool:
 	return ALL.has(role)
 

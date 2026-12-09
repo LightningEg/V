@@ -75,6 +75,13 @@
       "effect": {
         "farm": 0.15
       }
+    },
+    {
+      "id": "trader",
+      "name": "Trader",
+      "effect": {
+        "price": 0.05
+      }
     }
   ],
   "specialist": {
