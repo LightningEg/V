@@ -62,11 +62,15 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.strategy_panel.build_panel),"build panel within portrait "+tag)
-		var scroll: ScrollContainer=world.strategy_panel.build_panel.get_child(0)
-		scroll.scroll_vertical=int(scroll.get_v_scroll_bar().max_value)
-		await wait_layout()
 		if dims==Vector2i(540,960):
 			capture("build-"+tag)
+		world.strategy_panel._show_view("land")
+		world._update_hud()
+		await wait_layout()
+		check(inside(world.strategy_panel.build_panel),"build land view within portrait "+tag)
+		if dims==Vector2i(540,960):
+			capture("build-land-"+tag)
+		world.strategy_panel._show_view("buildings")
 		world.hud.management_tab="chains"
 		world.chains_panel.select("tools")
 		world._update_hud()
@@ -85,7 +89,11 @@ func _run() -> void:
 		await wait_layout()
 		check(inside(world.groups_panel.panel),"guard groups panel fits "+tag)
 		if dims==Vector2i(540,960):
+			world._groups_command({"cmd":"faction","action":"guard","id":0,"value":"HQ watch"})
+			await wait_layout()
 			capture("groups-"+tag)
+			world._groups_command({"cmd":"faction","action":"assign","id":0,"value":"unassigned"})
+			world.groups_panel.message.text=""
 		world.hud.management_tab="gear"
 		world._update_hud()
 		await wait_layout()

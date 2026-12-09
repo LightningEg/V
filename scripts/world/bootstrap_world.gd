@@ -1063,10 +1063,24 @@ func _update_hud() -> void:
 		p.offset_top=panel_top
 	if faction_panel.panel.visible:
 		faction_panel.fit_to_content()
+	for p in [strategy_panel.build_panel,groups_panel.panel]:
+		if p.visible:
+			_fit_panel_to_content(p)
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
 	mobile.manage_button.visible=manage_available() and not paused_game and not guide_open and not guided_return
+
+## A management panel is only as tall as its content (capped at the screen), so short tabs leave
+## the world visible below them; long ones (the building cards) still scroll.
+func _fit_panel_to_content(p: PanelContainer) -> void:
+	var scroll := p.get_child(0) as ScrollContainer
+	if scroll==null or scroll.get_child_count()==0:
+		return
+	var view_h: float=get_viewport().get_visible_rect().size.y
+	var bottom: float=preload("res://scripts/ui/safe_area.gd").margins(get_viewport()).w
+	var wanted: float=p.offset_top+(scroll.get_child(0) as Control).get_combined_minimum_size().y+24.0
+	p.offset_bottom=-maxf(bottom,view_h-wanted)
 
 ## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
 func _update_goal_ribbon() -> void:

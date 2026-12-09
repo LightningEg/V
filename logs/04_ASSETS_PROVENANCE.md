@@ -83,3 +83,4 @@ props for the input/output piles), plus three CC0 KayKit parts re-coloured to th
 ### 2026-12-09 — management tab icons
 `assets/ui/icons/tabs/{people,build,facts,chains,trade,guards,hero,auto,risk,cache,close}.svg`: original hand-written SVG
 (64×64, the existing icon outline colour #2B2B28 and palette fills), made in this repository for the icon tab bar. No third-party source.
+`assets/ui/icons/orders/{guard,follow,patrol,escort}.svg` (Guards tab orders): original hand-written SVG, same style, 2026-12-09.
