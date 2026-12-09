@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Roles = preload("res://scripts/core/roles.gd")
 ## Phase C "Trade" tab: trade routes run by Haulers. Shows coins and route slots (from Trading
 ## posts), each Hauler on a route with what it is doing now, and a small form: pick a Hauler, a
 ## found village, one good to sell above a line and one good to buy below a line, then Start.
@@ -160,7 +161,7 @@ func refresh(world,show_panel: bool) -> void:
 	# Active routes.
 	var rows: Array=[]
 	for w in sim.workers:
-		if w.route_def.has("trade") and w.requested_role=="transporter":
+		if w.route_def.has("trade") and Roles.hauls(w.requested_role):
 			var r: Dictionary=w.route_def
 			var plan: Array=[]
 			if r["sell"]!="":
@@ -191,7 +192,7 @@ func refresh(world,show_panel: bool) -> void:
 	# Form options.
 	_haulers=[]
 	for w in sim.workers:
-		if w.requested_role=="transporter" and w.health_status=="healthy":
+		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
 			_haulers.append(w.recruit_id)
 	_villages=[]
 	for id in nb.order:

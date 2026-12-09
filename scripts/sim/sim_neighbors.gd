@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 ## Phase B (owner approved 2026-12-08): three permanent neighbor settlements in the valley and
 ## the valley coin. Each settlement is placed once from the seed in a section of its region type
 ## and never moves or leaves. It sells its specialty goods and wants others; prices move with its
@@ -261,7 +262,7 @@ func trade_slots() -> int:
 func trade_routes_used(except_id: int = -1) -> int:
 	var used := 0
 	for w in sim.workers:
-		if w.recruit_id != except_id and w.route_def.has("trade") and w.requested_role == "transporter":
+		if w.recruit_id != except_id and w.route_def.has("trade") and Roles.hauls(w.requested_role):
 			used += 1
 	return used
 
@@ -282,7 +283,7 @@ func affordable(id: String, good: String, qty: int) -> int:
 
 ## Why a route cannot be set ("" = it can). rule: {trade, sell, sell_above, buy, buy_below}.
 func route_problem(worker_id: int, rule: Dictionary) -> String:
-	if worker_id < 0 or worker_id >= sim.workers.size() or sim.workers[worker_id].requested_role != "transporter":
+	if worker_id < 0 or worker_id >= sim.workers.size() or not Roles.hauls(sim.workers[worker_id].requested_role):
 		return "Pick a Hauler (People tab: set someone to Hauler)."
 	var id := str(rule.get("trade", ""))
 	if not places.has(id) or not found(id):

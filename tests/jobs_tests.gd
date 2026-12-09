@@ -65,6 +65,9 @@ func _run() -> void:
 	var crew := make(101)
 	assign(crew, 0, "operator")
 	assign(crew, 1, "transporter")
+	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		crew.faction.set_target(kind, 0)
 	var scrap_before := scrap_everywhere(crew)
 	run(crew, 2400)
 	var bench = crew.stations[crew.station_ids()[0]]
@@ -72,8 +75,8 @@ func _run() -> void:
 	check(crew.strategy.ammo_locker > 0 or bench.output_total() > 0, "the transporter fed the bench and ammo flows on (locker %d, buffer %d)" % [crew.strategy.ammo_locker, bench.output_total()])
 	check(scrap_everywhere(crew) == scrap_before, "scrap is conserved across holders, backpacks, the bench and recipes")
 	var facts: Dictionary = crew.role_facts()
-	check(facts.has("operator") and facts.has("transporter") and float(facts["operator"]["working"]) > 0.3, "facts report per-role working share (operator %.0f%% working)" % (float(facts["operator"]["working"]) * 100.0))
-	check(float(facts["transporter"]["walking_loaded"]) > 0.0 and float(facts["transporter"]["walking_empty"]) > 0.0, "facts split transporter walking into loaded and empty")
+	check(facts.has("maker") and facts.has("hauler") and float(facts["maker"]["working"]) > 0.3, "facts report per-role working share (maker %.0f%% working)" % (float(facts["maker"]["working"]) * 100.0))
+	check(float(facts["hauler"]["walking_loaded"]) > 0.0 and float(facts["hauler"]["walking_empty"]) > 0.0, "facts split hauler walking into loaded and empty")
 	var shares: Dictionary = bench.fact_shares()
 	check(absf(float(shares["working"]) + float(shares["waiting_input"]) + float(shares["output_full"]) + float(shares["no_operator"]) - 1.0) < 0.001, "station fact shares add up to 100%")
 
@@ -86,7 +89,12 @@ func _run() -> void:
 
 	# --- An operator alone cannot fetch inputs (strictly in role).
 	var alone := make(103)
-	assign(alone, 0, "operator")
+	# M1-01: an operator is a Maker pinned to the station (an unpinned Maker also carries). Pin first,
+	# then make them a Maker, so no haul starts before the pin.
+	for kind in ["wood", "scrap", "food"]:
+		alone.faction.set_target(kind, 0) # Unassigned gatherers would drop scrap into the bench
+	check(alone.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": alone.station_ids()[0]})["ok"], "fixture: the person is pinned to the bench")
+	assign(alone, 0, "maker")
 	run(alone, 1500)
 	var alone_bench = alone.stations[alone.station_ids()[0]]
 	check(alone_bench.cycles == 0 and alone_bench.input_total() == 0 and alone_bench.state == "waiting_input", "operators never fetch inputs: the bench reports waiting for input")
@@ -189,6 +197,9 @@ func _run() -> void:
 		swap_sim.step()
 		guard += 1
 	var in_hand: int = worker.cargo
+	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		swap_sim.faction.set_target(kind, 0)
 	var total_before: int = scrap_everywhere(swap_sim)
 	assign(swap_sim, 0, "wood")
 	run(swap_sim, 800)
@@ -266,7 +277,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
 	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
-	check(world.recruits[1].requested_role == "transporter" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
+	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
 	var first: String = world.sim.job_board.priority_order[0]
 	check(world.faction_command("job_move", 1, "up", 1) and world.sim.job_board.priority_order[0] != first, "a priority category moves up with the panel command")
 	check(not world.faction_command("job_move", 0, "up", 1), "the top category cannot move further up")

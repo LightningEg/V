@@ -57,7 +57,7 @@ func _run() -> void:
 	var house2: Dictionary = content["tiers"]["house_daily_supplies"]["house_2"]
 	check(house2.size() == 4 and int(house2["food"]) == 4 and int(house2["water"]) == 2 and int(house2["tools"]) == 1 and int(house2["medicine"]) == 1, "household supplies match GDD 5.7")
 	check(not mutated(content, func(c): c["tiers"]["house_daily_supplies"]["shelter"]["gold"] = 1).is_empty(), "household supplies cannot name gold")
-	check(content["roles"]["traits"].size() == 6 and content["roles"]["specialist"]["actions"] == 200, "six traits and the 200-action specialist rule are data")
+	check(content["roles"]["traits"].size() == 7 and content["roles"]["specialist"]["actions"] == 200, "seven traits (M1-02 adds Trader) and the 200-action specialist rule are data")
 	# Caravans: finite, three to five offers, always a loss.
 	check(content["caravans"]["caravans"].size() == 4 and content["caravans"]["arrive_every_days"] == 6 and content["caravans"]["arrive_every_days_patrolled"] == 4 and content["caravans"]["stay_days"] == 3, "four caravans arrive every 6 days (4 if patrolled) and stay 3")
 	for caravan in content["caravans"]["caravans"]:

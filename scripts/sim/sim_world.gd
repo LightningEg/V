@@ -2,6 +2,7 @@ extends RefCounted
 ## Headless simulation root. Owns the authoritative models and the fixed-step
 ## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
 const Config = preload("res://scripts/core/balance_config.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
 const Economy = preload("res://scripts/systems/faction_economy.gd")
 const Strategy = preload("res://scripts/systems/strategy.gd")
@@ -195,9 +196,9 @@ func step_progress_seconds() -> float:
 func reconcile_guard_posts() -> void:
 	for id in faction.guard_posts.keys():
 		if not settlement.post_keys().has(faction.guard_posts[id]):
-			faction.assign(id, "idle")
+			faction.assign(id, "unassigned")
 			workers[id].guard_post = ""
-			workers[id].request_role("idle")
+			workers[id].request_role("unassigned")
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
 ## people). Players only ever get people through wanderers, rescues and caravans.
@@ -529,6 +530,15 @@ func _account_time(worker, delta: float, before: Vector3) -> void:
 	worker.time_in[bucket] = float(worker.time_in[bucket]) + delta
 
 ## Per-role shares of time (facts for the UI). Keys are role names; values map activity -> 0..1.
+## People per job (Unassigned, Gatherer, Hauler, Maker, Trader, Guard); healthy people only.
+func job_counts() -> Dictionary:
+	var counts := {"unassigned": 0, "gatherer": 0, "hauler": 0, "maker": 0, "trader": 0, "guard": 0}
+	for worker in workers:
+		if worker.health_status == "healthy":
+			var job: String = Roles.job_of(worker.requested_role)
+			counts[job] = int(counts.get(job, 0)) + 1
+	return counts
+
 func role_facts() -> Dictionary:
 	var sums := {}
 	for worker in workers:

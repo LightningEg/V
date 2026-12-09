@@ -107,6 +107,10 @@ func _run() -> void:
 	var rules := make()
 	rules.faction.set_target("wood", 300)
 	assign(rules, 0, "wood")
+	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
+	assign(rules, 1, "food")
+	assign(rules, 2, "food")
+	rules.faction.set_target("food", 0)
 	check(cmd(rules, {"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": 20})["ok"] and not cmd(rules, {"cmd": "jobs", "action": "worker_rule", "id": 0, "amount": 99999})["ok"], "gather-until accepts a limit inside storage and rejects an absurd one")
 	run(rules, 2500)
 	var wood_now: int = rules.inventory.stock_snapshot()["wood"]
@@ -238,6 +242,9 @@ func _run() -> void:
 	check(not cmd(packs, {"cmd": "jobs", "action": "recipe", "station": workshop, "recipe": "tools"})["ok"] and ws.recipe_id == "backpack_12", "a station holding goods refuses to switch (nothing stranded)")
 	var planks_total := everywhere(packs, "planks")
 	var scrap_total := everywhere(packs, "scrap")
+	# M1-01: Unassigned people gather, so nobody may gather while goods are counted.
+	for kind in ["wood", "scrap", "food"]:
+		packs.faction.set_target(kind, 0)
 	assign(packs, 0, "operator")
 	assign(packs, 1, "transporter")
 	run(packs, 2500)

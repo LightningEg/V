@@ -4,6 +4,7 @@ extends RefCounted
 ## what to materialize (new worker, building, section) without the sim touching nodes.
 ## View-level gating (hero position, UI state) stays with the caller.
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 
@@ -292,7 +293,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Pick a person and one of your stations."
 				return
 			var pinned = sim.workers[wid]
-			if wtarget != "" and pinned.requested_role not in ["operator", "generalist", "maker"]:
+			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
 				result["reason"] = "Only Makers work at stations."
 				return
 			pinned.workplace = wtarget
@@ -301,6 +302,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = true
 			var problem: String = board.pin_problem(pinned)
 			result["reason"] = ("Pinned to %s." % wtarget.replace("_", " ") if wtarget != "" else "Back to automatic.") + ((" " + problem) if problem != "" else "")
+		"count":
+			_job_count(sim, c, result)
 		"staff":
 			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
 			var sid := str(c.get("target", ""))
@@ -335,7 +338,11 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				# the walk home), so the pin would never begin: pick a person who can move.
 				if w.state == "path blocked":
 					continue
-				var rank := 0.0 if w.requested_role in ["operator", "maker"] else (1.0 if w.requested_role in ["idle", "generalist"] else 2.0)
+				var rank := 0.0 if w.requested_role == "maker" else (1.0 if w.requested_role == "unassigned" else 2.0)
+				# A Maker who is building, or while a site waits, is the builder: pinning them would stall
+				# the site, so they are the last choice (M1-01).
+				if w.requested_role == "maker" and (w.job.get("type") == "build" or not sim.site_ids().is_empty()):
+					rank = 3.0
 				var score: float = rank * 1000.0 + Vector3(w.position.x - station.point.x, 0.0, w.position.z - station.point.z).length()
 				if score < pick_score:
 					pick_score = score
@@ -343,7 +350,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if pick == null:
 				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
 				return
-			if pick.requested_role not in ["operator", "generalist", "maker"]:
+			if pick.requested_role not in ["unassigned", "maker"]:
 				sim.faction.assign(pick.recruit_id, "maker")
 				pick.request_role("maker")
 			pick.workplace = sid
@@ -389,7 +396,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var good := str(c.get("good", ""))
 			var src: Variant = c.get("from")
 			var dst: Variant = c.get("to")
-			if id < 0 or id >= sim.workers.size() or sim.workers[id].requested_role != "transporter" or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
+			if id < 0 or id >= sim.workers.size() or not Roles.hauls(sim.workers[id].requested_role) or not Inventory.KINDS.has(good) or not src is Dictionary or not dst is Dictionary or src == dst:
 				result["reason"] = "Routes need a transporter, a good, a source and a destination."
 				return
 			if not board.endpoint_exists(src, true) or not board.endpoint_exists(dst, false):
@@ -462,7 +469,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = sim.assign_pack(pid, size)
 			result["reason"] = "Backpack %d assigned." % size if result["ok"] else "No such backpack in stock, or the worker is carrying too much."
 		"role_pack":
-			var role := str(c.get("role", ""))
+			var role := Roles.canonical(str(c.get("role", "")))
 			var role_size := int(c.get("size", 8))
 			if not [8, 12, 16, 24].has(role_size):
 				result["reason"] = "Invalid backpack."
@@ -501,3 +508,58 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = "Filter set." if not goods.is_empty() else "Filter cleared: accepts everything."
 		_:
 			result["reason"] = "Unknown jobs action."
+
+## {cmd:"jobs", action:"count", job, delta:+1|-1} (M1-02): the player sets counts, the town picks the people.
+## +1 takes an Unassigned person first, else one from the largest other job; inside that pool the best trait
+## fit wins, then the lowest id. -1 returns the worst fit to Unassigned. Pinned people never move.
+static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
+	var job := Roles.canonical(str(c.get("job", "")))
+	var delta := int(c.get("delta", 0))
+	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
+		result["reason"] = "Pick a job and + or -."
+		return
+	var movable: Array = []
+	var tally := {}
+	for w in sim.workers:
+		if w.health_status != "healthy" or w.requested_role == "guard":
+			continue
+		var group: String = Roles.job_of(w.requested_role)
+		tally[group] = int(tally.get(group, 0)) + 1
+		if w.workplace == "":
+			movable.append(w)
+	if delta == 1:
+		var pool: Array = []
+		for w in movable:
+			if Roles.job_of(w.requested_role) == "unassigned":
+				pool.append(w)
+		if pool.is_empty():
+			var largest := ""
+			for group in tally:
+				if group != job and group != "unassigned" and (largest == "" or int(tally[group]) > int(tally[largest]) or (int(tally[group]) == int(tally[largest]) and str(group) < largest)):
+					largest = str(group)
+			for w in movable:
+				if largest != "" and Roles.job_of(w.requested_role) == largest:
+					pool.append(w)
+		if pool.is_empty():
+			result["reason"] = "Nobody free."
+			return
+		var best = null
+		for w in pool:
+			if best == null or (Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job)):
+				best = w
+		sim.apply({"cmd": "faction", "action": "assign", "id": best.recruit_id, "value": job})
+		result["ok"] = true
+		result["reason"] = "%s is now a %s." % [best.person_name if best.person_name != "" else "Someone", job.capitalize()]
+		return
+	var worst = null
+	for w in movable:
+		if Roles.job_of(w.requested_role) != job:
+			continue
+		if worst == null or (not Roles.fits(w.survivor_trait, job) and Roles.fits(worst.survivor_trait, job)) or (Roles.fits(w.survivor_trait, job) == Roles.fits(worst.survivor_trait, job) and w.recruit_id > worst.recruit_id):
+			worst = w
+	if worst == null:
+		result["reason"] = "Nobody to move."
+		return
+	sim.apply({"cmd": "faction", "action": "assign", "id": worst.recruit_id, "value": "unassigned"})
+	result["ok"] = true
+	result["reason"] = "%s is Unassigned now." % (worst.person_name if worst.person_name != "" else "Someone")

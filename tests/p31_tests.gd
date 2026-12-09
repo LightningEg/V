@@ -58,7 +58,7 @@ func _run() -> void:
 	worker.sim.position=entry
 	worker.position=entry
 	worker.role="wood"
-	worker.requested_role="idle"
+	worker.requested_role="unassigned"
 	worker.state="blocked"
 	worker.cargo=5
 	worker.cargo_kind="wood"
@@ -72,7 +72,7 @@ func _run() -> void:
 	check(worker.cargo==5 and ledger.stock_snapshot()==before and worker.state=="returning","worker cannot remotely deposit at removed depot")
 	for i in range(400):
 		worker.step(0.1,ledger)
-	check(worker.cargo==0 and worker.state=="idle" and worker.position.distance_to(worker.home)<0.25,"worker reroutes, deposits, returns home")
+	check(worker.cargo==0 and worker.state in ["idle","waiting"] and worker.position.distance_to(worker.home)<0.25,"worker reroutes, deposits, returns home")
 	check(ledger.stock_snapshot()["wood"]==before["wood"]+5,"worker cargo conserved")
 	worker.queue_free()
 	await process_frame

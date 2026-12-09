@@ -1,4 +1,5 @@
 extends RefCounted
+const Roles = preload("res://scripts/core/roles.gd")
 ## Runs transporters and operators (and generalists doing transport). Decision order for
 ## these roles: pick a job from the board, walk, pick up / deliver / operate, repeat.
 ## Transporters carry one good per trip; operators never fetch inputs; nobody drops cargo.
@@ -46,9 +47,10 @@ static func step(w, sim, delta: float) -> void:
 				w.job = {}
 				w.state = "waiting"
 			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
-				# A Maker leaves a station that cannot work (no inputs / output full) for better work.
+				# A Maker leaves a station at once for a site that can take work (sites come first), and
+				# leaves one that cannot work (no inputs / output full) for any carry job.
 				var here = sim.stations[w.job["station"]]
-				if not (here.has_inputs() and here.output_fits()) and (sim.job_board.best_build_site(w) != "" or not sim.job_board.best_transport_job(w).is_empty()):
+				if sim.job_board.best_build_site(w) != "" or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()):
 					w.job = {}
 					w.task = ""
 					w._pick_task()
@@ -164,7 +166,7 @@ static func _pickup(w, sim) -> void:
 		_deliver(w, sim)
 
 static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
-	return w.requested_role == "transporter" and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
+	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
 
 static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
 	var target: Vector3 = sim.job_board.point_of(endpoint)

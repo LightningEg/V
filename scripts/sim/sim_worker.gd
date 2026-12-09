@@ -3,10 +3,12 @@ extends RefCounted
 ## Movement is kinematic along AStarGrid2D routes; the view only displays it.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
-const JOB_ROLES := ["transporter", "operator", "builder"]
-const ALL_ROLES := ["idle", "wood", "scrap", "food", "guard", "transporter", "operator", "builder", "generalist", "gatherer", "maker"]
-## Roles that choose a task by need (Phase 3): Auto (generalist), Gatherer (any raw good) and Maker (build + operate).
-const TASK_ROLES := ["generalist", "gatherer", "maker"]
+const Roles = preload("res://scripts/core/roles.gd")
+## Jobs that wait at their workplace for the job runner: Hauler and Trader.
+const JOB_ROLES := ["hauler", "trader"]
+const ALL_ROLES := Roles.ALL
+## Jobs that choose a task by need: Unassigned (gather, carry or build by need), Gatherer (any raw good) and Maker (build + operate).
+const TASK_ROLES := ["unassigned", "gatherer", "maker"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
@@ -18,8 +20,8 @@ var in_flight_other := 0
 var work_factor := 1.0
 var recruit_id := 0
 var health_status := "healthy"
-var requested_role := "idle"
-var role := "idle"
+var requested_role := "unassigned"
+var role := "unassigned"
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0
@@ -68,6 +70,8 @@ var time_in := {"working": 0.0, "walking_loaded": 0.0, "walking_empty": 0.0, "wa
 
 ## The activity this worker is performing now (generalists switch between tasks).
 func work_kind() -> String:
+	if role in JOB_ROLES:
+		return "transporter"
 	return task if role in TASK_ROLES else role
 
 func configure(id: int, settings: Dictionary) -> void:
@@ -88,6 +92,7 @@ func configure(id: int, settings: Dictionary) -> void:
 	}
 
 func request_role(value: String) -> void:
+	value = Roles.canonical(value)
 	if health_status!="healthy" or not ALL_ROLES.has(value):
 		return
 	requested_role = value
@@ -115,13 +120,6 @@ func _start_role() -> void:
 	route.clear()
 	job = {}
 	task = ""
-	if role == "idle":
-		if settlement!=null and position.distance_to(home)>0.2:
-			route=settlement.worker_path(position,home)
-			state="going_home" if not route.is_empty() else "path blocked"
-		else:
-			state = "idle"
-		return
 	if role in JOB_ROLES:
 		# Transporters and operators wait at their workplace until the job runner gives them work.
 		state = "waiting"
@@ -172,9 +170,14 @@ func _pick_task() -> void:
 	elif role == "maker":
 		task = board.maker_choice(self)
 	else:
-		task = board.generalist_choice(self)
+		task = board.unassigned_choice(self)
 	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
+		# Unassigned with nothing to gather walks home and waits there.
+		if task == "" and role == "unassigned" and settlement != null and position.distance_to(home) > 0.2:
+			route = settlement.worker_path(position, home)
+			if not route.is_empty():
+				state = "going_home"
 		return
 	_head_out(task)
 
@@ -264,7 +267,7 @@ func step(delta: float, ledger: Ledger) -> void:
 			else:
 				_start_role()
 	if state == "idle":
-		if requested_role != role:
+		if requested_role != role or role in TASK_ROLES:
 			_start_role()
 	elif state=="waiting":
 		if role in TASK_ROLES and requested_role == role:
@@ -316,10 +319,11 @@ func step(delta: float, ledger: Ledger) -> void:
 					gather_node = ""
 					_start_role()
 	elif state=="going_home":
-		if requested_role!="idle":
+		if role == "unassigned" and task == "":
+			if _travel(delta):
+				state = "waiting"
+		else:
 			_start_role()
-		elif _travel(delta):
-			state="idle"
 	elif state == "returning":
 		if _travel(delta):
 			state = "blocked"
@@ -400,8 +404,8 @@ func ready_guard() -> bool:
 
 func casualty(status: String) -> void:
 	health_status=status
-	role="idle"
-	requested_role="idle"
+	role="unassigned"
+	requested_role="unassigned"
 	guard_post=""
 	route.clear()
 	elapsed=0.0
@@ -412,8 +416,8 @@ func casualty(status: String) -> void:
 func recover_health() -> void:
 	health_status="healthy"
 	state="idle"
-	requested_role="idle"
-	role="idle"
+	requested_role="unassigned"
+	role="unassigned"
 	route.clear()
 	guard_post=""
 	route_revision=-1

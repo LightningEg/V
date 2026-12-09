@@ -96,6 +96,9 @@ func _trip() -> void:
 	build_post(sim)
 	sim.inventory.receive_worker("scrap", 60)
 	hauler(sim, 0)
+	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
 	var start_scrap: int = sim.inventory.stock_snapshot()["scrap"]
 	var start_metal: int = sim.inventory.stock_snapshot()["metal"]
 	var their_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"]

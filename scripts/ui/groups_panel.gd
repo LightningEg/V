@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Roles = preload("res://scripts/core/roles.gd")
 ## Phase D "Guards" tab: guard groups (as many as you like). Each group shows its Guards and one
 ## order: Guard town, Follow me, Patrol a region (tap again for the next explored region) or
 ## Escort a Hauler (tap again for the next Hauler). Every Guard can be moved between groups.
@@ -96,7 +97,7 @@ static func patrol_targets(sim) -> Array:
 static func hauler_targets(sim) -> Array:
 	var out: Array=[]
 	for w in sim.workers:
-		if w.requested_role=="transporter" and w.health_status=="healthy":
+		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
 			out.append(w.recruit_id)
 	return out
 

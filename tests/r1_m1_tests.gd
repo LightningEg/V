@@ -1,0 +1,208 @@
+extends SceneTree
+## R1 milestone M1 (people and gathering): the six jobs of M1-01. Later cards append here.
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const Config = preload("res://scripts/core/balance_config.gd")
+const Save = preload("res://scripts/core/session_save.gd")
+const Roles = preload("res://scripts/core/roles.gd")
+const MAIN = preload("res://scenes/main.tscn")
+const World = preload("res://scripts/world/bootstrap_world.gd")
+var n := 0
+var fail := 0
+func _initialize() -> void:
+	call_deferred("_run")
+func check(ok: bool, caption: String) -> void:
+	n += 1
+	if ok:
+		print("PASS: ", caption)
+	else:
+		fail += 1
+		printerr("FAIL: ", caption)
+
+func spot(sim: SimWorld, kind: String) -> Vector2i:
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"]:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+func fixture(seed_value: int) -> SimWorld:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), seed_value)
+	sim.inventory.storage_capacity = 400
+	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
+	for good in {"wood": 80, "scrap": 60, "planks": 30}:
+		sim.inventory.receive_worker(good, {"wood": 80, "scrap": 60, "planks": 30}[good])
+	return sim
+
+func assign(sim: SimWorld, id: int, role: String) -> void:
+	sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": role})
+
+func _run() -> void:
+	_data_and_mapping()
+	_behaviour()
+	_counts()
+	await _old_save()
+	print("R1 M1 people and gathering: ", n - fail, "/", n)
+	quit(0 if fail == 0 else 1)
+
+func _data_and_mapping() -> void:
+	var cfg := Config.load_data()
+	var ids: Array = cfg["content"]["roles"]["roles"].map(func(r): return r["id"])
+	check(ids == ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"], "M1-01: data/roles.json holds the six jobs (%s)" % str(ids))
+	check(Config.validate(cfg).is_empty(), "balance and content still validate")
+	var table := {"idle": "unassigned", "generalist": "unassigned", "transporter": "hauler", "operator": "maker", "builder": "maker", "fighter": "guard", "gatherer": "gatherer", "maker": "maker", "guard": "guard", "wood": "wood"}
+	var all_ok := true
+	for old in table:
+		all_ok = all_ok and Roles.canonical(old) == table[old]
+	check(all_ok, "old role ids map to the new jobs (transporter to Hauler, operator and builder to Maker, generalist and idle to Unassigned)")
+	var sim := fixture(801)
+	assign(sim, 0, "transporter")
+	assign(sim, 1, "operator")
+	assign(sim, 2, "generalist")
+	check(sim.workers[0].requested_role == "hauler" and sim.workers[1].requested_role == "maker" and sim.workers[2].requested_role == "unassigned" and sim.faction.assignments[0] == "hauler", "assigning an old id stores the new job")
+
+func _behaviour() -> void:
+	# A Maker with a waiting site builds it.
+	var sim := fixture(802)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	check(sim.place_site("depot", Vector2i(8, 10), false), "fixture: a depot site")
+	var site = sim.sites[sim.site_ids()[0]]
+	for good in site.needs:
+		site.accept(good, int(site.needs[good]))
+	assign(sim, 0, "maker")
+	for i in range(4000):
+		sim.step()
+		if sim.sites.is_empty():
+			break
+	check(sim.sites.is_empty() and sim.settlement.building_count("depot") == 1, "a Maker with a waiting site builds it")
+	# A Maker with no site operates a station.
+	var ops := fixture(803)
+	for kind in ["wood", "scrap", "food"]:
+		ops.faction.set_target(kind, 0)
+	ops.settlement.place("sawmill", spot(ops, "sawmill"), false, [])
+	ops.sync_stations()
+	var saw: String = ops.station_ids()[0]
+	ops.stations[saw].accept_input("wood", 10)
+	assign(ops, 0, "maker")
+	var worked := false
+	for i in range(1500):
+		ops.step()
+		worked = worked or ops.stations[saw].cycles > 0
+	check(worked, "a Maker with no site operates a station (%d cycles)" % ops.stations[saw].cycles)
+	# Unassigned people gather (and only gather).
+	var free := fixture(804)
+	var before: int = free.inventory.stock_snapshot()["wood"] + free.inventory.stock_snapshot()["scrap"] + free.inventory.stock_snapshot()["food"]
+	free.faction.set_target("wood", 300)
+	free.faction.set_target("scrap", 300)
+	free.faction.set_target("food", 300)
+	for i in range(3000):
+		free.step()
+	var after: int = free.inventory.stock_snapshot()["wood"] + free.inventory.stock_snapshot()["scrap"] + free.inventory.stock_snapshot()["food"]
+	check(free.workers.all(func(w): return w.requested_role == "unassigned") and after > before, "Unassigned people gather (%d -> %d raw goods)" % [before, after])
+	var hauled := false
+	for w in free.workers:
+		hauled = hauled or w.job.get("type", "") == "transport" or w.job.get("type", "") == "build"
+	check(not hauled, "and never haul or build")
+	# The pin never takes the Maker who is the builder for a waiting site.
+	var pin := fixture(805)
+	for kind in ["wood", "scrap", "food"]:
+		pin.faction.set_target(kind, 0)
+	pin.settlement.place("well", spot(pin, "well"), false, [])
+	pin.sync_stations()
+	var well: String = ""
+	for sid in pin.station_ids():
+		if sid.begins_with("well"):
+			well = sid
+	var depot_cell := spot(pin, "depot")
+	check(depot_cell.x >= 0 and pin.place_site("depot", depot_cell, false) and well != "", "fixture: a waiting site and a well")
+	assign(pin, 0, "maker")
+	var staffed: Dictionary = pin.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
+	check(staffed["ok"] and pin.workers[0].workplace == "" and pin.workers[1].workplace == well, "(+) pins an Unassigned person, not the Maker who is the builder for a waiting site")
+
+## M1-02: job counts with trait-based picking.
+func _counts() -> void:
+	var cfg := Config.load_data()
+	var trait_ids: Array = cfg["content"]["roles"]["traits"].map(func(t): return t["id"])
+	check(trait_ids.has("trader") and trait_ids.has("green_thumb") and Config.validate(cfg).is_empty(), "M1-02: the Trader and Green thumb traits exist")
+	var sim := fixture(810)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.workers[1].survivor_trait = "handy"
+	sim.workers[2].survivor_trait = "strong"
+	sim.workers[3].survivor_trait = ""
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(r["ok"] and sim.workers[2].requested_role == "hauler" and sim.workers[1].requested_role == "unassigned", "+1 Hauler picks the Strong person over a Handy one (%s)" % r["reason"])
+	r = sim.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": 1})
+	check(r["ok"] and sim.workers[1].requested_role == "maker", "+1 Maker picks the Handy person")
+	var counts: Dictionary = sim.job_counts()
+	check(counts["hauler"] == 1 and counts["maker"] == 1 and counts["unassigned"] == 3 and counts["guard"] == 0, "the snapshot counts match (%s)" % str(counts))
+	# With nobody Unassigned, + takes from the largest other job.
+	for i in range(3):
+		sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+	check(sim.job_counts()["unassigned"] == 0 and sim.job_counts()["gatherer"] == 3, "+1 Gatherer takes the Unassigned first")
+	r = sim.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(r["ok"] and sim.job_counts()["gatherer"] == 2 and sim.job_counts()["hauler"] == 2, "with nobody Unassigned, + takes someone from the largest other job (%s)" % str(sim.job_counts()))
+	# - never takes a pinned person.
+	var pin := fixture(811)
+	for kind in ["wood", "scrap", "food"]:
+		pin.faction.set_target(kind, 0)
+	pin.settlement.place("sawmill", spot(pin, "sawmill"), false, [])
+	pin.sync_stations()
+	assign(pin, 0, "maker")
+	assign(pin, 1, "maker")
+	pin.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": pin.station_ids()[0]})
+	r = pin.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": -1})
+	check(r["ok"] and pin.workers[0].requested_role == "maker" and pin.workers[1].requested_role == "unassigned", "-1 Maker returns the unpinned one and never the pinned person")
+	r = pin.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": -1})
+	check(not r["ok"] and pin.workers[0].requested_role == "maker", "and says so when only the pinned person is left (%s)" % r["reason"])
+	var none := fixture(812)
+	r = none.apply({"cmd": "jobs", "action": "count", "job": "trader", "delta": -1})
+	check(not r["ok"], "-1 with nobody in that job is refused")
+	# Deterministic for a seed.
+	var picks: Array = []
+	for i in range(2):
+		var a := fixture(813)
+		for kind in ["wood", "scrap", "food"]:
+			a.faction.set_target(kind, 0)
+		a.debug_admit_survivor()
+		a.workers[3].survivor_trait = "quick"
+		a.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+		picks.append(a.workers.map(func(w): return w.requested_role))
+	check(picks[0] == picks[1] and a_is_quick_hauler(picks[0]), "picking is deterministic for a seed")
+
+func a_is_quick_hauler(roles: Array) -> bool:
+	return roles[3] == "hauler"
+
+func _old_save() -> void:
+	var cfg := Config.load_data()
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	var base := Save.capture(world)
+	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(15), "the save is schema 16 and v15 is a legacy version")
+	var old := base.duplicate(true)
+	old["schema"] = 15
+	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]
+	for i in range(mini(3, base["workers"].size())):
+		pass
+	# Three founders: a transporter, an operator, a transporter that runs a trade route.
+	var picks := {0: "transporter", 1: "operator", 2: "transporter"}
+	for id in picks:
+		old["workers"][id]["role"] = picks[id]
+		old["workers"][id]["requested"] = picks[id]
+		old["faction"]["assignments"][id] = picks[id]
+	old["workers"][2]["route_def"] = {"trade": "ashforge", "sell": "scrap", "sell_above": 10, "buy": "", "buy_below": 0}
+	var migrated := Save.decode(old.duplicate(true), cfg)
+	var roles: Array = []
+	if not migrated.is_empty():
+		for id in [0, 1, 2]:
+			roles.append(migrated["data"]["workers"][id]["requested"])
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION, "a v15 save with old role ids migrates and decodes")
+	check(roles == ["hauler", "maker", "trader"], "each old-role worker loads into the mapped job (%s)" % str(roles))
+	check(not migrated.is_empty() and migrated["data"]["faction"]["assignments"][2] == "trader" and migrated["data"]["faction"]["assignments"][0] == "hauler", "the faction assignments are migrated too")
+	world.queue_free()
+	await process_frame

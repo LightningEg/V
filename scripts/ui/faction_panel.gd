@@ -22,19 +22,21 @@ var target_labels: Dictionary={}
 var reward_button: Button
 ## Phase 3: four jobs instead of eight roles. Legacy roles (wood, scrap, food, operator, builder)
 ## still exist in the sim and in old saves; the panel folds them into these groups.
-const ROLE_OPTIONS := ["idle","gatherer","transporter","maker","generalist"]
-const JOB_GROUPS := ["gatherer","transporter","maker","generalist"]
-const JOB_NAMES := {"idle":"Unassigned","gatherer":"Gatherer","transporter":"Hauler","maker":"Maker","generalist":"Auto","guard":"Guard"}
-const JOB_HELP := {"gatherer":"collects wood, scrap and food, whatever is lowest","transporter":"carries goods to stations, houses and sites","maker":"builds sites and runs stations","generalist":"does whatever is most needed"}
+const Roles = preload("res://scripts/core/roles.gd")
+const ROLE_OPTIONS := ["unassigned","gatherer","hauler","maker"]
+const JOB_GROUPS := ["gatherer","hauler","maker","unassigned"]
+const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker","guard":"Guard"}
+const JOB_HELP := {"gatherer":"collects wood, scrap and food, whatever is lowest","hauler":"carries goods to stations, houses and sites","maker":"builds sites and runs stations","unassigned":"gathers, carries or builds whatever is most needed"}
 var balance_button: Button
 var all_auto_button: Button
 
 ## The job group a sim role belongs to.
 static func group_of(role: String) -> String:
+	role=Roles.canonical(role)
 	if role in ["wood","scrap","food","gatherer"]:
 		return "gatherer"
-	if role in ["operator","builder","maker"]:
-		return "maker"
+	if role=="trader":
+		return "hauler"
 	return role
 
 static func job_name(role: String) -> String:
@@ -260,8 +262,8 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			tally[g]=int(tally.get(g,0))+1
 	for role in role_counts:
 		role_counts[role].text="%s ×%d · %s" % [str(JOB_NAMES[role]),int(tally.get(role,0)),str(JOB_HELP[role])]
-	all_auto_button.disabled=int(tally.get("idle",0))==0
-	var idle_count:=int(tally.get("idle",0))
+	all_auto_button.disabled=int(tally.get("unassigned",0))==0
+	var idle_count:=int(tally.get("unassigned",0))
 	unassigned_line.text="Unassigned: %d" % idle_count
 	var hurt: PackedStringArray=[]
 	for w in workers:

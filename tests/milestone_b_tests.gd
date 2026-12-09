@@ -181,14 +181,19 @@ func _run() -> void:
 	var depot_cost: Dictionary = auto.settlement.cost("depot")
 	var placed := false
 	var claimed := false
+	var fed := false
 	for i in range(30000):
 		auto.sim.policy_active = false
 		auto.sim.step()
 		if not placed and int(auto.inventory.available("wood")) >= int(depot_cost["wood"]) and int(auto.inventory.available("scrap")) >= int(depot_cost["scrap"]):
 			placed = bool(auto.sim.apply({"cmd": "strategy", "action": "place", "id": "depot", "cell": Vector2i(8, 10), "rotated": false})["ok"])
 			if placed:
-				# Construction is work: the third recruit (a generalist) hauls and builds the depot.
-				auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "generalist", "quantity": 1})
+				# Construction is work: the third recruit (a Maker, who also hauls) builds the depot.
+				auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "maker", "quantity": 1})
+		if placed and not fed and auto.sim.site_ids().is_empty():
+			# M1-01: the Maker does not gather; once the depot stands the third recruit fetches the food the claim needs.
+			fed = true
+			auto.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "food", "quantity": 1})
 		if placed and not claimed:
 			var result: Dictionary = auto.sim.apply({"cmd": "strategy", "action": "claim", "id": "", "cell": Vector2i(0, 1)})
 			claimed = bool(result["ok"])

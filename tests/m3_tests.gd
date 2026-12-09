@@ -91,6 +91,8 @@ func _run() -> void:
 	# --- Supplies: daily use conserves goods; no hunger anywhere.
 	var day_ticks: int = sim.clock.ticks_per_day
 	h.accept(shelter, "food", 4)
+	# M1-01: Unassigned people gather, so nobody may gather the good this check counts.
+	sim.faction.set_target("food", 0)
 	var food_before := everywhere(sim, "food")
 	check(h.supplied(shelter) and not h.supplied(house), "a house is supplied when its buffer holds a full day of every needed good")
 	check(h.accept(shelter, "food", 99) == 0 and h.accept(shelter, "scrap", 5) == 0, "the buffer is bounded and takes only goods the house needs")

@@ -1775,7 +1775,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 				continue
 			var g: String=FactionPanel.group_of(w.requested_role)
 			if id>0 and g!=group:
-				var rank:=3000 if g=="idle" else (2000 if g=="generalist" else 1000+int(tally[g]))
+				var rank:=3000 if g=="unassigned" else 1000+int(tally[g])
 				if rank>best_rank:
 					best_rank=rank
 					moved_id=w.recruit_id
@@ -1784,7 +1784,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if moved_id<0:
 			notice="No one to move."
 			return false
-		var target_role: String=value if id>0 else "generalist"
+		var target_role: String=value if id>0 else "unassigned"
 		var moved:=_run_command({"cmd":"faction","action":"assign","id":moved_id,"value":target_role})
 		notice=("%s is now %s." % [sim.workers[moved_id].person_name if sim.workers[moved_id].person_name!="" else "Worker",FactionPanel.job_name(target_role)]) if moved["ok"] else moved["reason"]
 		if moved["ok"]:
@@ -1796,7 +1796,7 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		for w in sim.workers:
 			if w.health_status!="healthy" or w.requested_role=="guard":
 				continue
-			var want: String=str(plan.get(w.recruit_id,"generalist" if w.requested_role=="idle" else w.requested_role))
+			var want: String=str(plan.get(w.recruit_id,"unassigned" if w.requested_role=="unassigned" else w.requested_role))
 			if want!=w.requested_role and _run_command({"cmd":"faction","action":"assign","id":w.recruit_id,"value":want})["ok"]:
 				changed+=1
 		notice="%d people changed jobs." % changed if changed>0 else "Jobs already fit."
@@ -2112,7 +2112,7 @@ func job_split_plan() -> Dictionary:
 	var makers:=mini(spots+mini(sim.site_ids().size(),2),n/2)
 	var haulers:=0 if n<3 or (sim.station_ids().is_empty() and sim.site_ids().is_empty() and sim.housing.house_ids().is_empty()) else maxi(1,int(round(float(n)/4.0)))
 	haulers=mini(haulers,n-makers)
-	var quota:={"maker":makers,"transporter":haulers,"gatherer":n-makers-haulers}
+	var quota:={"maker":makers,"hauler":haulers,"gatherer":n-makers-haulers}
 	var plan:={}
 	var left: Array=[]
 	for w in people:
@@ -2123,7 +2123,7 @@ func job_split_plan() -> Dictionary:
 		else:
 			left.append(w)
 	for w in left:
-		for g in ["maker","transporter","gatherer"]:
+		for g in ["maker","hauler","gatherer"]:
 			if int(quota[g])>0:
 				quota[g]=int(quota[g])-1
 				plan[w.recruit_id]=g

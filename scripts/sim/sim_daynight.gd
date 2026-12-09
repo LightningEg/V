@@ -187,21 +187,21 @@ func _any_lit(points: Array) -> bool:
 func work_points(worker) -> Array:
 	var points: Array = []
 	var role: String = worker.requested_role
-	if role in ["wood", "scrap", "food", "generalist", "gatherer"]:
+	if role in ["wood", "scrap", "food", "unassigned", "gatherer"]:
 		var kinds: Array = [role] if role in ["wood", "scrap", "food"] else ["wood", "scrap", "food"]
 		for kind in kinds:
 			points.append(sim.settlement.GOALS[kind])
 			for section in sim.settlement.EXTRA_GOALS:
 				if sim.settlement.owned.has(section) and sim.settlement.EXTRA_GOALS[section].has(kind):
 					points.append(sim.settlement.EXTRA_GOALS[section][kind])
-	if role in ["operator", "generalist", "maker"]:
+	if role == "maker":
 		for sid in sim.station_ids():
 			if sim.stations[sid].eligible(worker.tier):
 				points.append(sim.stations[sid].point)
-	if role in ["builder", "generalist", "maker"]:
+	if role == "maker":
 		for site_id in sim.site_ids():
 			points.append(sim.sites[site_id].point)
-	if role in ["transporter", "generalist", "gatherer", "maker"]:
+	if role in ["hauler", "trader", "gatherer", "maker"]:
 		if worker.job.get("type") == "transport":
 			points.append(sim.job_board.point_of(worker.job["from"]))
 			points.append(sim.job_board.point_of(worker.job["to"]))

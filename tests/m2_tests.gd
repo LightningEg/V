@@ -180,6 +180,10 @@ func _run() -> void:
 	check(not up.apply({"cmd": "strategy", "action": "demolish", "id": "", "cell": up_at})["ok"] or up.settlement.sites.is_empty(), "demolishing during an upgrade only cancels the upgrade")
 	if up.settlement.sites.is_empty():
 		up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})
+	# M1-01: Makers and Unassigned people build and carry, so "no builders" means everyone gathers.
+	assign(up, 0, "wood")
+	assign(up, 1, "scrap")
+	assign(up, 2, "food")
 	run(up, 600)
 	check(up.sites[up.site_ids()[0]].work_done == 0, "an upgrade does not progress without builders and materials (no timer)")
 	assign(up, 0, "builder")
@@ -190,7 +194,7 @@ func _run() -> void:
 	up_station = station_at(up, "sawmill", up_at)
 	var l2: Dictionary = up.settlement.level_spec("sawmill", 2)
 	check(up_station.spots == int(l2["spots"]) and up_station.input_capacity == int(l2["input_capacity"]) and up_station.output_capacity == int(l2["output_capacity"]) and up_station.spots == 2, "level 2 adds an operator spot and larger buffers")
-	check(int(up_station.input["wood"]) >= 4 and int(up_station.consumed["wood"]) == 0, "an upgrade keeps the station's contents")
+	check(int(up_station.input["wood"]) + int(up_station.consumed["wood"]) >= 4, "an upgrade keeps the station's contents (M1-01: the Maker who built it runs the station afterwards, so the wood is input or consumed, never lost)")
 	check(int(up.construction_consumed.get("planks", 0)) >= int(l2_cost["planks"]) and up.inventory.site_reserved_total("planks") == 0, "upgrade materials were consumed once and the reservation released")
 	check(up.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": up_at})["ok"], "level 3 can be planned")
 	run(up, 8000)
