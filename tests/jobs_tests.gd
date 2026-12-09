@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Milestone C: job board, mirror roles, stations, facts. Headless sims only.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -65,9 +66,7 @@ func _run() -> void:
 	var crew := make(101)
 	assign(crew, 0, "operator")
 	assign(crew, 1, "transporter")
-	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
-	for kind in ["wood", "scrap", "food"]:
-		crew.faction.set_target(kind, 0)
+	Build.stand_by(crew, [2])
 	var scrap_before := scrap_everywhere(crew)
 	run(crew, 2400)
 	var bench = crew.stations[crew.station_ids()[0]]
@@ -91,8 +90,7 @@ func _run() -> void:
 	var alone := make(103)
 	# M1-01: an operator is a Maker pinned to the station (an unpinned Maker also carries). Pin first,
 	# then make them a Maker, so no haul starts before the pin.
-	for kind in ["wood", "scrap", "food"]:
-		alone.faction.set_target(kind, 0) # Unassigned gatherers would drop scrap into the bench
+	Build.stand_by(alone, [1, 2]) # Only the pinned Maker is tested.
 	check(alone.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": alone.station_ids()[0]})["ok"], "fixture: the person is pinned to the bench")
 	assign(alone, 0, "maker")
 	run(alone, 1500)
@@ -172,6 +170,7 @@ func _run() -> void:
 
 	# --- Role change mid-trip keeps the cargo.
 	var swap_sim := make(108)
+	Build.stand_by(swap_sim, [1, 2])
 	assign(swap_sim, 0, "transporter")
 	var worker = swap_sim.workers[0]
 	var guard := 0
@@ -179,9 +178,7 @@ func _run() -> void:
 		swap_sim.step()
 		guard += 1
 	var in_hand: int = worker.cargo
-	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
-	for kind in ["wood", "scrap", "food"]:
-		swap_sim.faction.set_target(kind, 0)
+	swap_sim.faction.set_target("wood", 0)
 	var total_before: int = scrap_everywhere(swap_sim)
 	assign(swap_sim, 0, "wood")
 	run(swap_sim, 800)

@@ -127,4 +127,22 @@ The new `mode = "counts"` of `scripts/tools/reference_bot.gd` plays only through
 | 2 | not reached | none | 4 | 2 | 2 | 0 | 40 (0) / 182 |
 | 3 | not reached | none | 4 | 2 | 2 | 0 | 40 (0) / 180 |
 
-**Section acceptance: NOT MET** (median not reached). Cause and options are in `tasks/STATUS.md` (Questions): stock stops at the default production targets (wood 28, scrap 22, food 10) and a land claim needs stock of 40/26/10 once the reserves are counted, so the town never claims, never reaches the Camp items of the plan and never gets more people. Not retuned. The first attempt had a bot flaw of my own (2 Makers and no Hauler out of 4 people) that was fixed before these numbers (Makers and Haulers capped at a third of the crew).
+**Section acceptance: NOT MET** (median not reached). On the original revision, stock stops at the default production targets (wood 28, scrap 22, food 10) and a land claim needs stock of 40/26/10 once the reserves are counted, so the town never claims, never reaches the Camp items of the plan and never gets more people. Not retuned. The first attempt had a bot flaw of my own (2 Makers and no Hauler out of 4 people) that was fixed before these numbers (Makers and Haulers capped at a third of the crew).
+
+## M1-13 follow-up · Owner decision (a) (2026-12-09)
+
+Godot 4.4.1 headless, `tests/r1_m1_run.gd`, 30 simulated minutes per seed. Gatherers and Unassigned continued gathering past the legacy production targets according to days of cover and free storage. Directed roles kept their targets. The bot's plan and commands were identical in both runs.
+
+| Seed | Settlers before / after | First claim before / after | Workers gathered before / after | Hero gathered before / after |
+|---|---|---|---|---|
+| 1 | not reached / not reached | not reached / not reached | 182 / 200 | 40 / 40 |
+| 2 | not reached / not reached | not reached / not reached | 182 / 212 | 40 / 40 |
+| 3 | not reached / not reached | not reached / not reached | 180 / 213 | 40 / 40 |
+
+Both runs ended with four people, two houses or shelters, two stations and zero Camps on each seed. Both runs passed 3/3 checks for zero hero gathering after the opening. The 30-minute Settlers acceptance remains unmet.
+
+All three towns ended at 120/120 storage with 10 scrap. The first claim requires 26 scrap including the six-unit reserve. Ending wood/food was 45/16, 42/20 and 50/13 respectively. Water and planks accounted for the rest of storage. Before the owner-approved legacy staffing adjustment, the legacy bot passed its separate pacing gate with sorted Settlers times of 22.0, 24.0 and 26.0 minutes (median 24.0).
+
+Legacy seed 7 reached Settlers at 18.0 minutes on the original head and 24.0 with option (a) alone. Giving the legacy bot directed staffing for its gatherer slots brought the measured time to 20.0 minutes. The economy audit still requires under 22.0 minutes.
+
+After directed staffing, the full economy audit passed 21/21 and the legacy pacing gate passed with sorted times of 20.0, 20.0 and 22.0 minutes. The counts-only rerun reproduced all three results above.

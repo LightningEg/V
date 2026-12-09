@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const Save=preload("res://scripts/core/session_save.gd")
@@ -33,6 +34,7 @@ func configure_producer(world: World) -> void:
 	# pace, so its workers keep the old 1 s gather interval.
 	for w in world.sim.workers:
 		w.interval = 1.0
+	Build.stand_by(world.sim, [1, 2])
 	world.faction_command("assign",0,"wood",1)
 	world.faction_command("target",-1,"wood",24)
 func _run() -> void:

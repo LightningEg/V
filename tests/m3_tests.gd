@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase 2 M3: houses and beds, household supplies (no hunger), tiers, wanderers and identity.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -91,8 +92,7 @@ func _run() -> void:
 	# --- Supplies: daily use conserves goods; no hunger anywhere.
 	var day_ticks: int = sim.clock.ticks_per_day
 	h.accept(shelter, "food", 4)
-	# M1-01: Unassigned people gather, so nobody may gather the good this check counts.
-	sim.faction.set_target("food", 0)
+	Build.stand_by(sim, [0, 1, 2, 3])
 	var food_before := everywhere(sim, "food")
 	check(h.supplied(shelter) and not h.supplied(house), "a house is supplied when its buffer holds a full day of every needed good")
 	check(h.accept(shelter, "food", 99) == 0 and h.accept(shelter, "scrap", 5) == 0, "the buffer is bounded and takes only goods the house needs")
@@ -211,6 +211,8 @@ func _run() -> void:
 	run_days(w1, 2.2)
 	check(w1.faction.living_count() == people_before and w1.housing.wanderers_total == 0, "no wanderer comes to an unsupplied house")
 	fill(w1, home)
+	# With the store full, the wanderer follows the home route while Unassigned.
+	w1.inventory.storage_capacity = w1.inventory.stock_total()
 	var arrivals_before: int = w1.housing.wanderers_total
 	run_days(w1, 1.1)
 	check(w1.housing.wanderers_total == arrivals_before + 1 and w1.faction.living_count() == people_before + 1, "a supplied house with a free bed attracts one wanderer on the next day")

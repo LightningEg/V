@@ -545,7 +545,7 @@ const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input",
 
 ## Why this person is waiting right now, from the fixed list.
 func _wait_reason(w) -> String:
-	if w.state == "target met":
+	if w.state == "target met" and Roles.DIRECTED.has(w.requested_role):
 		return "target met"
 	if w.state == "path blocked":
 		return "no route"
@@ -566,9 +566,6 @@ func _wait_reason(w) -> String:
 		"gatherer", "unassigned":
 			if inventory.free_storage() <= 0:
 				return "storage full"
-			for kind in ["wood", "scrap", "food"]:
-				if fields.has_gatherable(kind):
-					return "target met"
 			return "no route"
 	return "target met"
 

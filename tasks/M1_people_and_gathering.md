@@ -257,3 +257,11 @@ Size S · Depends M1-12 · Master §7 Section 1 acceptance · Save change no
 - Record bot numbers in `logs/09_BOT_BASELINE.md`.
 
 **Acceptance:** Settlers is reached within 30 min on the median seed. If it isn't, record the numbers and add a question to `STATUS.md`. **Do not retune.**
+
+### M1-13 follow-up · Apply the owner’s production target decision
+
+Size: S · Depends on: M1-13 · Master: §4.2 · Save change: no
+
+- Gatherers and Unassigned choose available fields by days of cover and gather while storage has room. Directed wood, scrap and food roles honor the legacy targets.
+- Verify actual gathering with zero targets, the directed stop, and the full-storage rule. Give fixtures that need quiet workers explicit directed assignments.
+- Run all gate suites and record the new 30-minute counts-only results in [the bot baseline](../logs/09_BOT_BASELINE.md).
