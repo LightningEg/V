@@ -25,6 +25,14 @@ var role := "unassigned"
 ## M1-07 (runtime only, not saved): the Camp this Gatherer works from ("" = none) and why they wait.
 var camp_id := ""
 var wait_reason := ""
+## M1-09 (runtime only): seconds per activity this in-game day and in the last complete one:
+## "working", "walking" and "waiting:<reason>".
+var activity: Dictionary = {}
+var activity_prev: Dictionary = {}
+## M1-11 (runtime only): the gather trip in progress (round-trip seconds from leaving to depositing).
+var trip_active := false
+var trip_kind := ""
+var trip_elapsed := 0.0
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0
@@ -118,6 +126,7 @@ func request_role(value: String) -> void:
 		_begin_return()
 
 func _start_role() -> void:
+	trip_active = false
 	if _fields() != null:
 		_fields().release(recruit_id)
 	gather_node = ""
@@ -155,6 +164,9 @@ func _head_out(kind: String) -> void:
 			route = settlement.worker_path(position, _work_point(kind))
 			if not route.is_empty():
 				state = "outbound"
+				trip_active = true
+				trip_kind = kind
+				trip_elapsed = 0.0
 				return
 			skip[gather_node] = true
 		_fields().release(recruit_id)
@@ -208,6 +220,8 @@ func _begin_return() -> void:
 	job = {}
 	route.clear()
 	drop_station = ""
+	if cargo == 0:
+		trip_active = false
 	if cargo > 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
 		# M1-07: a Camp Gatherer brings the load to the Camp's own store, nowhere else.
 		var to_camp := settlement.worker_path(position, board.camp_ring(camp_id)["door"])
@@ -263,6 +277,8 @@ func _travel(delta: float) -> bool:
 func step(delta: float, ledger: Ledger) -> void:
 	if delta <= 0.0 or health_status!="healthy":
 		return
+	if trip_active:
+		trip_elapsed += delta
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
 		if state=="outbound" or state=="guarding":
@@ -382,6 +398,9 @@ func step(delta: float, ledger: Ledger) -> void:
 					state="returning"
 					elapsed=0.0
 			return
+		if trip_active and board != null and board.sim() != null:
+			board.sim().facts.record_trip(trip_kind, trip_elapsed)
+		trip_active = false
 		cargo_kind = ""
 		wait_reason = ""
 		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):

@@ -529,6 +529,88 @@ func _account_time(worker, delta: float, before: Vector3) -> void:
 	elif worker.state in ["waiting", "target met", "blocked", "path blocked"]:
 		bucket = "waiting"
 	worker.time_in[bucket] = float(worker.time_in[bucket]) + delta
+	if worker.health_status == "healthy":
+		var key := "working"
+		if bucket.begins_with("walking"):
+			key = "walking"
+		elif bucket != "working":
+			key = "waiting:" + _wait_reason(worker)
+		elif worker.state == "operating" and worker.job.get("type") == "operate" and stations.has(str(worker.job.get("station", ""))) and stations[str(worker.job["station"])].state != "working":
+			# At the station but it makes nothing: that is waiting, and the station says why.
+			key = "waiting:" + ("target met" if stations[str(worker.job["station"])].state == "stock_reached" else ("storage full" if stations[str(worker.job["station"])].state == "output_full" else "no input"))
+		worker.activity[key] = float(worker.activity.get(key, 0.0)) + delta
+
+## The fixed list of waiting reasons (M1-09).
+const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input", "camp full", "no route", "nothing to build"]
+
+## Why this person is waiting right now, from the fixed list.
+func _wait_reason(w) -> String:
+	if w.state == "target met":
+		return "target met"
+	if w.state == "path blocked":
+		return "no route"
+	if w.cargo > 0 and w.camp_id != "" and w.wait_reason == "camp full":
+		return "camp full"
+	if w.cargo > 0 and inventory.free_storage() <= 0:
+		return "storage full"
+	match Roles.job_of(w.requested_role):
+		"maker":
+			if w.workplace != "" and job_board.pin_problem(w).contains("no free spot"):
+				return "no free spot"
+			for sid in station_ids():
+				if stations[sid].state == "waiting_input":
+					return "no input"
+			return "nothing to build"
+		"hauler", "trader":
+			return "storage full" if inventory.free_storage() <= 0 else "no input"
+		"gatherer", "unassigned":
+			if inventory.free_storage() <= 0:
+				return "storage full"
+			for kind in ["wood", "scrap", "food"]:
+				if fields.has_gatherable(kind):
+					return "target met"
+			return "no route"
+	return "target met"
+
+## What each job did in the last in-game day (M1-09): shares of working, walking and waiting, and the top
+## waiting reason ("Haulers: 40% waiting for input"). Uses the current day until one has closed.
+func jobs_activity() -> Dictionary:
+	var out := {}
+	for job in ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"]:
+		out[job] = {"people": 0, "working": 0.0, "walking": 0.0, "waiting": 0.0, "top_reason": "", "top_reason_share": 0.0, "reasons": {}}
+	var seconds := {}
+	for job in out:
+		seconds[job] = {}
+	for worker in workers:
+		if worker.health_status != "healthy":
+			continue
+		var job: String = Roles.job_of(worker.requested_role)
+		out[job]["people"] = int(out[job]["people"]) + 1
+		var source: Dictionary = worker.activity_prev if not worker.activity_prev.is_empty() else worker.activity
+		for key in source:
+			seconds[job][key] = float(seconds[job].get(key, 0.0)) + float(source[key])
+	for job in out:
+		var total := 0.0
+		for key in seconds[job]:
+			total += float(seconds[job][key])
+		if total <= 0.0:
+			continue
+		var best := ""
+		var best_secs := 0.0
+		for key in seconds[job]:
+			var share: float = float(seconds[job][key]) / total
+			if key == "working" or key == "walking":
+				out[job][key] = share
+			else:
+				out[job]["waiting"] = float(out[job]["waiting"]) + share
+				var reason := str(key).trim_prefix("waiting:")
+				out[job]["reasons"][reason] = share
+				if float(seconds[job][key]) > best_secs + 0.000001 or (absf(float(seconds[job][key]) - best_secs) <= 0.000001 and WAIT_REASONS.find(reason) < WAIT_REASONS.find(best)):
+					best = reason
+					best_secs = float(seconds[job][key])
+		out[job]["top_reason"] = best
+		out[job]["top_reason_share"] = best_secs / total
+	return out
 
 ## Per-role shares of time (facts for the UI). Keys are role names; values map activity -> 0..1.
 ## People per job (Unassigned, Gatherer, Hauler, Maker, Trader, Guard); healthy people only.
@@ -579,6 +661,25 @@ func job_capacity() -> Dictionary:
 		"trader": {"count": traders, "slots": route_slots, "waiting": maxi(0, traders - route_slots)},
 		"hauler": {"count": int(counts["hauler"])},
 	}
+
+## Everything the People sheet shows (M1-12): counts, capacity, pins, last-day activity, what can be pinned
+## to, and whether the Guards row is shown (a nest has been revealed).
+func jobs_snapshot() -> Dictionary:
+	var targets: Array = []
+	for sid in station_ids():
+		targets.append(sid)
+	var camp_info: Dictionary = job_board.camps()
+	for id in camp_info:
+		targets.append(id)
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed()}
+
+## A nest lies in a section the fog has lifted from.
+func nests_revealed() -> bool:
+	for nest in nests.nests:
+		var section: Variant = nest.get("section", null)
+		if section is Vector2i and settlement.is_revealed(section):
+			return true
+	return false
 
 ## Pinned people per job (M1-08): the snapshot shows "pinned 1" under a job.
 func job_pins() -> Dictionary:
@@ -643,6 +744,9 @@ func step() -> void:
 		nests.on_day()
 		fields.on_day()
 		facts.on_day()
+		for worker in workers:
+			worker.activity_prev = worker.activity
+			worker.activity = {}
 	hero.step(fixed_step, hero_colliders())
 	paths.count_step(-1, hero.position)
 	paths.tick()

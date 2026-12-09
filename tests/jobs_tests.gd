@@ -259,7 +259,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
 	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
-	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
+	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.JOB_ROWS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
 	var index := 0
 	for i in range(world.settlement.buildings.size()):
 		if world.settlement.buildings[i]["kind"] == "ammo_bench":

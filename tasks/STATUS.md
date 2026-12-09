@@ -19,11 +19,11 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M1-06 | One Camp replaces the three huts (data + migration) | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (73274be) |
 | M1-07 | Camps pull Gatherers | M | M1-05, M1-06 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (933d929) |
 | M1-08 | Pin a person to a building (hidden extra) | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b9c1da5) |
-| M1-09 | Waiting reasons per job (last day) | M | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
+| M1-09 | Waiting reasons per job (last day) | M | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (8b3f00a) |
 | M1-10 | Capacity next to counts | S | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b9c1da5) |
-| M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
-| M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
-| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
+| M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (ff86083) |
+| M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (075bb4d) |
+| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (9c6b1b5); acceptance NOT MET, see Questions |
 | M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
@@ -84,5 +84,6 @@ _(add defects or ideas outside your card's scope here)_
 - **Autonomy "advance" stall window vs the new gather time (M0-05):** `scripts/systems/autonomy.gd` `STALL_SECONDS` is 45 s and `LIMIT_SECONDS` 120 s. With `workers.work_seconds` 6, a Gatherer needs 48 s or more before its first 8-unit load reaches storage, so the advance mode stops with "No objective progress for 45 simulation seconds." in real play. Not changed (safety bound). `p5_tests` and `p6_demo` fixtures keep a 1 s gather interval for their workers, named in the changelog. To decide in M2 when the automation UI is reworked.
 
 ## Questions for the owner
+- **M1-13 section acceptance not met (2026-12-09): a counts-only town cannot afford its first land claim.** The scripted 30-minute run (seeds 1-3, `tests/r1_m1_run.gd`, bot `mode = "counts"`: only `jobs count`, Camp placements, sawmill/shelter/well/house/depot/kiln placements and land claims; the hero does the opening deposit and gathers nothing after it) does not reach Settlers on any seed: 4 people, 2 houses and shelters, 2 stations, no claim and no Camp after 30 minutes (workers gathered about 180 units, the hero 40 in the opening). Cause: gathering still stops at the legacy production targets, whose defaults (wood 28, scrap 22, food 10) are below what a claim needs above the reserves (30 wood + 10 reserve, 20 scrap + 6, 6 food + 4, i.e. stock of 40/26/10). Stock sits exactly at 28/22/10 and the claim says "needs surplus goods: 30 wood, 20 scrap, 6 food". Not retuned. Options: (a) Gatherers and Unassigned ignore the production targets (days of cover and free storage decide; directed wood/scrap/food roles keep targets), which removes the cap but means about 15 test fixtures that use "target 0" to quiet people need another way to quiet them; (b) raise the default targets above the claim cost (a number change on a hidden control); (c) remove production targets from the sheet and the sim, replaced by Camps and cover. I recommend (a). Until decided the Settlers number for a counts-only town is "not reached" in `logs/09_BOT_BASELINE.md`; the legacy per-person bot (gate median 20.0 min) is unchanged and still drives the pacing gate and the economy audit.
 _(none open.)_
 _(none open.)_
