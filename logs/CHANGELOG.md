@@ -486,3 +486,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Five bottom buttons open People, Build, Trade, Valley and Facts. The HP and bag bars link to Hero. The menu holds Resume, Settings, Save, Help and More. Risk, Cache and Auto are under More on Standard and Challenge. Menu opening is available away from HQ, and physical command guards continue to apply to trade, equipment and legacy actions.
 - Updated the old WO-09 and WO-14 assertions for the view-anywhere gear rule and the five-button navigation. Updated the mobile arena fixture for access before combat and the visual smoke for the new layout and menu.
 - Verification deferred at the owner's request to prioritize implementation. No new gate, rendered smoke or device evidence for this card.
+
+## 2026-12-09 · M2-02 · Bottom sheets
+- People, Build, Trade, Valley and Facts use one half-height sheet. Drag the handle to expand or collapse it, tap the world to dismiss it, or use Back. The frame moves over 150 ms and the full sheet dims the world by 10%.
+- Verification deferred at the owner's request. Viewport behavior and physical touch remain unverified for this card.

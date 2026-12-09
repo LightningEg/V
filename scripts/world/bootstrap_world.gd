@@ -2,6 +2,7 @@ extends Node3D
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
+const Sheet = preload("res://scripts/ui/components/sheet.gd")
 const ValleyMap = preload("res://scripts/ui/field_map.gd")
 const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -140,6 +141,7 @@ var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
+var management_sheet: Sheet
 var valley_panel: PanelContainer
 var valley_map: ValleyMap
 var build_mode: BuildModeUI
@@ -403,6 +405,12 @@ func _ready() -> void:
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
 	groups_panel.command.connect(_groups_command)
+	management_sheet = Sheet.new()
+	hud.add_child(management_sheet)
+	management_sheet.dismissed.connect(func(): set_management(false))
+	management_sheet.resized.connect(management_sheet.layout_changed)
+	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel]]:
+		management_sheet.host(view[0], view[1])
 	trade_panel=TradePanel.new()
 	trade_panel.name="TradePanel"
 	add_child(trade_panel)
@@ -580,6 +588,16 @@ func _process(delta: float) -> void:
 			_update_region_labels()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
+		if guide_open:
+			close_guide()
+		elif hud.menu.visible:
+			hud.close_menu()
+		elif management_open:
+			set_management(false)
+		else:
+			toggle_pause()
+		return
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST) and boot_ok:
 		mobile.cancel()
 		if guide_open:
@@ -1077,11 +1095,10 @@ func _update_hud() -> void:
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
 	var panel_top: float = hud.top_panel.offset_top + hud.top_panel.size.y + 8.0
-	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel,groups_panel.panel,valley_panel]:
+	for p in [hud.cache_panel,strategy_panel.gear_panel,risk_panel.panel,autonomy_panel.panel,chains_panel.panel,groups_panel.panel]:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - hud.navigation_height()
-	valley_panel.offset_left = margins.x
-	valley_panel.offset_right = -margins.z
+	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
 	mobile.set_navigation_inset(hud.navigation_height())
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
