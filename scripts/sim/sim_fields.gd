@@ -174,17 +174,32 @@ func gatherable(id: String) -> bool:
 			return false
 	return true
 
-func has_gatherable(kind: String) -> bool:
+func has_gatherable(kind: String, center: Vector3 = Vector3.INF, radius: float = INF) -> bool:
 	for id in order:
-		if nodes[id]["kind"] == kind and gatherable(id):
+		if nodes[id]["kind"] == kind and gatherable(id) and _in_reach(id, center, radius):
 			return true
 	return false
 
+## Inside a Camp's ring (center, radius); everything is inside when no ring is given.
+func _in_reach(id: String, center: Vector3, radius: float) -> bool:
+	return radius == INF or Rules.planar_delta(center, nodes[id]["point"]).length() <= radius
+
+## Live nodes inside a ring, by what they look like: trees (wood), bushes (food), piles (scrap).
+func contents_in_reach(center: Vector3, radius: float) -> Dictionary:
+	var counts := {"trees": 0, "bushes": 0, "piles": 0}
+	for id in order:
+		if not gatherable(id) or not _in_reach(id, center, radius):
+			continue
+		var key: String = {"wood": "trees", "food": "bushes", "scrap": "piles"}.get(str(nodes[id]["kind"]), "")
+		if key != "":
+			counts[key] = int(counts[key]) + 1
+	return counts
+
 ## Distance to the nearest gatherable node of a kind (INF when there is none).
-func nearest_gatherable_distance(kind: String, from: Vector3) -> float:
+func nearest_gatherable_distance(kind: String, from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> float:
 	var best := INF
 	for id in order:
-		if nodes[id]["kind"] == kind and gatherable(id):
+		if nodes[id]["kind"] == kind and gatherable(id) and _in_reach(id, center, radius):
 			best = minf(best, Rules.planar_delta(from, nodes[id]["point"]).length())
 	return best
 
@@ -216,7 +231,7 @@ func stand_point(id: String) -> Vector3:
 ## Pick (and claim) the best node of a kind for a worker: nearest live node nobody else has
 ## claimed, within `max_distance` if given; a node someone else claims is used only when it is
 ## the last one. Returns "" when there is none.
-func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = INF, skip: Dictionary = {}) -> String:
+func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = INF, skip: Dictionary = {}, center: Vector3 = Vector3.INF, radius: float = INF) -> String:
 	release(worker_id)
 	var taken := {}
 	for wid in claims:
@@ -227,7 +242,7 @@ func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = IN
 	var fallback_d := INF
 	for id in order:
 		var node: Dictionary = nodes[id]
-		if node["kind"] != kind or skip.has(id) or not gatherable(id):
+		if node["kind"] != kind or skip.has(id) or not gatherable(id) or not _in_reach(id, center, radius):
 			continue
 		var d: float = Rules.planar_delta(from, node["point"]).length()
 		if d > max_distance:

@@ -44,6 +44,7 @@ func _run() -> void:
 	_limits()
 	_cover()
 	_balance()
+	_camps()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -322,6 +323,95 @@ func _balance() -> void:
 		full.debug_admit_survivor()
 	full.apply({"cmd": "jobs", "action": "balance"})
 	check(full.job_counts()["maker"] == 0, "a station at its limit (planks 30/30) gets no Maker")
+
+## M1-07: Camps pull Gatherers.
+func camp_fixture(seed_value: int) -> Dictionary:
+	var sim := fixture(seed_value)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 300)
+	sim.inventory.storage_capacity = 600
+	sim.inventory.receive_worker("wood", 30)
+	var cell := spot(sim, "camp")
+	sim.settlement.place("camp", cell, false, [])
+	var id: String = sim.settlement.holder_id("camp", cell)
+	var door: Vector3 = Vector3(sim.settlement.buildings[sim.settlement.building_at(cell)]["access"])
+	# Only a scrap field near the Camp and a wood field far outside its 12 m ring.
+	for node_id in sim.fields.order.duplicate():
+		sim.fields.nodes[node_id]["units"] = 0
+	var scrap_nodes := 0
+	for offset in [Vector3(5, 0, 2), Vector3(5, 0, -2), Vector3(6, 0, 0), Vector3(-5, 0, 3)]:
+		sim.add_resource_node("scrap_camp%d" % scrap_nodes, "scrap", door + offset)
+		scrap_nodes += 1
+	sim.add_resource_node("wood_far", "wood", Vector3(-20, 0, 14))
+	return {"sim": sim, "id": id, "door": door}
+
+func _camps() -> void:
+	var f := camp_fixture(850)
+	var sim: SimWorld = f["sim"]
+	var camp_id: String = f["id"]
+	var ring: Dictionary = sim.job_board.camp_ring(camp_id)
+	check(not ring.is_empty() and is_equal_approx(float(ring["radius"]), 12.0) and int(sim.job_board.camps()[camp_id]["slots"]) == 1, "fixture: a level 1 camp (1 slot, 12 m reach)")
+	var contents: Dictionary = sim.camp_reach_contents(camp_id)
+	check(int(contents["piles"]) == 4 and int(contents["trees"]) == 0 and int(contents["bushes"]) == 0, "camp_reach_contents counts the piles in reach and not the far tree (%s)" % str(contents))
+	assign(sim, 0, "gatherer")
+	assign(sim, 1, "gatherer")
+	var before: Dictionary = sim.inventory.stock_snapshot().duplicate()
+	var total_before: int = sim.inventory.stock_total() + sim.inventory.cargo_total() + sim.inventory.cache_total()
+	for i in range(2500):
+		sim.step()
+	var slotted := 0
+	for w in sim.workers:
+		if w.camp_id == camp_id:
+			slotted += 1
+	check(slotted == 1, "a Camp with 1 slot takes exactly 1 Gatherer (%d)" % slotted)
+	var camp_stock: Dictionary = sim.inventory.holder_stock(camp_id)
+	check(int(camp_stock.get("scrap", 0)) > 0 and int(camp_stock.get("wood", 0)) == 0, "the Camp's Gatherer brings scrap to the Camp's own store (%s)" % str(camp_stock))
+	var wood_taken: int = int(sim.facts.gathered["wood"])
+	check(wood_taken > 0, "the second Gatherer, with no slot, gathers as in M1-05 (wood %d)" % wood_taken)
+	var slotted_worker = null
+	for w in sim.workers:
+		if w.camp_id == camp_id:
+			slotted_worker = w
+	var steps_total := 0
+	check(slotted_worker != null and slotted_worker.produced > 0, "the slotted Gatherer produced units")
+	# The Camp fills up: its Gatherer waits with the reason "camp full".
+	for i in range(4000):
+		sim.step()
+	check(sim.inventory.holder_free(camp_id) == 0 and slotted_worker.wait_reason == "camp full", "when the Camp store is full its Gatherer waits: %s" % slotted_worker.wait_reason)
+	# Haulers empty the Camp.
+	assign(sim, 2, "hauler")
+	var emptied := false
+	for i in range(3000):
+		sim.step()
+		if sim.inventory.holder_free(camp_id) > 0 and slotted_worker.wait_reason == "":
+			emptied = true
+			break
+	check(emptied and int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]), "a Hauler empties the Camp into storage and the Gatherer carries on")
+	# Slotted Gatherers never walk outside the ring: wood in the far field stays untouched by them.
+	var outside := false
+	for w in sim.workers:
+		if w.camp_id == camp_id and w.gather_node != "" and Vector3(sim.fields.nodes[w.gather_node]["point"]).distance_to(ring["center"]) > 12.01:
+			outside = true
+	check(not outside, "a slotted Gatherer never walks to a node outside the ring")
+	# Conservation over 10 days.
+	var g := camp_fixture(851)
+	var gs: SimWorld = g["sim"]
+	assign(gs, 0, "gatherer")
+	assign(gs, 1, "hauler")
+	var start_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total()
+	var carried := func(sim_world: SimWorld) -> int:
+		var units := 0
+		for w in sim_world.workers:
+			units += int(w.cargo)
+		return units
+	for i in range(10 * 1200):
+		gs.step()
+	var gathered_total := 0
+	for k in gs.facts.gathered:
+		gathered_total += int(gs.facts.gathered[k])
+	# (worker backpacks are not in the ledger until deposit, so they count here)
+	var end_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total() + int(carried.call(gs))
+	check(gathered_total > 0 and end_total == start_total + gathered_total, "conservation over a 10-day fixture: %d + %d gathered = %d" % [start_total, gathered_total, end_total])
 
 func _old_save() -> void:
 	var cfg := Config.load_data()

@@ -540,6 +540,10 @@ func job_counts() -> Dictionary:
 			counts[job] = int(counts.get(job, 0)) + 1
 	return counts
 
+## Counts of trees, bushes and piles inside a Camp's reach (M1-07, for the UI).
+func camp_reach_contents(camp_id: String) -> Dictionary:
+	return job_board.camp_reach_contents(camp_id)
+
 func role_facts() -> Dictionary:
 	var sums := {}
 	for worker in workers:
