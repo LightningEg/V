@@ -25,7 +25,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (075bb4d) |
 | M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (9c6b1b5); acceptance NOT MET, see Found while working |
 | M1-13 follow-up | Apply owner decision (a) to undirected gathering | S | M1-13 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (this commit) |
-| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
+| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
 | M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
@@ -87,4 +87,4 @@ _(add defects or ideas outside your card's scope here)_
 - **Autonomy "advance" stall window vs the new gather time (M0-05):** `scripts/systems/autonomy.gd` `STALL_SECONDS` is 45 s and `LIMIT_SECONDS` 120 s. With `workers.work_seconds` 6, a Gatherer needs 48 s or more before its first 8-unit load reaches storage, so the advance mode stops with "No objective progress for 45 simulation seconds." in real play. Not changed (safety bound). `p5_tests` and `p6_demo` fixtures keep a 1 s gather interval for their workers, named in the changelog. To decide in M2 when the automation UI is reworked.
 
 ## Questions for the owner
-_(none open.)_
+- **Auto advance safety window (M2-01):** A full first load can arrive after the 45-second no-progress guard. Should progress toward a physical delivery count for the stall guard, or should progress continue to mean a change in stored stock? The current 45-second stall and 120-second hard limit still apply.

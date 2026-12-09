@@ -17,6 +17,7 @@ var site_button: Button
 var fetch_button: Button
 var _buttons: VBoxContainer
 var _touches: Dictionary={}
+var _navigation_inset := 0.0
 
 func _ready() -> void:
 	layer = 3
@@ -92,12 +93,20 @@ func cancel() -> void:
 	_touches.clear()
 	attack_changed.emit(false)
 
+func set_navigation_inset(value: float) -> void:
+	if _navigation_inset == value:
+		return
+	_navigation_inset = value
+	joystick.bottom_inset = value
+	joystick.queue_redraw()
+	_apply_safe_area()
+
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	_buttons.offset_left=-170-m.z
 	_buttons.offset_right=-m.z
-	_buttons.offset_top=-220-m.w
-	_buttons.offset_bottom=-m.w
+	_buttons.offset_top=-220-m.w-_navigation_inset
+	_buttons.offset_bottom=-m.w-_navigation_inset
 
 # Explicit touch dispatch allows a second finger to hold attack while the
 # first controls the joystick. Mouse-emulated duplicates are swallowed only

@@ -68,7 +68,7 @@ func _run() -> void:
 	check(world.faction_panel.panel.visible, "the People tab shows away from HQ")
 	world.hud.management_tab = "gear"
 	world._physics_process(0.016)
-	check(not world.management_open, "the Gear tab closes when the hero is away from HQ (HQ-only)")
+	check(world.management_open and world.strategy_panel.gear_panel.visible, "Hero gear can be viewed away from HQ")
 	world.set_management(true)
 	world.hud.management_tab = "build"
 	world._update_hud()
@@ -336,15 +336,24 @@ func _wo14() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world._update_hud()
-	var shown: Array = []
-	for key in world.hud.tab_buttons:
-		if world.hud.tab_buttons[key].visible:
-			shown.append(key)
-	shown.sort()
-	check(world.sim.difficulty == "relaxed" and shown == ["build", "chains", "faction", "facts", "gear", "groups", "risk", "routes"], "Relaxed shows People, Build, Facts, Chains, Trade, Guards, Hero and Risk (combat stays reachable) (%s)" % str(shown))
+	check(world.sim.difficulty == "relaxed" and world.hud.tab_buttons.keys() == ["faction", "build", "routes", "valley", "facts"], "Relaxed has exactly five bottom bar buttons")
+	world.place_hero(Vector3(-9.65, 0.8, 3.5))
+	var panels := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel}
+	for key in panels:
+		world.hud.tab_buttons[key].pressed.emit()
+		check(world.management_open and panels[key].visible, "%s opens away from HQ" % key)
+	world.hud.menu_button.pressed.emit()
+	world.hud.menu_buttons["more"].pressed.emit()
+	for key in ["risk", "cache", "auto"]:
+		check(not world.hud.more_buttons[key].visible, "%s stays out of Relaxed navigation" % key)
 	world.sim.set_difficulty("standard")
 	world._update_hud()
-	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
+	for key in ["risk", "cache", "auto"]:
+		check(world.hud.more_buttons[key].is_visible_in_tree() and not world.hud.tab_buttons.has(key), "%s is in Standard's More menu" % key)
+	world.hud.more_buttons["auto"].pressed.emit()
+	check(world.autonomy_panel.panel.visible, "More opens the Auto panel")
+	world.queue_free()
+
 
 func _wo06() -> void:
 	# Phase 3: the WO-06 cluster pools became individual resource nodes; same intent (finite,

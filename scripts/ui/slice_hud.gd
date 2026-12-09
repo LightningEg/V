@@ -5,8 +5,17 @@ signal cache_command(action: String, kind: String, source: String)
 signal pause_command
 signal speed_command
 signal guide_command
+signal panel_requested(key: String)
+signal menu_requested(action: String)
 var guide_button: Button
 var tab_buttons: Dictionary={}
+var menu_button: Button
+var menu: PanelContainer
+var menu_buttons: Dictionary = {}
+var more_buttons: Dictionary = {}
+var _menu_pages: Dictionary = {}
+var _show_legacy := false
+var _menu_page := "home"
 ## Readable top bar (UI audit, GDD 21): every stored good as an icon chip, a storage meter that
 ## warns before it is full, the day/season clock and a goal bar under the objective.
 const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
@@ -48,8 +57,6 @@ var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
 var tabs: PanelContainer
-var faction_tab: Button
-var cache_tab: Button
 
 func _ready() -> void:
 	layer = 2
@@ -73,8 +80,8 @@ func _ready() -> void:
 	clock_label.size_flags_stretch_ratio = 1.6
 	speed_button=_button(top,"1×",func():speed_command.emit(),40)
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),40)
-	sound_button = _button(top,"Sound",func(): sound_command.emit(),40)
-	guide_button=_button(top,"Map",func():guide_command.emit(),40)
+	menu_button = _button(top, "≡", func(): toggle_menu(), 48)
+	menu_button.tooltip_text = "Menu"
 	stock_line = _line(column,"",16)
 	stock_line.hide()
 	var resources := HBoxContainer.new()
@@ -97,6 +104,14 @@ func _ready() -> void:
 	cargo = _bar(bars,Color("#d3ac65"))
 	health_text = _bar_text(health)
 	cargo_text = _bar_text(cargo)
+	for bar in [health, cargo]:
+		var hero_button := Button.new()
+		hero_button.flat = true
+		hero_button.focus_mode = Control.FOCUS_NONE
+		hero_button.tooltip_text = "Hero"
+		bar.add_child(hero_button)
+		hero_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hero_button.pressed.connect(func(): panel_requested.emit("gear"))
 	objective_line = _line(column,"",17,Color("#e8c681"))
 	goal_bar = _bar(column,Color("#e2bc78"))
 	goal_bar.custom_minimum_size=Vector2(0,6)
@@ -123,23 +138,22 @@ func _ready() -> void:
 	risk_line=_line(column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
-	tabs.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	tabs.offset_left = 12
-	tabs.offset_right = -12
-	tabs.offset_top = 294
-	tabs.add_theme_stylebox_override("panel",_skin())
-	var choices:=GridContainer.new()
-	choices.columns=4
+	tabs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tabs.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tabs.add_theme_stylebox_override("panel", _skin())
+	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
-	for item in [["faction","People"],["build","Build"],["facts","Facts"],["chains","Chains"],["routes","Trade"],["groups","Guards"],["gear","Hero"],["auto","Auto"],["risk","Risk"],["cache","Cache"]]:
-		var key: String=item[0]
-		var b:=_button(choices,item[1],func():management_tab=key,42)
-		b.toggle_mode=true
-		tab_buttons[key]=b
-	faction_tab=tab_buttons["faction"]
-	cache_tab=tab_buttons["cache"]
-	_button(choices,"Close",func():close_management.emit(),42)
-	tabs.visible = false
+	for item in [["faction", "People", "roles/generalist"], ["build", "Build", "roles/builder"], ["routes", "Trade", "roles/transporter"], ["valley", "Valley", "roles/scout"], ["facts", "Facts", "facts/working"]]:
+		var key: String = item[0]
+		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
+		button.add_theme_font_size_override("font_size", 15)
+		button.icon = load("res://assets/ui/icons/%s.svg" % item[2])
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override("icon_max_width", 24)
+		button.toggle_mode = true
+		tab_buttons[key] = button
+	_build_menu()
 	cache_panel = PanelContainer.new()
 	add_child(cache_panel)
 	cache_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -171,10 +185,61 @@ func _ready() -> void:
 		source_select.add_item(source)
 	cache_column.add_child(source_select)
 	_button(cache_column,"Discard surplus 10…",func(): cache_command.emit("discard",kind_select.get_item_text(kind_select.selected),source_select.get_item_text(source_select.selected)),48)
-	_button(cache_column,"Restart session…",func(): restart_command.emit(),48)
 	cache_panel.visible=false
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
+
+func _build_menu() -> void:
+	menu = PanelContainer.new()
+	add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	menu.add_theme_stylebox_override("panel", _skin())
+	var pages := VBoxContainer.new()
+	menu.add_child(pages)
+	for key in ["home", "settings", "more"]:
+		var page := VBoxContainer.new()
+		pages.add_child(page)
+		_menu_pages[key] = page
+	var home: VBoxContainer = _menu_pages["home"]
+	menu_buttons["resume"] = _button(home, "Resume", func(): _menu_action("resume"), 48)
+	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
+	menu_buttons["save"] = _button(home, "Save", func(): _menu_action("save"), 48)
+	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
+	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
+	var settings: VBoxContainer = _menu_pages["settings"]
+	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
+	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
+	_button(settings, "Back", func(): _show_menu_page("home"), 48)
+	var more: VBoxContainer = _menu_pages["more"]
+	for item in [["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
+		var key: String = item[0]
+		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
+	_button(more, "Restart session…", func(): close_menu(); restart_command.emit(), 48)
+	_button(more, "Back", func(): _show_menu_page("home"), 48)
+	close_menu()
+
+func _menu_action(action: String) -> void:
+	close_menu()
+	menu_requested.emit(action)
+
+func toggle_menu() -> void:
+	if menu.visible:
+		close_menu()
+	else:
+		_show_menu_page("home")
+		menu.show()
+
+func close_menu() -> void:
+	menu.hide()
+
+func _show_menu_page(page: String) -> void:
+	_menu_page = page
+	for key in _menu_pages:
+		_menu_pages[key].visible = key == _menu_page
+	menu.reset_size()
+
+func navigation_height() -> float:
+	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -285,9 +350,6 @@ func _bar(parent: Control, color: Color) -> ProgressBar:
 
 func set_management(value: bool) -> void:
 	management_open=value
-	if value:
-		management_tab="faction"
-	tabs.visible=value
 	cache_panel.visible=value and management_tab=="cache"
 
 func set_paused_state(value: bool) -> void:
@@ -297,7 +359,8 @@ func set_sound_state(value: bool) -> void:
 	sound_button.text="Sound" if value else "Muted"
 
 func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void:
-	cache_panel.visible=available and management_open and management_tab=="cache"
+	cache_panel.visible=management_open and management_tab=="cache"
+	(cache_panel.get_child(0) as Control).modulate.a = 1.0 if available else 0.65
 	cache_line.text="Cache %d/%d · W %d  S %d  F %d" % [total,cap,stock["wood"],stock["scrap"],stock["food"]]
 
 func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: Dictionary,stored: int,storage_cap: int,progress: Dictionary,goals: Dictionary,combat: String,interaction: String,notice: String) -> void:
@@ -359,13 +422,17 @@ func update_save_status(value: String) -> void:
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
-	for panel in [top_panel,tabs,cache_panel]:
-		panel.offset_left=m.x
-		panel.offset_right=-m.z
-	top_panel.offset_top=m.y
+	for panel in [top_panel, tabs, cache_panel]:
+		panel.offset_left = m.x
+		panel.offset_right = -m.z
+	top_panel.offset_top = m.y
+	tabs.offset_bottom = -m.w
+	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
+	cache_panel.offset_bottom = -m.w
+	menu.offset_left = -m.z - 250.0
+	menu.offset_right = -m.z
 	position_tabs()
-	cache_panel.offset_top=tabs.offset_top+tabs.size.y+8.0
-	cache_panel.offset_bottom=-m.w
+
 
 func update_risk_status(value: String) -> void:
 	risk_line.text=value
@@ -379,23 +446,15 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 	if not goal.is_empty():
 		objective_line.text="Advance · %s · %ds/120s" % [goal,int(elapsed)]
 
-## WO-14: on Relaxed (no raids) the v0.20 Risk, Auto and Cache tabs stay out of the way; the sim code
-## and its tests are unchanged and they show again on Standard and Challenge.
 func set_legacy_tabs(show_legacy: bool) -> void:
-	# The Risk tab (raids, the nest: all opt-in combat) shows on every difficulty: there is no
-	# difficulty picker, so hiding it on Relaxed made combat unreachable (owner, 2026-12-08).
-	if tab_buttons.has("risk"):
-		tab_buttons["risk"].visible=true
-	for key in ["auto","cache"]:
-		if tab_buttons.has(key):
-			tab_buttons[key].visible=show_legacy
+	_show_legacy = show_legacy
+	for key in ["risk", "cache", "auto"]:
+		more_buttons[key].visible = _show_legacy
 
 func position_tabs() -> void:
-	var start:=top_panel.offset_top+top_panel.size.y+6.0
-	tabs.offset_top=start
-	tabs.offset_bottom=start+tabs.get_combined_minimum_size().y
+	menu.offset_top = top_panel.offset_top + top_panel.size.y + 6.0
 	for key in tab_buttons:
-		tab_buttons[key].set_pressed_no_signal(key==management_tab)
+		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
 func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: float) -> void:
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)

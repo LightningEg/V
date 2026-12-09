@@ -45,7 +45,7 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		var tag: String="%dx%d" % [dims.x,dims.y]
-		check(inside(world.hud.top_panel) and inside(world.mobile.manage_button),"HQ HUD and action within portrait "+tag)
+		check(inside(world.hud.top_panel) and inside(world.hud.tabs),"HQ HUD and bottom bar within portrait "+tag)
 		check(not world.mini_navigation.visible,"map inset does not clutter HQ "+tag)
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
 		var locator_point:=world.camera.unproject_position(world.player.player_locator.global_position)
@@ -55,7 +55,7 @@ func _run() -> void:
 		world.hud.management_tab="faction"
 		world._update_hud()
 		await wait_layout()
-		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.hud.top_panel.get_global_rect().end.y<=world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
+		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.faction_panel.panel.get_global_rect().end.y <= world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
 		if dims==Vector2i(540,960):
 			capture("people-"+tag)
 		world.hud.management_tab="build"
@@ -90,6 +90,15 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
+		world.hud.tab_buttons["valley"].pressed.emit()
+		await wait_layout()
+		check(inside(world.valley_panel) and world.valley_panel.visible, "Valley panel fits "+tag)
+		if dims==Vector2i(540,960):
+			capture("valley-"+tag)
+			world.hud.menu_button.pressed.emit()
+			await wait_layout()
+			capture("menu-"+tag)
+			world.hud.close_menu()
 		world.hud.management_tab="cache"
 		world._update_hud()
 		await wait_layout()

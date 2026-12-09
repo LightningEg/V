@@ -481,3 +481,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Xvfb portrait smoke passed 75/75 on rerun. The first invocation timed out after capturing portrait images. Android hardware remains untested.
 - Counts-only results are in [the bot baseline](09_BOT_BASELINE.md). No first claim or Settlers in 30 minutes on seeds 1–3. The owner approved adjusting the legacy reference bot’s directed staffing while retaining the cutoff. The opening builder and other gatherer slots choose a directed assignment by cover within their production targets, and can haul when all targets are satisfied. The counts-only bot’s plan is identical.
 - Final four-at-a-time gate: 39/39 suites with rc=0 and bad=0 (600 s local limits for the simulation and economy suites). R1 people passed 103/103, the economy audit passed 21/21 at 20.0 minutes for seed 7, and legacy pacing passed with a 20.0-minute median. The counts-only run passed 3/3 and reproduced the original candidate measurements.
+
+## 2026-12-09 · M2-01 · Bottom navigation and menu
+- Five bottom buttons open People, Build, Trade, Valley and Facts. The HP and bag bars link to Hero. The menu holds Resume, Settings, Save, Help and More. Risk, Cache and Auto are under More on Standard and Challenge. Menu opening is available away from HQ, and physical command guards continue to apply to trade, equipment and legacy actions.
+- Updated the old WO-09 and WO-14 assertions for the view-anywhere gear rule and the five-button navigation. Updated the mobile arena fixture for access before combat and the visual smoke for the new layout and menu.
+- Verification deferred at the owner's request to prioritize implementation. No new gate, rendered smoke or device evidence for this card.

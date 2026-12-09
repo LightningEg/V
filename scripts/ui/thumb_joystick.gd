@@ -8,6 +8,7 @@ var origin := Vector2.ZERO
 var knob := Vector2.ZERO
 var value := Vector2.ZERO
 var enabled := true
+var bottom_inset := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -17,7 +18,7 @@ func _ready() -> void:
 func _draw() -> void:
 	if not enabled:
 		return
-	var center := origin if finger != -1 else Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w)
+	var center := origin if finger != -1 else Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
 	draw_circle(center,RADIUS,Color(0.05,0.10,0.08,0.35))
 	draw_arc(center,RADIUS,0,TAU,48,Color(1,1,1,0.45),2.0,true)
 	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
@@ -25,7 +26,7 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font,center+Vector2(-20,5),"MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#263a31"))
 
 func begin_drag(id: int, point: Vector2) -> bool:
-	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-SafeArea.margins(get_viewport()).w:
+	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-SafeArea.margins(get_viewport()).w-bottom_inset:
 		return false
 	finger = id
 	origin = point
