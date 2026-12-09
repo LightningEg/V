@@ -82,7 +82,7 @@ func _run() -> void:
 	# Broken files fail loudly.
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
 	# Phase 2 M2 data rules.
-	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (well, fishery) may take nothing in")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (the well) may take nothing in")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][8]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
 	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][10]["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")

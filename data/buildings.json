@@ -360,60 +360,6 @@
       ]
     },
     {
-      "id": "fishery",
-      "name": "Fishery",
-      "size": [
-        1,
-        2
-      ],
-      "role": "station",
-      "unlock": "settlers",
-      "requires_blueprint": false,
-      "levels": [
-        {
-          "cost": {
-            "wood": 8,
-            "scrap": 4
-          },
-          "build_work": 5,
-          "slots": 1,
-          "shore": true,
-          "spots": 1,
-          "input_capacity": 6,
-          "output_capacity": 8
-        },
-        {
-          "cost": {
-            "planks": 4,
-            "scrap": 4
-          },
-          "build_work": 6,
-          "slots": 2,
-          "spots": 2,
-          "input_capacity": 6,
-          "output_capacity": 10
-        },
-        {
-          "cost": {
-            "planks": 6,
-            "metal": 2
-          },
-          "build_work": 8,
-          "slots": 3,
-          "spots": 3,
-          "input_capacity": 6,
-          "output_capacity": 12
-        }
-      ],
-      "station": "fishery",
-      "recipes": [
-        "fish"
-      ],
-      "regions": [
-        "shore"
-      ]
-    },
-    {
       "id": "farm",
       "name": "Farm",
       "size": [

@@ -272,9 +272,6 @@ func _run() -> void:
 	var garden_at := build(gate, "herb_garden", Vector2i(0, 2))
 	var farm_ok: Array = spot(gate, "farm", Vector2i(0, 2))
 	check(garden_at.x >= 0 and not farm_ok.is_empty(), "herb garden and farm can be placed on farmland")
-	var fishery_bad: Dictionary = gate.settlement.preview("fishery", Vector2i(9, 9), false, [])
-	var fishery_at := build(gate, "fishery", Vector2i(1, 2))
-	check(not fishery_bad["ok"] and fishery_at.x >= 0, "the fishery needs shore land and works there")
 	var second_workshop := build(gate, "workshop")
 	check(second_workshop.x >= 0 and not gate.settlement.preview("workshop", spot(gate, "ammo_bench")[0] if false else Vector2i(12, 12), false, [])["ok"] or gate.settlement.planned_count("workshop") == 1, "only one workshop per settlement (content max_count)")
 

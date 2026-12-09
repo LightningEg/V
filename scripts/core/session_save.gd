@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=13
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12]
+const VERSION:=14
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -21,6 +21,7 @@ const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
 const GEAR_ITEMS:=["backpack_12","backpack_16","backpack_24","hero_pack_1","hero_pack_2","hero_pack_3"]
 const DayNight=preload("res://scripts/sim/sim_daynight.gd")
+const Retired=preload("res://scripts/core/retired_buildings.gd")
 const Housing=preload("res://scripts/sim/sim_housing.gd")
 const Site=preload("res://scripts/sim/sim_site.gd")
 const Station=preload("res://scripts/sim/sim_station.gd")
@@ -258,6 +259,13 @@ static func _migrate_v9(data: Dictionary) -> void:
 			if record is Dictionary and record.get("kind")=="workshop":
 				record["kind"]="ammo_bench"
 
+## v14 (M0-04, owner 2026-12-08): the fishery is gone. Each old fishery (and unfinished fishery
+## site) is removed with a full refund of everything it cost (all levels), held and had delivered;
+## nothing is deleted (see retired_buildings.gd).
+const RETIRED_V14:={"fishery":{"levels":[{"wood":8,"scrap":4},{"planks":4,"scrap":4},{"planks":6,"metal":2}]}}
+static func _migrate_v14(data: Dictionary) -> void:
+	Retired.retire(data,RETIRED_V14)
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -278,6 +286,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v8(data)
 		if source_schema<9:
 			_migrate_v9(data)
+		if source_schema<14:
+			_migrate_v14(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -388,6 +398,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
 	var ld: Dictionary=data["ledger"]
+	if source_schema<14 and ld.get("cache") is Dictionary:
+		# A refund that found no room in storage waits in the cache (never deleted).
+		var cached:=0
+		for good in ld["cache"]:
+			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+		stock.cache_capacity=maxi(stock.cache_capacity,cached)
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
 	if source_schema<5:
