@@ -13,7 +13,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M0-06 | Docs: bring `logs/` in line with the master file | S | — (can run in parallel) | [M0_foundation.md](M0_foundation.md) | done (dc4a7ed) |
 | M1-01 | Five jobs + Unassigned in the sim and the save | M | M0-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (937ce57) |
 | M1-02 | Job totals command with trait-based picking | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (c969dcb) |
-| M1-03 | Makers go where stock is furthest below its limit; station priority removed | M | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (HASH) |
+| M1-03 | Makers go where stock is furthest below its limit; station priority removed | M | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (a45709a) |
 | M1-04 | Unassigned gather where stock is lowest; "Balance for me" | S | M1-02, M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-05 | Gather by days of cover | M | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
 | M1-06 | One Camp replaces the three huts (data + migration) | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
