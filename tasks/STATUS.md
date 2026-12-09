@@ -29,7 +29,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
 | M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
 | M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
-| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
+| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
 | M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | todo |

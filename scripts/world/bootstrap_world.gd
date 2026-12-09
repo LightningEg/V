@@ -144,6 +144,8 @@ var build_ghost: MeshInstance3D
 var management_sheet: Sheet
 var valley_panel: PanelContainer
 var valley_map: ValleyMap
+var _context_stall := ""
+var _stall_dismissed := false
 var build_mode: BuildModeUI
 var build_grid: MultiMeshInstance3D
 var _build_drag := false
@@ -1075,7 +1077,11 @@ func _update_hud() -> void:
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	trade_panel.refresh(self,not management_open and not paused_game)
-	neighbor_panel.refresh(self,not management_open and not paused_game)
+	var context := sim.context_snapshot()
+	if _context_stall != context["stall"]:
+		_context_stall = context["stall"]
+		_stall_dismissed = false
+	neighbor_panel.refresh(self, not management_open and not paused_game and not build_mode.active and not _stall_dismissed)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -1111,6 +1117,13 @@ func _update_hud() -> void:
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
 	mobile.manage_button.hide()
+	if manage_available() and not paused_game and not management_open and not build_mode.active:
+		if not _context_stall.is_empty():
+			mobile.show_context("stall", "Trade")
+		elif context["near_nest"]:
+			mobile.show_context("clearing", "Lead clearing", false)
+		elif not context["at_hq"] and not mobile.action_button.visible and not mobile.practice_button.visible:
+			mobile.show_context("retreat", "Return to HQ")
 
 ## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
 func _update_goal_ribbon() -> void:
@@ -2103,6 +2116,9 @@ func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
+		"stall":
+			if not sim.neighbors.at_post().is_empty() and not encounter_active and not risk.is_active():
+				_stall_dismissed = neighbor_panel.panel.visible
 		"fetch":
 			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
 			notice=fetched["reason"]

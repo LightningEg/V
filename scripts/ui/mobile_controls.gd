@@ -18,6 +18,7 @@ var fetch_button: Button
 var _buttons: VBoxContainer
 var _touches: Dictionary={}
 var _navigation_inset := 0.0
+var _context_action := "retreat"
 
 func _ready() -> void:
 	layer = 3
@@ -38,7 +39,8 @@ func _ready() -> void:
 	attack_button.button_down.connect(func(): attack_changed.emit(true))
 	attack_button.button_up.connect(func(): attack_changed.emit(false))
 	dash_button = _button("Dash","dash")
-	return_button = _button("Retreat","retreat")
+	return_button = _button("Retreat", "")
+	return_button.pressed.connect(func(): command.emit(_context_action))
 	manage_button = _button("Manage","manage")
 	practice_button=_button("Practice fight","practice")
 	site_button=_button("Explore site","site")
@@ -81,12 +83,20 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	attack_button.visible = fighting and not auto
 	dash_button.visible = fighting
 	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
-	return_button.text="Retreat" if fighting else ("Stop walk" if walking else "Return HQ")
+	return_button.text = "Retreat" if fighting else ("Stop walk" if walking else "Return to HQ")
+	return_button.disabled = false
+	_context_action = "retreat"
 	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	fetch_button.visible=fetch and not fighting and not walking
 	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")
+
+func show_context(action: String, caption: String, available: bool = true) -> void:
+	return_button.show()
+	return_button.text = caption
+	return_button.disabled = not available
+	_context_action = action
 
 func cancel() -> void:
 	joystick.cancel()
