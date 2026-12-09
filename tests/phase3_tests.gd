@@ -234,6 +234,8 @@ func _roles() -> void:
 	check(mk.site_ids().is_empty(), "the site was finished")
 	var sid: String = mk.station_id("sawmill", saw)
 	assign(mk, 1, "transporter")
+	# M1-03: the fixture holds 60 planks, above the default limit of 30; raise the limit so the sawmill is wanted.
+	mk.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200})
 	run(mk, 600)
 	check(mk.workers[0].task in ["operator", "transporter"] and int(mk.stations[sid].cycles) > 0, "with no site left the Maker runs the sawmill (or feeds it): %s, %d cycles" % [mk.workers[0].task, int(mk.stations[sid].cycles)])
 	var pinned: Dictionary = mk.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": sid})

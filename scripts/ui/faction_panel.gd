@@ -42,9 +42,6 @@ static func group_of(role: String) -> String:
 static func job_name(role: String) -> String:
 	return str(JOB_NAMES.get(group_of(role),role.capitalize()))
 var post_summary: Label
-var priority_rows: VBoxContainer
-var priority_labels: Dictionary={}
-var _priority_shown: Array=[]
 var facts_line: Label
 var target_summary: Label
 var _jobs_anchor := 0
@@ -117,9 +114,6 @@ func _ready() -> void:
 		column.move_child(rows_made[i],_jobs_anchor+i)
 	housing_line = _line(column,"",14)
 	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_line(column,"Job priority · first is most important",16)
-	priority_rows=VBoxContainer.new()
-	column.add_child(priority_rows)
 	facts_line=_line(column,"",13)
 	facts_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_line(column,"Production targets · stop once enough",16)
@@ -169,27 +163,6 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
-
-func _refresh_priorities(order: Array) -> void:
-	if order==_priority_shown:
-		return
-	_priority_shown=order.duplicate()
-	for child in priority_rows.get_children():
-		priority_rows.remove_child(child)
-		child.queue_free()
-	for i in range(order.size()):
-		var row:=HBoxContainer.new()
-		priority_rows.add_child(row)
-		var label:=_line(row,"%d. %s" % [i+1,str(order[i]).capitalize()],15)
-		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var up:=_button(row,"▲",func():command.emit("job_move",i,"up",1))
-		up.disabled=i==0
-		up.size_flags_horizontal=Control.SIZE_SHRINK_END
-		up.custom_minimum_size=Vector2(56,48)
-		var down:=_button(row,"▼",func():command.emit("job_move",i,"down",1))
-		down.disabled=i==order.size()-1
-		down.size_flags_horizontal=Control.SIZE_SHRINK_END
-		down.custom_minimum_size=Vector2(56,48)
 
 func _build_workers(workers: Array,posts: Array) -> void:
 	for child in worker_rows.get_children():
@@ -249,7 +222,6 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	if _last_count != workers.size() or _post_list!=posts:
 		_build_workers(workers,posts)
 	if board!=null:
-		_refresh_priorities(board.priority_order)
 		var lines: PackedStringArray=[]
 		for role in facts:
 			var f: Dictionary=facts[role]

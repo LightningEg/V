@@ -41,6 +41,7 @@ func _run() -> void:
 	_data_and_mapping()
 	_behaviour()
 	_counts()
+	_limits()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -80,10 +81,9 @@ func _behaviour() -> void:
 	var ops := fixture(803)
 	for kind in ["wood", "scrap", "food"]:
 		ops.faction.set_target(kind, 0)
-	ops.settlement.place("sawmill", spot(ops, "sawmill"), false, [])
+	ops.settlement.place("well", spot(ops, "well"), false, [])
 	ops.sync_stations()
 	var saw: String = ops.station_ids()[0]
-	ops.stations[saw].accept_input("wood", 10)
 	assign(ops, 0, "maker")
 	var worked := false
 	for i in range(1500):
@@ -176,6 +176,45 @@ func _counts() -> void:
 func a_is_quick_hauler(roles: Array) -> bool:
 	return roles[3] == "hauler"
 
+## M1-03: the stock limit is the only station control.
+func _limits() -> void:
+	var sim := fixture(820)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	sim.settlement.place("sawmill", spot(sim, "sawmill"), false, [])
+	sim.settlement.place("kiln", spot(sim, "kiln"), false, [])
+	sim.sync_stations()
+	var saw := ""
+	var kiln := ""
+	for sid in sim.station_ids():
+		if sid.begins_with("sawmill"):
+			saw = sid
+		if sid.begins_with("kiln"):
+			kiln = sid
+	check(saw != "" and kiln != "", "fixture: a sawmill and a kiln")
+	sim.stations[saw].accept_input("wood", 10)
+	sim.stations[kiln].accept_input("wood", 10)
+	sim.inventory.take_from_holder("hq", "planks", 1)
+	sim.inventory.receive_worker("fuel", 2)
+	var stock: Dictionary = sim.inventory.stock_snapshot()
+	check(int(stock["planks"]) == 29 and int(stock["fuel"]) == 2 and int(sim.job_board.max_stock["planks"]) == 30 and int(sim.job_board.max_stock["fuel"]) == 30, "fixture: planks 29/30 and fuel 2/30 (the default limits)")
+	assign(sim, 0, "maker")
+	check(sim.job_board.best_operator_station(sim.workers[0]) == kiln, "with planks 29/30 and fuel 2/30, a free Maker goes to the kiln")
+	# At the limit the station rests: stock_reached, and the Maker moves on.
+	sim.inventory.receive_worker("planks", 1)
+	check(sim.job_board.limit_reached(sim.stations[saw]) and sim.job_board.best_operator_station(sim.workers[0]) == kiln, "at the limit the sawmill is skipped")
+	for i in range(30):
+		sim.step()
+	check(sim.stations[saw].state == "stock_reached" or sim.stations[saw].state == "no_operator", "an unstaffed station at its limit does not make more (%s)" % sim.stations[saw].state)
+	sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": saw})
+	assign(sim, 1, "maker")
+	for i in range(400):
+		sim.step()
+	check(sim.stations[saw].state == "stock_reached" and int(sim.stations[saw].cycles) == 0, "with a Maker pinned there, the station state is stock_reached and it makes nothing")
+	check(not sim.has_method("set_priority_order") and not sim.job_board.has_method("set_priority_order") and not "priority_order" in sim.job_board, "the priority order command and state are gone")
+	var refused: Dictionary = sim.apply({"cmd": "jobs", "action": "order", "order": ["food", "scrap", "wood", "supply", "build", "storage"]})
+	check(not refused["ok"], "the old priority order command is refused")
+
 func _old_save() -> void:
 	var cfg := Config.load_data()
 	var world := MAIN.instantiate() as World
@@ -183,7 +222,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 16 and Save.LEGACY_VERSIONS.has(15), "the save is schema 16 and v15 is a legacy version")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 17 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(16), "the save is schema 17 and v15 and v16 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]
@@ -204,5 +243,13 @@ func _old_save() -> void:
 	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION, "a v15 save with old role ids migrates and decodes")
 	check(roles == ["hauler", "maker", "trader"], "each old-role worker loads into the mapped job (%s)" % str(roles))
 	check(not migrated.is_empty() and migrated["data"]["faction"]["assignments"][2] == "trader" and migrated["data"]["faction"]["assignments"][0] == "hauler", "the faction assignments are migrated too")
+	# A v16 save carries jobs.order and stations without the stock_reached fact (M1-03 drops the former).
+	var v16 := base.duplicate(true)
+	v16["schema"] = 16
+	v16["jobs"]["order"] = ["supply", "build", "food", "wood", "scrap", "storage"]
+	for id in v16["stations"]:
+		v16["stations"][id]["facts"].erase("stock_reached")
+	var m16 := Save.decode(v16, cfg)
+	check(not m16.is_empty() and not m16["data"]["jobs"].has("order") and m16["data"]["schema"] == Save.VERSION, "a v16 save with a priority order and old station facts loads and drops the order")
 	world.queue_free()
 	await process_frame

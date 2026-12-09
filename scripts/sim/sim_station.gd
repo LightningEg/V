@@ -4,7 +4,7 @@ extends RefCounted
 ## inputs are present and the output has room. No fixed production rates exist: output
 ## is the number of work cycles performed. States are facts, never auto-fixed.
 const Content = preload("res://scripts/core/content.gd")
-const STATES := ["working", "waiting_input", "output_full", "no_operator"]
+const STATES := ["working", "waiting_input", "output_full", "no_operator", "stock_reached"]
 var id := ""
 var kind := "ammo_bench"
 var recipe_id := ""
@@ -25,7 +25,9 @@ var output: Dictionary = {}
 var progress := 0.0
 var state := "no_operator"
 ## Seconds spent in each fact state, and completed work cycles.
-var facts := {"working": 0.0, "waiting_input": 0.0, "output_full": 0.0, "no_operator": 0.0}
+var facts := {"working": 0.0, "waiting_input": 0.0, "output_full": 0.0, "no_operator": 0.0, "stock_reached": 0.0}
+## Set by the world each tick: storage holds the player's limit of this station's product (M1-03).
+var at_limit := false
 var cycles := 0
 ## Units made per output good (audit: equals cycles x recipe output).
 var produced: Dictionary = {}
@@ -154,6 +156,8 @@ func step(dt: float, operators: float) -> void:
 	var active := minf(operators, float(spots))
 	if active <= 0.0:
 		state = "no_operator"
+	elif at_limit:
+		state = "stock_reached"
 	elif not has_inputs():
 		state = "waiting_input"
 	elif not output_fits():
@@ -208,7 +212,7 @@ func restore(data: Dictionary) -> bool:
 	if in_sum > input_capacity or out_sum > output_capacity:
 		return false
 	for key in STATES:
-		var seconds: Variant = data["facts"].get(key)
+		var seconds: Variant = data["facts"].get(key, 0.0 if key == "stock_reached" else null)
 		if not (seconds is float or seconds is int) or not is_finite(float(seconds)) or float(seconds) < 0.0:
 			return false
 	var cycle_count: Variant = data.get("cycles")
@@ -225,7 +229,7 @@ func restore(data: Dictionary) -> bool:
 	progress = float(progress_value)
 	state = str(data["state"])
 	for key in STATES:
-		facts[key] = float(data["facts"][key])
+		facts[key] = float(data["facts"].get(key, 0.0))
 	cycles = int(cycle_count)
 	for good in recipe_out:
 		produced[good] = cycles * int(recipe_out[good])

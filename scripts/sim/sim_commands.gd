@@ -282,9 +282,6 @@ static func _pinned_count(sim, sid: String) -> int:
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
 	match str(c.get("action", "")):
-		"order":
-			result["ok"] = board.set_priority_order(c.get("order", []))
-			result["reason"] = "Job priorities updated." if result["ok"] else "Invalid priority list."
 		"workplace":
 			# Pin one operator to a station ("" clears the pin and returns them to automatic).
 			var wid := int(c.get("id", -1))
