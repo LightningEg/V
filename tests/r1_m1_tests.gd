@@ -43,6 +43,7 @@ func _run() -> void:
 	_counts()
 	_limits()
 	_cover()
+	_balance()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -264,6 +265,63 @@ func _cover() -> void:
 	check(not far.settlement.owned.has(Vector2i(0, 0)) and not far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "", "a valley node outside owned land is never chosen")
 	far.settlement.owned[Vector2i(0, 0)] = true
 	check(far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "wood_vtest", "the same node is chosen once its section is owned")
+
+## M1-04: Unassigned gather where stock is lowest; "Balance for me".
+func _balance() -> void:
+	# Nobody is idle with Unassigned > 0 while a field is non-empty.
+	var sim := fixture(840)
+	# (Production targets still stop gathering once met; with real wants set, nobody stands idle.)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 300)
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	for i in range(300):
+		sim.step()
+	var idle := 0
+	for w in sim.workers:
+		if w.requested_role == "unassigned" and w.state in ["waiting", "idle", "target met"]:
+			idle += 1
+	check(sim.job_counts()["unassigned"] == 7 and idle == 0, "nobody is idle with Unassigned > 0 while any field is non-empty (%d idle of 7)" % idle)
+	# The game never changes the split by itself.
+	var before: Array = sim.workers.map(func(w): return w.requested_role)
+	for i in range(2000):
+		sim.step()
+	check(sim.workers.map(func(w): return w.requested_role) == before, "the split never changes without the command")
+	# Balance: Makers for free station spots, Haulers about 1 per 3 stations and houses, the rest gather.
+	var bal := fixture(841)
+	for kind in ["wood", "scrap", "food"]:
+		bal.faction.set_target(kind, 300)
+	bal.settlement.place("kiln", spot(bal, "kiln"), false, [])
+	bal.settlement.place("well", spot(bal, "well"), false, [])
+	bal.sync_stations()
+	for i in range(4):
+		bal.debug_admit_survivor()
+	var r: Dictionary = bal.apply({"cmd": "jobs", "action": "balance"})
+	var counts: Dictionary = bal.job_counts()
+	check(r["ok"] and counts["maker"] == 2 and counts["hauler"] == 1 and counts["gatherer"] == 4 and counts["unassigned"] == 0, "balance: 2 Makers (two stations), 1 Hauler, the rest gather (%s)" % str(counts))
+	var first: Array = bal.workers.map(func(w): return w.requested_role)
+	bal.apply({"cmd": "jobs", "action": "balance"})
+	check(bal.workers.map(func(w): return w.requested_role) == first, "pressing balance twice changes nothing")
+	var twin := fixture(841)
+	for kind in ["wood", "scrap", "food"]:
+		twin.faction.set_target(kind, 300)
+	twin.settlement.place("kiln", spot(twin, "kiln"), false, [])
+	twin.settlement.place("well", spot(twin, "well"), false, [])
+	twin.sync_stations()
+	for i in range(4):
+		twin.debug_admit_survivor()
+	twin.apply({"cmd": "jobs", "action": "balance"})
+	check(twin.workers.map(func(w): return w.requested_role) == first, "balance is deterministic for a seed")
+	# A station at its limit gets no Maker.
+	var full := fixture(842)
+	full.settlement.place("sawmill", spot(full, "sawmill"), false, [])
+	full.sync_stations()
+	for i in range(3):
+		full.debug_admit_survivor()
+	full.apply({"cmd": "jobs", "action": "balance"})
+	check(full.job_counts()["maker"] == 0, "a station at its limit (planks 30/30) gets no Maker")
 
 func _old_save() -> void:
 	var cfg := Config.load_data()
