@@ -330,7 +330,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 17 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(16), "the save is schema 17 and v15 and v16 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 18 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17), "the save is schema 18 and v15 and v17 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]
@@ -351,6 +351,37 @@ func _old_save() -> void:
 	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION, "a v15 save with old role ids migrates and decodes")
 	check(roles == ["hauler", "maker", "trader"], "each old-role worker loads into the mapped job (%s)" % str(roles))
 	check(not migrated.is_empty() and migrated["data"]["faction"]["assignments"][2] == "trader" and migrated["data"]["faction"]["assignments"][0] == "hauler", "the faction assignments are migrated too")
+	# M1-06: a v17 save with a scavenger hut L2 holding 7 scrap loads as a Camp L2 with the same stock.
+	var town = world.sim.settlement
+	world.sim.inventory.receive_worker("wood", 30)
+	var camp_cell := spot(world.sim, "camp")
+	check(camp_cell.x >= 0 and town.place("camp", camp_cell, false, []), "fixture: a camp")
+	var camp_index: int = town.building_at(camp_cell)
+	town.buildings[camp_index]["level"] = 2
+	town._register_holder(town.buildings[camp_index])
+	var camp_id: String = town.holder_id("camp", camp_cell)
+	check(world.sim.inventory.receive_worker("scrap", 7, camp_id) == 7 and world.sim.inventory.holder_capacity(camp_id) == 30, "fixture: the level 2 camp holds 7 scrap (capacity 30)")
+	var base17 := Save.capture(world)
+	var v17 := base17.duplicate(true)
+	v17["schema"] = 17
+	var hut_id := "scavenger_hut_%d_%d" % [camp_cell.x, camp_cell.y]
+	for record in v17["buildings"]:
+		if record["kind"] == "camp":
+			record["kind"] = "scavenger_hut"
+	v17["ledger"]["holders"][hut_id] = v17["ledger"]["holders"][camp_id]
+	v17["ledger"]["holders"].erase(camp_id)
+	v17["ledger"]["holders"][hut_id]["filter"] = ["scrap"]
+	var m17 := Save.decode(v17.duplicate(true), cfg)
+	var camp_ok := false
+	var camp_level := 0
+	if not m17.is_empty():
+		var at: int = m17["settlement"].building_at(camp_cell)
+		camp_ok = at >= 0 and m17["settlement"].buildings[at]["kind"] == "camp"
+		camp_level = m17["settlement"].building_level(at) if at >= 0 else 0
+	check(not m17.is_empty() and camp_ok and camp_level == 2 and m17["inventory"].has_holder(camp_id) and not m17["inventory"].has_holder(hut_id), "an old save with a scavenger hut L2 loads as a Camp L2")
+	check(not m17.is_empty() and m17["inventory"].holder_stock(camp_id).get("scrap", 0) == 7 and m17["inventory"].holder_filter(camp_id) == ["wood", "scrap", "food"], "with the same stock, and the Camp takes all three raw goods")
+	var types: Array = load("res://scripts/ui/strategy_panel.gd").TYPES
+	check(types.has("camp") and not types.has("woodcutter_lodge") and not types.has("scavenger_hut") and not types.has("forager_hut"), "the build list shows Camp and not the huts")
 	# A v16 save carries jobs.order and stations without the stock_reached fact (M1-03 drops the former).
 	var v16 := base.duplicate(true)
 	v16["schema"] = 16

@@ -249,14 +249,14 @@ func _run() -> void:
 	run(wh, 6000)
 	check(wh.settlement.building_level(wh.settlement.building_at(depot_at)) == 2 and wh.inventory.holder_capacity(depot_id) == int(wh.settlement.level_spec("depot", 2)["capacity"]) and wh.inventory.holder_capacity(depot_id) > cap1, "a warehouse upgrade raises its capacity (level 2: %d)" % wh.inventory.holder_capacity(depot_id))
 
-	# --- Gathering huts are storage holders limited to their good.
+	# --- A Camp (M1-06 replaced the three huts) is a storage holder for the raw goods people gather.
 	var huts := make(305)
 	stock(huts, {"wood": 30})
-	var lodge_at := build(huts, "woodcutter_lodge")
-	var lodge_id: String = huts.settlement.holder_id("woodcutter_lodge", lodge_at)
-	check(huts.inventory.has_holder(lodge_id) and huts.inventory.holder_filter(lodge_id) == ["wood"], "a woodcutter lodge is local storage that only takes wood")
-	check(huts.inventory.receive_worker("scrap", 3, lodge_id) == 0 and huts.inventory.receive_worker("wood", 3, lodge_id) == 3, "the lodge refuses scrap and accepts wood")
-	check(huts.settlement.at_depot(huts.settlement.buildings[0]["access"]), "a hut door is a drop-off point")
+	var lodge_at := build(huts, "camp")
+	var lodge_id: String = huts.settlement.holder_id("camp", lodge_at)
+	check(huts.inventory.has_holder(lodge_id) and huts.inventory.holder_filter(lodge_id) == ["wood", "scrap", "food"], "a camp is local storage that takes wood, scrap and food")
+	check(huts.inventory.receive_worker("planks", 3, lodge_id) == 0 and huts.inventory.receive_worker("wood", 3, lodge_id) == 3 and huts.inventory.receive_worker("scrap", 3, lodge_id) == 3, "the camp refuses planks and accepts wood and scrap")
+	check(huts.settlement.at_depot(huts.settlement.buildings[0]["access"]), "a camp door is a drop-off point")
 
 	# --- Blueprint gating, regions and locked buildings.
 	var gate := make(306)

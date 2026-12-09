@@ -10,8 +10,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=17
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+const VERSION:=18
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -309,6 +309,45 @@ static func _migrate_v17(data: Dictionary) -> void:
 			if record is Dictionary and record.get("facts") is Dictionary and not record["facts"].has("stock_reached"):
 				record["facts"]["stock_reached"]=0.0
 
+## v18 (M1-06, master 1e): one Camp replaces the woodcutter lodge, scavenger hut and forager hut. Each old
+## hut (and unfinished hut site) becomes a Camp of the same level at the same place, keeping its stock; every
+## id that names it (holder ids, site ids, jobs, routes, keep rules) is renamed, and the Camp takes all three
+## raw goods where a hut took one.
+const HUT_KINDS:=["woodcutter_lodge","scavenger_hut","forager_hut"]
+static func _migrate_v18(data: Dictionary) -> void:
+	var regex:=RegEx.new()
+	regex.compile("^(site_|upgrade_)?(woodcutter_lodge|scavenger_hut|forager_hut)(_-?\\d+_-?\\d+(_L\\d+)?)$")
+	for key in data.keys():
+		data[key]=_rename_huts(data[key],regex)
+	var ledger: Variant=data.get("ledger")
+	if ledger is Dictionary and ledger.get("holders") is Dictionary:
+		for id in ledger["holders"]:
+			if str(id).begins_with("camp_") and ledger["holders"][id] is Dictionary:
+				ledger["holders"][id]["filter"]=["wood","scrap","food"]
+
+static func _rename_huts(value: Variant, regex: RegEx) -> Variant:
+	if value is Dictionary:
+		var out:={}
+		for key in value:
+			out[_rename_hut_string(key,regex) if key is String else key]=_rename_huts(value[key],regex)
+		return out
+	if value is Array:
+		var list: Array=[]
+		for item in value:
+			list.append(_rename_huts(item,regex))
+		return list
+	if value is String:
+		return _rename_hut_string(value,regex)
+	return value
+
+static func _rename_hut_string(text: String, regex: RegEx) -> String:
+	if text in HUT_KINDS:
+		return "camp"
+	var m:=regex.search(text)
+	if m==null:
+		return text
+	return m.get_string(1)+"camp"+m.get_string(3)
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -337,6 +376,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v16(data)
 		if source_schema<17:
 			_migrate_v17(data)
+		if source_schema<18:
+			_migrate_v18(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}

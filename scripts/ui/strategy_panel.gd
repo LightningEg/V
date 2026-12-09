@@ -35,7 +35,7 @@ var preview_reason:=""
 var preview_elapsed:=0.0
 const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","woodcutter_lodge","scavenger_hut","forager_hut","guard_post","ammo_bench","electronics_lab","trading_post"]
+const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","guard_post","ammo_bench","electronics_lab","trading_post"]
 var cards: Dictionary={}
 var pave_button: Button
 func _ready() -> void:
