@@ -134,6 +134,9 @@ func refresh(world,show_panel: bool) -> void:
 		var b: Button=_good_buttons[id]
 		b.text="%s %d\n%s" % [g["name"],int(stock.get(id,0)),rate_text(rates.get(id,{}),ready)]
 		b.set_pressed_no_signal(id==selected)
+		# Clean UI rule 1 (M2-13): a good with nothing stored and nothing made or used gets no row.
+		var rate: Dictionary=rates.get(id,{})
+		b.visible=id==selected or int(stock.get(id,0))>0 or float(rate.get("made",0.0))>0.0 or float(rate.get("used",0.0))>0.0
 	detail_label.text=detail_text(content,selected,int(stock.get(selected,0)),rates.get(selected,{}),ready)
 	var making: Array=[]
 	for sid in sim.station_ids():

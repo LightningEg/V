@@ -52,6 +52,7 @@ func _run() -> void:
 	await _size_pass()
 	await _grows_with_the_town()
 	await _teaching()
+	await _clean_rules()
 	await process_frame
 	await process_frame
 	print("R1 M2 UI shell: %d/%d" % [n - fail, n])
@@ -492,4 +493,79 @@ func _teaching() -> void:
 	broken["ui"]["teach"] = {"done": [3], "highlighted": [], "walked": false}
 	check(Save.decode(broken, cfg).is_empty(), "a save with a malformed teaching set is rejected")
 	check(max_pulses <= 1, "never more than one highlight at a time")
+	world.queue_free()
+
+## M2-13: clean UI rules 1 (no zero rows) and 2 (one gold primary button per sheet).
+static func _is_primary(b: Button) -> bool:
+	if b.has_meta("primary") and bool(b.get_meta("primary")):
+		return true
+	var box: StyleBox = b.get_theme_stylebox("normal") if b.has_theme_stylebox_override("normal") else null
+	if box is StyleBoxFlat:
+		var c: Color = (box as StyleBoxFlat).bg_color
+		return c.r > 0.75 and c.g > 0.6 and c.b < 0.45 and c.a > 0.5
+	return false
+
+func _visible_buttons(node: Node, out: Array) -> void:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return
+	if node is Button:
+		out.append(node)
+	for child in node.get_children():
+		_visible_buttons(child, out)
+
+func _clean_rules() -> void:
+	var made := world_with("sawmill")
+	var world: World = made[0]
+	world.paused_game = false
+	world.close_guide()
+	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "groups": world.groups_panel.panel, "gear": world.strategy_panel.gear_panel}
+	for key in views:
+		world.facts_panel.set_mode(1 if key == "facts" else 0)
+		world.set_management(true, key)
+		world._touch_pass_tick = -1000
+		world._update_hud()
+		await process_frame
+		var buttons: Array = []
+		_visible_buttons(views[key], buttons)
+		var primaries := 0
+		for b in buttons:
+			if _is_primary(b):
+				primaries += 1
+		check(primaries <= 1, "the %s sheet has at most one primary (gold) button (%d)" % [key, primaries])
+	# The selection card: one primary button too (Upgrade).
+	world.set_management(false)
+	world.selection = {"type": "building", "id": made[1]}
+	world._refresh_selection()
+	var card_buttons: Array = []
+	_visible_buttons(world.selection_card, card_buttons)
+	var card_primary := 0
+	for b in card_buttons:
+		if _is_primary(b):
+			card_primary += 1
+	check(card_primary == 1, "the building card has exactly one primary button")
+	# Rule 1: no list shows a row for a zero count. Facts rows, Storage rows and Chains goods rows.
+	world.facts_panel.set_mode(0)
+	world.set_management(true, "facts")
+	world._update_hud()
+	world.facts_panel.refresh(world, true)
+	var zero_rows := []
+	for b in world.facts_panel.numbers_box.find_children("*", "Button", true, false):
+		var src: Dictionary = b.get_meta("source", {})
+		if src.has("good") and int(src["stock"]) <= 0 and float(src["made"]) <= 0.0 and float(src["used"]) <= 0.0:
+			zero_rows.append(src["good"])
+		if src.has("job") and int(src["people"]) <= 0:
+			zero_rows.append(src["job"])
+	check(zero_rows.is_empty(), "no Facts row stands for a zero count (%s)" % str(zero_rows))
+	world.set_management(true, "chains")
+	world._update_hud()
+	var chain_zero := []
+	for id in world.chains_panel._good_buttons:
+		var b: Button = world.chains_panel._good_buttons[id]
+		if b.visible and int(world.sim.inventory.stock_snapshot().get(id, 0)) <= 0 and id != world.chains_panel.selected and float(world.sim.flow.rates(world.sim).get(id, {}).get("made", 0.0)) <= 0.0 and float(world.sim.flow.rates(world.sim).get(id, {}).get("used", 0.0)) <= 0.0:
+			chain_zero.append(id)
+	check(chain_zero.is_empty(), "the Chains list has no row for a good with nothing stored, made or used (%s)" % str(chain_zero))
+	world.set_management(true, "faction")
+	world._update_hud()
+	await process_frame
+	check(world.faction_panel.job_rows["guard"]["root"].visible == world.sim.nests_revealed(), "the Guards row waits for a nest")
 	world.queue_free()

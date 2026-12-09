@@ -37,7 +37,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M2-10 | Size pass | S | M2-01 … M2-09 | [M2_ui_shell.md](M2_ui_shell.md) | done (1c20810) |
 | M2-11 | The UI grows with the town | M | M2-03, M2-04 | [M2_ui_shell.md](M2_ui_shell.md) | done (6d63c77) |
 | M2-12 | Goal-row teaching for the first 10 minutes | M | M2-11, M1-07 | [M2_ui_shell.md](M2_ui_shell.md) | done (a2bd4f0) |
-| M2-13 | Clean UI rules sweep | S | M2-01 … M2-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
+| M2-13 | Clean UI rules sweep | S | M2-01 … M2-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (pending hash) |
 | M3-01 | Build sheet: category strip and model cards | M | M2-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
 | M3-02 | Ghost starts at the best spot | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
 | M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
@@ -88,3 +88,4 @@ _(add defects or ideas outside your card's scope here)_
 
 ## Questions for the owner
 - **Auto advance safety window (M2-01):** A full first load can arrive after the 45-second no-progress guard. Should progress toward a physical delivery count for the stall guard, or should progress continue to mean a change in stored stock? The current 45-second stall and 120-second hard limit still apply.
+- **M2-13 clean-UI sweep leaves rule conflicts (2026-12-09), see `logs/06_TESTING_RELEASE.md`.** Rule 1 ("no zero counts") conflicts with the People sheet, where the Gatherer/Hauler/Maker/Trader steppers must show 0 for the first person to be assigned; locked Build cards show a reason instead of hiding; Chains goods are two-line rows; the Hero sheet and the Trade form have long rows; world labels like "NORTH GATE 100/100" float over the world (rule 5). Options: (a) accept these as exceptions and amend the rules, (b) hide zero People rows behind one "+ add a job" control and give Build one category at a time (M3-01), (c) leave as is until the device test. I recommend (a) for the People steppers and (b) for Build.
