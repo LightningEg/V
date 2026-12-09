@@ -209,7 +209,7 @@ func _ready() -> void:
 	tabs.add_theme_stylebox_override("panel", _skin())
 	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
-	for item in [["faction", "People", "roles/generalist"], ["build", "Build", "roles/builder"], ["routes", "Trade", "roles/transporter"], ["valley", "Valley", "roles/scout"], ["facts", "Facts", "facts/working"]]:
+	for item in [["faction", "People", "tabs/people"], ["build", "Build", "tabs/build"], ["routes", "Trade", "tabs/trade"], ["valley", "Valley", "tabs/valley"], ["facts", "Facts", "tabs/facts"]]:
 		var key: String = item[0]
 		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
 		button.add_theme_font_size_override("font_size", 15)
@@ -506,7 +506,7 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	stock_line.text="Wood %d · Scrap %d · Food %d  |  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
-	objective_line.text="Deliveries complete ✓" if complete else "01 / DELIVER · Wood %d/%d  Scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
+	objective_line.text="Deliveries complete ✓" if complete else "Bring wood and scrap to HQ · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	combat_line.text=combat
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()

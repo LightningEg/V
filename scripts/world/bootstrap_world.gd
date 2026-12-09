@@ -46,6 +46,8 @@ const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
+const LookPass := preload("res://scripts/view/look/look_pass.gd")
+const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
@@ -481,6 +483,8 @@ func _ready() -> void:
 	else:
 		display_profile.mode="detail"
 	display_profile.apply(self)
+	LookPass.install(self)
+	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
 	_touch_pass_tick=-1000
@@ -920,10 +924,11 @@ func _update_daylight() -> void:
 		elif t>=clock.daylight_ticks-int(ramp):
 			night=float(t-(clock.daylight_ticks-int(ramp)))/ramp
 	var winter:=1.0 if clock.season()=="winter" else 0.0
-	_sun.light_energy=lerpf(0.8,0.12,night)
-	_sun.light_color=Color("#f5e4c6").lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
-	_environment.ambient_light_energy=lerpf(0.4,0.3,night)
-	_environment.ambient_light_color=Pal.color("cream").lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
+	_sun.light_energy=lerpf(LookPass.SUN_ENERGY,0.12,night)
+	_sun.light_color=LookPass.SUN_COLOR.lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
+	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
+	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
+	LookPass.set_winter(winter)
 
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
 func _refresh_path_tiles() -> void:
@@ -1090,6 +1095,8 @@ func _update_hud() -> void:
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
+	if management_sheet != null:
+		management_sheet.paused_hint = paused_game
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
@@ -2218,7 +2225,7 @@ func _spawn_building(item: Dictionary) -> void:
 	var entry: Vector3=item["access"]
 	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	var label:=Label3D.new()
-	label.text=kind.replace("_"," ").to_upper()
+	label.text=kind.replace("_"," ").capitalize()
 	label.set_meta("name_anchor",item["anchor"])
 	label.add_to_group("world_name_labels")
 	label.position=Vector3(center.x,height+0.4,center.y)

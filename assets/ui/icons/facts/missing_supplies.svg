@@ -1,14 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Missing supplies: an empty open crate with a warning badge (household supplies not met) -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M8 30 L40 30 L40 56 L8 56 Z" fill="#A9774F"/>
-    <path d="M8 46 L40 46 L40 56 L8 56 Z" fill="#875F3F" stroke="none"/>
-    <path d="M8 30 L40 30 L40 56 L8 56 Z" fill="none"/>
-    <path d="M8 30 L14 22 L46 22 L40 30" fill="#8B5E3C"/>
-    <path d="M40 30 L46 22 L46 48 L40 56" fill="#6F4B30"/>
-    <path d="M16 38 H32 M16 46 H32" fill="none" stroke="#5C3D26"/>
-    <circle cx="46" cy="18" r="13" fill="#A8463A"/>
-    <path d="M46 10 V20" fill="none" stroke="#E8DFC8" stroke-width="4"/>
-    <circle cx="46" cy="26" r="2.2" fill="#E8DFC8" stroke="none"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#C9714E"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 22V12" />
+  <path d="m16.5 14.5 5 5" />
+  <path d="m16.5 19.5 5-5" />
+  <path d="M21 10.5V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l.13-.074" />
+  <path d="M3.29 7 12 12l8.71-5" />
+  <path d="m7.5 4.27 8.997 5.148" />
 </svg>

@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Tier badge: engineers (2 chevron(s)); count and colour tell the tiers apart at 24 px -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="#8C8C86"/>
-    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 Z" fill="#70706B" stroke="none"/>
-    <path d="M32 4 L54 12 L54 32 C54 46 44 54 32 60 C20 54 10 46 10 32 L10 12 Z" fill="none"/>
-    <path d="M20 22 L32 30 L44 22" fill="none" stroke="#2B2B28" stroke-width="7"/>
-    <path d="M20 22 L32 30 L44 22" fill="none" stroke="#E8DFC8" stroke-width="3.5"/>
-    <path d="M20 34 L32 42 L44 34" fill="none" stroke="#2B2B28" stroke-width="7"/>
-    <path d="M20 34 L32 42 L44 34" fill="none" stroke="#E8DFC8" stroke-width="3.5"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#E3B261"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m12.99 6.74 1.93 3.44" />
+  <path d="M19.136 12a10 10 0 0 1-14.271 0" />
+  <path d="m21 21-2.16-3.84" />
+  <path d="m3 21 8.02-14.26" />
+  <circle cx="12" cy="5" r="2" />
 </svg>

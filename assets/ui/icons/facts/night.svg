@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- facts/night: night -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M40 8 A24 24 0 1 0 56 44 A20 20 0 1 1 40 8 Z" fill="#E8DFC8"/>
-    <path d="M14 14 L16 19 L21 20 L17 23 L18 28 L14 25 L10 28 L11 23 L7 20 L12 19 Z" fill="#F2C14E"/>
-    <circle cx="48" cy="18" r="2.5" fill="#F2C14E"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#A7A58F"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
 </svg>

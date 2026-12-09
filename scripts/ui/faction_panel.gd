@@ -71,6 +71,7 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",3)
@@ -358,6 +359,9 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 
 ## The panel is only as tall as what it shows, so the world stays visible below a short People tab.
 func fit_to_content() -> void:
+	# Inside the bottom sheet the sheet sizes the panel; offsets here would shrink it to one line.
+	if panel.get_parent() is Container:
+		return
 	var view_h: float = get_viewport().get_visible_rect().size.y
 	var m:=SafeArea.margins(get_viewport())
 	var wanted: float = panel.offset_top + content.get_combined_minimum_size().y + 24.0
@@ -410,6 +414,8 @@ static func _activity_text(role: String, info: Dictionary, people: int) -> Strin
 	return text
 
 func _apply_safe_area() -> void:
+	if panel.get_parent() is Container:
+		return
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x
 	panel.offset_right=-m.z

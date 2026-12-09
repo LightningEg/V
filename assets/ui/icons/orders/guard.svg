@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- orders/guard: guard group order: guard town (a watchtower) -->
-  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M18 58 L22 22 H42 L46 58 Z" fill="#A9774F"/>
-    <path d="M14 22 H50 V12 H44 V16 H38 V12 H26 V16 H20 V12 H14 Z" fill="#C9733A"/>
-    <rect x="28" y="30" width="8" height="10" fill="#5C3D26"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#ECE6D6"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
 </svg>

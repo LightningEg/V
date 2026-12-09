@@ -1,0 +1,58 @@
+extends RefCounted
+## People look: tools in hands, idle variety and small effects, all driven by the clip being played.
+## Hooks (actor_model.gd):
+##   in create(), after view.play("idle"):   PeopleLook.setup(view, kind)
+##   in play(), right after `clip = name`:   PeopleLook.on_clip(self, name)
+## A caller can choose a figure's melee weapon with view.set_meta("melee_tool", "spear").
+const Tools := preload("res://scripts/view/look/hand_tools.gd")
+const Runtime := preload("res://scripts/view/look/people_runtime.gd")
+const CLIP_TOOL := {
+	"gather_chop": "axe", "gather_pick": "pick", "build": "hammer", "operate": "wrench",
+	"attack_melee": "crowbar", "attack_ranged": "rifle",
+}
+const SOCKET := "hand_r"
+
+static func setup(view: Node3D, kind: String) -> void:
+	if view.get_node_or_null("LookRuntime") != null:
+		return
+	var rt := Runtime.new()
+	rt.name = "LookRuntime"
+	rt.infected = kind.begins_with("shambler")
+	view.add_child(rt)
+
+static func on_clip(view: Node3D, name: String) -> void:
+	var tool: String = CLIP_TOOL.get(name, "")
+	if name == "attack_melee" and view.has_meta("melee_tool"):
+		tool = str(view.get_meta("melee_tool"))
+	var rt := view.get_node_or_null("LookRuntime")
+	if rt and rt.infected:
+		tool = ""
+	_hold(view, tool)
+	if rt:
+		rt.clip_changed(name)
+
+static func _hold(view: Node3D, tool: String) -> void:
+	var skeleton: Skeleton3D = null
+	for node in view.find_children("*", "Skeleton3D", true, false):
+		skeleton = node as Skeleton3D
+		break
+	if skeleton == null or skeleton.find_bone(SOCKET) < 0:
+		return
+	var holder := skeleton.get_node_or_null("LookHand") as BoneAttachment3D
+	if holder == null:
+		holder = BoneAttachment3D.new()
+		holder.name = "LookHand"
+		holder.bone_name = SOCKET
+		skeleton.add_child(holder)
+	var current := holder.get_child(0) if holder.get_child_count() > 0 else null
+	if current and current.name == "Tool_" + tool:
+		return
+	for child in holder.get_children():
+		holder.remove_child(child)
+		child.queue_free()
+	if tool.is_empty():
+		return
+	var t := Tools.make(tool)
+	t.rotation_degrees = Tools.GRIP
+	t.position = Tools.GRIP_OFFSET
+	holder.add_child(t)

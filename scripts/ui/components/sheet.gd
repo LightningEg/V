@@ -21,6 +21,17 @@ var _drag_origin := 0.0
 var _dragging := false
 var _margins := Vector4.ZERO
 var _bottom_inset := 0.0
+## Empty state: when the hosted view has nothing to show, one plain line says why and what to do.
+const EMPTY_HINTS := {
+	"faction": "No one to manage yet.",
+	"build": "Nothing to build here yet.",
+	"routes": "No trade yet. Find a village, then build a Trading post.",
+	"valley": "Walk out of town to see the valley.",
+	"facts": "Nothing to report yet.",
+}
+const PAUSED_HINT := "Paused. Tap ▶ at the top to manage your town."
+var paused_hint := false
+var empty_hint: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -64,6 +75,13 @@ func _ready() -> void:
 	content = VBoxContainer.new()
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(content)
+	empty_hint = Label.new()
+	empty_hint.name = "EmptyHint"
+	empty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	empty_hint.add_theme_font_size_override("font_size", 17)
+	empty_hint.add_theme_color_override("font_color", Color("#c9c5b2"))
+	empty_hint.hide()
+	content.add_child(empty_hint)
 	frame.hide()
 
 func host(key: String, view: Control) -> void:
@@ -158,3 +176,12 @@ func _handle_input(event: InputEvent) -> void:
 		elif absf(delta) >= DRAG_THRESHOLD:
 			expanded = delta < 0.0
 			_layout(true)
+
+func _process(_delta: float) -> void:
+	if empty_hint == null or not frame.visible:
+		return
+	var view: Control = views.get(active_view)
+	var empty := view == null or not view.visible
+	empty_hint.visible = empty
+	if empty:
+		empty_hint.text = PAUSED_HINT if paused_hint else str(EMPTY_HINTS.get(active_view, "Nothing here yet."))

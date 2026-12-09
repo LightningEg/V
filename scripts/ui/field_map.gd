@@ -68,7 +68,7 @@ func _draw() -> void:
 			if resource["kind"]==kind and world.sim.fields.units_of(str(resource["id"]))>0 and world.settlement.is_revealed(Valley.section_at(resource["position"])):
 				draw_circle(point(resource["position"]),1.8,COLORS[kind])
 		var p:=point(pos)+Vector2(0,13)
-		caption(p,kind.to_upper(),COLORS[kind],11)
+		caption(p,kind.capitalize(),COLORS[kind],11)
 	for i in range(world.risk.sites.size()):
 		if world.risk.site_state[i]=="open":
 			var p:=point(world.risk.sites[i])

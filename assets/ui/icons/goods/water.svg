@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Water: a droplet with a highlight -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M32 5 C24 18 13 30 13 41 A19 19 0 0 0 51 41 C51 30 40 18 32 5 Z" fill="#4E8FA3"/>
-    <path d="M51 41 C51 30 40 18 32 5 C38 18 44 30 43 42 A17 17 0 0 1 30 59 A19 19 0 0 0 51 41 Z" fill="#3E7282" stroke="none"/>
-    <path d="M22 41 A10 10 0 0 0 30 51" fill="none" stroke="#E8DFC8" stroke-width="4"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#7FA4B5"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7" />
 </svg>

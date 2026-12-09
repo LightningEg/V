@@ -61,7 +61,7 @@ func _ready() -> void:
 	gear_panel=_panel()
 	build_panel=_panel()
 	var gear:=_scroll(gear_panel)
-	_label(gear,"INVESTMENT & LOADOUT",21)
+	_label(gear,"Gear",21)
 	info=_label(gear,"",16)
 	for id in TITLES:
 		_label(gear,TITLES[id],16)

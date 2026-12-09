@@ -1,8 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- orders/patrol: guard group order: patrol a region (a loop) -->
-  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M50 26 A20 20 0 1 0 52 40" fill="none" stroke-width="9"/>
-    <path d="M50 26 A20 20 0 1 0 52 40" fill="none" stroke="#8A9A5B" stroke-width="5"/>
-    <path d="M42 18 L56 22 L52 36 Z" fill="#8A9A5B"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#ECE6D6"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" />
+  <circle cx="18" cy="19" r="3" />
+  <circle cx="6" cy="5" r="3" />
 </svg>
