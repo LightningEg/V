@@ -37,7 +37,7 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
-	_label(col,"AUTONOMY / SAFE OBSERVATION",21)
+	_label(col,"Autonomy",21)
 	_label(col,"Repair only at HQ while safe and menus closed. No automatic raids, building, recruitment or disposal.",15)
 	enabled=CheckButton.new()
 	enabled.text="Enable repair policy"
@@ -68,7 +68,7 @@ func _ready() -> void:
 	summary=_label(col,"",15)
 	workers_line=_label(col,"",14)
 	col.add_child(HSeparator.new())
-	_label(col,"ADVANCE TO OBJECTIVE",20)
+	_label(col,"Next goal",20)
 	_label(col,"4× worker simulation. Stops and pauses at goal, blockage, decision, or 120 simulation seconds. Move or tap speed to cancel.",15)
 	objective=_options(col,["Wood stock","Scrap stock","Food stock","All production targets","Repair gate"])
 	amount=_number(col,1,300)

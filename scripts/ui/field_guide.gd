@@ -90,7 +90,7 @@ func _button(parent: Control,value: String,cb: Callable) -> Button:
 	return b
 func open(world,intro: bool=false) -> void:
 	first_launch=intro
-	title.text="BUILD. DELEGATE. EXPAND." if intro else "FIELD GUIDE & MAP"
+	title.text="Build. Delegate. Expand." if intro else "Field guide and map"
 	subtitle.text="Build a self-sustaining outpost, at your own pace." if intro else "Plan your next move. The world is paused while this guide is open."
 	start_button.text="Enter outpost" if intro else "Back to outpost"
 	refresh(world)

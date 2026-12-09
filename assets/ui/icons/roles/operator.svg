@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- roles/operator: operator -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M32 6 L36 12 L43 10 L44 17 L51 19 L49 26 L55 31 L50 36 L53 43 L46 45 L45 52 L38 50 L34 56 L30 56 L26 50 L19 52 L18 45 L11 43 L14 36 L9 31 L15 26 L13 19 L20 17 L21 10 L28 12 Z" fill="#8C8C86"/>
-    <circle cx="32" cy="31" r="9" fill="#F2C14E"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#ECE6D6"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 16h.01" />
+  <path d="M16 16h.01" />
+  <path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" />
+  <path d="M8 16h.01" />
 </svg>

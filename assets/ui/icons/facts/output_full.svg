@@ -1,12 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- facts/output_full: output full -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M8 30 H48 V58 H8 Z" fill="#A9774F"/>
-    <path d="M8 48 H48 V58 H8 Z" fill="#6F4B30" stroke="none"/>
-    <path d="M8 30 H48 V58 H8 Z" fill="none"/>
-    <rect x="12" y="18" width="14" height="12" fill="#8B5E3C"/>
-    <rect x="28" y="14" width="14" height="16" fill="#B4B2A9"/>
-    <rect x="18" y="6" width="14" height="12" fill="#C9733A"/>
-    <rect x="52" y="10" width="8" height="48" rx="2" fill="#A8463A"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#E3B261"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="20" height="5" x="2" y="3" rx="1" />
+  <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+  <path d="M10 12h4" />
 </svg>

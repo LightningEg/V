@@ -25,7 +25,7 @@ func inside(control: Control) -> bool:
 func capture(label: String) -> void:
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
-	if label in ["hq-540x960","field-guide-540x960","people-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
+	if label in ["hq-540x960","field-guide-540x960","people-540x960","card-540x960","facts-numbers-540x960","facts-storage-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
 		var preview:=image.duplicate() as Image
 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
@@ -45,19 +45,42 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		var tag: String="%dx%d" % [dims.x,dims.y]
-		check(inside(world.hud.top_panel) and inside(world.mobile.manage_button),"HQ HUD and action within portrait "+tag)
+		check(inside(world.hud.top_panel) and inside(world.hud.tabs),"HQ HUD and bottom bar within portrait "+tag)
 		check(not world.mini_navigation.visible,"map inset does not clutter HQ "+tag)
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
 		var locator_point:=world.camera.unproject_position(world.player.player_locator.global_position)
 		check(locator_point.y>world.hud.top_panel.get_global_rect().end.y and locator_point.y<root.get_visible_rect().end.y-120.0,"player locator remains in playfield "+tag)
+		if dims==Vector2i(540,960):
+			print("HUD HEIGHT 540x960: ",world.hud.top_panel.size.y)
+			check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at 540x960 (%d px)" % int(world.hud.top_panel.size.y))
+		if dims==Vector2i(540,960):
+			for percent in [115,130]:
+				world.display_profile.choose_text(percent,"",false)
+				world.apply_text_size()
+				await wait_layout()
+				print("HUD HEIGHT at text %d%%: %d" % [percent,int(world.hud.top_panel.size.y)])
+				check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at text %d%% (%d px)" % [percent,int(world.hud.top_panel.size.y)])
+			world.display_profile.choose_text(100,"",false)
+			world.apply_text_size()
+			await wait_layout()
 		capture("hq-"+tag)
 		world.set_management(true)
 		world.hud.management_tab="faction"
 		world._update_hud()
 		await wait_layout()
-		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.hud.top_panel.get_global_rect().end.y<=world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
+		check(inside(world.hud.tabs) and inside(world.faction_panel.panel) and world.faction_panel.panel.get_global_rect().end.y <= world.hud.tabs.get_global_rect().position.y,"faction tab and panel fit "+tag)
 		if dims==Vector2i(540,960):
 			capture("people-"+tag)
+		# M2-09: Facts on Numbers and on Storage fit the sheet.
+		for facts_mode in [0,1]:
+			world.facts_panel.set_mode(facts_mode)
+			world.hud.management_tab="facts"
+			world._update_hud()
+			await wait_layout()
+			check(world.facts_panel.panel.visible and inside(world.management_sheet.frame),"Facts %s fits the sheet %s" % [["Numbers","Storage"][facts_mode],tag])
+			if dims==Vector2i(540,960):
+				capture("facts-%s-%s" % [["numbers","storage"][facts_mode],tag])
+		world.facts_panel.set_mode(0)
 		world.hud.management_tab="build"
 		world._update_hud()
 		await wait_layout()
@@ -98,6 +121,15 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
+		world.hud.tab_buttons["valley"].pressed.emit()
+		await wait_layout()
+		check(inside(world.valley_panel) and world.valley_panel.visible, "Valley panel fits "+tag)
+		if dims==Vector2i(540,960):
+			capture("valley-"+tag)
+			world.hud.menu_button.pressed.emit()
+			await wait_layout()
+			capture("menu-"+tag)
+			world.hud.close_menu()
 		world.hud.management_tab="cache"
 		world._update_hud()
 		await wait_layout()
@@ -176,6 +208,28 @@ func _run() -> void:
 	world.display_profile.choose("detail",world,"",false)
 	await wait_layout()
 	check(world.get_node("Sun").shadow_enabled,"detail setting restores shadows")
+	# M2-07: the building card (recipe icons, bars, steppers, upgrade) fits the portrait screen.
+	root.size=Vector2i(540,960)
+	world.set_management(false)
+	world.sim.inventory.storage_capacity=400
+	for good in ["wood","scrap","planks"]:
+		world.sim.inventory.receive_worker(good,40)
+	var card_cell:=Vector2i(-1,-1)
+	for x in range(8,16):
+		for y in range(8,16):
+			if card_cell.x<0 and world.sim.settlement.preview("sawmill",Vector2i(x,y),false,[])["ok"]:
+				card_cell=Vector2i(x,y)
+	world.settlement.place("sawmill",card_cell,false,[])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	world.selection={"type":"building","id":world.settlement.building_at(card_cell)}
+	world._refresh_selection()
+	world._update_hud()
+	await wait_layout()
+	check(world.selection_card.visible and inside(world.selection_card),"the building card fits the 540x960 screen")
+	capture("card-540x960")
+	world.selection={}
+	world._refresh_selection()
 	# Record desktop rendering workload; these are not Android benchmarks.
 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	world.queue_free()

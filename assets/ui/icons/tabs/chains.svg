@@ -1,9 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- tabs/chains: management tab: production chains (raw good to product) -->
-  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="3" y="18" width="22" height="28" rx="5" fill="#A9774F"/>
-    <rect x="39" y="18" width="22" height="28" rx="5" fill="#F2C14E"/>
-    <path d="M25 32 H37 M31 25 L38 32 L31 39" fill="none" stroke-width="5"/>
-    <path d="M9 26 H19 M9 32 H19 M9 38 H19" fill="none" stroke="#E8DFC8" stroke-width="2"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#ECE6D6"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" />
+  <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" />
+  <path d="m9 15 6-6" />
 </svg>

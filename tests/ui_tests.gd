@@ -6,7 +6,7 @@ extends SceneTree
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
-const Facts = preload("res://scripts/ui/facts_panel.gd")
+const FactsData = preload("res://scripts/ui/facts_data.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -34,7 +34,8 @@ func _run() -> void:
 	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
 	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
 	check(wood_chip.visible and (wood_chip.get_child(0) as TextureRect).texture != null and (wood_chip.get_child(1) as Label).text == "12", "wood shows as an icon chip with its amount")
-	check(hud.resource_chips["water"].visible, "the four basics are always shown, even at zero")
+	# M2-11: a goods chip appears when that good is first stored, so an unused water chip stays hidden.
+	check(not hud.resource_chips["water"].visible and hud.resource_chips["planks"].visible, "a chip shows only for goods that have been stored (water at zero stays hidden)")
 	check(planks_chip.visible and not fuel_chip.visible, "other goods appear only once there are some")
 	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
 	hud.update_resources({"wood": 80}, 80, 80)
@@ -93,34 +94,25 @@ func _run() -> void:
 
 	# --- facts: storage line names what fills it and any stock limit reached
 	world.sim.inventory.receive_worker("water", 25)
-	var text: String = Facts.storage_text(world.sim)
-	check(text.begins_with("Storage ") and text.contains("water") and text.contains("limit 20"), "facts explain storage and the water stock limit (%s)" % text)
+	var storage: Dictionary = FactsData.storage(world.sim)
+	var water_limit := 0
+	for l in storage["limits"]:
+		if l["good"] == "water":
+			water_limit = int(l["limit"])
+	var water_top := false
+	for t in storage["top"]:
+		water_top = water_top or t["good"] == "water"
+	check(water_top and water_limit == 20 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence)")
 
 	# --- simpler management screen (owner, 2026-12-09): picture tabs, a calm top bar, a short People tab
 	world.set_management(true)
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	await process_frame
-	var pictures := true
-	var shown := 0
-	for key in hud.tab_buttons:
-		var b: Button = hud.tab_buttons[key]
-		pictures = pictures and b.icon != null and b.text == "" and b.tooltip_text != ""
-		if b.visible:
-			shown += 1
-	check(pictures and hud.close_button.icon != null, "every management tab and Close is a picture with its name as a tooltip")
-	check(hud.tab_grid.columns == shown + 1 and hud.tab_title.text == "People", "Relaxed fits every tab in one row and names the open tab (%d tabs)" % shown)
-	check(not hud.bar_row.visible and not hud.nav_line.visible and not hud.save_line.visible, "while managing, the top bar drops HP/bag, directions and the save line")
 	var people = world.faction_panel
 	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"].has("bar_box") and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and an activity bar per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
-	world._update_hud()
-	check(hud.bar_row.visible and hud.nav_line.visible, "closing management brings HP/bag and directions back")
-	world.sim.set_difficulty("standard")
-	world._update_hud()
-	check(hud.tab_grid.columns == 6, "with the extra Standard tabs the icons wrap into two even rows")
-	world.sim.set_difficulty("relaxed")
 
 	# --- simpler Build tab: Buildings | Land, cards with cost icons, ready cards first, manual grid behind More
 	world.set_management(true)

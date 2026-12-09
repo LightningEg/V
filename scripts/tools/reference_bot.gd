@@ -118,8 +118,33 @@ func _staff(sim) -> void:
 		turn += 1
 	for i in range(healthy.size()):
 		var role: String = wanted[i]
+		if role == "gatherer":
+			role = _legacy_gather_job(sim, healthy[i])
 		if healthy[i].requested_role != role:
 			sim.apply({"cmd": "faction", "action": "assign", "id": healthy[i].recruit_id, "value": role})
+
+## The legacy audit uses directed gathering so its production targets govern every gather trip.
+func _legacy_gather_job(sim, worker) -> String:
+	var current: String = worker.requested_role
+	if worker.cargo > 0 or (WANT.has(current) and worker.role == current and worker.state in ["outbound", "gathering", "returning"]):
+		return current
+	var stock: Dictionary = sim.inventory.stock_snapshot()
+	var best := "hauler"
+	var best_cover := INF
+	var best_distance := INF
+	for kind in sim.job_board.category_order:
+		if not WANT.has(kind) or int(stock[kind]) >= int(sim.faction.targets[kind]) or not sim.job_board.gather_open(kind):
+			continue
+		var carried: int = sim.job_board._carried(kind)
+		if int(stock[kind]) + carried >= int(sim.faction.targets[kind]):
+			continue
+		var cover: float = sim.facts.cover_days(kind, carried)
+		var distance: float = sim.fields.nearest_gatherable_distance(kind, worker.position)
+		if cover < best_cover - 0.000001 or (is_equal_approx(cover, best_cover) and distance < best_distance):
+			best = kind
+			best_cover = cover
+			best_distance = distance
+	return best
 
 ## People not pinned to a station (the builder and the transporter come first).
 func _free_crew(sim) -> int:

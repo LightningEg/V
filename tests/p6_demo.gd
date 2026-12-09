@@ -67,10 +67,9 @@ func _run() -> void:
 	check(await acquire(world,"wood",12),"actual walk / gather / walk / deposit wood")
 	check(await acquire(world,"scrap",8),"actual walk / gather / walk / deposit scrap")
 	check(world.inventory.cargo_total()==0 and world.settlement.opening_complete(true),"opening deliveries physically achieved")
-	# M1-05: Unassigned people gather by days of cover. Nothing is wanted until the journey sets its targets
-	# below, so they finish their trips and stay home instead of standing on the depot's footprint.
-	for kind in ["wood","scrap","food"]:
-		world.faction_command("target",-1,kind,0)
+	# Finish any current trips and stand by before placing the depot.
+	Build.stand_by(world.sim, [0, 1, 2])
+	world.faction_command("target",-1,"wood",0)
 	await frames(1200)
 	world.set_management(true)
 	check(world.faction_command("assign",0,"wood",1),"assign first worker from management")

@@ -22,7 +22,8 @@ func _run() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var stick = world.mobile.joystick
-	var start := Vector2(80,stick.size.y-100)
+	# M2-01: the bottom bar takes the lowest strip; the thumb zone ends above it.
+	var start := Vector2(80,stick.size.y-stick.bottom_inset-100)
 	check(stick.begin_drag(4,start),"thumb starts in lower left play area")
 	stick.update_drag(4,start+Vector2(2,0))
 	check(world.player.touch_intent==Vector2.ZERO,"thumb deadzone")
@@ -39,7 +40,8 @@ func _run() -> void:
 	check(not world.player.input_locked and stick.enabled,"close management restores thumb")
 	world.place_hero(Vector3(10,0.8,-10))
 	world._mobile_command("manage")
-	check(not world.management_open,"management only at HQ")
+	check(world.management_open, "management opens away from HQ before engaging")
+	world.set_management(false)
 	check(not world.encounter_active,"arena entry alone safe")
 	world._mobile_command("engage")
 	check(world.encounter_active and world.auto_melee,"explicit engage starts auto attack")

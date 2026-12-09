@@ -1,0 +1,28 @@
+extends HBoxContainer
+## U3 goods chip: the good's icon and an amount. Used on cards, never decorative.
+var icon: TextureRect
+var value: Label
+
+static func icon_path(good: String) -> String:
+	return "res://assets/ui/icons/goods/%s.svg" % good
+
+func _init() -> void:
+	add_theme_constant_override("separation", 3)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon = TextureRect.new()
+	icon.custom_minimum_size = Vector2(22, 22)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(icon)
+	value = Label.new()
+	value.add_theme_font_size_override("font_size", 16)
+	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(value)
+
+func setup(good: String, text: String) -> void:
+	var path := icon_path(good)
+	if ResourceLoader.exists(path):
+		icon.texture = load(path)
+	value.text = text
+	tooltip_text = good.capitalize()

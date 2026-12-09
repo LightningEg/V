@@ -136,14 +136,16 @@ func _run() -> void:
 	check(picked.get("type") == "worker" and picked.get("id") == 0, "tapping a worker selects it")
 	world.selection = picked
 	world.faction_command("assign", 0, "wood", 1)
-	check(world._selection_text().contains("Wood") and world._selection_text().contains("Cargo"), "worker card shows role, state, cargo and route")
+	var person_card: Dictionary = world._card_model()
+	check(str(person_card["title"]) != "" and str(person_card["lines"][0]).contains("Gatherer"), "the person card shows the name and the job (M2-08; the cargo and route lines are gone)")
 	check(world.select_at_point(Vector3(-11, 0, 2)).get("type") == "node", "tapping a resource node selects it")
 	world.inventory.receive_worker("wood", 20)
 	world.inventory.receive_worker("scrap", 20)
 	world.settlement.place("depot", Vector2i(8, 10), false, [])
 	var building_hit: Dictionary = world.select_at_point(Vector3(world.settlement.buildings[0]["rect"].get_center().x, 0, world.settlement.buildings[0]["rect"].get_center().y))
 	world.selection = building_hit
-	check(building_hit.get("type") == "building" and world._selection_text().contains("storage"), "building card shows its capacity")
+	var storage_card: Dictionary = world._card_model()
+	check(building_hit.get("type") == "building" and storage_card["bars"].size() == 1 and int(storage_card["bars"][0]["max"]) > 0, "the building card shows its storage bar (M2-07)")
 	world.selection = {}
 	check(world.select_at_point(Vector3(0, 0, 20)).is_empty(), "tapping empty ground clears the selection")
 

@@ -165,6 +165,13 @@ func apply(command: Dictionary) -> Dictionary:
 	return Commands.apply(self, command)
 
 ## Safe-context gate for commands that change the settlement.
+## Physical interaction available at the hero's current position.
+func context_snapshot() -> Dictionary:
+	var stall := neighbors.at_post()
+	var nest: Dictionary = nests.nest_at(settlement.section_of(settlement.cell_at(hero.position)))
+	var near_nest := not nest.is_empty() and settlement.is_revealed(nest["section"]) and not nests.danger_at(hero.position, 3.0).is_empty()
+	return {"stall": stall, "near_nest": near_nest, "at_hq": in_safe_zone()}
+
 func commands_allowed() -> bool:
 	return not combat_active and not risk.is_active()
 
@@ -545,7 +552,7 @@ const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input",
 
 ## Why this person is waiting right now, from the fixed list.
 func _wait_reason(w) -> String:
-	if w.state == "target met":
+	if w.state == "target met" and Roles.DIRECTED.has(w.requested_role):
 		return "target met"
 	if w.state == "path blocked":
 		return "no route"
@@ -566,9 +573,6 @@ func _wait_reason(w) -> String:
 		"gatherer", "unassigned":
 			if inventory.free_storage() <= 0:
 				return "storage full"
-			for kind in ["wood", "scrap", "food"]:
-				if fields.has_gatherable(kind):
-					return "target met"
 			return "no route"
 	return "target met"
 
@@ -738,12 +742,16 @@ func step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
+		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
+			emit_event({"type": "winter_coming"})
 		housing.on_day(clock.day_index())
 		caravans.on_day(clock.day_index())
 		neighbors.on_day()
 		nests.on_day()
 		fields.on_day()
 		facts.on_day()
+		for id in station_ids():
+			stations[id].on_day()
 		for worker in workers:
 			worker.activity_prev = worker.activity
 			worker.activity = {}

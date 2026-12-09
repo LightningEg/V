@@ -3,6 +3,14 @@ extends RefCounted
 ## (one transporter and one builder borrowed from idle recruits), then hands the
 ## recruits back. Used by fixtures that need a finished building, not construction itself.
 
+## Direct selected workers to a zero-target good when a fixture needs them to stand by.
+static func stand_by(sim, ids: Array) -> void:
+	var first_assigned: bool = sim.faction.first_assigned
+	sim.faction.set_target("food", 0)
+	for id in ids:
+		sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": "food"})
+	sim.faction.first_assigned = first_assigned
+
 static func finish_sites(world, max_seconds: float = 600.0) -> bool:
 	if world.settlement.sites.is_empty():
 		return true

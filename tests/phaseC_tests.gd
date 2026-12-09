@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase C of the trading valley (owner approved 2026-12-08): trade routes. A Trading post opens
 ## route slots; a Hauler on a route walks real paths between storage and a found village, sells
 ## the surplus of one good (above a line you set) and buys one good (while storage is below a
@@ -96,9 +97,7 @@ func _trip() -> void:
 	build_post(sim)
 	sim.inventory.receive_worker("scrap", 60)
 	hauler(sim, 0)
-	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
-	for kind in ["wood", "scrap", "food"]:
-		sim.faction.set_target(kind, 0)
+	Build.stand_by(sim, [1, 2])
 	var start_scrap: int = sim.inventory.stock_snapshot()["scrap"]
 	var start_metal: int = sim.inventory.stock_snapshot()["metal"]
 	var their_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"]
@@ -231,7 +230,8 @@ func _ui() -> void:
 	root.add_child(world)
 	world.autosave_enabled = false
 	await process_frame
-	check(world.hud.tab_buttons.has("routes") and world.hud.tab_buttons["routes"].visible, "a Trade tab sits in management")
+	# M2-11: the Trade button appears when the first village is found (r1_m2_tests covers the trigger); it exists from the start.
+	check(world.hud.tab_buttons.has("routes") and not world.hud.tab_buttons["routes"].visible, "a Trade button exists and waits for the first village")
 	world.management_open = true
 	world.hud.management_tab = "routes"
 	world._update_hud()

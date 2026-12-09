@@ -1,4 +1,6 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
+const Bot = preload("res://scripts/tools/reference_bot.gd")
 ## R1 milestone M1 (people and gathering): the six jobs of M1-01. Later cards append here.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -43,6 +45,8 @@ func _run() -> void:
 	_counts()
 	_limits()
 	_cover()
+	_gathering_targets()
+	_legacy_bot_staffing()
 	_balance()
 	_camps()
 	_activity()
@@ -270,13 +274,31 @@ func _cover() -> void:
 	far.settlement.owned[Vector2i(0, 0)] = true
 	check(far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "wood_vtest", "the same node is chosen once its section is owned")
 
+func _gathering_targets() -> void:
+	var sim := fixture(832)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	assign(sim, 0, "gatherer")
+	assign(sim, 2, "wood")
+	for i in range(1000):
+		sim.step()
+	check(sim.workers[0].produced > 0 and sim.workers[1].produced > 0, "Gatherer and Unassigned carry real loads even when every production target is zero")
+	check(sim.workers[2].produced == 0 and sim.workers[2].state == "target met", "a directed wood worker still honors the zero production target")
+	sim.inventory.storage_capacity = sim.inventory.stock_total()
+	check(sim.job_board.gatherer_choice(sim.workers[0]) not in ["wood", "scrap", "food"] and sim.job_board.unassigned_choice(sim.workers[1]) == "", "undirected gathering stops when settlement storage is full")
+
+func _legacy_bot_staffing() -> void:
+	var sim := fixture(833)
+	# The legacy audit uses directed gathering, including the builder between sites.
+	var bot := Bot.new()
+	bot.act(sim)
+	var roles: Array = sim.workers.map(func(w): return w.requested_role)
+	check(not roles.has("gatherer") and not roles.has("unassigned") and roles.any(func(role): return Roles.DIRECTED.has(role)), "the legacy bot staffs only directed gatherers and active jobs when no sites wait (%s)" % str(roles))
+
 ## M1-04: Unassigned gather where stock is lowest; "Balance for me".
 func _balance() -> void:
 	# Nobody is idle with Unassigned > 0 while a field is non-empty.
 	var sim := fixture(840)
-	# (Production targets still stop gathering once met; with real wants set, nobody stands idle.)
-	for kind in ["wood", "scrap", "food"]:
-		sim.faction.set_target(kind, 300)
 	sim.debug_admit_survivor()
 	sim.debug_admit_survivor()
 	sim.debug_admit_survivor()
@@ -460,14 +482,12 @@ func top_reason(sim: SimWorld, job: String) -> String:
 	return str(sim.jobs_activity()[job]["top_reason"])
 
 func _activity() -> void:
-	# target met
+	# A directed Gatherer can still meet a production target.
 	var a := fixture(860)
-	for kind in ["wood", "scrap", "food"]:
-		a.faction.set_target(kind, 0)
-	assign(a, 0, "gatherer")
+	Build.stand_by(a, [0, 1, 2])
 	for i in range(600):
 		a.step()
-	check(top_reason(a, "gatherer") == "target met", "a Gatherer with nothing wanted waits for 'target met' (%s)" % top_reason(a, "gatherer"))
+	check(top_reason(a, "gatherer") == "target met", "a directed Gatherer at its target waits for 'target met' (%s)" % top_reason(a, "gatherer"))
 	# storage full
 	var b := fixture(861)
 	for kind in ["wood", "scrap", "food"]:
@@ -538,8 +558,8 @@ func _activity() -> void:
 ## M1-11: trip time per good and the wood split.
 func _trips() -> void:
 	var sim := fixture(870)
-	sim.faction.set_target("wood", 300)
 	sim.inventory.storage_capacity = 600
+	sim.fields.cfg["scrap"]["spawn_per_day"] = 0
 	for kind in ["scrap", "food"]:
 		sim.faction.set_target(kind, 0)
 	assign(sim, 1, "scrap")
@@ -549,7 +569,7 @@ func _trips() -> void:
 			sim.fields.nodes[id]["units"] = 9000
 			sim.fields.nodes[id]["max"] = 9000
 		else:
-			sim.fields.nodes[id]["units"] = 0
+			sim.fields._remove(id)
 	assign(sim, 0, "gatherer")
 	for i in range(2 * 1200):
 		sim.step()
@@ -655,7 +675,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 18 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17), "the save is schema 18 and v15 and v17 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 19 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 19 (M2-11 adds ui) and v15, v17 and v18 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

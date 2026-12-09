@@ -36,7 +36,7 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
-	_label(col,"PRODUCTION CHAINS",21)
+	_label(col,"Production chains",21)
 	_label(col,"Tap a good: who makes it, from what, and what it is for. Rates are per minute of play.",14)
 	goods_box=GridContainer.new()
 	goods_box.columns=2
@@ -78,7 +78,7 @@ static func rate_text(rate: Dictionary, ready: bool) -> String:
 ## The detail text for one good (pure: content and numbers in, text out; tests read it).
 static func detail_text(content: Dictionary, good: String, stock: int, rate: Dictionary, ready: bool) -> String:
 	var lines: Array=[]
-	lines.append("%s · in storage %d · per min %s" % [ProductionMap.good_name(content,good).to_upper(),stock,rate_text(rate,ready)])
+	lines.append("%s · in storage %d · per min %s" % [ProductionMap.good_name(content,good).capitalize(),stock,rate_text(rate,ready)])
 	var made: Array=[]
 	for m in ProductionMap.makers(content,good):
 		if m["type"]=="gather":
@@ -134,6 +134,9 @@ func refresh(world,show_panel: bool) -> void:
 		var b: Button=_good_buttons[id]
 		b.text="%s %d\n%s" % [g["name"],int(stock.get(id,0)),rate_text(rates.get(id,{}),ready)]
 		b.set_pressed_no_signal(id==selected)
+		# Clean UI rule 1 (M2-13): a good with nothing stored and nothing made or used gets no row.
+		var rate: Dictionary=rates.get(id,{})
+		b.visible=id==selected or int(stock.get(id,0))>0 or float(rate.get("made",0.0))>0.0 or float(rate.get("used",0.0))>0.0
 	detail_label.text=detail_text(content,selected,int(stock.get(selected,0)),rates.get(selected,{}),ready)
 	var making: Array=[]
 	for sid in sim.station_ids():

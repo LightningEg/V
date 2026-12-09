@@ -40,3 +40,21 @@ Run every listed suite for release, using exact command/timeout in [workflow](..
 - Verify new build artifact name/id/expiration, signatures and logs before sharing. Update versionCode monotonically for Android code changes. Exclude tests, screenshots, Markdown docs and development logs from runtime export; documentation-only commits do not require version bump.
 
 Current device test gaps: actual Android installation/update, physical multitouch, cutout behavior, background/foreground, FPS, memory, heat, battery and human subjective pacing/enjoyment. See [DEMO_PLAYTEST.md](../DEMO_PLAYTEST.md). Do not claim these are verified.
+
+## M2-13 clean UI rules sweep (2026-12-09, master 6.14; desktop/headless + xvfb, not a phone)
+Each open sheet was dumped at a fresh start (540x960) and read against the ten rules. Fixed here: Chains no longer lists a good with nothing stored, made or used. Tested (`tests/r1_m2_tests.gd`, 95/95): at most one gold primary button on every sheet (People, Build, Trade, Valley, Facts, Chains, Guards, Hero) and exactly one on the building card; no zero-count row in Facts, Storage or Chains; the Guards row waits for a nest. The rest below is a reading of the dump, not an automated check.
+
+| Rule | People | Build | Trade | Valley | Facts | Chains | Guards | Hero |
+|---|---|---|---|---|---|---|---|---|
+| 1 Only what exists | steppers for Gatherer/Hauler/Maker/Trader show "0" (needed to give the first person a job): open | locked cards shown with their reason ("needs blueprint", "at Settlers"): open | "Sell: nothing" form rows: open | n/a | pass | pass (fixed) | "0" count and "Group 1 · empty": open | unlock rows: open |
+| 2 One primary | pass | pass | pass | pass | pass | pass | pass | pass |
+| 3 One line per row | pass | cards are 2 to 3 labels: open | pass | n/a | pass | goods rows are two lines ("Wood 12 / measuring…"): open | pass | long lines: open |
+| 4 Words over numbers | pass | cost numbers (icons carry the good) | pass | n/a | "+0 −0 a day" numbers: open | rates as numbers: open | pass | open |
+| 5 No numbers in the world | not swept: gate and node labels such as "NORTH GATE 100/100" float in the world | | | | | | | |
+| 6 One highlight | pass (tested) | | | | | | | |
+| 7 Half-height sheets | by M2-02 (smoke checks the 540x960 half sheet) | | | | | | | |
+| 8 At most 5 items | 5 jobs, pass | all groups at once: open (one category at a time is M3-01) | pass | n/a | pass | 10 goods: open | pass | open |
+| 9 Icon plus word | bottom bar has words, goods chips have tooltips only | | | | | | | |
+| 10 Nothing decorative | not swept | | | | | | | |
+
+Open items go to the owner as design questions (`tasks/STATUS.md`); none was changed without a decision because each one trades a rule against being able to act (for example the zero steppers in People).

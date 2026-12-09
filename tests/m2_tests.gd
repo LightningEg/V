@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase 2 M2: stations for every recipe, tier-gated operators, warehouse levels and filters,
 ## gathering huts, building upgrades, 50% refunds, blueprints and regions. Headless sims.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -159,6 +160,7 @@ func _run() -> void:
 	var wood_before := total_of(chain, "wood") + int(chain.construction_consumed.get("wood", 0))
 	assign(chain, 0, "operator")
 	assign(chain, 1, "transporter")
+	Build.stand_by(chain, [2])
 	run(chain, 3000)
 	var planks := total_of(chain, "planks")
 	var s2 = station_at(chain, "sawmill", chain_saw)

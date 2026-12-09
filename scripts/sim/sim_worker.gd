@@ -146,7 +146,7 @@ func _start_role() -> void:
 
 ## Walk toward the work site of a gather/guard kind (or wait if its target is already met).
 func _head_out(kind: String) -> void:
-	if kind in ["wood","scrap","food"] and int(target_policy.get(kind,production_target))==0:
+	if Roles.DIRECTED.has(role) and int(target_policy.get(kind,production_target))==0:
 		state="target met"
 		return
 	if kind in ["wood","scrap","food"] and _fields() != null:
@@ -425,6 +425,8 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	# An empty field is "target met" until it regrows (WO-06).
 	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
+	if role in ["gatherer", "unassigned"]:
+		return true
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
 	var held:=cargo if cargo_kind==chosen else 0
