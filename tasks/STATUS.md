@@ -30,8 +30,8 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
+| M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | done (pending hash) |
+| M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | done (pending hash) |
 | M2-09 | Facts sheet: Numbers and Storage (U28) | M | M2-02, M1-09, M1-11 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-10 | Size pass | S | M2-01 … M2-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
 | M2-11 | The UI grows with the town | M | M2-03, M2-04 | [M2_ui_shell.md](M2_ui_shell.md) | todo |

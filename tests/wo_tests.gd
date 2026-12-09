@@ -194,19 +194,23 @@ func _wo08() -> void:
 	world.selection = {"type": "building", "id": index}
 	world._refresh_selection()
 	var st = world.sim.stations[sid]
-	var text: String = world.selection_card.label.text
-	check(text.contains("Input") and text.contains("%d/%d" % [st.input_total(), st.input_capacity]) and text.contains("Operators %d/%d" % [world.sim.job_board.spots_taken(sid), st.spots]), "the building card shows buffers and operator slots equal to the sim")
-	var buttons: Array = world.selection_card.actions.get_children()
-	var big := buttons.size() >= 5
-	for b in buttons:
+	var model: Dictionary = world._card_model()
+	var bar_in: Dictionary = model["bars"][0]
+	var staff: Dictionary = model["steppers"][0]
+	check(int(bar_in["value"]) == st.input_total() and int(bar_in["max"]) == st.input_capacity and str(staff["text"]) == "%d/%d" % [world.sim.job_board.spots_taken(sid), st.spots], "the building card shows buffers and operator slots equal to the sim (M2-07 bars and stepper)")
+	var ids := []
+	for item in model["steppers"]:
+		ids.append(item["id"])
+	var big := true
+	for b in world.selection_card.card.find_children("*", "Button", true, false):
 		big = big and b.custom_minimum_size.y >= 48.0
-	check(big, "the card has staff, limit and demolish buttons, each at least 48 px tall")
+	check(ids == ["staff", "limit"] and model["buttons"].size() == 2 and big, "the card has a staff stepper, a limit stepper, Upgrade and Demolish, each at least 48 px tall")
 	# (+) issues one staff command and shows its result.
 	var before := 0
 	for w in world.sim.workers:
 		if w.workplace == sid:
 			before += 1
-	world._card_action("staff_plus")
+	world._card_action("staff_up")
 	var after := 0
 	for w in world.sim.workers:
 		if w.workplace == sid:

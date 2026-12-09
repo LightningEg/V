@@ -267,15 +267,16 @@ func _world_suite(cfg: Dictionary) -> void:
 	world.selection = {"type": "building", "id": index}
 	var anchor: Vector2i = world.settlement.buildings[index]["anchor"]
 	var before_weight: float = world.sim.job_board.building_weight(anchor)
-	world._cycle_building_priority()
-	# M1-03: station priority is gone (the stock limit decides), so the card's priority only weighs houses
-	# and sites; a station's own weight stays 1.
-	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "tapping the building priority doubles the building's weight but no longer steers stations")
-	check(world._selection_text().contains("Ammo Bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
+	world._run_command({"cmd": "jobs", "action": "building_priority", "index": index, "value": "high"})
+	# M1-03: station priority is gone (the stock limit decides), so the command only weighs houses
+	# and sites; a station's own weight stays 1. M2-07: the card has no priority control any more, the command stays.
+	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "the building priority command doubles the building's weight but no longer steers stations")
+	var station_card: Dictionary = world._card_model()
+	check(str(station_card["title"]) == "Ammo Bench" and station_card.has("recipe") and not station_card.has("state"), "the building card shows the station's recipe and no empty yesterday bar before a day has passed")
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
 		world._tick_workers(0.1)
-	check(world._selection_text().contains("Time:") and world._selection_text().contains("working"), "the worker card reports facts: time working, walking and waiting")
+	check(world._card_model()["lines"][0].contains(" · "), "the person card reports the job and what they are doing (M2-08)")
 	# Save while a transporter is carrying; continuation must equal an uninterrupted run.
 	var guard := 0
 	while world.sim.workers[1].job.get("type") != "transport" or world.sim.workers[1].state != "to_dest":

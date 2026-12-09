@@ -6,6 +6,7 @@ const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
 const SelectionCard = preload("res://scripts/ui/selection_card.gd")
+const CardData = preload("res://scripts/ui/card_data.gd")
 const HeroCombat = preload("res://scripts/sim/sim_hero_combat.gd")
 const PlayerScript = preload("res://scripts/actors/bootstrap_player.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -333,7 +334,6 @@ func _ready() -> void:
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
-	selection_card.priority_cycle.connect(_cycle_building_priority)
 	selection_card.cancel_requested.connect(_cancel_selected_site)
 	selection_card.action.connect(_card_action)
 	mini_navigation=Navigation.new()
@@ -1236,62 +1236,36 @@ func select_at_screen(screen: Vector2) -> bool:
 	if overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
 		set_overview(false)
 		return true
-	selection=select_at_point(point)
+	var picked:=select_at_point(point)
+	if _pin_person>=0 and str(picked.get("type",""))=="building":
+		_pin_to_building(int(picked["id"]))
+		return true
+	_pin_person=-1
+	selection=picked
 	_refresh_selection()
 	return not selection.is_empty()
 
+## Person card, [Pin to building]: the next tapped station or Camp becomes this person's workplace
+## (the existing jobs/workplace command); the card goes back to the person.
+func _pin_to_building(index: int) -> void:
+	var who:=_pin_person
+	_pin_person=-1
+	selection={"type":"worker","id":who}
+	if index>=0 and index<settlement.buildings.size():
+		var b: Dictionary=settlement.buildings[index]
+		var target:=sim.station_id(b["kind"],b["anchor"])
+		if not sim.stations.has(target):
+			target=settlement.holder_id("camp",b["anchor"]) if b["kind"]=="camp" else ""
+		if target=="":
+			notice="Only stations and Camps take a pinned person."
+		else:
+			notice=_run_command({"cmd":"jobs","action":"workplace","id":who,"target":target})["reason"]
+	_refresh_selection()
+	_update_hud()
+
+## Plain text for a construction site; people, buildings and fields use card models (card_data.gd).
 func _selection_text() -> String:
 	match str(selection.get("type","")):
-		"worker":
-			var id:=int(selection["id"])
-			if id>=sim.workers.size():
-				return ""
-			var w=sim.workers[id]
-			var cargo:="%d/%d%s" % [w.cargo,w.cap," "+w.cargo_kind if w.cargo>0 else ""]
-			var total:=0.0
-			for key in w.time_in:
-				total+=float(w.time_in[key])
-			var share:=func(keys: Array) -> int:
-				var part:=0.0
-				for key in keys:
-					part+=float(w.time_in[key])
-				return int(round(part/total*100.0)) if total>0.0 else 0
-			var task:=" · doing %s" % w.task if w.task!="" else ""
-			return "Worker R%d · %s%s · %s\nCargo %s · route %d waypoints\nTime: %d%% working · %d%% walking · %d%% waiting" % [id+1,w.requested_role.capitalize(),task,w.state,cargo,w.route.size(),share.call(["working"]),share.call(["walking_loaded","walking_empty"]),share.call(["waiting","idle"])]
-		"building":
-			var index:=int(selection["id"])
-			if index>=settlement.buildings.size():
-				return ""
-			var b: Dictionary=settlement.buildings[index]
-			var kind:String=b["kind"]
-			var level:=int(b.get("level",1))
-			var detail:="level %d" % level
-			if settlement.HOLDER_KINDS.has(kind):
-				var hid:=settlement.holder_id(kind,b["anchor"])
-				var filter:Array=inventory.holder_filter(hid)
-				detail+=" · storage %d/%d · %s" % [inventory.holder_total(hid),inventory.holder_capacity(hid),("only "+", ".join(filter)) if not filter.is_empty() else "accepts everything"]
-			elif kind=="guard_post":
-				detail="post %s" % settlement.post_key(b["anchor"])
-			var near:=0
-			for w in sim.workers:
-				if Rules.planar_delta(Vector3(b["rect"].get_center().x,0,b["rect"].get_center().y),w.position).length()<=6.0:
-					near+=1
-			var text:="%s · %s · priority %s" % [kind.replace("_"," ").capitalize(),detail,str(b.get("priority","normal"))]
-			var sid:=sim.station_id(kind,b["anchor"])
-			if not sim.stations.has(sid):
-				text+="\nWorkers within 6 m: %d" % near
-			else:
-				var st=sim.stations[sid]
-				var sh: Dictionary=st.fact_shares()
-				# Phase 0: what goes in and out, then the one reason, then what the product is for.
-				text+="\n"+station_flow_line(st)
-				text+="\n▶ "+ProductionMap.station_reason(sim,st)
-				var used:=station_used_for(st)
-				if used!="":
-					text+="\n"+used
-				text+="\n"+_station_card_extra(sid,st)
-				text+="\nTime: %d%% working · %d%% waiting input · %d%% output full · %d%% no operator" % [int(round(float(sh["working"])*100.0)),int(round(float(sh["waiting_input"])*100.0)),int(round(float(sh["output_full"])*100.0)),int(round(float(sh["no_operator"])*100.0))]
-			return text
 		"site":
 			var site_id:=str(selection["id"])
 			if not sim.sites.has(site_id):
@@ -1302,88 +1276,35 @@ func _selection_text() -> String:
 				needs.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
 			var sh: Dictionary=site.fact_shares()
 			return "%s construction · %d%% built\nMaterials: %s\nBuilders here: %.0f · %s\n%d%% building · %d%% waiting for materials · %d%% no builder" % [str(site.kind).replace("_"," ").capitalize(),site.percent(),", ".join(needs),sim.builders_at(site),str(site.state).replace("_"," "),int(round(float(sh["building"])*100.0)),int(round(float(sh["waiting_materials"])*100.0)),int(round(float(sh["no_builder"])*100.0))]
-		"node":
-			return "%s node · stand within %.0f m to gather" % [str(selection["id"]).get_slice("_",0).capitalize(),float(config["gather"]["radius"])]
 	return ""
 
-## Phase 0: the station's recipe as a flow, "2 Wood → 1 Planks · 6 s · Settlers operator", then
-## what the product is used for, so a card answers "what is this building for".
-func station_flow_line(st) -> String:
-	var content: Dictionary=config["content"]
-	var ins: PackedStringArray=[]
-	for g in st.recipe_in:
-		ins.append("%d %s" % [int(st.recipe_in[g]),ProductionMap.good_name(content,str(g))])
-	var outs: PackedStringArray=[]
-	for g in st.recipe_out:
-		outs.append("%d %s" % [int(st.recipe_out[g]),ProductionMap.good_name(content,str(g))])
-	return "%s%s · %.0f s per batch%s" % [(" + ".join(ins)+" → ") if not ins.is_empty() else "makes ",
-		" + ".join(outs),float(st.work_seconds)," · %s operator" % str(st.min_tier).capitalize() if str(st.min_tier)!="survivors" else ""]
-
-## "Planks is used for: Tools at the Workshop; Gear at the Workshop (6 kinds) · more in Chains":
-## the first two uses only, so the card stays short; the Chains tab lists them all.
-func station_used_for(st) -> String:
-	if st.recipe_out.is_empty():
-		return ""
-	var content: Dictionary=config["content"]
-	var good:=str(st.recipe_out.keys()[0])
-	var used: PackedStringArray=[]
-	var all: Array=ProductionMap.users(content,good)
-	for u in all.slice(0,2):
-		used.append(str(u["label"]))
-	if used.is_empty():
-		return ""
-	return "%s is used for: %s%s" % [ProductionMap.good_name(content,good),"; ".join(used)," · more in Chains" if all.size()>2 else ""]
-
-## Buffers, operator slots with names, pinned people and limits for a station card (WO-08).
-func _station_card_extra(sid: String,st) -> String:
-	var lines: PackedStringArray=[]
-	var held_in: PackedStringArray=[]
-	for g in st.input:
-		held_in.append("%d %s" % [int(st.input[g]),str(g)])
-	var held_out: PackedStringArray=[]
-	for g in st.output:
-		held_out.append("%d %s" % [int(st.output[g]),str(g)])
-	# Numbers only: the ▮▯ bar glyphs are missing from the game font and drew as empty boxes.
-	lines.append("Input %d/%d%s · Output %d/%d%s" % [st.input_total(),st.input_capacity,(" ("+", ".join(held_in)+")") if not held_in.is_empty() else "",st.output_total(),st.output_capacity,(" ("+", ".join(held_out)+")") if not held_out.is_empty() else ""])
-	var slots: PackedStringArray=[]
-	for w in sim.workers:
-		if (w.job.get("type")=="operate" and w.job.get("station")==sid) or w.workplace==sid:
-			var note:=""
-			if w.workplace==sid:
-				note=" (pinned)"
-				var problem: String=sim.job_board.pin_problem(w)
-				if problem!="":
-					note+=" — "+problem
-			slots.append("%s%s" % [w.person_name if w.person_name!="" else "R%d" % (w.recruit_id+1),note])
-	lines.append("Operators %d/%d: %s" % [sim.job_board.spots_taken(sid),st.spots,", ".join(slots) if not slots.is_empty() else "none"])
-	var product:String=str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
-	if product!="":
-		var limit:int=int(sim.job_board.max_stock.get(product,-1))
-		lines.append("Storing %s: %s" % [product,"no limit" if limit<0 else "stops at %d" % limit])
-	return "\n".join(lines)
+## The model for the selected person, building or field, {} when none (M2-07/M2-08).
+func _card_model() -> Dictionary:
+	match str(selection.get("type","")):
+		"worker":
+			return CardData.person(self,int(selection["id"]),_pin_person==int(selection["id"]))
+		"building":
+			return CardData.building(self,int(selection["id"]),_demolish_armed==int(selection["id"]))
+		"node":
+			return CardData.field(self,str(selection["id"]))
+	return {}
 
 var _demolish_armed:=-1
-
-## Buttons for the selected building card (WO-08).
-func _card_actions() -> Array:
-	var items: Array=[]
-	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
-		return items
-	var index:=int(selection["id"])
-	var b: Dictionary=settlement.buildings[index]
-	var sid:=sim.station_id(b["kind"],b["anchor"])
-	if sim.stations.has(sid):
-		var st=sim.stations[sid]
-		items.append({"id":"staff_minus","caption":"−"})
-		items.append({"id":"staff_plus","caption":"+"})
-		var product:String=str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
-		if product!="":
-			items.append({"id":"limit_down","caption":"Limit −"})
-			items.append({"id":"limit_up","caption":"Limit +"})
-	items.append({"id":"demolish","caption":"Tap again to remove" if _demolish_armed==index else "Demolish"})
-	return items
+## A person waiting for the next tapped station or Camp to be pinned to (person card, M2-08); -1 = none.
+var _pin_person:=-1
 
 func _card_action(id: String) -> void:
+	if str(selection.get("type",""))=="worker":
+		match id:
+			"pin_person":
+				_pin_person=int(selection["id"])
+				notice="Tap a station or a Camp to pin them there."
+			"pin_cancel":
+				_pin_person=-1
+				notice=""
+		_refresh_selection()
+		_update_hud()
+		return
 	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
 		return
 	var index:=int(selection["id"])
@@ -1393,9 +1314,13 @@ func _card_action(id: String) -> void:
 		_demolish_armed=-1
 	var result:={"ok":false,"reason":""}
 	match id:
-		"staff_plus":
+		"upgrade":
+			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
+			if result["ok"]:
+				_rebuild_sites()
+		"staff_up":
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":1})
-		"staff_minus":
+		"staff_down":
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":-1})
 		"limit_up","limit_down":
 			var st=sim.stations.get(sid)
@@ -1424,27 +1349,8 @@ func _card_action(id: String) -> void:
 	_refresh_selection()
 	_update_hud()
 
-## Cycle the selected building's job priority: low -> normal -> high.
-func _cycle_building_priority() -> void:
-	if str(selection.get("type",""))!="building" or int(selection["id"])>=settlement.buildings.size():
-		return
-	var levels:=["low","normal","high"]
-	var index:=int(selection["id"])
-	var current:=levels.find(str(settlement.buildings[index].get("priority","normal")))
-	var result:=_run_command({"cmd":"jobs","action":"building_priority","index":index,"value":levels[(current+1)%3]})
-	notice=result["reason"]
-	_refresh_selection()
-
 ## Cancel the selected construction site; delivered materials return, the reservation is released.
 func _cancel_selected_site() -> void:
-	if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
-		# The card's secondary button on a finished building starts an upgrade site.
-		var upgrade:=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":settlement.buildings[int(selection["id"])]["anchor"]})
-		notice=upgrade["reason"]
-		if upgrade["ok"]:
-			_rebuild_sites()
-		_refresh_selection()
-		return
 	if str(selection.get("type",""))!="site":
 		return
 	for item in settlement.sites:
@@ -1458,28 +1364,18 @@ func _cancel_selected_site() -> void:
 			return
 
 func _refresh_selection() -> void:
-	if selection_card!=null:
+	if selection_card==null:
+		return
+	if str(selection.get("type",""))=="site":
 		var text:=_selection_text()
 		if text.is_empty():
 			selection={}
-		var caption:=""
-		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
-			caption="Priority: %s (tap to change)" % str(settlement.buildings[int(selection["id"])].get("priority","normal")).capitalize()
-		var cancel_caption:=""
-		if str(selection.get("type",""))=="building" and int(selection["id"])<settlement.buildings.size():
-			var shown: Dictionary=settlement.buildings[int(selection["id"])]
-			var next_level:=int(shown.get("level",1))+1
-			if next_level<=settlement.max_level(shown["kind"]) and settlement.site_at(shown["anchor"])<0:
-				var upgrade_cost:=settlement.cost(shown["kind"],next_level)
-				var parts: PackedStringArray=[]
-				for good in upgrade_cost:
-					parts.append("%d %s" % [upgrade_cost[good],good])
-				cancel_caption="Upgrade to level %d · %s" % [next_level,", ".join(parts)]
-		if str(selection.get("type",""))=="site":
-			cancel_caption="Cancel site · materials return to storage"
-			caption=""
-		selection_card.show_text(text,caption,cancel_caption)
-		selection_card.set_actions(_card_actions())
+		selection_card.show_text(text,"Cancel site · materials return to storage" if not text.is_empty() else "")
+		return
+	var model:=_card_model()
+	if model.is_empty():
+		selection={}
+	selection_card.show_card(model)
 
 func _input(event: InputEvent) -> void:
 	if not boot_ok or paused_game:

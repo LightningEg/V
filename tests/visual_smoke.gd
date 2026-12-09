@@ -25,7 +25,7 @@ func inside(control: Control) -> bool:
 func capture(label: String) -> void:
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png("res://screenshots/"+label+".png")==OK,"rendered "+label)
-	if label in ["hq-540x960","field-guide-540x960","people-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
+	if label in ["hq-540x960","field-guide-540x960","people-540x960","card-540x960","build-540x960","active-raid-540x960","automation-540x960","forest-540x960","nest-540x960"] and image!=null and not image.is_empty():
 		var preview:=image.duplicate() as Image
 		preview.resize(360,640,Image.INTERPOLATE_LANCZOS)
 		print("PREVIEW ",label," ",Marshalls.raw_to_base64(preview.save_jpg_to_buffer(0.72)))
@@ -176,6 +176,28 @@ func _run() -> void:
 	world.display_profile.choose("detail",world,"",false)
 	await wait_layout()
 	check(world.get_node("Sun").shadow_enabled,"detail setting restores shadows")
+	# M2-07: the building card (recipe icons, bars, steppers, upgrade) fits the portrait screen.
+	root.size=Vector2i(540,960)
+	world.set_management(false)
+	world.sim.inventory.storage_capacity=400
+	for good in ["wood","scrap","planks"]:
+		world.sim.inventory.receive_worker(good,40)
+	var card_cell:=Vector2i(-1,-1)
+	for x in range(8,16):
+		for y in range(8,16):
+			if card_cell.x<0 and world.sim.settlement.preview("sawmill",Vector2i(x,y),false,[])["ok"]:
+				card_cell=Vector2i(x,y)
+	world.settlement.place("sawmill",card_cell,false,[])
+	world.sim.sync_stations()
+	world._rebuild_buildings()
+	world.selection={"type":"building","id":world.settlement.building_at(card_cell)}
+	world._refresh_selection()
+	world._update_hud()
+	await wait_layout()
+	check(world.selection_card.visible and inside(world.selection_card),"the building card fits the 540x960 screen")
+	capture("card-540x960")
+	world.selection={}
+	world._refresh_selection()
 	# Record desktop rendering workload; these are not Android benchmarks.
 	print("RENDER WORKLOAD draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	world.queue_free()

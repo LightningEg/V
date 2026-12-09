@@ -202,6 +202,7 @@ func _ui() -> void:
 		if world.settlement.buildings[i]["kind"] == "sawmill":
 			index = i
 	world.selection = {"type": "building", "id": index}
-	var card: String = world._selection_text()
-	check(card.contains("2 Wood → 1 Planks") and card.contains("Planks is used for:") and card.contains("▶ ") and not card.contains("▯") and card.split("\n").size() <= 9, "the sawmill card shows its in → out flow, what planks are for and one reason line (%s)" % card.replace("\n", " / "))
+	var card: Dictionary = world._card_model()
+	var recipe: Dictionary = card["recipe"]
+	check(recipe["in"] == [["wood", 2]] and recipe["out"] == [["planks", 1]] and card["buttons"].size() >= 1, "the sawmill card shows its recipe as icons: 2 wood to 1 planks (M2-07 replaces the Phase 0 text flow and 'used for' line)")
 	world.queue_free()

@@ -744,6 +744,8 @@ func step() -> void:
 		nests.on_day()
 		fields.on_day()
 		facts.on_day()
+		for id in station_ids():
+			stations[id].on_day()
 		for worker in workers:
 			worker.activity_prev = worker.activity
 			worker.activity = {}
