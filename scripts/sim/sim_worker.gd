@@ -22,6 +22,9 @@ var recruit_id := 0
 var health_status := "healthy"
 var requested_role := "unassigned"
 var role := "unassigned"
+## M1-07 (runtime only, not saved): the Camp this Gatherer works from ("" = none) and why they wait.
+var camp_id := ""
+var wait_reason := ""
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0
@@ -96,6 +99,9 @@ func request_role(value: String) -> void:
 	if health_status!="healthy" or not ALL_ROLES.has(value):
 		return
 	requested_role = value
+	if value != "gatherer":
+		camp_id = ""
+		wait_reason = ""
 	if requested_role == role:
 		return
 	if state == "to_dest" and cargo > 0 and not job.is_empty():
@@ -139,7 +145,8 @@ func _head_out(kind: String) -> void:
 		# by buildings is skipped instead of looping on "path blocked").
 		var skip := {}
 		for attempt in range(4):
-			gather_node = _fields().claim(kind, position, recruit_id, INF, skip)
+			var ring: Dictionary = board.camp_ring(camp_id) if board != null and camp_id != "" else {}
+			gather_node = _fields().claim(kind, position, recruit_id, INF, skip, ring.get("center", Vector3.INF), ring.get("radius", INF))
 			if gather_node == "":
 				state = "target met"
 				return
@@ -166,6 +173,7 @@ func _pick_task() -> void:
 	if board == null:
 		task = ""
 	elif role == "gatherer":
+		board.camp_for(self)
 		task = board.gatherer_choice(self)
 	elif role == "maker":
 		task = board.maker_choice(self)
@@ -200,6 +208,14 @@ func _begin_return() -> void:
 	job = {}
 	route.clear()
 	drop_station = ""
+	if cargo > 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
+		# M1-07: a Camp Gatherer brings the load to the Camp's own store, nowhere else.
+		var to_camp := settlement.worker_path(position, board.camp_ring(camp_id)["door"])
+		if not to_camp.is_empty():
+			route = to_camp
+			state = "returning"
+			elapsed = 0.0
+			return
 	if cargo > 0 and board != null and settlement != null:
 		# A station that asks for this good wins over a warehouse (owner: smarter by distance later).
 		var wanted: String = board.station_dropoff(self)
@@ -354,6 +370,10 @@ func step(delta: float, ledger: Ledger) -> void:
 		if cargo > 0:
 			if cargo_kind == "ammo":
 				return # locker full: keep the rounds until there is room
+			if camp_id != "" and settlement != null and settlement.holder_id_at(position) == camp_id:
+				# M1-07: the Camp store is full; its Gatherer waits for a Hauler to empty it.
+				wait_reason = "camp full"
+				return
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
 			if settlement!=null and ledger.free_storage()>0:
 				var alternative:=settlement.deposit_route_with_room(position,cargo_kind)
@@ -363,6 +383,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					elapsed=0.0
 			return
 		cargo_kind = ""
+		wait_reason = ""
 		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):
 			# Wait at HQ without restarting useless trips. No artificial timer.
 			role = requested_role

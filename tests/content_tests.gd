@@ -90,7 +90,13 @@ func _run() -> void:
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["gold_mine"]).is_empty(), "the starting crate cannot name an unknown building")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][3]["inputs"] = {"planks": 11, "metal": 11}).is_empty(), "a station's buffers must hold one whole cycle of each recipe")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0]["capacity"] = 99).is_empty(), "hut storage must not shrink with level")
-	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0].erase("good")).is_empty(), "a hut must name the good it collects")
+	# M1-06: the three huts are one Camp; a Camp needs Gatherer slots, a reach and a growing capacity.
+	var camp_index := 0
+	for i in range(content["buildings"]["buildings"].size()):
+		if content["buildings"]["buildings"][i]["id"] == "camp":
+			camp_index = i
+	check(not mutated(content, func(c): c["buildings"]["buildings"][camp_index]["levels"][0].erase("slots")).is_empty(), "a camp must have Gatherer slots")
+	check(not mutated(content, func(c): c["buildings"]["buildings"][camp_index]["levels"][0].erase("reach")).is_empty(), "a camp must have a reach")
 	var mill := Content.building(content, "sawmill")
 	check(mill["levels"].size() == 3 and mill["levels"][2]["spots"] == 3 and Content.recipe(content, "water")["source"] == true and Content.tier_rank("engineers") == 2, "content helpers: building levels, source recipes, tier ranks")
 	# Phase 2 M5 data rules.

@@ -286,10 +286,28 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			# Pin one operator to a station ("" clears the pin and returns them to automatic).
 			var wid := int(c.get("id", -1))
 			var wtarget := str(c.get("target", ""))
-			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget)):
-				result["reason"] = "Pick a person and one of your stations."
+			var is_camp: bool = board.camps().has(wtarget)
+			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget) and not is_camp):
+				result["reason"] = "Pick a person and one of your stations or Camps."
 				return
 			var pinned = sim.workers[wid]
+			if is_camp:
+				# M1-08: a Camp can be pinned too; the person becomes a Gatherer who works from it for good.
+				var others := 0
+				for other in sim.workers:
+					if other != pinned and other.workplace == wtarget:
+						others += 1
+				if others >= int(board.camps()[wtarget]["slots"]):
+					result["reason"] = "Every spot here is taken."
+					return
+				if pinned.requested_role != "gatherer":
+					sim.faction.assign(pinned.recruit_id, "gatherer")
+					pinned.request_role("gatherer")
+				pinned.workplace = wtarget
+				board.camp_for(pinned)
+				result["ok"] = true
+				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
+				return
 			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
 				result["reason"] = "Only Makers work at stations."
 				return
@@ -304,6 +322,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["reason"] = ("Pinned to %s." % wtarget.replace("_", " ") if wtarget != "" else "Back to automatic.") + ((" " + problem) if problem != "" else "")
 		"count":
 			_job_count(sim, c, result)
+		"balance":
+			_job_balance(sim, result)
 		"staff":
 			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
 			var sid := str(c.get("target", ""))
@@ -573,3 +593,64 @@ static func _can_change_role(w) -> bool:
 	if w.cargo > 0:
 		return not w.settlement.deposit_route(w.position, w.cargo_kind).is_empty()
 	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()
+
+## {cmd:"jobs", action:"balance"} (M1-04): a one-shot split from what the town needs now. The game never
+## changes the split by itself; only this command does. Makers = free spots at workable stations below their
+## limit (plus up to two open sites), capped by free people; Haulers about one per 3 stations and houses;
+## Traders (people who run a trade route) and pinned people are left alone; everyone else gathers.
+static func _job_balance(sim, result: Dictionary) -> void:
+	var people: Array = []
+	for w in sim.workers:
+		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
+			continue
+		people.append(w)
+	if people.is_empty():
+		result["reason"] = "Nobody to balance."
+		return
+	var maker_spots := 0
+	var stations := 0
+	for sid in sim.station_ids():
+		var station = sim.stations[sid]
+		stations += 1
+		if sim.job_board.limit_reached(station):
+			continue
+		var taken := 0
+		for w in sim.workers:
+			if w.workplace == sid:
+				taken += 1
+		maker_spots += maxi(0, int(station.spots) - taken)
+	var open_sites: int = mini(sim.site_ids().size(), 2)
+	var makers: int = mini(maker_spots + open_sites, people.size())
+	var carry_places: int = stations + sim.housing.house_ids().size()
+	var haulers := 0 if carry_places == 0 else maxi(1, int(round(float(carry_places) / 3.0)))
+	haulers = mini(haulers, people.size() - makers)
+	var quota := {"maker": makers, "hauler": haulers}
+	var plan := {}
+	var left: Array = people.duplicate()
+	# Keep people who already hold a fitting job (lowest ids first), so pressing it twice changes nothing.
+	for job in ["maker", "hauler"]:
+		for w in people:
+			if int(quota[job]) > 0 and Roles.job_of(w.requested_role) == job and left.has(w):
+				plan[w.recruit_id] = job
+				quota[job] = int(quota[job]) - 1
+				left.erase(w)
+	# Fill the rest of each quota from the others: best trait fit, then lowest id.
+	for job in ["maker", "hauler"]:
+		while int(quota[job]) > 0 and not left.is_empty():
+			var best = left[0]
+			for w in left:
+				if Roles.fits(w.survivor_trait, job) and not Roles.fits(best.survivor_trait, job):
+					best = w
+			plan[best.recruit_id] = job
+			quota[job] = int(quota[job]) - 1
+			left.erase(best)
+	for w in left:
+		plan[w.recruit_id] = "gatherer"
+	var changed := 0
+	for w in people:
+		var want: String = plan[w.recruit_id]
+		if Roles.job_of(w.requested_role) != want:
+			sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": want})
+			changed += 1
+	result["ok"] = true
+	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]

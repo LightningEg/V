@@ -17,8 +17,9 @@ const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):
 ## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
 ## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
-const HOLDER_KINDS := ["depot","woodcutter_lodge","scavenger_hut","forager_hut"]
-const HUT_GOODS := {"woodcutter_lodge":"wood","scavenger_hut":"scrap","forager_hut":"food"}
+const HOLDER_KINDS := ["depot","camp"]
+## A Camp stores the raw goods people gather (M1-06); a warehouse takes everything.
+const CAMP_GOODS := ["wood","scrap","food"]
 var ledger: Ledger
 var cfg: Dictionary
 var owned := {Vector2i(1,1):true}
@@ -646,8 +647,8 @@ func _register_holder(building: Dictionary) -> void:
 		ledger.set_holder_capacity(id,capacity)
 	else:
 		ledger.add_holder(id,capacity,building["access"])
-		if HUT_GOODS.has(kind):
-			ledger.set_filter(id,[HUT_GOODS[kind]])
+		if kind=="camp":
+			ledger.set_filter(id,CAMP_GOODS)
 
 func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))

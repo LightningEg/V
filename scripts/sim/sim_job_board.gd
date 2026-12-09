@@ -240,6 +240,23 @@ func transport_jobs() -> Array:
 					jobs.append({"type": "transport", "id": "keep:%s:%s:%s" % [target, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "holder", "id": target},
 						"category": "storage", "weight": category_weight("storage")})
+	# Camp stock is a normal transport source: Haulers carry it into storage once it is worth a trip.
+	for camp_id in camps():
+		if not ledger.has_holder(camp_id):
+			continue
+		for good in ["wood", "scrap", "food"]:
+			var in_camp: int = int(ledger.holder_stock(camp_id).get(good, 0)) - in_transit_from(good, "holder", camp_id)
+			if in_camp <= 0 or (in_camp < 4 and ledger.holder_free(camp_id) > 0):
+				continue
+			for target in ledger.holder_ids():
+				if target == camp_id or camps().has(target) or not ledger.accepts(target, good):
+					continue
+				var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
+				var qty := mini(in_camp, room)
+				if qty > 0:
+					jobs.append({"type": "transport", "id": "camp:%s:%s:%s" % [camp_id, good, target], "good": good, "qty": qty,
+						"from": {"type": "holder", "id": camp_id}, "to": {"type": "holder", "id": target},
+						"category": "storage", "weight": category_weight("storage")})
 	return jobs
 
 func point_of(end: Dictionary) -> Vector3:
@@ -536,6 +553,8 @@ func pin_problem(worker) -> String:
 	var world = sim()
 	if worker.workplace == "":
 		return ""
+	if camps().has(worker.workplace):
+		return ""
 	if not world.stations.has(worker.workplace):
 		return "Waiting: the station is gone."
 	var station = world.stations[worker.workplace]
@@ -547,11 +566,11 @@ func pin_problem(worker) -> String:
 	return ""
 
 ## Open gather work for a kind (production target not met and room to store it).
-func gather_open(kind: String) -> bool:
+func gather_open(kind: String, center: Vector3 = Vector3.INF, radius: float = INF) -> bool:
 	var world = sim()
 	var target := int(world.faction.targets.get(kind, -1))
 	var ledger: Ledger = world.inventory
-	if ledger.free_storage() <= 0 or not world.fields.has_gatherable(kind):
+	if ledger.free_storage() <= 0 or not world.fields.has_gatherable(kind, center, radius):
 		return false
 	return target < 0 or int(ledger.stock_snapshot()[kind]) + _carried(kind) < target
 
@@ -590,16 +609,20 @@ func unassigned_choice(worker) -> String:
 
 func _gather_pick(worker, carry_fallback: bool) -> String:
 	var world = sim()
+	# M1-07: a Camp Gatherer only considers what lies inside the Camp's ring.
+	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
+	var center: Vector3 = ring.get("center", Vector3.INF)
+	var radius: float = ring.get("radius", INF)
 	var best := ""
 	var best_cover := INF
 	var best_dist := INF
 	for category in category_order:
 		var kind := str(category)
-		if not kind in ["food", "wood", "scrap"] or not gather_open(kind):
+		if not kind in ["food", "wood", "scrap"] or not gather_open(kind, center, radius):
 			continue
 		# M1-05: the good with the fewest days of cover first, the nearer field breaking ties.
 		var cover: float = world.facts.cover_days(kind, _carried(kind))
-		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position)
+		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position, center, radius)
 		if cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist):
 			best = kind
 			best_cover = cover
@@ -609,6 +632,74 @@ func _gather_pick(worker, carry_fallback: bool) -> String:
 	if not carry_fallback:
 		return ""
 	return "transporter" if not best_transport_job(worker).is_empty() else ""
+
+## Camps (M1-07) ------------------------------------------------------------------------------
+## The built Camps: holder id -> {door, slots, reach}. A Camp's ring is its reach around its door.
+func camps() -> Dictionary:
+	var out := {}
+	var town = sim().settlement
+	for b in town.buildings:
+		if str(b["kind"]) != "camp":
+			continue
+		var spec: Dictionary = town.level_spec("camp", int(b.get("level", 1)))
+		out[town.holder_id("camp", b["anchor"])] = {"door": Vector3(b["access"]), "slots": int(spec.get("slots", 1)), "reach": float(spec.get("reach", 12.0))}
+	return out
+
+## {center, door, radius} of a Camp, {} when it is gone.
+func camp_ring(camp_id: String) -> Dictionary:
+	var all := camps()
+	if not all.has(camp_id):
+		return {}
+	return {"center": all[camp_id]["door"], "door": all[camp_id]["door"], "radius": all[camp_id]["reach"]}
+
+## Gatherers working from a Camp.
+func camp_members(camp_id: String) -> int:
+	var count := 0
+	for w in sim().workers:
+		if w.health_status == "healthy" and w.requested_role == "gatherer" and w.camp_id == camp_id:
+			count += 1
+	return count
+
+## Keep this Gatherer's Camp slot, or take a free one at the nearest Camp (free Gatherers fill the slots,
+## nearest first, as they pick their next task). Returns the Camp id or "".
+func camp_for(worker) -> String:
+	var all := camps()
+	if worker.workplace != "" and all.has(worker.workplace) and worker.requested_role == "gatherer":
+		# A pinned Gatherer always works from the Camp they are pinned to; they take a slot from an unpinned one.
+		worker.camp_id = worker.workplace
+		var slots: int = int(all[worker.workplace]["slots"])
+		while camp_members(worker.workplace) > slots:
+			var drop = null
+			for w in sim().workers:
+				if w.camp_id == worker.workplace and w.workplace == "" and (drop == null or w.recruit_id > drop.recruit_id):
+					drop = w
+			if drop == null:
+				break
+			drop.camp_id = ""
+		return worker.camp_id
+	if worker.camp_id != "" and all.has(worker.camp_id):
+		return worker.camp_id
+	worker.camp_id = ""
+	if worker.requested_role != "gatherer" or worker.workplace != "":
+		return ""
+	var best := ""
+	var best_dist := INF
+	for id in all:
+		if camp_members(id) >= int(all[id]["slots"]):
+			continue
+		var dist: float = Rules.planar_delta(worker.position, all[id]["door"]).length()
+		if dist < best_dist - 0.000001:
+			best = id
+			best_dist = dist
+	worker.camp_id = best
+	return best
+
+## What a Camp can reach: counts of trees, bushes and piles inside its ring (for the UI).
+func camp_reach_contents(camp_id: String) -> Dictionary:
+	var ring := camp_ring(camp_id)
+	if ring.is_empty():
+		return {"trees": 0, "bushes": 0, "piles": 0}
+	return sim().fields.contents_in_reach(ring["center"], ring["radius"])
 
 ## Maker (Phase 3): build a site that can take work, else run a station, else carry a waiting
 ## delivery. A Maker pinned to a station always runs that station.

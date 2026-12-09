@@ -43,6 +43,8 @@ func _run() -> void:
 	_counts()
 	_limits()
 	_cover()
+	_balance()
+	_camps()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -265,6 +267,191 @@ func _cover() -> void:
 	far.settlement.owned[Vector2i(0, 0)] = true
 	check(far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "wood_vtest", "the same node is chosen once its section is owned")
 
+## M1-04: Unassigned gather where stock is lowest; "Balance for me".
+func _balance() -> void:
+	# Nobody is idle with Unassigned > 0 while a field is non-empty.
+	var sim := fixture(840)
+	# (Production targets still stop gathering once met; with real wants set, nobody stands idle.)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 300)
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	sim.debug_admit_survivor()
+	for i in range(300):
+		sim.step()
+	var idle := 0
+	for w in sim.workers:
+		if w.requested_role == "unassigned" and w.state in ["waiting", "idle", "target met"]:
+			idle += 1
+	check(sim.job_counts()["unassigned"] == 7 and idle == 0, "nobody is idle with Unassigned > 0 while any field is non-empty (%d idle of 7)" % idle)
+	# The game never changes the split by itself.
+	var before: Array = sim.workers.map(func(w): return w.requested_role)
+	for i in range(2000):
+		sim.step()
+	check(sim.workers.map(func(w): return w.requested_role) == before, "the split never changes without the command")
+	# Balance: Makers for free station spots, Haulers about 1 per 3 stations and houses, the rest gather.
+	var bal := fixture(841)
+	for kind in ["wood", "scrap", "food"]:
+		bal.faction.set_target(kind, 300)
+	bal.settlement.place("kiln", spot(bal, "kiln"), false, [])
+	bal.settlement.place("well", spot(bal, "well"), false, [])
+	bal.sync_stations()
+	for i in range(4):
+		bal.debug_admit_survivor()
+	var r: Dictionary = bal.apply({"cmd": "jobs", "action": "balance"})
+	var counts: Dictionary = bal.job_counts()
+	check(r["ok"] and counts["maker"] == 2 and counts["hauler"] == 1 and counts["gatherer"] == 4 and counts["unassigned"] == 0, "balance: 2 Makers (two stations), 1 Hauler, the rest gather (%s)" % str(counts))
+	var first: Array = bal.workers.map(func(w): return w.requested_role)
+	bal.apply({"cmd": "jobs", "action": "balance"})
+	check(bal.workers.map(func(w): return w.requested_role) == first, "pressing balance twice changes nothing")
+	var twin := fixture(841)
+	for kind in ["wood", "scrap", "food"]:
+		twin.faction.set_target(kind, 300)
+	twin.settlement.place("kiln", spot(twin, "kiln"), false, [])
+	twin.settlement.place("well", spot(twin, "well"), false, [])
+	twin.sync_stations()
+	for i in range(4):
+		twin.debug_admit_survivor()
+	twin.apply({"cmd": "jobs", "action": "balance"})
+	check(twin.workers.map(func(w): return w.requested_role) == first, "balance is deterministic for a seed")
+	# A station at its limit gets no Maker.
+	var full := fixture(842)
+	full.settlement.place("sawmill", spot(full, "sawmill"), false, [])
+	full.sync_stations()
+	for i in range(3):
+		full.debug_admit_survivor()
+	full.apply({"cmd": "jobs", "action": "balance"})
+	check(full.job_counts()["maker"] == 0, "a station at its limit (planks 30/30) gets no Maker")
+
+## M1-07: Camps pull Gatherers.
+func camp_fixture(seed_value: int) -> Dictionary:
+	var sim := fixture(seed_value)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 300)
+	sim.inventory.storage_capacity = 600
+	sim.inventory.receive_worker("wood", 30)
+	var cell := spot(sim, "camp")
+	sim.settlement.place("camp", cell, false, [])
+	var id: String = sim.settlement.holder_id("camp", cell)
+	var door: Vector3 = Vector3(sim.settlement.buildings[sim.settlement.building_at(cell)]["access"])
+	# Only a scrap field near the Camp and a wood field far outside its 12 m ring.
+	for node_id in sim.fields.order.duplicate():
+		sim.fields.nodes[node_id]["units"] = 0
+	var scrap_nodes := 0
+	for offset in [Vector3(5, 0, 2), Vector3(5, 0, -2), Vector3(6, 0, 0), Vector3(-5, 0, 3)]:
+		sim.add_resource_node("scrap_camp%d" % scrap_nodes, "scrap", door + offset)
+		scrap_nodes += 1
+	sim.add_resource_node("wood_far", "wood", Vector3(-20, 0, 14))
+	return {"sim": sim, "id": id, "door": door}
+
+func _camps() -> void:
+	var f := camp_fixture(850)
+	var sim: SimWorld = f["sim"]
+	var camp_id: String = f["id"]
+	var ring: Dictionary = sim.job_board.camp_ring(camp_id)
+	check(not ring.is_empty() and is_equal_approx(float(ring["radius"]), 12.0) and int(sim.job_board.camps()[camp_id]["slots"]) == 1, "fixture: a level 1 camp (1 slot, 12 m reach)")
+	var contents: Dictionary = sim.camp_reach_contents(camp_id)
+	check(int(contents["piles"]) == 4 and int(contents["trees"]) == 0 and int(contents["bushes"]) == 0, "camp_reach_contents counts the piles in reach and not the far tree (%s)" % str(contents))
+	assign(sim, 0, "gatherer")
+	assign(sim, 1, "gatherer")
+	var before: Dictionary = sim.inventory.stock_snapshot().duplicate()
+	var total_before: int = sim.inventory.stock_total() + sim.inventory.cargo_total() + sim.inventory.cache_total()
+	for i in range(2500):
+		sim.step()
+	var slotted := 0
+	for w in sim.workers:
+		if w.camp_id == camp_id:
+			slotted += 1
+	check(slotted == 1, "a Camp with 1 slot takes exactly 1 Gatherer (%d)" % slotted)
+	var camp_stock: Dictionary = sim.inventory.holder_stock(camp_id)
+	check(int(camp_stock.get("scrap", 0)) > 0 and int(camp_stock.get("wood", 0)) == 0, "the Camp's Gatherer brings scrap to the Camp's own store (%s)" % str(camp_stock))
+	var wood_taken: int = int(sim.facts.gathered["wood"])
+	check(wood_taken > 0, "the second Gatherer, with no slot, gathers as in M1-05 (wood %d)" % wood_taken)
+	var slotted_worker = null
+	for w in sim.workers:
+		if w.camp_id == camp_id:
+			slotted_worker = w
+	var steps_total := 0
+	check(slotted_worker != null and slotted_worker.produced > 0, "the slotted Gatherer produced units")
+	# The Camp fills up: its Gatherer waits with the reason "camp full".
+	for i in range(4000):
+		sim.step()
+	check(sim.inventory.holder_free(camp_id) == 0 and slotted_worker.wait_reason == "camp full", "when the Camp store is full its Gatherer waits: %s" % slotted_worker.wait_reason)
+	# Haulers empty the Camp.
+	assign(sim, 2, "hauler")
+	var emptied := false
+	for i in range(3000):
+		sim.step()
+		if sim.inventory.holder_free(camp_id) > 0 and slotted_worker.wait_reason == "":
+			emptied = true
+			break
+	check(emptied and int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]), "a Hauler empties the Camp into storage and the Gatherer carries on")
+	# Slotted Gatherers never walk outside the ring: wood in the far field stays untouched by them.
+	var outside := false
+	for w in sim.workers:
+		if w.camp_id == camp_id and w.gather_node != "" and Vector3(sim.fields.nodes[w.gather_node]["point"]).distance_to(ring["center"]) > 12.01:
+			outside = true
+	check(not outside, "a slotted Gatherer never walks to a node outside the ring")
+	# M1-08: a Camp can be pinned; the pinned person stays through balance and count changes.
+	var pf := camp_fixture(852)
+	var ps: SimWorld = pf["sim"]
+	var pcamp: String = pf["id"]
+	ps.debug_admit_survivor()
+	var pr: Dictionary = ps.apply({"cmd": "jobs", "action": "workplace", "id": 2, "target": pcamp})
+	check(pr["ok"] and ps.workers[2].requested_role == "gatherer" and ps.workers[2].camp_id == pcamp and ps.workers[2].workplace == pcamp, "a person can be pinned to a Camp and works from it (%s)" % pr["reason"])
+	check(ps.job_pins()["gatherer"] == 1 and ps.job_counts()["gatherer"] == 1, "the snapshot shows pinned 1 under Gatherer (%s)" % str(ps.job_pins()))
+	ps.apply({"cmd": "jobs", "action": "balance"})
+	ps.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": -1})
+	ps.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(ps.workers[2].requested_role == "gatherer" and ps.workers[2].workplace == pcamp and ps.workers[2].camp_id == pcamp, "the pinned person stays through balance and count changes")
+	var second: Dictionary = ps.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": pcamp})
+	check(not second["ok"], "a Camp's slots are finite: a second pin to a 1-slot Camp is refused (%s)" % second["reason"])
+	# M1-10: capacity next to counts ("Makers 6 · 5 spots (1 waiting)" from the snapshot alone).
+	var cap := fixture(853)
+	for kind in ["wood", "scrap", "food"]:
+		cap.faction.set_target(kind, 0)
+	cap.settlement.place("kiln", spot(cap, "kiln"), false, [])
+	cap.settlement.place("well", spot(cap, "well"), false, [])
+	cap.sync_stations()
+	var site_cell := spot(cap, "depot")
+	check(site_cell.x >= 0 and cap.place_site("depot", site_cell, false), "fixture: two stations and an open site")
+	for i in range(3):
+		cap.debug_admit_survivor()
+	for id in range(4):
+		assign(cap, id, "maker")
+	var capacity: Dictionary = cap.job_capacity()
+	var line := "Makers %d · %d spots (%d waiting)" % [capacity["maker"]["count"], capacity["maker"]["spots"], capacity["maker"]["waiting"]]
+	check(line == "Makers 4 · 3 spots (1 waiting)", "the Makers line can be built from the snapshot: %s" % line)
+	var camp_cap: Dictionary = camp_fixture(854)
+	var cs: SimWorld = camp_cap["sim"]
+	assign(cs, 0, "gatherer")
+	assign(cs, 1, "gatherer")
+	for i in range(400):
+		cs.step()
+	var gcap: Dictionary = cs.job_capacity()["gatherer"]
+	check(gcap["count"] == 2 and gcap["camp_slots"] == 1 and gcap["slotted"] == 1 and gcap["free"] == 1, "Gatherers vs Camp slots, the rest gather freely (%s)" % str(gcap))
+	check(cs.job_capacity()["trader"]["slots"] == 0 and cs.job_capacity()["hauler"]["count"] == 0, "Traders have no route slots without a trading post; Haulers carry no limit")
+	# Conservation over 10 days.
+	var g := camp_fixture(851)
+	var gs: SimWorld = g["sim"]
+	assign(gs, 0, "gatherer")
+	assign(gs, 1, "hauler")
+	var start_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total()
+	var carried := func(sim_world: SimWorld) -> int:
+		var units := 0
+		for w in sim_world.workers:
+			units += int(w.cargo)
+		return units
+	for i in range(10 * 1200):
+		gs.step()
+	var gathered_total := 0
+	for k in gs.facts.gathered:
+		gathered_total += int(gs.facts.gathered[k])
+	# (worker backpacks are not in the ledger until deposit, so they count here)
+	var end_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total() + int(carried.call(gs))
+	check(gathered_total > 0 and end_total == start_total + gathered_total, "conservation over a 10-day fixture: %d + %d gathered = %d" % [start_total, gathered_total, end_total])
+
 func _old_save() -> void:
 	var cfg := Config.load_data()
 	var world := MAIN.instantiate() as World
@@ -272,7 +459,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 17 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(16), "the save is schema 17 and v15 and v16 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 18 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17), "the save is schema 18 and v15 and v17 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]
@@ -293,6 +480,37 @@ func _old_save() -> void:
 	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION, "a v15 save with old role ids migrates and decodes")
 	check(roles == ["hauler", "maker", "trader"], "each old-role worker loads into the mapped job (%s)" % str(roles))
 	check(not migrated.is_empty() and migrated["data"]["faction"]["assignments"][2] == "trader" and migrated["data"]["faction"]["assignments"][0] == "hauler", "the faction assignments are migrated too")
+	# M1-06: a v17 save with a scavenger hut L2 holding 7 scrap loads as a Camp L2 with the same stock.
+	var town = world.sim.settlement
+	world.sim.inventory.receive_worker("wood", 30)
+	var camp_cell := spot(world.sim, "camp")
+	check(camp_cell.x >= 0 and town.place("camp", camp_cell, false, []), "fixture: a camp")
+	var camp_index: int = town.building_at(camp_cell)
+	town.buildings[camp_index]["level"] = 2
+	town._register_holder(town.buildings[camp_index])
+	var camp_id: String = town.holder_id("camp", camp_cell)
+	check(world.sim.inventory.receive_worker("scrap", 7, camp_id) == 7 and world.sim.inventory.holder_capacity(camp_id) == 30, "fixture: the level 2 camp holds 7 scrap (capacity 30)")
+	var base17 := Save.capture(world)
+	var v17 := base17.duplicate(true)
+	v17["schema"] = 17
+	var hut_id := "scavenger_hut_%d_%d" % [camp_cell.x, camp_cell.y]
+	for record in v17["buildings"]:
+		if record["kind"] == "camp":
+			record["kind"] = "scavenger_hut"
+	v17["ledger"]["holders"][hut_id] = v17["ledger"]["holders"][camp_id]
+	v17["ledger"]["holders"].erase(camp_id)
+	v17["ledger"]["holders"][hut_id]["filter"] = ["scrap"]
+	var m17 := Save.decode(v17.duplicate(true), cfg)
+	var camp_ok := false
+	var camp_level := 0
+	if not m17.is_empty():
+		var at: int = m17["settlement"].building_at(camp_cell)
+		camp_ok = at >= 0 and m17["settlement"].buildings[at]["kind"] == "camp"
+		camp_level = m17["settlement"].building_level(at) if at >= 0 else 0
+	check(not m17.is_empty() and camp_ok and camp_level == 2 and m17["inventory"].has_holder(camp_id) and not m17["inventory"].has_holder(hut_id), "an old save with a scavenger hut L2 loads as a Camp L2")
+	check(not m17.is_empty() and m17["inventory"].holder_stock(camp_id).get("scrap", 0) == 7 and m17["inventory"].holder_filter(camp_id) == ["wood", "scrap", "food"], "with the same stock, and the Camp takes all three raw goods")
+	var types: Array = load("res://scripts/ui/strategy_panel.gd").TYPES
+	check(types.has("camp") and not types.has("woodcutter_lodge") and not types.has("scavenger_hut") and not types.has("forager_hut"), "the build list shows Camp and not the huts")
 	# A v16 save carries jobs.order and stations without the stock_reached fact (M1-03 drops the former).
 	var v16 := base.duplicate(true)
 	v16["schema"] = 16

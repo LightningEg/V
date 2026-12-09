@@ -175,13 +175,13 @@
       ]
     },
     {
-      "id": "woodcutter_lodge",
-      "name": "Woodcutter lodge",
+      "id": "camp",
+      "name": "Camp",
       "size": [
         1,
         2
       ],
-      "role": "hut",
+      "role": "camp",
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
@@ -190,10 +190,9 @@
             "wood": 8
           },
           "build_work": 5,
-          "store": 20,
-          "good": "wood",
           "slots": 1,
-          "capacity": 20
+          "capacity": 20,
+          "reach": 12.0
         },
         {
           "cost": {
@@ -201,10 +200,9 @@
             "scrap": 4
           },
           "build_work": 6,
-          "store": 20,
-          "good": "wood",
           "slots": 2,
-          "capacity": 30
+          "capacity": 30,
+          "reach": 12.0
         },
         {
           "cost": {
@@ -212,100 +210,9 @@
             "metal": 2
           },
           "build_work": 8,
-          "store": 20,
-          "good": "wood",
           "slots": 3,
-          "capacity": 40
-        }
-      ]
-    },
-    {
-      "id": "scavenger_hut",
-      "name": "Scavenger hut",
-      "size": [
-        1,
-        2
-      ],
-      "role": "hut",
-      "unlock": "start",
-      "requires_blueprint": false,
-      "levels": [
-        {
-          "cost": {
-            "wood": 8
-          },
-          "build_work": 5,
-          "store": 20,
-          "good": "scrap",
-          "slots": 1,
-          "capacity": 20
-        },
-        {
-          "cost": {
-            "planks": 4,
-            "scrap": 4
-          },
-          "build_work": 6,
-          "store": 20,
-          "good": "scrap",
-          "slots": 2,
-          "capacity": 30
-        },
-        {
-          "cost": {
-            "planks": 6,
-            "metal": 2
-          },
-          "build_work": 8,
-          "store": 20,
-          "good": "scrap",
-          "slots": 3,
-          "capacity": 40
-        }
-      ]
-    },
-    {
-      "id": "forager_hut",
-      "name": "Forager hut",
-      "size": [
-        1,
-        2
-      ],
-      "role": "hut",
-      "unlock": "start",
-      "requires_blueprint": false,
-      "levels": [
-        {
-          "cost": {
-            "wood": 8
-          },
-          "build_work": 5,
-          "store": 20,
-          "good": "food",
-          "slots": 1,
-          "capacity": 20
-        },
-        {
-          "cost": {
-            "planks": 4,
-            "scrap": 4
-          },
-          "build_work": 6,
-          "store": 20,
-          "good": "food",
-          "slots": 2,
-          "capacity": 30
-        },
-        {
-          "cost": {
-            "planks": 6,
-            "metal": 2
-          },
-          "build_work": 8,
-          "store": 20,
-          "good": "food",
-          "slots": 3,
-          "capacity": 40
+          "capacity": 40,
+          "reach": 12.0
         }
       ]
     },
