@@ -46,6 +46,7 @@ func _run() -> void:
 	_balance()
 	_camps()
 	_activity()
+	_trips()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -532,6 +533,62 @@ func _activity() -> void:
 	for i in range(1200):
 		a.step()
 	check(a.jobs_activity()["gatherer"]["top_reason"] == "target met" and a.facts.jobs_activity().has("gatherer"), "the last closed day is reported and the facts carry jobs_activity")
+
+## M1-11: trip time per good and the wood split.
+func _trips() -> void:
+	var sim := fixture(870)
+	sim.faction.set_target("wood", 300)
+	sim.inventory.storage_capacity = 600
+	for kind in ["scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	assign(sim, 1, "scrap")
+	assign(sim, 2, "food")
+	for id in sim.fields.order.duplicate():
+		if str(id) in ["wood_0", "wood_1", "wood_2"]:
+			sim.fields.nodes[id]["units"] = 9000
+			sim.fields.nodes[id]["max"] = 9000
+		else:
+			sim.fields.nodes[id]["units"] = 0
+	assign(sim, 0, "gatherer")
+	for i in range(2 * 1200):
+		sim.step()
+	var near: float = sim.facts.trip_seconds("wood")
+	check(near > 0.0 and sim.facts.trip_seconds("scrap") == -1.0, "a day of trips gives a wood round-trip time (%.1f s) and none for goods nobody fetched" % near)
+	# Empty the near field: only a far node is left, so the trip gets longer.
+	for id in ["wood_0", "wood_1", "wood_2"]:
+		sim.fields.nodes[id]["units"] = 0
+	sim.add_resource_node("wood_far_trip", "wood", Vector3(18.0, 0.0, -18.0))
+	sim.fields.nodes["wood_far_trip"]["units"] = 9000
+	sim.fields.nodes["wood_far_trip"]["max"] = 9000
+	for i in range(2 * 1200):
+		sim.step()
+	var far: float = sim.facts.trip_seconds("wood")
+	check(far > near, "when the near field is emptied the wood trip time rises and is reported (%.1f s -> %.1f s)" % [near, far])
+	check(sim.facts.trip_seconds_earlier("wood") > 0.0 and sim.facts.trip_seconds_earlier("wood") < far, "the value from 3 days earlier is kept for comparison (%.1f s)" % sim.facts.trip_seconds_earlier("wood"))
+	check(sim.facts.good_row("wood")["trip_seconds"] == far and sim.facts.good_row("wood")["trip_seconds_3d_ago"] == sim.facts.trip_seconds_earlier("wood"), "both values are in the facts row for wood")
+	# The wood split: planks, fuel and construction shares of the last day sum to 100%.
+	var w := fixture(871)
+	for kind in ["wood", "scrap", "food"]:
+		w.faction.set_target(kind, 0)
+	w.settlement.place("sawmill", spot(w, "sawmill"), false, [])
+	w.settlement.place("kiln", spot(w, "kiln"), false, [])
+	w.sync_stations()
+	var site_at := spot(w, "depot")
+	check(site_at.x >= 0 and w.place_site("depot", site_at, false), "fixture: a sawmill, a kiln and a depot site")
+	var site = w.sites[w.site_ids()[0]]
+	for good in site.needs:
+		site.accept(good, int(site.needs[good]))
+	w.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200}) # the fixture holds 30 planks, the default limit
+	for sid in w.station_ids():
+		w.stations[sid].accept_input("wood", 10)
+	w.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": w.station_ids()[0]})
+	w.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": w.station_ids()[1]})
+	assign(w, 2, "maker")
+	for i in range(1300):
+		w.step()
+	var split: Dictionary = w.facts.wood_split()
+	var sum := float(split["planks"]) + float(split["fuel"]) + float(split["construction"])
+	check(int(split["total"]) > 0 and absf(sum - 1.0) < 0.000001 and float(split["planks"]) > 0.0 and float(split["fuel"]) > 0.0 and float(split["construction"]) > 0.0, "the wood split sums to 100%% (%s)" % str(split))
 
 func _old_save() -> void:
 	var cfg := Config.load_data()
