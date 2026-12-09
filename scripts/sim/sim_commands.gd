@@ -286,10 +286,28 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			# Pin one operator to a station ("" clears the pin and returns them to automatic).
 			var wid := int(c.get("id", -1))
 			var wtarget := str(c.get("target", ""))
-			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget)):
-				result["reason"] = "Pick a person and one of your stations."
+			var is_camp: bool = board.camps().has(wtarget)
+			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget) and not is_camp):
+				result["reason"] = "Pick a person and one of your stations or Camps."
 				return
 			var pinned = sim.workers[wid]
+			if is_camp:
+				# M1-08: a Camp can be pinned too; the person becomes a Gatherer who works from it for good.
+				var others := 0
+				for other in sim.workers:
+					if other != pinned and other.workplace == wtarget:
+						others += 1
+				if others >= int(board.camps()[wtarget]["slots"]):
+					result["reason"] = "Every spot here is taken."
+					return
+				if pinned.requested_role != "gatherer":
+					sim.faction.assign(pinned.recruit_id, "gatherer")
+					pinned.request_role("gatherer")
+				pinned.workplace = wtarget
+				board.camp_for(pinned)
+				result["ok"] = true
+				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
+				return
 			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
 				result["reason"] = "Only Makers work at stations."
 				return

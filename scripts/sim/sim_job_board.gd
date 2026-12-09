@@ -553,6 +553,8 @@ func pin_problem(worker) -> String:
 	var world = sim()
 	if worker.workplace == "":
 		return ""
+	if camps().has(worker.workplace):
+		return ""
 	if not world.stations.has(worker.workplace):
 		return "Waiting: the station is gone."
 	var station = world.stations[worker.workplace]
@@ -662,6 +664,19 @@ func camp_members(camp_id: String) -> int:
 ## nearest first, as they pick their next task). Returns the Camp id or "".
 func camp_for(worker) -> String:
 	var all := camps()
+	if worker.workplace != "" and all.has(worker.workplace) and worker.requested_role == "gatherer":
+		# A pinned Gatherer always works from the Camp they are pinned to; they take a slot from an unpinned one.
+		worker.camp_id = worker.workplace
+		var slots: int = int(all[worker.workplace]["slots"])
+		while camp_members(worker.workplace) > slots:
+			var drop = null
+			for w in sim().workers:
+				if w.camp_id == worker.workplace and w.workplace == "" and (drop == null or w.recruit_id > drop.recruit_id):
+					drop = w
+			if drop == null:
+				break
+			drop.camp_id = ""
+		return worker.camp_id
 	if worker.camp_id != "" and all.has(worker.camp_id):
 		return worker.camp_id
 	worker.camp_id = ""

@@ -393,6 +393,45 @@ func _camps() -> void:
 		if w.camp_id == camp_id and w.gather_node != "" and Vector3(sim.fields.nodes[w.gather_node]["point"]).distance_to(ring["center"]) > 12.01:
 			outside = true
 	check(not outside, "a slotted Gatherer never walks to a node outside the ring")
+	# M1-08: a Camp can be pinned; the pinned person stays through balance and count changes.
+	var pf := camp_fixture(852)
+	var ps: SimWorld = pf["sim"]
+	var pcamp: String = pf["id"]
+	ps.debug_admit_survivor()
+	var pr: Dictionary = ps.apply({"cmd": "jobs", "action": "workplace", "id": 2, "target": pcamp})
+	check(pr["ok"] and ps.workers[2].requested_role == "gatherer" and ps.workers[2].camp_id == pcamp and ps.workers[2].workplace == pcamp, "a person can be pinned to a Camp and works from it (%s)" % pr["reason"])
+	check(ps.job_pins()["gatherer"] == 1 and ps.job_counts()["gatherer"] == 1, "the snapshot shows pinned 1 under Gatherer (%s)" % str(ps.job_pins()))
+	ps.apply({"cmd": "jobs", "action": "balance"})
+	ps.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": -1})
+	ps.apply({"cmd": "jobs", "action": "count", "job": "hauler", "delta": 1})
+	check(ps.workers[2].requested_role == "gatherer" and ps.workers[2].workplace == pcamp and ps.workers[2].camp_id == pcamp, "the pinned person stays through balance and count changes")
+	var second: Dictionary = ps.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": pcamp})
+	check(not second["ok"], "a Camp's slots are finite: a second pin to a 1-slot Camp is refused (%s)" % second["reason"])
+	# M1-10: capacity next to counts ("Makers 6 · 5 spots (1 waiting)" from the snapshot alone).
+	var cap := fixture(853)
+	for kind in ["wood", "scrap", "food"]:
+		cap.faction.set_target(kind, 0)
+	cap.settlement.place("kiln", spot(cap, "kiln"), false, [])
+	cap.settlement.place("well", spot(cap, "well"), false, [])
+	cap.sync_stations()
+	var site_cell := spot(cap, "depot")
+	check(site_cell.x >= 0 and cap.place_site("depot", site_cell, false), "fixture: two stations and an open site")
+	for i in range(3):
+		cap.debug_admit_survivor()
+	for id in range(4):
+		assign(cap, id, "maker")
+	var capacity: Dictionary = cap.job_capacity()
+	var line := "Makers %d · %d spots (%d waiting)" % [capacity["maker"]["count"], capacity["maker"]["spots"], capacity["maker"]["waiting"]]
+	check(line == "Makers 4 · 3 spots (1 waiting)", "the Makers line can be built from the snapshot: %s" % line)
+	var camp_cap: Dictionary = camp_fixture(854)
+	var cs: SimWorld = camp_cap["sim"]
+	assign(cs, 0, "gatherer")
+	assign(cs, 1, "gatherer")
+	for i in range(400):
+		cs.step()
+	var gcap: Dictionary = cs.job_capacity()["gatherer"]
+	check(gcap["count"] == 2 and gcap["camp_slots"] == 1 and gcap["slotted"] == 1 and gcap["free"] == 1, "Gatherers vs Camp slots, the rest gather freely (%s)" % str(gcap))
+	check(cs.job_capacity()["trader"]["slots"] == 0 and cs.job_capacity()["hauler"]["count"] == 0, "Traders have no route slots without a trading post; Haulers carry no limit")
 	# Conservation over 10 days.
 	var g := camp_fixture(851)
 	var gs: SimWorld = g["sim"]

@@ -544,6 +544,51 @@ func job_counts() -> Dictionary:
 func camp_reach_contents(camp_id: String) -> Dictionary:
 	return job_board.camp_reach_contents(camp_id)
 
+## Capacity next to the counts (M1-10): Makers vs station spots plus open sites ("Makers 6 · 5 spots (1 waiting)"),
+## Gatherers vs Camp slots (the rest gather freely), Traders vs trading post route slots; Haulers have no limit.
+func job_capacity() -> Dictionary:
+	var counts := job_counts()
+	var station_spots := 0
+	for sid in station_ids():
+		station_spots += int(stations[sid].spots)
+	var open_sites := 0
+	for sid in site_ids():
+		if sites[sid].work_done < sites[sid].work_total:
+			open_sites += 1
+	var camp_slots := 0
+	var camp_info: Dictionary = job_board.camps()
+	for id in camp_info:
+		camp_slots += int(camp_info[id]["slots"])
+	var slotted := 0
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.requested_role == "gatherer" and worker.camp_id != "" and camp_info.has(worker.camp_id):
+			slotted += 1
+	var route_slots := 0
+	for b in settlement.buildings:
+		if str(b["kind"]) == "trading_post":
+			route_slots += int(settlement.level_spec("trading_post", int(b.get("level", 1))).get("routes", 0))
+	var traders := 0
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.route_def.has("trade"):
+			traders += 1
+	var makers: int = int(counts["maker"])
+	var maker_spots: int = station_spots + open_sites
+	return {
+		"maker": {"count": makers, "spots": maker_spots, "stations": station_spots, "sites": open_sites, "waiting": maxi(0, makers - maker_spots)},
+		"gatherer": {"count": int(counts["gatherer"]), "camp_slots": camp_slots, "slotted": slotted, "free": maxi(0, int(counts["gatherer"]) - slotted)},
+		"trader": {"count": traders, "slots": route_slots, "waiting": maxi(0, traders - route_slots)},
+		"hauler": {"count": int(counts["hauler"])},
+	}
+
+## Pinned people per job (M1-08): the snapshot shows "pinned 1" under a job.
+func job_pins() -> Dictionary:
+	var pins := {"unassigned": 0, "gatherer": 0, "hauler": 0, "maker": 0, "trader": 0, "guard": 0}
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.workplace != "":
+			var job: String = Roles.job_of(worker.requested_role)
+			pins[job] = int(pins.get(job, 0)) + 1
+	return pins
+
 func role_facts() -> Dictionary:
 	var sums := {}
 	for worker in workers:
