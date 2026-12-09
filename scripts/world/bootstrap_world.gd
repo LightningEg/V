@@ -736,15 +736,17 @@ func _apply_sim_events() -> void:
 				notice="%s dropped %d %s fleeing the infected." % [sim.workers[int(event["id"])].person_name,int(event["qty"]),str(event["good"])]
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
-				notice="You found %s · %s. %s Walk to its trading post (the stall) to trade." % [d["name"],d["trait"],d["pitch"]]
+				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
 				_refresh_neighbor_views()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
-				notice="%s walked in along the road." % sim.workers[int(event["id"])].person_name
+				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
 			"promoted":
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":
-				notice="The settlement reached the %s tier." % str(event["tier"]).capitalize()
+				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
+			"winter_coming":
+				hud.toast.push("Winter starts tomorrow", "❄")
 			"hero_impact":
 				var fired: bool=event["fired"]
 				player.swing_tool()
@@ -2509,6 +2511,7 @@ func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 
 func _restore_session(staged: Dictionary) -> void:
 	var data: Dictionary=staged["data"]
+	hud.toast.clear()
 	inventory=staged["inventory"]
 	settlement=staged["settlement"]
 	strategy=staged["strategy"]

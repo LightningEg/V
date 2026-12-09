@@ -494,3 +494,7 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-09 · M2-03 · Four-row HUD
 - The HUD groups the season clock and controls, goods and storage, HP and bag, and the current goal in four rows. Resource counts animate for 200 ms. Goods open their daily flow summary, storage opens Facts, and the goal arrow opens the current objective. Coins appear after village discovery.
 - The Godot world script compiled. Gate, portrait measurements and device verification were deferred at the owner's request.
+
+## 2026-12-09 · M2-04 · Toasts and interaction pill
+- A four-second toast replaces the persistent notice line. One toast is visible and up to three wait. Same-day arrivals merge into one count. Village discoveries, tier milestones and the day-before-winter event feed the queue.
+- The action and its progress sit above the joystick. Godot compilation passed. Behavioral, rendered and device checks were deferred at the owner's request.

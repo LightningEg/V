@@ -735,6 +735,8 @@ func step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
+		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
+			emit_event({"type": "winter_coming"})
 		housing.on_day(clock.day_index())
 		caravans.on_day(clock.day_index())
 		neighbors.on_day()

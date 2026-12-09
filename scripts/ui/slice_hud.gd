@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
@@ -57,7 +58,9 @@ var cargo: ProgressBar
 var stock_line: Label
 var objective_line: Label
 var interaction_line: Label
-var notice_line: Label
+var toast: Toast
+var interaction_pill: PanelContainer
+var _last_notice := ""
 var combat_line: Label
 var gear_line: Label
 var save_line: Label
@@ -158,14 +161,25 @@ func _ready() -> void:
 	stock_line.hide()
 	faction_line = _line(status_column,"",15)
 	faction_line.hide()
-	interaction_line = _line(status_column,"",16,Color("#e9e0bb"))
-	activity_bar=_bar(status_column,Color("#e2bc78"))
+	interaction_pill = PanelContainer.new()
+	add_child(interaction_pill)
+	interaction_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	interaction_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	interaction_pill.add_theme_stylebox_override("panel", _skin())
+	interaction_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var interaction_content := VBoxContainer.new()
+	interaction_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	interaction_pill.add_child(interaction_content)
+	interaction_line = _line(interaction_content, "", 16, Color("#e9e0bb"))
+	activity_bar = _bar(interaction_content, Color("#e2bc78"))
 	activity_bar.custom_minimum_size=Vector2(0,5)
 	activity_bar.max_value=1.0
 	activity_fill=activity_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	activity_bar.hide()
 
-	notice_line = _line(status_column,"",14,Color("#bed4b4"))
+	toast = Toast.new()
+	add_child(toast)
+	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 
 	nav_line = _line(status_column,"",14,Color("#b1bdb0"))
 	combat_line = _line(status_column,"",13)
@@ -443,10 +457,12 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	combat_line.text=combat
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
-	notice_line.text=notice
-	notice_line.visible=not notice.is_empty() and notice!=interaction and (interaction.is_empty() or notice not in ["Resumed.","Explore; stop near resources."])
-	interaction_line.tooltip_text=interaction
-	notice_line.tooltip_text=notice
+	interaction_pill.visible = interaction_line.visible
+	interaction_line.tooltip_text = interaction
+	if notice != _last_notice:
+		_last_notice = notice
+		if notice != interaction and notice not in ["Resumed.", "Explore; stop near resources."]:
+			toast.push(notice)
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
@@ -520,6 +536,14 @@ func set_legacy_tabs(show_legacy: bool) -> void:
 func position_tabs() -> void:
 	menu.offset_top = top_panel.offset_top + top_panel.size.y + 6.0
 	status_column.offset_top = menu.offset_top
+	toast.offset_top = menu.offset_top + 6.0
+	toast.offset_left = 32.0
+	toast.offset_right = -32.0
+	var m := SafeArea.margins(get_viewport())
+	interaction_pill.offset_left = m.x
+	interaction_pill.offset_right = -m.z
+	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
+	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
