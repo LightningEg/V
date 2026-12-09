@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- tabs/people: management tab: people and jobs -->
+  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="42" cy="22" r="9" fill="#C9733A"/>
+    <path d="M28 54 C28 40 34 34 42 34 C50 34 58 40 58 54 Z" fill="#A9774F"/>
+    <circle cx="24" cy="20" r="10" fill="#F2C14E"/>
+    <path d="M6 56 C6 40 14 33 24 33 C34 33 42 40 42 56 Z" fill="#8A9A5B"/>
+  </g>
+</svg>

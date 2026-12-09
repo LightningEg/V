@@ -79,3 +79,7 @@ recoloured, with original hat/scarf/pack geometry (`gen_characters.py`). Icons `
 + `_site_frame.glb`: original geometry from `tools/assets/gen_stations.py` (archi.py / gen_sawmill.py helpers, carried-goods
 props for the input/output piles), plus three CC0 KayKit parts re-coloured to the palette: Medieval Hexagon `pallet.gltf`
 (workshop bench), `tree_single_B_cut.gltf` (logs), City Builder Bits `watertower.gltf` (well L3), same pinned commits.
+
+### 2026-12-09 — management tab icons
+`assets/ui/icons/tabs/{people,build,facts,chains,trade,guards,hero,auto,risk,cache,close}.svg`: original hand-written SVG
+(64×64, the existing icon outline colour #2B2B28 and palette fills), made in this repository for the icon tab bar. No third-party source.

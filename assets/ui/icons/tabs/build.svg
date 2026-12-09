@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- tabs/build: management tab: build -->
+  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M6 30 L32 8 L58 30" fill="none" stroke-width="5"/>
+    <path d="M12 28 V56 H52 V28 L32 11 Z" fill="#C9733A"/>
+    <rect x="26" y="38" width="12" height="18" fill="#5C3D26"/>
+    <path d="M6 30 L32 8 L58 30" fill="none" stroke="#F2C14E" stroke-width="2"/>
+  </g>
+</svg>

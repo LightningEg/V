@@ -1046,7 +1046,8 @@ func _update_hud() -> void:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	hud.guide_button.disabled=encounter_active or risk.is_active()
-	hud.gear_line.visible=management_open or strategy.weapon=="ranged" or encounter_active or risk.is_active()
+	hud.gear_line.visible=strategy.weapon=="ranged" or encounter_active or risk.is_active()
+	hud.apply_management_compact()
 	if guide_open:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
@@ -1060,6 +1061,8 @@ func _update_hud() -> void:
 	var panel_top: float=hud.tabs.offset_top+hud.tabs.size.y+8.0
 	for p in [hud.cache_panel,faction_panel.panel,strategy_panel.gear_panel,strategy_panel.build_panel,risk_panel.panel,autonomy_panel.panel,facts_panel.panel,chains_panel.panel,routes_panel.panel,groups_panel.panel]:
 		p.offset_top=panel_top
+	if faction_panel.panel.visible:
+		faction_panel.fit_to_content()
 	_update_build_ghost()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())

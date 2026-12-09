@@ -96,5 +96,31 @@ func _run() -> void:
 	var text: String = Facts.storage_text(world.sim)
 	check(text.begins_with("Storage ") and text.contains("water") and text.contains("limit 20"), "facts explain storage and the water stock limit (%s)" % text)
 
+	# --- simpler management screen (owner, 2026-12-09): picture tabs, a calm top bar, a short People tab
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	await process_frame
+	var pictures := true
+	var shown := 0
+	for key in hud.tab_buttons:
+		var b: Button = hud.tab_buttons[key]
+		pictures = pictures and b.icon != null and b.text == "" and b.tooltip_text != ""
+		if b.visible:
+			shown += 1
+	check(pictures and hud.close_button.icon != null, "every management tab and Close is a picture with its name as a tooltip")
+	check(hud.tab_grid.columns == shown + 1 and hud.tab_title.text == "People", "Relaxed fits every tab in one row and names the open tab (%d tabs)" % shown)
+	check(not hud.bar_row.visible and not hud.nav_line.visible and not hud.save_line.visible, "while managing, the top bar drops HP/bag, directions and the save line")
+	var people = world.faction_panel
+	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.busy_bars.size() == 4, "the People tab shows a picture, a number and a busy bar per job; the rest waits behind More")
+	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
+	world.set_management(false)
+	world._update_hud()
+	check(hud.bar_row.visible and hud.nav_line.visible, "closing management brings HP/bag and directions back")
+	world.sim.set_difficulty("standard")
+	world._update_hud()
+	check(hud.tab_grid.columns == 6, "with the extra Standard tabs the icons wrap into two even rows")
+	world.sim.set_difficulty("relaxed")
+
 	print("UI and readability: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
