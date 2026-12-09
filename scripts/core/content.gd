@@ -1,4 +1,6 @@
 extends RefCounted
+## Owner decision 2026-12-09 (M0-05): station cycles come from the economy model (up to 64 s); 90 s is the ceiling.
+const MAX_RECIPE_SECONDS := 90.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and caravans live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
@@ -296,8 +298,8 @@ static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary
 			if not goods.has(good) or not _pos_int(r[side][good]):
 				return "recipes.%s: bad %s good %s" % [id, side, str(good)]
 	var seconds: Variant = r.get("work_seconds")
-	if not (seconds is float or seconds is int) or float(seconds) < 1.0 or float(seconds) > 10.0:
-		return "recipes.%s: work is a short action (1-10 s), never a timer" % id
+	if not (seconds is float or seconds is int) or float(seconds) < 1.0 or float(seconds) > MAX_RECIPE_SECONDS:
+		return "recipes.%s: work is a station cycle of 1-%d s, never a timer" % [id, int(MAX_RECIPE_SECONDS)]
 	if not r.get("min_tier") in TIER_IDS:
 		return "recipes.%s: unknown min_tier" % id
 	return ""

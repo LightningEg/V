@@ -116,7 +116,7 @@ func _run() -> void:
 	check(saw.state == "working", "room again -> Working")
 	var well := Station.new()
 	well.configure("w", "well", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "well")["levels"][0], Content.recipe(content, "water"), 1.3)
-	well.step(4.0, 1)
+	well.step(25.0, 1)
 	check(well.state == "working" and int(well.output["water"]) == 1 and well.input.is_empty(), "a well (water node) needs only an operator and makes water from nothing")
 	var smelt := Station.new()
 	smelt.configure("m", "smelter", Vector2i.ZERO, Vector3.ZERO, Content.building(content, "smelter")["levels"][0], Content.recipe(content, "metal"), 1.3)

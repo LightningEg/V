@@ -10,7 +10,7 @@
       "outputs": {
         "planks": 1
       },
-      "work_seconds": 3.0,
+      "work_seconds": 24.0,
       "min_tier": "survivors"
     },
     {
@@ -22,7 +22,7 @@
       "outputs": {
         "fuel": 1
       },
-      "work_seconds": 3.0,
+      "work_seconds": 24.0,
       "min_tier": "survivors"
     },
     {
@@ -35,7 +35,7 @@
       "outputs": {
         "metal": 1
       },
-      "work_seconds": 5.0,
+      "work_seconds": 40.0,
       "min_tier": "settlers"
     },
     {
@@ -48,7 +48,7 @@
       "outputs": {
         "tools": 1
       },
-      "work_seconds": 6.0,
+      "work_seconds": 48.0,
       "min_tier": "settlers"
     },
     {
@@ -60,7 +60,7 @@
       "outputs": {
         "medicine": 1
       },
-      "work_seconds": 5.0,
+      "work_seconds": 40.0,
       "min_tier": "settlers"
     },
     {
@@ -72,7 +72,7 @@
       "outputs": {
         "food": 2
       },
-      "work_seconds": 4.0,
+      "work_seconds": 32.0,
       "min_tier": "settlers"
     },
     {
@@ -85,7 +85,7 @@
       "outputs": {
         "components": 1
       },
-      "work_seconds": 8.0,
+      "work_seconds": 64.0,
       "min_tier": "engineers"
     },
     {
@@ -107,7 +107,7 @@
       "outputs": {
         "water": 1
       },
-      "work_seconds": 3.0,
+      "work_seconds": 24.0,
       "min_tier": "survivors",
       "source": true
     },

@@ -47,8 +47,8 @@ func _run() -> void:
 	for r in content["recipes"]["recipes"]:
 		if r["id"] == "planks":
 			planks = r
-	check(int(planks["inputs"]["wood"]) == 2 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 1 and float(planks["work_seconds"]) == 3.0, "recipes match the GDD (2 wood -> 1 planks, 3 s)")
-	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["work_seconds"] = 90.0).is_empty(), "a long work time (a timer in disguise) is rejected")
+	check(int(planks["inputs"]["wood"]) == 2 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 1 and float(planks["work_seconds"]) == 24.0, "recipes match the model (2 wood -> 1 planks, 24 s)")
+	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["work_seconds"] = 100.0).is_empty(), "a long work time (a timer in disguise) is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {"unobtainium": 1}).is_empty(), "a recipe using an unknown good is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["station"] = "teleporter").is_empty(), "a recipe for a station no building provides is rejected")
 	# Goods and tiers.

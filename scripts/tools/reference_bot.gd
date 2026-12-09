@@ -8,7 +8,7 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 ## One decision every N steps (the bot reacts about twice a second, like a player).
 const DECIDE_EVERY := 5
 ## Build order; an entry is skipped while unaffordable and retried. "claim" takes a section.
-const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house", "house", "depot", "shelter", "kiln", "house", "claim_farm", "depot", "herb_garden", "claim", "depot", "smelter", "workshop", "house", "house"]
+const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house", "house", "well", "depot", "shelter", "kiln", "house", "claim_farm", "farm", "depot", "herb_garden", "well", "claim", "depot", "smelter", "workshop", "house", "house"]
 ## Role plan by crew size (index = crew position). Operators only count when a station exists.
 ## Stop making a good once this much is stored.
 const LIMIT := {"planks": 14, "water": 6, "fuel": 6, "metal": 6, "tools": 4, "medicine": 4, "components": 4}

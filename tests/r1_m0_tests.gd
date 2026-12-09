@@ -31,6 +31,7 @@ func spot(sim: SimWorld, kind: String) -> Vector2i:
 func _run() -> void:
 	await _m0_02()
 	await _m0_02_fixes()
+	_m0_05()
 	_m0_03()
 	await _m0_04()
 	print("R1 M0 foundation: ", n - fail, "/", n)
@@ -230,6 +231,29 @@ func _m0_02_fixes() -> void:
 	free.state = "target met"
 	var staffed: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
 	check(staffed["ok"] and free.workplace == well and stuck.workplace == "", "(+) skips the nearer person who is stranded (path blocked) and pins the one who can walk")
+
+## M0-05 (economy model, Changes tab): station cycles and the gather time per unit.
+func _m0_05() -> void:
+	var cfg := Config.load_data()
+	var want := {"planks": 24.0, "fuel": 24.0, "metal": 40.0, "tools": 48.0, "medicine": 40.0, "food_farm": 32.0, "components": 64.0, "water": 24.0}
+	for r in cfg["content"]["recipes"]["recipes"]:
+		if want.has(r["id"]):
+			check(is_equal_approx(float(r["work_seconds"]), float(want[r["id"]])), "M0-05: recipe %s takes %.0f s per cycle" % [r["id"], want[r["id"]]])
+	check(is_equal_approx(float(cfg["workers"]["work_seconds"]), 6.0), "M0-05: a gatherer takes 6 s per unit (workers.work_seconds)")
+	var Content = load("res://scripts/core/content.gd")
+	var slow: Dictionary = cfg["content"].duplicate(true)
+	slow["recipes"]["recipes"][0]["work_seconds"] = 90.0
+	check(Content.validate(slow) == "", "M0-05: a 90 s recipe cycle is valid")
+	slow["recipes"]["recipes"][0]["work_seconds"] = 91.0
+	check(Content.validate(slow) != "", "M0-05: a recipe cycle over 90 s is rejected")
+	slow["recipes"]["recipes"][0]["work_seconds"] = 0.5
+	check(Content.validate(slow) != "", "M0-05: a recipe cycle under 1 s is rejected")
+	var house_ok := false
+	var supplies: Dictionary = cfg["content"]["tiers"]["house_daily_supplies"]
+	for key in supplies:
+		if str(key).ends_with("1") and int(supplies[key].get("food", 0)) == 4 and int(supplies[key].get("water", 0)) == 2:
+			house_ok = true
+	check(house_ok, "M0-05: the level 1 house still needs 4 food and 2 water a day")
 
 ## M0-03 (owner, 2026-12-08): the population cap of 12 is gone; beds in supplied houses are the limit.
 func _m0_03() -> void:

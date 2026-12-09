@@ -19,8 +19,11 @@ func check(ok: bool, caption: String) -> void:
 const DAY := 1200
 const DUSK := 900
 func make(seed_value: int = 501, day: int = 0) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	# Season rules are checked on the compact fixture calendar (3/3/2/3 days); the shipped
 	# calendar (PD-18, 6/6/5/6) is checked in sim_tests.
 	sim.clock.season_days = [3, 3, 2, 3]

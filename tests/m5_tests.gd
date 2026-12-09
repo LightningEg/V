@@ -18,8 +18,11 @@ func check(ok: bool, caption: String) -> void:
 		fail += 1
 		printerr("FAIL: ", caption)
 func make(seed_value: int = 601) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	sim.inventory.storage_capacity = 400
 	sim.settlement.tier = "engineers"
 	sim.daynight.enabled = false

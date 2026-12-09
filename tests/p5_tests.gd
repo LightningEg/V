@@ -28,6 +28,11 @@ func tick(world: World,count: int,delta: float=0.1) -> void:
 	for i in range(count):
 		world._tick_autonomy(delta)
 func configure_producer(world: World) -> void:
+	# M0-05: gathering takes 6 s per unit now, so a first load lands after the 45 s stall window of
+	# the advance mode (see STATUS "Found while working"). This suite tests the autonomy rules, not
+	# pace, so its workers keep the old 1 s gather interval.
+	for w in world.sim.workers:
+		w.interval = 1.0
 	world.faction_command("assign",0,"wood",1)
 	world.faction_command("target",-1,"wood",24)
 func _run() -> void:

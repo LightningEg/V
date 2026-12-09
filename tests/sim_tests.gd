@@ -20,8 +20,11 @@ func check(ok: bool, caption: String) -> void:
 		fail += 1
 		printerr("FAIL: ", caption)
 func make(seed_value: int = 7) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	return sim
 func _run() -> void:
 	var cfg := Config.load_data()
@@ -191,11 +194,14 @@ func _world_suite(cfg: Dictionary) -> void:
 	live.faction_command("assign", 0, "wood", 1)
 	live.faction_command("assign", 1, "scrap", 1)
 	live.faction_command("target", -1, "wood", 40)
-	for i in range(170):
-		live._tick_workers(0.1)
+	# M0-05: a gather takes 6 s now, so step until a worker is really on the road home (not a fixed 170 ticks).
 	var mid_trip := false
-	for worker in live.sim.workers:
-		mid_trip = mid_trip or (not worker.route.is_empty() and worker.state in ["outbound", "returning"])
+	for i in range(3000):
+		live._tick_workers(0.1)
+		for worker in live.sim.workers:
+			mid_trip = mid_trip or (not worker.route.is_empty() and worker.state == "returning")
+		if mid_trip:
+			break
 	check(mid_trip, "continuation fixture saves while a worker is mid-route")
 	check(live.save_checkpoint(path), "mid-run checkpoint written")
 	var restored := new_world()

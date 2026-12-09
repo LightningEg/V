@@ -70,6 +70,11 @@ func _run() -> void:
 	world.set_management(true)
 	check(world.faction_command("assign",0,"wood",1),"assign first worker from management")
 	check(Build.place(world,"depot",Vector2i(8,10)),"first depot from actual earned materials")
+	# M0-05: gathering takes 6 s per unit now and the advance mode stops after 45 s without progress
+	# (STATUS "Found while working"); this journey tests the opening flow, so its workers keep the
+	# old 1 s gather interval.
+	for w in world.sim.workers:
+		w.interval = 1.0
 	world.faction_command("assign",1,"scrap",1)
 	world.faction_command("assign",2,"food",1)
 	world.faction_command("target",-1,"wood",46)

@@ -24,8 +24,11 @@ func check(ok: bool, caption: String) -> void:
 		printerr("FAIL: ", caption)
 
 func make(seed_value: int = 41) -> SimWorld:
+	# M0-05: fixture keeps the old 1 s gather time; this suite checks mechanics, not pace.
+	var fixture_cfg := Config.load_data()
+	fixture_cfg["workers"]["work_seconds"] = 1
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	sim.setup(fixture_cfg, seed_value)
 	sim.daynight.enabled = false
 	return sim
 
@@ -221,7 +224,7 @@ func _roles() -> void:
 	assign(mk, 0, "maker")
 	run(mk, 3)
 	check(mk.workers[0].task in ["builder", "transporter"], "a Maker works: builds the open site or carries what it waits for (%s)" % mk.workers[0].task)
-	run(mk, 2500)
+	run(mk, 9000)
 	check(mk.site_ids().is_empty(), "the site was finished")
 	var sid: String = mk.station_id("sawmill", saw)
 	assign(mk, 1, "transporter")
