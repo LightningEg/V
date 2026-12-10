@@ -74,6 +74,7 @@ func _run() -> void:
 	_friendship()
 	_requests()
 	_hint()
+	_value_tune()
 	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -407,6 +408,40 @@ func _hint() -> void:
 	check(fresh.neighbors.hint_active(), "the arrow stays on until a village is opened")
 	visit(fresh, h["id"])
 	check(not fresh.neighbors.hint_active(), "and goes away once one is")
+
+func _value_tune() -> void:
+	var sim := make()
+	sim.inventory.receive_worker("wood", 60)
+	sim.inventory.receive_worker("planks", 60)
+	var cell := Vector2i(-1, -1)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if cell.x < 0 and sim.settlement.preview("house", Vector2i(x, y), false, [])["ok"]:
+				cell = Vector2i(x, y)
+	check(cell.x >= 0 and sim.settlement.place("house", cell, false, []), "fixture: a house")
+	var id: String = "house_%d_%d" % [cell.x, cell.y]
+	sim.housing.building_of(id)["level"] = 2
+	sim.debug_admit_survivor()
+	sim.housing.assign_beds()
+	var h = sim.housing
+	var b: Dictionary = h.building_of(id)
+	for good in h.daily_need(b):
+		h.accept(id, good, h.buffer_cap(b, good))
+	var tools0: int = h.supply_count(id, "tools")
+	var food0: int = h.supply_count(id, "food")
+	h.on_day(1)
+	check(h.supply_count(id, "tools") == tools0 and h.supply_count(id, "medicine") == h.buffer_cap(b, "medicine") and h.supply_count(id, "food") == food0 - 4, "on an odd day an L2 house uses food and water but not tools or medicine")
+	h.on_day(2)
+	check(h.supply_count(id, "tools") == tools0 - 1 and h.supply_count(id, "medicine") == h.buffer_cap(b, "medicine") - 1, "every second day it uses one tools and one medicine")
+	# Old saves: a village stock row without the newly wanted good loads and gets its target.
+	var snap: Dictionary = sim.neighbors.snapshot()
+	snap["places"]["ashforge"]["stock"].erase("medicine")
+	snap["places"]["timberhold"]["stock"].erase("components")
+	check(Neighbors.valid_data(snap, sim.neighbors.data), "a save from before Ashforge wanted medicine is still valid")
+	var back := make()
+	check(back.neighbors.restore(snap) and back.neighbors.places["ashforge"]["stock"]["medicine"] == 6 and back.neighbors.places["timberhold"]["stock"]["components"] == 5, "its stock fills to the target on load")
+	snap["places"]["ashforge"]["stock"]["gold"] = 1
+	check(not Neighbors.valid_data(snap, sim.neighbors.data), "a stock row with an unknown good is still rejected")
 
 func _draft() -> void:
 	var sim := make()

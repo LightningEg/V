@@ -83,6 +83,7 @@
       }
     }
   ],
+  "house_supply_every_days": {"tools": 2, "medicine": 2},
   "house_daily_supplies": {
     "shelter": {
       "food": 2

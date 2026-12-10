@@ -81,5 +81,51 @@ func _run() -> void:
 	# Phase 2 M5 data rules.
 	check(not mutated(content, func(c): c["buildings"]["buildings"][0]["levels"][0]["cost"]["backpack_12"] = 1).is_empty(), "a gear item cannot be a building cost (it is not a stockable good)")
 	check(Content.building(content, "paving")["role"] == "path" and Content.recipe(content, "hero_pack_3")["min_tier"] == "engineers" and Content.recipe(content, "backpack_12")["outputs"].has("backpack_12"), "paving is a path building; backpack recipes exist with tiers")
+	_value_rules(content)
 	print("Content: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
+
+## M4-10: the value rule. Every processed good is worth at least its inputs + 1 (so making it pays),
+## and every craftable good has a buyer (a village wants it) or a local use (recipe input, house supply, building cost).
+func _value_rules(content: Dictionary) -> void:
+	var value := {}
+	for g in content["goods"]["goods"]:
+		value[str(g["id"])] = int(g["value"])
+	check(value["tools"] == 26, "tools are worth 26")
+	var buyers := {}
+	for v in content["neighbors"]["neighbors"]:
+		for good in v["wants"]:
+			buyers[good] = true
+	var uses := {}
+	for r in content["recipes"]["recipes"]:
+		for good in r["inputs"]:
+			uses[good] = true
+	for tier in content["tiers"]["house_daily_supplies"].values():
+		for good in tier:
+			uses[good] = true
+	for b in content["buildings"]["buildings"]:
+		for level in b["levels"]:
+			for good in level["cost"]:
+				uses[good] = true
+	var bad_value: Array = []
+	var no_buyer: Array = []
+	for r in content["recipes"]["recipes"]:
+		for good in r["outputs"]:
+			var kind: String = ""
+			for g in content["goods"]["goods"]:
+				if g["id"] == good:
+					kind = g["kind"]
+			if kind != "processed":
+				continue
+			var worth := int(r["outputs"][good]) * int(value[good])
+			var cost := 0
+			for input in r["inputs"]:
+				cost += int(r["inputs"][input]) * int(value[input])
+			if not r["inputs"].is_empty() and worth < cost + 1:
+				bad_value.append("%s %d<%d" % [good, worth, cost + 1])
+			if not buyers.has(good) and not uses.has(good):
+				no_buyer.append(good)
+	check(bad_value.is_empty(), "every processed output is worth at least its inputs + 1 (%s)" % str(bad_value))
+	check(no_buyer.is_empty(), "every craftable processed good has a buyer or a local use (%s)" % str(no_buyer))
+	check(buyers.has("medicine") and content["neighbors"]["neighbors"][1]["wants"].has("medicine") and content["neighbors"]["neighbors"][0]["wants"].has("components"), "Ashforge buys medicine and Timberhold buys components")
+	check(int(content["tiers"]["house_supply_every_days"]["tools"]) == 2 and int(content["tiers"]["house_supply_every_days"]["medicine"]) == 2, "tools and medicine are used every 2 days")

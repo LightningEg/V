@@ -661,3 +661,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Schema 25 saves `requests`, `request_n` and `hinted`; v24 saves load with none (tested).
 - Tests: `r1_m4_tests.gd` 107 checks (request rules, atomic single completion, hero/Trader paths, next-dawn rotation, save validation, hint target on the seeded fixture, stall button).
 - Not verified: no device check; the arrow's look on the Valley map was not inspected on a screen (headless/visual smoke only check it does not break rendering). Trader requests do not remove goods from the sale, so they pay a small bonus beyond the market price.
+
+## 2026-12-10 — M4-10 · Value tune
+
+- `data/goods.json`: tools 18 → 26. `data/neighbors.json`: Ashforge now buys medicine (target 6, 1/day) and Timberhold buys components (target 5, 1/day; the data validator needs targets of at least 5). `data/tiers.json`: new `house_supply_every_days` (tools 2, medicine 2); `sim_housing.gd` uses those goods only on even days, while a house must still hold them to count as supplied.
+- No save version change: a village stock row without a newly wanted good is still valid and fills to its target on load (an unknown good is still rejected).
+- New data test in `content_tests.gd`: every processed output is worth at least its inputs + 1 (gear and ammo are not trade goods and are exempt), and every processed good has a buyer or a local use. Also `r1_m4_tests.gd` (113 checks) for the every-2-days use and the old-save load.
+- Not measured: the effect on the economy and on the reference bot (the baselines in `09_BOT_BASELINE.md` were not re-run); no device check.

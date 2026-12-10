@@ -806,9 +806,13 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 			return false
 		used[s] = true
 		var expected: Array = (n["sells"] as Dictionary).keys() + (n["wants"] as Dictionary).keys()
-		if row["stock"].size() != expected.size():
+		# A save from before a village started wanting a good has no stock row for it yet (filled on restore).
+		if row["stock"].size() > expected.size():
 			return false
-		for good in expected:
+		for good in row["stock"]:
+			if not expected.has(good):
+				return false
+		for good in row["stock"]:
 			var cap := 2 * int((n["sells"].get(good, n["wants"].get(good, {})))["target"])
 			var have: Variant = row["stock"].get(good)
 			if not have is int or int(have) < 0 or int(have) > cap:
@@ -913,6 +917,9 @@ func restore(record: Dictionary) -> bool:
 	for n in data["neighbors"]:
 		var id := str(n["id"])
 		places[id] = {"section": record["places"][id]["section"], "stock": record["places"][id]["stock"].duplicate()}
+		for good in n["wants"]:
+			if not places[id]["stock"].has(good):
+				places[id]["stock"][good] = int(n["wants"][good]["target"])
 		order.append(id)
 	coins = int(record["coins"])
 	trades = int(record["trades"])

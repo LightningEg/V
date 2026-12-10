@@ -276,6 +276,12 @@ func refresh() -> void:
 	update_people()
 
 # --- the daily cycle ----------------------------------------------------------
+## M4-10: tools and medicine are used every 2nd day (data: tiers.house_supply_every_days); the house
+## must still hold them, so it is "supplied" on the days between.
+func _due(good: String, day: int) -> bool:
+	var every := int(content["tiers"].get("house_supply_every_days", {}).get(good, 1))
+	return every <= 1 or day % every == 0
+
 ## Called once at every day boundary.
 func on_day(day: int) -> void:
 	last_day = day
@@ -288,6 +294,8 @@ func on_day(day: int) -> void:
 		if supplied(id):
 			var need := daily_need(building)
 			for good in need:
+				if not _due(good, day):
+					continue
 				state["supplies"][good] = supply_count(id, good) - int(need[good])
 				state["consumed"][good] = int(state["consumed"].get(good, 0)) + int(need[good])
 			sim.emit_event({"type": "house_used_supplies", "id": id})
