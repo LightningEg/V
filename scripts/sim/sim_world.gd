@@ -804,6 +804,7 @@ func step() -> void:
 			emit_event({"type": "revealed", "section": section})
 		if not fresh.is_empty():
 			neighbors.on_revealed(fresh)
+	neighbors.visit_stall()
 	if not policy_active:
 		return
 	var reason := autonomy.advance(self, fixed_step)

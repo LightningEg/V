@@ -378,7 +378,7 @@ func trade_job(worker) -> Dictionary:
 	var world = sim()
 	var r: Dictionary = worker.route_def
 	var id: String = r.get("trade", "")
-	if not world.neighbors.found(id) or world.neighbors.trade_slots() == 0:
+	if not world.neighbors.opened(id) or world.neighbors.trade_slots() == 0:
 		return {}
 	var sell: String = r.get("sell", "")
 	if sell != "":
@@ -404,7 +404,7 @@ func trade_buy_job(worker) -> Dictionary:
 	var r: Dictionary = worker.route_def
 	var id: String = r.get("trade", "")
 	var buy: String = r.get("buy", "")
-	if buy == "" or not world.neighbors.found(id) or world.neighbors.trade_slots() == 0:
+	if buy == "" or not world.neighbors.opened(id) or world.neighbors.trade_slots() == 0:
 		return {}
 	var need: int = int(r.get("buy_below", 0)) - int(world.inventory.stock_snapshot().get(buy, 0)) - _trade_bringing(buy, worker)
 	var qty: int = world.neighbors.affordable(id, buy, mini(worker.cap, need))
@@ -452,6 +452,8 @@ func trade_status(worker) -> String:
 	var r: Dictionary = worker.route_def
 	var name: String = str(world.neighbors.def(r.get("trade", "")).get("name", "?"))
 	var job: Dictionary = worker.job
+	if not world.neighbors.opened(str(r.get("trade", ""))):
+		return "Visit the stall first."
 	if job.get("type") == "transport":
 		if job["to"]["type"] == "village":
 			return ("Taking %d %s to %s" % [worker.cargo, job["good"], name]) if worker.cargo > 0 else "Fetching %s to sell" % job["good"]

@@ -152,7 +152,7 @@ static func _pickup(w, sim) -> void:
 			got = sim.stations[job["from"]["id"]].take_output(good, amount) if sim.stations.has(job["from"]["id"]) else 0
 		"village":
 			# Phase C: a trade hauler buys into its own pack with the town's coins.
-			got = sim.neighbors.worker_buy(job["from"]["id"], w.recruit_id, good, amount) if sim.neighbors.found(job["from"]["id"]) else 0
+			got = sim.neighbors.worker_buy(job["from"]["id"], w.recruit_id, good, amount)
 	if got <= 0:
 		w.job = {}
 		w.state = "waiting"
@@ -166,7 +166,7 @@ static func _pickup(w, sim) -> void:
 		_deliver(w, sim)
 
 static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
-	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.found(village) and sim.neighbors.trade_slots() > 0
+	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.opened(village) and sim.neighbors.trade_slots() > 0
 
 static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
 	var target: Vector3 = sim.job_board.point_of(endpoint)

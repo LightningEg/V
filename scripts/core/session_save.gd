@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=20
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+const VERSION:=21
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -334,6 +334,20 @@ static func _migrate_v18(data: Dictionary) -> void:
 static func _migrate_v19(data: Dictionary) -> void:
 	data["ui"]={"revealed":[]}
 
+## v21: old saves recorded blueprint sellers but only a global count for goods trades.
+## If any trades cannot be attributed, grandfather the revealed villages that could have traded.
+static func _migrate_v21(neighbors: Dictionary, fog: Array) -> void:
+	var opened: Array = []
+	for purchase in neighbors["bought"]:
+		var id: String = purchase.get_slice(":", 0)
+		if neighbors["places"].has(id) and not opened.has(id):
+			opened.append(id)
+	if int(neighbors["trades"]) > neighbors["bought"].size():
+		for id in neighbors["places"]:
+			if fog.has(neighbors["places"][id]["section"]) and not opened.has(id):
+				opened.append(id)
+	neighbors["opened"] = opened
+
 static func _rename_huts(value: Variant, regex: RegEx) -> Variant:
 	if value is Dictionary:
 		var out:={}
@@ -441,9 +455,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			for good in n["wants"]:
 				start_stock[good]=int(n["wants"][good]["target"])
 			fresh_places[str(n["id"])]={"section":fresh_sections[str(n["id"])],"stock":start_stock}
-		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[]}
-	if not Neighbors.valid_data(neighbor_record,neighbor_data):
+		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[],"opened":[]}
+	if not Neighbors.valid_data(neighbor_record,neighbor_data,source_schema<21):
 		return {}
+	if source_schema<21:
+		_migrate_v21(neighbor_record,fog)
 	data["neighbors"]=neighbor_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):

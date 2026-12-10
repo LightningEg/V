@@ -104,3 +104,7 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 ### M3-06 planned builds
 
 The Build sheet reads the sim’s ordered Plans snapshot and sends cancel and reorder commands. The settlement holds each footprint without affecting worker navigation or touching the ledger. On a live tick with a healthy Maker, the head can start after a fresh placement check and a full ledger reservation. The normal construction site handles material delivery and work. Save schema 20 stores the ordered building kind, anchor and rotation. Earlier saves migrate to an empty queue.
+
+### M4-02 village opening
+
+The sim records a first visit when the hero reaches a revealed village’s stall. Trade routes only use open villages. Schema 21 stores the open village IDs. Older saves identify blueprint sellers by ID and record only a total for other trades. When that total includes goods trades, the migration keeps all previously revealed villages open so existing trade partners stay available. Friendship and requests are scheduled for later M4 cards.
