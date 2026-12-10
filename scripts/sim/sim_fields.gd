@@ -142,7 +142,7 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 		for p in town.opportunity_points:
 			if Rules.planar_delta(center, p).length() < 2.5:
 				near_site = true
-		if near_site or town.worker_nav == null or town.worker_nav.is_point_solid(town.nav_id(center)):
+		if near_site or town.nav == null or town.nav.is_point_solid(town.nav_id(center)):
 			continue
 		return cell
 	return Vector2i(-1, -1)

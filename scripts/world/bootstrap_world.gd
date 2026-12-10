@@ -1196,7 +1196,7 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"])
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if not _context_stall.is_empty():
@@ -2821,7 +2821,10 @@ func _restore_session(staged: Dictionary) -> void:
 		if record.get("time_in",{}).size()>0:
 			recruit.sim.time_in=record["time_in"].duplicate()
 		# A stored route is exact for this restored layout; legacy saves recompute it.
-		recruit.route_revision=settlement.revision if bool(record.get("route_fresh",false)) else -1
+		var route_fresh := bool(record.get("route_fresh",false))
+		if route_fresh and sim.difficulty == "relaxed":
+			route_fresh = sim.nests.route_danger(saved_route, record["position"]).is_empty()
+		recruit.route_revision=settlement.revision if route_fresh else -1
 		recruit._sync()
 	# Phase D: groups need the workers back first.
 	if data.get("groups") is Dictionary:

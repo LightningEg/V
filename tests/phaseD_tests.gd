@@ -26,7 +26,9 @@ func check(ok: bool, caption: String) -> void:
 
 func make(seed_value: int = 41) -> SimWorld:
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	var config := Config.load_data()
+	config["clock"]["default_difficulty"] = "standard"
+	sim.setup(config, seed_value)
 	sim.daynight.enabled = false
 	return sim
 

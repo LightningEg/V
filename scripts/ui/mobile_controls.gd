@@ -69,7 +69,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false) -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false, calm_nest_attack: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -78,9 +78,10 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	action_button.visible = available and not fighting
 	auto_button.visible = fighting
 	auto_button.text = "Auto ON" if auto else "Auto OFF"
-	if attack_button.visible and (not fighting or auto or blocked):
+	var can_attack := (fighting and not auto) or calm_nest_attack
+	if attack_button.visible and (not can_attack or blocked):
 		attack_changed.emit(false)
-	attack_button.visible = fighting and not auto
+	attack_button.visible = can_attack
 	dash_button.visible = fighting
 	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
 	return_button.text = "Retreat" if fighting else ("Stop walk" if walking else "Return to HQ")
