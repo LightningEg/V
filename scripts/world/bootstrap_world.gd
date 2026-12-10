@@ -533,6 +533,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		open_guide()
 		return
 	if paused_game:
+		if code == KEY_O and _planning_available():
+			set_overview(not overview.active)
 		return
 	match code:
 		KEY_O:
@@ -647,8 +649,14 @@ func place_hero(point: Vector3) -> void:
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
+const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts"]
+const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building"]
+
+func _planning_available() -> bool:
+	return paused_game and boot_ok and not guide_open and not encounter_active and not risk.is_active()
+
 func manage_available() -> bool:
-	return boot_ok and not encounter_active and not risk.is_active() and not guided_return
+	return boot_ok and not encounter_active and not risk.is_active() and (not guided_return or _planning_available())
 
 func in_safe_zone() -> bool:
 	return sim.in_safe_zone()
@@ -1109,10 +1117,10 @@ func _update_hud() -> void:
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	if management_sheet != null:
 		management_sheet.paused_hint = paused_game
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction" and not paused_game,settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
+	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and not paused_game,faction.first_assigned,_actor_points())
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points())
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -1125,7 +1133,7 @@ func _update_hud() -> void:
 		var delta:=Rules.planar_delta(sim.hero.position,target)
 		var direction: String=("N" if delta.z< -1.0 else ("S" if delta.z>1.0 else ""))+("W" if delta.x< -1.0 else ("E" if delta.x>1.0 else ""))
 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
-	hud.update_clock(str(date_now["season"]),int(date_now["day_of_year"]),bool(date_now["night"]))
+	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]), _planning_available())
 	hud.update_save_status(save_status)
 	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
 	var date:=sim.clock.describe()
@@ -1356,7 +1364,7 @@ func select_at_screen(screen: Vector2) -> bool:
 	if hit==null:
 		return false
 	var point: Vector3=hit
-	if overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
+	if not paused_game and overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
 		set_overview(false)
 		return true
 	var picked:=select_at_point(point)
@@ -1407,7 +1415,12 @@ func _card_model() -> Dictionary:
 		"worker":
 			return CardData.person(self,int(selection["id"]),_pin_person==int(selection["id"]))
 		"building":
-			return CardData.building(self,int(selection["id"]),_demolish_armed==int(selection["id"]))
+			var model := CardData.building(self, int(selection["id"]), _demolish_armed == int(selection["id"]))
+			if paused_game and not model.is_empty():
+				for button in model["buttons"]:
+					if button["id"] == "demolish":
+						button["disabled"] = true
+			return model
 		"node":
 			return CardData.field(self,str(selection["id"]))
 	return {}
@@ -1419,6 +1432,8 @@ var _segments_for:=""
 var _pin_person:=-1
 
 func _card_action(id: String) -> void:
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade"]):
+		return
 	if str(selection.get("type",""))=="worker":
 		match id:
 			"pin_person":
@@ -1471,6 +1486,8 @@ func _card_action(id: String) -> void:
 				selection={}
 				_rebuild_buildings()
 	notice=result["reason"] if result["reason"]!="" else notice
+	if result["ok"]:
+		_save_if_enabled()
 	_refresh_selection()
 	_update_hud()
 
@@ -1496,7 +1513,7 @@ func _remove_selected_site(site, action: String) -> void:
 	_update_hud()
 
 func _cancel_selected_site() -> void:
-	if selection.get("type") != "site":
+	if (paused_game and not _planning_available()) or selection.get("type") != "site":
 		return
 	var site = sim.sites.get(selection["id"])
 	if site == null:
@@ -1537,7 +1554,7 @@ func _refresh_selection() -> void:
 	TouchSizes.apply(selection_card,text_scale())
 
 func _input(event: InputEvent) -> void:
-	if not boot_ok or paused_game:
+	if not boot_ok or (paused_game and not _planning_available()):
 		return
 	# Two-finger pinch: fingers together zoom out (enters overview), apart zoom in.
 	var factor:=overview.touch_event(event)
@@ -1556,7 +1573,7 @@ func _input(event: InputEvent) -> void:
 			set_overview(false)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not boot_ok or paused_game or not event is InputEventMouse:
+	if not boot_ok or (paused_game and not _planning_available()) or not event is InputEventMouse:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -1656,16 +1673,18 @@ func toggle_pause() -> void:
 		return
 	paused_game = not paused_game
 	if paused_game:
-		_stop_observation("Paused.",false)
-		set_management(false)
+		_stop_observation("Paused.", false)
+		if management_open and (not _planning_available() or hud.management_tab not in PLANNING_TABS):
+			set_management(false)
 		mobile.cancel()
 	player.set_physics_process(not paused_game)
-	notice = "Paused. Tap Resume." if paused_game else "Resumed."
+	notice = "" if paused_game else "Resumed."
 	hud.set_paused_state(paused_game)
 	if paused_game and encounter_active:
 		end_encounter("Paused — combat disengaged safely.")
 	if paused_game:
 		_save_if_enabled()
+	_update_hud()
 
 func _ask_restart() -> void:
 	var dialog := ConfirmationDialog.new()
@@ -1816,8 +1835,9 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	if encounter_active or risk.is_active() or paused_game:
-		faction.last_result = "Not while fighting or paused."
+	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin"]
+	if encounter_active or risk.is_active() or (paused_game and (not _planning_available() or not planning_action)):
+		faction.last_result = "That action is unavailable right now."
 		return false
 	var success := false
 	if action=="look":
@@ -1922,11 +1942,13 @@ func _menu_command(action: String) -> void:
 func set_management(value: bool, tab: String = "faction") -> void:
 	if guide_open and value:
 		return
+	if value and paused_game and (not _planning_available() or tab not in PLANNING_TABS):
+		return
 	if value and build_mode!=null and build_mode.active:
 		cancel_build_mode()
 	if value and autonomy.speed>1:
 		_stop_observation("Management opened.",false)
-	management_open = value and manage_available() and not paused_game
+	management_open = value and manage_available()
 	if management_open:
 		hud.management_tab = tab
 	hud.set_management(management_open)
@@ -1938,8 +1960,8 @@ func set_management(value: bool, tab: String = "faction") -> void:
 ## Open build mode for a building: grid over owned land, a ghost on the nearest free spot,
 ## the bottom bar. Nothing is placed or paid until confirm_build_mode().
 func begin_build_mode(kind: String) -> bool:
-	if encounter_active or risk.is_active() or paused_game:
-		notice="Not while fighting or paused."
+	if not manage_available() or guide_open:
+		notice = "Build mode is unavailable here."
 		return false
 	if settlement.kind_size(kind)==Vector2i.ZERO:
 		notice="Unknown building."
@@ -2287,6 +2309,9 @@ func _actor_points() -> Array:
 	return sim.actor_points()
 
 func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rotated: bool=false) -> bool:
+	if paused_game and (not _planning_available() or action not in PLANNING_STRATEGY):
+		notice = "Resume for this action."
+		return false
 	if action=="build_mode":
 		return begin_build_mode(id)
 	if action=="place_near":
@@ -2298,8 +2323,8 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 		action="place"
 		cell=found
 	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack"]
-	if (hq_only and not in_safe_zone()) or encounter_active or risk.is_active() or paused_game:
-		notice="Manage gear at HQ." if hq_only else "Not while fighting or paused."
+	if (hq_only and not in_safe_zone()) or encounter_active or risk.is_active():
+		notice="Manage gear at HQ." if hq_only else "Unavailable while fighting."
 		return false
 	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
 	var success: bool=result["ok"]
@@ -2835,7 +2860,7 @@ func walking_seconds_to_storage(point: Vector3) -> float:
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null or (build_mode!=null and build_mode.active):
 		return
-	var show_ghost:=management_open and hud.management_tab=="build" and not paused_game
+	var show_ghost:=management_open and hud.management_tab=="build"
 	build_ghost.visible=show_ghost
 	if not show_ghost:
 		return
@@ -3265,8 +3290,12 @@ func _facts_focus(point: Vector3) -> void:
 ## Phase B: a button on the neighbor sheet (sell / buy / blueprint) through the sim command.
 ## Phase C: Trade tab commands (set or stop a Hauler's trade route).
 func _routes_command(command: Dictionary) -> void:
-	var result: Dictionary=sim.apply(command)
-	routes_panel.message.text=str(result.get("reason",""))
+	if encounter_active or risk.is_active() or guide_open or (paused_game and not _planning_available()):
+		return
+	var result := _run_command(command)
+	routes_panel.message.text = str(result.get("reason", ""))
+	if result["ok"]:
+		_save_if_enabled()
 	_update_hud()
 
 ## Phase D: Guards tab commands (groups and their orders).

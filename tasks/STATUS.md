@@ -41,8 +41,8 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M3-01 | Build sheet: category strip and model cards | M | M2-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (40da95a) |
 | M3-02 | Ghost starts at the best spot | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (e19d0be) |
 | M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (efd3086) |
-| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (this commit) |
-| M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
+| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (6c00586) |
+| M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (this commit) |
 | M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
 | M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-02 | A village opens on the hero's first visit | S | — | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |

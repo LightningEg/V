@@ -440,12 +440,14 @@ func show_good_fact(row: Dictionary) -> void:
 	good_popup.popup_centered(Vector2i(290, 72))
 
 ## The clock replaces the old brand text: day, season and night at a glance.
-func update_clock(season: String, day: int, night: bool) -> void:
+func update_clock(season: String, day: int, night: bool, planning: bool = false) -> void:
 	var glyphs := {"spring": "✿", "summer": "☀", "autumn": "◆", "winter": "❄"}
 	var colors := {"spring": Color("#8baf83"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
 	season_glyph.text = glyphs.get(season, "·")
 	season_glyph.add_theme_color_override("font_color", colors.get(season, Color.WHITE))
-	clock_label.text = "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
+	season_glyph.visible = not planning
+	speed_button.visible = not planning
+	clock_label.text = "Planning (paused)" if planning else "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
 	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
 
 ## Goal ribbon progress (0..1); a negative value hides the bar.
