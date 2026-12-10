@@ -91,3 +91,7 @@ Guide suggests resource/return based on deposited + carried stock and storage co
 A Hauler must reach its source and destination to trade. Stopping the route, replacing the buyer or removing the last Trading post prevents an outstanding sale. The worker keeps undelivered goods for a physical return trip. The sell floor is checked when loading. The Trade form previews nest danger on the reference path from town before Start. An escort fights only once in range. Changing a healthy group member to another role removes it from the displayed Guard count.
 
 The developer map, current gameplay journey and proposed work orders are in the [valley blueprint](12_VALLEY_BLUEPRINT.md).
+
+### M4-01 Relaxed valley nests
+
+Uncleared nests hold their section and block the short road for workers and Traders. The hero can walk inside the ring and use the existing attack control to strike deliberately. Relaxed nests stay still, deal no damage and keep their wounds across dawns. Clearing one removes its claim and routing restrictions. On Standard and Challenge the existing nest combat and dawn healing still apply.

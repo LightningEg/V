@@ -43,8 +43,8 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (efd3086) |
 | M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (6c00586) |
 | M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (98ecfae) |
-| M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (this commit) |
-| M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
+| M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (52c5faa) |
+| M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-02 | A village opens on the hero's first visit | S | — | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-03 | Stall sheet with price words (U4, U26) | M | M2-02, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-04 | The Trader job runs routes owned by the Trading post | L | M1-01, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |

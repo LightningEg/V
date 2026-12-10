@@ -40,6 +40,8 @@ var obstacles: Array[Rect2]=[]
 var node_cells := {}
 var nav: AStarGrid2D
 var worker_nav: AStarGrid2D
+var calm_nest_centers: Array[Vector2] = []
+var calm_nest_radius := 0.0
 var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
@@ -310,7 +312,7 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
-func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
+func _make_nav(extra: Array, avoid_arena: bool=false, avoid_nests: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
 	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
@@ -339,6 +341,21 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 			for y in range(maxi(Valley.NAV_MIN+1,low.y),mini(Valley.NAV_MAX-1,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
+	if avoid_nests and not calm_nest_centers.is_empty():
+		grid.set_meta("calm_nests", calm_nest_centers)
+		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
+		var radius := calm_nest_radius + 0.5
+		for center in calm_nest_centers:
+			var extent := Vector3(radius, 0, radius)
+			var origin := Vector3(center.x, 0, center.y)
+			var low := nav_id(origin - extent)
+			var high := nav_id(origin + extent)
+			for x in range(low.x, high.x + 1):
+				for y in range(low.y, high.y + 1):
+					var id := Vector2i(x,y)
+					var point := nav_point(id)
+					if center.distance_squared_to(Vector2(point.x, point.z)) <= radius * radius:
+						grid.set_point_solid(id, true)
 	for point in path_scale:
 		if not grid.is_point_solid(point):
 			grid.set_point_weight_scale(point,float(path_scale[point]))
@@ -357,12 +374,20 @@ func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 		return id
 	var best:=g.region.end
 	var distance:=INF
-	for x in range(-2,3):
-		for y in range(-2,3):
+	# A worker loaded from an older save can already be inside a calm ring.
+	# Allow its first segment to leave that ring, still respecting physical obstacles.
+	var escape_nest := Vector2.INF
+	for center in g.get_meta("calm_nests", []):
+		if Vector2(p.x, p.z).distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
+			escape_nest = center
+			break
+	var extent := 2 if escape_nest == Vector2.INF else ceili(calm_nest_radius * 2.0) + 2
+	for x in range(-extent, extent + 1):
+		for y in range(-extent, extent + 1):
 			var c:=id+Vector2i(x,y)
-			if g.region.has_point(c) and not g.is_point_solid(c) and segment_clear(p,nav_point(c),g):
+			if g.region.has_point(c) and not g.is_point_solid(c):
 				var d:=nav_point(c).distance_squared_to(Vector3(p.x,0,p.z))
-				if d<distance:
+				if d<distance and segment_clear(p,nav_point(c),g,escape_nest):
 					distance=d
 					best=c
 	return best
@@ -873,7 +898,15 @@ func rebuild_navigation() -> void:
 
 func _rebuild_nav() -> void:
 	nav=_make_nav([])
-	worker_nav=_make_nav([],true)
+	worker_nav=_make_nav([],true,true)
+
+func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
+	if calm_nest_centers == centers and calm_nest_radius == radius:
+		return
+	calm_nest_centers = centers
+	calm_nest_radius = radius
+	worker_nav = _make_nav([],true,true)
+	revision += 1
 
 func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,worker_nav)
@@ -1118,9 +1151,15 @@ func building_count(kind: String) -> int:
 			count+=1
 	return count
 
-func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D) -> bool:
+func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = Vector2.INF) -> bool:
 	var from:=Vector2(a.x,a.z)
 	var to:=Vector2(b.x,b.z)
+	for center in g.get_meta("calm_nests", []):
+		if center == escape_nest:
+			continue
+		var closest := Geometry2D.get_closest_point_to_segment(center, from, to)
+		if closest.distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
+			return false
 	for block in g.get_meta("blocks",[]):
 		var rect: Rect2=block.grow(0.33)
 		if rect.has_point(from) or rect.has_point(to):

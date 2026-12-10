@@ -170,7 +170,7 @@ func context_snapshot() -> Dictionary:
 	var stall := neighbors.at_post()
 	var nest: Dictionary = nests.nest_at(settlement.section_of(settlement.cell_at(hero.position)))
 	var near_nest := not nest.is_empty() and settlement.is_revealed(nest["section"]) and not nests.danger_at(hero.position, 3.0).is_empty()
-	return {"stall": stall, "near_nest": near_nest, "at_hq": in_safe_zone()}
+	return {"stall": stall, "near_nest": near_nest, "calm_nest_attack": not nests.calm_hero_nest().is_empty(), "at_hq": in_safe_zone()}
 
 func commands_allowed() -> bool:
 	return not combat_active and not risk.is_active()
@@ -740,7 +740,9 @@ func role_facts() -> Dictionary:
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):
 		return false
-	difficulty = value
+	if value != difficulty:
+		difficulty = value
+		nests.refresh_worker_rings()
 	return true
 
 ## Frame driver: converts variable frame time into whole fixed steps.
