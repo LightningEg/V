@@ -35,6 +35,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
 		var filter: Array = inv.holder_filter(hid)
 		model["lines"].append(("Only " + ", ".join(filter)) if not filter.is_empty() else "Accepts everything")
+		if kind == "depot":
+			model["lines"].append_array(hub_lines(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
 	elif kind == "guard_post":
@@ -48,6 +50,27 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade to L%d" % next_level, "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish"})
 	return model
+
+## M4-12: what a hub holds and which buildings use it ("Keeps: wood 12 · food 4", "Used by: Sawmill, 2 Houses").
+static func hub_lines(sim, hub: String) -> Array:
+	var out: Array = []
+	var held: Dictionary = sim.inventory.holder_stock(hub)
+	var parts: PackedStringArray = []
+	for g in held:
+		if int(held[g]) > 0:
+			parts.append("%s %d" % [str(g), int(held[g])])
+	out.append("Keeps: " + (" · ".join(parts) if not parts.is_empty() else "nothing yet"))
+	var counts := {}
+	for user in sim.job_board.hub_users(hub):
+		var kind := str(user)
+		for suffix in range(2):
+			kind = kind.substr(0, kind.rfind("_")) if kind.rfind("_") > 0 else kind
+		counts[name_of(kind)] = int(counts.get(name_of(kind), 0)) + 1
+	var users: PackedStringArray = []
+	for n in counts:
+		users.append(("%d %ss" % [counts[n], n]) if int(counts[n]) > 1 else str(n))
+	out.append("Used by: " + (", ".join(users) if not users.is_empty() else "no buildings nearby"))
+	return out
 
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim

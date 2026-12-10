@@ -110,6 +110,73 @@ func best_build_site(worker) -> String:
 			best_score = score
 	return best
 
+# --- M4-12: nearest hub ------------------------------------------------------------
+## HQ and every warehouse are hubs. A building uses the hub that is nearest by walking distance and
+## falls back to the next nearest when that one is full or lacks the good. The storage limit stays
+## one shared number (stock_room); nothing here moves goods by itself.
+var _hub_cache: Dictionary = {}
+var _hub_cache_revision := -1
+
+## Walking distance (metres along the real path, planar if no path exists) from a point to a holder.
+func hub_walk(holder: String, point: Vector3) -> float:
+	var town = sim().settlement
+	if _hub_cache_revision != town.revision:
+		_hub_cache.clear()
+		_hub_cache_revision = town.revision
+	var target := holder_point(holder)
+	var key := "%s:%d:%d" % [holder, roundi(point.x * 2.0), roundi(point.z * 2.0)]
+	if not _hub_cache.has(key):
+		var route: Array[Vector3] = town.worker_path(point, target)
+		var length := Rules.planar_delta(point, target).length() * 3.0
+		if not route.is_empty():
+			length = town.route_length(point, route)
+		_hub_cache[key] = length
+	return float(_hub_cache[key])
+
+## Holder ids, nearest first (ties by id so the order is stable).
+func hubs_by_walk(point: Vector3, only: Array = []) -> Array:
+	var ranked: Array = []
+	for holder in sim().inventory.holder_ids():
+		if not only.is_empty() and not only.has(holder):
+			continue
+		ranked.append([hub_walk(holder, point), holder])
+	ranked.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and str(a[1]) < str(b[1])))
+	return ranked.map(func(r): return r[1])
+
+## The hub a building uses: nearest by walk. Camps keep their own store and are not hubs.
+func nearest_hub(point: Vector3) -> String:
+	var ids := hubs_by_walk(point, hub_ids())
+	return ids[0] if not ids.is_empty() else ""
+
+func hub_ids() -> Array:
+	var camp_list := camps()
+	return sim().inventory.holder_ids().filter(func(id): return not camp_list.has(id))
+
+## What uses a hub: station, house, camp and Trading post names whose nearest hub it is.
+func hub_users(hub: String) -> Array[String]:
+	var world = sim()
+	var out: Array[String] = []
+	for sid in world.station_ids():
+		if nearest_hub(world.stations[sid].point) == hub:
+			out.append(str(sid))
+	for hid in world.housing.house_ids():
+		var b: Dictionary = world.housing.building_of(hid)
+		if not b.is_empty() and nearest_hub(Vector3(b["access"].x, 0.0, b["access"].z)) == hub:
+			out.append(str(hid))
+	for camp_id in camps():
+		if nearest_hub(holder_point(camp_id)) == hub:
+			out.append(str(camp_id))
+	var post := trading_post_point()
+	if post != Vector3.INF and nearest_hub(post) == hub:
+		out.append("trading_post_0_0")
+	return out
+
+func trading_post_point() -> Vector3:
+	for b in sim().settlement.buildings:
+		if b["kind"] == "trading_post":
+			return Vector3(b["access"].x, 0.0, b["access"].z)
+	return Vector3.INF
+
 # --- open jobs ------------------------------------------------------------------
 func holder_point(id: String) -> Vector3:
 	return Settlement.HQ if id == Ledger.HQ_ID else sim().inventory.holder_position(id)
@@ -133,13 +200,16 @@ func transport_jobs() -> Array:
 			var need: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
 			if need <= 0:
 				continue
-			for holder in ledger.holder_ids():
+			for holder in hubs_by_walk(station.point):
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
 				var qty := mini(need, mini(have, ledger.available(good)))
 				if qty > 0:
+					need -= qty
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
 						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+				if need <= 0:
+					break
 		# Output at the request fraction or more: ammo goes to the HQ locker, every other good
 		# to the nearest storage holder that accepts it and has room.
 		if float(station.output_total()) < float(station.output_capacity) * fraction:
@@ -182,13 +252,16 @@ func transport_jobs() -> Array:
 			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
 			if want <= 0:
 				continue
-			for holder in ledger.holder_ids():
+			for holder in hubs_by_walk(Vector3(building["access"].x, 0.0, building["access"].z)):
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
 				var qty := mini(want, mini(have, ledger.available(good)))
 				if qty > 0:
+					want -= qty
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
 						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"])})
+				if want <= 0:
+					break
 	# Lamp posts ask for fuel (one unit burns per night).
 	for lid in world.daynight.lamp_ids():
 		if float(world.daynight.lamp_fuel(lid)) >= float(world.daynight.LAMP_FUEL_CAP) * fraction + 0.001:
@@ -249,15 +322,18 @@ func transport_jobs() -> Array:
 			var in_camp: int = int(ledger.holder_stock(camp_id).get(good, 0)) - in_transit_from(good, "holder", camp_id)
 			if in_camp <= 0 or (in_camp < 4 and ledger.holder_free(camp_id) > 0):
 				continue
-			for target in ledger.holder_ids():
-				if target == camp_id or camps().has(target) or not ledger.accepts(target, good):
+			for target in hubs_by_walk(holder_point(camp_id), hub_ids()):
+				if target == camp_id or not ledger.accepts(target, good):
 					continue
 				var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
 				var qty := mini(in_camp, room)
 				if qty > 0:
+					in_camp -= qty
 					jobs.append({"type": "transport", "id": "camp:%s:%s:%s" % [camp_id, good, target], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": camp_id}, "to": {"type": "holder", "id": target},
 						"category": "storage", "weight": category_weight("storage")})
+				if in_camp <= 0:
+					break
 	return jobs
 
 func point_of(end: Dictionary) -> Vector3:
@@ -373,16 +449,10 @@ func route_job(worker) -> Dictionary:
 ## The nearest storage that accepts the good and has room for it (after goods on the way).
 func holder_with_room(good: String, near: Vector3, qty: int = 1) -> String:
 	var ledger: Ledger = sim().inventory
-	var best := ""
-	var best_distance := INF
-	for holder in ledger.holder_ids():
-		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) < qty:
-			continue
-		var d: float = Rules.planar_delta(ledger.holder_position(holder), near).length()
-		if d < best_distance:
-			best = holder
-			best_distance = d
-	return best
+	for holder in hubs_by_walk(near, hub_ids()):
+		if ledger.accepts(holder, good) and ledger.holder_free(holder) - in_transit_to(good, "holder", holder) >= qty:
+			return holder
+	return ""
 
 ## What a Trader is doing, in plain words (M4-04).
 func trade_status(worker) -> String:
@@ -405,16 +475,10 @@ func endpoint_exists(end: Dictionary, as_source: bool) -> bool:
 ## The nearest storage holder that accepts the good and still has room (after goods in transit).
 func output_holder(station, good: String) -> String:
 	var ledger: Ledger = sim().inventory
-	var best := ""
-	var best_distance := INF
-	for holder in ledger.holder_ids():
-		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) <= 0:
-			continue
-		var d: float = Rules.planar_delta(ledger.holder_position(holder), station.point).length()
-		if d < best_distance:
-			best = holder
-			best_distance = d
-	return best
+	for holder in hubs_by_walk(station.point, hub_ids()):
+		if ledger.accepts(holder, good) and ledger.holder_free(holder) - in_transit_to(good, "holder", holder) > 0:
+			return holder
+	return ""
 
 ## An operator spot: the heaviest-weighted station with a free spot (and a workable one
 ## first), for an eligible tier, nearest first.

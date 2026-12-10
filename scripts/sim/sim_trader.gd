@@ -80,15 +80,14 @@ static func _home_pick(w, sim, stop: Dictionary, cap: int) -> Dictionary:
 		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
-		var best := ""
-		var most := 0
-		for holder in ledger.holder_ids():
+		# M4-12: the nearest hub (by walk from the Trading post) that holds the good; the next one if it is out.
+		var origin: Vector3 = sim.job_board.trading_post_point()
+		if origin == Vector3.INF:
+			origin = w.position
+		for holder in sim.job_board.hubs_by_walk(origin, sim.job_board.hub_ids()):
 			var have: int = int(ledger.holder_stock(holder).get(good, 0))
-			if have > most:
-				best = holder
-				most = have
-		if best != "":
-			return {"good": good, "qty": mini(qty, most), "holder": best}
+			if have > 0:
+				return {"good": good, "qty": mini(qty, have), "holder": holder}
 	return {}
 
 ## Would any village stop buy something right now (need below its line, coins and room)?

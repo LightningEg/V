@@ -9,6 +9,8 @@ const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Draft = preload("res://scripts/ui/route_draft.gd")
 const RouteLine = preload("res://scripts/world/route_line.gd")
+const Trader = preload("res://scripts/sim/sim_trader.gd")
+const CardData = preload("res://scripts/ui/card_data.gd")
 const SectionCard = preload("res://scripts/ui/section_card.gd")
 const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 var n := 0
@@ -78,6 +80,7 @@ func _run() -> void:
 	_hint()
 	_value_tune()
 	_section_card()
+	_nearest_hub()
 	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -485,6 +488,119 @@ func _section_card() -> void:
 	t2.revealed[far_one] = true
 	probs = t2.claim_problems(far_one, false)
 	check("touch" in probs[0], "once explored, the next blocker moves to the top")
+
+func place_near(sim: SimWorld, kind: String, point: Vector3, farthest: bool = false) -> String:
+	var best := Vector2i(-99, -99)
+	var best_d := INF
+	for x in range(-4, 4):
+		for y in range(-4, 4):
+			var cell := Vector2i(x + 8, y + 8) if false else Vector2i(x * 2 + 8, y * 2 + 8)
+			if not sim.settlement.preview(kind, cell, false, [])["ok"]:
+				continue
+			var c: Vector2 = (sim.settlement.cell_rect(cell) as Rect2).get_center()
+			var d := Vector2(c.x - point.x, c.y - point.z).length()
+			if farthest:
+				d = -d
+			if d < best_d:
+				best_d = d
+				best = cell
+	if best.x == -99 or not sim.settlement.place(kind, best, false, []):
+		return ""
+	sim.sync_stations()
+	return "%s_%d_%d" % [kind, best.x, best.y]
+
+func _nearest_hub() -> void:
+	var sim := make()
+	sim.inventory.receive_worker("wood", 100)
+	sim.inventory.receive_worker("planks", 100)
+	sim.inventory.receive_worker("scrap", 100)
+	var hq := Vector3(0, 0, 4)
+	var camp := place_near(sim, "camp", hq, true)
+	var east: Vector3 = sim.job_board.holder_point(camp)
+	var depot := place_near(sim, "depot", east)
+	check(depot != "" and sim.inventory.has_holder(depot), "fixture: a warehouse in the north-east corner (%s cap %d)" % [depot, sim.inventory.holder_capacity(depot)])
+	var board = sim.job_board
+	var near_hq := Vector3(0, 0, 4)
+	check(board.nearest_hub(east) == depot and board.nearest_hub(near_hq) == "hq", "each point uses the hub nearest by walk (%s, %s)" % [board.nearest_hub(east), board.nearest_hub(near_hq)])
+	# Camp: next to the far warehouse, delivers there and not to HQ.
+	check(camp != "", "fixture: a Camp beside the warehouse (%s at %s, depot at %s, hubs %s)" % [camp, str(board.holder_point(camp)), str(board.holder_point(depot)), str(board.hubs_by_walk(board.holder_point(camp), board.hub_ids()))])
+	sim.inventory.receive_worker("wood", 10, camp)
+	var jobs: Array = board.transport_jobs()
+	var camp_jobs: Array = jobs.filter(func(j): return str(j["id"]).begins_with("camp:"))
+	check(camp_jobs.size() == 1 and camp_jobs[0]["to"]["id"] == depot, "a Camp next to a far warehouse delivers there, not to HQ (%s)" % str(camp_jobs.map(func(j): return j["to"]["id"])))
+	# The warehouse fills up: the next nearest hub (HQ) takes the rest, once.
+	var free: int = sim.inventory.holder_free(depot)
+	sim.inventory.receive_worker("scrap", free - 4, depot)
+	jobs = board.transport_jobs().filter(func(j): return str(j["id"]).begins_with("camp:"))
+	var to_depot := 0
+	var to_hq := 0
+	for j in jobs:
+		if j["to"]["id"] == depot:
+			to_depot += int(j["qty"])
+		else:
+			to_hq += int(j["qty"])
+	check(to_depot == 4 and to_hq == 6 and to_depot + to_hq == 10, "when the warehouse is nearly full the fallback sends the rest to HQ (%d + %d)" % [to_depot, to_hq])
+	sim.inventory.receive_worker("scrap", sim.inventory.holder_free(depot), depot)
+	jobs = board.transport_jobs().filter(func(j): return str(j["id"]).begins_with("camp:"))
+	check(jobs.size() == 1 and jobs[0]["to"]["id"] == "hq" and int(jobs[0]["qty"]) == 10, "a full warehouse: everything goes to HQ")
+	# Stations take from and give to their nearest hub.
+	var mill := place_near(sim, "sawmill", sim.job_board.holder_point(depot))
+	check(mill != "" and sim.stations.has(mill), "fixture: a sawmill beside the warehouse")
+	sim.inventory.holder_free(depot)
+	var sim2 := make()
+	sim2.inventory.receive_worker("wood", 100)
+	sim2.inventory.receive_worker("planks", 100)
+	sim2.inventory.receive_worker("scrap", 100)
+	var mill2 := place_near(sim2, "sawmill", hq, true)
+	var depot2 := place_near(sim2, "depot", sim2.stations[mill2].point)
+	check(mill2 != "" and sim2.job_board.nearest_hub(sim2.stations[mill2].point) == depot2, "fixture: the sawmill's nearest hub is the warehouse (%s at %s, ranks %s)" % [mill2, str(sim2.stations[mill2].point), str(sim2.job_board.hubs_by_walk(sim2.stations[mill2].point).map(func(h): return [h, sim2.job_board.hub_walk(h, sim2.stations[mill2].point)]))])
+	sim2.inventory.receive_worker("wood", 8, depot2)
+	var in_jobs: Array = sim2.job_board.transport_jobs().filter(func(j): return str(j["id"]).begins_with("in:%s:wood" % mill2))
+	var qty_total := 0
+	for j in in_jobs:
+		qty_total += int(j["qty"])
+	check(in_jobs.size() >= 1 and in_jobs[0]["from"]["id"] == depot2, "the sawmill picks wood up from the warehouse beside it first (%s)" % str(in_jobs.map(func(j): return [j["from"]["id"], j["qty"]])))
+	check(in_jobs.size() == 2 and in_jobs[1]["from"]["id"] == "hq" and qty_total <= sim2.stations[mill2].input_room_for("wood"), "the missing wood comes from HQ and never more than the sawmill has room for (%d)" % qty_total)
+	check(sim2.job_board.output_holder(sim2.stations[mill2], "planks") == depot2, "its planks go to the nearest warehouse")
+	sim2.inventory.receive_worker("scrap", sim2.inventory.holder_free(depot2), depot2)
+	check(sim2.job_board.output_holder(sim2.stations[mill2], "planks") == "hq", "and to HQ when that warehouse is full")
+	# Trader pickup: nearest hub that holds the good.
+	check(sim2.job_board.hubs_by_walk(sim2.job_board.holder_point(depot2), sim2.job_board.hub_ids())[0] == depot2, "hubs are ranked nearest first")
+	# Trader pickup comes from the hub nearest the Trading post that holds the good, else the next one.
+	var tsim := make()
+	tsim.inventory.receive_worker("wood", 60)
+	tsim.inventory.receive_worker("planks", 60)
+	tsim.inventory.receive_worker("scrap", 60)
+	check(build_post(tsim), "fixture: a Trading post")
+	var post_at: Vector3 = tsim.job_board.trading_post_point()
+	var tdepot := place_near(tsim, "depot", post_at)
+	var ranked: Array = tsim.job_board.hubs_by_walk(post_at, tsim.job_board.hub_ids())
+	tsim.inventory.receive_worker("scrap", 5, tdepot)
+	trader(tsim, 0)
+	var stop := {"load": [{"good": "scrap", "up_to": 8}], "unload": []}
+	var pick: Dictionary = Trader._home_pick(tsim.workers[0], tsim, stop, 8)
+	check(not pick.is_empty() and pick["holder"] == ranked[0] and ranked[0] == tdepot, "a Trader loads at the hub nearest its Trading post (%s of %s)" % [str(pick.get("holder")), str(ranked)])
+	tsim.inventory.take_from_holder(tdepot, "scrap", 5)
+	pick = Trader._home_pick(tsim.workers[0], tsim, stop, 8)
+	check(not pick.is_empty() and pick["holder"] == "hq", "when that hub is out of the good it loads at the next one")
+	# Hub card.
+	var lines: Array = CardData.hub_lines(sim2, depot2)
+	check(lines.size() == 2 and lines[0].begins_with("Keeps:") and "Sawmill" in lines[1], "the hub card says what it keeps and who uses it (%s)" % str(lines))
+	# Conservation: moving everything by Haulers keeps the total.
+	var before: Dictionary = goods_total(sim2)
+	sim2.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "hauler", "quantity": 1})
+	for i in range(600):
+		sim2.step()
+	var after: Dictionary = goods_total(sim2)
+	var mill_goods := 0
+	for g in sim2.stations[mill2].input:
+		mill_goods += int(sim2.stations[mill2].input[g])
+	for g in sim2.stations[mill2].output:
+		mill_goods += int(sim2.stations[mill2].output[g])
+	# Gatherers add wood and scrap on their own, so check what nothing makes: planks and wood already stored never vanish.
+	var kept := int(before.get("planks", 0)) + int(before.get("wood", 0))
+	var now := int(after.get("planks", 0)) + int(after.get("wood", 0)) + mill_goods
+	check(now >= kept and int(after.get("planks", 0)) + int(sim2.stations[mill2].output.get("planks", 0)) == int(before.get("planks", 0)), "no goods are lost while hauling to and from hubs (planks %d, wood+planks %d -> %d)" % [int(after.get("planks", 0)), kept, now])
 
 func _draft() -> void:
 	var sim := make()

@@ -55,7 +55,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M4-09 | Requests and the wanderer's direction hint | S | M4-07, M4-08 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-10 | Value tune | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-11 | Section card and growing claim cost | M | M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
-| M4-12 | Nearest hub | M | M1-07, M4-11 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
+| M4-12 | Nearest hub | M | M1-07, M4-11 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M5-01 | Ambitions board (10 templates) | M | M2-03 | [M5_long_game.md](M5_long_game.md) | todo |
 | M5-02 | Growth: 1 a day (2 at Engineers), from three sources | M | M0-03, M4-07 | [M5_long_game.md](M5_long_game.md) | todo |
 | M5-03 | Nest card and clearing by preparation | L | M4-01, M5-04 | [M5_long_game.md](M5_long_game.md) | todo |
