@@ -3,6 +3,7 @@ const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
+const SectionCard=preload("res://scripts/ui/section_card.gd")
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 class PlanDrag extends Button:
 	var plan_id: String
@@ -31,6 +32,8 @@ var equip_buttons: Dictionary={}
 var build_info: Label
 var claim_button: Button
 var region_info: Label
+## Set by the world: section -> SectionCard.card(sim, section, assigned).
+var card_source: Callable
 var region_buttons: Dictionary={}
 var mini_map: GridContainer
 var place_button: Button
@@ -501,7 +504,7 @@ func _refresh_grid() -> void:
 		if settlement.adjacent(section):
 			tile.text+="+"
 		tile.set_pressed_no_signal(section==selected)
-	region_info.text=claim_text(settlement,selected,_assigned)
+	region_info.text=claim_text(settlement,selected,_assigned,card_source.call(selected) if card_source.is_valid() else {})
 	var cost:=settlement.cost("claim")
 	claim_button.text="Owned land ✓" if settlement.owned.has(selected) else "Claim this land · "+_cost(cost)
 	claim_button.disabled=not settlement.claim_problems(selected,_assigned).is_empty()
@@ -537,9 +540,13 @@ func _refresh_grid() -> void:
 	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
 ## The claim card: the land's name and what it offers, then either "ready" or every step missing.
-static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:
+static func claim_text(town: Settlement, section: Vector2i, assigned: bool, card: Dictionary = {}) -> String:
 	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
 	var text:="%s · %s" % [info[0],info[1]]
+	for extra in SectionCard.lines(card):
+		text+="\n"+extra
+	if not card.is_empty() and not town.owned.has(section):
+		text+="\nClaim cost: "+town._goods_text(town.cost("claim"))
 	if town.owned.has(section):
 		return text+"\n✓ You own this land: build here."
 	var problems: Array=town.claim_problems(section,assigned)

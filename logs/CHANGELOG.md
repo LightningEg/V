@@ -668,3 +668,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - No save version change: a village stock row without a newly wanted good is still valid and fills to its target on load (an unknown good is still rejected).
 - New data test in `content_tests.gd`: every processed output is worth at least its inputs + 1 (gear and ammo are not trade goods and are exempt), and every processed good has a buyer or a local use. Also `r1_m4_tests.gd` (113 checks) for the every-2-days use and the old-save load.
 - Not measured: the effect on the economy and on the reference bot (the baselines in `09_BOT_BASELINE.md` were not re-run); no device check.
+
+## 2026-12-10 — M4-11 · Section card and growing claim cost
+
+- Claim cost now grows with land: 30 wood + 20 scrap + 6 food, plus 5 wood and 3 scrap for every 4 sections owned (`Settlement.claim_cost_for`, numbers in `data/balance.json` `expansion`: `step_sections`, `step_wood`, `step_scrap`). 1 owned = 30/20/6, 4 = 35/23/6, 8 = 40/26/6, 13 = 45/29/6. The first claim is unchanged.
+- Far flag: `walk_seconds_to_hub` walks `worker_path` from the section centre to the nearest of HQ and any warehouse and divides by the worker speed; `is_far` compares against `expansion.far_seconds` (30). The card then says "Far from storage: goods will be slow". At today's 3.5 m/s a 30 s limit is about 105 m, so on the current valley no section is far until the limit is lowered or hubs matter more (M4-12); the rule is tested by changing the limit.
+- New `scripts/ui/section_card.gd`: rounded contents ("~120 wood · 6 scrap piles · regrows"), a village or nest in the section, the claim cost, and the checklist. The Land card in `strategy_panel.gd` shows these through `card_source`; checklist order (explore or clear the nest, touch your land, opening goal, warehouse or guard post, goods) is tested. Finds are not shown yet (M6-03).
+- Not done: the card opens from the Land section buttons in the Build tab, not by tapping the Valley map (the map has no touch input yet); no device check.

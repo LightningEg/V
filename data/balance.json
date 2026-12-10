@@ -114,7 +114,11 @@
   "expansion": {
     "wood": 30,
     "scrap": 20,
-    "food": 6
+    "food": 6,
+    "step_sections": 4,
+    "step_wood": 5,
+    "step_scrap": 3,
+    "far_seconds": 30
   },
   "objectives": {
     "first_deposit": {

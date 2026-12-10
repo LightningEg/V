@@ -256,13 +256,55 @@ func cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
 	var source: Dictionary
 	if kind=="claim":
-		source=cfg["expansion"]
+		source=claim_cost_for(owned.size())
 	else:
 		source=level_spec(kind,level).get("cost",{})
 	for k in Ledger.KINDS:
 		if source.has(k):
 			result[k]=int(source[k])
 	return result
+
+## M4-11: 30 wood + 20 scrap + 6 food, plus 5 wood and 3 scrap for every 4 sections owned
+## (the 13th claim, with 12 owned, costs 45 wood, 29 scrap, 6 food). Numbers live in balance "expansion".
+func claim_cost_for(owned_count: int) -> Dictionary:
+	var base: Dictionary=cfg["expansion"]
+	var steps:=owned_count/int(base.get("step_sections",4))
+	var out: Dictionary={}
+	for k in Ledger.KINDS:
+		if base.has(k):
+			out[k]=int(base[k])
+	out["wood"]=int(out.get("wood",0))+steps*int(base.get("step_wood",0))
+	out["scrap"]=int(out.get("scrap",0))+steps*int(base.get("step_scrap",0))
+	return out
+
+## Storage points goods are walked to: HQ and every finished warehouse (depot).
+func hub_points() -> Array[Vector3]:
+	var out: Array[Vector3]=[Layout.HQ_PAD]
+	for b in buildings:
+		if b["kind"]=="depot":
+			var c: Vector2=(b["rect"] as Rect2).get_center()
+			out.append(Vector3(c.x,0,c.y))
+	return out
+
+## Walking time (seconds, at a worker's speed) from a section's centre to the nearest storage point.
+func walk_seconds_to_hub(section: Vector2i) -> float:
+	var speed:=float(cfg["workers"]["speed"])
+	var best:=INF
+	var from:=Valley.section_center(section)
+	for hub in hub_points():
+		var route:=worker_path(from,hub)
+		if route.is_empty():
+			continue
+		var length:=0.0
+		var prev:=from
+		for point in route:
+			length+=Vector2(point.x-prev.x,point.z-prev.z).length()
+			prev=point
+		best=minf(best,length/speed)
+	return best
+
+func is_far(section: Vector2i) -> bool:
+	return walk_seconds_to_hub(section)>float(cfg["expansion"].get("far_seconds",30))
 
 func build_work(kind: String,level: int=1) -> int:
 	return int(level_spec(kind,level).get("build_work",1))

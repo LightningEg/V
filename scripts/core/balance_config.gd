@@ -210,6 +210,9 @@ static func validate(data: Dictionary) -> String:
 	for kind in ["wood","scrap","food"]:
 		if not _positive(data["expansion"].get(kind)) or fmod(float(data["expansion"][kind]),1.0)!=0.0:
 			return "Invalid expansion cost"
+	for kind in ["step_sections","step_wood","step_scrap","far_seconds"]:
+		if not _positive(data["expansion"].get(kind)):
+			return "Invalid expansion growth"
 	var recovery: Dictionary=data.get("recovery",{})
 	if int(recovery.get("healthy_floor",0))!=2 or int(recovery.get("max_deaths_per_encounter",0))!=1 or int(recovery.get("max_deaths_until_recovery",0))!=2 or int(recovery.get("gate_max_hp",0))!=100 or int(recovery.get("max_gate_damage",0))!=25 or float(recovery.get("max_exposed_loss_fraction",0.0))!=0.2:
 		return "P4 recovery limits must match approved stop-loss"

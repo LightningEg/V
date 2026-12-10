@@ -9,6 +9,8 @@ const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Draft = preload("res://scripts/ui/route_draft.gd")
 const RouteLine = preload("res://scripts/world/route_line.gd")
+const SectionCard = preload("res://scripts/ui/section_card.gd")
+const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 var n := 0
 var fail := 0
 
@@ -75,6 +77,7 @@ func _run() -> void:
 	_requests()
 	_hint()
 	_value_tune()
+	_section_card()
 	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -442,6 +445,46 @@ func _value_tune() -> void:
 	check(back.neighbors.restore(snap) and back.neighbors.places["ashforge"]["stock"]["medicine"] == 6 and back.neighbors.places["timberhold"]["stock"]["components"] == 5, "its stock fills to the target on load")
 	snap["places"]["ashforge"]["stock"]["gold"] = 1
 	check(not Neighbors.valid_data(snap, sim.neighbors.data), "a stock row with an unknown good is still rejected")
+
+func _section_card() -> void:
+	var sim := make()
+	var town = sim.settlement
+	# Cost formula: base 30/20/6, +5 wood and +3 scrap for every 4 sections owned.
+	var expect := {1: [30, 20], 4: [35, 23], 8: [40, 26], 13: [45, 29]}
+	for count in expect:
+		var c: Dictionary = town.claim_cost_for(count)
+		check(c["wood"] == expect[count][0] and c["scrap"] == expect[count][1] and c["food"] == 6, "%d sections owned: claim costs %d wood, %d scrap, 6 food (%s)" % [count, expect[count][0], expect[count][1], str(c)])
+	check(town.cost("claim") == town.claim_cost_for(town.owned.size()) and town.owned.size() == 1 and town.cost("claim")["wood"] == 30, "the live cost follows the owned count (the first claim is still 30 wood)")
+	for s in [Vector2i(0, 1), Vector2i(2, 1), Vector2i(0, 0), Vector2i(2, 0)]:
+		town.owned[s] = true
+	check(town.cost("claim")["wood"] == 35 and town.cost("claim")["scrap"] == 23, "five sections owned: 35 wood, 23 scrap")
+	# Far flag from path time.
+	var near := Vector2i(1, 2)
+	var secs: float = town.walk_seconds_to_hub(near)
+	check(secs > 0.0 and secs < 30.0 and not town.is_far(near), "a section next to HQ is a few seconds from storage (%.1f s)" % secs)
+	var far_sec := Vector2i(4, 4)
+	var far_s: float = town.walk_seconds_to_hub(far_sec)
+	check(far_s > secs, "the far corner takes longer than the next-door section (%.1f s vs %.1f s)" % [far_s, secs])
+	town.cfg["expansion"]["far_seconds"] = secs + 0.5
+	check(not town.is_far(near) and town.is_far(far_sec), "the flag flips on path time against the configured limit")
+	town.cfg["expansion"]["far_seconds"] = 30
+	# Contents and text.
+	town.revealed[Vector2i(0, 4)] = true
+	var text: String = SectionCard.contents(sim, Vector2i(0, 4))
+	check(text != "" and ("wood" in text or "scrap" in text or "berry" in text), "a revealed section lists rounded contents (%s)" % text)
+	check(SectionCard.contents(sim, Vector2i(4, 4)) == "" or town.is_revealed(Vector2i(4, 4)), "an unexplored section lists nothing")
+	var card: Dictionary = SectionCard.card(sim, Vector2i(0, 4), true)
+	var shown: String = StrategyPanel.claim_text(town, Vector2i(0, 4), true, card)
+	check("Claim cost:" in shown and "30" in shown or "35" in shown, "the card text shows the claim cost (%s)" % shown.replace("\n", " | "))
+	# Checklist order: explore, touch, opening, warehouse, goods.
+	var fresh := make()
+	var t2 = fresh.settlement
+	var far_one := Vector2i(4, 4)
+	var probs: Array = t2.claim_problems(far_one, false)
+	check(probs.size() >= 4 and "Explore" in probs[0] and "touch" in probs[1] and "opening" in probs[2] and "Warehouse" in probs[3], "the checklist puts the first blocker on top and keeps its order (%s)" % str(probs))
+	t2.revealed[far_one] = true
+	probs = t2.claim_problems(far_one, false)
+	check("touch" in probs[0], "once explored, the next blocker moves to the top")
 
 func _draft() -> void:
 	var sim := make()

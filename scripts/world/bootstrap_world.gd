@@ -28,6 +28,7 @@ const Mobile = preload("res://scripts/ui/mobile_controls.gd")
 const Strategy = preload("res://scripts/systems/strategy.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
+const SectionCard = preload("res://scripts/ui/section_card.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const RiskPanel = preload("res://scripts/ui/risk_panel.gd")
@@ -395,6 +396,7 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	strategy_panel.card_source=func(section: Vector2i) -> Dictionary: return SectionCard.card(sim,section,faction.first_assigned)
 	risk_panel=RiskPanel.new()
 	risk_panel.name="RiskPanel"
 	add_child(risk_panel)
