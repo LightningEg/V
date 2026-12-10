@@ -1048,6 +1048,7 @@ var _touch_pass_tick:=-1000
 ## M2-11: what the screen has revealed so far (saved), and the tick it was last evaluated.
 var ui_progress:=UiProgress.new()
 var ui_teaching:=UiTeaching.new()
+var _last_build_teaching_step := ""
 var _progress_tick:=-1000
 
 ## Evaluate the reveal triggers about twice a second; a new bottom-bar button gets a "New: ..." toast.
@@ -1847,6 +1848,11 @@ func _open_management_tab(key: String) -> void:
 	if management_open and hud.management_tab == key:
 		set_management(false)
 	else:
+		if key == "build" and ui_teaching.active(self):
+			var step_id := str(ui_teaching.current().get("id", ""))
+			if step_id != _last_build_teaching_step:
+				_last_build_teaching_step = step_id
+				strategy_panel.focus_building("house" if step_id == "house_well" else step_id)
 		set_management(true, key)
 
 func _menu_command(action: String) -> void:
