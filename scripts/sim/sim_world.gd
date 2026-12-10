@@ -787,6 +787,7 @@ func step() -> void:
 	HeroCombat.tick(self, fixed_step)
 	tick_stations(fixed_step)
 	tick_sites(fixed_step)
+	_start_planned_build()
 	if not combat_active:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
@@ -811,6 +812,17 @@ func step() -> void:
 		policy_acted = true
 	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
 		halt_reason = "Objective reached."
+
+func _start_planned_build() -> void:
+	if settlement.plans.is_empty() or combat_active or risk.is_active():
+		return
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.requested_role == "maker":
+			var id := settlement.start_next_plan(actor_points())
+			if not id.is_empty():
+				sync_sites()
+				emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
+			return
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
@@ -840,6 +852,6 @@ func state_parts() -> Dictionary:
 		nest_fights.append([nest["engaged"], infected])
 	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

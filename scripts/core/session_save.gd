@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=19
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]
+const VERSION:=20
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -55,6 +55,8 @@ static func capture(world) -> Dictionary:
 		"consumed":world.sim.construction_consumed.duplicate(),
 		"sites":world.settlement.sites.map(func(site):
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
+		"plans":world.settlement.plans_snapshot().map(func(plan):
+			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
 		"blueprints":world.settlement.blueprints.keys(),
 		"housing":world.sim.housing.snapshot(),
 		"daynight":world.sim.daynight.snapshot(),
@@ -387,6 +389,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v18(data)
 		if source_schema<19:
 			_migrate_v19(data)
+		if source_schema<20:
+			data["plans"]=[]
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -467,6 +471,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
+	town.tier = housing_data["tier"]
+	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
+		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
 	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
