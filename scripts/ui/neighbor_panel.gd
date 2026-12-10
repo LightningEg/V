@@ -166,6 +166,13 @@ func refresh(snapshot: Dictionary, margins: Vector4, bottom_inset: float, hud_bo
 			var good: String = row["good"]
 			_button(actions, "Sell 1", row["sell_one"], func(): trade.emit("sell", id, good, 1))
 			_button(actions, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, carried))
+	var request: Dictionary = snapshot.get("request", {})
+	if not request.is_empty():
+		var ask := _label(blueprints, "Request", 17)
+		ask.name = "RequestTitle"
+		var line := _label(blueprints, request["text"], 15)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_button(blueprints, "Hand over", request["problem"], func(): trade.emit("request", id, "", 1))
 	if not snapshot["blueprints"].is_empty():
 		_label(blueprints, "Blueprints", 17)
 		for offer in snapshot["blueprints"]:

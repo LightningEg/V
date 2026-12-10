@@ -35,6 +35,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					done = sim.neighbors.buy(id, good, qty)
 				"sell":
 					done = sim.neighbors.sell(id, good, qty)
+				"request":
+					done = sim.neighbors.fulfil_request(id)
 				"blueprint":
 					done = sim.neighbors.buy_blueprint(id, str(command.get("building", "")))
 				_:

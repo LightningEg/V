@@ -143,7 +143,7 @@ func _m0_02() -> void:
 	world.sim.settlement.allow_retired = false
 	var base := Save.capture(world)
 	var before := goods_total(world.sim.inventory)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 24 and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 24 (M4-08 drops caravan state) and v13 to v20 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 25 and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(13) and Save.LEGACY_VERSIONS.has(14) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 24 (M4-08 drops caravan state) and v13 to v20 are legacy versions")
 	var v13 := base.duplicate(true)
 	v13["schema"] = 13
 	v13["buildings"].append({"kind": "lamp_post", "anchor": cell, "rotated": false, "access": placed["access"], "priority": "normal", "level": 2})
@@ -353,7 +353,7 @@ func _m0_04() -> void:
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
 	var before := goods_total(world.sim.inventory)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 24 and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(13), "the save is schema 24 (M4-08 drops caravan state) and v13, v19 and v20 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 25 and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(13), "the save is schema 24 (M4-08 drops caravan state) and v13, v19 and v20 are legacy versions")
 	var cell := Vector2i(9, 9)
 	var hq_cell := Vector2i(12, 12)
 	var access := Vector3(0.5, 0.0, 4.5)

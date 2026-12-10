@@ -210,7 +210,12 @@ func stall_snapshot() -> Dictionary:
 			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
 	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
 		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity,
-		"friend": friend_line(id)}
+		"friend": friend_line(id), "request": _request_row(id)}
+
+func _request_row(id: String) -> Dictionary:
+	if not requests.has(id):
+		return {}
+	return {"text": request_text(id), "problem": request_problem(id)}
 
 ## "●●○ Friendly · 210 pts (290 to Trusted)" for headers and rows.
 func friend_line(id: String) -> String:
@@ -309,12 +314,110 @@ func on_day() -> void:
 			stock[good] = mini(2 * int(n["sells"][good]["target"]), int(stock[good]) + int(n["sells"][good]["per_day"]))
 		for good in n["wants"]:
 			stock[good] = maxi(0, int(stock[good]) - int(n["wants"][good]["per_day"]))
+		if friend_level(id) >= 1 and not requests.has(id):
+			_new_request(id)
 
 ## Called with sections the fog just lifted from: emits "neighbor_found" for settlements there.
 func on_revealed(sections: Array) -> void:
 	for id in order:
 		if sections.has(places[id]["section"]):
 			sim.emit_event({"type": "neighbor_found", "id": id})
+
+# --- M4-09: requests and the wanderer's direction hint ---------------------------------------
+## One open request per Friendly village, no expiry; a new one appears at the dawn after it is done.
+var requests: Dictionary = {}
+var request_n: Dictionary = {}
+var hinted := false
+const HQ_POINT := Vector3(0, 0, 4)
+
+func _new_request(id: String) -> void:
+	var wants: Array = def(id)["wants"].keys()
+	var n: int = int(request_n.get(id, 0))
+	var good: String = str(wants[n % wants.size()])
+	var worth := int(friend_cfg().get("request_worth", 50))
+	requests[id] = {"good": good, "qty": maxi(1, int(round(float(worth) / float(maxi(1, int(goods_value.get(good, 1))))))) }
+	request_n[id] = n + 1
+
+func request_reward(id: String) -> Dictionary:
+	if not requests.has(id):
+		return {}
+	var req: Dictionary = requests[id]
+	var worth := int(req["qty"]) * int(goods_value.get(req["good"], 1))
+	return {"coins": int(round(float(worth) * float(friend_cfg().get("request_coins", 0.6)))),
+		"friendship": int(round(float(worth) * float(friend_cfg().get("request_friend", 0.8))))}
+
+func request_text(id: String) -> String:
+	if not requests.has(id):
+		return ""
+	var req: Dictionary = requests[id]
+	var reward := request_reward(id)
+	return "%s would love %d %s: +%d friendship, +%d coins" % [def(id)["name"], req["qty"], req["good"], reward["friendship"], reward["coins"]]
+
+func request_problem(id: String) -> String:
+	if not requests.has(id):
+		return "No open request."
+	if at_post() != id:
+		return "Walk to %s's trading post." % def(id)["name"]
+	var req: Dictionary = requests[id]
+	var have: int = sim.inventory.cargo_snapshot().get(req["good"], 0)
+	if have < int(req["qty"]):
+		return "Needs %d %s in your pack (you have %d)." % [req["qty"], req["good"], have]
+	return ""
+
+## The hero hands the goods over: goods, coins, points and the request change together or not at all.
+func fulfil_request(id: String) -> Dictionary:
+	var problem := request_problem(id)
+	if problem != "":
+		return {"ok": false, "reason": problem}
+	var req: Dictionary = requests[id]
+	sim.inventory.remove_cargo(req["good"], int(req["qty"]))
+	visit_stall()
+	_complete_request(id)
+	return {"ok": true, "reason": "Request done for %s." % def(id)["name"]}
+
+func _complete_request(id: String) -> void:
+	var reward := request_reward(id)
+	var req: Dictionary = requests[id]
+	requests.erase(id)
+	coins += int(reward["coins"])
+	sim.emit_event({"type": "request_done", "id": id, "good": req["good"], "qty": req["qty"], "coins": reward["coins"], "friendship": reward["friendship"]})
+	add_friendship(id, int(reward["friendship"]))
+
+## The village nearest to HQ that nobody has opened yet ("" when all are).
+func hint_target() -> String:
+	var best := ""
+	var best_d := INF
+	for id in order:
+		if opened(id):
+			continue
+		var d := Rules.planar_delta(HQ_POINT, post(id)).length()
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+func hint_direction(id: String) -> String:
+	var delta := Rules.planar_delta(HQ_POINT, post(id))
+	if absf(delta.x) >= absf(delta.z):
+		return "east" if delta.x > 0.0 else "west"
+	return "south" if delta.z > 0.0 else "north"
+
+func hint_text(id: String) -> String:
+	return "I came from the %s. %s live there." % [hint_direction(id), str(def(id)["trait"])]
+
+## The arrow shows from the first hint until a village is opened.
+func hint_active() -> bool:
+	return hinted and hint_target() != "" and _opened.is_empty()
+
+## The first wanderer before any village is opened tells where to go. {} when there is nothing to say.
+func wanderer_hint() -> Dictionary:
+	if hinted or not _opened.is_empty():
+		return {}
+	var id := hint_target()
+	if id == "":
+		return {}
+	hinted = true
+	return {"id": id, "text": hint_text(id)}
 
 # --- M4-07: friendship (points = coin value traded with that village) --------------------------
 var friendship: Dictionary = {}
@@ -658,6 +761,8 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	trades += 1
 	add_friendship(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
+	if requests.has(id) and requests[id]["good"] == good and n >= int(requests[id]["qty"]):
+		_complete_request(id)
 	return n
 
 ## A hauler buys into its own pack with the town's coins. Returns units bought.
@@ -682,7 +787,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate()}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "requests": requests.duplicate(true), "request_n": request_n.duplicate(), "hinted": hinted}
 
 static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
@@ -726,9 +831,27 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 		for fid in points:
 			if not record["places"].has(fid) or not points[fid] is int or int(points[fid]) < 0 or int(points[fid]) > 100000000:
 				return false
+		var asks: Variant = record.get("requests", {})
+		var counts: Variant = record.get("request_n", {})
+		if not asks is Dictionary or not counts is Dictionary or not record.get("hinted", false) is bool:
+			return false
+		for rid in asks:
+			var village := _village_row(neighbor_data, str(rid))
+			var ask: Variant = asks[rid]
+			if village.is_empty() or not ask is Dictionary or not ask.get("good") is String or not village["wants"].has(ask["good"]) or not ask.get("qty") is int or int(ask["qty"]) < 1 or int(ask["qty"]) > 999:
+				return false
+		for rid in counts:
+			if _village_row(neighbor_data, str(rid)).is_empty() or not counts[rid] is int or int(counts[rid]) < 0 or int(counts[rid]) > 1000000:
+				return false
 		if not valid_routes(record.get("routes", []), record.get("next_route", 1), neighbor_data):
 			return false
 	return true
+
+static func _village_row(neighbor_data: Dictionary, id: String) -> Dictionary:
+	for n in neighbor_data["neighbors"]:
+		if str(n["id"]) == id:
+			return n
+	return {}
 
 ## Shape check for saved route objects (limits and content only; the Trading post's slots are checked when routes run).
 static func valid_routes(list: Variant, next_id: Variant, neighbor_data: Dictionary) -> bool:
@@ -803,4 +926,7 @@ func restore(record: Dictionary) -> bool:
 	next_route_id = int(record.get("next_route", 1))
 	trip_log = {}
 	friendship = (record.get("friendship", {}) as Dictionary).duplicate()
+	requests = (record.get("requests", {}) as Dictionary).duplicate(true)
+	request_n = (record.get("request_n", {}) as Dictionary).duplicate()
+	hinted = bool(record.get("hinted", false))
 	return true

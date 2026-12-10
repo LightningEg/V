@@ -323,7 +323,12 @@ func try_wanderer(day: int) -> bool:
 	worker._start_role()
 	last_arrival_day = day
 	wanderers_total += 1
-	sim.emit_event({"type": "wanderer_arrived", "id": arrival, "house": home})
+	var event := {"type": "wanderer_arrived", "id": arrival, "house": home}
+	var hint: Dictionary = sim.neighbors.wanderer_hint()
+	if not hint.is_empty():
+		event["hint"] = hint["text"]
+		event["hint_village"] = hint["id"]
+	sim.emit_event(event)
 	refresh()
 	return true
 

@@ -52,7 +52,7 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M4-06 | Route line on the map (read-only) | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-07 | Friendship 150 / 500 | M | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (98c8e0f, 1386ad3) |
 | M4-08 | Remove caravans | M | M4-07 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (98c8e0f, 1386ad3) |
-| M4-09 | Requests and the wanderer's direction hint | S | M4-07, M4-08 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
+| M4-09 | Requests and the wanderer's direction hint | S | M4-07, M4-08 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-10 | Value tune | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-11 | Section card and growing claim cost | M | M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-12 | Nearest hub | M | M1-07, M4-11 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |

@@ -777,6 +777,8 @@ func _apply_sim_events() -> void:
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
 				_refresh_neighbor_views()
+			"request_done":
+				hud.toast.push("%s: request done, +%d coins" % [sim.neighbors.def(str(event["id"]))["name"], int(event["coins"])], "✦")
 			"friendship_level":
 				var friend: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("%s: %s" % [friend["name"],sim.neighbors.level_name(int(event["level"]))],"●","friend:%s:%d" % [event["id"],int(event["level"])])
@@ -787,6 +789,8 @@ func _apply_sim_events() -> void:
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
+				if event.has("hint"):
+					hud.toast.push(str(event["hint"]), "➤")
 			"promoted":
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":

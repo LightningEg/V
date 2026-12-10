@@ -72,6 +72,8 @@ func _run() -> void:
 	_old_save()
 	_draft()
 	_friendship()
+	_requests()
+	_hint()
 	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -306,6 +308,106 @@ func _friendship() -> void:
 	var line: String = nb.friend_line("greenrow")
 	check("●●●" in line and "Trusted" in line and "500 pts" in line, "the row line shows pips, level and points (%s)" % line)
 
+func _requests() -> void:
+	var sim := make()
+	for v in ["ashforge", "greenrow", "timberhold"]:
+		visit(sim, v)
+	var nb = sim.neighbors
+	nb.on_day()
+	check(nb.requests.is_empty(), "Known villages have no request")
+	nb.add_friendship("greenrow", 150)
+	check(nb.requests.is_empty(), "the request waits for the next dawn")
+	nb.on_day()
+	var req: Dictionary = nb.requests.get("greenrow", {})
+	check(not req.is_empty() and nb.def("greenrow")["wants"].has(req["good"]) and int(req["qty"]) >= 1, "a Friendly village gets one open request for something it wants (%s)" % str(req))
+	var first := req.duplicate()
+	nb.on_day()
+	nb.on_day()
+	check(nb.requests["greenrow"] == first, "it does not expire or change")
+	check(nb.requests.size() == 1, "only Friendly villages ask")
+	var good: String = req["good"]
+	var qty: int = req["qty"]
+	var rewards: Dictionary = nb.request_reward("greenrow")
+	check(int(rewards["coins"]) > 0 and int(rewards["friendship"]) > int(rewards["coins"]), "the reward is coins and friendship (%s)" % str(rewards))
+	# The hero must be at the stall and carry enough.
+	var r: Dictionary = nb.fulfil_request("greenrow")
+	check(not r["ok"] and nb.requests.has("greenrow"), "not at the stall: refused (%s)" % r["reason"])
+	sim.hero.teleport(nb.post("greenrow") + Vector3.UP * sim.hero.position.y)
+	r = nb.fulfil_request("greenrow")
+	check(not r["ok"] and nb.requests.has("greenrow"), "without the goods: refused (%s)" % r["reason"])
+	sim.inventory.cargo_capacity = 60
+	sim.inventory.accept_cargo({good: qty - 1})
+	check(not nb.fulfil_request("greenrow")["ok"] and sim.inventory.cargo_snapshot().get(good, 0) == qty - 1, "one short: nothing is taken")
+	sim.inventory.accept_cargo({good: 1})
+	var coins0: int = nb.coins
+	var pts0: int = nb.friend_points("greenrow")
+	r = nb.fulfil_request("greenrow")
+	check(r["ok"] and not nb.requests.has("greenrow"), "handing it over completes the request (%s)" % r["reason"])
+	check(sim.inventory.cargo_snapshot().get(good, 0) == 0 and nb.coins == coins0 + int(rewards["coins"]) and nb.friend_points("greenrow") == pts0 + int(rewards["friendship"]), "goods leave, coins and friendship arrive exactly once")
+	r = nb.fulfil_request("greenrow")
+	check(not r["ok"] and nb.coins == coins0 + int(rewards["coins"]), "a completed request cannot be completed again")
+	nb.on_day()
+	var second: Dictionary = nb.requests.get("greenrow", {})
+	check(not second.is_empty() and second != first, "a new request appears at the next dawn and differs from the last (%s)" % str(second))
+	# A Trader unloading enough of the good completes it too, once.
+	var sim2 := make()
+	visit(sim2, "greenrow")
+	var nb2 = sim2.neighbors
+	nb2.add_friendship("greenrow", 150)
+	nb2.on_day()
+	var q2: Dictionary = nb2.requests["greenrow"]
+	trader(sim2, 0)
+	var sold: int = nb2.worker_sell("greenrow", 0, q2["good"], int(q2["qty"]) - 1)
+	check(nb2.requests.has("greenrow") or sold < int(q2["qty"]), "a partial delivery does not complete it")
+	sold = nb2.worker_sell("greenrow", 0, q2["good"], int(q2["qty"]))
+	check(sold >= int(q2["qty"]) and not nb2.requests.has("greenrow"), "a Trader unloading the full amount completes it")
+	var evs := 0
+	for e in sim2.drain_events():
+		if e.get("type") == "request_done":
+			evs += 1
+	check(evs == 1, "one completion event")
+	# Save round trip.
+	var snap: Dictionary = nb.snapshot()
+	check(snap["requests"].has("greenrow") and snap.has("request_n"), "requests are in the save")
+	var rec := snap.duplicate(true)
+	rec["requests"] = {"greenrow": {"good": "gold", "qty": 5}}
+	check(not Neighbors.valid_data(rec, nb.data), "a request for a good the village does not want is rejected")
+	rec["requests"] = {"greenrow": {"good": "planks", "qty": 0}}
+	check(not Neighbors.valid_data(rec, nb.data), "a zero-quantity request is rejected")
+	var back := make()
+	check(back.neighbors.restore(snap) and back.neighbors.requests == nb.requests, "requests survive a restore")
+
+func _hint() -> void:
+	var sim := make()
+	var nb = sim.neighbors
+	var target: String = nb.hint_target()
+	var hq := Vector3(0, 0, 4)
+	var best := ""
+	var best_d := 1e9
+	for id in nb.order:
+		var d: float = (nb.post(id) - hq).length()
+		if d < best_d:
+			best_d = d
+			best = id
+	check(target == best and target != "", "the hint points at the nearest unopened village (%s)" % target)
+	var text: String = nb.hint_text(target)
+	var dir: String = nb.hint_direction(target)
+	check(dir in ["north", "east", "south", "west"] and text.begins_with("I came from the %s." % dir) and nb.def(target)["trait"].to_lower() in text.to_lower(), "the hint names a direction and who lives there (%s)" % text)
+	visit(sim, target)
+	var next: String = nb.hint_target()
+	check(next != target and (next == "" or not nb.opened(next)), "an opened village is no longer hinted (%s)" % next)
+	# The wanderer event carries the hint only before the first village is opened.
+	var fresh := make()
+	var h: Dictionary = fresh.neighbors.wanderer_hint()
+	check(not h.is_empty() and h["id"] == fresh.neighbors.hint_target() and fresh.neighbors.hinted, "the first wanderer brings a hint")
+	check(fresh.neighbors.wanderer_hint().is_empty(), "later wanderers do not repeat it")
+	var late := make()
+	visit(late, late.neighbors.order[0])
+	check(late.neighbors.wanderer_hint().is_empty() and not late.neighbors.hint_active(), "no hint once a village is open")
+	check(fresh.neighbors.hint_active(), "the arrow stays on until a village is opened")
+	visit(fresh, h["id"])
+	check(not fresh.neighbors.hint_active(), "and goes away once one is")
+
 func _draft() -> void:
 	var sim := make()
 	for v in ["ashforge", "greenrow"]:
@@ -416,6 +518,19 @@ func _cards_and_line() -> void:
 	world._update_hud()
 	panel.show_trader.emit(0)
 	check(world.selection.get("type") == "worker" and int(world.selection["id"]) == 0, "tapping a route card selects its Trader in the world")
+	# M4-09: the stall shows the request with a Hand over button, and the hint arrow draws without error.
+	sim.neighbors.add_friendship("greenrow", 150)
+	sim.neighbors.on_day()
+	sim.hero.teleport(sim.neighbors.post("greenrow") + Vector3.UP * sim.hero.position.y)
+	world.neighbor_panel.refresh(sim.neighbors.stall_snapshot(), Vector4(0, 0, 0, 0), 0.0, 0.0)
+	var give: Button = find_button(world.neighbor_panel.blueprints, "Hand over")
+	check(give != null and give.disabled and "would love" in sim.neighbors.request_text("greenrow"), "the stall shows the request with a disabled Hand over until the goods are carried")
+	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
+	sim.neighbors.hinted = true
+	sim.neighbors._opened.clear()
+	world.valley_map.refresh(world)
+	await process_frame
+	check(sim.neighbors.hint_active(), "the hint stays active with no village opened (the map redraws with its arrow)")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame
@@ -435,7 +550,7 @@ func _old_save() -> void:
 	world.sim.neighbors.routes[0]["id"] = 1
 	world.sim.neighbors.next_route_id = 2
 	var snap: Dictionary = Save.capture(world)
-	check(snap["schema"] == 24 and snap["neighbors"]["routes"].size() == 1, "a current save keeps the route object")
+	check(snap["schema"] == 25 and snap["neighbors"]["routes"].size() == 1, "a current save keeps the route object")
 	world.sim.neighbors.friendship = {"greenrow": 210}
 	snap = Save.capture(world)
 	var kept: Dictionary = Save.decode(snap.duplicate(true), world.config)
@@ -444,6 +559,18 @@ func _old_save() -> void:
 	no_friends["schema"] = 22
 	no_friends["neighbors"].erase("friendship")
 	check(not Save.decode(no_friends, world.config).is_empty(), "an older save without friendship loads with none")
+	var v24 := snap.duplicate(true)
+	v24["schema"] = 24
+	for key in ["requests", "request_n", "hinted"]:
+		v24["neighbors"].erase(key)
+	check(not Save.decode(v24, world.config).is_empty(), "a schema-24 save without requests loads with none")
+	world.sim.neighbors.friendship = {"greenrow": 210}
+	world.sim.neighbors.requests = {"greenrow": {"good": "planks", "qty": 10}}
+	world.sim.neighbors.hinted = true
+	var with_ask: Dictionary = Save.decode(Save.capture(world), world.config)
+	check(not with_ask.is_empty() and with_ask["data"]["neighbors"]["requests"]["greenrow"]["qty"] == 10 and with_ask["data"]["neighbors"]["hinted"], "an open request and the hint flag survive save and load")
+	world.sim.neighbors.requests = {}
+	world.sim.neighbors.hinted = false
 	var bad_friends := snap.duplicate(true)
 	bad_friends["neighbors"]["friendship"] = {"ghost": 5}
 	check(Save.decode(bad_friends, world.config).is_empty(), "friendship for an unknown village is rejected")

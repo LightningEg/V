@@ -59,6 +59,16 @@ func _draw() -> void:
 			draw_rect(r,Color("#83594a"))
 			draw_rect(r,Color("#d59b74"),false,1.5)
 			caption(r.get_center()+Vector2(0,-6),"NEST %d" % world.sim.nests.alive(nest),Color("#f8d4a9"),10)
+	# M4-09: a soft arrow from HQ toward the nearest unopened village while the wanderer's hint is live.
+	if world.sim.neighbors.hint_active():
+		var from:=point(Layout.HQ_PAD)
+		var to:=point(world.sim.neighbors.post(world.sim.neighbors.hint_target()))
+		var dir:=(to-from).normalized()
+		var tip:=from+dir*minf(40.0,from.distance_to(to)*0.5)
+		var soft:=Color(0.95,0.85,0.5,0.7)
+		draw_line(from+dir*8.0,tip,soft,2.5,true)
+		var side:=Vector2(-dir.y,dir.x)
+		draw_colored_polygon(PackedVector2Array([tip+dir*7.0,tip+side*5.0,tip-side*5.0]),soft)
 	draw_rect(area(Rect2(-2,-3.5,4,3)),Color("#dbca9c"))
 	draw_circle(point(Layout.HQ_PAD),5,Color("#a8c68f"))
 	for kind in ["wood","scrap","food"]:
