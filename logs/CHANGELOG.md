@@ -605,5 +605,5 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 ## 2026-12-10 — M3-06 · Planned builds
 
 - A valid but unaffordable building now queues a translucent footprint. The Plans row supports drag ordering and free cancellation. A healthy Maker can start the first plan when its full cost can be reserved and its placement is still safe. Existing construction delivery and work apply after promotion.
-- Save schema 20 preserves plan order and rotation. Earlier saves migrate with an empty queue.
+- Save schema 20 preserves plan order and rotation. Earlier saves migrate with an empty queue. The fixed-version assertions in `r1_m0_tests.gd` and `r1_m1_tests.gd` now expect schema 20 and schema 19 compatibility.
 - Godot 4.4.1 desktop headless editor import passed. Gate, visual smoke, gameplay and device checks were skipped at the owner’s request.
