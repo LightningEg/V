@@ -100,3 +100,7 @@ Original procedural meshes/materials, batched static decoration, MultiMesh groun
 - Navigation accepts all valid indices in the valley grid. A failed nearest-point search returns the grid's exclusive end. Guards retain a path to a stable target until the target moves, the layout revision changes or an empty route needs a retry.
 - The digest now distinguishes worker jobs, nest engagement, infected movement and attack state, worker wounds and Guard attack cooldowns. Nest saves still retain health and clearance between sessions. Engagement, positions inside a fight, wounds and strike timers reset on load. The digest is a replay diagnostic, and equality of active-fight state across save/load is outside this change.
 - Group ids are positive integers. Ordinary group creation and validation use the same domain. The existing maximum save-file size still applies. Invalid target syntax fails decode. A well-formed escort whose Hauler has since changed roles falls back to guarding on restore.
+
+### M3-06 planned builds
+
+The Build sheet reads the sim’s ordered Plans snapshot and sends cancel and reorder commands. The settlement holds each footprint without affecting worker navigation or touching the ledger. On a live tick with a healthy Maker, the head can start after a fresh placement check and a full ledger reservation. The normal construction site handles material delivery and work. Save schema 20 stores the ordered building kind, anchor and rotation. Earlier saves migrate to an empty queue.

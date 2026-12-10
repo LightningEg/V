@@ -97,11 +97,12 @@ func _button(parent: Control, text: String, action: String) -> Button:
 	parent.add_child(button)
 	return button
 
-func show_state(name_text: String, cost_text: String, can_rotate: bool) -> void:
+func show_state(name_text: String, cost_text: String, can_rotate: bool, funded: bool = true) -> void:
 	panel.visible = active
 	title.text = "Place: %s" % name_text
-	info.text = ("Cost %s · " % cost_text if cost_text != "" else "") + ("Good spot." if valid else reason)
+	info.text = ("Cost %s · " % cost_text if cost_text != "" else "") + (("Good spot." if funded else "Waits for materials in Plans.") if valid else reason)
 	info.add_theme_color_override("font_color", Color("#bfe3a4") if valid else Color("#f0b49a"))
+	place_button.text = "✓ Place" if funded else "Plan build"
 	place_button.disabled = not valid
 	rotate_button.disabled = not can_rotate
 

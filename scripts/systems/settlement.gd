@@ -3,6 +3,7 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const MAX_SAVED_SITES := 16
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -30,6 +31,8 @@ var nest_sections: Dictionary={}
 var buildings: Array[Dictionary]=[]
 ## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
 var sites: Array[Dictionary]=[]
+## Unfunded footprints in queue order. They do not participate in navigation.
+var plans: Array[Dictionary]=[]
 var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
@@ -446,7 +449,7 @@ func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i
 			return entry[1]
 	return Vector2i(-1,-1)
 
-func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
+func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictionary:
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
 		return {"ok":false,"reason":"Unknown building."}
@@ -484,7 +487,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
-		for b in buildings+sites:
+		for b in buildings+sites+plans:
 			if b["kind"]=="depot" and not b.get("upgrade",false) and section_of(b["anchor"])==section:
 				return {"ok":false,"reason":"One depot per section."}
 		if planned_count("depot")>=int(cfg["strategy"]["max_depots"]):
@@ -494,6 +497,13 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 		var clearance:=3.5 if point==opportunity_points.back() else 1.5
 		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
 			return {"ok":false,"reason":"Keep opportunity site accessible."}
+	return {"ok":true,"cells":cells,"rect":rect}
+
+func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
+	var footprint_check:=_footprint_preview(kind,anchor,rotated)
+	if not footprint_check["ok"]:
+		return footprint_check
+	var rect: Rect2=footprint_check["rect"]
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
@@ -511,15 +521,15 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	for actor in actors:
 		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
-	var result := {"ok": true, "reason": "Valid placement.", "cells": cells, "rect": rect, "access": access}
+	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
 		result["routes"] = proposed
 	return result
 
-## Finished buildings plus planned sites of a kind (limits count both).
+## Finished buildings, active sites and plans count toward placement limits.
 func planned_count(kind: String) -> int:
 	var count:=0
-	for b in buildings+sites:
+	for b in buildings+sites+plans:
 		if b["kind"]==kind and not b.get("upgrade",false):
 			count+=1
 	return count
@@ -543,6 +553,9 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	if not p["ok"]:
 		last_result=p["reason"]
 		return false
+	return _start_site(kind,anchor,rotated,p)
+
+func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> bool:
 	var id:=site_id(kind,anchor)
 	if not ledger.reserve_for_site(id,cost(kind)):
 		last_result="Insufficient surplus resources."
@@ -554,6 +567,103 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	_rebuild_nav()
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
+	return true
+
+## Strategy placement tries immediate construction, then queues an unfunded footprint.
+func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array) -> String:
+	var check := preview(kind, anchor, rotated, actors)
+	if not check["ok"]:
+		last_result = check["reason"]
+		return ""
+	if can_fund(kind):
+		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
+	for cell in check["cells"]:
+		if site_at(cell) >= 0:
+			last_result = "Occupied or protected cell."
+			return ""
+	_add_plan(kind, anchor, rotated, check)
+	last_result = "%s queued in Plans." % kind.replace("_", " ").capitalize()
+	return "plan_changed"
+
+func can_fund(kind: String) -> bool:
+	var needs := cost(kind)
+	for good in needs:
+		if ledger.available(good) < int(needs[good]):
+			return false
+	return true
+
+func _add_plan(kind: String, anchor: Vector2i, rotated: bool, check: Dictionary) -> void:
+	plans.append({"id":site_id(kind,anchor), "kind":kind, "anchor":anchor, "rotated":rotated,
+		"cells":check["cells"], "rect":check["rect"]})
+	for cell in check["cells"]:
+		occupied[cell] = "plan"
+	revision += 1
+
+func _take_plan(index: int) -> Dictionary:
+	var plan: Dictionary = plans.pop_at(index)
+	for cell in plan["cells"]:
+		occupied.erase(cell)
+	return plan
+
+func _plan_index(id: String) -> int:
+	for index in range(plans.size()):
+		if plans[index]["id"] == id:
+			return index
+	return -1
+
+func cancel_plan(id: String) -> bool:
+	var index := _plan_index(id)
+	if index < 0:
+		last_result = "That plan is no longer waiting."
+		return false
+	_take_plan(index)
+	revision += 1
+	last_result = "Plan cancelled."
+	return true
+
+func reorder_plan(id: String, target: Vector2i) -> bool:
+	var index := _plan_index(id)
+	var destination := -1
+	for i in range(plans.size()):
+		if plans[i]["anchor"] == target:
+			destination = i
+			break
+	if index < 0 or destination < 0 or index == destination:
+		last_result = "Choose another waiting plan."
+		return false
+	var plan: Dictionary = plans.pop_at(index)
+	plans.insert(destination, plan)
+	last_result = "Plans reordered."
+	return true
+
+## Only the head can start. Recheck clearance against today's actors and routes before funding.
+func start_next_plan(actors: Array) -> String:
+	if plans.is_empty() or sites.size() >= MAX_SAVED_SITES or not can_fund(plans[0]["kind"]):
+		return ""
+	var plan := _take_plan(0)
+	if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
+		return plan["id"]
+	plans.push_front(plan)
+	for cell in plan["cells"]:
+		occupied[cell] = "plan"
+	return ""
+
+func plans_snapshot() -> Array[Dictionary]:
+	return plans.duplicate(true)
+
+func restore_plans(records: Array) -> bool:
+	if records.size() > owned.size() * SECTION * SECTION:
+		return false
+	for record in records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool:
+			return false
+		var check := _footprint_preview(record["kind"], record["anchor"], record["rotated"])
+		if not check["ok"]:
+			return false
+		for cell in check["cells"]:
+			if site_at(cell) >= 0:
+				return false
+		_add_plan(record["kind"], record["anchor"], record["rotated"], check)
 	return true
 
 ## Turn a finished site into the real building (the sim has already consumed the materials).
@@ -962,7 +1072,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
-	if site_records.size()>16:
+	if site_records.size()>MAX_SAVED_SITES:
 		return false
 	for record in site_records:
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:

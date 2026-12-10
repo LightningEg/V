@@ -650,7 +650,7 @@ func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
 const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts"]
-const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building"]
+const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
 	return paused_game and boot_ok and not guide_open and not encounter_active and not risk.is_active()
@@ -813,6 +813,10 @@ func _apply_sim_events() -> void:
 				notice = "Hit! -%d HP" % int(event["lost"])
 			"hero_retreat":
 				retreat_to_hq("Stop-loss retreat triggered.")
+			"plan_started":
+				_rebuild_sites()
+				notice = "%s site started." % str(event["kind"]).replace("_", " ").capitalize()
+				_save_if_enabled()
 			"site_completed":
 				_rebuild_sites()
 				_rebuild_buildings()
@@ -1120,7 +1124,7 @@ func _update_hud() -> void:
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points())
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else [])
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -1825,7 +1829,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 				if site != null and _can_undo_site(site):
 					hud.toast.push_action("%s placed" % str(site.kind).replace("_", " ").capitalize(), "Undo",
 						_undo_site.bind(site), _can_undo_site.bind(site))
-			"site_cancelled":
+			"site_cancelled", "plan_changed":
 				_rebuild_sites()
 			"section_claimed":
 				_spawn_section(event["cell"])
@@ -2017,9 +2021,7 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if build_mode.valid and not settlement.opening_complete(faction.first_assigned):
 		build_mode.valid=false
 		build_mode.reason="First deliver wood and scrap yourself and assign a recruit (see the goal)."
-	if build_mode.valid and not _affordable_now(settlement.cost(kind)):
-		build_mode.valid=false
-		build_mode.reason="Good spot, but you need more materials (%s)." % _cost_line(settlement.cost(kind))
+	var funded := settlement.can_fund(kind)
 	var all_valid:=cells.all(func(c): return settlement.valid_cell(c))
 	if not cells.is_empty() and all_valid:
 		var rect:=settlement.building_rect(cells)
@@ -2028,9 +2030,11 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 		build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
 	build_ghost.visible=true
 	var mat: StandardMaterial3D=build_ghost.material_override
-	mat.albedo_color=Color(0.4,0.9,0.55,0.42) if build_mode.valid else Color(0.9,0.35,0.22,0.46)
+	mat.albedo_color=Color(0.4,0.9,0.55,0.42) if funded else Color(0.9,0.76,0.38,0.42)
+	if not build_mode.valid:
+		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
 	var size:=settlement.kind_size(kind)
-	build_mode.show_state(kind.replace("_"," ").capitalize(),_cost_line(settlement.cost(kind)),size.x!=size.y)
+	build_mode.show_state(kind.replace("_"," ").capitalize(),_cost_line(settlement.cost(kind)),size.x!=size.y,funded)
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
@@ -2478,7 +2482,39 @@ func _rebuild_sites() -> void:
 		label.modulate=Color("#f5e4b5")
 		group.add_child(label)
 		_site_views[item["id"]]={"rising":frame,"label":label}
+	_add_plan_views()
 	_update_sites_view()
+
+func _add_plan_views() -> void:
+	var plans := settlement.plans_snapshot()
+	if plans.is_empty():
+		return
+	var tint := StandardMaterial3D.new()
+	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tint.albedo_color = Color("#a9b89580")
+	for item in plans:
+		var rect: Rect2 = item["rect"]
+		var center := rect.get_center()
+		var kind: String = item["kind"]
+		var group := Node3D.new()
+		group.name = "Plan_" + str(item["id"])
+		site_root.add_child(group)
+		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind))
+		var height: float = BUILDING_LOOK.get(kind, BUILDING_LOOK["_default"])["height"]
+		if model == null:
+			_box(group, "Footprint", Vector3(rect.size.x, height, rect.size.y), Vector3(center.x, height / 2, center.y), tint.albedo_color)
+			Art.building(group, kind, rect, height)
+		else:
+			height = maxf(height, model.height)
+		for mesh in group.find_children("*", "MeshInstance3D", true, false):
+			(mesh as MeshInstance3D).material_override = tint
+		var icon := Sprite3D.new()
+		icon.texture = preload("res://assets/look/icons/hourglass.svg")
+		icon.position = Vector3(center.x, height + 0.5, center.y)
+		icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		icon.pixel_size = 0.025
+		icon.no_depth_test = true
+		group.add_child(icon)
 
 func _update_sites_view() -> void:
 	for id in _site_views:

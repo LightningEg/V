@@ -4,6 +4,24 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
+class PlanDrag extends Button:
+	var plan_id: String
+	var destination: Vector2i
+	var reorder: Callable
+
+	func _get_drag_data(_point: Vector2) -> Variant:
+		var preview := Label.new()
+		preview.text = text
+		preview.add_theme_font_size_override("font_size", 16)
+		set_drag_preview(preview)
+		return {"plan":plan_id}
+
+	func _can_drop_data(_point: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.has("plan") and data["plan"] != plan_id
+
+	func _drop_data(_point: Vector2, data: Variant) -> void:
+		reorder.call(data["plan"], destination)
+
 var gear_panel: PanelContainer
 var build_panel: PanelContainer
 var info: Label
@@ -55,6 +73,9 @@ var more_toggle: Button
 var more_box: VBoxContainer
 var build_view := "homes"
 var pave_button: Button
+var plans_toggle: Button
+var plans_rows: VBoxContainer
+var shown_plans: Array[Dictionary] = []
 func _ready() -> void:
 	layer=2
 	gear_panel=_panel()
@@ -82,6 +103,14 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip.add_child(tabs)
+	plans_toggle = _button(build, "Plans", func():
+		plans_rows.visible = not plans_rows.visible
+		_update_plans_caption())
+	plans_toggle.custom_minimum_size.y = 48
+	plans_toggle.hide()
+	plans_rows = VBoxContainer.new()
+	plans_rows.hide()
+	build.add_child(plans_rows)
 	buildings_box = VBoxContainer.new()
 	buildings_box.add_theme_constant_override("separation", 6)
 	build.add_child(buildings_box)
@@ -308,7 +337,7 @@ func _cost(costs: Dictionary) -> String:
 		parts.append("%d %s" % [costs[kind],kind])
 	return " + ".join(parts)
 
-func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array) -> void:
+func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
 	ready_to_build=town.opening_complete(assigned)
 	_assigned=assigned
@@ -341,10 +370,45 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
 		message.text=model.last_result
 	if build_panel.visible:
+		_refresh_plans(plans)
 		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
 		claim_button.disabled=not town.claim_problems(selected,assigned).is_empty()
 		_refresh_cards()
 		_refresh_grid()
+
+func _update_plans_caption() -> void:
+	plans_toggle.text = "Plans · %d %s" % [shown_plans.size(), "▴" if plans_rows.visible else "▾"]
+
+func _refresh_plans(plans: Array[Dictionary]) -> void:
+	if plans == shown_plans:
+		return
+	shown_plans = plans
+	for child in plans_rows.get_children():
+		plans_rows.remove_child(child)
+		child.queue_free()
+	plans_toggle.visible = not plans.is_empty()
+	if plans.is_empty():
+		plans_rows.hide()
+		return
+	_update_plans_caption()
+	for plan in plans:
+		var row := HBoxContainer.new()
+		plans_rows.add_child(row)
+		var drag := PlanDrag.new()
+		drag.plan_id = plan["id"]
+		drag.destination = plan["anchor"]
+		drag.reorder = func(id: String, cell: Vector2i): command.emit("reorder_plan", id, cell, false)
+		drag.text = "≡  " + str(plan["kind"]).replace("_", " ").capitalize()
+		drag.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		drag.custom_minimum_size.y = 48
+		drag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		drag.add_theme_font_size_override("font_size", 16)
+		drag.tooltip_text = "Drag to reorder"
+		row.add_child(drag)
+		var id: String = plan["id"]
+		var cancel := _button(row, "Cancel", func(): command.emit("cancel_plan", id, Vector2i.ZERO, false))
+		cancel.custom_minimum_size = Vector2(86, 48)
+		cancel.size_flags_horizontal = Control.SIZE_FILL
 
 ## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
 func _refresh_cards() -> void:
@@ -399,7 +463,7 @@ func _refresh_cards() -> void:
 		why.text = "" if reason == "not enough goods" else _short_reason(reason)
 		why.visible=why.text!=""
 		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
-		b.disabled = reason not in ["", "not enough goods"]
+		b.disabled = reason not in ["", "not enough goods"] or not ready_to_build
 		# Order: ready to build, then short of goods or the opening, then locked (blueprint or tier).
 		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first"] else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
@@ -464,11 +528,13 @@ func _refresh_grid() -> void:
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
 		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
-	place_button.disabled=not valid_preview or not ready_to_build or not _affordable(settlement.cost(kind))
+	var funded := settlement.can_fund(kind)
+	place_button.disabled=not valid_preview or not ready_to_build
+	place_button.text="Build selected" if funded else "Plan selected"
 	var removal:=settlement.demolition_preview(anchor)
 	demolish_button.disabled=not removal["ok"]
 	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
-	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Insufficient surplus.\n" if not _affordable(settlement.cost(kind)) else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
 ## The claim card: the land's name and what it offers, then either "ready" or every step missing.
 static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:

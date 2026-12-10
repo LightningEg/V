@@ -601,3 +601,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - The clock row shows “Planning (paused)”. Build placement and land claims, People assignments, station stock limits and Trade route edits use the existing controls while paused.
 - Planning commands apply immediately and successful edits use the current save path. The simulation clock and physical movement remain paused. Placement still follows the existing opening, land and stock rules, with unpaid build queues scheduled for M3-06.
 - Imported the project in Godot 4.4.1. Tests, portrait smoke and device verification were deferred at the owner's request.
+
+## 2026-12-10 — M3-06 · Planned builds
+
+- A valid but unaffordable building now queues a translucent footprint. The Plans row supports drag ordering and free cancellation. A healthy Maker can start the first plan when its full cost can be reserved and its placement is still safe. Existing construction delivery and work apply after promotion.
+- Save schema 20 preserves plan order and rotation. Earlier saves migrate with an empty queue.
+- Godot 4.4.1 desktop headless editor import passed. Gate, visual smoke, gameplay and device checks were skipped at the owner’s request.
