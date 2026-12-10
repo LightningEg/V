@@ -157,12 +157,16 @@ func _run() -> void:
 		guard += 1
 	check(cs.delivered_total() > 0, "fixture: part of the materials was delivered")
 	var all_before := everywhere(cancel, "wood") + everywhere(cancel, "scrap")
-	check(cancel.cancel_site(cs.id) and cancel.settlement.sites.is_empty() and cancel.sites.is_empty(), "cancelling removes the site")
-	check(cancel.inventory.site_reserved_total("wood") == 0 and cancel.inventory.site_reserved_total("scrap") == 0, "cancelling releases the reservation")
-	check(everywhere(cancel, "wood") + everywhere(cancel, "scrap") == all_before, "cancelling destroys nothing: delivered goods return, goods in transit stay with their carrier")
+	var spent := 0
+	for good in cs.delivered:
+		spent += int(cs.delivered[good]) - floori(float(cs.delivered[good]) * float(cfg["strategy"]["demolition_refund"]))
+	check(not cancel.cancel_site(cs.id) and cancel.sites.has(cs.id), "the first delivery ends free Undo")
+	check(cancel.demolish_site(cs.id) and cancel.settlement.sites.is_empty() and cancel.sites.is_empty(), "demolition removes the started site")
+	check(cancel.inventory.site_reserved_total("wood") == 0 and cancel.inventory.site_reserved_total("scrap") == 0, "demolition releases unused reservations")
+	check(everywhere(cancel, "wood") + everywhere(cancel, "scrap") == all_before, "salvage, consumed materials and cargo account for every delivered unit")
 	run(cancel, 2000)
-	check(cancel.inventory.stock_total() + cancel.inventory.cargo_total() == c_wood and cancel.settlement.preview("depot", Vector2i(8, 10), false)["ok"], "after the carrier returns the goods, stock is exactly as before and the cells are free again")
-	# Cancel refused (atomically) when the refund cannot fit.
+	check(cancel.inventory.stock_total() + cancel.inventory.cargo_total() == c_wood - spent and cancel.settlement.preview("depot", Vector2i(8, 10), false)["ok"], "the carrier returns its cargo, the normal demolition cost is charged and the cells are free")
+	# Demolition is refused atomically when the refund cannot fit.
 	var tight := make(208, 0, 0)
 	tight.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
 	tight.inventory.receive_worker("wood", 12)
@@ -174,7 +178,7 @@ func _run() -> void:
 	tight.step()
 	tight.inventory.receive_worker("food", tight.inventory.free_storage())
 	var before_refuse := everywhere(tight, "wood")
-	check(not tight.cancel_site(ts.id) and tight.sites.has(ts.id) and everywhere(tight, "wood") == before_refuse, "a cancel that cannot return the delivered goods is refused and changes nothing")
+	check(not tight.demolish_site(ts.id) and tight.sites.has(ts.id) and everywhere(tight, "wood") == before_refuse, "a demolition that cannot fit the refund is refused and changes nothing")
 
 	# --- Fast-forward: 16x equals 1x step for step.
 	var slow := make(209)

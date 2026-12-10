@@ -40,8 +40,8 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M2-13 | Clean UI rules sweep | S | M2-01 … M2-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (74694a7) |
 | M3-01 | Build sheet: category strip and model cards | M | M2-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (40da95a) |
 | M3-02 | Ghost starts at the best spot | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (e19d0be) |
-| M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (this commit) |
-| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
+| M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (efd3086) |
+| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (this commit) |
 | M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
 | M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
 | M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |

@@ -792,16 +792,21 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 		var level_cost:=cost(kind,level)
 		for key in level_cost:
 			spent[key]=int(spent.get(key,0))+int(level_cost[key])
-	var refund: Dictionary={}
-	var total:=0
-	for key in spent:
-		var amount:=floori(float(spent[key])*float(cfg["strategy"]["demolition_refund"]))
-		if amount>0:
-			refund[key]=amount
-			total+=amount
+	var refund := demolition_refund(spent)
+	var total := 0
+	for amount in refund.values():
+		total += int(amount)
 	if ledger.stock_total()+total>cap:
 		return {"ok":false,"reason":"Free storage for the reduced capacity and refund.","refund":refund}
 	return {"ok":true,"reason":"Remove "+kind.replace("_"," ")+" and recover materials.","refund":refund,"cap":cap,"index":index}
+
+func demolition_refund(spent: Dictionary) -> Dictionary:
+	var refund := {}
+	for good in spent:
+		var amount := floori(float(spent[good]) * float(cfg["strategy"]["demolition_refund"]))
+		if amount > 0:
+			refund[good] = amount
+	return refund
 
 func demolish(cell: Vector2i) -> bool:
 	var p:=demolition_preview(cell)

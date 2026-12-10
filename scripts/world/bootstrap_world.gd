@@ -1474,29 +1474,62 @@ func _card_action(id: String) -> void:
 	_refresh_selection()
 	_update_hud()
 
-## Cancel the selected construction site; delivered materials return, the reservation is released.
-func _cancel_selected_site() -> void:
-	if str(selection.get("type",""))!="site":
+var _armed_site = null
+
+func _can_undo_site(site) -> bool:
+	return not encounter_active and not risk.is_active() and not guide_open and sim.sites.get(site.id) == site and sim.site_removal_preview(site.id)["undo"]
+
+func _undo_site(site) -> void:
+	if _can_undo_site(site):
+		_remove_selected_site(site, "cancel_site")
+
+func _remove_selected_site(site, action: String) -> void:
+	if encounter_active or risk.is_active() or guide_open:
 		return
-	for item in settlement.sites:
-		if item["id"]==str(selection["id"]):
-			var result:=_run_command({"cmd":"strategy","action":"cancel_site","id":"","cell":item["anchor"]})
-			notice=result["reason"]
-			if result["ok"]:
-				selection={}
-				_rebuild_sites()
+	var result := _run_command({"cmd": "strategy", "action": action, "cell": site.anchor})
+	notice = result["reason"]
+	if result["ok"]:
+		if selection.get("type") == "site" and selection.get("id") == site.id:
+			selection = {}
+		_armed_site = null
+		_save_if_enabled()
+	_update_hud()
+
+func _cancel_selected_site() -> void:
+	if selection.get("type") != "site":
+		return
+	var site = sim.sites.get(selection["id"])
+	if site == null:
+		return
+	var removal := sim.site_removal_preview(site.id)
+	if removal["undo"]:
+		_undo_site(site)
+	elif removal["ok"]:
+		if _armed_site == site:
+			_remove_selected_site(site, "demolish")
+		else:
+			_armed_site = site
 			_refresh_selection()
-			return
 
 func _refresh_selection() -> void:
 	if selection_card==null:
 		return
-	if str(selection.get("type",""))=="site":
-		var text:=_selection_text()
-		if text.is_empty():
-			selection={}
-		selection_card.show_text(text,"Cancel site · materials return to storage" if not text.is_empty() else "")
-		return
+	if selection.get("type") == "site":
+		var site = sim.sites.get(selection["id"])
+		if site != _armed_site:
+			_armed_site = null
+		if site != null:
+			var removal := sim.site_removal_preview(site.id)
+			var caption := "Undo" if removal["undo"] else "Demolish site"
+			var detail := str(removal["reason"])
+			if _armed_site == site and detail.is_empty():
+				caption = "Confirm demolition"
+				var refund: Dictionary = removal["refund"]
+				detail = "Refund · " + (_cost_line(refund) if not refund.is_empty() else "none")
+			var text := _selection_text()
+			selection_card.show_text(text if detail.is_empty() else text + "\n" + detail, caption, removal["ok"])
+			return
+	_armed_site = null
 	var model:=_card_model()
 	if model.is_empty():
 		selection={}
@@ -1767,7 +1800,13 @@ func _run_command(command: Dictionary) -> Dictionary:
 				_rebuild_buildings()
 			"building_placed":
 				_spawn_building(settlement.buildings[int(event["index"])])
-			"site_placed", "site_cancelled":
+			"site_placed":
+				_rebuild_sites()
+				var site = sim.sites.get(event["id"])
+				if site != null and _can_undo_site(site):
+					hud.toast.push_action("%s placed" % str(site.kind).replace("_", " ").capitalize(), "Undo",
+						_undo_site.bind(site), _can_undo_site.bind(site))
+			"site_cancelled":
 				_rebuild_sites()
 			"section_claimed":
 				_spawn_section(event["cell"])

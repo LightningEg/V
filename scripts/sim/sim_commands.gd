@@ -120,7 +120,9 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					_event(result, "site_cancelled")
 		"demolish":
 			if settlement.site_at(cell) >= 0:
-				success = sim.cancel_site(settlement.sites[settlement.site_at(cell)]["id"])
+				success = sim.demolish_site(settlement.sites[settlement.site_at(cell)]["id"])
+				if success:
+					_event(result, "site_cancelled")
 				result["ok"] = success
 				result["reason"] = settlement.last_result
 				return
