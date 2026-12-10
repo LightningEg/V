@@ -613,3 +613,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Relaxed nests are dormant and keep damage through dawn. Worker routes detour outside uncleared danger rings. The hero can enter the ring and attack deliberately with the existing control. Clearing a nest removes its routing and claim restrictions. The guided clearing flow belongs to M5-03.
 - Older saved worker routes that intersect a Relaxed ring are recalculated. Save format remains schema 20. Standard and Challenge keep their prior combat behavior. `phaseD_tests.gd` now explicitly uses Standard for its existing active-nest fixtures.
 - Godot 4.4.1 desktop headless editor import passed. The gate, 120-minute acceptance run, visual smoke and device checks were skipped at the owner’s request.
+
+## 2026-12-10 — M4-02 · Open villages on the first stall visit
+
+- Revealing a village puts it on the map. The hero’s first stall visit opens that village for routes, and route commands refuse a revealed village with “Visit the stall first.”
+- Schema 21 persists the open villages. Older saves restore recorded blueprint vendors and grandfather previously revealed villages when the old aggregate trade count includes goods trades. The old format cannot identify those partners individually.
+- The existing Phase C route fixtures now visit the destination. Fixed-version assertions in `r1_m0_tests.gd` and `r1_m1_tests.gd` expect schema 21 and preserve schema 20 compatibility. Godot 4.4.1 desktop headless editor import passed. The gate, visual smoke, gameplay and device checks were skipped at the owner’s request.

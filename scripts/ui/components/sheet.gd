@@ -25,7 +25,7 @@ var _bottom_inset := 0.0
 const EMPTY_HINTS := {
 	"faction": "No one to manage yet.",
 	"build": "Nothing to build here yet.",
-	"routes": "No trade yet. Find a village, then build a Trading post.",
+	"routes": "No trade yet. Visit a village stall, then build a Trading post.",
 	"valley": "Walk out of town to see the valley.",
 	"facts": "Nothing to report yet.",
 }

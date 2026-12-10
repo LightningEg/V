@@ -775,6 +775,9 @@ func _apply_sim_events() -> void:
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
 				_refresh_neighbor_views()
+			"neighbor_opened":
+				notice = "%s is open for trade." % sim.neighbors.def(event["id"])["name"]
+				_save_if_enabled()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
