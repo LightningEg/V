@@ -596,3 +596,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - An untouched site can be undone from its card or a four-second toast. Undo releases the reservation and reroutes any loaded worker without discarding cargo. A delayed toast cannot undo a replacement site on the same cell.
 - After the first delivery, the card uses two-tap demolition. It applies the existing refund rate to material actually delivered, releases unused reservations and refuses the transaction if the refund cannot fit.
 - Updated the old construction fixture that expected lossless cancellation after delivery. Tests, portrait smoke and device verification were deferred at the owner's request.
+
+## 2026-12-10 · M3-05 · Planning while paused
+- The clock row shows “Planning (paused)”. Build placement and land claims, People assignments, station stock limits and Trade route edits use the existing controls while paused.
+- Planning commands apply immediately and successful edits use the current save path. The simulation clock and physical movement remain paused. Placement still follows the existing opening, land and stock rules, with unpaid build queues scheduled for M3-06.
+- Imported the project in Godot 4.4.1. Tests, portrait smoke and device verification were deferred at the owner's request.
