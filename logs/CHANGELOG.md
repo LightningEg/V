@@ -683,3 +683,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Hub card: a warehouse's selection card now adds "Keeps: wood 12 · scrap 4" and "Used by: Sawmill, 2 Houses" (`card_data.gd hub_lines`).
 - Tests: `r1_m4_tests.gd` 145 checks (a Camp beside a far warehouse delivers there; a nearly full warehouse sends the remainder to HQ and a full one everything; a sawmill takes input from its warehouse then HQ and gives output to it; a Trader loads at the nearest hub then the next; hub card text; no loss of planks or stored wood over 600 hauling steps). No existing test was changed.
 - Not done on purpose (R2): the 2-day local-need balancing between hubs and Hauler hub-to-hub trips. Not verified: bot baselines not re-measured; no device check. Hubs are ranked from the Camp's, station's or house's own point, so a building in a section with no path to a warehouse falls back to HQ-biased planar distance.
+
+## 2026-12-10 — Fix the two failing gate tests that blocked CI (and the APK)
+
+- CI stops at the first failing regression step, so `release_tests` (30/31) and `construction_tests` (47/48) kept the Android export from running. Both were test-side:
+  - `release_tests`: the raster check compared the worker grid with the building blocks only; since M4-01 that grid also keeps out of calm nests' rings (radius + 0.5 m). The test now adds those rings to the expected blocked cells.
+  - `construction_tests` (cancel fixture): unassigned people gather on their own since M1-13, adding goods to the account the test balances. The fixture now sets the other people to Hauler.
+- Result: `release_tests` 31/31, `construction_tests` 48/48 (Godot 4.4.1 headless, desktop). No game code changed.

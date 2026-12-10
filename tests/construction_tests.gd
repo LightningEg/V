@@ -150,6 +150,9 @@ func _run() -> void:
 	var c_wood: int = cancel.inventory.stock_total()
 	cancel.place_site("depot", Vector2i(8, 10), false)
 	assign(cancel, 0, "transporter")
+	# Unassigned people gather on their own now (M1-13), which would add goods to this account.
+	for other in range(1, cancel.workers.size()):
+		assign(cancel, other, "hauler")
 	var cs = cancel.sites[cancel.site_ids()[0]]
 	var guard := 0
 	while cs.delivered_total() == 0 and guard < 4000:

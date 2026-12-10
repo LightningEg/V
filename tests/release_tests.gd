@@ -199,6 +199,9 @@ func _run() -> void:
 				var blocked:=x==-16 or x==79 or y==-16 or y==79
 				for rect in grid.get_meta("blocks"):
 					blocked=blocked or rect.grow(0.7).has_point(p)
+				# M4-01: the worker grid also keeps out of calm nests' rings (radius + 0.5 m buffer).
+				for center in grid.get_meta("calm_nests",[]):
+					blocked=blocked or (center as Vector2).distance_squared_to(p)<=pow(town.calm_nest_radius+0.5,2)
 				exact=exact and grid.is_point_solid(Vector2i(x,y))==blocked
 	check(exact,"optimized raster equals original for every grid cell")
 	var route:=town.worker_path(Settlement.HQ,Settlement.GOALS["wood"])
