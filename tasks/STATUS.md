@@ -48,8 +48,8 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M4-02 | A village opens on the hero's first visit | S | — | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (7e2a654) |
 | M4-03 | Stall sheet with price words (U4, U26) | M | M2-02, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-04 | The Trader job runs routes owned by the Trading post | L | M1-01, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
-| M4-05 | Route cards (U6-lite, U25) | M | M4-04, M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | doing (claude/bold-franklin-w4ssn4) |
-| M4-06 | Route line on the map (read-only) | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | doing (claude/bold-franklin-w4ssn4) |
+| M4-05 | Route cards (U6-lite, U25) | M | M4-04, M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
+| M4-06 | Route line on the map (read-only) | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-07 | Friendship 150 / 500 | M | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-08 | Remove caravans | M | M4-07 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-09 | Requests and the wanderer's direction hint | S | M4-07, M4-08 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
