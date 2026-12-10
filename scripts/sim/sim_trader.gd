@@ -156,9 +156,19 @@ static func arrive(w, sim) -> void:
 		_abort(w)
 		return
 	var stops: Array = route["stops"]
+	var there: Vector3 = leg["point"]
+	if Vector2(w.position.x - there.x, w.position.z - there.z).length() > 1.0:
+		_abort(w)  # never trade or deposit away from the stop
+		return
 	match str(leg["phase"]):
 		"load_home":
-			var got: int = sim.inventory.take_from_holder(str(leg["holder"]), str(leg["good"]), int(leg["qty"]))
+			# Recheck the line: other spending may have used the surplus on the way.
+			var floor_at := 0
+			for e in stops[0]["load"]:
+				if str(e["good"]) == str(leg["good"]):
+					floor_at = int(e.get("floor", 0))
+			var spare: int = mini(sim.inventory.available(str(leg["good"])), int(sim.inventory.stock_snapshot().get(str(leg["good"]), 0)) - floor_at)
+			var got: int = sim.inventory.take_from_holder(str(leg["holder"]), str(leg["good"]), mini(int(leg["qty"]), maxi(0, spare)))
 			if got > 0:
 				w.cargo = got
 				w.cargo_kind = str(leg["good"])

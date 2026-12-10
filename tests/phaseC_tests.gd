@@ -206,7 +206,7 @@ func _save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	visit_stall(world.sim, "greenrow")
-	world.sim.workers[0].request_role("trader")
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "trader", "quantity": 1})
 	world.sim.neighbors.routes = [Neighbors.route_from_rule({"trade": "greenrow", "sell": "planks", "sell_above": 8, "buy": "food", "buy_below": 12}, 0, 8)]
 	world.sim.neighbors.routes[0]["id"] = 1
 	world.sim.neighbors.next_route_id = 2
