@@ -15,7 +15,7 @@ Each card is one focused change: usually one commit, sometimes two. Cards are gr
    - data lives in `data/*.json` with defaults in `scripts/core/balance_config.gd`.
 3. **Save format:** any new or changed saved field → bump `VERSION` in `scripts/core/session_save.gd`, add the old version to `LEGACY_VERSIONS`, write a migration, and add a test that loads an old-format save.
 4. **Never weaken a test.** If a test encodes a rule the owner changed (the card says so), update it, and name the test and the rule in your commit message.
-5. Run the **full gate** (§3) and, for anything visible, the **visual smoke**. Both must be green.
+5. Run the **quick gate** (§3) and, for anything visible, the **visual smoke**. Both must be green.
 6. Append to `logs/CHANGELOG.md`:
    - card id
    - what changed
@@ -33,12 +33,13 @@ curl -fL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds
 unzip -q -o /tmp/godot.zip -d /tmp && export GODOT=/tmp/Godot_v4.4.1-stable_linux.x86_64
 "$GODOT" --version                                    # must start with 4.4.1.stable
 "$GODOT" --headless --path . --editor --import --quit # first time, and after adding assets
-GODOT=$GODOT tests/run_gate.sh                         # every suite must show rc=0 bad=0
+GODOT=$GODOT tests/run_gate.sh                         # quick gate (~3 min, parallel); every suite must show rc=0 bad=0
+# GODOT=$GODOT tests/run_gate.sh --long                # adds the long bot runs; only when the card touches economy pacing or the owner asks
 # visual smoke (rendered); needs xvfb-run (apt-get install -y xvfb if missing)
 LIBGL_ALWAYS_SOFTWARE=1 timeout 120s xvfb-run -a -s "-screen 0 1280x1280x24" "$GODOT" --path . \
   --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/visual_smoke.gd -- --no-autosave
 ```
-Reference bot pacing report: `"$GODOT" --headless --path . --script res://tests/m7_report.gd -- --minutes=120 --seed=7` (check the script for its current flags; see `logs/09_BOT_BASELINE.md`). CI runs on pushes to `ccr-*`, `phase1/**` and `prototype/v0.1`.
+Reference bot pacing report: `"$GODOT" --headless --path . --script res://tests/m7_report.gd -- --minutes=120 --seed=7` (check the script for its current flags; see `logs/09_BOT_BASELINE.md`). CI runs on pushes to `main`, `claude/**`, `ccr-*` and `phase1/**`.
 
 ## 4. Rules that never bend
 (AGENTS.md and master §1.1.)
@@ -52,7 +53,7 @@ Reference bot pacing report: `"$GODOT" --headless --path . --script res://tests/
 - **No offline simulation;** the app pauses when closed.
 - Android-first Godot 4.4.1, GL Compatibility; touch ≥ 48 px, text ≥ 15 px.
 - **Stay in scope:** no new game systems beyond the card; if the design seems wrong, write it in `STATUS.md` → *Questions for the owner* and carry on with the card as written.
-- No force-push, no merging into `main`, no PRs unless the owner asks.
+- `main` is the working line: start from the latest `main` and bring finished work back to it. No force-push.
 - **Never claim a test you did not run.** Desktop/headless results are not device results.
 
 ## 5. Card format
@@ -70,4 +71,4 @@ Don't — the traps.
 **Size:** S ≈ under 150 changed lines; M ≈ 150–400; L = consider splitting (the card says how).
 
 ## 6. Prompt for starting a Sonnet session
-> You are working on Project Outpost (Godot 4.4.1, repo LightningEg/V). Read `AGENTS.md`, `tasks/README.md` and `tasks/STATUS.md`. Do card **<ID>** (or the next ready card if none is given) exactly as `tasks/README.md` describes: tests first, full gate green, changelog with real counts, status board updated, push to your branch. Stop and list questions in `STATUS.md` instead of inventing design.
+> You are working on Project Outpost (Godot 4.4.1, repo LightningEg/V). Read `AGENTS.md`, `tasks/README.md` and `tasks/STATUS.md`. Do card **<ID>** (or the next ready card if none is given) exactly as `tasks/README.md` describes: tests first, quick gate green, changelog with real counts, status board updated, bring it to `main`. Stop and list questions in `STATUS.md` instead of inventing design.

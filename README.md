@@ -54,4 +54,4 @@ Verified source: 309553a54e42a3bdb07034a7f974bd0c6f318dce0d6bf457ee588e0d8f59704
 - [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md): the complete game design (v2.0, authoritative).
 - [PHASE2_BRIEF.md](PHASE2_BRIEF.md): implementation brief for Phase 2 (economy, mechanics only); [SONNET_PROMPT_PHASE1.md](SONNET_PROMPT_PHASE1.md): Phase 1 brief; [ASSET_BRIEF.md](ASSET_BRIEF.md): asset designer brief.
 - [GAME_BLUEPRINT.md](GAME_BLUEPRINT.md), [DESIGN_DIRECTION.md](DESIGN_DIRECTION.md): superseded earlier drafts (history).
-- Code and knowledge base: this branch (`prototype/v0.1`); see [logs/README.md](logs/README.md).
+- Code and knowledge base: `main` (the working line); see [logs/README.md](logs/README.md).

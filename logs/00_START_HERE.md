@@ -21,7 +21,7 @@ Think → act → automate → observe → optimize. The intended appeal is plan
 Demo v0.20, all P0–P11 implemented. 684 verified assertions, including live physics, entire starting-stock demo journey, full-map coherence, release adversarial/balance and actual desktop-rendered portrait tests. Android ARM64 and Windows x64 artifacts built. Test-signed only. Real Android device FPS/heat/touch/cutouts, human fun/pacing and Windows GUI launch not verified. Balance remains provisional. Feature freeze: prioritize observed bugs and usability rather than adding systems blindly.
 
 ## Fast start for another agent
-1. Fetch the latest `prototype/v0.1` head and inspect changed files since this snapshot. Do not assume the snapshot is still newest.
+1. Fetch the latest `main` head (the working line since 2026-12-10) and inspect changed files since this snapshot. Do not assume the snapshot is still newest.
 2. Read 01, 02 and 03; identify the relevant subsystem, its tests and current rules.
 3. Run/import with Godot 4.4.1 or use the repository CI. Do not claim tests without logs.
 4. Implement a narrow change, add regression coverage, rerun full gate, document evidence and limitations.
