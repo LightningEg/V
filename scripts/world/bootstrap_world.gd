@@ -156,8 +156,7 @@ var _auto_suggest_placement := false
 var management_sheet: Sheet
 var valley_panel: PanelContainer
 var valley_map: ValleyMap
-var _context_stall := ""
-var _stall_dismissed := false
+var _open_stall_id := ""
 var build_mode: BuildModeUI
 var build_grid: MultiMeshInstance3D
 var _build_drag := false
@@ -442,6 +441,7 @@ func _ready() -> void:
 	neighbor_panel.name="NeighborPanel"
 	add_child(neighbor_panel)
 	neighbor_panel.trade.connect(neighbor_trade)
+	neighbor_panel.dismissed.connect(_close_stall)
 	_build_neighbor_views()
 	_build_nest_views()
 	hud.speed_command.connect(cycle_observation_speed)
@@ -524,6 +524,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			close_guide()
 		elif hud.menu.visible:
 			hud.close_menu()
+		elif not _open_stall_id.is_empty():
+			_close_stall()
 		elif management_open:
 			set_management(false)
 		else:
@@ -627,6 +629,8 @@ func _notification(what: int) -> void:
 			close_guide()
 		elif hud.menu.visible:
 			hud.close_menu()
+		elif not _open_stall_id.is_empty():
+			_close_stall()
 		elif management_open:
 			set_management(false)
 		else:
@@ -863,6 +867,11 @@ func _update_gather(delta: float) -> void:
 
 ## Interaction text and node highlights derived from sim state (no state changes).
 func _refresh_gather_view() -> void:
+	var stall := sim.neighbors.at_post()
+	if not stall.is_empty() and not guided_return:
+		_highlight([])
+		interaction = "Trade at %s’s stall." % sim.neighbors.def(stall)["name"]
+		return
 	var targets:=sim.hero_work.selected(sim)
 	_highlight(targets if inventory.cargo_total() < inventory.cargo_capacity and not guided_return else [])
 	if guided_return:
@@ -1153,10 +1162,11 @@ func _update_hud() -> void:
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	trade_panel.refresh(self,not management_open and not paused_game)
 	var context := sim.context_snapshot()
-	if _context_stall != context["stall"]:
-		_context_stall = context["stall"]
-		_stall_dismissed = false
-	neighbor_panel.refresh(self, not management_open and not paused_game and not build_mode.active and not _stall_dismissed)
+	var stall_id: String = context["stall"]
+	var stall_available := not stall_id.is_empty() and manage_available() and not management_open and not paused_game and not build_mode.active and not hud.menu.visible
+	if not stall_available or _open_stall_id != stall_id:
+		_open_stall_id = ""
+	var stall_open := not _open_stall_id.is_empty()
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -1191,6 +1201,7 @@ func _update_hud() -> void:
 		p.offset_bottom = -margins.w - hud.navigation_height()
 	management_sheet.world_hit_area.position.y = panel_top
 	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
+	neighbor_panel.refresh(sim.neighbors.stall_snapshot() if stall_open else {}, margins, hud.navigation_height(), panel_top)
 	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
 	if segments_view!=_segments_for:
 		_segments_for=segments_view
@@ -1199,10 +1210,10 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"])
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active or stall_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"])
 	mobile.manage_button.hide()
-	if manage_available() and not paused_game and not management_open and not build_mode.active:
-		if not _context_stall.is_empty():
+	if manage_available() and not paused_game and not management_open and not build_mode.active and not stall_open:
+		if stall_available:
 			mobile.show_context("stall", "Trade")
 		elif context["near_nest"]:
 			mobile.show_context("clearing", "Lead clearing", false)
@@ -2268,13 +2279,19 @@ func _fetch_offered() -> bool:
 			return true
 	return false
 
+func _close_stall() -> void:
+	_open_stall_id = ""
+	_update_hud()
+
 func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
 		"stall":
-			if not sim.neighbors.at_post().is_empty() and not encounter_active and not risk.is_active():
-				_stall_dismissed = neighbor_panel.panel.visible
+			var id := sim.neighbors.at_post()
+			if not id.is_empty() and manage_available() and not management_open and not build_mode.active:
+				_open_stall_id = id
+				mobile.cancel()
 		"fetch":
 			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
 			notice=fetched["reason"]
@@ -3352,9 +3369,11 @@ func neighbor_trade(action: String,id: String,good: String,qty: int) -> Dictiona
 	if action=="blueprint":
 		command["building"]=good
 	var result:=_run_command(command)
-	neighbor_panel.message.text=str(result.get("reason",""))
+	neighbor_panel.set_message(str(result.get("reason","")))
 	if result.get("ok",false):
 		sound.feedback("deposit")
+		_save_if_enabled()
+	_update_hud()
 	return result
 
 ## Phase B: each neighbor is a small village (houses, a market stall at its trading post and a

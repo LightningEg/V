@@ -95,3 +95,7 @@ The developer map, current gameplay journey and proposed work orders are in the 
 ### M4-01 Relaxed valley nests
 
 Uncleared nests hold their section and block the short road for workers and Traders. The hero can walk inside the ring and use the existing attack control to strike deliberately. Relaxed nests stay still, deal no damage and keep their wounds across dawns. Clearing one removes its claim and routing restrictions. On Standard and Challenge the existing nest combat and dawn healing still apply.
+
+### M4-03 village stall sheet
+
+At a village stall, Trade opens the existing half sheet with a village portrait icon, separate buy and sell columns, and a pack and coin summary. The pill shows the next unit’s coin quote and the stock-driven cheap, fair or high band. Bands use each side’s unrounded price relative to its usual rate, so normal stock reads fair before rounding and the spread. The sell actions only appear for goods the hero carries. Auto-gathering pauses at the stall.

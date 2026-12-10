@@ -174,6 +174,43 @@ func sell_total(id: String, good: String, qty: int) -> int:
 		total += sell_price_at(id, good, stock + i)
 	return total
 
+## Both quotes drift around their usual rate. Apply the market band before
+## the buy/sell spread and whole-coin rounding so target stock reads "fair".
+static func price_band(relative_price: float) -> String:
+	if relative_price < 0.85:
+		return "cheap"
+	if relative_price > 1.15:
+		return "high"
+	return "fair"
+
+func stall_snapshot() -> Dictionary:
+	var id := at_post()
+	if id.is_empty():
+		return {}
+	var village := def(id)
+	var cargo: Dictionary = sim.inventory.cargo_snapshot()
+	var stock: Dictionary = places[id]["stock"]
+	var sells: Array[Dictionary] = []
+	for good in village["sells"]:
+		var have: int = stock[good]
+		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have)),
+			"buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
+	var buys: Array[Dictionary] = []
+	for good in village["wants"]:
+		var have: int = stock[good]
+		var carried: int = cargo.get(good, 0)
+		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_factor(id, good, have)), "carried": carried}
+		if carried > 0:
+			row["sell_one"] = sell_problem(id, good, 1)
+			row["sell_all"] = sell_problem(id, good, carried)
+		buys.append(row)
+	var blueprints: Array[Dictionary] = []
+	for building in village["blueprints"]:
+		blueprints.append({"kind": building, "price": village["blueprints"][building],
+			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
+	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
+		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity}
+
 # --- trading ------------------------------------------------------------------------------
 func buy_problem(id: String, good: String, qty: int) -> String:
 	if not places.has(id) or not def(id)["sells"].has(good) or qty < 1:
