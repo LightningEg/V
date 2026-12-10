@@ -585,3 +585,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Placement starts at a valid cell near the hero. Camps select the valid entrance that reaches the most gatherable raw units, with nearer cells breaking ties.
 - The Camp ring and list use the same entrance, reach and field query as a built Camp. The ring follows the ghost and the list updates when fields change.
 - Tests, portrait smoke and device verification were deferred at the owner's request.
+
+## 2026-12-10 · M3-03 · Placement route facts
+- The projected ghost tag displays the actual worker path time to inputs and storage. Houses display storage only. Opening the tag shows the individual legs and includes a Trading post leg when a route uses the good.
+- Comparisons use valid cells within 16 m. Green is within 2 seconds, amber within 8 seconds and coral beyond that. The ground arrow appears when a valid candidate saves at least 4 seconds. Input and storage use the navigation grid with the proposed footprint in place.
+- Cached route facts and incremental comparisons run during placement. A suggested start can move to the best nearby candidate before the player takes control. Camps keep the reach-first start.
+- Tests, portrait smoke and device verification were deferred at the owner's request.

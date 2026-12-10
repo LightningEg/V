@@ -16,6 +16,10 @@ var panel: PanelContainer
 var title: Label
 var info: Label
 var camp_reach: Label
+var trip_tag: Button
+var trip_dot: Label
+var trip_details: Label
+var _details_open := false
 var place_button: Button
 var rotate_button: Button
 
@@ -31,6 +35,7 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
@@ -40,6 +45,8 @@ func _ready() -> void:
 	camp_reach = _label(column, "", 15)
 	camp_reach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	camp_reach.hide()
+	trip_details = _label(column, "", 15)
+	trip_details.hide()
 	_label(column, "Drag the outline or tap the ground to move it.", 15).modulate = Color(1, 1, 1, 0.75)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -51,6 +58,22 @@ func _ready() -> void:
 	column.add_child(row2)
 	_button(row2, "✕ Cancel", "cancel")
 	place_button = _button(row2, "✓ Place", "place")
+	trip_tag = Button.new()
+	trip_tag.custom_minimum_size = Vector2(160, 48)
+	trip_tag.focus_mode = Control.FOCUS_NONE
+	trip_tag.add_theme_font_size_override("font_size", 15)
+	trip_tag.pressed.connect(func():
+		_details_open = not _details_open
+		trip_details.visible = _details_open)
+	add_child(trip_tag)
+	trip_dot = Label.new()
+	trip_dot.text = "●"
+	trip_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	trip_tag.add_child(trip_dot)
+	trip_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	trip_dot.offset_left = -27
+	trip_dot.offset_top = -9
+	trip_tag.hide()
 	panel.visible = false
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -92,8 +115,46 @@ func show_camp_reach(counts: Dictionary) -> void:
 			parts.append("%d %s" % [counts[key], "scrap " + key if key == "piles" else key])
 	camp_reach.text = "In reach: " + (", ".join(parts) if not parts.is_empty() else "no fields")
 
+func show_trip(current: Dictionary, better: Dictionary, compared: bool, point: Vector2, hud_bottom: float) -> void:
+	if current.is_empty() or not current.has("storage"):
+		trip_tag.hide()
+		trip_details.hide()
+		return
+	var seconds: float = current["total"]
+	trip_tag.text = "Round trip %d s     " % roundi(seconds) if is_finite(seconds) else "No route     "
+	var difference := 0.0
+	if not better.is_empty():
+		difference = seconds - float(better["total"])
+	var tint := Color("#8baf83") if difference <= 2.0 else (Color("#f0c776") if difference <= 8.0 else Color("#ef8f78"))
+	if not compared:
+		tint = Color("#a9b895")
+	trip_dot.add_theme_color_override("font_color", tint if is_finite(seconds) else Color("#ef8f78"))
+	trip_tag.reset_size()
+	var margins := SafeArea.margins(get_viewport())
+	var width := get_viewport().get_visible_rect().size.x
+	var room_top := hud_bottom + 6.0
+	var room_bottom := maxf(room_top, panel.position.y - trip_tag.size.y - 8.0)
+	trip_tag.position = Vector2(
+		clampf(point.x - trip_tag.size.x * 0.5, margins.x, maxf(margins.x, width - margins.z - trip_tag.size.x)),
+		clampf(point.y - trip_tag.size.y, room_top, room_bottom))
+	trip_tag.show()
+	var parts: PackedStringArray = []
+	if current["needs_input"]:
+		parts.append(_trip_part("Walk to input", current["input"]))
+	parts.append(_trip_part("Walk to storage", current["storage"]))
+	if current["uses_post"]:
+		parts.append(_trip_part("Walk to the Trading post", current["post"]))
+	trip_details.text = "\n".join(parts)
+	trip_details.visible = _details_open
+
+func _trip_part(label: String, seconds: float) -> String:
+	return "%s · %d s" % [label, roundi(seconds)] if is_finite(seconds) else "%s · no route" % label
+
 func hide_bar() -> void:
-	panel.visible = false
+	panel.hide()
+	trip_tag.hide()
+	trip_details.hide()
+	_details_open = false
 
 func _apply_safe_area() -> void:
 	var m := SafeArea.margins(get_viewport())

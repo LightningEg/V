@@ -149,6 +149,9 @@ var build_ghost: MeshInstance3D
 var _camp_preview_ring: MeshInstance3D
 var _camp_preview_door := Vector3.INF
 var _camp_preview_revision := -1
+var _placement := Placement.new()
+var _placement_arrow: MeshInstance3D
+var _auto_suggest_placement := false
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
 var management_sheet: Sheet
 var valley_panel: PanelContainer
@@ -454,6 +457,7 @@ func _ready() -> void:
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	build_ghost.hide()
 	_camp_preview_ring = _create_camp_preview_ring()
+	_placement_arrow = _create_placement_arrow()
 	build_mode=BuildModeUI.new()
 	build_mode.name="BuildMode"
 	add_child(build_mode)
@@ -598,6 +602,8 @@ func _process(delta: float) -> void:
 		if not paused_game:
 			player.sync_view(sim.step_progress_seconds())
 		_update_camera(delta)
+		if build_mode.active:
+			_update_placement_guidance()
 		if not paused_game:
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
@@ -1534,6 +1540,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ground: Variant=_ground_point(button.position)
 			if button.pressed:
 				_press_position=button.position
+				_auto_suggest_placement = false
 				_build_dragged=false
 				_build_drag=ground!=null and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
 			else:
@@ -1902,6 +1909,8 @@ func begin_build_mode(kind: String) -> bool:
 	build_mode.active=true
 	build_mode.kind=kind
 	build_mode.rotated=false
+	_placement.begin(sim, kind, false)
+	_auto_suggest_placement = kind != "camp"
 	var suggestion := Placement.starting_spot(sim, kind, false, _actor_points())
 	var start: Vector2i = suggestion.get("cell", settlement.cell_at(sim.hero.position))
 	player.input_locked=true
@@ -1927,12 +1936,18 @@ func begin_build_mode(kind: String) -> bool:
 func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.active:
 		return
+	var new_anchor := build_mode.anchor != cell
 	build_mode.anchor=cell
 	var kind: String=build_mode.kind
 	var cells:=settlement.footprint(kind,cell,build_mode.rotated)
 	var check := preview
 	if check.is_empty():
-		check = settlement.preview(kind, cell, build_mode.rotated, _actor_points()) if settlement.valid_cell(cell) else {"ok": false, "reason": "Outside the map."}
+		check = settlement.preview(kind, cell, build_mode.rotated, _actor_points(), true) if settlement.valid_cell(cell) else {"ok": false, "reason": "Outside the map."}
+	if new_anchor or _placement.rotated != build_mode.rotated or _placement.current.is_empty():
+		if _placement.rotated != build_mode.rotated:
+			_placement.begin(sim, kind, build_mode.rotated)
+		_placement.target(cell, check)
+		_placement_arrow.hide()
 	_camp_preview_door = check.get("access", Vector3.INF) if kind == "camp" else Vector3.INF
 	_camp_preview_revision = -1
 	_refresh_camp_preview()
@@ -1995,13 +2010,62 @@ func _refresh_camp_preview() -> void:
 	_camp_preview_ring.scale = Vector3(radius, 1, radius)
 	build_mode.show_camp_reach(reach["contents"])
 
+func _create_placement_arrow() -> MeshInstance3D:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for point in [Vector3(-0.38, 0, 0), Vector3(0.38, 0, 0), Vector3(0, 0, 0.65),
+		Vector3(-0.12, 0, -0.53), Vector3(0.12, 0, -0.53), Vector3(-0.12, 0, 0),
+		Vector3(-0.12, 0, 0), Vector3(0.12, 0, -0.53), Vector3(0.12, 0, 0)]:
+		mesh.surface_add_vertex(point)
+	mesh.surface_end()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = Color("#a9c993")
+	var arrow := MeshInstance3D.new()
+	arrow.mesh = mesh
+	arrow.material_override = material
+	arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(arrow)
+	arrow.hide()
+	return arrow
+
+func _update_placement_guidance() -> void:
+	var actors := _actor_points()
+	_placement.advance(actors)
+	if _auto_suggest_placement and _placement.finished:
+		_auto_suggest_placement = false
+		if not _placement.better.is_empty():
+			var cell: Vector2i = _placement.better["cell"]
+			var preview := settlement.preview(build_mode.kind, cell, build_mode.rotated, actors, true)
+			if preview["ok"]:
+				move_build_ghost(cell, preview)
+	var current := _placement.current
+	var better := _placement.better
+	var spot := build_ghost.position
+	var hud_bottom := hud.top_panel.get_global_rect().end.y
+	if camera.is_position_behind(spot):
+		build_mode.trip_tag.hide()
+	else:
+		build_mode.show_trip(current, better, _placement.finished, camera.unproject_position(spot + Vector3.UP * 0.5), hud_bottom)
+	var improves := _placement.finished and current.has("total") and is_finite(current["total"]) and not better.is_empty() and float(current["total"]) - float(better["total"]) >= 4.0
+	_placement_arrow.visible = improves
+	if improves:
+		var center: Vector2 = better["rect"].get_center()
+		var direction := Rules.planar_delta(spot, Vector3(center.x, 0, center.y))
+		var offset := minf(direction.length() * 0.5, maxf(build_ghost.scale.x, build_ghost.scale.z) * 0.5 + 0.45)
+		_placement_arrow.position = Vector3(spot.x, 0.12, spot.z) + direction.normalized() * offset
+		_placement_arrow.rotation.y = atan2(direction.x, direction.z)
+
 func rotate_build_ghost() -> void:
 	if build_mode.active:
+		_auto_suggest_placement = false
 		build_mode.rotated=not build_mode.rotated
 		move_build_ghost(build_mode.anchor)
 
 ## Place the site where the ghost is (the normal place command validates again and pays).
 func confirm_build_mode() -> bool:
+	_auto_suggest_placement = false
 	if not build_mode.active:
 		return false
 	if not build_mode.valid:
@@ -2019,6 +2083,8 @@ func confirm_build_mode() -> bool:
 func cancel_build_mode() -> void:
 	build_mode.active=false
 	build_mode.hide_bar()
+	_auto_suggest_placement = false
+	_placement_arrow.hide()
 	_camp_preview_ring.hide()
 	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
@@ -2054,6 +2120,7 @@ func _build_command(action: String) -> void:
 		"place":
 			confirm_build_mode()
 		"nearest":
+			_auto_suggest_placement = build_mode.kind != "camp"
 			var suggestion := Placement.starting_spot(sim, build_mode.kind, build_mode.rotated, _actor_points())
 			if suggestion.is_empty():
 				notice = "No free spot for this building in your land."

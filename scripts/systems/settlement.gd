@@ -446,7 +446,7 @@ func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i
 			return entry[1]
 	return Vector2i(-1,-1)
 
-func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Dictionary:
+func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
 		return {"ok":false,"reason":"Unknown building."}
@@ -511,7 +511,10 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for actor in actors:
 		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
-	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
+	var result := {"ok": true, "reason": "Valid placement.", "cells": cells, "rect": rect, "access": access}
+	if include_routes:
+		result["routes"] = proposed
+	return result
 
 ## Finished buildings plus planned sites of a kind (limits count both).
 func planned_count(kind: String) -> int:
