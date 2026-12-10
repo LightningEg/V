@@ -5,6 +5,7 @@ extends RefCounted
 ## buildings carry a low/normal/high priority. Requests are facts of the world: stations
 ## ask for inputs below 50% and offer outputs at 50%+; storage rules ("keep X at HQ")
 ## ask for goods too. No rates are hard-coded: the board only matches people to requests.
+const Roles = preload("res://scripts/core/roles.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -279,7 +280,8 @@ func point_of(end: Dictionary) -> Vector3:
 
 ## Score = weight / (walk to source + walk source -> destination). Best first; ties by job id.
 func best_transport_job(worker) -> Dictionary:
-	if worker.route_def.has("trade"):
+	if Roles.job_of(worker.requested_role) == "trader":
+		# A Trader only trades: a route with this person, or nothing (never the town's carrying jobs).
 		return trade_job(worker)
 	if not worker.route_def.is_empty():
 		return route_job(worker)
@@ -372,18 +374,21 @@ func route_job(worker) -> Dictionary:
 	return {"type": "transport", "id": "route:%d" % worker.recruit_id, "good": good, "qty": qty, "from": src.duplicate(), "to": dst.duplicate(), "category": "supply", "weight": 1.0}
 
 # --- Phase C: trade routes ------------------------------------------------------------------
-## The next trip for a hauler on a trade route: carry surplus of the sell good to the village,
-## or (nothing to sell) walk there to buy the buy good while storage is below its line.
+## The next trip for a Trader (M4-04): from home, carry surplus of an unload good to the first stop; with
+## nothing to sell, walk there to buy a load good. Nothing without a route, an opened stall or a Trading post.
 func trade_job(worker) -> Dictionary:
 	var world = sim()
-	var r: Dictionary = worker.route_def
-	var id: String = r.get("trade", "")
-	if not world.neighbors.opened(id) or world.neighbors.trade_slots() == 0:
+	var route: Dictionary = world.neighbors.route_of(worker.recruit_id)
+	if route.is_empty() or world.neighbors.trade_slots() == 0:
 		return {}
-	var sell: String = r.get("sell", "")
-	if sell != "":
-		var ledger: Ledger = world.inventory
-		var surplus: int = mini(ledger.available(sell), int(ledger.stock_snapshot().get(sell, 0)) - int(r.get("sell_above", 0)))
+	var first: Dictionary = route["stops"][0]
+	var id: String = str(first["village"])
+	if not world.neighbors.opened(id):
+		return {}
+	var ledger: Ledger = world.inventory
+	for slot in first["unload"]:
+		var sell: String = str(slot["good"])
+		var surplus: int = mini(ledger.available(sell), int(ledger.stock_snapshot().get(sell, 0)) - int(slot["keep"]))
 		surplus -= _trade_carried(sell, id, worker)
 		var qty: int = mini(mini(worker.cap, surplus), world.neighbors.room_for(id, sell) - _trade_carried(sell, id, worker))
 		if qty > 0:
@@ -396,25 +401,37 @@ func trade_job(worker) -> Dictionary:
 					most = have
 			if best != "":
 				return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": sell, "qty": mini(qty, most), "from": {"type": "holder", "id": best}, "to": {"type": "village", "id": id}, "category": "supply", "weight": 1.0}
-	return trade_buy_job(worker)
+	return trade_buy_job(worker, id)
 
-## Buy trip (or the buy half after selling): only while storage is below the line and coins allow.
-func trade_buy_job(worker) -> Dictionary:
+## Buy trip (or the buy half after selling) at a stop: only while storage is below its up-to line and coins
+## allow. The goods go on to the next stop when that stop takes them, else home.
+func trade_buy_job(worker, village: String = "") -> Dictionary:
 	var world = sim()
-	var r: Dictionary = worker.route_def
-	var id: String = r.get("trade", "")
-	var buy: String = r.get("buy", "")
-	if buy == "" or not world.neighbors.opened(id) or world.neighbors.trade_slots() == 0:
+	var route: Dictionary = world.neighbors.route_of(worker.recruit_id)
+	if route.is_empty() or world.neighbors.trade_slots() == 0:
 		return {}
-	var need: int = int(r.get("buy_below", 0)) - int(world.inventory.stock_snapshot().get(buy, 0)) - _trade_bringing(buy, worker)
-	var qty: int = world.neighbors.affordable(id, buy, mini(worker.cap, need))
-	if qty <= 0:
+	var id: String = village if village != "" else str(route["stops"][0]["village"])
+	var stop: Dictionary = world.neighbors.stop_for(route, id)
+	if stop.is_empty() or not world.neighbors.opened(id):
 		return {}
-	var post: Vector3 = world.neighbors.post(id)
-	var holder := holder_with_room(buy, post, qty)
-	if holder == "":
-		return {}
-	return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": buy, "qty": qty, "from": {"type": "village", "id": id}, "to": {"type": "holder", "id": holder}, "category": "supply", "weight": 1.0}
+	var index: int = world.neighbors.stop_index(route, id)
+	for slot in stop["load"]:
+		var buy: String = str(slot["good"])
+		var need: int = int(slot["up_to"]) - int(world.inventory.stock_snapshot().get(buy, 0)) - _trade_bringing(buy, worker)
+		var qty: int = world.neighbors.affordable(id, buy, mini(worker.cap, need))
+		if qty <= 0:
+			continue
+		if index + 1 < route["stops"].size():
+			var next_stop: Dictionary = route["stops"][index + 1]
+			for unload in next_stop["unload"]:
+				if str(unload["good"]) == buy and world.neighbors.room_for(str(next_stop["village"]), buy) > 0 and world.neighbors.opened(str(next_stop["village"])):
+					return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": buy, "qty": mini(qty, world.neighbors.room_for(str(next_stop["village"]), buy)), "from": {"type": "village", "id": id}, "to": {"type": "village", "id": str(next_stop["village"])}, "category": "supply", "weight": 1.0}
+		var post: Vector3 = world.neighbors.post(id)
+		var holder := holder_with_room(buy, post, qty)
+		if holder == "":
+			continue
+		return {"type": "transport", "id": "trade:%d" % worker.recruit_id, "good": buy, "qty": qty, "from": {"type": "village", "id": id}, "to": {"type": "holder", "id": holder}, "category": "supply", "weight": 1.0}
+	return {}
 
 ## The nearest storage that accepts the good and has room for it (after goods on the way).
 func holder_with_room(good: String, near: Vector3, qty: int = 1) -> String:
@@ -446,28 +463,32 @@ func _trade_bringing(good: String, except) -> int:
 			total += int(w.job["qty"])
 	return total
 
-## What a trade hauler is doing, in plain words.
+## What a Trader is doing, in plain words.
 func trade_status(worker) -> String:
 	var world = sim()
-	var r: Dictionary = worker.route_def
-	var name: String = str(world.neighbors.def(r.get("trade", "")).get("name", "?"))
+	var route: Dictionary = world.neighbors.route_of(worker.recruit_id)
+	if route.is_empty():
+		return "No route: give this Trader one in the Trade sheet."
+	var first: String = str(route["stops"][0]["village"])
+	var name: String = str(world.neighbors.def(first).get("name", "?"))
 	var job: Dictionary = worker.job
-	if not world.neighbors.opened(str(r.get("trade", ""))):
+	if not world.neighbors.opened(first):
 		return "Visit the stall first."
 	if job.get("type") == "transport":
 		if job["to"]["type"] == "village":
-			return ("Taking %d %s to %s" % [worker.cargo, job["good"], name]) if worker.cargo > 0 else "Fetching %s to sell" % job["good"]
+			var to_name: String = str(world.neighbors.def(str(job["to"]["id"])).get("name", "?"))
+			return ("Taking %d %s to %s" % [worker.cargo, job["good"], to_name]) if worker.cargo > 0 else "Fetching %s to sell" % job["good"]
 		if job["from"]["type"] == "village":
-			return ("Bringing %d %s home" % [worker.cargo, job["good"]]) if worker.cargo > 0 else "Walking to %s to buy %s" % [name, job["good"]]
+			return ("Bringing %d %s home" % [worker.cargo, job["good"]]) if worker.cargo > 0 else "Walking to %s to buy %s" % [str(world.neighbors.def(str(job["from"]["id"])).get("name", "?")), job["good"]]
 	if worker.cargo > 0:
 		return "Bringing %d %s home" % [worker.cargo, worker.cargo_kind]
-	var sell: String = r.get("sell", "")
-	var buy: String = r.get("buy", "")
 	var why: Array = []
-	if sell != "":
-		why.append("%s at or below %d" % [sell, int(r.get("sell_above", 0))] if world.neighbors.room_for(r["trade"], sell) > 0 else "%s has enough %s" % [name, sell])
-	if buy != "":
-		why.append("%s at %d+" % [buy, int(r.get("buy_below", 0))] if int(world.inventory.stock_snapshot().get(buy, 0)) >= int(r.get("buy_below", 0)) else "not enough coins or room for %s" % buy)
+	for slot in route["stops"][0]["unload"]:
+		var sell: String = str(slot["good"])
+		why.append("%s at or below %d" % [sell, int(slot["keep"])] if world.neighbors.room_for(first, sell) > 0 else "%s has enough %s" % [name, sell])
+	for slot in route["stops"][0]["load"]:
+		var buy: String = str(slot["good"])
+		why.append("%s at %d+" % [buy, int(slot["up_to"])] if int(world.inventory.stock_snapshot().get(buy, 0)) >= int(slot["up_to"]) else "not enough coins or room for %s" % buy)
 	return "Waiting: " + ", ".join(why)
 
 ## Does an endpoint refer to something that exists? (route commands and saved routes)

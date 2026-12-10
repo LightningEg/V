@@ -435,18 +435,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = true
 			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
 		"trade_route":
-			# Phase C: a Hauler runs sell/buy rules to a found village (needs a Trading post slot).
-			var tid := int(c.get("id", -1))
-			var rule := {"trade": str(c.get("village", "")), "sell": str(c.get("sell", "")), "sell_above": c.get("sell_above", 0), "buy": str(c.get("buy", "")), "buy_below": c.get("buy_below", 0)}
-			var problem: String = sim.neighbors.route_problem(tid, rule)
-			if problem != "":
-				result["reason"] = problem
-				return
-			rule["sell_above"] = int(rule["sell_above"])
-			rule["buy_below"] = int(rule["buy_below"])
-			sim.workers[tid].route_def = rule
-			result["ok"] = true
-			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Hauler %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
+			_trade_route(sim, c, result)
 		"group":
 			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
 			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
@@ -471,6 +460,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "No such worker."
 				return
 			sim.workers[rid].route_def = {}
+			# A Trader's route belongs to the Trading post (M4-04): clearing it removes the route and frees its slot.
+			var owned: Dictionary = sim.neighbors.route_of(rid)
+			if not owned.is_empty():
+				sim.neighbors.remove_route(int(owned["id"]))
 			result["ok"] = true
 			result["reason"] = "Route cleared: back to open requests."
 		"recipe":
@@ -602,6 +595,50 @@ static func _can_change_role(w) -> bool:
 		return not w.settlement.deposit_route(w.position, w.cargo_kind).is_empty()
 	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()
 
+## {cmd:"jobs", action:"trade_route", op:"new"|"edit"|"remove"|"trader"|"clear_trader", ...} (M4-04): routes belong to the
+## Trading post; a Trader runs one. "new": stops=[{village, load:[{good,up_to}], unload:[{good,keep}]}], optional trader.
+## Without an op the old one-stop form {id, village, sell, sell_above, buy, buy_below} still works: it makes a
+## one-stop route and puts that person on it as a Trader.
+static func _trade_route(sim, c: Dictionary, result: Dictionary) -> void:
+	var action := str(c.get("op", "legacy"))
+	var nb = sim.neighbors
+	var outcome := {"ok": false, "reason": ""}
+	match action:
+		"new":
+			outcome = nb.create_route(c.get("stops", []) as Array if c.get("stops") is Array else [], int(c.get("trader", -1)))
+			result["route"] = int(outcome.get("id", -1))
+		"edit":
+			outcome = nb.edit_route(int(c.get("route", -1)), c.get("stops", []) as Array if c.get("stops") is Array else [])
+		"remove":
+			outcome = nb.remove_route(int(c.get("route", -1)))
+		"trader":
+			outcome = nb.assign_trader(int(c.get("route", -1)), int(c.get("id", -1)))
+		"clear_trader":
+			outcome = nb.clear_trader(int(c.get("route", -1)))
+		"add_trader":
+			outcome = nb.add_trader(int(c.get("route", -1)))
+		"remove_trader":
+			outcome = nb.remove_trader(int(c.get("route", -1)))
+		"legacy":
+			var village := str(c.get("village", ""))
+			var stop := {"village": village, "load": [], "unload": []}
+			if str(c.get("buy", "")) != "":
+				stop["load"].append({"good": str(c.get("buy", "")), "up_to": c.get("buy_below", 0)})
+			if str(c.get("sell", "")) != "":
+				stop["unload"].append({"good": str(c.get("sell", "")), "keep": c.get("sell_above", 0)})
+			var tid := int(c.get("id", -1))
+			if tid < 0 or tid >= sim.workers.size() or not Roles.hauls(sim.workers[tid].requested_role):
+				result["reason"] = "Pick a Hauler (People tab: set someone to Hauler)."
+				return
+			var existing: Dictionary = nb.route_of(tid)
+			outcome = nb.edit_route(int(existing["id"]), [stop]) if not existing.is_empty() else nb.create_route([stop])
+			if outcome["ok"] and existing.is_empty():
+				outcome = nb.assign_trader(int(outcome["id"]), tid)
+		_:
+			outcome = {"ok": false, "reason": "Unknown route action."}
+	result["ok"] = bool(outcome["ok"])
+	result["reason"] = str(outcome["reason"])
+
 ## {cmd:"jobs", action:"balance"} (M1-04): a one-shot split from what the town needs now. The game never
 ## changes the split by itself; only this command does. Makers = free spots at workable stations below their
 ## limit (plus up to two open sites), capped by free people; Haulers about one per 3 stations and houses;
@@ -609,7 +646,7 @@ static func _can_change_role(w) -> bool:
 static func _job_balance(sim, result: Dictionary) -> void:
 	var people: Array = []
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
+		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or sim.neighbors.runs_route(w):
 			continue
 		people.append(w)
 	if people.is_empty():

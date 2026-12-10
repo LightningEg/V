@@ -208,10 +208,14 @@ func _route_context() -> Array:
 				supplies[sim.fields.stand_point(id)] = true
 	var active_route := false
 	for worker in sim.workers:
-		var route: Dictionary = worker.route_def
-		if worker.health_status == "healthy" and route.has("trade") and (route.get("sell", "") in traded or route.get("buy", "") in traded):
-			active_route = true
-			break
+		var route: Dictionary = sim.neighbors.route_of(worker.recruit_id)
+		if worker.health_status != "healthy" or route.is_empty():
+			continue
+		for stop in route["stops"]:
+			for slot in stop["unload"]:
+				active_route = active_route or slot["good"] in traded
+			for slot in stop["load"]:
+				active_route = active_route or slot["good"] in traded
 	if active_route:
 		for building in sim.settlement.buildings:
 			if building["kind"] == "trading_post":

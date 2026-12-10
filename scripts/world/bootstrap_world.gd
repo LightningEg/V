@@ -420,6 +420,7 @@ func _ready() -> void:
 	routes_panel.name="RoutesPanel"
 	add_child(routes_panel)
 	routes_panel.command.connect(_routes_command)
+	routes_panel.focus.connect(_facts_focus)
 	groups_panel=GroupsPanel.new()
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
@@ -1136,7 +1137,10 @@ func _update_hud() -> void:
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else [])
+	var plan_rows: Array[Dictionary]=[]
+	if management_open and hud.management_tab=="build":
+		plan_rows=settlement.plans_snapshot()
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points(),plan_rows)
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -3354,6 +3358,8 @@ func _routes_command(command: Dictionary) -> void:
 	var result := _run_command(command)
 	routes_panel.message.text = str(result.get("reason", ""))
 	if result["ok"]:
+		if command.get("op","") in ["new","edit"]:
+			routes_panel.accepted()
 		_save_if_enabled()
 	_update_hud()
 

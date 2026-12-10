@@ -23,6 +23,13 @@ var trades := 0
 var _opened: Dictionary = {}
 ## Blueprints already bought, by settlement: "id:building" -> true.
 var bought: Dictionary = {}
+## M4-04: trade routes are objects owned by the Trading post: id -> {id, stops:[{village, load:[{good, up_to}],
+## unload:[{good, keep}]}], trader:int (-1 = none), cur:{...}, trips:[{coins, goods, seconds}]}. A Trader walks the
+## stops in order: sells what is set to unload, buys what is set to load, and comes home.
+var routes: Dictionary = {}
+var _next_route := 1
+const MAX_SLOTS := 2
+const TRIP_KEEP := 3
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -305,7 +312,7 @@ func on_revealed(sections: Array) -> void:
 		if sections.has(places[id]["section"]):
 			sim.emit_event({"type": "neighbor_found", "id": id})
 
-# --- Phase C: trade routes run by haulers ---------------------------------------------------
+# --- M4-04: trade routes owned by the Trading post ---------------------------------------------
 ## Route slots open: the sum of `routes` over built trading posts.
 func trade_slots() -> int:
 	var slots := 0
@@ -314,12 +321,208 @@ func trade_slots() -> int:
 			slots += int(sim.settlement.level_spec("trading_post", int(building.get("level", 1))).get("routes", 0))
 	return slots
 
-func trade_routes_used(except_id: int = -1) -> int:
-	var used := 0
+## The most village stops one route may have: 1 with a level 1 post, 2 with a level 2 post, 0 without a post.
+func max_stops() -> int:
+	var most := 0
+	for building in sim.settlement.buildings:
+		if str(building.get("kind", "")) == "trading_post":
+			most = maxi(most, int(sim.settlement.level_spec("trading_post", int(building.get("level", 1))).get("stops", 1)))
+	return most
+
+func route_ids() -> Array:
+	var ids: Array = routes.keys()
+	ids.sort()
+	return ids
+
+## The route this person runs ({} when none).
+func route_of(worker_id: int) -> Dictionary:
+	for id in route_ids():
+		if int(routes[id]["trader"]) == worker_id:
+			return routes[id]
+	return {}
+
+func runs_route(worker) -> bool:
+	return Roles.job_of(worker.requested_role) == "trader" and not route_of(worker.recruit_id).is_empty()
+
+func stop_for(route: Dictionary, village: String) -> Dictionary:
+	for stop in route.get("stops", []):
+		if str(stop["village"]) == village:
+			return stop
+	return {}
+
+func stop_index(route: Dictionary, village: String) -> int:
+	for i in range(route.get("stops", []).size()):
+		if str(route["stops"][i]["village"]) == village:
+			return i
+	return -1
+
+## The keep (unload) or up-to (load) amount a person's route sets for a good at a village, -1 when the route
+## does not unload / load that good there.
+func slot_limit(worker, village: String, side: String, good: String) -> int:
+	var route := route_of(worker.recruit_id)
+	var stop := stop_for(route, village)
+	for slot in stop.get("unload" if side == "sell" else "load", []):
+		if str(slot["good"]) == good:
+			return int(slot["keep" if side == "sell" else "up_to"])
+	return -1
+
+## Why a route cannot be made or changed ("" = it can). `stops` is the list of stop records;
+## `except` is the route being edited (it does not count against the slots).
+func routes_problem(stops: Variant, except: int = -1) -> String:
+	if not stops is Array or stops.is_empty():
+		return "Choose a village for the first stop."
+	var seen := {}
+	for stop in stops:
+		if not stop is Dictionary:
+			return "Invalid stop."
+		var id := str(stop.get("village", ""))
+		if not places.has(id) or not found(id):
+			return "Find that village first (walk there)."
+		if not opened(id):
+			return "Visit the stall first."
+		if seen.has(id):
+			return "A route visits each village once."
+		seen[id] = true
+		var loads: Variant = stop.get("load", [])
+		var unloads: Variant = stop.get("unload", [])
+		if not loads is Array or not unloads is Array or loads.size() > MAX_SLOTS or unloads.size() > MAX_SLOTS:
+			return "A stop has at most %d things to load and %d to unload." % [MAX_SLOTS, MAX_SLOTS]
+		if loads.is_empty() and unloads.is_empty():
+			return "Choose something to sell or to buy."
+		var names := {}
+		for slot in unloads:
+			var good: String = str(slot.get("good", "")) if slot is Dictionary else ""
+			if good == "" or not def(id)["wants"].has(good):
+				return "%s does not buy %s." % [def(id)["name"], good if good != "" else "that"]
+			if names.has("u" + good) or not _amount_ok(slot.get("keep", 0)):
+				return "Amounts must be 0-9999, one slot per good."
+			names["u" + good] = true
+		for slot in loads:
+			var good: String = str(slot.get("good", "")) if slot is Dictionary else ""
+			if good == "" or not def(id)["sells"].has(good) or not sim.inventory.KINDS.has(good):
+				return "%s does not sell %s." % [def(id)["name"], good if good != "" else "that"]
+			if names.has("l" + good) or not _amount_ok(slot.get("up_to", 0)):
+				return "Amounts must be 0-9999, one slot per good."
+			names["l" + good] = true
+	if max_stops() == 0:
+		return "Build a Trading post first."
+	if stops.size() > max_stops():
+		return "A level %d Trading post runs %d village stop%s per route." % [max_stops(), max_stops(), "" if max_stops() == 1 else "s"]
+	var in_use := 0
+	for id in routes:
+		if int(id) != except:
+			in_use += 1
+	if in_use >= trade_slots():
+		return "All %d trade routes are in use (upgrade or build another Trading post)." % trade_slots()
+	return ""
+
+static func _amount_ok(v: Variant) -> bool:
+	return v is int and int(v) >= 0 and int(v) <= 9999
+
+static func _clean_stops(stops: Array) -> Array:
+	var out: Array = []
+	for stop in stops:
+		var loads: Array = []
+		for slot in stop.get("load", []):
+			loads.append({"good": str(slot["good"]), "up_to": int(slot["up_to"])})
+		var unloads: Array = []
+		for slot in stop.get("unload", []):
+			unloads.append({"good": str(slot["good"]), "keep": int(slot["keep"])})
+		out.append({"village": str(stop["village"]), "load": loads, "unload": unloads})
+	return out
+
+## Make a route; returns {ok, reason, id}.
+func create_route(stops: Array, trader: int = -1) -> Dictionary:
+	var problem := routes_problem(stops)
+	if problem != "":
+		return {"ok": false, "reason": problem, "id": -1}
+	var id := _next_route
+	_next_route += 1
+	routes[id] = {"id": id, "stops": _clean_stops(stops), "trader": -1, "cur": {}, "trips": []}
+	if trader >= 0:
+		assign_trader(id, trader)
+	return {"ok": true, "reason": "Route made.", "id": id}
+
+func edit_route(id: int, stops: Array) -> Dictionary:
+	if not routes.has(id):
+		return {"ok": false, "reason": "No such route."}
+	var problem := routes_problem(stops, id)
+	if problem != "":
+		return {"ok": false, "reason": problem}
+	routes[id]["stops"] = _clean_stops(stops)
+	return {"ok": true, "reason": "Route changed."}
+
+func remove_route(id: int) -> Dictionary:
+	if not routes.has(id):
+		return {"ok": false, "reason": "No such route."}
+	routes.erase(id)
+	return {"ok": true, "reason": "Route removed."}
+
+## Put a Trader on a route (a person runs one route). The person becomes a Trader.
+func assign_trader(id: int, worker_id: int) -> Dictionary:
+	if not routes.has(id):
+		return {"ok": false, "reason": "No such route."}
+	if worker_id < 0 or worker_id >= sim.workers.size() or sim.workers[worker_id].health_status != "healthy":
+		return {"ok": false, "reason": "Pick a healthy person."}
+	var w = sim.workers[worker_id]
+	if w.requested_role == "guard":
+		return {"ok": false, "reason": "Guards keep watch; they do not trade."}
+	var other := route_of(worker_id)
+	if not other.is_empty() and int(other["id"]) != id:
+		other["trader"] = -1
+	for rid in routes:
+		if int(routes[rid]["trader"]) == worker_id:
+			routes[rid]["trader"] = -1
+	if Roles.job_of(w.requested_role) != "trader":
+		sim.apply({"cmd": "faction", "action": "assign", "id": worker_id, "value": "trader"})
+	routes[id]["trader"] = worker_id
+	return {"ok": true, "reason": "%s trades on route %d." % [w.person_name if w.person_name != "" else "Trader %d" % (worker_id + 1), id]}
+
+## The Trader stepper's + : the best-fitting free person (a Trader with no route first, then the usual +1 pick for
+## the Trader job: Unassigned first, Trader trait first) takes the route.
+func add_trader(id: int) -> Dictionary:
+	if not routes.has(id):
+		return {"ok": false, "reason": "No such route."}
+	if int(routes[id]["trader"]) >= 0:
+		return {"ok": false, "reason": "This route has a Trader already."}
+	var pick = null
 	for w in sim.workers:
-		if w.recruit_id != except_id and w.route_def.has("trade") and Roles.hauls(w.requested_role):
-			used += 1
-	return used
+		if w.health_status == "healthy" and Roles.job_of(w.requested_role) == "trader" and route_of(w.recruit_id).is_empty():
+			pick = w
+			break
+	if pick == null:
+		var before := {}
+		for w in sim.workers:
+			before[w.recruit_id] = Roles.job_of(w.requested_role)
+		var moved: Dictionary = sim.apply({"cmd": "jobs", "action": "count", "job": "trader", "delta": 1})
+		if not moved["ok"]:
+			return {"ok": false, "reason": str(moved["reason"])}
+		for w in sim.workers:
+			if before[w.recruit_id] != "trader" and Roles.job_of(w.requested_role) == "trader":
+				pick = w
+				break
+	if pick == null:
+		return {"ok": false, "reason": "Nobody free."}
+	return assign_trader(id, pick.recruit_id)
+
+## The Trader stepper's - : the route has no Trader and that person is Unassigned again.
+func remove_trader(id: int) -> Dictionary:
+	if not routes.has(id) or int(routes[id]["trader"]) < 0:
+		return {"ok": false, "reason": "This route has no Trader."}
+	var tid := int(routes[id]["trader"])
+	routes[id]["trader"] = -1
+	routes[id]["cur"] = {}
+	sim.apply({"cmd": "faction", "action": "assign", "id": tid, "value": "unassigned"})
+	return {"ok": true, "reason": "The route has no Trader."}
+
+func clear_trader(id: int) -> Dictionary:
+	if not routes.has(id):
+		return {"ok": false, "reason": "No such route."}
+	routes[id]["trader"] = -1
+	return {"ok": true, "reason": "The route has no Trader."}
+
+func trade_routes_used(except_id: int = -1) -> int:
+	return routes.size()
 
 ## Units of a good the village will take now (until double its target).
 func room_for(id: String, good: String) -> int:
@@ -336,32 +539,8 @@ func affordable(id: String, good: String, qty: int) -> int:
 		n -= 1
 	return n
 
-## Why a route cannot be set ("" = it can). rule: {trade, sell, sell_above, buy, buy_below}.
-func route_problem(worker_id: int, rule: Dictionary) -> String:
-	if worker_id < 0 or worker_id >= sim.workers.size() or not Roles.hauls(sim.workers[worker_id].requested_role):
-		return "Pick a Hauler (People tab: set someone to Hauler)."
-	var id := str(rule.get("trade", ""))
-	if not places.has(id) or not found(id):
-		return "Find that village first (walk there)."
-	if not opened(id):
-		return "Visit the stall first."
-	var sell := str(rule.get("sell", ""))
-	var buy := str(rule.get("buy", ""))
-	if sell == "" and buy == "":
-		return "Choose something to sell or to buy."
-	if sell != "" and not def(id)["wants"].has(sell):
-		return "%s does not buy %s." % [def(id)["name"], sell]
-	if buy != "" and (not def(id)["sells"].has(buy) or not sim.inventory.KINDS.has(buy)):
-		return "%s does not sell %s." % [def(id)["name"], buy]
-	for key in ["sell_above", "buy_below"]:
-		var v: Variant = rule.get(key, 0)
-		if not v is int or int(v) < 0 or int(v) > 9999:
-			return "Amounts must be 0-9999."
-	if not sim.workers[worker_id].route_def.has("trade") and trade_routes_used(worker_id) >= trade_slots():
-		return "Build a Trading post first." if trade_slots() == 0 else "All %d trade routes are in use (upgrade or build another Trading post)." % trade_slots()
-	return ""
-
-## A hauler standing at the post sells what it carries (what they take). Returns units sold.
+## A Trader standing at the post sells what it carries (what they take). Returns units sold. A Trader with the
+## Trader trait gets 5% more for a sale (and pays 5% less when buying).
 func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	if not opened(id):
 		return 0
@@ -371,32 +550,115 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	if n <= 0:
 		return 0
 	var paid := sell_total(id, good, n)
+	paid = roundi(float(paid) * (1.0 + _price_bonus(worker_id)))
 	coins += paid
 	places[id]["stock"][good] = int(places[id]["stock"][good]) + n
 	trades += 1
+	_log_trade(worker_id, paid, n)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	return n
 
-## A hauler buys into its own pack with the town's coins. Returns units bought.
+## A Trader buys into its own pack with the town's coins. Returns units bought.
 func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
 	if not opened(id):
 		return 0
 	var n := affordable(id, good, qty)
 	if n <= 0:
 		return 0
-	var cost := buy_total(id, good, n)
+	var cost := roundi(float(buy_total(id, good, n)) * (1.0 - _price_bonus(worker_id)))
+	cost = mini(cost, coins)
 	coins -= cost
 	places[id]["stock"][good] = int(places[id]["stock"][good]) - n
 	trades += 1
+	_log_trade(worker_id, -cost, n)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": n, "coins": -cost, "worker": worker_id})
 	return n
+
+func _price_bonus(worker_id: int) -> float:
+	if worker_id < 0 or worker_id >= sim.workers.size():
+		return 0.0
+	return sim.housing.trait_effect(sim.workers[worker_id], "price")
+
+func _log_trade(worker_id: int, coin_change: int, units: int) -> void:
+	var route := route_of(worker_id)
+	if route.is_empty():
+		return
+	if route["cur"].is_empty():
+		route["cur"] = {"start": sim.clock.ticks, "coins": 0, "goods": 0}
+	route["cur"]["coins"] = int(route["cur"]["coins"]) + coin_change
+	route["cur"]["goods"] = int(route["cur"]["goods"]) + units
+
+## Every step: a trip starts when its Trader leaves with a trade job and ends when they are home and empty.
+## The last TRIP_KEEP trips give the read-out (coins and goods per trip, round-trip seconds).
+func tick_routes() -> void:
+	for id in route_ids():
+		var route: Dictionary = routes[id]
+		var tid := int(route["trader"])
+		if tid < 0 or tid >= sim.workers.size():
+			continue
+		var w = sim.workers[tid]
+		if Roles.job_of(w.requested_role) != "trader":
+			# Moved to another job: the route has no Trader until someone is put on it.
+			route["trader"] = -1
+			route["cur"] = {}
+			continue
+		if Roles.job_of(w.requested_role) != "trader":
+			# Moved to another job: the route has no Trader until someone is put on it.
+			route["trader"] = -1
+			route["cur"] = {}
+			continue
+		if route["cur"].is_empty():
+			if w.job.get("type") == "transport" and (str(w.job["to"]["type"]) == "village" or str(w.job["from"]["type"]) == "village"):
+				route["cur"] = {"start": sim.clock.ticks, "coins": 0, "goods": 0}
+		elif w.job.is_empty() and w.cargo == 0 and w.position.distance_to(w.home) <= 1.5 and w.state in ["waiting", "idle"]:
+			var seconds: float = float(sim.clock.ticks - int(route["cur"]["start"])) * float(sim.fixed_step)
+			route["trips"].append({"coins": int(route["cur"]["coins"]), "goods": int(route["cur"]["goods"]), "seconds": snappedf(seconds, 0.1)})
+			while route["trips"].size() > TRIP_KEEP:
+				route["trips"].pop_front()
+			route["cur"] = {}
+
+## One sentence about a route ("Home → Greenrow: sell planks above 10, buy food up to 40").
+func route_sentence(route: Dictionary) -> String:
+	var parts: Array = ["Home"]
+	var legs: Array = []
+	for stop in route["stops"]:
+		var name := str(def(str(stop["village"])).get("name", stop["village"]))
+		parts.append(name)
+		var acts: Array = []
+		for slot in stop["unload"]:
+			acts.append("sell %s above %d" % [slot["good"], int(slot["keep"])])
+		for slot in stop["load"]:
+			acts.append("buy %s up to %d" % [slot["good"], int(slot["up_to"])])
+		legs.append("%s: %s" % [name, ", ".join(acts)])
+	parts.append("Home")
+	if route["stops"].size() == 1:
+		return "Home → %s" % legs[0]
+	return "%s (%s)" % [" → ".join(parts), "; ".join(legs)]
+
+## Read-out: the sentence, the Trader, and the last trips' coins, goods and round-trip seconds.
+func route_readout(route: Dictionary) -> Dictionary:
+	var trips: Array = route["trips"]
+	var coins_sum := 0
+	var goods_sum := 0
+	var seconds_sum := 0.0
+	for t in trips:
+		coins_sum += int(t["coins"])
+		goods_sum += int(t["goods"])
+		seconds_sum += float(t["seconds"])
+	var n := trips.size()
+	var trader := int(route["trader"])
+	return {"sentence": route_sentence(route), "trader": trader, "trader_line": ("no Trader" if trader < 0 else str(sim.workers[trader].person_name if sim.workers[trader].person_name != "" else "Trader %d" % (trader + 1))), "trips": n, "coins_per_trip": float(coins_sum) / float(n) if n > 0 else 0.0, "goods_per_trip": float(goods_sum) / float(n) if n > 0 else 0.0, "round_trip_seconds": seconds_sum / float(n) if n > 0 else -1.0}
 
 # --- save ---------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened)}
+	var route_list: Array = []
+	for id in route_ids():
+		var r: Dictionary = routes[id]
+		route_list.append({"id": int(id), "stops": r["stops"].duplicate(true), "trader": int(r["trader"]), "cur": r["cur"].duplicate(), "trips": r["trips"].duplicate(true)})
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": route_list, "next_route": _next_route}
 
 static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
@@ -425,6 +687,8 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 	for key in record["bought"]:
 		if not key is String or str(key).length() > 48:
 			return false
+	if record.has("routes") and not valid_routes(record["routes"], record.get("next_route", 1), neighbor_data):
+		return false
 	if not legacy:
 		var visited: Variant = record.get("opened")
 		if not visited is Array or visited.size() > record["places"].size():
@@ -434,6 +698,38 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 			if not id is String or not record["places"].has(id) or seen.has(id):
 				return false
 			seen[id] = true
+	return true
+
+## Saved routes: shape and content (villages, goods the village really wants or sells, bounded amounts).
+static func valid_routes(list: Variant, next_id: Variant, neighbor_data: Dictionary) -> bool:
+	if not list is Array or list.size() > 16 or not next_id is int or int(next_id) < 1:
+		return false
+	var by_id := {}
+	for n in neighbor_data["neighbors"]:
+		by_id[str(n["id"])] = n
+	var seen := {}
+	for r in list:
+		if not r is Dictionary or not r.get("id") is int or int(r["id"]) < 1 or int(r["id"]) >= int(next_id) or seen.has(int(r["id"])):
+			return false
+		seen[int(r["id"])] = true
+		if not r.get("trader") is int or int(r["trader"]) < -1 or int(r["trader"]) > 999 or not r.get("stops") is Array or r["stops"].is_empty() or r["stops"].size() > 2:
+			return false
+		if not r.get("cur", {}) is Dictionary or not r.get("trips", []) is Array or r["trips"].size() > TRIP_KEEP:
+			return false
+		for t in r["trips"]:
+			if not t is Dictionary or not t.get("coins") is int or not t.get("goods") is int or not (t.get("seconds") is float or t.get("seconds") is int):
+				return false
+		for stop in r["stops"]:
+			if not stop is Dictionary or not by_id.has(str(stop.get("village", ""))):
+				return false
+			var n: Dictionary = by_id[str(stop["village"])]
+			for pair in [["load", "sells", "up_to"], ["unload", "wants", "keep"]]:
+				var slots: Variant = stop.get(pair[0])
+				if not slots is Array or slots.size() > MAX_SLOTS:
+					return false
+				for slot in slots:
+					if not slot is Dictionary or not n[pair[1]].has(str(slot.get("good", ""))) or not _amount_ok(slot.get(pair[2])):
+						return false
 	return true
 
 static func sections_of(record: Dictionary) -> Dictionary:
@@ -459,4 +755,8 @@ func restore(record: Dictionary) -> bool:
 	bought = {}
 	for key in record["bought"]:
 		bought[str(key)] = true
+	routes = {}
+	_next_route = int(record.get("next_route", 1))
+	for r in record.get("routes", []):
+		routes[int(r["id"])] = {"id": int(r["id"]), "stops": r["stops"].duplicate(true), "trader": int(r["trader"]), "cur": r["cur"].duplicate(), "trips": r["trips"].duplicate(true)}
 	return true

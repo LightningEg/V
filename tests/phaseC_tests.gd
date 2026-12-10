@@ -168,6 +168,7 @@ func _interrupted_trips() -> void:
 	Runner._deliver(w, sim)
 	check(nb.snapshot() == initial and w.cargo == 1, "changing villages in flight cannot sell at the old stall or buy remotely")
 	route(sim, 0, "ashforge", "scrap", 20, "metal", 4)
+	initial = nb.snapshot()  # M4-04: the route is a sim object now, so editing it changes the snapshot (coins, stock and trades must not)
 	w.job = job.duplicate(true)
 	w.state = "to_dest"
 	sim.settlement.buildings = sim.settlement.buildings.filter(func(b): return b["kind"] != "trading_post")
@@ -214,15 +215,17 @@ func _save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	visit_stall(world.sim, "greenrow")
-	world.sim.workers[0].route_def = {"trade": "greenrow", "sell": "planks", "sell_above": 8, "buy": "food", "buy_below": 12}
+	build_post(world.sim)
+	hauler(world.sim, 0)
+	check(route(world.sim, 0, "greenrow", "planks", 8, "food", 12)["ok"], "fixture: a trade route through the legacy one-stop command")
 	var snap: Dictionary = Save.capture(world)
 	var staged: Dictionary = Save.decode(snap, world.config)
 	check(not staged.is_empty(), "a game with a trade route saves and loads")
 	var bad := snap.duplicate(true)
-	bad["workers"][0]["route_def"]["buy"] = "components"
+	bad["neighbors"]["routes"][0]["stops"][0]["load"][0]["good"] = "components"
 	check(Save.decode(bad, world.config).is_empty(), "a route buying what the village does not sell is rejected")
 	bad = snap.duplicate(true)
-	bad["workers"][0]["route_def"]["sell_above"] = -3
+	bad["neighbors"]["routes"][0]["stops"][0]["unload"][0]["keep"] = -3
 	check(Save.decode(bad, world.config).is_empty(), "a negative line is rejected")
 	bad = snap.duplicate(true)
 	bad["workers"][0]["job"] = {"type": "transport", "good": "food", "qty": 1, "from": {"type": "village", "id": "unknown"}, "to": {"type": "holder", "id": "hq"}}
@@ -247,24 +250,30 @@ func _ui() -> void:
 	check("Trading post" in world.routes_panel.help_label.text, "with no post it says to build a Trading post (%s)" % world.routes_panel.help_label.text)
 	visit_stall(world.sim, "ashforge")
 	build_post(world.sim)
-	hauler(world.sim, 0)
 	world._update_hud()
-	world.routes_panel.village_button.pressed.emit()
-	while world.routes_panel.village_button.text != "Village: Ashforge":
-		world.routes_panel.village_button.pressed.emit()
-		world._update_hud()
+	var panel = world.routes_panel
+	panel.new_button.pressed.emit()
+	world._update_hud()
+	check(not panel.draft.is_empty() and panel.stop_widgets.size() == 1, "[+ New route] opens the stop picker with the first stop")
 	var valley_nest: Dictionary = world.sim.nests.nests[0]
 	valley_nest["center"] = world.sim.neighbors.post("ashforge")
-	world.routes_panel._danger_cache.clear()
+	panel._danger_cache.clear()
+	panel._builder_key = ""
 	world._update_hud()
-	check("infected" in world.routes_panel.help_label.text.to_lower(), "the selected dangerous road warns before Start")
-	world.routes_panel.sell_button.pressed.emit()
+	var warned := false
+	for l in panel.builder_box.find_children("*", "Label", true, false):
+		warned = warned or "escort" in (l as Label).text.to_lower()
+	check(warned, "the selected dangerous road warns before Make route")
+	var guard := 0
+	while panel.stop_widgets[0]["unload"][0]["good"].text != "Sell: scrap" and guard < 8:
+		panel.stop_widgets[0]["unload"][0]["good"].pressed.emit()
+		world._update_hud()
+		guard += 1
+	check(panel.stop_widgets[0]["unload"][0]["good"].text == "Sell: scrap", "the sell slot steps through what the village buys (%s)" % panel.stop_widgets[0]["unload"][0]["good"].text)
+	panel.make_button.pressed.emit()
+	check(world.sim.neighbors.routes.size() == 1 and world.sim.neighbors.routes[world.sim.neighbors.route_ids()[0]]["stops"][0]["unload"][0]["good"] == "scrap", "Make route sends the route to the sim")
 	world._update_hud()
-	check(world.routes_panel.sell_button.text == "Sell: scrap", "the form steps through what the village buys (%s)" % world.routes_panel.sell_button.text)
-	world.routes_panel.start_button.pressed.emit()
-	check(world.sim.workers[0].route_def.get("trade", "") == "ashforge" and world.sim.workers[0].route_def["sell"] == "scrap", "Start route gives the Hauler the route")
-	world._update_hud()
-	check("Ashforge" in world.routes_panel.message.text and world.routes_panel.routes_box.get_child_count() == 1, "the panel confirms it and lists the route with a Stop button")
+	check("Route made" in panel.message.text and panel.routes_box.get_child_count() == 1 and panel.draft.is_empty(), "the panel confirms it, lists the route card and closes the builder")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

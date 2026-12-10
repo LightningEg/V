@@ -147,6 +147,9 @@ func _run() -> void:
 
 	# --- Cancel is lossless.
 	var cancel := make(207)
+	# The other two founders are Unassigned and now gather on their own (M1), which would change the totals below.
+	assign(cancel, 1, "hauler")
+	assign(cancel, 2, "hauler")
 	var c_wood: int = cancel.inventory.stock_total()
 	cancel.place_site("depot", Vector2i(8, 10), false)
 	assign(cancel, 0, "transporter")

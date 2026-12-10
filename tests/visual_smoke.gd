@@ -102,6 +102,21 @@ func _run() -> void:
 		if dims==Vector2i(540,960):
 			capture("chains-"+tag)
 		world.hud.management_tab="routes"
+		if dims==Vector2i(540,960) and world.sim.neighbors.routes.is_empty():
+			# M4-05: a Trading post, an opened village and a route, so the capture shows a route card and the builder.
+			world.sim.inventory.storage_capacity=400
+			for good in ["wood","scrap","planks"]:
+				world.sim.inventory.receive_worker(good,40,world.sim.inventory.HQ_ID)
+			var post_cell:=Vector2i(-1,-1)
+			for x in range(4,26):
+				for y in range(4,26):
+					if post_cell.x<0 and world.sim.settlement.preview("trading_post",Vector2i(x,y),false,[])["ok"]:
+						post_cell=Vector2i(x,y)
+			world.settlement.place("trading_post",post_cell,false,[])
+			world.sim.settlement.revealed[world.sim.neighbors.places["ashforge"]["section"]]=true
+			world.sim.neighbors._opened["ashforge"]=true
+			world.sim.apply({"cmd":"jobs","action":"trade_route","op":"new","stops":[{"village":"ashforge","load":[{"good":"metal","up_to":12}],"unload":[{"good":"scrap","keep":10}]}],"trader":0})
+			world.routes_panel.new_button.pressed.emit()
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.routes_panel.panel),"trade routes panel fits "+tag)

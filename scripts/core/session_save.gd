@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=21
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+const VERSION:=22
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -213,21 +213,6 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 			return false
 	return true
 
-static func valid_trade_route(r: Dictionary,cfg: Dictionary) -> bool:
-	if r.size()!=5 or not r.get("trade") is String or not r.get("sell") is String or not r.get("buy") is String:
-		return false
-	var n: Dictionary={}
-	for row in cfg["content"]["neighbors"]["neighbors"]:
-		if str(row["id"])==r["trade"]:
-			n=row
-	if n.is_empty() or (r["sell"]=="" and r["buy"]==""):
-		return false
-	if r["sell"]!="" and not n["wants"].has(r["sell"]):
-		return false
-	if r["buy"]!="" and (not n["sells"].has(r["buy"]) or not r["buy"] in Ledger.KINDS):
-		return false
-	return integer(r.get("sell_above"),0,9999) and integer(r.get("buy_below"),0,9999)
-
 static func position_ok(value: Variant) -> bool:
 	return value is Vector3 and value.is_finite() and value.x>=Valley.WORLD_MIN+0.2 and value.z>=Valley.WORLD_MIN+0.2 and value.x<=Valley.WORLD_MAX-0.2 and value.z<=Valley.WORLD_MAX-0.2 and value.y>=-0.1 and value.y<=3.0
 
@@ -348,6 +333,36 @@ static func _migrate_v21(neighbors: Dictionary, fog: Array) -> void:
 				opened.append(id)
 	neighbors["opened"] = opened
 
+## v22 (M4-04): trade routes are objects owned by the Trading post. Each old Hauler `route_def` (one village, one
+## good to sell above a line, one to buy below a line) becomes a one-stop route and that person becomes its Trader.
+static func _migrate_v22(data: Dictionary) -> void:
+	var routes: Array=[]
+	var next_id:=1
+	if data.get("workers") is Array:
+		for worker in data["workers"]:
+			if not worker is Dictionary or not worker.get("route_def") is Dictionary or not worker["route_def"].has("trade"):
+				continue
+			var rule: Dictionary=worker["route_def"]
+			var loads: Array=[]
+			var unloads: Array=[]
+			if str(rule.get("buy",""))!="":
+				loads.append({"good":str(rule["buy"]),"up_to":int(rule.get("buy_below",0))})
+			if str(rule.get("sell",""))!="":
+				unloads.append({"good":str(rule["sell"]),"keep":int(rule.get("sell_above",0))})
+			var id: int=int(worker.get("id",-1))
+			routes.append({"id":next_id,"stops":[{"village":str(rule["trade"]),"load":loads,"unload":unloads}],"trader":id,"cur":{},"trips":[]})
+			next_id+=1
+			worker["route_def"]={}
+			worker["role"]="trader"
+			worker["requested"]="trader"
+			var faction: Variant=data.get("faction")
+			if faction is Dictionary and faction.get("assignments") is Dictionary and id>=0:
+				faction["assignments"][id]="trader"
+	var neighbors: Variant=data.get("neighbors")
+	if neighbors is Dictionary:
+		neighbors["routes"]=routes
+		neighbors["next_route"]=next_id
+
 static func _rename_huts(value: Variant, regex: RegEx) -> Variant:
 	if value is Dictionary:
 		var out:={}
@@ -405,6 +420,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v19(data)
 		if source_schema<20:
 			data["plans"]=[]
+		if source_schema<22:
+			_migrate_v22(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -627,9 +644,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not route_record is Dictionary:
 			return {}
 		if route_record.has("trade"):
-			# Phase C trade route: village id + sell/buy rules (checked against content).
-			if not valid_trade_route(route_record,cfg):
-				return {}
+			# M4-04: trade routes are route objects now; the migration moved every old one.
+			return {}
 		elif not route_record.is_empty():
 			if not route_record.get("good") in Ledger.KINDS or not route_record.get("from") is Dictionary or not route_record.get("to") is Dictionary:
 				return {}

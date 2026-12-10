@@ -1,34 +1,34 @@
 extends CanvasLayer
 const Roles = preload("res://scripts/core/roles.gd")
-## Phase C "Trade" tab: trade routes run by Haulers. Shows coins and route slots (from Trading
-## posts), each Hauler on a route with what it is doing now, and a small form: pick a Hauler, a
-## found village, one good to sell above a line and one good to buy below a line, then Start.
-## Every change goes through the sim command `jobs/trade_route` (or `jobs/route_clear`).
+const Stepper = preload("res://scripts/ui/components/stepper.gd")
+const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
+## Trade sheet (M4-05, master 3d, U6-lite, U25): one card per trade route and a route builder. A route card shows
+## its sentence, the payoff line (what the Trader earns per trip and the round trip) and what the Trader is doing;
+## tapping it shows the Trader in the world. [+ New route] opens the stop picker: a list of the villages you have
+## opened, the first stop and, with a level 2 Trading post, a second stop. Each stop card has two load and two
+## unload slots (a good picker and a keep / up-to stepper). A view only: every change is the sim command
+## `jobs/trade_route`, and the sim's reason line is shown as it came.
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const SLOTS := 2
 signal command(cmd: Dictionary)
+signal focus(point: Vector3)
 var panel: PanelContainer
 var help_label: Label
 var routes_box: VBoxContainer
 var message: Label
-var hauler_button: Button
-var village_button: Button
-var sell_button: Button
-var above_label: Label
-var buy_button: Button
-var below_label: Label
-var start_button: Button
-## Form state (indexes into the current option lists, and the two lines).
-var hauler_pick := 0
-var village_pick := 0
-var sell_pick := 0
-var buy_pick := 0
-var sell_above := 10
-var buy_below := 10
-var _haulers: Array = []
+var new_button: Button
+var builder_box: VBoxContainer
+var make_button: Button
+var cancel_button: Button
+var add_stop_button: Button
+## The route being built or edited: {edit: route id or -1, stops: [{village, load:[{good,up_to}x2], unload:[{good,keep}x2]}]}.
+var draft: Dictionary = {}
+## Widgets of the open builder, for tests and for the commands: stop index -> {village, load:[{good, stepper}], unload:[...]}.
+var stop_widgets: Array = []
 var _villages: Array = []
-var _sells: Array = [""]
-var _buys: Array = [""]
 var _routes_key := ""
+var _builder_key := ""
+var _world
 
 func _ready() -> void:
 	layer=2
@@ -52,20 +52,14 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
-	_label(col,"Trade routes",21)
 	help_label=_label(col,"",15)
 	routes_box=VBoxContainer.new()
-	routes_box.add_theme_constant_override("separation",4)
+	routes_box.add_theme_constant_override("separation",6)
 	col.add_child(routes_box)
-	col.add_child(HSeparator.new())
-	_label(col,"New route",17)
-	hauler_button=_button(col,"",func():hauler_pick+=1)
-	village_button=_button(col,"",_next_village)
-	sell_button=_button(col,"",func():sell_pick+=1)
-	above_label=_stepper(col,func(d):sell_above=clampi(sell_above+d,0,9999))
-	buy_button=_button(col,"",func():buy_pick+=1)
-	below_label=_stepper(col,func(d):buy_below=clampi(buy_below+d,0,9999))
-	start_button=_button(col,"Start route",_start)
+	new_button=_button(col,"+ New route",_open_new)
+	builder_box=VBoxContainer.new()
+	builder_box.add_theme_constant_override("separation",6)
+	col.add_child(builder_box)
 	message=_label(col,"",15)
 	message.add_theme_color_override("font_color",Color("#e8c681"))
 	panel.hide()
@@ -77,7 +71,7 @@ func _label(parent: Control,value: String,size: int) -> Label:
 	label.text=value
 	label.add_theme_font_size_override("font_size",size)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x=260
+	label.custom_minimum_size.x=200
 	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	parent.add_child(label)
 	return label
@@ -85,27 +79,25 @@ func _label(parent: Control,value: String,size: int) -> Label:
 func _button(parent: Control,value: String,action: Callable) -> Button:
 	var b:=Button.new()
 	b.text=value
-	b.custom_minimum_size=Vector2(0,46)
+	b.custom_minimum_size=Vector2(0,48)
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",15)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
 
-## [−5] label [+5] row; returns the label.
-func _stepper(parent: Control,change: Callable) -> Label:
-	var row:=HBoxContainer.new()
-	parent.add_child(row)
-	var minus:=_button(row,"−5",func():change.call(-5))
-	minus.size_flags_horizontal=Control.SIZE_FILL
-	minus.custom_minimum_size.x=64
-	var label:=_label(row,"",15)
-	label.custom_minimum_size.x=160
-	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var plus:=_button(row,"+5",func():change.call(5))
-	plus.size_flags_horizontal=Control.SIZE_FILL
-	plus.custom_minimum_size.x=64
-	return label
+func _primary(b: Button) -> void:
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=Color("#d6b04a")
+	skin.set_corner_radius_all(8)
+	skin.content_margin_left=10
+	skin.content_margin_right=10
+	b.add_theme_stylebox_override("normal",skin)
+	b.add_theme_color_override("font_color",Color("#16241c"))
+	b.add_theme_color_override("font_hover_color",Color("#16241c"))
+	b.add_theme_color_override("font_pressed_color",Color("#16241c"))
+	b.set_meta("primary",true)
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -117,20 +109,186 @@ func _apply_safe_area() -> void:
 static func _good(g: String) -> String:
 	return "nothing" if g=="" else g.replace("_"," ")
 
-func _who(sim,id: int) -> String:
-	var w=sim.workers[id]
-	return w.person_name if w.person_name!="" else "Hauler %d" % (id+1)
+# --- the route builder (stop picker, stop cards) ---------------------------------------------------
+func _empty_stop(village: String) -> Dictionary:
+	var stop:={"village":village,"load":[],"unload":[]}
+	for i in range(SLOTS):
+		stop["load"].append({"good":"","up_to":10})
+		stop["unload"].append({"good":"","keep":10})
+	return stop
 
-func _next_village() -> void:
-	village_pick+=1
-	sell_pick=0
-	buy_pick=0
-
-func _start() -> void:
-	if _haulers.is_empty() or _villages.is_empty():
+func _open_new() -> void:
+	if _villages.is_empty():
+		message.text="Visit a stall first: walk to a village and tap its stall."
 		return
-	command.emit({"cmd":"jobs","action":"trade_route","id":_haulers[hauler_pick%_haulers.size()],"village":_villages[village_pick%_villages.size()],"sell":_sells[sell_pick%_sells.size()],"sell_above":sell_above,"buy":_buys[buy_pick%_buys.size()],"buy_below":buy_below})
+	draft={"edit":-1,"stops":[_empty_stop(_villages[0])]}
+	message.text=""
+	_builder_key=""
 
+func _open_edit(route: Dictionary) -> void:
+	var stops: Array=[]
+	for s in route["stops"]:
+		var stop:=_empty_stop(str(s["village"]))
+		for i in range(mini(SLOTS,s["load"].size())):
+			stop["load"][i]={"good":str(s["load"][i]["good"]),"up_to":int(s["load"][i]["up_to"])}
+		for i in range(mini(SLOTS,s["unload"].size())):
+			stop["unload"][i]={"good":str(s["unload"][i]["good"]),"keep":int(s["unload"][i]["keep"])}
+		stops.append(stop)
+	draft={"edit":int(route["id"]),"stops":stops}
+	message.text=""
+	_builder_key=""
+
+func _close_builder() -> void:
+	draft={}
+	_builder_key=""
+
+## Tap the village button of a stop: the next opened village (and its slots start empty).
+func cycle_village(index: int) -> void:
+	if draft.is_empty() or _villages.is_empty():
+		return
+	var stop: Dictionary=draft["stops"][index]
+	var at: int=_villages.find(stop["village"])
+	draft["stops"][index]=_empty_stop(_villages[(at+1)%_villages.size()])
+	_builder_key=""
+
+func _options(village: String,side: String) -> Array:
+	var out: Array=[""]
+	if _world==null or village=="":
+		return out
+	var d: Dictionary=_world.sim.neighbors.def(village)
+	var table: Dictionary=d["sells"] if side=="load" else d["wants"]
+	for g in table:
+		if _world.sim.inventory.KINDS.has(g):
+			out.append(g)
+	return out
+
+## Tap a good picker: the next good the village sells (load) or buys (unload), then empty.
+func cycle_good(index: int,side: String,slot: int) -> void:
+	if draft.is_empty():
+		return
+	var stop: Dictionary=draft["stops"][index]
+	var options: Array=_options(str(stop["village"]),side)
+	var row: Dictionary=stop[side][slot]
+	row["good"]=options[(options.find(str(row["good"]))+1)%options.size()]
+	_builder_key=""
+
+## The keep / up-to stepper of a slot.
+func step_amount(index: int,side: String,slot: int,delta: int) -> void:
+	if draft.is_empty():
+		return
+	var row: Dictionary=draft["stops"][index][side][slot]
+	var key:="up_to" if side=="load" else "keep"
+	row[key]=clampi(int(row[key])+delta*5,0,9999)
+	_builder_key=""
+
+func _add_stop() -> void:
+	if draft.is_empty() or _villages.is_empty():
+		return
+	var used: Array=draft["stops"].map(func(s): return s["village"])
+	var next: String=_villages[0]
+	for v in _villages:
+		if not v in used:
+			next=v
+			break
+	draft["stops"].append(_empty_stop(next))
+	_builder_key=""
+
+func _remove_stop(index: int) -> void:
+	if draft.is_empty() or draft["stops"].size()<=1:
+		return
+	draft["stops"].remove_at(index)
+	_builder_key=""
+
+## The draft as the sim command's stops (empty slots left out).
+func draft_stops() -> Array:
+	var out: Array=[]
+	for s in draft.get("stops",[]):
+		var loads: Array=[]
+		var unloads: Array=[]
+		for slot in s["load"]:
+			if str(slot["good"])!="":
+				loads.append({"good":str(slot["good"]),"up_to":int(slot["up_to"])})
+		for slot in s["unload"]:
+			if str(slot["good"])!="":
+				unloads.append({"good":str(slot["good"]),"keep":int(slot["keep"])})
+		out.append({"village":str(s["village"]),"load":loads,"unload":unloads})
+	return out
+
+func make_route() -> void:
+	if draft.is_empty():
+		return
+	var cmd:={"cmd":"jobs","action":"trade_route","op":"new" if int(draft["edit"])<0 else "edit","stops":draft_stops()}
+	if int(draft["edit"])>=0:
+		cmd["route"]=int(draft["edit"])
+	command.emit(cmd)
+
+## Called by the world when the sim accepted the command: the builder closes.
+func accepted() -> void:
+	_close_builder()
+
+func _stepper_row(parent: Control,label: String,value_text: String,change: Callable) -> Stepper:
+	var row:=HBoxContainer.new()
+	parent.add_child(row)
+	var l:=_label(row,label,15)
+	l.custom_minimum_size.x=110
+	var st:=Stepper.new()
+	st.set_value(value_text)
+	st.stepped.connect(func(d: int): change.call(d))
+	row.add_child(st)
+	return st
+
+func _build_builder(world) -> void:
+	for child in builder_box.get_children():
+		builder_box.remove_child(child)
+		child.queue_free()
+	stop_widgets=[]
+	if draft.is_empty():
+		return
+	var nb=world.sim.neighbors
+	var title:="Edit route" if int(draft["edit"])>=0 else "New route"
+	_label(builder_box,"%s · first stop, then an optional second stop" % title if nb.max_stops()>=2 else title,17)
+	for i in range(draft["stops"].size()):
+		var stop: Dictionary=draft["stops"][i]
+		var card:=PanelContainer.new()
+		var skin:=StyleBoxFlat.new()
+		skin.bg_color=Color("#1f3328")
+		skin.set_corner_radius_all(8)
+		skin.set_content_margin_all(8)
+		card.add_theme_stylebox_override("panel",skin)
+		builder_box.add_child(card)
+		var col:=VBoxContainer.new()
+		col.add_theme_constant_override("separation",4)
+		card.add_child(col)
+		var widgets:={"load":[],"unload":[]}
+		var d: Dictionary=nb.def(str(stop["village"]))
+		var vb:=_button(col,"Stop %d: %s" % [i+1,str(d.get("name",stop["village"]))],func():cycle_village(i))
+		vb.set_meta("stop",i)
+		widgets["village"]=vb
+		var danger:String=route_danger(world.sim,str(stop["village"]))
+		if danger!="":
+			_label(col,"The road passes the %s: send an escort (Guards)." % danger,14)
+		for side in ["unload","load"]:
+			for slot in range(SLOTS):
+				var row: Dictionary=stop[side][slot]
+				var picker:=_button(col,("Sell: %s" if side=="unload" else "Buy: %s") % _good(str(row["good"])),func():cycle_good(i,side,slot))
+				var st: Stepper=null
+				if str(row["good"])!="":
+					var key:="keep" if side=="unload" else "up_to"
+					st=_stepper_row(col,"keep at least" if side=="unload" else "up to",str(int(row[key])),func(delta: int): step_amount(i,side,slot,delta))
+				widgets[side].append({"good":picker,"stepper":st})
+		if draft["stops"].size()>1:
+			_button(col,"Remove this stop",func():_remove_stop(i))
+		stop_widgets.append(widgets)
+	add_stop_button=null
+	if draft["stops"].size()<nb.max_stops() and draft["stops"].size()<_villages.size():
+		add_stop_button=_button(builder_box,"+ Second stop",_add_stop)
+	var row:=HBoxContainer.new()
+	builder_box.add_child(row)
+	make_button=_button(row,"Save changes" if int(draft["edit"])>=0 else "Make route",make_route)
+	_primary(make_button)
+	cancel_button=_button(row,"Cancel",_close_builder)
+
+# --- route cards ---------------------------------------------------------------------------------
 ## Phase D: the nest a village's road passes (cached until a nest is cleared).
 var _danger_cache: Dictionary = {}
 func route_danger(sim,village: String) -> String:
@@ -146,79 +304,90 @@ static func _escorted(sim,id: int) -> bool:
 			return true
 	return false
 
+## The payoff line: what the Trader brought per trip and how long a round trip takes (last 3 trips).
+static func payoff_line(out: Dictionary) -> String:
+	if int(out["trips"])==0:
+		return "No trips yet"
+	var coins: float=float(out["coins_per_trip"])
+	return "Last %d trip%s: %s%d coins, %.0f goods each · round trip %.0f s" % [int(out["trips"]),"" if int(out["trips"])==1 else "s","+" if coins>=0.0 else "",roundi(coins),float(out["goods_per_trip"]),float(out["round_trip_seconds"])]
+
+func _route_card(world,route: Dictionary) -> void:
+	var sim=world.sim
+	var nb=sim.neighbors
+	var out: Dictionary=nb.route_readout(route)
+	var card:=PanelContainer.new()
+	card.name="Route%d" % int(route["id"])
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=Color("#1f3328")
+	skin.set_corner_radius_all(8)
+	skin.set_content_margin_all(8)
+	card.add_theme_stylebox_override("panel",skin)
+	routes_box.add_child(card)
+	var col:=VBoxContainer.new()
+	col.add_theme_constant_override("separation",4)
+	card.add_child(col)
+	var sentence:=_button(col,str(out["sentence"]),func():
+		var tid: int=int(route["trader"])
+		if tid>=0 and tid<sim.workers.size():
+			focus.emit(sim.workers[tid].position))
+	sentence.name="Sentence"
+	sentence.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	sentence.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	sentence.flat=true
+	var tid: int=int(route["trader"])
+	_label(col,payoff_line(out),14).name="Payoff"
+	var who:=_label(col,("Trader: %s · %s" % [out["trader_line"],sim.job_board.trade_status(sim.workers[tid])]) if tid>=0 else "no Trader",14)
+	who.name="Trader"
+	for stop in route["stops"]:
+		var danger:=route_danger(sim,str(stop["village"]))
+		if danger!="" and (tid<0 or not _escorted(sim,tid)):
+			_label(col,"Danger: the road passes the %s: send an escort (Guards tab)." % danger,14)
+			break
+	var st:=_stepper_row(col,"Trader",str(1 if tid>=0 else 0),func(delta: int):
+		command.emit({"cmd":"jobs","action":"trade_route","op":"add_trader" if delta>0 else "remove_trader","route":int(route["id"])}))
+	st.name="TraderStepper"
+	st.minus.disabled=tid<0
+	st.plus.disabled=tid>=0
+	var row:=HBoxContainer.new()
+	col.add_child(row)
+	_button(row,"Edit",func():_open_edit(route)).name="Edit"
+	_button(row,"Remove route",func():command.emit({"cmd":"jobs","action":"trade_route","op":"remove","route":int(route["id"])})).name="Remove"
+
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel
 	if not show_panel:
 		return
+	_world=world
 	var sim=world.sim
 	var nb=sim.neighbors
 	var slots: int=nb.trade_slots()
-	var used: int=nb.trade_routes_used()
+	var used: int=nb.routes.size()
 	if slots==0:
-		help_label.text="%d coins. Build a Trading post (Build tab) to send Haulers trading with villages you have visited." % nb.coins
+		help_label.text="%d coins. Build a Trading post (Build) to send Traders to villages you have visited." % nb.coins
 	else:
-		help_label.text="%d coins · routes %d/%d in use. A Hauler on a route walks to the village, sells what is above your line and buys what is below it." % [nb.coins,used,slots]
-	# Active routes.
+		help_label.text="%d coins · routes %d/%d. A Trader walks the stops in order, sells what is above your line and buys what is below it, then comes home." % [nb.coins,used,slots]
+	_villages=[]
+	for id in nb.order:
+		if nb.opened(id):
+			_villages.append(id)
+	# Route cards.
 	var rows: Array=[]
-	for w in sim.workers:
-		if w.route_def.has("trade") and Roles.hauls(w.requested_role):
-			var r: Dictionary=w.route_def
-			var plan: Array=[]
-			if r["sell"]!="":
-				plan.append("sell %s above %d" % [_good(r["sell"]),int(r["sell_above"])])
-			if r["buy"]!="":
-				plan.append("buy %s below %d" % [_good(r["buy"]),int(r["buy_below"])])
-			var line:="%s → %s: %s\n%s" % [_who(sim,w.recruit_id),nb.def(r["trade"])["name"],", ".join(plan),sim.job_board.trade_status(w)]
-			var danger:=route_danger(sim,r["trade"])
-			if danger!="" and not _escorted(sim,w.recruit_id):
-				line+="\nDanger: the road passes the %s: send an escort (Guards tab)." % danger
-			rows.append([w.recruit_id,line])
-	var key:=str(rows)
+	for id in nb.route_ids():
+		var route: Dictionary=nb.routes[id]
+		var tid: int=int(route["trader"])
+		rows.append([route,sim.job_board.trade_status(sim.workers[tid]) if tid>=0 and tid<sim.workers.size() else "",nb.route_readout(route)["trips"],nb.coins>=0])
+	var key:=str(nb.snapshot()["routes"])+str(rows.map(func(r): return r[1]))
 	if key!=_routes_key:
 		_routes_key=key
 		for child in routes_box.get_children():
 			routes_box.remove_child(child)
 			child.queue_free()
-		if rows.is_empty():
-			_label(routes_box,"No Hauler is trading yet.",14)
-		for row in rows:
-			var line:=HBoxContainer.new()
-			routes_box.add_child(line)
-			_label(line,row[1],14)
-			var rid: int=row[0]
-			var stop:=_button(line,"Stop",func():command.emit({"cmd":"jobs","action":"route_clear","id":rid}))
-			stop.size_flags_horizontal=Control.SIZE_FILL
-			stop.custom_minimum_size.x=80
-	# Form options.
-	_haulers=[]
-	for w in sim.workers:
-		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
-			_haulers.append(w.recruit_id)
-	_villages=[]
-	for id in nb.order:
-		if nb.opened(id):
-			_villages.append(id)
-	hauler_button.text="Hauler: "+(_who(sim,_haulers[hauler_pick%_haulers.size()]) if not _haulers.is_empty() else "none (People tab: set someone to Hauler)")
-	if _villages.is_empty():
-		village_button.text="Village: visit a stall first"
-		_sells=[""]
-		_buys=[""]
-	else:
-		var vid: String=_villages[village_pick%_villages.size()]
-		var danger:=route_danger(sim,vid)
-		if danger!="":
-			help_label.text+=" The road from town passes %s. Infected can injure the Hauler and take its load." % danger
-		var d: Dictionary=nb.def(vid)
-		village_button.text="Village: %s" % d["name"]
-		_sells=[""]+(d["wants"] as Dictionary).keys()
-		_buys=[""]
-		for g in d["sells"]:
-			if sim.inventory.KINDS.has(g):
-				_buys.append(g)
-	var sell: String=_sells[sell_pick%_sells.size()]
-	var buy: String=_buys[buy_pick%_buys.size()]
-	sell_button.text="Sell: %s" % _good(sell)
-	above_label.text="keep at least %d" % sell_above if sell!="" else "—"
-	buy_button.text="Buy: %s" % _good(buy)
-	below_label.text="until storage has %d" % buy_below if buy!="" else "—"
-	start_button.disabled=_haulers.is_empty() or _villages.is_empty() or (sell=="" and buy=="")
+		for id in nb.route_ids():
+			_route_card(world,nb.routes[id])
+	new_button.visible=draft.is_empty() and slots>0 and nb.routes.size()<slots
+	new_button.disabled=false
+	# The builder only rebuilds when the draft changed.
+	var bkey:=var_to_str(draft)+str(_villages)+str(nb.max_stops())
+	if bkey!=_builder_key:
+		_builder_key=bkey
+		_build_builder(world)

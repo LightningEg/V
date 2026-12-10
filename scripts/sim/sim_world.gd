@@ -680,7 +680,7 @@ func job_capacity() -> Dictionary:
 			route_slots += int(settlement.level_spec("trading_post", int(b.get("level", 1))).get("routes", 0))
 	var traders := 0
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.route_def.has("trade"):
+		if worker.health_status == "healthy" and neighbors.runs_route(worker):
 			traders += 1
 	var makers: int = int(counts["maker"])
 	var maker_spots: int = station_spots + open_sites
@@ -788,6 +788,7 @@ func step() -> void:
 	hero_work.tick(self, fixed_step)
 	HeroCombat.tick(self, fixed_step)
 	tick_stations(fixed_step)
+	neighbors.tick_routes()
 	tick_sites(fixed_step)
 	_start_planned_build()
 	if not combat_active:

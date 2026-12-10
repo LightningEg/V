@@ -138,12 +138,17 @@ func _groups() -> void:
 	sim.workers[0].requested_role = "gatherer"
 	check(sim.groups.group_size(1) == 0, "a former Guard cannot count as a staffed escort")
 
+## M4-04: a trade route is an object owned by the Trading post; the fixture gives a Trader a one-stop route directly
+## (the tests here are about the road, not about building a post).
+func trade_route_for(sim: SimWorld, worker_id: int) -> void:
+	sim.neighbors.routes[1] = {"id": 1, "stops": [{"village": "ashforge", "load": [], "unload": [{"good": "scrap", "keep": 0}]}], "trader": worker_id, "cur": {}, "trips": []}
+
 func _hauler_risk() -> void:
 	var sim := make()
 	var nest := small_nest(sim)
-	role(sim, 0, "transporter")
+	role(sim, 0, "trader")
 	var w = sim.workers[0]
-	w.route_def = {"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}
+	trade_route_for(sim, 0)
 	w.position = near(nest, 2.0)
 	w.cargo = 6
 	w.cargo_kind = "scrap"
@@ -180,7 +185,8 @@ func _escort() -> void:
 	jobs(sim, {"action": "group", "id": 2, "group": g})
 	check(jobs(sim, {"action": "group_order", "group": g, "order": "escort", "target": "0"})["ok"], "a group can escort a Hauler")
 	var w = sim.workers[0]
-	w.route_def = {"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "trader"})
+	trade_route_for(sim, 0)
 	var start: Vector3 = near(nest, 7.5)
 	w.position = start
 	for id in [1, 2]:

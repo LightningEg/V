@@ -151,7 +151,7 @@ func cleared_count() -> int:
 func exposed(w) -> bool:
 	if w.health_status != "healthy":
 		return false
-	if w.route_def.has("trade") and Roles.hauls(w.requested_role):
+	if sim.neighbors.runs_route(w):
 		return true
 	return sim.groups.drives(w)
 

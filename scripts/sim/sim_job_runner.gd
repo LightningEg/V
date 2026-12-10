@@ -129,17 +129,19 @@ static func _pickup(w, sim) -> void:
 	var trade_sale: bool = job["to"]["type"] == "village"
 	var trade_buy: bool = job["from"]["type"] == "village"
 	if trade_sale or trade_buy:
-		var village: String = job["to"]["id"] if trade_sale else job["from"]["id"]
-		if not _route_allows(w, sim, village, "sell" if trade_sale else "buy", good) or not _at_endpoint(w, sim, job["from"]):
+		# A sale from home goes to the stop it names; a buy (or a hop to the next stop) starts at the village it leaves.
+		var village: String = job["from"]["id"] if trade_buy else job["to"]["id"]
+		var side := "buy" if trade_buy else "sell"
+		if not _route_allows(w, sim, village, side, good) or not _at_endpoint(w, sim, job["from"]):
 			w.job = {}
 			w.state = "waiting"
 			return
 	var room: int = w.cap - w.cargo
 	var amount := mini(int(job["qty"]), room)
-	if trade_sale:
-		amount = mini(amount, int(sim.inventory.stock_snapshot()[good]) - int(w.route_def["sell_above"]))
+	if trade_sale and not trade_buy:
+		amount = mini(amount, int(sim.inventory.stock_snapshot()[good]) - sim.neighbors.slot_limit(w, str(job["to"]["id"]), "sell", good))
 	elif trade_buy:
-		amount = mini(amount, int(w.route_def["buy_below"]) - int(sim.inventory.stock_snapshot()[good]))
+		amount = mini(amount, sim.neighbors.slot_limit(w, str(job["from"]["id"]), "buy", good) - int(sim.inventory.stock_snapshot()[good]))
 	var got := 0
 	match str(job["from"]["type"]):
 		"holder":
@@ -166,7 +168,7 @@ static func _pickup(w, sim) -> void:
 		_deliver(w, sim)
 
 static func _route_allows(w, sim, village: String, side: String, good: String) -> bool:
-	return Roles.hauls(w.requested_role) and w.route_def.get("trade") == village and w.route_def.get(side) == good and sim.neighbors.opened(village) and sim.neighbors.trade_slots() > 0
+	return Roles.job_of(w.requested_role) == "trader" and sim.neighbors.slot_limit(w, village, side, good) >= 0 and sim.neighbors.opened(village) and sim.neighbors.trade_slots() > 0
 
 static func _at_endpoint(w, sim, endpoint: Dictionary) -> bool:
 	var target: Vector3 = sim.job_board.point_of(endpoint)
@@ -212,9 +214,9 @@ static func _deliver(w, sim) -> void:
 		return
 	w.cargo_kind = ""
 	w.state = "waiting"
-	if str(end["type"]) == "village" and w.route_def.get("trade") == end["id"]:
-		# Already at the post: buy now if the route wants something, and carry it home.
-		var buy: Dictionary = sim.job_board.trade_buy_job(w)
+	if str(end["type"]) == "village" and sim.neighbors.stop_index(sim.neighbors.route_of(w.recruit_id), str(end["id"])) >= 0:
+		# Already at the stop: buy now if the route wants something here, and carry it on (next stop, else home).
+		var buy: Dictionary = sim.job_board.trade_buy_job(w, str(end["id"]))
 		if not buy.is_empty():
 			w.job = buy
 			_pickup(w, sim)
