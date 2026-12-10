@@ -591,3 +591,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Comparisons use valid cells within 16 m. Green is within 2 seconds, amber within 8 seconds and coral beyond that. The ground arrow appears when a valid candidate saves at least 4 seconds. Input and storage use the navigation grid with the proposed footprint in place.
 - Cached route facts and incremental comparisons run during placement. A suggested start can move to the best nearby candidate before the player takes control. Camps keep the reach-first start.
 - Tests, portrait smoke and device verification were deferred at the owner's request.
+
+## 2026-12-10 · M3-04 · Undo placement
+- An untouched site can be undone from its card or a four-second toast. Undo releases the reservation and reroutes any loaded worker without discarding cargo. A delayed toast cannot undo a replacement site on the same cell.
+- After the first delivery, the card uses two-tap demolition. It applies the existing refund rate to material actually delivered, releases unused reservations and refuses the transaction if the refund cannot fit.
+- Updated the old construction fixture that expected lossless cancellation after delivery. Tests, portrait smoke and device verification were deferred at the owner's request.

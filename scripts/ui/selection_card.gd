@@ -58,7 +58,7 @@ func show_card(model: Dictionary) -> void:
 		card.show_model(model)
 
 ## Plain text (construction sites): the lines and one cancel button.
-func show_text(text: String, cancel_caption: String = "") -> void:
+func show_text(text: String, cancel_caption: String = "", can_remove: bool = true) -> void:
 	visible = not text.is_empty()
 	if card == null:
 		return
@@ -67,3 +67,4 @@ func show_text(text: String, cancel_caption: String = "") -> void:
 	label.text = text
 	cancel_button.visible = not cancel_caption.is_empty()
 	cancel_button.text = cancel_caption
+	cancel_button.disabled = not can_remove

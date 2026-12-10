@@ -467,31 +467,56 @@ func finish_site(id: String) -> void:
 		paths.mark_dirty()
 	emit_event({"type": "site_completed", "id": id, "kind": kind})
 
-## Delivered goods needing room before a cancel (they go back to the holders).
-func cancel_blocker(id: String) -> String:
+## Undo releases a reservation. A started site follows the same salvage rule as a building.
+func site_removal_preview(id: String) -> Dictionary:
 	if not sites.has(id):
-		return "No such construction site."
-	if sites[id].delivered_total() > inventory.free_storage():
-		return "Free storage to take back the delivered materials first."
-	return ""
+		return {"ok": false, "undo": false, "refund": {}, "reason": "No such construction site."}
+	var site: Site = sites[id]
+	var undo := site.delivered_total() == 0
+	var refund := settlement.demolition_refund(site.delivered)
+	var total := 0
+	for amount in refund.values():
+		total += int(amount)
+	var fits := total <= inventory.free_storage()
+	return {"ok": fits, "undo": undo, "refund": refund,
+		"reason": "" if fits else "Free storage for the demolition refund."}
 
-## Cancel a site losslessly: delivered goods return to storage, the reservation is released.
 func cancel_site(id: String) -> bool:
-	var problem := cancel_blocker(id)
-	if not problem.is_empty():
-		settlement.last_result = problem
+	var preview := site_removal_preview(id)
+	if not preview["ok"] or not preview["undo"]:
+		settlement.last_result = preview["reason"] if not preview["ok"] else "Construction has received materials. Use Demolish."
 		return false
-	var site = sites[id]
-	var refund := {}
-	for good in site.delivered:
-		if int(site.delivered[good]) > 0:
-			refund[good] = int(site.delivered[good])
+	return _remove_site(id, preview["refund"], true)
+
+func demolish_site(id: String) -> bool:
+	var preview := site_removal_preview(id)
+	if not preview["ok"]:
+		settlement.last_result = preview["reason"]
+		return false
+	return _remove_site(id, preview["refund"], preview["undo"])
+
+func _remove_site(id: String, refund: Dictionary, undo: bool) -> bool:
 	if not refund.is_empty() and not inventory.transact({}, refund):
 		settlement.last_result = "Refund cannot fit."
 		return false
+	var site: Site = sites[id]
+	for good in site.delivered:
+		construction_consumed[good] = int(construction_consumed.get(good, 0)) + int(site.delivered[good]) - int(refund.get(good, 0))
 	inventory.release_site(id)
 	settlement.remove_site(id)
 	sites.erase(id)
+	# Site IDs are reused if the player immediately places the same footprint.
+	# Detach workers from this site first. Cargo follows the ordinary return route.
+	for worker in workers:
+		var destination: Dictionary = worker.job.get("to", {})
+		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
+			if worker.cargo > 0:
+				worker._begin_return()
+			else:
+				worker.job = {}
+				worker.route.clear()
+				worker.state = "waiting"
+	settlement.last_result = "Placement undone." if undo else "Site demolished."
 	emit_event({"type": "site_cancelled", "id": id})
 	return true
 
