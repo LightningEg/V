@@ -31,6 +31,8 @@ var activity: Dictionary = {}
 var activity_prev: Dictionary = {}
 ## M1-11 (runtime only): the gather trip in progress (round-trip seconds from leaving to depositing).
 var trip_active := false
+## M4-04 (runtime only): where a Trader is on its route ({} = at home). See sim_trader.gd.
+var trade_leg: Dictionary = {}
 var trip_kind := ""
 var trip_elapsed := 0.0
 var state := "idle"

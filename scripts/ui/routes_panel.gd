@@ -119,7 +119,7 @@ static func _good(g: String) -> String:
 
 func _who(sim,id: int) -> String:
 	var w=sim.workers[id]
-	return w.person_name if w.person_name!="" else "Hauler %d" % (id+1)
+	return w.person_name if w.person_name!="" else "Trader %d" % (id+1)
 
 func _next_village() -> void:
 	village_pick+=1
@@ -160,19 +160,21 @@ func refresh(world,show_panel: bool) -> void:
 		help_label.text="%d coins · routes %d/%d in use. A Hauler on a route walks to the village, sells what is above your line and buys what is below it." % [nb.coins,used,slots]
 	# Active routes.
 	var rows: Array=[]
-	for w in sim.workers:
-		if w.route_def.has("trade") and Roles.hauls(w.requested_role):
-			var r: Dictionary=w.route_def
-			var plan: Array=[]
-			if r["sell"]!="":
-				plan.append("sell %s above %d" % [_good(r["sell"]),int(r["sell_above"])])
-			if r["buy"]!="":
-				plan.append("buy %s below %d" % [_good(r["buy"]),int(r["buy_below"])])
-			var line:="%s → %s: %s\n%s" % [_who(sim,w.recruit_id),nb.def(r["trade"])["name"],", ".join(plan),sim.job_board.trade_status(w)]
-			var danger:=route_danger(sim,r["trade"])
-			if danger!="" and not _escorted(sim,w.recruit_id):
-				line+="\nDanger: the road passes the %s: send an escort (Guards tab)." % danger
-			rows.append([w.recruit_id,line])
+	for route in nb.routes:
+		var tid: int=int(route["trader_id"])
+		var line: String=nb.route_sentence(route)
+		if tid>=0:
+			line=_who(sim,tid)+": "+line+"\n"+sim.job_board.trade_status(sim.workers[tid])
+		var rep: Dictionary=nb.route_report(int(route["id"]))
+		if int(rep["trips"])>0:
+			line+="\nLast %d trips: %d coins, %d goods, %d s round trip" % [rep["trips"],rep["coins"],rep["goods"],int(rep["seconds"])]
+		for st in route["stops"]:
+			if str(st["village"])!="":
+				var danger:=route_danger(sim,str(st["village"]))
+				if danger!="" and (tid<0 or not _escorted(sim,tid)):
+					line+="\nDanger: the road passes the %s: send an escort (Guards tab)." % danger
+					break
+		rows.append([tid if tid>=0 else -1000-int(route["id"]),line])
 	var key:=str(rows)
 	if key!=_routes_key:
 		_routes_key=key
@@ -180,25 +182,25 @@ func refresh(world,show_panel: bool) -> void:
 			routes_box.remove_child(child)
 			child.queue_free()
 		if rows.is_empty():
-			_label(routes_box,"No Hauler is trading yet.",14)
+			_label(routes_box,"No Trader is trading yet.",14)
 		for row in rows:
 			var line:=HBoxContainer.new()
 			routes_box.add_child(line)
 			_label(line,row[1],14)
 			var rid: int=row[0]
-			var stop:=_button(line,"Stop",func():command.emit({"cmd":"jobs","action":"route_clear","id":rid}))
+			var stop:=_button(line,"Stop",func():command.emit({"cmd":"jobs","action":"route_remove","route":(-1000-rid) if rid<=-1000 else int(nb.route_of(rid).get("id",-1))}))
 			stop.size_flags_horizontal=Control.SIZE_FILL
 			stop.custom_minimum_size.x=80
 	# Form options.
 	_haulers=[]
 	for w in sim.workers:
-		if Roles.hauls(w.requested_role) and w.health_status=="healthy":
+		if Roles.job_of(w.requested_role)=="trader" and w.health_status=="healthy":
 			_haulers.append(w.recruit_id)
 	_villages=[]
 	for id in nb.order:
 		if nb.opened(id):
 			_villages.append(id)
-	hauler_button.text="Hauler: "+(_who(sim,_haulers[hauler_pick%_haulers.size()]) if not _haulers.is_empty() else "none (People tab: set someone to Hauler)")
+	hauler_button.text="Trader: "+(_who(sim,_haulers[hauler_pick%_haulers.size()]) if not _haulers.is_empty() else "none (People tab: set someone to Trader)")
 	if _villages.is_empty():
 		village_button.text="Village: visit a stall first"
 		_sells=[""]

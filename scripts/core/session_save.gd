@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=21
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+const VERSION:=22
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -33,7 +33,7 @@ const MAX_BYTES:=1048576
 const MAGIC:="OUTPOST1"
 const DEFAULT_PATH:="user://outpost-session.dat"
 const ROLES=Roles.ALL
-const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","sleeping"]
+const STATES=["idle","outbound","gathering","returning","blocked","guarding","going_home","target met","path blocked","injured","dead","waiting","to_source","to_dest","to_station","operating","to_site","building","to_stop","sleeping"]
 
 static func capture(world) -> Dictionary:
 	world.ensure_recruit_views()
@@ -43,6 +43,11 @@ static func capture(world) -> Dictionary:
 	var workers:Array=[]
 	for worker in world.recruits:
 		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node})
+		if worker.state=="to_stop":
+			# M4-04: a Trader mid-route is saved at home with the load to put away (the trip restarts).
+			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
+			workers[workers.size()-1]["route"]=[]
+			workers[workers.size()-1]["job"]={}
 	var enemies:Array=[]
 	for walker in world.walkers:
 		enemies.append({"hp":walker.hp,"position":walker.position})
@@ -334,6 +339,35 @@ static func _migrate_v18(data: Dictionary) -> void:
 static func _migrate_v19(data: Dictionary) -> void:
 	data["ui"]={"revealed":[]}
 
+## v22 (M4-04): trade routes become route objects owned by the Trading post; each old Hauler route is a
+## one-stop route run by that person, now a Trader. Rules that do not check out are left on the worker so
+## the save is refused as before.
+static func _migrate_v22(data: Dictionary,neighbors: Dictionary,neighbor_data: Dictionary) -> bool:
+	var routes:Array=[]
+	var next_id:=1
+	if data.get("workers") is Array:
+		var cfg_like:={"content":{"neighbors":neighbor_data}}
+		for worker in data["workers"]:
+			if not worker is Dictionary or not worker.get("route_def") is Dictionary or not worker["route_def"].has("trade"):
+				continue
+			if not worker.get("id") is int or not valid_trade_route(worker["route_def"],cfg_like):
+				continue
+			var route:=Neighbors.route_from_rule(worker["route_def"],int(worker["id"]),int(worker.get("pack",8)))
+			route["id"]=next_id
+			next_id+=1
+			routes.append(route)
+			worker["route_def"]={}
+			worker["role"]="trader"
+			worker["requested"]="trader"
+			var faction: Variant=data.get("faction")
+			if faction is Dictionary and faction.get("assignments") is Dictionary:
+				for key in faction["assignments"]:
+					if int(key)==int(worker["id"]):
+						faction["assignments"][key]="trader"
+	neighbors["routes"]=routes
+	neighbors["next_route"]=next_id
+	return true
+
 ## v21: old saves recorded blueprint sellers but only a global count for goods trades.
 ## If any trades cannot be attributed, grandfather the revealed villages that could have traded.
 static func _migrate_v21(neighbors: Dictionary, fog: Array) -> void:
@@ -460,6 +494,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		return {}
 	if source_schema<21:
 		_migrate_v21(neighbor_record,fog)
+	if source_schema<22 and not _migrate_v22(data,neighbor_record,neighbor_data):
+		return {}
 	data["neighbors"]=neighbor_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
@@ -627,9 +663,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not route_record is Dictionary:
 			return {}
 		if route_record.has("trade"):
-			# Phase C trade route: village id + sell/buy rules (checked against content).
-			if not valid_trade_route(route_record,cfg):
-				return {}
+			return {}
 		elif not route_record.is_empty():
 			if not route_record.get("good") in Ledger.KINDS or not route_record.get("from") is Dictionary or not route_record.get("to") is Dictionary:
 				return {}

@@ -682,7 +682,8 @@
             "scrap": 8
           },
           "build_work": 8,
-          "routes": 2
+          "routes": 2,
+          "stops": 1
         },
         {
           "cost": {
@@ -690,7 +691,8 @@
             "metal": 4
           },
           "build_work": 10,
-          "routes": 4
+          "routes": 4,
+          "stops": 2
         }
       ]
     }

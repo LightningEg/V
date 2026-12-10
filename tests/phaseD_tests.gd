@@ -138,12 +138,20 @@ func _groups() -> void:
 	sim.workers[0].requested_role = "gatherer"
 	check(sim.groups.group_size(1) == 0, "a former Guard cannot count as a staffed escort")
 
+## M4-04: routes are objects now; give this Trader a one-stop Ashforge route.
+func _give_route(sim, id: int) -> void:
+	sim.workers[id].request_role("trader")
+	var r: Dictionary = sim.neighbors.route_from_rule({"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}, id, 8)
+	r["id"] = sim.neighbors.next_route_id
+	sim.neighbors.next_route_id += 1
+	sim.neighbors.routes.append(r)
+
 func _hauler_risk() -> void:
 	var sim := make()
 	var nest := small_nest(sim)
-	role(sim, 0, "transporter")
+	role(sim, 0, "trader")
 	var w = sim.workers[0]
-	w.route_def = {"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}
+	_give_route(sim, 0)
 	w.position = near(nest, 2.0)
 	w.cargo = 6
 	w.cargo_kind = "scrap"
@@ -171,7 +179,7 @@ func _hauler_risk() -> void:
 func _escort() -> void:
 	var sim := make()
 	var nest := small_nest(sim)
-	role(sim, 0, "transporter")
+	role(sim, 0, "trader")
 	guards(sim, [1, 2])
 	for i in range(5):
 		sim.step()
@@ -180,7 +188,7 @@ func _escort() -> void:
 	jobs(sim, {"action": "group", "id": 2, "group": g})
 	check(jobs(sim, {"action": "group_order", "group": g, "order": "escort", "target": "0"})["ok"], "a group can escort a Hauler")
 	var w = sim.workers[0]
-	w.route_def = {"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}
+	_give_route(sim, 0)
 	var start: Vector3 = near(nest, 7.5)
 	w.position = start
 	for id in [1, 2]:

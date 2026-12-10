@@ -680,7 +680,7 @@ func job_capacity() -> Dictionary:
 			route_slots += int(settlement.level_spec("trading_post", int(b.get("level", 1))).get("routes", 0))
 	var traders := 0
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.route_def.has("trade"):
+		if worker.health_status == "healthy" and not neighbors.route_of(worker.recruit_id).is_empty():
 			traders += 1
 	var makers: int = int(counts["maker"])
 	var maker_spots: int = station_spots + open_sites

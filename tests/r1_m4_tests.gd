@@ -1,0 +1,278 @@
+extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
+## R1 milestone M4 (valley and trade). M4-04: routes are objects owned by the Trading post and run by Traders.
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const Config = preload("res://scripts/core/balance_config.gd")
+const Save = preload("res://scripts/core/session_save.gd")
+const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
+const MAIN = preload("res://scenes/main.tscn")
+const World = preload("res://scripts/world/bootstrap_world.gd")
+var n := 0
+var fail := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, caption: String) -> void:
+	n += 1
+	if ok:
+		print("PASS: ", caption)
+	else:
+		fail += 1
+		printerr("FAIL: ", caption)
+
+func make() -> SimWorld:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), 41)
+	sim.daynight.enabled = false
+	sim.inventory.storage_capacity = 400
+	return sim
+
+func build_post(sim: SimWorld) -> bool:
+	sim.inventory.receive_worker("wood", 20)
+	sim.inventory.receive_worker("scrap", 10)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.settlement.preview("trading_post", Vector2i(x, y), false, [])["ok"]:
+				return sim.settlement.place("trading_post", Vector2i(x, y), false, [])
+	return false
+
+func visit(sim: SimWorld, id: String) -> void:
+	var start := sim.hero.position
+	sim.settlement.revealed[sim.neighbors.places[id]["section"]] = true
+	sim.hero.teleport(sim.neighbors.post(id) + Vector3.UP * start.y)
+	sim.neighbors.visit_stall()
+	sim.hero.teleport(start)
+
+func trader(sim: SimWorld, id: int) -> void:
+	sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": "trader", "quantity": 1})
+
+func goods_total(sim: SimWorld) -> Dictionary:
+	var out := sim.inventory.stock_snapshot().duplicate()
+	for w in sim.workers:
+		if w.cargo > 0:
+			out[w.cargo_kind] = int(out.get(w.cargo_kind, 0)) + w.cargo
+	return out
+
+func two_stop(sim: SimWorld, tid: int) -> Dictionary:
+	return {"stops": [
+		{"village": "", "load": [{"good": "scrap", "up_to": 8, "floor": 10}], "unload": []},
+		{"village": "ashforge", "load": [], "unload": [{"good": "scrap", "keep": 0}]},
+		{"village": "greenrow", "load": [{"good": "food", "up_to": 8, "until": 60}], "unload": []},
+		{"village": "", "load": [], "unload": []}], "trader": tid}
+
+func _run() -> void:
+	_slots()
+	_one_stop()
+	_two_stop()
+	_trait()
+	_haulers()
+	_old_save()
+	print("R1 M4 valley and trade: ", n - fail, "/", n)
+	quit(0 if fail == 0 else 1)
+
+func _slots() -> void:
+	var sim := make()
+	for v in ["ashforge", "greenrow"]:
+		visit(sim, v)
+	trader(sim, 0)
+	trader(sim, 1)
+	trader(sim, 2)
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "route_save", "stops": two_stop(sim, 0)["stops"], "trader": 0})
+	check(not r["ok"] and "Trading post" in r["reason"], "no route without a Trading post (%s)" % r["reason"])
+	check(build_post(sim), "fixture: a Trading post")
+	r = sim.apply({"cmd": "jobs", "action": "route_save", "stops": two_stop(sim, 0)["stops"], "trader": 0})
+	check(not r["ok"] and "Upgrade" in r["reason"], "level 1 holds routes with one village stop only (%s)" % r["reason"])
+	var one := {"cmd": "jobs", "action": "route_save", "stops": [
+		{"village": "", "load": [{"good": "scrap", "up_to": 8}], "unload": []},
+		{"village": "ashforge", "load": [], "unload": [{"good": "scrap", "keep": 0}]},
+		{"village": "", "load": [], "unload": []}]}
+	one["trader"] = 0
+	check(sim.apply(one)["ok"], "a one-stop route fits level 1")
+	one["trader"] = 1
+	check(sim.apply(one)["ok"], "and a second")
+	one["trader"] = 2
+	r = sim.apply(one)
+	check(not r["ok"] and "in use" in r["reason"], "level 1 opens 2 routes only (%s)" % r["reason"])
+	one["trader"] = 0
+	r = sim.apply({"cmd": "jobs", "action": "route_save", "route": 1, "stops": one["stops"], "trader": 1})
+	check(not r["ok"] and "already" in r["reason"], "one Trader runs one route (%s)" % r["reason"])
+	for b in sim.settlement.buildings:
+		if b["kind"] == "trading_post":
+			b["level"] = 2
+	check(sim.neighbors.trade_slots() == 4 and sim.neighbors.max_village_stops() == 2, "level 2 opens 4 routes with up to 2 village stops")
+	r = sim.apply({"cmd": "jobs", "action": "route_save", "stops": two_stop(sim, 2)["stops"], "trader": 2})
+	check(r["ok"], "a chained two-village route fits level 2 (%s)" % r["reason"])
+	var no_trader := sim.neighbors.save_route({"stops": one["stops"], "trader_id": -1})
+	check(no_trader["ok"] and "no Trader" in sim.neighbors.route_sentence(sim.neighbors.route_by_id(no_trader["id"])), "a route without a Trader says so")
+
+func _one_stop() -> void:
+	var sim := make()
+	visit(sim, "ashforge")
+	build_post(sim)
+	sim.inventory.receive_worker("scrap", 60)
+	trader(sim, 0)
+	Build.stand_by(sim, [1, 2])
+	var before := goods_total(sim)
+	var coins_before: int = sim.neighbors.coins
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "trade_route", "id": 0, "village": "ashforge", "sell": "scrap", "sell_above": 20, "buy": "metal", "buy_below": 30})
+	check(r["ok"], "the legacy command makes a one-stop route (%s)" % r["reason"])
+	check("Home → Ashforge" in sim.neighbors.route_sentence(sim.neighbors.routes[0]) and "sell scrap above 20" in sim.neighbors.route_sentence(sim.neighbors.routes[0]), "the route reads as one sentence (%s)" % sim.neighbors.route_sentence(sim.neighbors.routes[0]))
+	var w = sim.workers[0]
+	var post: Vector3 = sim.neighbors.post("ashforge")
+	var closest := INF
+	for i in range(12000):
+		sim.step()
+		closest = minf(closest, Vector2(w.position.x - post.x, w.position.z - post.z).length())
+		if sim.neighbors.route_report(1)["trips"] >= 1 and w.state == "waiting" and w.cargo == 0:
+			break
+	var rep: Dictionary = sim.neighbors.route_report(1)
+	check(rep["trips"] >= 1, "a trip completed and was logged (%s)" % str(rep))
+	check(closest <= 1.0, "the Trader really walked to the stall (%.1f m)" % closest)
+	var after := goods_total(sim)
+	var sold: int = int(before["scrap"]) - int(after["scrap"])
+	var bought: int = int(after.get("metal", 0)) - int(before.get("metal", 0))
+	check(sold > 0 and int(sim.neighbors.coins) > coins_before - 1, "it sold scrap for coins (%d scrap, %d coins)" % [sold, sim.neighbors.coins])
+	check(int(sim.inventory.stock_snapshot()["scrap"]) >= 20, "and never below the line (20)")
+	check(bought >= 0 and int(sim.neighbors.coins) >= 0, "coins stay non-negative (%d)" % sim.neighbors.coins)
+
+func _two_stop() -> void:
+	var sim := make()
+	for v in ["ashforge", "greenrow"]:
+		visit(sim, v)
+	build_post(sim)
+	for b in sim.settlement.buildings:
+		if b["kind"] == "trading_post":
+			b["level"] = 2
+	sim.inventory.receive_worker("scrap", 80)
+	trader(sim, 0)
+	Build.stand_by(sim, [1, 2])
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "route_save", "stops": two_stop(sim, 0)["stops"], "trader": 0})
+	check(r["ok"], "the two-stop route saves (%s)" % r["reason"])
+	var w = sim.workers[0]
+	var seen_order: Array = []
+	var coins_at_trip := 0
+	var scrap_start: int = sim.inventory.stock_snapshot()["scrap"] + 0
+	var food_start: int = sim.inventory.stock_snapshot()["food"]
+	var places_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"]
+	var places_food: int = sim.neighbors.places["greenrow"]["stock"]["food"]
+	sim.neighbors.coins = 40
+	var coins0: int = sim.neighbors.coins
+	for i in range(16000):
+		sim.step()
+		if not w.trade_leg.is_empty() and str(w.trade_leg["phase"]) == "village":
+			var stop_id: String = sim.neighbors.route_by_id(1)["stops"][int(w.trade_leg["stop"])]["village"]
+			if seen_order.is_empty() or seen_order[seen_order.size() - 1] != stop_id:
+				seen_order.append(stop_id)
+		if sim.neighbors.route_report(1)["trips"] >= 1 and w.state == "waiting" and w.cargo == 0:
+			break
+	check(seen_order.slice(0, 2) == ["ashforge", "greenrow"], "the Trader walks the stops in order (%s)" % str(seen_order))
+	var scrap_moved: int = places_scrap - 0
+	var village_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"] - places_scrap
+	var village_food: int = places_food - sim.neighbors.places["greenrow"]["stock"]["food"]
+	var town_scrap: int = scrap_start - sim.inventory.stock_snapshot()["scrap"] - w.cargo * (1 if w.cargo_kind == "scrap" else 0)
+	check(village_scrap == town_scrap and village_scrap > 0, "scrap is conserved (town -%d, Ashforge +%d)" % [town_scrap, village_scrap])
+	var town_food: int = sim.inventory.stock_snapshot()["food"] - food_start + (w.cargo if w.cargo_kind == "food" else 0)
+	check(village_food == town_food and village_food > 0, "food is conserved (Greenrow -%d, town +%d)" % [village_food, town_food])
+	check(sim.neighbors.coins >= 0 and sim.neighbors.coins != coins0, "coins moved only through trades (%d -> %d)" % [coins0, sim.neighbors.coins])
+	var rep: Dictionary = sim.neighbors.route_report(1)
+	check(rep["trips"] >= 1 and rep["seconds"] > 0.0 and rep["goods"] > 0, "the route reports coins, goods and round trip (%s)" % str(rep))
+
+func _trait() -> void:
+	var sim := make()
+	visit(sim, "ashforge")
+	var nb = sim.neighbors
+	trader(sim, 0)
+	trader(sim, 1)
+	sim.workers[0].survivor_trait = "trader"
+	sim.workers[1].survivor_trait = ""
+	var base_sell: int = nb.sell_total("ashforge", "scrap", 10)
+	var c0: int = nb.coins
+	nb.worker_sell("ashforge", 1, "scrap", 10)
+	var plain: int = nb.coins - c0
+	nb.places["ashforge"]["stock"]["scrap"] = int(nb.places["ashforge"]["stock"]["scrap"]) - 10
+	c0 = nb.coins
+	nb.worker_sell("ashforge", 0, "scrap", 10)
+	var gifted: int = nb.coins - c0
+	check(plain == base_sell and gifted == int(round(float(base_sell) * 1.05)) and gifted > plain, "the Trader trait pays +5%% on sales (%d vs %d)" % [gifted, plain])
+	nb.coins = 1000
+	nb.places["ashforge"]["stock"]["metal"] = 40
+	var b0: int = nb.coins
+	nb.worker_buy("ashforge", 1, "metal", 10)
+	var cost_plain: int = b0 - nb.coins
+	nb.places["ashforge"]["stock"]["metal"] = 40
+	b0 = nb.coins
+	nb.worker_buy("ashforge", 0, "metal", 10)
+	var cost_gift: int = b0 - nb.coins
+	check(cost_gift == int(round(float(cost_plain) * 0.95)) and cost_gift < cost_plain, "and -5%% on buys (%d vs %d)" % [cost_gift, cost_plain])
+
+func _haulers() -> void:
+	var sim := make()
+	visit(sim, "ashforge")
+	build_post(sim)
+	sim.inventory.receive_worker("scrap", 60)
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "hauler", "quantity": 1})
+	var leaves := false
+	for job in sim.job_board.transport_jobs():
+		if job["from"]["type"] == "village" or job["to"]["type"] == "village":
+			leaves = true
+	check(not leaves, "no Hauler job ever names a village")
+	var w = sim.workers[0]
+	var r: Dictionary = sim.apply({"cmd": "jobs", "action": "trade_route", "id": 0, "village": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0})
+	check(not r["ok"] and "Trader" in r["reason"], "a Hauler cannot be given a trade route (%s)" % r["reason"])
+	var out := 0.0
+	for i in range(1800):
+		sim.step()
+		out = maxf(out, (w.position - sim.settlement.HQ).length())
+	check(out < 30.0, "a Hauler stays near town (%.1f m)" % out)
+
+func _old_save() -> void:
+	var cfg := Config.load_data()
+	var world := MAIN.instantiate() as World
+	world.save_path = "user://r1m4-test.dat"
+	Save.clear(world.save_path)
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	visit(world.sim, "greenrow")
+	world.sim.workers[0].request_role("trader")
+	world.sim.neighbors.routes = [Neighbors.route_from_rule({"trade": "greenrow", "sell": "planks", "sell_above": 8, "buy": "food", "buy_below": 12}, 1, 8)]
+	world.sim.neighbors.routes[0]["id"] = 1
+	world.sim.neighbors.next_route_id = 2
+	var snap: Dictionary = Save.capture(world)
+	check(snap["schema"] == 22 and snap["neighbors"]["routes"].size() == 1, "a v22 save keeps the route object")
+	var back: Dictionary = Save.decode(snap.duplicate(true), world.config)
+	check(not back.is_empty() and back["data"]["neighbors"]["routes"][0]["stops"][1]["village"] == "greenrow", "and loads it")
+	var old := snap.duplicate(true)
+	old["schema"] = 21
+	old["neighbors"].erase("routes")
+	old["neighbors"].erase("next_route")
+	old["workers"][0]["requested"] = "hauler"
+	old["workers"][0]["role"] = "hauler"
+	old["faction"]["assignments"][0] = "hauler"
+	old["workers"][0]["route_def"] = {"trade": "greenrow", "sell": "planks", "sell_above": 8, "buy": "food", "buy_below": 12}
+	var moved: Dictionary = Save.decode(old, world.config)
+	var routes: Array = [] if moved.is_empty() else moved["data"]["neighbors"]["routes"]
+	check(not moved.is_empty() and routes.size() == 1 and routes[0]["trader_id"] == 0, "an old save with a Hauler route loads as a Trader route")
+	check(not moved.is_empty() and moved["data"]["workers"][0]["requested"] == "trader" and moved["data"]["faction"]["assignments"][0] == "trader" and moved["data"]["workers"][0]["route_def"].is_empty(), "and that worker is now a Trader without a Hauler rule")
+	if not routes.is_empty():
+		check(routes[0]["stops"][0]["load"][0]["good"] == "planks" and routes[0]["stops"][0]["load"][0]["floor"] == 8 and routes[0]["stops"][1]["load"][0]["until"] == 12, "with the sell line and the buy line kept")
+	# A Trader mid-route is saved at home with the load put away: progress is runtime only.
+	world.recruits[0].sim.state = "to_stop"
+	world.recruits[0].sim.cargo = 3
+	world.recruits[0].sim.cargo_kind = "planks"
+	var mid: Dictionary = Save.capture(world)
+	check(mid["workers"][0]["state"] == "returning" and mid["workers"][0]["job"].is_empty() and mid["workers"][0]["route"].is_empty() and not Save.decode(mid.duplicate(true), world.config).is_empty(), "a Trader mid-route saves as returning home and loads")
+	world.recruits[0].sim.state = "waiting"
+	world.recruits[0].sim.cargo = 0
+	var bad := snap.duplicate(true)
+	bad["neighbors"]["routes"][0]["stops"][1]["load"][0]["good"] = "components"
+	check(Save.decode(bad, world.config).is_empty(), "a route buying what the village does not sell is rejected")
+	bad = snap.duplicate(true)
+	bad["neighbors"]["routes"][0]["trader_id"] = 7
+	bad["neighbors"]["routes"].append(bad["neighbors"]["routes"][0].duplicate(true))
+	check(Save.decode(bad, world.config).is_empty(), "two routes with one id/Trader are rejected")
+	Save.clear(world.save_path)
+	world.queue_free()
+	await process_frame

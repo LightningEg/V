@@ -435,18 +435,38 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = true
 			result["reason"] = "Transporter %d loops %s on its route." % [id + 1, good]
 		"trade_route":
-			# Phase C: a Hauler runs sell/buy rules to a found village (needs a Trading post slot).
+			# One-stop shortcut (the old rule shape): this Trader runs home -> village -> home.
 			var tid := int(c.get("id", -1))
 			var rule := {"trade": str(c.get("village", "")), "sell": str(c.get("sell", "")), "sell_above": c.get("sell_above", 0), "buy": str(c.get("buy", "")), "buy_below": c.get("buy_below", 0)}
-			var problem: String = sim.neighbors.route_problem(tid, rule)
-			if problem != "":
-				result["reason"] = problem
+			if tid < 0 or tid >= sim.workers.size() or Roles.job_of(sim.workers[tid].requested_role) != "trader":
+				result["reason"] = "Pick a Trader (People tab: set someone to Trader)."
 				return
-			rule["sell_above"] = int(rule["sell_above"])
-			rule["buy_below"] = int(rule["buy_below"])
-			sim.workers[tid].route_def = rule
+			for key in ["sell_above", "buy_below"]:
+				if not rule[key] is int:
+					result["reason"] = "Amounts must be 0-9999."
+					return
+			var made_route: Dictionary = sim.neighbors.route_from_rule(rule, tid, sim.workers[tid].cap)
+			var mine: Dictionary = sim.neighbors.route_of(tid)
+			var saved: Dictionary = sim.neighbors.save_route(made_route, int(mine.get("id", -1)))
+			if not saved["ok"]:
+				result["reason"] = saved["reason"]
+				return
 			result["ok"] = true
-			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Hauler %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
+			result["route"] = saved["id"]
+			result["reason"] = "%s now trades with %s." % [sim.workers[tid].person_name if sim.workers[tid].person_name != "" else "Trader %d" % (tid + 1), sim.neighbors.def(rule["trade"])["name"]]
+		"route_save":
+			# M4-04: add (route < 0) or replace a route object: {stops, trader}.
+			var saved2: Dictionary = sim.neighbors.save_route({"stops": c.get("stops", []), "trader_id": int(c.get("trader", -1))} if c.has("trader") else {"stops": c.get("stops", [])}, int(c.get("route", -1)))
+			result["ok"] = saved2["ok"]
+			result["route"] = saved2["id"]
+			result["reason"] = saved2["reason"] if not saved2["ok"] else "Route saved."
+		"route_remove":
+			result["ok"] = sim.neighbors.remove_route(int(c.get("route", -1)))
+			result["reason"] = "Route removed." if result["ok"] else "No such route."
+		"route_trader":
+			var why: String = sim.neighbors.set_trader(int(c.get("route", -1)), int(c.get("trader", -1)))
+			result["ok"] = why == ""
+			result["reason"] = why if why != "" else "Trader set."
 		"group":
 			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
 			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
@@ -471,6 +491,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "No such worker."
 				return
 			sim.workers[rid].route_def = {}
+			var owned: Dictionary = sim.neighbors.route_of(rid)
+			if not owned.is_empty():
+				sim.neighbors.remove_route(int(owned["id"]))
 			result["ok"] = true
 			result["reason"] = "Route cleared: back to open requests."
 		"recipe":
