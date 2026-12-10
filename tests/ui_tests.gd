@@ -132,13 +132,13 @@ func _run() -> void:
 	var grouped := 0
 	for g in sp.group_grids:
 		grouped += g.get_child_count()
-	check(grouped == sp.TYPES.size() and sp.group_grids.size() == sp.CHAIN_GROUPS.size(), "every building sits in exactly one production-chain group")
+	check(grouped == sp.TYPES.size() and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category")
 	check(sp.cards["sawmill"].get_parent() == sp.cards["kiln"].get_parent() and sp.cards["smelter"].get_parent() == sp.cards["workshop"].get_parent(), "buildings of one chain share a group (sawmill + kiln, smelter + workshop)")
-	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() == 2, "inside a group, ready cards come first and locked ones last")
+	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() > sp.cards["sawmill"].get_index(), "inside a group, ready cards come first and locked ones last")
 	sp._show_view("land")
 	world._update_hud()
-	check(sp.land_box.visible and not sp.buildings_box.visible and sp.claim_button.is_visible_in_tree(), "the Land switch shows the map and the claim button")
-	sp._show_view("buildings")
+	check(sp.land_box.visible and sp.group_grids.filter(func(group): return group.visible).size() == 1 and sp.claim_button.is_visible_in_tree(), "the Land switch shows the map and the claim button")
+	sp._show_view("homes")
 
 	# --- simpler Guards tab: a count with - / +, order pictures, no help paragraph
 	world.hud.management_tab = "groups"

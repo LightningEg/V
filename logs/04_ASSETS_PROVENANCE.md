@@ -84,3 +84,7 @@ props for the input/output piles), plus three CC0 KayKit parts re-coloured to th
 `assets/ui/icons/tabs/{people,build,facts,chains,trade,guards,hero,auto,risk,cache,close}.svg`: original hand-written SVG
 (64×64, the existing icon outline colour #2B2B28 and palette fills), made in this repository for the icon tab bar. No third-party source.
 `assets/ui/icons/orders/{guard,follow,patrol,escort}.svg` (Guards tab orders): original hand-written SVG, same style, 2026-12-09.
+
+### 2026-12-10 · Build card thumbnails
+
+The transparent 128 px thumbnails in `assets/ui/thumbs/` render Outpost's existing level-one GLBs and the current procedural meshes for buildings without a GLB. Regenerate with `tools/assets/render_build_thumbnails.gd` in Godot GL Compatibility with a display or Xvfb. All geometry and materials come from this repository.
