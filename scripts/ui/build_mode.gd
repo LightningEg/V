@@ -15,6 +15,7 @@ var reason := ""
 var panel: PanelContainer
 var title: Label
 var info: Label
+var camp_reach: Label
 var place_button: Button
 var rotate_button: Button
 
@@ -36,12 +37,15 @@ func _ready() -> void:
 	title = _label(column, "", 19)
 	info = _label(column, "", 15)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	camp_reach = _label(column, "", 15)
+	camp_reach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	camp_reach.hide()
 	_label(column, "Drag the outline or tap the ground to move it.", 15).modulate = Color(1, 1, 1, 0.75)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
 	rotate_button = _button(row, "↻ Rotate", "rotate")
-	_button(row, "Nearest spot", "nearest")
+	_button(row, "Suggested spot", "nearest")
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)
 	column.add_child(row2)
@@ -77,6 +81,16 @@ func show_state(name_text: String, cost_text: String, can_rotate: bool) -> void:
 	info.add_theme_color_override("font_color", Color("#bfe3a4") if valid else Color("#f0b49a"))
 	place_button.disabled = not valid
 	rotate_button.disabled = not can_rotate
+
+func show_camp_reach(counts: Dictionary) -> void:
+	camp_reach.visible = not counts.is_empty()
+	if not camp_reach.visible:
+		return
+	var parts: PackedStringArray = []
+	for key in ["trees", "bushes", "piles"]:
+		if int(counts.get(key, 0)) > 0:
+			parts.append("%d %s" % [counts[key], "scrap " + key if key == "piles" else key])
+	camp_reach.text = "In reach: " + (", ".join(parts) if not parts.is_empty() else "no fields")
 
 func hide_bar() -> void:
 	panel.visible = false

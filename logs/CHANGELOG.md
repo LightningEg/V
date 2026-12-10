@@ -580,3 +580,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - The existing Build sheet shows one category at a time. Land still provides claims, and More still provides the manual grid. The opening goals select the relevant category when first opened for that goal.
 - Cards use 128 px renders of the actual level-one GLB or the existing in-game procedural fallback. Each short good is greyed independently. Blueprint, tier and opening locks remain visible with a reason.
 - Updated the old all-chains-at-once Build fixture for category switching. Generated the art assets with Godot 4.4.1 and Xvfb. Tests, portrait smoke and device verification were deferred at the owner's request.
+
+## 2026-12-10 · M3-02 · Placement suggestions and Camp reach
+- Placement starts at a valid cell near the hero. Camps select the valid entrance that reaches the most gatherable raw units, with nearer cells breaking ties.
+- The Camp ring and list use the same entrance, reach and field query as a built Camp. The ring follows the ghost and the list updates when fields change.
+- Tests, portrait smoke and device verification were deferred at the owner's request.

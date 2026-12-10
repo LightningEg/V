@@ -4,6 +4,7 @@ const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Sheet = preload("res://scripts/ui/components/sheet.gd")
 const ValleyMap = preload("res://scripts/ui/field_map.gd")
+const Placement = preload("res://scripts/sim/sim_placement.gd")
 const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -145,6 +146,9 @@ var building_models: Array = []
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
+var _camp_preview_ring: MeshInstance3D
+var _camp_preview_door := Vector3.INF
+var _camp_preview_revision := -1
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
 var management_sheet: Sheet
 var valley_panel: PanelContainer
@@ -449,6 +453,7 @@ func _ready() -> void:
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	build_ghost.hide()
+	_camp_preview_ring = _create_camp_preview_ring()
 	build_mode=BuildModeUI.new()
 	build_mode.name="BuildMode"
 	add_child(build_mode)
@@ -1171,6 +1176,7 @@ func _update_hud() -> void:
 		management_sheet.set_segments(FactsPanel.MODES if segments_view=="facts" else [],facts_panel.mode)
 	mobile.set_navigation_inset(hud.navigation_height())
 	_update_build_ghost()
+	_refresh_camp_preview()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
 	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered())
 	mobile.manage_button.hide()
@@ -1896,14 +1902,13 @@ func begin_build_mode(kind: String) -> bool:
 	build_mode.active=true
 	build_mode.kind=kind
 	build_mode.rotated=false
-	var start:=settlement.nearest_valid_cell(kind,Layout.HQ_PAD,_actor_points())
-	if start.x<0:
-		start=settlement.cell_at(Vector3(sim.hero.position.x,0,sim.hero.position.z))
+	var suggestion := Placement.starting_spot(sim, kind, false, _actor_points())
+	var start: Vector2i = suggestion.get("cell", settlement.cell_at(sim.hero.position))
 	player.input_locked=true
 	mobile.cancel()
 	_refresh_build_grid()
 	build_grid.show()
-	move_build_ghost(start)
+	move_build_ghost(start, suggestion.get("preview", {}))
 	notice="Build mode · drag the outline or tap the ground, then Place."
 	if overview_unlocked() and not overview.active:
 		overview.enter(build_ghost.position)
@@ -1919,13 +1924,18 @@ func begin_build_mode(kind: String) -> bool:
 	return true
 
 ## Move the ghost to an anchor cell and judge it with the real placement check.
-func move_build_ghost(cell: Vector2i) -> void:
+func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.active:
 		return
 	build_mode.anchor=cell
 	var kind: String=build_mode.kind
 	var cells:=settlement.footprint(kind,cell,build_mode.rotated)
-	var check:Dictionary=settlement.preview(kind,cell,build_mode.rotated,_actor_points()) if settlement.valid_cell(cell) else {"ok":false,"reason":"Outside the map."}
+	var check := preview
+	if check.is_empty():
+		check = settlement.preview(kind, cell, build_mode.rotated, _actor_points()) if settlement.valid_cell(cell) else {"ok": false, "reason": "Outside the map."}
+	_camp_preview_door = check.get("access", Vector3.INF) if kind == "camp" else Vector3.INF
+	_camp_preview_revision = -1
+	_refresh_camp_preview()
 	build_mode.valid=bool(check["ok"])
 	build_mode.reason=str(check.get("reason",""))
 	if build_mode.valid and not settlement.opening_complete(faction.first_assigned):
@@ -1947,6 +1957,43 @@ func move_build_ghost(cell: Vector2i) -> void:
 	build_mode.show_state(kind.replace("_"," ").capitalize(),_cost_line(settlement.cost(kind)),size.x!=size.y)
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+
+func _create_camp_preview_ring() -> MeshInstance3D:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for index in range(97):
+		var angle := TAU * float(index) / 96.0
+		var point := Vector3(cos(angle), 0, sin(angle))
+		mesh.surface_add_vertex(point)
+		mesh.surface_add_vertex(point * 0.988)
+	mesh.surface_end()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color("#e8c681bc")
+	var ring := MeshInstance3D.new()
+	ring.mesh = mesh
+	ring.material_override = material
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.hide()
+	return ring
+
+func _refresh_camp_preview() -> void:
+	var visible_now := build_mode.active and _camp_preview_door.is_finite()
+	_camp_preview_ring.visible = visible_now
+	if not visible_now:
+		build_mode.show_camp_reach({})
+		return
+	if _camp_preview_revision == sim.fields.revision:
+		return
+	_camp_preview_revision = sim.fields.revision
+	var reach := Placement.camp_reach(sim, _camp_preview_door)
+	var radius := float(reach["radius"])
+	_camp_preview_ring.position = _camp_preview_door + Vector3.UP * 0.08
+	_camp_preview_ring.scale = Vector3(radius, 1, radius)
+	build_mode.show_camp_reach(reach["contents"])
 
 func rotate_build_ghost() -> void:
 	if build_mode.active:
@@ -1972,6 +2019,8 @@ func confirm_build_mode() -> bool:
 func cancel_build_mode() -> void:
 	build_mode.active=false
 	build_mode.hide_bar()
+	_camp_preview_ring.hide()
+	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
 	build_grid.hide()
 	_build_drag=false
@@ -2005,11 +2054,11 @@ func _build_command(action: String) -> void:
 		"place":
 			confirm_build_mode()
 		"nearest":
-			var found:=settlement.nearest_valid_cell(build_mode.kind,Layout.HQ_PAD,_actor_points())
-			if found.x>=0:
-				move_build_ghost(found)
+			var suggestion := Placement.starting_spot(sim, build_mode.kind, build_mode.rotated, _actor_points())
+			if suggestion.is_empty():
+				notice = "No free spot for this building in your land."
 			else:
-				notice="No free spot for this building in your land."
+				move_build_ghost(suggestion["cell"], suggestion["preview"])
 	_update_hud()
 
 ## Tint every cell of owned land: free (green), blocked by a building, protected area or a
