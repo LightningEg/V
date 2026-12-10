@@ -188,9 +188,14 @@ static func validate(data: Dictionary) -> String:
 			return "Invalid ammo value"
 	if int(combat["ammo_per_attack"])!=1 or not combat.get("ammo_recipe") is Dictionary:
 		return "Invalid ammo recipe"
-	for key in ["scrap","rounds"]:
-		if not _positive(combat["ammo_recipe"].get(key)) or fmod(float(combat["ammo_recipe"][key]),1.0)!=0.0:
+	# Legacy hand-loading recipe: its inputs and the rounds it makes.
+	if combat["ammo_recipe"].size()<2:
+		return "Invalid ammo recipe"
+	for key in combat["ammo_recipe"]:
+		if not _positive(combat["ammo_recipe"][key]) or fmod(float(combat["ammo_recipe"][key]),1.0)!=0.0:
 			return "Invalid ammo recipe"
+	if not combat["ammo_recipe"].has("rounds"):
+		return "Invalid ammo recipe"
 	if not strategy.get("upgrades") is Dictionary:
 		return "Missing upgrades"
 	for id in ["tool","logistics","guard_training","hauler","ranged","armor"]:
@@ -341,11 +346,12 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 	var stations: Variant = data.get("stations")
 	if not stations is Dictionary or not _positive(stations.get("reach")) or float(stations["reach"]) > 3.0:
 		return "Invalid stations.reach"
-	# The v0.20 ammo numbers and the content recipe must describe the same craft.
+	# V2: the ammo bench makes ammo from metal and fuel (data/recipes.json). combat.ammo_recipe is the
+	# legacy v0.20 hand-loading craft (Strategy.craft_ammo, no longer reachable from the game UI); it
+	# only has to be a valid recipe of its own and make rounds of the same single ammo type.
 	var ammo: Dictionary = Content.recipe(data["content"], "ammo")
-	var recipe: Dictionary = data["combat"]["ammo_recipe"]
-	if ammo.is_empty() or int(ammo["inputs"].get("scrap", -1)) != int(recipe["scrap"]) or int(ammo["outputs"].get("ammo", -1)) != int(recipe["rounds"]):
-		return "combat.ammo_recipe must match the ammo recipe in data/recipes.json"
+	if ammo.is_empty() or not ammo["outputs"].has("ammo"):
+		return "data/recipes.json needs the ammo recipe"
 	var jobs: Variant = data.get("jobs")
 	if not jobs is Dictionary or not jobs.get("category_order") is Array or not jobs.get("building_weights") is Dictionary:
 		return "Missing jobs section"

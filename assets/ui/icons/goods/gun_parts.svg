@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- goods/gun_parts: a barrel, a trigger group and a spring -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M6 18 H44 V26 H6 Z" fill="#70706B"/>
+    <path d="M44 16 H52 V28 H44 Z" fill="#8C8C86"/>
+    <path d="M10 36 H34 L38 42 L30 52 H22 L24 44 H10 Z" fill="#B4B2A9"/>
+    <path d="M26 44 C26 49 31 49 31 44" fill="none" stroke-width="2.5"/>
+    <path d="M42 54 L46 36 L50 54 L54 36 L58 54" fill="none" stroke="#C9A45C" stroke-width="3"/>
+  </g>
+</svg>

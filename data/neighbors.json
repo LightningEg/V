@@ -8,7 +8,7 @@
   "friendship": {"friendly": 150, "trusted": 500, "cart_pack": 1.5, "seed_farms": 1.2, "tools_sale": 0.8, "smelter_discount": 0.5, "trusted_buy": 0.85, "trusted_sell": 1.15, "migrants_friendly_days": 4, "migrants_trusted_days": 2, "request_worth": 50, "request_friend": 0.8, "request_coins": 0.6},
   "neighbors": [
     {
-      "id": "timberhold",
+      "id": "timberhold", "type": "lumber",
       "name": "Timberhold",
       "trait": "Wood specialists",
       "region": "forest",
@@ -18,7 +18,7 @@
       "blueprints": {}
     },
     {
-      "id": "ashforge",
+      "id": "ashforge", "type": "forge",
       "name": "Ashforge",
       "trait": "Metal and weapon makers",
       "region": "scrap",
@@ -28,7 +28,7 @@
       "blueprints": {"smelter": 60, "electronics_lab": 140}
     },
     {
-      "id": "greenrow",
+      "id": "greenrow", "type": "farm",
       "name": "Greenrow",
       "trait": "Farmers",
       "region": "farm",

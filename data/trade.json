@@ -1,0 +1,241 @@
+{
+  "schema": 1,
+  "coin_floor": 0,
+  "visitors": {
+    "range_sections": 6.0,
+    "every_days_friendly": 2,
+    "every_days_trusted": 1,
+    "load": 8,
+    "convenience": 0.1
+  },
+  "risk": {
+    "free_sections": 4.0,
+    "per_section": 0.02,
+    "per_nest": 0.06,
+    "nest_reach": 1.0,
+    "cap": 0.35,
+    "escort_factor": 0.5,
+    "safe_escorts": 2,
+    "escort_wear": 1
+  },
+  "growth": {
+    "thresholds": [
+      400,
+      1200,
+      3000
+    ],
+    "scale_per_level": 0.5,
+    "ladder_target": 10,
+    "ladder_per_day": 2
+  },
+  "claims": {
+    "valley_coins": 30,
+    "valley_step": 20,
+    "holding_coins": 60,
+    "holding_step": 40
+  },
+  "types": {
+    "lumber": {
+      "name": "Lumber town",
+      "pay": 1.0,
+      "sells": {
+        "wood": [
+          40,
+          12
+        ],
+        "planks": [
+          20,
+          5
+        ],
+        "fuel": [
+          14,
+          3
+        ]
+      },
+      "wants": {
+        "scrap": [
+          30,
+          8
+        ],
+        "metal": [
+          8,
+          2
+        ],
+        "tools": [
+          5,
+          1
+        ]
+      },
+      "ladder": [
+        "bread",
+        "cloth",
+        "clothes"
+      ],
+      "blueprints": {
+        "brickworks": 90
+      }
+    },
+    "forge": {
+      "name": "Forge town",
+      "pay": 1.0,
+      "sells": {
+        "metal": [
+          14,
+          3
+        ],
+        "tools": [
+          6,
+          1
+        ],
+        "gun_parts": [
+          5,
+          1
+        ]
+      },
+      "wants": {
+        "scrap": [
+          50,
+          14
+        ],
+        "food": [
+          24,
+          6
+        ],
+        "fuel": [
+          12,
+          3
+        ]
+      },
+      "ladder": [
+        "bread",
+        "bricks",
+        "clothes"
+      ],
+      "blueprints": {
+        "gunsmith": 120
+      }
+    },
+    "farm": {
+      "name": "Farm town",
+      "pay": 1.0,
+      "sells": {
+        "food": [
+          40,
+          12
+        ],
+        "water": [
+          30,
+          10
+        ],
+        "flax": [
+          20,
+          5
+        ],
+        "medicine": [
+          8,
+          2
+        ]
+      },
+      "wants": {
+        "planks": [
+          20,
+          5
+        ],
+        "tools": [
+          5,
+          1
+        ],
+        "fuel": [
+          12,
+          3
+        ]
+      },
+      "ladder": [
+        "cloth",
+        "bread",
+        "clothes"
+      ],
+      "blueprints": {
+        "loom": 70,
+        "bakery": 60
+      }
+    },
+    "quarry": {
+      "name": "Quarry town",
+      "pay": 1.0,
+      "sells": {
+        "stone": [
+          40,
+          10
+        ],
+        "bricks": [
+          16,
+          4
+        ]
+      },
+      "wants": {
+        "food": [
+          24,
+          6
+        ],
+        "tools": [
+          5,
+          1
+        ],
+        "planks": [
+          16,
+          4
+        ]
+      },
+      "ladder": [
+        "bread",
+        "cloth",
+        "components"
+      ],
+      "blueprints": {
+        "brickworks": 90
+      }
+    },
+    "fort": {
+      "name": "Frontier fort",
+      "pay": 1.3,
+      "sells": {
+        "medicine": [
+          10,
+          2
+        ],
+        "metal": [
+          10,
+          2
+        ]
+      },
+      "wants": {
+        "food": [
+          30,
+          8
+        ],
+        "bread": [
+          16,
+          4
+        ],
+        "tools": [
+          6,
+          1
+        ]
+      },
+      "ladder": [
+        "gun_parts",
+        "clothes",
+        "components"
+      ],
+      "blueprints": {
+        "gunsmith": 120
+      }
+    }
+  },
+  "away": {
+    "seconds_per_section": 20.0,
+    "trade_seconds": 4.0
+  },
+  "_note": "V2 Frontier & Trade on main (2026-12-10): Traders (people) run every route; no carts. Friendship stays in neighbors.json (M4-07). Price words use the stall bands (0.85 / 1.15)."
+}

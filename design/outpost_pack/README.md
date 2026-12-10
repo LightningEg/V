@@ -8,6 +8,7 @@ Everything from the design and review work in one self-contained folder. Nothing
    - **Part A §0.1** lists every change made in the last review round.
    - **Part A §12** says what ships in each release (R1 "The Valley", R2 "Living Valley", R3 "Pioneers").
    - **Parts B–D** are the evidence (audit, deep dive, economy model), the status of every older work order, and the code state.
+1b. **`DESIGN_V2.md`** — "Frontier & Trade" (owner brainstorm, 2026-12-10): trading post lists and carts, village types, growth and friendship, trained fighters and the Barracks, expeditions and the endless frontier, automatic jobs. **Built and tested.** Where it disagrees with Part A (fighters can fall, carts can be lost, staffing is automatic, 18 goods), **DESIGN_V2 wins**: the owner approved those changes.
 2. **`mockups/index.html`** — the UI screens. Open in any browser; the bottom bar links between screens. Screenshots are in `mockups/png/`.
 3. **`economy/Outpost_economy_model.xlsx`** — every production chain, people needed per town size, winter fuel, trade income and pacing. Yellow cells are inputs. The **Changes** tab lists each tuned number with its game-data key (build step 0f).
 

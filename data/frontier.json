@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "limit": 10,
+  "seconds_per_section": 30.0,
+  "types": {
+    "forest": 25,
+    "scrap": 15,
+    "farm": 12,
+    "hills": 14,
+    "meadow": 12,
+    "ruins": 8,
+    "open": 14
+  },
+  "names": {
+    "forest": "Woods",
+    "scrap": "Wreck field",
+    "farm": "Wild farmland",
+    "hills": "Hills",
+    "meadow": "Meadow",
+    "ruins": "Ruins",
+    "open": "Open land"
+  },
+  "village_cell": 5,
+  "village_chance": 0.7,
+  "village_edge_gap": 2,
+  "village_types": {
+    "lumber": 3,
+    "forge": 2,
+    "farm": 3,
+    "quarry": 2,
+    "fort": 2
+  },
+  "fort_extra_per_ring": 0.3,
+  "village_syllables": [
+    [
+      "Ash",
+      "Birch",
+      "Cold",
+      "Dun",
+      "Elm",
+      "Fen",
+      "Gray",
+      "High",
+      "Iron",
+      "Kettle",
+      "Long",
+      "Mill",
+      "North",
+      "Oak",
+      "Pine",
+      "Red",
+      "Stone",
+      "Thorn",
+      "Well",
+      "Wolf"
+    ],
+    [
+      "brook",
+      "ford",
+      "gate",
+      "hold",
+      "holm",
+      "hurst",
+      "moor",
+      "stead",
+      "ton",
+      "wick",
+      "well",
+      "field",
+      "crest",
+      "wall"
+    ]
+  ],
+  "nest_chance": 0.18,
+  "nest_chance_per_ring": 0.02,
+  "nest_chance_cap": 0.4,
+  "nest_base": 3,
+  "nest_per_two_rings": 1,
+  "nest_max": 8,
+  "nest_hp_per_ring": 0.08,
+  "find_chance": 0.5,
+  "finds": {
+    "ruins": {
+      "coins": [
+        20,
+        60
+      ],
+      "blueprint_chance": 0.25,
+      "goods": {
+        "metal": [
+          2,
+          6
+        ],
+        "tools": [
+          1,
+          3
+        ],
+        "components": [
+          0,
+          2
+        ]
+      }
+    },
+    "scrap": {
+      "coins": [
+        5,
+        15
+      ],
+      "goods": {
+        "scrap": [
+          8,
+          16
+        ],
+        "metal": [
+          1,
+          3
+        ]
+      }
+    },
+    "forest": {
+      "coins": [
+        0,
+        10
+      ],
+      "goods": {
+        "wood": [
+          10,
+          20
+        ]
+      }
+    },
+    "farm": {
+      "coins": [
+        0,
+        10
+      ],
+      "goods": {
+        "food": [
+          8,
+          16
+        ]
+      }
+    },
+    "hills": {
+      "coins": [
+        5,
+        15
+      ],
+      "goods": {
+        "stone": [
+          8,
+          16
+        ]
+      }
+    },
+    "meadow": {
+      "coins": [
+        0,
+        10
+      ],
+      "goods": {
+        "flax": [
+          6,
+          12
+        ]
+      }
+    },
+    "open": {
+      "coins": [
+        5,
+        20
+      ],
+      "goods": {}
+    }
+  },
+  "find_blueprints": [
+    "loom",
+    "bakery",
+    "gunsmith",
+    "brickworks",
+    "smelter",
+    "farm"
+  ],
+  "holding_yield": {
+    "hills": {
+      "stone": 6
+    },
+    "meadow": {
+      "flax": 6
+    },
+    "forest": {
+      "wood": 8
+    },
+    "scrap": {
+      "scrap": 6
+    },
+    "farm": {
+      "food": 6
+    }
+  },
+  "holding_days": 3
+}

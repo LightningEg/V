@@ -3,7 +3,8 @@ extends RefCounted
 ## All public reads return numbers or copies; deposits conserve units.
 
 ## Every stockable good (data/goods.json minus ammo, which lives in the ammo locker and station buffers).
-const KINDS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
+## V2 adds stone, flax, cloth, bread, gun parts, bricks and clothes (18 goods with ammo).
+const KINDS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes"]
 ## The three goods people gather by hand in the opening.
 const RAW3 := ["wood", "scrap", "food"]
 const HQ_ID := "hq"

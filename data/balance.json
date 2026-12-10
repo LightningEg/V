@@ -91,10 +91,7 @@
     "magazine": 6,
     "ammo_reserve": 18,
     "ammo_per_attack": 1,
-    "ammo_recipe": {
-      "scrap": 2,
-      "rounds": 3
-    },
+    "ammo_recipe": {"scrap": 2, "rounds": 3},
     "swing_seconds": 0.55,
     "walker_hp": 40,
     "walker_speed": 2.2,
@@ -277,6 +274,7 @@
       "normal": 1.0,
       "high": 2.0
     },
+    "auto_staff_new_games": true,
     "request_fraction": 0.5,
     "default_max_stock": {
       "planks": 30,

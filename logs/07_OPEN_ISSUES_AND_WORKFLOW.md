@@ -60,3 +60,9 @@ Line numbers in this table refer to the base revision. The first four findings h
 - Existing nest-count validation permits fewer nests for legacy worlds whose owned land leaves insufficient space. The current save format records surviving infected HP and cleared land but restarts active combat on reload. Separate persisted wear from transient fight state in a future save specification if uninterrupted combat across sessions is desired.
 
 The [valley blueprint](12_VALLEY_BLUEPRINT.md) maps these gaps to implementation briefs, acceptance cases and six owner decisions.
+
+## V2 port: open items (2026-12-10)
+- Economy pacing with the 7 new goods and village growth is unmeasured; the reference bot and `econ_tests` were not re-run (owner: long runs only on request).
+- V2 migrants are not ported; M5-02 owns migration (it reads `neighbors.migrant_days`).
+- The Market, Army and Explore sheets have not been looked at on a phone.
+- M4-11 overlaps V2's outer-valley claim cost (30 coins, +20 per section owned); reconcile when M4-11 is picked up.

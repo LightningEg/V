@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- clothes: folded tunic -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 12 L32 18 L42 12 L56 20 L50 32 L44 28 V54 H20 V28 L14 32 L8 20 Z" fill="#5B7FA6"/>
+    <path d="M20 46 H44 V54 H20 Z" fill="#46678C" stroke="none"/>
+    <path d="M22 12 L32 18 L42 12 L56 20 L50 32 L44 28 V54 H20 V28 L14 32 L8 20 Z" fill="none"/>
+    <path d="M32 18 V30" fill="none" stroke="#E8C681"/>
+    <circle cx="32" cy="34" r="1.6" fill="#E8C681"/>
+  </g>
+</svg>

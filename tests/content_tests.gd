@@ -24,7 +24,7 @@ func _run() -> void:
 	for g in content["goods"]["goods"]:
 		if g["kind"] != "gear":
 			ledger_goods += 1
-	check(ledger_goods == 11 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 11 goods of GDD 5.1 exist (plus gear items from M5) and there is no currency")
+	check(ledger_goods == 18 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 17 ledger goods of V2 plus ammo exist (gear items aside) and there is no currency")
 	var cfg := Config.load_data()
 	check(not cfg.is_empty() and cfg["content"].has("neighbors") and not cfg["content"].has("caravans") and cfg["buildings"]["depot"]["build_work"] == 6 and cfg["buildings"]["depot"]["extra_storage"] == 40, "balance loading merges content and keeps the classic building numbers")
 	# Buildings.
@@ -96,6 +96,12 @@ func _value_rules(content: Dictionary) -> void:
 	for v in content["neighbors"]["neighbors"]:
 		for good in v["wants"]:
 			buyers[good] = true
+	# V2 (owner, 2026-12-10): village types want goods and add ladder wants as they grow.
+	for t in content["trade"]["types"].values():
+		for good in t["wants"]:
+			buyers[good] = true
+		for good in t["ladder"]:
+			buyers[good] = true
 	var uses := {}
 	for r in content["recipes"]["recipes"]:
 		for good in r["inputs"]:
@@ -107,6 +113,13 @@ func _value_rules(content: Dictionary) -> void:
 		for level in b["levels"]:
 			for good in level["cost"]:
 				uses[good] = true
+	# V2: training fighters and armour use goods.
+	for f in content["army"]["fighters"].values():
+		for good in f["cost"]:
+			uses[good] = true
+	for a in content["army"]["armour"].values():
+		for good in a["cost"]:
+			uses[good] = true
 	var bad_value: Array = []
 	var no_buyer: Array = []
 	for r in content["recipes"]["recipes"]:

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- bricks: small stack -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 34 L32 24 L56 34 L32 44 Z" fill="#C46A52"/>
+    <path d="M8 34 L32 44 V54 L8 44 Z" fill="#8A3F2E"/>
+    <path d="M32 44 L56 34 V44 L32 54 Z" fill="#A9543F"/>
+    <path d="M20 29 L44 39 M14 39 V49 M26 39 L26 44 M44 44 V49 M38 41 V51" fill="none" stroke="#6B2E22"/>
+  </g>
+</svg>

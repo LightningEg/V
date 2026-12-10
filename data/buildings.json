@@ -693,6 +693,417 @@
           "build_work": 10,
           "routes": 4,
           "stops": 2
+        },
+        {
+          "cost": {
+            "bricks": 12,
+            "metal": 6,
+            "planks": 6
+          },
+          "build_work": 12,
+          "routes": 6,
+          "stops": 2
+        }
+      ]
+    },
+    {
+      "id": "quarry",
+      "name": "Quarry",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 10,
+            "scrap": 8
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "quarry",
+      "recipes": [
+        "stone"
+      ],
+      "regions": [
+        "hills"
+      ]
+    },
+    {
+      "id": "flax_field",
+      "name": "Flax field",
+      "size": [
+        3,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 4
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "flax_field",
+      "recipes": [
+        "flax"
+      ],
+      "regions": [
+        "meadow"
+      ]
+    },
+    {
+      "id": "loom",
+      "name": "Loom",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "scrap": 6
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "metal": 2,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "loom",
+      "recipes": [
+        "cloth"
+      ]
+    },
+    {
+      "id": "bakery",
+      "name": "Bakery",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "stone": 6
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 2,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "bakery",
+      "recipes": [
+        "bread"
+      ]
+    },
+    {
+      "id": "gunsmith",
+      "name": "Gunsmith",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "settlers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 6
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "tools": 2
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 4,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "gunsmith",
+      "recipes": [
+        "gun_parts"
+      ]
+    },
+    {
+      "id": "brickworks",
+      "name": "Brickworks",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "engineers",
+      "requires_blueprint": true,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "stone": 10
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 12,
+            "metal": 2,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "brickworks",
+      "recipes": [
+        "bricks"
+      ]
+    },
+    {
+      "id": "tailor",
+      "name": "Tailor",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "engineers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "cloth": 4
+          },
+          "build_work": 8,
+          "spots": 1,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 2,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 3,
+          "input_capacity": 12,
+          "output_capacity": 12
+        }
+      ],
+      "station": "tailor",
+      "recipes": [
+        "clothes"
+      ]
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "size": [
+        2,
+        3
+      ],
+      "role": "barracks",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 10,
+            "stone": 8
+          },
+          "build_work": 10,
+          "bunks": 4
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 4
+          },
+          "build_work": 12,
+          "bunks": 8
+        }
+      ]
+    },
+    {
+      "id": "armoury",
+      "name": "Armoury",
+      "size": [
+        2,
+        2
+      ],
+      "role": "armoury",
+      "unlock": "settlers",
+      "requires_blueprint": false,
+      "max_count": 1,
+      "levels": [
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 4
+          },
+          "build_work": 10,
+          "repair_per_day": 100,
+          "ammo_room": 60
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "metal": 4
+          },
+          "build_work": 12,
+          "repair_per_day": 200,
+          "ammo_room": 120
         }
       ]
     }
@@ -716,6 +1127,42 @@
       [
         2,
         2
+      ]
+    ],
+    "hills": [
+      [
+        1,
+        -1
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        -1,
+        3
+      ],
+      [
+        2,
+        0
+      ]
+    ],
+    "meadow": [
+      [
+        0,
+        2
+      ],
+      [
+        -1,
+        1
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        4
       ]
     ]
   }

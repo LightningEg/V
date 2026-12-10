@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- bread: round loaf with scored top -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 44 C8 26 56 26 56 44 C56 52 8 52 8 44 Z" fill="#C98B4A"/>
+    <path d="M10 46 C20 51 44 51 54 46 L54 48 C44 54 20 54 10 48 Z" fill="#9A6634" stroke="none"/>
+    <path d="M8 44 C8 26 56 26 56 44 C56 52 8 52 8 44 Z" fill="none"/>
+    <path d="M20 36 L26 32 M30 34 L36 30 M40 36 L46 32" fill="none" stroke="#F0D9A8" stroke-width="3"/>
+  </g>
+</svg>

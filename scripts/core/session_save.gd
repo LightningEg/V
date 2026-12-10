@@ -12,11 +12,17 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=25
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+const VERSION:=26
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
+const Frontier=preload("res://scripts/sim/sim_frontier.gd")
+const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
+const Army=preload("res://scripts/sim/sim_army.gd")
+const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
+const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
+const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
 const Paths=preload("res://scripts/sim/sim_paths.gd")
@@ -72,6 +78,7 @@ static func capture(world) -> Dictionary:
 		"neighbors":world.sim.neighbors.snapshot(),
 		"nests":world.sim.nests.snapshot(),
 		"groups":world.sim.groups.snapshot(),
+		"v2":world.sim.v2_snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -492,13 +499,25 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 				start_stock[good]=int(n["wants"][good]["target"])
 			fresh_places[str(n["id"])]={"section":fresh_sections[str(n["id"])],"stock":start_stock}
 		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[],"opened":[]}
-	if not Neighbors.valid_data(neighbor_record,neighbor_data,source_schema<21):
+	if not Neighbors.valid_data(neighbor_record,neighbor_data,source_schema<21,cfg["content"]["trade"],int(cfg["content"]["frontier"]["limit"])):
 		return {}
 	if source_schema<21:
 		_migrate_v21(neighbor_record,fog)
 	if source_schema<22 and not _migrate_v22(data,neighbor_record,neighbor_data):
 		return {}
 	data["neighbors"]=neighbor_record
+	# V2 (schema 26): frontier, Market lists, army, expeditions and automatic jobs. Older saves start
+	# with none of them (and manual jobs, as they were played).
+	var v2_record: Variant=data.get("v2",SimWorld.v2_defaults(cfg))
+	if not _valid_v2(v2_record,cfg):
+		return {}
+	# A route stop on frontier land must be land the save holds.
+	for r in neighbor_record.get("routes",[]):
+		for st in r["stops"]:
+			var stop_id:=str(st["village"])
+			if stop_id.begins_with("h_") and not v2_record["frontier"]["holdings"].has(Frontier.holding_section(stop_id)):
+				return {}
+	data["v2"]=v2_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
@@ -830,3 +849,28 @@ static func has_checkpoint_files(path: String) -> bool:
 		if FileAccess.file_exists(path+suffix):
 			return true
 	return false
+
+## V2 records are checked here before anything is restored (the sim restores them after the layout).
+static func _valid_v2(record: Variant,cfg: Dictionary) -> bool:
+	if not record is Dictionary:
+		return false
+	for key in ["frontier","post","army","expeditions","autostaff"]:
+		if not record.has(key):
+			return false
+	if not Frontier.valid_data(record["frontier"],int(cfg["content"]["frontier"]["limit"])):
+		return false
+	if not Army.valid_data(record["army"],cfg["content"]["army"]):
+		return false
+	if not TradePost.valid_data(record["post"],Ledger.KINDS):
+		return false
+	var tasks:={}
+	for f in record["army"]["fighters"]:
+		tasks[int(f["id"])]=str(f["task"])
+	# Escorts name fighters that exist and are on that route.
+	for rid in record["post"]["escorts"]:
+		for fid in record["post"]["escorts"][rid]:
+			if tasks.get(fid,"")!="route:%d" % int(rid):
+				return false
+	if not Expeditions.valid_data(record["expeditions"],tasks):
+		return false
+	return AutoStaff.valid_data(record["autostaff"])

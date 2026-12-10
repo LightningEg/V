@@ -278,7 +278,7 @@ func _build_menu() -> void:
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
-	for item in [["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
+	for item in [["market", "Market"], ["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
 		var key: String = item[0]
 		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
 	_button(more, "Restart session…", func(): close_menu(); restart_command.emit(), 48)

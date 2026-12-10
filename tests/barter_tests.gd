@@ -21,7 +21,7 @@ func _run() -> void:
 	var cfg:=Config.load_data()
 	check(not cfg.is_empty(),"balance data loads without gold or market sections")
 	check(not cfg.has("market") and not cfg["economy"].has("treasury_capacity") and not cfg["economy"]["initial"].has("gold"),"balance data has no currency keys")
-	check(not Ledger.KINDS.has("gold") and Ledger.KINDS.size()==10,"ledger goods are the ten GDD goods (ammo lives in the locker)")
+	check(not Ledger.KINDS.has("gold") and Ledger.KINDS.size()==17,"ledger goods are the 17 V2 goods (ammo lives in the locker)")
 	var l:=Ledger.new(20,80,{"wood":10})
 	check(not l.has_method("gold") and not l.transact({},{"gold":1}) and not l.transact({"gold":1},{}),"the ledger has no gold balance and rejects gold transactions")
 	var world:=MAIN.instantiate() as World

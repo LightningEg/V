@@ -43,6 +43,14 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					done = {"ok": false, "reason": "Unknown trade action."}
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"market":
+			_market(sim, command, result)
+		"army":
+			_army(sim, command, result)
+		"expedition":
+			_expedition(sim, command, result)
+		"frontier":
+			_frontier(sim, command, result)
 		_:
 			result["reason"] = "Unknown command."
 	return result
@@ -57,6 +65,8 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 	var id := int(c.get("id", -1))
 	var value := str(c.get("value", ""))
 	var success := false
+	if str(c.get("action", "")) in ["assign", "guard", "target"]:
+		sim.autostaff.manual_change()
 	match str(c.get("action", "")):
 		"assign":
 			if value == "guard":
@@ -180,7 +190,15 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.sync_sites()
 				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
 		"claim":
+			# V2: outer valley land also costs coins (the nine home sections cost goods only).
+			var coin_cost := claim_coins(sim, cell)
+			if coin_cost > 0 and int(sim.neighbors.coins) < coin_cost:
+				settlement.last_result = "Needs %d coins to claim land outside the home valley (you have %d)." % [coin_cost, int(sim.neighbors.coins)]
+				result["reason"] = settlement.last_result
+				return
 			success = settlement.claim(cell, faction.first_assigned)
+			if success:
+				sim.neighbors.coins -= coin_cost
 			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
@@ -287,7 +305,17 @@ static func _pinned_count(sim, sid: String) -> int:
 
 static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 	var board = sim.job_board
+	# V2: setting jobs by hand is the Advanced option; it switches automatic staffing off.
+	if str(c.get("action", "")) in ["workplace", "count", "staff", "route", "trade_route"]:
+		sim.autostaff.manual_change()
 	match str(c.get("action", "")):
+		"auto":
+			sim.autostaff.set_enabled(bool(c.get("value", true)))
+			if sim.autostaff.enabled:
+				sim.autostaff.balance()
+			result["ok"] = true
+			result["reason"] = "People staff themselves." if sim.autostaff.enabled else "Advanced: you set jobs by hand."
+			return
 		"workplace":
 			# Pin one operator to a station ("" clears the pin and returns them to automatic).
 			var wid := int(c.get("id", -1))
@@ -683,3 +711,101 @@ static func _job_balance(sim, result: Dictionary) -> void:
 			changed += 1
 	result["ok"] = true
 	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]
+
+
+# --- V2 commands --------------------------------------------------------------------------------
+const Valley = preload("res://scripts/core/valley.gd")
+
+## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
+## valley_coins + valley_step per outer section already owned (data/trade.json "claims").
+static func claim_coins(sim, section: Vector2i) -> int:
+	if Valley.is_home(section) or not Valley.valid_section(section):
+		return 0
+	var claims: Dictionary = sim.config["content"]["trade"]["claims"]
+	var outer := 0
+	for s in sim.settlement.owned:
+		if not Valley.is_home(s):
+			outer += 1
+	return int(claims["valley_coins"]) + int(claims["valley_step"]) * outer
+
+static func _done(result: Dictionary, done: Dictionary) -> void:
+	result["ok"] = bool(done.get("ok", false))
+	result["reason"] = str(done.get("reason", ""))
+
+## {cmd:"market", action: rule|floor|escort|blueprint, ...} (Traders run the routes: see the "trade" command)
+static func _market(sim, c: Dictionary, result: Dictionary) -> void:
+	var post = sim.trade_post
+	match str(c.get("action", "")):
+		"rule":
+			var good := str(c.get("good", ""))
+			var problem: String = post.set_rule(good, c)
+			_done(result, {"ok": problem == "", "reason": problem if problem != "" else _rule_text(good, post.rule_of(good))})
+		"floor":
+			var problem: String = post.set_floor(int(c.get("value", 0)))
+			_done(result, {"ok": problem == "", "reason": problem if problem != "" else "Trade keeps at least %d coins." % post.coin_floor})
+		"escort":
+			_done(result, post.set_escorts(int(c.get("route", -1)), _ints(c.get("fighters", []))))
+		"blueprint":
+			_done(result, sim.neighbors.buy_type_blueprint(str(c.get("village", "")), str(c.get("building", ""))))
+		_:
+			result["reason"] = "Unknown market action."
+
+static func _rule_text(good: String, r: Dictionary) -> String:
+	var name := good.replace("_", " ")
+	match str(r["mode"]):
+		"sell":
+			return "Sell %s above %d (%s)." % [name, int(r["keep"]), {"any": "any price", "fair": "fair or high price", "high": "high price only"}[str(r["rule"])]]
+		"buy":
+			return "Buy %s when below %d, up to %d (%s)." % [name, int(r["below"]), int(r["upto"]), {"any": "any price", "fair": "cheap or fair price", "cheap": "cheap price only"}[str(r["rule"])]]
+	return "%s is not traded." % name.capitalize()
+
+static func _ints(value: Variant) -> Array:
+	var out: Array = []
+	if value is Array:
+		for v in value:
+			if v is int or v is float:
+				out.append(int(v))
+	return out
+
+## {cmd:"army", action:"train", fighter, armour}
+static func _army(sim, c: Dictionary, result: Dictionary) -> void:
+	match str(c.get("action", "")):
+		"train":
+			_done(result, sim.army.train(str(c.get("fighter", "")), str(c.get("armour", "none"))))
+		"predict":
+			var section: Vector2i = c.get("section", Vector2i.MAX)
+			var p: Dictionary = sim.army.predict(_ints(c.get("fighters", [])), sim.expeditions.enemies_at(section))
+			result["ok"] = true
+			result["reason"] = str(p["text"])
+			result["prediction"] = p
+		_:
+			result["reason"] = "Unknown army action."
+
+## {cmd:"expedition", action: send|preview, fighters, section}
+static func _expedition(sim, c: Dictionary, result: Dictionary) -> void:
+	var section: Variant = c.get("section", null)
+	if not section is Vector2i:
+		result["reason"] = "Pick a section."
+		return
+	match str(c.get("action", "")):
+		"send":
+			_done(result, sim.expeditions.send(_ints(c.get("fighters", [])), section))
+		"preview":
+			var p: Dictionary = sim.expeditions.preview(_ints(c.get("fighters", [])), section)
+			result["ok"] = str(p["problem"]) == ""
+			result["reason"] = str(p["problem"]) if str(p["problem"]) != "" else (str(p["fight"].get("text", "No nest here: a safe trip.")))
+			result["preview"] = p
+		_:
+			result["reason"] = "Unknown expedition action."
+
+## {cmd:"frontier", action:"claim", section}
+static func _frontier(sim, c: Dictionary, result: Dictionary) -> void:
+	var section: Variant = c.get("section", null)
+	if not section is Vector2i:
+		result["reason"] = "Pick a section."
+		return
+	match str(c.get("action", "")):
+		"claim":
+			_done(result, sim.frontier.claim_holding(section))
+		_:
+			result["reason"] = "Unknown frontier action."

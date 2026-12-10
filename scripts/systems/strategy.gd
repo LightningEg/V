@@ -125,8 +125,12 @@ func craft_ammo(workshop: bool) -> bool:
 	if magazine+reserve+rounds>int(cfg["combat"]["magazine"])+reserve_cap():
 		last_result="Ammo capacity reached."
 		return false
-	if not ledger.transact({"scrap":int(recipe["scrap"])},{}):
-		last_result="Insufficient surplus scrap."
+	var inputs:={}
+	for good in recipe:
+		if good!="rounds":
+			inputs[good]=int(recipe[good])
+	if not ledger.transact(inputs,{}):
+		last_result="Insufficient surplus "+" and ".join(inputs.keys())+"."
 		return false
 	# Fill magazine then reserve; crafting never deletes ammunition.
 	var loaded := mini(rounds,int(cfg["combat"]["magazine"])-magazine)
@@ -179,8 +183,11 @@ func damage_taken(amount: int) -> int:
 func guard_radius() -> float:
 	return float(cfg["strategy"]["guard_radius"])+(float(cfg["strategy"]["guard_bonus"]) if unlocked["guard_training"] else 0.0)
 
+## V2: each Armoury adds room for the fighters' ammo (set by sim_army when buildings change).
+var extra_locker := 0
+
 func locker_capacity() -> int:
-	return int(cfg["combat"]["magazine"])+int(cfg["combat"]["ammo_reserve"])
+	return int(cfg["combat"]["magazine"])+int(cfg["combat"]["ammo_reserve"])+extra_locker
 
 func store_ammo() -> bool:
 	var moved:=mini(magazine+reserve,locker_capacity()-ammo_locker)

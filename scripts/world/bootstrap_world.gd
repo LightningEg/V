@@ -38,6 +38,9 @@ const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
 const RouteLine = preload("res://scripts/world/route_line.gd")
 const GroupsPanel = preload("res://scripts/ui/groups_panel.gd")
+const MarketPanel = preload("res://scripts/ui/market_panel.gd")
+const ArmyPanel = preload("res://scripts/ui/army_panel.gd")
+const ExplorePanel = preload("res://scripts/ui/explore_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
@@ -179,6 +182,10 @@ var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
 var routes_panel: RoutesPanel
+## V2 sheets (≡ → More): Market, Army, Explore.
+var market_panel
+var army_panel
+var explore_panel
 var route_line: RouteLine
 var groups_panel: GroupsPanel
 var neighbor_panel: NeighborPanel
@@ -207,6 +214,10 @@ func _ready() -> void:
 	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
 		return
+	# V2: people staff themselves in a new game (People sheet: Automatic jobs turns it off). Headless
+	# runs (tests, bots) keep manual jobs so fixtures stay exactly as tuned. A loaded save overrides it.
+	if bool(config["jobs"].get("auto_staff_new_games",false)) and DisplayServer.get_name()!="headless":
+		sim.autostaff.set_enabled(true)
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -426,6 +437,12 @@ func _ready() -> void:
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
 	groups_panel.command.connect(_groups_command)
+	market_panel = MarketPanel.new()
+	army_panel = ArmyPanel.new()
+	explore_panel = ExplorePanel.new()
+	for sheet in [market_panel, army_panel, explore_panel]:
+		add_child(sheet)
+		sheet.command.connect(_v2_command.bind(sheet))
 	management_sheet = Sheet.new()
 	hud.add_child(management_sheet)
 	management_sheet.dismissed.connect(func(): set_management(false))
@@ -433,7 +450,7 @@ func _ready() -> void:
 	management_sheet.segment_selected.connect(func(index: int):
 		if _segments_for=="facts":
 			facts_panel.set_mode(index))
-	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel]]:
+	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel], ["market", market_panel.panel], ["army", army_panel.panel], ["explore", explore_panel.panel]]:
 		management_sheet.host(view[0], view[1])
 	neighbor_panel=NeighborPanel.new()
 	neighbor_panel.name="NeighborPanel"
@@ -651,7 +668,7 @@ func place_hero(point: Vector3) -> void:
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
-const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts"]
+const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts", "market", "army", "explore"]
 const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
@@ -1115,6 +1132,7 @@ func _update_hud() -> void:
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	if management_sheet != null:
 		management_sheet.paused_hint = paused_game
+	faction_panel.show_auto_jobs(sim.autostaff.enabled)
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
@@ -1143,6 +1161,9 @@ func _update_hud() -> void:
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
 	route_line.update_view(sim, management_open and hud.management_tab=="routes", int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
+	market_panel.refresh(self, management_open and hud.management_tab == "market")
+	army_panel.refresh(self, management_open and hud.management_tab == "army")
+	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
 	var context := sim.context_snapshot()
 	var stall_id: String = context["stall"]
 	var stall_available := not stall_id.is_empty() and manage_available() and not management_open and not paused_game and not build_mode.active and not hud.menu.visible
@@ -1835,7 +1856,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin"]
+	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs"]
 	if encounter_active or risk.is_active() or (paused_game and (not _planning_available() or not planning_action)):
 		faction.last_result = "That action is unavailable right now."
 		return false
@@ -1859,6 +1880,12 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if balanced["ok"]:
 			_save_if_enabled()
 		return balanced["ok"]
+	if action=="auto_jobs":
+		var switched:=_run_command({"cmd":"jobs","action":"auto","value":not sim.autostaff.enabled})
+		notice=str(switched.get("reason",""))
+		if switched["ok"]:
+			_save_if_enabled()
+		return switched["ok"]
 	if action=="pin":
 		var pinned:=_run_command({"cmd":"jobs","action":"workplace","id":id,"target":value})
 		notice=str(pinned["reason"])
@@ -2351,6 +2378,9 @@ const BUILDING_LOOK:={
 	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
 	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},
 	"camp":{"height":1.4,"color":Color("#7a5a3a")},
+	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
+	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -2385,7 +2415,7 @@ func _roof_color(kind: String) -> Color:
 		"station": return Pal.color("rust")
 		"holder", "camp": return Pal.color("storage_bluegrey")
 		"house": return Pal.color("housing_red")
-		"post": return Pal.color("military_olive")
+		"post", "barracks", "armoury": return Pal.color("military_olive")
 		"lamp": return Pal.color("cream")
 		"market": return Pal.color("rust")
 	return Pal.color("concrete_dark")
@@ -2833,6 +2863,10 @@ func _restore_session(staged: Dictionary) -> void:
 	else:
 		sim.groups.members={}
 		sim.groups.configure(sim)
+	# V2: fighters, expeditions, frontier, Market and auto jobs (Save already checked the block).
+	sim.army.sync_buildings()
+	if not sim.restore_v2(data.get("v2", SimWorld.v2_defaults(config))):
+		sim.restore_v2(SimWorld.v2_defaults(config))
 	for i in range(walkers.size()):
 		var walker: Walker=walkers[i]
 		walker.reset_practice()
@@ -3329,6 +3363,16 @@ func _facts_focus(point: Vector3) -> void:
 
 ## Phase B: a button on the neighbor sheet (sell / buy / blueprint) through the sim command.
 ## Phase C: Trade tab commands (set or stop a Hauler's trade route).
+## V2: a Market, Army or Explore sheet command; the sheet shows the reason.
+func _v2_command(command: Dictionary, sheet) -> void:
+	if encounter_active or risk.is_active() or guide_open or (paused_game and not _planning_available()):
+		return
+	var result := _run_command(command)
+	sheet.message.text = str(result.get("reason", ""))
+	if result["ok"]:
+		_save_if_enabled()
+	_update_hud()
+
 func _routes_command(command: Dictionary) -> void:
 	if encounter_active or risk.is_active() or guide_open or (paused_game and not _planning_available()):
 		return

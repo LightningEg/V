@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "train_seconds": 60.0,
+  "fighters": {
+    "brawler": {
+      "name": "Brawler",
+      "weapon": "Blade",
+      "cost": {
+        "metal": 2,
+        "planks": 1
+      },
+      "coins": 15,
+      "hp": 60,
+      "damage": 12,
+      "targets": 1,
+      "first_rounds": 0,
+      "ammo": 0,
+      "heal": 0,
+      "front": true
+    },
+    "shotgunner": {
+      "name": "Shotgunner",
+      "weapon": "Shotgun",
+      "cost": {
+        "gun_parts": 2,
+        "planks": 1
+      },
+      "coins": 25,
+      "hp": 40,
+      "damage": 10,
+      "targets": 3,
+      "first_rounds": 1,
+      "ammo": 1,
+      "heal": 0,
+      "front": false
+    },
+    "rifleman": {
+      "name": "Rifleman",
+      "weapon": "Rifle",
+      "cost": {
+        "gun_parts": 2,
+        "tools": 1
+      },
+      "coins": 25,
+      "hp": 36,
+      "damage": 14,
+      "targets": 1,
+      "first_rounds": 2,
+      "ammo": 1,
+      "heal": 0,
+      "front": false
+    },
+    "medic": {
+      "name": "Medic",
+      "weapon": "Med kit",
+      "cost": {
+        "medicine": 2,
+        "cloth": 1
+      },
+      "coins": 20,
+      "hp": 34,
+      "damage": 3,
+      "targets": 1,
+      "first_rounds": 0,
+      "ammo": 0,
+      "heal": 8,
+      "front": false
+    }
+  },
+  "armour": {
+    "none": {
+      "name": "No armour",
+      "cost": {},
+      "reduce": 0.0
+    },
+    "padded": {
+      "name": "Padded",
+      "cost": {
+        "cloth": 2
+      },
+      "reduce": 0.25
+    },
+    "plated": {
+      "name": "Plated",
+      "cost": {
+        "cloth": 2,
+        "metal": 2
+      },
+      "reduce": 0.45
+    }
+  },
+  "wear_per_round": [
+    2,
+    3
+  ],
+  "worn_damage": 0.5,
+  "no_ammo_damage": 0.25,
+  "repair_per_metal": 25,
+  "heal_per_dawn": 0.5,
+  "retreat_at": 0.35,
+  "retreat_with_medic": 0.25,
+  "spread": 0.15,
+  "prediction_runs": 24,
+  "max_rounds": 40,
+  "enemy": {
+    "hp": 40,
+    "damage": 6
+  },
+  "names": [
+    "Ash",
+    "Bram",
+    "Cora",
+    "Dell",
+    "Edda",
+    "Finn",
+    "Gale",
+    "Hale",
+    "Iris",
+    "Jory",
+    "Kett",
+    "Lark",
+    "Mave",
+    "Nils",
+    "Orla",
+    "Pike",
+    "Quinn",
+    "Rook",
+    "Sage",
+    "Tam",
+    "Una",
+    "Vale",
+    "Wren",
+    "Yara"
+  ]
+}

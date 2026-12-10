@@ -72,6 +72,55 @@
       "ledger": true
     },
     {
+      "id": "stone",
+      "name": "Stone",
+      "kind": "raw",
+      "value": 3,
+      "ledger": true
+    },
+    {
+      "id": "flax",
+      "name": "Flax",
+      "kind": "raw",
+      "value": 3,
+      "ledger": true
+    },
+    {
+      "id": "cloth",
+      "name": "Cloth",
+      "kind": "processed",
+      "value": 8,
+      "ledger": true
+    },
+    {
+      "id": "bread",
+      "name": "Bread",
+      "kind": "processed",
+      "value": 6,
+      "ledger": true
+    },
+    {
+      "id": "gun_parts",
+      "name": "Gun parts",
+      "kind": "processed",
+      "value": 40,
+      "ledger": true
+    },
+    {
+      "id": "bricks",
+      "name": "Bricks",
+      "kind": "processed",
+      "value": 7,
+      "ledger": true
+    },
+    {
+      "id": "clothes",
+      "name": "Clothes",
+      "kind": "processed",
+      "value": 20,
+      "ledger": true
+    },
+    {
       "id": "ammo",
       "name": "Ammo",
       "kind": "ammo",

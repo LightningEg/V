@@ -190,6 +190,92 @@
       },
       "work_seconds": 8.0,
       "min_tier": "engineers"
+    },
+    {
+      "id": "stone",
+      "station": "quarry",
+      "inputs": {},
+      "outputs": {
+        "stone": 1
+      },
+      "work_seconds": 30.0,
+      "min_tier": "settlers",
+      "source": true
+    },
+    {
+      "id": "flax",
+      "station": "flax_field",
+      "inputs": {
+        "water": 1
+      },
+      "outputs": {
+        "flax": 2
+      },
+      "work_seconds": 32.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "cloth",
+      "station": "loom",
+      "inputs": {
+        "flax": 2
+      },
+      "outputs": {
+        "cloth": 1
+      },
+      "work_seconds": 36.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "bread",
+      "station": "bakery",
+      "inputs": {
+        "food": 2,
+        "fuel": 1
+      },
+      "outputs": {
+        "bread": 2
+      },
+      "work_seconds": 36.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "gun_parts",
+      "station": "gunsmith",
+      "inputs": {
+        "metal": 1,
+        "tools": 1
+      },
+      "outputs": {
+        "gun_parts": 1
+      },
+      "work_seconds": 56.0,
+      "min_tier": "settlers"
+    },
+    {
+      "id": "bricks",
+      "station": "brickworks",
+      "inputs": {
+        "stone": 2,
+        "fuel": 1
+      },
+      "outputs": {
+        "bricks": 2
+      },
+      "work_seconds": 40.0,
+      "min_tier": "engineers"
+    },
+    {
+      "id": "clothes",
+      "station": "tailor",
+      "inputs": {
+        "cloth": 2
+      },
+      "outputs": {
+        "clothes": 1
+      },
+      "work_seconds": 48.0,
+      "min_tier": "engineers"
     }
   ]
 }

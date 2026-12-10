@@ -32,6 +32,11 @@ const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Site = preload("res://scripts/sim/sim_site.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
+const Frontier = preload("res://scripts/sim/sim_frontier.gd")
+const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
+const Army = preload("res://scripts/sim/sim_army.gd")
+const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
+const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
 const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
 var config: Dictionary
@@ -70,6 +75,13 @@ var neighbors: Neighbors = Neighbors.new()
 var nests: Nests = Nests.new()
 var groups: Groups = Groups.new()
 var job_board: JobBoard = JobBoard.new()
+## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
+## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
+var frontier: Frontier = Frontier.new()
+var trade_post: TradePost = TradePost.new()
+var army: Army = Army.new()
+var expeditions: Expeditions = Expeditions.new()
+var autostaff: AutoStaff = AutoStaff.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
 ## Materials used up by finished buildings (audit counter).
@@ -115,6 +127,11 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	neighbors.configure(self)
 	nests.configure(self)
 	groups.configure(self)
+	frontier.configure(self)
+	trade_post.configure(self)
+	army.configure(self)
+	expeditions.configure(self)
+	autostaff.configure(self)
 	for i in range(int(config["combat"]["walker_count"])):
 		var enemy := Enemy.new()
 		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
@@ -360,6 +377,8 @@ func sync_stations() -> void:
 	for id in stations.keys():
 		if not wanted.has(id):
 			stations.erase(id)
+	if army.sim != null:
+		army.sync_buildings()
 
 ## A station with goods inside must be emptied before its building can be removed.
 func station_blocking_demolition(cell: Vector2i):
@@ -777,6 +796,10 @@ func step() -> void:
 		for worker in workers:
 			worker.activity_prev = worker.activity
 			worker.activity = {}
+		frontier.on_day()
+		trade_post.on_day()
+		army.on_day()
+		autostaff.on_day()
 	hero.step(fixed_step, hero_colliders())
 	paths.count_step(-1, hero.position)
 	paths.tick()
@@ -790,6 +813,10 @@ func step() -> void:
 			enemy.return_step(fixed_step)
 	tick_workers(fixed_step)
 	nests.step(fixed_step)
+	army.step(fixed_step)
+	trade_post.step(fixed_step)
+	expeditions.step(fixed_step)
+	autostaff.tick()
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
 	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
@@ -851,5 +878,25 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot()}
 	return state
+
+## V2 state in one record (saved under "v2"; the neighbors record carries village growth).
+func v2_snapshot() -> Dictionary:
+	return {"frontier": frontier.snapshot(), "post": trade_post.snapshot(), "army": army.snapshot(), "expeditions": expeditions.snapshot(), "autostaff": autostaff.snapshot()}
+
+static func v2_defaults(cfg: Dictionary) -> Dictionary:
+	return {"frontier": Frontier.default_data(), "post": TradePost.default_data(cfg["content"]["trade"]), "army": Army.default_data(), "expeditions": Expeditions.default_data(), "autostaff": {"enabled": false, "balances": 0}}
+
+## Restore V2 state (after neighbors, nests and the layout). Order matters: fighters before the
+## parties and routes that name them. Returns false (and changes nothing visible) when invalid.
+func restore_v2(record: Dictionary) -> bool:
+	if not frontier.restore(record.get("frontier", Frontier.default_data())):
+		return false
+	if not army.restore(record.get("army", Army.default_data())):
+		return false
+	if not trade_post.restore(record.get("post", TradePost.default_data(config["content"]["trade"]))):
+		return false
+	if not expeditions.restore(record.get("expeditions", Expeditions.default_data())):
+		return false
+	return autostaff.restore(record.get("autostaff", {"enabled": false, "balances": 0}))

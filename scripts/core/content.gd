@@ -4,8 +4,9 @@ const MAX_RECIPE_SECONDS := 90.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests"]
-const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier"]
+## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
+const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -99,8 +100,8 @@ static func validate(content: Dictionary) -> String:
 		if not tags[tag] is Array or tags[tag].is_empty():
 			return "buildings.region_tags.%s: needs sections" % str(tag)
 		for section in tags[tag]:
-			if not section is Array or section.size() != 2 or not _is_int(section[0]) or not _is_int(section[1]) or int(section[0]) < 0 or int(section[0]) > 2 or int(section[1]) < 0 or int(section[1]) > 2:
-				return "buildings.region_tags.%s: sections are [x,y] inside the 3x3 map" % str(tag)
+			if not section is Array or section.size() != 2 or not _is_int(section[0]) or not _is_int(section[1]) or int(section[0]) < -1 or int(section[0]) > 4 or int(section[1]) < -1 or int(section[1]) > 4:
+				return "buildings.region_tags.%s: sections are [x,y] inside the valley (-1..4)" % str(tag)
 	for b in buildings.values():
 		for tag in b.get("regions", []):
 			if not tags.has(tag):
@@ -178,7 +179,113 @@ static func validate(content: Dictionary) -> String:
 	var neighbor_problem := _validate_neighbors(content["neighbors"], goods, buildings)
 	if not neighbor_problem.is_empty():
 		return neighbor_problem
-	return _validate_nests(content["nests"])
+	var nest_problem := _validate_nests(content["nests"])
+	if not nest_problem.is_empty():
+		return nest_problem
+	var trade_problem := _validate_trade(content["trade"], goods, buildings)
+	if not trade_problem.is_empty():
+		return trade_problem
+	for n in content["neighbors"]["neighbors"]:
+		if not content["trade"]["types"].has(str(n.get("type", ""))):
+			return "neighbors: %s needs a village type from trade.json" % str(n.get("id"))
+	var army_problem := _validate_army(content["army"], goods)
+	if not army_problem.is_empty():
+		return army_problem
+	return _validate_frontier(content["frontier"], goods, buildings, content["trade"])
+
+static func _num(v: Variant) -> bool:
+	return v is float or v is int
+
+## V2 trade (on main): visitors, route risk for Traders, away trips, growth, claims and the five village types.
+static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dictionary) -> String:
+	for key in ["away", "visitors", "risk", "growth", "claims", "types"]:
+		if not data.get(key) is Dictionary:
+			return "trade: missing " + key
+	if not _is_int(data.get("coin_floor")) or int(data["coin_floor"]) < 0:
+		return "trade: coin_floor"
+	for key in ["seconds_per_section", "trade_seconds"]:
+		if not _num(data["away"].get(key)) or float(data["away"][key]) <= 0.0:
+			return "trade: away.%s" % key
+	if not _pos_int(data["visitors"].get("load")) or not _num(data["visitors"].get("convenience")) or float(data["visitors"]["convenience"]) < 0.0 or float(data["visitors"]["convenience"]) >= 0.5:
+		return "trade: visitors need a load and a convenience cut below 0.5"
+	var risk: Dictionary = data["risk"]
+	if not _num(risk.get("cap")) or float(risk["cap"]) <= 0.0 or float(risk["cap"]) > 0.5:
+		return "trade: risk cap must be in (0, 0.5]: losses stay the exception"
+	var growth: Dictionary = data["growth"]
+	if not growth.get("thresholds") is Array or growth["thresholds"].size() != 3:
+		return "trade: growth needs three thresholds (levels 2-4)"
+	var last := 0
+	for t in growth["thresholds"]:
+		if not _pos_int(t) or int(t) <= last:
+			return "trade: growth thresholds must rise"
+		last = int(t)
+	for id in data["types"]:
+		var t: Variant = data["types"][id]
+		if not t is Dictionary or not t.get("sells") is Dictionary or not t.get("wants") is Dictionary or not t.get("ladder") is Array or t["ladder"].size() != 3 or not _num(t.get("pay")):
+			return "trade.types.%s: sells, wants, a ladder of 3 and pay" % str(id)
+		for side in ["sells", "wants"]:
+			for good in t[side]:
+				var row: Variant = t[side][good]
+				if not goods.has(good) or not goods[good]["ledger"] or not row is Array or row.size() != 2 or not _pos_int(row[0]) or not _is_int(row[1]):
+					return "trade.types.%s.%s.%s" % [str(id), side, str(good)]
+		for good in t["ladder"]:
+			if not goods.has(good) or not goods[good]["ledger"] or t["sells"].has(good) or t["wants"].has(good):
+				return "trade.types.%s: ladder good %s must be a new ledger good" % [str(id), str(good)]
+		if not t.get("blueprints") is Dictionary:
+			return "trade.types.%s: blueprints" % str(id)
+		for b in t["blueprints"]:
+			if not buildings.has(b) or not _pos_int(t["blueprints"][b]):
+				return "trade.types.%s: blueprint %s" % [str(id), str(b)]
+	return ""
+
+## V2 army: four fighter types bought with ledger goods and coins, three armour choices.
+static func _validate_army(data: Dictionary, goods: Dictionary) -> String:
+	if not data.get("fighters") is Dictionary or data["fighters"].size() < 1 or not data.get("armour") is Dictionary or not data["armour"].has("none"):
+		return "army: fighters and armour (with none)"
+	for id in data["fighters"]:
+		var f: Variant = data["fighters"][id]
+		if not f is Dictionary or not f.get("cost") is Dictionary or not _pos_int(f.get("hp")) or not _is_int(f.get("damage")) or not _pos_int(f.get("targets")) or not _is_int(f.get("coins")):
+			return "army.fighters.%s" % str(id)
+		for good in f["cost"]:
+			if not goods.has(good) or not goods[good]["ledger"] or not _pos_int(f["cost"][good]):
+				return "army.fighters.%s: cost %s" % [str(id), str(good)]
+	for id in data["armour"]:
+		var a: Variant = data["armour"][id]
+		if not a is Dictionary or not a.get("cost") is Dictionary or not _num(a.get("reduce")) or float(a["reduce"]) < 0.0 or float(a["reduce"]) >= 0.9:
+			return "army.armour.%s" % str(id)
+		for good in a["cost"]:
+			if not goods.has(good) or not goods[good]["ledger"]:
+				return "army.armour.%s: cost %s" % [str(id), str(good)]
+	for key in ["retreat_at", "retreat_with_medic", "spread"]:
+		if not _num(data.get(key)) or float(data[key]) < 0.0 or float(data[key]) >= 1.0:
+			return "army: %s in [0, 1)" % key
+	if not _pos_int(data.get("prediction_runs")) or not _pos_int(data.get("max_rounds")) or not data.get("enemy") is Dictionary or not data.get("names") is Array or data["names"].is_empty():
+		return "army: prediction_runs, max_rounds, enemy and names"
+	return ""
+
+## V2 frontier: the endless map beyond the valley (ships with a limit).
+static func _validate_frontier(data: Dictionary, goods: Dictionary, buildings: Dictionary, trade: Dictionary) -> String:
+	if not _pos_int(data.get("limit")) or int(data["limit"]) > 64:
+		return "frontier: limit 1-64 rings"
+	if not data.get("types") is Dictionary or data["types"].is_empty():
+		return "frontier: section types"
+	for t in data.get("village_types", {}):
+		if not trade["types"].has(t):
+			return "frontier: unknown village type %s" % str(t)
+	if not _pos_int(data.get("village_cell")) or int(data["village_cell"]) < 3:
+		return "frontier: village_cell >= 3 keeps villages sparse"
+	for t in data.get("holding_yield", {}):
+		for good in data["holding_yield"][t]:
+			if not goods.has(good) or not goods[good]["ledger"]:
+				return "frontier: holding yield %s" % str(good)
+	for b in data.get("find_blueprints", []):
+		if not buildings.has(b) or not buildings[b]["requires_blueprint"]:
+			return "frontier: find blueprint %s must need a blueprint" % str(b)
+	for t in data.get("finds", {}):
+		for good in data["finds"][t].get("goods", {}):
+			if not goods.has(good) or not goods[good]["ledger"]:
+				return "frontier: find good %s" % str(good)
+	return ""
 
 ## Phase D valley nests: 1-6 named nests of 1-8 infected each, bounded areas, and hits before a
 ## guard or hauler is injured (at least one).
@@ -269,6 +376,10 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 					return "buildings.%s: station buffers hold 6-12" % id
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
+		if b["role"] == "barracks" and (not _pos_int(level.get("bunks")) or int(level["bunks"]) > 16):
+			return "buildings.%s: barracks hold 1-16 bunks" % id
+		if b["role"] == "armoury" and (not _is_int(level.get("repair_per_day")) or not _is_int(level.get("ammo_room"))):
+			return "buildings.%s: armouries need repair_per_day and ammo_room" % id
 		if b["role"] == "market" and (not _pos_int(level.get("routes")) or int(level["routes"]) > 8):
 			return "buildings.%s: a trading post opens 1-8 trade routes" % id
 		if b["role"] == "camp":

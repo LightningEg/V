@@ -25,7 +25,13 @@
         "herb_garden",
         "clinic",
         "barracks",
-        "farm"
+        "farm",
+        "quarry",
+        "flax_field",
+        "loom",
+        "bakery",
+        "gunsmith",
+        "armoury"
       ],
       "house_level": 1,
       "supplies_per_person": {
@@ -45,7 +51,9 @@
         "workshop",
         "electronics_lab",
         "wall",
-        "purifier"
+        "purifier",
+        "brickworks",
+        "tailor"
       ],
       "house_level": 2,
       "supplies_per_person": {

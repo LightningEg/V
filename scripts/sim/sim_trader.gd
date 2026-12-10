@@ -4,6 +4,12 @@ extends RefCounted
 ## buys the first good the stop loads. Every unit is carried by this person; coins only move through
 ## SimNeighbors.worker_sell / worker_buy, so goods and coins are conserved. Progress lives in `w.trade_leg`
 ## (runtime only): a save taken mid-trip comes back with the Trader at home and the load put away.
+##
+## V2 on main (owner 2026-12-10): a stop beyond the valley (a frontier village or your own frontier land)
+## means walking to the valley gate toward it and going away for a while (phase "away"). On arrival out
+## there the route's seeded risk roll decides: a bad roll loses what the Trader carries (with an event) and
+## the Trader walks home; escorts halve the risk, two make it safe. At your own land the Trader picks up
+## the yield waiting there. Market list price rules and the coin floor apply to every sale and purchase.
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const ARRIVED := 0.35
 
@@ -30,8 +36,10 @@ static func status(w, sim) -> String:
 		return "Waiting: %s" % (w.wait_reason if w.wait_reason != "" else "at home")
 	var stops: Array = route["stops"]
 	var st: Dictionary = stops[int(leg["stop"])]
+	if str(leg["phase"]) == "away":
+		return "Away to %s (%d s)" % [sim.neighbors.stop_name(str(st["village"])), ceili(float(leg.get("left", 0.0)))]
 	if str(leg["phase"]) == "village":
-		return "Walking to %s" % sim.neighbors.def(str(st["village"])).get("name", "?")
+		return "Walking to %s" % sim.neighbors.stop_name(str(st["village"]))
 	if str(leg["phase"]) == "load_home":
 		return "Fetching %s to trade" % leg.get("good", "goods")
 	return "Bringing %d %s home" % [w.cargo, w.cargo_kind]
@@ -49,7 +57,7 @@ static func start(w, sim) -> void:
 	for st in route["stops"]:
 		var id := str(st["village"])
 		if id != "" and not sim.neighbors.opened(id):
-			w.wait_reason = "Visit the stall first."
+			w.wait_reason = "Visit the stall first." if sim.neighbors.is_valley(id) else "Open that place first."
 			return
 	var leg := {"route": int(route["id"]), "stop": 0, "phase": "load_home", "coins0": int(sim.neighbors.coins), "goods": 0, "t": 0.0}
 	var home_stop: Dictionary = route["stops"][0]
@@ -98,7 +106,10 @@ static func _can_buy_somewhere(w, sim, route: Dictionary) -> bool:
 		if id == "":
 			continue
 		for e in st["load"]:
-			if _buy_qty(w, sim, id, e, _cap(w, sim, route)) > 0:
+			if sim.neighbors.is_holding(id):
+				if int(sim.frontier.holding_stock(id).get(str(e["good"]), 0)) > 0:
+					return true
+			elif _buy_qty(w, sim, id, e, _cap(w, sim, route)) > 0:
 				return true
 	return false
 
@@ -114,7 +125,7 @@ static func _buy_qty(w, sim, village: String, e: Dictionary, cap: int) -> int:
 			if other != w and other.cargo_kind == good and not other.trade_leg.is_empty():
 				bringing += other.cargo
 		want = mini(want, int(e["until"]) - int(sim.inventory.stock_snapshot().get(good, 0)) - bringing - held)
-	if want <= 0:
+	if want <= 0 or not sim.trade_post.trader_may_buy(village, good):
 		return 0
 	var qty: int = sim.neighbors.affordable(village, good, want)
 	if qty <= 0:
@@ -145,6 +156,11 @@ static func step(w, sim, delta: float) -> void:
 		w.state = "waiting"
 		return
 	w.trade_leg["t"] = float(w.trade_leg["t"]) + delta
+	if str(w.trade_leg.get("phase", "")) == "away":
+		w.trade_leg["left"] = float(w.trade_leg["left"]) - delta
+		if float(w.trade_leg["left"]) <= 0.0:
+			_back_from_away(w, sim)
+		return
 	if w._travel(delta):
 		arrive(w, sim)
 
@@ -185,27 +201,72 @@ static func arrive(w, sim) -> void:
 			if not sim.neighbors.opened(id):
 				_end_trip(w, sim, true)
 				return
-			for e in st["unload"]:
-				if w.cargo > 0 and w.cargo_kind == str(e["good"]):
-					var sell: int = w.cargo - int(e.get("keep", 0))
-					if sell > 0:
-						var sold: int = sim.neighbors.worker_sell(id, w.recruit_id, w.cargo_kind, sell)
-						w.cargo -= sold
-						leg["goods"] = int(leg["goods"]) + sold
-			if w.cargo == 0:
-				w.cargo_kind = ""
-			for e in st["load"]:
-				var qty := _buy_qty(w, sim, id, e, _cap(w, sim, route))
-				if qty > 0:
-					var got: int = sim.neighbors.worker_buy(id, w.recruit_id, str(e["good"]), qty)
-					if got > 0:
-						w.cargo += got
-						w.cargo_kind = str(e["good"])
-						leg["goods"] = int(leg["goods"]) + got
-						break
+			var away: float = sim.trade_post.away_seconds(id)
+			if away > 0.0:
+				# At the valley gate: the rest of the trip is beyond the valley.
+				leg["phase"] = "away"
+				leg["left"] = away
+				w.state = "to_stop"
+				return
+			_trade_at(w, sim, leg, route, st)
 			_advance(w, sim, leg, route)
 		"deposit":
 			_end_trip(w, sim, false)
+
+## Back at the gate from beyond the valley: the seeded roll, then trading out there, then on to the next stop.
+static func _back_from_away(w, sim) -> void:
+	var leg: Dictionary = w.trade_leg
+	var route: Dictionary = sim.neighbors.route_by_id(int(leg.get("route", -1)))
+	if route.is_empty():
+		_abort(w)
+		return
+	var st: Dictionary = route["stops"][int(leg["stop"])]
+	var id := str(st["village"])
+	leg["phase"] = "village"
+	if sim.trade_post.roll_loss(int(route["id"]), id):
+		sim.trade_post.record_loss(int(route["id"]), id, w.cargo_kind, w.cargo)
+		w.cargo = 0
+		w.cargo_kind = ""
+		leg["stop"] = (route["stops"] as Array).size() - 2  # skip any later stop: walk straight home
+	elif sim.neighbors.opened(id):
+		_trade_at(w, sim, leg, route, st)
+	_advance(w, sim, leg, route)
+
+## Sell what the stop unloads, then load the first good the stop offers (a village sells it; your land hands it over).
+static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary) -> void:
+	var id := str(st["village"])
+	if sim.neighbors.is_holding(id):
+		for e in st["load"]:
+			var good := str(e["good"])
+			if w.cargo > 0 and w.cargo_kind != good:
+				continue
+			var want := mini(int(e["up_to"]) - w.cargo, _cap(w, sim, route) - w.cargo)
+			want = mini(want, _room_home(sim, good))
+			var got: int = sim.frontier.holding_take(id, good, maxi(0, want))
+			if got > 0:
+				w.cargo += got
+				w.cargo_kind = good
+				leg["goods"] = int(leg["goods"]) + got
+				break
+		return
+	for e in st["unload"]:
+		if w.cargo > 0 and w.cargo_kind == str(e["good"]) and sim.trade_post.trader_may_sell(id, w.cargo_kind):
+			var sell: int = w.cargo - int(e.get("keep", 0))
+			if sell > 0:
+				var sold: int = sim.neighbors.worker_sell(id, w.recruit_id, w.cargo_kind, sell)
+				w.cargo -= sold
+				leg["goods"] = int(leg["goods"]) + sold
+	if w.cargo == 0:
+		w.cargo_kind = ""
+	for e in st["load"]:
+		var qty := _buy_qty(w, sim, id, e, _cap(w, sim, route))
+		if qty > 0:
+			var got: int = sim.neighbors.worker_buy(id, w.recruit_id, str(e["good"]), qty)
+			if got > 0:
+				w.cargo += got
+				w.cargo_kind = str(e["good"])
+				leg["goods"] = int(leg["goods"]) + got
+				break
 
 ## Move on to the next stop (or home).
 static func _advance(w, sim, leg: Dictionary, route: Dictionary) -> void:

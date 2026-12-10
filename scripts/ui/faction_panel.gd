@@ -29,6 +29,7 @@ var pin_buttons: Dictionary={}
 var pin_targets: Array=[]
 var people_toggle: Button
 var balance_button: Button
+var auto_jobs_button: Button
 var more_toggle: Button
 var more_box: VBoxContainer
 var content: VBoxContainer
@@ -93,6 +94,9 @@ func _ready() -> void:
 		_build_job_row(column,role)
 	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
 	balance_button.tooltip_text="Split everyone by what the town needs now"
+	# V2: automatic jobs (on in new games). Changing a job by hand switches to Advanced (off).
+	auto_jobs_button=_button(column,"Automatic jobs",func():command.emit("auto_jobs",-1,"",1))
+	auto_jobs_button.tooltip_text="On: people move to the jobs the town needs by themselves. Off (Advanced): you set jobs."
 	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
 	feedback = _line(column,"",15)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -433,3 +437,7 @@ static func _affordable(ledger,cost: Dictionary) -> bool:
 		if ledger.available(kind)<int(cost[kind]):
 			return false
 	return true
+
+func show_auto_jobs(enabled: bool) -> void:
+	auto_jobs_button.text="Automatic jobs: ON" if enabled else "Automatic jobs: OFF (Advanced)"
+	balance_button.visible=not enabled

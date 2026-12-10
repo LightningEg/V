@@ -585,7 +585,7 @@ func _old_save() -> void:
 	world.sim.neighbors.routes[0]["id"] = 1
 	world.sim.neighbors.next_route_id = 2
 	var snap: Dictionary = Save.capture(world)
-	check(snap["schema"] == 25 and snap["neighbors"]["routes"].size() == 1, "a current save keeps the route object")
+	check(snap["schema"] == Save.VERSION and snap["neighbors"]["routes"].size() == 1, "a current save keeps the route object")
 	world.sim.neighbors.friendship = {"greenrow": 210}
 	snap = Save.capture(world)
 	var kept: Dictionary = Save.decode(snap.duplicate(true), world.config)

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- stone: three cut blocks -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 40 L22 34 L36 40 L22 46 Z" fill="#B5B5AC"/>
+    <path d="M8 40 L22 46 V56 L8 50 Z" fill="#7F7F78"/>
+    <path d="M22 46 L36 40 V50 L22 56 Z" fill="#9A9A92"/>
+    <path d="M28 40 L42 34 L56 40 L42 46 Z" fill="#B5B5AC"/>
+    <path d="M42 46 L56 40 V50 L42 56 Z" fill="#9A9A92"/>
+    <path d="M18 26 L32 20 L46 26 L32 32 Z" fill="#C6C6BE"/>
+    <path d="M18 26 L32 32 V40 L18 34 Z" fill="#8A8A83"/>
+    <path d="M32 32 L46 26 V34 L32 40 Z" fill="#A6A69E"/>
+  </g>
+</svg>

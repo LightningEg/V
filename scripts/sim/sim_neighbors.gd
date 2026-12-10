@@ -7,14 +7,30 @@ const Roles = preload("res://scripts/core/roles.gd")
 ## the backpack for coins and buy goods into the backpack (and blueprints) with coins. Coins are
 ## never made from nothing: they only come from selling goods. Stocks change on the day tick only
 ## (no offline change). Data: data/neighbors.json.
+##
+## V2 Frontier & Trade (owner 2026-12-10, data/trade.json):
+## * Every village has a type (lumber, forge, farm, quarry, fort) that names a ladder of wants.
+## * Villages grow (levels 1-4) from the coins you are paid for goods they want. Each level adds the
+##   next ladder want and makes the village 50% bigger (stock targets and daily amounts). Never shrinks.
+## * Friendship stays as M4-07 (points = coins traded, 150 / 500). Friendly villages also sell their
+##   type's blueprints through the Trading post and send visiting traders (sim_trade_post).
+## * Frontier villages (sim_frontier) join the list when an expedition sees them and open when one
+##   reaches them. Their "post" is the valley gate toward them: Traders walk there and go away.
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Frontier = preload("res://scripts/sim/sim_frontier.gd")
 var _world_ref: WeakRef
 var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
 var data: Dictionary = {}
+var trade: Dictionary = {}
 var goods_value: Dictionary = {}
+## V2: id -> {growth: int, level: int}. Missing = level 1, no growth.
+var growth: Dictionary = {}
+## V2: frontier villages, id -> {section: Vector2i, type: String, name: String}
+var frontier: Dictionary = {}
+var _defs: Dictionary = {}
 ## id -> {section: Vector2i, stock: {good: int}}
 var places: Dictionary = {}
 var order: Array = []
@@ -27,15 +43,75 @@ var bought: Dictionary = {}
 func configure(world) -> void:
 	_world_ref = weakref(world)
 	data = world.config["content"]["neighbors"]
+	trade = world.config["content"].get("trade", {})
 	goods_value = {}
 	for g in world.config["content"]["goods"]["goods"]:
 		goods_value[str(g["id"])] = int(g.get("value", 1))
 
+## The village as it is now: its base row (valley data or frontier type) at its growth level.
 func def(id: String) -> Dictionary:
-	for n in data.get("neighbors", []):
+	if is_holding(id):
+		return sim.frontier.holding_def(id)
+	if _defs.has(id):
+		return _defs[id]
+	var d := effective_def(base_def(data, trade, id, frontier.get(id, {})), trade, level_of(id))
+	if not d.is_empty():
+		_defs[id] = d
+	return d
+
+## Base row: a valley village from neighbors.json, or a frontier village built from its type.
+static func base_def(neighbor_data: Dictionary, trade_data: Dictionary, id: String, frontier_row: Dictionary) -> Dictionary:
+	for n in neighbor_data.get("neighbors", []):
 		if str(n["id"]) == id:
-			return n
-	return {}
+			var out: Dictionary = n.duplicate(true)
+			out["valley"] = true
+			out["pay"] = float(trade_data.get("types", {}).get(str(n.get("type", "")), {}).get("pay", 1.0))
+			return out
+	if frontier_row.is_empty() or not trade_data.get("types", {}).has(str(frontier_row.get("type", ""))):
+		return {}
+	var t: Dictionary = trade_data["types"][str(frontier_row["type"])]
+	var out := {"id": id, "name": str(frontier_row["name"]), "type": str(frontier_row["type"]), "trait": str(t["name"]), "region": str(frontier_row["type"]),
+		"pitch": "", "sells": {}, "wants": {}, "blueprints": {}, "pay": float(t.get("pay", 1.0)), "valley": false}
+	for side in ["sells", "wants"]:
+		for good in t[side]:
+			out[side][good] = {"target": int(t[side][good][0]), "per_day": int(t[side][good][1])}
+	return out
+
+## A base row at a growth level: amounts scaled by (1 + scale * (level - 1)), one ladder want added per
+## level above 1. Pure: save validation uses it too. Without trade data the base row is returned.
+static func effective_def(base: Dictionary, trade_data: Dictionary, level: int) -> Dictionary:
+	if base.is_empty():
+		return {}
+	var out := base.duplicate(true)
+	out["level"] = level
+	out["type_blueprints"] = {}
+	if trade_data.is_empty() or not trade_data.get("types", {}).has(str(base.get("type", ""))):
+		return out
+	var g: Dictionary = trade_data["growth"]
+	var scale := 1.0 + float(g["scale_per_level"]) * float(level - 1)
+	for side in ["sells", "wants"]:
+		for good in out[side]:
+			out[side][good] = {"target": int(round(float(base[side][good]["target"]) * scale)), "per_day": int(round(float(base[side][good]["per_day"]) * scale))}
+	var ladder: Array = trade_data["types"][str(base["type"])]["ladder"]
+	for i in range(mini(level - 1, ladder.size())):
+		var good := str(ladder[i])
+		if not out["sells"].has(good) and not out["wants"].has(good):
+			out["wants"][good] = {"target": int(round(float(g["ladder_target"]) * scale)), "per_day": int(round(float(g["ladder_per_day"]) * scale))}
+	out["type_blueprints"] = trade_data["types"][str(base["type"])]["blueprints"].duplicate()
+	return out
+
+func level_of(id: String) -> int:
+	return int(growth.get(id, {}).get("level", 1))
+
+func is_valley(id: String) -> bool:
+	return not frontier.has(id) and not id.begins_with("h_")
+
+## A route stop on your own frontier land ("h_x_y"): Traders pick up the yield waiting there.
+func is_holding(id: String) -> bool:
+	return id.begins_with("h_") and sim != null and sim.frontier.is_holding_id(id)
+
+func stop_name(id: String) -> String:
+	return str(def(id).get("name", "?"))
 
 ## Pick one section per settlement from the seed: its region type, at least min_distance from
 ## the town and from each other. Pure: the same seed always gives the same valley.
@@ -76,10 +152,28 @@ static func footprint(neighbor_data: Dictionary, section: Vector2i) -> Rect2:
 	var size: Array = neighbor_data.get("footprint", [6, 6])
 	return Rect2(c.x - float(size[0]) * 0.5, c.z - float(size[1]) * 0.5, float(size[0]), float(size[1]))
 
-## The trading post: where the hero stands to trade (south side of the settlement).
+## The trading post: where the hero stands to trade (south side of the settlement). A frontier
+## village has no post in the valley: its "post" is the valley gate toward it (Traders leave there).
 func post(id: String) -> Vector3:
+	if is_holding(id):
+		return gate(sim.frontier.holding_section(id))
+	if frontier.has(id):
+		return gate(places[id]["section"])
 	var r := footprint(data, places[id]["section"])
 	return Vector3(r.get_center().x, 0, r.end.y + 1.5)
+
+## The point just inside the valley edge on the straight line from HQ toward a frontier section.
+static func gate(s: Vector2i) -> Vector3:
+	var c := Valley.section_center(s)
+	var lo := Valley.WORLD_MIN + 3.0
+	var hi := Valley.WORLD_MAX - 3.0
+	return Vector3(clampf(c.x, lo, hi), 0, clampf(c.z, lo, hi))
+
+## Distance from the town in sections (frontier travel time and route risk).
+func distance(id: String) -> float:
+	if is_holding(id):
+		return Frontier.distance(sim.frontier.holding_section(id))
+	return Frontier.distance(places[id]["section"])
 
 ## Place the three settlements (new game) and block their ground for building and walking.
 func place(seed_value: int) -> void:
@@ -89,16 +183,22 @@ func setup_places(sections: Dictionary) -> void:
 	_opened.clear()
 	places = {}
 	order = []
+	growth = {}
+	frontier = {}
+	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
-		var stock := {}
-		for good in n["sells"]:
-			stock[good] = int(n["sells"][good]["target"])
-		for good in n["wants"]:
-			stock[good] = int(n["wants"][good]["target"])
-		places[id] = {"section": sections[id], "stock": stock}
+		places[id] = {"section": sections[id], "stock": start_stock(def(id))}
 		order.append(id)
 	block_ground(sim.settlement, data, sections)
+
+static func start_stock(d: Dictionary) -> Dictionary:
+	var stock := {}
+	for good in d["sells"]:
+		stock[good] = int(d["sells"][good]["target"])
+	for good in d["wants"]:
+		stock[good] = int(d["wants"][good]["target"])
+	return stock
 
 static func block_ground(town, neighbor_data: Dictionary, sections: Dictionary) -> void:
 	for id in sections:
@@ -106,6 +206,10 @@ static func block_ground(town, neighbor_data: Dictionary, sections: Dictionary) 
 	town.rebuild_navigation()
 
 func found(id: String) -> bool:
+	if is_holding(id):
+		return true
+	if frontier.has(id):
+		return true  # seen by an expedition
 	return places.has(id) and sim.settlement.is_revealed(places[id]["section"])
 
 ## The settlement whose post the hero is standing at ("" if none).
@@ -113,13 +217,13 @@ func at_post() -> String:
 	if sim.combat_active:
 		return ""
 	for id in order:
-		if found(id) and Rules.planar_delta(sim.hero.position, post(id)).length() <= float(data.get("trade_reach", 3.0)):
+		if is_valley(id) and found(id) and Rules.planar_delta(sim.hero.position, post(id)).length() <= float(data.get("trade_reach", 3.0)):
 			return id
 	return ""
 
 ## Discovery shows the village on the map. Only the hero can open its stall.
 func opened(id: String) -> bool:
-	return _opened.has(id)
+	return _opened.has(id) or is_holding(id)
 
 func visit_stall() -> void:
 	if sim.risk.is_active():
@@ -151,7 +255,7 @@ func buy_price_at(id: String, good: String, stock: int) -> int:
 	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock) * buy_mult(id, good)))
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id))
+	return floori(float(base(good)) * _factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * float(def(id).get("pay", 1.0)))
 
 func buy_price(id: String, good: String) -> int:
 	return buy_price_at(id, good, int(places[id]["stock"].get(good, 0)))
@@ -278,6 +382,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	visit_stall()
 	trades += 1
 	add_friendship(id, paid)
+	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
 	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
 
@@ -314,7 +419,7 @@ func on_day() -> void:
 			stock[good] = mini(2 * int(n["sells"][good]["target"]), int(stock[good]) + int(n["sells"][good]["per_day"]))
 		for good in n["wants"]:
 			stock[good] = maxi(0, int(stock[good]) - int(n["wants"][good]["per_day"]))
-		if friend_level(id) >= 1 and not requests.has(id):
+		if friend_level(id) >= 1 and not requests.has(id) and is_valley(id):
 			_new_request(id)
 
 ## Called with sections the fog just lifted from: emits "neighbor_found" for settlements there.
@@ -331,7 +436,7 @@ var hinted := false
 const HQ_POINT := Vector3(0, 0, 4)
 
 func _new_request(id: String) -> void:
-	var wants: Array = def(id)["wants"].keys()
+	var wants: Array = _village_row(data, id)["wants"].keys()  # base wants only (saved requests are checked against them)
 	var n: int = int(request_n.get(id, 0))
 	var good: String = str(wants[n % wants.size()])
 	var worth := int(friend_cfg().get("request_worth", 50))
@@ -559,10 +664,10 @@ func route_problem(route: Dictionary, except_id: int = -1) -> String:
 	for st in stops:
 		var vid := str(st.get("village", "")) if st is Dictionary else ""
 		if vid != "":
-			if not places.has(vid) or not found(vid):
+			if not (places.has(vid) or is_holding(vid)) or not found(vid):
 				return "Find that village first (walk there)."
 			if not opened(vid):
-				return "Visit the stall first."
+				return "Visit the stall first." if is_valley(vid) else "Send an expedition there first."
 	if trade_slots() == 0:
 		return "Build a Trading post first."
 	if villages > max_village_stops():
@@ -582,10 +687,12 @@ func route_problem(route: Dictionary, except_id: int = -1) -> String:
 		if (i > 0 and i < stops.size() - 1) != (id != ""):
 			return "Only the middle stops are villages."
 		if id != "":
-			if not places.has(id) or not found(id):
+			if not (places.has(id) or is_holding(id)) or not found(id):
 				return "Find that village first (walk there)."
 			if not opened(id):
-				return "Visit the stall first."
+				return "Visit the stall first." if is_valley(id) else "Send an expedition there first."
+		if is_holding(id) and not (st["unload"] as Array).is_empty():
+			return "Your land buys nothing: only load there."
 		for entry in st["load"]:
 			if not entry is Dictionary or not sim.inventory.KINDS.has(str(entry.get("good", ""))):
 				return "Pick a known good to load."
@@ -733,16 +840,23 @@ func _trader_trait(worker_id: int) -> bool:
 func room_for(id: String, good: String) -> int:
 	if not places.has(id) or not def(id)["wants"].has(good):
 		return 0
-	return maxi(0, 2 * int(_row(id, good)["target"]) - int(places[id]["stock"][good]))
+	return maxi(0, 2 * int(_row(id, good)["target"]) - int(places[id]["stock"].get(good, 0)))
 
 ## How many units coins can buy now (price rises as their stock falls), capped by stock and qty.
 func affordable(id: String, good: String, qty: int) -> int:
 	if not places.has(id) or not def(id)["sells"].has(good):
 		return 0
 	var n := mini(qty, int(places[id]["stock"][good]))
-	while n > 0 and buy_total(id, good, n) > coins:
+	var can_spend := spendable()
+	while n > 0 and buy_total(id, good, n) > can_spend:
 		n -= 1
 	return n
+
+## Coins Traders and visitors may spend: everything above the Market's coin floor (V2).
+func spendable() -> int:
+	if sim != null and sim.get("trade_post") != null and sim.trade_post.sim != null:
+		return maxi(0, coins - int(sim.trade_post.coin_floor))
+	return coins
 
 ## A hauler standing at the post sells what it carries (what they take). Returns units sold.
 func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
@@ -757,9 +871,10 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	if _trader_trait(worker_id):
 		paid = int(round(float(paid) * 1.05))
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"][good]) + n
+	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
 	trades += 1
 	add_friendship(id, paid)
+	add_growth(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	if requests.has(id) and requests[id]["good"] == good and n >= int(requests[id]["qty"]):
 		_complete_request(id)
@@ -782,27 +897,196 @@ func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": n, "coins": -cost, "worker": worker_id})
 	return n
 
+# --- V2: growth, type blueprints, visitors and frontier villages ------------------------------
+## Coins paid for goods a village wants make it grow (never shrinks). Each level adds the next ladder want.
+func add_growth(id: String, paid: int) -> void:
+	if paid <= 0 or not places.has(id) or trade.is_empty():
+		return
+	var row: Dictionary = growth.get(id, {"growth": 0, "level": 1})
+	row["growth"] = int(row["growth"]) + paid
+	growth[id] = row
+	var t: Array = trade["growth"]["thresholds"]
+	while int(row["level"]) <= t.size() and int(row["growth"]) >= int(t[int(row["level"]) - 1]):
+		row["level"] = int(row["level"]) + 1
+		_defs.erase(id)
+		var d := def(id)
+		var stock: Dictionary = places[id]["stock"]
+		for good in d["wants"]:
+			if not stock.has(good):
+				stock[good] = 0
+		for good in d["sells"]:
+			if not stock.has(good):
+				stock[good] = int(d["sells"][good]["target"])
+		sim.emit_event({"type": "village_grew", "id": id, "level": int(row["level"])})
+
+## Growth points still needed for the next level (0 at the top level).
+func growth_to_next(id: String) -> int:
+	if trade.is_empty():
+		return 0
+	var t: Array = trade["growth"]["thresholds"]
+	var level := level_of(id)
+	if level > t.size():
+		return 0
+	return maxi(0, int(t[level - 1]) - int(growth.get(id, {}).get("growth", 0)))
+
+## The village type's blueprints, sold to Friendly villages through the Trading post (no walk).
+func type_blueprint_problem(id: String, building: String) -> String:
+	if not places.has(id) or not opened(id) or not def(id)["type_blueprints"].has(building):
+		return "They do not sell that blueprint."
+	if friend_level(id) < 1:
+		return "%s sells it once you are Friendly (%d / %d)." % [def(id)["name"], friend_points(id), int(friend_cfg().get("friendly", 150))]
+	if not sim.settlement.has_building("trading_post"):
+		return "Build a Trading post first."
+	if sim.settlement.blueprints.has(building):
+		return "You already own that blueprint."
+	var price := int(def(id)["type_blueprints"][building])
+	if coins < price:
+		return "Needs %d coins (you have %d)." % [price, coins]
+	return ""
+
+func buy_type_blueprint(id: String, building: String) -> Dictionary:
+	var problem := type_blueprint_problem(id, building)
+	if problem != "":
+		return {"ok": false, "reason": problem}
+	coins -= int(def(id)["type_blueprints"][building])
+	sim.settlement.grant_blueprint(building)
+	bought["%s:%s" % [id, building]] = true
+	trades += 1
+	sim.emit_event({"type": "neighbor_trade", "id": id, "blueprint": building})
+	return {"ok": true, "reason": "Bought the %s blueprint." % building.replace("_", " ")}
+
+## A visiting trader sells you goods at your post (factor > 1 is their markup). Coins above the floor only.
+## Returns {units, coins}; stock and coins change together.
+func visitor_sell_to_town(id: String, good: String, qty: int, factor: float) -> Dictionary:
+	if not places.has(id) or not def(id)["sells"].has(good):
+		return {"units": 0, "coins": 0}
+	var n := mini(qty, int(places[id]["stock"].get(good, 0)))
+	while n > 0 and ceili(float(buy_total(id, good, n)) * factor) > spendable():
+		n -= 1
+	if n <= 0:
+		return {"units": 0, "coins": 0}
+	var cost := ceili(float(buy_total(id, good, n)) * factor)
+	coins -= cost
+	places[id]["stock"][good] = int(places[id]["stock"][good]) - n
+	trades += 1
+	add_friendship(id, cost)
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": n, "coins": -cost, "visitor": true})
+	return {"units": n, "coins": cost}
+
+## A visiting trader buys your goods at your post (factor < 1 is their cut). Returns {units, coins}.
+func visitor_buy_from_town(id: String, good: String, qty: int, factor: float) -> Dictionary:
+	var n := mini(qty, room_for(id, good))
+	while n > 0 and floori(float(sell_total(id, good, n)) * factor) < 1:
+		n -= 1
+	if n <= 0:
+		return {"units": 0, "coins": 0}
+	var paid := floori(float(sell_total(id, good, n)) * factor)
+	coins += paid
+	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
+	trades += 1
+	add_friendship(id, paid)
+	add_growth(id, paid)
+	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "visitor": true})
+	return {"units": n, "coins": paid}
+
+## Unit price word for the Market rules: the stall bands on the price against its usual rate.
+func buy_word(id: String, good: String) -> String:
+	var have := int(places[id]["stock"].get(good, 0))
+	return price_band(_factor(id, good, have) * buy_mult(id, good))
+
+func sell_word(id: String, good: String) -> String:
+	var have := int(places[id]["stock"].get(good, 0))
+	return price_band(_factor(id, good, have) * sell_mult(id) * float(def(id).get("pay", 1.0)))
+
+## An expedition saw a frontier village: it joins the list (not opened until a party reaches it).
+func add_frontier(v: Dictionary) -> bool:
+	var id := str(v["id"])
+	if places.has(id):
+		return false
+	frontier[id] = {"section": v["section"], "type": str(v["type"]), "name": str(v["name"])}
+	_defs.erase(id)
+	places[id] = {"section": v["section"], "stock": start_stock(def(id))}
+	order.append(id)
+	sim.emit_event({"type": "village_seen", "id": id})
+	return true
+
+## An expedition reached a frontier village: it opens for trade.
+func open_frontier(id: String) -> bool:
+	if not frontier.has(id) or opened(id):
+		return false
+	_opened[id] = true
+	sim.emit_event({"type": "neighbor_opened", "id": id})
+	return true
+
+## One row per known village for the Market sheet.
+func village_rows() -> Array:
+	var out: Array = []
+	for id in order:
+		if not found(id):
+			continue
+		var d := def(id)
+		var bps: Array = []
+		for b in d["type_blueprints"]:
+			bps.append({"kind": b, "price": int(d["type_blueprints"][b]), "owned": sim.settlement.blueprints.has(b), "problem": type_blueprint_problem(id, b)})
+		out.append({"id": id, "name": str(d["name"]), "type": str(d.get("type", "")), "type_name": str(trade.get("types", {}).get(str(d.get("type", "")), {}).get("name", "")),
+			"level": level_of(id), "friend": friend_line(id), "friend_level": friend_level(id), "growth_to_next": growth_to_next(id), "opened": opened(id),
+			"distance": snappedf(distance(id), 0.1), "sells": (d["sells"] as Dictionary).keys(), "wants": (d["wants"] as Dictionary).keys(), "valley": is_valley(id), "blueprints": bps})
+	return out
+
 # --- save ---------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "requests": requests.duplicate(true), "request_n": request_n.duplicate(), "hinted": hinted}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "requests": requests.duplicate(true), "request_n": request_n.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true)}
 
-static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false) -> bool:
+## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
+## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
+static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_data: Dictionary, limit_rings: int = 64) -> Dictionary:
+	var fr: Variant = record.get("frontier", {})
+	var gr: Variant = record.get("growth", {})
+	if not fr is Dictionary or not gr is Dictionary or (trade_data.is_empty() and (not fr.is_empty() or not gr.is_empty())):
+		return {}
+	var out := {}
+	for n in neighbor_data["neighbors"]:
+		out[str(n["id"])] = {}
+	for id in fr:
+		var row: Variant = fr[id]
+		if not id is String or out.has(id) or Frontier.village_section(id) == Vector2i.MAX or not row is Dictionary:
+			return {}
+		if row.get("section") != Frontier.village_section(id) or Frontier.ring(row["section"]) < 1 or Frontier.ring(row["section"]) > limit_rings:
+			return {}
+		if not row.get("name") is String or str(row["name"]).length() > 40 or not trade_data["types"].has(str(row.get("type", ""))):
+			return {}
+		out[id] = {}
+	for id in gr:
+		var g: Variant = gr[id]
+		if not out.has(id) or not g is Dictionary or not g.get("growth") is int or not g.get("level") is int or int(g["growth"]) < 0 or int(g["growth"]) > 100000000 or int(g["level"]) < 1 or int(g["level"]) > 4:
+			return {}
+	for id in out.keys():
+		out[id] = effective_def(base_def(neighbor_data, trade_data, id, fr.get(id, {})), trade_data, int(gr.get(id, {}).get("level", 1)))
+		if out[id].is_empty():
+			return {}
+	return out
+
+static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false, trade_data: Dictionary = {}, limit_rings: int = 64) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
 		return false
 	if not record.get("trades") is int or int(record["trades"]) < 0 or not record.get("places") is Dictionary or not record.get("bought") is Array:
 		return false
-	if record["places"].size() != neighbor_data["neighbors"].size():
+	var defs := record_defs(record, neighbor_data, trade_data, limit_rings)
+	if defs.is_empty() or record["places"].size() != defs.size():
 		return false
 	var used := {}
-	for n in neighbor_data["neighbors"]:
-		var row: Variant = record["places"].get(str(n["id"]))
+	for id in defs:
+		var n: Dictionary = defs[id]
+		var row: Variant = record["places"].get(id)
 		if not row is Dictionary or not row.get("section") is Vector2i or not row.get("stock") is Dictionary:
 			return false
 		var s: Vector2i = row["section"]
-		if not Valley.valid_section(s) or Valley.is_home(s) or used.has(s):
+		if bool(n.get("valley", true)) and (not Valley.valid_section(s) or Valley.is_home(s)):
+			return false
+		if used.has(s):
 			return false
 		used[s] = true
 		var expected: Array = (n["sells"] as Dictionary).keys() + (n["wants"] as Dictionary).keys()
@@ -847,7 +1131,7 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 		for rid in counts:
 			if _village_row(neighbor_data, str(rid)).is_empty() or not counts[rid] is int or int(counts[rid]) < 0 or int(counts[rid]) > 1000000:
 				return false
-		if not valid_routes(record.get("routes", []), record.get("next_route", 1), neighbor_data):
+		if not valid_routes(record.get("routes", []), record.get("next_route", 1), defs):
 			return false
 	return true
 
@@ -858,14 +1142,12 @@ static func _village_row(neighbor_data: Dictionary, id: String) -> Dictionary:
 	return {}
 
 ## Shape check for saved route objects (limits and content only; the Trading post's slots are checked when routes run).
-static func valid_routes(list: Variant, next_id: Variant, neighbor_data: Dictionary) -> bool:
+## `villages` is id -> village def (record_defs).
+static func valid_routes(list: Variant, next_id: Variant, villages: Dictionary) -> bool:
 	if not list is Array or not next_id is int or int(next_id) < 1 or list.size() > 8:
 		return false
 	var ids := {}
 	var traders := {}
-	var villages := {}
-	for n in neighbor_data["neighbors"]:
-		villages[str(n["id"])] = n
 	for r in list:
 		if not r is Dictionary or not r.get("id") is int or not r.get("trader_id") is int or not r.get("stops") is Array:
 			return false
@@ -884,14 +1166,17 @@ static func valid_routes(list: Variant, next_id: Variant, neighbor_data: Diction
 			if not st is Dictionary or not st.get("village") is String or not st.get("load") is Array or not st.get("unload") is Array:
 				return false
 			var vid: String = st["village"]
-			if (i > 0 and i < stops.size() - 1) != (vid != "") or (vid != "" and not villages.has(vid)):
+			var land: bool = vid.begins_with("h_") and Frontier.village_section("f" + vid.substr(1)) != Vector2i.MAX
+			if (i > 0 and i < stops.size() - 1) != (vid != "") or (vid != "" and not villages.has(vid) and not land):
+				return false
+			if land and not st["unload"].is_empty():
 				return false
 			if st["load"].size() > 3 or st["unload"].size() > 3:
 				return false
 			for e in st["load"]:
 				if not e is Dictionary or not e.get("good") is String or not e.get("up_to") is int or int(e["up_to"]) < 1 or int(e["up_to"]) > 9999:
 					return false
-				if vid != "" and not villages[vid]["sells"].has(e["good"]):
+				if vid != "" and not land and not villages[vid]["sells"].has(e["good"]):
 					return false
 				for extra in ["floor", "until"]:
 					if e.has(extra) and (not e[extra] is int or int(e[extra]) < 0 or int(e[extra]) > 9999):
@@ -903,23 +1188,41 @@ static func valid_routes(list: Variant, next_id: Variant, neighbor_data: Diction
 					return false
 	return true
 
+## Valley settlements only (their ground is blocked on the map; frontier villages are off the map).
 static func sections_of(record: Dictionary) -> Dictionary:
 	var out := {}
+	var fr: Dictionary = record.get("frontier", {})
 	for id in record["places"]:
-		out[id] = record["places"][id]["section"]
+		if not fr.has(id):
+			out[id] = record["places"][id]["section"]
 	return out
 
 func restore(record: Dictionary) -> bool:
-	if not valid_data(record, data):
+	var limit := 64
+	if sim != null and sim.config.get("content", {}).has("frontier"):
+		limit = int(sim.config["content"]["frontier"]["limit"])
+	if not valid_data(record, data, false, trade, limit):
 		return false
 	places = {}
 	order = []
+	growth = (record.get("growth", {}) as Dictionary).duplicate(true)
+	frontier = (record.get("frontier", {}) as Dictionary).duplicate(true)
+	_defs = {}
+	var ids: Array = []
 	for n in data["neighbors"]:
-		var id := str(n["id"])
+		ids.append(str(n["id"]))
+	var fids: Array = frontier.keys()
+	fids.sort()
+	ids.append_array(fids)
+	for id in ids:
 		places[id] = {"section": record["places"][id]["section"], "stock": record["places"][id]["stock"].duplicate()}
-		for good in n["wants"]:
+		var d := def(id)
+		for good in d["wants"]:
 			if not places[id]["stock"].has(good):
-				places[id]["stock"][good] = int(n["wants"][good]["target"])
+				places[id]["stock"][good] = int(d["wants"][good]["target"])
+		for good in d["sells"]:
+			if not places[id]["stock"].has(good):
+				places[id]["stock"][good] = int(d["sells"][good]["target"])
 		order.append(id)
 	coins = int(record["coins"])
 	trades = int(record["trades"])

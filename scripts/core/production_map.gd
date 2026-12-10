@@ -85,6 +85,25 @@ static func users(content: Dictionary, good: String) -> Array:
 		out.append({"type": "heating", "label": "Winter heating for houses"})
 	if good == "fuel":
 		out.append({"type": "lamp", "label": "Lamp posts at night"})
+	# V2: training fighters at the Barracks (fighter kit and armour).
+	var army: Dictionary = content.get("army", {})
+	var trains: Array = []
+	for f in army.get("fighters", {}):
+		if (army["fighters"][f].get("cost", {}) as Dictionary).has(good):
+			trains.append(str(army["fighters"][f].get("name", f)))
+	for a in army.get("armour", {}):
+		if (army["armour"][a].get("cost", {}) as Dictionary).has(good):
+			trains.append("%s armour" % str(army["armour"][a].get("name", a)))
+	if not trains.is_empty():
+		out.append({"type": "army", "label": "Training fighters: " + ", ".join(trains)})
+	# V2: village types that want it now or as they grow (their want ladder).
+	var buyers: Array = []
+	var types: Dictionary = content.get("trade", {}).get("types", {})
+	for t in types:
+		if (types[t].get("wants", {}) as Dictionary).has(good) or (types[t].get("ladder", []) as Array).has(good):
+			buyers.append(str(types[t].get("name", t)))
+	if not buyers.is_empty():
+		out.append({"type": "trade", "label": "Villages buy it: " + ", ".join(buyers)})
 	return out
 
 ## The whole chain behind a good, raw goods first: one line per step, e.g.
