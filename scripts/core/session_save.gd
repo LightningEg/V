@@ -12,9 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=23
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]
-const Caravans=preload("res://scripts/sim/sim_caravans.gd")
+const VERSION:=24
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -70,7 +69,6 @@ static func capture(world) -> Dictionary:
 			return acc,{}),
 		"jobs":{"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
-		"caravans":world.sim.caravans.snapshot(),
 		"neighbors":world.sim.neighbors.snapshot(),
 		"nests":world.sim.nests.snapshot(),
 		"groups":world.sim.groups.snapshot(),
@@ -439,6 +437,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v19(data)
 		if source_schema<20:
 			data["plans"]=[]
+		if source_schema<24:
+			# M4-08: caravans are gone. A caravan trade was one atomic barter, so no goods are ever held back;
+			# the saved visit state is dropped.
+			data.erase("caravans")
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -785,12 +787,6 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Paths.valid_data(paths_data,town):
 		return {}
 	data["paths"]=paths_data
-	var caravan_check:=Caravans.new()
-	caravan_check.data=cfg["content"]["caravans"]
-	var caravan_data: Variant=data.get("caravans",{"present":false,"id":"","arrived":-1,"leaves":-1,"visits":0,"stock":{},"trades":0,"patrolled":false})
-	if not caravan_check.valid_data(caravan_data):
-		return {}
-	data["caravans"]=caravan_data
 	# Fields arrived with WO-06: older saves start with full fields.
 	var fields_data: Variant=data.get("fields",{})
 	var fields_check:=Fields.new()

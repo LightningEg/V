@@ -251,15 +251,6 @@ func _run() -> void:
 		tiles_ok = tiles_ok and FileAccess.file_exists("res://assets/models/paths/path_%s.glb" % t)
 	check(tiles_ok, "path tiles dirt/worn/paved exist")
 
-	# --- M6 caravan: wagon with trade/light markers, trader on the shared rig, full icon set
-	var wagon_doc := GLTFDocument.new()
-	var wagon_state := GLTFState.new()
-	var wagon: Node3D = null
-	if wagon_doc.append_from_file("res://assets/models/props/caravan_wagon.glb", wagon_state) == OK:
-		wagon = wagon_doc.generate_scene(wagon_state) as Node3D
-	check(wagon != null and wagon.find_child("trade", true, false) != null and wagon.find_child("light", true, false) != null, "caravan wagon has trade and light markers")
-	if wagon != null:
-		wagon.free()
 	var trader_parent := Node3D.new()
 	world.add_child(trader_parent)
 	var trader: ActorModel = ActorModel.create(trader_parent, "trader", 1.5, 0.0)

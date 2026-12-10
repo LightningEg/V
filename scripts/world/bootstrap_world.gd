@@ -41,7 +41,6 @@ const GroupsPanel = preload("res://scripts/ui/groups_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
-const TradePanel = preload("res://scripts/ui/trade_panel.gd")
 const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
@@ -182,9 +181,7 @@ var chains_panel: ChainsPanel
 var routes_panel: RoutesPanel
 var route_line: RouteLine
 var groups_panel: GroupsPanel
-var trade_panel: TradePanel
 var neighbor_panel: NeighborPanel
-var wagon_view: Node3D
 var risk: Threats:
 	get: return sim.risk
 	set(value): sim.risk=value
@@ -438,10 +435,6 @@ func _ready() -> void:
 			facts_panel.set_mode(index))
 	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel]]:
 		management_sheet.host(view[0], view[1])
-	trade_panel=TradePanel.new()
-	trade_panel.name="TradePanel"
-	add_child(trade_panel)
-	trade_panel.trade.connect(_caravan_trade)
 	neighbor_panel=NeighborPanel.new()
 	neighbor_panel.name="NeighborPanel"
 	add_child(neighbor_panel)
@@ -1052,29 +1045,6 @@ func _refresh_lamp_pools() -> void:
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		_lamp_pools[id]=pool
 
-func _refresh_wagon() -> void:
-	if wagon_view == null:
-		wagon_view=Node3D.new()
-		wagon_view.name="CaravanWagon"
-		wagon_view.position=sim.caravans.WAGON_POINT
-		var path:="res://assets/models/props/caravan_wagon.glb"
-		var scene: Node3D=null
-		if FileAccess.file_exists(path):
-			var document:=GLTFDocument.new()
-			var state:=GLTFState.new()
-			if document.append_from_file(path,state)==OK:
-				scene=document.generate_scene(state) as Node3D
-		if scene==null:
-			var box:=MeshInstance3D.new()
-			var mesh:=BoxMesh.new()
-			mesh.size=Vector3(2.4,1.4,1.4)
-			box.mesh=mesh
-			box.position.y=0.7
-			scene=box
-		wagon_view.add_child(scene)
-		add_child(wagon_view)
-	wagon_view.visible=sim.caravans.present
-
 ## WO-21: building names only for the selected building (or in overview); region names in overview.
 func _refresh_world_labels() -> void:
 	var selected_worker := int(selection.get("id", -1)) if selection.get("type") == "worker" else -1
@@ -1118,11 +1088,10 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,trade_panel,neighbor_panel,risk_panel,autonomy_panel,selection_card]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,neighbor_panel,risk_panel,autonomy_panel,selection_card]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root,text_scale())
 	_update_ui_progress()
-	_refresh_wagon()
 	_refresh_world_labels()
 	_update_daylight()
 	_refresh_lamp_pools()
@@ -1170,7 +1139,6 @@ func _update_hud() -> void:
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
 	route_line.update_view(sim, management_open and hud.management_tab=="routes", int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
-	trade_panel.refresh(self,not management_open and not paused_game)
 	var context := sim.context_snapshot()
 	var stall_id: String = context["stall"]
 	var stall_available := not stall_id.is_empty() and manage_available() and not management_open and not paused_game and not build_mode.active and not hud.menu.visible
@@ -1277,7 +1245,7 @@ func _engineers_steps() -> String:
 		steps.append("1 Upgrade a house to L2 (needs %d tools)" % int(settlement.cost("house",2).get("tools",1)))
 	if int(stock["tools"])<1 and not has_house_l2:
 		if not settlement.blueprints.has("smelter"):
-			steps.append("2 Tools: the smelter blueprint comes from the Rust Road Traders caravan")
+			steps.append("2 Tools: the smelter blueprint is sold in Ashforge (Friendly: half price)")
 		else:
 			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until housed Settlers do")
 	if int(stock["medicine"])<1 and sim.station_ids().filter(func(k): return k.begins_with("herb_garden")).is_empty():
@@ -2764,7 +2732,6 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
-	sim.caravans.restore(data["caravans"])
 	sim.neighbors.restore(data["neighbors"])
 	if data.get("nests") is Dictionary:
 		sim.nests.restore(data["nests"])
@@ -3492,11 +3459,6 @@ func _refresh_nest_views() -> void:
 		root.visible=not nest.is_empty() and settlement.is_revealed(nest["section"])
 		if root.has_node("Marks"):
 			root.get_node("Marks").visible=not nest.is_empty() and not nest["cleared"]
-
-func _caravan_trade(offer_id: String) -> void:
-	var result:=_run_command({"cmd":"caravan","action":"trade","offer":offer_id,"times":1})
-	notice=result["reason"]
-	_update_hud()
 
 func autonomy_command(action: String,kind: String,value: int) -> bool:
 	if not _safe_observation():

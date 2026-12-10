@@ -1,6 +1,6 @@
 extends RefCounted
-# Opt-in policies. No clocks advance offline. There is no market any more (barter
-# only, at caravans), so the policy layer keeps automatic gate repair, retreat
+# Opt-in policies. No clocks advance offline. There is no market any more (trade
+# is at village stalls and on routes), so the policy layer keeps automatic gate repair, retreat
 # pressure and the bounded "advance to objective" runs.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
 const GOALS=["wood","scrap","food","targets","gate"]

@@ -26,7 +26,6 @@ const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
 const Paths = preload("res://scripts/sim/sim_paths.gd")
-const Caravans = preload("res://scripts/sim/sim_caravans.gd")
 const Fields = preload("res://scripts/sim/sim_fields.gd")
 const Facts = preload("res://scripts/sim/sim_facts.gd")
 const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
@@ -61,8 +60,6 @@ var housing: Housing = Housing.new()
 var daynight: DayNight = DayNight.new()
 ## Desire paths: walk counts, dirt/worn/paved tiers.
 var paths: Paths = Paths.new()
-## Walk-up barter caravans and the Quartermaster facts.
-var caravans: Caravans = Caravans.new()
 ## Finite gather fields with day-tick regrowth (WO-06).
 var fields: Fields = Fields.new()
 var facts: Facts = Facts.new()
@@ -113,7 +110,6 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	housing.configure(self)
 	daynight.configure(self)
 	paths.configure(self)
-	caravans.configure(self)
 	fields.configure(self)
 	facts.configure(self)
 	neighbors.configure(self)
@@ -208,7 +204,7 @@ func reconcile_guard_posts() -> void:
 			workers[id].request_role("unassigned")
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
-## people). Players only ever get people through wanderers, rescues and caravans.
+## people). Players only ever get people through wanderers, and rescues.
 func debug_admit_survivor() -> int:
 	var id: int = faction.arrive()
 	if id >= 0:
@@ -772,7 +768,6 @@ func step() -> void:
 		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
 			emit_event({"type": "winter_coming"})
 		housing.on_day(clock.day_index())
-		caravans.on_day(clock.day_index())
 		neighbors.on_day()
 		nests.on_day()
 		fields.on_day()
@@ -856,5 +851,5 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

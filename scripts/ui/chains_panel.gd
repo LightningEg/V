@@ -90,7 +90,7 @@ static func detail_text(content: Dictionary, good: String, stock: int, rate: Dic
 	var used: Array=[]
 	for u in ProductionMap.users(content,good):
 		used.append("• "+str(u["label"]))
-	lines.append("USED FOR\n"+("\n".join(used) if not used.is_empty() else "• Nothing yet (sell it to a caravan)"))
+	lines.append("USED FOR\n"+("\n".join(used) if not used.is_empty() else "• Nothing yet (sell it at a village stall)"))
 	var steps: Array=ProductionMap.chain_steps(content,good)
 	if steps.size()>1:
 		var numbered: Array=[]

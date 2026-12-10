@@ -421,7 +421,7 @@ func _refresh_cards() -> void:
 		if spec.is_empty():
 			reason="not in this build"
 		elif not settlement.has_blueprint(kind):
-			reason="needs the %s blueprint (caravan)" % kind.replace("_"," ")
+			reason="needs the %s blueprint (village)" % kind.replace("_"," ")
 		elif settlement.unlock_rank(kind)>Content.tier_rank(settlement.tier):
 			reason="unlocks at %s" % Content.TIER_IDS[settlement.unlock_rank(kind)].capitalize()
 		elif not _affordable(cost):

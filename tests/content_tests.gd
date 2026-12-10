@@ -26,7 +26,7 @@ func _run() -> void:
 			ledger_goods += 1
 	check(ledger_goods == 11 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 11 goods of GDD 5.1 exist (plus gear items from M5) and there is no currency")
 	var cfg := Config.load_data()
-	check(not cfg.is_empty() and cfg["content"].has("caravans") and cfg["buildings"]["depot"]["build_work"] == 6 and cfg["buildings"]["depot"]["extra_storage"] == 40, "balance loading merges content and keeps the classic building numbers")
+	check(not cfg.is_empty() and cfg["content"].has("neighbors") and not cfg["content"].has("caravans") and cfg["buildings"]["depot"]["build_work"] == 6 and cfg["buildings"]["depot"]["extra_storage"] == 40, "balance loading merges content and keeps the classic building numbers")
 	# Buildings.
 	check(not mutated(content, func(c): c["buildings"]["buildings"][0]["levels"][0]["cost"]["gold"] = 5).is_empty(), "a gold cost is rejected")
 	check(not mutated(content, func(c): c["buildings"]["buildings"][0]["levels"][0]["build_work"] = 400).is_empty(), "absurd build_work is rejected")
@@ -40,7 +40,7 @@ func _run() -> void:
 	check(not mutated(content, func(c): Content.building(c, "sawmill")["levels"][0]["spots"] = 4).is_empty(), "more than three operator spots is rejected")
 	check(not mutated(content, func(c): Content.building(c, "sawmill")["levels"][0]["input_capacity"] = 50).is_empty(), "station buffers outside 6-12 are rejected")
 	for id in ["farm", "workshop", "smelter", "herb_garden", "electronics_lab"]:
-		check(Content.building(content, id)["requires_blueprint"] == true, "%s requires a blueprint (found in Phase 3, bought from caravans now)" % id)
+		check(Content.building(content, id)["requires_blueprint"] == true, "%s requires a blueprint (found in Phase 3, given by village friendship now)" % id)
 	check(not mutated(content, func(c): Content.building(c, "kiln")["recipes"] = ["nonexistent"]).is_empty(), "a building naming an unknown recipe is rejected")
 	# Recipes.
 	var planks: Dictionary = {}
@@ -58,27 +58,6 @@ func _run() -> void:
 	check(house2.size() == 4 and int(house2["food"]) == 4 and int(house2["water"]) == 2 and int(house2["tools"]) == 1 and int(house2["medicine"]) == 1, "household supplies match GDD 5.7")
 	check(not mutated(content, func(c): c["tiers"]["house_daily_supplies"]["shelter"]["gold"] = 1).is_empty(), "household supplies cannot name gold")
 	check(content["roles"]["traits"].size() == 7 and content["roles"]["specialist"]["actions"] == 200, "seven traits (M1-02 adds Trader) and the 200-action specialist rule are data")
-	# Caravans: finite, three to five offers, always a loss.
-	check(content["caravans"]["caravans"].size() == 4 and content["caravans"]["arrive_every_days"] == 6 and content["caravans"]["arrive_every_days_patrolled"] == 4 and content["caravans"]["stay_days"] == 3, "four caravans arrive every 6 days (4 if patrolled) and stay 3")
-	for caravan in content["caravans"]["caravans"]:
-		var offer_count: int = caravan["offers"].size()
-		check(offer_count >= 3 and offer_count <= 5, "%s brings 3-5 offers (%d)" % [caravan["id"], offer_count])
-	check(not mutated(content, func(c): c["caravans"]["caravans"][0]["offers"][0]["get"] = {"wood": 40}).is_empty(), "an offer that returns more value than it takes (arbitrage) is rejected")
-	check(not mutated(content, func(c): c["caravans"]["caravans"][0]["offers"][0].erase("stock")).is_empty(), "an offer without a finite stock is rejected")
-	check(not mutated(content, func(c): c["caravans"]["caravans"][0]["offers"].resize(1)).is_empty(), "a caravan with too few offers is rejected")
-	check(not mutated(content, func(c): c["caravans"]["caravans"][0]["offers"][3]["get"] = {"blueprint:house": 1}).is_empty(), "a blueprint for a building that needs none is rejected")
-	check(not mutated(content, func(c): c["caravans"]["caravans"][0]["offers"][0]["give"] = {"survivor:any": 1}).is_empty(), "players cannot sell survivors")
-	# Every offer loses value for the player, so any buy -> sell cycle loses goods.
-	var goods := {}
-	for g in content["goods"]["goods"]:
-		goods[g["id"]] = g
-	var worst := 0.0
-	for caravan in content["caravans"]["caravans"]:
-		for offer in caravan["offers"]:
-			var given := Content.side_value(offer["give"], goods, content["caravans"]["special_values"])
-			var received := Content.side_value(offer["get"], goods, content["caravans"]["special_values"])
-			worst = maxf(worst, float(received) / float(given))
-	check(worst <= float(content["caravans"]["max_value_return"]) + 0.0001, "no offer returns more than %.0f%% of what it takes (worst %.2f)" % [float(content["caravans"]["max_value_return"]) * 100.0, worst])
 	# Broken files fail loudly.
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
 	# Phase 2 M2 data rules.

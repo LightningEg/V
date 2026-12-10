@@ -45,7 +45,6 @@ func act(sim) -> void:
 		return
 	_staff(sim)
 	_build(sim)
-	_trade(sim)
 	_upgrade_house(sim)
 	_steer_hero(sim)
 
@@ -221,33 +220,6 @@ func _find_cell(sim, kind: String, near: Vector3 = Layout.HQ_PAD) -> Vector2i:
 			return entry[1]
 	return Vector2i(-1, -1)
 
-# --- barter: the smelter blueprint comes from the road ----------------------------------
-func _wants_wagon(sim) -> bool:
-	return sim.caravans.present and _next_trade(sim) != ""
-
-## The offer to take now: metal until there is enough, then the smelter blueprint.
-func _next_trade(sim) -> String:
-	if sim.settlement.blueprints.has("smelter") or false:
-		return ""
-	var c = sim.caravans
-	if c.caravan_id != "rust_road_traders":
-		return ""
-	var avail := func(good: String) -> int: return sim.inventory.available(good) + int(sim.inventory.cargo_snapshot().get(good, 0))
-	if int(c.stock.get("rr5", 0)) > 0 and avail.call("scrap") >= 10 and avail.call("planks") >= 4 and avail.call("metal") >= 3:
-		return "rr5"
-	if int(c.stock.get("rr3", 0)) > 0 and avail.call("metal") < 3 and avail.call("planks") >= 4 + (4 if avail.call("metal") + int(c.stock["rr3"]) >= 3 else 0):
-		return "rr3"
-	return ""
-
-func _trade(sim) -> void:
-	if not _wants_wagon(sim) or not sim.caravans.at_wagon():
-		return
-	var offer := _next_trade(sim)
-	if offer != "":
-		var r: Dictionary = sim.apply({"cmd": "caravan", "action": "trade", "offer": offer, "times": 1})
-		if r["ok"]:
-			log.append("%.1f min: traded %s" % [sim.clock.seconds() / 60.0, offer])
-
 ## One house goes to level 2 once there is a tool for it (Engineers need a supplied L2 house).
 func _upgrade_house(sim) -> void:
 	if upgraded or sim.housing.settlement_tier != "settlers" or sim.site_ids().size() >= 2:
@@ -294,8 +266,6 @@ func _steer_hero(sim) -> void:
 		hero.route.clear()
 		_stuck = 0
 	var target := _hero_station_target(sim)
-	if target == Vector3.INF and _wants_wagon(sim) and not sim.caravans.at_wagon():
-		target = sim.caravans.WAGON_POINT
 	if target == Vector3.INF:
 		var full: bool = sim.inventory.cargo_total() >= sim.inventory.cargo_capacity
 		if full or (sim.inventory.cargo_total() > 0 and _want_kind(sim) == ""):

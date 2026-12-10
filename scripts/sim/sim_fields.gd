@@ -134,7 +134,7 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell):
 			continue
 		var center: Vector3 = town.cell_center(cell)
-		if (center - town.WAGON_STOP).length() <= town.WAGON_CLEAR + 1.0 or (center - town.HQ).length() < 6.0:
+		if (center - town.HQ).length() < 6.0:
 			continue
 		if absf(center.x - Layout.ARENA_CENTER.x) <= Layout.ARENA_HALF.x + 2.5 and absf(center.z - Layout.ARENA_CENTER.z) <= Layout.ARENA_HALF.y + 2.5:
 			continue

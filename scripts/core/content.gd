@@ -1,10 +1,10 @@
 extends RefCounted
 ## Owner decision 2026-12-09 (M0-05): station cycles come from the economy model (up to 64 s); 90 s is the ceiling.
 const MAX_RECIPE_SECONDS := 90.0
-## Data-driven content: goods, recipes, buildings, tiers, roles/traits and caravans live in
+## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "caravans", "neighbors", "nests"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests"]
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
@@ -175,9 +175,6 @@ static func validate(content: Dictionary) -> String:
 	var specialist: Variant = content["roles"].get("specialist")
 	if not specialist is Dictionary or not _pos_int(specialist.get("actions")) or float(specialist.get("bonus", 0.0)) <= 0.0:
 		return "roles: invalid specialist rule"
-	var caravan_problem := _validate_caravans(content["caravans"], goods, buildings, trait_ids)
-	if not caravan_problem.is_empty():
-		return caravan_problem
 	var neighbor_problem := _validate_neighbors(content["neighbors"], goods, buildings)
 	if not neighbor_problem.is_empty():
 		return neighbor_problem
@@ -314,37 +311,6 @@ static func side_value(side: Dictionary, goods: Dictionary, specials: Dictionary
 		else:
 			total += int(specials.get(str(key).get_slice(":", 0), 0)) * qty
 	return total
-
-static func _validate_caravans(data: Dictionary, goods: Dictionary, buildings: Dictionary, trait_ids: Dictionary) -> String:
-	for key in ["arrive_every_days", "arrive_every_days_patrolled", "stay_days", "offers_min", "offers_max"]:
-		if not _pos_int(data.get(key)):
-			return "caravans: invalid " + key
-	if int(data["arrive_every_days_patrolled"]) >= int(data["arrive_every_days"]) or int(data["offers_min"]) > int(data["offers_max"]):
-		return "caravans: patrolled roads must bring caravans sooner; offers_min <= offers_max"
-	var ratio: Variant = data.get("max_value_return")
-	if not (ratio is float or ratio is int) or float(ratio) <= 0.0 or float(ratio) >= 1.0:
-		return "caravans: max_value_return must be in (0,1): buying always costs more than selling"
-	var specials: Variant = data.get("special_values")
-	if not specials is Dictionary:
-		return "caravans: missing special_values"
-	for prefix in SPECIAL_PREFIXES:
-		if not _pos_int(specials.get(prefix)):
-			return "caravans: special value for " + prefix
-	if not data.get("caravans") is Array or data["caravans"].size() < 4:
-		return "caravans: expected the four caravans of GDD 22.3"
-	var seen := {}
-	for c in data["caravans"]:
-		if not c is Dictionary or not c.get("id") is String or seen.has(c["id"]) or not c.get("offers") is Array:
-			return "caravans: bad caravan"
-		seen[c["id"]] = true
-		var count: int = c["offers"].size()
-		if count < int(data["offers_min"]) or count > int(data["offers_max"]):
-			return "caravans.%s: %d offers (need %d-%d)" % [c["id"], count, int(data["offers_min"]), int(data["offers_max"])]
-		for offer in c["offers"]:
-			var problem := _validate_offer(offer, goods, buildings, trait_ids, specials, float(ratio))
-			if not problem.is_empty():
-				return "caravans.%s.%s: %s" % [c["id"], str(offer.get("id")), problem]
-	return ""
 
 static func _validate_offer(offer: Variant, goods: Dictionary, buildings: Dictionary, trait_ids: Dictionary, specials: Dictionary, ratio: float) -> String:
 	if not offer is Dictionary or not offer.get("id") is String or not _pos_int(offer.get("stock")):

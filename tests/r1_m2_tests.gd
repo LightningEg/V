@@ -277,7 +277,7 @@ func _size_pass() -> void:
 			world.hud._show_menu_page(page)
 			world._touch_pass_tick = -1000
 			world._update_hud()
-			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.trade_panel, world.routes_panel, world.groups_panel, world.chains_panel, world.selection_card]:
+			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.routes_panel, world.groups_panel, world.chains_panel, world.selection_card]:
 				var counts: Array = TouchSizes.audit(ui_root)
 				small[0] += int(counts[0])
 				small[1] += int(counts[1])

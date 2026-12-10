@@ -9,9 +9,6 @@ const SECTION := 8
 const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
-## Where the caravan wagon stops (same point as SimCaravans.WAGON_POINT); nothing is built within WAGON_CLEAR.
-const WAGON_STOP := Vector3(0.0,0.0,15.0)
-const WAGON_CLEAR := 2.5
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
 const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
 const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
@@ -48,7 +45,7 @@ var opportunity_points: Array[Vector3]=[]
 var restoring_layout:=false
 ## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
 var allow_retired:=false
-## Blueprints in the settlement (starting crate now; caravans in M6; ruins in Phase 3).
+## Blueprints in the settlement (the starting crate, village friendship, ruins in Phase 3).
 var blueprints: Dictionary={}
 ## The settlement tier (set by housing): buildings unlock with it.
 var tier:="survivors"
@@ -484,7 +481,7 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 	if not restoring_layout and not allow_retired and bool(building_spec.get("retired",false)):
 		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
 	if not restoring_layout and not has_blueprint(kind):
-		return {"ok":false,"reason":"Needs the %s blueprint (caravans or the starting crate)." % kind.replace("_"," ")}
+		return {"ok":false,"reason":"Needs the %s blueprint (a village gives it when it is Friendly)." % kind.replace("_"," ")}
 	if not restoring_layout and unlock_rank(kind)>Content.tier_rank(tier):
 		return {"ok":false,"reason":"Unlocks at the %s tier." % Content.TIER_IDS[unlock_rank(kind)].capitalize()}
 	if building_spec.has("regions"):
@@ -495,8 +492,6 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 		if not allowed:
 			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
 	for c in cells:
-		if not restoring_layout and valid_cell(c) and (cell_center(c)-WAGON_STOP).length()<=WAGON_CLEAR:
-			return {"ok":false,"reason":"The caravan stops here."}
 		if not valid_cell(c) or not owned.has(section_of(c)):
 			return {"ok":false,"reason":"Footprint must be inside owned territory."}
 		if not restoring_layout and section_of(c)!=section_of(anchor):
