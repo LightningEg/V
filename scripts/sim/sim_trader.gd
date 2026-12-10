@@ -53,7 +53,7 @@ static func start(w, sim) -> void:
 			return
 	var leg := {"route": int(route["id"]), "stop": 0, "phase": "load_home", "coins0": int(sim.neighbors.coins), "goods": 0, "t": 0.0}
 	var home_stop: Dictionary = route["stops"][0]
-	var pick := _home_pick(w, sim, home_stop)
+	var pick := _home_pick(w, sim, home_stop, _cap(w, sim, route))
 	if not pick.is_empty():
 		leg["good"] = pick["good"]
 		leg["qty"] = pick["qty"]
@@ -68,13 +68,16 @@ static func start(w, sim) -> void:
 	w.wait_reason = ""
 	_walk(w, sim, leg)
 
-static func _home_pick(w, sim, stop: Dictionary) -> Dictionary:
+static func _cap(w, sim, route: Dictionary) -> int:
+	return sim.neighbors.trader_pack(route, w.cap)
+
+static func _home_pick(w, sim, stop: Dictionary, cap: int) -> Dictionary:
 	var ledger = sim.inventory
 	var stock: Dictionary = ledger.stock_snapshot()
 	for e in stop["load"]:
 		var good := str(e["good"])
 		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)))
-		var qty := mini(mini(w.cap, int(e["up_to"])), spare)
+		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
 		var best := ""
@@ -95,16 +98,16 @@ static func _can_buy_somewhere(w, sim, route: Dictionary) -> bool:
 		if id == "":
 			continue
 		for e in st["load"]:
-			if _buy_qty(w, sim, id, e) > 0:
+			if _buy_qty(w, sim, id, e, _cap(w, sim, route)) > 0:
 				return true
 	return false
 
-static func _buy_qty(w, sim, village: String, e: Dictionary) -> int:
+static func _buy_qty(w, sim, village: String, e: Dictionary, cap: int) -> int:
 	var good := str(e["good"])
 	var held: int = w.cargo if w.cargo_kind == good else 0
 	if w.cargo > 0 and w.cargo_kind != good:
 		return 0
-	var want := mini(int(e["up_to"]) - held, w.cap - w.cargo)
+	var want := mini(int(e["up_to"]) - held, cap - w.cargo)
 	if e.has("until"):
 		var bringing := 0
 		for other in sim.workers:
@@ -192,7 +195,7 @@ static func arrive(w, sim) -> void:
 			if w.cargo == 0:
 				w.cargo_kind = ""
 			for e in st["load"]:
-				var qty := _buy_qty(w, sim, id, e)
+				var qty := _buy_qty(w, sim, id, e, _cap(w, sim, route))
 				if qty > 0:
 					var got: int = sim.neighbors.worker_buy(id, w.recruit_id, str(e["good"]), qty)
 					if got > 0:

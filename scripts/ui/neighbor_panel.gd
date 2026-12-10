@@ -149,7 +149,7 @@ func refresh(snapshot: Dictionary, margins: Vector4, bottom_inset: float, hud_bo
 		return
 	_snapshot = snapshot
 	title.text = snapshot["name"]
-	trader_trait.text = snapshot["trait"]
+	trader_trait.text = "%s\n%s" % [snapshot["trait"], snapshot.get("friend", "")]
 	summary.text = "%d coins · Pack %d/%d" % [snapshot["coins"], snapshot["pack"], snapshot["capacity"]]
 	for box in [sells, buys, blueprints]:
 		_clear_rows(box)

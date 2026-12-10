@@ -536,7 +536,7 @@ func operators_at(station) -> float:
 		count += 1.0
 	for worker in workers:
 		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind)
+			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
 	return count
 
 func tick_stations(delta: float) -> void:

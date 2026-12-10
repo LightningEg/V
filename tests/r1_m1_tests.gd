@@ -675,7 +675,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 22 and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 22 (M4-04 saves route objects) and v15, v17, v18, v19 and v20 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 23 and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 23 (M4-07 saves friendship) and v15, v17, v18, v19 and v20 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

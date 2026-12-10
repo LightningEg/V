@@ -147,8 +147,14 @@ func refresh(world,show_panel: bool) -> void:
 		help_label.text="%d coins. Build a Trading post (Build tab) to send Traders trading with villages you have visited." % nb.coins
 	else:
 		help_label.text="%d coins · routes %d/%d in use. A Trader walks the route: sells what a stop unloads, buys what it loads, and brings it home." % [nb.coins,used,slots]
+	var rows: Array=[]
+	for id in nb.order:
+		if nb.opened(id):
+			rows.append("%s  %s" % [nb.def(id)["name"],nb.friend_line(id)])
+	if not rows.is_empty():
+		help_label.text+="\n"+"\n".join(rows)
 	new_button.disabled=slots==0 or draft!=null or Draft.opened_villages(nb).is_empty()
-	var key:=str([nb.routes,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision])
+	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision])
 	var reports:=[]
 	for r in nb.routes:
 		reports.append(nb.route_report(int(r["id"])))
@@ -182,6 +188,12 @@ func _build_cards(sim,nb) -> void:
 		if int(rep["trips"])>0:
 			payoff="Last %d trips: %d coins, %d goods each · round trip %d s" % [rep["trips"],rep["coins"],rep["goods"],int(rep["seconds"])]
 		_label(card,payoff,14)
+		var friends: Array=[]
+		for st in route["stops"]:
+			if str(st["village"])!="":
+				friends.append("%s %s" % [nb.def(str(st["village"]))["name"],nb.friend_pips(str(st["village"]))])
+		if not friends.is_empty():
+			_label(card,"Friendship: "+", ".join(friends),14)
 		if tid>=0:
 			_label(card,"%s: %s" % [_who(sim,tid),sim.job_board.trade_status(sim.workers[tid])],14)
 		for st in route["stops"]:

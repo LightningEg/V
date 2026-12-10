@@ -784,6 +784,10 @@ func _apply_sim_events() -> void:
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
 				_refresh_neighbor_views()
+			"friendship_level":
+				var friend: Dictionary=sim.neighbors.def(str(event["id"]))
+				hud.toast.push("%s: %s" % [friend["name"],sim.neighbors.level_name(int(event["level"]))],"●","friend:%s:%d" % [event["id"],int(event["level"])])
+				_save_if_enabled()
 			"neighbor_opened":
 				notice = "%s is open for trade." % sim.neighbors.def(event["id"])["name"]
 				_save_if_enabled()

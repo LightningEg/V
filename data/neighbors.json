@@ -5,6 +5,7 @@
   "price_swing": 0.5,
   "footprint": [6, 6],
   "min_distance": 30,
+  "friendship": {"friendly": 150, "trusted": 500, "cart_pack": 1.5, "seed_farms": 1.2, "tools_sale": 0.8, "smelter_discount": 0.5, "trusted_buy": 0.85, "trusted_sell": 1.15, "migrants_friendly_days": 4, "migrants_trusted_days": 2},
   "neighbors": [
     {
       "id": "timberhold",
@@ -34,7 +35,7 @@
       "pitch": "Sells food, water and medicine. Wants planks, tools and fuel.",
       "sells": {"food": {"target": 40, "per_day": 12}, "water": {"target": 30, "per_day": 10}, "medicine": {"target": 8, "per_day": 2}},
       "wants": {"planks": {"target": 20, "per_day": 5}, "tools": {"target": 5, "per_day": 1}, "fuel": {"target": 12, "per_day": 3}},
-      "blueprints": {"farm": 45}
+      "blueprints": {}
     }
   ]
 }

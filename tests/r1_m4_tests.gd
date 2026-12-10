@@ -71,6 +71,7 @@ func _run() -> void:
 	_haulers()
 	_old_save()
 	_draft()
+	_friendship()
 	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -236,6 +237,75 @@ func find_button(root: Node, prefix: String) -> Button:
 			return b
 	return null
 
+func _friendship() -> void:
+	var sim := make()
+	for v in ["ashforge", "greenrow", "timberhold"]:
+		visit(sim, v)
+	var nb = sim.neighbors
+	trader(sim, 0)
+	nb.coins = 0
+	# Points equal the coin value traded: a Trader sale and a hero sale both count.
+	var c0: int = nb.coins
+	nb.worker_sell("ashforge", 0, "scrap", 10)
+	var earned: int = nb.coins - c0
+	check(earned > 0 and nb.friend_points("ashforge") == earned, "a Trader's sale adds its coin value as points (%d)" % earned)
+	sim.hero.teleport(nb.post("ashforge") + Vector3.UP * sim.hero.position.y)
+	sim.inventory.accept_cargo({"scrap": 5})
+	var r: Dictionary = nb.sell("ashforge", "scrap", 5)
+	check(r["ok"] and nb.friend_points("ashforge") > earned, "and the hero's sale counts too")
+	var pts: int = nb.friend_points("ashforge")
+	nb.coins = 1000
+	sim.inventory.cargo_capacity = 40
+	var b: Dictionary = nb.buy("ashforge", "metal", 2)
+	check(b["ok"] and nb.friend_points("ashforge") > pts, "buying counts by coins paid")
+	# Levels and one-time unlocks.
+	var events: Array = []
+	check(nb.friend_level("greenrow") == 0 and not sim.settlement.blueprints.has("farm"), "Greenrow starts Known without the farm blueprint")
+	nb.add_friendship("greenrow", 149)
+	check(nb.friend_level("greenrow") == 0 and nb.friend_pips("greenrow") == "●○○", "149 points is still Known")
+	nb.add_friendship("greenrow", 1)
+	check(nb.friend_level("greenrow") == 1 and sim.settlement.blueprints.has("farm") and nb.friend_pips("greenrow") == "●●○", "150 points makes Greenrow Friendly and gives the farm blueprint")
+	for e in sim.drain_events():
+		if e.get("type") == "friendship_level" and e["id"] == "greenrow":
+			events.append(int(e["level"]))
+	nb.add_friendship("greenrow", 100)
+	for e in sim.drain_events():
+		if e.get("type") == "friendship_level" and e["id"] == "greenrow":
+			events.append(int(e["level"]))
+	check(events == [1], "the level-up event fires once (%s)" % str(events))
+	check(nb.farm_factor("farm") == 1.2 and nb.farm_factor("workshop") == 1.0 and nb.farm_factor("farm") * 0 == 0, "seed stock makes farms 20% faster once")
+	sim.settlement.blueprints.erase("farm")
+	nb.add_friendship("greenrow", 10)
+	check(not sim.settlement.blueprints.has("farm"), "later trades do not grant the blueprint again")
+	# Ashforge: half-price smelter and tools on sale.
+	var full: int = nb.blueprint_price("ashforge", "smelter")
+	var tools_before: int = nb.buy_price_at("ashforge", "tools", 6)
+	nb.friendship["ashforge"] = 149
+	check(full == 60, "the smelter costs 60 while Ashforge is only Known")
+	nb.add_friendship("ashforge", 1)
+	check(nb.blueprint_price("ashforge", "smelter") == 30 and nb.buy_price_at("ashforge", "tools", 6) < tools_before, "Friendly Ashforge sells the smelter blueprint at half price and tools on sale (%d -> %d)" % [tools_before, nb.buy_price_at("ashforge", "tools", 6)])
+	# Timberhold: lumber cart on its routes only.
+	var route_t := {"stops": [{"village": "", "load": [], "unload": []}, {"village": "timberhold", "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]}
+	var route_a := {"stops": [{"village": "", "load": [], "unload": []}, {"village": "ashforge", "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]}
+	check(nb.trader_pack(route_t, 8) == 8, "no lumber cart while Timberhold is Known")
+	nb.add_friendship("timberhold", 150)
+	check(nb.trader_pack(route_t, 8) == 12 and nb.trader_pack(route_a, 8) == 8, "Friendly Timberhold adds 50% to the pack on its routes only")
+	# Migrants and Trusted prices.
+	nb.friendship["greenrow"] = 0
+	nb.friendship["timberhold"] = 0
+	nb.friendship["ashforge"] = 0
+	check(nb.migrant_days() == 0, "no migrants from Known villages")
+	nb.friendship["greenrow"] = 150
+	check(nb.migrant_days() == 4, "a Friendly village sends migrants every 4 days")
+	var plain_buy: int = nb.buy_price_at("greenrow", "medicine", 8)
+	var plain_sell: int = nb.sell_price_at("greenrow", "planks", 20)
+	nb.add_friendship("greenrow", 350)
+	check(nb.friend_level("greenrow") == 2 and nb.migrant_days() == 2, "Trusted at 500 points: migrants every 2 days")
+	check(nb.buy_price_at("greenrow", "medicine", 8) < plain_buy and nb.sell_price_at("greenrow", "planks", 20) > plain_sell, "Trusted prices are better both ways (%d<%d, %d>%d)" % [nb.buy_price_at("greenrow", "medicine", 8), plain_buy, nb.sell_price_at("greenrow", "planks", 20), plain_sell])
+	check(nb.sell_price_at("greenrow", "planks", 20) < nb.buy_price_at("greenrow", "planks", 20), "they still pay less than they charge (no free coins)")
+	var line: String = nb.friend_line("greenrow")
+	check("●●●" in line and "Trusted" in line and "500 pts" in line, "the row line shows pips, level and points (%s)" % line)
+
 func _draft() -> void:
 	var sim := make()
 	for v in ["ashforge", "greenrow"]:
@@ -365,7 +435,18 @@ func _old_save() -> void:
 	world.sim.neighbors.routes[0]["id"] = 1
 	world.sim.neighbors.next_route_id = 2
 	var snap: Dictionary = Save.capture(world)
-	check(snap["schema"] == 22 and snap["neighbors"]["routes"].size() == 1, "a v22 save keeps the route object")
+	check(snap["schema"] == 23 and snap["neighbors"]["routes"].size() == 1, "a v22 save keeps the route object")
+	world.sim.neighbors.friendship = {"greenrow": 210}
+	snap = Save.capture(world)
+	var kept: Dictionary = Save.decode(snap.duplicate(true), world.config)
+	check(not kept.is_empty() and kept["data"]["neighbors"]["friendship"].get("greenrow", 0) == 210, "save and load keep the friendship points")
+	var no_friends := snap.duplicate(true)
+	no_friends["schema"] = 22
+	no_friends["neighbors"].erase("friendship")
+	check(not Save.decode(no_friends, world.config).is_empty(), "an older save without friendship loads with none")
+	var bad_friends := snap.duplicate(true)
+	bad_friends["neighbors"]["friendship"] = {"ghost": 5}
+	check(Save.decode(bad_friends, world.config).is_empty(), "friendship for an unknown village is rejected")
 	var back: Dictionary = Save.decode(snap.duplicate(true), world.config)
 	check(not back.is_empty() and back["data"]["neighbors"]["routes"][0]["stops"][1]["village"] == "greenrow", "and loads it")
 	var old := snap.duplicate(true)

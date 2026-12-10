@@ -148,10 +148,10 @@ func base(good: String) -> int:
 
 ## Coins to buy one unit from them at a stock level / coins they pay for one unit.
 func buy_price_at(id: String, good: String, stock: int) -> int:
-	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock)))
+	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock) * buy_mult(id, good)))
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _factor(id, good, stock) * float(data["sell_ratio"]))
+	return floori(float(base(good)) * _factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id))
 
 func buy_price(id: String, good: String) -> int:
 	return buy_price_at(id, good, int(places[id]["stock"].get(good, 0)))
@@ -193,13 +193,13 @@ func stall_snapshot() -> Dictionary:
 	var sells: Array[Dictionary] = []
 	for good in village["sells"]:
 		var have: int = stock[good]
-		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have)),
+		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have) * buy_mult(id, good)),
 			"buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
 	var buys: Array[Dictionary] = []
 	for good in village["wants"]:
 		var have: int = stock[good]
 		var carried: int = cargo.get(good, 0)
-		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_factor(id, good, have)), "carried": carried}
+		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_factor(id, good, have) * sell_mult(id)), "carried": carried}
 		if carried > 0:
 			row["sell_one"] = sell_problem(id, good, 1)
 			row["sell_all"] = sell_problem(id, good, carried)
@@ -209,7 +209,16 @@ func stall_snapshot() -> Dictionary:
 		blueprints.append({"kind": building, "price": village["blueprints"][building],
 			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
 	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
-		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity}
+		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity,
+		"friend": friend_line(id)}
+
+## "●●○ Friendly · 210 pts (290 to Trusted)" for headers and rows.
+func friend_line(id: String) -> String:
+	var level := friend_level(id)
+	var line := "%s %s · %d pts" % [friend_pips(id), level_name(level), friend_points(id)]
+	if level < 2:
+		line += " (%d to %s)" % [friend_next(id), level_name(level + 1)]
+	return line
 
 # --- trading ------------------------------------------------------------------------------
 func buy_problem(id: String, good: String, qty: int) -> String:
@@ -249,6 +258,7 @@ func buy(id: String, good: String, qty: int) -> Dictionary:
 	places[id]["stock"][good] = int(places[id]["stock"][good]) - qty
 	visit_stall()
 	trades += 1
+	add_friendship(id, cost)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": qty, "coins": -cost})
 	return {"ok": true, "reason": "Bought %d %s for %d coins." % [qty, good, cost]}
 
@@ -262,6 +272,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	places[id]["stock"][good] = int(places[id]["stock"][good]) + qty
 	visit_stall()
 	trades += 1
+	add_friendship(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
 	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
 
@@ -272,15 +283,15 @@ func blueprint_problem(id: String, building: String) -> String:
 		return "Walk to %s's trading post." % def(id)["name"]
 	if sim.settlement.blueprints.has(building):
 		return "You already own that blueprint."
-	if coins < int(def(id)["blueprints"][building]):
-		return "Needs %d coins (you have %d)." % [int(def(id)["blueprints"][building]), coins]
+	if coins < blueprint_price(id, building):
+		return "Needs %d coins (you have %d)." % [blueprint_price(id, building), coins]
 	return ""
 
 func buy_blueprint(id: String, building: String) -> Dictionary:
 	var problem := blueprint_problem(id, building)
 	if problem != "":
 		return {"ok": false, "reason": problem}
-	coins -= int(def(id)["blueprints"][building])
+	coins -= blueprint_price(id, building)
 	sim.settlement.grant_blueprint(building)
 	bought["%s:%s" % [id, building]] = true
 	visit_stall()
@@ -304,6 +315,92 @@ func on_revealed(sections: Array) -> void:
 	for id in order:
 		if sections.has(places[id]["section"]):
 			sim.emit_event({"type": "neighbor_found", "id": id})
+
+# --- M4-07: friendship (points = coin value traded with that village) --------------------------
+var friendship: Dictionary = {}
+
+func friend_cfg() -> Dictionary:
+	return data.get("friendship", {})
+
+func friend_points(id: String) -> int:
+	return int(friendship.get(id, 0))
+
+## 0 Known, 1 Friendly (150), 2 Trusted (500).
+func friend_level(id: String) -> int:
+	var pts := friend_points(id)
+	if pts >= int(friend_cfg().get("trusted", 500)):
+		return 2
+	return 1 if pts >= int(friend_cfg().get("friendly", 150)) else 0
+
+static func level_name(level: int) -> String:
+	return ["Known", "Friendly", "Trusted"][clampi(level, 0, 2)]
+
+## Pips for U5: Known ●○○, Friendly ●●○, Trusted ●●●.
+func friend_pips(id: String) -> String:
+	var level := friend_level(id) + 1
+	return "●".repeat(level) + "○".repeat(3 - level)
+
+## Points still needed for the next level (0 at Trusted).
+func friend_next(id: String) -> int:
+	var level := friend_level(id)
+	if level >= 2:
+		return 0
+	return int(friend_cfg().get("friendly" if level == 0 else "trusted", 150)) - friend_points(id)
+
+## Coins traded count as points; reaching a level runs its unlock once and raises an event.
+func add_friendship(id: String, coins_traded: int) -> void:
+	if coins_traded <= 0 or not places.has(id):
+		return
+	var before := friend_level(id)
+	friendship[id] = friend_points(id) + coins_traded
+	var after := friend_level(id)
+	for level in range(before + 1, after + 1):
+		_unlock(id, level)
+		sim.emit_event({"type": "friendship_level", "id": id, "level": level})
+
+func _unlock(id: String, level: int) -> void:
+	# Greenrow's farm blueprint comes with Friendly (granting is idempotent, so a loaded game cannot double it).
+	if level == 1 and id == "greenrow":
+		sim.settlement.grant_blueprint("farm")
+
+func buy_mult(id: String, good: String) -> float:
+	var m := 1.0
+	if friend_level(id) >= 1 and id == "ashforge" and good == "tools":
+		m *= float(friend_cfg().get("tools_sale", 0.8))
+	if friend_level(id) >= 2:
+		m *= float(friend_cfg().get("trusted_buy", 0.85))
+	return m
+
+func sell_mult(id: String) -> float:
+	return float(friend_cfg().get("trusted_sell", 1.15)) if friend_level(id) >= 2 else 1.0
+
+func blueprint_price(id: String, building: String) -> int:
+	var price := int(def(id)["blueprints"][building])
+	if id == "ashforge" and building == "smelter" and friend_level(id) >= 1:
+		price = int(floor(float(price) * float(friend_cfg().get("smelter_discount", 0.5))))
+	return price
+
+## Farms work 20% faster once Greenrow is Friendly (seed stock).
+func farm_factor(station_kind: String) -> float:
+	return float(friend_cfg().get("seed_farms", 1.2)) if station_kind == "farm" and friend_level("greenrow") >= 1 else 1.0
+
+## Trader pack with the lumber cart: +50% on routes that stop at a Friendly Timberhold.
+func trader_pack(route: Dictionary, base_cap: int) -> int:
+	if friend_level("timberhold") >= 1 and village_stops(route).any(func(st): return str(st["village"]) == "timberhold"):
+		var cap := int(floor(float(base_cap) * float(friend_cfg().get("cart_pack", 1.5))))
+		return mini(cap, int(sim.config["workers"]["cargo"]) + 8)
+	return base_cap
+
+## Days between migrant arrivals from friendly villages (wired in M5-02): 0 = none yet.
+func migrant_days() -> int:
+	var best := 0
+	for id in order:
+		var level := friend_level(id)
+		if level >= 2:
+			return int(friend_cfg().get("migrants_trusted_days", 2))
+		if level >= 1:
+			best = int(friend_cfg().get("migrants_friendly_days", 4))
+	return best
 
 # --- M4-04: routes are owned by the Trading post and run by Traders -----------------------------
 ## A route: {id, trader_id (-1 = none), stops: [{village ("" = home), load: [{good, up_to}], unload: [{good, keep}]}]}.
@@ -559,6 +656,7 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	coins += paid
 	places[id]["stock"][good] = int(places[id]["stock"][good]) + n
 	trades += 1
+	add_friendship(id, paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	return n
 
@@ -575,6 +673,7 @@ func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
 	coins -= cost
 	places[id]["stock"][good] = int(places[id]["stock"][good]) - n
 	trades += 1
+	add_friendship(id, cost)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": n, "coins": -cost, "worker": worker_id})
 	return n
 
@@ -583,7 +682,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate()}
 
 static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
@@ -621,6 +720,12 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 			if not id is String or not record["places"].has(id) or seen.has(id):
 				return false
 			seen[id] = true
+		var points: Variant = record.get("friendship", {})
+		if not points is Dictionary:
+			return false
+		for fid in points:
+			if not record["places"].has(fid) or not points[fid] is int or int(points[fid]) < 0 or int(points[fid]) > 100000000:
+				return false
 		if not valid_routes(record.get("routes", []), record.get("next_route", 1), neighbor_data):
 			return false
 	return true
@@ -697,4 +802,5 @@ func restore(record: Dictionary) -> bool:
 	routes = (record["routes"] as Array).duplicate(true) if record.has("routes") else []
 	next_route_id = int(record.get("next_route", 1))
 	trip_log = {}
+	friendship = (record.get("friendship", {}) as Dictionary).duplicate()
 	return true
