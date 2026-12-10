@@ -5,7 +5,7 @@ signal segment_selected(index: int)
 
 const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
-const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Valley", "facts": "Facts"}
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Valley", "facts": "Facts", "stall": "Trade"}
 
 var frame: PanelContainer
 var content: VBoxContainer

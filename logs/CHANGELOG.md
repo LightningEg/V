@@ -619,3 +619,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Revealing a village puts it on the map. The hero’s first stall visit opens that village for routes, and route commands refuse a revealed village with “Visit the stall first.”
 - Schema 21 persists the open villages. Older saves restore recorded blueprint vendors and grandfather previously revealed villages when the old aggregate trade count includes goods trades. The old format cannot identify those partners individually.
 - The existing Phase C route fixtures now visit the destination. Fixed-version assertions in `r1_m0_tests.gd` and `r1_m1_tests.gd` expect schema 21 and preserve schema 20 compatibility. Godot 4.4.1 desktop headless editor import passed. The gate, visual smoke, gameplay and device checks were skipped at the owner’s request.
+
+## 2026-12-10 — M4-03 · Stall half sheet and price words
+
+- Trade at a village stall opens the shared bottom sheet with the existing trader icon, two columns of price pills, and a pack and coin summary. Buy 1, Buy 5, Sell 1, Sell all and blueprint purchases still use their existing transactions. Sell actions are hidden for goods absent from the pack. Auto-gathering stops at the stall. Friendship pips belong to M4-07.
+- Bands compare the stock-adjusted quote with its side’s usual rate before rounding. Coin prices and save schema are unchanged. The existing Phase B arrival assertion now opens the sheet through Trade, and the suite includes threshold assertions.
+- Godot 4.4.1 desktop headless editor import passed. Gate, gameplay, visual smoke and device checks were skipped at the owner’s request.
