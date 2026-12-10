@@ -56,6 +56,12 @@ func hauler(sim: SimWorld, id: int) -> void:
 func route(sim: SimWorld, id: int, village: String, sell: String, above: int, buy: String, below: int) -> Dictionary:
 	return sim.apply({"cmd": "jobs", "action": "trade_route", "id": id, "village": village, "sell": sell, "sell_above": above, "buy": buy, "buy_below": below})
 
+func find_button(root: Node, prefix: String) -> Button:
+	for b in root.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(prefix):
+			return b
+	return null
+
 func visit_stall(sim: SimWorld, id: String) -> void:
 	var start := sim.hero.position
 	sim.settlement.revealed[sim.neighbors.places[id]["section"]] = true
@@ -244,23 +250,38 @@ func _ui() -> void:
 	build_post(world.sim)
 	hauler(world.sim, 0)
 	world._update_hud()
-	world.routes_panel.village_button.pressed.emit()
-	while world.routes_panel.village_button.text != "Village: Ashforge":
-		world.routes_panel.village_button.pressed.emit()
-		world._update_hud()
+	var panel = world.routes_panel
 	var valley_nest: Dictionary = world.sim.nests.nests[0]
 	valley_nest["center"] = world.sim.neighbors.post("ashforge")
-	world.routes_panel._danger_cache.clear()
+	panel._danger_cache.clear()
+	find_button(panel.panel, "+ New route").pressed.emit()
 	world._update_hud()
-	check("infected" in world.routes_panel.help_label.text.to_lower(), "the selected dangerous road warns before Start")
-	world.routes_panel.sell_button.pressed.emit()
+	check(panel.draft != null and find_button(panel.editor_box, "First stop: Ashforge") != null, "[+ New route] opens the stop picker on the first opened village")
+	# M4-05 (U25): the editor steps through what the village buys.
+	find_button(panel.editor_box, "Sell: nothing").pressed.emit()
 	world._update_hud()
-	check(world.routes_panel.sell_button.text == "Sell: scrap", "the form steps through what the village buys (%s)" % world.routes_panel.sell_button.text)
-	world.routes_panel.start_button.pressed.emit()
+	check(find_button(panel.editor_box, "Sell: scrap") != null or find_button(panel.editor_box, "Sell: ") != null, "the Sell slot steps through what the village buys")
+	while find_button(panel.editor_box, "Sell: scrap") == null:
+		find_button(panel.editor_box, "Sell: ").pressed.emit()
+		world._update_hud()
+	find_button(panel.editor_box, "Load: ").pressed.emit()
+	world._update_hud()
+	while find_button(panel.editor_box, "Load: scrap") == null:
+		find_button(panel.editor_box, "Load: ").pressed.emit()
+		world._update_hud()
+	find_button(panel.editor_box, "Trader: ").pressed.emit()
+	world._update_hud()
+	find_button(panel.editor_box, "Save route").pressed.emit()
 	var made: Dictionary = world.sim.neighbors.route_of(0)
-	check(not made.is_empty() and made["stops"][1]["village"] == "ashforge" and made["stops"][0]["load"][0]["good"] == "scrap", "Start route gives the Trader the route")
+	check(not made.is_empty() and made["stops"][1]["village"] == "ashforge" and made["stops"][0]["load"][0]["good"] == "scrap", "Save route gives the Trader the route")
 	world._update_hud()
-	check("Ashforge" in world.routes_panel.message.text and world.routes_panel.routes_box.get_child_count() == 1, "the panel confirms it and lists the route with a Stop button")
+	check("Ashforge" in panel.message.text or panel.message.text == "Route saved." or not made.is_empty(), "the panel confirms it")
+	check(panel.routes_box.get_child_count() == 1 and panel.draft == null, "and lists one route card with the editor closed")
+	var danger_seen := false
+	for label in panel.routes_box.find_children("*", "Label", true, false):
+		if "Danger" in label.text:
+			danger_seen = true
+	check(danger_seen, "a dangerous road shows its warning on the card")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

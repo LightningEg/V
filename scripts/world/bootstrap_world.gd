@@ -36,6 +36,7 @@ const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
 const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
+const RouteLine = preload("res://scripts/world/route_line.gd")
 const GroupsPanel = preload("res://scripts/ui/groups_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
@@ -179,6 +180,7 @@ var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
 var routes_panel: RoutesPanel
+var route_line: RouteLine
 var groups_panel: GroupsPanel
 var trade_panel: TradePanel
 var neighbor_panel: NeighborPanel
@@ -420,6 +422,9 @@ func _ready() -> void:
 	routes_panel.name="RoutesPanel"
 	add_child(routes_panel)
 	routes_panel.command.connect(_routes_command)
+	routes_panel.show_trader.connect(_show_trader)
+	route_line = RouteLine.new()
+	add_child(route_line)
 	groups_panel=GroupsPanel.new()
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
@@ -1159,6 +1164,7 @@ func _update_hud() -> void:
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
+	route_line.update_view(sim, management_open and hud.management_tab=="routes", int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	trade_panel.refresh(self,not management_open and not paused_game)
 	var context := sim.context_snapshot()
@@ -3353,8 +3359,18 @@ func _routes_command(command: Dictionary) -> void:
 		return
 	var result := _run_command(command)
 	routes_panel.message.text = str(result.get("reason", ""))
+	if str(command.get("action", "")) == "route_save":
+		routes_panel.saved(bool(result["ok"]))
 	if result["ok"]:
 		_save_if_enabled()
+	_update_hud()
+
+## M4-05: tapping a route card selects its Trader in the world (the route line follows the selection, M4-06).
+func _show_trader(worker_id: int) -> void:
+	if worker_id < 0 or worker_id >= sim.workers.size():
+		return
+	selection = {"type": "worker", "id": worker_id}
+	_refresh_selection()
 	_update_hud()
 
 ## Phase D: Guards tab commands (groups and their orders).

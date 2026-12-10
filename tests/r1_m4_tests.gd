@@ -7,6 +7,8 @@ const Save = preload("res://scripts/core/session_save.gd")
 const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
+const Draft = preload("res://scripts/ui/route_draft.gd")
+const RouteLine = preload("res://scripts/world/route_line.gd")
 var n := 0
 var fail := 0
 
@@ -68,6 +70,8 @@ func _run() -> void:
 	_trait()
 	_haulers()
 	_old_save()
+	_draft()
+	await _cards_and_line()
 	print("R1 M4 valley and trade: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
 
@@ -225,6 +229,126 @@ func _haulers() -> void:
 		sim.step()
 		out = maxf(out, (w.position - sim.settlement.HQ).length())
 	check(out < 30.0, "a Hauler stays near town (%.1f m)" % out)
+
+func find_button(root: Node, prefix: String) -> Button:
+	for b in root.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(prefix):
+			return b
+	return null
+
+func _draft() -> void:
+	var sim := make()
+	for v in ["ashforge", "greenrow"]:
+		visit(sim, v)
+	var kinds = sim.inventory.KINDS
+	var d = Draft.fresh(sim.neighbors, kinds)
+	check(d.villages.size() == 1 and d.slots.size() == 1, "a fresh draft starts on the first opened village")
+	d.home_good = "scrap"
+	d.slots[0]["sell"] = "scrap"
+	var r: Dictionary = d.to_route()
+	check(r["stops"].size() == 3 and r["stops"][0]["load"][0]["good"] == "scrap" and r["stops"][1]["unload"][0]["good"] == "scrap", "to_route builds home, village, home with the picks")
+	d.set_village(0, "greenrow", sim.neighbors, kinds)
+	check(d.slots[0]["sell"] == "" and d.home_good == "", "changing the village drops picks it does not take")
+	check(Draft.cycle(["", "a", "b"], "b") == "" and Draft.cycle(["", "a", "b"], "", -1) == "b", "pickers wrap in both directions")
+	r["id"] = 1
+	r["trader_id"] = -1
+	var back = Draft.from_route(r)
+	check(back.villages == ["ashforge"] and back.home_good == "scrap", "a saved route reopens as a draft")
+
+func _cards_and_line() -> void:
+	var world := MAIN.instantiate() as World
+	world.save_path = "user://r1m4-ui.dat"
+	Save.clear(world.save_path)
+	root.add_child(world)
+	world.autosave_enabled = false
+	await process_frame
+	var sim: SimWorld = world.sim
+	for v in ["ashforge", "greenrow"]:
+		visit(sim, v)
+	build_post(sim)
+	for b in sim.settlement.buildings:
+		if b["kind"] == "trading_post":
+			b["level"] = 2
+	trader(sim, 0)
+	world.management_open = true
+	world.hud.management_tab = "routes"
+	world._update_hud()
+	var panel = world.routes_panel
+	find_button(panel.panel, "+ New route").pressed.emit()
+	world._update_hud()
+	# Invalid choice: nothing to load shows the sim's reason.
+	find_button(panel.editor_box, "Save route").pressed.emit()
+	check(panel.message.text == "Choose something to load." and sim.neighbors.routes.is_empty(), "an invalid draft shows the sim's reason line (%s)" % panel.message.text)
+	check(panel.draft != null, "and the editor stays open")
+	# Build a two-stop route through the cards.
+	find_button(panel.editor_box, "Second stop: none").pressed.emit()
+	world._update_hud()
+	check(panel.draft.villages.size() == 2, "level 2 offers a second stop")
+	var guard := 0
+	while find_button(panel.editor_box, "Load: scrap") == null and guard < 12:
+		find_button(panel.editor_box, "Load: ").pressed.emit()
+		world._update_hud()
+		guard += 1
+	guard = 0
+	while find_button(panel.editor_box, "Sell: scrap") == null and guard < 12:
+		panel.editor_box.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Sell: "))[0].pressed.emit()
+		world._update_hud()
+		guard += 1
+	find_button(panel.editor_box, "Trader: ").pressed.emit()
+	world._update_hud()
+	find_button(panel.editor_box, "Save route").pressed.emit()
+	var route: Dictionary = sim.neighbors.route_of(0)
+	check(not route.is_empty() and route["stops"].size() == 4, "the sim received the two-stop route (%s)" % str(route.get("stops", []).size()))
+	world._update_hud()
+	check(panel.draft == null and panel.routes_box.get_child_count() == 1, "the card list shows it and the editor closes")
+	var sentence_ok := false
+	for b in panel.routes_box.find_children("*", "Button", true, false):
+		if "Home →" in b.text:
+			sentence_ok = true
+	check(sentence_ok, "the card shows the route sentence")
+	# M4-06: the route line shows while the Trade sheet is open and follows the path around a nest.
+	check(world.route_line.visible and world.route_line.dot_positions.size() > 4, "the route line shows while the Trade sheet is open (%d dots)" % world.route_line.dot_positions.size())
+	var wps := RouteLine.waypoints(sim, route)
+	var straight := 0.0
+	for i in range(wps.size() - 1):
+		straight += wps[i].distance_to(wps[i + 1])
+	var plain := RouteLine.path_points(sim, route)
+	var mid: Vector3 = plain[plain.size() / 3]
+	var plain_inside := 0
+	for p in plain:
+		if Vector2(p.x - mid.x, p.z - mid.z).length() < 4.0:
+			plain_inside += 1
+	sim.settlement.set_calm_nest_rings([Vector2(mid.x, mid.z)] as Array[Vector2], 4.0)
+	var bent := RouteLine.path_points(sim, route)
+	var inside := 0
+	for p in bent:
+		if Vector2(p.x - mid.x, p.z - mid.z).length() < 4.0:
+			inside += 1
+	var length := 0.0
+	for i in range(bent.size() - 1):
+		length += bent[i].distance_to(bent[i + 1])
+	check(plain_inside > 0 and inside == 0 and bent != plain and length > straight, "line points follow the real path around a nest, not a straight line (%d points vs %d, %.0f m vs %.0f m straight)" % [bent.size(), plain.size(), length, straight])
+	world.management_open = false
+	world.selection = {}
+	world._update_hud()
+	check(not world.route_line.visible, "with the sheet closed and no Trader selected there is no line")
+	world.selection = {"type": "worker", "id": 0}
+	world._update_hud()
+	check(world.route_line.visible, "selecting the Trader shows the line")
+	world.overview.active = true
+	world._update_hud()
+	check(world.route_line.visible and world.route_line.dot_positions.size() > 0, "and it still shows in the overview camera")
+	world.overview.active = false
+	# Tapping a card selects its Trader.
+	world.selection = {}
+	world.management_open = true
+	world.hud.management_tab = "routes"
+	world._update_hud()
+	panel.show_trader.emit(0)
+	check(world.selection.get("type") == "worker" and int(world.selection["id"]) == 0, "tapping a route card selects its Trader in the world")
+	Save.clear(world.save_path)
+	world.queue_free()
+	await process_frame
 
 func _old_save() -> void:
 	var cfg := Config.load_data()
