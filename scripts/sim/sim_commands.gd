@@ -120,7 +120,9 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					_event(result, "site_cancelled")
 		"demolish":
 			if settlement.site_at(cell) >= 0:
-				success = sim.cancel_site(settlement.sites[settlement.site_at(cell)]["id"])
+				success = sim.demolish_site(settlement.sites[settlement.site_at(cell)]["id"])
+				if success:
+					_event(result, "site_cancelled")
 				result["ok"] = success
 				result["reason"] = settlement.last_result
 				return
@@ -154,11 +156,17 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not settlement.opening_complete(faction.first_assigned):
 				settlement.last_result = "Deposit wood and scrap, then assign a recruit first."
 			else:
-				# Construction is work: a site is placed, materials are reserved (not spent), and
-				# transporters, builders or the hero build it. See SimWorld.place_site.
-				success = sim.place_site(id, cell, bool(c.get("rotated", false)))
-				if success:
-					_event(result, "site_placed", {"id": settlement.site_id(id, cell)})
+				var outcome: String = settlement.place_or_plan(id, cell, bool(c.get("rotated", false)), sim.actor_points())
+				success = not outcome.is_empty()
+				if outcome == "site_placed":
+					sim.sync_sites()
+					_event(result, outcome, {"id": settlement.site_id(id, cell)})
+				elif success:
+					_event(result, outcome)
+		"cancel_plan", "reorder_plan":
+			success = settlement.cancel_plan(id) if action == "cancel_plan" else settlement.reorder_plan(id, cell)
+			if success:
+				_event(result, "plan_changed")
 		"pave":
 			success = sim.place_paving(cell)
 			if success:
@@ -178,7 +186,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building", "pave"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -308,8 +316,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["ok"] = true
 				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
 				return
-			if wtarget != "" and pinned.requested_role not in ["unassigned", "maker"]:
-				result["reason"] = "Only Makers work at stations."
+			if wtarget != "" and pinned.requested_role == "guard":
+				result["reason"] = "Guards keep watch; they do not work at stations."
 				return
 			pinned.workplace = wtarget
 			if wtarget != "" and pinned.requested_role != "maker":

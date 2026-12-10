@@ -29,6 +29,10 @@ var facts := {"working": 0.0, "waiting_input": 0.0, "output_full": 0.0, "no_oper
 ## Set by the world each tick: storage holds the player's limit of this station's product (M1-03).
 var at_limit := false
 var cycles := 0
+## Yesterday's time per state (M2-07 card bar). Not saved: `day_base` is the facts at the start of today,
+## empty until the first midnight after load, so the bar shows nothing until a whole day has been seen.
+var day_base: Dictionary = {}
+var yesterday: Dictionary = {}
 ## Units made per output good (audit: equals cycles x recipe output).
 var produced: Dictionary = {}
 ## Scrap-like goods turned into products (audit: inputs consumed by recipes).
@@ -179,6 +183,14 @@ func step(dt: float, operators: float) -> void:
 	facts[state] = float(facts[state]) + dt
 
 ## Share of observed time in each fact state (0..1).
+## Midnight: yesterday is what accrued since the last midnight (empty when there is no earlier midnight).
+func on_day() -> void:
+	yesterday = {}
+	if not day_base.is_empty():
+		for key in facts:
+			yesterday[key] = maxf(0.0, float(facts[key]) - float(day_base.get(key, 0.0)))
+	day_base = facts.duplicate()
+
 func fact_shares() -> Dictionary:
 	var total := 0.0
 	for key in facts:

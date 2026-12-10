@@ -18,7 +18,7 @@ func selected(sim) -> Array:
 	return Rules.nearby(sim.hero.position, live, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_blocked(sim) -> bool:
-	return sim.combat_active or sim.risk.is_active() or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position) or not sim.hero.route.is_empty()
+	return sim.combat_active or sim.risk.is_active() or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position) or not sim.hero.route.is_empty() or not sim.neighbors.at_post().is_empty()
 
 func gather_once(sim) -> int:
 	if gather_blocked(sim):
@@ -193,6 +193,9 @@ func tick(sim, delta: float) -> void:
 	update_gather(sim, delta)
 
 func update_gather(sim, delta: float) -> void:
+	if gather_blocked(sim):
+		reset()
+		return
 	var targets := selected(sim)
 	var ids: Array = []
 	for target in targets:
@@ -200,10 +203,6 @@ func update_gather(sim, delta: float) -> void:
 	if ids != gather_ids:
 		gather_elapsed = 0.0
 		gather_ids = ids
-	var guided: bool = not sim.hero.route.is_empty()
-	if guided or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position):
-		gather_elapsed = 0.0
-		return
 	if sim.inventory.cargo_total() >= sim.inventory.cargo_capacity or targets.is_empty():
 		gather_elapsed = 0.0
 		return

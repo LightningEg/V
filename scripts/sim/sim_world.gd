@@ -165,6 +165,13 @@ func apply(command: Dictionary) -> Dictionary:
 	return Commands.apply(self, command)
 
 ## Safe-context gate for commands that change the settlement.
+## Physical interaction available at the hero's current position.
+func context_snapshot() -> Dictionary:
+	var stall := neighbors.at_post()
+	var nest: Dictionary = nests.nest_at(settlement.section_of(settlement.cell_at(hero.position)))
+	var near_nest := not nest.is_empty() and settlement.is_revealed(nest["section"]) and not nests.danger_at(hero.position, 3.0).is_empty()
+	return {"stall": stall, "near_nest": near_nest, "calm_nest_attack": not nests.calm_hero_nest().is_empty(), "at_hq": in_safe_zone()}
+
 func commands_allowed() -> bool:
 	return not combat_active and not risk.is_active()
 
@@ -460,31 +467,56 @@ func finish_site(id: String) -> void:
 		paths.mark_dirty()
 	emit_event({"type": "site_completed", "id": id, "kind": kind})
 
-## Delivered goods needing room before a cancel (they go back to the holders).
-func cancel_blocker(id: String) -> String:
+## Undo releases a reservation. A started site follows the same salvage rule as a building.
+func site_removal_preview(id: String) -> Dictionary:
 	if not sites.has(id):
-		return "No such construction site."
-	if sites[id].delivered_total() > inventory.free_storage():
-		return "Free storage to take back the delivered materials first."
-	return ""
+		return {"ok": false, "undo": false, "refund": {}, "reason": "No such construction site."}
+	var site: Site = sites[id]
+	var undo := site.delivered_total() == 0
+	var refund := settlement.demolition_refund(site.delivered)
+	var total := 0
+	for amount in refund.values():
+		total += int(amount)
+	var fits := total <= inventory.free_storage()
+	return {"ok": fits, "undo": undo, "refund": refund,
+		"reason": "" if fits else "Free storage for the demolition refund."}
 
-## Cancel a site losslessly: delivered goods return to storage, the reservation is released.
 func cancel_site(id: String) -> bool:
-	var problem := cancel_blocker(id)
-	if not problem.is_empty():
-		settlement.last_result = problem
+	var preview := site_removal_preview(id)
+	if not preview["ok"] or not preview["undo"]:
+		settlement.last_result = preview["reason"] if not preview["ok"] else "Construction has received materials. Use Demolish."
 		return false
-	var site = sites[id]
-	var refund := {}
-	for good in site.delivered:
-		if int(site.delivered[good]) > 0:
-			refund[good] = int(site.delivered[good])
+	return _remove_site(id, preview["refund"], true)
+
+func demolish_site(id: String) -> bool:
+	var preview := site_removal_preview(id)
+	if not preview["ok"]:
+		settlement.last_result = preview["reason"]
+		return false
+	return _remove_site(id, preview["refund"], preview["undo"])
+
+func _remove_site(id: String, refund: Dictionary, undo: bool) -> bool:
 	if not refund.is_empty() and not inventory.transact({}, refund):
 		settlement.last_result = "Refund cannot fit."
 		return false
+	var site: Site = sites[id]
+	for good in site.delivered:
+		construction_consumed[good] = int(construction_consumed.get(good, 0)) + int(site.delivered[good]) - int(refund.get(good, 0))
 	inventory.release_site(id)
 	settlement.remove_site(id)
 	sites.erase(id)
+	# Site IDs are reused if the player immediately places the same footprint.
+	# Detach workers from this site first. Cargo follows the ordinary return route.
+	for worker in workers:
+		var destination: Dictionary = worker.job.get("to", {})
+		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
+			if worker.cargo > 0:
+				worker._begin_return()
+			else:
+				worker.job = {}
+				worker.route.clear()
+				worker.state = "waiting"
+	settlement.last_result = "Placement undone." if undo else "Site demolished."
 	emit_event({"type": "site_cancelled", "id": id})
 	return true
 
@@ -529,6 +561,85 @@ func _account_time(worker, delta: float, before: Vector3) -> void:
 	elif worker.state in ["waiting", "target met", "blocked", "path blocked"]:
 		bucket = "waiting"
 	worker.time_in[bucket] = float(worker.time_in[bucket]) + delta
+	if worker.health_status == "healthy":
+		var key := "working"
+		if bucket.begins_with("walking"):
+			key = "walking"
+		elif bucket != "working":
+			key = "waiting:" + _wait_reason(worker)
+		elif worker.state == "operating" and worker.job.get("type") == "operate" and stations.has(str(worker.job.get("station", ""))) and stations[str(worker.job["station"])].state != "working":
+			# At the station but it makes nothing: that is waiting, and the station says why.
+			key = "waiting:" + ("target met" if stations[str(worker.job["station"])].state == "stock_reached" else ("storage full" if stations[str(worker.job["station"])].state == "output_full" else "no input"))
+		worker.activity[key] = float(worker.activity.get(key, 0.0)) + delta
+
+## The fixed list of waiting reasons (M1-09).
+const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input", "camp full", "no route", "nothing to build"]
+
+## Why this person is waiting right now, from the fixed list.
+func _wait_reason(w) -> String:
+	if w.state == "target met" and Roles.DIRECTED.has(w.requested_role):
+		return "target met"
+	if w.state == "path blocked":
+		return "no route"
+	if w.cargo > 0 and w.camp_id != "" and w.wait_reason == "camp full":
+		return "camp full"
+	if w.cargo > 0 and inventory.free_storage() <= 0:
+		return "storage full"
+	match Roles.job_of(w.requested_role):
+		"maker":
+			if w.workplace != "" and job_board.pin_problem(w).contains("no free spot"):
+				return "no free spot"
+			for sid in station_ids():
+				if stations[sid].state == "waiting_input":
+					return "no input"
+			return "nothing to build"
+		"hauler", "trader":
+			return "storage full" if inventory.free_storage() <= 0 else "no input"
+		"gatherer", "unassigned":
+			if inventory.free_storage() <= 0:
+				return "storage full"
+			return "no route"
+	return "target met"
+
+## What each job did in the last in-game day (M1-09): shares of working, walking and waiting, and the top
+## waiting reason ("Haulers: 40% waiting for input"). Uses the current day until one has closed.
+func jobs_activity() -> Dictionary:
+	var out := {}
+	for job in ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"]:
+		out[job] = {"people": 0, "working": 0.0, "walking": 0.0, "waiting": 0.0, "top_reason": "", "top_reason_share": 0.0, "reasons": {}}
+	var seconds := {}
+	for job in out:
+		seconds[job] = {}
+	for worker in workers:
+		if worker.health_status != "healthy":
+			continue
+		var job: String = Roles.job_of(worker.requested_role)
+		out[job]["people"] = int(out[job]["people"]) + 1
+		var source: Dictionary = worker.activity_prev if not worker.activity_prev.is_empty() else worker.activity
+		for key in source:
+			seconds[job][key] = float(seconds[job].get(key, 0.0)) + float(source[key])
+	for job in out:
+		var total := 0.0
+		for key in seconds[job]:
+			total += float(seconds[job][key])
+		if total <= 0.0:
+			continue
+		var best := ""
+		var best_secs := 0.0
+		for key in seconds[job]:
+			var share: float = float(seconds[job][key]) / total
+			if key == "working" or key == "walking":
+				out[job][key] = share
+			else:
+				out[job]["waiting"] = float(out[job]["waiting"]) + share
+				var reason := str(key).trim_prefix("waiting:")
+				out[job]["reasons"][reason] = share
+				if float(seconds[job][key]) > best_secs + 0.000001 or (absf(float(seconds[job][key]) - best_secs) <= 0.000001 and WAIT_REASONS.find(reason) < WAIT_REASONS.find(best)):
+					best = reason
+					best_secs = float(seconds[job][key])
+		out[job]["top_reason"] = best
+		out[job]["top_reason_share"] = best_secs / total
+	return out
 
 ## Per-role shares of time (facts for the UI). Keys are role names; values map activity -> 0..1.
 ## People per job (Unassigned, Gatherer, Hauler, Maker, Trader, Guard); healthy people only.
@@ -580,6 +691,25 @@ func job_capacity() -> Dictionary:
 		"hauler": {"count": int(counts["hauler"])},
 	}
 
+## Everything the People sheet shows (M1-12): counts, capacity, pins, last-day activity, what can be pinned
+## to, and whether the Guards row is shown (a nest has been revealed).
+func jobs_snapshot() -> Dictionary:
+	var targets: Array = []
+	for sid in station_ids():
+		targets.append(sid)
+	var camp_info: Dictionary = job_board.camps()
+	for id in camp_info:
+		targets.append(id)
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed()}
+
+## A nest lies in a section the fog has lifted from.
+func nests_revealed() -> bool:
+	for nest in nests.nests:
+		var section: Variant = nest.get("section", null)
+		if section is Vector2i and settlement.is_revealed(section):
+			return true
+	return false
+
 ## Pinned people per job (M1-08): the snapshot shows "pinned 1" under a job.
 func job_pins() -> Dictionary:
 	var pins := {"unassigned": 0, "gatherer": 0, "hauler": 0, "maker": 0, "trader": 0, "guard": 0}
@@ -610,7 +740,9 @@ func role_facts() -> Dictionary:
 func set_difficulty(value: String) -> bool:
 	if not DIFFICULTIES.has(value):
 		return false
-	difficulty = value
+	if value != difficulty:
+		difficulty = value
+		nests.refresh_worker_rings()
 	return true
 
 ## Frame driver: converts variable frame time into whole fixed steps.
@@ -637,12 +769,19 @@ func step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
+		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
+			emit_event({"type": "winter_coming"})
 		housing.on_day(clock.day_index())
 		caravans.on_day(clock.day_index())
 		neighbors.on_day()
 		nests.on_day()
 		fields.on_day()
 		facts.on_day()
+		for id in station_ids():
+			stations[id].on_day()
+		for worker in workers:
+			worker.activity_prev = worker.activity
+			worker.activity = {}
 	hero.step(fixed_step, hero_colliders())
 	paths.count_step(-1, hero.position)
 	paths.tick()
@@ -650,6 +789,7 @@ func step() -> void:
 	HeroCombat.tick(self, fixed_step)
 	tick_stations(fixed_step)
 	tick_sites(fixed_step)
+	_start_planned_build()
 	if not combat_active:
 		for enemy in enemies:
 			enemy.return_step(fixed_step)
@@ -664,6 +804,7 @@ func step() -> void:
 			emit_event({"type": "revealed", "section": section})
 		if not fresh.is_empty():
 			neighbors.on_revealed(fresh)
+	neighbors.visit_stall()
 	if not policy_active:
 		return
 	var reason := autonomy.advance(self, fixed_step)
@@ -674,6 +815,17 @@ func step() -> void:
 		policy_acted = true
 	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
 		halt_reason = "Objective reached."
+
+func _start_planned_build() -> void:
+	if settlement.plans.is_empty() or combat_active or risk.is_active():
+		return
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.requested_role == "maker":
+			var id := settlement.start_next_plan(actor_points())
+			if not id.is_empty():
+				sync_sites()
+				emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
+			return
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
@@ -703,6 +855,6 @@ func state_parts() -> Dictionary:
 		nest_fights.append([nest["engaged"], infected])
 	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "caravans": caravans.snapshot(), "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot()}
 	return state

@@ -1,11 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- tabs/trade: management tab: trade routes -->
-  <g stroke="#2B2B28" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M8 22 H48" fill="none" stroke-width="7"/>
-    <path d="M8 22 H48" fill="none" stroke="#F2C14E" stroke-width="3"/>
-    <path d="M42 12 L56 22 L42 32 Z" fill="#F2C14E"/>
-    <path d="M56 44 H16" fill="none" stroke-width="7"/>
-    <path d="M56 44 H16" fill="none" stroke="#8A9A5B" stroke-width="3"/>
-    <path d="M22 34 L8 44 L22 54 Z" fill="#8A9A5B"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#ECE6D6"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M8 3 4 7l4 4" />
+  <path d="M4 7h16" />
+  <path d="m16 21 4-4-4-4" />
+  <path d="M20 17H4" />
 </svg>

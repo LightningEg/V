@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Milestone C: job board, mirror roles, stations, facts. Headless sims only.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -65,9 +66,7 @@ func _run() -> void:
 	var crew := make(101)
 	assign(crew, 0, "operator")
 	assign(crew, 1, "transporter")
-	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
-	for kind in ["wood", "scrap", "food"]:
-		crew.faction.set_target(kind, 0)
+	Build.stand_by(crew, [2])
 	var scrap_before := scrap_everywhere(crew)
 	run(crew, 2400)
 	var bench = crew.stations[crew.station_ids()[0]]
@@ -91,8 +90,7 @@ func _run() -> void:
 	var alone := make(103)
 	# M1-01: an operator is a Maker pinned to the station (an unpinned Maker also carries). Pin first,
 	# then make them a Maker, so no haul starts before the pin.
-	for kind in ["wood", "scrap", "food"]:
-		alone.faction.set_target(kind, 0) # Unassigned gatherers would drop scrap into the bench
+	Build.stand_by(alone, [1, 2]) # Only the pinned Maker is tested.
 	check(alone.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": alone.station_ids()[0]})["ok"], "fixture: the person is pinned to the bench")
 	assign(alone, 0, "maker")
 	run(alone, 1500)
@@ -172,6 +170,7 @@ func _run() -> void:
 
 	# --- Role change mid-trip keeps the cargo.
 	var swap_sim := make(108)
+	Build.stand_by(swap_sim, [1, 2])
 	assign(swap_sim, 0, "transporter")
 	var worker = swap_sim.workers[0]
 	var guard := 0
@@ -179,9 +178,7 @@ func _run() -> void:
 		swap_sim.step()
 		guard += 1
 	var in_hand: int = worker.cargo
-	# M1-01: Unassigned people gather, so nobody may gather scrap while goods are counted.
-	for kind in ["wood", "scrap", "food"]:
-		swap_sim.faction.set_target(kind, 0)
+	swap_sim.faction.set_target("wood", 0)
 	var total_before: int = scrap_everywhere(swap_sim)
 	assign(swap_sim, 0, "wood")
 	run(swap_sim, 800)
@@ -259,7 +256,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	world._rebuild_buildings()
 	# Roles and priorities through the UI command paths.
 	check(world.faction_command("assign", 0, "operator", 1) and world.faction_command("assign", 1, "transporter", 1) and world.faction_command("assign", 2, "generalist", 1), "operator, transporter and generalist roles can be assigned")
-	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.ROLE_OPTIONS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
+	check(world.recruits[1].requested_role == "hauler" and world.faction_panel.JOB_ROWS.has("maker") and world.faction_panel.group_of("operator") == "maker", "the people panel offers the jobs (operators fold into Maker)")
 	var index := 0
 	for i in range(world.settlement.buildings.size()):
 		if world.settlement.buildings[i]["kind"] == "ammo_bench":
@@ -267,15 +264,16 @@ func _world_suite(cfg: Dictionary) -> void:
 	world.selection = {"type": "building", "id": index}
 	var anchor: Vector2i = world.settlement.buildings[index]["anchor"]
 	var before_weight: float = world.sim.job_board.building_weight(anchor)
-	world._cycle_building_priority()
-	# M1-03: station priority is gone (the stock limit decides), so the card's priority only weighs houses
-	# and sites; a station's own weight stays 1.
-	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "tapping the building priority doubles the building's weight but no longer steers stations")
-	check(world._selection_text().contains("Ammo Bench") and world._selection_text().contains("priority high"), "the building card shows station facts and priority")
+	world._run_command({"cmd": "jobs", "action": "building_priority", "index": index, "value": "high"})
+	# M1-03: station priority is gone (the stock limit decides), so the command only weighs houses
+	# and sites; a station's own weight stays 1. M2-07: the card has no priority control any more, the command stays.
+	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "the building priority command doubles the building's weight but no longer steers stations")
+	var station_card: Dictionary = world._card_model()
+	check(str(station_card["title"]) == "Ammo Bench" and station_card.has("recipe") and not station_card.has("state"), "the building card shows the station's recipe and no empty yesterday bar before a day has passed")
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
 		world._tick_workers(0.1)
-	check(world._selection_text().contains("Time:") and world._selection_text().contains("working"), "the worker card reports facts: time working, walking and waiting")
+	check(world._card_model()["lines"][0].contains(" · "), "the person card reports the job and what they are doing (M2-08)")
 	# Save while a transporter is carrying; continuation must equal an uninterrupted run.
 	var guard := 0
 	while world.sim.workers[1].job.get("type") != "transport" or world.sim.workers[1].state != "to_dest":

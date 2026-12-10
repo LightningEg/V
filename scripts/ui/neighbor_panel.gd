@@ -1,117 +1,176 @@
 extends CanvasLayer
-## Phase B trading sheet for a neighbor settlement. It exists only while the hero stands at the
-## settlement's trading post (trading is a real trip): sell from the backpack for coins, buy
-## goods into the backpack and blueprints with coins. Every button goes through the sim command.
-const SafeArea=preload("res://scripts/ui/safe_area.gd")
+## The village stall uses the same bottom sheet as the town views.
+const Sheet = preload("res://scripts/ui/components/sheet.gd")
+const PORTRAIT = preload("res://assets/ui/icons/roles/trader.svg")
+const BAND_DOTS := {"cheap": "○", "fair": "◐", "high": "●"}
+const BAND_COLORS := {"cheap": Color("#b4d49b"), "fair": Color("#e8d29a"), "high": Color("#f0b49a")}
+
 signal trade(action: String, id: String, good: String, qty: int)
+signal dismissed
+
+var sheet: Sheet
 var panel: PanelContainer
 var title: Label
-var info: Label
-var rows: VBoxContainer
+var trader_trait: Label
+var scroll: ScrollContainer
+var sells: VBoxContainer
+var buys: VBoxContainer
+var blueprints: VBoxContainer
 var message: Label
+var summary: Label
 var shown_id := ""
-var _key := ""
+var _snapshot: Dictionary = {}
 
 func _ready() -> void:
-	layer=2
-	panel=PanelContainer.new()
+	layer = 2
+	sheet = Sheet.new()
+	add_child(sheet)
+	sheet.dismissed.connect(func(): dismissed.emit())
+	sheet.resized.connect(sheet.layout_changed)
+	sheet.title.hide()
+	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(panel)
-	panel.anchor_left=0.0
-	panel.anchor_right=1.0
-	panel.anchor_top=0.0
-	panel.anchor_bottom=0.0
-	var skin:=StyleBoxFlat.new()
-	skin.bg_color=Color("#172820")
-	skin.border_color=Color("#d1b46a")
-	skin.set_border_width_all(2)
-	skin.set_corner_radius_all(10)
-	skin.content_margin_left=12
-	skin.content_margin_right=12
-	skin.content_margin_top=8
-	skin.content_margin_bottom=8
-	panel.add_theme_stylebox_override("panel",skin)
-	var col:=VBoxContainer.new()
-	col.add_theme_constant_override("separation",5)
-	panel.add_child(col)
-	title=Label.new()
-	title.add_theme_font_size_override("font_size",20)
-	col.add_child(title)
-	info=Label.new()
-	info.add_theme_font_size_override("font_size",14)
-	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(info)
-	rows=VBoxContainer.new()
-	rows.add_theme_constant_override("separation",4)
-	col.add_child(rows)
-	message=Label.new()
-	message.add_theme_font_size_override("font_size",14)
-	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	message.modulate=Color("#e8d29a")
-	col.add_child(message)
+	sheet.host("stall", panel)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	panel.add_child(body)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	body.add_child(header)
+	var portrait := TextureRect.new()
+	portrait.texture = PORTRAIT
+	portrait.custom_minimum_size = Vector2(48, 48)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header.add_child(portrait)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(names)
+	title = _label(names, "", 20)
+	trader_trait = _label(names, "", 15)
+	var close := _button(header, "×", "", func(): dismissed.emit())
+	close.tooltip_text = "Close stall"
+	close.size_flags_horizontal = Control.SIZE_FILL
+
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+	var goods := VBoxContainer.new()
+	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(goods)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 12)
+	goods.add_child(columns)
+	for side in ["They sell", "They buy"]:
+		var group := VBoxContainer.new()
+		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		group.add_theme_constant_override("separation", 8)
+		columns.add_child(group)
+		_label(group, side, 17)
+		var offers := VBoxContainer.new()
+		offers.add_theme_constant_override("separation", 8)
+		group.add_child(offers)
+		if side == "They sell":
+			sells = offers
+		else:
+			buys = offers
+	blueprints = VBoxContainer.new()
+	goods.add_child(blueprints)
+	summary = _label(body, "", 15)
+	message = _label(body, "", 15)
+	message.add_theme_color_override("font_color", Color("#e8d29a"))
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.hide()
 	panel.hide()
-	get_viewport().size_changed.connect(_apply_safe_area)
-	_apply_safe_area()
 
-func _apply_safe_area() -> void:
-	var m:=SafeArea.margins(get_viewport())
-	panel.offset_left=m.x+8
-	panel.offset_right=-m.z-8
-	# Under the top bar, clear of the move stick and the Return/Manage buttons at the bottom.
-	panel.offset_top=m.y+212
-	panel.grow_vertical=Control.GROW_DIRECTION_END
+func _label(parent: Control, caption: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_font_size_override("font_size", font_size)
+	parent.add_child(label)
+	return label
 
-func _row(text: String, buttons: Array) -> void:
-	var line:=HBoxContainer.new()
-	line.add_theme_constant_override("separation",4)
-	var label:=Label.new()
-	label.text=text
-	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size",14)
-	line.add_child(label)
-	for spec in buttons:
-		var b:=Button.new()
-		b.text=spec[0]
-		b.custom_minimum_size=Vector2(70,40)
-		b.add_theme_font_size_override("font_size",14)
-		b.disabled=not bool(spec[2])
-		var call: Array=spec[1]
-		b.pressed.connect(func():trade.emit(call[0],call[1],call[2],call[3]))
-		line.add_child(b)
-	rows.add_child(line)
+func _button(parent: Control, caption: String, problem: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(48, 48)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 15)
+	button.disabled = not problem.is_empty()
+	button.tooltip_text = problem
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
 
-func refresh(world,show_panel: bool) -> void:
-	var n=world.sim.neighbors
-	var id: String=n.at_post() if show_panel else ""
-	panel.visible=id!=""
-	if id=="":
-		shown_id=""
-		return
-	var d: Dictionary=n.def(id)
-	var cargo: Dictionary=world.sim.inventory.cargo_snapshot()
-	var key:="%s/%s/%d/%s/%s" % [id,str(n.places[id]["stock"]),n.coins,str(cargo),str(world.settlement.blueprints.keys())]
-	if id!=shown_id:
-		message.text=""
-	shown_id=id
-	title.text="%s · %s" % [d["name"],d["trait"]]
-	info.text="Coins %d · Backpack %d/%d · sell what you carry, buys go in your backpack" % [n.coins,world.sim.inventory.cargo_total(),world.sim.inventory.cargo_capacity]
-	if key==_key:
-		return
-	_key=key
-	for child in rows.get_children():
-		rows.remove_child(child)
+func _price_card(parent: VBoxContainer, row: Dictionary) -> HBoxContainer:
+	var card := VBoxContainer.new()
+	parent.add_child(card)
+	var pill := PanelContainer.new()
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color("#25372c")
+	skin.set_corner_radius_all(8)
+	skin.set_content_margin_all(4)
+	pill.add_theme_stylebox_override("panel", skin)
+	card.add_child(pill)
+	var line := HBoxContainer.new()
+	pill.add_child(line)
+	var band: String = row["band"]
+	var dot := _label(line, BAND_DOTS[band], 15)
+	dot.add_theme_color_override("font_color", BAND_COLORS[band])
+	var quote := _label(line, "%s · %s · %d" % [str(row["good"]).capitalize(), band, row["price"]], 15)
+	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var actions := HBoxContainer.new()
+	card.add_child(actions)
+	return actions
+
+func _clear_rows(box: VBoxContainer) -> void:
+	for child in box.get_children():
+		box.remove_child(child)
 		child.queue_free()
-	for good in d["sells"]:
-		var have: int=int(n.places[id]["stock"][good])
-		_row("Buy %s · %d coins · they have %d" % [str(good).capitalize(),n.buy_price(id,good),have],[
-			["Buy 1",["buy",id,good,1],n.buy_problem(id,good,1)==""],
-			["Buy 5",["buy",id,good,5],n.buy_problem(id,good,5)==""]])
-	for good in d["wants"]:
-		var carry: int=int(cargo.get(good,0))
-		_row("Sell %s · pays %d · you carry %d" % [str(good).capitalize(),n.sell_price(id,good),carry],[
-			["Sell 1",["sell",id,good,1],n.sell_problem(id,good,1)==""],
-			["Sell all",["sell",id,good,maxi(1,carry)],carry>0 and n.sell_problem(id,good,carry)==""]])
-	for building in d["blueprints"]:
-		var owned: bool=world.settlement.blueprints.has(building)
-		_row("%s blueprint · %d coins%s" % [str(building).replace("_"," ").capitalize(),int(d["blueprints"][building])," · owned" if owned else ""],[
-			["Buy",["blueprint",id,building,1],n.blueprint_problem(id,building)==""]])
+
+func set_message(text: String) -> void:
+	message.text = text
+	message.visible = not text.is_empty()
+
+func refresh(snapshot: Dictionary, margins: Vector4, bottom_inset: float, hud_bottom: float) -> void:
+	sheet.world_hit_area.position.y = hud_bottom
+	panel.visible = not snapshot.is_empty()
+	sheet.show_view("stall" if panel.visible else "", margins, bottom_inset)
+	var id: String = snapshot.get("id", "")
+	if id != shown_id:
+		set_message("")
+		scroll.set_deferred("scroll_vertical", 0)
+		shown_id = id
+	if snapshot == _snapshot or snapshot.is_empty():
+		return
+	_snapshot = snapshot
+	title.text = snapshot["name"]
+	trader_trait.text = snapshot["trait"]
+	summary.text = "%d coins · Pack %d/%d" % [snapshot["coins"], snapshot["pack"], snapshot["capacity"]]
+	for box in [sells, buys, blueprints]:
+		_clear_rows(box)
+	for row in snapshot["sells"]:
+		var actions := _price_card(sells, row)
+		var good: String = row["good"]
+		_button(actions, "Buy 1", row["buy_one"], func(): trade.emit("buy", id, good, 1))
+		_button(actions, "Buy 5", row["buy_five"], func(): trade.emit("buy", id, good, 5))
+	for row in snapshot["buys"]:
+		var actions := _price_card(buys, row)
+		var carried: int = row["carried"]
+		actions.visible = carried > 0
+		if carried > 0:
+			var good: String = row["good"]
+			_button(actions, "Sell 1", row["sell_one"], func(): trade.emit("sell", id, good, 1))
+			_button(actions, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, carried))
+	if not snapshot["blueprints"].is_empty():
+		_label(blueprints, "Blueprints", 17)
+		for offer in snapshot["blueprints"]:
+			var kind: String = offer["kind"]
+			var caption := "%s · %d coins" % [kind.replace("_", " ").capitalize(), offer["price"]]
+			if offer["owned"]:
+				caption += " · owned"
+			_button(blueprints, caption, offer["problem"], func(): trade.emit("blueprint", id, kind, 1))

@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase C of the trading valley (owner approved 2026-12-08): trade routes. A Trading post opens
 ## route slots; a Hauler on a route walks real paths between storage and a found village, sells
 ## the surplus of one good (above a line you set) and buys one good (while storage is below a
@@ -54,6 +55,13 @@ func hauler(sim: SimWorld, id: int) -> void:
 func route(sim: SimWorld, id: int, village: String, sell: String, above: int, buy: String, below: int) -> Dictionary:
 	return sim.apply({"cmd": "jobs", "action": "trade_route", "id": id, "village": village, "sell": sell, "sell_above": above, "buy": buy, "buy_below": below})
 
+func visit_stall(sim: SimWorld, id: String) -> void:
+	var start := sim.hero.position
+	sim.settlement.revealed[sim.neighbors.places[id]["section"]] = true
+	sim.hero.teleport(sim.neighbors.post(id) + Vector3.UP * start.y)
+	sim.neighbors.visit_stall()
+	sim.hero.teleport(start)
+
 func _run() -> void:
 	_rules()
 	_trip()
@@ -69,7 +77,7 @@ func _rules() -> void:
 	hauler(sim, 0)
 	var r := route(sim, 0, "ashforge", "scrap", 10, "metal", 5)
 	check(not r["ok"] and "Find" in r["reason"], "a route needs the village found first (%s)" % r["reason"])
-	sim.settlement.revealed[sim.neighbors.places["ashforge"]["section"]] = true
+	visit_stall(sim, "ashforge")
 	r = route(sim, 0, "ashforge", "scrap", 10, "metal", 5)
 	check(not r["ok"] and "Trading post" in r["reason"], "and a Trading post (%s)" % r["reason"])
 	check(build_post(sim), "a Trading post can be built in town")
@@ -92,13 +100,11 @@ func _rules() -> void:
 
 func _trip() -> void:
 	var sim := make()
-	sim.settlement.revealed[sim.neighbors.places["ashforge"]["section"]] = true
+	visit_stall(sim, "ashforge")
 	build_post(sim)
 	sim.inventory.receive_worker("scrap", 60)
 	hauler(sim, 0)
-	# M1-01: Unassigned people gather now, so a fixture that counts one good keeps nobody gathering it (target 0).
-	for kind in ["wood", "scrap", "food"]:
-		sim.faction.set_target(kind, 0)
+	Build.stand_by(sim, [1, 2])
 	var start_scrap: int = sim.inventory.stock_snapshot()["scrap"]
 	var start_metal: int = sim.inventory.stock_snapshot()["metal"]
 	var their_scrap: int = sim.neighbors.places["ashforge"]["stock"]["scrap"]
@@ -137,7 +143,7 @@ func _interrupted_trips() -> void:
 	build_post(sim)
 	hauler(sim, 0)
 	for village in ["greenrow", "ashforge"]:
-		sim.settlement.revealed[nb.places[village]["section"]] = true
+		visit_stall(sim, village)
 	var w = sim.workers[0]
 	sim.inventory.receive_worker("scrap", 30)
 	route(sim, 0, "ashforge", "scrap", 20, "metal", 4)
@@ -180,7 +186,7 @@ func _interrupted_trips() -> void:
 
 func _buy_only() -> void:
 	var sim := make()
-	sim.settlement.revealed[sim.neighbors.places["greenrow"]["section"]] = true
+	visit_stall(sim, "greenrow")
 	build_post(sim)
 	hauler(sim, 0)
 	check(route(sim, 0, "greenrow", "", 0, "medicine", 4)["ok"], "a buy-only route is allowed")
@@ -207,6 +213,7 @@ func _save() -> void:
 	world.autosave_enabled = false
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
+	visit_stall(world.sim, "greenrow")
 	world.sim.workers[0].route_def = {"trade": "greenrow", "sell": "planks", "sell_above": 8, "buy": "food", "buy_below": 12}
 	var snap: Dictionary = Save.capture(world)
 	var staged: Dictionary = Save.decode(snap, world.config)
@@ -231,13 +238,14 @@ func _ui() -> void:
 	root.add_child(world)
 	world.autosave_enabled = false
 	await process_frame
-	check(world.hud.tab_buttons.has("routes") and world.hud.tab_buttons["routes"].visible, "a Trade tab sits in management")
+	# M2-11: the Trade button appears when the first village is found (r1_m2_tests covers the trigger); it exists from the start.
+	check(world.hud.tab_buttons.has("routes") and not world.hud.tab_buttons["routes"].visible, "a Trade button exists and waits for the first village")
 	world.management_open = true
 	world.hud.management_tab = "routes"
 	world._update_hud()
 	check(world.routes_panel.panel.visible, "the Trade tab shows the trade routes panel")
 	check("Trading post" in world.routes_panel.help_label.text, "with no post it says to build a Trading post (%s)" % world.routes_panel.help_label.text)
-	world.sim.settlement.revealed[world.sim.neighbors.places["ashforge"]["section"]] = true
+	visit_stall(world.sim, "ashforge")
 	build_post(world.sim)
 	hauler(world.sim, 0)
 	world._update_hud()

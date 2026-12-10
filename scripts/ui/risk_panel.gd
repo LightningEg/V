@@ -40,14 +40,14 @@ func _ready() -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",8)
 	scroll.add_child(column)
-	_label(column,"THREATS & RECOVERY",21)
+	_label(column,"Threats and recovery",21)
 	summary=_label(column,"",16)
 	_label(column,"No attacks while idle, paused or offline. Raids are optional and permanently finite.",15)
 	for i in range(3):
 		raids.append(_button(column,"Raid",func():command.emit("raid",i)))
 		raid_rewards.append(_button(column,"Claim raid reward",func():command.emit("raid_reward",i)))
 	column.add_child(HSeparator.new())
-	_label(column,"RECOVERY",18)
+	_label(column,"Recovery",18)
 	report=_label(column,"",15)
 	repair_wood=_button(column,"Repair with wood",func():command.emit("repair_wood",0))
 	repair_scrap=_button(column,"Repair with scrap",func():command.emit("repair_scrap",0))
@@ -60,7 +60,7 @@ func _ready() -> void:
 	release=_button(column,"Finish recovery",func():command.emit("recover",0))
 	retry=_button(column,"Retry checkpoint",func():command.emit("retry_save",0))
 	column.add_child(HSeparator.new())
-	_label(column,"FIELD OPPORTUNITIES",18)
+	_label(column,"Opportunities",18)
 	for i in range(4):
 		site_rows.append(_label(column,"",15))
 		site_buttons.append(_button(column,"Complete",func():command.emit("site_reward",i)))

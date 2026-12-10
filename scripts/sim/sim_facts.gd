@@ -63,7 +63,74 @@ func count_gathered(kind: String) -> void:
 		gathered[kind] = int(gathered[kind]) + 1
 
 ## Close the day that just ended.
+## M1-11 (runtime only, not saved): gather round trips of today and the medians of past days, and the wood
+## each day went into planks, fuel and construction.
+var _trips_today: Dictionary = {}
+var trip_days: Array = []
+var _base_wood: Dictionary = {"planks": 0, "fuel": 0, "construction": 0}
+var wood_days: Array = []
+
+## A gatherer finished a round trip (left for a node, deposited the load) in this many seconds.
+func record_trip(good: String, seconds: float) -> void:
+	if not _trips_today.has(good):
+		_trips_today[good] = []
+	_trips_today[good].append(seconds)
+
+static func _median(values: Array) -> float:
+	var sorted := values.duplicate()
+	sorted.sort()
+	var n := sorted.size()
+	if n == 0:
+		return -1.0
+	return float(sorted[n / 2]) if n % 2 == 1 else (float(sorted[n / 2 - 1]) + float(sorted[n / 2])) / 2.0
+
+## Median round-trip seconds for a raw good over the last closed day (-1 when no trip finished).
+func trip_seconds(good: String) -> float:
+	return float(trip_days[trip_days.size() - 1].get(good, -1.0)) if not trip_days.is_empty() else -1.0
+
+## The same value from 3 days earlier, for comparison (-1 when there is no such day).
+func trip_seconds_earlier(good: String) -> float:
+	var index := trip_days.size() - 4
+	return float(trip_days[index].get(good, -1.0)) if index >= 0 else -1.0
+
+## Last-day shares of the wood used by planks, fuel and construction; they sum to 1 when any was used.
+func wood_split() -> Dictionary:
+	var out := {"planks": 0.0, "fuel": 0.0, "construction": 0.0, "total": 0}
+	if wood_days.is_empty():
+		return out
+	var day: Dictionary = wood_days[wood_days.size() - 1]
+	var total := int(day["planks"]) + int(day["fuel"]) + int(day["construction"])
+	out["total"] = total
+	if total > 0:
+		for key in ["planks", "fuel", "construction"]:
+			out[key] = float(day[key]) / float(total)
+	return out
+
+func _close_trips_and_wood() -> void:
+	var day_trips := {}
+	for good in ["wood", "scrap", "food"]:
+		day_trips[good] = _median(_trips_today.get(good, []))
+	trip_days.append(day_trips)
+	_trips_today = {}
+	var now := {"planks": 0, "fuel": 0, "construction": int(sim.construction_consumed.get("wood", 0))}
+	for id in sim.station_ids():
+		var st = sim.stations[id]
+		if st.recipe_id == "planks":
+			now["planks"] += int(st.consumed.get("wood", 0))
+		elif st.recipe_id == "fuel":
+			now["fuel"] += int(st.consumed.get("wood", 0))
+	var day_wood := {}
+	for key in now:
+		day_wood[key] = maxi(0, int(now[key]) - int(_base_wood[key]))
+	_base_wood = now
+	wood_days.append(day_wood)
+	while trip_days.size() > 8:
+		trip_days.pop_front()
+	while wood_days.size() > 8:
+		wood_days.pop_front()
+
 func on_day() -> void:
+	_close_trips_and_wood()
 	var made := totals_made()
 	var used := totals_used()
 	var day := {"made": {}, "used": {}}
@@ -95,6 +162,10 @@ func daily_use(good: String) -> float:
 func cover_days(good: String, extra: int = 0) -> float:
 	return float(int(sim.inventory.stock_snapshot()[good]) + extra) / daily_use(good)
 
+## Per job: shares of working, walking and waiting over the last day and the top waiting reason (M1-09).
+func jobs_activity() -> Dictionary:
+	return sim.jobs_activity()
+
 ## One row of the per-good table.
 func good_row(good: String) -> Dictionary:
 	var made_yesterday := float(days[days.size() - 1]["made"][good]) if not days.is_empty() else 0.0
@@ -115,7 +186,7 @@ func good_row(good: String) -> Dictionary:
 	var runs_out := -1.0
 	if net < -0.001 and stock > 0:
 		runs_out = float(stock) / -net
-	return {"good": good, "stock": stock, "made_per_day": made_avg, "used_per_day": used_avg, "made_yesterday": made_yesterday, "used_yesterday": used_yesterday, "trend": trend, "runs_out_days": runs_out, "cover_days": cover_days(good)}
+	return {"good": good, "stock": stock, "made_per_day": made_avg, "used_per_day": used_avg, "made_yesterday": made_yesterday, "used_yesterday": used_yesterday, "trend": trend, "runs_out_days": runs_out, "cover_days": cover_days(good), "trip_seconds": trip_seconds(good), "trip_seconds_3d_ago": trip_seconds_earlier(good)}
 
 func rows() -> Array:
 	var out: Array = []

@@ -19,33 +19,34 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M1-06 | One Camp replaces the three huts (data + migration) | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (73274be) |
 | M1-07 | Camps pull Gatherers | M | M1-05, M1-06 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (933d929) |
 | M1-08 | Pin a person to a building (hidden extra) | S | M1-01 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b9c1da5) |
-| M1-09 | Waiting reasons per job (last day) | M | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
+| M1-09 | Waiting reasons per job (last day) | M | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (8b3f00a) |
 | M1-10 | Capacity next to counts | S | M1-03, M1-07 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b9c1da5) |
-| M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
-| M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
-| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | todo |
-| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-09 | Facts sheet: Numbers and Storage (U28) | M | M2-02, M1-09, M1-11 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-10 | Size pass | S | M2-01 … M2-09 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-11 | The UI grows with the town | M | M2-03, M2-04 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-12 | Goal-row teaching for the first 10 minutes | M | M2-11, M1-07 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M2-13 | Clean UI rules sweep | S | M2-01 … M2-12 | [M2_ui_shell.md](M2_ui_shell.md) | todo |
-| M3-01 | Build sheet: category strip and model cards | M | M2-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M3-02 | Ghost starts at the best spot | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | todo |
-| M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
-| M4-02 | A village opens on the hero's first visit | S | — | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
-| M4-03 | Stall sheet with price words (U4, U26) | M | M2-02, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
+| M1-11 | Trip time per good and the wood split (facts) | S | M1-05 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (ff86083) |
+| M1-12 | People sheet v1 (replaces the faction panel on Relaxed) | M | M1-02, M1-04, M1-08, M1-09, M1-10 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (075bb4d) |
+| M1-13 | Section acceptance: counts and Camps alone reach Settlers | S | M1-12 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (9c6b1b5); acceptance NOT MET, see Found while working |
+| M1-13 follow-up | Apply owner decision (a) to undirected gathering | S | M1-13 | [M1_people_and_gathering.md](M1_people_and_gathering.md) | done (b287529) |
+| M2-01 | Bottom bar of 5, the ≡ menu, and no legacy tabs on Relaxed | M | M1-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (141429e) |
+| M2-02 | Sheet container (U8) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (3387843) |
+| M2-03 | HUD of 4 rows (U20) | M | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (5aad9b0) |
+| M2-04 | Toasts (U9) and the interaction pill | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (659e020) |
+| M2-05 | Context button | S | M2-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (bdaf10e) |
+| M2-06 | World icons pass | M | M1-01 | [M2_ui_shell.md](M2_ui_shell.md) | done (this commit) |
+| M2-07 | Building card (U7, U24) | M | M2-02, M1-03, M1-09 | [M2_ui_shell.md](M2_ui_shell.md) | done (4dea6a4) |
+| M2-08 | Person, house and field cards | S | M2-07 | [M2_ui_shell.md](M2_ui_shell.md) | done (4dea6a4) |
+| M2-09 | Facts sheet: Numbers and Storage (U28) | M | M2-02, M1-09, M1-11 | [M2_ui_shell.md](M2_ui_shell.md) | done (60499e0) |
+| M2-10 | Size pass | S | M2-01 … M2-09 | [M2_ui_shell.md](M2_ui_shell.md) | done (1c20810) |
+| M2-11 | The UI grows with the town | M | M2-03, M2-04 | [M2_ui_shell.md](M2_ui_shell.md) | done (6d63c77) |
+| M2-12 | Goal-row teaching for the first 10 minutes | M | M2-11, M1-07 | [M2_ui_shell.md](M2_ui_shell.md) | done (a2bd4f0) |
+| M2-13 | Clean UI rules sweep | S | M2-01 … M2-12 | [M2_ui_shell.md](M2_ui_shell.md) | done (74694a7) |
+| M3-01 | Build sheet: category strip and model cards | M | M2-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (40da95a) |
+| M3-02 | Ghost starts at the best spot | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (e19d0be) |
+| M3-03 | "Round trip N s ●" tag, its parts, and a better-spot arrow | M | M3-02 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (efd3086) |
+| M3-04 | Undo placement (I2) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (6c00586) |
+| M3-05 | Pause is planning mode (I8) | S | M3-01 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (98ecfae) |
+| M3-06 | Planned builds (I1) | M | M3-04 | [M3_build_and_plan.md](M3_build_and_plan.md) | done (52c5faa) |
+| M4-01 | Calm nests on Relaxed | M | M0-01 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (63dabb5) |
+| M4-02 | A village opens on the hero's first visit | S | — | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (7e2a654) |
+| M4-03 | Stall sheet with price words (U4, U26) | M | M2-02, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-04 | The Trader job runs routes owned by the Trading post | L | M1-01, M4-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-05 | Route cards (U6-lite, U25) | M | M4-04, M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
 | M4-06 | Route line on the map (read-only) | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
@@ -73,9 +74,11 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M6-07 | R1 docs and release notes | S | M6-01 … M6-06 | [M6_r1_hardening.md](M6_r1_hardening.md) | todo |
 
 ## Done outside the cards
+- **M1-13 owner decision (2026-12-09):** Option (a). Gatherers and Unassigned choose by days of cover and available storage. Directed wood, scrap and food workers keep production targets. The owner also approved adjusting the legacy bot’s directed staffing while keeping the economy audit cutoff and the counts-only bot’s plan.
 - **0a** (valley line becomes the working line): this branch was started from `audit/valley-trade-integrity` `5a3151a`, a fast-forward of `prototype/v0.1` (2026-12-08).
 
 ## Found while working
+- **Counts-only Settlers acceptance remains unmet after the M1-13 follow-up.** No first claim or Settlers in 30 minutes on seeds 1–3. The towns ended with full storage and 10 scrap, 16 below the first claim requirement including reserves. Worker gathering rose from 182/182/180 to 200/212/213. The hero gathered 40 in the opening and zero afterward on every run. See [bot results](../logs/09_BOT_BASELINE.md).
 - **M1-01 behaviour changes to know about:** (1) Unassigned people now gather (and only gather: they never haul or build); idle people used to do nothing. Fixtures that count one good keep nobody gathering it. (2) A Maker leaves a station at once for a site that can take work (it only left a stuck station before), and the pin (`jobs staff`) never takes a Maker who is building or has a site waiting. (3) A gatherer delivers straight into a station that asks for the good, so "operator alone cannot fetch inputs" now needs gatherers switched off (their target 0). (4) wood / scrap / food remain directed gatherer roles until M1-05.
 - **After the M0-05 retune the reference bot does not reach Engineers in 120 minutes (seed 7) and the hero carries 85% of goods** (before: Engineers 34.0 min, hero 63%). Settlers gate median 22.0 min is fine. Recorded in `logs/09_BOT_BASELINE.md`, not tuned away; M1 (who gathers) and M5-09 (bot reaches Engineers) should revisit it. A later card should check whether metal/tools/medicine production (stock 0 at minute 110) is a bot-plan gap or a station-staffing limit.
 _(add defects or ideas outside your card's scope here)_
@@ -84,5 +87,5 @@ _(add defects or ideas outside your card's scope here)_
 - **Autonomy "advance" stall window vs the new gather time (M0-05):** `scripts/systems/autonomy.gd` `STALL_SECONDS` is 45 s and `LIMIT_SECONDS` 120 s. With `workers.work_seconds` 6, a Gatherer needs 48 s or more before its first 8-unit load reaches storage, so the advance mode stops with "No objective progress for 45 simulation seconds." in real play. Not changed (safety bound). `p5_tests` and `p6_demo` fixtures keep a 1 s gather interval for their workers, named in the changelog. To decide in M2 when the automation UI is reworked.
 
 ## Questions for the owner
-_(none open.)_
-_(none open.)_
+- **Auto advance safety window (M2-01):** A full first load can arrive after the 45-second no-progress guard. Should progress toward a physical delivery count for the stall guard, or should progress continue to mean a change in stored stock? The current 45-second stall and 120-second hard limit still apply.
+- **M2-13 clean-UI sweep leaves rule conflicts (2026-12-09), see `logs/06_TESTING_RELEASE.md`.** Rule 1 ("no zero counts") conflicts with the People sheet, where the Gatherer/Hauler/Maker/Trader steppers must show 0 for the first person to be assigned; locked Build cards show a reason instead of hiding; Chains goods are two-line rows; the Hero sheet and the Trade form have long rows; world labels like "NORTH GATE 100/100" float over the world (rule 5). Options: (a) accept these as exceptions and amend the rules, (b) hide zero People rows behind one "+ add a job" control and give Build one category at a time (M3-01), (c) leave as is until the device test. I recommend (a) for the People steppers and (b) for Build.

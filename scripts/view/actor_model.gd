@@ -4,15 +4,16 @@ extends Node3D
 ## editor imports stay error-free. If a model cannot load, callers fall back to the
 ## procedural figure (`field_art.gd`).
 const ROOT := "res://assets/models/characters/presets/"
+const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const MATERIALS := {
-	"palette": "res://assets/materials/palette_character.tres",
+	"palette": "res://assets/look/materials/palette_people.tres",
 	"palette_emissive": "res://assets/materials/palette_emissive.tres",
 	"shadow": "res://assets/materials/shadow.tres",
 }
 ## Infected skip the rim light: it washed their grey skin to white in-engine; purple must carry the read.
 const INFECTED_MATERIALS := {
-	"palette": "res://assets/materials/palette.tres",
-	"palette_emissive": "res://assets/materials/palette_emissive.tres",
+	"palette": "res://assets/look/materials/palette_infected.tres",
+	"palette_emissive": "res://assets/look/materials/palette_infected.tres",
 	"shadow": "res://assets/materials/shadow.tres",
 }
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
@@ -62,6 +63,7 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 			if view.player.has_animation(name):
 				view.player.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 	view.play("idle")
+	PeopleLook.setup(view, kind)
 	return view
 
 static func _instance(path: String) -> Node3D:
@@ -106,6 +108,7 @@ func play(name: String, speed: float = 1.0) -> void:
 	if clip != name:
 		var first := clip.is_empty()
 		clip = name
+		PeopleLook.on_clip(self, name)
 		player.play(name, 0.18)
 		if first or name.begins_with("idle"):
 			# Start looping idles at a per-figure phase so crowds never move in lockstep (view-only).

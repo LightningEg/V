@@ -16,6 +16,7 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const Enemy = preload("res://scripts/sim/sim_enemy.gd")
 ## Enemy ids start here so they never clash with the arena walkers (0..2).
 const ID_BASE := 100
+const ROUTE_MARGIN := 1.0
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -105,6 +106,20 @@ func _sync_settlement() -> void:
 		if not nest["cleared"]:
 			blocked[nest["section"]] = nest["name"]
 	sim.settlement.nest_sections = blocked
+	refresh_worker_rings()
+
+func refresh_worker_rings() -> void:
+	var centers: Array[Vector2] = []
+	if sim.difficulty == "relaxed":
+		for nest in nests:
+			if not nest["cleared"]:
+				var center: Vector3 = nest["center"]
+				centers.append(Vector2(center.x, center.z))
+			if nest["engaged"]:
+				nest["engaged"] = false
+				for enemy in nest["enemies"]:
+					enemy.set_engaged(false)
+	sim.settlement.set_calm_nest_rings(centers, float(data["aggro"]) + ROUTE_MARGIN if not centers.is_empty() else 0.0)
 
 func alive(nest: Dictionary) -> int:
 	var count := 0
@@ -169,12 +184,30 @@ func danger_at(p: Vector3, margin: float = 0.0) -> String:
 	return ""
 
 ## The first uncleared nest a walking route passes ("" = safe route).
-func route_danger(route: Array) -> String:
-	for p in route:
-		var name := danger_at(p, 1.0)
-		if name != "":
-			return name
+## Pass the current position to check segments of a loaded route as well.
+func route_danger(route: Array, origin: Vector3 = Vector3.INF) -> String:
+	var previous := Vector2(origin.x, origin.z)
+	var radius := float(data["aggro"]) + ROUTE_MARGIN
+	for p: Vector3 in route:
+		var to := Vector2(p.x, p.z)
+		for nest in nests:
+			if nest["cleared"]:
+				continue
+			var center := Vector2(nest["center"].x, nest["center"].z)
+			var closest := to if origin == Vector3.INF else Geometry2D.get_closest_point_to_segment(center, previous, to)
+			if closest.distance_squared_to(center) <= radius * radius:
+				return nest["name"]
+		previous = to
 	return ""
+
+## Dormant infected can only be targeted by a deliberate hero attack.
+func calm_hero_nest() -> Dictionary:
+	if sim.difficulty != "relaxed" or not hero_exposed():
+		return {}
+	for nest in nests:
+		if not nest["cleared"] and Rules.planar_delta(sim.hero.position, nest["center"]).length() <= float(data["aggro"]):
+			return nest
+	return {}
 
 func _targets(nest: Dictionary) -> Array:
 	var out: Array = []
@@ -187,6 +220,11 @@ func _targets(nest: Dictionary) -> Array:
 	return out
 
 func step(delta: float) -> void:
+	if sim.difficulty == "relaxed":
+		for nest in nests:
+			if not nest["cleared"] and alive(nest) == 0:
+				_clear(nest)
+		return
 	for nest in nests:
 		if nest["cleared"]:
 			continue
@@ -222,10 +260,13 @@ func step(delta: float) -> void:
 				_hit(nest, best["who"])
 		_guards_strike(nest, delta)
 		if alive(nest) == 0:
-			nest["cleared"] = true
-			nest["engaged"] = false
-			_sync_settlement()
-			sim.emit_event({"type": "nest_cleared", "id": nest["id"], "name": nest["name"]})
+			_clear(nest)
+
+func _clear(nest: Dictionary) -> void:
+	nest["cleared"] = true
+	nest["engaged"] = false
+	_sync_settlement()
+	sim.emit_event({"type": "nest_cleared", "id": nest["id"], "name": nest["name"]})
 
 func _hit(nest: Dictionary, who: Variant) -> void:
 	var dmg := int(sim.config["combat"]["walker_damage"])
@@ -295,6 +336,8 @@ func _guards_strike(nest: Dictionary, delta: float) -> void:
 ## Dawn: survivors heal and go home; dead infected stay dead (progress is kept).
 func on_day() -> void:
 	wounds.clear()
+	if sim.difficulty == "relaxed":
+		return
 	for nest in nests:
 		nest["engaged"] = false
 		for e in nest["enemies"]:

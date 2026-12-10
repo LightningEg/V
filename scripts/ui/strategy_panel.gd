@@ -4,6 +4,24 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
+class PlanDrag extends Button:
+	var plan_id: String
+	var destination: Vector2i
+	var reorder: Callable
+
+	func _get_drag_data(_point: Vector2) -> Variant:
+		var preview := Label.new()
+		preview.text = text
+		preview.add_theme_font_size_override("font_size", 16)
+		set_drag_preview(preview)
+		return {"plan":plan_id}
+
+	func _can_drop_data(_point: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.has("plan") and data["plan"] != plan_id
+
+	func _drop_data(_point: Vector2, data: Variant) -> void:
+		reorder.call(data["plan"], destination)
+
 var gear_panel: PanelContainer
 var build_panel: PanelContainer
 var info: Label
@@ -39,29 +57,31 @@ const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_gard
 var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
-## Build groups by production chain: name, the goods it is about (icons, "→" between), buildings.
-const CHAIN_GROUPS := [
-	{"name":"Homes","goods":["water"],"kinds":["shelter","house","well"]},
-	{"name":"Gathering","goods":["wood","scrap","food","medicine"],"kinds":["camp","farm","herb_garden"]},
-	{"name":"Wood","goods":["wood","→","planks","fuel"],"kinds":["sawmill","kiln"]},
-	{"name":"Metal","goods":["scrap","→","metal","tools","components"],"kinds":["smelter","workshop","electronics_lab"]},
-	{"name":"Storage & trade","goods":[],"kinds":["depot","trading_post"]},
-	{"name":"Defence","goods":["ammo"],"kinds":["guard_post","ammo_bench"]}]
+const BUILD_CATEGORIES := [
+	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
+	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden"]},
+	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench"]},
+	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["depot"]},
+	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
+	{"id": "land", "name": "Land", "icon": "roles/scout", "kinds": ["guard_post"]},
+]
+var category_buttons: Dictionary = {}
 var build_column: VBoxContainer
-var buildings_tab: Button
-var land_tab: Button
 var buildings_box: VBoxContainer
 var land_box: VBoxContainer
 var more_toggle: Button
 var more_box: VBoxContainer
-var build_view:="buildings"
+var build_view := "homes"
 var pave_button: Button
+var plans_toggle: Button
+var plans_rows: VBoxContainer
+var shown_plans: Array[Dictionary] = []
 func _ready() -> void:
 	layer=2
 	gear_panel=_panel()
 	build_panel=_panel()
 	var gear:=_scroll(gear_panel)
-	_label(gear,"INVESTMENT & LOADOUT",21)
+	_label(gear,"Gear",21)
 	info=_label(gear,"",16)
 	for id in TITLES:
 		_label(gear,TITLES[id],16)
@@ -75,54 +95,44 @@ func _ready() -> void:
 	message=_label(gear,"",15)
 	var build:=_scroll(build_panel)
 	build_column=build
-	# Simple Build tab (owner, 2026-12-09): a Buildings | Land switch, building cards with cost icons,
-	# and the old manual spot grid behind More. Tapping a card still opens the in-world placement.
-	var views:=HBoxContainer.new()
-	build.add_child(views)
-	buildings_tab=_button(views,"Buildings",func(): _show_view("buildings"))
-	land_tab=_button(views,"Land",func(): _show_view("land"))
-	for b in [buildings_tab,land_tab]:
-		b.toggle_mode=true
-	buildings_box=VBoxContainer.new()
-	buildings_box.add_theme_constant_override("separation",6)
+	var strip := ScrollContainer.new()
+	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	strip.custom_minimum_size.y = 56
+	build.add_child(strip)
+	var tabs := HBoxContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(tabs)
+	plans_toggle = _button(build, "Plans", func():
+		plans_rows.visible = not plans_rows.visible
+		_update_plans_caption())
+	plans_toggle.custom_minimum_size.y = 48
+	plans_toggle.hide()
+	plans_rows = VBoxContainer.new()
+	plans_rows.hide()
+	build.add_child(plans_rows)
+	buildings_box = VBoxContainer.new()
+	buildings_box.add_theme_constant_override("separation", 6)
 	build.add_child(buildings_box)
-	# Cards are grouped by production chain (owner, 2026-12-09); each header shows the chain's goods.
-	for group in CHAIN_GROUPS:
-		var header:=HBoxContainer.new()
-		header.add_theme_constant_override("separation",4)
-		buildings_box.add_child(header)
-		var title:=Label.new()
-		title.text=str(group["name"])
-		title.add_theme_font_size_override("font_size",16)
-		title.add_theme_color_override("font_color",Color("#e8c681"))
-		header.add_child(title)
-		var goods: Array=group["goods"]
-		for i in range(goods.size()):
-			if str(goods[i])=="→":
-				var arrow:=Label.new()
-				arrow.text="→"
-				arrow.add_theme_font_size_override("font_size",16)
-				header.add_child(arrow)
-				continue
-			var gi:=TextureRect.new()
-			var path:="res://assets/ui/icons/goods/%s.svg" % goods[i]
-			if ResourceLoader.exists(path):
-				gi.texture=load(path)
-			gi.custom_minimum_size=Vector2(20,20)
-			gi.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-			gi.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			gi.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-			gi.tooltip_text=str(goods[i]).capitalize()
-			header.add_child(gi)
-		var g_grid:=GridContainer.new()
-		g_grid.columns=3
-		g_grid.add_theme_constant_override("h_separation",6)
-		g_grid.add_theme_constant_override("v_separation",6)
-		buildings_box.add_child(g_grid)
-		group_grids.append(g_grid)
-		for kind in group["kinds"]:
-			var card_kind: String=kind
-			cards[kind]=_card(g_grid,kind,func(): command.emit("build_mode",card_kind,Vector2i.ZERO,false))
+	for category in BUILD_CATEGORIES:
+		var key: String = category["id"]
+		var button := _button(tabs, category["name"], func(): _show_view(key))
+		button.custom_minimum_size = Vector2(56, 54)
+		button.toggle_mode = true
+		button.icon = load("res://assets/ui/icons/%s.svg" % category["icon"])
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override("icon_max_width", 20)
+		category_buttons[key] = button
+		var category_grid := GridContainer.new()
+		category_grid.columns = 2
+		category_grid.add_theme_constant_override("h_separation", 6)
+		category_grid.add_theme_constant_override("v_separation", 6)
+		buildings_box.add_child(category_grid)
+		group_grids.append(category_grid)
+		for kind in category["kinds"]:
+			var card_kind: String = kind
+			cards[kind] = _card(category_grid, card_kind, func(): command.emit("build_mode", card_kind, Vector2i.ZERO, false))
 	more_toggle=_button(buildings_box,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -195,24 +205,37 @@ func _ready() -> void:
 		region_buttons[section]=tile
 	region_info=_label(land_box,"",15)
 	claim_button=_button(land_box,"Claim section",func(): command.emit("claim","claim",selected,false))
-	_show_view("buildings")
+	_show_view("homes")
 	gear_panel.hide()
 	build_panel.hide()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
 func _show_view(view: String) -> void:
-	build_view=view
-	buildings_box.visible=view=="buildings"
-	land_box.visible=view=="land"
-	buildings_tab.set_pressed_no_signal(view=="buildings")
-	land_tab.set_pressed_no_signal(view=="land")
+	if not category_buttons.has(view):
+		return
+	build_view = view
+	for index in range(BUILD_CATEGORIES.size()):
+		var key: String = BUILD_CATEGORIES[index]["id"]
+		group_grids[index].visible = key == view
+		category_buttons[key].set_pressed_no_signal(key == view)
+	land_box.visible = view == "land"
+	more_box.hide()
+	more_toggle.text = "More ▾"
+	var scroll := build_panel.get_child(0) as ScrollContainer
+	scroll.scroll_vertical = 0
+
+func focus_building(kind: String) -> void:
+	for category in BUILD_CATEGORIES:
+		if kind in category["kinds"]:
+			_show_view(category["id"])
+			return
 
 ## A building card: its name, its cost as good icons with numbers, and a short line only when
 ## something other than goods holds it back. Short goods turn their number red.
 func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var b:=Button.new()
-	b.custom_minimum_size=Vector2(132,84)
+	b.custom_minimum_size=Vector2(128,148)
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.focus_mode=Control.FOCUS_NONE
 	b.tooltip_text=kind.replace("_"," ").capitalize()
@@ -228,6 +251,13 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	box.add_theme_constant_override("separation",2)
 	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	b.add_child(box)
+	var thumbnail := TextureRect.new()
+	thumbnail.texture = load("res://assets/ui/thumbs/%s.png" % kind)
+	thumbnail.custom_minimum_size.y = 76
+	thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(thumbnail)
 	var title:=Label.new()
 	title.text=kind.replace("_"," ").capitalize()
 	title.add_theme_font_size_override("font_size",16)
@@ -307,7 +337,7 @@ func _cost(costs: Dictionary) -> String:
 		parts.append("%d %s" % [costs[kind],kind])
 	return " + ".join(parts)
 
-func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array) -> void:
+func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
 	ready_to_build=town.opening_complete(assigned)
 	_assigned=assigned
@@ -340,10 +370,45 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
 		message.text=model.last_result
 	if build_panel.visible:
+		_refresh_plans(plans)
 		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
 		claim_button.disabled=not town.claim_problems(selected,assigned).is_empty()
 		_refresh_cards()
 		_refresh_grid()
+
+func _update_plans_caption() -> void:
+	plans_toggle.text = "Plans · %d %s" % [shown_plans.size(), "▴" if plans_rows.visible else "▾"]
+
+func _refresh_plans(plans: Array[Dictionary]) -> void:
+	if plans == shown_plans:
+		return
+	shown_plans = plans
+	for child in plans_rows.get_children():
+		plans_rows.remove_child(child)
+		child.queue_free()
+	plans_toggle.visible = not plans.is_empty()
+	if plans.is_empty():
+		plans_rows.hide()
+		return
+	_update_plans_caption()
+	for plan in plans:
+		var row := HBoxContainer.new()
+		plans_rows.add_child(row)
+		var drag := PlanDrag.new()
+		drag.plan_id = plan["id"]
+		drag.destination = plan["anchor"]
+		drag.reorder = func(id: String, cell: Vector2i): command.emit("reorder_plan", id, cell, false)
+		drag.text = "≡  " + str(plan["kind"]).replace("_", " ").capitalize()
+		drag.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		drag.custom_minimum_size.y = 48
+		drag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		drag.add_theme_font_size_override("font_size", 16)
+		drag.tooltip_text = "Drag to reorder"
+		row.add_child(drag)
+		var id: String = plan["id"]
+		var cancel := _button(row, "Cancel", func(): command.emit("cancel_plan", id, Vector2i.ZERO, false))
+		cancel.custom_minimum_size = Vector2(86, 48)
+		cancel.size_flags_horizontal = Control.SIZE_FILL
 
 ## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
 func _refresh_cards() -> void:
@@ -365,7 +430,10 @@ func _refresh_cards() -> void:
 			reason="finish the opening first"
 		var parts: Dictionary=card_parts[kind]
 		var chips: HBoxContainer=parts["chips"]
-		var chip_key:=str(cost)+str(_affordable(cost))
+		var shortages := {}
+		for good in cost:
+			shortages[good] = settlement.ledger.available(good) < int(cost[good])
+		var chip_key := str(cost) + str(shortages)
 		if chips.get_meta("key","")!=chip_key:
 			chips.set_meta("key",chip_key)
 			for child in chips.get_children():
@@ -376,7 +444,7 @@ func _refresh_cards() -> void:
 				var path:="res://assets/ui/icons/goods/%s.svg" % good
 				if ResourceLoader.exists(path):
 					icon.texture=load(path)
-				icon.custom_minimum_size=Vector2(18,18)
+				icon.custom_minimum_size=Vector2(16,16)
 				icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 				icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -385,25 +453,24 @@ func _refresh_cards() -> void:
 				var amount:=Label.new()
 				amount.text=str(int(cost[good]))
 				amount.add_theme_font_size_override("font_size",15)
-				var short: bool=settlement.ledger.available(good)<int(cost[good])
-				amount.add_theme_color_override("font_color",Color("#ef8f78") if short else Color("#e7e7db"))
+				var short: bool = shortages[good]
+				icon.modulate = Color("#a6aaa4") if short else Color.WHITE
+				amount.add_theme_color_override("font_color", Color("#a6aaa4") if short else Color("#e7e7db"))
 				amount.mouse_filter=Control.MOUSE_FILTER_IGNORE
 				chips.add_child(amount)
-		# Goods show as red numbers; the line names only what goods cannot fix.
+		# Grey chips identify each short good. The reason line explains other locks.
 		var why: Label=parts["why"]
-		why.text="" if reason=="not enough goods" else _short_reason(reason)
+		why.text = "" if reason == "not enough goods" else _short_reason(reason)
 		why.visible=why.text!=""
 		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
-		b.modulate=Color(1,1,1,0.6) if reason!="" else Color(1,1,1,1)
+		b.disabled = reason not in ["", "not enough goods"] or not ready_to_build
 		# Order: ready to build, then short of goods or the opening, then locked (blueprint or tier).
 		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first"] else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
-	# Three cards a row on a normal phone, two on a narrow one; ready cards lead inside each group.
-	var columns:=3 if get_viewport().get_visible_rect().size.x>=500.0 else 2
+	# Ready cards lead within the selected category.
 	for g in range(group_grids.size()):
 		var g_grid: GridContainer=group_grids[g]
-		g_grid.columns=columns
-		var order: Array=CHAIN_GROUPS[g]["kinds"].duplicate()
+		var order: Array=BUILD_CATEGORIES[g]["kinds"].duplicate()
 		order.sort_custom(func(a,b): return int(ranks[a])<int(ranks[b]))
 		for i in range(order.size()):
 			if cards[order[i]].get_index()!=i:
@@ -461,11 +528,13 @@ func _refresh_grid() -> void:
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
 		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
-	place_button.disabled=not valid_preview or not ready_to_build or not _affordable(settlement.cost(kind))
+	var funded := settlement.can_fund(kind)
+	place_button.disabled=not valid_preview or not ready_to_build
+	place_button.text="Build selected" if funded else "Plan selected"
 	var removal:=settlement.demolition_preview(anchor)
 	demolish_button.disabled=not removal["ok"]
 	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
-	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Insufficient surplus.\n" if not _affordable(settlement.cost(kind)) else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
 ## The claim card: the land's name and what it offers, then either "ready" or every step missing.
 static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:

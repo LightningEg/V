@@ -136,6 +136,9 @@ func _trading() -> void:
 	check(cmd["ok"], "trades run through the sim command too (%s)" % cmd["reason"])
 
 func _market() -> void:
+	check(Neighbors.price_band(0.849) == "cheap", "a quote just below 85% of its base is cheap")
+	check(Neighbors.price_band(0.85) == "fair" and Neighbors.price_band(1.15) == "fair", "85% and 115% are both fair")
+	check(Neighbors.price_band(1.151) == "high", "a quote just above 115% of its base is high")
 	var sim := make()
 	var nb = sim.neighbors
 	nb.places["timberhold"]["stock"]["wood"] = 0
@@ -194,7 +197,9 @@ func _ui() -> void:
 	world._refresh_neighbor_views()
 	sim.inventory.accept_cargo({"planks": 4})
 	world._update_hud()
-	check(world.neighbor_panel.panel.visible and world.neighbor_panel.title.text.begins_with("Greenrow"), "at Greenrow's post its trading sheet opens")
+	check(not world.neighbor_panel.panel.visible, "arriving at Greenrow offers Trade instead of opening the sheet")
+	world._mobile_command("stall")
+	check(world.neighbor_panel.panel.visible and world.neighbor_panel.title.text.begins_with("Greenrow"), "Trade at Greenrow's post opens its stall sheet")
 	check(world.neighbor_root.get_node("Village_greenrow").visible, "the found village is shown")
 	var res: Dictionary = world.neighbor_trade("sell", "greenrow", "planks", 4)
 	check(res["ok"] and sim.neighbors.coins > 0 and world.neighbor_panel.message.text.begins_with("Sold"), "selling from the sheet pays coins (%s)" % res["reason"])

@@ -3,6 +3,7 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const MAX_SAVED_SITES := 16
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -30,6 +31,8 @@ var nest_sections: Dictionary={}
 var buildings: Array[Dictionary]=[]
 ## Construction sites (layout only: kind, anchor, cells, rect, access, id). Progress lives in sim sites.
 var sites: Array[Dictionary]=[]
+## Unfunded footprints in queue order. They do not participate in navigation.
+var plans: Array[Dictionary]=[]
 var reserved := {}
 var occupied := {}
 var obstacles: Array[Rect2]=[]
@@ -37,6 +40,8 @@ var obstacles: Array[Rect2]=[]
 var node_cells := {}
 var nav: AStarGrid2D
 var worker_nav: AStarGrid2D
+var calm_nest_centers: Array[Vector2] = []
+var calm_nest_radius := 0.0
 var last_result := ""
 var revision := 0
 var opportunity_points: Array[Vector3]=[]
@@ -307,7 +312,7 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
-func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
+func _make_nav(extra: Array, avoid_arena: bool=false, avoid_nests: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
 	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
@@ -336,6 +341,21 @@ func _make_nav(extra: Array, avoid_arena: bool=false) -> AStarGrid2D:
 			for y in range(maxi(Valley.NAV_MIN+1,low.y),mini(Valley.NAV_MAX-1,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
+	if avoid_nests and not calm_nest_centers.is_empty():
+		grid.set_meta("calm_nests", calm_nest_centers)
+		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
+		var radius := calm_nest_radius + 0.5
+		for center in calm_nest_centers:
+			var extent := Vector3(radius, 0, radius)
+			var origin := Vector3(center.x, 0, center.y)
+			var low := nav_id(origin - extent)
+			var high := nav_id(origin + extent)
+			for x in range(low.x, high.x + 1):
+				for y in range(low.y, high.y + 1):
+					var id := Vector2i(x,y)
+					var point := nav_point(id)
+					if center.distance_squared_to(Vector2(point.x, point.z)) <= radius * radius:
+						grid.set_point_solid(id, true)
 	for point in path_scale:
 		if not grid.is_point_solid(point):
 			grid.set_point_weight_scale(point,float(path_scale[point]))
@@ -354,12 +374,20 @@ func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 		return id
 	var best:=g.region.end
 	var distance:=INF
-	for x in range(-2,3):
-		for y in range(-2,3):
+	# A worker loaded from an older save can already be inside a calm ring.
+	# Allow its first segment to leave that ring, still respecting physical obstacles.
+	var escape_nest := Vector2.INF
+	for center in g.get_meta("calm_nests", []):
+		if Vector2(p.x, p.z).distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
+			escape_nest = center
+			break
+	var extent := 2 if escape_nest == Vector2.INF else ceili(calm_nest_radius * 2.0) + 2
+	for x in range(-extent, extent + 1):
+		for y in range(-extent, extent + 1):
 			var c:=id+Vector2i(x,y)
-			if g.region.has_point(c) and not g.is_point_solid(c) and segment_clear(p,nav_point(c),g):
+			if g.region.has_point(c) and not g.is_point_solid(c):
 				var d:=nav_point(c).distance_squared_to(Vector3(p.x,0,p.z))
-				if d<distance:
+				if d<distance and segment_clear(p,nav_point(c),g,escape_nest):
 					distance=d
 					best=c
 	return best
@@ -446,7 +474,7 @@ func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i
 			return entry[1]
 	return Vector2i(-1,-1)
 
-func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Dictionary:
+func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictionary:
 	var cells:=footprint(kind,anchor,rotated)
 	if cells.is_empty():
 		return {"ok":false,"reason":"Unknown building."}
@@ -484,7 +512,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
-		for b in buildings+sites:
+		for b in buildings+sites+plans:
 			if b["kind"]=="depot" and not b.get("upgrade",false) and section_of(b["anchor"])==section:
 				return {"ok":false,"reason":"One depot per section."}
 		if planned_count("depot")>=int(cfg["strategy"]["max_depots"]):
@@ -494,6 +522,13 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 		var clearance:=3.5 if point==opportunity_points.back() else 1.5
 		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
 			return {"ok":false,"reason":"Keep opportunity site accessible."}
+	return {"ok":true,"cells":cells,"rect":rect}
+
+func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
+	var footprint_check:=_footprint_preview(kind,anchor,rotated)
+	if not footprint_check["ok"]:
+		return footprint_check
+	var rect: Rect2=footprint_check["rect"]
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
@@ -511,12 +546,15 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> Di
 	for actor in actors:
 		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
-	return {"ok":true,"reason":"Valid placement.","cells":cells,"rect":rect,"access":access}
+	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
+	if include_routes:
+		result["routes"] = proposed
+	return result
 
-## Finished buildings plus planned sites of a kind (limits count both).
+## Finished buildings, active sites and plans count toward placement limits.
 func planned_count(kind: String) -> int:
 	var count:=0
-	for b in buildings+sites:
+	for b in buildings+sites+plans:
 		if b["kind"]==kind and not b.get("upgrade",false):
 			count+=1
 	return count
@@ -540,6 +578,9 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	if not p["ok"]:
 		last_result=p["reason"]
 		return false
+	return _start_site(kind,anchor,rotated,p)
+
+func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> bool:
 	var id:=site_id(kind,anchor)
 	if not ledger.reserve_for_site(id,cost(kind)):
 		last_result="Insufficient surplus resources."
@@ -551,6 +592,103 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	_rebuild_nav()
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
+	return true
+
+## Strategy placement tries immediate construction, then queues an unfunded footprint.
+func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array) -> String:
+	var check := preview(kind, anchor, rotated, actors)
+	if not check["ok"]:
+		last_result = check["reason"]
+		return ""
+	if can_fund(kind):
+		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
+	for cell in check["cells"]:
+		if site_at(cell) >= 0:
+			last_result = "Occupied or protected cell."
+			return ""
+	_add_plan(kind, anchor, rotated, check)
+	last_result = "%s queued in Plans." % kind.replace("_", " ").capitalize()
+	return "plan_changed"
+
+func can_fund(kind: String) -> bool:
+	var needs := cost(kind)
+	for good in needs:
+		if ledger.available(good) < int(needs[good]):
+			return false
+	return true
+
+func _add_plan(kind: String, anchor: Vector2i, rotated: bool, check: Dictionary) -> void:
+	plans.append({"id":site_id(kind,anchor), "kind":kind, "anchor":anchor, "rotated":rotated,
+		"cells":check["cells"], "rect":check["rect"]})
+	for cell in check["cells"]:
+		occupied[cell] = "plan"
+	revision += 1
+
+func _take_plan(index: int) -> Dictionary:
+	var plan: Dictionary = plans.pop_at(index)
+	for cell in plan["cells"]:
+		occupied.erase(cell)
+	return plan
+
+func _plan_index(id: String) -> int:
+	for index in range(plans.size()):
+		if plans[index]["id"] == id:
+			return index
+	return -1
+
+func cancel_plan(id: String) -> bool:
+	var index := _plan_index(id)
+	if index < 0:
+		last_result = "That plan is no longer waiting."
+		return false
+	_take_plan(index)
+	revision += 1
+	last_result = "Plan cancelled."
+	return true
+
+func reorder_plan(id: String, target: Vector2i) -> bool:
+	var index := _plan_index(id)
+	var destination := -1
+	for i in range(plans.size()):
+		if plans[i]["anchor"] == target:
+			destination = i
+			break
+	if index < 0 or destination < 0 or index == destination:
+		last_result = "Choose another waiting plan."
+		return false
+	var plan: Dictionary = plans.pop_at(index)
+	plans.insert(destination, plan)
+	last_result = "Plans reordered."
+	return true
+
+## Only the head can start. Recheck clearance against today's actors and routes before funding.
+func start_next_plan(actors: Array) -> String:
+	if plans.is_empty() or sites.size() >= MAX_SAVED_SITES or not can_fund(plans[0]["kind"]):
+		return ""
+	var plan := _take_plan(0)
+	if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
+		return plan["id"]
+	plans.push_front(plan)
+	for cell in plan["cells"]:
+		occupied[cell] = "plan"
+	return ""
+
+func plans_snapshot() -> Array[Dictionary]:
+	return plans.duplicate(true)
+
+func restore_plans(records: Array) -> bool:
+	if records.size() > owned.size() * SECTION * SECTION:
+		return false
+	for record in records:
+		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool:
+			return false
+		var check := _footprint_preview(record["kind"], record["anchor"], record["rotated"])
+		if not check["ok"]:
+			return false
+		for cell in check["cells"]:
+			if site_at(cell) >= 0:
+				return false
+		_add_plan(record["kind"], record["anchor"], record["rotated"], check)
 	return true
 
 ## Turn a finished site into the real building (the sim has already consumed the materials).
@@ -760,7 +898,15 @@ func rebuild_navigation() -> void:
 
 func _rebuild_nav() -> void:
 	nav=_make_nav([])
-	worker_nav=_make_nav([],true)
+	worker_nav=_make_nav([],true,true)
+
+func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
+	if calm_nest_centers == centers and calm_nest_radius == radius:
+		return
+	calm_nest_centers = centers
+	calm_nest_radius = radius
+	worker_nav = _make_nav([],true,true)
+	revision += 1
 
 func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,worker_nav)
@@ -789,16 +935,21 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 		var level_cost:=cost(kind,level)
 		for key in level_cost:
 			spent[key]=int(spent.get(key,0))+int(level_cost[key])
-	var refund: Dictionary={}
-	var total:=0
-	for key in spent:
-		var amount:=floori(float(spent[key])*float(cfg["strategy"]["demolition_refund"]))
-		if amount>0:
-			refund[key]=amount
-			total+=amount
+	var refund := demolition_refund(spent)
+	var total := 0
+	for amount in refund.values():
+		total += int(amount)
 	if ledger.stock_total()+total>cap:
 		return {"ok":false,"reason":"Free storage for the reduced capacity and refund.","refund":refund}
 	return {"ok":true,"reason":"Remove "+kind.replace("_"," ")+" and recover materials.","refund":refund,"cap":cap,"index":index}
+
+func demolition_refund(spent: Dictionary) -> Dictionary:
+	var refund := {}
+	for good in spent:
+		var amount := floori(float(spent[good]) * float(cfg["strategy"]["demolition_refund"]))
+		if amount > 0:
+			refund[good] = amount
+	return refund
 
 func demolish(cell: Vector2i) -> bool:
 	var p:=demolition_preview(cell)
@@ -954,7 +1105,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
-	if site_records.size()>16:
+	if site_records.size()>MAX_SAVED_SITES:
 		return false
 	for record in site_records:
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool or not record.get("access") is Vector3:
@@ -1000,9 +1151,15 @@ func building_count(kind: String) -> int:
 			count+=1
 	return count
 
-func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D) -> bool:
+func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = Vector2.INF) -> bool:
 	var from:=Vector2(a.x,a.z)
 	var to:=Vector2(b.x,b.z)
+	for center in g.get_meta("calm_nests", []):
+		if center == escape_nest:
+			continue
+		var closest := Geometry2D.get_closest_point_to_segment(center, from, to)
+		if closest.distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
+			return false
 	for block in g.get_meta("blocks",[]):
 		var rect: Rect2=block.grow(0.33)
 		if rect.has_point(from) or rect.has_point(to):

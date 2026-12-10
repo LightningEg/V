@@ -66,9 +66,9 @@ func _run() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	check(world.faction_panel.panel.visible, "the People tab shows away from HQ")
-	world.hud.management_tab = "gear"
+	world._open_management_tab("gear")
 	world._physics_process(0.016)
-	check(not world.management_open, "the Gear tab closes when the hero is away from HQ (HQ-only)")
+	check(world.management_open and world.strategy_panel.gear_panel.visible, "Hero gear can be viewed away from HQ")
 	world.set_management(true)
 	world.hud.management_tab = "build"
 	world._update_hud()
@@ -194,19 +194,23 @@ func _wo08() -> void:
 	world.selection = {"type": "building", "id": index}
 	world._refresh_selection()
 	var st = world.sim.stations[sid]
-	var text: String = world.selection_card.label.text
-	check(text.contains("Input") and text.contains("%d/%d" % [st.input_total(), st.input_capacity]) and text.contains("Operators %d/%d" % [world.sim.job_board.spots_taken(sid), st.spots]), "the building card shows buffers and operator slots equal to the sim")
-	var buttons: Array = world.selection_card.actions.get_children()
-	var big := buttons.size() >= 5
-	for b in buttons:
+	var model: Dictionary = world._card_model()
+	var bar_in: Dictionary = model["bars"][0]
+	var staff: Dictionary = model["steppers"][0]
+	check(int(bar_in["value"]) == st.input_total() and int(bar_in["max"]) == st.input_capacity and str(staff["text"]) == "%d/%d" % [world.sim.job_board.spots_taken(sid), st.spots], "the building card shows buffers and operator slots equal to the sim (M2-07 bars and stepper)")
+	var ids := []
+	for item in model["steppers"]:
+		ids.append(item["id"])
+	var big := true
+	for b in world.selection_card.card.find_children("*", "Button", true, false):
 		big = big and b.custom_minimum_size.y >= 48.0
-	check(big, "the card has staff, limit and demolish buttons, each at least 48 px tall")
+	check(ids == ["staff", "limit"] and model["buttons"].size() == 2 and big, "the card has a staff stepper, a limit stepper, Upgrade and Demolish, each at least 48 px tall")
 	# (+) issues one staff command and shows its result.
 	var before := 0
 	for w in world.sim.workers:
 		if w.workplace == sid:
 			before += 1
-	world._card_action("staff_plus")
+	world._card_action("staff_up")
 	var after := 0
 	for w in world.sim.workers:
 		if w.workplace == sid:
@@ -231,8 +235,8 @@ func _wo15() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.role_counts.size() == 4 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer"), "the People panel has a count row for every job (Gatherer, Hauler, Maker, Unassigned)")
-	check(panel.people_labels.size() == world.sim.workers.size() and not panel.worker_rows.visible, "one tappable row per person; the 12-dropdown list is collapsed by default")
+	check(panel.role_counts.size() == 6 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer") and panel.role_counts.has("trader") and not panel.job_rows["guard"]["root"].visible, "the People panel has a row for every job (Unassigned, Gatherer, Hauler, Maker, Trader; Guard hidden until a nest is revealed)")
+	check(panel.people_labels.size() == world.sim.workers.size() and not panel.people_rows.visible and not "worker_selects" in panel, "one tappable row per person in a collapsed list; no per-person role dropdowns (M1-12)")
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "scrap"})
@@ -336,15 +340,24 @@ func _wo14() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world._update_hud()
-	var shown: Array = []
-	for key in world.hud.tab_buttons:
-		if world.hud.tab_buttons[key].visible:
-			shown.append(key)
-	shown.sort()
-	check(world.sim.difficulty == "relaxed" and shown == ["build", "chains", "faction", "facts", "gear", "groups", "risk", "routes"], "Relaxed shows People, Build, Facts, Chains, Trade, Guards, Hero and Risk (combat stays reachable) (%s)" % str(shown))
+	check(world.sim.difficulty == "relaxed" and world.hud.tab_buttons.keys() == ["faction", "build", "routes", "valley", "facts"], "Relaxed has exactly five bottom bar buttons")
+	world.place_hero(Vector3(-9.65, 0.8, 3.5))
+	var panels := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel}
+	for key in panels:
+		world.hud.tab_buttons[key].pressed.emit()
+		check(world.management_open and panels[key].visible, "%s opens away from HQ" % key)
+	world.hud.menu_button.pressed.emit()
+	world.hud.menu_buttons["more"].pressed.emit()
+	for key in ["risk", "cache", "auto"]:
+		check(not world.hud.more_buttons[key].visible, "%s stays out of Relaxed navigation" % key)
 	world.sim.set_difficulty("standard")
 	world._update_hud()
-	check(world.hud.tab_buttons["risk"].visible and world.hud.tab_buttons["auto"].visible and world.hud.tab_buttons["cache"].visible, "Standard shows the Risk, Auto and Cache tabs again")
+	for key in ["risk", "cache", "auto"]:
+		check(world.hud.more_buttons[key].is_visible_in_tree() and not world.hud.tab_buttons.has(key), "%s is in Standard's More menu" % key)
+	world.hud.more_buttons["auto"].pressed.emit()
+	check(world.autonomy_panel.panel.visible, "More opens the Auto panel")
+	world.queue_free()
+
 
 func _wo06() -> void:
 	# Phase 3: the WO-06 cluster pools became individual resource nodes; same intent (finite,

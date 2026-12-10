@@ -1,4 +1,6 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
+const Bot = preload("res://scripts/tools/reference_bot.gd")
 ## R1 milestone M1 (people and gathering): the six jobs of M1-01. Later cards append here.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -43,8 +45,13 @@ func _run() -> void:
 	_counts()
 	_limits()
 	_cover()
+	_gathering_targets()
+	_legacy_bot_staffing()
 	_balance()
 	_camps()
+	_activity()
+	_trips()
+	await _people_sheet()
 	await _old_save()
 	print("R1 M1 people and gathering: ", n - fail, "/", n)
 	quit(0 if fail == 0 else 1)
@@ -267,13 +274,31 @@ func _cover() -> void:
 	far.settlement.owned[Vector2i(0, 0)] = true
 	check(far.fields.has_gatherable("wood") and far.fields.claim("wood", Vector3.ZERO, 0) == "wood_vtest", "the same node is chosen once its section is owned")
 
+func _gathering_targets() -> void:
+	var sim := fixture(832)
+	for kind in ["wood", "scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	assign(sim, 0, "gatherer")
+	assign(sim, 2, "wood")
+	for i in range(1000):
+		sim.step()
+	check(sim.workers[0].produced > 0 and sim.workers[1].produced > 0, "Gatherer and Unassigned carry real loads even when every production target is zero")
+	check(sim.workers[2].produced == 0 and sim.workers[2].state == "target met", "a directed wood worker still honors the zero production target")
+	sim.inventory.storage_capacity = sim.inventory.stock_total()
+	check(sim.job_board.gatherer_choice(sim.workers[0]) not in ["wood", "scrap", "food"] and sim.job_board.unassigned_choice(sim.workers[1]) == "", "undirected gathering stops when settlement storage is full")
+
+func _legacy_bot_staffing() -> void:
+	var sim := fixture(833)
+	# The legacy audit uses directed gathering, including the builder between sites.
+	var bot := Bot.new()
+	bot.act(sim)
+	var roles: Array = sim.workers.map(func(w): return w.requested_role)
+	check(not roles.has("gatherer") and not roles.has("unassigned") and roles.any(func(role): return Roles.DIRECTED.has(role)), "the legacy bot staffs only directed gatherers and active jobs when no sites wait (%s)" % str(roles))
+
 ## M1-04: Unassigned gather where stock is lowest; "Balance for me".
 func _balance() -> void:
 	# Nobody is idle with Unassigned > 0 while a field is non-empty.
 	var sim := fixture(840)
-	# (Production targets still stop gathering once met; with real wants set, nobody stands idle.)
-	for kind in ["wood", "scrap", "food"]:
-		sim.faction.set_target(kind, 300)
 	sim.debug_admit_survivor()
 	sim.debug_admit_survivor()
 	sim.debug_admit_survivor()
@@ -452,6 +477,197 @@ func _camps() -> void:
 	var end_total: int = gs.inventory.stock_total() + gs.inventory.cargo_total() + gs.inventory.cache_total() + int(carried.call(gs))
 	check(gathered_total > 0 and end_total == start_total + gathered_total, "conservation over a 10-day fixture: %d + %d gathered = %d" % [start_total, gathered_total, end_total])
 
+## M1-09: waiting reasons per job over the last day.
+func top_reason(sim: SimWorld, job: String) -> String:
+	return str(sim.jobs_activity()[job]["top_reason"])
+
+func _activity() -> void:
+	# A directed Gatherer can still meet a production target.
+	var a := fixture(860)
+	Build.stand_by(a, [0, 1, 2])
+	for i in range(600):
+		a.step()
+	check(top_reason(a, "gatherer") == "target met", "a directed Gatherer at its target waits for 'target met' (%s)" % top_reason(a, "gatherer"))
+	# storage full
+	var b := fixture(861)
+	for kind in ["wood", "scrap", "food"]:
+		b.faction.set_target(kind, 300)
+	b.inventory.storage_capacity = b.inventory.stock_total()
+	assign(b, 0, "gatherer")
+	for i in range(600):
+		b.step()
+	check(top_reason(b, "gatherer") == "storage full", "with storage full a Gatherer waits for 'storage full' (%s)" % top_reason(b, "gatherer"))
+	# no free spot: two Makers pinned to a one-spot kiln
+	var c := fixture(862)
+	for kind in ["wood", "scrap", "food"]:
+		c.faction.set_target(kind, 0)
+	c.settlement.place("kiln", spot(c, "kiln"), false, [])
+	c.sync_stations()
+	var kiln: String = c.station_ids()[0]
+	c.stations[kiln].accept_input("wood", 10)
+	c.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": kiln})
+	c.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": kiln})
+	for i in range(900):
+		c.step()
+	var act: Dictionary = c.jobs_activity()["maker"]
+	check(top_reason(c, "maker") == "no free spot" and float(act["working"]) > 0.0, "a Maker pinned to a taken spot waits for 'no free spot' while the other works (%s)" % str(act))
+	# no input: Haulers with nothing to carry
+	var d := fixture(863)
+	for kind in ["wood", "scrap", "food"]:
+		d.faction.set_target(kind, 0)
+	assign(d, 0, "hauler")
+	for i in range(600):
+		d.step()
+	check(top_reason(d, "hauler") == "no input", "a Hauler with nothing to carry waits for 'no input' (%s)" % top_reason(d, "hauler"))
+	# camp full
+	var f := camp_fixture(864)
+	var fs: SimWorld = f["sim"]
+	assign(fs, 0, "gatherer")
+	for i in range(7000):
+		fs.step()
+	check(top_reason(fs, "gatherer") == "camp full", "a Gatherer whose Camp is full waits for 'camp full' (%s)" % top_reason(fs, "gatherer"))
+	# no route: every field empty
+	var g := fixture(865)
+	for kind in ["wood", "scrap", "food"]:
+		g.faction.set_target(kind, 300)
+	for node_id in g.fields.order:
+		g.fields.nodes[node_id]["units"] = 0
+	assign(g, 0, "gatherer")
+	for i in range(600):
+		g.step()
+	check(top_reason(g, "gatherer") == "no route", "with every field empty a Gatherer waits for 'no route' (%s)" % top_reason(g, "gatherer"))
+	# nothing to build
+	var h := fixture(866)
+	for kind in ["wood", "scrap", "food"]:
+		h.faction.set_target(kind, 0)
+	assign(h, 0, "maker")
+	for i in range(600):
+		h.step()
+	check(top_reason(h, "maker") == "nothing to build", "a Maker with no station and no site waits for 'nothing to build' (%s)" % top_reason(h, "maker"))
+	# The list is fixed, and a closed day is the one reported.
+	var reasons_ok := true
+	for sim_world in [a, b, c, d, fs, g, h]:
+		for job in sim_world.jobs_activity():
+			var info: Dictionary = sim_world.jobs_activity()[job]
+			reasons_ok = reasons_ok and (info["top_reason"] == "" or SimWorld.WAIT_REASONS.has(info["top_reason"]))
+	check(reasons_ok, "every reported reason comes from the fixed list")
+	for i in range(1200):
+		a.step()
+	check(a.jobs_activity()["gatherer"]["top_reason"] == "target met" and a.facts.jobs_activity().has("gatherer"), "the last closed day is reported and the facts carry jobs_activity")
+
+## M1-11: trip time per good and the wood split.
+func _trips() -> void:
+	var sim := fixture(870)
+	sim.inventory.storage_capacity = 600
+	sim.fields.cfg["scrap"]["spawn_per_day"] = 0
+	for kind in ["scrap", "food"]:
+		sim.faction.set_target(kind, 0)
+	assign(sim, 1, "scrap")
+	assign(sim, 2, "food")
+	for id in sim.fields.order.duplicate():
+		if str(id) in ["wood_0", "wood_1", "wood_2"]:
+			sim.fields.nodes[id]["units"] = 9000
+			sim.fields.nodes[id]["max"] = 9000
+		else:
+			sim.fields._remove(id)
+	assign(sim, 0, "gatherer")
+	for i in range(2 * 1200):
+		sim.step()
+	var near: float = sim.facts.trip_seconds("wood")
+	check(near > 0.0 and sim.facts.trip_seconds("scrap") == -1.0, "a day of trips gives a wood round-trip time (%.1f s) and none for goods nobody fetched" % near)
+	# Empty the near field: only a far node is left, so the trip gets longer.
+	for id in ["wood_0", "wood_1", "wood_2"]:
+		sim.fields.nodes[id]["units"] = 0
+	sim.add_resource_node("wood_far_trip", "wood", Vector3(18.0, 0.0, -18.0))
+	sim.fields.nodes["wood_far_trip"]["units"] = 9000
+	sim.fields.nodes["wood_far_trip"]["max"] = 9000
+	for i in range(2 * 1200):
+		sim.step()
+	var far: float = sim.facts.trip_seconds("wood")
+	check(far > near, "when the near field is emptied the wood trip time rises and is reported (%.1f s -> %.1f s)" % [near, far])
+	check(sim.facts.trip_seconds_earlier("wood") > 0.0 and sim.facts.trip_seconds_earlier("wood") < far, "the value from 3 days earlier is kept for comparison (%.1f s)" % sim.facts.trip_seconds_earlier("wood"))
+	check(sim.facts.good_row("wood")["trip_seconds"] == far and sim.facts.good_row("wood")["trip_seconds_3d_ago"] == sim.facts.trip_seconds_earlier("wood"), "both values are in the facts row for wood")
+	# The wood split: planks, fuel and construction shares of the last day sum to 100%.
+	var w := fixture(871)
+	for kind in ["wood", "scrap", "food"]:
+		w.faction.set_target(kind, 0)
+	w.settlement.place("sawmill", spot(w, "sawmill"), false, [])
+	w.settlement.place("kiln", spot(w, "kiln"), false, [])
+	w.sync_stations()
+	var site_at := spot(w, "depot")
+	check(site_at.x >= 0 and w.place_site("depot", site_at, false), "fixture: a sawmill, a kiln and a depot site")
+	var site = w.sites[w.site_ids()[0]]
+	for good in site.needs:
+		site.accept(good, int(site.needs[good]))
+	w.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200}) # the fixture holds 30 planks, the default limit
+	for sid in w.station_ids():
+		w.stations[sid].accept_input("wood", 10)
+	w.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": w.station_ids()[0]})
+	w.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": w.station_ids()[1]})
+	assign(w, 2, "maker")
+	for i in range(1300):
+		w.step()
+	var split: Dictionary = w.facts.wood_split()
+	var sum := float(split["planks"]) + float(split["fuel"]) + float(split["construction"])
+	check(int(split["total"]) > 0 and absf(sum - 1.0) < 0.000001 and float(split["planks"]) > 0.0 and float(split["fuel"]) > 0.0 and float(split["construction"]) > 0.0, "the wood split sums to 100%% (%s)" % str(split))
+
+## M1-12: the People sheet drives the job commands.
+func _people_sheet() -> void:
+	var world := MAIN.instantiate() as World
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.daynight.enabled = false
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	var panel = world.faction_panel
+	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"] and panel.role_counts.size() == 6, "the sheet has the five rows: Unassigned, Gatherer, Hauler, Maker, Trader")
+	check(not panel.job_rows["guard"]["root"].visible, "the Guards row is hidden until a nest has been revealed")
+	var unassigned_before: int = world.sim.job_counts()["unassigned"]
+	panel.job_rows["hauler"]["plus"].pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["hauler"] == 1 and world.sim.job_counts()["unassigned"] == unassigned_before - 1 and panel.role_counts["hauler"].text == "1", "+ sends the count command and the count updates (%s)" % panel.role_counts["hauler"].text)
+	panel.job_rows["hauler"]["minus"].pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["hauler"] == 0 and panel.role_counts["hauler"].text == "0", "- sends the count command and the count updates")
+	var small := 0
+	for role in panel.job_rows:
+		for key in ["minus", "plus"]:
+			var button: Button = panel.job_rows[role][key]
+			if button.custom_minimum_size.x < 48.0 or button.custom_minimum_size.y < 48.0:
+				small += 1
+	check(small == 0 and panel.balance_button.custom_minimum_size.y >= 44.0, "touch sizes: every - and + is at least 48 px")
+	for pid in panel.pin_buttons:
+		if panel.pin_buttons[pid].custom_minimum_size.y < 48.0:
+			small += 1
+	check(small == 0, "and so is every Pin button")
+	panel.balance_button.pressed.emit()
+	world._update_hud()
+	check(world.sim.job_counts()["unassigned"] == 0, "[Balance for me] runs jobs balance: nobody is left Unassigned")
+	# Pinning through the person row: Pin steps through the buildings and back to automatic.
+	world.inventory.receive_worker("wood", 40)
+	world.inventory.receive_worker("scrap", 30)
+	check(world.settlement.place("well", spot(world.sim, "well"), false, []), "fixture: a well to pin to")
+	world.sim.sync_stations()
+	world._update_hud()
+	check(panel.pin_targets.size() == 1, "the Pin button knows the building to pin to (%s)" % str(panel.pin_targets))
+	panel.pin_buttons[1].pressed.emit()
+	check(world.sim.workers[1].workplace == panel.pin_targets[0] and world.sim.workers[1].requested_role == "maker", "[Pin to building] pins the person through their row")
+	world._update_hud()
+	check(world.sim.job_pins()["maker"] == 1 and panel.job_rows["maker"]["pinned"].text == "1 pinned", "the Maker row shows '1 pinned'")
+	panel.pin_buttons[1].pressed.emit()
+	check(world.sim.workers[1].workplace == "", "pressing Pin again returns them to automatic")
+	# The Guards row appears once a nest is revealed.
+	for nest in world.sim.nests.nests:
+		var section: Variant = nest.get("section", null)
+		if section is Vector2i:
+			world.sim.settlement.revealed[section] = true
+	world._update_hud()
+	check((not world.sim.nests.nests.is_empty()) == panel.job_rows["guard"]["root"].visible, "the Guards row shows once a nest is revealed")
+	world.queue_free()
+	await process_frame
+
 func _old_save() -> void:
 	var cfg := Config.load_data()
 	var world := MAIN.instantiate() as World
@@ -459,7 +675,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 18 and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17), "the save is schema 18 and v15 and v17 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 21 and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 21 (M4-02 saves open villages) and v15, v17, v18, v19 and v20 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

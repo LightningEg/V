@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase 3 (owner request 2026-12-08): scattered resource nodes, four jobs instead of eight
 ## roles, economy fixes (Settlers make metal/tools, idle people take waiting work, the hero
 ## takes station inputs from storage, more HQ storage per tier) and the build mode.
@@ -148,9 +149,7 @@ func _nodes() -> void:
 	check(f.live_count("scrap", true) <= int(f.cfg["scrap"]["max_live"]), "live scrap piles in the town never exceed the cap (%d)" % f.live_count("scrap"))
 	# Hero: gathers only from live nodes and each unit comes out of a node.
 	var h := make(9)
-	# M1-01: Unassigned people gather, so keep them off every good: only the hero takes from nodes here.
-	for kind in ["wood", "scrap", "food"]:
-		h.faction.set_target(kind, 0)
+	Build.stand_by(h, [0, 1, 2]) # Only the hero takes from nodes here.
 	var node_id := "wood_n0"
 	var at: Vector3 = h.fields.nodes[node_id]["point"]
 	h.hero.teleport(Vector3(at.x + 0.6, 0.8, at.z))
@@ -204,7 +203,7 @@ func _roles() -> void:
 	run(sim, 2)
 	check(sim.workers[0].role == "gatherer" and sim.workers[0].task in ["wood", "scrap"], "a Gatherer goes for the good that is lowest compared with its need, not food (%s)" % sim.workers[0].task)
 	check(sim.faction.first_assigned, "assigning a Gatherer counts for the opening objective")
-	# With every target met, a Gatherer carries a waiting delivery instead of standing idle.
+	# Without a harvestable field, a Gatherer can carry a waiting delivery.
 	var idle := make(22)
 	idle.inventory.storage_capacity = 400
 	for good in ["wood", "scrap", "planks"]:
@@ -212,8 +211,8 @@ func _roles() -> void:
 	var cell := spot(idle, "sawmill")
 	idle.settlement.place("sawmill", cell, false, [])
 	idle.sync_stations()
-	for kind in ["wood", "scrap", "food"]:
-		idle.faction.set_target(kind, 0)
+	for id in idle.fields.order:
+		idle.fields.nodes[id]["units"] = 0
 	assign(idle, 0, "gatherer")
 	run(idle, 5)
 	check(idle.workers[0].task == "transporter", "with nothing to gather a Gatherer hauls the sawmill's wood (%s)" % idle.workers[0].task)
@@ -227,6 +226,7 @@ func _roles() -> void:
 	mk.sync_stations()
 	var well := spot(mk, "well")
 	check(mk.place_site("well", well, false), "fixture: a well site")
+	Build.stand_by(mk, [1, 2])
 	assign(mk, 0, "maker")
 	run(mk, 3)
 	check(mk.workers[0].task in ["builder", "transporter"], "a Maker works: builds the open site or carries what it waits for (%s)" % mk.workers[0].task)
@@ -288,14 +288,8 @@ func _ui() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.ROLE_OPTIONS == ["unassigned", "gatherer", "hauler", "maker"], "a person's job is one of four choices: Unassigned, Gatherer, Hauler, Maker (Guard is separate; M1-01 folds Auto into Unassigned)")
+	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"], "the People sheet has a row for each job and Unassigned (Guard appears with a nest; M1-12)")
 	check(panel.group_of("wood") == "gatherer" and panel.group_of("builder") == "maker" and panel.group_of("operator") == "maker" and panel.job_name("transporter") == "Hauler", "old roles fold into the four jobs")
-	check(world.faction_command("all_auto", -1, "", 1), "Unassigned -> Auto runs")
-	var idle := 0
-	for w in world.sim.workers:
-		if w.requested_role == "idle":
-			idle += 1
-	check(idle == 0, "nobody is left unassigned")
 	world.inventory.receive_worker("wood", 30)
 	world.inventory.receive_worker("scrap", 30)
 	var cell := spot(world.sim, "sawmill")
@@ -303,17 +297,15 @@ func _ui() -> void:
 	world.sim.sync_stations()
 	for i in range(3):
 		world.sim.debug_admit_survivor()
-	check(world.faction_command("auto_split", -1, "", 1), "Balance for me runs")
+	check(world.faction_command("balance", -1, "", 1), "Balance for me runs (jobs balance)")
 	var groups := {}
 	for w in world.sim.workers:
 		var g: String = panel.group_of(w.requested_role)
 		groups[g] = int(groups.get(g, 0)) + 1
 	check(int(groups.get("maker", 0)) >= 1 and int(groups.get("hauler", 0)) >= 1 and int(groups.get("gatherer", 0)) >= 1, "the balance gives Makers for the station, Haulers and Gatherers (%s)" % str(groups))
-	var plan: Dictionary = world.job_split_plan()
-	var same := true
-	for w in world.sim.workers:
-		if plan.has(w.recruit_id) and plan[w.recruit_id] != w.requested_role:
-			same = false
+	var before_roles: Array = world.sim.workers.map(func(w): return w.requested_role)
+	world.faction_command("balance", -1, "", 1)
+	var same: bool = world.sim.workers.map(func(w): return w.requested_role) == before_roles
 	check(same, "pressing Balance again changes nothing")
 	world.queue_free()
 

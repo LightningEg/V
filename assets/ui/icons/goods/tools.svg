@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- goods/tools: tools -->
-  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M14 52 L40 26" fill="none" stroke="#2B2B28" stroke-width="9"/>
-    <path d="M14 52 L40 26" fill="none" stroke="#A9774F" stroke-width="5"/>
-    <path d="M34 14 L50 30 L44 36 L28 20 Z" fill="#8C8C86"/>
-    <path d="M50 52 L26 28" fill="none" stroke="#2B2B28" stroke-width="9"/>
-    <path d="M50 52 L26 28" fill="none" stroke="#B4B2A9" stroke-width="5"/>
-    <path d="M14 20 A9 9 0 1 0 26 30 L22 24 L18 26 L14 20 Z" fill="#B4B2A9"/>
-  </g>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="64"
+  height="64"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#B9BFC2"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" />
 </svg>

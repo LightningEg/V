@@ -17,6 +17,8 @@ var site_button: Button
 var fetch_button: Button
 var _buttons: VBoxContainer
 var _touches: Dictionary={}
+var _navigation_inset := 0.0
+var _context_action := "retreat"
 
 func _ready() -> void:
 	layer = 3
@@ -37,7 +39,8 @@ func _ready() -> void:
 	attack_button.button_down.connect(func(): attack_changed.emit(true))
 	attack_button.button_up.connect(func(): attack_changed.emit(false))
 	dash_button = _button("Dash","dash")
-	return_button = _button("Retreat","retreat")
+	return_button = _button("Retreat", "")
+	return_button.pressed.connect(func(): command.emit(_context_action))
 	manage_button = _button("Manage","manage")
 	practice_button=_button("Practice fight","practice")
 	site_button=_button("Explore site","site")
@@ -66,7 +69,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false) -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false, calm_nest_attack: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -75,29 +78,46 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	action_button.visible = available and not fighting
 	auto_button.visible = fighting
 	auto_button.text = "Auto ON" if auto else "Auto OFF"
-	if attack_button.visible and (not fighting or auto or blocked):
+	var can_attack := (fighting and not auto) or calm_nest_attack
+	if attack_button.visible and (not can_attack or blocked):
 		attack_changed.emit(false)
-	attack_button.visible = fighting and not auto
+	attack_button.visible = can_attack
 	dash_button.visible = fighting
 	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
-	return_button.text="Retreat" if fighting else ("Stop walk" if walking else "Return HQ")
+	return_button.text = "Retreat" if fighting else ("Stop walk" if walking else "Return to HQ")
+	return_button.disabled = false
+	_context_action = "retreat"
 	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	fetch_button.visible=fetch and not fighting and not walking
 	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")
 
+func show_context(action: String, caption: String, available: bool = true) -> void:
+	return_button.show()
+	return_button.text = caption
+	return_button.disabled = not available
+	_context_action = action
+
 func cancel() -> void:
 	joystick.cancel()
 	_touches.clear()
 	attack_changed.emit(false)
 
+func set_navigation_inset(value: float) -> void:
+	if _navigation_inset == value:
+		return
+	_navigation_inset = value
+	joystick.bottom_inset = value
+	joystick.queue_redraw()
+	_apply_safe_area()
+
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	_buttons.offset_left=-170-m.z
 	_buttons.offset_right=-m.z
-	_buttons.offset_top=-220-m.w
-	_buttons.offset_bottom=-m.w
+	_buttons.offset_top=-220-m.w-_navigation_inset
+	_buttons.offset_bottom=-m.w-_navigation_inset
 
 # Explicit touch dispatch allows a second finger to hold attack while the
 # first controls the joystick. Mouse-emulated duplicates are swallowed only

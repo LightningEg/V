@@ -23,6 +23,9 @@ static func can_fight(sim) -> bool:
 static func foes(sim) -> Array:
 	var out: Array = sim.enemies.duplicate() if sim.combat_active else []
 	out.append_array(sim.nests.engaged_enemies())
+	var calm_nest: Dictionary = sim.nests.calm_hero_nest()
+	if not calm_nest.is_empty():
+		out.append_array(calm_nest["enemies"])
 	return out
 
 static func _by_id(sim, id: int):
@@ -34,7 +37,7 @@ static func _by_id(sim, id: int):
 ## Start an attack if allowed. The swing resolves at the impact tick.
 static func begin_attack(sim) -> bool:
 	var hero = sim.hero
-	if not can_fight(sim) or hero.attack_cooldown > 0.0:
+	if hero.attack_cooldown > 0.0 or (not can_fight(sim) and sim.nests.calm_hero_nest().is_empty()):
 		return false
 	var windup := windup_for(sim)
 	hero.attack_phase = "windup"
@@ -118,6 +121,8 @@ static func tick(sim, delta: float) -> void:
 			hero.attack_phase = "idle"
 	var valley: bool = not sim.combat_active and sim.nests.hero_engaged()
 	if not sim.combat_active and not valley:
+		if hero.attack_held and hero.attack_phase == "idle" and not sim.nests.calm_hero_nest().is_empty():
+			begin_attack(sim)
 		return
 	if sim.combat_active:
 		sim.separate_enemies(delta)

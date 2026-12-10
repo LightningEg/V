@@ -26,7 +26,9 @@ func check(ok: bool, caption: String) -> void:
 
 func make(seed_value: int = 41) -> SimWorld:
 	var sim := SimWorld.new()
-	sim.setup(Config.load_data(), seed_value)
+	var config := Config.load_data()
+	config["clock"]["default_difficulty"] = "standard"
+	sim.setup(config, seed_value)
 	sim.daynight.enabled = false
 	return sim
 
@@ -334,7 +336,8 @@ func _ui() -> void:
 	world.sim.settlement.revealed[nest["section"]] = true
 	world._refresh_nest_views()
 	check(world.get_node("ValleyNests").get_child(0).visible, "and show once explored")
-	check(world.hud.tab_buttons.has("groups") and world.hud.tab_buttons["groups"].visible, "a Guards tab sits in management")
+	# M2-01 moved Guards from a top tab into the menu's More list; the old tab-button rule is replaced.
+	check(world.hud.more_buttons.has("groups") and world.hud.more_buttons["groups"].visible, "Guards sits in the menu's More list")
 	world.management_open = true
 	world.hud.management_tab = "groups"
 	world._update_hud()

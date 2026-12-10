@@ -52,13 +52,13 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
-	_label(col,"TRADE ROUTES",21)
+	_label(col,"Trade routes",21)
 	help_label=_label(col,"",15)
 	routes_box=VBoxContainer.new()
 	routes_box.add_theme_constant_override("separation",4)
 	col.add_child(routes_box)
 	col.add_child(HSeparator.new())
-	_label(col,"NEW ROUTE",17)
+	_label(col,"New route",17)
 	hauler_button=_button(col,"",func():hauler_pick+=1)
 	village_button=_button(col,"",_next_village)
 	sell_button=_button(col,"",func():sell_pick+=1)
@@ -155,7 +155,7 @@ func refresh(world,show_panel: bool) -> void:
 	var slots: int=nb.trade_slots()
 	var used: int=nb.trade_routes_used()
 	if slots==0:
-		help_label.text="%d coins. Build a Trading post (Build tab) to send Haulers trading with villages you have found." % nb.coins
+		help_label.text="%d coins. Build a Trading post (Build tab) to send Haulers trading with villages you have visited." % nb.coins
 	else:
 		help_label.text="%d coins · routes %d/%d in use. A Hauler on a route walks to the village, sells what is above your line and buys what is below it." % [nb.coins,used,slots]
 	# Active routes.
@@ -196,11 +196,11 @@ func refresh(world,show_panel: bool) -> void:
 			_haulers.append(w.recruit_id)
 	_villages=[]
 	for id in nb.order:
-		if nb.found(id):
+		if nb.opened(id):
 			_villages.append(id)
 	hauler_button.text="Hauler: "+(_who(sim,_haulers[hauler_pick%_haulers.size()]) if not _haulers.is_empty() else "none (People tab: set someone to Hauler)")
 	if _villages.is_empty():
-		village_button.text="Village: none found yet (explore the valley)"
+		village_button.text="Village: visit a stall first"
 		_sells=[""]
 		_buys=[""]
 	else:

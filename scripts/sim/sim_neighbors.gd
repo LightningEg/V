@@ -20,6 +20,7 @@ var places: Dictionary = {}
 var order: Array = []
 var coins := 0
 var trades := 0
+var _opened: Dictionary = {}
 ## Blueprints already bought, by settlement: "id:building" -> true.
 var bought: Dictionary = {}
 
@@ -85,6 +86,7 @@ func place(seed_value: int) -> void:
 	setup_places(choose_sections(data, seed_value))
 
 func setup_places(sections: Dictionary) -> void:
+	_opened.clear()
 	places = {}
 	order = []
 	for n in data["neighbors"]:
@@ -114,6 +116,19 @@ func at_post() -> String:
 		if found(id) and Rules.planar_delta(sim.hero.position, post(id)).length() <= float(data.get("trade_reach", 3.0)):
 			return id
 	return ""
+
+## Discovery shows the village on the map. Only the hero can open its stall.
+func opened(id: String) -> bool:
+	return _opened.has(id)
+
+func visit_stall() -> void:
+	if sim.risk.is_active():
+		return
+	var id := at_post()
+	if id.is_empty() or opened(id):
+		return
+	_opened[id] = true
+	sim.emit_event({"type": "neighbor_opened", "id": id})
 
 # --- prices -------------------------------------------------------------------------------
 func _row(id: String, good: String) -> Dictionary:
@@ -159,6 +174,43 @@ func sell_total(id: String, good: String, qty: int) -> int:
 		total += sell_price_at(id, good, stock + i)
 	return total
 
+## Both quotes drift around their usual rate. Apply the market band before
+## the buy/sell spread and whole-coin rounding so target stock reads "fair".
+static func price_band(relative_price: float) -> String:
+	if relative_price < 0.85:
+		return "cheap"
+	if relative_price > 1.15:
+		return "high"
+	return "fair"
+
+func stall_snapshot() -> Dictionary:
+	var id := at_post()
+	if id.is_empty():
+		return {}
+	var village := def(id)
+	var cargo: Dictionary = sim.inventory.cargo_snapshot()
+	var stock: Dictionary = places[id]["stock"]
+	var sells: Array[Dictionary] = []
+	for good in village["sells"]:
+		var have: int = stock[good]
+		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have)),
+			"buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
+	var buys: Array[Dictionary] = []
+	for good in village["wants"]:
+		var have: int = stock[good]
+		var carried: int = cargo.get(good, 0)
+		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_factor(id, good, have)), "carried": carried}
+		if carried > 0:
+			row["sell_one"] = sell_problem(id, good, 1)
+			row["sell_all"] = sell_problem(id, good, carried)
+		buys.append(row)
+	var blueprints: Array[Dictionary] = []
+	for building in village["blueprints"]:
+		blueprints.append({"kind": building, "price": village["blueprints"][building],
+			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
+	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
+		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity}
+
 # --- trading ------------------------------------------------------------------------------
 func buy_problem(id: String, good: String, qty: int) -> String:
 	if not places.has(id) or not def(id)["sells"].has(good) or qty < 1:
@@ -195,6 +247,7 @@ func buy(id: String, good: String, qty: int) -> Dictionary:
 		return {"ok": false, "reason": "Your backpack is full."}
 	coins -= cost
 	places[id]["stock"][good] = int(places[id]["stock"][good]) - qty
+	visit_stall()
 	trades += 1
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": qty, "coins": -cost})
 	return {"ok": true, "reason": "Bought %d %s for %d coins." % [qty, good, cost]}
@@ -207,6 +260,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	sim.inventory.remove_cargo(good, qty)
 	coins += paid
 	places[id]["stock"][good] = int(places[id]["stock"][good]) + qty
+	visit_stall()
 	trades += 1
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
 	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
@@ -229,6 +283,7 @@ func buy_blueprint(id: String, building: String) -> Dictionary:
 	coins -= int(def(id)["blueprints"][building])
 	sim.settlement.grant_blueprint(building)
 	bought["%s:%s" % [id, building]] = true
+	visit_stall()
 	trades += 1
 	sim.emit_event({"type": "neighbor_trade", "id": id, "blueprint": building})
 	return {"ok": true, "reason": "Bought the %s blueprint." % building.replace("_", " ")}
@@ -288,6 +343,8 @@ func route_problem(worker_id: int, rule: Dictionary) -> String:
 	var id := str(rule.get("trade", ""))
 	if not places.has(id) or not found(id):
 		return "Find that village first (walk there)."
+	if not opened(id):
+		return "Visit the stall first."
 	var sell := str(rule.get("sell", ""))
 	var buy := str(rule.get("buy", ""))
 	if sell == "" and buy == "":
@@ -306,6 +363,8 @@ func route_problem(worker_id: int, rule: Dictionary) -> String:
 
 ## A hauler standing at the post sells what it carries (what they take). Returns units sold.
 func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
+	if not opened(id):
+		return 0
 	var n := mini(qty, room_for(id, good))
 	while n > 0 and sell_total(id, good, n) < 1:
 		n -= 1
@@ -320,6 +379,8 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 
 ## A hauler buys into its own pack with the town's coins. Returns units bought.
 func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
+	if not opened(id):
+		return 0
 	var n := affordable(id, good, qty)
 	if n <= 0:
 		return 0
@@ -335,9 +396,9 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys()}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened)}
 
-static func valid_data(record: Variant, neighbor_data: Dictionary) -> bool:
+static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
 		return false
 	if not record.get("trades") is int or int(record["trades"]) < 0 or not record.get("places") is Dictionary or not record.get("bought") is Array:
@@ -364,6 +425,15 @@ static func valid_data(record: Variant, neighbor_data: Dictionary) -> bool:
 	for key in record["bought"]:
 		if not key is String or str(key).length() > 48:
 			return false
+	if not legacy:
+		var visited: Variant = record.get("opened")
+		if not visited is Array or visited.size() > record["places"].size():
+			return false
+		var seen := {}
+		for id in visited:
+			if not id is String or not record["places"].has(id) or seen.has(id):
+				return false
+			seen[id] = true
 	return true
 
 static func sections_of(record: Dictionary) -> Dictionary:
@@ -383,6 +453,9 @@ func restore(record: Dictionary) -> bool:
 		order.append(id)
 	coins = int(record["coins"])
 	trades = int(record["trades"])
+	_opened.clear()
+	for id in record["opened"]:
+		_opened[id] = true
 	bought = {}
 	for key in record["bought"]:
 		bought[str(key)] = true

@@ -1,4 +1,5 @@
 extends SceneTree
+const Build = preload("res://tests/build_helper.gd")
 ## Phase 2 M5: transporter routes, storage rules, desire paths and paving, backpacks.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -80,6 +81,7 @@ func _run() -> void:
 	var depot := place_near(routes, "depot", Vector3(0, 0, 8), 8.0)
 	var shelter := place_near(routes, "shelter", Vector3(-4, 0, 8), 8.0)
 	check(depot != "" and shelter != "", "fixture: a depot and a shelter")
+	Build.stand_by(routes, [1, 2])
 	assign(routes, 0, "transporter")
 	var wood_hq_before: int = routes.inventory.holder_stock("hq")["wood"]
 	var wood_baseline := everywhere(routes, "wood")
@@ -242,9 +244,7 @@ func _run() -> void:
 	check(not cmd(packs, {"cmd": "jobs", "action": "recipe", "station": workshop, "recipe": "tools"})["ok"] and ws.recipe_id == "backpack_12", "a station holding goods refuses to switch (nothing stranded)")
 	var planks_total := everywhere(packs, "planks")
 	var scrap_total := everywhere(packs, "scrap")
-	# M1-01: Unassigned people gather, so nobody may gather while goods are counted.
-	for kind in ["wood", "scrap", "food"]:
-		packs.faction.set_target(kind, 0)
+	Build.stand_by(packs, [2])
 	assign(packs, 0, "operator")
 	assign(packs, 1, "transporter")
 	run(packs, 2500)
@@ -306,6 +306,8 @@ func _run() -> void:
 	world.sim.assign_pack(2, 12)
 	world.sim.strategy.equip_hero_pack()
 	world.sim.settlement.paved[Vector2i(13, 12)] = true
+	# The fixture inserts a finished paved cell directly, so apply its navigation effect too.
+	world.sim.paths.mark_dirty()
 	for i in range(1500):
 		world.sim.step()
 	var path := "user://m5-regression.dat"

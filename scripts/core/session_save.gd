@@ -3,6 +3,8 @@ const Valley = preload("res://scripts/core/valley.gd")
 # Binary variant snapshots, no object decoding, bounded reads, checksum and
 # backup rotation. Decode into staged models before touching the active world.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
+const UiProgress=preload("res://scripts/ui/ui_progress.gd")
+const UiTeaching=preload("res://scripts/ui/ui_teaching.gd")
 const Strategy=preload("res://scripts/systems/strategy.gd")
 const Economy=preload("res://scripts/systems/faction_economy.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
@@ -10,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=18
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
+const VERSION:=21
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
 const Caravans=preload("res://scripts/sim/sim_caravans.gd")
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
@@ -53,6 +55,8 @@ static func capture(world) -> Dictionary:
 		"consumed":world.sim.construction_consumed.duplicate(),
 		"sites":world.settlement.sites.map(func(site):
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
+		"plans":world.settlement.plans_snapshot().map(func(plan):
+			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
 		"blueprints":world.settlement.blueprints.keys(),
 		"housing":world.sim.housing.snapshot(),
 		"daynight":world.sim.daynight.snapshot(),
@@ -69,7 +73,7 @@ static func capture(world) -> Dictionary:
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
-		"nest_cleared":world.nest_cleared,
+		"nest_cleared":world.nest_cleared,"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),
 		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -325,6 +329,25 @@ static func _migrate_v18(data: Dictionary) -> void:
 			if str(id).begins_with("camp_") and ledger["holders"][id] is Dictionary:
 				ledger["holders"][id]["filter"]=["wood","scrap","food"]
 
+## v19 (M2-11): the screen remembers what it has revealed. An older save has revealed nothing yet; the world
+## reveals everything the save already qualifies for on its first look.
+static func _migrate_v19(data: Dictionary) -> void:
+	data["ui"]={"revealed":[]}
+
+## v21: old saves recorded blueprint sellers but only a global count for goods trades.
+## If any trades cannot be attributed, grandfather the revealed villages that could have traded.
+static func _migrate_v21(neighbors: Dictionary, fog: Array) -> void:
+	var opened: Array = []
+	for purchase in neighbors["bought"]:
+		var id: String = purchase.get_slice(":", 0)
+		if neighbors["places"].has(id) and not opened.has(id):
+			opened.append(id)
+	if int(neighbors["trades"]) > neighbors["bought"].size():
+		for id in neighbors["places"]:
+			if fog.has(neighbors["places"][id]["section"]) and not opened.has(id):
+				opened.append(id)
+	neighbors["opened"] = opened
+
 static func _rename_huts(value: Variant, regex: RegEx) -> Variant:
 	if value is Dictionary:
 		var out:={}
@@ -378,6 +401,10 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v17(data)
 		if source_schema<18:
 			_migrate_v18(data)
+		if source_schema<19:
+			_migrate_v19(data)
+		if source_schema<20:
+			data["plans"]=[]
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -388,6 +415,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		if not data.get(key) is Array:
 			return {}
 	if not data.get("sound") is bool:
+		return {}
+	if data.has("ui") and (not UiProgress.valid_data(data["ui"]) or (data["ui"].has("teach") and not UiTeaching.valid_data(data["ui"]["teach"]))):
 		return {}
 	var consumed: Variant=data.get("consumed",{})
 	if not consumed is Dictionary:
@@ -426,9 +455,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			for good in n["wants"]:
 				start_stock[good]=int(n["wants"][good]["target"])
 			fresh_places[str(n["id"])]={"section":fresh_sections[str(n["id"])],"stock":start_stock}
-		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[]}
-	if not Neighbors.valid_data(neighbor_record,neighbor_data):
+		neighbor_record={"coins":0,"trades":0,"places":fresh_places,"bought":[],"opened":[]}
+	if not Neighbors.valid_data(neighbor_record,neighbor_data,source_schema<21):
 		return {}
+	if source_schema<21:
+		_migrate_v21(neighbor_record,fog)
 	data["neighbors"]=neighbor_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
@@ -456,6 +487,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if not Housing.valid_data(housing_data,town,cfg["content"]):
 		return {}
 	data["housing"]=housing_data
+	town.tier = housing_data["tier"]
+	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
+		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
 	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
