@@ -339,6 +339,22 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
 		return "camera overview sizes must satisfy min <= size <= max"
+	return validate_follow_camera(cam)
+
+## Master 6.11 follow camera (perspective). The keys are optional so older balance files that only
+## carry height/offset_z keep working (the rig derives pitch and distance from them); when present
+## they must make a sane rig: FOV 20-70 deg, pitch 25-85 deg, min <= distance <= max, small lead.
+static func validate_follow_camera(cam: Dictionary) -> String:
+	var limits := {"fov": [20.0, 70.0], "pitch": [25.0, 85.0], "distance": [4.0, 40.0], "distance_min": [4.0, 40.0], "distance_max": [4.0, 40.0], "focus_ahead": [0.0, 6.0], "lead": [0.0, 4.0], "zoom_ease_seconds": [0.0, 1.0], "transition_seconds": [0.0, 2.0]}
+	for key in limits:
+		if not cam.has(key):
+			continue
+		var value: Variant = cam[key]
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) < float(limits[key][0]) or float(value) > float(limits[key][1]):
+			return "Invalid camera.%s (%s..%s)" % [key, str(limits[key][0]), str(limits[key][1])]
+	var dist := float(cam.get("distance", Vector2(float(cam.get("offset_z", 14.0)), float(cam.get("height", 14.0))).length()))
+	if float(cam.get("distance_min", dist)) > dist or float(cam.get("distance_max", dist)) < dist:
+		return "camera follow distances must satisfy distance_min <= distance <= distance_max"
 	return ""
 
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]

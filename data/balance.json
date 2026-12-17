@@ -26,7 +26,16 @@
     "overview_size": 30,
     "overview_min_size": 16,
     "overview_max_size": 46,
-    "overview_pan_speed": 16
+    "overview_pan_speed": 16,
+    "fov": 38,
+    "pitch": 50,
+    "distance": 13,
+    "distance_min": 9,
+    "distance_max": 18,
+    "focus_ahead": 1.3,
+    "lead": 1.0,
+    "zoom_ease_seconds": 0.2,
+    "transition_seconds": 0.35
   },
   "gather": {
     "radius": 2,
