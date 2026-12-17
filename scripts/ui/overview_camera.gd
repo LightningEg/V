@@ -3,6 +3,9 @@ extends RefCounted
 ## view (pan, zoom, tap to select) unlocked after `camera.overview_unlock_seconds`
 ## of sim time. Pinching in past the minimum size, moving the hero, or tapping the
 ## hero snaps back. Pure input/state logic; the world applies it to the Camera3D.
+## Master 6.11: the follow view is a perspective camera (scripts/world/camera_rig.gd) that
+## eases up into this orthographic, straight-down map; `size` is the map's width in metres
+## and `follow_size` the ground width the follow view shows at the hero (kept by the rig).
 var active := false
 var focus := Vector3.ZERO
 var size := 30.0
@@ -45,7 +48,7 @@ func pan(world_delta: Vector3) -> void:
 	if active:
 		focus += Vector3(world_delta.x, 0.0, world_delta.z)
 
-## Camera ortho size to render with.
+## Ground width to show: the map's ortho size, or the follow view's width at the hero.
 func view_size() -> float:
 	return size if active else follow_size
 

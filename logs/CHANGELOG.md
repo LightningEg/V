@@ -719,3 +719,23 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
   - the guide checklist is still the legacy one;
   - the long bot runs were not run (no pacing change).
 
+
+## 2026-12-17 — Camera rig, master 6.11 (branch `s1-camera-rig`)
+- New `scripts/world/camera_rig.gd` (view only, never touches the sim). Follow view: perspective, FOV 38 (horizontal, KEEP_WIDTH), 50 deg pitch, 13 m, yaw 0 so the joystick stays screen-relative (screen-up = world -Z). The look point sits 1.3 m ahead, so the hero is a little below screen centre (y ≈ 544 of 960, clear of the HUD and joystick). A smoothed 1 m lead in the walking direction. Wheel/pinch zoom moves the follow distance between 9 and 18 m with a 0.2 s ease.
+- Overview: zooming out past 18 m opens the existing orthographic map. Pitch and height blend over 0.35 s to straight down at the map's width, then the projection flips (no pop on the ground plane). Pinching in past the map minimum returns to the hero at 18 m. `overview_camera.gd` semantics are unchanged (enter/leave, tap hero, moving snaps back).
+- Camera consumers: overview drag-pan now pans by exact ground points (no `camera.size` metres-per-pixel). Picking already used `project_ray_*`. Near/far are 0.2/200 m.
+- `data/balance.json` "camera" gains fov, pitch, distance(_min/_max), focus_ahead, lead, zoom_ease_seconds and transition_seconds. All are optional and range-checked in `balance_config.gd` (pitch 45-85 keeps the horizon out of frame). Legacy height/offset_z still derive a rig.
+- Tests updated to the new truth, not run (owner: build only, test after all rounds): `milestone_b_tests` (perspective/FOV/pitch/distance/framing, picking round-trips in both modes, eased zoom, follow→map→follow switch, lead, config validation) and `visual_smoke` (follow view is perspective FOV 38). New look-check script `tests/audit/cam_rig_preview.gd`.
+- Evidence: Godot import/parse check, plus one xvfb software-GL render of `cam_rig_preview.gd` (follow, near, far, half blend, map). No gate, no suites, no device.
+
+## 2026-12-17 — Stage 1 backdrop: sky, valley rim, mist fog, build-only grid (branch `s1-backdrop`)
+- Scope: [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) §4 V2, so the 6.11 perspective camera (built in parallel on another branch) never sees a void. View only: no sim, save or economy change.
+- New `scripts/view/look/backdrop.gd` (hooks in `bootstrap_world.gd`: `Backdrop.install`, `set_daylight`, `fog_mesh`/`fog_material`, `set_grid_visible`):
+  - gradient sky shader (Compatibility-safe, radiance 32, ambient/reflections stay on the LookPass colours) whose horizon colour is the fog colour and follows day/night;
+  - depth fog for perspective cameras, measured past the point the camera looks at (clear town at any zoom, far ridge melts into the horizon); the ortho follow view keeps the old faint exponential haze; ortho views wider than 15 m (overview map) draw without fog;
+  - `ValleyRim`: one vertex-coloured, flat-shaded mesh (one draw call, no collision, no shadows): a flat 10 m grass band past the walls, a ring of low hills and a far ridge, with winter snow;
+  - unexplored land drawn as soft pale mist cushions (one shared shader, 3.7 m high, soft edges only toward revealed land, alpha 0.93) instead of black slabs; `fogged_sections()` and the cover nodes `Fog_x_y` are unchanged;
+  - grid lines on owned land shown only in build mode. Claimed-section grid lines now get unique names (they were all auto-renamed duplicates of "GridX"/"GridZ").
+- `tests/phaseA_tests.gd`: regressions for the rim, sky background, mist covers and the build-mode-only grid.
+- Evidence: Godot 4.4.1 import/parse clean; four scratch renders (xvfb software GL, a camera-only perspective swap in a scratch script) of the follow, wide, edge, pinch-out and top-down ortho views and build mode. The rim was first invisible from above (triangles wound counter-clockwise); fixed. Tests were NOT run (owner: build now, test after every round).
+- Limitations: no phone test; draw calls in the audit town at 50° follow went 639 → 569 (hidden claimed grid lines), the rim adds 1 and the sky pass is new; mist on a low camera standing over fogged land reads as a flat white sheet (the hero normally reveals land by walking).

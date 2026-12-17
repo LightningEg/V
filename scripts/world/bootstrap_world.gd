@@ -9,6 +9,7 @@ const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
+const CameraRig = preload("res://scripts/world/camera_rig.gd")
 const SelectionCard = preload("res://scripts/ui/selection_card.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const UiProgress = preload("res://scripts/ui/ui_progress.gd")
@@ -51,6 +52,7 @@ const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
+const Backdrop := preload("res://scripts/view/look/backdrop.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
@@ -64,12 +66,14 @@ var config: Dictionary = {}
 var player: PlayerScript
 var camera: Camera3D
 var overview: OverviewCamera = OverviewCamera.new()
+## Master 6.11 follow camera (perspective) and its blend into the overview map.
+var camera_rig: CameraRig = CameraRig.new()
 var selection: Dictionary = {}
 var selection_card: SelectionCard
 var _press_position := Vector2.ZERO
 var _press_usec := 0
 var _press_blocked := false
-const CAMERA_FOCUS_BIAS:=Vector3(0,0,-1.3)
+## Follow camera position relative to the hero at rest (no lead), kept in step with the zoom.
 var camera_offset := Vector3(0, 14, 14)
 var inventory: Inventory:
 	get: return sim.inventory
@@ -316,11 +320,14 @@ func _ready() -> void:
 	add_child(player)
 	camera = Camera3D.new()
 	camera.name = "Camera"
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	# KEEP_WIDTH: the FOV (and the overview size) span the screen width, so a portrait phone
+	# shows the same ground width as a tablet and the playfield grows downwards.
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = 13.2
-	overview.configure(camera_config, camera.size)
-	camera_offset = Vector3(0, float(camera_config["height"]), float(camera_config["offset_z"]))+CAMERA_FOCUS_BIAS
+	camera_rig.configure(camera_config, float(player_config["move_speed"]))
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = camera_rig.fov
+	overview.configure(camera_config, camera_rig.follow_width())
+	camera_offset = camera_rig.follow_offset(camera_rig.view_distance)
 	add_child(camera)
 	camera.current = true
 	_update_camera()
@@ -493,6 +500,7 @@ func _ready() -> void:
 	build_grid.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(build_grid)
 	build_grid.hide()
+	Backdrop.set_grid_visible(self,false)
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
@@ -507,6 +515,7 @@ func _ready() -> void:
 		display_profile.mode="detail"
 	display_profile.apply(self)
 	LookPass.install(self)
+	Backdrop.install(self)
 	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
@@ -551,11 +560,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if paused_game:
 		if code == KEY_O and _planning_available():
-			set_overview(not overview.active)
+			set_overview(not overview.active,true)
 		return
 	match code:
 		KEY_O:
-			set_overview(not overview.active)
+			set_overview(not overview.active,true)
 		KEY_SHIFT:
 			dash()
 		KEY_E:
@@ -578,7 +587,7 @@ func _physics_process(delta: float) -> void:
 	if autonomy.speed>1 and (not _can_accelerate() or _has_move_intent() or management_open):
 		_stop_observation("Observation canceled.",false)
 	if overview.active and _has_move_intent():
-		set_overview(false)
+		set_overview(false,true)
 	_tick_return()
 	if guided_return:
 		if sim.hero.position.distance_to(guide_last_position)>0.04:
@@ -1007,6 +1016,7 @@ func _update_daylight() -> void:
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
 	LookPass.set_winter(winter)
+	Backdrop.set_daylight(self,night,winter)
 
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
 func _refresh_path_tiles() -> void:
@@ -1378,20 +1388,20 @@ func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInsta
 	add_child(result)
 	return result
 
+## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
-	var focus_point: Vector3=overview.focus if overview.active else player.global_position
-	var target := focus_point + camera_offset  # follow uses the view position (extrapolated)
-	camera.global_position = target if delta < 0.0 else camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
-	var wanted:=overview.view_size()
-	camera.size = wanted if delta < 0.0 else lerpf(camera.size, wanted, 1.0 - exp(-10.0 * delta))
-	# Keep the viewing angle fixed, including during smoothing.
-	camera.look_at(camera.global_position - camera_offset + CAMERA_FOCUS_BIAS, Vector3.UP)
+	# Follow uses the hero's drawn (interpolated) position; the lead uses the sim velocity.
+	camera_rig.step(delta, sim.hero.velocity, overview.active, overview.focus, overview.view_size())
+	camera_rig.apply(camera, player.global_position)
+	camera_offset = camera_rig.follow_offset(camera_rig.view_distance)
+	overview.follow_size = camera_rig.follow_width()
 
 ## Free overview map (optional). The follow-cam on the hero is always the default.
 func overview_unlocked() -> bool:
 	return overview.unlocked(sim.clock.seconds())
 
-func set_overview(on: bool) -> bool:
+## smooth: ease the camera between the follow view and the map (player input); otherwise settle at once.
+func set_overview(on: bool, smooth: bool = false) -> bool:
 	if on:
 		if not overview_unlocked() or overview.active:
 			return overview.active
@@ -1400,8 +1410,25 @@ func set_overview(on: bool) -> bool:
 	elif overview.active:
 		overview.leave()
 		notice="Following your hero."
-	_update_camera()
+	if not smooth:
+		_update_camera()
 	return overview.active
+
+## One zoom step from a pinch, magnify gesture or wheel (factor > 1 zooms in). In follow mode it
+## changes the follow distance; pushing out past the farthest distance opens the overview map,
+## and pinching in past the map's smallest size comes back to the hero at the farthest distance.
+func camera_zoom(factor: float) -> void:
+	if factor<=0.0 or is_equal_approx(factor,1.0):
+		return
+	if not overview.active:
+		if camera_rig.zoom(factor) and overview_unlocked():
+			set_overview(true,true)
+		return
+	overview.zoom(factor)
+	if not overview.active:
+		# The map left by itself (pinched in past its minimum): ease back down to the hero.
+		camera_rig.distance=camera_rig.distance_max
+		notice="Following your hero."
 
 func _ground_point(screen: Vector2) -> Variant:
 	return Plane(Vector3.UP,0.0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
@@ -1437,7 +1464,7 @@ func select_at_screen(screen: Vector2) -> bool:
 		return false
 	var point: Vector3=hit
 	if not paused_game and overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
-		set_overview(false)
+		set_overview(false,true)
 		return true
 	var picked:=select_at_point(point)
 	if _pin_person>=0 and str(picked.get("type",""))=="building":
@@ -1642,18 +1669,9 @@ func _input(event: InputEvent) -> void:
 	# Two-finger pinch: fingers together zoom out (enters overview), apart zoom in.
 	var factor:=overview.touch_event(event)
 	if factor!=1.0 and player.touch_intent.length_squared()<=0.001 and not touch_attack:
-		if not overview.active and factor<1.0 and overview_unlocked():
-			set_overview(true)
-		if overview.active:
-			overview.zoom(factor)
-			if not overview.active:
-				set_overview(false)
+		camera_zoom(factor)
 	if event is InputEventMagnifyGesture:
-		if not overview.active and event.factor<1.0 and overview_unlocked():
-			set_overview(true)
-		overview.zoom(event.factor)
-		if not overview.active:
-			set_overview(false)
+		camera_zoom(event.factor)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not boot_ok or (paused_game and not _planning_available()) or not event is InputEventMouse:
@@ -1661,13 +1679,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index==MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
-			if not overview.active and overview_unlocked():
-				set_overview(true)
-			overview.zoom(1.0/1.12)
-		elif button.button_index==MOUSE_BUTTON_WHEEL_UP and button.pressed and overview.active:
-			overview.zoom(1.12)
-			if not overview.active:
-				set_overview(false)
+			camera_zoom(1.0/1.12)
+		elif button.button_index==MOUSE_BUTTON_WHEEL_UP and button.pressed:
+			camera_zoom(1.12)
 		elif button.button_index==MOUSE_BUTTON_LEFT and build_mode.active:
 			# Build mode: press on the outline and drag it, or tap the ground to move it there.
 			var ground: Variant=_ground_point(button.position)
@@ -1695,8 +1709,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_dragged=true
 			build_tap_world(drag_ground)
 	elif event is InputEventMouseMotion and overview.active and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and not overview.pinching():
-		var mpp:=camera.size/get_viewport().get_visible_rect().size.x
-		overview.pan(Vector3(-event.relative.x*mpp,0.0,-event.relative.y*mpp*1.414))
+		# Exact for any projection: the ground under the previous finger point moves to the new one.
+		var before: Variant=_ground_point(event.position-event.relative)
+		var after: Variant=_ground_point(event.position)
+		if before!=null and after!=null:
+			overview.pan((before as Vector3)-(after as Vector3))
 
 func auto_attack_once() -> int:
 	if not encounter_active or attack_cooldown > 0.0:
@@ -2075,6 +2092,7 @@ func begin_build_mode(kind: String) -> bool:
 	mobile.cancel()
 	_refresh_build_grid()
 	build_grid.show()
+	Backdrop.set_grid_visible(self,true)
 	move_build_ghost(start, suggestion.get("preview", {}))
 	notice="Build mode · drag the outline or tap the ground, then Place."
 	if overview_unlocked() and not overview.active:
@@ -2247,6 +2265,7 @@ func cancel_build_mode() -> void:
 	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
 	build_grid.hide()
+	Backdrop.set_grid_visible(self,false)
 	_build_drag=false
 	player.input_locked=management_open
 	if overview.active:
@@ -2651,32 +2670,29 @@ func _spawn_section(section: Vector2i) -> void:
 	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+		# Unique names: Backdrop.set_grid_visible finds the build-mode lines by their "Grid" prefix.
+		_box(territory_extra,"GridX_%d_%d_%d" % [section.x,section.y,i],Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
+		_box(territory_extra,"GridZ_%d_%d_%d" % [section.x,section.y,i],Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+	Backdrop.set_grid_visible(self,build_mode!=null and build_mode.active)
 
-## Phase A fog: a dark cover over each section the hero has not seen yet (view only; the sim
-## decides what is revealed). One box per section, removed when it is revealed.
+## Phase A fog: a soft mist cushion over each section the hero has not seen yet (view only; the
+## sim decides what is revealed). One cover per section, hidden when it is revealed; the cushion
+## shape (Backdrop.fog_mesh) softens only the sides that face revealed land.
 var fog_root: Node3D
 
 func _build_fog() -> void:
 	fog_root=Node3D.new()
 	fog_root.name="Fog"
 	add_child(fog_root)
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=Color(0.07,0.09,0.08,0.93)
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	var mesh:=BoxMesh.new()
-	mesh.size=Vector3(Valley.SECTION_SIZE,2.6,Valley.SECTION_SIZE)
+	var mat:=Backdrop.fog_material()
 	for section in Valley.all_sections():
 		if Valley.is_home(section):
 			continue
 		var cover:=MeshInstance3D.new()
 		cover.name="Fog_%d_%d" % [section.x,section.y]
-		cover.mesh=mesh
 		cover.material_override=mat
 		cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cover.position=Valley.section_center(section)+Vector3(0,1.3,0)
+		cover.position=Valley.section_center(section)
 		cover.set_meta("section",section)
 		fog_root.add_child(cover)
 	_refresh_fog()
@@ -2684,8 +2700,12 @@ func _build_fog() -> void:
 func _refresh_fog() -> void:
 	if fog_root==null:
 		return
+	var fogged:=func(s: Vector2i) -> bool: return not settlement.is_revealed(s)
 	for cover in fog_root.get_children():
-		cover.visible=not settlement.is_revealed(cover.get_meta("section"))
+		var section: Vector2i=cover.get_meta("section")
+		cover.visible=not settlement.is_revealed(section)
+		if cover.visible:
+			cover.mesh=Backdrop.fog_mesh(Backdrop.open_sides(section,fogged))
 
 ## Sections still under fog (tests and the map read this).
 func fogged_sections() -> Array:
