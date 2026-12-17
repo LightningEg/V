@@ -1539,14 +1539,20 @@ func _card_action(id: String) -> void:
 			if st!=null and not st.recipe_out.is_empty():
 				var product:String=str(st.recipe_out.keys()[0])
 				# Stage 1: +/- set an override starting from the limit in force (auto or not).
+				# Past the top (the town's storage) + means "no limit"; - from "no limit" comes back to the top.
 				var current:int=sim.job_board.effective_limit(product)
 				var step:=2
-				var next:int=(current+step) if id=="limit_up" else maxi(0,current-step) if current>=0 else 0
+				var top:int=sim.inventory.storage_capacity
+				var next:int=0
+				if id=="limit_up":
+					next=sim.job_board.NO_LIMIT if current<0 or current+step>top else current+step
+				else:
+					next=top if current<0 else maxi(0,current-step)
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":product,"amount":next})
-		"limit_auto":
+		"limit_auto","limit_none":
 			var st_auto=sim.stations.get(sid)
 			if st_auto!=null and not st_auto.recipe_out.is_empty():
-				result=_run_command({"cmd":"jobs","action":"max_stock","good":str(st_auto.recipe_out.keys()[0]),"amount":-1})
+				result=_run_command({"cmd":"jobs","action":"max_stock","good":str(st_auto.recipe_out.keys()[0]),"amount":-1 if id=="limit_auto" else sim.job_board.NO_LIMIT})
 		"demolish":
 			if _demolish_armed!=index:
 				_demolish_armed=index

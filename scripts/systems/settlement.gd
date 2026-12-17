@@ -227,22 +227,24 @@ func _storage_fillers(payment: Dictionary) -> String:
 	return ", ".join(names.slice(0,names.size()-1))+" and "+names[names.size()-1]
 
 ## Stage 1 (G1): is a land claim waiting only for goods? True when some section next to owned land
-## passes every other claim step. Derived each time from the world, never saved.
-func claim_pending(assigned: bool) -> bool:
+## passes every other claim step. Derived each time from the world, never saved. `can_pay` (section -> bool)
+## says whether the town can pay the claim's coins (outer valley land costs coins); a section it cannot
+## pay for is not pending. Without it, only the goods count.
+func claim_pending(assigned: bool, can_pay: Callable = Callable()) -> bool:
 	if not (has_building("depot") or has_building("guard_post")) or not opening_complete(assigned):
 		return false
 	for section in owned:
 		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 			var next: Vector2i=section+d
-			if adjacent(next) and _claim_gate_problems(next,assigned).is_empty():
+			if adjacent(next) and _claim_gate_problems(next,assigned).is_empty() and (not can_pay.is_valid() or bool(can_pay.call(next))):
 				return true
 	return false
 
 ## What the town is saving up for (good -> units to spend): the pending claim's cost plus the cost
 ## of the first waiting plan. The job board keeps this, plus the reserve, free of other uses.
-func pending_need(assigned: bool) -> Dictionary:
+func pending_need(assigned: bool, can_pay: Callable = Callable()) -> Dictionary:
 	var need:={}
-	if claim_pending(assigned):
+	if claim_pending(assigned, can_pay):
 		need=cost("claim")
 	if not plans.is_empty():
 		var head:=cost(str(plans[0]["kind"]))

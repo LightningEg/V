@@ -50,10 +50,13 @@ static func step(w, sim, delta: float) -> void:
 				w.job = {}
 				w.state = "waiting"
 			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
-				# A Maker leaves a station at once for a site that can take work (sites come first), and
-				# leaves one that cannot work (no inputs / output full) for any carry job.
+				# A Maker leaves a station at once for a site that can take work (sites come first, unless the
+				# houses or the next plan wait for this station's product: SimJobBoard.urgent_station), and
+				# leaves one that cannot work (no inputs / output full) for any carry job. Stage 1: it also
+				# leaves a station whose product reached its stock limit, or whose product nothing uses while
+				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave).
 				var here = sim.stations[w.job["station"]]
-				if sim.job_board.best_build_site(w) != "" or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()):
+				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here):
 					w.job = {}
 					w.task = ""
 					w._pick_task()
@@ -142,6 +145,9 @@ static func _pickup(w, sim) -> void:
 			if str(job["to"]["type"]) == "site":
 				# Reserved goods: only for this site, counted against its reservation.
 				got = sim.inventory.take_reserved(job["from"]["id"], good, amount, job["to"]["id"]) if sim.sites.has(job["to"]["id"]) else 0
+			elif str(job["to"]["type"]) == "holder" and not w.route_def.has("good"):
+				# Storage to storage (Camp stock, keep rules): the goods stay in stock, so no reserve limit.
+				got = sim.inventory.take_for_move(job["from"]["id"], good, amount)
 			else:
 				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":

@@ -151,6 +151,16 @@ func take_from_holder(id: String, kind: String, amount: int) -> int:
 	_holders[id]["stock"][kind] -= moved
 	return moved
 
+## Stage 1: take goods out of a holder to carry them into another storage holder (a Camp's store into a
+## warehouse, a keep rule). The goods stay the town's stock, so the reserve and the site promises do not
+## limit the move (take_from_holder would refuse them and a full Camp could never be emptied).
+func take_for_move(id: String, kind: String, amount: int) -> int:
+	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
+		return 0
+	var moved := mini(amount, int(_holders[id]["stock"][kind]))
+	_holders[id]["stock"][kind] -= moved
+	return moved
+
 # --- construction reservations -------------------------------------------------
 func site_reserved_total(kind: String) -> int:
 	var total := 0
