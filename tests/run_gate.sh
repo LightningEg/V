@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Local mirror of the headless CI gate. Desktop/headless only.
 #   GODOT=/path/to/godot tests/run_gate.sh          quick gate: every suite except the long bot runs (~3 min)
-#   GODOT=/path/to/godot tests/run_gate.sh --long   also the long bot runs (economy audit, reference bot, counts-only run)
+#   GODOT=/path/to/godot tests/run_gate.sh --long   also the long bot runs (economy audit, reference bot, counts-only run, Stage 1 acceptance)
 # Suites run in parallel (JOBS, default 4). Prints one line per suite and exits non-zero on any failure.
 GODOT="${GODOT:-godot}"
 LOGDIR="${LOGDIR:-/tmp/outpost-gate}"
 JOBS="${JOBS:-4}"
 mkdir -p "$LOGDIR"
-QUICK="run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests r1_m0_tests r1_m1_tests r1_m2_tests r1_m4_tests v2_tests v2_ui_tests stage0_tests stage1_tests"
-LONG="econ_tests m7_report r1_m1_run"
+QUICK="run_tests audit_p1 p2_tests live_playtest mobile_tests p3_tests p31_tests p32_tests p4_tests coherence_tests p5_tests p6_demo polish_tests release_tests sim_tests milestone_b_tests jobs_tests construction_tests content_tests barter_tests m2_tests look_tests m3_tests m4_tests m5_tests m6_tests ui_tests wo_tests phase3_tests phase0_tests phaseA_tests phaseB_tests phaseC_tests phaseD_tests r1_m0_tests r1_m1_tests r1_m2_tests r1_m4_tests v2_tests v2_ui_tests stage0_tests stage1_tests bot_tests"
+LONG="econ_tests m7_report r1_m1_run stage1_run"
 suites="$QUICK"
 [ "${1:-}" = "--long" ] && suites="$QUICK $LONG"
 
@@ -16,7 +16,7 @@ run_one() {
   t=$1
   [ -f "tests/$t.gd" ] || exit 0
   extra=""; [ "$t" = p6_demo ] && extra="--fixed-fps 60"
-  limit=240; case "$t" in m4_tests|r1_m1_run|econ_tests|m7_report) limit=600;; esac
+  limit=240; case "$t" in m4_tests|r1_m1_run|econ_tests|m7_report|stage1_run) limit=600;; esac
   timeout $limit "$GODOT" --headless $extra --path . --script "res://tests/$t.gd" > "$LOGDIR/$t.log" 2>&1
   rc=$?
   bad=$(grep -cE 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' "$LOGDIR/$t.log")
