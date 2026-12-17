@@ -17,6 +17,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [11_GREAT_GAME_PLAN.md](11_GREAT_GAME_PLAN.md) | Draft "trading valley" plan: clear production, neighbor settlements with traits, automated trade routes, combat that matters, big valley with fog (owner decisions pending) |
 | [12_VALLEY_BLUEPRINT.md](12_VALLEY_BLUEPRINT.md) | Seed-41 region map, gameplay flow, implementation briefs, acceptance cases and owner proposals |
 | [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) | **Current plan (2026-12-08):** R1 scope decisions and milestones M0–M6; cards in [`../tasks/`](../tasks/README.md) |
+| [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) | **Audit of `main` (2026-12-17):** visual and gameplay findings with bot evidence, bug list, staged gameplan (loop → cut → beauty) and owner questions. A proposal until the owner answers |
 | [CHANGELOG.md](CHANGELOG.md) | Append-only handoff entries for future AI developers |
 
 ## Which source wins?
