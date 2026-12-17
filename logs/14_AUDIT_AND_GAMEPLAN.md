@@ -2,7 +2,7 @@
 
 Audit of `main` at `ca36f4a` (V2 Frontier & Trade). This file holds the findings, the staged plan and the owner questions. The illustrated version with screenshots is the private claude.ai page "Outpost audit and gameplan" (https://claude.ai/artifact/HT2mouY9YzVf2dxufabk7y, visible to its owner only).
 
-**Status of this plan:** a proposal. Nothing here changes the approved design until the owner answers §6. It does not replace `13_R1_EXECUTION_PLAN.md`. It reorders and adds to it (§5 maps each stage to the cards).
+**Status of this plan:** questions 1–4 were answered by the owner on 2026-12-17 (see the box in §6). Questions 5–8 are still open. It does not replace `13_R1_EXECUTION_PLAN.md`. It reorders and adds to it (§5 maps each stage to the cards).
 
 ## 1. Verdict
 Outpost has strong bones and no spine yet.
@@ -115,6 +115,8 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 | 6 · Phone test and R1 (M) | 120-min soak, phone test kit, R1 notes; owner plays 3 × 15 min; fix the top 10 frictions | Master §12.1 items checked | M6-05, M6-06, M6-07 |
 
 ## 6. Questions for the owner
+> **Owner answers (2026-12-17).** Q1 (a): Automatic jobs **off** by default, with a prominent "Balance for me" button. Q2 (a): R1 fighting is **nest clearing with strength words only**, and **nobody dies**; the V2 army and expeditions wait for R2. Q3 (a): keep the V2 extras' code, but **hide each until its tier**. Q4 (a): **loop first**: Stages 0 → 1 → 2 → 3, with the perspective-camera swap alongside Stage 1. These supersede the matching V2 "As built" rules (auto-staff default, fighters can die).
+
 1. **Who staffs the town?**
    - (a) Automatic jobs off by default, with a prominent "Balance for me" button. *Recommended.*
    - (b) On by default, as now, once G1 is fixed.
