@@ -87,16 +87,17 @@ func _ready() -> void:
 	summary=_line(header,"",17)
 	summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	unassigned_line=summary
+	# Stage 1 (owner, 2026-12-17): Balance for me is the first, always-visible, primary control.
+	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
+	balance_button.tooltip_text="Split everyone by what the town needs now"
+	balance_button.custom_minimum_size.y=52
+	balance_button.add_theme_font_size_override("font_size",18)
+	_primary(balance_button)
 	injured_line=_line(column,"",15)
 	injured_line.add_theme_color_override("font_color",Color("#efa58b"))
 	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for role in JOB_ROWS+["guard"]:
 		_build_job_row(column,role)
-	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
-	balance_button.tooltip_text="Split everyone by what the town needs now"
-	# V2: automatic jobs (on in new games). Changing a job by hand switches to Advanced (off).
-	auto_jobs_button=_button(column,"Automatic jobs",func():command.emit("auto_jobs",-1,"",1))
-	auto_jobs_button.tooltip_text="On: people move to the jobs the town needs by themselves. Off (Advanced): you set jobs."
 	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
 	feedback = _line(column,"",15)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -108,6 +109,13 @@ func _ready() -> void:
 	more_box.add_theme_constant_override("separation",8)
 	more_box.visible=false
 	column.add_child(more_box)
+	# Advanced: automatic jobs (off in new games). Changing a job by hand switches them off again.
+	_line(more_box,"Advanced",16)
+	auto_jobs_button=_button(more_box,"Automatic jobs: OFF",func():command.emit("auto_jobs",-1,"",1))
+	auto_jobs_button.tooltip_text="ON: people re-balance their jobs by themselves. OFF: jobs change only when you set them."
+	var auto_help:=_line(more_box,"ON: people re-balance their jobs by themselves at dawn and whenever a building, site or person is added or lost. Setting a job by hand turns it OFF.",14)
+	auto_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	auto_help.add_theme_color_override("font_color",Color("#b1bdb0"))
 	people_toggle=_button(more_box,"People ▾ · tap one to look, Pin to keep them at a building",func():
 		people_rows.visible=not people_rows.visible
 		people_toggle.text=("People ▴" if people_rows.visible else "People ▾")+" · tap one to look, Pin to keep them at a building")
@@ -173,6 +181,18 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
+
+## The accent "primary" look of the card buttons (scripts/ui/components/card.gd).
+static func _primary(button: Button) -> void:
+	for state in ["normal","hover","pressed"]:
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = Color("#d6b04a") if state=="normal" else (Color("#e2c260") if state=="hover" else Color("#b8953a"))
+		skin.set_corner_radius_all(8)
+		skin.content_margin_left = 10
+		skin.content_margin_right = 10
+		button.add_theme_stylebox_override(state, skin)
+	for key in ["font_color","font_hover_color","font_pressed_color"]:
+		button.add_theme_color_override(key, Color("#16241c"))
 
 ## One job row: picture, name (+ "N pinned"), the last day's activity bar, one short status line
 ## (the top waiting reason, else the capacity), and − count +.
@@ -439,5 +459,4 @@ static func _affordable(ledger,cost: Dictionary) -> bool:
 	return true
 
 func show_auto_jobs(enabled: bool) -> void:
-	auto_jobs_button.text="Automatic jobs: ON" if enabled else "Automatic jobs: OFF (Advanced)"
-	balance_button.visible=not enabled
+	auto_jobs_button.text="Automatic jobs: ON" if enabled else "Automatic jobs: OFF"

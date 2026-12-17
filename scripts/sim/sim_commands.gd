@@ -357,7 +357,11 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 		"count":
 			_job_count(sim, c, result)
 		"balance":
+			# Balance is what automatic jobs do themselves, so it never counts as a job set by hand.
+			var was_running: bool = sim.autostaff.running
+			sim.autostaff.running = true
 			_job_balance(sim, result)
+			sim.autostaff.running = was_running
 		"staff":
 			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
 			var sid := str(c.get("target", ""))
