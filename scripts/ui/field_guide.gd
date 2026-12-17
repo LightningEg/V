@@ -9,10 +9,8 @@ var subtitle: Label
 var progress: Label
 var context: Label
 var next_action: Label
-var next_button: Button
 var recommended:=""
 var start_button: Button
-var route_buttons: Dictionary={}
 var first_launch:=false
 func _ready() -> void:
 	layer=8
@@ -46,26 +44,19 @@ func _ready() -> void:
 	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
 	next_action=_label(col,"",18,Color("#e9ce98"))
-	next_button=_button(col,"Walk to wood",func():command.emit("route",recommended))
+	# The map is a picture: you walk the hero yourself (owner, 2026-12-17: no walk-to buttons).
 	map=Map.new()
 	col.add_child(map)
-	_label(col,"FIELD ROUTES · WALK, NEVER TELEPORT",14,Color("#dec18a"))
-	var row:=GridContainer.new()
-	row.columns=2
-	col.add_child(row)
-	for item in [["hq","Return to HQ"],["wood","Walk to wood"],["scrap","Walk to scrap"],["food","Walk to food"],["nest","Nest approach (safe)"]]:
-		var key: String=item[0]
-		route_buttons[key]=_button(row,item[1],func():command.emit("route",key))
 	context=_label(col,"",15,Color("#b7c9ac"))
 	col.add_child(HSeparator.new())
 	_label(col,"YOUR FIRST EXPEDITION",19,Color("#dec18a"))
 	progress=_label(col,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. Deliver on the green HQ pad. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom are limited.",16)
+	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. On the green HQ pad or at a depot, tap Deposit (Q on PC) to store what you carry. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom are limited.",16)
 	_label(col,"At HQ, use Auto to set trade and repair policies. Tap the speed button to observe at 2× or 4×. Advance to a goal stops and pauses on completion or blockage.",16)
 	_label(col,"Orange zones and patrols are optional. Nothing attacks while you wait or explore peacefully. Accept a raid only when ready; retreat may cost materials or recruits. Protected stock and a minimum healthy population remain. Repair and recover before the next challenge.",16,Color("#dfc18e"))
-	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income. Tap any manual movement to cancel a guided walk.",15)
+	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income.",15)
 	_button(col,"Close guide",func():command.emit("close",""))
 	get_viewport().size_changed.connect(_safe)
 	_safe()
@@ -122,7 +113,7 @@ func refresh(world) -> void:
 			next_action.text="NEXT · Free HQ storage using Cache or trade"
 		elif world.inventory.cargo_total()>=world.inventory.cargo_capacity or (wood_need==0 and scrap_need==0):
 			recommended="" if world.in_safe_zone() else "hq"
-			next_action.text="NEXT · Deposit carried resources at HQ"
+			next_action.text="NEXT · Walk to the HQ pad and tap Deposit"
 		elif wood_need>0:
 			recommended="wood"
 			next_action.text="NEXT · Gather %d more wood" % wood_need
@@ -143,13 +134,7 @@ func refresh(world) -> void:
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"
-	next_button.visible=not recommended.is_empty()
-	next_button.text="Return to HQ" if recommended=="hq" else "Walk to "+recommended
-	next_button.disabled=world.encounter_active or world.risk.is_active()
-	context.text="Safe routes avoid the nest. Nest approach stops outside the danger zone; you enter and engage manually. If blocked, move manually."
-	for kind in route_buttons:
-		route_buttons[kind].disabled=world.encounter_active or world.risk.is_active()
-	route_buttons["hq"].disabled=route_buttons["hq"].disabled or world.in_safe_zone()
+	context.text="The map shows HQ, resources, the nest and you. Walk with the thumbstick; nothing walks you there."
 func _safe() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

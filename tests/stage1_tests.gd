@@ -5,6 +5,9 @@ extends SceneTree
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const Config = preload("res://scripts/core/balance_config.gd")
+const HQ_PAD := Vector3(0, 0.8, 4)
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -26,6 +29,8 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	await _joystick_and_card(world)
+	_deposit_command()
+	await _no_pilots_and_deposit_button(world)
 	print("Stage 1 town runs itself: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -78,3 +83,118 @@ func _joystick_and_card(world: World) -> void:
 	world.mobile.joystick.cancel()
 	world.selection = {}
 	world._refresh_selection()
+
+## Owner, 2026-12-17: cargo goes into storage only through the Deposit command; the HQ pad still heals.
+func _deposit_command() -> void:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), 41)
+	check(sim.inventory.accept_cargo({"wood": 10, "scrap": 6}), "fixture: the hero carries 10 wood and 6 scrap")
+	var ledger: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
+	sim.hero.teleport(Vector3(-5.0, 0.8, 7.0))
+	var refused: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(not refused["ok"] and str(refused["reason"]).contains("HQ") and sim.inventory.cargo_total() == 16, "deposit away from HQ or a depot is refused with a reason (%s)" % refused["reason"])
+	sim.hero.teleport(HQ_PAD)
+	sim.hero.direction = Vector3.ZERO
+	sim.hero.hp = 40
+	var stock_before: int = sim.inventory.stock_total()
+	var deposited_before: Dictionary = sim.inventory.deposited_snapshot()
+	var stored_events := 0
+	for i in 400:
+		sim.step()
+		for e in sim.drain_events():
+			if e["type"] == "hero_deposited" and int(e.get("amount", 0)) > 0:
+				stored_events += 1
+	check(sim.in_safe_zone() and sim.inventory.cargo_total() == 16 and sim.inventory.stock_total() == stock_before and stored_events == 0, "400 steps on the HQ pad with cargo deposit nothing (cargo %d)" % sim.inventory.cargo_total())
+	check(sim.inventory.deposited_snapshot() == deposited_before, "standing on the pad does not count toward the opening deposit")
+	check(sim.hero.hp == sim.hero.max_hp, "the HQ pad still heals the hero automatically")
+	var done: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(done["ok"] and int(done.get("amount", 0)) == 16 and sim.inventory.cargo_total() == 0, "the deposit command stores all 16 carried units (%s)" % done["reason"])
+	check(sim.inventory.stock_total() + sim.inventory.cargo_total() == ledger, "the deposit command conserves the ledger")
+	var after: Dictionary = sim.inventory.deposited_snapshot()
+	check(int(after["wood"]) == int(deposited_before["wood"]) + 10 and int(after["scrap"]) == int(deposited_before["scrap"]) + 6, "deposits through the command count toward the opening objective")
+	var empty: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(not empty["ok"] and str(empty["reason"]) != "", "deposit with an empty backpack is refused with a reason (%s)" % empty["reason"])
+	# Goods taken for stations stay in the backpack.
+	sim.inventory.accept_cargo({"wood": 5})
+	sim.hero_fetch = {"wood": 2}
+	var kept: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(kept["ok"] and sim.inventory.cargo_snapshot()["wood"] == 2 and sim.hero_fetch.get("wood", 0) == 2, "goods taken for stations stay in the backpack")
+	var fetch_only: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(not fetch_only["ok"] and sim.inventory.cargo_total() == 2, "a backpack holding only goods for stations has nothing to deposit")
+	sim.hero_fetch = {}
+	sim.inventory.remove_cargo("wood", 2)
+	# Partial room: what fits goes in, the rest stays carried; a full store refuses.
+	sim.inventory.accept_cargo({"wood": 10})
+	sim.inventory.storage_capacity = sim.inventory.stock_total() + 3
+	var total: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
+	var part: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(part["ok"] and int(part["amount"]) == 3 and sim.inventory.cargo_total() == 7 and sim.inventory.stock_total() + sim.inventory.cargo_total() == total, "partial room stores what fits and keeps the rest carried")
+	var full: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	check(not full["ok"] and str(full["reason"]).to_lower().contains("full") and sim.inventory.cargo_total() == 7, "a full store refuses and keeps the cargo (%s)" % full["reason"])
+	sim.inventory.storage_capacity = 400
+	# A depot takes the deposit into its own holder.
+	var cell: Vector2i = Placement.starting_spot(sim, "depot", false, []).get("cell", Vector2i(-1, -1))
+	check(cell.x >= 0 and sim.settlement.place("depot", cell, false, []), "fixture: a depot stands (%s)" % sim.settlement.last_result)
+	var depot: Dictionary = sim.settlement.buildings[sim.settlement.building_at(cell)]
+	sim.hero.teleport(Vector3(depot["access"]) + Vector3(0, 0.8, 0))
+	var holder: String = sim.settlement.holder_id_at(sim.hero.position)
+	var at_depot: Dictionary = sim.apply({"cmd": "hero", "action": "deposit"})
+	var depot_stock: Dictionary = sim.inventory.holders_snapshot().get(holder, {}).get("stock", {})
+	check(sim.settlement.at_depot(sim.hero.position) and at_depot["ok"] and sim.inventory.cargo_total() == 0 and holder != sim.inventory.HQ_ID, "a depot takes the deposit (%s, holder %s)" % [at_depot["reason"], holder])
+	check(int(depot_stock.get("wood", 0)) >= 7, "the deposit lands in the depot's own store (%s)" % str(depot_stock))
+
+## Owner, 2026-12-17: no button or key pilots the hero to a place outside a fight; a Deposit button instead.
+func _no_pilots_and_deposit_button(world: World) -> void:
+	world.paused_game = false
+	world.set_management(false)
+	check(not world.has_method("guide_to"), "the world has no walk-to-a-place entry point")
+	check(world.open_guide(), "the field guide opens")
+	var pilots: Array = []
+	for b in world.guide.find_children("*", "Button", true, false):
+		var t: String = (b as Button).text
+		if t.contains("Walk to") or t.contains("Return to HQ") or t.contains("Nest approach"):
+			pilots.append(t)
+	var header := false
+	for l in world.guide.find_children("*", "Label", true, false):
+		if (l as Label).text.contains("FIELD ROUTES"):
+			header = true
+	check(pilots.is_empty() and not header, "the field guide has no route buttons (%s)" % str(pilots))
+	check(world.guide.map != null and world.guide.map.is_inside_tree(), "the guide keeps its map as a picture")
+	world.close_guide()
+	world.paused_game = false
+	# A safe, idle spot in the field, away from HQ, the nest and the sites.
+	world.place_hero(Vector3(-5.0, 0.8, 7.0))
+	world.player.manual_intent = Vector2.ZERO
+	world._update_hud()
+	check(not world.in_safe_zone() and not world.encounter_active and not world.risk.is_active(), "fixture: the hero idles in the safe field")
+	var shown: Array = []
+	for b in world.mobile._buttons.get_children():
+		var button := b as Button
+		if button.visible and (button.text.contains("Return to HQ") or button.text.contains("Stop walk") or button.text.contains("Walk")):
+			shown.append(button.text)
+	check(shown.is_empty(), "no Return to HQ or walk button shows in a safe, idle field state (%s)" % str(shown))
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_R
+	world._unhandled_key_input(key)
+	check(not world.guided_return and world.return_route.is_empty(), "the R key does not walk the hero home outside a fight")
+	# The Deposit button: on the pad with cargo only.
+	world.inventory.accept_cargo({"wood": 4, "scrap": 2})
+	world._update_hud()
+	check(not world.mobile.deposit_button.visible, "no Deposit button away from HQ and depots")
+	world.player.reset_position()
+	world._refresh_gather_view()
+	world._update_hud()
+	check(world.in_safe_zone() and world.mobile.deposit_button.visible and world.mobile.deposit_button.is_visible_in_tree(), "the Deposit button shows on the HQ pad with cargo")
+	check(world.interaction.contains("Deposit") and not world.interaction.contains("automatic deposit"), "the pad text says to tap Deposit (%s)" % world.interaction)
+	var stock: int = world.inventory.stock_total()
+	world.mobile.deposit_button.pressed.emit()
+	check(world.inventory.cargo_total() == 0 and world.inventory.stock_total() == stock + 6, "tapping Deposit stores the cargo through the command")
+	world._update_hud()
+	check(not world.mobile.deposit_button.visible, "the Deposit button hides once the backpack is empty")
+	world.inventory.accept_cargo({"wood": 3})
+	key = InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_Q
+	world._unhandled_key_input(key)
+	check(world.inventory.cargo_total() == 0 and world.inventory.stock_total() == stock + 9, "the Q key deposits on desktop")

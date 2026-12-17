@@ -15,6 +15,8 @@ var practice_button: Button
 var site_button: Button
 ## Phase 3: at HQ or a warehouse, take what your stations are short of into the backpack.
 var fetch_button: Button
+## Owner, 2026-12-17: cargo goes into storage only on this tap (HQ pad or a depot).
+var deposit_button: Button
 var _buttons: VBoxContainer
 var _touches: Dictionary={}
 var _navigation_inset := 0.0
@@ -45,6 +47,7 @@ func _ready() -> void:
 	practice_button=_button("Practice fight","practice")
 	site_button=_button("Explore site","site")
 	fetch_button=_button("Take for stations","fetch")
+	deposit_button=_button("Deposit","deposit")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
@@ -69,7 +72,7 @@ func _button(caption: String, action: String) -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false, calm_nest_attack: bool=false) -> void:
+func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: bool,practice: bool=false,site: String="",walking: bool=false,fetch: bool=false, calm_nest_attack: bool=false, deposit: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -83,14 +86,16 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 		attack_changed.emit(false)
 	attack_button.visible = can_attack
 	dash_button.visible = fighting
-	return_button.visible = fighting or walking or (not safe and not available and not practice and site.is_empty())
-	return_button.text = "Retreat" if fighting else ("Stop walk" if walking else "Return to HQ")
+	# Retreat only in a fight or an active risk: no button walks the hero to a place (owner, 2026-12-17).
+	return_button.visible = fighting
+	return_button.text = "Retreat"
 	return_button.disabled = false
 	_context_action = "retreat"
 	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	fetch_button.visible=fetch and not fighting and not walking
+	deposit_button.visible=deposit and not fighting
 	# Stage 0: the button names the site, since Relaxed shows no caption over it.
 	site_button.text={"Infected patrol":"Patrol…","Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
 

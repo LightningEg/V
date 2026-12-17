@@ -36,6 +36,7 @@ var _skip_nodes := {}
 
 func act(sim) -> void:
 	_track(sim)
+	_deposit(sim)
 	if sim.clock.ticks % DECIDE_EVERY != 0:
 		return
 	if mode == "counts":
@@ -274,6 +275,13 @@ func _steer_hero(sim) -> void:
 			target = _node_point(sim, _want_kind(sim))
 	if Rules.planar_delta(hero.position, target).length() > 0.6:
 		hero.route = sim.settlement.worker_path(hero.position, target)
+
+## Owner, 2026-12-17: nothing deposits on its own. Like a player, tap Deposit whenever the hero
+## stands on the HQ pad or at a depot with goods to store (checked every step, so walking over a
+## depot entry counts just as the old automatic drop-off did).
+func _deposit(sim) -> void:
+	if (sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position)) and sim.hero_work.depositable(sim) > 0:
+		sim.apply({"cmd": "hero", "action": "deposit"})
 
 func _inputs_ok(sim, st) -> bool:
 	var stock: Dictionary = sim.inventory.stock_snapshot()

@@ -152,7 +152,7 @@ func _run() -> void:
 		check(world.open_guide(),"guide opens "+tag)
 		await wait_layout()
 		check(inside(world.guide.panel) and world.guide.map.get_global_rect().size.x>200.0,"map and guide fit "+tag)
-		check(inside(world.guide.next_action) and inside(world.guide.next_button),"recommended route fits portrait "+tag)
+		check(inside(world.guide.next_action) and inside(world.guide.context),"next step and map note fit portrait "+tag)
 		if dims==Vector2i(540,960):
 			capture("field-guide-"+tag)
 		world.close_guide()

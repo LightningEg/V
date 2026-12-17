@@ -334,7 +334,7 @@ func _hero_suite() -> void:
 			sim_copy.step()
 	check(a.state_digest() == b.state_digest() and a.hero.position != Vector3(0, 0.8, 4), "hero movement is deterministic and part of the state digest")
 
-## Hero hand labor on the sim tick: auto-gather when stopped, deposit on the pad, conserve the ledger.
+## Hero hand labor on the sim tick: auto-gather when stopped, Deposit on the pad, conserve the ledger.
 func _hero_work_suite() -> void:
 	var sim := make(61)
 	var base_total: int = sim.inventory.stock_total() + sim.inventory.cargo_total()
@@ -364,7 +364,8 @@ func _hero_work_suite() -> void:
 		guard += 1
 	for i in range(3):
 		sim.step()
-	check(sim.in_safe_zone() and sim.inventory.cargo_total() == 0, "hero deposits automatically on the HQ pad")
+	check(sim.in_safe_zone() and sim.inventory.cargo_total() == gathered, "the hero keeps the cargo on the HQ pad until Deposit (owner, 2026-12-17)")
+	check(sim.apply({"cmd": "hero", "action": "deposit"})["ok"] and sim.inventory.cargo_total() == 0, "the Deposit command on the HQ pad empties the backpack")
 	check(sim.inventory.stock_total() + sim.inventory.cargo_total() == base_total + gathered, "hero gather and deposit conserve the ledger (+%d units)" % gathered)
 	check(sim.inventory.deposited_snapshot()["wood"] >= gathered, "hero deposits are credited to the player deposit record")
 	sim.hero.hp = 40
@@ -535,7 +536,8 @@ func _storage_suite(cfg: Dictionary) -> void:
 	var access: Vector3 = tick.settlement.buildings[0]["access"]
 	tick.hero.teleport(Vector3(access.x, 0.8, access.z))
 	tick.step()
-	check(tick.inventory.holder_stock("depot_8_10")["scrap"] == 4 and tick.inventory.cargo_total() == 0, "hero deposits at a depot entry into that depot on the sim tick")
+	check(tick.inventory.holder_stock("depot_8_10")["scrap"] == 0 and tick.inventory.cargo_total() == 4, "standing at a depot entry deposits nothing on its own (owner, 2026-12-17)")
+	check(tick.apply({"cmd": "hero", "action": "deposit"})["ok"] and tick.inventory.holder_stock("depot_8_10")["scrap"] == 4 and tick.inventory.cargo_total() == 0, "the Deposit command at a depot entry stores into that depot")
 	# Workers drop where they stand; a full holder sends them to one with room.
 	var crew := make(83)
 	crew.inventory.receive_worker("wood", 20)

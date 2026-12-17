@@ -290,6 +290,11 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"deposit":
+			var stored: Dictionary = HeroWork.deposit(sim)
+			result["ok"] = stored["ok"]
+			result["reason"] = stored["reason"]
+			result["amount"] = stored["amount"]
 		_:
 			result["reason"] = "Unknown hero action."
 

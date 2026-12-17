@@ -32,9 +32,11 @@ func _run() -> void:
 	w.field_feedback.tick(1.0)
 	check(w.field_feedback.labels.all(func(l):return not l.visible),"floating numbers expire")
 	check(w.open_guide(true) and w.guide.recommended=="wood","opening recommends first missing delivery")
-	check(w.guide.next_button.visible and not w.mini_navigation.visible,"guided action visible, inset hidden in guide")
+	check(w.guide.next_action.text.contains("wood") and not w.mini_navigation.visible,"next step named (no walk button), inset hidden in guide")
 	w.close_guide()
-	check(w.guide_to("wood"),"route starts")
+	# Owner, 2026-12-17: only Retreat in a fight walks the hero; its breadcrumbs still show and clear.
+	w.place_hero(Vector3(10,0.8,-10))
+	check(w.begin_encounter() and w.start_guided_return(),"retreat walk starts")
 	w._update_hud()
 	check(w.route_markers.any(func(m):return m.visible),"route breadcrumb visible")
 	w._cancel_walk("test")
