@@ -71,6 +71,8 @@ func _run() -> void:
 	world._update_goal_ribbon()
 	check(hud.objective_line.text.begins_with("Goal · Engineers") and not hud.objective_line.text.contains("\n"), "the Settlers goal row is a single line (%s)" % hud.objective_line.text.c_escape())
 	check(world.goal_card_text().contains("1 Upgrade a house to L2"), "the goal card lists the Engineers steps")
+	hud.objective_line.text = "Walking to HQ · move to cancel"
+	check(not world.goal_card_text().contains("Upgrade a house"), "a walk that replaces the goal row gets no Engineers steps in its card")
 	world.settlement.tier = "survivors"
 	world.sim.housing.settlement_tier = "survivors"
 	world._update_goal_ribbon()
@@ -88,6 +90,8 @@ func _run() -> void:
 	world.set_management(false)
 	hud.update_save_status("Save failed · previous file retained")
 	check(hud.save_line.visible, "a failed save still says so")
+	hud.update_save_status("Recovered interrupted save · tap Resume")
+	check(hud.save_line.visible, "a save recovered from an interrupted write says so")
 	hud.update_save_status("Saved locally")
 	var words := _world_text(world)
 	check(words.is_empty(), "no text floats over the world on Relaxed: %s" % [words])
@@ -133,6 +137,40 @@ func _run() -> void:
 	check(big_font > base_font and hud.top_panel.get_combined_minimum_size().y <= 190.0, "text 130%% grows the goal row %d → %d px and the HUD stays ≤ 190 px" % [base_font, big_font])
 	world.display_profile.choose_text(100, "", false)
 	world.apply_text_size()
+
+	# B6 review: goods promised to a building site are named as such, not as reserve.
+	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
+	check(world.inventory.reserve_for_site("stage0-test", {"wood": 5}), "a site promise holds 5 wood")
+	world._update_hud()
+	var tip: String = hud.resource_chips["wood"].tooltip_text
+	check(tip.contains("5 promised to building sites") and not tip.contains("reserve"), "the tooltip names the site promise (%s)" % tip)
+	world.inventory.release_site("stage0-test")
+	world.inventory.reserves = world.config["economy"]["reserve"] if world.config.has("economy") and world.config["economy"].has("reserve") else {"wood": 10, "scrap": 6, "food": 4}
+
+	# --- the site button names the site (its caption is hidden on Relaxed)
+	world.mobile.refresh(false, false, false, false, false, false, "Stranded survivor")
+	var survivor_text: String = world.mobile.site_button.text
+	world.mobile.refresh(false, false, false, false, false, false, "Traveling trader")
+	check(survivor_text == "Help survivor" and world.mobile.site_button.text == "Meet trader", "the site button says who is there (%s / %s)" % [survivor_text, world.mobile.site_button.text])
+
+	# --- village and nest signs: off the world on Relaxed only
+	var bubbles: Node = world.get_node_or_null("LookBubbles")
+	var village_sign := world.neighbor_root.get_child(0).get_node_or_null("Sign") as Label3D
+	var nest_sign: Label3D = get_nodes_in_group("look_bubble_labels")[0]
+	world._update_hud()
+	if bubbles != null:
+		bubbles._refresh = 0.0
+	await process_frame
+	await process_frame
+	check(village_sign != null and not village_sign.visible and bubbles != null and nest_sign.modulate.a < 0.01, "Relaxed: the village sign waits for the overview and the nest sign is an icon")
+	world.sim.set_difficulty("standard")
+	world._update_hud()
+	bubbles._refresh = 0.0
+	await process_frame
+	await process_frame
+	check(village_sign.visible and nest_sign.modulate.a > 0.99, "Standard keeps the village and nest signs as words")
+	world.sim.set_difficulty("relaxed")
+	world._update_hud()
 
 	# --- first launch
 	check(not world.wants_intro_guide(), "a Relaxed first launch goes straight into the world")

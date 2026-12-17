@@ -33,10 +33,16 @@ func _process(delta: float) -> void:
 		for child in world.get_children():
 			if child is Label3D and child != gain:
 				_labels.append(child)
-		# Nested signs that opt in (Stage 0: the valley nest signs).
+		# Nested signs that opt in (Stage 0: the valley nest signs), on Relaxed only; elsewhere
+		# they keep their words.
+		var relaxed: bool = world.get("sim") != null and str(world.sim.difficulty) == "relaxed"
 		for child in get_tree().get_nodes_in_group("look_bubble_labels"):
-			if child is Label3D and not _labels.has(child):
+			if not (child is Label3D) or _labels.has(child):
+				continue
+			if relaxed:
 				_labels.append(child)
+			else:
+				_restore(child as Label3D)
 	for node in _labels:
 		# Check before casting: a rebuilt sign (nest views after a load) may already be freed.
 		if not is_instance_valid(node):
@@ -62,6 +68,13 @@ func _process(delta: float) -> void:
 			bubble.texture = _texture(icon)
 			label.add_child(bubble)
 		bubble.visible = label.visible
+
+func _restore(label: Label3D) -> void:
+	label.modulate.a = 1.0
+	label.outline_modulate.a = 1.0
+	var bubble := label.get_node_or_null("LookBubble") as Sprite3D
+	if bubble:
+		bubble.visible = false
 
 func _icon_for(text: String) -> String:
 	var t := text.to_upper()

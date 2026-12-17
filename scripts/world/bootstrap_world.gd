@@ -1079,6 +1079,11 @@ func _refresh_world_labels() -> void:
 		(node as Label3D).visible=overview.active or node.get_meta("name_anchor")==picked
 	for node in get_tree().get_nodes_in_group("world_overview_labels"):
 		(node as Label3D).visible=overview.active and (not node.has_meta("fog_section") or settlement.is_revealed(node.get_meta("fog_section")))
+	if neighbor_root!=null:
+		for village in neighbor_root.get_children():
+			var sign := village.get_node_or_null("Sign") as Label3D
+			if sign!=null:
+				sign.visible=sim.difficulty!="relaxed" or overview.active
 
 var _touch_pass_tick:=-1000
 ## M2-11: what the screen has revealed so far (saved), and the tick it was last evaluated.
@@ -1244,14 +1249,17 @@ func _fit_panel_to_content(p: PanelContainer) -> void:
 func wants_intro_guide() -> bool:
 	return sim.difficulty != "relaxed"
 
-## Stage 0 (B6): per good, the units the HUD chip leaves out (stock minus available()).
+## Stage 0 (B6): per good, the units the HUD chip leaves out (stock minus available()),
+## split into the protected reserve and goods promised to building sites.
 func held_back_snapshot() -> Dictionary:
 	var held := {}
 	var stock: Dictionary = inventory.stock_snapshot()
 	for kind in stock:
-		var gap: int = int(stock[kind]) - inventory.available(str(kind))
-		if gap > 0:
-			held[kind] = gap
+		var total: int = int(stock[kind])
+		var reserve: int = mini(total, int(inventory.reserves.get(kind, 0)))
+		var sites: int = mini(total - reserve, inventory.site_reserved_total(str(kind)))
+		if reserve + sites > 0:
+			held[kind] = {"reserve": reserve, "sites": sites}
 	return held
 
 ## Stage 0 (B2): the minimap's bottom edge goes above both the joystick ring and the
@@ -1960,7 +1968,8 @@ func _create_paths() -> void:
 ## Stage 0 (B3): the goal row stays one line; the step list lives in the goal card.
 func goal_card_text() -> String:
 	var text: String = hud.objective_line.text
-	if hud.deposits_complete and faction.first_assigned and sim.housing.settlement_tier == "settlers":
+	# Only under the Engineers goal itself, not under a walk, site or raid line that replaced it.
+	if text.begins_with("Goal · Engineers"):
 		text += "\n\n" + _engineers_steps()
 	return text
 
@@ -3489,9 +3498,8 @@ func _build_neighbor_views() -> void:
 		sign.outline_size=8
 		sign.pixel_size=0.012
 		sign.modulate=Color("#f1dca2")
-		# Stage 0: the village name shows in the overview; up close the stall panel names it.
-		sign.add_to_group("world_overview_labels")
-		sign.visible=false
+		# Stage 0: on Relaxed the village name shows in the overview only (_refresh_world_labels).
+		sign.name="Sign"
 		village.add_child(sign)
 	_refresh_neighbor_views()
 
@@ -3536,7 +3544,7 @@ func _build_nest_views() -> void:
 		sign.outline_size=8
 		sign.pixel_size=0.012
 		sign.modulate=Color("#ffb59a")
-		# Stage 0: the nest reads as a danger icon bubble, like the other world words.
+		# Stage 0: on Relaxed the nest reads as a danger icon bubble (label_bubbles.gd).
 		sign.add_to_group("look_bubble_labels")
 		marks.add_child(sign)
 		for e in nest["enemies"]:

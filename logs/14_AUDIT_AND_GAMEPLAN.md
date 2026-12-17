@@ -2,7 +2,7 @@
 
 Audit of `main` at `ca36f4a` (V2 Frontier & Trade). This file holds the findings, the staged plan and the owner questions. The illustrated version with screenshots is the private claude.ai page "Outpost audit and gameplan" (https://claude.ai/artifact/HT2mouY9YzVf2dxufabk7y, visible to its owner only).
 
-**Status of this plan:** questions 1–4 were answered by the owner on 2026-12-17 (see the box in §6). Questions 5–8 are still open. It does not replace `13_R1_EXECUTION_PLAN.md`. It reorders and adds to it (§5 maps each stage to the cards).
+**Status of this plan:** questions 1–4 were answered by the owner on 2026-12-17 (see the box in §6). Questions 5–8 are still open. **Stage 0 is done (2026-12-17, see §5a).** It does not replace `13_R1_EXECUTION_PLAN.md`. It reorders and adds to it (§5 maps each stage to the cards).
 
 ## 1. Verdict
 Outpost has strong bones and no spine yet.
@@ -100,6 +100,28 @@ The rendered playthrough (`tests/audit/audit_play.gd`) matched the bot. Settlers
 | B6 | Stock chips include the protected reserve (G5) | `scripts/core/slice_inventory.gd:412` vs the HUD chip |
 | B7 | Text size 115%/130% leaves the HUD at 144 px (check intent) | visual smoke log |
 | B8 | `construction_tests` 47/48 and `release_tests` 30/31 still red | `tasks/STATUS.md` |
+
+## 5a. Stage 0 result (2026-12-17)
+Desktop/headless evidence only, not a phone:
+- quick gate 41 suites, 2170/2170;
+- visual smoke 117/117 at minute 0, minute 20 (Settlers, 10 people) and minute 60 (18 people).
+
+| Item | Result |
+|---|---|
+| B1 | Menu keeps 240 px; every caption fits (`slice_hud.gd` `MENU_WIDTH`) |
+| B2 | Minimap bottom sits above the joystick ring and the interaction pill slot; hidden if it would reach the top bar (`minimap_clearance()`) |
+| B3 | Goal row is one line; the Engineers steps are in the goal card, only under the Engineers goal |
+| B4 + world text | Relaxed shows no gate caption, region names, opportunity captions, or floating People/save lines. Village signs show in the overview only; nest signs are danger bubbles. Standard and Challenge keep their signs. Opportunity buttons name the site ("Help survivor", "Meet trader") |
+| Door discs | Shown only in build mode |
+| First launch | Relaxed starts in the world; Help stays in the menu. "DEMO 0.20" is removed |
+| B6 | Chips show spendable stock; the tooltip splits "kept as reserve" from "promised to building sites" |
+| B7 | Not a defect: fonts scale 17→22 px inside fixed 144 px rows (pinned by a test) |
+| B8 | Both suites were stale (M3-04 foragers; M4-01 calm-nest rings). Tests updated without loosening: construction 48/48, release 32/32 |
+
+Left for later:
+- the guide's "YOUR FIRST EXPEDITION" checklist still lists the legacy steps (depot or guard post, economic policy) rather than the teaching steps;
+- the "Session restored safely" toast shows after every load;
+- the player locator ▼ glyph is the only mark over the world.
 
 ## 5. Gameplan
 Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall, and every system cut is one fewer to polish. The camera swap is cheap, so it can run alongside Stage 1 once approved.

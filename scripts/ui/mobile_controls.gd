@@ -91,7 +91,8 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	fetch_button.visible=fetch and not fighting and not walking
-	site_button.text="Patrol…" if site=="Infected patrol" else ("Collect cache" if site=="Supply cache" else "Inspect site")
+	# Stage 0: the button names the site, since Relaxed shows no caption over it.
+	site_button.text={"Infected patrol":"Patrol…","Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
 
 func show_context(action: String, caption: String, available: bool = true) -> void:
 	return_button.show()

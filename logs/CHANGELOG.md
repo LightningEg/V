@@ -693,3 +693,29 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 ## 2026-12-17 · Owner answers to audit questions 1–4
 - Q1 Automatic jobs off by default, with a prominent "Balance for me" button. Q2 R1 fighting is nest clearing with strength words only; nobody dies; the V2 army and expeditions move to R2. Q3 V2 extras stay in code but are hidden until their tier. Q4 work order is loop first (Stages 0 → 1 → 2 → 3), with the camera swap alongside Stage 1. Recorded in `logs/14_AUDIT_AND_GAMEPLAN.md` §6 and `tasks/STATUS.md`. Docs only.
+
+## 2026-12-17 — Stage 0 "Clean the glass" (branch `claude/quirky-clarke-s8oo9p`)
+- Scope: Stage 0 of [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) §5, which the owner approved ("yes, start Stage 0"). View-only: no sim, save or economy change, and the save `VERSION` is unchanged.
+- Changes (see 14 §5a):
+  - menu width (B1);
+  - minimap placement (B2);
+  - one-line goal row, with the steps moved to the goal card (B3);
+  - Relaxed world text removed: gate, regions, opportunity captions, village signs (overview only), nest signs (bubble), nav/save lines (B4);
+  - door discs shown in build mode only;
+  - no intro guide on a Relaxed first launch, and no "DEMO 0.20";
+  - spendable chips with a reserve/site tooltip (B6);
+  - B7 recorded as intended;
+  - two stale suites fixed (B8): construction_tests since M3-04 6c00586, release_tests since M4-01 63dabb5. Root causes were found in isolated worktrees and checked by skeptical verifiers.
+- New `tests/stage0_tests.gd` (33 checks) is in `run_gate.sh` and CI. `visual_smoke.gd` adds minute-20 and minute-60 passes: the reference bot plays, the views are rebuilt through save→load, and it checks HUD ≤ 190 px, a one-line goal, no world words, menu captions and minimap clearance. `ui_tests` pauses the world's own HUD refresh during its direct chip calls, because the world now shows the spendable wood; the expectation is unchanged.
+- A two-lens review workflow (correctness, rules) with adversarial verifiers ran over the diff. It confirmed 5 findings, all fixed with regressions:
+  - steps under an unrelated goal;
+  - the tooltip blaming the reserve for site promises;
+  - the hidden "Recovered interrupted save";
+  - unnamed survivor/trader sites on Relaxed;
+  - village/nest sign changes leaking into Standard.
+- Evidence (desktop headless Godot 4.4.1 plus xvfb software GL, not a device): quick gate PASS, 41 suites, 2170/2170; visual smoke 117/117 (was 97); HUD 144 px at 100/115/130% text, at minute 20 (Settlers, 10 people) and at minute 60 (18 people).
+- Limitations:
+  - no phone test;
+  - the guide checklist is still the legacy one;
+  - the long bot runs were not run (no pacing change).
+

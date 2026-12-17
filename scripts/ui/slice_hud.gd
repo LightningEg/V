@@ -393,9 +393,18 @@ func update_resources(stock: Dictionary, stored: int, storage_cap: int, held: Di
 		var label := chip.get_child(1) as Label
 		# Stage 0 (B6): the number is what you can spend; the protected reserve and goods
 		# promised to building sites are held back and named in the tooltip.
-		var kept := mini(amount, int(held.get(kind, 0)))
-		chip.tooltip_text = "%s %d · %d kept as reserve · %d to spend" % [kind.capitalize(), amount, kept, amount - kept] if kept > 0 else "%s %d" % [kind.capitalize(), amount]
-		amount -= kept
+		var parts: Dictionary = held.get(kind, {}) if held.get(kind) is Dictionary else {"reserve": int(held.get(kind, 0))}
+		var reserve := mini(amount, int(parts.get("reserve", 0)))
+		var sites := mini(amount - reserve, int(parts.get("sites", 0)))
+		var words := PackedStringArray(["%s %d" % [kind.capitalize(), amount]])
+		if reserve > 0:
+			words.append("%d kept as reserve" % reserve)
+		if sites > 0:
+			words.append("%d promised to building sites" % sites)
+		if reserve + sites > 0:
+			words.append("%d to spend" % (amount - reserve - sites))
+		chip.tooltip_text = " · ".join(words)
+		amount -= reserve + sites
 		if not _chip_targets.has(kind):
 			label.text = str(amount)
 		elif _chip_targets[kind] != amount:
@@ -581,7 +590,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 func update_save_status(value: String) -> void:
 	save_line.text=value
 	# Stage 0: the save line only appears when something is wrong; normal saves are silent.
-	save_line.visible="failed" in value or "invalid" in value or "backup" in value
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered")
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
