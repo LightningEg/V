@@ -254,6 +254,8 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(world.save_checkpoint(path), "checkpoint written mid-construction")
 	var restored := new_world()
 	check(restored.load_checkpoint(path), "checkpoint restores mid-construction")
+	# The protected reserve is balance data, not saved state: give the restored world the fixture's reserve too.
+	restored.inventory.reserves = world.inventory.reserves.duplicate()
 	check(restored.settlement.sites.size() == 1 and restored.sim.sites[site_id].work_done == world.sim.sites[site_id].work_done and restored.site_root.get_child_count() == 1, "the site, its progress and its ghost survive the save")
 	check(restored.inventory.site_reservation(site_id) == world.inventory.site_reservation(site_id), "the material reservation survives the save")
 	check(restored.sim.state_digest() == world.sim.state_digest(), "restored construction state digest equals the saved state")

@@ -20,6 +20,18 @@ static func good_name(content: Dictionary, id: String) -> String:
 			return str(g.get("name", id.capitalize()))
 	return id.replace("_", " ").capitalize()
 
+## Stage 1: a stock limit in words: "your limit of 12 planks" (override) or
+## "the auto limit of 10 planks (2 days of use)".
+static func limit_words(sim, good: String, content: Dictionary = {}) -> String:
+	var board = sim.job_board
+	var name := good_name(content if not content.is_empty() else sim.config["content"], good).to_lower()
+	var limit: int = board.effective_limit(good)
+	if limit < 0:
+		return "no limit of %s" % name
+	if not board.is_auto(good):
+		return "your limit of %d %s" % [limit, name]
+	return "the auto limit of %d %s (%s days of use)" % [limit, name, str(snappedf(board.stock_days, 0.1)).trim_suffix(".0")]
+
 ## The building that hosts a station kind ("" if none).
 static func building_for_station(content: Dictionary, station: String) -> String:
 	for b in content["buildings"]["buildings"]:
@@ -177,11 +189,11 @@ static func station_reason(sim, st) -> String:
 			return "Waiting for inputs"
 		"stock_reached":
 			var limit_product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
-			return "Stock reached: storage holds your limit of %d %s, so it rests (Limit + on this card)" % [int(sim.job_board.max_stock.get(limit_product, 0)), good_name(content, limit_product)]
+			return "Stock reached: storage holds %s, so it rests (Keep + on this card)" % limit_words(sim, limit_product, content)
 		"output_full":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
-			if product != "" and sim.job_board.max_stock.has(product) and sim.job_board.stock_room(product) <= 0:
-				return "Paused: storage reached your limit of %d %s (Limit + on this card)" % [int(sim.job_board.max_stock[product]), good_name(content, product)]
+			if product != "" and sim.job_board.has_limit(product) and sim.job_board.stock_room(product) <= 0:
+				return "Paused: storage reached %s (Keep + on this card)" % limit_words(sim, product, content)
 			var free := 0
 			for hid in sim.inventory.holder_ids():
 				if sim.inventory.accepts(hid, product):

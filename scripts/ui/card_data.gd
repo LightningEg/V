@@ -67,8 +67,13 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		model["lines"].append(ProductionMap.station_reason(sim, st))
 	if not st.recipe_out.is_empty():
 		var product := str(st.recipe_out.keys()[0])
-		var limit: int = int(sim.job_board.max_stock.get(product, -1))
-		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": "no limit" if limit < 0 else str(limit), "can_minus": limit != 0, "can_plus": true})
+		var board = sim.job_board
+		var limit: int = board.effective_limit(product)
+		var auto: bool = board.is_auto(product)
+		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
+		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": true})
+		if not auto:
+			model["buttons"].append({"id": "limit_auto", "caption": "Keep %s: auto" % ProductionMap.good_name(content, product)})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 

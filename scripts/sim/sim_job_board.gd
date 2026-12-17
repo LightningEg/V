@@ -20,16 +20,116 @@ var keep_at: Dictionary = {}
 ## Stock limits ("make until stored", economy audit): good -> the most of it that station
 ## output is hauled into storage for. At the limit the output buffer fills and the station
 ## shows Output full, so a well or a sawmill can never flood shared storage and block every
-## gatherer. Player rule with a data default (jobs.default_max_stock); a missing good = no limit.
+## gatherer. Stage 1 (G1): this holds the player's OVERRIDES only; every other limited good
+## (jobs.min_stock) follows effective_limit(): days of use with a floor, plus what the plans need.
 var max_stock: Dictionary = {}
+## Goods with an automatic limit and its floor (data: jobs.min_stock), and the days of use kept.
+var min_stock: Dictionary = {}
+var stock_days := 2.0
+const RAW := ["wood", "scrap", "food"]
+const USE_DAYS := 3
 
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	max_stock = {}
-	var limits: Dictionary = cfg["jobs"].get("default_max_stock", {})
-	for good in limits:
-		max_stock[good] = int(limits[good])
+	min_stock = {}
+	var floors: Dictionary = cfg["jobs"].get("min_stock", {})
+	for good in floors:
+		min_stock[good] = int(floors[good])
+	stock_days = float(cfg["jobs"].get("stock_days", 2.0))
+
+# --- Stage 1 (G1): stock limits in days of use ----------------------------------------------
+## Does this good have a stock limit at all (an override or an automatic one)?
+func has_limit(good: String) -> bool:
+	return max_stock.has(good) or min_stock.has(good)
+
+## True when the limit follows use (no player override).
+func is_auto(good: String) -> bool:
+	return not max_stock.has(good)
+
+## The limit in force: the player's override, else max(min_stock, days x use a day + pending need);
+## -1 for a good without a limit.
+func effective_limit(good: String) -> int:
+	if max_stock.has(good):
+		return int(max_stock[good])
+	if not min_stock.has(good):
+		return -1
+	var pending: int = int(pending_need().get(good, 0))
+	return maxi(int(min_stock[good]), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending)
+
+## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
+## heating) and the measured average of the last days (which also counts construction).
+func use_per_day(good: String) -> float:
+	return maxf(static_use_per_day(good), measured_use_per_day(good))
+
+func measured_use_per_day(good: String) -> float:
+	var days: Array = sim().facts.days
+	var count := mini(USE_DAYS, days.size())
+	if count == 0:
+		return 0.0
+	var total := 0.0
+	for i in range(days.size() - count, days.size()):
+		total += float(days[i]["used"].get(good, 0))
+	return total / float(count)
+
+func static_use_per_day(good: String) -> float:
+	var world = sim()
+	var total := 0.0
+	var housing = world.housing
+	var every: Dictionary = housing.content["tiers"].get("house_supply_every_days", {})
+	for hid in housing.house_ids():
+		if housing.residents_of(hid).is_empty():
+			continue
+		var need: Dictionary = housing.daily_need(housing.building_of(hid))
+		if need.has(good):
+			total += float(need[good]) / float(maxi(1, int(every.get(good, 1))))
+		elif housing.heating_soon():
+			total += float(housing.heating_need().get(good, 0))
+	var day_seconds: float = float(world.config["clock"]["day_seconds"])
+	for sid in world.station_ids():
+		var station = world.stations[sid]
+		if not station.recipe_in.has(good):
+			continue
+		var staffed: int = mini(spots_taken(sid), int(station.spots))
+		if staffed > 0 and float(station.work_seconds) > 0.0:
+			total += float(station.recipe_in[good]) * day_seconds / float(station.work_seconds) * float(staffed)
+	if good == "fuel":
+		total += float(world.daynight.lamp_ids().size())
+	return total
+
+## What the town saves up for (Settlement.pending_need): the pending claim plus the plans head.
+func pending_need() -> Dictionary:
+	var world = sim()
+	return world.settlement.pending_need(bool(world.faction.first_assigned))
+
+## Units of a raw good still missing for the pending need, with the reserve and site promises kept:
+## need + reserve + site_reserved - stock (0 with nothing pending for that good).
+func raw_shortfall(good: String, need: Dictionary = {}, use_given: bool = false) -> int:
+	if not use_given:
+		need = pending_need()
+	if int(need.get(good, 0)) <= 0:
+		return 0
+	var ledger: Ledger = sim().inventory
+	var stock := int(ledger.stock_snapshot().get(good, 0)) + in_transit_to_storage(good)
+	return maxi(0, int(need[good]) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) - stock)
+
+func raw_shortfall_total(need: Dictionary = {}, use_given: bool = false) -> int:
+	if not use_given:
+		need = pending_need()
+	var total := 0
+	for good in RAW:
+		total += raw_shortfall(good, need, true)
+	return total
+
+## Storage room processed goods may take: free storage minus what the pending need still lacks.
+func processed_room(need: Dictionary) -> int:
+	var pending_in := 0
+	for worker in sim().workers:
+		var job: Dictionary = worker.job
+		if job.get("type") == "transport" and job["to"]["type"] == "holder" and not RAW.has(str(job["good"])):
+			pending_in += int(job["qty"])
+	return sim().inventory.free_storage() - pending_in - raw_shortfall_total(need, true)
 
 ## Units of a good on their way into any storage holder.
 func in_transit_to_storage(kind: String) -> int:
@@ -43,10 +143,11 @@ func in_transit_to_storage(kind: String) -> int:
 ## How many more units of a station's output may go into storage under the stock limit
 ## (a large number when the good has no limit).
 func stock_room(kind: String) -> int:
-	if not max_stock.has(kind):
+	var limit := effective_limit(kind)
+	if limit < 0:
 		return 1 << 30
 	var stored: int = int(sim().inventory.stock_snapshot().get(kind, 0)) + in_transit_to_storage(kind)
-	return maxi(0, int(max_stock[kind]) - stored)
+	return maxi(0, limit - stored)
 
 func sim():
 	return _sim.get_ref() if _sim != null else null
@@ -124,18 +225,27 @@ func transport_jobs() -> Array:
 	var jobs: Array = []
 	var fraction := float(world.config["jobs"]["request_fraction"])
 	var ledger: Ledger = world.inventory
+	# Stage 1 (G1): what the town saves up for. Station inputs take it out of storage only as far as
+	# their product's stock limit needs, and processed output never takes the storage room it still needs.
+	var saving := pending_need()
+	var room_for_processed := processed_room(saving)
 	for sid in world.station_ids():
 		var station = world.stations[sid]
 		# Input below the request fraction: bring the missing goods from holders that have them.
 		for good in station.recipe_in:
 			if float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
 				continue
-			var need: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
-			if need <= 0:
+			var want: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
+			if want <= 0:
 				continue
+			# A good the town saves up for leaves storage for a station only above that need, or as much
+			# as the station needs to bring its product up to its stock limit (a bounded draw).
+			var spare: int = ledger.available(good)
+			if int(saving.get(good, 0)) > 0:
+				spare = mini(spare, maxi(spare - int(saving[good]), input_for_limit(station, good)))
 			for holder in ledger.holder_ids():
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
-				var qty := mini(need, mini(have, ledger.available(good)))
+				var qty := mini(want, mini(have, spare))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
@@ -162,6 +272,8 @@ func transport_jobs() -> Array:
 					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
 				continue
 			var limit_room := stock_room(good)
+			if not RAW.has(good):
+				limit_room = mini(limit_room, room_for_processed)
 			if limit_room <= 0:
 				continue
 			var target := output_holder(station, good)
@@ -448,18 +560,36 @@ func best_operator_station(worker) -> String:
 			best_workable = workable
 	return best
 
-## How far a station's product is below its limit: (limit - stock) / limit, 1.0 with no limit.
+## Units of an input a station still needs to bring its product up to the stock limit (large with no limit).
+func input_for_limit(station, good: String) -> int:
+	var product := _product_of(station)
+	if product == "" or not has_limit(product) or not station.recipe_in.has(good):
+		return 1 << 30
+	# Output already in the station's buffer is not subtracted: below the request fraction it is not
+	# hauled yet, so the station must be able to work on until the buffer is worth a trip.
+	var room: int = stock_room(product)
+	var per_cycle: int = maxi(1, int(station.recipe_out[product]))
+	var cycles: int = int(ceil(float(maxi(0, room)) / float(per_cycle)))
+	return maxi(0, cycles * int(station.recipe_in[good]) - int(station.input.get(good, 0)))
+
+## How far a station's product is below its limit: (limit - stock) / limit, 1.0 with no limit. Stage 1:
+## output already waiting in station buffers counts as stock here, so a well whose water waits for a
+## Hauler does not look emptier than a sawmill with no planks at all.
 func stock_need(station) -> float:
 	var product := _product_of(station)
-	if product == "" or not max_stock.has(product) or int(max_stock[product]) <= 0:
+	var limit := effective_limit(product) if product != "" else -1
+	if limit <= 0:
 		return 1.0
-	var stored: float = float(sim().inventory.stock_snapshot().get(product, 0)) + float(in_transit_to_storage(product))
-	return clampf((float(max_stock[product]) - stored) / float(max_stock[product]), 0.0, 1.0)
+	var waiting := 0
+	for sid in sim().station_ids():
+		waiting += int(sim().stations[sid].output.get(product, 0))
+	var stored: float = float(sim().inventory.stock_snapshot().get(product, 0)) + float(in_transit_to_storage(product)) + float(waiting)
+	return clampf((float(limit) - stored) / float(limit), 0.0, 1.0)
 
-## True when storage holds the player's limit of this station's product ("stock reached").
+## True when storage holds the stock limit of this station's product ("stock reached").
 func limit_reached(station) -> bool:
 	var product := _product_of(station)
-	return product != "" and max_stock.has(product) and stock_room(product) <= 0
+	return product != "" and has_limit(product) and stock_room(product) <= 0
 
 func _product_of(station) -> String:
 	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""
@@ -530,17 +660,32 @@ func _gather_pick(worker, carry_fallback: bool) -> String:
 	var best := ""
 	var best_cover := INF
 	var best_dist := INF
+	var best_short := 0
+	var need := pending_need()
 	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not gather_open(kind, center, radius):
 			continue
-		# M1-05: the good with the fewest days of cover first, the nearer field breaking ties.
-		var cover: float = world.facts.cover_days(kind, _carried(kind))
+		# Stage 1 (G1): a raw good still short for what the town saves up for (the pending claim,
+		# the plans head) wins, the largest shortfall first; otherwise M1-05: the good with the
+		# fewest days of cover first, the nearer field breaking ties. A good with less than a day of
+		# cover (houses about to go unsupplied) is never passed over for savings: it outranks any shortfall.
+		var carried := _carried(kind)
+		var cover: float = world.facts.cover_days(kind, carried)
+		var short: int = maxi(0, raw_shortfall(kind, need, true) - carried)
+		if cover < 1.0:
+			short = 1 << 20
 		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position, center, radius)
-		if cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist):
+		var better := false
+		if short != best_short and (short > 0 or best_short > 0):
+			better = short > best_short
+		else:
+			better = cover < best_cover - 0.000001 or (absf(cover - best_cover) <= 0.000001 and dist < best_dist)
+		if better:
 			best = kind
 			best_cover = cover
 			best_dist = dist
+			best_short = short
 	if best != "":
 		return best
 	if not carry_fallback:

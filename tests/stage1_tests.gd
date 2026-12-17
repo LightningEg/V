@@ -5,6 +5,13 @@ extends SceneTree
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
+const SimWorld = preload("res://scripts/sim/sim_world.gd")
+const Config = preload("res://scripts/core/balance_config.gd")
+const Save = preload("res://scripts/core/session_save.gd")
+const CardData = preload("res://scripts/ui/card_data.gd")
+const FactsData = preload("res://scripts/ui/facts_data.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -26,6 +33,14 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	await _joystick_and_card(world)
+	_storage_lock()
+	await _keep_stepper(world)
+	var fresh := MAIN.instantiate() as World
+	root.add_child(fresh)
+	fresh.set_physics_process(false)
+	fresh.player.set_physics_process(false)
+	await process_frame
+	_save_migration(fresh)
 	print("Stage 1 town runs itself: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -78,3 +93,265 @@ func _joystick_and_card(world: World) -> void:
 	world.mobile.joystick.cancel()
 	world.selection = {}
 	world._refresh_selection()
+
+# --- G1/B5: the storage lock -------------------------------------------------------------------
+## A town (sim only) past the opening with a Warehouse: the next land claim is pending, derived.
+func lock_town(seed_value: int = 1) -> SimWorld:
+	var sim := SimWorld.new()
+	sim.setup(Config.load_data(), seed_value)
+	for i in range(3):
+		sim.add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
+		sim.add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
+		sim.add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
+	sim.inventory.storage_capacity = 400
+	return sim
+
+func clear_stock(sim: SimWorld) -> void:
+	for kind in Ledger.KINDS:
+		sim.inventory._take(kind, 9999)
+
+func open_town(sim: SimWorld) -> void:
+	sim.faction.first_assigned = true
+	sim.inventory._deposited["wood"] = 99
+	sim.inventory._deposited["scrap"] = 99
+	sim.inventory.receive_worker("wood", 40)
+	sim.inventory.receive_worker("scrap", 40)
+	var cell: Vector2i = Placement.starting_spot(sim, "depot", false, []).get("cell", Vector2i(-1, -1))
+	check(cell.x >= 0 and sim.settlement.place("depot", cell, false, []), "fixture: a Warehouse (%s)" % sim.settlement.last_result)
+
+func day_of(used: Dictionary) -> Dictionary:
+	var day := {"made": {}, "used": {}}
+	for good in Ledger.KINDS:
+		day["made"][good] = 0
+		day["used"][good] = int(used.get(good, 0))
+	return day
+
+func station_of(sim: SimWorld, kind: String) -> String:
+	for sid in sim.station_ids():
+		if sid.begins_with(kind):
+			return sid
+	return ""
+
+func _storage_lock() -> void:
+	var cfg := Config.load_data()
+	var days: float = float(cfg["jobs"]["stock_days"])
+	var mins: Dictionary = cfg["jobs"]["min_stock"]
+	check(not cfg["jobs"].has("default_max_stock") and days > 0.0 and int(mins.get("planks", 0)) >= 8 + 2 and mins.has("water"), "data: flat default limits are gone; jobs.stock_days and jobs.min_stock (planks cover the next house) replace them")
+	var bad := cfg.duplicate(true)
+	bad["jobs"]["min_stock"] = {"planks": -3}
+	check(Config.validate_stations_and_jobs(bad) != "", "balance validation refuses a negative min_stock (%s)" % Config.validate_stations_and_jobs(bad))
+	bad = cfg.duplicate(true)
+	bad["jobs"]["stock_days"] = 0
+	check(Config.validate_stations_and_jobs(bad) != "", "balance validation refuses stock_days 0")
+	# 1) The effective limit follows use, with min_stock as the floor; raw goods stay unlimited.
+	var sim := lock_town()
+	var board = sim.job_board
+	check(board.max_stock.is_empty(), "a new game has no stock-limit overrides (every limit is auto)")
+	check(board.effective_limit("planks") == int(mins["planks"]) and board.effective_limit("water") == int(mins["water"]) and board.effective_limit("wood") < 0, "with no use yet the limit is min_stock (planks %d, water %d); wood has no limit" % [board.effective_limit("planks"), board.effective_limit("water")])
+	sim.facts.days = [day_of({"planks": 20}), day_of({"planks": 20}), day_of({"planks": 20})]
+	check(board.effective_limit("planks") == int(ceil(days * 20.0)), "measured use of 20 planks a day raises the planks limit to %d days of it (%d)" % [int(days), board.effective_limit("planks")])
+	sim.facts.days = []
+	sim.settlement.tier = "settlers"
+	sim.settlement.owned[Vector2i(0, 2)] = true
+	sim.inventory.receive_worker("planks", 6)
+	sim.inventory.receive_worker("scrap", 14)
+	sim.settlement.place("herb_garden", Placement.starting_spot(sim, "herb_garden", false, []).get("cell", Vector2i(-1, -1)), false, [])
+	sim.sync_stations()
+	var garden := station_of(sim, "herb_garden")
+	check(garden != "", "fixture: a herb garden (%s)" % sim.settlement.last_result)
+	if garden == "":
+		return
+	var water_floor: int = board.effective_limit("water")
+	sim.workers[0].job = {"type": "operate", "station": garden}
+	var per_day: float = 2.0 * float(cfg["clock"]["day_seconds"]) / float(sim.stations[garden].work_seconds)
+	check(is_equal_approx(board.use_per_day("water"), per_day) and board.effective_limit("water") == maxi(water_floor, int(ceil(days * per_day))), "a staffed herb garden is static water demand (%.1f a day): limit %d" % [board.use_per_day("water"), board.effective_limit("water")])
+	sim.workers[0].job = {}
+	sim.settlement.tier = "survivors"
+	sim.settlement.owned.erase(Vector2i(0, 2))
+	clear_stock(sim)
+	# 2) An override wins; -1 returns the good to auto.
+	check(sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 4})["ok"] and board.effective_limit("planks") == 4 and not board.is_auto("planks"), "a player override wins over the auto limit")
+	sim.inventory.receive_worker("planks", 4)
+	check(board.stock_room("planks") == 0, "stock_room uses the override")
+	var back: Dictionary = sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": -1})
+	check(back["ok"] and board.is_auto("planks") and not board.max_stock.has("planks") and board.effective_limit("planks") == int(mins["planks"]) and str(back["reason"]).to_lower().contains("auto"), "max_stock -1 resets the good to auto (%s)" % back["reason"])
+	check(board.stock_room("planks") == int(mins["planks"]) - 4, "stock_room follows the auto limit again")
+	# 3) The pending claim is derived: nothing before the Warehouse, the claim cost after it.
+	sim = lock_town()
+	board = sim.job_board
+	check(sim.settlement.pending_need(sim.faction.first_assigned).is_empty(), "no pending need during the opening")
+	open_town(sim)
+	var claim_cost: Dictionary = sim.settlement.cost("claim")
+	check(sim.settlement.pending_need(true) == claim_cost, "past the opening with a Warehouse, an adjacent claim is pending: its cost (%s)" % str(sim.settlement.pending_need(true)))
+	var house_cell: Vector2i = Placement.starting_spot(sim, "house", false, []).get("cell", Vector2i(-1, -1))
+	clear_stock(sim)
+	check(sim.settlement.place_or_plan("house", house_cell, false, []) == "plan_changed", "fixture: an unfunded house waits in Plans")
+	var with_plan: Dictionary = sim.settlement.pending_need(true)
+	check(int(with_plan.get("planks", 0)) == 8 and int(with_plan.get("wood", 0)) == int(claim_cost["wood"]) + 4, "the plans head adds its cost (%s)" % str(with_plan))
+	check(board.effective_limit("planks") == int(mins["planks"]), "the floor already covers a house: limit %d" % board.effective_limit("planks"))
+	sim.facts.days = [day_of({"planks": 5}), day_of({"planks": 5}), day_of({"planks": 5})]
+	check(board.effective_limit("planks") == int(ceil(days * 5.0)) + 8, "on top of the days of use, the plans head adds what it needs (%d)" % board.effective_limit("planks"))
+	sim.facts.days = []
+	sim.settlement.cancel_plan(sim.settlement.plans[0]["id"])
+	# A claim blocked by something else (a nest) is not pending.
+	var town = sim.settlement
+	var saved_nests: Dictionary = town.nest_sections.duplicate()
+	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		town.nest_sections[Vector2i(1, 1) + d] = "test nest"
+	check(town.pending_need(true).is_empty(), "with every neighbour blocked by a nest, no claim is pending")
+	town.nest_sections = saved_nests
+	# 4) Shortfall first: wood is short for the claim, food has fewer days of cover; wood wins.
+	clear_stock(sim)
+	sim.inventory.receive_worker("wood", 5)
+	sim.inventory.receive_worker("scrap", 60)
+	sim.inventory.receive_worker("food", 30)
+	sim.facts.days = [day_of({"food": 20})]
+	var reserve: Dictionary = cfg["economy"]["reserve"]
+	check(board.raw_shortfall("wood") == int(claim_cost["wood"]) + int(reserve["wood"]) - 5 and board.raw_shortfall("scrap") == 0, "raw shortfall: claim + reserve - stock (wood %d, scrap %d)" % [board.raw_shortfall("wood"), board.raw_shortfall("scrap")])
+	check(sim.facts.cover_days("food") < sim.facts.cover_days("wood"), "fixture: food has the fewest days of cover")
+	var pick: String = board.unassigned_choice(sim.workers[1])
+	check(pick == "wood", "the good short for the pending claim wins the gather pick (%s)" % pick)
+	sim.inventory._take("food", 15)
+	check(sim.facts.cover_days("food") < 1.0 and board.unassigned_choice(sim.workers[1]) == "food", "food under a day of cover (houses about to go short) beats the claim shortfall")
+	sim.inventory.receive_worker("food", 15)
+	sim.inventory.receive_worker("wood", 60)
+	check(board.raw_shortfall_total() == 0 and board.unassigned_choice(sim.workers[1]) == "food", "once nothing is short, the fewest days of cover decides again")
+	# 5) Processed output never takes the claim's space; station inputs never eat the claim's wood.
+	clear_stock(sim)
+	sim.inventory.receive_worker("wood", 30)
+	sim.inventory.receive_worker("scrap", 30)
+	sim.settlement.place("sawmill", Placement.starting_spot(sim, "sawmill", false, []).get("cell", Vector2i(-1, -1)), false, [])
+	sim.sync_stations()
+	var saw := station_of(sim, "sawmill")
+	check(saw != "", "fixture: a sawmill (%s)" % sim.settlement.last_result)
+	clear_stock(sim)
+	sim.stations[saw].output["planks"] = 8
+	sim.inventory.receive_worker("water", sim.inventory.free_storage() - 20)
+	sim.inventory.receive_worker("wood", 10)
+	var outs := func(s) -> Array:
+		return s.job_board.transport_jobs().filter(func(j): return str(j["id"]).begins_with("out:%s:planks" % saw))
+	check(sim.inventory.free_storage() == 10 and board.raw_shortfall_total() > sim.inventory.free_storage(), "fixture: storage has 10 free, less than the claim still needs (%d)" % board.raw_shortfall_total())
+	check(outs.call(sim).is_empty(), "while the claim is short and storage is tight, planks are not hauled into storage")
+	sim.inventory._take("water", 9999)
+	var free_now: int = sim.inventory.free_storage()
+	var short_now: int = board.raw_shortfall_total()
+	var planks_out: Array = outs.call(sim)
+	check(planks_out.size() == 1 and int(planks_out[0]["qty"]) <= free_now - short_now, "with room to spare, planks are hauled but only into space the claim does not need (%s)" % str(planks_out))
+	clear_stock(sim)
+	sim.stations[saw].output["planks"] = 0
+	sim.inventory.receive_worker("planks", board.effective_limit("planks"))
+	sim.inventory.receive_worker("wood", 30)
+	var wood_in := func(s) -> int:
+		var q := 0
+		for j in s.job_board.transport_jobs():
+			if str(j["id"]).begins_with("in:%s:wood" % saw):
+				q += int(j["qty"])
+		return q
+	check(wood_in.call(sim) == 0, "with planks at their limit, storage wood the claim needs is not sent to the sawmill (30 stored, claim + reserve %d)" % (int(claim_cost["wood"]) + int(reserve["wood"])))
+	sim.inventory.receive_worker("wood", 15)
+	check(wood_in.call(sim) == 5, "only the wood above the claim and the reserve goes to the sawmill (%d)" % wood_in.call(sim))
+	sim.inventory._take("planks", 3)
+	check(wood_in.call(sim) == 6, "3 planks below the limit, the sawmill may draw the 6 wood that makes them, even from the claim's wood (%d)" % wood_in.call(sim))
+	# Stock need counts output waiting at stations: a well with full buffers does not outrank an empty sawmill.
+	sim.inventory._take("planks", 9999)
+	sim.inventory._take("water", 9999)
+	sim.inventory.receive_worker("wood", 20)
+	sim.inventory.receive_worker("scrap", 20)
+	sim.settlement.place("well", Placement.starting_spot(sim, "well", false, []).get("cell", Vector2i(-1, -1)), false, [])
+	sim.sync_stations()
+	var well := station_of(sim, "well")
+	check(well != "", "fixture: a well (%s)" % sim.settlement.last_result)
+	if well == "":
+		return
+	check(board.stock_need(sim.stations[well]) == 1.0, "fixture: a well with no water anywhere is fully needed")
+	sim.stations[well].output["water"] = board.effective_limit("water")
+	check(board.stock_need(sim.stations[well]) == 0.0 and board.stock_need(sim.stations[saw]) == 1.0, "a well whose buffer holds the water limit is not needed; the empty sawmill is")
+	sim.stations[well].output["water"] = 0
+	# 6) The claim card names the blocker: spendable facts, the reserve, and what fills storage.
+	clear_stock(sim)
+	sim.inventory.storage_capacity = 120
+	sim.inventory.receive_worker("wood", 24)
+	sim.inventory.receive_worker("scrap", 26)
+	sim.inventory.receive_worker("food", 10)
+	sim.inventory.receive_worker("planks", 30)
+	sim.inventory.receive_worker("water", 20)
+	sim.inventory.receive_worker("scrap", sim.inventory.free_storage())
+	var target := Vector2i(-1, -1)
+	for d in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		if target.x < 0 and town.adjacent(Vector2i(1, 1) + d) and not town.nest_sections.has(Vector2i(1, 1) + d):
+			target = Vector2i(1, 1) + d
+	var problems: Array = town.claim_problems(target, true)
+	var text := "\n".join(problems)
+	check(text.contains("Wood 14/30 spendable (24 stored, 10 kept as reserve)"), "the claim card gives the wood facts (%s)" % text)
+	check(not text.contains("Scrap ") and not text.contains("Food "), "goods the claim can already pay (scrap, food) get no line")
+	check(text.contains("Storage full 120/120") and text.contains("scrap") and text.contains("planks 30") and text.contains("water 20"), "with no room for the missing wood, the card names what fills storage (%s)" % text)
+	check(not town.claim(target, true) and town.last_result.contains("Wood 14/30 spendable"), "a refused claim says the same (%s)" % town.last_result)
+
+## The station card: "Keep planks: auto (N)", +/- set an override from the auto limit, and a way back.
+func _keep_stepper(world: World) -> void:
+	var sim = world.sim
+	var index: int = -1
+	for i in range(world.settlement.buildings.size()):
+		if str(world.settlement.buildings[i]["kind"]) == "sawmill":
+			index = i
+	check(index >= 0, "fixture: the sawmill from the card check")
+	if index < 0:
+		return
+	world.selection = {"type": "building", "id": index}
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": -1})
+	var auto_limit: int = sim.job_board.effective_limit("planks")
+	var stepper_text := func() -> String:
+		for s in CardData.building(world, index, false)["steppers"]:
+			if s["id"] == "limit":
+				return "%s: %s" % [s["label"], s["text"]]
+		return ""
+	check(stepper_text.call() == "Keep Planks: auto (%d)" % auto_limit, "the stepper says auto with the live limit (%s)" % stepper_text.call())
+	var has_reset := func() -> bool:
+		return CardData.building(world, index, false)["buttons"].any(func(b): return b["id"] == "limit_auto")
+	check(not has_reset.call(), "no reset button while the limit is auto")
+	world._card_action("limit_up")
+	check(int(sim.job_board.max_stock.get("planks", -1)) == auto_limit + 2 and stepper_text.call() == "Keep Planks: %d" % (auto_limit + 2), "+ sets an override from the auto limit (%s)" % stepper_text.call())
+	check(has_reset.call(), "an override offers the way back to auto")
+	check(ProductionMap.limit_words(sim, "planks").contains("your limit"), "facts words for an override (%s)" % ProductionMap.limit_words(sim, "planks"))
+	var row: Dictionary = {}
+	for l in FactsData.storage(sim)["limits"]:
+		if l["good"] == "planks":
+			row = l
+	check(int(row.get("limit", -1)) == auto_limit + 2 and not bool(row.get("auto", true)), "facts storage shows the override")
+	world._card_action("limit_auto")
+	check(sim.job_board.is_auto("planks") and stepper_text.call() == "Keep Planks: auto (%d)" % auto_limit, "reset returns the stepper to auto")
+	for l in FactsData.storage(sim)["limits"]:
+		if l["good"] == "planks":
+			row = l
+	check(bool(row.get("auto", false)) and int(row["limit"]) == auto_limit and ProductionMap.limit_words(sim, "planks").contains("auto"), "facts storage and words show auto (%s)" % ProductionMap.limit_words(sim, "planks"))
+	world._card_action("limit_down")
+	check(int(sim.job_board.max_stock.get("planks", -1)) == maxi(0, auto_limit - 2), "- sets an override below the auto limit")
+	world._card_action("limit_auto")
+	world.selection = {}
+	world._refresh_selection()
+
+## v26 -> v27: max_stock holds overrides only; saved entries equal to the old flat defaults become auto.
+func _save_migration(world: World) -> void:
+	var cfg := Config.load_data()
+	var base := Save.capture(world)
+	check(base["schema"] == Save.VERSION and Save.VERSION == 27 and Save.LEGACY_VERSIONS.has(26), "the save is schema 27 (stock limits are overrides) and v26 is a legacy version")
+	var old := base.duplicate(true)
+	old["schema"] = 26
+	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}
+	var goods_before: Dictionary = old["ledger"].duplicate(true)
+	var migrated := Save.decode(old.duplicate(true), cfg)
+	check(not migrated.is_empty() and migrated["data"]["schema"] == Save.VERSION, "a v26 save with stock limits migrates (current save decodes: %s)" % str(not Save.decode(base.duplicate(true), cfg).is_empty()))
+	if migrated.is_empty():
+		return
+	check(migrated["data"]["jobs"]["max_stock"] == {"planks": 44}, "the old default limits become auto; a changed limit stays an override (%s)" % str(migrated["data"]["jobs"]["max_stock"]))
+	check(migrated["data"]["ledger"] == goods_before, "no goods change in the migration")
+	var none := base.duplicate(true)
+	none["schema"] = 26
+	none["jobs"].erase("max_stock")
+	var m2 := Save.decode(none, cfg)
+	check(not m2.is_empty() and m2["data"]["jobs"]["max_stock"].is_empty(), "a save from before stock limits loads with every limit auto")
+	var current := Save.decode(base.duplicate(true), cfg)
+	var cur := base.duplicate(true)
+	cur["jobs"]["max_stock"] = {"water": 20}
+	var kept := Save.decode(cur, cfg)
+	check(not current.is_empty() and not kept.is_empty() and kept["data"]["jobs"]["max_stock"] == {"water": 20}, "in a v27 save an override equal to an old default is kept")

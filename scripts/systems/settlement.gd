@@ -154,11 +154,15 @@ static func region_info(section: Vector2i) -> Array:
 
 ## Why a section cannot be claimed right now ("" when it can): the checklist the claim card shows.
 func claim_problems(section: Vector2i,assigned: bool) -> Array:
-	var out: Array=[]
 	if owned.has(section):
 		return ["You own this land."]
 	if not Valley.valid_section(section):
 		return ["Outside the valley."]
+	return _claim_gate_problems(section,assigned)+claim_goods_lines()
+
+## Every claim step that is not about goods (fog, nest, touching land, opening, Warehouse).
+func _claim_gate_problems(section: Vector2i,assigned: bool) -> Array:
+	var out: Array=[]
 	if not is_revealed(section):
 		out.append("Explore it first: walk there to lift the fog.")
 	elif nest_sections.has(section):
@@ -173,13 +177,78 @@ func claim_problems(section: Vector2i,assigned: bool) -> Array:
 		out.append("Finish the opening goal (deposit wood and scrap, give someone a job).")
 	if not (has_building("depot") or has_building("guard_post")):
 		out.append("Build a Warehouse or a Guard post first.")
-	var short:=false
-	for kind in cost("claim"):
-		if ledger.available(kind)<int(cost("claim")[kind]):
-			short=true
-	if short:
-		out.append("Needs "+_goods_text(cost("claim"))+" in storage.")
 	return out
+
+## Stage 1 (G1): the goods side of the claim checklist, one fact line per short good
+## ("Wood 14/30 spendable (24 stored, 10 kept as reserve)"), plus what fills storage when the
+## missing goods cannot fit. Empty when the claim is affordable.
+func claim_goods_lines() -> Array:
+	var out: Array=[]
+	var payment:=cost("claim")
+	var stock:=ledger.stock_snapshot()
+	var missing:=0
+	for kind in payment:
+		var spendable:=ledger.available(kind)
+		if spendable>=int(payment[kind]):
+			continue
+		missing+=int(payment[kind])-spendable
+		var parts: PackedStringArray=["%d stored" % int(stock.get(kind,0))]
+		if int(ledger.reserves.get(kind,0))>0:
+			parts.append("%d kept as reserve" % int(ledger.reserves[kind]))
+		if ledger.site_reserved_total(kind)>0:
+			parts.append("%d promised to building sites" % ledger.site_reserved_total(kind))
+		out.append("%s %d/%d spendable (%s)" % [str(kind).capitalize(),spendable,int(payment[kind]),", ".join(parts)])
+	var free:=ledger.free_storage()
+	if missing>free:
+		var used:=ledger.stock_total()
+		var cap:=ledger.storage_capacity
+		var head:="Storage full %d/%d" % [used,cap] if free<=0 else "Storage %d/%d has room for %d of the %d still needed" % [used,cap,free,missing]
+		var fillers:=_storage_fillers(payment)
+		out.append(head+(" · %s fill it" % fillers if fillers!="" else ""))
+	return out
+
+## The goods taking the room a claim needs: the largest stocks beyond what the claim itself uses.
+func _storage_fillers(payment: Dictionary) -> String:
+	var stock:=ledger.stock_snapshot()
+	var extra:={}
+	for kind in stock:
+		var keep:=ledger.site_reserved_total(kind)
+		if payment.has(kind):
+			keep+=int(payment[kind])+int(ledger.reserves.get(kind,0))
+		if int(stock[kind])-keep>0:
+			extra[kind]=int(stock[kind])-keep
+	var kinds: Array=extra.keys()
+	kinds.sort_custom(func(a,b): return int(extra[a])>int(extra[b]) or (int(extra[a])==int(extra[b]) and str(a)<str(b)))
+	var names: PackedStringArray=[]
+	for kind in kinds.slice(0,3):
+		names.append("%s %d" % [str(kind).replace("_"," "),int(stock[kind])])
+	if names.size()<=1:
+		return "".join(names)
+	return ", ".join(names.slice(0,names.size()-1))+" and "+names[names.size()-1]
+
+## Stage 1 (G1): is a land claim waiting only for goods? True when some section next to owned land
+## passes every other claim step. Derived each time from the world, never saved.
+func claim_pending(assigned: bool) -> bool:
+	if not (has_building("depot") or has_building("guard_post")) or not opening_complete(assigned):
+		return false
+	for section in owned:
+		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var next: Vector2i=section+d
+			if adjacent(next) and _claim_gate_problems(next,assigned).is_empty():
+				return true
+	return false
+
+## What the town is saving up for (good -> units to spend): the pending claim's cost plus the cost
+## of the first waiting plan. The job board keeps this, plus the reserve, free of other uses.
+func pending_need(assigned: bool) -> Dictionary:
+	var need:={}
+	if claim_pending(assigned):
+		need=cost("claim")
+	if not plans.is_empty():
+		var head:=cost(str(plans[0]["kind"]))
+		for kind in head:
+			need[kind]=int(need.get(kind,0))+int(head[kind])
+	return need
 
 func footprint(kind: String, anchor: Vector2i, rotated: bool) -> Array[Vector2i]:
 	var result: Array[Vector2i]=[]
@@ -302,7 +371,7 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 		return false
 	var payment:=cost("claim")
 	if not ledger.transact(payment,{}):
-		last_result="Claim needs surplus goods: "+_goods_text(payment)+"."
+		last_result="Claim needs surplus goods: "+_goods_text(payment)+". "+" · ".join(claim_goods_lines())
 		return false
 	owned[section]=true
 	revision+=1

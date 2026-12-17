@@ -276,14 +276,15 @@
     },
     "auto_staff_new_games": true,
     "request_fraction": 0.5,
-    "default_max_stock": {
-      "planks": 30,
-      "water": 20,
-      "fuel": 30,
-      "metal": 20,
-      "tools": 10,
-      "medicine": 10,
-      "components": 10
+    "stock_days": 2,
+    "min_stock": {
+      "planks": 10,
+      "water": 8,
+      "fuel": 6,
+      "metal": 6,
+      "tools": 4,
+      "medicine": 4,
+      "components": 4
     }
   },
   "construction": {

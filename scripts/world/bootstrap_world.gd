@@ -1521,10 +1521,15 @@ func _card_action(id: String) -> void:
 			var st=sim.stations.get(sid)
 			if st!=null and not st.recipe_out.is_empty():
 				var product:String=str(st.recipe_out.keys()[0])
-				var current:int=int(sim.job_board.max_stock.get(product,-1))
+				# Stage 1: +/- set an override starting from the limit in force (auto or not).
+				var current:int=sim.job_board.effective_limit(product)
 				var step:=2
 				var next:int=(current+step) if id=="limit_up" else maxi(0,current-step) if current>=0 else 0
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":product,"amount":next})
+		"limit_auto":
+			var st_auto=sim.stations.get(sid)
+			if st_auto!=null and not st_auto.recipe_out.is_empty():
+				result=_run_command({"cmd":"jobs","action":"max_stock","good":str(st_auto.recipe_out.keys()[0]),"amount":-1})
 		"demolish":
 			if _demolish_armed!=index:
 				_demolish_armed=index
