@@ -13,6 +13,14 @@ var _labels: Array = []
 var _refresh := 0.0
 var _textures: Dictionary = {}
 
+func _ready() -> void:
+	# A rebuilt opted-in sign (after a load) gets its bubble on the next frame, not up to 1.5 s later.
+	get_tree().node_added.connect(_on_node_added)
+
+func _on_node_added(node: Node) -> void:
+	if node is Label3D and node.is_in_group("look_bubble_labels"):
+		_refresh = 0.0
+
 func _process(delta: float) -> void:
 	_refresh -= delta
 	if _refresh <= 0.0:
@@ -25,9 +33,16 @@ func _process(delta: float) -> void:
 		for child in world.get_children():
 			if child is Label3D and child != gain:
 				_labels.append(child)
+		# Nested signs that opt in (Stage 0: the valley nest signs).
+		for child in get_tree().get_nodes_in_group("look_bubble_labels"):
+			if child is Label3D and not _labels.has(child):
+				_labels.append(child)
 	for node in _labels:
+		# Check before casting: a rebuilt sign (nest views after a load) may already be freed.
+		if not is_instance_valid(node):
+			continue
 		var label := node as Label3D
-		if label == null or not is_instance_valid(label):
+		if label == null or label.is_queued_for_deletion():
 			continue
 		label.modulate.a = 0.0
 		label.outline_modulate.a = 0.0

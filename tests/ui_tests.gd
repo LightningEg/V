@@ -29,7 +29,11 @@ func _run() -> void:
 	var hud = world.hud
 
 	# --- top bar: icon chips for goods
+	# The world already showed the spendable wood (Stage 0, B6), so the number eases to 12 over
+	# 0.2 s; hold the world's own HUD refresh while these direct calls are checked.
+	world.set_process(false)
 	hud.update_resources({"wood": 12, "scrap": 3, "food": 6, "water": 0, "planks": 5, "fuel": 0}, 26, 80)
+	await create_timer(0.3).timeout
 	var wood_chip: HBoxContainer = hud.resource_chips["wood"]
 	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
 	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
@@ -40,6 +44,7 @@ func _run() -> void:
 	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
 	hud.update_resources({"wood": 80}, 80, 80)
 	check(hud.storage_chip.text.begins_with("FULL"), "a full storage says FULL")
+	world.set_process(true)
 	hud.update_clock("winter", 9, true)
 	check(hud.clock_label.text.begins_with("Winter 9"), "the clock shows season and day (%s)" % hud.clock_label.text)
 	hud.update_goal_progress(0.4)

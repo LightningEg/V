@@ -30,6 +30,10 @@ var _menu_page := "home"
 ## warns before it is full, the day/season clock and a goal bar under the objective.
 const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
 const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
+const MENU_WIDTH := 240.0
+var quiet_world := false
+## Units per good that cannot be spent (protected reserve + site promises); set by the world.
+var held_back: Dictionary = {}
 var clock_label: Label
 var season_glyph: Label
 var resource_strip: HBoxContainer
@@ -259,6 +263,9 @@ func _build_menu() -> void:
 	menu = PanelContainer.new()
 	add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	# Stage 0 (B1): menu buttons clip their text, so without a width floor reset_size()
+	# collapsed the panel to its margins and every button rendered blank.
+	menu.custom_minimum_size.x = MENU_WIDTH
 	menu.add_theme_stylebox_override("panel", _skin())
 	var pages := VBoxContainer.new()
 	menu.add_child(pages)
@@ -305,6 +312,12 @@ func _show_menu_page(page: String) -> void:
 	for key in _menu_pages:
 		_menu_pages[key].visible = key == _menu_page
 	menu.reset_size()
+	_place_menu_horizontally()
+
+func _place_menu_horizontally() -> void:
+	var m := SafeArea.margins(get_viewport())
+	menu.offset_right = -m.z
+	menu.offset_left = -m.z - MENU_WIDTH
 
 func navigation_height() -> float:
 	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
@@ -371,12 +384,18 @@ func _bar_text(bar: ProgressBar) -> Label:
 	return label
 
 ## Stored goods as icon chips: wood, scrap, food and water always, other goods once there are some.
-func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
+## `held` (Stage 0, B6): units per good that cannot be spent; the chip shows the rest.
+func update_resources(stock: Dictionary, stored: int, storage_cap: int, held: Dictionary = {}) -> void:
 	for kind in GOODS:
 		var chip: HBoxContainer = resource_chips[kind]
 		var amount := int(stock.get(kind,0))
 		chip.visible = amount > 0 or (revealed == null and ALWAYS_SHOWN.has(kind)) or (revealed != null and revealed.has("goods:" + kind))
 		var label := chip.get_child(1) as Label
+		# Stage 0 (B6): the number is what you can spend; the protected reserve and goods
+		# promised to building sites are held back and named in the tooltip.
+		var kept := mini(amount, int(held.get(kind, 0)))
+		chip.tooltip_text = "%s %d · %d kept as reserve · %d to spend" % [kind.capitalize(), amount, kept, amount - kept] if kept > 0 else "%s %d" % [kind.capitalize(), amount]
+		amount -= kept
 		if not _chip_targets.has(kind):
 			label.text = str(amount)
 		elif _chip_targets[kind] != amount:
@@ -524,7 +543,13 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	faction_line.visible=false
 	health_text.text="HP %d" % hp
 	cargo_text.text="Bag %d/%d" % [carry,cap]
-	update_resources(stock,stored,storage_cap)
+	update_resources(stock,stored,storage_cap,held_back)
+
+## Stage 0: on Relaxed the world carries no floating status text; People lives in the
+## People tab and the HQ distance in the minimap.
+func set_quiet_world(quiet: bool) -> void:
+	quiet_world = quiet
+	nav_line.visible = not quiet
 
 func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: bool) -> void:
 	if safe:
@@ -555,7 +580,8 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
-	save_line.visible=management_open or "failed" in value or "invalid" in value or "backup" in value
+	# Stage 0: the save line only appears when something is wrong; normal saves are silent.
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -566,8 +592,7 @@ func _apply_safe_area() -> void:
 	tabs.offset_bottom = -m.w
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	cache_panel.offset_bottom = -m.w
-	menu.offset_left = -m.z - 250.0
-	menu.offset_right = -m.z
+	_place_menu_horizontally()
 	position_tabs()
 
 

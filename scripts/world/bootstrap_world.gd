@@ -524,7 +524,8 @@ func _ready() -> void:
 			notice="Existing save could not be loaded. Reset explicitly to replace it."
 		else:
 			_save_if_enabled()
-			open_guide(true)
+			if wants_intro_guide():
+				open_guide(true)
 	_update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1126,6 +1127,7 @@ func _update_hud() -> void:
 		combat_text = "Combat: %d alive · %s" % [alive_count(), "AUTO" if auto_melee else "MANUAL"]
 	elif alive_count() == 0:
 		combat_text = "Combat: cleared"
+	hud.held_back = held_back_snapshot()
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
@@ -1186,7 +1188,8 @@ func _update_hud() -> void:
 	if guide_open:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
-	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and get_viewport().get_visible_rect().size.y-hud.top_panel.size.y>520.0)
+	var map_top := mini_navigation.place(minimap_clearance())
+	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and map_top>=hud.top_panel.offset_top+hud.top_panel.size.y+8.0)
 	_update_sites_view()
 	_refresh_selection()
 	_refresh_route_markers()
@@ -1197,6 +1200,8 @@ func _update_hud() -> void:
 	hud.menu_button.disabled = guide_open or encounter_active or risk.is_active()
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
+	hud.set_quiet_world(sim.difficulty=="relaxed")
+	_sync_entry_discs()
 	hud.position_tabs()
 	var panel_top: float = hud.top_panel.offset_top + hud.top_panel.size.y + 8.0
 	for p in [hud.cache_panel,strategy_panel.gear_panel,risk_panel.panel,autonomy_panel.panel,chains_panel.panel,groups_panel.panel]:
@@ -1235,6 +1240,28 @@ func _fit_panel_to_content(p: PanelContainer) -> void:
 	p.offset_bottom=-maxf(bottom,view_h-wanted)
 
 ## Goal ribbon (GDD 21): once the opening is done, the next tier and how far it is, as facts.
+## Stage 0: Relaxed starts in the world; the guide stays one tap away under Menu → Help.
+func wants_intro_guide() -> bool:
+	return sim.difficulty != "relaxed"
+
+## Stage 0 (B6): per good, the units the HUD chip leaves out (stock minus available()).
+func held_back_snapshot() -> Dictionary:
+	var held := {}
+	var stock: Dictionary = inventory.stock_snapshot()
+	for kind in stock:
+		var gap: int = int(stock[kind]) - inventory.available(str(kind))
+		if gap > 0:
+			held[kind] = gap
+	return held
+
+## Stage 0 (B2): the minimap's bottom edge goes above both the joystick ring and the
+## interaction pill's slot (the pill spans the width, so the map clears it even while hidden).
+func minimap_clearance() -> float:
+	var m := SafeArea.margins(get_viewport())
+	var joystick_top: float = 96.0 + mobile.joystick.RADIUS + m.w + mobile.joystick.bottom_inset
+	var pill_top: float = -hud.interaction_pill.offset_top
+	return maxf(joystick_top, pill_top) + 8.0
+
 func _update_goal_ribbon() -> void:
 	if not hud.deposits_complete or not faction.first_assigned or risk.recovery_lock:
 		hud.update_goal_progress(-1.0)
@@ -1251,7 +1278,6 @@ func _update_goal_ribbon() -> void:
 			var settlers: int = sim.housing.housed_count(1)
 			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
 			hud.objective_line.text="Goal · Engineers: %d/%d Settlers · supplied L2 house %s" % [mini(settlers,int(need2["settlers"])),int(need2["settlers"]),"✓" if l2 else "✗"]
-			hud.objective_line.text+="\n"+_engineers_steps()
 			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
 		_:
 			hud.objective_line.text="Goal · keep your outpost supplied and growing"
@@ -1931,10 +1957,17 @@ func _create_paths() -> void:
 		_box(paths,"FarmRow%d" % i,Vector3(2.8,0.04,0.4),Vector3(-9.65,0.024,-7.2-i*0.55),Color("#a38b54"))
 		_box(paths,"ScrapCrate%d" % i,Vector3(0.55,0.4,0.55),Vector3(10+i*1.1,0.2,-2.2),Color("#636b65"))
 
+## Stage 0 (B3): the goal row stays one line; the step list lives in the goal card.
+func goal_card_text() -> String:
+	var text: String = hud.objective_line.text
+	if hud.deposits_complete and faction.first_assigned and sim.housing.settlement_tier == "settlers":
+		text += "\n\n" + _engineers_steps()
+	return text
+
 func _show_goal_card() -> void:
 	var card := AcceptDialog.new()
 	card.title = "Goal"
-	card.dialog_text = hud.objective_line.text
+	card.dialog_text = goal_card_text()
 	card.dialog_autowrap = true
 	add_child(card)
 	card.confirmed.connect(card.queue_free)
@@ -2445,7 +2478,10 @@ func _spawn_building(item: Dictionary) -> void:
 		height=maxf(height,model.height)
 		building_models.append(model)
 	var entry: Vector3=item["access"]
-	_disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
+	var entry_disc := _disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
+	# Stage 0: door discs are a placement aid, shown only while building.
+	entry_disc.add_to_group("building_entry_discs")
+	entry_disc.visible = build_mode != null and build_mode.active
 	var label:=Label3D.new()
 	label.text=kind.replace("_"," ").capitalize()
 	label.set_meta("name_anchor",item["anchor"])
@@ -3007,6 +3043,7 @@ func _rebuild_risk_markers() -> void:
 		_disk(node,"Site",1.5,Vector3(0,0.06,0),Color(color,0.65))
 		_box(node,"Marker",Vector3(0.75,0.8,0.75),Vector3(0,0.4,0),color)
 		var label:=Label3D.new()
+		label.name="Caption"
 		label.text=Threats.SITE_NAMES[i]
 		label.position=Vector3(0,1.4,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -3059,6 +3096,8 @@ func _sync_risk_units() -> void:
 func _update_risk_visuals() -> void:
 	if gate_label==null:
 		return
+	# Stage 0 (B4): no raids on Relaxed, so the gate carries no hit-point caption there.
+	gate_label.visible = sim.difficulty != "relaxed" or risk.is_active()
 	var caption:="NORTH GATE %d/100" % risk.gate_hp
 	if gate_label.text!=caption:
 		gate_label.text=caption
@@ -3066,6 +3105,10 @@ func _update_risk_visuals() -> void:
 		mat.albedo_color=Color("#8da37b").lerp(Color("#ba654e"),1.0-float(risk.gate_hp)/100.0)
 	for i in range(risk_markers.size()):
 		risk_markers[i].visible=risk.site_state[i]=="open" and not (i==3 and risk.is_active() and risk.active["kind"]=="patrol")
+		# Stage 0: on Relaxed the site's name shows on its action button when you are close, not over the world.
+		var caption_node := risk_markers[i].get_node_or_null("Caption") as Label3D
+		if caption_node != null:
+			caption_node.visible = sim.difficulty != "relaxed"
 	if patrol_visual!=null and risk.site_state[3]=="open" and not paused_game:
 		# Harmless roaming preview; engagement uses actual active units.
 		patrol_visual.position=Vector3(sin(Time.get_ticks_msec()*0.001)*0.65,0,cos(Time.get_ticks_msec()*0.001)*0.65)
@@ -3446,6 +3489,9 @@ func _build_neighbor_views() -> void:
 		sign.outline_size=8
 		sign.pixel_size=0.012
 		sign.modulate=Color("#f1dca2")
+		# Stage 0: the village name shows in the overview; up close the stall panel names it.
+		sign.add_to_group("world_overview_labels")
+		sign.visible=false
 		village.add_child(sign)
 	_refresh_neighbor_views()
 
@@ -3490,6 +3536,8 @@ func _build_nest_views() -> void:
 		sign.outline_size=8
 		sign.pixel_size=0.012
 		sign.modulate=Color("#ffb59a")
+		# Stage 0: the nest reads as a danger icon bubble, like the other world words.
+		sign.add_to_group("look_bubble_labels")
 		marks.add_child(sign)
 		for e in nest["enemies"]:
 			var walker:=Walker.new()
@@ -3600,7 +3648,16 @@ func _cancel_walk(reason: String) -> void:
 func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
-			child.visible=not risk.is_active() and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
+			child.visible=sim.difficulty!="relaxed" and not risk.is_active() and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
+
+var _entry_discs_shown := false
+func _sync_entry_discs() -> void:
+	var show_discs := build_mode != null and build_mode.active
+	if show_discs == _entry_discs_shown:
+		return
+	_entry_discs_shown = show_discs
+	for node in get_tree().get_nodes_in_group("building_entry_discs"):
+		(node as Node3D).visible = show_discs
 
 func _refresh_route_markers() -> void:
 	for i in range(route_markers.size()):

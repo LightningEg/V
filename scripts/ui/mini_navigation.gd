@@ -6,6 +6,9 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 var session
 var shown:=false
 const DIM:=Vector2(132,152)
+## Distance from the viewport's bottom edge to the minimap's bottom edge (Stage 0, B2):
+## set by the world so the map sits above the joystick ring and the interaction pill.
+var clear_from_bottom:=346.0-DIM.y
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -16,8 +19,17 @@ func _position() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	offset_left=m.x
 	offset_right=m.x+DIM.x
-	offset_top=-m.w-346.0
-	offset_bottom=offset_top+DIM.y
+	offset_left=m.x
+	offset_bottom=-clear_from_bottom
+	offset_top=offset_bottom-DIM.y
+
+## Places the map with its bottom edge `clearance` px above the viewport bottom; returns
+## the top edge in viewport pixels so the caller can check it clears the top HUD.
+func place(clearance: float) -> float:
+	if not is_equal_approx(clearance,clear_from_bottom):
+		clear_from_bottom=clearance
+		_position()
+	return get_viewport().get_visible_rect().size.y-clearance-DIM.y
 func refresh(world,allowed: bool) -> void:
 	session=world
 	shown=allowed

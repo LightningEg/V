@@ -145,9 +145,11 @@ func _run() -> void:
 			most = maxi(most, many.job_board.builders_taken(sid))
 	check(most <= int(cfg["construction"]["max_builders"]), "never more than max_builders reserved on one site (saw %d)" % most)
 
-	# --- Cancel is lossless.
+	# --- A started site is demolished at the normal cost (M3-04); materials are still accounted for.
 	var cancel := make(207)
-	var c_wood: int = cancel.inventory.stock_total()
+	# Count only the building materials: the storage freed by the demolition cost is
+	# legitimately filled by food that unassigned foragers gather in the world.
+	var c_wood: int = cancel.inventory.stock_snapshot()["wood"] + cancel.inventory.stock_snapshot()["scrap"]
 	cancel.place_site("depot", Vector2i(8, 10), false)
 	assign(cancel, 0, "transporter")
 	var cs = cancel.sites[cancel.site_ids()[0]]
@@ -165,7 +167,9 @@ func _run() -> void:
 	check(cancel.inventory.site_reserved_total("wood") == 0 and cancel.inventory.site_reserved_total("scrap") == 0, "demolition releases unused reservations")
 	check(everywhere(cancel, "wood") + everywhere(cancel, "scrap") == all_before, "salvage, consumed materials and cargo account for every delivered unit")
 	run(cancel, 2000)
-	check(cancel.inventory.stock_total() + cancel.inventory.cargo_total() == c_wood - spent and cancel.settlement.preview("depot", Vector2i(8, 10), false)["ok"], "the carrier returns its cargo, the normal demolition cost is charged and the cells are free")
+	var c_stock: Dictionary = cancel.inventory.stock_snapshot()
+	var c_cargo: Dictionary = cancel.inventory.cargo_snapshot()
+	check(c_stock["wood"] + c_stock["scrap"] + c_cargo["wood"] + c_cargo["scrap"] == c_wood - spent and cancel.settlement.preview("depot", Vector2i(8, 10), false)["ok"], "the carrier returns its cargo, the normal demolition cost is charged and the cells are free")
 	# Demolition is refused atomically when the refund cannot fit.
 	var tight := make(208, 0, 0)
 	tight.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}

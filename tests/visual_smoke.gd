@@ -2,6 +2,8 @@ extends SceneTree
 const MAIN=preload("res://scenes/main.tscn")
 const World=preload("res://scripts/world/bootstrap_world.gd")
 const Save=preload("res://scripts/core/session_save.gd")
+const Bot=preload("res://scripts/tools/reference_bot.gd")
+const SafeArea=preload("res://scripts/ui/safe_area.gd")
 ## Sandboxed save so results never depend on (or overwrite) a real player's session on this machine.
 const SMOKE_SAVE:="user://visual-smoke-session.dat"
 var n:=0
@@ -235,5 +237,83 @@ func _run() -> void:
 	world.queue_free()
 	await process_frame
 	Save.clear(SMOKE_SAVE)
+	await _midgame()
+	Save.clear(SMOKE_SAVE)
 	print("Visual portrait smoke: ",n-fail,"/",n)
 	quit(0 if fail==0 else 1)
+
+## Stage 0: the same glass checks at minute 20 and minute 60 of a game the reference bot plays
+## (fixed seed, auto jobs off as on a new Relaxed game). Views are rebuilt through save -> load.
+func _midgame() -> void:
+	root.size=Vector2i(540,960)
+	var world:=MAIN.instantiate() as World
+	world.save_path=SMOKE_SAVE
+	root.add_child(world)
+	world.autosave_enabled=false
+	world.close_guide()
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.sim.autostaff.set_enabled(false)
+	var bot:=Bot.new()
+	var done:=0.0
+	for minute in [20.0,60.0]:
+		var steps:=int((minute-done)*60.0/world.sim.fixed_step)
+		for i in range(steps):
+			bot.act(world.sim)
+			world.sim.step()
+			if i%50==0:
+				world._apply_sim_events()
+		world._apply_sim_events()
+		done=minute
+		check(world.save_checkpoint(SMOKE_SAVE) and world.load_checkpoint(SMOKE_SAVE),"minute %d save reloads" % int(minute))
+		if world.paused_game:
+			world.toggle_pause()
+		world.set_physics_process(false)
+		world.player.set_physics_process(false)
+		world.set_management(false)
+		world.player.reset_position()
+		world._update_camera()
+		world._update_hud()
+		await wait_layout()
+		var tag:="minute%d" % int(minute)
+		print("STATE %s tier=%s people=%d buildings=%d" % [tag,world.sim.housing.settlement_tier,world.sim.workers.size(),world.settlement.buildings.size()])
+		check(world.hud.top_panel.size.y<=190.0 and inside(world.hud.top_panel) and inside(world.hud.tabs),"the HUD is at most 190 px and on screen at %s (%d px)" % [tag,int(world.hud.top_panel.size.y)])
+		check(not world.hud.objective_line.text.contains("\n") and world.hud.objective_line.size.y<=40.0,"the goal row is one line at %s (%s)" % [tag,world.hud.objective_line.text.c_escape()])
+		var words:=_world_words(world)
+		check(words.is_empty(),"no text floats over the world at %s: %s" % [tag,words])
+		capture(tag+"-540x960")
+		world.hud.menu_button.pressed.emit()
+		await wait_layout()
+		var menu_ok:=world.hud.menu.visible and world.hud.menu.size.x>=200.0 and inside(world.hud.menu)
+		for key in world.hud.menu_buttons:
+			var b: Button=world.hud.menu_buttons[key]
+			menu_ok=menu_ok and b.size.x>=ThemeDB.fallback_font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		check(menu_ok,"the menu shows every caption at %s (%d px wide)" % [tag,int(world.hud.menu.size.x)])
+		capture(tag+"-menu-540x960")
+		world.hud.close_menu()
+		# Out in the field: the minimap shows and stays clear of the joystick ring and the pill slot.
+		world.place_hero(Vector3(-9.65,0.8,3.2))
+		world._update_camera()
+		world._update_hud()
+		await wait_layout()
+		var map_rect:=world.mini_navigation.get_global_rect()
+		var m:=SafeArea.margins(root)
+		var vh:=root.get_visible_rect().size.y
+		var ring_top: float=vh-96.0-m.w-world.mobile.joystick.bottom_inset-world.mobile.joystick.RADIUS
+		var pill_top: float=vh+world.hud.interaction_pill.offset_top
+		check(world.mini_navigation.visible and inside(world.mini_navigation) and map_rect.end.y<=ring_top and map_rect.end.y<=pill_top and map_rect.position.y>=world.hud.top_panel.get_global_rect().end.y,"the minimap clears the joystick, the pill and the top bar at %s (%s)" % [tag,map_rect])
+		check(_world_words(world).is_empty(),"no text floats over the field at %s" % tag)
+		capture(tag+"-field-540x960")
+		world.player.reset_position()
+		world._update_camera()
+	world.queue_free()
+	await process_frame
+
+func _world_words(world: Node) -> Array:
+	var out: Array=[]
+	var letters:=RegEx.create_from_string("[A-Za-z]")
+	for node in world.find_children("*","Label3D",true,false):
+		var l:=node as Label3D
+		if l.is_visible_in_tree() and letters.search(l.text)!=null and l.modulate.a>0.01:
+			out.append("%s=%s" % [world.get_path_to(l),l.text.c_escape()])
+	return out
