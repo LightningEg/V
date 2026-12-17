@@ -274,7 +274,7 @@
       "normal": 1.0,
       "high": 2.0
     },
-    "auto_staff_new_games": true,
+    "auto_staff_new_games": false,
     "request_fraction": 0.5,
     "default_max_stock": {
       "planks": 30,

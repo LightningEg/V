@@ -31,6 +31,7 @@ func _run() -> void:
 	await _joystick_and_card(world)
 	_deposit_command()
 	await _no_pilots_and_deposit_button(world)
+	await _jobs_default_and_balance(world)
 	print("Stage 1 town runs itself: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -198,3 +199,48 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	key.physical_keycode = KEY_Q
 	world._unhandled_key_input(key)
 	check(world.inventory.cargo_total() == 0 and world.inventory.stock_total() == stock + 9, "the Q key deposits on desktop")
+## Stage 1 (owner, 2026-12-17): Automatic jobs are OFF for new games; "Balance for me" is the first,
+## always-visible, primary control on the People sheet; the Automatic jobs switch is an Advanced
+## option inside More.
+func _jobs_default_and_balance(world: World) -> void:
+	check(not bool(world.config["jobs"]["auto_staff_new_games"]), "config jobs.auto_staff_new_games is false")
+	check(not world.sim.autostaff.enabled, "a freshly bootstrapped world has automatic jobs off")
+	world.set_management(true)
+	world.hud.management_tab = "faction"
+	world._update_hud()
+	for i in 2:
+		await process_frame
+	var people = world.faction_panel
+	var first: Button = null
+	for b in people.content.find_children("*", "Button", true, false):
+		first = b as Button
+		break
+	check(first == people.balance_button and first.text == "Balance for me", "Balance for me is the first control on the People sheet (%s)" % (first.text if first else "none"))
+	check(people.balance_button.is_visible_in_tree() and not people.balance_button.disabled, "Balance for me is visible and enabled")
+	check(people.balance_button.custom_minimum_size.y >= 48.0 and people.balance_button.size.y >= 48.0, "Balance for me is at least 48 px tall (%.0f)" % people.balance_button.size.y)
+	var skin = people.balance_button.get_theme_stylebox("normal")
+	check(skin is StyleBoxFlat and (skin as StyleBoxFlat).bg_color == Color("#d6b04a"), "Balance for me has the primary (accent) style")
+	check(people.more_box.is_ancestor_of(people.auto_jobs_button) and not people.auto_jobs_button.is_visible_in_tree(), "the Automatic jobs switch lives inside More (hidden until More opens)")
+	people.more_toggle.pressed.emit()
+	await process_frame
+	check(people.auto_jobs_button.is_visible_in_tree() and people.auto_jobs_button.text.contains("OFF"), "opening More shows the switch, reading OFF (%s)" % people.auto_jobs_button.text)
+	people.auto_jobs_button.pressed.emit()
+	world._update_hud()
+	check(world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("ON"), "the switch inside More still turns automatic jobs on (%s)" % people.auto_jobs_button.text)
+	check(people.balance_button.is_visible_in_tree(), "Balance for me stays visible while jobs are automatic")
+	# Balance while automatic jobs are on runs one balance and leaves automatic jobs on.
+	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "unassigned"})
+	world.sim.autostaff.set_enabled(true)
+	world._update_hud()
+	people.balance_button.pressed.emit()
+	world._update_hud()
+	check(world.sim.autostaff.enabled and world.sim.job_counts()["unassigned"] == 0, "Balance for me while automatic: one balance, automatic jobs stay on")
+	people.auto_jobs_button.pressed.emit()
+	world._update_hud()
+	check(not world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("OFF"), "the switch turns automatic jobs off again")
+	people.balance_button.pressed.emit()
+	world._update_hud()
+	check(not world.sim.autostaff.enabled, "Balance for me while manual leaves automatic jobs off")
+	people.more_toggle.pressed.emit()
+	world.set_management(false)
+	world._update_hud()

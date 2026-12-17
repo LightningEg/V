@@ -214,10 +214,9 @@ func _ready() -> void:
 	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
 		return
-	# V2: people staff themselves in a new game (People sheet: Automatic jobs turns it off). Headless
-	# runs (tests, bots) keep manual jobs so fixtures stay exactly as tuned. A loaded save overrides it.
-	if bool(config["jobs"].get("auto_staff_new_games",false)) and DisplayServer.get_name()!="headless":
-		sim.autostaff.set_enabled(true)
+	# Stage 1: automatic jobs start OFF in a new game (balance.json jobs.auto_staff_new_games); the People
+	# sheet has Balance for me and, under More, the Advanced switch. A loaded save keeps its own choice.
+	sim.autostaff.set_enabled(bool(config["jobs"].get("auto_staff_new_games",false)))
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
