@@ -51,6 +51,7 @@ const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
+const Backdrop := preload("res://scripts/view/look/backdrop.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
@@ -493,6 +494,7 @@ func _ready() -> void:
 	build_grid.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(build_grid)
 	build_grid.hide()
+	Backdrop.set_grid_visible(self,false)
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
@@ -507,6 +509,7 @@ func _ready() -> void:
 		display_profile.mode="detail"
 	display_profile.apply(self)
 	LookPass.install(self)
+	Backdrop.install(self)
 	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
@@ -1007,6 +1010,7 @@ func _update_daylight() -> void:
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
 	LookPass.set_winter(winter)
+	Backdrop.set_daylight(self,night,winter)
 
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
 func _refresh_path_tiles() -> void:
@@ -2069,6 +2073,7 @@ func begin_build_mode(kind: String) -> bool:
 	mobile.cancel()
 	_refresh_build_grid()
 	build_grid.show()
+	Backdrop.set_grid_visible(self,true)
 	move_build_ghost(start, suggestion.get("preview", {}))
 	notice="Build mode · drag the outline or tap the ground, then Place."
 	if overview_unlocked() and not overview.active:
@@ -2241,6 +2246,7 @@ func cancel_build_mode() -> void:
 	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
 	build_grid.hide()
+	Backdrop.set_grid_visible(self,false)
 	_build_drag=false
 	player.input_locked=management_open
 	if overview.active:
@@ -2647,30 +2653,26 @@ func _spawn_section(section: Vector2i) -> void:
 		var p: float=-8.0+i*2
 		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
 		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+	Backdrop.set_grid_visible(self,build_mode!=null and build_mode.active)
 
-## Phase A fog: a dark cover over each section the hero has not seen yet (view only; the sim
-## decides what is revealed). One box per section, removed when it is revealed.
+## Phase A fog: a soft mist cushion over each section the hero has not seen yet (view only; the
+## sim decides what is revealed). One cover per section, hidden when it is revealed; the cushion
+## shape (Backdrop.fog_mesh) softens only the sides that face revealed land.
 var fog_root: Node3D
 
 func _build_fog() -> void:
 	fog_root=Node3D.new()
 	fog_root.name="Fog"
 	add_child(fog_root)
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=Color(0.07,0.09,0.08,0.93)
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	var mesh:=BoxMesh.new()
-	mesh.size=Vector3(Valley.SECTION_SIZE,2.6,Valley.SECTION_SIZE)
+	var mat:=Backdrop.fog_material()
 	for section in Valley.all_sections():
 		if Valley.is_home(section):
 			continue
 		var cover:=MeshInstance3D.new()
 		cover.name="Fog_%d_%d" % [section.x,section.y]
-		cover.mesh=mesh
 		cover.material_override=mat
 		cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cover.position=Valley.section_center(section)+Vector3(0,1.3,0)
+		cover.position=Valley.section_center(section)
 		cover.set_meta("section",section)
 		fog_root.add_child(cover)
 	_refresh_fog()
@@ -2678,8 +2680,12 @@ func _build_fog() -> void:
 func _refresh_fog() -> void:
 	if fog_root==null:
 		return
+	var fogged:=func(s: Vector2i) -> bool: return not settlement.is_revealed(s)
 	for cover in fog_root.get_children():
-		cover.visible=not settlement.is_revealed(cover.get_meta("section"))
+		var section: Vector2i=cover.get_meta("section")
+		cover.visible=not settlement.is_revealed(section)
+		if cover.visible:
+			cover.mesh=Backdrop.fog_mesh(Backdrop.open_sides(section,fogged))
 
 ## Sections still under fog (tests and the map read this).
 func fogged_sections() -> Array:
