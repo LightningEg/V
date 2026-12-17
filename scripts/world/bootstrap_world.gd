@@ -569,7 +569,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if encounter_active or risk.is_active():
 				start_guided_return()
 		KEY_Q:
-			if not encounter_active and not risk.is_active():
+			if _deposit_offered():
 				deposit()
 
 func _physics_process(delta: float) -> void:
@@ -783,7 +783,7 @@ func deposit() -> bool:
 
 ## The Deposit button shows on the HQ pad or at a depot while the backpack holds goods to store.
 func _deposit_offered() -> bool:
-	return (in_safe_zone() or settlement.at_depot(sim.hero.position)) and HeroWork.depositable(sim)>0
+	return (in_safe_zone() or settlement.at_depot(sim.hero.position)) and not sim.combat_active and HeroWork.depositable(sim)>0
 
 ## Turn sim facts into sound, text and effects. Views never change sim state here.
 func _apply_sim_events() -> void:
@@ -2388,6 +2388,8 @@ func _mobile_command(action: String) -> void:
 			# Retreat exists only in a fight or an active risk; outside them nothing walks the hero.
 			if encounter_active or risk.is_active():
 				start_guided_return()
+			elif guided_return:
+				_cancel_walk("Walk stopped. Move with the thumbstick.")
 		"manage":
 			set_management(true)
 		"dash":

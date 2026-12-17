@@ -87,15 +87,17 @@ func refresh(safe: bool, available: bool, fighting: bool, auto: bool, blocked: b
 	attack_button.visible = can_attack
 	dash_button.visible = fighting
 	# Retreat only in a fight or an active risk: no button walks the hero to a place (owner, 2026-12-17).
-	return_button.visible = fighting
-	return_button.text = "Retreat"
+	# While that retreat walk runs, the same button stops it (stopping is not piloting).
+	return_button.visible = fighting or walking
+	return_button.text = "Retreat" if fighting else "Stop walk"
 	return_button.disabled = false
 	_context_action = "retreat"
 	manage_button.visible = safe and not fighting and not walking
 	practice_button.visible=practice and not fighting
 	site_button.visible=not site.is_empty() and not fighting
 	fetch_button.visible=fetch and not fighting and not walking
-	deposit_button.visible=deposit and not fighting
+	# The world offers Deposit exactly when the sim command would accept it (not in combat).
+	deposit_button.visible=deposit
 	# Stage 0: the button names the site, since Relaxed shows no caption over it.
 	site_button.text={"Infected patrol":"Patrol…","Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
 

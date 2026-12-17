@@ -199,6 +199,25 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	key.physical_keycode = KEY_Q
 	world._unhandled_key_input(key)
 	check(world.inventory.cargo_total() == 0 and world.inventory.stock_total() == stock + 9, "the Q key deposits on desktop")
+	# Review fix: a Retreat walk can be stopped with the same button (stopping is not piloting).
+	world.place_hero(Vector3(10, 0.8, -10))
+	check(world.begin_encounter() and world.start_guided_return(), "fixture: a retreat walk is running")
+	world._update_hud()
+	check(world.guided_return and not world.encounter_active and world.mobile.return_button.visible and world.mobile.return_button.text == "Stop walk", "a running retreat walk offers Stop walk (%s)" % world.mobile.return_button.text)
+	world.mobile.return_button.pressed.emit()
+	check(not world.guided_return and world.return_route.is_empty(), "Stop walk stops it; nothing starts a new walk")
+	world._update_hud()
+	check(not world.mobile.return_button.visible, "and the button goes away when no walk or fight is on")
+	# Review fix: the Deposit button follows the sim rule (not in combat), not the UI's fight flag.
+	world.player.reset_position()
+	world.inventory.accept_cargo({"wood": 2})
+	world._update_hud()
+	check(world.mobile.deposit_button.visible == (not world.sim.combat_active), "Deposit shows on the pad exactly when the command would accept it")
+	world.sim.combat_active = true  # set after the HUD pass, which copies the encounter flag into the sim
+	var refused: Dictionary = world.sim.apply({"cmd": "hero", "action": "deposit"})
+	check(not world._deposit_offered() and not refused["ok"] and world.inventory.cargo_total() == 2, "in combat neither the button nor the command deposits")
+	world.sim.combat_active = false
+	world.sim.apply({"cmd": "hero", "action": "deposit"})
 ## Stage 1 (owner, 2026-12-17): Automatic jobs are OFF for new games; "Balance for me" is the first,
 ## always-visible, primary control on the People sheet; the Automatic jobs switch is an Advanced
 ## option inside More.
