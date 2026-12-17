@@ -147,6 +147,12 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 > - The Automatic jobs switch moves into the People sheet's More section; Balance for me goes to the top.
 > - The pending land claim is **derived** (no new mechanic, no save change for it).
 > - Defect reported by the owner: the move joystick blocked the station card's Upgrade button. Fixed in 09378d5.
+>
+> **Owner answers, Stage 1 pacing (2026-12-17).**
+> - **Claim saving: houses first.** The town saves for the next claim only once every built house is supplied; until then the claim card says "Saving after houses are stocked". Still derived, with no button. (Measured: always saving put Settlers at 28–29 min for the Balance bot; never saving gave 24–26.)
+> - **Founders move in.** The starting crew moves from shelters into free beds in supplied houses and counts toward Settlers. No number changes.
+> - **Engineers at 48–50 min with a trade route** (target 60–100): decided in Stage 3 with the "two roads" spine; no retune now.
+> - **Testing:** build every round first; one full test pass after all rounds are finished.
 
 1. **Who staffs the town?**
    - (a) Automatic jobs off by default, with a prominent "Balance for me" button. *Recommended.*
