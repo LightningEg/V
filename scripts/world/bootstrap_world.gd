@@ -569,8 +569,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			if encounter_active or risk.is_active():
 				start_guided_return()
-			elif not in_safe_zone():
-				_guide_home()
+		KEY_Q:
+			if not encounter_active and not risk.is_active():
+				deposit()
 
 func _physics_process(delta: float) -> void:
 	if not boot_ok or paused_game:
@@ -727,8 +728,8 @@ func retreat_to_hq(reason: String) -> void:
 	return_route.clear()
 	player.reset_position()
 	_update_camera()
-	deposit_and_recover()
-	notice = reason + " Safe at HQ; cargo preserved or deposited."
+	_recover_at_hq()
+	notice = reason + " Safe at HQ; cargo kept in the backpack (tap Deposit to store it)."
 
 func take_damage(amount: int) -> bool:
 	_sync_sim_inputs()
@@ -760,11 +761,30 @@ func gather_once() -> int:
 	_apply_sim_events()
 	return gained
 
+## Fixture/compat entry: heal on the HQ pad (automatic in the live game) and run the Deposit command.
 func deposit_and_recover() -> int:
-	_sync_sim_inputs()
-	var amount:=sim.hero_work.deposit_and_recover(sim)
+	_recover_at_hq()
+	var amount:=int(_run_command({"cmd":"hero","action":"deposit"}).get("amount",0))
 	_apply_sim_events()
 	return amount
+
+## The HQ pad heals the hero automatically; cargo waits for the Deposit tap.
+func _recover_at_hq() -> void:
+	_sync_sim_inputs()
+	sim.hero_work.recover(sim)
+	_apply_sim_events()
+
+## The Deposit button and key (owner, 2026-12-17: no automatic deposit at HQ or depots).
+func deposit() -> bool:
+	var stored:=_run_command({"cmd":"hero","action":"deposit"})
+	_apply_sim_events()
+	notice=stored["reason"]
+	_update_hud()
+	return bool(stored["ok"])
+
+## The Deposit button shows on the HQ pad or at a depot while the backpack holds goods to store.
+func _deposit_offered() -> bool:
+	return (in_safe_zone() or settlement.at_depot(sim.hero.position)) and HeroWork.depositable(sim)>0
 
 ## Turn sim facts into sound, text and effects. Views never change sim state here.
 func _apply_sim_events() -> void:
@@ -902,16 +922,16 @@ func _refresh_gather_view() -> void:
 		interaction = "Walking to "+guide_destination+" · move to take over"
 		return
 	if in_safe_zone():
-		interaction = "SAFE HQ · automatic deposit and recovery"
+		interaction = "SAFE HQ · tap Deposit to store your cargo" if HeroWork.depositable(sim)>0 else "SAFE HQ · you recover here"
 		return
 	if settlement.at_depot(sim.hero.position):
-		interaction="Depot · automatic deposit"
+		interaction="Depot · tap Deposit to store your cargo" if HeroWork.depositable(sim)>0 else "Depot · nothing to deposit"
 		return
 	if in_arena(sim.hero.position):
 		interaction = "Engage to fight · leaving is safe" if alive_count() > 0 else "Arena clear · optional practice"
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
-		interaction = "BACKPACK FULL · return to the green HQ pad"
+		interaction = "BACKPACK FULL · tap Deposit on the green HQ pad"
 		return
 	if targets.is_empty():
 		interaction = "Explore wood, scrap and food clusters."
@@ -1223,15 +1243,13 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active or stall_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"])
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active or stall_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"],_deposit_offered())
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active and not stall_open:
 		if stall_available:
 			mobile.show_context("stall", "Trade")
 		elif context["near_nest"]:
 			mobile.show_context("clearing", "Lead clearing", false)
-		elif not context["at_hq"] and not mobile.action_button.visible and not mobile.practice_button.visible:
-			mobile.show_context("retreat", "Return to HQ")
 
 ## A management panel is only as tall as its content (capped at the screen), so short tabs leave
 ## the world visible below them; long ones (the building cards) still scroll.
@@ -2343,6 +2361,8 @@ func _mobile_command(action: String) -> void:
 			if not id.is_empty() and manage_available() and not management_open and not build_mode.active:
 				_open_stall_id = id
 				mobile.cancel()
+		"deposit":
+			deposit()
 		"fetch":
 			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
 			notice=fetched["reason"]
@@ -2366,12 +2386,9 @@ func _mobile_command(action: String) -> void:
 				touch_attack = false
 				notice="Auto attack enabled." if auto_melee else "Manual attack enabled."
 		"retreat":
-			if guided_return:
-				_cancel_walk("Walk canceled.")
-			elif encounter_active or risk.is_active():
+			# Retreat exists only in a fight or an active risk; outside them nothing walks the hero.
+			if encounter_active or risk.is_active():
 				start_guided_return()
-			elif not in_safe_zone():
-				_guide_home()
 		"manage":
 			set_management(true)
 		"dash":
@@ -3305,7 +3322,7 @@ func _tick_risk(delta: float) -> void:
 			if hp<=int(config["player"]["retreat_hp"]):
 				_finish_risk(true)
 				player.reset_position()
-				deposit_and_recover()
+				_recover_at_hq()
 				_update_camera()
 				_risk_persist()
 				return
@@ -3591,48 +3608,18 @@ func open_guide(intro: bool=false) -> bool:
 	guide.open(self,intro)
 	return true
 
-func close_guide(resume_for_route: bool=false) -> void:
+func close_guide() -> void:
 	if not guide_open:
 		return
 	guide_open=false
 	guide.hide()
-	if paused_game and (not guide_was_paused or resume_for_route):
+	if paused_game and not guide_was_paused:
 		toggle_pause()
 	_update_hud()
 
-func _guide_command(action: String,target: String) -> void:
-	if not guide_open:
-		return
-	if action=="close":
+func _guide_command(action: String,_target: String) -> void:
+	if guide_open and action=="close":
 		close_guide()
-	elif action=="route":
-		close_guide(true)
-		guide_to(target)
-
-func guide_to(kind: String) -> bool:
-	if paused_game or guide_open or encounter_active or risk.is_active() or not kind in ["hq","wood","scrap","food","nest"]:
-		return false
-	if kind=="hq":
-		if in_safe_zone():
-			return false
-		return _guide_home()
-	if Layout.inside_arena(sim.hero.position):
-		notice="Leave the nest before planning a safe resource route."
-		return false
-	var target: Vector3=Vector3(10,0,-6.5) if kind=="nest" else settlement.destination(kind,sim.hero.position)
-	var original_target:=target
-	# Starter approaches are close enough for NPCs, but the player should
-	# be able to reach all three resource nodes without another tiny step.
-	if kind in ["wood","scrap","food"]:
-		target.z-=0.3
-	var route:=settlement.worker_path(sim.hero.position,target)
-	if route.is_empty() and target!=original_target:
-		route=settlement.worker_path(sim.hero.position,original_target)
-	if route.is_empty():
-		notice="No clear route to "+kind+". Move to open ground."
-		return false
-	_begin_walk(route,"Nest approach" if kind=="nest" else kind.capitalize())
-	return true
 
 func _begin_walk(route: Array[Vector3],target: String) -> void:
 	_stop_observation("Guided walk.",false)

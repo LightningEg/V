@@ -19,14 +19,43 @@ func check(ok: bool,caption: String) -> void:
 func frames(count: int) -> void:
 	for i in range(count):
 		await physics_frame
-func walk(world: World,kind: String,max_frames: int=650) -> bool:
-	if not world.guide_to(kind):
-		return false
-	for i in range(max_frames):
+## Owner, 2026-12-17: nothing walks the hero to a place outside a fight. The journey walks like a
+## player: the thumbstick (touch_intent) steers along a path, one waypoint at a time.
+func target_of(world: World,kind: String) -> Vector3:
+	if kind=="hq":
+		return Layout.HQ_PAD
+	if kind=="nest":
+		return Vector3(10,0,-6.5)
+	var at: Vector3=world.settlement.destination(kind,world.sim.hero.position)
+	return Vector3(at.x,at.y,at.z-0.3)
+func path_to(world: World,target: Vector3) -> Array:
+	var route: Array=world.settlement.worker_path(world.sim.hero.position,target)
+	# Inside the nest arena the town paths do not reach; the open grid path does.
+	if route.is_empty() and Layout.inside_arena(world.sim.hero.position):
+		route=world.settlement.path(world.sim.hero.position,target)
+	return route
+func steer(world: World,target: Vector3,frames_left: int) -> int:
+	var route: Array=path_to(world,target)
+	while frames_left>0 and not route.is_empty():
+		var d: Vector3=route[0]-world.sim.hero.position
+		d.y=0.0
+		# Pass a corner loosely; ease into the last waypoint like a thumb slowing down.
+		var last: bool=route.size()==1
+		if d.length()<(0.2 if last else 0.45):
+			route.pop_front()
+			continue
+		world.player.touch_intent=Vector2(d.x,d.z).normalized()*(clampf(d.length(),0.05,1.0) if last else 1.0)
 		await physics_frame
-		if not world.guided_return:
-			return world.in_safe_zone() if kind=="hq" else world.player.position.distance_to(Settlement.GOALS.get(kind,Vector3(10,0,-6.5))+Vector3(0,world.player.position.y,0))<0.6
-	return false
+		frames_left-=1
+	world.player.touch_intent=Vector2.ZERO
+	await frames(2)
+	return frames_left
+func walk(world: World,kind: String,max_frames: int=650) -> bool:
+	var target:=target_of(world,kind)
+	if path_to(world,target).is_empty():
+		return false
+	await steer(world,target,max_frames)
+	return world.in_safe_zone() if kind=="hq" else world.player.position.distance_to(Settlement.GOALS.get(kind,Vector3(10,0,-6.5))+Vector3(0,world.player.position.y,0))<0.6
 func acquire(world: World,kind: String,amount: int) -> bool:
 	var before:=int(world.inventory.deposited_snapshot()[kind])
 	if not await walk(world,kind):
@@ -40,6 +69,11 @@ func acquire(world: World,kind: String,amount: int) -> bool:
 	if not await walk(world,"hq"):
 		return false
 	await frames(6)
+	# Owner, 2026-12-17: cargo is stored only by tapping Deposit on the pad.
+	world._update_hud()
+	if int(world.inventory.deposited_snapshot()[kind])!=before or not world.mobile.deposit_button.visible:
+		return false
+	world.mobile.deposit_button.pressed.emit()
 	return int(world.inventory.deposited_snapshot()[kind])>=before+amount
 func _run() -> void:
 	var world:=MAIN.instantiate() as World
@@ -54,15 +88,12 @@ func _run() -> void:
 	check(Save.capture(world)==original and not world.mobile.joystick.enabled,"guide does not mutate gameplay state or allow motion")
 	world.close_guide()
 	check(not world.paused_game and world.mobile.joystick.enabled,"guide closes into playable world")
-	check(world.guide_to("wood") and world.guided_return,"start physical wood route")
-	await frames(12)
-	check(not world.in_arena(world.player.position) and world.player.position.distance_to(original["player"]["position"])<2.0,"guide does not teleport or enter combat")
-	await frames(40)
-	world.player.touch_intent=Vector2(0,1)
-	await frames(3)
-	world.player.touch_intent=Vector2.ZERO
-	await frames(3)
-	check(not world.guided_return,"manual touch cancels route")
+	check(not world.has_method("guide_to") and not world.guided_return,"no walk-to-a-place command outside a fight")
+	await steer(world,target_of(world,"wood"),12)
+	check(not world.in_arena(world.player.position) and world.player.position.distance_to(original["player"]["position"])<2.0 and world.player.position.distance_to(original["player"]["position"])>0.3,"the thumbstick moves the hero physically, no teleport or combat")
+	var parked:=world.player.position
+	await frames(20)
+	check(not world.guided_return and world.player.position.distance_to(parked)<0.05,"releasing the thumbstick stops the hero: nothing walks it on")
 	check(await walk(world,"hq"),"safe field return without combat")
 	check(await acquire(world,"wood",12),"actual walk / gather / walk / deposit wood")
 	check(await acquire(world,"scrap",8),"actual walk / gather / walk / deposit scrap")

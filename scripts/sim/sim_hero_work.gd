@@ -1,5 +1,5 @@
 extends RefCounted
-## Hero gather/deposit/recovery on the sim tick. Pure model: results are returned
+## Hero gather/recovery on the sim tick, and the Deposit command. Pure model: results are returned
 ## as events (hero_gathered, hero_deposited) for views to turn into sound, text
 ## and effects. Uses the same shared ledger as workers.
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -47,22 +47,41 @@ func gather_once(sim) -> int:
 		sim.emit_event({"type": "hero_gathered", "targets": hit, "changes": changes})
 	return gained
 
-func deposit_and_recover(sim) -> int:
+## The HQ pad heals the hero automatically (owner, 2026-12-17). Cargo stays carried until the
+## player taps Deposit (see deposit()).
+func recover(sim) -> void:
+	if not sim.in_safe_zone() or sim.combat_active:
+		return
+	var previous: int = sim.hero.hp
+	sim.hero.hp = sim.hero.max_hp
+	if sim.hero.hp > previous:
+		sim.emit_event({"type": "hero_deposited", "amount": 0, "healed": sim.hero.hp - previous, "full": false, "holder": sim.inventory.HQ_ID})
+
+## Units in the backpack a deposit may move (goods taken for stations stay carried). Read-only.
+static func depositable(sim) -> int:
+	var units := 0
+	var held: Dictionary = sim.inventory.cargo_snapshot()
+	for kind in held:
+		units += maxi(0, int(held[kind]) - mini(int(sim.hero_fetch.get(kind, 0)), int(held[kind])))
+	return units
+
+## The Deposit command: on the HQ pad or at a depot, carried goods go into that holder (what fits;
+## the rest stays carried). Returns {ok, reason, amount}. One ledger transfer, no other state.
+static func deposit(sim) -> Dictionary:
 	var safe: bool = sim.in_safe_zone()
-	var at_depot: bool = sim.settlement.at_depot(sim.hero.position)
-	if (not safe and not at_depot) or sim.combat_active:
-		return 0
+	if (not safe and not sim.settlement.at_depot(sim.hero.position)) or sim.combat_active:
+		return {"ok": false, "amount": 0, "reason": "Stand on the HQ pad or at a depot to deposit."}
+	if depositable(sim) <= 0:
+		return {"ok": false, "amount": 0, "reason": "Nothing to deposit." if sim.inventory.cargo_total() == 0 else "You carry only goods for your stations."}
 	# Physical drop-off: the HQ pad feeds the HQ, a depot entry feeds that depot.
 	var holder: String = sim.inventory.HQ_ID if safe else sim.settlement.holder_id_at(sim.hero.position)
-	var previous: int = sim.hero.hp
 	_trim_fetch(sim)
 	var amount: int = sim.inventory.deposit(holder, sim.hero_fetch)
-	if safe:
-		sim.hero.hp = sim.hero.max_hp
-	var full: bool = amount <= 0 and sim.inventory.cargo_total() > 0 and sim.inventory.holder_free(holder) == 0
-	if amount > 0 or sim.hero.hp > previous or full:
-		sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": sim.hero.hp - previous, "full": full, "holder": holder})
-	return amount
+	if amount <= 0:
+		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else "This depot is full; carry the rest to another store."}
+	var rest: int = depositable(sim)
+	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
+	return {"ok": true, "amount": amount, "holder": holder, "reason": "Deposited %d unit(s)." % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
 
 ## Fetched units can never exceed what the backpack holds (a station or site may have taken some).
 static func _trim_fetch(sim) -> void:
@@ -182,11 +201,10 @@ func serve_stations(sim) -> void:
 				station.take_output(good, fits)
 				sim.emit_event({"type": "station_collected", "id": id, "good": good, "amount": fits})
 
-## One tick of the hero's passive work. Mirrors the v0.20 frame order: deposit
-## when on a pad, then (outside risk and combat) auto-gather while stationary.
+## One tick of the hero's passive work: heal on the HQ pad, hand goods over at stations, then
+## (outside risk and combat) auto-gather while stationary. Depositing is a tap (Deposit command).
 func tick(sim, delta: float) -> void:
-	if sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position):
-		deposit_and_recover(sim)
+	recover(sim)
 	serve_stations(sim)
 	if sim.risk.is_active() or sim.combat_active:
 		return
