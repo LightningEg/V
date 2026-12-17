@@ -12,7 +12,10 @@ const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house
 ## M1-13 "counts" mode: the town is run only through job counts, Camp placements and the buildings houses
 ## and the sawmill need (plus the land claims for them). No per-person roles, no pins, no production
 ## targets, no trading, and the hero stops gathering once the opening deposit is done.
-const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "camp_wood", "camp_scrap", "house", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+## Stage 1: the first house comes before the first claim. It fits on the starting land and its planks are
+## ready by minute 7, while _build tries the list in order and an unpaid claim holds back every later item
+## (a claim of 30 wood + 20 scrap + 6 food took until minute 13, so the first house waited until minute 15).
+const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "house", "claim", "camp_wood", "camp_scrap", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
 ## "legacy" = the per-person staffing the pacing gate and economy audit are measured with; "counts" = M1-13.
 var mode := "legacy"
 var hero_gathered_after_opening := 0
@@ -374,6 +377,10 @@ func _counts(sim) -> void:
 	var third: int = maxi(1, people / 3)
 	want_makers = mini(want_makers, third)
 	want_haulers = mini(want_haulers, third)
+	# Stage 1 bot fix: the three wants must fit the crew. With 4 people and 3 Camps (1 Maker + 1 Hauler +
+	# 3 Camp Gatherers) the bot moved one person between Hauler and Gatherer at every decision, so the Camps
+	# filled up with nobody hauling. Camp Gatherers take only the people the other two jobs leave.
+	want_gatherers = mini(want_gatherers, maxi(0, people - want_makers - want_haulers))
 	for pair in [["maker", want_makers], ["hauler", want_haulers], ["gatherer", want_gatherers]]:
 		var job: String = pair[0]
 		var want: int = int(pair[1])

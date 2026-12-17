@@ -449,12 +449,17 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if not Inventory.KINDS.has(limit_good) or limit > 9999:
 				result["reason"] = "Invalid stock limit."
 				return
-			if limit < 0:
+			# amount >= 0: the player's limit; NO_LIMIT (-2): the player's "no limit"; any other negative: auto.
+			if limit == board.NO_LIMIT:
+				board.max_stock[limit_good] = board.NO_LIMIT
+			elif limit < 0:
 				board.max_stock.erase(limit_good)
 			else:
 				board.max_stock[limit_good] = limit
 			result["ok"] = true
-			if limit >= 0:
+			if limit == board.NO_LIMIT:
+				result["reason"] = "Keep %s: no limit (stations store all they make)." % limit_good
+			elif limit >= 0:
 				result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit]
 			elif board.has_limit(limit_good):
 				result["reason"] = "Keep %s: auto (%d)." % [limit_good, board.effective_limit(limit_good)]
@@ -666,9 +671,14 @@ static func _can_change_role(w) -> bool:
 	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()
 
 ## {cmd:"jobs", action:"balance"} (M1-04): a one-shot split from what the town needs now. The game never
-## changes the split by itself; only this command does. Makers = free spots at workable stations below their
-## limit (plus up to two open sites), capped by free people; Haulers about one per 3 stations and houses;
-## Traders (people who run a trade route) and pinned people are left alone; everyone else gathers.
+## changes the split by itself; only this command does (Automatic jobs reruns it). Traders (people who run a
+## trade route) and pinned people are left alone. Stage 1 order, each capped by the people left:
+## 1. Gatherers for the raw goods the town uses (food for the houses, wood and scrap for staffed stations;
+##    measured use includes construction), at the yield one Gatherer brings in a day (gather_yield); at least one.
+## 2. One Hauler once there is anything to carry to (stations or houses).
+## 3. Makers for free spots at stations below their stock limit, plus up to two open sites.
+## 4. Gatherers for the pending need's shortfall (the claim or the next plan), spread over jobs.stock_days.
+## 5. Haulers up to about one per 3 stations and houses. Everyone else gathers.
 static func _job_balance(sim, result: Dictionary) -> void:
 	var people: Array = []
 	for w in sim.workers:
@@ -691,10 +701,18 @@ static func _job_balance(sim, result: Dictionary) -> void:
 				taken += 1
 		maker_spots += maxi(0, int(station.spots) - taken)
 	var open_sites: int = mini(sim.site_ids().size(), 2)
-	var makers: int = mini(maker_spots + open_sites, people.size())
 	var carry_places: int = stations + sim.housing.house_ids().size()
-	var haulers := 0 if carry_places == 0 else maxi(1, int(round(float(carry_places) / 3.0)))
-	haulers = mini(haulers, people.size() - makers)
+	var left_count: int = people.size()
+	var gatherers: int = mini(maxi(1, gatherers_needed(sim, false)), left_count)
+	left_count -= gatherers
+	var haulers: int = 1 if carry_places > 0 and left_count > 0 else 0
+	left_count -= haulers
+	var makers: int = mini(maker_spots + open_sites, left_count)
+	left_count -= makers
+	var savers: int = mini(gatherers_needed(sim, true), left_count)
+	left_count -= savers
+	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 3.0))) - haulers) if carry_places > 0 else 0
+	haulers += mini(maxi(0, more_haulers), left_count)
 	var quota := {"maker": makers, "hauler": haulers}
 	var plan := {}
 	var left: Array = people.duplicate()
@@ -725,6 +743,30 @@ static func _job_balance(sim, result: Dictionary) -> void:
 			changed += 1
 	result["ok"] = true
 	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]
+
+## Stage 1: Gatherers the town needs: for each raw good, its use a day (saving = false) or its shortfall for
+## the pending need spread over jobs.stock_days (saving = true), divided by what one Gatherer brings in a day.
+static func gatherers_needed(sim, saving: bool) -> int:
+	var board = sim.job_board
+	var need: Dictionary = board.pending_need()
+	var total := 0.0
+	for kind in board.RAW:
+		var daily: float = float(board.raw_shortfall(kind, need, true)) / maxf(0.5, board.stock_days) if saving else board.use_per_day(kind)
+		if daily > 0.0:
+			total += daily / gather_yield(sim, kind)
+	return int(ceil(total - 0.000001))
+
+## Units one Gatherer brings home in a day, from the data: a full load (workers.cargo) per round trip, a trip
+## being the walk to the nearest live field from the HQ and back (workers.speed) plus one work step per unit
+## (workers.work_seconds, as SimWorker gathers).
+static func gather_yield(sim, kind: String) -> float:
+	var cfg: Dictionary = sim.config
+	var cargo := float(cfg["workers"]["cargo"])
+	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
+	if distance == INF:
+		return 1.0e9
+	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"])
+	return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, trip)
 
 
 # --- V2 commands --------------------------------------------------------------------------------

@@ -71,9 +71,12 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		var limit: int = board.effective_limit(product)
 		var auto: bool = board.is_auto(product)
 		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
-		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": true})
+		# Stage 1: + past the top (the town's storage) is "no limit", the player's choice to store all of it.
+		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": limit >= 0})
 		if not auto:
 			model["buttons"].append({"id": "limit_auto", "caption": "Keep %s: auto" % ProductionMap.good_name(content, product)})
+		if limit >= 0:
+			model["buttons"].append({"id": "limit_none", "caption": "Keep %s: no limit" % ProductionMap.good_name(content, product)})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 
