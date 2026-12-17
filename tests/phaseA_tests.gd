@@ -232,8 +232,11 @@ func _ui() -> void:
 	world.hud.management_tab = "build"
 	world._update_hud()
 	await process_frame
-	check(world.strategy_panel.region_buttons.size() == 36, "the land picker shows all 36 sections")
-	check(world.strategy_panel.region_buttons[Vector2i(4, 4)].text == "?" and world.strategy_panel.region_buttons[Vector2i(4, 1)].text != "?", "unexplored land shows ?, explored land its name")
+	# Stage 2: land is picked on the Map; its section card names explored land and hides unexplored land.
+	check(world.strategy_panel.section_picker.item_count == 36, "the hand-placed grid's section list covers all 36 sections")
+	var far: Dictionary = preload("res://scripts/ui/card_data.gd").section(world, Vector2i(4, 4))
+	var rim: Dictionary = preload("res://scripts/ui/card_data.gd").section(world, Vector2i(4, 1))
+	check(str(far["title"]).begins_with("UNEXPLORED") and str(rim["title"]).begins_with("QUARRY RIM"), "unexplored land shows no name on its Map card, explored land its name (%s | %s)" % [far["title"], rim["title"]])
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

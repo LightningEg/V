@@ -323,18 +323,26 @@ func _wo14() -> void:
 	world._update_hud()
 	check(world.sim.difficulty == "relaxed" and world.hud.tab_buttons.keys() == ["faction", "build", "routes", "valley", "facts"], "Relaxed has exactly five bottom bar buttons")
 	world.place_hero(Vector3(-9.65, 0.8, 3.5))
-	var panels := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel}
+	var panels := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel}
 	for key in panels:
 		world.hud.tab_buttons[key].pressed.emit()
 		check(world.management_open and panels[key].visible, "%s opens away from HQ" % key)
+	# Stage 2: Map (key "valley") is the overview, not a sheet; it closes the open sheet.
+	world.hud.tab_buttons["valley"].pressed.emit()
+	check(world.overview.active and not world.management_open, "Map opens away from HQ (the overview) and closes the sheet")
+	world.hud.tab_buttons["valley"].pressed.emit()
+	check(not world.overview.active, "tapping Map again returns to the hero")
 	world.hud.menu_button.pressed.emit()
+	check(not world.hud.menu_buttons["more"].visible and world.hud.menu_buttons["start_over"].visible, "Relaxed has no More page: Start over sits on Home")
 	world.hud.menu_buttons["more"].pressed.emit()
-	for key in ["risk", "cache", "auto"]:
+	for key in ["cache", "auto"]:
 		check(not world.hud.more_buttons[key].visible, "%s stays out of Relaxed navigation" % key)
+	check(not world.hud.more_buttons.has("risk"), "Risk is not a menu entry (Stage 2)")
 	world.sim.set_difficulty("standard")
 	world._update_hud()
-	for key in ["risk", "cache", "auto"]:
+	for key in ["cache", "auto"]:
 		check(world.hud.more_buttons[key].is_visible_in_tree() and not world.hud.tab_buttons.has(key), "%s is in Standard's More menu" % key)
+	check(world.hud.menu_buttons["more"].visible and not world.hud.menu_buttons["start_over"].visible, "Standard keeps the More page with its restart")
 	world.hud.more_buttons["auto"].pressed.emit()
 	check(world.autonomy_panel.panel.visible, "More opens the Auto panel")
 	world.queue_free()

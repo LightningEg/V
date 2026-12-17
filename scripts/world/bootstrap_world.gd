@@ -3,7 +3,6 @@ const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Sheet = preload("res://scripts/ui/components/sheet.gd")
-const ValleyMap = preload("res://scripts/ui/field_map.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
 const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -58,7 +57,12 @@ var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
-const Navigation=preload("res://scripts/ui/mini_navigation.gd")
+## Stage 2: camera/overview/Map glue and screen routing live in their own scripts.
+const WorldMap=preload("res://scripts/world/world_map.gd")
+const WorldScreens=preload("res://scripts/world/world_screens.gd")
+var world_map:=WorldMap.new()
+var world_screens:=WorldScreens.new()
+var map_layer: Control
 
 var boot_ok := false
 var sim: SimWorld = SimWorld.new()
@@ -105,7 +109,6 @@ var guided_return := false
 var guide_destination:="HQ"
 var guide: Guide
 var field_feedback: Feedback
-var mini_navigation: Navigation
 var route_markers: Array[MeshInstance3D]=[]
 var guide_open:=false
 var guide_was_paused:=false
@@ -161,8 +164,6 @@ var _placement_arrow: MeshInstance3D
 var _auto_suggest_placement := false
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
 var management_sheet: Sheet
-var valley_panel: PanelContainer
-var valley_map: ValleyMap
 var _open_stall_id := ""
 var build_mode: BuildModeUI
 var build_grid: MultiMeshInstance3D
@@ -370,21 +371,12 @@ func _ready() -> void:
 	hud.good_requested.connect(func(kind: String): hud.show_good_fact(sim.facts.good_row(kind)))
 	hud.storage_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_storage())
 	hud.goal_requested.connect(_show_goal_card)
-	valley_panel = PanelContainer.new()
-	add_child(valley_panel)
-	valley_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	valley_map = ValleyMap.new()
-	valley_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	valley_panel.add_child(valley_map)
-	valley_panel.hide()
+	world_map.setup(self)
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
 	selection_card.cancel_requested.connect(_cancel_selected_site)
 	selection_card.action.connect(_card_action)
-	mini_navigation=Navigation.new()
-	mini_navigation.name="MiniNavigation"
-	hud.add_child(mini_navigation)
 	for i in range(6):
 		var marker:=_disk(self,"RouteMarker%d" % i,0.15,Vector3.ZERO,Color("#e9d099"))
 		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -456,8 +448,7 @@ func _ready() -> void:
 	management_sheet.segment_selected.connect(func(index: int):
 		if _segments_for=="facts":
 			facts_panel.set_mode(index))
-	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel], ["market", market_panel.panel], ["army", army_panel.panel], ["explore", explore_panel.panel]]:
-		management_sheet.host(view[0], view[1])
+	world_screens.host_sheets(self)
 	neighbor_panel=NeighborPanel.new()
 	neighbor_panel.name="NeighborPanel"
 	add_child(neighbor_panel)
@@ -678,7 +669,7 @@ func place_hero(point: Vector3) -> void:
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
-const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts", "market", "army", "explore"]
+const PLANNING_TABS := WorldScreens.PLANNING_TABS
 const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
@@ -1187,15 +1178,12 @@ func _update_hud() -> void:
 		hud.objective_line.text="%s · %s %.0fm" % [Threats.SITE_NAMES[tracked_site],direction,delta.length()]
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]), _planning_available())
 	hud.update_save_status(save_status)
-	var risk_status: String="RECOVER" if risk.recovery_lock else (str(risk.active["kind"]).to_upper() if risk.is_active() else "SAFE")
-	var date:=sim.clock.describe()
-	hud.update_risk_status("%s D%d%s · Gate %d/100 · Healthy %d/%d · %s" % [str(date["season"]).substr(0,3).capitalize(),int(date["day_of_year"])," · NIGHT" if bool(date["night"]) else "",risk.gate_hp,faction.healthy_count(),faction.living_count(),risk_status])
 	risk_panel.refresh(self,management_open and hud.management_tab=="risk" and not paused_game and not risk.is_active())
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto")
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
 	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
-	route_line.update_view(sim, management_open and hud.management_tab=="routes", int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
+	route_line.update_view(sim, (management_open and hud.management_tab=="routes") or world_map.map_open(self), int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
 	market_panel.refresh(self, management_open and hud.management_tab == "market")
 	army_panel.refresh(self, management_open and hud.management_tab == "army")
@@ -1222,14 +1210,9 @@ func _update_hud() -> void:
 	if guide_open:
 		guide.refresh(self)
 	hud.update_activity(gather_elapsed/strategy.gather_interval(),interaction.begins_with("AUTO-GATHER") and not paused_game and not management_open,encounter_active or risk.is_active(),attack_cooldown)
-	var map_top := mini_navigation.place(minimap_clearance())
-	mini_navigation.refresh(self,not in_safe_zone() and not paused_game and not management_open and not guide_open and not risk.is_active() and not encounter_active and map_top>=hud.top_panel.offset_top+hud.top_panel.size.y+8.0)
 	_update_sites_view()
 	_refresh_selection()
 	_refresh_route_markers()
-	valley_panel.visible = management_open and hud.management_tab == "valley"
-	if valley_panel.visible:
-		valley_map.refresh(self)
 	hud.tabs.visible = not guide_open and not encounter_active and not risk.is_active() and not build_mode.active
 	hud.menu_button.disabled = guide_open or encounter_active or risk.is_active()
 	var margins := SafeArea.margins(get_viewport())
@@ -1238,11 +1221,7 @@ func _update_hud() -> void:
 	_sync_entry_discs()
 	hud.position_tabs()
 	var panel_top: float = hud.top_panel.offset_top + hud.top_panel.size.y + 8.0
-	for p in [hud.cache_panel,strategy_panel.gear_panel,risk_panel.panel,autonomy_panel.panel,chains_panel.panel,groups_panel.panel]:
-		p.offset_top = panel_top
-		p.offset_bottom = -margins.w - hud.navigation_height()
-	management_sheet.world_hit_area.position.y = panel_top
-	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
+	world_screens.layout_panels(self, margins, panel_top)
 	neighbor_panel.refresh(sim.neighbors.stall_snapshot() if stall_open else {}, margins, hud.navigation_height(), panel_top)
 	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
 	if segments_view!=_segments_for:
@@ -1259,6 +1238,7 @@ func _update_hud() -> void:
 			mobile.show_context("stall", "Trade")
 		elif context["near_nest"]:
 			mobile.show_context("clearing", "Lead clearing", false)
+	world_map.refresh(self)
 
 ## A management panel is only as tall as its content (capped at the screen), so short tabs leave
 ## the world visible below them; long ones (the building cards) still scroll.
@@ -1288,14 +1268,6 @@ func held_back_snapshot() -> Dictionary:
 		if reserve + sites > 0:
 			held[kind] = {"reserve": reserve, "sites": sites}
 	return held
-
-## Stage 0 (B2): the minimap's bottom edge goes above both the joystick ring and the
-## interaction pill's slot (the pill spans the width, so the map clears it even while hidden).
-func minimap_clearance() -> float:
-	var m := SafeArea.margins(get_viewport())
-	var joystick_top: float = 96.0 + mobile.joystick.RADIUS + m.w + mobile.joystick.bottom_inset
-	var pill_top: float = -hud.interaction_pill.offset_top
-	return maxf(joystick_top, pill_top) + 8.0
 
 func _update_goal_ribbon() -> void:
 	if not hud.deposits_complete or not faction.first_assigned or risk.recovery_lock:
@@ -1390,45 +1362,19 @@ func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInsta
 
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
-	# Follow uses the hero's drawn (interpolated) position; the lead uses the sim velocity.
-	camera_rig.step(delta, sim.hero.velocity, overview.active, overview.focus, overview.view_size())
-	camera_rig.apply(camera, player.global_position)
-	camera_offset = camera_rig.follow_offset(camera_rig.view_distance)
-	overview.follow_size = camera_rig.follow_width()
+	world_map.update_camera(self, delta)
 
 ## Free overview map (optional). The follow-cam on the hero is always the default.
 func overview_unlocked() -> bool:
-	return overview.unlocked(sim.clock.seconds())
+	return world_map.overview_unlocked(self)
 
 ## smooth: ease the camera between the follow view and the map (player input); otherwise settle at once.
 func set_overview(on: bool, smooth: bool = false) -> bool:
-	if on:
-		if not overview_unlocked() or overview.active:
-			return overview.active
-		overview.enter(sim.hero.position)
-		notice="Overview map · pinch, wheel or O to return to your hero."
-	elif overview.active:
-		overview.leave()
-		notice="Following your hero."
-	if not smooth:
-		_update_camera()
-	return overview.active
+	return world_map.set_overview(self, on, smooth)
 
-## One zoom step from a pinch, magnify gesture or wheel (factor > 1 zooms in). In follow mode it
-## changes the follow distance; pushing out past the farthest distance opens the overview map,
-## and pinching in past the map's smallest size comes back to the hero at the farthest distance.
+## One zoom step from a pinch, magnify gesture or wheel (factor > 1 zooms in); see world_map.gd.
 func camera_zoom(factor: float) -> void:
-	if factor<=0.0 or is_equal_approx(factor,1.0):
-		return
-	if not overview.active:
-		if camera_rig.zoom(factor) and overview_unlocked():
-			set_overview(true,true)
-		return
-	overview.zoom(factor)
-	if not overview.active:
-		# The map left by itself (pinched in past its minimum): ease back down to the hero.
-		camera_rig.distance=camera_rig.distance_max
-		notice="Following your hero."
+	world_map.camera_zoom(self, factor)
 
 func _ground_point(screen: Vector2) -> Variant:
 	return Plane(Vector3.UP,0.0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
@@ -1458,22 +1404,9 @@ func select_at_point(point: Vector3) -> Dictionary:
 			return {"type":"node","id":node["id"]}
 	return {}
 
+## A tap on the ground (on the Map: sections, villages and nests too; see world_map.gd).
 func select_at_screen(screen: Vector2) -> bool:
-	var hit: Variant=_ground_point(screen)
-	if hit==null:
-		return false
-	var point: Vector3=hit
-	if not paused_game and overview.active and Rules.planar_delta(point,sim.hero.position).length()<=1.5:
-		set_overview(false,true)
-		return true
-	var picked:=select_at_point(point)
-	if _pin_person>=0 and str(picked.get("type",""))=="building":
-		_pin_to_building(int(picked["id"]))
-		return true
-	_pin_person=-1
-	selection=picked
-	_refresh_selection()
-	return not selection.is_empty()
+	return world_map.select_at_screen(self, screen)
 
 ## Person card, [Pin to building]: the next tapped station or Camp becomes this person's workplace
 ## (the existing jobs/workplace command); the card goes back to the person.
@@ -1522,7 +1455,7 @@ func _card_model() -> Dictionary:
 			return model
 		"node":
 			return CardData.field(self,str(selection["id"]))
-	return {}
+	return world_map.card_model(self)
 
 var _demolish_armed:=-1
 ## Which sheet view the sheet's Numbers | Storage switch is shown for ("" = none).
@@ -1531,6 +1464,9 @@ var _segments_for:=""
 var _pin_person:=-1
 
 func _card_action(id: String) -> void:
+	if world_map.card_action(self, id):
+		_update_hud()
+		return
 	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade"]):
 		return
 	if str(selection.get("type",""))=="worker":
@@ -1666,23 +1602,17 @@ func _refresh_selection() -> void:
 func _input(event: InputEvent) -> void:
 	if not boot_ok or (paused_game and not _planning_available()):
 		return
-	# Two-finger pinch: fingers together zoom out (enters overview), apart zoom in.
-	var factor:=overview.touch_event(event)
-	if factor!=1.0 and player.touch_intent.length_squared()<=0.001 and not touch_attack:
-		camera_zoom(factor)
-	if event is InputEventMagnifyGesture:
-		camera_zoom(event.factor)
+	world_map.input(self, event)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not boot_ok or (paused_game and not _planning_available()) or not event is InputEventMouse:
 		return
+	# Wheel zoom and dragging the Map: world_map.gd.
+	if world_map.unhandled_mouse(self, event):
+		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if button.button_index==MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
-			camera_zoom(1.0/1.12)
-		elif button.button_index==MOUSE_BUTTON_WHEEL_UP and button.pressed:
-			camera_zoom(1.12)
-		elif button.button_index==MOUSE_BUTTON_LEFT and build_mode.active:
+		if button.button_index==MOUSE_BUTTON_LEFT and build_mode.active:
 			# Build mode: press on the outline and drag it, or tap the ground to move it there.
 			var ground: Variant=_ground_point(button.position)
 			if button.pressed:
@@ -1708,12 +1638,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if drag_ground!=null:
 			_build_dragged=true
 			build_tap_world(drag_ground)
-	elif event is InputEventMouseMotion and overview.active and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and not overview.pinching():
-		# Exact for any projection: the ground under the previous finger point moves to the new one.
-		var before: Variant=_ground_point(event.position-event.relative)
-		var after: Variant=_ground_point(event.position)
-		if before!=null and after!=null:
-			overview.pan((before as Vector3)-(after as Vector3))
 
 func auto_attack_once() -> int:
 	if not encounter_active or attack_cooldown > 0.0:
@@ -2018,57 +1942,18 @@ func goal_card_text() -> String:
 		text += "\n\n" + _engineers_steps()
 	return text
 
+## Stage 2: the goal card is a Card (card_data.goal); screen routing lives in world_screens.gd.
 func _show_goal_card() -> void:
-	var card := AcceptDialog.new()
-	card.title = "Goal"
-	card.dialog_text = goal_card_text()
-	card.dialog_autowrap = true
-	add_child(card)
-	card.confirmed.connect(card.queue_free)
-	card.canceled.connect(card.queue_free)
-	card.popup_centered_clamped(Vector2i(380, 160), 0.85)
+	world_screens.show_goal_card(self)
 
 func _open_management_tab(key: String) -> void:
-	if key in ["risk", "cache", "auto"] and sim.difficulty == "relaxed":
-		return
-	if management_open and hud.management_tab == key:
-		set_management(false)
-	else:
-		if key == "build" and ui_teaching.active(self):
-			var step_id := str(ui_teaching.current().get("id", ""))
-			if step_id != _last_build_teaching_step:
-				_last_build_teaching_step = step_id
-				strategy_panel.focus_building("house" if step_id == "house_well" else step_id)
-		set_management(true, key)
+	world_screens.open_tab(self, key)
 
 func _menu_command(action: String) -> void:
-	match action:
-		"resume":
-			if paused_game:
-				toggle_pause()
-			elif management_open:
-				set_management(false)
-		"save":
-			if not save_blocked:
-				save_checkpoint(save_path)
-	_update_hud()
+	world_screens.menu_command(self, action)
 
 func set_management(value: bool, tab: String = "faction") -> void:
-	if guide_open and value:
-		return
-	if value and paused_game and (not _planning_available() or tab not in PLANNING_TABS):
-		return
-	if value and build_mode!=null and build_mode.active:
-		cancel_build_mode()
-	if value and autonomy.speed>1:
-		_stop_observation("Management opened.",false)
-	management_open = value and manage_available()
-	if management_open:
-		hud.management_tab = tab
-	hud.set_management(management_open)
-	player.input_locked = management_open
-	mobile.cancel()
-	_update_hud()
+	world_screens.set_management(self, value, tab)
 
 # --- Phase 3 build mode ---------------------------------------------------------------
 ## Open build mode for a building: grid over owned land, a ghost on the nearest free spot,

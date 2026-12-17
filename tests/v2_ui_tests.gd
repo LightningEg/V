@@ -1,5 +1,5 @@
 extends SceneTree
-## V2 sheets in the real scene (≡ → More → Market / Army / Explore, hosted in the management sheet):
+## V2 sheets in the real scene (hosted in the management sheet; Stage 2 hides them until their release):
 ## their buttons go through the sim commands, and the People sheet's Automatic jobs switch works.
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
@@ -49,11 +49,13 @@ func _run() -> void:
 		await process_frame
 	var hud = world.hud
 	var sim = world.sim
-	for key in ["market", "army", "explore"]:
-		check(hud.more_buttons.has(key) and hud.more_buttons[key].visible, "the More menu offers %s on Relaxed" % key)
-	hud.more_buttons["market"].pressed.emit()
-	await process_frame
-	check(world.management_open and hud.management_tab == "market" and world.management_sheet.title.text == "Market", "More → Market opens the Market sheet")
+	# Stage 2 (owner Q2): the V2 army and expeditions wait for R2, the frontier for R3, and the Market
+	# sheet is gone (its fields live on the Trade sheet). Their code stays; the checks below drive it directly.
+	check(not hud.more_buttons.has("market"), "the menu has no Market entry")
+	for key in ["army", "explore"]:
+		check(hud.more_buttons.has(key) and not hud.more_buttons[key].visible, "the R1 menu does not offer %s" % key)
+	world._open_management_tab("army")
+	check(not world.management_open, "Army cannot be opened in R1 (it waits for R2)")
 	sim.inventory.storage_capacity = 600
 	sim.settlement.tier = "settlers"
 	for s in [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)]:

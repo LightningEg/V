@@ -6,7 +6,8 @@ extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const VALLEY_TICKS := 4800  # about minute 8 at 10 ticks per second
 const NAV_KEYS := ["trade", "valley", "facts"]
-const NAV_NAMES := {"trade": "Trade", "valley": "Valley", "facts": "Facts"}
+## Stage 2: the "valley" key (kept for saved reveal sets) is the Map button.
+const NAV_NAMES := {"trade": "Trade", "valley": "Map", "facts": "Facts"}
 var revealed: Dictionary = {}
 
 func has(key: String) -> bool:
@@ -38,8 +39,7 @@ func update(world) -> Array:
 		_reveal("valley", fresh)
 	if something_waits(sim) or inv.stock_total() >= inv.storage_capacity:
 		_reveal("facts", fresh)
-	if sim.nests_revealed():
-		_reveal("guards", fresh)
+	# Stage 2: the Guards sheet is gone; a saved "guards" key still restores harmlessly.
 	return fresh
 
 func _reveal(key: String, fresh: Array) -> void:

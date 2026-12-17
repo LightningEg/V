@@ -1,9 +1,7 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
-const Map=preload("res://scripts/ui/field_map.gd")
 signal command(action: String,target: String)
 var panel: PanelContainer
-var map: Map
 var title: Label
 var subtitle: Label
 var progress: Label
@@ -44,9 +42,7 @@ func _ready() -> void:
 	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
 	next_action=_label(col,"",18,Color("#e9ce98"))
-	# The map is a picture: you walk the hero yourself (owner, 2026-12-17: no walk-to buttons).
-	map=Map.new()
-	col.add_child(map)
+	# Stage 2 (one map): the valley map is the Map button's overview; the guide has no second map.
 	context=_label(col,"",15,Color("#b7c9ac"))
 	col.add_child(HSeparator.new())
 	_label(col,"YOUR FIRST EXPEDITION",19,Color("#dec18a"))
@@ -87,7 +83,6 @@ func open(world,intro: bool=false) -> void:
 	refresh(world)
 	show()
 func refresh(world) -> void:
-	map.refresh(world,world.guide_destination)
 	var stock: Dictionary=world.inventory.deposited_snapshot()
 	var goals: Dictionary=world.config["objectives"]["first_deposit"]
 	var deposited: bool=int(stock["wood"])>=int(goals["wood"]) and int(stock["scrap"])>=int(goals["scrap"])
@@ -127,14 +122,14 @@ func refresh(world) -> void:
 		next_action.text="NEXT · Manage → Build → choose a depot or guard post"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.settlement.owned.size()==1:
-		next_action.text="NEXT · Build → choose an adjacent region and claim it"
+		next_action.text="NEXT · Map → tap land next to yours and claim it"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.risk.recovery_lock:
 		next_action.text="NEXT · HQ → Risk → repair and recover"
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"
-	context.text="The map shows HQ, resources, the nest and you. Walk with the thumbstick; nothing walks you there."
+	context.text="Tap Map at the bottom to see the valley: your land, what you can claim, villages and nests. Walk with the thumbstick; nothing walks you there."
 func _safe() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

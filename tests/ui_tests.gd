@@ -51,10 +51,6 @@ func _run() -> void:
 	check(hud.goal_bar.visible and is_equal_approx(hud.goal_bar.value, 0.4), "the goal ribbon has a progress bar")
 	hud.update_goal_progress(-1.0)
 	check(not hud.goal_bar.visible, "and hides it when there is no tier goal")
-	hud.update_risk_status("Spr D1 · Gate 100/100 · Healthy 3/3 · SAFE")
-	check(not hud.risk_line.visible, "the old raid status line stays hidden while all is well")
-	hud.update_risk_status("Spr D1 · Gate 80/100 · Healthy 3/3 · RAID")
-	check(hud.risk_line.visible, "and comes back when something is wrong")
 
 	# --- stations show their fact state as an icon (only when not working)
 	world.sim.inventory.receive_worker("wood", 40)
@@ -130,19 +126,19 @@ func _run() -> void:
 	world.sim.inventory.receive_worker("scrap", 60)
 	world._update_hud()
 	var sp = world.strategy_panel
-	check(sp.buildings_box.visible and not sp.land_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
+	check(sp.buildings_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
 	var shelter_chips: HBoxContainer = sp.card_parts["shelter"]["chips"]
 	check(shelter_chips.get_child_count() >= 2 and shelter_chips.get_child(0) is TextureRect and (shelter_chips.get_child(0) as TextureRect).texture != null, "a card shows its cost as good icons with numbers")
 	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "needs blueprint", "a locked card says why in two words")
 	var grouped := 0
 	for g in sp.group_grids:
 		grouped += g.get_child_count()
-	check(grouped == sp.TYPES.size() and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category")
+	# Stage 2: the guard post left Build with the Land switch (Stage 2 retires guard posts); every other kind has one card.
+	var in_one: bool = sp.TYPES.all(func(kind): return kind == "guard_post" or sp.BUILD_CATEGORIES.filter(func(c): return kind in c["kinds"]).size() == 1)
+	check(in_one and grouped == sp.TYPES.size() - 1 and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category")
 	check(sp.cards["sawmill"].get_parent() == sp.cards["kiln"].get_parent() and sp.cards["smelter"].get_parent() == sp.cards["workshop"].get_parent(), "buildings of one chain share a group (sawmill + kiln, smelter + workshop)")
 	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() > sp.cards["sawmill"].get_index(), "inside a group, ready cards come first and locked ones last")
-	sp._show_view("land")
-	world._update_hud()
-	check(sp.land_box.visible and sp.group_grids.filter(func(group): return group.visible).size() == 1 and sp.claim_button.is_visible_in_tree(), "the Land switch shows the map and the claim button")
+	check(not sp.category_buttons.has("land"), "Build has no Land switch: claiming lives on the Map's section card (Stage 2)")
 	sp._show_view("homes")
 
 	# --- simpler Guards tab: a count with - / +, order pictures, no help paragraph

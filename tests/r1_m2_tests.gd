@@ -261,7 +261,7 @@ func _size_pass() -> void:
 		world.display_profile.choose_text(percent, "", false)
 		world.hud.set_text_size(percent)
 		var small := [0, 0]
-		for view in ["faction", "build", "routes", "valley", "facts", "gear", "chains", "groups"]:
+		for view in ["faction", "build", "routes", "facts", "gear", "chains", "groups"]:
 			if view == "facts":
 				world.facts_panel.set_mode(1)
 			world.set_management(true, view)
@@ -519,7 +519,7 @@ func _clean_rules() -> void:
 	var world: World = made[0]
 	world.paused_game = false
 	world.close_guide()
-	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "groups": world.groups_panel.panel, "gear": world.strategy_panel.gear_panel}
+	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "groups": world.groups_panel.panel, "gear": world.strategy_panel.gear_panel}
 	for key in views:
 		world.facts_panel.set_mode(1 if key == "facts" else 0)
 		world.set_management(true, key)

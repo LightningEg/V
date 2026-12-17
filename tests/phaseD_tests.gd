@@ -344,8 +344,8 @@ func _ui() -> void:
 	world.sim.settlement.revealed[nest["section"]] = true
 	world._refresh_nest_views()
 	check(world.get_node("ValleyNests").get_child(0).visible, "and show once explored")
-	# M2-01 moved Guards from a top tab into the menu's More list; the old tab-button rule is replaced.
-	check(world.hud.more_buttons.has("groups") and world.hud.more_buttons["groups"].visible, "Guards sits in the menu's More list")
+	# Stage 2: the Guards sheet left the menu (guard groups are retired with Stage 2's one combat).
+	check(not world.hud.more_buttons.has("groups"), "Guards is not a menu entry")
 	world.management_open = true
 	world.hud.management_tab = "groups"
 	world._update_hud()

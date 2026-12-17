@@ -179,8 +179,9 @@ func _ui() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world.sim.daynight.enabled = false
-	# M2-01 moved Chains from a top tab into the menu's More list; the old tab-button rule is replaced.
-	check(world.hud.more_buttons.has("chains") and world.hud.more_buttons["chains"].visible, "Chains sits in the menu's More list")
+	# Stage 2 (owner Q2): Chains waits for a later release; its code stays, so the panel checks below
+	# drive it directly. In R1 it is not in the menu.
+	check(world.hud.more_buttons.has("chains") and not world.hud.more_buttons["chains"].visible, "Chains is not offered in R1's menu (code kept for a later release)")
 	world.set_management(true)
 	world.hud.management_tab = "chains"
 	world._update_hud()
