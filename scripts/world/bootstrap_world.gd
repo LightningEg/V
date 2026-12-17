@@ -2651,8 +2651,9 @@ func _spawn_section(section: Vector2i) -> void:
 	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
 	for i in range(9):
 		var p: float=-8.0+i*2
-		_box(territory_extra,"GridX",Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
-		_box(territory_extra,"GridZ",Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
+		# Unique names: Backdrop.set_grid_visible finds the build-mode lines by their "Grid" prefix.
+		_box(territory_extra,"GridX_%d_%d_%d" % [section.x,section.y,i],Vector3(0.035,0.015,16),center+Vector3(p,0.034,0),Pal.color("olive_dk"))
+		_box(territory_extra,"GridZ_%d_%d_%d" % [section.x,section.y,i],Vector3(16,0.015,0.035),center+Vector3(0,0.034,p),Pal.color("olive_dk"))
 	Backdrop.set_grid_visible(self,build_mode!=null and build_mode.active)
 
 ## Phase A fog: a soft mist cushion over each section the hero has not seen yet (view only; the

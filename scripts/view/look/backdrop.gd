@@ -18,10 +18,13 @@ const HORIZON := Color("#d3cbb3")
 const ZENITH := Color("#93a9b4")
 const NIGHT_HORIZON := Color("#4a5466")
 const NIGHT_ZENITH := Color("#1f2838")
-## Perspective depth fog: clear over the town, thick on the far ridge.
-const FOG_BEGIN := 30.0
-const FOG_END := 210.0
-const FOG_CURVE := 1.35
+## Perspective depth fog, measured past the point the camera looks at: clear over the town,
+## thick on the far ridge.
+const FOG_BEGIN := 18.0
+const FOG_END := 230.0
+const FOG_CURVE := 1.5
+## Orthographic views wider than this (the overview map) draw without fog.
+const ORTHO_FOG_MAX_SIZE := 15.0
 ## Unexplored-land mist.
 const HAZE_HEIGHT := 3.7     # cushion top (m); taller than the resource trees and wrecks
 const HAZE_OVERHANG := 1.6   # how far the soft edge spills onto revealed land (m)
@@ -55,11 +58,13 @@ void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec3 c = COLOR.rgb;
 	float n = noise(wpos.xz * 0.09) * 0.6 + noise(wpos.xz * 0.5) * 0.4;
-	c *= 0.88 + n * 0.22;
+	c *= 0.92 + n * 0.14;
 	float snow = winter * clamp(0.45 + wpos.y * 0.04 + n * 0.2, 0.0, 1.0);
 	c = mix(c, vec3(0.80, 0.82, 0.83), snow);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
+	// Flatten the facet contrast a little so the rim stays a quiet backdrop, not a mosaic.
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.45));
 }
 """
 
@@ -103,7 +108,8 @@ static var _last_light := Vector2(-1, -1)
 
 var world: Node
 var _env: Environment
-var _was_perspective := false
+var _fog_mode := -1
+var _fog_focus := -1.0
 var _base_fog := {}
 
 ## Call once after LookPass.install(world).
@@ -133,6 +139,7 @@ func _setup() -> void:
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 		_env.fog_sky_affect = 0.0
 		_base_fog = {"color": _env.fog_light_color, "density": _env.fog_density}
+	_last_light = Vector2(-1, -1)   # a new world (tests make several) always takes its light
 	_apply_light(0.0)
 	world.add_child(_build_rim())
 	set_grid_visible(world, false)
@@ -141,26 +148,49 @@ func _setup() -> void:
 func _process(_delta: float) -> void:
 	_sync_fog_mode(false)
 
-## Depth fog for perspective cameras (the far rim melts into the horizon); the orthographic
-## views keep the old faint haze, because depth there is the same everywhere.
+## Distance fog follows the camera. Perspective: depth fog that starts a little past the point
+## the camera looks at, so the town stays clear at any zoom while the far ridge melts into the
+## horizon. Orthographic: the follow view keeps the old faint haze; the zoomed-out map view has
+## none (a working tool; depth is the same everywhere there).
 func _sync_fog_mode(force: bool) -> void:
 	if _env == null:
 		return
 	var cam := world.get_viewport().get_camera_3d() if world.is_inside_tree() else null
-	var persp := cam != null and cam.projection == Camera3D.PROJECTION_PERSPECTIVE
-	if persp == _was_perspective and not force:
+	if cam == null:
 		return
-	_was_perspective = persp
-	_env.fog_enabled = true
-	if persp:
-		_env.fog_mode = Environment.FOG_MODE_DEPTH
-		_env.fog_depth_begin = FOG_BEGIN
-		_env.fog_depth_end = FOG_END
-		_env.fog_depth_curve = FOG_CURVE
-		_env.fog_density = 1.0
-	else:
-		_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		_env.fog_density = float(_base_fog.get("density", 0.0035))
+	var mode := 0
+	var focus := 0.0
+	if cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		mode = 1
+		focus = _focus_distance(cam)
+	elif cam.size > ORTHO_FOG_MAX_SIZE:
+		mode = 2
+	if mode == _fog_mode and absf(focus - _fog_focus) < 1.0 and not force:
+		return
+	_fog_mode = mode
+	_fog_focus = focus
+	match mode:
+		1:
+			_env.fog_enabled = true
+			_env.fog_mode = Environment.FOG_MODE_DEPTH
+			_env.fog_depth_begin = focus + FOG_BEGIN
+			_env.fog_depth_end = focus + FOG_END
+			_env.fog_depth_curve = FOG_CURVE
+			_env.fog_density = 0.9   # the far ridge keeps a faint silhouette
+		2:
+			_env.fog_enabled = false
+		_:
+			_env.fog_enabled = true
+			_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+			_env.fog_density = float(_base_fog.get("density", 0.0035))
+
+## Distance from the camera to the ground point at the centre of the view (capped).
+static func _focus_distance(cam: Camera3D) -> float:
+	var origin := cam.global_position
+	var dir := -cam.global_transform.basis.z
+	if dir.y < -0.05:
+		return minf(origin.y / -dir.y, 400.0)
+	return clampf(origin.y * 3.0, 10.0, 400.0)
 
 ## Day/night and winter from bootstrap_world._update_daylight (night 0..1, winter 0..1).
 static func set_daylight(w: Node, night: float, winter: float) -> void:
@@ -201,14 +231,14 @@ static func _rim_height(a: float, d: float, jitter: float) -> float:
 	var hills := (4.0 + 13.0 * n1) * smoothstep(10.0, 52.0, d) * (1.0 - 0.55 * smoothstep(70.0, 110.0, d))
 	var ridge := (16.0 + 30.0 * n2) * smoothstep(110.0, 200.0, d)
 	var h := hills + ridge
-	return h + jitter * clampf(h * 0.12, 0.0, 2.2)
+	return h + jitter * clampf(h * 0.07, 0.0, 1.3)
 
 static func _rim_colour(h: float, d: float, n: float) -> Color:
 	var grass := Color(0.38, 0.42, 0.26)
 	var dry := Color(0.55, 0.51, 0.33)
 	var rock := Color(0.55, 0.53, 0.49)
 	var far := Color(0.52, 0.57, 0.60)
-	var c := grass.lerp(dry, clampf(n * 0.8 + h * 0.02, 0.0, 0.75))
+	var c := grass.lerp(dry, clampf(n * 0.35 + h * 0.012, 0.0, 0.4))
 	c = c.lerp(Color(0.31, 0.36, 0.22), clampf(smoothstep(8.0, 40.0, d) * 0.5 * (1.0 - n), 0.0, 0.5))   # darker scrub on slopes
 	c = c.lerp(rock, clampf((h - 9.0) / 10.0, 0.0, 0.6))
 	c = c.lerp(far, smoothstep(120.0, 230.0, d) * 0.75)
@@ -265,13 +295,15 @@ func _build_rim() -> MeshInstance3D:
 	inst.material_override = _rim_mat
 	return inst
 
-## One flat-shaded triangle, wound to face up.
+## One flat-shaded triangle facing up. Godot's front faces are wound clockwise as seen by the
+## camera, so (b - a) x (c - a) must point down for a face seen from above.
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
 	var normal := (b - a).cross(c - a).normalized()
-	if normal.y < 0.0:
+	if normal.y > 0.0:
 		var t := b
 		b = c
 		c = t
+	else:
 		normal = -normal
 	st.set_color(col)
 	st.set_normal(normal)
