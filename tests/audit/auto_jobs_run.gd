@@ -1,6 +1,8 @@
 extends SceneTree
 ## Audit (logs/14): does a town reach Settlers when the player only builds and sets job counts?
 ## Headless: "$GODOT" --headless --path . --script res://tests/audit/auto_jobs_run.gd -- --minutes=40 [--variant=counts|auto] [--seeds=1,2,3]
+##   [--counts-plan=house_first|legacy_order] (default house_first; legacy_order is the M1-13 build order,
+##   claim before the first house, to measure the old plan on the current sim)
 ## variant auto: Automatic jobs ON (the town reruns Balance for me on every change); counts: the reference
 ## bot's job-count player. Both build PLAN_COUNTS and the hero only does the opening deposit.
 ## Prints per seed: first claim, Settlers, people at 25 min, idle % per job (people-weighted share of
@@ -8,12 +10,14 @@ extends SceneTree
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Bot = preload("res://tests/audit/auto_jobs_bot.gd")
+const RefBot = preload("res://scripts/tools/reference_bot.gd")
 func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
 	var minutes := 60
 	var variant := "auto"
 	var seeds := [1, 2, 3]
+	var counts_plan := "house_first"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = int(a.substr(10))
@@ -21,6 +25,12 @@ func _run() -> void:
 			variant = a.substr(10)
 		if a.begins_with("--seeds="):
 			seeds = Array(a.substr(8).split(",")).map(func(s): return int(s))
+		if a.begins_with("--counts-plan="):
+			counts_plan = a.substr(14)
+	if not RefBot.COUNTS_PLANS.has(counts_plan):
+		printerr("FAIL: unknown --counts-plan=%s (house_first|legacy_order)" % counts_plan)
+		quit(1)
+		return
 	var table: Array = []
 	for sd in seeds:
 		var sim := SimWorld.new()
@@ -37,6 +47,7 @@ func _run() -> void:
 		else:
 			bot = load("res://scripts/tools/reference_bot.gd").new()
 			bot.mode = "counts"
+		bot.counts_plan = counts_plan
 		var steps := int(minutes * 60.0 / sim.fixed_step)
 		var day_steps := int(float(sim.config["clock"]["day_seconds"]) / sim.fixed_step)
 		var line := []
@@ -72,7 +83,7 @@ func _run() -> void:
 		for w in sim.workers:
 			var j := "%s/%s/%s" % [w.role, w.state, w.wait_reason]
 			jobs[j] = int(jobs.get(j, 0)) + 1
-		print("SEED %d variant %s: settlers %s first_claim %s | people %d (at 25 min %d) tier %s | hero gathered %d workers %d (hero carry %.0f%%) | idle %s | autostaff %s balances %d" % [sd, variant, _min(bot.report["settlers"]), _min(bot.report["first_claim"]), sim.workers.size(), people_25, sim.housing.settlement_tier, bot.hero_gathered, wg, carry, ", ".join(idle), str(sim.autostaff.enabled), sim.autostaff.balances])
+		print("SEED %d variant %s plan %s: settlers %s first_claim %s | people %d (at 25 min %d) tier %s | hero gathered %d workers %d (hero carry %.0f%%) | idle %s | autostaff %s balances %d" % [sd, variant, counts_plan, _min(bot.report["settlers"]), _min(bot.report["first_claim"]), sim.workers.size(), people_25, sim.housing.settlement_tier, bot.hero_gathered, wg, carry, ", ".join(idle), str(sim.autostaff.enabled), sim.autostaff.balances])
 		print("   jobs ", jobs)
 		for l in line:
 			print("   ", l)
@@ -83,7 +94,7 @@ func _run() -> void:
 				nonzero[g] = int(stk[g])
 		print("   end stock ", nonzero, " · avail wood ", sim.inventory.available("wood"), " scrap ", sim.inventory.available("scrap"), " · storage ", sim.inventory.stock_total(), "/", sim.inventory.storage_capacity)
 		print("   plan_index %d log tail: %s" % [bot.plan_index, str(bot.log.slice(max(0, bot.log.size() - 4)))])
-		table.append("| %s | %d | %s | %s | %d | %s | %.0f%% | %s |" % [variant, sd, _min(bot.report["first_claim"]), _min(bot.report["settlers"]), people_25, ", ".join(idle), carry, str(nonzero)])
+		table.append("| %s %s | %d | %s | %s | %d | %s | %.0f%% | %s |" % [variant, counts_plan, sd, _min(bot.report["first_claim"]), _min(bot.report["settlers"]), people_25, ", ".join(idle), carry, str(nonzero)])
 	print("| bot | seed | first claim | Settlers | people @25 | idle % per job | hero carry | end stock |")
 	for row in table:
 		print(row)

@@ -17,6 +17,12 @@ const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house
 ## ready by minute 7, while _build tries the list in order and an unpaid claim holds back every later item
 ## (a claim of 30 wood + 20 scrap + 6 food took until minute 13, so the first house waited until minute 15).
 const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "house", "claim", "camp_wood", "camp_scrap", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+## The M1-13 order (claim first, then the Camps, then two houses), kept so a report can run the old build
+## order on the current sim (m7_report / auto_jobs_run --counts-plan=legacy_order) and separate the effect
+## of the order from the effect of sim changes. Same items as PLAN_COUNTS, only the order differs.
+const PLAN_COUNTS_LEGACY_ORDER := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "camp_wood", "camp_scrap", "house", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+## --counts-plan values: the build order counts, balance and trade modes start from.
+const COUNTS_PLANS := ["house_first", "legacy_order"]
 ## Stage 1 "trade" mode: after Settlers the town trades for tools (logs/14 G2): a Trading post, one
 ## Trader on one route to the village that sells tools, a farm section and an Herb garden for medicine.
 const PLAN_TRADE_EXTRA := ["trading_post", "claim_farm", "herb_garden"]
@@ -30,6 +36,8 @@ const PLAN_TRADE_EXTRA := ["trading_post", "claim_farm", "herb_garden"]
 ##   to the tools village to open its stall, one Trader and one route, the level-2 house).
 const MODES := ["legacy", "counts", "balance", "trade"]
 var mode := "legacy"
+## Which counts build order (COUNTS_PLANS) the counts, balance and trade modes use.
+var counts_plan := "house_first"
 ## Every command the bot sent, "cmd/action" -> count (bot_tests checks what each mode may send).
 var sent: Dictionary = {}
 ## Tests only: a build order to use instead of the mode's plan.
@@ -43,6 +51,8 @@ var trade_village := ""
 var trader_id := -1
 var trade_route_id := -1
 var _route_retry := 0
+## Routes the sim refused (each one's Trader was counted back to Unassigned; the next try waits for dawn).
+var route_refusals := 0
 ## Units the hero bought at a stall (carried, but not gathered).
 var hero_bought := 0
 var _pending_bought := 0
@@ -64,6 +74,13 @@ var _fail_until := {}
 var log: Array = []
 ## Nodes the hero walked to but could not gather from (out of reach behind an obstacle).
 var _skip_nodes := {}
+## Whole-run activity per job (Stage 1 idle metric): seconds per activity key ("working", "walking",
+## "waiting:<reason>") summed from each worker's per-day activity, attributed to the job they hold when sampled.
+## The sim's activity already counts a Maker at a station that makes nothing (no input, target met, output
+## full) as waiting, unlike SimWorker.time_in, which counts any "operating" as working.
+var run_activity := {}
+var _activity_seen := {}
+var _activity_day := -1
 
 func act(sim) -> void:
 	_track(sim)
@@ -92,6 +109,7 @@ func act(sim) -> void:
 	_steer_hero(sim)
 
 func _track(sim) -> void:
+	_track_activity(sim)
 	var cargo: int = sim.inventory.cargo_total()
 	# Goods bought at a stall are carried but not gathered.
 	var bought: int = mini(_pending_bought, maxi(0, cargo - _last_cargo))
@@ -116,6 +134,40 @@ func _track(sim) -> void:
 		report["stall_opened"] = minute
 	if trade_route_id >= 0 and report["first_trip"] < 0 and int(sim.neighbors.route_report(trade_route_id)["trips"]) > 0:
 		report["first_trip"] = minute
+
+## Reads (never writes) each worker's activity for the day: the growth since the last sample goes to the
+## job the worker holds now. Sampled once per decision and at each dawn (the sim moves the day's activity to
+## activity_prev at dawn, so a sample right after it adds the rest of the closed day plus the new one).
+func _track_activity(sim) -> void:
+	var day: int = sim.clock.day_index()
+	# A bot started mid-game counts from its first sample on (not the day before it).
+	var rolled := _activity_day >= 0 and day != _activity_day
+	if not rolled and _activity_day >= 0 and sim.clock.ticks % DECIDE_EVERY != 0:
+		return
+	_activity_day = day
+	for w in sim.workers:
+		var seen: Dictionary = _activity_seen.get(w.recruit_id, {})
+		var job: String = Roles.job_of(w.requested_role)
+		if not run_activity.has(job):
+			run_activity[job] = {}
+		var row: Dictionary = run_activity[job]
+		if rolled:
+			for key in w.activity_prev:
+				row[key] = float(row.get(key, 0.0)) + float(w.activity_prev[key]) - float(seen.get(key, 0.0))
+			seen = {}
+		for key in w.activity:
+			row[key] = float(row.get(key, 0.0)) + float(w.activity[key]) - float(seen.get(key, 0.0))
+		_activity_seen[w.recruit_id] = w.activity.duplicate()
+
+## Idle share of an activity dictionary: every "waiting:<reason>" second over all seconds (-1 = no time).
+static func idle_share(activity: Dictionary) -> float:
+	var total := 0.0
+	var waiting := 0.0
+	for key in activity:
+		total += float(activity[key])
+		if str(key).begins_with("waiting"):
+			waiting += float(activity[key])
+	return waiting / total if total > 0.0 else -1.0
 
 ## Every command goes through here (a player's tap): recorded, then applied by the sim.
 func _send(sim, command: Dictionary) -> Dictionary:
@@ -220,10 +272,11 @@ func _product(sim, sid: String) -> String:
 # --- building ---------------------------------------------------------------------------
 func _build(sim) -> void:
 	var plan: Array = PLAN
+	var counts_base: Array = PLAN_COUNTS_LEGACY_ORDER if counts_plan == "legacy_order" else PLAN_COUNTS
 	if mode == "counts" or mode == "balance":
-		plan = PLAN_COUNTS
+		plan = counts_base
 	elif mode == "trade":
-		plan = PLAN_COUNTS + PLAN_TRADE_EXTRA
+		plan = counts_base + PLAN_TRADE_EXTRA
 	if not plan_override.is_empty():
 		plan = plan_override
 	if plan_index >= plan.size() or not sim.settlement.opening_complete(sim.faction.first_assigned):
@@ -236,15 +289,16 @@ func _build(sim) -> void:
 			continue
 		var kind: String = plan[i]
 		# Trade mode: the trade layer waits for Settlers (the town grows first).
-		if mode == "trade" and i >= PLAN_COUNTS.size() and not sim.housing.settlement_tier in ["settlers", "engineers", "pioneers"]:
+		if mode == "trade" and i >= counts_base.size() and not sim.housing.settlement_tier in ["settlers", "engineers", "pioneers"]:
 			return
 		var near: Vector3 = Layout.HQ_PAD
 		if kind.begins_with("camp_"):
 			# A Camp goes beside the field it should work: the wood, scrap or food cluster.
 			near = sim.settlement.GOALS[kind.trim_prefix("camp_")]
 			kind = "camp"
-		# The new modes skip a building the town has no blueprint for (it would block the plan for good).
-		if mode != "legacy" and not kind.begins_with("claim") and not sim.settlement.has_blueprint(kind):
+		# The Balance-for-me modes skip a building the town has no blueprint for (it would block the plan for
+		# good). Legacy and counts keep waiting on it, as they were measured (the gate and M1-13 baselines).
+		if (mode == "balance" or mode == "trade") and not kind.begins_with("claim") and not sim.settlement.has_blueprint(kind):
 			continue
 		if _fail_until.get(i, -1) > sim.clock.ticks:
 			return
@@ -506,6 +560,9 @@ func _settled(sim) -> bool:
 	return sim.housing.settlement_tier in ["settlers", "engineers", "pioneers"]
 
 ## One Trader and one route, once the Trading post stands and the stall is open; retried until it holds.
+## A refused route counts the Trader the bot just added back to Unassigned (jobs count -1) and the next try
+## waits for the next dawn, so the bot never holds more than one Trader without a route (a Trader with no
+## route is moved by the next Balance for me, and re-adding one at every retry churned people through the job).
 func _trade(sim) -> void:
 	if trade_village == "":
 		trade_village = tools_village(sim)
@@ -534,6 +591,16 @@ func _trade(sim) -> void:
 		log.append("%.1f min: route %s" % [sim.clock.seconds() / 60.0, sim.neighbors.route_sentence(sim.neighbors.route_by_id(trade_route_id))])
 	else:
 		log.append("%.1f min: route refused: %s" % [sim.clock.seconds() / 60.0, result.get("reason", "")])
+		route_refusals += 1
+		if _is_trader(sim, trader_id) and sim.neighbors.route_of(trader_id).is_empty():
+			# jobs count -1 returns the worst-fit Trader; with another Trader in town that could be someone
+			# else's routed Trader, so then the bot's own Trader is set back to Unassigned by name.
+			if _trader_ids(sim).size() == 1:
+				_send(sim, {"cmd": "jobs", "action": "count", "job": "trader", "delta": -1})
+			else:
+				_send(sim, {"cmd": "faction", "action": "assign", "id": trader_id, "value": "unassigned"})
+		trader_id = -1
+		_route_retry = (sim.clock.day_index() + 1) * sim.clock.ticks_per_day
 
 func _is_trader(sim, id: int) -> bool:
 	return id >= 0 and id < sim.workers.size() and Roles.job_of(sim.workers[id].requested_role) == "trader"
@@ -568,8 +635,17 @@ func _steer_hero_trade(sim) -> void:
 
 # --- Stage 1 report ------------------------------------------------------------------------------
 ## The numbers m7_report and stage1_run print: milestones (minutes, -1 = not yet), who carried the goods
-## in (hero gathered / hero bought / workers), idle per job (last in-game day) and over the whole run,
+## in (hero gathered / hero bought / workers), idle per job over the last in-game day and over the whole run,
 ## coins, stall trades and the route's last-3-trip averages.
+## Idle is the sim's per-day activity ("waiting:<reason>" over all seconds), so a Maker at a station that
+## makes nothing (no input, target met, output full) is idle there.
+## * "idle" (the Stage 1 acceptance number): people-weighted idle over the last complete in-game day, the mean
+##   over healthy people of each one's idle share (the current day until one has closed);
+## * "idle_run": idle share of every person-second of the whole run (run_activity);
+## * "idle_by_job" (last day) and "idle_by_job_run" (whole run), per job.
+## Milestone minutes: the sim evaluates the settlement tier at dawn (every day_seconds, 2 min) and when a
+## building completes or a person arrives, not when a house is supplied, so Settlers mostly lands on an even
+## minute. _track reads it every step: the minute is the sim's, not a sampling artefact.
 func snapshot(sim) -> Dictionary:
 	var workers_gathered := 0
 	for k in sim.facts.gathered:
@@ -580,13 +656,26 @@ func snapshot(sim) -> Dictionary:
 	for job in activity:
 		if int(activity[job]["people"]) > 0:
 			idle_by_job[job] = {"people": int(activity[job]["people"]), "idle": float(activity[job]["waiting"]), "why": str(activity[job]["top_reason"])}
-	var idle_s := 0.0
-	var total_s := 0.0
+	var idle_sum := 0.0
+	var idle_people := 0
 	for w in sim.workers:
-		for key in w.time_in:
-			total_s += float(w.time_in[key])
-			if key == "waiting" or key == "idle":
-				idle_s += float(w.time_in[key])
+		if w.health_status != "healthy":
+			continue
+		var share := idle_share(w.activity_prev if not w.activity_prev.is_empty() else w.activity)
+		if share >= 0.0:
+			idle_sum += share
+			idle_people += 1
+	var idle_by_job_run := {}
+	var run_total := {}
+	for job in run_activity:
+		var share := idle_share(run_activity[job])
+		if share >= 0.0:
+			var seconds := 0.0
+			for key in run_activity[job]:
+				seconds += float(run_activity[job][key])
+			idle_by_job_run[job] = {"idle": share, "person_minutes": seconds / 60.0}
+		for key in run_activity[job]:
+			run_total[key] = float(run_total.get(key, 0.0)) + float(run_activity[job][key])
 	return {
 		"minute": sim.clock.seconds() / 60.0, "mode": mode,
 		"first_claim": float(report["first_claim"]), "settlers": float(report["settlers"]), "stall_opened": float(report["stall_opened"]),
@@ -594,7 +683,8 @@ func snapshot(sim) -> Dictionary:
 		"hero_gathered": hero_gathered, "hero_bought": hero_bought, "workers_gathered": workers_gathered,
 		"hero_share": float(hero_gathered + hero_bought) / float(maxi(1, carried)),
 		"hero_gathered_share": float(hero_gathered) / float(maxi(1, carried)),
-		"idle_by_job": idle_by_job, "idle": idle_s / total_s if total_s > 0.0 else 0.0,
+		"idle_by_job": idle_by_job, "idle": idle_sum / float(idle_people) if idle_people > 0 else 0.0,
+		"idle_by_job_run": idle_by_job_run, "idle_run": maxf(0.0, idle_share(run_total)), "route_refusals": route_refusals,
 		"coins": int(sim.neighbors.coins), "trades": int(sim.neighbors.trades),
 		"route": sim.neighbors.route_report(trade_route_id) if trade_route_id >= 0 else {},
 		"people": sim.workers.size(), "tier": str(sim.housing.settlement_tier), "jobs": sim.job_counts(), "balances": balances,
@@ -608,10 +698,13 @@ static func snapshot_text(s: Dictionary) -> String:
 	var idle_parts: Array = []
 	for job in s["idle_by_job"]:
 		idle_parts.append("%s x%d %d%%" % [job, int(s["idle_by_job"][job]["people"]), roundi(float(s["idle_by_job"][job]["idle"]) * 100.0)])
+	var run_parts: Array = []
+	for job in s.get("idle_by_job_run", {}):
+		run_parts.append("%s %d%%" % [job, roundi(float(s["idle_by_job_run"][job]["idle"]) * 100.0)])
 	var route_text := "-"
 	if not (s["route"] as Dictionary).is_empty():
 		route_text = "%d trips, %d coins, %d goods, %.0f s" % [int(s["route"]["trips"]), int(s["route"]["coins"]), int(s["route"]["goods"]), float(s["route"]["seconds"])]
-	return "t=%3d min %s | claim %s settlers %s stall %s route %s trip %s engineers %s | hero gathered %d bought %d workers %d (hero %d%%) | idle %d%% [%s] | coins %d trades %d | route_report %s | people %d tier %s" % [
+	return "t=%3d min %s | claim %s settlers %s stall %s route %s trip %s engineers %s | hero gathered %d bought %d workers %d (hero %d%%) | idle last day %d%% [%s] whole run %d%% [%s] | coins %d trades %d | route_report %s | people %d tier %s" % [
 		roundi(float(s["minute"])), s["mode"], minute_text(s["first_claim"]), minute_text(s["settlers"]), minute_text(s["stall_opened"]), minute_text(s["first_route"]), minute_text(s["first_trip"]), minute_text(s["engineers"]),
-		int(s["hero_gathered"]), int(s["hero_bought"]), int(s["workers_gathered"]), roundi(float(s["hero_share"]) * 100.0), roundi(float(s["idle"]) * 100.0), ", ".join(idle_parts),
+		int(s["hero_gathered"]), int(s["hero_bought"]), int(s["workers_gathered"]), roundi(float(s["hero_share"]) * 100.0), roundi(float(s["idle"]) * 100.0), ", ".join(idle_parts), roundi(float(s.get("idle_run", 0.0)) * 100.0), ", ".join(run_parts),
 		int(s["coins"]), int(s["trades"]), route_text, int(s["people"]), s["tier"]]
