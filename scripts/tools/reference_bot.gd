@@ -1,10 +1,11 @@
 extends RefCounted
 ## Reference player (Phase 2 M7, GDD 20.1): a reasonable, non-optimal staffing and build plan
-## that plays ONLY through what a player can do: sim.apply({...}) commands plus steering the
+## that plays ONLY through what a player can do: sim.apply({...}) (through _send, which records them) commands plus steering the
 ## hero (joystick = route/direction). It never writes sim state. Targets measured from it
 ## (Settlers about 20 minutes, Engineers about 1.5 hours) are measurements, not pacing gates.
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 ## One decision every N steps (the bot reacts about twice a second, like a player).
 const DECIDE_EVERY := 5
 ## Build order; an entry is skipped while unaffordable and retried. "claim" takes a section.
@@ -16,8 +17,35 @@ const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house
 ## ready by minute 7, while _build tries the list in order and an unpaid claim holds back every later item
 ## (a claim of 30 wood + 20 scrap + 6 food took until minute 13, so the first house waited until minute 15).
 const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "house", "claim", "camp_wood", "camp_scrap", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
-## "legacy" = the per-person staffing the pacing gate and economy audit are measured with; "counts" = M1-13.
+## Stage 1 "trade" mode: after Settlers the town trades for tools (logs/14 G2): a Trading post, one
+## Trader on one route to the village that sells tools, a farm section and an Herb garden for medicine.
+const PLAN_TRADE_EXTRA := ["trading_post", "claim_farm", "herb_garden"]
+## Modes:
+## * "legacy": the per-person staffing the pacing gate and economy audit are measured with;
+## * "counts": M1-13, job counts only;
+## * "balance": Stage 1 Balance-for-me player: the counts plan's buildings and claims, staffing only by
+##   pressing Balance for me when the town changes (a building, site or station added or finished, a
+##   person arrived) and at dawn;
+## * "trade": balance staffing plus the trade layer after Settlers (PLAN_TRADE_EXTRA, the hero's walk
+##   to the tools village to open its stall, one Trader and one route, the level-2 house).
+const MODES := ["legacy", "counts", "balance", "trade"]
 var mode := "legacy"
+## Every command the bot sent, "cmd/action" -> count (bot_tests checks what each mode may send).
+var sent: Dictionary = {}
+## Tests only: a build order to use instead of the mode's plan.
+var plan_override: Array = []
+## Balance for me: the town signature at the last press and the day it was last pressed.
+var _balance_signature: Array = []
+var _balance_day := -1
+var balances := 0
+## Trade mode: the village that sells tools, the Trader's worker id and the next try for the route.
+var trade_village := ""
+var trader_id := -1
+var trade_route_id := -1
+var _route_retry := 0
+## Units the hero bought at a stall (carried, but not gathered).
+var hero_bought := 0
+var _pending_bought := 0
 var hero_gathered_after_opening := 0
 ## Role plan by crew size (index = crew position). Operators only count when a station exists.
 ## Stop making a good once this much is stored.
@@ -29,7 +57,7 @@ var _last_hero := Vector3.ZERO
 var _stuck := 0
 var plan_index := 0
 var done := {}
-var report := {"first_station": -1, "settlers": -1, "first_claim": -1, "engineers": -1}
+var report := {"first_station": -1, "settlers": -1, "first_claim": -1, "engineers": -1, "stall_opened": -1, "first_route": -1, "first_trip": -1}
 var hero_gathered := 0
 var _last_cargo := 0
 var _fail_until := {}
@@ -47,6 +75,17 @@ func act(sim) -> void:
 		_build(sim)
 		_steer_hero_counts(sim)
 		return
+	if mode == "balance" or mode == "trade":
+		if mode == "trade":
+			_trade(sim)
+		_balance_staff(sim)
+		_build(sim)
+		if mode == "trade":
+			_upgrade_house(sim)
+			_steer_hero_trade(sim)
+		else:
+			_steer_hero_counts(sim)
+		return
 	_staff(sim)
 	_build(sim)
 	_upgrade_house(sim)
@@ -54,10 +93,14 @@ func act(sim) -> void:
 
 func _track(sim) -> void:
 	var cargo: int = sim.inventory.cargo_total()
-	if cargo > _last_cargo and not sim.in_safe_zone():
-		hero_gathered += cargo - _last_cargo
+	# Goods bought at a stall are carried but not gathered.
+	var bought: int = mini(_pending_bought, maxi(0, cargo - _last_cargo))
+	_pending_bought = 0
+	hero_bought += bought
+	if cargo - bought > _last_cargo and not sim.in_safe_zone():
+		hero_gathered += cargo - bought - _last_cargo
 		if sim.settlement.opening_complete(sim.faction.first_assigned):
-			hero_gathered_after_opening += cargo - _last_cargo
+			hero_gathered_after_opening += cargo - bought - _last_cargo
 	_last_cargo = cargo
 	var minute: float = sim.clock.seconds() / 60.0
 	if report["first_station"] < 0 and not sim.stations.is_empty():
@@ -69,6 +112,19 @@ func _track(sim) -> void:
 		report["settlers"] = minute
 	if report["engineers"] < 0 and tier in ["engineers", "pioneers"]:
 		report["engineers"] = minute
+	if trade_village != "" and report["stall_opened"] < 0 and sim.neighbors.opened(trade_village):
+		report["stall_opened"] = minute
+	if trade_route_id >= 0 and report["first_trip"] < 0 and int(sim.neighbors.route_report(trade_route_id)["trips"]) > 0:
+		report["first_trip"] = minute
+
+## Every command goes through here (a player's tap): recorded, then applied by the sim.
+func _send(sim, command: Dictionary) -> Dictionary:
+	var key := "%s/%s" % [command.get("cmd", ""), command.get("action", "")]
+	sent[key] = int(sent.get(key, 0)) + 1
+	var result: Dictionary = sim.apply(command)
+	if bool(result.get("ok", false)) and key == "neighbor/buy":
+		_pending_bought += int(command.get("qty", 1))
+	return result
 
 # --- staffing -------------------------------------------------------------------------
 func _staff(sim) -> void:
@@ -78,7 +134,7 @@ func _staff(sim) -> void:
 	for kind in WANT:
 		var want: int = int(WANT[kind]) if opening else int(OPENING_WANT[kind])
 		if int(sim.faction.targets[kind]) != want:
-			sim.apply({"cmd": "faction", "action": "target", "value": kind, "quantity": want})
+			_send(sim, {"cmd": "faction", "action": "target", "value": kind, "quantity": want})
 	# Stations: pin one operator where the product is short, release them where it is stored enough
 	# (storage is finite; a flooded warehouse starves everything else). Command: jobs/staff.
 	var stock: Dictionary = sim.inventory.stock_snapshot()
@@ -94,9 +150,9 @@ func _staff(sim) -> void:
 				pinned += 1
 		# Water is staffed first (houses cannot be supplied without it), the rest once the crew has grown.
 		if needs and pinned == 0 and _free_crew(sim) > (1 if good == "water" else 2):
-			sim.apply({"cmd": "jobs", "action": "staff", "target": sid, "delta": 1})
+			_send(sim, {"cmd": "jobs", "action": "staff", "target": sid, "delta": 1})
 		elif not needs and pinned > 0:
-			sim.apply({"cmd": "jobs", "action": "staff", "target": sid, "delta": -1})
+			_send(sim, {"cmd": "jobs", "action": "staff", "target": sid, "delta": -1})
 	var healthy: Array = []
 	for w in sim.workers:
 		if w.health_status == "healthy" and w.requested_role != "guard" and w.workplace == "":
@@ -124,7 +180,7 @@ func _staff(sim) -> void:
 		if role == "gatherer":
 			role = _legacy_gather_job(sim, healthy[i])
 		if healthy[i].requested_role != role:
-			sim.apply({"cmd": "faction", "action": "assign", "id": healthy[i].recruit_id, "value": role})
+			_send(sim, {"cmd": "faction", "action": "assign", "id": healthy[i].recruit_id, "value": role})
 
 ## The legacy audit uses directed gathering so its production targets govern every gather trip.
 func _legacy_gather_job(sim, worker) -> String:
@@ -163,7 +219,13 @@ func _product(sim, sid: String) -> String:
 
 # --- building ---------------------------------------------------------------------------
 func _build(sim) -> void:
-	var plan: Array = PLAN_COUNTS if mode == "counts" else PLAN
+	var plan: Array = PLAN
+	if mode == "counts" or mode == "balance":
+		plan = PLAN_COUNTS
+	elif mode == "trade":
+		plan = PLAN_COUNTS + PLAN_TRADE_EXTRA
+	if not plan_override.is_empty():
+		plan = plan_override
 	if plan_index >= plan.size() or not sim.settlement.opening_complete(sim.faction.first_assigned):
 		return
 	if sim.site_ids().size() >= 2:
@@ -173,17 +235,23 @@ func _build(sim) -> void:
 		if done.has(i):
 			continue
 		var kind: String = plan[i]
+		# Trade mode: the trade layer waits for Settlers (the town grows first).
+		if mode == "trade" and i >= PLAN_COUNTS.size() and not sim.housing.settlement_tier in ["settlers", "engineers", "pioneers"]:
+			return
 		var near: Vector3 = Layout.HQ_PAD
 		if kind.begins_with("camp_"):
 			# A Camp goes beside the field it should work: the wood, scrap or food cluster.
 			near = sim.settlement.GOALS[kind.trim_prefix("camp_")]
 			kind = "camp"
+		# The new modes skip a building the town has no blueprint for (it would block the plan for good).
+		if mode != "legacy" and not kind.begins_with("claim") and not sim.settlement.has_blueprint(kind):
+			continue
 		if _fail_until.get(i, -1) > sim.clock.ticks:
 			return
 		if kind == "claim" or kind == "claim_farm":
 			var sections: Array = [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)] if kind == "claim" else [Vector2i(0, 2)]
 			for section in sections:
-				if sim.apply({"cmd": "strategy", "action": "claim", "cell": section})["ok"]:
+				if _send(sim, {"cmd": "strategy", "action": "claim", "cell": section})["ok"]:
 					done[i] = true
 					log.append("%.1f min: claimed %s" % [sim.clock.seconds() / 60.0, section])
 					_advance()
@@ -198,7 +266,7 @@ func _build(sim) -> void:
 		if cell.x < 0:
 			_fail_until[i] = sim.clock.ticks + 200
 			return
-		if sim.apply({"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false})["ok"]:
+		if _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false})["ok"]:
 			done[i] = true
 			_advance()
 			log.append("%.1f min: placed %s" % [sim.clock.seconds() / 60.0, kind])
@@ -233,7 +301,7 @@ func _upgrade_house(sim) -> void:
 	for id in sim.housing.house_ids():
 		var b: Dictionary = sim.housing.building_of(id)
 		if b["kind"] == "house" and sim.housing.level_of(b) == 1:
-			if sim.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": b["anchor"]})["ok"]:
+			if _send(sim, {"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": b["anchor"]})["ok"]:
 				upgraded = true
 				log.append("%.1f min: upgrading %s to level 2" % [sim.clock.seconds() / 60.0, id])
 			return
@@ -251,7 +319,7 @@ func _retire_shelters(sim) -> void:
 	for id in sim.housing.house_ids():
 		var b: Dictionary = sim.housing.building_of(id)
 		if b["kind"] == "shelter" and sim.housing.residents_of(id).size() <= free:
-			if sim.apply({"cmd": "strategy", "action": "demolish", "id": "", "cell": b["anchor"]})["ok"]:
+			if _send(sim, {"cmd": "strategy", "action": "demolish", "id": "", "cell": b["anchor"]})["ok"]:
 				log.append("%.1f min: retired %s" % [sim.clock.seconds() / 60.0, id])
 			return
 
@@ -284,7 +352,7 @@ func _steer_hero(sim) -> void:
 ## depot entry counts just as the old automatic drop-off did).
 func _deposit(sim) -> void:
 	if (sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position)) and sim.hero_work.depositable(sim) > 0:
-		sim.apply({"cmd": "hero", "action": "deposit"})
+		_send(sim, {"cmd": "hero", "action": "deposit"})
 
 func _inputs_ok(sim, st) -> bool:
 	var stock: Dictionary = sim.inventory.stock_snapshot()
@@ -364,7 +432,7 @@ func _counts(sim) -> void:
 	var capacity: Dictionary = sim.job_capacity()
 	if not sim.faction.first_assigned:
 		# The first count also starts the opening objective (a Gatherer for the first deposit).
-		sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
+		_send(sim, {"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
 		return
 	var stations: int = sim.station_ids().size()
 	var houses: int = sim.housing.house_ids().size()
@@ -386,10 +454,10 @@ func _counts(sim) -> void:
 		var want: int = int(pair[1])
 		if int(counts[job]) < want:
 			if int(counts["unassigned"]) > 0 or sim.job_counts()["gatherer"] > 0:
-				sim.apply({"cmd": "jobs", "action": "count", "job": job, "delta": 1})
+				_send(sim, {"cmd": "jobs", "action": "count", "job": job, "delta": 1})
 				return
 		elif int(counts[job]) > want and job != "gatherer":
-			sim.apply({"cmd": "jobs", "action": "count", "job": job, "delta": -1})
+			_send(sim, {"cmd": "jobs", "action": "count", "job": job, "delta": -1})
 			return
 
 ## The hero finishes the opening deposit like a player, then stays at the HQ pad: no gathering.
@@ -400,3 +468,150 @@ func _steer_hero_counts(sim) -> void:
 	var hero = sim.hero
 	if hero.route.is_empty() and Rules.planar_delta(hero.position, Layout.HQ_PAD).length() > 0.6:
 		hero.route = sim.settlement.worker_path(hero.position, Layout.HQ_PAD)
+
+# --- Stage 1: the Balance-for-me player -------------------------------------------------------
+## The town as the player sees it change: buildings, sites, stations and people.
+func _town_signature(sim) -> Array:
+	return [sim.settlement.buildings.size(), sim.settlement.sites.size(), sim.stations.size(), sim.workers.size()]
+
+## Press Balance for me when the town changed since the last press, and once each dawn. Nothing else
+## touches jobs (the trade mode's Trader is set by count and left alone by the balance).
+func _balance_staff(sim) -> void:
+	var signature := _town_signature(sim)
+	var day: int = sim.clock.day_index()
+	if signature == _balance_signature and day == _balance_day:
+		return
+	_balance_signature = signature
+	_balance_day = day
+	if bool(_send(sim, {"cmd": "jobs", "action": "balance"}).get("ok", false)):
+		balances += 1
+
+# --- Stage 1: the trading player ---------------------------------------------------------------
+## The valley village that sells tools ("" when none).
+func tools_village(sim) -> String:
+	for id in sim.neighbors.order:
+		if sim.neighbors.is_valley(id) and sim.neighbors.def(id)["sells"].has("tools"):
+			return str(id)
+	return ""
+
+## Scrap the route keeps at home: the protected reserve plus what a land claim costs.
+func scrap_floor(sim) -> int:
+	return int(sim.config["economy"]["reserve"].get("scrap", 0)) + int(sim.settlement.cost("claim").get("scrap", 0))
+
+## The one route: sell scrap above the floor, buy tools while fewer than 3 are stored.
+func route_command(sim, worker_id: int) -> Dictionary:
+	return {"cmd": "jobs", "action": "trade_route", "id": worker_id, "village": trade_village, "sell": "scrap", "sell_above": scrap_floor(sim), "buy": "tools", "buy_below": 3}
+
+func _settled(sim) -> bool:
+	return sim.housing.settlement_tier in ["settlers", "engineers", "pioneers"]
+
+## One Trader and one route, once the Trading post stands and the stall is open; retried until it holds.
+func _trade(sim) -> void:
+	if trade_village == "":
+		trade_village = tools_village(sim)
+	if trade_village == "" or not _settled(sim) or not sim.neighbors.opened(trade_village) or sim.neighbors.trade_slots() == 0:
+		return
+	if trader_id >= 0 and not sim.neighbors.route_of(trader_id).is_empty():
+		return
+	if sim.clock.ticks < _route_retry:
+		return
+	_route_retry = sim.clock.ticks + 100
+	if not _is_trader(sim, trader_id):
+		var before := _trader_ids(sim)
+		if not bool(_send(sim, {"cmd": "jobs", "action": "count", "job": "trader", "delta": 1}).get("ok", false)):
+			return
+		trader_id = -1
+		for id in _trader_ids(sim):
+			if not before.has(id):
+				trader_id = id
+		if trader_id < 0:
+			return
+	var result := _send(sim, route_command(sim, trader_id))
+	if bool(result.get("ok", false)):
+		trade_route_id = int(result["route"])
+		if report["first_route"] < 0:
+			report["first_route"] = sim.clock.seconds() / 60.0
+		log.append("%.1f min: route %s" % [sim.clock.seconds() / 60.0, sim.neighbors.route_sentence(sim.neighbors.route_by_id(trade_route_id))])
+	else:
+		log.append("%.1f min: route refused: %s" % [sim.clock.seconds() / 60.0, result.get("reason", "")])
+
+func _is_trader(sim, id: int) -> bool:
+	return id >= 0 and id < sim.workers.size() and Roles.job_of(sim.workers[id].requested_role) == "trader"
+
+func _trader_ids(sim) -> Array:
+	var out: Array = []
+	for i in range(sim.workers.size()):
+		if _is_trader(sim, i):
+			out.append(i)
+	return out
+
+## Like the counts hero (opening deposit, then park at HQ), except that after Settlers the hero walks
+## once to the tools village's trading post to open its stall (the thumbstick: a route), then home.
+func _steer_hero_trade(sim) -> void:
+	if trade_village == "" or not _settled(sim) or sim.neighbors.opened(trade_village):
+		_steer_hero_counts(sim)
+		return
+	var hero = sim.hero
+	var post: Vector3 = sim.neighbors.post(trade_village)
+	if not hero.route.is_empty():
+		if hero.position.distance_to(_last_hero) < 0.05:
+			_stuck += 1
+		else:
+			_stuck = 0
+		_last_hero = hero.position
+		if _stuck < 6:
+			return
+		hero.route.clear()
+		_stuck = 0
+	if Rules.planar_delta(hero.position, post).length() > 0.6:
+		hero.route = sim.settlement.worker_path(hero.position, post)
+
+# --- Stage 1 report ------------------------------------------------------------------------------
+## The numbers m7_report and stage1_run print: milestones (minutes, -1 = not yet), who carried the goods
+## in (hero gathered / hero bought / workers), idle per job (last in-game day) and over the whole run,
+## coins, stall trades and the route's last-3-trip averages.
+func snapshot(sim) -> Dictionary:
+	var workers_gathered := 0
+	for k in sim.facts.gathered:
+		workers_gathered += int(sim.facts.gathered[k])
+	var carried: int = hero_gathered + hero_bought + workers_gathered
+	var idle_by_job := {}
+	var activity: Dictionary = sim.jobs_activity()
+	for job in activity:
+		if int(activity[job]["people"]) > 0:
+			idle_by_job[job] = {"people": int(activity[job]["people"]), "idle": float(activity[job]["waiting"]), "why": str(activity[job]["top_reason"])}
+	var idle_s := 0.0
+	var total_s := 0.0
+	for w in sim.workers:
+		for key in w.time_in:
+			total_s += float(w.time_in[key])
+			if key == "waiting" or key == "idle":
+				idle_s += float(w.time_in[key])
+	return {
+		"minute": sim.clock.seconds() / 60.0, "mode": mode,
+		"first_claim": float(report["first_claim"]), "settlers": float(report["settlers"]), "stall_opened": float(report["stall_opened"]),
+		"first_route": float(report["first_route"]), "first_trip": float(report["first_trip"]), "engineers": float(report["engineers"]),
+		"hero_gathered": hero_gathered, "hero_bought": hero_bought, "workers_gathered": workers_gathered,
+		"hero_share": float(hero_gathered + hero_bought) / float(maxi(1, carried)),
+		"hero_gathered_share": float(hero_gathered) / float(maxi(1, carried)),
+		"idle_by_job": idle_by_job, "idle": idle_s / total_s if total_s > 0.0 else 0.0,
+		"coins": int(sim.neighbors.coins), "trades": int(sim.neighbors.trades),
+		"route": sim.neighbors.route_report(trade_route_id) if trade_route_id >= 0 else {},
+		"people": sim.workers.size(), "tier": str(sim.housing.settlement_tier), "jobs": sim.job_counts(), "balances": balances,
+	}
+
+static func minute_text(v: float) -> String:
+	return "%.1f" % v if v >= 0.0 else "-"
+
+## One line per snapshot (m7_report checkpoints, stage1_run rows).
+static func snapshot_text(s: Dictionary) -> String:
+	var idle_parts: Array = []
+	for job in s["idle_by_job"]:
+		idle_parts.append("%s x%d %d%%" % [job, int(s["idle_by_job"][job]["people"]), roundi(float(s["idle_by_job"][job]["idle"]) * 100.0)])
+	var route_text := "-"
+	if not (s["route"] as Dictionary).is_empty():
+		route_text = "%d trips, %d coins, %d goods, %.0f s" % [int(s["route"]["trips"]), int(s["route"]["coins"]), int(s["route"]["goods"]), float(s["route"]["seconds"])]
+	return "t=%3d min %s | claim %s settlers %s stall %s route %s trip %s engineers %s | hero gathered %d bought %d workers %d (hero %d%%) | idle %d%% [%s] | coins %d trades %d | route_report %s | people %d tier %s" % [
+		roundi(float(s["minute"])), s["mode"], minute_text(s["first_claim"]), minute_text(s["settlers"]), minute_text(s["stall_opened"]), minute_text(s["first_route"]), minute_text(s["first_trip"]), minute_text(s["engineers"]),
+		int(s["hero_gathered"]), int(s["hero_bought"]), int(s["workers_gathered"]), roundi(float(s["hero_share"]) * 100.0), roundi(float(s["idle"]) * 100.0), ", ".join(idle_parts),
+		int(s["coins"]), int(s["trades"]), route_text, int(s["people"]), s["tier"]]

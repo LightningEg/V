@@ -684,6 +684,9 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
 			continue
+		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
+		if Roles.job_of(w.requested_role) == "trader" and not sim.neighbors.route_of(w.recruit_id).is_empty():
+			continue
 		people.append(w)
 	if people.is_empty():
 		result["reason"] = "Nobody to balance."

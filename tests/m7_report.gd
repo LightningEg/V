@@ -10,11 +10,21 @@ func _initialize() -> void:
 func _run() -> void:
 	var minutes := 30
 	var seed_value := -1
+	var seeds: Array = []
+	var mode := "legacy"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = int(a.substr(10))
 		if a.begins_with("--seed="):
-			seed_value = int(a.substr(7))
+			for part in a.substr(7).split(","):
+				seeds.append(int(part))
+			seed_value = int(seeds[0])
+		if a.begins_with("--mode="):
+			mode = a.substr(7)
+	if not Bot.MODES.has(mode):
+		printerr("FAIL: unknown --mode=%s (legacy|counts|balance|trade)" % mode)
+		quit(1)
+		return
 	if seed_value < 0:
 		# Gate mode: Settlers must land in 15-25 min for the median of three seeds.
 		var times: Array = []
@@ -29,6 +39,13 @@ func _run() -> void:
 		print("M7 reference bot: %d/1 checks passed" % (1 if good else 0))
 		quit(0 if good else 1)
 		return
+	var all_ok := true
+	for sd in seeds:
+		all_ok = _report(int(sd), minutes, mode) and all_ok
+	quit(0 if all_ok else 1)
+
+## Stage 1: one seed, one mode; checkpoints every 30 simulated minutes (bot.snapshot).
+func _report(seed_value: int, minutes: int, mode: String) -> bool:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	# The three fixed resource clusters of the default map (mirrors bootstrap_world.gd).
@@ -37,15 +54,19 @@ func _run() -> void:
 		sim.add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
 		sim.add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
 	var bot = Bot.new()
+	bot.mode = mode
 	var steps := int(minutes * 60.0 / sim.fixed_step)
 	var samples: Array = []
+	var checkpoints: Array = []
 	for i in range(steps):
 		bot.act(sim)
 		sim.step()
 		sim.drain_events()
 		if i % int(600.0 / sim.fixed_step) == 0 and i > 0:
 			samples.append(_sample(sim, bot))
-	print("=== Reference bot report: seed %d, %d simulated minutes ===" % [seed_value, minutes])
+		if (i + 1) % roundi(1800.0 / sim.fixed_step) == 0:
+			checkpoints.append(Bot.snapshot_text(bot.snapshot(sim)))
+	print("=== Reference bot report: seed %d, mode %s, %d simulated minutes ===" % [seed_value, mode, minutes])
 	for key in ["first_station", "first_claim", "settlers", "engineers"]:
 		var v = bot.report[key]
 		print("%s: %s" % [key, "%.1f min" % v if v >= 0 else "not reached"])
@@ -57,6 +78,17 @@ func _run() -> void:
 		worker_gathered += int(sim.facts.gathered[k])
 	var total: int = worker_gathered + int(bot.hero_gathered)
 	print("carry share: hero %d / workers %d (hero %d%%)" % [bot.hero_gathered, worker_gathered, 100 * bot.hero_gathered / maxi(1, total)])
+	print("checkpoints (every 30 min):")
+	for line in checkpoints:
+		print("  ", line)
+	var last: Dictionary = bot.snapshot(sim)
+	print("final: ", Bot.snapshot_text(last))
+	print("idle per job (last in-game day):")
+	for job in last["idle_by_job"]:
+		var row: Dictionary = last["idle_by_job"][job]
+		print("  %s x%d idle %d%% (top: %s)" % [job, int(row["people"]), roundi(float(row["idle"]) * 100.0), row["why"]])
+	print("route_report: %s" % str(last["route"]))
+	print("commands: %s" % str(bot.sent))
 	for s in samples:
 		print(s)
 	print("roles (working / walking / idle):")
@@ -80,7 +112,7 @@ func _run() -> void:
 	if not ok:
 		printerr("FAIL: reference bot Settlers time outside 15-25 min")
 	print("M7 reference bot: %d/1 checks passed" % (1 if ok else 0))
-	quit(0 if ok else 1)
+	return ok
 func _sample(sim, bot) -> String:
 	return "t=%2d min  stock %s  people %d  tier %s" % [roundi(sim.clock.seconds() / 60.0), sim.inventory.stock_snapshot(), sim.workers.size(), sim.housing.settlement_tier]
 
