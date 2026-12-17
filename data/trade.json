@@ -2,6 +2,7 @@
   "schema": 1,
   "coin_floor": 0,
   "visitors": {
+    "enabled": false,
     "range_sections": 6.0,
     "every_days_friendly": 2,
     "every_days_trusted": 1,
