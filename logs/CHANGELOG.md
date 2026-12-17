@@ -719,3 +719,11 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
   - the guide checklist is still the legacy one;
   - the long bot runs were not run (no pacing change).
 
+
+## 2026-12-17 — Camera rig, master 6.11 (branch `s1-camera-rig`)
+- New `scripts/world/camera_rig.gd` (view only, never touches the sim). Follow view: perspective, FOV 38 (horizontal, KEEP_WIDTH), 50 deg pitch, 13 m, yaw 0 so the joystick stays screen-relative (screen-up = world -Z). The look point sits 1.3 m ahead, so the hero is a little below screen centre (y ≈ 544 of 960, clear of the HUD and joystick). A smoothed 1 m lead in the walking direction. Wheel/pinch zoom moves the follow distance between 9 and 18 m with a 0.2 s ease.
+- Overview: zooming out past 18 m opens the existing orthographic map. Pitch and height blend over 0.35 s to straight down at the map's width, then the projection flips (no pop on the ground plane). Pinching in past the map minimum returns to the hero at 18 m. `overview_camera.gd` semantics are unchanged (enter/leave, tap hero, moving snaps back).
+- Camera consumers: overview drag-pan now pans by exact ground points (no `camera.size` metres-per-pixel). Picking already used `project_ray_*`. Near/far are 0.2/200 m.
+- `data/balance.json` "camera" gains fov, pitch, distance(_min/_max), focus_ahead, lead, zoom_ease_seconds and transition_seconds. All are optional and range-checked in `balance_config.gd` (pitch 45-85 keeps the horizon out of frame). Legacy height/offset_z still derive a rig.
+- Tests updated to the new truth, not run (owner: build only, test after all rounds): `milestone_b_tests` (perspective/FOV/pitch/distance/framing, picking round-trips in both modes, eased zoom, follow→map→follow switch, lead, config validation) and `visual_smoke` (follow view is perspective FOV 38). New look-check script `tests/audit/cam_rig_preview.gd`.
+- Evidence: Godot import/parse check, plus one xvfb software-GL render of `cam_rig_preview.gd` (follow, near, far, half blend, map). No gate, no suites, no device.

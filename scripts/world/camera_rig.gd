@@ -7,9 +7,14 @@ extends RefCounted
 ## `zoom_ease_seconds`. Overview: blend pitch to straight down and the distance to the height
 ## whose view matches the overview width, then flip to the orthographic top-down map at the
 ## top (no pop on the ground plane). Pure view state: it never touches the sim.
+## The orthographic map camera hovers this high above the ground (any height above the roofs works).
 const OVERVIEW_HEIGHT := 90.0
+## Near/far planes. The follow view's top edge meets the ground ~30-45 m away, the widest overview
+## blend sits ~67 m up and the map camera at 90 m, so 200 m covers every pose with a tight depth range
+## (GL Compatibility depth precision on phones). At the default 50 deg pitch the top screen edge looks
+## 12-19 deg below the horizon on portrait phones, so the horizon is never in frame.
 const NEAR := 0.2
-const FAR := 260.0
+const FAR := 200.0
 
 var fov := 38.0
 var pitch := 50.0

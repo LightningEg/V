@@ -1,6 +1,6 @@
 extends SceneTree
 ## Audit what-if (logs/14), run after audit_play.gd with the same flags: load the minute-120 audit town and render the follow view with the current
-## orthographic camera and with the master 6.11 perspective camera (FOV 38, ~50 deg pitch).
+## game camera (now the master 6.11 rig, scripts/world/camera_rig.gd) and with hand-set perspective what-if poses.
 const MAIN=preload("res://scenes/main.tscn")
 const SAVE:="user://audit-play.dat"
 var OUT:=ProjectSettings.globalize_path("res://screenshots/audit/")
@@ -37,7 +37,7 @@ func _run() -> void:
 	world.player.set_physics_process(false)
 	world.hud.toast.clear()
 	await frames(10)
-	await shot("cam-a-current-ortho")
+	await shot("cam-a-current")
 	world.set_process(false)
 	var hq:=Vector3(0,0,1.0)
 	persp(hq, 22.0, 50.0, 38.0)

@@ -1422,8 +1422,9 @@ func camera_zoom(factor: float) -> void:
 		return
 	overview.zoom(factor)
 	if not overview.active:
+		# The map left by itself (pinched in past its minimum): ease back down to the hero.
 		camera_rig.distance=camera_rig.distance_max
-		set_overview(false,true)
+		notice="Following your hero."
 
 func _ground_point(screen: Vector2) -> Variant:
 	return Plane(Vector3.UP,0.0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))

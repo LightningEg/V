@@ -50,6 +50,7 @@ func _run() -> void:
 		check(inside(world.hud.top_panel) and inside(world.hud.tabs),"HQ HUD and bottom bar within portrait "+tag)
 		check(not world.mini_navigation.visible,"map inset does not clutter HQ "+tag)
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
+		check(world.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and is_equal_approx(world.camera.fov,38.0) and not world.overview.active,"follow camera is the master 6.11 perspective view (FOV 38) "+tag)
 		var locator_point:=world.camera.unproject_position(world.player.player_locator.global_position)
 		check(locator_point.y>world.hud.top_panel.get_global_rect().end.y and locator_point.y<root.get_visible_rect().end.y-120.0,"player locator remains in playfield "+tag)
 		if dims==Vector2i(540,960):
