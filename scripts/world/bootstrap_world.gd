@@ -1172,6 +1172,7 @@ func _update_hud() -> void:
 	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,practice_reward_earned and not practice_reward_claimed,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
+	strategy_panel.saving_line=ProductionMap.claim_saving_line(sim) if management_open and hud.management_tab=="build" else ""
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot") or settlement.has_building("guard_post"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
@@ -2916,6 +2917,7 @@ func _restore_session(staged: Dictionary) -> void:
 		recruit.state=record["state"]
 		recruit.cargo=record["cargo"]
 		recruit.cargo_kind=record["cargo_kind"]
+		recruit.sim.cargo_protected=int(record.get("protected",0))
 		recruit.elapsed=float(record["elapsed"])
 		recruit.guard_post=record["post"]
 		var saved_route: Array=record.get("route",[])

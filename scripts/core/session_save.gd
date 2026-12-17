@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=28
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27]
+const VERSION:=29
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -47,7 +47,7 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node,"protected":worker.sim.cargo_protected})
 		if worker.state=="to_stop":
 			# M4-04: a Trader mid-route is saved at home with the load to put away (the trip restarts).
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
@@ -428,6 +428,36 @@ static func _rename_hut_string(text: String, regex: RegEx) -> String:
 		return text
 	return m.get_string(1)+"camp"+m.get_string(3)
 
+## v29: mark the part of each holder-to-holder load that the reserve and the site promises are short of
+## as protected (goods in transit that a loss may never touch), so the reservations still load.
+static func _migrate_v29_protected(data: Dictionary,stock) -> void:
+	var ld: Dictionary=data.get("ledger",{}) if data.get("ledger") is Dictionary else {}
+	var stock_now: Dictionary=ld.get("stock",{}) if ld.get("stock") is Dictionary else {}
+	var promised:={}
+	if ld.get("site_reserved") is Dictionary:
+		for site_id in ld["site_reserved"]:
+			if ld["site_reserved"][site_id] is Dictionary:
+				for kind in ld["site_reserved"][site_id]:
+					if ld["site_reserved"][site_id][kind] is int:
+						promised[kind]=int(promised.get(kind,0))+int(ld["site_reserved"][site_id][kind])
+	var short:={}
+	for kind in Ledger.KINDS:
+		var have:=int(stock_now.get(kind,0)) if stock_now.get(kind,0) is int else 0
+		short[kind]=maxi(0,int(stock.reserves.get(kind,0))+int(promised.get(kind,0))-have)
+	for worker in data["workers"]:
+		if not worker is Dictionary:
+			continue
+		worker["protected"]=0
+		var job: Variant=worker.get("job",{})
+		var kind: Variant=worker.get("cargo_kind","")
+		if not job is Dictionary or not job.get("from") is Dictionary or not job.get("to") is Dictionary or not kind in Ledger.KINDS or not worker.get("cargo") is int:
+			continue
+		if job["from"].get("type")!="holder" or job["to"].get("type")!="holder" or int(short.get(kind,0))<=0:
+			continue
+		var guarded:=mini(int(worker["cargo"]),int(short[kind]))
+		worker["protected"]=guarded
+		short[kind]=int(short[kind])-guarded
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -667,6 +697,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			station_ids.append("%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y])
 	if data["workers"].size()!=faction.recruited:
 		return {}
+	# v29 (Stage 1 fix A): the reserve / site-promised part of a Hauler's load between two holders is
+	# "protected" and stays on the ledger as goods in transit. Older saves did not record it: the part
+	# of a holder-to-holder load that the reserve and the site promises are short of is protected now.
+	if source_schema is int and source_schema<29:
+		_migrate_v29_protected(data,stock)
+	var moving:={}
 	for id in range(faction.recruited):
 		var worker: Variant=data["workers"][id]
 		if legacy and worker is Dictionary:
@@ -695,6 +731,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		# Optional (Phase 3): the resource node a gatherer has claimed; older saves have none.
 		if not worker.get("node","") is String or str(worker.get("node","")).length()>32:
 			return {}
+		# v29: protected cargo (0..cargo, a stock good only).
+		var guarded: Variant=worker.get("protected",0)
+		if not integer(guarded,0,int(worker["cargo"])) or (int(guarded)>0 and not worker["cargo_kind"] in Ledger.KINDS):
+			return {}
+		if int(guarded)>0:
+			moving[worker["cargo_kind"]]=int(moving.get(worker["cargo_kind"],0))+int(guarded)
 		# Optional (WO-07): older saves have no pin.
 		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
 			return {}
@@ -725,6 +767,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
+	stock.restore_moving(moving)
 	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
 		return {}
 	for walker in data["walkers"]:

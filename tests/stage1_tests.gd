@@ -14,6 +14,8 @@ const FactsData = preload("res://scripts/ui/facts_data.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
+const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
+const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 var n := 0
 var fail := 0
 func _initialize() -> void:
@@ -40,6 +42,10 @@ func _run() -> void:
 	await _jobs_default_and_balance(world)
 	_storage_lock()
 	_economy_followups()
+	_finish_protected_ledger()
+	_finish_protected_cargo()
+	_finish_houses_first()
+	_finish_founders_move_in()
 	await _keep_stepper(world)
 	var fresh := MAIN.instantiate() as World
 	root.add_child(fresh)
@@ -47,6 +53,7 @@ func _run() -> void:
 	fresh.player.set_physics_process(false)
 	await process_frame
 	_save_migration(fresh)
+	_save_protected_cargo(fresh)
 	print("Stage 1 town runs itself: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -537,7 +544,7 @@ func _keep_stepper(world: World) -> void:
 func _save_migration(world: World) -> void:
 	var cfg := Config.load_data()
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 28 and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "the save is schema 28 (stock limits hold a no-limit choice); v26 and v27 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 29 and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "the save is schema 29 (protected cargo in transit); v26, v27 and v28 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 26
 	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}
@@ -718,3 +725,189 @@ func _economy_mechanisms(cfg: Dictionary) -> void:
 	check(took == 5 and int(inv.holder_stock("camp_test")["wood"]) == 0, "a move-pickup empties the camp (%d)" % took)
 	inv.receive_worker("wood", took, inv.HQ_ID)
 	check(int(inv.stock_snapshot()["wood"]) == total_before, "the move conserves the town's wood")
+
+# --- Stage 1 finish (sim) ----------------------------------------------------------------------------
+## A) Verified defect: take_for_move let a Hauler lift reserve / site-promised goods into cargo, and a nest hit
+## destroyed that cargo. The protected part now stays on the ledger as goods in transit and is never lost.
+func _finish_protected_ledger() -> void:
+	var led := Ledger.new(20, 100, {})
+	led.reserves = {"wood": 4}
+	check(led.add_holder("camp", 20), "fixture: a camp store")
+	led.receive_worker("wood", 10, "camp")
+	check(led.reserve_for_site("site_a", {"wood": 6}) and led.available("wood") == 0, "fixture: 4 wood reserve + 6 promised to a site, nothing spendable")
+	var split: Dictionary = led.move_out("camp", "wood", 10)
+	check(int(split["moved"]) == 10 and int(split["protected"]) == 10 and led.moving("wood") == 10, "a full camp is still emptied, and all 10 reserved units are marked protected in transit (%s)" % str(split))
+	check(led.available("wood") == 0 and not led.transact({"wood": 1}, {}) and led.cache_stock("wood", 1) == 0 and led.discard_surplus("wood", "stock", 1) == 0, "goods in transit stay protected: no spend, cache or discard can reach them")
+	check(led.restore_site_reservations(led.site_reservations_snapshot()), "a save taken mid-carry still holds the site promise (it counts the goods in transit)")
+	led.receive_worker("wood", 3, Ledger.HQ_ID)
+	check(led.settle_move("wood", 3) == 3 and led.moving("wood") == 7 and led.available("wood") == 0, "storing 3 settles 3 of the protected units; still nothing spendable")
+	led.reserves = {}
+	led.release_site("site_a")
+	check(led.available("wood") == 3, "with the reserve and the promise gone, available never exceeds what sits in the holders (%d)" % led.available("wood"))
+	check(led.settle_move("wood", 99) == 7 and led.moving("wood") == 0 and led.settle_move("wood", 1) == 0, "settling is bounded by what is in transit")
+	# A partly spendable load: only the part beyond available() is protected.
+	var mix := Ledger.new(20, 100, {})
+	mix.reserves = {"wood": 3}
+	mix.add_holder("camp", 20)
+	mix.receive_worker("wood", 5, "camp")
+	var part: Dictionary = mix.move_out("camp", "wood", 5)
+	check(int(part["moved"]) == 5 and int(part["protected"]) == 3 and mix.available("wood") == 0, "5 moved with 2 spendable: 3 protected (%s)" % str(part))
+	check(mix.take_for_move("camp", "wood", 1) == 0 and mix.moving("wood") == 3, "take_for_move still empties only what the holder has")
+
+func _finish_protected_cargo() -> void:
+	var sim := lock_town()
+	open_town(sim)
+	var inv = sim.inventory
+	var board = sim.job_board
+	clear_stock(sim)
+	var ids: Array = inv.holder_ids()
+	check(ids.size() >= 2, "fixture: the HQ and a warehouse (%s)" % str(ids))
+	if ids.size() < 2:
+		return
+	var depot: String = str(ids[1])
+	# A reserve that fits one load with 2 spendable on top (a Hauler carries workers.cargo units).
+	var keep := mini(int(inv.reserves.get("wood", 0)), w_cap(sim) - 2)
+	inv.reserves = {"wood": keep, "scrap": int(inv.reserves.get("scrap", 0)), "food": int(inv.reserves.get("food", 0))}
+	check(keep > 0, "fixture: wood has a protected reserve (%d)" % keep)
+	inv.receive_worker("wood", keep + 2, depot)
+	check(inv.available("wood") == 2, "fixture: 2 spendable wood above the reserve, all in the warehouse")
+	var w = sim.workers[0]
+	w.position = board.point_of({"type": "holder", "id": depot})
+	w.job = {"type": "transport", "id": "test:move", "good": "wood", "qty": keep + 2, "from": {"type": "holder", "id": depot}, "to": {"type": "holder", "id": Ledger.HQ_ID}}
+	JobRunner._pickup(w, sim)
+	check(w.cargo == keep + 2 and w.cargo_protected == keep and inv.moving("wood") == keep, "a storage move lifts the reserve too, marked protected in transit (%d of %d, ledger %d)" % [w.cargo_protected, w.cargo, inv.moving("wood")])
+	check(inv.available("wood") == 0 and not inv.transact({"wood": 1}, {}), "while it is carried nothing protected can be spent")
+	var total_before: int = int(inv.stock_snapshot()["wood"]) + w.cargo
+	var lost_before := int(sim.nests.lost.get("wood", 0))
+	for i in int(sim.nests.data["hauler_hits"]):
+		sim.nests._hit({"id": "test_nest"}, w.recruit_id)
+	var lost := int(sim.nests.lost.get("wood", 0)) - lost_before
+	check(lost == 2 and w.cargo == keep and w.cargo_protected == keep and inv.moving("wood") == keep, "a nest hit destroys only the 2 unprotected units; the reserve stays with the Hauler (lost %d, cargo %d)" % [lost, w.cargo])
+	check(int(inv.stock_snapshot()["wood"]) + w.cargo == total_before - lost, "the loss is bounded to the unprotected part (conservation)")
+	check(w.drop_station == "", "protected goods are never headed for a station")
+	if w.health_status != "healthy":
+		sim.faction.health[w.recruit_id] = "healthy"
+		w.recover_health()
+	for i in sim.clock.ticks_per_day * 2:
+		sim.step()
+		if w.cargo == 0:
+			break
+	check(w.cargo == 0 and w.cargo_protected == 0 and inv.moving("wood") == 0, "the protected wood is carried back into storage and leaves the in-transit count (cargo %d, moving %d)" % [w.cargo, inv.moving("wood")])
+	check(int(inv.stock_snapshot()["wood"]) >= keep, "the reserve is whole again in storage (%d wood, reserve %d)" % [int(inv.stock_snapshot()["wood"]), keep])
+
+## A) Save/load mid-carry: the protected part is saved per worker and rebuilds the ledger's in-transit count;
+## v28 saves infer it for holder-to-holder loads the reserve and site promises are short of.
+func _save_protected_cargo(world: World) -> void:
+	var cfg := Config.load_data()
+	var sim = world.sim
+	var inv = sim.inventory
+	inv._take("wood", 9999)
+	var keep := int(inv.reserves.get("wood", 0))
+	var w = sim.workers[0]
+	w.state = "to_dest"
+	w.cargo_kind = "wood"
+	w.cargo = keep + 1
+	w.cargo_protected = keep
+	w.job = {"type": "transport", "id": "test:move", "good": "wood", "qty": keep + 1, "from": {"type": "holder", "id": Ledger.HQ_ID}, "to": {"type": "holder", "id": Ledger.HQ_ID}}
+	inv.restore_moving({"wood": keep})
+	var base := Save.capture(world)
+	check(int(base["workers"][0].get("protected", -1)) == keep, "the save records the protected part of a load (%s)" % str(base["workers"][0].get("protected")))
+	var back := Save.decode(base.duplicate(true), cfg)
+	check(not back.is_empty() and back["inventory"].moving("wood") == keep and back["inventory"].available("wood") == 0, "loading rebuilds the goods in transit, so the reserve stays protected")
+	var bad := base.duplicate(true)
+	bad["workers"][0]["protected"] = keep + 2
+	check(Save.decode(bad, cfg).is_empty(), "a protected part larger than the load is refused")
+	var old := base.duplicate(true)
+	old["schema"] = 28
+	for record in old["workers"]:
+		record.erase("protected")
+	var migrated := Save.decode(old, cfg)
+	check(not migrated.is_empty() and int(migrated["data"]["workers"][0]["protected"]) == keep and migrated["inventory"].moving("wood") == keep, "a v28 save mid-carry infers the protected part from the missing reserve (%s)" % (str(migrated["data"]["workers"][0].get("protected")) if not migrated.is_empty() else "refused"))
+	w.state = "waiting"
+	w.cargo = 0
+	w.cargo_kind = ""
+	w.cargo_protected = 0
+	w.job = {}
+	inv.restore_moving({})
+
+func w_cap(sim: SimWorld) -> int:
+	return int(sim.workers[0].cap)
+
+func build_kind(sim: SimWorld, kind: String) -> String:
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.settlement.preview(kind, Vector2i(x, y), false, [])["ok"] and sim.settlement.place(kind, Vector2i(x, y), false, []):
+				sim.sync_stations()
+				sim.housing.refresh()
+				return "%s_%d_%d" % [kind, x, y]
+	check(false, "fixture: room for a %s (%s)" % [kind, sim.settlement.last_result])
+	return ""
+
+func fill_house(sim: SimWorld, id: String) -> void:
+	var building: Dictionary = sim.housing.building_of(id)
+	for good in sim.housing.daily_need(building):
+		sim.housing.accept(id, good, sim.housing.buffer_cap(building, good))
+
+## B) Owner decision "Houses first": the claim is only saved for once every built house is supplied.
+func _finish_houses_first() -> void:
+	var sim := lock_town()
+	var board = sim.job_board
+	open_town(sim)
+	var town = sim.settlement
+	var claim_cost: Dictionary = town.cost("claim")
+	check(board.claim_pending() and board.houses_stocked() and int(board.pending_need().get("wood", 0)) == int(claim_cost["wood"]), "fixture: with no house the claim is saved for (%s)" % str(board.pending_need()))
+	check(ProductionMap.claim_saving_line(sim).begins_with("Saving for the land claim"), "the saving line names the claim (%s)" % ProductionMap.claim_saving_line(sim))
+	for good in ["wood", "planks", "scrap"]:
+		sim.inventory.receive_worker(good, 40)
+	var shelter := build_kind(sim, "shelter")
+	var house := build_kind(sim, "house")
+	check(shelter != "" and house != "" and sim.housing.houses_waiting() and not board.houses_stocked(), "fixture: a new shelter and house wait on goods")
+	check(not board.claim_pending() and board.claim_held_for_houses() and not board.pending_need().has("wood"), "while a house waits on goods nothing is saved for the claim (%s)" % str(board.pending_need()))
+	check(town.claim_pending(true), "the settlement's own check still sees the claim waiting for goods (derived, nothing saved)")
+	check(ProductionMap.claim_saving_line(sim) == "Saving after houses are stocked", "the saving line says so (%s)" % ProductionMap.claim_saving_line(sim))
+	var section := Vector2i(-99, -99)
+	for owned in town.owned:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if section.x == -99 and town.claim_gates_clear(owned + d, true):
+				section = owned + d
+	check(section.x != -99, "fixture: a section next to the town waits only for goods")
+	sim.inventory._take("wood", 9999)
+	var card: String = StrategyPanel.claim_text(town, section, true, ProductionMap.claim_saving_line(sim))
+	check(card.contains("Saving after houses are stocked") and not card.contains("Saving for"), "the claim card shows it in place of the saving line (%s)" % card.replace("\n", " / "))
+	fill_house(sim, house)
+	check(not board.claim_pending(), "one house supplied, the shelter still waiting: still not saving")
+	fill_house(sim, shelter)
+	check(board.houses_stocked() and board.claim_pending() and int(board.pending_need().get("wood", 0)) == int(claim_cost["wood"]), "every house supplied: the claim is saved for again (%s)" % str(board.pending_need()))
+	card = StrategyPanel.claim_text(town, section, true, ProductionMap.claim_saving_line(sim))
+	check(card.contains("Saving for the land claim") and not card.contains("houses are stocked"), "and the claim card shows the saving line (%s)" % card.replace("\n", " / "))
+
+## C) Owner decision "Founders move in": shelter residents move into free beds of supplied houses.
+func _finish_founders_move_in() -> void:
+	var sim := lock_town()
+	for good in ["wood", "planks", "scrap", "food"]:
+		sim.inventory.receive_worker(good, 40)
+	var h = sim.housing
+	var shelter := build_kind(sim, "shelter")
+	check(shelter != "" and sim.workers[0].house_id == shelter and sim.workers[1].house_id == shelter and sim.workers[2].house_id == "", "fixture: two founders in the shelter, one sleeping at the HQ")
+	var house := build_kind(sim, "house")
+	check(house != "" and sim.workers[2].house_id == house, "the founder without a bed takes the new house's bed")
+	h.assign_beds()
+	check(sim.workers[0].house_id == shelter and sim.workers[1].house_id == shelter, "nobody moves into a house that waits on goods")
+	fill_house(sim, house)
+	check(sim.workers[0].house_id == house and sim.workers[1].house_id == house and h.residents_of(shelter).is_empty(), "once the house is supplied the founders move in at once")
+	check(h.housed_count(1) == 3 and h.residents_of(house).size() <= h.beds_of(h.building_of(house)), "they count toward the tier (%d in supplied houses)" % h.housed_count(1))
+	var id3: int = sim.debug_admit_survivor()
+	var id4: int = sim.debug_admit_survivor()
+	check(id3 >= 0 and sim.workers[id3].house_id == house and id4 >= 0 and sim.workers[id4].house_id == shelter, "beds stay finite: the 4th person fills the house, the 5th sleeps in the shelter")
+	h.assign_beds()
+	check(sim.workers[id4].house_id == shelter and h.residents_of(house).size() == h.beds_of(h.building_of(house)), "a full house takes nobody more")
+	fill_house(sim, shelter)
+	var day: int = h.last_arrival_day + 1
+	check(h.try_wanderer(day), "a newcomer arrives for the freed shelter bed")
+	var newest = sim.workers[sim.workers.size() - 1]
+	check(newest.house_id == shelter and h.residents_of(shelter).size() == 2, "and sleeps in the shelter bed the founders left (%s)" % newest.house_id)
+	var before := sim.workers.map(func(w): return w.house_id)
+	for i in sim.clock.ticks_per_day:
+		sim.step()
+	check(sim.workers.slice(0, 3).all(func(w): return w.house_id == house), "the founders stay in the house over a day boundary")
+	check(before.size() <= sim.workers.size(), "nobody disappears")

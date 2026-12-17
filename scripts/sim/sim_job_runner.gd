@@ -140,6 +140,7 @@ static func _pickup(w, sim) -> void:
 	var room: int = w.cap - w.cargo
 	var amount := mini(int(job["qty"]), room)
 	var got := 0
+	var guarded := 0
 	match str(job["from"]["type"]):
 		"holder":
 			if str(job["to"]["type"]) == "site":
@@ -147,7 +148,10 @@ static func _pickup(w, sim) -> void:
 				got = sim.inventory.take_reserved(job["from"]["id"], good, amount, job["to"]["id"]) if sim.sites.has(job["to"]["id"]) else 0
 			elif str(job["to"]["type"]) == "holder" and not w.route_def.has("good"):
 				# Storage to storage (Camp stock, keep rules): the goods stay in stock, so no reserve limit.
-				got = sim.inventory.take_for_move(job["from"]["id"], good, amount)
+				# The reserve / site-promised part stays on the ledger as protected goods in transit.
+				var split: Dictionary = sim.inventory.move_out(job["from"]["id"], good, amount)
+				got = int(split["moved"])
+				guarded = int(split["protected"])
 			else:
 				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":
@@ -158,6 +162,7 @@ static func _pickup(w, sim) -> void:
 		return
 	w.cargo = got
 	w.cargo_kind = good
+	w.cargo_protected = guarded
 	w.job["qty"] = got
 	var dest: Vector3 = sim.job_board.point_of(job["to"])
 	_go(w, dest, "to_dest")
@@ -183,7 +188,7 @@ static func _deliver(w, sim) -> void:
 			sim.strategy.add_gear(good, w.cargo)
 			w.cargo = 0
 		"holder":
-			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
+			w.store_cargo(sim.inventory, sim.inventory.receive_worker(good, w.cargo, end["id"]))
 		"locker":
 			var moved := mini(w.cargo, sim.strategy.locker_capacity() - sim.strategy.ammo_locker)
 			if moved > 0:
@@ -196,6 +201,7 @@ static func _deliver(w, sim) -> void:
 		w._begin_return()
 		return
 	w.cargo_kind = ""
+	w.cargo_protected = 0
 	w.state = "waiting"
 	if w.role in w.TASK_ROLES and w.requested_role == w.role:
 		# Task roles choose again after every delivery (the most needed work may have changed).

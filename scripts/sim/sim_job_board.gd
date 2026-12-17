@@ -108,10 +108,25 @@ func static_use_per_day(good: String) -> float:
 	return total
 
 ## What the town saves up for (Settlement.pending_need): the pending claim plus the plans head.
-## A claim the town cannot pay its coins for (outer valley land) is not pending.
+## A claim the town cannot pay its coins for (outer valley land) is not pending. "Houses first" (owner):
+## nor is it while a built house waits on goods (houses_stocked).
 func pending_need() -> Dictionary:
 	var world = sim()
-	return world.settlement.pending_need(bool(world.faction.first_assigned), claim_affordable)
+	return world.settlement.pending_need(bool(world.faction.first_assigned), claim_affordable, houses_stocked())
+
+## Owner decision "Houses first": every built house is supplied (none waits on goods). Derived.
+func houses_stocked() -> bool:
+	return not sim().housing.houses_waiting()
+
+## Is a claim pending (saved for) right now, with the coins and "Houses first" counted?
+func claim_pending() -> bool:
+	var world = sim()
+	return world.settlement.claim_pending(bool(world.faction.first_assigned), claim_affordable, houses_stocked())
+
+## Would a claim be saved for, were it not for a house waiting on goods ("Saving after houses are stocked")?
+func claim_held_for_houses() -> bool:
+	var world = sim()
+	return world.settlement.claim_held_for_houses(bool(world.faction.first_assigned), claim_affordable, houses_stocked())
 
 ## Can the town pay the coins a claim of this section costs (0 for the nine home sections)?
 func claim_affordable(section: Vector2i) -> bool:
