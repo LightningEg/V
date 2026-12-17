@@ -266,6 +266,7 @@ func _build_menu() -> void:
 	# Stage 0 (B1): menu buttons clip their text, so without a width floor reset_size()
 	# collapsed the panel to its margins and every button rendered blank.
 	menu.custom_minimum_size.x = MENU_WIDTH
+	menu.add_to_group("blocks_joystick")
 	menu.add_theme_stylebox_override("panel", _skin())
 	var pages := VBoxContainer.new()
 	menu.add_child(pages)
