@@ -220,8 +220,11 @@ func _limits() -> void:
 	sim.stations[kiln].accept_input("wood", 10)
 	sim.inventory.take_from_holder("hq", "planks", 1)
 	sim.inventory.receive_worker("fuel", 2)
+	# Stage 1: limits are automatic now; the fixture sets the two limits it tests explicitly (player overrides).
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 30})
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "fuel", "amount": 30})
 	var stock: Dictionary = sim.inventory.stock_snapshot()
-	check(int(stock["planks"]) == 29 and int(stock["fuel"]) == 2 and int(sim.job_board.max_stock["planks"]) == 30 and int(sim.job_board.max_stock["fuel"]) == 30, "fixture: planks 29/30 and fuel 2/30 (the default limits)")
+	check(int(stock["planks"]) == 29 and int(stock["fuel"]) == 2 and sim.job_board.effective_limit("planks") == 30 and sim.job_board.effective_limit("fuel") == 30, "fixture: planks 29/30 and fuel 2/30 (limits set to 30)")
 	assign(sim, 0, "maker")
 	check(sim.job_board.best_operator_station(sim.workers[0]) == kiln, "with planks 29/30 and fuel 2/30, a free Maker goes to the kiln")
 	# At the limit the station rests: stock_reached, and the Maker moves on.
@@ -599,7 +602,7 @@ func _trips() -> void:
 	var site = w.sites[w.site_ids()[0]]
 	for good in site.needs:
 		site.accept(good, int(site.needs[good]))
-	w.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200}) # the fixture holds 30 planks, the default limit
+	w.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200}) # the fixture holds 30 planks, above the auto limit
 	for sid in w.station_ids():
 		w.stations[sid].accept_input("wood", 10)
 	w.apply({"cmd": "jobs", "action": "workplace", "id": 0, "target": w.station_ids()[0]})
@@ -675,7 +678,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 26 and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 26 (V2 frontier and trade) and v25, v15, v17, v18, v19 and v20 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 27 and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 27 (stock-limit overrides) and v26, v25, v15, v17, v18, v19 and v20 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

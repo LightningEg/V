@@ -366,12 +366,15 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 			return "Invalid jobs.building_weights." + key
 	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
 		return "Invalid jobs.request_fraction"
-	var limits: Variant = jobs.get("default_max_stock", {})
-	if not limits is Dictionary:
-		return "Invalid jobs.default_max_stock"
-	for good in limits:
-		if not good in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"] or not (limits[good] is int or limits[good] is float) or float(limits[good]) < 0.0 or float(limits[good]) != floor(float(limits[good])):
-			return "Invalid jobs.default_max_stock." + str(good)
+	# Stage 1 (G1): stock limits are days of use with a floor; the player's overrides live in the save.
+	if not _positive(jobs.get("stock_days")) or float(jobs["stock_days"]) > 30.0:
+		return "Invalid jobs.stock_days (0 < days <= 30)"
+	var floors: Variant = jobs.get("min_stock")
+	if not floors is Dictionary:
+		return "Invalid jobs.min_stock"
+	for good in floors:
+		if not good in ["water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes"] or not (floors[good] is int or floors[good] is float) or float(floors[good]) < 0.0 or float(floors[good]) != floor(float(floors[good])):
+			return "Invalid jobs.min_stock." + str(good)
 	return ""
 
 static func validate_construction(data: Dictionary) -> String:

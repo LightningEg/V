@@ -107,7 +107,7 @@ func _run() -> void:
 	var water_top := false
 	for t in storage["top"]:
 		water_top = water_top or t["good"] == "water"
-	check(water_top and water_limit == 20 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence)")
+	check(water_top and water_limit == world.sim.job_board.effective_limit("water") and water_limit > 0 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence; Stage 1: the auto limit, %d)" % water_limit)
 
 	# --- simpler management screen (owner, 2026-12-09): picture tabs, a calm top bar, a short People tab
 	world.set_management(true)

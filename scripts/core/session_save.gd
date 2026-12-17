@@ -12,8 +12,8 @@ const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=26
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]
+const VERSION:=27
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -243,6 +243,17 @@ static func position_ok(value: Variant) -> bool:
 
 ## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
 ## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
+## v27 (Stage 1, G1): a saved stock limit equal to the old flat data default was never the player's
+## choice, so it becomes automatic; any other value stays an override. No goods move.
+const OLD_DEFAULT_LIMITS:={"planks":30,"water":20,"fuel":30,"metal":20,"tools":10,"medicine":10,"components":10}
+static func _migrate_v27_limits(limits: Dictionary) -> Dictionary:
+	var kept:={}
+	for good in limits:
+		if OLD_DEFAULT_LIMITS.has(good) and int(limits[good])==int(OLD_DEFAULT_LIMITS[good]):
+			continue
+		kept[good]=int(limits[good])
+	return kept
+
 static func _migrate_v8(data: Dictionary) -> void:
 	var ld: Variant=data.get("ledger")
 	if ld is Dictionary:
@@ -790,16 +801,16 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
 				return {}
 	jobs_data["keep_at"]=keep_at_data
-	# Stock limits arrived with the economy audit: older saves get the data default.
-	var default_limits:={}
-	for good in cfg["jobs"].get("default_max_stock",{}):
-		default_limits[good]=int(cfg["jobs"]["default_max_stock"][good])
-	var max_stock_data: Variant=jobs_data.get("max_stock",default_limits)
+	# Stock limits arrived with the economy audit. Since v27 (Stage 1, G1) max_stock holds the player's
+	# overrides only; every other limit is automatic (days of use). Older saves have no overrides.
+	var max_stock_data: Variant=jobs_data.get("max_stock",{})
 	if not max_stock_data is Dictionary:
 		return {}
 	for good in max_stock_data:
 		if not good in Ledger.KINDS or not integer(max_stock_data[good],0,9999):
 			return {}
+	if source_schema is int and source_schema<27:
+		max_stock_data=_migrate_v27_limits(max_stock_data)
 	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})

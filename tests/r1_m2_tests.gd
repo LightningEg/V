@@ -98,10 +98,11 @@ func _building_card() -> void:
 	for b in world.selection_card.card.find_children("*", "Button", true, false):
 		all_text += (b as Button).text.to_lower()
 	check(not all_text.contains("priority") and not "priority_button" in world.selection_card and not world.selection_card.has_signal("priority_cycle"), "no priority control remains on the card")
-	# The stock-limit stepper sends jobs/max_stock (+2 per step, as the old Limit buttons did).
-	var before: int = int(world.sim.job_board.max_stock.get("planks", -1))
+	# The stock-limit stepper sends jobs/max_stock (+2 per step, as the old Limit buttons did), starting
+	# from the limit in force (Stage 1: the auto limit until the player sets one).
+	var before: int = world.sim.job_board.effective_limit("planks")
 	world._card_action("limit_up")
-	check(int(world.sim.job_board.max_stock.get("planks", -1)) == before + 2, "the stock-limit stepper sends jobs/max_stock")
+	check(int(world.sim.job_board.max_stock.get("planks", -1)) == before + 2 and world.sim.job_board.effective_limit("planks") == before + 2, "the stock-limit stepper sends jobs/max_stock")
 	var step_buttons: Array = world.selection_card.card.find_children("*", "Button", true, false)
 	var stepper_plus: Button = null
 	for b in step_buttons:

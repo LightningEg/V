@@ -96,7 +96,8 @@ func _run() -> void:
 	stock(flood, {"wood": 40, "scrap": 40})
 	var well_id := build(flood, "well")
 	var well = flood.stations[well_id]
-	check(int(flood.job_board.max_stock.get("water", -1)) == 20, "data default: stations store water only up to 20")
+	var water_limit: int = flood.job_board.effective_limit("water")
+	check(flood.job_board.is_auto("water") and water_limit == int(Config.load_data()["jobs"]["min_stock"]["water"]), "auto limit: with no use yet, stations store water only up to min_stock (%d)" % water_limit)
 	well.output["water"] = well.output_capacity
 	var hauls := func(sim: SimWorld) -> int:
 		var count := 0
@@ -105,13 +106,14 @@ func _run() -> void:
 				count += int(job["qty"])
 		return count
 	check(hauls.call(flood) > 0, "below the limit, the well's output is hauled to storage")
-	stock(flood, {"water": 20})
+	stock(flood, {"water": water_limit})
 	check(hauls.call(flood) == 0, "at the limit, nothing more is hauled: the well fills up and shows Output full")
 	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": 60})["ok"] and hauls.call(flood) > 0, "the player can raise the limit")
-	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": -1})["ok"] and not flood.job_board.max_stock.has("water"), "and remove it")
+	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": -1})["ok"] and not flood.job_board.max_stock.has("water") and flood.job_board.effective_limit("water") == water_limit and hauls.call(flood) == 0, "and reset it to auto (the well stops again)")
 	check(not flood.apply({"cmd": "jobs", "action": "max_stock", "good": "gold", "amount": 5})["ok"], "unknown goods are rejected")
 	var room: int = flood.job_board.stock_room("planks")
-	check(room == 30, "planks: room up to the limit of 30 (%d)" % room)
+	var planks_limit: int = flood.job_board.effective_limit("planks")
+	check(room == planks_limit - int(flood.inventory.stock_snapshot()["planks"]) and planks_limit == int(Config.load_data()["jobs"]["min_stock"]["planks"]), "planks: room up to the auto limit of %d (%d)" % [planks_limit, room])
 
 	# --- 4. Seventy minutes of the reference bot: nothing freezes, storage never jams full.
 	var live := SimWorld.new()

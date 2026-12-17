@@ -192,7 +192,7 @@ func _wo08() -> void:
 		if w.workplace == sid:
 			after += 1
 	check(after == before + 1 and world.notice.contains("works at"), "(+) pins one person and the card shows the result")
-	var limit_before: int = int(world.sim.job_board.max_stock.get("planks", -1))
+	var limit_before: int = world.sim.job_board.effective_limit("planks")
 	world._card_action("limit_up")
 	check(int(world.sim.job_board.max_stock.get("planks", -1)) == limit_before + 2, "Limit + raises the stock limit through the max_stock command")
 	var count_before: int = world.settlement.buildings.size()

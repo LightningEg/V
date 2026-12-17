@@ -43,9 +43,13 @@ static func storage(sim) -> Dictionary:
 	var limits: Array = []
 	var board = sim.job_board
 	var limit_goods: Array = board.max_stock.keys()
+	for g in board.min_stock:
+		if not limit_goods.has(g):
+			limit_goods.append(g)
 	limit_goods.sort()
 	for g in limit_goods:
-		limits.append({"good": str(g), "limit": int(board.max_stock[g]), "stock": int(stock.get(g, 0)), "reached": int(stock.get(g, 0)) >= int(board.max_stock[g]), "point": _source_point(sim, str(g))})
+		var limit: int = board.effective_limit(str(g))
+		limits.append({"good": str(g), "limit": limit, "auto": board.is_auto(str(g)), "stock": int(stock.get(g, 0)), "reached": int(stock.get(g, 0)) >= limit, "point": _source_point(sim, str(g))})
 	var used: int = ledger.stock_total()
 	var cap: int = ledger.storage_capacity
 	return {"used": used, "capacity": cap, "full": used >= cap, "top": top, "limits": limits}
