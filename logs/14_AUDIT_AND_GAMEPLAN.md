@@ -139,6 +139,15 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 ## 6. Questions for the owner
 > **Owner answers (2026-12-17).** Q1 (a): Automatic jobs **off** by default, with a prominent "Balance for me" button. Q2 (a): R1 fighting is **nest clearing with strength words only**, and **nobody dies**; the V2 army and expeditions wait for R2. Q3 (a): keep the V2 extras' code, but **hide each until its tier**. Q4 (a): **loop first**: Stages 0 → 1 → 2 → 3, with the perspective-camera swap alongside Stage 1. These supersede the matching V2 "As built" rules (auto-staff default, fighters can die).
 
+> **Owner answers for Stage 1 (2026-12-17).**
+> - **The hero keeps automatic gathering** when standing near resources. This supersedes card M5-05 and the master's "auto-gather toggle removed".
+> - No button or key may pilot the hero to a place ("like the HQ button that moves me to HQ"): the guided walks go, and Retreat during a fight stays.
+> - The automatic deposit at HQ and depots is replaced by a **Deposit** button; healing on the HQ pad stays automatic.
+> - The Auto attack button and the automatic hand-over at stations, sites and houses stay.
+> - The Automatic jobs switch moves into the People sheet's More section; Balance for me goes to the top.
+> - The pending land claim is **derived** (no new mechanic, no save change for it).
+> - Defect reported by the owner: the move joystick blocked the station card's Upgrade button. Fixed in 09378d5.
+
 1. **Who staffs the town?**
    - (a) Automatic jobs off by default, with a prominent "Balance for me" button. *Recommended.*
    - (b) On by default, as now, once G1 is fixed.
