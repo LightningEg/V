@@ -47,6 +47,7 @@ const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
+const TownLook=preload("res://scripts/view/look/town_look.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
@@ -854,6 +855,7 @@ func _update_daylight() -> void:
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
 	LookPass.set_winter(winter)
+	TownLook.set_night(night)
 	Backdrop.set_daylight(self,night,winter)
 
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
@@ -866,7 +868,10 @@ func _refresh_path_tiles() -> void:
 			var multimesh:=MultiMesh.new()
 			multimesh.transform_format=MultiMesh.TRANSFORM_3D
 			# The 2x2 m path tiles from the asset set (dirt, worn, paved); a flat box if one is missing.
-			var tile: Mesh=_glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			# Stage 3: paved cells are laid stone (a cobble tile), so paving reads differently from a worn path.
+			var tile: Mesh=TownLook.cobble_tile() if tier==2 else _glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			if tier==2:
+				layer.material_override=TownLook.accent_material()
 			if tile==null:
 				var mesh:=BoxMesh.new()
 				mesh.size=Vector3(1.96,0.03,1.96)
@@ -2211,6 +2216,8 @@ func _spawn_building(item: Dictionary) -> void:
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible=false
 		model.set_meta("anchor",item["anchor"])
+		# Stage 3: L2/L3 houses show their level (windows lit at dusk, shutters, flower box; L3 pennant and bench).
+		TownLook.decorate(model,kind,int(item.get("level",1)))
 		height=maxf(height,model.height)
 		building_models.append(model)
 	var entry: Vector3=item["access"]

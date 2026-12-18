@@ -121,6 +121,10 @@ func _news(text: String, icon: String) -> Array:
 ## Buildings the town can build now that it could not before ("New to build: Well, Herb garden").
 func _new_buildings(sim) -> Array:
 	var now := buildable_kinds(sim)
+	if known_kinds.is_empty():
+		# Not counted yet (before the first reset): nothing is "new", it is the start.
+		known_kinds = now
+		return []
 	var fresh: PackedStringArray = []
 	for kind in now:
 		if not known_kinds.has(kind):
