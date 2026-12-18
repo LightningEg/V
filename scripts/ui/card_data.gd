@@ -35,6 +35,10 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
 		var filter: Array = inv.holder_filter(hid)
 		model["lines"].append(("Only " + ", ".join(filter)) if not filter.is_empty() else "Accepts everything")
+		if kind == "depot":
+			# M4-12 hub card: what the hub holds and which buildings use it (it is their nearest hub).
+			model["lines"].append(hub_holds_line(world, hid))
+			model["lines"].append(Hubs.users_line(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
 	var next_level := level + 1
@@ -46,6 +50,19 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade to L%d" % next_level, "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish"})
 	return model
+
+## "Holds wood 24 · food 12 · planks 6" (the largest stocks first, at most four), or "Empty".
+static func hub_holds_line(world, hid: String) -> String:
+	var stock: Dictionary = world.sim.inventory.holder_stock(hid)
+	var goods: Array = []
+	for g in stock:
+		if int(stock[g]) > 0:
+			goods.append(str(g))
+	goods.sort_custom(func(a, b): return int(stock[a]) > int(stock[b]) or (int(stock[a]) == int(stock[b]) and a < b))
+	var parts: PackedStringArray = []
+	for g in goods.slice(0, 4):
+		parts.append("%s %d" % [str(g).replace("_", " "), int(stock[g])])
+	return ("Holds " + " · ".join(parts)) if not parts.is_empty() else "Empty"
 
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim
@@ -152,6 +169,9 @@ const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
+const SectionCard = preload("res://scripts/ui/section_card.gd")
+const Growth = preload("res://scripts/sim/sim_growth.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## A storage ring is a round trip this short (seconds at a worker's walking speed).
 const RING_SECONDS := 30.0
 
@@ -161,26 +181,11 @@ static func cost_words(cost: Dictionary) -> String:
 		parts.append("%d %s" % [int(cost[g]), str(g)])
 	return " ".join(parts)
 
-## Section card: "EAST PINES · Trees", the claim lines, how far storage is, and [Claim this land · cost].
-## `round_trip` is the walk to the nearest storage and back in seconds (< 0 = unknown).
+## Section card (Stage 3, M4-11: scripts/ui/section_card.gd): contents, claim cost, checklist with the
+## first blocker on top, "Far from storage" and [Claim this land · cost]. `round_trip` is the walk to the
+## nearest hub and back in seconds (< 0 = worked out there).
 static func section(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
-	var town = world.settlement
-	var seen: bool = town.is_revealed(s)
-	var info: Array = Settlement.region_info(s) if seen else ["Unexplored land", "Walk there to lift the fog"]
-	var lines: Array = []
-	var saving: String = ProductionMap.claim_saving_line(world.sim) if not town.owned.has(s) else ""
-	var claim: PackedStringArray = StrategyPanel.claim_text(town, s, world.faction.first_assigned, saving).split("\n")
-	for i in range(1, claim.size()):
-		lines.append(claim[i])
-	if round_trip > RING_SECONDS:
-		lines.append("Far from storage (%d s)" % roundi(round_trip))
-	var model := {"title": "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
-	if town.owned.has(s):
-		model["badge"] = "Yours"
-	elif seen and town.adjacent(s):
-		model["buttons"].append({"id": "claim", "caption": "Claim this land · " + cost_words(town.cost("claim")), "primary": true,
-			"disabled": not town.claim_problems(s, world.faction.first_assigned).is_empty()})
-	return model
+	return SectionCard.model(world, s, round_trip)
 
 ## Village card (read-only): name, type, friendship, what is cheap there, what they want, the open request.
 static func village(world, id: String) -> Dictionary:
@@ -267,4 +272,7 @@ static func goal(world) -> Dictionary:
 		_:
 			model["title"] = "GOAL"
 			model["lines"].append("Keep your outpost supplied and growing")
+	# M5-02: where the next person comes from, and the three sources.
+	model["lines"].append(Growth.next_line(sim))
+	model["lines"].append(Growth.sources_line(sim))
 	return model

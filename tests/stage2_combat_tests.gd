@@ -353,7 +353,7 @@ func _migration() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var snap: Dictionary = Save.capture(world)
-	check(int(snap["schema"]) == 30 and not snap.has("walkers") and not snap.has("practice") and not snap["faction"].has("posts"), "a v30 save has no walkers, practice or guard posts")
+	check(int(snap["schema"]) == Save.VERSION and not snap.has("walkers") and not snap.has("practice") and not snap["faction"].has("posts"), "a v30 save has no walkers, practice or guard posts")
 	var old := snap.duplicate(true)
 	old["schema"] = 29
 	old["buildings"].append({"kind": "guard_post", "anchor": Vector2i(13, 13), "rotated": false, "access": 0, "priority": "normal", "level": 1})

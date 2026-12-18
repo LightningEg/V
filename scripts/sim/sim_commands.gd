@@ -229,10 +229,21 @@ static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match str(c.get("action", "")):
 		"site_reward":
+			# M5-02: the stranded survivor is a rescue and shares the day's newcomer limit.
+			if index == 1 and not Growth.rescue_allowed(sim):
+				risk.last_result = "Someone already joined today. The survivor will come with you tomorrow."
+				result["reason"] = risk.last_result
+				return
 			var id: int = risk.claim_site(index, sim.inventory, sim.faction)
 			success = id != -2
 			if id >= 0:
-				sim.admit_worker(id)
+				var rescued = sim.admit_worker(id)
+				if index == 1:
+					Growth.record_rescue(sim)
+					# They follow the hero home (from the site); no bed free means they sleep at HQ.
+					if index < risk.sites.size() and not sim.settlement.worker_path(risk.sites[index], sim.settlement.HQ).is_empty():
+						rescued.position = risk.sites[index]
+						rescued._start_role()
 				_event(result, "worker_admitted", {"id": id})
 	result["ok"] = success
 	result["reason"] = risk.last_result
@@ -750,6 +761,7 @@ static func gather_yield(sim, kind: String) -> float:
 
 # --- V2 commands --------------------------------------------------------------------------------
 const Valley = preload("res://scripts/core/valley.gd")
+const Growth = preload("res://scripts/sim/sim_growth.gd")
 
 ## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
 ## valley_coins + valley_step per outer section already owned (data/trade.json "claims").

@@ -11,8 +11,8 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=30
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]
+const VERSION:=33
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -528,6 +528,17 @@ static func _migrate_v30(data: Dictionary) -> void:
 	if gr!=null:
 		data["groups"]={"members":members,"orders":{1:{"order":"follow" if follow else "guard","target":""}}}
 
+## v33 (Stage 3, M5-02 growth from three sources): housing counts arrivals per day under one shared
+## limit and remembers each village's last migrant. Before v33 at most one person arrived a day, on
+## `last_arrival`, so that day counts one arrival; no village has sent a migrant yet. Nothing else changes.
+static func _migrate_v33(data: Dictionary) -> void:
+	var hd: Variant=data.get("housing")
+	if not hd is Dictionary:
+		return
+	var last: Variant=hd.get("last_arrival",-1)
+	hd["arrivals"]=1 if last is int and int(last)>=0 else 0
+	hd["migrants"]={}
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -568,6 +579,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			data.erase("caravans")
 		if source_schema<30:
 			_migrate_v30(data)
+		if source_schema<33:
+			_migrate_v33(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}

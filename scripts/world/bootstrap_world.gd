@@ -686,6 +686,8 @@ func _apply_sim_events() -> void:
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
+				if event.get("source", "") == "migrant":
+					hud.toast.push("A migrant from %s" % str(event.get("village_name", "a village")), "⚑")
 				if event.has("hint"):
 					hud.toast.push(str(event["hint"]), "➤")
 			"promoted":
