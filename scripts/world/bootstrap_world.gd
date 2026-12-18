@@ -39,13 +39,12 @@ const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
 const RouteLine = preload("res://scripts/world/route_line.gd")
 const GroupsPanel = preload("res://scripts/ui/groups_panel.gd")
-const MarketPanel = preload("res://scripts/ui/market_panel.gd")
 const ArmyPanel = preload("res://scripts/ui/army_panel.gd")
 const ExplorePanel = preload("res://scripts/ui/explore_panel.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
-const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
+const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
@@ -163,7 +162,6 @@ var _auto_suggest_placement := false
 var management_sheet: Sheet
 var valley_panel: PanelContainer
 var valley_map: ValleyMap
-var _open_stall_id := ""
 var build_mode: BuildModeUI
 var build_grid: MultiMeshInstance3D
 var _build_drag := false
@@ -186,13 +184,15 @@ var autonomy_panel: AutonomyPanel
 var facts_panel: FactsPanel
 var chains_panel: ChainsPanel
 var routes_panel: RoutesPanel
-## V2 sheets (≡ → More): Market, Army, Explore.
-var market_panel
+## V2 sheets (≡ → More): Army, Explore (Stage 2: the Market sheet is gone; trading is the Trade sheet).
 var army_panel
 var explore_panel
 var route_line: RouteLine
 var groups_panel: GroupsPanel
-var neighbor_panel: NeighborPanel
+## Stage 2: the Trade sheet, the stall section, the route line and the village views (world_trade.gd).
+var world_trade: WorldTrade
+var neighbor_root: Node3D:
+	get: return world_trade.neighbor_root if world_trade != null else null
 var risk: Threats:
 	get: return sim.risk
 	set(value): sim.risk=value
@@ -432,21 +432,15 @@ func _ready() -> void:
 	chains_panel.name="ChainsPanel"
 	add_child(chains_panel)
 	chains_panel.focus.connect(_facts_focus)
-	routes_panel=RoutesPanel.new()
-	routes_panel.name="RoutesPanel"
-	add_child(routes_panel)
-	routes_panel.command.connect(_routes_command)
-	routes_panel.show_trader.connect(_show_trader)
-	route_line = RouteLine.new()
-	add_child(route_line)
+	world_trade = WorldTrade.new(self)
+	world_trade.setup()
 	groups_panel=GroupsPanel.new()
 	groups_panel.name="GroupsPanel"
 	add_child(groups_panel)
 	groups_panel.command.connect(_groups_command)
-	market_panel = MarketPanel.new()
 	army_panel = ArmyPanel.new()
 	explore_panel = ExplorePanel.new()
-	for sheet in [market_panel, army_panel, explore_panel]:
+	for sheet in [army_panel, explore_panel]:
 		add_child(sheet)
 		sheet.command.connect(_v2_command.bind(sheet))
 	management_sheet = Sheet.new()
@@ -456,13 +450,8 @@ func _ready() -> void:
 	management_sheet.segment_selected.connect(func(index: int):
 		if _segments_for=="facts":
 			facts_panel.set_mode(index))
-	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel], ["market", market_panel.panel], ["army", army_panel.panel], ["explore", explore_panel.panel]]:
+	for view in [["faction", faction_panel.panel], ["build", strategy_panel.build_panel], ["routes", routes_panel.panel], ["valley", valley_panel], ["facts", facts_panel.panel], ["army", army_panel.panel], ["explore", explore_panel.panel]]:
 		management_sheet.host(view[0], view[1])
-	neighbor_panel=NeighborPanel.new()
-	neighbor_panel.name="NeighborPanel"
-	add_child(neighbor_panel)
-	neighbor_panel.trade.connect(neighbor_trade)
-	neighbor_panel.dismissed.connect(_close_stall)
 	_build_neighbor_views()
 	_build_nest_views()
 	hud.speed_command.connect(cycle_observation_speed)
@@ -548,8 +537,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			close_guide()
 		elif hud.menu.visible:
 			hud.close_menu()
-		elif not _open_stall_id.is_empty():
-			_close_stall()
 		elif management_open:
 			set_management(false)
 		else:
@@ -654,8 +641,6 @@ func _notification(what: int) -> void:
 			close_guide()
 		elif hud.menu.visible:
 			hud.close_menu()
-		elif not _open_stall_id.is_empty():
-			_close_stall()
 		elif management_open:
 			set_management(false)
 		else:
@@ -678,7 +663,7 @@ func place_hero(point: Vector3) -> void:
 func in_arena(pos: Vector3) -> bool:
 	return Layout.inside_arena(pos)
 
-const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts", "market", "army", "explore"]
+const PLANNING_TABS := ["build", "faction", "routes", "valley", "facts", "army", "explore"]
 const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
@@ -1144,7 +1129,7 @@ func _update_hud() -> void:
 	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
 	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
 		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,neighbor_panel,risk_panel,autonomy_panel,selection_card]:
+		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,groups_panel,risk_panel,autonomy_panel,selection_card]:
 			if ui_root!=null:
 				TouchSizes.apply(ui_root,text_scale())
 	_update_ui_progress()
@@ -1195,18 +1180,12 @@ func _update_hud() -> void:
 	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto")
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
 	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
-	routes_panel.refresh(self,management_open and hud.management_tab=="routes")
-	route_line.update_view(sim, management_open and hud.management_tab=="routes", int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, overview.active)
+	world_trade.update_view()
 	groups_panel.refresh(self,management_open and hud.management_tab=="groups")
-	market_panel.refresh(self, management_open and hud.management_tab == "market")
 	army_panel.refresh(self, management_open and hud.management_tab == "army")
 	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
 	var context := sim.context_snapshot()
-	var stall_id: String = context["stall"]
-	var stall_available := not stall_id.is_empty() and manage_available() and not management_open and not paused_game and not build_mode.active and not hud.menu.visible
-	if not stall_available or _open_stall_id != stall_id:
-		_open_stall_id = ""
-	var stall_open := not _open_stall_id.is_empty()
+	var stall_available: bool = world_trade.stall_available(context)
 	if risk.is_active():
 		hud.objective_line.text="RAID · defend gate or retreat" if risk.active["kind"]=="raid" else "PATROL · fight or retreat"
 	elif encounter_active:
@@ -1244,7 +1223,6 @@ func _update_hud() -> void:
 		p.offset_bottom = -margins.w - hud.navigation_height()
 	management_sheet.world_hit_area.position.y = panel_top
 	management_sheet.show_view(hud.management_tab if management_open else "", margins, hud.navigation_height())
-	neighbor_panel.refresh(sim.neighbors.stall_snapshot() if stall_open else {}, margins, hud.navigation_height(), panel_top)
 	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
 	if segments_view!=_segments_for:
 		_segments_for=segments_view
@@ -1253,9 +1231,9 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_index(sim.hero.position) if not risk.is_active() and not encounter_active else -1
-	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active or stall_open,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"],_deposit_offered())
+	mobile.refresh(in_safe_zone(),in_arena(sim.hero.position) and alive_count()>0,encounter_active or risk.is_active(),auto_melee,paused_game or management_open or build_mode.active,in_arena(sim.hero.position) and alive_count()==0,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),context["calm_nest_attack"],_deposit_offered())
 	mobile.manage_button.hide()
-	if manage_available() and not paused_game and not management_open and not build_mode.active and not stall_open:
+	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if stall_available:
 			mobile.show_context("stall", "Trade")
 		elif context["near_nest"]:
@@ -2378,19 +2356,12 @@ func _fetch_offered() -> bool:
 			return true
 	return false
 
-func _close_stall() -> void:
-	_open_stall_id = ""
-	_update_hud()
-
 func _mobile_command(action: String) -> void:
 	if paused_game:
 		return
 	match action:
 		"stall":
-			var id := sim.neighbors.at_post()
-			if not id.is_empty() and manage_available() and not management_open and not build_mode.active:
-				_open_stall_id = id
-				mobile.cancel()
+			world_trade.open_stall()
 		"deposit":
 			deposit()
 		"fetch":
@@ -3464,9 +3435,7 @@ func _facts_focus(point: Vector3) -> void:
 		overview.focus=Vector3(point.x,0.0,point.z)
 		_update_camera()
 
-## Phase B: a button on the neighbor sheet (sell / buy / blueprint) through the sim command.
-## Phase C: Trade tab commands (set or stop a Hauler's trade route).
-## V2: a Market, Army or Explore sheet command; the sheet shows the reason.
+## V2: an Army or Explore sheet command; the sheet shows the reason.
 func _v2_command(command: Dictionary, sheet) -> void:
 	if encounter_active or risk.is_active() or guide_open or (paused_game and not _planning_available()):
 		return
@@ -3476,24 +3445,12 @@ func _v2_command(command: Dictionary, sheet) -> void:
 		_save_if_enabled()
 	_update_hud()
 
+## Stage 2: the Trade sheet's commands and the stall live in world_trade.gd.
 func _routes_command(command: Dictionary) -> void:
-	if encounter_active or risk.is_active() or guide_open or (paused_game and not _planning_available()):
-		return
-	var result := _run_command(command)
-	routes_panel.message.text = str(result.get("reason", ""))
-	if str(command.get("action", "")) == "route_save":
-		routes_panel.saved(bool(result["ok"]))
-	if result["ok"]:
-		_save_if_enabled()
-	_update_hud()
+	world_trade.routes_command(command)
 
-## M4-05: tapping a route card selects its Trader in the world (the route line follows the selection, M4-06).
 func _show_trader(worker_id: int) -> void:
-	if worker_id < 0 or worker_id >= sim.workers.size():
-		return
-	selection = {"type": "worker", "id": worker_id}
-	_refresh_selection()
-	_update_hud()
+	world_trade.show_trader(worker_id)
 
 ## Phase D: Guards tab commands (groups and their orders).
 func _groups_command(command: Dictionary) -> void:
@@ -3503,62 +3460,13 @@ func _groups_command(command: Dictionary) -> void:
 	_update_hud()
 
 func neighbor_trade(action: String,id: String,good: String,qty: int) -> Dictionary:
-	var command:={"cmd":"neighbor","action":action,"id":id,"good":good,"qty":qty}
-	if action=="blueprint":
-		command["building"]=good
-	var result:=_run_command(command)
-	neighbor_panel.set_message(str(result.get("reason","")))
-	if result.get("ok",false):
-		sound.feedback("deposit")
-		_save_if_enabled()
-	_update_hud()
-	return result
-
-## Phase B: each neighbor is a small village (houses, a market stall at its trading post and a
-## name sign) standing on the ground the sim blocked for it. Hidden under the fog until found.
-var neighbor_root: Node3D
+	return world_trade.neighbor_trade(action,id,good,qty)
 
 func _build_neighbor_views() -> void:
-	if neighbor_root!=null:
-		remove_child(neighbor_root)
-		neighbor_root.queue_free()
-	neighbor_root=Node3D.new()
-	neighbor_root.name="Neighbors"
-	add_child(neighbor_root)
-	var colors:={"timberhold":Color("#8a6a45"),"ashforge":Color("#6d6f73"),"greenrow":Color("#7f9a5a")}
-	for id in sim.neighbors.order:
-		var village:=Node3D.new()
-		village.name="Village_"+id
-		village.set_meta("neighbor",id)
-		neighbor_root.add_child(village)
-		var r: Rect2=sim.neighbors.footprint(sim.neighbors.data,sim.neighbors.places[id]["section"])
-		var c:=Vector3(r.get_center().x,0,r.get_center().y)
-		var wall: Color=colors.get(id,Pal.color("wood_dark"))
-		for spot in [Vector3(-1.6,0,-1.4),Vector3(1.5,0,-1.2),Vector3(0.0,0,1.2)]:
-			_box(village,"House",Vector3(2.2,1.6,2.0),c+spot+Vector3(0,0.8,0),wall)
-			_box(village,"Roof",Vector3(2.5,0.5,2.3),c+spot+Vector3(0,1.85,0),Pal.color("cream_dk"))
-		var post: Vector3=sim.neighbors.post(id)
-		_box(village,"Stall",Vector3(1.8,0.9,0.8),post+Vector3(0,0.45,-0.9),Pal.color("wood_dark"))
-		_box(village,"Awning",Vector3(2.0,0.12,1.0),post+Vector3(0,1.6,-0.9),Color("#d1b46a"))
-		var sign:=Label3D.new()
-		sign.text=sim.neighbors.def(id)["name"]+"\n"+sim.neighbors.def(id)["trait"]
-		sign.position=c+Vector3(0,3.2,0)
-		sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		sign.no_depth_test=true
-		sign.font_size=40
-		sign.outline_size=8
-		sign.pixel_size=0.012
-		sign.modulate=Color("#f1dca2")
-		# Stage 0: on Relaxed the village name shows in the overview only (_refresh_world_labels).
-		sign.name="Sign"
-		village.add_child(sign)
-	_refresh_neighbor_views()
+	world_trade.build_neighbor_views()
 
 func _refresh_neighbor_views() -> void:
-	if neighbor_root==null:
-		return
-	for village in neighbor_root.get_children():
-		village.visible=sim.neighbors.found(str(village.get_meta("neighbor")))
+	world_trade.refresh_neighbor_views()
 
 ## Phase D: each valley nest is a ring of debris with its infected (arena walker views bound to
 ## the sim's nest enemies). Hidden under the fog; the nest marks go when it is cleared.

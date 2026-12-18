@@ -553,13 +553,14 @@ func _cards_and_line() -> void:
 	world._update_hud()
 	panel.show_trader.emit(0)
 	check(world.selection.get("type") == "worker" and int(world.selection["id"]) == 0, "tapping a route card selects its Trader in the world")
-	# M4-09: the stall shows the request with a Hand over button, and the hint arrow draws without error.
+	# M4-09: the stall shows the request with a Give button, and the hint arrow draws without error.
+	# Stage 2: the stall is the Trade sheet's stall section.
 	sim.neighbors.add_friendship("greenrow", 150)
 	sim.neighbors.on_day()
 	sim.hero.teleport(sim.neighbors.post("greenrow") + Vector3.UP * sim.hero.position.y)
-	world.neighbor_panel.refresh(sim.neighbors.stall_snapshot(), Vector4(0, 0, 0, 0), 0.0, 0.0)
-	var give: Button = find_button(world.neighbor_panel.blueprints, "Hand over")
-	check(give != null and give.disabled and "would love" in sim.neighbors.request_text("greenrow"), "the stall shows the request with a disabled Hand over until the goods are carried")
+	world.routes_panel.stall_view.refresh(sim.neighbors.stall_snapshot())
+	var give: Button = find_button(world.routes_panel.stall_view.request_box, "Give")
+	check(give != null and give.disabled and "would love" in sim.neighbors.request_text("greenrow"), "the stall shows the request with a disabled Give until the goods are carried")
 	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
 	sim.neighbors.hinted = true
 	sim.neighbors._opened.clear()

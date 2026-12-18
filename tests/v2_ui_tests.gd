@@ -49,45 +49,26 @@ func _run() -> void:
 		await process_frame
 	var hud = world.hud
 	var sim = world.sim
-	for key in ["market", "army", "explore"]:
+	for key in ["army", "explore"]:
 		check(hud.more_buttons.has(key) and hud.more_buttons[key].visible, "the More menu offers %s on Relaxed" % key)
-	hud.more_buttons["market"].pressed.emit()
-	await process_frame
-	check(world.management_open and hud.management_tab == "market" and world.management_sheet.title.text == "Market", "More → Market opens the Market sheet")
+	# Stage 2 (one trade surface): the Market sheet is gone; its checks moved to stage2_trade_tests.gd.
+	check(world.get("market_panel") == null and not world.management_sheet.views.has("market"), "there is no Market sheet")
 	sim.inventory.storage_capacity = 600
 	sim.settlement.tier = "settlers"
 	for s in [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)]:
 		sim.settlement.owned[s] = true
 	sim.settlement.rebuild_navigation()
 
-	# --- Market
-	show_tab(world, "market")
-	await process_frame
-	var market = world.market_panel
-	check(market.panel.visible and not world.army_panel.panel.visible and market.summary.text.contains("Trading post"), "the Market sheet opens and asks for a Trading post first")
-	market.edit("wood")
-	market.form_mode = "sell"
-	market.form_keep = 25
-	market.save_button.pressed.emit()
-	check(sim.trade_post.rule_of("wood")["mode"] == "sell" and int(sim.trade_post.rule_of("wood")["keep"]) == 25, "Save puts the line on the trading list")
-	check(market.message.text.contains("Sell wood above 25"), "the sheet says what the line does (%s)" % market.message.text)
-	world._update_hud()
-	check(market.rules_box.get_child_count() == 1, "the list shows the saved line")
-	var floor_before: int = sim.trade_post.coin_floor
-	(market.floor_label.get_parent().get_child(2) as Button).pressed.emit()
-	check(sim.trade_post.coin_floor == floor_before + 10, "the floor stepper moves the coin floor")
 	check(build(world, "trading_post"), "fixture: a trading post")
 	sim.neighbors.coins = 500
 	sim.inventory.receive_worker("planks", 20)
 	world._update_hud()
-	check(market.summary.text.contains("routes 0/"), "with a post the summary counts Trader routes (%s)" % market.summary.text)
-	check(market.carts_box.get_child_count() == 1 and (market.carts_box.get_child(0) as Label).text.contains("safe"), "with no route beyond the valley the sheet says valley routes are safe")
 
 	# --- Army
 	show_tab(world, "army")
 	await process_frame
 	var army = world.army_panel
-	check(army.panel.visible and not market.panel.visible and army.summary.text.contains("Barracks"), "the Army sheet opens and asks for a Barracks first")
+	check(army.panel.visible and not world.routes_panel.panel.visible and army.summary.text.contains("Barracks"), "the Army sheet opens and asks for a Barracks first")
 	check(army.train_button.disabled and army.train_button.text.contains("Barracks"), "Train says why it cannot train yet")
 	check(build(world, "barracks"), "fixture: a barracks")
 	sim.inventory.receive_worker("metal", 10)
@@ -137,7 +118,7 @@ func _run() -> void:
 	check(sim.autostaff.enabled == was and people.balance_button.is_visible_in_tree(), "the switch flips back and Balance for me is still shown")
 	world.set_management(false)
 	world._update_hud()
-	check(not market.panel.visible and not army.panel.visible and not explore.panel.visible, "closing management hides the V2 sheets")
+	check(not army.panel.visible and not explore.panel.visible, "closing management hides the V2 sheets")
 	print("V2 sheets: %d/%d" % [n - fail, n])
 	world.queue_free()
 	await process_frame

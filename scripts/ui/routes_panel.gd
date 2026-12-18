@@ -6,10 +6,26 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 ## stop picker and stop cards. A view only: every change is one sim command (`route_save`, `route_remove`,
 ## `route_trader`); the sim's reason line comes back into `message`. Tapping a card shows that Trader in the
 ## world (`show_trader`), which also draws the route line (M4-06).
+## Stage 2 (one trade surface, master 4.9): this is the only trading sheet. It shows, top to bottom, the
+## stall section while the hero stands at a village stall (StallView, neighbor_panel.gd), the header with
+## the coin floor, the villages and their open requests, then the route cards. A stop's goods carry the
+## good's price rule (trade_post.lists[good].rule, per good: it holds for every route). The Market sheet
+## is gone; its lists, visitors and escorts keep their sim code but have no UI in R1.
+const StallView = preload("res://scripts/ui/neighbor_panel.gd")
+const SELL_WORDS := {"any": "any", "fair": "fair or better", "high": "high"}
+const BUY_WORDS := {"any": "any", "fair": "fair or better", "cheap": "cheap"}
+const FLOOR_STEP := 5
 signal command(cmd: Dictionary)
 signal show_trader(worker_id: int)
+## The stall's buttons (buy / sell / blueprint / request); the world runs the sim command.
+signal stall_trade(action: String, id: String, good: String, qty: int)
 var panel: PanelContainer
+var stall_view: StallView
 var help_label: Label
+var floor_row: HBoxContainer
+var floor_stepper
+var villages_label: Label
+var requests_box: VBoxContainer
 var routes_box: VBoxContainer
 var editor_box: VBoxContainer
 var new_button: Button
@@ -40,8 +56,28 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
-	_label(col,"Trade routes",21)
+	stall_view=StallView.new()
+	col.add_child(stall_view)
+	stall_view.trade.connect(func(action: String,id: String,good: String,qty: int): stall_trade.emit(action,id,good,qty))
 	help_label=_label(col,"",15)
+	help_label.name="TradeHeader"
+	floor_row=HBoxContainer.new()
+	floor_row.name="CoinFloor"
+	col.add_child(floor_row)
+	var keep_word:=_label(floor_row,"Traders keep at least",15)
+	keep_word.custom_minimum_size.x=120
+	floor_stepper=load("res://scripts/ui/components/stepper.gd").new()
+	floor_row.add_child(floor_stepper)
+	var coins_word:=_label(floor_row,"coins",15)
+	coins_word.custom_minimum_size.x=0
+	floor_stepper.tooltip_text="Traders never spend the purse below this."
+	floor_stepper.stepped.connect(_step_floor)
+	villages_label=_label(col,"",15)
+	villages_label.name="Villages"
+	requests_box=VBoxContainer.new()
+	requests_box.add_theme_constant_override("separation",4)
+	col.add_child(requests_box)
+	_label(col,"Trade routes",21)
 	routes_box=VBoxContainer.new()
 	routes_box.add_theme_constant_override("separation",8)
 	col.add_child(routes_box)
@@ -126,35 +162,81 @@ func route_danger(sim,village: String) -> String:
 		_danger_cache[key]=sim.nests.route_danger(sim.settlement.worker_path(Vector3(0,0,8),sim.neighbors.post(village)))
 	return _danger_cache[key]
 
-static func _escorted(sim,id: int) -> bool:
-	for g in sim.groups.groups():
-		var o: Dictionary=sim.groups.orders[g]
-		if str(o["order"])=="escort" and str(o["target"])==str(id) and sim.groups.group_size(g)>0:
-			return true
-	return false
+var _floor := 0
+
+func _step_floor(d: int) -> void:
+	command.emit({"cmd":"market","action":"floor","value":maxi(0,_floor+d*FLOOR_STEP)})
+
+static func post_level(sim) -> int:
+	var level:=0
+	for b in sim.settlement.buildings:
+		if str(b["kind"])=="trading_post":
+			level=maxi(level,int(b.get("level",1)))
+	return level
+
+## "TRADE · 37 coins · Trading post L1 (2 routes)".
+static func header_line(sim) -> String:
+	var nb=sim.neighbors
+	var level:=post_level(sim)
+	if level==0 or nb.trade_slots()==0:
+		return "TRADE · %d coins · no Trading post\nBuild a Trading post (Build tab) to send Traders trading with villages you have visited." % nb.coins
+	var slots: int=nb.trade_slots()
+	return "TRADE · %d coins · Trading post L%d (%d route%s)\nRoutes %d/%d in use. A Trader walks the route: sells what a stop unloads, buys what it loads, and brings it home." % [nb.coins,level,slots,"" if slots==1 else "s",nb.trade_routes_used(),slots]
+
+## "VILLAGES Timberhold ●○○ · Greenrow ●●○ · Ashforge ? (not found)" (valley villages only).
+static func villages_line(nb) -> String:
+	var parts: Array=[]
+	for id in nb.order:
+		if not nb.is_valley(id):
+			continue
+		var name: String=str(nb.def(id)["name"])
+		parts.append("%s %s" % [name,nb.friend_pips(id)] if nb.found(id) else "%s ? (not found)" % name)
+	return "VILLAGES "+" · ".join(parts)
+
+## The command a price-rule button sends: only the rule changes; a list of the other kind becomes a plain rule line.
+static func rule_command(post,side: String,good: String,rule: String) -> Dictionary:
+	var r: Dictionary=post.rule_of(good)
+	var mode:=str(r["mode"])
+	if (side=="sell" and mode=="buy") or (side=="buy" and mode=="sell"):
+		mode="off"
+	return {"cmd":"market","action":"rule","good":good,"mode":mode,"keep":int(r["keep"]),"below":int(r["below"]),"upto":int(r["upto"]),"rule":rule}
+
+## The rule a line shows as chosen ("any" when the good's rule is about the other side).
+static func current_rule(post,side: String,good: String) -> String:
+	var r: Dictionary=post.rule_of(good)
+	var words: Dictionary=SELL_WORDS if side=="sell" else BUY_WORDS
+	var other:="buy" if side=="sell" else "sell"
+	if str(r["mode"])!=other and words.has(str(r["rule"])):
+		return str(r["rule"])
+	return "any"
+
+## The reason line after a rule change (the sim's own text speaks of Market lists).
+static func rule_message(command: Dictionary) -> String:
+	var good:=str(command.get("good","")).replace("_"," ")
+	var rule:=str(command.get("rule","any"))
+	if rule=="any":
+		return "Traders trade %s at any price (every route)." % good
+	var words:={"fair":"a fair or better price","high":"a high price only","cheap":"a cheap price only"}
+	return "Traders trade %s at %s (every route)." % [good,words.get(rule,rule)]
 
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel
 	if not show_panel:
+		stall_view.refresh({})
 		return
 	var sim=world.sim
 	var nb=sim.neighbors
 	_nb=nb
 	_kinds=sim.inventory.KINDS
+	stall_view.refresh(nb.stall_snapshot())
 	var slots: int=nb.trade_slots()
-	var used: int=nb.trade_routes_used()
-	if slots==0:
-		help_label.text="%d coins. Build a Trading post (Build tab) to send Traders trading with villages you have visited." % nb.coins
-	else:
-		help_label.text="%d coins · routes %d/%d in use. A Trader walks the route: sells what a stop unloads, buys what it loads, and brings it home." % [nb.coins,used,slots]
-	var rows: Array=[]
-	for id in nb.order:
-		if nb.opened(id):
-			rows.append("%s  %s" % [nb.def(id)["name"],nb.friend_line(id)])
-	if not rows.is_empty():
-		help_label.text+="\n"+"\n".join(rows)
+	help_label.text=header_line(sim)
+	_floor=int(sim.trade_post.coin_floor)
+	floor_row.visible=slots>0
+	floor_stepper.set_value(str(_floor),_floor>0,true)
+	villages_label.text=villages_line(nb)
 	new_button.disabled=slots==0 or draft!=null or Draft.opened_villages(nb).is_empty()
-	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision])
+	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision,nb.requests,sim.trade_post.lists])
 	var reports:=[]
 	for r in nb.routes:
 		reports.append(nb.route_report(int(r["id"])))
@@ -163,8 +245,38 @@ func refresh(world,show_panel: bool) -> void:
 	if key==_key:
 		return
 	_key=key
+	_build_requests(nb)
 	_build_cards(sim,nb)
 	_build_editor(sim,nb)
+
+## One row per open request: "Greenrow wants 10 planks: +40 friendship, +30 coins · give them at the stall".
+func _build_requests(nb) -> void:
+	for child in requests_box.get_children():
+		requests_box.remove_child(child)
+		child.queue_free()
+	for id in nb.order:
+		if nb.opened(id) and nb.requests.has(id) and nb.is_valley(id):
+			_label(requests_box,nb.request_short(id)+" · give them at the stall",14)
+
+## "Sell planks only when the price is [any] [fair or better] [high]" (per good: every route).
+func _rule_row(parent: Control,sim,side: String,good: String) -> void:
+	var post=sim.trade_post
+	var words: Dictionary=SELL_WORDS if side=="sell" else BUY_WORDS
+	var line:=_label(parent,"%s %s only when the price is" % ["Sell" if side=="sell" else "Buy",_good(good)],14)
+	line.tooltip_text="The price rule is per good: it holds for every route."
+	line.mouse_filter=Control.MOUSE_FILTER_PASS
+	var row:=HBoxContainer.new()
+	row.name="Rule_%s_%s" % [side,good]
+	parent.add_child(row)
+	var current:=current_rule(post,side,good)
+	for rule in words:
+		var b:=_button(row,str(words[rule]),func():
+			_key=""
+			command.emit(rule_command(post,side,good,rule)))
+		b.toggle_mode=true
+		b.set_pressed_no_signal(rule==current)
+		b.tooltip_text="For every route: %s %s only at %s prices." % ["sell" if side=="sell" else "buy",_good(good),words[rule]]
+		b.add_theme_font_size_override("font_size",14)
 
 func _build_cards(sim,nb) -> void:
 	for child in routes_box.get_children():
@@ -199,9 +311,17 @@ func _build_cards(sim,nb) -> void:
 		for st in route["stops"]:
 			if str(st["village"])!="":
 				var danger:=route_danger(sim,str(st["village"]))
-				if danger!="" and (tid<0 or not _escorted(sim,tid)):
-					_label(card,"Danger: the road passes the %s: send an escort (Guards tab)." % danger,14)
+				if danger!="":
+					_label(card,"Danger: the road passes the %s. The Trader walks around it; clearing it makes the road safe." % danger,14)
 					break
+		# Stage 2: the stop goods' price rules (Market's useful field), per good for every route.
+		for st in route["stops"]:
+			if str(st["village"])=="" or not nb.is_valley(str(st["village"])):
+				continue
+			for e in st["unload"]:
+				_rule_row(card,sim,"sell",str(e["good"]))
+			for e in st["load"]:
+				_rule_row(card,sim,"buy",str(e["good"]))
 		var row:=HBoxContainer.new()
 		card.add_child(row)
 		var rid: int=int(route["id"])
@@ -251,10 +371,13 @@ func _build_editor(sim,nb) -> void:
 		_label(editor_box,"%s" % nb.def(v)["name"],16)
 		_slot_row(editor_box,"Sell",Draft.sells_to(nb,v,_kinds),slot["sell"],func(g):slot["sell"]=g,
 			"keep",slot["keep"],func(d):slot["keep"]=clampi(int(slot["keep"])+d,0,99))
+		if slot["sell"]!="":
+			_rule_row(editor_box,sim,"sell",str(slot["sell"]))
 		_slot_row(editor_box,"Buy",Draft.buys_from(nb,v,_kinds),slot["buy"],func(g):slot["buy"]=g,
 			"up to",slot["buy_up_to"],func(d):slot["buy_up_to"]=clampi(int(slot["buy_up_to"])+d,1,99))
 		if slot["buy"]!="":
 			_stepper_row(editor_box,"until home has",int(slot["until"]),func(d):slot["until"]=clampi(int(slot["until"])+d*5,0,9999))
+			_rule_row(editor_box,sim,"buy",str(slot["buy"]))
 	var tid: int=draft.trader
 	_button(editor_box,"Trader: "+(_who(sim,tid) if tid>=0 else "none"),func():
 		draft.trader=_next_trader(sim,draft.route_id,tid)
