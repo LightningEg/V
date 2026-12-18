@@ -684,3 +684,85 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Changed tests: schema pins in `r1_m0/r1_m1/r1_m4` → 26; `content_tests` value rule now counts village types' wants and army costs as buyers/uses. New: `tests/v2_tests.gd` (121 checks, ported from the pack and rewritten for Traders: away trips, lost load conservation, escorts, holding pickup, walking visitors, coin floor, save), `tests/v2_ui_tests.gd` (27 checks in the real scene). Both added to the quick gate and CI.
 - Evidence (headless Godot 4.4.1, this container): quick gate 43 suites in 2 min 51 s, 41 green; still red only the 2 known failures from before this change (`construction_tests` carrier return 47/48, `release_tests` raster 30/31). Long bot runs not run (owner: no long tests; pacing not re-measured).
 - Not verified: no device test; the new sheets' layout on a phone was not looked at; economy pacing with the new chains is unmeasured (reference bot not re-run). V2 migrants not ported (M5-02).
+
+## 2026-12-17 · Visual and gameplay audit, gameplan (docs and audit scripts only)
+- New `logs/14_AUDIT_AND_GAMEPLAN.md`: verdict, measurements, gameplay findings G1–G8, visual findings V1–V9, bugs B1–B8 with file references, a staged gameplan (0 clean the glass → 1 the town runs itself → 2 one game → 3 a spine for minutes 20–120 → 4 beautiful → 5 sound → 6 phone test) mapped to existing cards, and eight owner questions. Listed in `logs/README.md`. `tasks/STATUS.md` gains the new defects under *Found while working* and a pointer under *Questions for the owner*.
+- New `tests/audit/` (not in the gate; excluded from export by `tests/*`): `audit_play.gd` (rendered fresh game driven by the reference bot, 540×960 captures at minutes 0–120 and every sheet at 20/60/120), `cam_preview.gd` (same town, camera changed to master §6.11 values inside the capture script only), `auto_jobs_run.gd` + `auto_jobs_bot.gd` (Automatic jobs ON with a build-only plan, seeds 1–3).
+- Evidence (Godot 4.4.1, this container): visual smoke 97/97 (software GL, xvfb). `m7_report` 150 min: Settlers seed 1 20.0, seed 2 18.0, seed 3 20.0, seed 7 18.0 min; Engineers not reached on any; hero carry 80% on all four; seed 1 idle Haulers 62%, Gatherers 82–92%. Automatic-jobs run, seeds 1–3, 60 min: frozen by minute 30 at 4 people with storage 120/120. Rendered playthrough matched the bot (Settlers 18 min; 18 people and 4 stations from about minute 40 to 120). The rendered scripts were run from the session scratch folder; the copies in `tests/audit/` differ only in output paths and comments, were parse-checked, and `auto_jobs_run.gd` was re-run for 3 minutes from its repo path.
+- No game code, data or tests changed, so the quick gate was not run. Not verified: no phone or device test; no human playtest; the bot cannot trade, so pacing after Settlers is a lower bound.
+
+## 2026-12-17 · Owner answers to audit questions 1–4
+- Q1 Automatic jobs off by default, with a prominent "Balance for me" button. Q2 R1 fighting is nest clearing with strength words only; nobody dies; the V2 army and expeditions move to R2. Q3 V2 extras stay in code but are hidden until their tier. Q4 work order is loop first (Stages 0 → 1 → 2 → 3), with the camera swap alongside Stage 1. Recorded in `logs/14_AUDIT_AND_GAMEPLAN.md` §6 and `tasks/STATUS.md`. Docs only.
+
+## 2026-12-17 — Stage 0 "Clean the glass" (branch `claude/quirky-clarke-s8oo9p`)
+- Scope: Stage 0 of [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) §5, which the owner approved ("yes, start Stage 0"). View-only: no sim, save or economy change, and the save `VERSION` is unchanged.
+- Changes (see 14 §5a):
+  - menu width (B1);
+  - minimap placement (B2);
+  - one-line goal row, with the steps moved to the goal card (B3);
+  - Relaxed world text removed: gate, regions, opportunity captions, village signs (overview only), nest signs (bubble), nav/save lines (B4);
+  - door discs shown in build mode only;
+  - no intro guide on a Relaxed first launch, and no "DEMO 0.20";
+  - spendable chips with a reserve/site tooltip (B6);
+  - B7 recorded as intended;
+  - two stale suites fixed (B8): construction_tests since M3-04 6c00586, release_tests since M4-01 63dabb5. Root causes were found in isolated worktrees and checked by skeptical verifiers.
+- New `tests/stage0_tests.gd` (33 checks) is in `run_gate.sh` and CI. `visual_smoke.gd` adds minute-20 and minute-60 passes: the reference bot plays, the views are rebuilt through save→load, and it checks HUD ≤ 190 px, a one-line goal, no world words, menu captions and minimap clearance. `ui_tests` pauses the world's own HUD refresh during its direct chip calls, because the world now shows the spendable wood; the expectation is unchanged.
+- A two-lens review workflow (correctness, rules) with adversarial verifiers ran over the diff. It confirmed 5 findings, all fixed with regressions:
+  - steps under an unrelated goal;
+  - the tooltip blaming the reserve for site promises;
+  - the hidden "Recovered interrupted save";
+  - unnamed survivor/trader sites on Relaxed;
+  - village/nest sign changes leaking into Standard.
+- Evidence (desktop headless Godot 4.4.1 plus xvfb software GL, not a device): quick gate PASS, 41 suites, 2170/2170; visual smoke 117/117 (was 97); HUD 144 px at 100/115/130% text, at minute 20 (Settlers, 10 people) and at minute 60 (18 people).
+- Limitations:
+  - no phone test;
+  - the guide checklist is still the legacy one;
+  - the long bot runs were not run (no pacing change).
+
+
+## 2026-12-17 — Camera rig, master 6.11 (branch `s1-camera-rig`)
+- New `scripts/world/camera_rig.gd` (view only, never touches the sim). Follow view: perspective, FOV 38 (horizontal, KEEP_WIDTH), 50 deg pitch, 13 m, yaw 0 so the joystick stays screen-relative (screen-up = world -Z). The look point sits 1.3 m ahead, so the hero is a little below screen centre (y ≈ 544 of 960, clear of the HUD and joystick). A smoothed 1 m lead in the walking direction. Wheel/pinch zoom moves the follow distance between 9 and 18 m with a 0.2 s ease.
+- Overview: zooming out past 18 m opens the existing orthographic map. Pitch and height blend over 0.35 s to straight down at the map's width, then the projection flips (no pop on the ground plane). Pinching in past the map minimum returns to the hero at 18 m. `overview_camera.gd` semantics are unchanged (enter/leave, tap hero, moving snaps back).
+- Camera consumers: overview drag-pan now pans by exact ground points (no `camera.size` metres-per-pixel). Picking already used `project_ray_*`. Near/far are 0.2/200 m.
+- `data/balance.json` "camera" gains fov, pitch, distance(_min/_max), focus_ahead, lead, zoom_ease_seconds and transition_seconds. All are optional and range-checked in `balance_config.gd` (pitch 45-85 keeps the horizon out of frame). Legacy height/offset_z still derive a rig.
+- Tests updated to the new truth, not run (owner: build only, test after all rounds): `milestone_b_tests` (perspective/FOV/pitch/distance/framing, picking round-trips in both modes, eased zoom, follow→map→follow switch, lead, config validation) and `visual_smoke` (follow view is perspective FOV 38). New look-check script `tests/audit/cam_rig_preview.gd`.
+- Evidence: Godot import/parse check, plus one xvfb software-GL render of `cam_rig_preview.gd` (follow, near, far, half blend, map). No gate, no suites, no device.
+
+## 2026-12-17 — Stage 1 backdrop: sky, valley rim, mist fog, build-only grid (branch `s1-backdrop`)
+- Scope: [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) §4 V2, so the 6.11 perspective camera (built in parallel on another branch) never sees a void. View only: no sim, save or economy change.
+- New `scripts/view/look/backdrop.gd` (hooks in `bootstrap_world.gd`: `Backdrop.install`, `set_daylight`, `fog_mesh`/`fog_material`, `set_grid_visible`):
+  - gradient sky shader (Compatibility-safe, radiance 32, ambient/reflections stay on the LookPass colours) whose horizon colour is the fog colour and follows day/night;
+  - depth fog for perspective cameras, measured past the point the camera looks at (clear town at any zoom, far ridge melts into the horizon); the ortho follow view keeps the old faint exponential haze; ortho views wider than 15 m (overview map) draw without fog;
+  - `ValleyRim`: one vertex-coloured, flat-shaded mesh (one draw call, no collision, no shadows): a flat 10 m grass band past the walls, a ring of low hills and a far ridge, with winter snow;
+  - unexplored land drawn as soft pale mist cushions (one shared shader, 3.7 m high, soft edges only toward revealed land, alpha 0.93) instead of black slabs; `fogged_sections()` and the cover nodes `Fog_x_y` are unchanged;
+  - grid lines on owned land shown only in build mode. Claimed-section grid lines now get unique names (they were all auto-renamed duplicates of "GridX"/"GridZ").
+- `tests/phaseA_tests.gd`: regressions for the rim, sky background, mist covers and the build-mode-only grid.
+- Evidence: Godot 4.4.1 import/parse clean; four scratch renders (xvfb software GL, a camera-only perspective swap in a scratch script) of the follow, wide, edge, pinch-out and top-down ortho views and build mode. The rim was first invisible from above (triangles wound counter-clockwise); fixed. Tests were NOT run (owner: build now, test after every round).
+- Limitations: no phone test; draw calls in the audit town at 50° follow went 639 → 569 (hidden claimed grid lines), the rim adds 1 and the sky pass is new; mist on a low camera standing over fogged land reads as a flat white sheet (the hero normally reveals land by walking).
+
+## 2026-12-17/18 — Stage 1 "The town runs itself" and Stage 2 "One game" (branches s1-*, s2-*, merged on `claude/quirky-clarke-s8oo9p`)
+- Owner answers applied (logs/14 §6): Automatic jobs off, "Balance for me" first, the switch in More; the hero keeps automatic gathering, no button pilots the hero (guided walks removed; Retreat in a fight stays), automatic deposit replaced by a Deposit button (Q); claim saving only after every house is stocked; founders move from shelters into supplied houses; nests-only combat, nobody dies; army/expeditions wait for R2; V2 extras hidden until their tier. Build-only rounds with one test pass at the end (owner request).
+- Stage 1 economy: stock limits by days of use (`jobs.stock_days`, `jobs.min_stock`; player override, auto, or "no limit"); derived pending claim with its blocker named on the claim card; shortfall-first gathering; per-job processed/limit room; Maker ranking by need; Makers leave stations whose output is not needed; empty houses ask for water; Balance keeps a Gatherer floor and never moves a routed Trader; camp-full moves can empty a full camp while keeping protected goods counted in transit (a hit loses only unprotected cargo). Saves v27 → v28 (no-limit choice) → v29 (protected cargo), each with a migration.
+- Stage 1 bots/report: `reference_bot` modes balance and trade; `m7_report --mode --seed --counts-plan`; `tests/stage1_run.gd` acceptance (Settlers ≤ 25, hero carry < 30 %, last-day idle < 50 %) behind `tests/run_gate.sh --accept`; `tests/bot_tests.gd`.
+- Camera (master 6.11): perspective follow view (FOV 38, 50° pitch, 13 m, zoom 9–18 m, walking lead) easing into the orthographic pinch-out Map; sky gradient, depth fog, valley rim, mist covers for unexplored land, grid only in build mode.
+- Stage 2: one combat (`sim_clearing.gd`, nest card with strength words, Guards count and predicted result; hero Auto attack joins, Retreat walks home; raids, gate, deaths budget, guard groups/posts, practice arena, Dash/Hold attack/Engage, Infected patrol retired; save v30 with refunds); one trade surface (stall section in the Trade sheet, price rule and coin floor on route cards, Market sheet removed, visitors off in R1); one Map (pinch-out overview with legend and section/village/nest cards; Valley sheet, Explore ring map, minimap removed); nine screens on Relaxed; V2 buildings/goods by tier via `release_gate.gd`; `world_screens.gd`, `world_map.gd`, `world_trade.gd`, `world_combat.gd` split out of `bootstrap_world.gd`.
+- Evidence and limits: see the next entry (final test pass). Pre-Founders-move-in measurements (headless): counts bot Settlers 30/never/32, auto bot 28.0–29.2; with houses-first + move-in: counts 19.7/19.7/21.5, balance 20.1/20.6/20.4. No phone test.
+
+## 2026-12-18 — Final test pass after Stage 1 + camera + Stage 2 (branch `s2-integrate`)
+- First suite run since the last green gate (7129898); the Stage 1, camera and Stage 2 packages were built with parse checks only.
+- Defects fixed (code), each with a regression:
+  - every Trade sheet command (save route, price rule, coin floor) errored on the retired raid check `risk.is_active()` and did nothing (`world_trade.gd`; phaseC, r1_m4, stage2_trade cover it);
+  - the Map layer drew section quads while the perspective camera still eased into the map; corners behind the camera made broken polygons ("triangulation failed" every frame) (`map_layer.gd`);
+  - the Map layer drew over the HUD (a ＋ over the goal row); it now sits behind every HUD panel (`world_map.gd`);
+  - Relaxed find captions ("Stranded survivor") showed over the world and the Map until the first unpaused tick (`bootstrap_world.gd`);
+  - the Card covered the hero in the perspective follow view; it now ends above the hero when it fits under the HUD (`selection_card.gd`, `world_screens.gd`).
+- Tests changed for deliberate removals/changes: stage1 protected cargo (nest hits retired), content building indices (guard post removed), ui build categories, stage2_map nest card title, milestone_b map zoom (map keeps its last zoom), p6_demo joystick point (was inside the bottom bar), visual_smoke menu check (hidden More). Fixture fixes in suites that had never run: bot_tests and stage2_map stock, stage2_combat fight length, visual_smoke nest fog. No behaviour check was weakened.
+- Evidence (desktop headless Godot 4.4.1, xvfb software GL; no device): quick gate PASS 46 suites; visual smoke 100/100; `--long`: econ_tests 21/21, r1_m1_run 3/3, m7_report FAIL (legacy Settlers median 11.4 min, window 15–25; with "Founders move in" switched off in a scratch run the median is 18.0, so the owner-approved move-in is the cause; data not retuned); `--accept`: 13/18 (Settlers ≤ 25 and hero carry < 30% pass on every seed; last-day idle 41–66%, under 50% only on counts seed 2; top reason "storage full").
+- Limitations: no phone test; the m7 legacy window and the idle target need an owner decision.
+
+## 2026-12-18 — Stage 3 "the long game" and a playtest pass (branch `s3-integrate`, fast-forwarded onto `claude/quirky-clarke-s8oo9p`)
+- Stage 3 packages (built separately, merged 8986078, e6daae6): Ambitions board and the two roads to Engineers (M5-01, M5-09; `sim_ambitions.gd`, `engineers_road.gd`, trade bot routes from needs); dawn card, winter warning, dawn autosave and Continue on the dawn card, Why? chains, news toasts, L2/L3 house accents and cobble paving (M5-06, M5-07, M5-08; `day_rhythm.gd`, `dawn_card.gd`, `why_chain.gd`, `town_look.gd`); growth from three sources, hubs, the section card and the growing claim cost (M5-02, M4-11, M4-12; `sim_growth.gd`, `sim_hubs.gd`, `section_card.gd`). Save VERSION 33 (v31 ambitions, v33 growth; v32 never used), both migrations chained, with tests.
+- Test-pass fixes: dawn card height and width; a tall card stays under the top bar; a grown or rebuilt card re-places itself at once (it sat over the thumb zone after Upgrade); one restore message on Continue; the resting thumbstick hides while a card covers it.
+- Playtest pass (`tests/audit/human_play.gd`, real touch input, follows the goal row): full storage no longer deadlocks building (a person whose load cannot be stored carries it to a site that lacks that good, the site's reservation shrinking by what it accepts, as the hero's backpack does); the build sheet no longer stays on screen empty after placing; site placed with no Maker says so; the last first step says to find a village until one is found; clearer first goal, HQ hint, locked-building reason, newcomer toast, stall price dots and pack line. Regressions: `tests/play_flow_tests.gd` (12 checks, in the quick gate; fails without the deadlock fix), r1_m2 step-7 text.
+- Evidence (desktop headless Godot 4.4.1 and xvfb software GL; no device): quick gate PASS 50 suites; visual smoke 119/119; `--long`: econ_tests 21/21, r1_m1_run 3/3, m7_report FAIL (legacy Settlers median 10.9, window 15–25, unchanged cause); `--accept` stage1_run 14/18 (Settlers ≤ 25 and hero carry < 30 % on all six runs; idle < 50 % misses on four); trade bot Engineers 45.6 / 44.3 / 47.8 min (target 60–100 missed). Details: logs/09, logs/14 §5c.
+- Limitations: no phone test; the playtest script is desktop xvfb and steers by game paths, so it checks flow and screens, not feel; the Engineers window, the legacy m7 window, the idle target and the full-storage carry need the owner (logs/14 §6 Q9–Q12).

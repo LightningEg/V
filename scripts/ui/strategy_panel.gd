@@ -29,10 +29,6 @@ var message: Label
 var buy_buttons: Dictionary={}
 var equip_buttons: Dictionary={}
 var build_info: Label
-var claim_button: Button
-var region_info: Label
-var region_buttons: Dictionary={}
-var mini_map: GridContainer
 var place_button: Button
 var demolish_button: Button
 var ready_to_build:=false
@@ -51,24 +47,26 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","guard_post","ammo_bench","electronics_lab","trading_post"]
+const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor"]
+## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
+## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
+var building_shown: Callable = func(_kind: String) -> bool: return true
 var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
-	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden"]},
-	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench"]},
+	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
+	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["depot"]},
 	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
-	{"id": "land", "name": "Land", "icon": "roles/scout", "kinds": ["guard_post"]},
 ]
+## Stage 2: Build > Land is gone; claiming lives on the Map's section card.
 var category_buttons: Dictionary = {}
 var build_column: VBoxContainer
 var buildings_box: VBoxContainer
-var land_box: VBoxContainer
 var more_toggle: Button
 var more_box: VBoxContainer
 var build_view := "homes"
@@ -81,7 +79,7 @@ func _ready() -> void:
 	gear_panel=_panel()
 	build_panel=_panel()
 	var gear:=_scroll(gear_panel)
-	_label(gear,"Gear",21)
+	_label(gear,"You",21)
 	info=_label(gear,"",16)
 	for id in TITLES:
 		_label(gear,TITLES[id],16)
@@ -185,26 +183,6 @@ func _ready() -> void:
 	build_info=_label(more_box,"",15)
 	place_button=_button(more_box,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotate_button.button_pressed))
 	demolish_button=_button(more_box,"Remove selected building…",_confirm_demolition)
-	land_box=VBoxContainer.new()
-	land_box.add_theme_constant_override("separation",6)
-	build.add_child(land_box)
-	_label(land_box,"Gold = yours · + = claim next · ? = walk there first",15)
-	mini_map=GridContainer.new()
-	mini_map.columns=Valley.MAX_SECTION-Valley.MIN_SECTION+1
-	land_box.add_child(mini_map)
-	for section in all_sections:
-		var tile:=_button(mini_map,"?",func():
-			selected=section
-			section_picker.select(all_sections.find(section))
-			anchor=section*8
-			last_key=""
-			_refresh_grid())
-		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		tile.custom_minimum_size=Vector2(44,40)
-		tile.add_theme_font_size_override("font_size",11)
-		region_buttons[section]=tile
-	region_info=_label(land_box,"",15)
-	claim_button=_button(land_box,"Claim section",func(): command.emit("claim","claim",selected,false))
 	_show_view("homes")
 	gear_panel.hide()
 	build_panel.hide()
@@ -219,7 +197,6 @@ func _show_view(view: String) -> void:
 		var key: String = BUILD_CATEGORIES[index]["id"]
 		group_grids[index].visible = key == view
 		category_buttons[key].set_pressed_no_signal(key == view)
-	land_box.visible = view == "land"
 	more_box.hide()
 	more_toggle.text = "More ▾"
 	var scroll := build_panel.get_child(0) as ScrollContainer
@@ -252,7 +229,9 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	b.add_child(box)
 	var thumbnail := TextureRect.new()
-	thumbnail.texture = load("res://assets/ui/thumbs/%s.png" % kind)
+	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
+	if ResourceLoader.exists(thumb_path):
+		thumbnail.texture = load(thumb_path)
 	thumbnail.custom_minimum_size.y = 76
 	thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -348,12 +327,10 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
 		for id in buy_buttons:
 			var b: Button=buy_buttons[id]
-			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench()) or (id=="guard_training" and not town.has_building("guard_post"))
+			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench())
 			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
 			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_workbench():
 				b.text+=" · Workshop required"
-			if not model.unlocked[id] and id=="guard_training" and not town.has_building("guard_post"):
-				b.text+=" · Guard post required"
 		equip_buttons["standard"].text="Standard · 20 cargo / 18 ammo"+(" ✓" if model.bag=="standard" else "")
 		equip_buttons["hauler"].text="Hauler · 32 cargo / 9 ammo"+(" ✓" if model.bag=="hauler" else "")
 		equip_buttons["melee"].text="Melee"+(" ✓" if model.weapon=="melee" else "")
@@ -371,8 +348,6 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		message.text=model.last_result
 	if build_panel.visible:
 		_refresh_plans(plans)
-		claim_button.text="Owned section ✓" if town.owned.has(selected) else "Claim · "+_cost(town.cost("claim"))
-		claim_button.disabled=not town.claim_problems(selected,assigned).is_empty()
 		_refresh_cards()
 		_refresh_grid()
 
@@ -415,6 +390,9 @@ func _refresh_cards() -> void:
 	var ranks:={}
 	for kind in cards:
 		var b: Button=cards[kind]
+		var shown: bool=building_shown.call(kind)
+		b.visible=shown
+		type_picker.set_item_disabled(TYPES.find(kind),not shown)
 		var spec:=settlement.spec(kind)
 		var cost:=settlement.cost(kind)
 		var reason:=""
@@ -427,7 +405,7 @@ func _refresh_cards() -> void:
 		elif not _affordable(cost):
 			reason="not enough goods"
 		elif not ready_to_build:
-			reason="finish the opening first"
+			reason="finish the opening first" if not settlement.opening_complete(true) else "set jobs in People first"
 		var parts: Dictionary=card_parts[kind]
 		var chips: HBoxContainer=parts["chips"]
 		var shortages := {}
@@ -465,7 +443,7 @@ func _refresh_cards() -> void:
 		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
 		b.disabled = reason not in ["", "not enough goods"] or not ready_to_build
 		# Order: ready to build, then short of goods or the opening, then locked (blueprint or tier).
-		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first"] else 2)
+		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first","set jobs in People first"] else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
 	for g in range(group_grids.size()):
@@ -484,7 +462,9 @@ static func _short_reason(reason: String) -> String:
 	if reason.begins_with("unlocks at"):
 		return "at "+reason.trim_prefix("unlocks at ")
 	if reason=="finish the opening first":
-		return "opening first"
+		return "deliver wood & scrap first"
+	if reason=="set jobs in People first":
+		return "set jobs in People first"
 	return reason
 
 func _refresh_grid() -> void:
@@ -492,19 +472,6 @@ func _refresh_grid() -> void:
 		return
 	var kind: String=TYPES[type_picker.selected]
 	var turn:=rotate_button.button_pressed
-	for section in region_buttons:
-		var tile: Button=region_buttons[section]
-		var seen: bool=settlement.is_revealed(section)
-		tile.modulate=Color("#e6cf8c") if settlement.owned.has(section) else (Color("#a9c99a") if settlement.adjacent(section) else (Color("#777e77") if seen else Color("#3d4541")))
-		var short:=4 if settlement.adjacent(section) else 6
-		tile.text=("HQ" if section==Vector2i(1,1) else str(Settlement.region_info(section)[0]).get_slice(" ",0).left(short)) if seen else "?"
-		if settlement.adjacent(section):
-			tile.text+="+"
-		tile.set_pressed_no_signal(section==selected)
-	region_info.text=claim_text(settlement,selected,_assigned)
-	var cost:=settlement.cost("claim")
-	claim_button.text="Owned land ✓" if settlement.owned.has(selected) else "Claim this land · "+_cost(cost)
-	claim_button.disabled=not settlement.claim_problems(selected,_assigned).is_empty()
 	var actor_key:=""
 	for point in actor_points:
 		actor_key+="%d,%d;" % [floori(point.x),floori(point.z)]
@@ -536,8 +503,10 @@ func _refresh_grid() -> void:
 	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
 	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
-## The claim card: the land's name and what it offers, then either "ready" or every step missing.
-static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:
+## The claim lines (Stage 2: shown on the Map's section card): the land's name and what it offers, then either
+## "ready" or every step missing. `saving` (ProductionMap.claim_saving_line, derived) is shown when only goods are
+## missing: what the town saves for, or "Saving after houses are stocked" while a built house waits on goods.
+static func claim_text(town: Settlement, section: Vector2i, assigned: bool, saving: String = "") -> String:
 	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
 	var text:="%s · %s" % [info[0],info[1]]
 	if town.owned.has(section):
@@ -548,6 +517,8 @@ static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> S
 	var lines: Array=[]
 	for p in problems:
 		lines.append("✗ "+str(p))
+	if saving!="" and town.claim_gates_clear(section,assigned):
+		lines.append(saving)
 	return text+"\nTo claim it:\n"+"\n".join(lines)
 
 func _affordable(costs: Dictionary) -> bool:

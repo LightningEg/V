@@ -29,7 +29,11 @@ func _run() -> void:
 	var hud = world.hud
 
 	# --- top bar: icon chips for goods
+	# The world already showed the spendable wood (Stage 0, B6), so the number eases to 12 over
+	# 0.2 s; hold the world's own HUD refresh while these direct calls are checked.
+	world.set_process(false)
 	hud.update_resources({"wood": 12, "scrap": 3, "food": 6, "water": 0, "planks": 5, "fuel": 0}, 26, 80)
+	await create_timer(0.3).timeout
 	var wood_chip: HBoxContainer = hud.resource_chips["wood"]
 	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
 	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
@@ -40,16 +44,13 @@ func _run() -> void:
 	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
 	hud.update_resources({"wood": 80}, 80, 80)
 	check(hud.storage_chip.text.begins_with("FULL"), "a full storage says FULL")
+	world.set_process(true)
 	hud.update_clock("winter", 9, true)
 	check(hud.clock_label.text.begins_with("Winter 9"), "the clock shows season and day (%s)" % hud.clock_label.text)
 	hud.update_goal_progress(0.4)
 	check(hud.goal_bar.visible and is_equal_approx(hud.goal_bar.value, 0.4), "the goal ribbon has a progress bar")
 	hud.update_goal_progress(-1.0)
 	check(not hud.goal_bar.visible, "and hides it when there is no tier goal")
-	hud.update_risk_status("Spr D1 · Gate 100/100 · Healthy 3/3 · SAFE")
-	check(not hud.risk_line.visible, "the old raid status line stays hidden while all is well")
-	hud.update_risk_status("Spr D1 · Gate 80/100 · Healthy 3/3 · RAID")
-	check(hud.risk_line.visible, "and comes back when something is wrong")
 
 	# --- stations show their fact state as an icon (only when not working)
 	world.sim.inventory.receive_worker("wood", 40)
@@ -102,7 +103,7 @@ func _run() -> void:
 	var water_top := false
 	for t in storage["top"]:
 		water_top = water_top or t["good"] == "water"
-	check(water_top and water_limit == 20 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence)")
+	check(water_top and water_limit == world.sim.job_board.effective_limit("water") and water_limit > 0 and int(storage["used"]) == world.sim.inventory.stock_total(), "facts storage shows what fills it and the water stock limit (M2-09 replaces the Storage sentence; Stage 1: the auto limit, %d)" % water_limit)
 
 	# --- simpler management screen (owner, 2026-12-09): picture tabs, a calm top bar, a short People tab
 	world.set_management(true)
@@ -125,50 +126,35 @@ func _run() -> void:
 	world.sim.inventory.receive_worker("scrap", 60)
 	world._update_hud()
 	var sp = world.strategy_panel
-	check(sp.buildings_box.visible and not sp.land_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
+	check(sp.buildings_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
 	var shelter_chips: HBoxContainer = sp.card_parts["shelter"]["chips"]
 	check(shelter_chips.get_child_count() >= 2 and shelter_chips.get_child(0) is TextureRect and (shelter_chips.get_child(0) as TextureRect).texture != null, "a card shows its cost as good icons with numbers")
 	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "needs blueprint", "a locked card says why in two words")
 	var grouped := 0
 	for g in sp.group_grids:
 		grouped += g.get_child_count()
-	check(grouped == sp.TYPES.size() and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category")
+	# Stage 2: the guard post is retired (gone from TYPES and the data); every kind has one card.
+	var in_one: bool = not sp.TYPES.has("guard_post") and sp.TYPES.all(func(kind): return sp.BUILD_CATEGORIES.filter(func(c): return kind in c["kinds"]).size() == 1)
+	check(in_one and grouped == sp.TYPES.size() and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category (%d cards, %d kinds)" % [grouped, sp.TYPES.size()])
 	check(sp.cards["sawmill"].get_parent() == sp.cards["kiln"].get_parent() and sp.cards["smelter"].get_parent() == sp.cards["workshop"].get_parent(), "buildings of one chain share a group (sawmill + kiln, smelter + workshop)")
 	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() > sp.cards["sawmill"].get_index(), "inside a group, ready cards come first and locked ones last")
-	sp._show_view("land")
-	world._update_hud()
-	check(sp.land_box.visible and sp.group_grids.filter(func(group): return group.visible).size() == 1 and sp.claim_button.is_visible_in_tree(), "the Land switch shows the map and the claim button")
+	check(not sp.category_buttons.has("land"), "Build has no Land switch: claiming lives on the Map's section card (Stage 2)")
 	sp._show_view("homes")
 
-	# --- simpler Guards tab: a count with - / +, order pictures, no help paragraph
-	world.hud.management_tab = "groups"
+	# --- Stage 2: Guards live on the People sheet: a count with - / + and one order line (Home / Follow me)
+	world.set_management(true, "faction")
+	var guards_before: int = int(world.sim.job_counts()["guard"])
+	world.faction_command("role_delta", 1, "guard", 1)
+	var guards_after: int = int(world.sim.job_counts()["guard"])
+	check(guards_after == guards_before + 1, "(+) on Guards makes one more Guard (%d -> %d)" % [guards_before, guards_after])
 	world._update_hud()
-	var gp = world.groups_panel
-	var guards_before := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_before += 1
-	gp._guard_plus()
-	var guards_after := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_after += 1
-	check(guards_after == guards_before + 1 and gp.number_label.text == str(guards_after), "(+) on Guards makes one person a Guard on a free post (%d -> %d)" % [guards_before, guards_after])
-	check(gp.more_button.disabled and gp.help_label.visible, "with every post taken, (+) is off and one line says to build a guard post")
+	check(world.faction_panel.guards_order_row.visible and world.faction_panel.guards_home_button.button_pressed, "the Guards order line shows, Home lit")
+	world.faction_panel.guards_follow_button.pressed.emit()
 	world._update_hud()
-	var pictures_ok := true
-	var row: HBoxContainer = gp.groups_box.get_child(1)
-	for i in range(4):
-		var ob: Button = row.get_child(i)
-		pictures_ok = pictures_ok and ob.icon != null and ob.tooltip_text != ""
-	check(pictures_ok and row.get_child(0).button_pressed, "each group's orders are pictures and the current one is lit")
-	gp._guard_minus()
-	world._update_hud()
-	var guards_end := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_end += 1
-	check(guards_end == guards_before and not gp.more_button.disabled, "(-) sends a Guard back and frees the post")
+	check(world.sim.groups.guards_order() == "follow" and world.faction_panel.guards_follow_button.button_pressed, "Follow me is one tap and lights up")
+	world.faction_panel.guards_home_button.pressed.emit()
+	world.faction_command("role_delta", -1, "guard", 1)
+	check(world.sim.groups.guards_order() == "home" and int(world.sim.job_counts()["guard"]) == guards_before, "Home and (-) put it back")
 	world.set_management(false)
 
 	print("UI and readability: %d/%d" % [n - fail, n])

@@ -25,6 +25,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"clearing":
+			_clearing(sim, command, result)
 		"neighbor":
 			var id := str(command.get("id", ""))
 			var good := str(command.get("good", ""))
@@ -51,6 +53,18 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_expedition(sim, command, result)
 		"frontier":
 			_frontier(sim, command, result)
+		"ambitions":
+			# Stage 3 (M5-01): open the board, or swap one card (any card, any time).
+			var amb: Dictionary
+			match str(command.get("action", "")):
+				"start":
+					amb = sim.ambitions.start()
+				"swap":
+					amb = sim.ambitions.swap(int(command.get("slot", -1)))
+				_:
+					amb = {"ok": false, "reason": "Unknown ambitions action."}
+			result["ok"] = bool(amb["ok"])
+			result["reason"] = str(amb["reason"])
 		_:
 			result["reason"] = "Unknown command."
 	return result
@@ -65,23 +79,15 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 	var id := int(c.get("id", -1))
 	var value := str(c.get("value", ""))
 	var success := false
-	if str(c.get("action", "")) in ["assign", "guard", "target"]:
+	if str(c.get("action", "")) in ["assign", "target"]:
 		sim.autostaff.manual_change()
 	match str(c.get("action", "")):
 		"assign":
-			if value == "guard":
-				success = faction.assign_guard(id, "HQ watch", sim.settlement.post_keys())
-				if success:
-					sim.workers[id].set_guard_post("HQ watch")
-			else:
-				success = faction.assign(id, value)
-				if success:
-					sim.workers[id].guard_post = ""
-					sim.workers[id].request_role(value)
-		"guard":
-			success = faction.assign_guard(id, value, sim.settlement.post_keys())
+			# Stage 2: Guard is an ordinary job (no posts); leaving it releases a clearing or order slot.
+			success = faction.assign(id, value)
 			if success:
-				sim.workers[id].set_guard_post(value)
+				sim.workers[id].request_role(value)
+				sim.clearing.forget(id)
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
 		"recruit":
@@ -103,7 +109,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match action:
 		"upgrade":
-			success = strategy.buy(id, settlement.has_workbench(), settlement.has_building("guard_post"))
+			success = strategy.buy(id, settlement.has_workbench())
 		"equip":
 			if id in ["standard", "hauler"]:
 				success = strategy.equip_bag(id)
@@ -155,7 +161,6 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				sim.sync_stations()
 				sim.housing.refresh()
-				sim.reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)
 				sim.autonomy.clamp_limits(sim.inventory)
@@ -220,14 +225,6 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not Inventory.RAW3.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
 				return
 			autonomy.keep[kind] = value
-		"repair":
-			if value < 0 or value > 2:
-				return
-			autonomy.repair_kind = ["off", "wood", "scrap"][value]
-		"retreat":
-			if value < 0 or value > 3:
-				return
-			autonomy.retreat_pressure = value * 2
 		"advance":
 			if not autonomy.start(sim, kind, value):
 				result["reason"] = autonomy.stop_reason
@@ -237,32 +234,46 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			return
 	result["ok"] = true
 
+## Stage 2: the only risk command left completes a found opportunity site (survivor or trader).
 static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
 	var risk = sim.risk
 	var index := int(c.get("index", 0))
 	var success := false
-	var action := str(c.get("action", ""))
-	match action:
-		"repair_wood", "repair_scrap":
-			success = risk.repair(sim.inventory, action.trim_prefix("repair_"))
-		"heal_food", "heal_wood":
-			success = sim.faction.heal(index, action == "heal_wood")
-			if success:
-				sim.workers[index].recover_health()
-				_event(result, "worker_changed", {"id": index})
-			risk.last_result = sim.faction.last_result
-		"recover":
-			success = risk.release_recovery(sim.faction)
-		"raid_reward":
-			success = risk.claim_raid_reward(index, sim.inventory)
+	match str(c.get("action", "")):
 		"site_reward":
+			# M5-02: the stranded survivor is a rescue and shares the day's newcomer limit.
+			if index == 1 and not Growth.rescue_allowed(sim):
+				risk.last_result = "Someone already joined today. The survivor will come with you tomorrow."
+				result["reason"] = risk.last_result
+				return
 			var id: int = risk.claim_site(index, sim.inventory, sim.faction)
 			success = id != -2
 			if id >= 0:
-				sim.admit_worker(id)
+				var rescued = sim.admit_worker(id)
+				if index == 1:
+					Growth.record_rescue(sim)
+					# They follow the hero home (from the site); no bed free means they sleep at HQ.
+					if index < risk.sites.size() and not sim.settlement.worker_path(risk.sites[index], sim.settlement.HQ).is_empty():
+						rescued.position = risk.sites[index]
+						rescued._start_role()
 				_event(result, "worker_admitted", {"id": id})
 	result["ok"] = success
 	result["reason"] = risk.last_result
+
+## Stage 2 (one combat): {cmd:"clearing", action:"lead"|"retreat"|"auto", nest:id, guards:n}.
+static func _clearing(sim, c: Dictionary, result: Dictionary) -> void:
+	var done: Dictionary
+	match str(c.get("action", "")):
+		"lead":
+			done = sim.clearing.lead(int(c.get("nest", -1)), int(c.get("guards", 0)))
+		"retreat":
+			done = sim.clearing.retreat()
+		"auto":
+			done = sim.clearing.toggle_auto()
+		_:
+			done = {"ok": false, "reason": "Unknown clearing action."}
+	result["ok"] = bool(done.get("ok", false))
+	result["reason"] = str(done.get("reason", ""))
 
 static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 	var kind := str(c.get("kind", ""))
@@ -282,14 +293,15 @@ static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 
 static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 	match str(c.get("action", "")):
-		"dash":
-			var toward: Vector3 = c.get("dir", Vector3.ZERO)
-			result["ok"] = sim.hero.start_dash(toward)
-			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
 		"fetch":
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"deposit":
+			var stored: Dictionary = HeroWork.deposit(sim)
+			result["ok"] = stored["ok"]
+			result["reason"] = stored["reason"]
+			result["amount"] = stored["amount"]
 		_:
 			result["reason"] = "Unknown hero action."
 
@@ -343,7 +355,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
 				return
 			if wtarget != "" and pinned.requested_role == "guard":
-				result["reason"] = "Guards keep watch; they do not work at stations."
+				result["reason"] = "Guards gather at home or follow you; they do not work at stations."
 				return
 			pinned.workplace = wtarget
 			if wtarget != "" and pinned.requested_role != "maker":
@@ -357,7 +369,11 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 		"count":
 			_job_count(sim, c, result)
 		"balance":
+			# Balance is what automatic jobs do themselves, so it never counts as a job set by hand.
+			var was_running: bool = sim.autostaff.running
+			sim.autostaff.running = true
 			_job_balance(sim, result)
+			sim.autostaff.running = was_running
 		"staff":
 			# The (+)/(-) on a building card: add the nearest suitable person, or release the latest pin.
 			var sid := str(c.get("target", ""))
@@ -440,12 +456,22 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if not Inventory.KINDS.has(limit_good) or limit > 9999:
 				result["reason"] = "Invalid stock limit."
 				return
-			if limit < 0:
+			# amount >= 0: the player's limit; NO_LIMIT (-2): the player's "no limit"; any other negative: auto.
+			if limit == board.NO_LIMIT:
+				board.max_stock[limit_good] = board.NO_LIMIT
+			elif limit < 0:
 				board.max_stock.erase(limit_good)
 			else:
 				board.max_stock[limit_good] = limit
 			result["ok"] = true
-			result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit] if limit >= 0 else "No stock limit for %s." % limit_good
+			if limit == board.NO_LIMIT:
+				result["reason"] = "Keep %s: no limit (stations store all they make)." % limit_good
+			elif limit >= 0:
+				result["reason"] = "Stations stop storing %s at %d." % [limit_good, limit]
+			elif board.has_limit(limit_good):
+				result["reason"] = "Keep %s: auto (%d)." % [limit_good, board.effective_limit(limit_good)]
+			else:
+				result["reason"] = "No stock limit for %s." % limit_good
 		"route":
 			var id := int(c.get("id", -1))
 			var good := str(c.get("good", ""))
@@ -493,22 +519,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var why: String = sim.neighbors.set_trader(int(c.get("route", -1)), int(c.get("trader", -1)))
 			result["ok"] = why == ""
 			result["reason"] = why if why != "" else "Trader set."
-		"group":
-			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
-			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
-			result["ok"] = gr["ok"]
-			result["reason"] = gr["reason"]
-		"group_add":
-			var made: int = sim.groups.add_group()
-			result["ok"] = made > 0
-			result["group"] = made
-			result["reason"] = "Group %d made." % made if made > 0 else "No more groups."
-		"group_remove":
-			var gone: Dictionary = sim.groups.remove_group(int(c.get("group", -1)))
-			result["ok"] = gone["ok"]
-			result["reason"] = gone["reason"]
-		"group_order":
-			var go: Dictionary = sim.groups.set_order(int(c.get("group", -1)), str(c.get("order", "")), str(c.get("target", "")))
+		"guards_order":
+			# Stage 2 (M5-04): one Guards set; Home (they gather) or Follow me (up to 6 walk with the hero).
+			var go: Dictionary = sim.groups.set_guards_order(str(c.get("value", "")))
 			result["ok"] = go["ok"]
 			result["reason"] = go["reason"]
 		"route_clear":
@@ -593,13 +606,18 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	var job := Roles.canonical(str(c.get("job", "")))
 	var delta := int(c.get("delta", 0))
-	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
+	# Stage 2: the Guards row counts too (Guards are never taken for other jobs by +).
+	if not (Roles.COUNTED.has(job) or job == "guard") or not (delta == 1 or delta == -1):
 		result["reason"] = "Pick a job and + or -."
 		return
 	var movable: Array = []
 	var tally := {}
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.requested_role == "guard":
+		if w.health_status != "healthy":
+			continue
+		if w.requested_role == "guard":
+			if job == "guard" and w.workplace == "":
+				movable.append(w)
 			continue
 		var group: String = Roles.job_of(w.requested_role)
 		tally[group] = int(tally.get(group, 0)) + 1
@@ -652,13 +670,21 @@ static func _can_change_role(w) -> bool:
 	return w.position.distance_to(w.home) <= 0.2 or not w.settlement.worker_path(w.position, w.home).is_empty()
 
 ## {cmd:"jobs", action:"balance"} (M1-04): a one-shot split from what the town needs now. The game never
-## changes the split by itself; only this command does. Makers = free spots at workable stations below their
-## limit (plus up to two open sites), capped by free people; Haulers about one per 3 stations and houses;
-## Traders (people who run a trade route) and pinned people are left alone; everyone else gathers.
+## changes the split by itself; only this command does (Automatic jobs reruns it). Traders (people who run a
+## trade route) and pinned people are left alone. Stage 1 order, each capped by the people left:
+## 1. Gatherers for the raw goods the town uses (food for the houses, wood and scrap for staffed stations;
+##    measured use includes construction), at the yield one Gatherer brings in a day (gather_yield); at least one.
+## 2. One Hauler once there is anything to carry to (stations or houses).
+## 3. Makers for free spots at stations below their stock limit, plus up to two open sites.
+## 4. Gatherers for the pending need's shortfall (the claim or the next plan), spread over jobs.stock_days.
+## 5. Haulers up to about one per 3 stations and houses. Everyone else gathers.
 static func _job_balance(sim, result: Dictionary) -> void:
 	var people: Array = []
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
+			continue
+		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
+		if Roles.job_of(w.requested_role) == "trader" and not sim.neighbors.route_of(w.recruit_id).is_empty():
 			continue
 		people.append(w)
 	if people.is_empty():
@@ -677,10 +703,18 @@ static func _job_balance(sim, result: Dictionary) -> void:
 				taken += 1
 		maker_spots += maxi(0, int(station.spots) - taken)
 	var open_sites: int = mini(sim.site_ids().size(), 2)
-	var makers: int = mini(maker_spots + open_sites, people.size())
 	var carry_places: int = stations + sim.housing.house_ids().size()
-	var haulers := 0 if carry_places == 0 else maxi(1, int(round(float(carry_places) / 3.0)))
-	haulers = mini(haulers, people.size() - makers)
+	var left_count: int = people.size()
+	var gatherers: int = mini(maxi(1, gatherers_needed(sim, false)), left_count)
+	left_count -= gatherers
+	var haulers: int = 1 if carry_places > 0 and left_count > 0 else 0
+	left_count -= haulers
+	var makers: int = mini(maker_spots + open_sites, left_count)
+	left_count -= makers
+	var savers: int = mini(gatherers_needed(sim, true), left_count)
+	left_count -= savers
+	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 3.0))) - haulers) if carry_places > 0 else 0
+	haulers += mini(maxi(0, more_haulers), left_count)
 	var quota := {"maker": makers, "hauler": haulers}
 	var plan := {}
 	var left: Array = people.duplicate()
@@ -712,9 +746,34 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	result["ok"] = true
 	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]
 
+## Stage 1: Gatherers the town needs: for each raw good, its use a day (saving = false) or its shortfall for
+## the pending need spread over jobs.stock_days (saving = true), divided by what one Gatherer brings in a day.
+static func gatherers_needed(sim, saving: bool) -> int:
+	var board = sim.job_board
+	var need: Dictionary = board.pending_need()
+	var total := 0.0
+	for kind in board.RAW:
+		var daily: float = float(board.raw_shortfall(kind, need, true)) / maxf(0.5, board.stock_days) if saving else board.use_per_day(kind)
+		if daily > 0.0:
+			total += daily / gather_yield(sim, kind)
+	return int(ceil(total - 0.000001))
+
+## Units one Gatherer brings home in a day, from the data: a full load (workers.cargo) per round trip, a trip
+## being the walk to the nearest live field from the HQ and back (workers.speed) plus one work step per unit
+## (workers.work_seconds, as SimWorker gathers).
+static func gather_yield(sim, kind: String) -> float:
+	var cfg: Dictionary = sim.config
+	var cargo := float(cfg["workers"]["cargo"])
+	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
+	if distance == INF:
+		return 1.0e9
+	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"])
+	return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, trip)
+
 
 # --- V2 commands --------------------------------------------------------------------------------
 const Valley = preload("res://scripts/core/valley.gd")
+const Growth = preload("res://scripts/sim/sim_growth.gd")
 
 ## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
 ## valley_coins + valley_step per outer section already owned (data/trade.json "claims").

@@ -1,5 +1,5 @@
 extends SceneTree
-## V2 sheets in the real scene (≡ → More → Market / Army / Explore, hosted in the management sheet):
+## V2 sheets in the real scene (hosted in the management sheet; Stage 2 hides them until their release):
 ## their buttons go through the sim commands, and the People sheet's Automatic jobs switch works.
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
@@ -49,45 +49,30 @@ func _run() -> void:
 		await process_frame
 	var hud = world.hud
 	var sim = world.sim
-	for key in ["market", "army", "explore"]:
-		check(hud.more_buttons.has(key) and hud.more_buttons[key].visible, "the More menu offers %s on Relaxed" % key)
-	hud.more_buttons["market"].pressed.emit()
-	await process_frame
-	check(world.management_open and hud.management_tab == "market" and world.management_sheet.title.text == "Market", "More → Market opens the Market sheet")
+	# Stage 2 (owner Q2): the V2 army and expeditions wait for R2, the frontier for R3, and the Market
+	# sheet is gone (its fields live on the Trade sheet). Their code stays; the checks below drive it directly.
+	check(not hud.more_buttons.has("market"), "the menu has no Market entry")
+	check(world.get("market_panel") == null and not world.management_sheet.views.has("market"), "there is no Market sheet")
+	for key in ["army", "explore"]:
+		check(hud.more_buttons.has(key) and not hud.more_buttons[key].visible, "the R1 menu does not offer %s" % key)
+	world._open_management_tab("army")
+	check(not world.management_open, "Army cannot be opened in R1 (it waits for R2)")
 	sim.inventory.storage_capacity = 600
 	sim.settlement.tier = "settlers"
 	for s in [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)]:
 		sim.settlement.owned[s] = true
 	sim.settlement.rebuild_navigation()
 
-	# --- Market
-	show_tab(world, "market")
-	await process_frame
-	var market = world.market_panel
-	check(market.panel.visible and not world.army_panel.panel.visible and market.summary.text.contains("Trading post"), "the Market sheet opens and asks for a Trading post first")
-	market.edit("wood")
-	market.form_mode = "sell"
-	market.form_keep = 25
-	market.save_button.pressed.emit()
-	check(sim.trade_post.rule_of("wood")["mode"] == "sell" and int(sim.trade_post.rule_of("wood")["keep"]) == 25, "Save puts the line on the trading list")
-	check(market.message.text.contains("Sell wood above 25"), "the sheet says what the line does (%s)" % market.message.text)
-	world._update_hud()
-	check(market.rules_box.get_child_count() == 1, "the list shows the saved line")
-	var floor_before: int = sim.trade_post.coin_floor
-	(market.floor_label.get_parent().get_child(2) as Button).pressed.emit()
-	check(sim.trade_post.coin_floor == floor_before + 10, "the floor stepper moves the coin floor")
 	check(build(world, "trading_post"), "fixture: a trading post")
 	sim.neighbors.coins = 500
 	sim.inventory.receive_worker("planks", 20)
 	world._update_hud()
-	check(market.summary.text.contains("routes 0/"), "with a post the summary counts Trader routes (%s)" % market.summary.text)
-	check(market.carts_box.get_child_count() == 1 and (market.carts_box.get_child(0) as Label).text.contains("safe"), "with no route beyond the valley the sheet says valley routes are safe")
 
 	# --- Army
 	show_tab(world, "army")
 	await process_frame
 	var army = world.army_panel
-	check(army.panel.visible and not market.panel.visible and army.summary.text.contains("Barracks"), "the Army sheet opens and asks for a Barracks first")
+	check(army.panel.visible and not world.routes_panel.panel.visible and army.summary.text.contains("Barracks"), "the Army sheet opens and asks for a Barracks first")
 	check(army.train_button.disabled and army.train_button.text.contains("Barracks"), "Train says why it cannot train yet")
 	check(build(world, "barracks"), "fixture: a barracks")
 	sim.inventory.receive_worker("metal", 10)
@@ -130,10 +115,14 @@ func _run() -> void:
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()
 	check(sim.autostaff.enabled != was and people.auto_jobs_button.text.contains("ON" if not was else "OFF"), "the Automatic jobs switch flips (%s)" % people.auto_jobs_button.text)
-	check(people.balance_button.visible == not sim.autostaff.enabled, "Balance for me hides while jobs are automatic")
+	check(people.more_box.is_ancestor_of(people.auto_jobs_button), "the Automatic jobs switch sits under More (Advanced)")
+	check(people.balance_button.is_visible_in_tree() and not people.balance_button.disabled, "Balance for me stays visible whether jobs are automatic or not (auto %s)" % sim.autostaff.enabled)
+	people.auto_jobs_button.pressed.emit()
+	world._update_hud()
+	check(sim.autostaff.enabled == was and people.balance_button.is_visible_in_tree(), "the switch flips back and Balance for me is still shown")
 	world.set_management(false)
 	world._update_hud()
-	check(not market.panel.visible and not army.panel.visible and not explore.panel.visible, "closing management hides the V2 sheets")
+	check(not army.panel.visible and not explore.panel.visible, "closing management hides the V2 sheets")
 	print("V2 sheets: %d/%d" % [n - fail, n])
 	world.queue_free()
 	await process_frame

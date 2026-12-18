@@ -1,7 +1,8 @@
 extends SceneTree
-## Phase D (owner approved 2026-12-08): infected nests in the valley block their land until
-## cleared; the hero and group Guards fight them; trade Haulers near a nest are at risk unless
-## escorted; Guards form groups (not capped) with orders guard / follow / patrol / escort.
+## Phase D (owner approved 2026-12-08), reshaped by Stage 2 (one combat): infected nests in the
+## valley block their land until cleared. Nests are calm; the hero leads a clearing there with
+## Guards from the one Guards set (Home: they gather; Follow me: up to 6 walk with the hero).
+## Patrols and escorts are later (refused). Nobody who did not choose danger is ever attacked.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Valley = preload("res://scripts/core/valley.gd")
@@ -37,27 +38,15 @@ func role(sim: SimWorld, id: int, value: String) -> void:
 	if not r["ok"]:
 		printerr("assign failed: ", r["reason"])
 
-## Guards each need a guard post (existing finite rule): build posts for the extra ones.
+## Stage 2: a Guard is an ordinary job (no guard posts).
 func guards(sim: SimWorld, ids: Array) -> void:
-	sim.inventory.storage_capacity = 400
-	for k in range(ids.size()):
-		if k == 0:
-			role(sim, ids[k], "guard")
-			continue
-		sim.inventory.receive_worker("wood", 10)
-		sim.inventory.receive_worker("scrap", 10)
-		var placed := false
-		for x in range(8, 16):
-			for y in range(8, 16):
-				if not placed and sim.settlement.preview("guard_post", Vector2i(x, y), false, [])["ok"]:
-					placed = sim.settlement.place("guard_post", Vector2i(x, y), false, [])
-		var free := ""
-		for key in sim.settlement.post_keys():
-			if not sim.faction.guard_posts.values().has(key):
-				free = key
-		var r: Dictionary = sim.apply({"cmd": "faction", "action": "guard", "id": ids[k], "value": free, "quantity": 1})
-		if not r["ok"]:
-			printerr("guard failed: ", r["reason"])
+	for id in ids:
+		role(sim, id, "guard")
+
+## More people (wanderers arriving), so several can be Guards above the healthy floor.
+func grow(sim: SimWorld, total: int) -> void:
+	while sim.workers.size() < total:
+		sim.add_worker(sim.faction.arrive())
 
 func jobs(sim: SimWorld, c: Dictionary) -> Dictionary:
 	c["cmd"] = "jobs"
@@ -78,11 +67,8 @@ func near(nest: Dictionary, d: float) -> Vector3:
 func _run() -> void:
 	_placement()
 	_groups()
-	_hauler_risk()
-	_escort()
 	_clearing()
 	_bystanders()
-	_patrol_follow()
 	_save()
 	await _ui()
 	print("Phase D: %d/%d checks passed" % [n - fail, n])
@@ -117,172 +103,75 @@ func _placement() -> void:
 
 func _groups() -> void:
 	var sim := make()
-	role(sim, 0, "guard")
-	role(sim, 1, "transporter")
-	check(sim.groups.groups() == [1], "one group to start")
-	for i in range(5):
-		jobs(sim, {"action": "group_add"})
-	check(sim.groups.groups().size() == 6, "groups are not capped at three (made 6)")
-	check(not jobs(sim, {"action": "group", "id": 1, "group": 2})["ok"], "only Guards join groups")
-	check(jobs(sim, {"action": "group", "id": 0, "group": 6})["ok"] and sim.groups.members[0] == 6, "a Guard joins group 6")
-	check(not sim.groups.drives(sim.workers[0]), "a group on 'guard town' keeps the usual guard job")
-	check(not jobs(sim, {"action": "group_order", "group": 6, "order": "patrol", "target": "4,4"})["ok"], "patrol needs an explored region")
-	check(not jobs(sim, {"action": "group_order", "group": 6, "order": "escort", "target": "2"})["ok"], "escort needs a Hauler")
-	check(jobs(sim, {"action": "group_order", "group": 6, "order": "follow"})["ok"] and sim.groups.drives(sim.workers[0]), "Follow me: the group walks by its order")
-	check(jobs(sim, {"action": "group_remove", "group": 6})["ok"] and not sim.groups.members.has(0) and not sim.groups.drives(sim.workers[0]), "removing a group sends its Guards back to the guard job")
-
-	for g in range(1, 1000):
-		sim.groups.orders[g] = {"order": "guard", "target": ""}
-	check(sim.groups.add_group() == 1000 and sim.groups.valid_data(sim.groups.snapshot(), sim.workers.size()), "group 1000 can be created and saved")
-	sim.groups.members[0] = 1
-	sim.workers[0].requested_role = "gatherer"
-	check(sim.groups.group_size(1) == 0, "a former Guard cannot count as a staffed escort")
-
-## M4-04: routes are objects now; give this Trader a one-stop Ashforge route.
-func _give_route(sim, id: int) -> void:
-	sim.workers[id].request_role("trader")
-	var r: Dictionary = sim.neighbors.route_from_rule({"trade": "ashforge", "sell": "scrap", "sell_above": 0, "buy": "", "buy_below": 0}, id, 8)
-	r["id"] = sim.neighbors.next_route_id
-	sim.neighbors.next_route_id += 1
-	sim.neighbors.routes.append(r)
-
-func _hauler_risk() -> void:
-	var sim := make()
-	var nest := small_nest(sim)
-	role(sim, 0, "trader")
-	var w = sim.workers[0]
-	_give_route(sim, 0)
-	w.position = near(nest, 2.0)
-	w.cargo = 6
-	w.cargo_kind = "scrap"
-	var lost_event := false
-	var injured := false
-	for i in range(200):
-		sim.step()
-		for e in sim.drain_events():
-			if e["type"] == "cargo_lost" and e["id"] == 0:
-				lost_event = e["qty"] == 6
-			if e["type"] == "worker_injured" and e["id"] == 0:
-				injured = true
-		if injured:
-			break
-	check(lost_event and w.cargo == 0 and int(sim.nests.lost.get("scrap", 0)) == 6, "an unescorted trade Hauler at a nest loses the one load it carries (6 scrap)")
-	check(injured and w.health_status == "injured" and sim.faction.health[0] == "injured", "and is injured (heals in a bed overnight)")
-
-	var floor_worker = sim.workers[1]
-	floor_worker.job = {"type": "transport", "from": {"type": "holder", "id": "hq"}, "to": {"type": "village", "id": "ashforge"}, "good": "scrap", "qty": 2}
-	floor_worker.state = "to_source"
-	check(sim.job_board.in_transit_from("scrap", "holder", "hq") == 2, "the pending pickup reserves two scrap")
-	sim.nests._hit(nest, 1)
-	check(floor_worker.health_status == "healthy" and sim.job_board.in_transit_from("scrap", "holder", "hq") == 0 and sim.job_board.in_transit_to("scrap", "village", "ashforge") == 0, "healthy floor holds and both job reservations release after the hit")
-
-func _escort() -> void:
-	var sim := make()
-	var nest := small_nest(sim)
-	role(sim, 0, "trader")
-	guards(sim, [1, 2])
+	grow(sim, 7)
+	guards(sim, [0, 1, 2, 3, 4, 5, 6])
 	for i in range(5):
 		sim.step()
-	var g: int = 1
-	jobs(sim, {"action": "group", "id": 1, "group": g})
-	jobs(sim, {"action": "group", "id": 2, "group": g})
-	check(jobs(sim, {"action": "group_order", "group": g, "order": "escort", "target": "0"})["ok"], "a group can escort a Hauler")
-	var w = sim.workers[0]
-	_give_route(sim, 0)
-	var start: Vector3 = near(nest, 7.5)
-	w.position = start
-	for id in [1, 2]:
-		sim.workers[id].position = start + Vector3(0.6 * id, 0, 0.3)
-	var strikes := 0
-	for i in range(1200):
+	check(sim.groups.groups() == [1], "one Guards set")
+	check(sim.groups.guards_order() == "home" and not sim.groups.drives(sim.workers[0]), "Guards start on Home: they gather like everyone else")
+	check(not jobs(sim, {"action": "guards_order", "value": "patrol"})["ok"], "patrol is not an order (later release)")
+	check(not sim.groups.set_order(1, "escort", "0")["ok"] and not sim.groups.set_order(1, "patrol", "2,2")["ok"], "patrols and escorts are refused")
+	check(jobs(sim, {"action": "guards_order", "value": "follow"})["ok"] and sim.groups.drives(sim.workers[0]), "Follow me: the Guards walk with the hero")
+	check(sim.groups.followers().size() == 6 and not sim.groups.drives(sim.workers[6]), "at most 6 follow; the seventh stays home (%d)" % sim.groups.followers().size())
+	check(jobs(sim, {"action": "guards_order", "value": "home"})["ok"] and not sim.groups.drives(sim.workers[0]), "Home sends them back to gathering")
+	role(sim, 0, "gatherer")
+	check(sim.groups.group_size() == 6 and not sim.groups.snapshot()["members"].has(0), "a former Guard is not counted")
+	jobs(sim, {"action": "guards_order", "value": "follow"})
+	sim.hero.teleport(Vector3(14, 0.8, 14))
+	for i in range(400):
 		sim.step()
-		for e in sim.drain_events():
-			if e["type"] == "guard_strike":
-				strikes += 1
-		if i == 5:
-			w.position = near(nest, 4.0)
-		if nest["cleared"]:
-			break
-	check(strikes > 0, "escorting Guards fight the infected (%d strikes)" % strikes)
-	check(nest["cleared"] or sim.nests.alive(nest) < nest["enemies"].size(), "and wear the nest down (%d of %d left)" % [sim.nests.alive(nest), nest["enemies"].size()])
+	var d: float = Rules.planar_delta(sim.workers[1].position, sim.hero.position).length()
+	check(d < 3.0, "a following Guard walks to the hero (%.1f m)" % d)
 
 func _clearing() -> void:
 	var sim := make()
+	grow(sim, 6)
 	var nest := small_nest(sim)
 	guards(sim, [0, 1, 2])
 	for i in range(5):
 		sim.step()
-	for id in [0, 1, 2]:
-		jobs(sim, {"action": "group", "id": id, "group": 1})
-	jobs(sim, {"action": "group_order", "group": 1, "order": "follow"})
-	sim.hero.teleport(near(nest, 4.5) + Vector3(0, 0.8, 0))
+	sim.hero.teleport(near(nest, 3.0) + Vector3(0, 0.8, 0))
+	check(int(sim.context_snapshot()["nest_here"]) == int(nest["id"]), "standing at a nest, the hero can lead a clearing there")
 	for id in [0, 1, 2]:
 		sim.workers[id].position = near(nest, 5.0) + Vector3(id - 1, 0, 0)
-	var engaged := false
+	var plan: Dictionary = sim.clearing.predict(nest["id"], 3, true)
+	check(sim.apply({"cmd": "clearing", "action": "lead", "nest": nest["id"], "guards": 3})["ok"], "Lead a clearing with 3 Guards")
+	var fought := false
 	var cleared := false
-	var hero_hit := false
-	for i in range(3000):
+	for i in range(1200):
 		sim.step()
 		for e in sim.drain_events():
-			if e["type"] == "nest_engaged":
-				engaged = true
+			if e["type"] == "clearing_fight":
+				fought = true
 			if e["type"] == "nest_cleared":
 				cleared = true
-			if e["type"] == "hero_hurt":
-				hero_hit = true
-		if cleared:
+		if not sim.clearing.active():
 			break
-	check(engaged, "walking up to a nest wakes it")
-	check(hero_hit or cleared, "the infected strike at the hero")
-	check(cleared and nest["cleared"] and sim.nests.alive(nest) == 0, "the hero and a following group clear it")
+	check(fought, "the Guards arrive and the fight starts")
+	check(plan["outcome"] != "damage" and int(sim.clearing.last["hurt"]) == int(plan["hurt"]) and cleared and nest["cleared"] and sim.nests.alive(nest) == 0, "the hero and 3 Guards clear it as predicted (%s)" % plan["outcome"])
 	check(not sim.settlement.nest_sections.has(nest["section"]) and not sim.settlement.claim_problems(nest["section"], true).any(func(p): return "Clear the" in str(p)), "cleared land is claimable (no nest line)")
-	# Dawn: a damaged nest heals; dead infected stay dead.
+	# Dawn changes nothing: damage stays and the dead stay dead.
 	var other: Dictionary = sim.nests.nests[(nest["id"] + 1) % sim.nests.nests.size()]
 	other["enemies"][0].damage(15)
 	other["enemies"][1].damage(999)
 	sim.nests.on_day()
-	check(other["enemies"][0].hp == other["enemies"][0].max_hp and not other["enemies"][1].is_alive(), "at dawn the living infected heal; the dead stay dead")
+	check(other["enemies"][0].hp == other["enemies"][0].max_hp - 15 and not other["enemies"][1].is_alive(), "at dawn nest damage stays for good; the dead stay dead")
 
 func _bystanders() -> void:
 	var sim := make()
 	var nest := small_nest(sim)
 	var w = sim.workers[0]
 	w.position = near(nest, 1.5)
+	sim.hero.teleport(near(nest, 1.0) + Vector3(0, 0.8, 0))
 	var hit := false
 	for i in range(300):
 		sim.step()
 		for e in sim.drain_events():
-			if e["type"] in ["worker_hit", "nest_engaged"]:
+			if e["type"] in ["worker_hit", "worker_injured", "hero_hurt", "nest_engaged"]:
 				hit = true
-	check(not hit and w.health_status == "healthy", "people who did not choose danger are never attacked")
+	check(not hit and w.health_status == "healthy" and sim.hero.hp == sim.hero.max_hp, "nests are calm: people who did not choose danger are never attacked")
 	sim.hero.teleport(Vector3(0, 0.8, 6))
-	check(not sim.nests.hero_engaged(), "the hero at home is never in a nest fight")
-
-func _patrol_follow() -> void:
-	var sim := make()
-	role(sim, 0, "guard")
-	for i in range(5):
-		sim.step()
-	jobs(sim, {"action": "group", "id": 0, "group": 1})
-	jobs(sim, {"action": "group_order", "group": 1, "order": "follow"})
-	sim.hero.teleport(Vector3(14, 0.8, 14))
-	for tick in range(15):
-		sim.step()
-	check(float(sim.groups._walk[0]["timer"]) <= 0.0 and not sim.workers[0].route.is_empty(), "Guard retains an unfinished path to a stationary target across the old one-second timeout")
-	for i in range(400):
-		sim.step()
-	var d: float = Rules.planar_delta(sim.workers[0].position, sim.hero.position).length()
-	check(d < 3.0, "a following Guard walks to the hero (%.1f m)" % d)
-	check(jobs(sim, {"action": "group_order", "group": 1, "order": "patrol", "target": "2,2"})["ok"], "a group can patrol an explored region")
-	var r: Rect2 = Valley.section_rect(Vector2i(2, 2)).grow(-3.0)
-	var corners := 0
-	var seen := {}
-	for i in range(2400):
-		sim.step()
-		for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
-			if Vector2(sim.workers[0].position.x, sim.workers[0].position.z).distance_to(c) < 1.2:
-				seen[c] = true
-	check(seen.size() >= 3, "a patrolling Guard walks the region's corners (%d seen)" % seen.size())
+	check(int(sim.context_snapshot()["nest_here"]) == -1 and not sim.clearing.active(), "the hero at home is never in a nest fight")
 
 func _save() -> void:
 	var world := MAIN.instantiate() as World
@@ -293,11 +182,11 @@ func _save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world.sim.nests.nests[0]["enemies"][0].damage(15)
-	world.sim.groups.add_group()
+	world.sim.groups.set_guards_order("follow")
 	var snap: Dictionary = Save.capture(world)
 	var staged: Dictionary = Save.decode(snap, world.config)
 	check(not staged.is_empty() and staged["data"]["nests"]["nests"][0]["hp"][0] == world.sim.nests.nests[0]["enemies"][0].max_hp - 15, "nests save with each infected's health")
-	check(staged["data"]["groups"]["orders"].size() == 2, "groups save")
+	check(staged["data"]["groups"]["orders"].size() == 1 and staged["data"]["groups"]["orders"][1]["order"] == "follow", "the Guards order saves")
 	var bad := snap.duplicate(true)
 	bad["nests"]["nests"][0]["hp"][0] = 9999
 	check(Save.decode(bad, world.config).is_empty(), "impossible health is rejected")
@@ -309,7 +198,10 @@ func _save() -> void:
 	check(Save.decode(bad, world.config).is_empty(), "a group member who does not exist is rejected")
 	bad = snap.duplicate(true)
 	bad["groups"]["orders"][1] = {"order": "escort", "target": "abc"}
-	check(Save.decode(bad, world.config).is_empty(), "malformed escort target is rejected")
+	check(Save.decode(bad, world.config).is_empty(), "an escort order is rejected (not an order since Stage 2)")
+	bad = snap.duplicate(true)
+	bad["groups"]["orders"][2] = {"order": "guard", "target": ""}
+	check(Save.decode(bad, world.config).is_empty(), "a second group is rejected (one Guards set)")
 	bad = snap.duplicate(true)
 	var cleared: Dictionary = bad["nests"]["nests"][0]
 	cleared["hp"].fill(0)
@@ -317,8 +209,8 @@ func _save() -> void:
 	cleared["section"] = bad["neighbors"]["places"]["ashforge"]["section"]
 	check(Save.decode(bad, world.config).is_empty(), "even a cleared nest cannot occupy a village")
 	var digest: int = world.sim.state_digest()
-	world.sim.nests.wounds[0] = 1
-	check(world.sim.state_digest() != digest, "digest distinguishes wounded Guards at identical positions")
+	world.sim.nests.nests[0]["enemies"][1].damage(5)
+	check(world.sim.state_digest() != digest, "digest follows nest damage")
 	var old := snap.duplicate(true)
 	old.erase("nests")
 	old.erase("groups")
@@ -338,21 +230,19 @@ func _ui() -> void:
 	root.add_child(world)
 	world.autosave_enabled = false
 	await process_frame
-	check(world.has_node("ValleyNests") and world.get_node("ValleyNests").get_child_count() == 4, "each nest has a view in the valley")
+	var views: Node3D = world.combat.nest_root
+	check(views != null and views.get_child_count() == 4, "each nest has a view in the valley")
 	var nest: Dictionary = world.sim.nests.nests[0]
-	check(not world.get_node("ValleyNests").get_child(0).visible, "nests are hidden under the fog")
+	check(not views.get_child(0).visible, "nests are hidden under the fog")
 	world.sim.settlement.revealed[nest["section"]] = true
-	world._refresh_nest_views()
-	check(world.get_node("ValleyNests").get_child(0).visible, "and show once explored")
-	# M2-01 moved Guards from a top tab into the menu's More list; the old tab-button rule is replaced.
-	check(world.hud.more_buttons.has("groups") and world.hud.more_buttons["groups"].visible, "Guards sits in the menu's More list")
-	world.management_open = true
-	world.hud.management_tab = "groups"
-	world._update_hud()
-	check(world.groups_panel.panel.visible, "the Guards tab shows the groups panel")
-	var before: int = world.sim.groups.groups().size()
-	world._groups_command({"cmd": "jobs", "action": "group_add"})
-	check(world.sim.groups.groups().size() == before + 1 and "made" in world.groups_panel.message.text, "+ New group makes a group and says so")
+	world.combat.refresh_nest_views()
+	check(views.get_child(0).visible, "and show once explored")
+	# Stage 2 (M5-04): the Guards tab and the Risk tab are gone; Guards are a line on the People sheet.
+	check(not world.hud.more_buttons.has("groups") and not world.hud.more_buttons.has("risk"), "no Guards or Risk tab in the More list")
+	check(world.combat.select_at(nest["center"]) == {"type": "nest", "id": int(nest["id"])}, "tapping an explored nest selects it")
+	var model: Dictionary = world.combat.card_model(int(nest["id"]))
+	var lead: Array = model["buttons"].filter(func(b): return b["id"] == "nest_lead")
+	check(not lead.is_empty() and lead[0].get("disabled", false) and lead[0]["caption"] == "Walk to the nest to lead", "away from the nest, the card says to walk there")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

@@ -152,10 +152,16 @@ func _reasons() -> void:
 	st.state = "output_full"
 	sim.job_board.max_stock["planks"] = 0
 	text = ProductionMap.station_reason(sim, st)
-	check(text.contains("limit") and text.contains("Limit +"), "output full at the stock limit: the reason points at Limit + (%s)" % text)
+	check(text.contains("your limit of 0") and text.contains("Keep +"), "output full at the stock limit: the reason names the limit and points at Keep + (%s)" % text)
+	# Stage 1: without an override the limit is automatic; below it, output full means haul it or add storage.
 	sim.job_board.max_stock.erase("planks")
+	sim.inventory._take("planks", 1000)
 	text = ProductionMap.station_reason(sim, st)
-	check(text.contains("Hauler") or text.contains("warehouse"), "output full without a limit: haul it or add storage (%s)" % text)
+	check(text.contains("Hauler") or text.contains("warehouse"), "output full below the auto limit: haul it or add storage (%s)" % text)
+	sim.inventory.receive_worker("planks", sim.job_board.effective_limit("planks"))
+	text = ProductionMap.station_reason(sim, st)
+	check(text.contains("auto limit of %d" % sim.job_board.effective_limit("planks")) and text.contains("Keep +"), "output full at the auto limit: the reason says auto and points at Keep + (%s)" % text)
+	sim.inventory._take("planks", 1000)
 	st.state = "working"
 	check(ProductionMap.station_reason(sim, st) == "Working: Sawmill turns 2 Wood into 1 Planks", "working: the recipe in plain words")
 	# Tier gate: a Settlers recipe when everyone is a Survivor says which tier it needs.
@@ -173,8 +179,9 @@ func _ui() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	world.sim.daynight.enabled = false
-	# M2-01 moved Chains from a top tab into the menu's More list; the old tab-button rule is replaced.
-	check(world.hud.more_buttons.has("chains") and world.hud.more_buttons["chains"].visible, "Chains sits in the menu's More list")
+	# Stage 2 (owner Q2): Chains waits for a later release; its code stays, so the panel checks below
+	# drive it directly. In R1 it is not in the menu.
+	check(world.hud.more_buttons.has("chains") and not world.hud.more_buttons["chains"].visible, "Chains is not offered in R1's menu (code kept for a later release)")
 	world.set_management(true)
 	world.hud.management_tab = "chains"
 	world._update_hud()

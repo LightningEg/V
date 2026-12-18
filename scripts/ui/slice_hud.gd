@@ -1,6 +1,12 @@
 extends CanvasLayer
 const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const ReleaseGate=preload("res://scripts/core/release_gate.gd")
+const DawnCard=preload("res://scripts/ui/dawn_card.gd")
+## Stage 3 (M5-06): the dawn card under the top bar, and its on/off switch in Settings.
+var dawn_card: DawnCard
+var dawn_button: Button
+signal dawn_command
 var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
@@ -30,6 +36,10 @@ var _menu_page := "home"
 ## warns before it is full, the day/season clock and a goal bar under the objective.
 const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
 const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
+const MENU_WIDTH := 240.0
+var quiet_world := false
+## Units per good that cannot be spent (protected reserve + site promises); set by the world.
+var held_back: Dictionary = {}
 var clock_label: Label
 var season_glyph: Label
 var resource_strip: HBoxContainer
@@ -69,15 +79,15 @@ var interaction_line: Label
 var toast: Toast
 var interaction_pill: PanelContainer
 var _last_notice := ""
-var combat_line: Label
 var gear_line: Label
 var save_line: Label
-var risk_line: Label
 var activity_bar: ProgressBar
 var activity_fill: StyleBoxFlat
 var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
+## Stage 2: the Map (overview) is open; the Map button shows pressed.
+var map_open := false
 var tabs: PanelContainer
 
 func _ready() -> void:
@@ -193,15 +203,16 @@ func _ready() -> void:
 	toast = Toast.new()
 	add_child(toast)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	dawn_card = DawnCard.new()
+	add_child(dawn_card)
+	dawn_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	dawn_card.layout_changed.connect(position_tabs)
 
 	nav_line = _line(status_column,"",14,Color("#b1bdb0"))
-	combat_line = _line(status_column,"",13)
-	combat_line.visible = false
 	gear_line = _line(status_column,"",13,Color("#d7be82"))
 	gear_line.hide()
 	save_line=_line(status_column,"",12,Color("#a7b9a3"))
 	save_line.hide()
-	risk_line=_line(status_column,"",14,Color("#e1c18a"))
 	tabs = PanelContainer.new()
 	add_child(tabs)
 	tabs.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -209,7 +220,7 @@ func _ready() -> void:
 	tabs.add_theme_stylebox_override("panel", _skin())
 	var choices := HBoxContainer.new()
 	tabs.add_child(choices)
-	for item in [["faction", "People", "tabs/people"], ["build", "Build", "tabs/build"], ["routes", "Trade", "tabs/trade"], ["valley", "Valley", "tabs/valley"], ["facts", "Facts", "tabs/facts"]]:
+	for item in [["faction", "People", "tabs/people"], ["build", "Build", "tabs/build"], ["routes", "Trade", "tabs/trade"], ["valley", "Map", "tabs/valley"], ["facts", "Facts", "tabs/facts"]]:
 		var key: String = item[0]
 		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
 		button.add_theme_font_size_override("font_size", 15)
@@ -259,6 +270,10 @@ func _build_menu() -> void:
 	menu = PanelContainer.new()
 	add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	# Stage 0 (B1): menu buttons clip their text, so without a width floor reset_size()
+	# collapsed the panel to its margins and every button rendered blank.
+	menu.custom_minimum_size.x = MENU_WIDTH
+	menu.add_to_group("blocks_joystick")
 	menu.add_theme_stylebox_override("panel", _skin())
 	var pages := VBoxContainer.new()
 	menu.add_child(pages)
@@ -272,17 +287,22 @@ func _build_menu() -> void:
 	menu_buttons["save"] = _button(home, "Save", func(): _menu_action("save"), 48)
 	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
+	# Stage 2: when More would hold nothing but the restart (Relaxed, R1), Home carries it instead.
+	menu_buttons["start_over"] = _button(home, "Start over…", func(): close_menu(); restart_command.emit(), 48)
 	var settings: VBoxContainer = _menu_pages["settings"]
 	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
+	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
-	for item in [["market", "Market"], ["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
+	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
+	for item in [["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["cache", "Cache"], ["auto", "Auto"]]:
 		var key: String = item[0]
 		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
 	_button(more, "Restart session…", func(): close_menu(); restart_command.emit(), 48)
 	_button(more, "Back", func(): _show_menu_page("home"), 48)
+	set_legacy_tabs(false)
 	close_menu()
 
 func _menu_action(action: String) -> void:
@@ -305,6 +325,12 @@ func _show_menu_page(page: String) -> void:
 	for key in _menu_pages:
 		_menu_pages[key].visible = key == _menu_page
 	menu.reset_size()
+	_place_menu_horizontally()
+
+func _place_menu_horizontally() -> void:
+	var m := SafeArea.margins(get_viewport())
+	menu.offset_right = -m.z
+	menu.offset_left = -m.z - MENU_WIDTH
 
 func navigation_height() -> float:
 	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
@@ -371,12 +397,27 @@ func _bar_text(bar: ProgressBar) -> Label:
 	return label
 
 ## Stored goods as icon chips: wood, scrap, food and water always, other goods once there are some.
-func update_resources(stock: Dictionary, stored: int, storage_cap: int) -> void:
+## `held` (Stage 0, B6): units per good that cannot be spent; the chip shows the rest.
+func update_resources(stock: Dictionary, stored: int, storage_cap: int, held: Dictionary = {}) -> void:
 	for kind in GOODS:
 		var chip: HBoxContainer = resource_chips[kind]
 		var amount := int(stock.get(kind,0))
 		chip.visible = amount > 0 or (revealed == null and ALWAYS_SHOWN.has(kind)) or (revealed != null and revealed.has("goods:" + kind))
 		var label := chip.get_child(1) as Label
+		# Stage 0 (B6): the number is what you can spend; the protected reserve and goods
+		# promised to building sites are held back and named in the tooltip.
+		var parts: Dictionary = held.get(kind, {}) if held.get(kind) is Dictionary else {"reserve": int(held.get(kind, 0))}
+		var reserve := mini(amount, int(parts.get("reserve", 0)))
+		var sites := mini(amount - reserve, int(parts.get("sites", 0)))
+		var words := PackedStringArray(["%s %d" % [kind.capitalize(), amount]])
+		if reserve > 0:
+			words.append("%d kept as reserve" % reserve)
+		if sites > 0:
+			words.append("%d promised to building sites" % sites)
+		if reserve + sites > 0:
+			words.append("%d to spend" % (amount - reserve - sites))
+		chip.tooltip_text = " · ".join(words)
+		amount -= reserve + sites
 		if not _chip_targets.has(kind):
 			label.text = str(amount)
 		elif _chip_targets[kind] != amount:
@@ -508,8 +549,7 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	stock_line.text="Wood %d · Scrap %d · Food %d  |  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
-	objective_line.text="Deliveries complete ✓" if complete else "Bring wood and scrap to HQ · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
-	combat_line.text=combat
+	objective_line.text="Deliveries complete ✓" if complete else "Hero: carry wood & scrap to HQ · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
 	interaction_pill.visible = interaction_line.visible
@@ -524,7 +564,13 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	faction_line.visible=false
 	health_text.text="HP %d" % hp
 	cargo_text.text="Bag %d/%d" % [carry,cap]
-	update_resources(stock,stored,storage_cap)
+	update_resources(stock,stored,storage_cap,held_back)
+
+## Stage 0: on Relaxed the world carries no floating status text; People lives in the
+## People tab and the HQ distance on the Map.
+func set_quiet_world(quiet: bool) -> void:
+	quiet_world = quiet
+	nav_line.visible = not quiet
 
 func update_faction_status(assigned: bool,population: int,offset: Vector3,safe: bool) -> void:
 	if safe:
@@ -555,7 +601,8 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 
 func update_save_status(value: String) -> void:
 	save_line.text=value
-	save_line.visible=management_open or "failed" in value or "invalid" in value or "backup" in value
+	# Stage 0: the save line only appears when something is wrong; normal saves are silent.
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered")
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -566,16 +613,9 @@ func _apply_safe_area() -> void:
 	tabs.offset_bottom = -m.w
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	cache_panel.offset_bottom = -m.w
-	menu.offset_left = -m.z - 250.0
-	menu.offset_right = -m.z
+	_place_menu_horizontally()
 	position_tabs()
 
-
-func update_risk_status(value: String) -> void:
-	risk_line.text=value
-	# Phase 1 raid status: only worth a line when something is actually wrong.
-	risk_line.visible=not (value.ends_with("SAFE") and value.contains("Gate 100/100"))
-	risk_line.add_theme_color_override("font_color",Color("#b9c6b5") if value.ends_with("SAFE") else (Color("#e4c081") if value.ends_with("RECOVER") else Color("#efa58b")))
 
 func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> void:
 	speed_button.text="Stop" if not goal.is_empty() else "%d×" % speed
@@ -585,8 +625,16 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 
 func set_legacy_tabs(show_legacy: bool) -> void:
 	_show_legacy = show_legacy
-	for key in ["risk", "cache", "auto"]:
+	for key in ["cache", "auto"]:
 		more_buttons[key].visible = _show_legacy
+	more_buttons["army"].visible = ReleaseGate.open("army")
+	more_buttons["explore"].visible = ReleaseGate.open("frontier") or ReleaseGate.open("expeditions")
+	more_buttons["chains"].visible = ReleaseGate.open("chains")
+	var any_more := false
+	for key in more_buttons:
+		any_more = any_more or more_buttons[key].visible
+	menu_buttons["more"].visible = any_more
+	menu_buttons["start_over"].visible = not any_more
 
 func position_tabs() -> void:
 	menu.offset_top = top_panel.offset_top + top_panel.size.y + 6.0
@@ -594,13 +642,20 @@ func position_tabs() -> void:
 	toast.offset_top = menu.offset_top + 6.0
 	toast.offset_left = 32.0
 	toast.offset_right = -32.0
+	if dawn_card != null:
+		dawn_card.offset_top = menu.offset_top + 6.0
+		dawn_card.offset_left = 24.0
+		dawn_card.offset_right = -24.0
+		dawn_card.offset_bottom = dawn_card.offset_top
+		if dawn_card.visible:
+			toast.offset_top = dawn_card.offset_top + dawn_card.get_combined_minimum_size().y + 6.0
 	var m := SafeArea.margins(get_viewport())
 	interaction_pill.offset_left = m.x
 	interaction_pill.offset_right = -m.z
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
 	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
 	for key in tab_buttons:
-		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
+		tab_buttons[key].set_pressed_no_signal((management_open and key == management_tab) or (key == "valley" and map_open))
 
 func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: float) -> void:
 	activity_bar.visible=gathering or (fighting and not management_open and cooldown>0.0)
@@ -609,6 +664,11 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 
 func set_text_size(percent: int) -> void:
 	text_button.text = "Text size: %d%%" % percent
+
+func set_dawn_card(on: bool) -> void:
+	dawn_button.text = "Dawn card: on" if on else "Dawn card: off"
+	if not on and dawn_card.visible:
+		dawn_card.dismiss()
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"

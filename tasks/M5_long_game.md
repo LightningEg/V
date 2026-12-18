@@ -114,6 +114,8 @@ Size M · Depends on: M1-01 · Master: 6c2 (trimmed), §4.10a · Save change: **
 ---
 
 ### M5-05 · The hero gathers only on tap
+> **Superseded by the owner (2026-12-17, logs/14 §6):** the hero keeps automatic gathering. What goes instead: the buttons that pilot the hero to a place, and the automatic deposit, which becomes a Deposit button (Stage 1).
+
 Size S · Depends on: M1-13 · Master: §0.1 (auto-gather toggle removed), 6d (part) · Save change: no
 
 **Where:** `scripts/sim/sim_hero_work.gd`, the stationary auto-gather near nodes.

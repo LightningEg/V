@@ -226,8 +226,6 @@ func opened(id: String) -> bool:
 	return _opened.has(id) or is_holding(id)
 
 func visit_stall() -> void:
-	if sim.risk.is_active():
-		return
 	var id := at_post()
 	if id.is_empty() or opened(id):
 		return
@@ -314,7 +312,7 @@ func stall_snapshot() -> Dictionary:
 			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
 	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
 		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity,
-		"friend": friend_line(id), "request": _request_row(id)}
+		"friend": friend_line(id), "friend_short": friend_short(id), "request": _request_row(id), "cargo": cargo.duplicate()}
 
 func _request_row(id: String) -> Dictionary:
 	if not requests.has(id):
@@ -458,6 +456,14 @@ func request_text(id: String) -> String:
 	var reward := request_reward(id)
 	return "%s would love %d %s: +%d friendship, +%d coins" % [def(id)["name"], req["qty"], req["good"], reward["friendship"], reward["coins"]]
 
+## Stage 2: the Trade sheet's request row ("Greenrow wants 10 planks: +40 friendship, +30 coins").
+func request_short(id: String) -> String:
+	if not requests.has(id):
+		return ""
+	var req: Dictionary = requests[id]
+	var reward := request_reward(id)
+	return "%s wants %d %s: +%d friendship, +%d coins" % [def(id)["name"], req["qty"], req["good"], reward["friendship"], reward["coins"]]
+
 func request_problem(id: String) -> String:
 	if not requests.has(id):
 		return "No open request."
@@ -547,6 +553,14 @@ static func level_name(level: int) -> String:
 func friend_pips(id: String) -> String:
 	var level := friend_level(id) + 1
 	return "●".repeat(level) + "○".repeat(3 - level)
+
+## Stage 2 stall header: "●●○ Friendly (210/500)" (points / next level; points alone at Trusted).
+func friend_short(id: String) -> String:
+	var level := friend_level(id)
+	var pts := friend_points(id)
+	if level >= 2:
+		return "%s %s (%d)" % [friend_pips(id), level_name(level), pts]
+	return "%s %s (%d/%d)" % [friend_pips(id), level_name(level), pts, pts + friend_next(id)]
 
 ## Points still needed for the next level (0 at Trusted).
 func friend_next(id: String) -> int:
@@ -810,8 +824,15 @@ func route_sentence(route: Dictionary) -> String:
 
 ## M4-04b: trips finished on this route, newest last (runtime only, last 3 kept): {coins, goods, seconds}.
 var trip_log: Dictionary = {}
+## Stage 3 (dawn card): finished Trader trips per village since the game started or loaded (runtime only,
+## never saved; the dawn card counts the difference from one dawn to the next).
+var trips_done: Dictionary = {}
 
 func record_trip(route_id: int, coins_delta: int, goods: int, seconds: float) -> void:
+	var route := route_by_id(route_id)
+	if not route.is_empty():
+		for stop in village_stops(route):
+			trips_done[str(stop["village"])] = int(trips_done.get(str(stop["village"]), 0)) + 1
 	var log: Array = trip_log.get(route_id, [])
 	log.append({"coins": coins_delta, "goods": goods, "seconds": seconds})
 	while log.size() > 3:

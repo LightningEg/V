@@ -137,6 +137,8 @@ func _run() -> void:
 	check(smelter.min_tier == "settlers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: settlers since Phase 3 E1, planks: survivors)")
 	var worker = sim.workers[0]
 	check(worker.tier == "survivors" and not smelter.eligible(worker.tier) and sawmill.eligible(worker.tier), "a survivor may run the sawmill but not the smelter")
+	# Stage 1: the fixture holds more planks than the auto limit; an explicit limit keeps the sawmill wanted.
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200})
 	assign(sim, 0, "operator")
 	run(sim, 200)
 	check(sim.job_board.best_operator_station(worker) == sim.station_id("sawmill", sawmill_at) or worker.job.get("station", "") == sim.station_id("sawmill", sawmill_at), "a survivor operator is only ever sent to the sawmill")

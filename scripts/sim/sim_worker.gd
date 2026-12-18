@@ -8,11 +8,11 @@ const Roles = preload("res://scripts/core/roles.gd")
 const JOB_ROLES := ["hauler", "trader"]
 const ALL_ROLES := Roles.ALL
 ## Jobs that choose a task by need: Unassigned (gather, carry or build by need), Gatherer (any raw good) and Maker (build + operate).
-const TASK_ROLES := ["unassigned", "gatherer", "maker"]
+## Stage 2 (M5-04): a Guard on Home gathers like Unassigned (an order or a clearing walks it instead, sim_groups).
+const TASK_ROLES := ["unassigned", "gatherer", "maker", "guard"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
-var guard_post := ""
 var production_target := -1
 var target_policy: Dictionary = {}
 var in_flight_by_kind: Dictionary = {}
@@ -38,6 +38,10 @@ var trip_elapsed := 0.0
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0
+## Stage 1 fix A: units of the cargo that belong to the protected reserve or a site promise (a Hauler
+## moving them between two holders, SlicedInventory.move_out). They may only go back into storage and a
+## loss never destroys them; storing them settles the ledger's in-transit count (store_cargo).
+var cargo_protected := 0
 var cap := 8
 var speed := 3.5
 var interval := 1.0
@@ -196,7 +200,7 @@ func _pick_task() -> void:
 	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
 		# Unassigned with nothing to gather walks home and waits there.
-		if task == "" and role == "unassigned" and settlement != null and position.distance_to(home) > 0.2:
+		if task == "" and role in ["unassigned", "guard"] and settlement != null and position.distance_to(home) > 0.2:
 			route = settlement.worker_path(position, home)
 			if not route.is_empty():
 				state = "going_home"
@@ -211,7 +215,42 @@ func _fields():
 func _work_point(kind: String) -> Vector3:
 	if kind in ["wood","scrap","food"] and _fields() != null and gather_node != "" and _fields().nodes.has(gather_node):
 		return _fields().stand_point(gather_node)
-	return settlement.destination(kind,position,guard_post)
+	return settlement.destination(kind,position)
+
+## Storage is full and this load cannot be stored: if a building site still lacks this good, carry the
+## load there (the site takes it like the hero's backpack: SimHeroWork.serve_stations), so a full town
+## can still build its way out. Nothing is dropped; the site's reservation shrinks by what it accepts.
+func _carry_to_site() -> bool:
+	if cargo <= 0 or cargo_protected > 0 or cargo_kind == "ammo" or board == null or settlement == null:
+		return false
+	var world = board.sim()
+	if world == null:
+		return false
+	var best := ""
+	var best_distance := INF
+	var best_qty := 0
+	for sid in world.site_ids():
+		var site = world.sites[sid]
+		if not site.needs.has(cargo_kind):
+			continue
+		var open: int = site.missing(cargo_kind) - board.in_transit_to(cargo_kind, "site", sid)
+		var distance := Vector3(position.x - site.point.x, 0.0, position.z - site.point.z).length()
+		if open > 0 and distance < best_distance:
+			best = sid
+			best_distance = distance
+			best_qty = mini(cargo, open)
+	if best == "":
+		return false
+	var walk: Array[Vector3] = settlement.worker_path(position, world.sites[best].point)
+	if walk.is_empty() and best_distance > 0.35:
+		return false
+	job = {"type": "transport", "id": "own:%d:%s" % [recruit_id, best], "good": cargo_kind, "qty": best_qty,
+		"from": {"type": "holder", "id": settlement.holder_id_at(position) if settlement.holder_id_at(position) != "" else Ledger.HQ_ID}, "to": {"type": "site", "id": best},
+		"category": "build", "own_cargo": true}
+	route = walk
+	route_revision = settlement.revision
+	state = "to_dest"
+	return true
 
 func _begin_return() -> void:
 	if gather_node != "" and _fields() != null:
@@ -224,7 +263,7 @@ func _begin_return() -> void:
 	drop_station = ""
 	if cargo == 0:
 		trip_active = false
-	if cargo > 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
+	if cargo > 0 and cargo_protected <= 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
 		# M1-07: a Camp Gatherer brings the load to the Camp's own store, nowhere else.
 		var to_camp := settlement.worker_path(position, board.camp_ring(camp_id)["door"])
 		if not to_camp.is_empty():
@@ -232,8 +271,9 @@ func _begin_return() -> void:
 			state = "returning"
 			elapsed = 0.0
 			return
-	if cargo > 0 and board != null and settlement != null:
+	if cargo > 0 and cargo_protected <= 0 and board != null and settlement != null:
 		# A station that asks for this good wins over a warehouse (owner: smarter by distance later).
+		# Protected cargo (reserve / site goods) only ever goes back into storage.
 		var wanted: String = board.station_dropoff(self)
 		if wanted != "":
 			var there: Vector3 = board.station_point(wanted)
@@ -317,7 +357,7 @@ func step(delta: float, ledger: Ledger) -> void:
 		if work_kind() in ["wood","scrap","food"] and not needs_production(ledger):
 			_begin_return()
 		elif _travel(delta):
-			state = "guarding" if role == "guard" else "gathering"
+			state = "gathering"
 			elapsed = 0.0
 	elif state == "gathering":
 		if requested_role != role:
@@ -353,7 +393,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					gather_node = ""
 					_start_role()
 	elif state=="going_home":
-		if role == "unassigned" and task == "":
+		if role in ["unassigned", "guard"] and task == "":
 			if _travel(delta):
 				state = "waiting"
 		else:
@@ -384,7 +424,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					strategy.ammo_locker += moved
 					cargo -= moved
 			else:
-				cargo -= ledger.receive_worker(cargo_kind,cargo,here)
+				store_cargo(ledger, ledger.receive_worker(cargo_kind,cargo,here))
 		if cargo > 0:
 			if cargo_kind == "ammo":
 				return # locker full: keep the rounds until there is room
@@ -399,11 +439,14 @@ func step(delta: float, ledger: Ledger) -> void:
 					route=alternative
 					state="returning"
 					elapsed=0.0
+					return
+			_carry_to_site()
 			return
 		if trip_active and board != null and board.sim() != null:
 			board.sim().facts.record_trip(trip_kind, trip_elapsed)
 		trip_active = false
 		cargo_kind = ""
+		cargo_protected = 0
 		wait_reason = ""
 		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):
 			# Wait at HQ without restarting useless trips. No artificial timer.
@@ -414,6 +457,18 @@ func step(delta: float, ledger: Ledger) -> void:
 		_start_role()
 	elif state == "guarding" and requested_role != role:
 		_begin_return()
+
+## Units of the cargo were put into a holder: the protected part is stored first, so it leaves the
+## ledger's in-transit count (SlicedInventory.settle_move). Returns the units stored.
+func store_cargo(ledger: Ledger, stored: int) -> int:
+	if stored <= 0:
+		return 0
+	cargo -= stored
+	var settled := mini(stored, cargo_protected)
+	if settled > 0:
+		ledger.settle_move(cargo_kind, settled)
+		cargo_protected -= settled
+	return stored
 
 func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]
@@ -427,30 +482,17 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	# An empty field is "target met" until it regrows (WO-06).
 	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
-	if role in ["gatherer", "unassigned"]:
+	if role in ["gatherer", "unassigned", "guard"]:
 		return true
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
 	var held:=cargo if cargo_kind==chosen else 0
 	return target<0 or int(ledger.stock_snapshot()[chosen])+other+held<target
 
-func set_guard_post(post: String) -> void:
-	if post==guard_post:
-		return
-	guard_post=post
-	if role=="guard" and requested_role=="guard":
-		_start_role()
-	else:
-		request_role("guard")
-
-func ready_guard() -> bool:
-	return health_status=="healthy" and settlement!=null and role=="guard" and requested_role=="guard" and state=="guarding" and not guard_post.is_empty() and settlement.post_keys().has(guard_post) and position.distance_to(settlement.post_position(guard_post))<0.25
-
 func casualty(status: String) -> void:
 	health_status=status
 	role="unassigned"
 	requested_role="unassigned"
-	guard_post=""
 	route.clear()
 	elapsed=0.0
 	state=status
@@ -463,7 +505,6 @@ func recover_health() -> void:
 	requested_role="unassigned"
 	role="unassigned"
 	route.clear()
-	guard_post=""
 	route_revision=-1
 	if cargo>0:
 		_begin_return()

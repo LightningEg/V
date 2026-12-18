@@ -38,7 +38,10 @@ func _run() -> void:
 	await move("move_right",116)
 	await move("move_down",10)
 	await frames(10)
-	check(world.in_safe_zone() and world.inventory.cargo_total() == 0 and world.inventory.deposited_snapshot()["wood"] >= carry,"actual walking deposits gathered stock")
+	world._update_hud()
+	check(world.in_safe_zone() and world.inventory.cargo_total() == carry and world.mobile.deposit_button.visible,"actual walking to the pad keeps the cargo and offers Deposit")
+	world.mobile.deposit_button.pressed.emit()
+	check(world.inventory.cargo_total() == 0 and world.inventory.deposited_snapshot()["wood"] >= carry,"tapping Deposit after actual walking stores the gathered stock")
 	# Walk into HQ collider from the south; never enter solid footprint.
 	await move("move_up",100)
 	check(world.player.global_position.z > -0.3,"real collision blocks movement through HQ")
@@ -53,19 +56,16 @@ func _run() -> void:
 	await frames(20)
 	check(world.recruits[0].position.distance_to(worker_pos) > 0.4,"resume restarts physical worker movement")
 	world.place_hero(Vector3(10,0.8,-10))
-	world.begin_encounter()
-	world.walkers[0].place(Vector3(10,0,-11))
-	world.walkers[1].place(Vector3(10,0,-11))
-	for i in range(30):
-		world._separate_walkers(1.0/60)
-	check(world.walkers[0].position.distance_to(world.walkers[1].position) > 0.65,"coincident walkers separated deterministically")
 	var before := world.player.global_position
-	check(world.start_guided_return(),"guided return accepted")
+	world.inventory.accept_cargo({"scrap": 2})
+	# Stage 2: the walk home (Retreat's walk) is the same guided walk along real routes.
+	check(world._guide_home(),"guided return accepted")
 	await frames(10)
 	check(world.player.global_position.distance_to(before) < 2.0 and not world.in_safe_zone(),"guided return is physical not instant")
 	await frames(430)
 	check(world.in_safe_zone() and not world.guided_return and not world.encounter_active,"guided return navigates real colliders to HQ")
-	check(world.inventory.cargo_total() == 0,"guided return ends at actual deposit pad")
+	world._update_hud()
+	check(world.inventory.cargo_total() == 2 and world.mobile.deposit_button.visible,"guided return ends at the actual deposit pad, cargo kept for the Deposit tap")
 	world.queue_free()
 	await process_frame
 	print("Live physics integration: ",checks-failed,"/",checks)

@@ -1,5 +1,6 @@
 extends Node3D
-## Thin view of a SimEnemy. State lives in the sim; the node mirrors position.
+## Thin view of a nest infected (SimEnemy). State lives in the sim; the node mirrors position.
+## Stage 2: the infected are calm; they only take hits in a clearing (sim_clearing).
 const Art=preload("res://scripts/view/field_art.gd")
 const SimEnemy=preload("res://scripts/sim/sim_enemy.gd")
 const ActorModel=preload("res://scripts/view/actor_model.gd")
@@ -13,18 +14,6 @@ var hp: int:
 var max_hp: int:
 	get: return sim.max_hp
 	set(value): sim.max_hp = value
-var speed: float:
-	get: return sim.speed
-	set(value): sim.speed = value
-var reach: float:
-	get: return sim.reach
-	set(value): sim.reach = value
-var windup: float:
-	get: return sim.windup
-	set(value): sim.windup = value
-var recovery: float:
-	get: return sim.recovery
-	set(value): sim.recovery = value
 var state: String:
 	get: return sim.state
 	set(value): sim.state = value
@@ -72,8 +61,8 @@ func _ready() -> void:
 	_figure=model if model!=null else Art.figure(self,_material,1.35,0.0,true)
 	_ring = MeshInstance3D.new()
 	var disk := CylinderMesh.new()
-	disk.top_radius = reach
-	disk.bottom_radius = reach
+	disk.top_radius = 1.35
+	disk.bottom_radius = 1.35
 	disk.height = 0.025
 	_ring.mesh = disk
 	_ring.position.y = 0.045
@@ -113,18 +102,6 @@ func damage(amount: int) -> bool:
 	_sync()
 	return changed
 
-func step(delta: float, target: Vector3, neighbors: Array) -> bool:
-	var peers: Array = []
-	for neighbor in neighbors:
-		peers.append(neighbor.sim)
-	var strike := sim.step(delta, target, peers)
-	_sync()
-	return strike
-
-func reset_practice() -> void:
-	sim.reset_practice()
-	_sync()
-
 func restore_health(value: int) -> void:
 	sim.restore_health(value)
 	_sync()
@@ -151,9 +128,9 @@ func _pose_figure() -> void:
 			view.play("knocked_out")
 		elif sim.flash>0.0:
 			view.play("hit",1.3)
-		elif sim.state=="windup" or sim.state=="recover":
+		elif sim.state=="chase":
 			view.play("attack_melee",1.0)
-		elif moved>0.0001 or sim.state in ["chase","return"]:
+		elif moved>0.0001:
 			view.play("walk_shamble")
 		else:
 			view.play("idle_shamble")

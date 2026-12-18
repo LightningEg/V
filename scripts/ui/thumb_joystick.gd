@@ -15,23 +15,55 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_viewport().size_changed.connect(queue_redraw)
 
+## Where the resting stick is drawn (a drag draws it under the finger instead).
+func rest_center() -> Vector2:
+	return Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
+
+## True while a card, the menu or a dialog covers the resting stick: it is not drawn there, since a touch
+## on that spot belongs to the card (a drag elsewhere in the thumb zone still shows the stick).
+var rest_covered := false
+
+func _process(_delta: float) -> void:
+	var covered := finger == -1 and enabled and over_ui(rest_center())
+	if covered != rest_covered:
+		rest_covered = covered
+		queue_redraw()
+
 func _draw() -> void:
-	if not enabled:
+	if not enabled or (finger == -1 and rest_covered):
 		return
-	var center := origin if finger != -1 else Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
+	var center := origin if finger != -1 else rest_center()
 	draw_circle(center,RADIUS,Color(0.05,0.10,0.08,0.35))
 	draw_arc(center,RADIUS,0,TAU,48,Color(1,1,1,0.45),2.0,true)
 	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
 	if finger == -1:
 		draw_string(ThemeDB.fallback_font,center+Vector2(-20,5),"MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#263a31"))
 
+## Controls that sit over the thumb zone (the building card, the menu, the top bar) join this
+## group; a touch on one of them belongs to that control, not to the joystick.
+const BLOCKER_GROUP := "blocks_joystick"
+
 func begin_drag(id: int, point: Vector2) -> bool:
 	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-SafeArea.margins(get_viewport()).w-bottom_inset:
+		return false
+	if over_ui(point):
 		return false
 	finger = id
 	origin = point
 	update_drag(id,point)
 	return true
+
+## True when a visible blocker or an open dialog is under the touch (Stage 1 fix: the
+## joystick read touches in _input before the building card's Upgrade button could).
+func over_ui(point: Vector2) -> bool:
+	for window in get_viewport().get_embedded_subwindows():
+		if window.visible:
+			return true
+	for node in get_tree().get_nodes_in_group(BLOCKER_GROUP):
+		var control := node as Control
+		if control != null and control.is_visible_in_tree() and control.get_global_rect().has_point(point):
+			return true
+	return false
 
 func update_drag(id: int, point: Vector2) -> void:
 	if id != finger or finger == -1:

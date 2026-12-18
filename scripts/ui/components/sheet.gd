@@ -5,7 +5,9 @@ signal segment_selected(index: int)
 
 const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
-const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Valley", "facts": "Facts", "stall": "Trade", "market": "Market", "army": "Army", "explore": "Explore"}
+## Stage 2: the Map is the overview (no sheet); Army and Explore stay hosted behind ReleaseGate. The
+## village stall is a section of the Trade sheet (routes_panel.stall_view).
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "facts": "Facts", "army": "Army", "explore": "Explore"}
 
 var frame: PanelContainer
 var content: VBoxContainer
@@ -26,7 +28,6 @@ const EMPTY_HINTS := {
 	"faction": "No one to manage yet.",
 	"build": "Nothing to build here yet.",
 	"routes": "No trade yet. Visit a village stall, then build a Trading post.",
-	"valley": "Walk out of town to see the valley.",
 	"facts": "Nothing to report yet.",
 }
 const PAUSED_HINT := "Paused. Tap ▶ at the top to manage your town."
@@ -110,7 +111,9 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 	_margins = margins
 	_bottom_inset = bottom_inset
 	if not changed:
-		if resized and frame.visible:
+		# A closing sheet (no view) keeps sliding out: re-laying it out here would kill that
+		# tween and park an empty sheet on screen (seen when build mode hides the bottom bar).
+		if resized and frame.visible and views.has(active_view):
 			_layout(false)
 		return
 	active_view = key
@@ -120,7 +123,7 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 		world_hit_area.hide()
 		_animate_out()
 		return
-	title.text = TITLE[key]
+	title.text = str(TITLE.get(key, key.capitalize()))
 	if not frame.visible:
 		frame.position.y = size.y
 	frame.show()

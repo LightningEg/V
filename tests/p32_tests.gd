@@ -130,9 +130,9 @@ func _run() -> void:
 	var route:=town.worker_path(from,Vector3(10,0,-16.5))
 	var clear:=not route.is_empty()
 	for p in route:
-		clear=clear and town.segment_clear(from,p,town.worker_nav) and not Layout.inside_arena(p)
+		clear=clear and town.segment_clear(from,p,town.worker_nav)
 		from=p
-	check(clear,"nonempty worker route avoids arena along every segment")
+	check(clear,"nonempty worker route is clear along every segment")
 
 	var world:=make_world()
 	check(opening(world,"none"),"opening for production and persistence")
@@ -152,17 +152,6 @@ func _run() -> void:
 	world.faction_command("target",-1,"wood",0)
 	run_workers(world,30)
 	check(world.inventory.stock_snapshot()["wood"]==32,"zero target pauses production without consuming resources")
-	check(fund_cost(world,world.settlement.cost("guard_post")) and Build.place(world,"guard_post",Vector2i(14,15),false),"guard post built")
-	var key:=world.settlement.post_key(Vector2i(14,15))
-	check(world.ready_coverage(world.settlement.post_position(key))==0,"empty structure has zero actual protection")
-	check(world.faction_command("guard",0,key,1),"assign specific guard")
-	check(not world.faction_command("guard",1,key,1),"exclusive post occupancy")
-	check(world.ready_guard_count()==0,"traveling guard not ready")
-	run_workers(world,40)
-	check(world.ready_guard_count()==1 and world.ready_coverage(world.settlement.post_position(key))==1,"arrived guard contributes actual coverage")
-	check(world.strategy_command("demolish","",Vector2i(14,15)) and not world.faction.guard_posts.has(0),"demolition clears obsolete assignment")
-	run_workers(world,30)
-	check(world.recruits[0].state!="guarding" and world.ready_guard_count()==0,"removed guard post does not leave phantom protection")
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
 	check(fund_cost(world,world.settlement.cost("ammo_bench")) and Build.place(world,"ammo_bench",Vector2i(8,14),true),"ammo bench for save")
@@ -199,15 +188,6 @@ func _run() -> void:
 	check(Save.clear(path) and Save.read_best(path,cfg).is_empty(),"confirmed reset clears primary and backup")
 	fresh.queue_free()
 	await process_frame
-	# Practice must never start itself or pay a repeatable reward.
-	world.place_hero(Vector3(10,0.8,-10))
-	for walker in world.walkers:
-		walker.damage(999)
-	check(not world.begin_encounter() and world.alive_count()==0,"cleared arena stays cleared until explicit practice")
-	check(world.start_practice() and world.encounter_active and world.alive_count()==3,"opt-in practice restores enemies")
-	check(not world.start_practice(),"cannot restart active practice")
-	world.end_encounter("test")
-	check(not world.practice_reward_earned,"no reward without completing unlocked training")
 	world.queue_free()
 	await process_frame
 	print("P3.2 progression and save: ",n-fail,"/",n)

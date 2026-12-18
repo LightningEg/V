@@ -1,0 +1,206 @@
+extends RefCounted
+## Stage 2 (one map): camera, overview and map glue moved out of bootstrap_world.gd. The master 6.11
+## overview is the town map: the bottom-bar Map button (internal key "valley", kept for saved reveal
+## sets and the teaching step) opens it, a map layer (scripts/ui/map_layer.gd) draws sections, nests,
+## villages, finds and storage with a legend, and a tap opens the Card for what is there: a section
+## (with [Claim this land]), a village (read-only) or a nest. Tapping Map again, pinching in, moving the
+## hero or tapping the hero leaves it. View and input glue only: every change is a sim command.
+const MapLayer = preload("res://scripts/ui/map_layer.gd")
+const CardData = preload("res://scripts/ui/card_data.gd")
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const MAP_CARDS := ["section", "village", "nest", "goal"]
+## How near (m) a tap must be to a nest's centre or a village's post to pick it.
+const PICK_RADIUS := 4.0
+
+func setup(world) -> void:
+	var layer := MapLayer.new()
+	world.hud.add_child(layer)
+	# Behind every HUD panel: map glyphs (＋, ☠, names) must never draw over the top panel or the bottom bar.
+	world.hud.move_child(layer, 0)
+	world.map_layer = layer
+	# The frontier ring (Explore's map) joins the Map once its release opens: zoom out to it.
+	if ReleaseGate.open("frontier"):
+		world.overview.extra_max_size = 6.0 * Valley.SECTION_SIZE
+
+## The Map is the overview outside build mode (build mode uses the overview camera for placing).
+func map_open(world) -> bool:
+	return world.overview.active and not (world.build_mode != null and world.build_mode.active)
+
+## The Map button: open the map (closing any sheet), or leave it.
+func toggle(world) -> void:
+	if map_open(world):
+		set_overview(world, false, true)
+	else:
+		if world.paused_game and not world._planning_available():
+			return
+		if world.hud.menu.visible:
+			world.hud.close_menu()
+		if world.management_open:
+			world.set_management(false)
+		set_overview(world, true, true)
+	world._update_hud()
+
+## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
+func update_camera(world, delta: float = -1.0) -> void:
+	# Follow uses the hero's drawn (interpolated) position; the lead uses the sim velocity.
+	world.camera_rig.step(delta, world.sim.hero.velocity, world.overview.active, world.overview.focus, world.overview.view_size())
+	world.camera_rig.apply(world.camera, world.player.global_position)
+	world.camera_offset = world.camera_rig.follow_offset(world.camera_rig.view_distance)
+	world.overview.follow_size = world.camera_rig.follow_width()
+
+## Free overview map (optional). The follow-cam on the hero is always the default.
+func overview_unlocked(world) -> bool:
+	return world.overview.unlocked(world.sim.clock.seconds())
+
+## smooth: ease the camera between the follow view and the map (player input); otherwise settle at once.
+func set_overview(world, on: bool, smooth: bool = false) -> bool:
+	if on:
+		if not overview_unlocked(world) or world.overview.active:
+			return world.overview.active
+		world.overview.enter(world.sim.hero.position)
+		world.notice = "Map · tap land, a village or a nest · pinch in or tap Map to return."
+	elif world.overview.active:
+		world.overview.leave()
+		world.notice = "Following your hero."
+		if str(world.selection.get("type", "")) in MAP_CARDS and str(world.selection.get("type", "")) != "goal":
+			world.selection = {}
+			world._refresh_selection()
+	if not smooth:
+		update_camera(world)
+	return world.overview.active
+
+## One zoom step from a pinch, magnify gesture or wheel (factor > 1 zooms in). In follow mode it
+## changes the follow distance; pushing out past the farthest distance opens the overview map,
+## and pinching in past the map's smallest size comes back to the hero at the farthest distance.
+func camera_zoom(world, factor: float) -> void:
+	if factor <= 0.0 or is_equal_approx(factor, 1.0):
+		return
+	if not world.overview.active:
+		if world.camera_rig.zoom(factor) and overview_unlocked(world):
+			set_overview(world, true, true)
+		return
+	world.overview.zoom(factor)
+	if not world.overview.active:
+		# The map left by itself (pinched in past its minimum): ease back down to the hero.
+		world.camera_rig.distance = world.camera_rig.distance_max
+		world.notice = "Following your hero."
+
+## Two-finger pinch: fingers together zoom out (enters the Map), apart zoom in.
+func input(world, event: InputEvent) -> void:
+	var factor: float = world.overview.touch_event(event)
+	if factor != 1.0 and world.player.touch_intent.length_squared() <= 0.001 and not world.touch_attack:
+		camera_zoom(world, factor)
+	if event is InputEventMagnifyGesture:
+		camera_zoom(world, event.factor)
+
+## Wheel zoom and dragging the map. Returns true when the event was used here.
+func unhandled_mouse(world, event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
+			camera_zoom(world, 1.0 / 1.12)
+			return true
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP and button.pressed:
+			camera_zoom(world, 1.12)
+			return true
+		return false
+	if event is InputEventMouseMotion and world.overview.active and not (world.build_mode.active and world._build_drag) and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and not world.overview.pinching():
+		# Exact for any projection: the ground under the previous finger point moves to the new one.
+		var before: Variant = world._ground_point(event.position - event.relative)
+		var after: Variant = world._ground_point(event.position)
+		if before != null and after != null:
+			world.overview.pan((before as Vector3) - (after as Vector3))
+		return true
+	return false
+
+## A tap on the ground. On the Map: the hero leaves it; a worker, building or site keeps its card;
+## otherwise a nest, a village, then the section under the finger.
+func select_at_screen(world, screen: Vector2) -> bool:
+	var hit: Variant = world._ground_point(screen)
+	if hit == null:
+		return false
+	var point: Vector3 = hit
+	var on_map := map_open(world)
+	if not world.paused_game and world.overview.active and Rules.planar_delta(point, world.sim.hero.position).length() <= 1.5:
+		set_overview(world, false, true)
+		return true
+	var picked: Dictionary = map_pick(world, point) if on_map else world.select_at_point(point)
+	if world._pin_person >= 0 and str(picked.get("type", "")) == "building":
+		world._pin_to_building(int(picked["id"]))
+		return true
+	world._pin_person = -1
+	world.selection = picked
+	world._refresh_selection()
+	return not world.selection.is_empty()
+
+## What a Map tap picks (see select_at_screen). Fields (single trees) are not picked on the Map.
+func map_pick(world, point: Vector3) -> Dictionary:
+	var picked: Dictionary = world.select_at_point(point)
+	if not picked.is_empty() and str(picked["type"]) != "node":
+		return picked
+	var town = world.settlement
+	var sim = world.sim
+	for i in range(sim.nests.nests.size()):
+		var nest: Dictionary = sim.nests.nests[i]
+		if not nest["cleared"] and town.is_revealed(nest["section"]) and Rules.planar_delta(point, nest["center"]).length() <= PICK_RADIUS:
+			return {"type": "nest", "id": i}
+	var nb = sim.neighbors
+	for id in nb.order:
+		if nb.places.has(id) and nb.found(id) and Rules.planar_delta(point, nb.post(id)).length() <= PICK_RADIUS:
+			return {"type": "village", "id": id}
+	var s: Vector2i = Valley.section_at(point)
+	if not Valley.valid_section(s):
+		return {}
+	# The walk to the nearest hub and back (M4-12: workers' walk times; the card shows it outside every ring).
+	if not world.settlement.is_revealed(s):
+		return {"type": "section", "id": s, "round_trip": -1.0}
+	return {"type": "section", "id": s, "round_trip": Hubs.round_trip(sim, Valley.section_center(s))}
+
+## Card models for the Map's selections and the goal card ({} for anything else).
+func card_model(world) -> Dictionary:
+	var sel: Dictionary = world.selection
+	match str(sel.get("type", "")):
+		"section":
+			return CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
+		"village":
+			return CardData.village(world, str(sel["id"]))
+		"nest":
+			return world.combat.card_model(int(sel["id"]))
+		"goal":
+			return CardData.goal(world)
+	return {}
+
+## A Card button on a Map card. Returns true when it was one (claim goes through the strategy command,
+## exactly like the old Build > Land button).
+func card_action(world, id: String) -> bool:
+	var sel: Dictionary = world.selection
+	# Nest buttons (Lead / Guards / Auto / Retreat) belong to world_combat.gd.
+	if not str(sel.get("type", "")) in MAP_CARDS or str(sel["type"]) == "nest":
+		return false
+	if str(sel["type"]) == "section" and id == "claim":
+		world.strategy_command("claim", "claim", sel["id"])
+		world._refresh_selection()
+	# Stage 3 (M5-01): the goal card's Swap buttons (any ambition, any time).
+	if str(sel["type"]) == "goal" and id.begins_with("ambition_swap_"):
+		var swapped: Dictionary = world._run_command({"cmd": "ambitions", "action": "swap", "slot": int(id.trim_prefix("ambition_swap_"))})
+		world.notice = str(swapped["reason"])
+		if bool(swapped["ok"]):
+			world._save_if_enabled()
+		world._refresh_selection()
+	return true
+
+## Per HUD tick: the map layer, the Map button state, trader routes, and the bottom third kept clear
+## (joystick, context buttons and the interaction pill hide while the Map is open).
+func refresh(world) -> void:
+	var open := map_open(world)
+	world.hud.map_open = open
+	world.map_layer.refresh(world, open, world.hud.navigation_height())
+	world.mobile.joystick.visible = not open
+	if open:
+		world.mobile.joystick.set_enabled(false)
+		world.mobile._buttons.visible = false
+		world.hud.interaction_pill.visible = false
+	world.hud.position_tabs()

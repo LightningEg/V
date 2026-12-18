@@ -146,3 +146,37 @@ All three towns ended at 120/120 storage with 10 scrap. The first claim requires
 Legacy seed 7 reached Settlers at 18.0 minutes on the original head and 24.0 with option (a) alone. Giving the legacy bot directed staffing for its gatherer slots brought the measured time to 20.0 minutes. The economy audit still requires under 22.0 minutes.
 
 After directed staffing, the full economy audit passed 21/21 and the legacy pacing gate passed with sorted times of 20.0, 20.0 and 22.0 minutes. The counts-only rerun reproduced all three results above.
+
+## Stage 1 + 2 re-run (2026-12-18): days-of-use limits, houses-first claim saving, founders move in
+Desktop headless Godot 4.4.1. New modes: `--mode=counts|balance|trade` (counts = PLAN_COUNTS + job counts; balance = only "Balance for me"; trade = balance + Trading post + one Ashforge route). Acceptance: `tests/run_gate.sh --accept` (`tests/stage1_run.gd`, 40 min). Idle is now people-weighted over the last in-game day, a Maker at a station that makes nothing counts as idle.
+
+| mode | seed | first claim | Settlers | hero carry | idle last day / whole run |
+|---|---|---|---|---|---|
+| counts | 1 | 15.4 | 19.7 | 4% | 62% / 20% |
+| counts | 2 | 16.1 | 19.7 | 4% | 41% / 22% |
+| counts | 3 | 16.2 | 21.5 | 4% | 66% / 27% |
+| balance | 1 | 13.5 | 20.1 | 4% | 59% / 22% |
+| balance | 2 | 12.4 | 20.6 | 4% | 64% / 21% |
+| balance | 3 | 12.6 | 20.4 | 4% | 56% / 18% |
+
+Trade mode, 120 min: route at 32.9 / 34.6 / 33.2 min, Engineers 46.0 / not reached / 45.6; the Trader is idle 83–98% after 2–3 trips because storage is full and scrap never rises above the route's sell line (26).
+Legacy gate mode: Settlers [10.69, 11.45, 13.19], median 11.4, outside 15–25 (FAIL). With founders' move-in switched off in a scratch run: [18.0, 18.0, 20.0]. Counts seed 2, `--counts-plan=legacy_order` vs `house_first`: Settlers 25.6 vs 19.7.
+Carry share: hero 80% at the audit → 4% now (the hero no longer auto-deposits; workers haul).
+
+## Stage 3 + playtest pass (2026-12-18): Ambitions, growth, two roads to Engineers, full-storage fix
+Desktop headless Godot 4.4.1, after the Stage 3 merge and the playtest fixes (s3-integrate e6cb6b9). No device.
+
+`tests/stage1_run.gd` (`run_gate.sh --accept`), 14/18:
+
+| mode | seed | first claim | Settlers | hero carry | idle last day |
+|---|---|---|---|---|---|
+| counts | 1 | 15.4 | 20.0 | 5% | 35% |
+| counts | 2 | 16.1 | 19.4 | 4% | 54% ✗ |
+| counts | 3 | 16.2 | 21.2 | 4% | 50% ✗ |
+| balance | 1 | 13.5 | 20.2 | 4% | 35% |
+| balance | 2 | 12.4 | 20.5 | 4% | 72% ✗ |
+| balance | 3 | 12.6 | 21.6 | 4% | 60% ✗ |
+
+Trade mode, 120 min (`m7_report --mode=trade --minutes=120`, one seed per run): Engineers 45.6 / 44.3 / 47.8 min (target 60–100: missed, early; owner question logs/14 §6 Q9). Seed 1: first claim 13.5, Settlers 20.2, first route 34.1, clearing 34.9, 7 ambitions done, 26 people; gatherer idle 88% on the last day (top reason "no route"), 80 trades, 761 coins.
+Legacy gate mode: Settlers [10.51, 10.94, 13.40], median 10.9, outside 15–25 (FAIL, unchanged cause: founders move in; logs/14 §6 Q10).
+The full-storage fix (people carry an unstorable load to a site that needs it) left Settlers unchanged on every seed.

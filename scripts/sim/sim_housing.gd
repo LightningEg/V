@@ -6,10 +6,12 @@ extends RefCounted
 ## supplies only stop growth: no promotion, no wanderer choosing that house, and its residents
 ## don't count toward the next settlement tier; nobody's tier ever drops (PD-19). Everything is deterministic and runs in simulated time only.
 const Content = preload("res://scripts/core/content.gd")
+## Stage 3, M5-02: newcomers from three sources under one daily limit.
+const Growth = preload("res://scripts/sim/sim_growth.gd")
 const NAMES: Array = ["Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gala", "Hux", "Ines", "Jory", "Kit", "Lena", "Milo", "Nell", "Oren", "Pia", "Quin", "Rhea", "Sol", "Tove", "Ugo", "Vera", "Wren", "Xan", "Yara", "Zed", "Alma", "Bo", "Cass", "Dara", "Eli", "Faye"]
 const BUFFER_DAYS := 2
 ## Where wanderers appear: the end of the road (south), walking in to their home.
-const ROAD_ENTRY := Vector3(0.0, 0.0, 20.0)
+const ROAD_ENTRY := Growth.ROAD_ENTRY
 ## Weak: SimWorld owns this object, a strong reference back would leak both at exit.
 var _world_ref: WeakRef
 var sim:
@@ -19,8 +21,13 @@ var content: Dictionary = {}
 ## house id -> {"supplies": {good: n}, "consumed": {good: n}, "missed_days": n}
 var houses: Dictionary = {}
 var settlement_tier := "survivors"
+## Newcomers who walked in (wanderers and village migrants).
 var wanderers_total := 0
+## The last day anyone arrived, and how many arrived that day (M5-02: the shared daily limit).
 var last_arrival_day := -1
+var arrivals_on_day := 0
+## Village id -> the day its last migrant arrived (M5-02).
+var migrant_days: Dictionary = {}
 var last_day := 0
 
 func configure(world) -> void:
@@ -139,6 +146,14 @@ func supplied(id: String) -> bool:
 			return false
 	return true
 
+## Owner decision "Houses first": some built house is not supplied, so it waits on goods (the claim is not
+## saved for until none does). Derived.
+func houses_waiting() -> bool:
+	for id in house_ids():
+		if not supplied(id):
+			return true
+	return false
+
 func room_for(id: String, good: String) -> int:
 	var building := building_of(id)
 	if building.is_empty():
@@ -149,8 +164,13 @@ func room_for(id: String, good: String) -> int:
 func accept(id: String, good: String, amount: int) -> int:
 	var moved := mini(maxi(amount, 0), room_for(id, good))
 	if moved > 0:
+		var was_supplied := supplied(id)
 		var state := state_of(id)
 		state["supplies"][good] = supply_count(id, good) + moved
+		if not was_supplied and supplied(id) and building_of(id).get("kind", "") == "house":
+			# "Founders move in": a house that just became supplied takes shelter residents into its free
+			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
+			refresh()
 	return moved
 
 func supply_total(id: String) -> int:
@@ -202,11 +222,34 @@ func assign_beds() -> void:
 			worker.house_id = ""
 		if worker.house_id != "":
 			counts[worker.house_id] = int(counts.get(worker.house_id, 0)) + 1
+	_move_in(counts)
 	for worker in sim.workers:
 		if worker.house_id != "" or worker.health_status == "dead":
 			continue
 		for id in house_ids():
 			if int(counts.get(id, 0)) < beds_of(building_of(id)):
+				worker.house_id = id
+				counts[id] = int(counts.get(id, 0)) + 1
+				break
+
+## Owner decision "Founders move in" (Stage 1 finish C): anyone living in a shelter (the founders first of
+## all) moves into a free bed of a supplied house, lowest house id and lowest worker id first, so they count
+## toward the settlement tier. Only free beds are taken (capacities stay finite); the shelter bed left behind
+## can take a newcomer. Nobody moves out of a house. `counts`: house id -> residents (kept up to date).
+func _move_in(counts: Dictionary) -> void:
+	var open: Array = []
+	for id in house_ids():
+		var building := building_of(id)
+		if building["kind"] == "house" and supplied(id) and int(counts.get(id, 0)) < beds_of(building):
+			open.append(id)
+	if open.is_empty():
+		return
+	for worker in sim.workers:
+		if worker.house_id == "" or worker.health_status == "dead" or building_of(worker.house_id).get("kind", "") != "shelter":
+			continue
+		for id in open:
+			if int(counts.get(id, 0)) < beds_of(building_of(id)):
+				counts[worker.house_id] = int(counts.get(worker.house_id, 0)) - 1
 				worker.house_id = id
 				counts[id] = int(counts.get(id, 0)) + 1
 				break
@@ -303,42 +346,12 @@ func on_day(day: int) -> void:
 			state["missed_days"] = int(state["missed_days"]) + 1
 	update_settlement_tier()
 	update_people()
-	try_wanderer(day)
+	Growth.on_dawn(sim, day)
 
-## At most one wanderer per day: needs a free bed in a supplied house, food in storage and
-## a free bed under the bed count. They walk in along the road (GDD 4.6).
+## One wanderer, within the day's shared limit (M5-02): needs a free bed in a supplied house and food
+## above the reserve. They walk in along the road (GDD 4.6). Dawn arrivals go through Growth.on_dawn.
 func try_wanderer(day: int) -> bool:
-	if day <= last_arrival_day:
-		return false
-	var home := ""
-	for id in house_ids():
-		if free_beds(id) > 0 and supplied(id):
-			home = id
-			break
-	if home.is_empty() or sim.inventory.available("food") < 1:
-		return false
-	if sim.faction.living_count() >= population_cap():
-		return false
-	var arrival: int = sim.faction.arrive()
-	if arrival < 0:
-		return false
-	var worker = sim.admit_worker(arrival)
-	worker.house_id = home
-	var entry := ROAD_ENTRY
-	if sim.settlement.worker_path(entry, sim.settlement.HQ).is_empty():
-		entry = worker.home
-	worker.position = entry
-	worker._start_role()
-	last_arrival_day = day
-	wanderers_total += 1
-	var event := {"type": "wanderer_arrived", "id": arrival, "house": home}
-	var hint: Dictionary = sim.neighbors.wanderer_hint()
-	if not hint.is_empty():
-		event["hint"] = hint["text"]
-		event["hint_village"] = hint["id"]
-	sim.emit_event(event)
-	refresh()
-	return true
+	return Growth.arrive(sim, day, "wanderer")
 
 # --- identity -----------------------------------------------------------------
 func trait_ids_from(content_data: Dictionary) -> Array:
@@ -424,7 +437,18 @@ static func default_data(town) -> Dictionary:
 		var spec: Dictionary = town.spec(b["kind"])
 		if not spec.is_empty() and spec["role"] == "house":
 			houses["%s_%d_%d" % [b["kind"], b["anchor"].x, b["anchor"].y]] = {"supplies": {}, "consumed": {}, "missed_days": 0}
-	return {"houses": houses, "tier": "survivors", "wanderers": 0, "last_arrival": -1, "last_day": 0}
+	return {"houses": houses, "tier": "survivors", "wanderers": 0, "last_arrival": -1, "last_day": 0, "arrivals": 0, "migrants": {}}
+
+## M5-02 counters (save v33): arrivals on the last arrival day (0..8) and village -> last migrant day.
+static func valid_growth(data: Dictionary) -> bool:
+	if not data.get("arrivals") is int or int(data["arrivals"]) < 0 or int(data["arrivals"]) > 8:
+		return false
+	if not data.get("migrants") is Dictionary:
+		return false
+	for id in data["migrants"]:
+		if not id is String or not data["migrants"][id] is int or int(data["migrants"][id]) < 0 or int(data["migrants"][id]) > 1000000000:
+			return false
+	return true
 
 ## Structural check of saved housing data against the restored layout (before any world is touched).
 static func valid_data(data: Variant, town, content: Dictionary) -> bool:
@@ -433,6 +457,8 @@ static func valid_data(data: Variant, town, content: Dictionary) -> bool:
 	for key in ["wanderers", "last_arrival", "last_day"]:
 		if not data.get(key) is int or int(data[key]) < -1 or int(data[key]) > 1000000000:
 			return false
+	if not valid_growth(data):
+		return false
 	var expected: Dictionary = default_data(town)["houses"]
 	if data["houses"].size() != expected.size():
 		return false
@@ -449,7 +475,7 @@ static func valid_data(data: Variant, town, content: Dictionary) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"houses": houses.duplicate(true), "tier": settlement_tier, "wanderers": wanderers_total, "last_arrival": last_arrival_day, "last_day": last_day}
+	return {"houses": houses.duplicate(true), "tier": settlement_tier, "wanderers": wanderers_total, "last_arrival": last_arrival_day, "last_day": last_day, "arrivals": arrivals_on_day, "migrants": migrant_days.duplicate()}
 
 func restore(data: Dictionary) -> bool:
 	if not data.get("houses") is Dictionary or not data.get("tier") in Content.TIER_IDS:
@@ -457,6 +483,8 @@ func restore(data: Dictionary) -> bool:
 	for key in ["wanderers", "last_arrival", "last_day"]:
 		if not data.get(key) is int or int(data[key]) < -1 or int(data[key]) > 1000000000:
 			return false
+	if not valid_growth(data):
+		return false
 	var valid := {}
 	for id in house_ids():
 		valid[id] = true
@@ -480,6 +508,8 @@ func restore(data: Dictionary) -> bool:
 	apply_hq_storage()
 	wanderers_total = int(data["wanderers"])
 	last_arrival_day = int(data["last_arrival"])
+	arrivals_on_day = int(data["arrivals"])
+	migrant_days = data["migrants"].duplicate()
 	last_day = int(data["last_day"])
 	sim.settlement.tier = settlement_tier
 	return true

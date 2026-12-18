@@ -98,10 +98,11 @@ func _building_card() -> void:
 	for b in world.selection_card.card.find_children("*", "Button", true, false):
 		all_text += (b as Button).text.to_lower()
 	check(not all_text.contains("priority") and not "priority_button" in world.selection_card and not world.selection_card.has_signal("priority_cycle"), "no priority control remains on the card")
-	# The stock-limit stepper sends jobs/max_stock (+2 per step, as the old Limit buttons did).
-	var before: int = int(world.sim.job_board.max_stock.get("planks", -1))
+	# The stock-limit stepper sends jobs/max_stock (+2 per step, as the old Limit buttons did), starting
+	# from the limit in force (Stage 1: the auto limit until the player sets one).
+	var before: int = world.sim.job_board.effective_limit("planks")
 	world._card_action("limit_up")
-	check(int(world.sim.job_board.max_stock.get("planks", -1)) == before + 2, "the stock-limit stepper sends jobs/max_stock")
+	check(int(world.sim.job_board.max_stock.get("planks", -1)) == before + 2 and world.sim.job_board.effective_limit("planks") == before + 2, "the stock-limit stepper sends jobs/max_stock")
 	var step_buttons: Array = world.selection_card.card.find_children("*", "Button", true, false)
 	var stepper_plus: Button = null
 	for b in step_buttons:
@@ -260,7 +261,7 @@ func _size_pass() -> void:
 		world.display_profile.choose_text(percent, "", false)
 		world.hud.set_text_size(percent)
 		var small := [0, 0]
-		for view in ["faction", "build", "routes", "valley", "facts", "gear", "chains", "groups"]:
+		for view in ["faction", "build", "routes", "facts", "gear", "chains", "groups"]:
 			if view == "facts":
 				world.facts_panel.set_mode(1)
 			world.set_management(true, view)
@@ -277,7 +278,7 @@ func _size_pass() -> void:
 			world.hud._show_menu_page(page)
 			world._touch_pass_tick = -1000
 			world._update_hud()
-			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.routes_panel, world.groups_panel, world.chains_panel, world.selection_card]:
+			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.routes_panel, world.chains_panel, world.selection_card]:
 				var counts: Array = TouchSizes.audit(ui_root)
 				small[0] += int(counts[0])
 				small[1] += int(counts[1])
@@ -458,7 +459,9 @@ func _teaching() -> void:
 	check(hud.objective_line.text.begins_with("6/7 · Walk east to explore"), "house and well move the row to the walk east step")
 	world.place_hero(Vector3(21.5, 0.8, 4.0))
 	_tick_ui(world)
-	check(hud.objective_line.text.begins_with("7/7 · Trade with a village") and world.ui_teaching.walked, "walking 20 m east completes the explore step")
+	# Playtest fix (2026-12-18): with no village found yet the trade step says where to find one.
+	var found: bool = world.sim.neighbors.order.any(func(id): return world.sim.neighbors.found(id))
+	check(hud.objective_line.text.begins_with("7/7 · Trade with a village" if found else "7/7 · Find a village") and world.ui_teaching.walked, "walking 20 m east completes the explore step: %s" % hud.objective_line.text)
 	# Save and an old save, from a town that has a Camp and a sawmill only (the later steps are done in the live world).
 	check(world.ui_teaching.done.has("house_well") and world.ui_teaching.done.has("explore"), "the live world has done the house and well and the walk")
 	var small := await _fresh_world()
@@ -518,7 +521,7 @@ func _clean_rules() -> void:
 	var world: World = made[0]
 	world.paused_game = false
 	world.close_guide()
-	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "valley": world.valley_panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "groups": world.groups_panel.panel, "gear": world.strategy_panel.gear_panel}
+	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "gear": world.strategy_panel.gear_panel}
 	for key in views:
 		world.facts_panel.set_mode(1 if key == "facts" else 0)
 		world.set_management(true, key)

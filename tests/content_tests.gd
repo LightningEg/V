@@ -17,6 +17,12 @@ func mutated(content: Dictionary, mutator: Callable) -> String:
 	var copy: Dictionary = content.duplicate(true)
 	mutator.call(copy)
 	return Content.validate(copy)
+## A building's entry by id (Stage 2 removed the guard post, so fixed indices shifted).
+static func building(c: Dictionary, id: String) -> Dictionary:
+	for b in c["buildings"]["buildings"]:
+		if str(b["id"]) == id:
+			return b
+	return {}
 func _run() -> void:
 	var content := Content.load_all()
 	check(not content.is_empty() and Content.validate(content).is_empty(), "shipped content loads and validates")
@@ -64,11 +70,11 @@ func _run() -> void:
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (the well) may take nothing in")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][8]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
 	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
-	check(not mutated(content, func(c): c["buildings"]["buildings"][10]["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
+	check(not mutated(content, func(c): building(c, "smelter")["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["depot"]).is_empty(), "the starting crate cannot hold a blueprint for a building that needs none")
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["gold_mine"]).is_empty(), "the starting crate cannot name an unknown building")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][3]["inputs"] = {"planks": 11, "metal": 11}).is_empty(), "a station's buffers must hold one whole cycle of each recipe")
-	check(not mutated(content, func(c): c["buildings"]["buildings"][5]["levels"][0]["capacity"] = 99).is_empty(), "hut storage must not shrink with level")
+	check(not mutated(content, func(c): building(c, "camp")["levels"][0]["capacity"] = 99).is_empty(), "hut storage must not shrink with level")
 	# M1-06: the three huts are one Camp; a Camp needs Gatherer slots, a reach and a growing capacity.
 	var camp_index := 0
 	for i in range(content["buildings"]["buildings"].size()):

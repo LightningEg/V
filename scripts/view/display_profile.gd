@@ -4,6 +4,8 @@ const MODES=["battery","balanced","detail"]
 const TEXT_SCALES=[100,115,130]
 var mode:="balanced"
 var text_scale:=100
+## Stage 3 (M5-06, master U33): the dawn card can be turned off in Settings; kept next to the display profile.
+var dawn_card:=true
 var persisted:=false
 func load_setting(path: String=PATH) -> void:
 	var cfg:=ConfigFile.new()
@@ -14,6 +16,9 @@ func load_setting(path: String=PATH) -> void:
 		var scale: Variant=cfg.get_value("display","text_scale",100)
 		if scale is int and TEXT_SCALES.has(scale):
 			text_scale=scale
+		var dawn: Variant=cfg.get_value("display","dawn_card",true)
+		if dawn is bool:
+			dawn_card=dawn
 func apply(world) -> void:
 	var sun:=world.get_node_or_null("Sun") as DirectionalLight3D
 	if sun!=null:
@@ -34,6 +39,7 @@ func choose(value: String,world,path: String=PATH,save: bool=true) -> bool:
 		var cfg:=ConfigFile.new()
 		cfg.set_value("display","profile",mode)
 		cfg.set_value("display","text_scale",text_scale)
+		cfg.set_value("display","dawn_card",dawn_card)
 		persisted=cfg.save(path)==OK
 	return true
 func cycle(world,save: bool=true) -> void:
@@ -49,7 +55,19 @@ func choose_text(value: int,path: String=PATH,save: bool=true) -> bool:
 		cfg.load(path)
 		cfg.set_value("display","profile",mode)
 		cfg.set_value("display","text_scale",text_scale)
+		cfg.set_value("display","dawn_card",dawn_card)
 		persisted=cfg.save(path)==OK
 	return true
 func cycle_text(save: bool=true) -> void:
 	choose_text(TEXT_SCALES[(TEXT_SCALES.find(text_scale)+1)%TEXT_SCALES.size()],PATH,save)
+
+## Stage 3: dawn card on/off.
+func choose_dawn(value: bool,path: String=PATH,save: bool=true) -> void:
+	dawn_card=value
+	if save:
+		var cfg:=ConfigFile.new()
+		cfg.load(path)
+		cfg.set_value("display","profile",mode)
+		cfg.set_value("display","text_scale",text_scale)
+		cfg.set_value("display","dawn_card",dawn_card)
+		persisted=cfg.save(path)==OK

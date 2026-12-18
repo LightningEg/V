@@ -50,10 +50,13 @@ static func step(w, sim, delta: float) -> void:
 				w.job = {}
 				w.state = "waiting"
 			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
-				# A Maker leaves a station at once for a site that can take work (sites come first), and
-				# leaves one that cannot work (no inputs / output full) for any carry job.
+				# A Maker leaves a station at once for a site that can take work (sites come first, unless the
+				# houses or the next plan wait for this station's product: SimJobBoard.urgent_station), and
+				# leaves one that cannot work (no inputs / output full) for any carry job. Stage 1: it also
+				# leaves a station whose product reached its stock limit, or whose product nothing uses while
+				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave).
 				var here = sim.stations[w.job["station"]]
-				if sim.job_board.best_build_site(w) != "" or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()):
+				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here):
 					w.job = {}
 					w.task = ""
 					w._pick_task()
@@ -137,11 +140,18 @@ static func _pickup(w, sim) -> void:
 	var room: int = w.cap - w.cargo
 	var amount := mini(int(job["qty"]), room)
 	var got := 0
+	var guarded := 0
 	match str(job["from"]["type"]):
 		"holder":
 			if str(job["to"]["type"]) == "site":
 				# Reserved goods: only for this site, counted against its reservation.
 				got = sim.inventory.take_reserved(job["from"]["id"], good, amount, job["to"]["id"]) if sim.sites.has(job["to"]["id"]) else 0
+			elif str(job["to"]["type"]) == "holder" and not w.route_def.has("good"):
+				# Storage to storage (Camp stock, keep rules): the goods stay in stock, so no reserve limit.
+				# The reserve / site-promised part stays on the ledger as protected goods in transit.
+				var split: Dictionary = sim.inventory.move_out(job["from"]["id"], good, amount)
+				got = int(split["moved"])
+				guarded = int(split["protected"])
 			else:
 				got = sim.inventory.take_from_holder(job["from"]["id"], good, amount)
 		"station":
@@ -152,6 +162,7 @@ static func _pickup(w, sim) -> void:
 		return
 	w.cargo = got
 	w.cargo_kind = good
+	w.cargo_protected = guarded
 	w.job["qty"] = got
 	var dest: Vector3 = sim.job_board.point_of(job["to"])
 	_go(w, dest, "to_dest")
@@ -168,7 +179,11 @@ static func _deliver(w, sim) -> void:
 				w.cargo -= sim.stations[end["id"]].accept_input(good, w.cargo)
 		"site":
 			if sim.sites.has(end["id"]):
-				w.cargo -= sim.sites[end["id"]].accept(good, w.cargo)
+				var accepted: int = sim.sites[end["id"]].accept(good, w.cargo)
+				w.cargo -= accepted
+				if bool(job.get("own_cargo", false)) and accepted > 0:
+					# A stored-nowhere load (full storage) went straight in: it replaces reserved stock.
+					sim.inventory.release_partial(end["id"], good, accepted)
 		"house":
 			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
 		"lamp":
@@ -177,7 +192,7 @@ static func _deliver(w, sim) -> void:
 			sim.strategy.add_gear(good, w.cargo)
 			w.cargo = 0
 		"holder":
-			w.cargo -= sim.inventory.receive_worker(good, w.cargo, end["id"])
+			w.store_cargo(sim.inventory, sim.inventory.receive_worker(good, w.cargo, end["id"]))
 		"locker":
 			var moved := mini(w.cargo, sim.strategy.locker_capacity() - sim.strategy.ammo_locker)
 			if moved > 0:
@@ -190,6 +205,7 @@ static func _deliver(w, sim) -> void:
 		w._begin_return()
 		return
 	w.cargo_kind = ""
+	w.cargo_protected = 0
 	w.state = "waiting"
 	if w.role in w.TASK_ROLES and w.requested_role == w.role:
 		# Task roles choose again after every delivery (the most needed work may have changed).

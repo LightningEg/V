@@ -19,6 +19,9 @@ var cache_capacity := 40
 ## Materials promised to construction sites: still sitting in holders, but nobody
 ## else may spend them. site id -> {kind: units not yet picked up for the site}.
 var _site_reserved: Dictionary = {}
+## Protected goods (reserve or site promises) a mover carries between two holders (take_for_move):
+## counted with the stock for the reserve and the promises until settle_move puts them back.
+var _moving := _zeros()
 var _cache := _zeros()
 ## Protected reserve per good. Assigning a partial dictionary pads the other goods with zero.
 var reserves: Dictionary = _zeros():
@@ -151,6 +154,51 @@ func take_from_holder(id: String, kind: String, amount: int) -> int:
 	_holders[id]["stock"][kind] -= moved
 	return moved
 
+## Stage 1: take goods out of a holder to carry them into another storage holder (a Camp's store into a
+## warehouse, a keep rule). The goods stay the town's stock, so the reserve and the site promises do not
+## limit the move (take_from_holder would refuse them and a full Camp could never be emptied).
+## The part of the load beyond available() is protected: it stays on the ledger as goods in transit
+## (_moving) until it is put back into a holder, so a loss in transit can never touch it.
+func take_for_move(id: String, kind: String, amount: int) -> int:
+	return move_out(id, kind, amount)["moved"]
+
+## take_for_move with the split: {"moved": units out of the holder, "protected": of those, units that
+## belong to the reserve or a site promise and must come back into storage (settle_move)}.
+func move_out(id: String, kind: String, amount: int) -> Dictionary:
+	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
+		return {"moved": 0, "protected": 0}
+	var free_before := available(kind)
+	var moved := mini(amount, int(_holders[id]["stock"][kind]))
+	var guarded := maxi(0, moved - free_before)
+	_holders[id]["stock"][kind] -= moved
+	_moving[kind] += guarded
+	return {"moved": moved, "protected": guarded}
+
+## Protected goods a mover put back into storage (or returned): they leave the in-transit count.
+func settle_move(kind: String, amount: int) -> int:
+	if not KINDS.has(kind) or amount <= 0:
+		return 0
+	var settled := mini(amount, int(_moving[kind]))
+	_moving[kind] -= settled
+	return settled
+
+## Protected units of a good currently in a mover's hands (reserve / site goods between two holders).
+func moving(kind: String) -> int:
+	return int(_moving.get(kind, 0))
+
+func moving_snapshot() -> Dictionary:
+	return _moving.duplicate()
+
+## Rebuild the in-transit count from the movers' records (load). Every unit must be a known good.
+func restore_moving(data: Dictionary) -> bool:
+	var fresh := _zeros()
+	for kind in data:
+		if not KINDS.has(kind) or not data[kind] is int or int(data[kind]) < 0:
+			return false
+		fresh[kind] = int(data[kind])
+	_moving = fresh
+	return true
+
 # --- construction reservations -------------------------------------------------
 func site_reserved_total(kind: String) -> int:
 	var total := 0
@@ -211,7 +259,7 @@ func restore_site_reservations(data: Dictionary) -> bool:
 				return false
 			sums[kind] += int(data[id][kind])
 	for kind in KINDS:
-		if sums[kind] > _total_of(kind):
+		if sums[kind] > _total_of(kind) + int(_moving[kind]):
 			return false
 	_site_reserved = data.duplicate(true)
 	return true
@@ -373,7 +421,7 @@ func cache_snapshot() -> Dictionary:
 func cache_stock(kind: String, amount: int) -> int:
 	if not KINDS.has(kind) or amount <= 0:
 		return 0
-	var moved := maxi(0, mini(amount, mini(_total_of(kind) - int(reserves.get(kind, 0)) - site_reserved_total(kind), cache_capacity - cache_total())))
+	var moved := maxi(0, mini(amount, mini(available(kind), cache_capacity - cache_total())))
 	moved = _take(kind, moved)
 	_cache[kind] += moved
 	return moved
@@ -396,7 +444,7 @@ func discard_surplus(kind: String, source: String, amount: int) -> int:
 		"cargo": stack = _cargo
 		"cache": stack = _cache
 		"stock":
-			var removable := maxi(0, mini(amount, _total_of(kind) - int(reserves.get(kind, 0)) - site_reserved_total(kind)))
+			var removable := maxi(0, mini(amount, available(kind)))
 			return _take(kind, removable)
 		_: return 0
 	var removed := maxi(0, mini(amount, int(stack[kind]) - floor_amount))
@@ -412,7 +460,10 @@ func free_storage() -> int:
 func available(kind: String) -> int:
 	if not KINDS.has(kind):
 		return 0
-	return maxi(0, _total_of(kind) - int(reserves.get(kind,0)) - site_reserved_total(kind))
+	# Protected goods in a mover's hands still count against the reserve and the promises, but
+	# never more than what physically sits in the holders can be spent.
+	var physical := _total_of(kind)
+	return maxi(0, mini(physical, physical + int(_moving[kind]) - int(reserves.get(kind,0)) - site_reserved_total(kind)))
 
 ## Worker drop-off. With a holder id the goods go into that holder only (partial
 ## if it is full); without one they fill holders in order.

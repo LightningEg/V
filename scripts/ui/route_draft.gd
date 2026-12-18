@@ -1,4 +1,5 @@
 extends RefCounted
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 ## M4-05: the route being edited in the Trade sheet. Pure data: the panel draws it and sends one `route_save` command.
 ## A draft has 1 or 2 villages. Home loads one good (up to N, leaving at least F at home). Each village unloads
 ## one good (keeping K) and loads one good (up to N, until home stock reaches U).
@@ -18,7 +19,7 @@ static func opened_villages(nb) -> Array:
 static func sells_to(nb, village: String, kinds) -> Array:
 	var out: Array = [""]
 	for g in nb.def(village).get("wants", {}):
-		if kinds.has(g):
+		if kinds.has(g) and ReleaseGate.good_shown(nb.sim, str(g)):
 			out.append(g)
 	return out
 

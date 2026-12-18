@@ -31,7 +31,7 @@ static func load_data(path: String = PATH) -> Dictionary:
 static func merge_content(data: Dictionary, content: Dictionary) -> void:
 	data["content"] = content
 	var flat := {}
-	for id in ["depot", "guard_post", "workshop"]:
+	for id in ["depot", "workshop"]:
 		var spec := Content.building(content, id)
 		var level: Dictionary = spec["levels"][0]
 		var entry := {}
@@ -198,13 +198,13 @@ static func validate(data: Dictionary) -> String:
 		return "Invalid ammo recipe"
 	if not strategy.get("upgrades") is Dictionary:
 		return "Missing upgrades"
-	for id in ["tool","logistics","guard_training","hauler","ranged","armor"]:
+	for id in ["tool","logistics","hauler","ranged","armor"]:
 		if not strategy["upgrades"].get(id) is Dictionary:
 			return "Missing upgrade "+id
 		for kind in ["wood","scrap"]:
 			if not _positive(strategy["upgrades"][id].get(kind)) or fmod(float(strategy["upgrades"][id][kind]),1.0)!=0.0:
 				return "Invalid upgrade cost"
-	for id in ["depot","guard_post","workshop"]:
+	for id in ["depot","workshop"]:
 		if not data["buildings"].get(id) is Dictionary:
 			return "Missing building "+id
 		for kind in ["wood","scrap"]:
@@ -221,28 +221,11 @@ static func validate(data: Dictionary) -> String:
 	if not data.get("threats") is Dictionary:
 		return "Missing threats"
 	var threats: Dictionary=data["threats"]
-	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food"]:
+	# Stage 2: raids, the gate and the deaths budget are gone; the opportunity sites and treatment stay.
+	for key in ["heal_food","heal_wood","rescue_food"]:
 		if not _positive(threats.get(key)):
 			return "Invalid threats."+key
-	for key in ["raid_land","raid_units"]:
-		if not threats.get(key) is Array or threats[key].size()!=3:
-			return "Invalid finite raid list"
-		for value in threats[key]:
-			if not _positive(value) or fmod(float(value),1.0)!=0.0:
-				return "Invalid raid number"
-	if not threats.get("raid_rewards") is Array or threats["raid_rewards"].size()!=3:
-		return "Invalid finite raid reward list"
-	for reward in threats["raid_rewards"]:
-		if not reward is Dictionary or reward.is_empty():
-			return "Raid rewards are goods"
-		for kind in reward:
-			if not ["wood","scrap","food"].has(kind) or not _positive(reward[kind]) or fmod(float(reward[kind]),1.0)!=0.0:
-				return "Invalid raid reward goods"
-	if threats["raid_land"]!=[2.0,4.0,6.0] and threats["raid_land"]!=[2,4,6]:
-		return "Invalid raid unlock milestones"
-	if int(threats["raid_units"].max())>6:
-		return "Too many raid actors"
-	for key in ["cache_reward","trade_cost","trade_reward","patrol_reward"]:
+	for key in ["cache_reward","trade_cost","trade_reward"]:
 		if not threats.get(key) is Dictionary:
 			return "Missing opportunity terms"
 		for kind in threats[key]:
@@ -279,6 +262,43 @@ static func validate(data: Dictionary) -> String:
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem
+	var ambitions_problem := validate_ambitions(data.get("ambitions"))
+	if not ambitions_problem.is_empty():
+		return ambitions_problem
+	var land_problem := validate_land_and_growth(data)
+	if not land_problem.is_empty():
+		return land_problem
+	return ""
+
+## Stage 3 (M4-11, M4-12, M5-02): the growing claim cost, the hub ring and the daily newcomer limit.
+## The numbers are the cards' (approved); this only checks their shape and order.
+static func validate_land_and_growth(data: Dictionary) -> String:
+	var expansion: Dictionary = data["expansion"]
+	if not _positive(expansion.get("step_sections")) or fmod(float(expansion["step_sections"]), 1.0) != 0.0:
+		return "expansion.step_sections must be a whole number above zero"
+	if not expansion.get("step") is Dictionary:
+		return "Missing expansion.step"
+	for kind in expansion["step"]:
+		if not kind in ["wood", "scrap", "food"] or not (expansion["step"][kind] is int or expansion["step"][kind] is float) or float(expansion["step"][kind]) < 0.0 or fmod(float(expansion["step"][kind]), 1.0) != 0.0:
+			return "Invalid expansion.step." + str(kind)
+	if not _positive(expansion.get("hub_ring_seconds")) or float(expansion["hub_ring_seconds"]) > 120.0:
+		return "expansion.hub_ring_seconds must be above 0 and at most 120"
+	var growth: Variant = data.get("growth")
+	if not growth is Dictionary:
+		return "Missing section: growth"
+	for key in ["per_day", "per_day_engineers"]:
+		if not _positive(growth.get(key)) or fmod(float(growth[key]), 1.0) != 0.0 or float(growth[key]) > 4.0:
+			return "growth.%s must be a whole number 1-4" % key
+	if int(growth["per_day_engineers"]) < int(growth["per_day"]):
+		return "growth.per_day_engineers must not be below growth.per_day"
+	var every: Variant = growth.get("migrant_every_days")
+	if not every is Dictionary:
+		return "Missing growth.migrant_every_days"
+	for key in ["friendly", "trusted"]:
+		if not _positive(every.get(key)) or fmod(float(every[key]), 1.0) != 0.0:
+			return "growth.migrant_every_days.%s must be a whole number of days" % key
+	if int(every["trusted"]) > int(every["friendly"]):
+		return "Trusted villages send migrants at least as often as Friendly ones"
 	return ""
 
 static func validate_clock(clock: Variant) -> String:
@@ -339,6 +359,22 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
 		return "camera overview sizes must satisfy min <= size <= max"
+	return validate_follow_camera(cam)
+
+## Master 6.11 follow camera (perspective). The keys are optional so older balance files that only
+## carry height/offset_z keep working (the rig derives pitch and distance from them); when present
+## they must make a sane rig: FOV 20-70 deg, pitch 45-85 deg (lower shows the horizon on tall phones), min <= distance <= max, small lead.
+static func validate_follow_camera(cam: Dictionary) -> String:
+	var limits := {"fov": [20.0, 70.0], "pitch": [45.0, 85.0], "distance": [4.0, 40.0], "distance_min": [4.0, 40.0], "distance_max": [4.0, 40.0], "focus_ahead": [0.0, 6.0], "lead": [0.0, 4.0], "zoom_ease_seconds": [0.0, 1.0], "transition_seconds": [0.0, 2.0]}
+	for key in limits:
+		if not cam.has(key):
+			continue
+		var value: Variant = cam[key]
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) < float(limits[key][0]) or float(value) > float(limits[key][1]):
+			return "Invalid camera.%s (%s..%s)" % [key, str(limits[key][0]), str(limits[key][1])]
+	var dist := float(cam.get("distance", Vector2(float(cam.get("offset_z", 14.0)), float(cam.get("height", 14.0))).length()))
+	if float(cam.get("distance_min", dist)) > dist or float(cam.get("distance_max", dist)) < dist:
+		return "camera follow distances must satisfy distance_min <= distance <= distance_max"
 	return ""
 
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
@@ -366,12 +402,15 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 			return "Invalid jobs.building_weights." + key
 	if not _positive(jobs.get("request_fraction")) or float(jobs["request_fraction"]) > 1.0:
 		return "Invalid jobs.request_fraction"
-	var limits: Variant = jobs.get("default_max_stock", {})
-	if not limits is Dictionary:
-		return "Invalid jobs.default_max_stock"
-	for good in limits:
-		if not good in ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"] or not (limits[good] is int or limits[good] is float) or float(limits[good]) < 0.0 or float(limits[good]) != floor(float(limits[good])):
-			return "Invalid jobs.default_max_stock." + str(good)
+	# Stage 1 (G1): stock limits are days of use with a floor; the player's overrides live in the save.
+	if not _positive(jobs.get("stock_days")) or float(jobs["stock_days"]) > 30.0:
+		return "Invalid jobs.stock_days (0 < days <= 30)"
+	var floors: Variant = jobs.get("min_stock")
+	if not floors is Dictionary:
+		return "Invalid jobs.min_stock"
+	for good in floors:
+		if not good in ["water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes"] or not (floors[good] is int or floors[good] is float) or float(floors[good]) < 0.0 or float(floors[good]) != floor(float(floors[good])):
+			return "Invalid jobs.min_stock." + str(good)
 	return ""
 
 static func validate_construction(data: Dictionary) -> String:
@@ -385,10 +424,52 @@ static func validate_construction(data: Dictionary) -> String:
 		return "construction.max_builders must be 1-3"
 	if float(construction["work_unit_seconds"]) < 1.0 or float(construction["work_unit_seconds"]) > 5.0:
 		return "construction.work_unit_seconds must be 1-5 s (short work actions)"
-	for kind in ["depot", "guard_post", "workshop"]:
+	for kind in ["depot", "workshop"]:
 		var work: Variant = data["buildings"][kind].get("build_work")
 		if not (work is int or work is float) or fmod(float(work), 1.0) != 0.0 or float(work) < 1.0 or float(work) > 40.0:
 			return "Invalid buildings.%s.build_work (1-40 work units)" % kind
 	if not _positive(data["hero"].get("site_work_factor")) or float(data["hero"]["site_work_factor"]) < 1.0:
 		return "Invalid hero.site_work_factor"
+	return ""
+
+## Stage 3 (M5-01, master 4.13): the R1 ambitions are templates #1, 3-10 and 17 with their approved targets
+## and rewards (coins, or friendship with a village). Three cards are open at a time.
+const AMBITION_IDS := [1, 3, 4, 5, 6, 7, 8, 9, 10, 17]
+const AMBITION_GOALS := ["sawmill_near_trees", "make", "find_village", "stall_sell", "claim_forest", "tier", "route", "houses_supplied_days", "winter_fuel"]
+const AMBITION_REQUIRES := ["start", "sawmill", "village", "claimed", "settlers", "trading_post", "houses_2", "autumn"]
+static func validate_ambitions(section: Variant) -> String:
+	if not section is Dictionary:
+		return "Missing section: ambitions"
+	if not (section.get("open") is int or section.get("open") is float) or int(section["open"]) != 3:
+		return "ambitions.open must be 3 (master 4.13)"
+	var templates: Variant = section.get("templates")
+	if not templates is Array or templates.size() != AMBITION_IDS.size():
+		return "ambitions.templates must hold the 10 R1 templates"
+	var seen := {}
+	for t in templates:
+		if not t is Dictionary or not (t.get("id") is int or t.get("id") is float) or not AMBITION_IDS.has(int(t["id"])) or seen.has(int(t["id"])):
+			return "Invalid ambitions template id"
+		seen[int(t["id"])] = true
+		if not t.get("text") is String or str(t["text"]).is_empty():
+			return "Invalid ambitions text (#%d)" % int(t["id"])
+		if not AMBITION_GOALS.has(str(t.get("goal", ""))) or not AMBITION_REQUIRES.has(str(t.get("requires", ""))):
+			return "Invalid ambitions goal or requirement (#%d)" % int(t["id"])
+		if not _positive(t.get("target")) or fmod(float(t["target"]), 1.0) != 0.0:
+			return "Invalid ambitions target (#%d)" % int(t["id"])
+		var reward: Variant = t.get("reward")
+		if not reward is Dictionary or reward.size() != 1 or not (reward.has("coins") or reward.has("friendship")):
+			return "Ambition rewards are coins or friendship only (#%d)" % int(t["id"])
+		var amount: Variant = reward.values()[0]
+		if not _positive(amount) or fmod(float(amount), 1.0) != 0.0 or float(amount) > 100.0:
+			return "Invalid ambitions reward (#%d)" % int(t["id"])
+		match str(t["goal"]):
+			"make":
+				if not t.get("good") is String or str(t["good"]).is_empty():
+					return "ambitions make needs a good (#%d)" % int(t["id"])
+			"tier":
+				if not str(t.get("tier", "")) in ["settlers", "engineers"]:
+					return "ambitions tier must be settlers or engineers (#%d)" % int(t["id"])
+			"sawmill_near_trees":
+				if not _positive(t.get("walk_seconds")):
+					return "ambitions sawmill walk must be positive (#%d)" % int(t["id"])
 	return ""

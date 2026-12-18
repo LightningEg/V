@@ -148,7 +148,7 @@ func endurance(w: World) -> void:
 			stable=stable and Save.write(path,snapshot,w.config) and Save.read_raw(path)==snapshot
 			last=snapshot
 	check(stable and not last.is_empty(),"20 simulated minutes with real worker/policy steps and repeated valid checkpoints")
-	check(w.risk.gate_hp==100 and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
+	check(w.risk.serial==0 and not w.sim.clearing.active() and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
 	check(invariant(w.inventory),"long simulation keeps every ledger invariant (no market left to exhaust)")
 	check(w.inventory.stock_snapshot()["wood"]==28 and w.inventory.stock_snapshot()["scrap"]==22 and w.inventory.stock_snapshot()["food"]==10,"worker targets stabilize after production reaches target")
 	var staged:=Save.read_best(path,w.config)
@@ -199,8 +199,14 @@ func _run() -> void:
 				var blocked:=x==-16 or x==79 or y==-16 or y==79
 				for rect in grid.get_meta("blocks"):
 					blocked=blocked or rect.grow(0.7).has_point(p)
+				# M4-01 (63dabb5): on Relaxed the worker grid also avoids calm-nest
+				# rings, radius + 0.5 m buffer, recorded in meta "calm_nests".
+				var ring:=town.calm_nest_radius+0.5
+				for center in grid.get_meta("calm_nests",[]):
+					blocked=blocked or center.distance_squared_to(p)<=ring*ring
 				exact=exact and grid.is_point_solid(Vector2i(x,y))==blocked
 	check(exact,"optimized raster equals original for every grid cell")
+	check(town.nav.get_meta("calm_nests",[]).is_empty() and not town.worker_nav.get_meta("calm_nests",[]).is_empty(),"calm-nest rings rasterised only into the worker grid")
 	var route:=town.worker_path(Settlement.HQ,Settlement.GOALS["wood"])
 	var repeat:=town.worker_path(Settlement.HQ,Settlement.GOALS["wood"])
 	check(not route.is_empty() and route==repeat and town.worker_nav.get_meta("routes").size()>0,"bounded route cache deterministic")
