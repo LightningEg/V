@@ -2,6 +2,11 @@ extends CanvasLayer
 const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const ReleaseGate=preload("res://scripts/core/release_gate.gd")
+const DawnCard=preload("res://scripts/ui/dawn_card.gd")
+## Stage 3 (M5-06): the dawn card under the top bar, and its on/off switch in Settings.
+var dawn_card: DawnCard
+var dawn_button: Button
+signal dawn_command
 var top_panel: PanelContainer
 signal cache_command(action: String, kind: String, source: String)
 signal pause_command
@@ -198,6 +203,10 @@ func _ready() -> void:
 	toast = Toast.new()
 	add_child(toast)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	dawn_card = DawnCard.new()
+	add_child(dawn_card)
+	dawn_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	dawn_card.layout_changed.connect(position_tabs)
 
 	nav_line = _line(status_column,"",14,Color("#b1bdb0"))
 	gear_line = _line(status_column,"",13,Color("#d7be82"))
@@ -284,6 +293,7 @@ func _build_menu() -> void:
 	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
+	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
@@ -632,6 +642,13 @@ func position_tabs() -> void:
 	toast.offset_top = menu.offset_top + 6.0
 	toast.offset_left = 32.0
 	toast.offset_right = -32.0
+	if dawn_card != null:
+		dawn_card.offset_top = menu.offset_top + 6.0
+		dawn_card.offset_left = 24.0
+		dawn_card.offset_right = -24.0
+		dawn_card.offset_bottom = dawn_card.offset_top
+		if dawn_card.visible:
+			toast.offset_top = dawn_card.offset_top + dawn_card.get_combined_minimum_size().y + 6.0
 	var m := SafeArea.margins(get_viewport())
 	interaction_pill.offset_left = m.x
 	interaction_pill.offset_right = -m.z
@@ -647,6 +664,11 @@ func update_activity(fraction: float,gathering: bool,fighting: bool,cooldown: fl
 
 func set_text_size(percent: int) -> void:
 	text_button.text = "Text size: %d%%" % percent
+
+func set_dawn_card(on: bool) -> void:
+	dawn_button.text = "Dawn card: on" if on else "Dawn card: off"
+	if not on and dawn_card.visible:
+		dawn_card.dismiss()
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"
