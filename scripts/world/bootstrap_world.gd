@@ -696,7 +696,8 @@ func _apply_sim_events() -> void:
 				_save_if_enabled()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
-				hud.toast.push("+%d newcomers today", "✦", "arrivals:%d" % sim.clock.day_index(), 1)
+				# With automatic jobs off a newcomer waits unassigned: say where to give them work.
+				hud.toast.push("+%d newcomers today" + ("" if sim.autostaff.enabled else " · People → Balance for me"), "✦", "arrivals:%d" % sim.clock.day_index(), 1)
 				if event.get("source", "") == "migrant":
 					hud.toast.push("A migrant from %s" % str(event.get("village_name", "a village")), "⚑")
 				if event.has("hint"):

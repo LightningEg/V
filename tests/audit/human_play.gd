@@ -94,7 +94,12 @@ func place(tab:String,tile:String) -> bool:
 	await press("Suggested")
 	await frames(5)
 	var ok:=await press("✓ Place")
+	if not ok:
+		ok=await press("Plan build")
 	await frames(5)
+	if world.build_mode.active:
+		print("  still in build mode: ",world.notice)
+		await press("✕ Cancel")
 	print("  placed ",tile,": ",world.notice)
 	await press("People")
 	await press("Balance")
@@ -102,6 +107,12 @@ func place(tab:String,tile:String) -> bool:
 	world.set_management(false)
 	return ok
 func goal_follow() -> void:
+	# A person speeds the game up once the town runs itself.
+	for i in range(2):
+		var r:Rect2=world.hud.speed_button.get_global_rect()
+		_tap(r.get_center())
+		await frames(4)
+	print("  speed ",world.hud.speed_button.text)
 	var last:=""
 	var same:=0
 	for round in range(40):
@@ -120,7 +131,8 @@ func goal_follow() -> void:
 			if not world.settlement.has_building("house") and world.sim.site_ids().filter(func(i): return world.sim.sites[i].kind=="house").is_empty(): await place("Homes","House")
 			if not world.settlement.has_building("well") and world.sim.site_ids().filter(func(i): return world.sim.sites[i].kind=="well").is_empty(): await place("Homes","Well")
 		elif g.contains("east"):
-			await walk_to(world.player.global_position+Vector3(30,0,0),20.0)
+			await walk_path(world.settlement.HQ+Vector3(26,0,0),30.0)
+			print("  hero now ",world.sim.hero.position)
 		else:
 			if same==0: print("  (goal not automated: ",goal,")")
 		await frames(60*20)
@@ -131,6 +143,13 @@ func goal_follow() -> void:
 			await shot("stuck-card")
 			break
 
+## Steer along the town's paths the way a person walks around fences (waypoints from the worker path).
+func walk_path(target:Vector3,limit:float=40.0) -> void:
+	var points:Array=world.settlement.worker_path(world.sim.hero.position,target)
+	if points.is_empty():
+		points=[target]
+	for p in points:
+		await walk_to(p,limit)
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://screenshots/play"))
 	Save.clear(PATH)
