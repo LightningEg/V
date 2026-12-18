@@ -2689,6 +2689,9 @@ func _rebuild_risk_markers() -> void:
 		label.font_size=36
 		node.add_child(label)
 		risk_markers.append(node)
+	# Set visibility now, not on the first unpaused tick: a game that opens paused showed the Relaxed-hidden
+	# captions ("Stranded survivor") over the world and the Map.
+	_update_risk_visuals()
 
 func _update_risk_visuals() -> void:
 	for i in range(risk_markers.size()):

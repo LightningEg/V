@@ -107,6 +107,10 @@ func _screens() -> void:
 	var world := fresh()
 	await process_frame
 	check(world.sim.difficulty == "relaxed", "a new game is Relaxed")
+	# Regression (final test pass): find captions were only hidden on the first unpaused tick, so a game that
+	# opened paused showed "Stranded survivor" over the world and the Map on Relaxed.
+	var captions := world.risk_markers.map(func(m): return m.get_node_or_null("Caption")).filter(func(c): return c != null and c.visible)
+	check(world.risk_markers.size() > 0 and captions.is_empty(), "Relaxed: no find caption shows over the world before the first tick (%d shown)" % captions.size())
 	check(world.hud.tab_buttons["valley"].text == "Map", "the bottom-bar Valley button is now Map (key kept for saves)")
 	await _screen_budget(world, "fresh Relaxed")
 	# Every selection kind renders as the one Card screen.
@@ -123,6 +127,26 @@ func _screens() -> void:
 		world.selection = {"type": kind, "id": kinds[kind]}
 		world._refresh_selection()
 		check(world.selection_card.visible and not world._card_model().is_empty(), "a %s tap shows the Card" % kind)
+	# Regression (final test pass): the Card sat over the hero in the perspective follow view. A card that fits
+	# between the HUD and the hero now ends above the hero's head.
+	world.selection = {"type": "nest", "id": 0}
+	world._refresh_selection()
+	world._update_camera()
+	world._update_hud()
+	await process_frame
+	world._update_hud()
+	var feet: Vector2 = world.camera.unproject_position(world.player.global_position)
+	var card_rect: Rect2 = world.selection_card.get_global_rect()
+	var hud_end: float = world.hud.top_panel.get_global_rect().end.y
+	var clear_end: float = feet.y - world.selection_card.HERO_CLEAR
+	check(card_rect.position.y >= hud_end and card_rect.end.y < feet.y - 30.0 and card_rect.end.y <= maxf(clear_end, card_rect.position.y + card_rect.size.y) + 0.5 and card_rect.end.y < world.get_viewport().get_visible_rect().size.y - world.selection_card.BOTTOM_GAP, "the nest Card sits below the HUD and ends above the hero's feet, as high as it fits (card %s, hero feet y %.0f)" % [card_rect, feet.y])
+	world.selection = {"type": "worker", "id": 0}
+	world._refresh_selection()
+	world._update_hud()
+	await process_frame
+	world._update_hud()
+	card_rect = world.selection_card.get_global_rect()
+	check(card_rect.size.y <= clear_end - hud_end - 40.0 and card_rect.end.y <= clear_end + 0.5, "a worker Card that fits ends clear of the whole hero (card %s, clear above y %.0f)" % [card_rect, clear_end])
 	world.selection = {}
 	world._refresh_selection()
 	# The Hero screen: the HP/bag row opens the "You" sheet.
@@ -175,6 +199,7 @@ func _map() -> void:
 		if not q.is_empty() and Geometry2D.triangulate_polygon(q).is_empty():
 			broken += 1
 	check(world.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and behind > 0 and broken == 0, "while the camera eases into the Map, sections behind it are skipped and every drawn quad triangulates (%d corners behind, %d broken)" % [behind, broken])
+	check(world.map_layer.get_index() < world.hud.top_panel.get_index() and world.map_layer.get_index() < world.hud.tabs.get_index(), "the map layer draws behind the top panel and the bottom bar (regression: a ＋ drew over the goal row)")
 	var legend_rect: Rect2 = world.map_layer.legend.get_global_rect()
 	check(root.get_visible_rect().grow(1.0).encloses(legend_rect) and legend_rect.end.y <= world.hud.tabs.get_global_rect().position.y + 1.0, "the legend sits on screen above the bottom bar (%s)" % legend_rect)
 	check(not world.mobile.joystick.visible and not world.mobile._buttons.visible and not world.hud.interaction_pill.visible, "the joystick, the context buttons and the pill hide on the Map")

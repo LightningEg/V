@@ -17,6 +17,8 @@ const PICK_RADIUS := 4.0
 func setup(world) -> void:
 	var layer := MapLayer.new()
 	world.hud.add_child(layer)
+	# Behind every HUD panel: map glyphs (＋, ☠, names) must never draw over the top panel or the bottom bar.
+	world.hud.move_child(layer, 0)
 	world.map_layer = layer
 	# The frontier ring (Explore's map) joins the Map once its release opens: zoom out to it.
 	if ReleaseGate.open("frontier"):

@@ -104,6 +104,12 @@ func layout_panels(world, margins: Vector4, panel_top: float) -> void:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - world.hud.navigation_height()
 	world.management_sheet.world_hit_area.position.y = panel_top
+	# The Card ends above the hero in the follow view (not on the Map, where the hero may be anywhere).
+	if world.selection_card != null and world.selection_card.visible:
+		var hero_y := -1.0
+		if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
+			hero_y = world.camera.unproject_position(world.player.global_position).y
+		world.selection_card.place_clear_of(hero_y, panel_top + 40.0, world.get_viewport().get_visible_rect().size.y)
 	world.management_sheet.show_view(world.hud.management_tab if world.management_open else "", margins, world.hud.navigation_height())
 	# The stall is a section of the Trade sheet (routes_panel.stall_view).
 	var stall = world.routes_panel.stall_view
