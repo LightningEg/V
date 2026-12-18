@@ -179,7 +179,11 @@ static func _deliver(w, sim) -> void:
 				w.cargo -= sim.stations[end["id"]].accept_input(good, w.cargo)
 		"site":
 			if sim.sites.has(end["id"]):
-				w.cargo -= sim.sites[end["id"]].accept(good, w.cargo)
+				var accepted: int = sim.sites[end["id"]].accept(good, w.cargo)
+				w.cargo -= accepted
+				if bool(job.get("own_cargo", false)) and accepted > 0:
+					# A stored-nowhere load (full storage) went straight in: it replaces reserved stock.
+					sim.inventory.release_partial(end["id"], good, accepted)
 		"house":
 			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
 		"lamp":

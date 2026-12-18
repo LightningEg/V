@@ -549,7 +549,7 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	stock_line.text="Wood %d · Scrap %d · Food %d  |  %d/%d" % [stock["wood"],stock["scrap"],stock["food"],stored,storage_cap]
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
-	objective_line.text="Deliveries complete ✓" if complete else "Bring wood and scrap to HQ · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
+	objective_line.text="Deliveries complete ✓" if complete else "Hero: carry wood & scrap to HQ · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
 	interaction_pill.visible = interaction_line.visible

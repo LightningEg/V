@@ -405,7 +405,7 @@ func _refresh_cards() -> void:
 		elif not _affordable(cost):
 			reason="not enough goods"
 		elif not ready_to_build:
-			reason="finish the opening first"
+			reason="finish the opening first" if not settlement.opening_complete(true) else "set jobs in People first"
 		var parts: Dictionary=card_parts[kind]
 		var chips: HBoxContainer=parts["chips"]
 		var shortages := {}
@@ -443,7 +443,7 @@ func _refresh_cards() -> void:
 		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
 		b.disabled = reason not in ["", "not enough goods"] or not ready_to_build
 		# Order: ready to build, then short of goods or the opening, then locked (blueprint or tier).
-		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first"] else 2)
+		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first","set jobs in People first"] else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
 	for g in range(group_grids.size()):
@@ -462,7 +462,9 @@ static func _short_reason(reason: String) -> String:
 	if reason.begins_with("unlocks at"):
 		return "at "+reason.trim_prefix("unlocks at ")
 	if reason=="finish the opening first":
-		return "opening first"
+		return "deliver wood & scrap first"
+	if reason=="set jobs in People first":
+		return "set jobs in People first"
 	return reason
 
 func _refresh_grid() -> void:

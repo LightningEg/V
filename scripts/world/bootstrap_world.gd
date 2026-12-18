@@ -1,5 +1,6 @@
 extends Node3D
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+const Roles = preload("res://scripts/core/roles.gd")
 const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Sheet = preload("res://scripts/ui/components/sheet.gd")
@@ -781,7 +782,11 @@ func _refresh_gather_view() -> void:
 		interaction = "Walking to "+guide_destination+" · move to take over"
 		return
 	if in_safe_zone():
-		interaction = "SAFE HQ · tap Deposit to store your cargo" if HeroWork.depositable(sim)>0 else "SAFE HQ · you recover here"
+		if HeroWork.depositable(sim)>0:
+			interaction = "SAFE HQ · tap Deposit to store your cargo"
+		else:
+			# First minutes: say how the hero gathers until the opening deliveries are done.
+			interaction = "SAFE HQ · walk to trees or scrap and stand still to gather" if not hud.deposits_complete else "SAFE HQ · you recover here"
 		return
 	if settlement.at_depot(sim.hero.position):
 		interaction="Depot · tap Deposit to store your cargo" if HeroWork.depositable(sim)>0 else "Depot · nothing to deposit"
@@ -1681,7 +1686,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 				_rebuild_sites()
 				var site = sim.sites.get(event["id"])
 				if site != null and _can_undo_site(site):
-					hud.toast.push_action("%s placed" % str(site.kind).replace("_", " ").capitalize(), "Undo",
+					hud.toast.push_action("%s placed%s" % [str(site.kind).replace("_", " ").capitalize(), " · needs a Maker (People)" if builder_hint() != "" else ""], "Undo",
 						_undo_site.bind(site), _can_undo_site.bind(site))
 			"site_cancelled", "plan_changed":
 				_rebuild_sites()
@@ -1963,10 +1968,20 @@ func confirm_build_mode() -> bool:
 	if placed:
 		var said:=notice
 		cancel_build_mode()
-		notice=said
+		notice=said+builder_hint()
 	else:
 		move_build_ghost(build_mode.anchor)
 	return placed
+
+## Makers build sites. With nobody set to Maker (and automatic jobs off) a new site would wait
+## forever, so the placement message says how to start it.
+func builder_hint() -> String:
+	if sim.autostaff.enabled or sim.site_ids().is_empty():
+		return ""
+	for w in sim.workers:
+		if w.health_status == "healthy" and Roles.job_of(w.requested_role) == "maker":
+			return ""
+	return " Nobody is a Maker yet: tap People, then Balance for me."
 
 func cancel_build_mode() -> void:
 	build_mode.active=false

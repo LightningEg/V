@@ -433,7 +433,7 @@ static func _short_capacity(role: String, cap: Dictionary) -> String:
 		"maker":
 			if int(cap.get("spots",0))==0:
 				return ""
-			return "%d spots%s" % [int(cap.get("spots",0))," · %d waiting" % int(cap["waiting"]) if int(cap.get("waiting",0))>0 else ""]
+			return "%d %s%s" % [int(cap.get("spots",0)),"spot" if int(cap.get("spots",0))==1 else "spots"," · %d waiting" % int(cap["waiting"]) if int(cap.get("waiting",0))>0 else ""]
 		"gatherer":
 			return "%d Camp slots" % int(cap.get("camp_slots",0)) if int(cap.get("camp_slots",0))>0 else ""
 		"trader":

@@ -111,7 +111,9 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 	_margins = margins
 	_bottom_inset = bottom_inset
 	if not changed:
-		if resized and frame.visible:
+		# A closing sheet (no view) keeps sliding out: re-laying it out here would kill that
+		# tween and park an empty sheet on screen (seen when build mode hides the bottom bar).
+		if resized and frame.visible and views.has(active_view):
 			_layout(false)
 		return
 	active_view = key

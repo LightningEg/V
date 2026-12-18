@@ -217,6 +217,41 @@ func _work_point(kind: String) -> Vector3:
 		return _fields().stand_point(gather_node)
 	return settlement.destination(kind,position)
 
+## Storage is full and this load cannot be stored: if a building site still lacks this good, carry the
+## load there (the site takes it like the hero's backpack: SimHeroWork.serve_stations), so a full town
+## can still build its way out. Nothing is dropped; the site's reservation shrinks by what it accepts.
+func _carry_to_site() -> bool:
+	if cargo <= 0 or cargo_protected > 0 or cargo_kind == "ammo" or board == null or settlement == null:
+		return false
+	var world = board.sim()
+	if world == null:
+		return false
+	var best := ""
+	var best_distance := INF
+	var best_qty := 0
+	for sid in world.site_ids():
+		var site = world.sites[sid]
+		if not site.needs.has(cargo_kind):
+			continue
+		var open: int = site.missing(cargo_kind) - board.in_transit_to(cargo_kind, "site", sid)
+		var distance := Vector3(position.x - site.point.x, 0.0, position.z - site.point.z).length()
+		if open > 0 and distance < best_distance:
+			best = sid
+			best_distance = distance
+			best_qty = mini(cargo, open)
+	if best == "":
+		return false
+	var walk: Array[Vector3] = settlement.worker_path(position, world.sites[best].point)
+	if walk.is_empty() and best_distance > 0.35:
+		return false
+	job = {"type": "transport", "id": "own:%d:%s" % [recruit_id, best], "good": cargo_kind, "qty": best_qty,
+		"from": {"type": "holder", "id": settlement.holder_id_at(position) if settlement.holder_id_at(position) != "" else Ledger.HQ_ID}, "to": {"type": "site", "id": best},
+		"category": "build", "own_cargo": true}
+	route = walk
+	route_revision = settlement.revision
+	state = "to_dest"
+	return true
+
 func _begin_return() -> void:
 	if gather_node != "" and _fields() != null:
 		_fields().release(recruit_id)
@@ -404,6 +439,8 @@ func step(delta: float, ledger: Ledger) -> void:
 					route=alternative
 					state="returning"
 					elapsed=0.0
+					return
+			_carry_to_site()
 			return
 		if trip_active and board != null and board.sim() != null:
 			board.sim().facts.record_trip(trip_kind, trip_elapsed)
