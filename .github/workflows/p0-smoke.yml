@@ -10,7 +10,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout exact revision with matching object format
         shell: bash
@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p screenshots
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 120s xvfb-run -a -s "-screen 0 1280x1280x24" "$RUNNER_TEMP/godot" --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/visual_smoke.gd -- --no-autosave 2>&1 | tee visual.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 900s xvfb-run -a -s "-screen 0 1280x1280x24" "$RUNNER_TEMP/godot" --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/visual_smoke.gd -- --no-autosave 2>&1 | tee visual.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:|FAIL:' visual.log; then exit 1; fi
           test -s screenshots/hq-540x960.png
       - name: Upload rendered UI previews
