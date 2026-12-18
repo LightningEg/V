@@ -136,6 +136,18 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 | 5 · Sound and feel (S–M) | 2–3 calm music loops, ambience, about 10 world/UI sounds, the micro-interactions in §6.10 | No silent stretch in 10 minutes; no alarms | M6-04 |
 | 6 · Phone test and R1 (M) | 120-min soak, phone test kit, R1 notes; owner plays 3 × 15 min; fix the top 10 frictions | Master §12.1 items checked | M6-05, M6-06, M6-07 |
 
+## 5b. Stage 1 and 2 results (2026-12-18, desktop headless, no device)
+| Measure | Before (audit) | Now | Target |
+|---|---|---|---|
+| Settlers, counts bot (seeds 1–3) | never (auto jobs) / legacy 18–20 | 19.7 · 19.7 · 21.5 min | ≤ 25 ✓ |
+| Settlers, Balance bot | — | 20.1 · 20.6 · 20.4 min | ≤ 25 ✓ |
+| Hero share of carrying | 80 % | 4 % | < 30 % ✓ |
+| Worker idle, last in-game day at 40 min | 62–92 % | 41–66 % (top reason "storage full") | < 50 % ✗ (5 of 6) |
+| Trade bot: route / Engineers | no trading | route 33–35 min · Engineers 46 / – / 46 min | route ≤ 40 ✓ · 60–100 ✗ |
+| Screens on Relaxed | 26 | 9 | ≤ 9 ✓ |
+| Quick gate / visual smoke | 41 suites / 117 | 46 suites PASS / 100/100 | green ✓ |
+| Legacy m7 Settlers window | 18.0 median | 11.4 median (founders move in) | 15–25 ✗, owner call |
+
 ## 6. Questions for the owner
 > **Owner answers (2026-12-17).** Q1 (a): Automatic jobs **off** by default, with a prominent "Balance for me" button. Q2 (a): R1 fighting is **nest clearing with strength words only**, and **nobody dies**; the V2 army and expeditions wait for R2. Q3 (a): keep the V2 extras' code, but **hide each until its tier**. Q4 (a): **loop first**: Stages 0 → 1 → 2 → 3, with the perspective-camera swap alongside Stage 1. These supersede the matching V2 "As built" rules (auto-staff default, fighters can die).
 
