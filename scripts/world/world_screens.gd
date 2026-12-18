@@ -5,6 +5,7 @@ extends RefCounted
 ## shows (ReleaseGate: Army, Explore, Chains wait for later releases) and, on Standard/Challenge, Cache
 ## and Auto; with nothing to list, Home carries "Start over…" instead. The goal card is a Card.
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
+const SafeArea = preload("res://scripts/ui/safe_area.gd")
 ## Sheets that stay open while the game is paused for planning.
 const PLANNING_TABS := ["build", "faction", "routes", "facts", "army", "explore"]
 ## Player-facing screen names (the nine targets on Relaxed).
@@ -104,15 +105,27 @@ func layout_panels(world, margins: Vector4, panel_top: float) -> void:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - world.hud.navigation_height()
 	world.management_sheet.world_hit_area.position.y = panel_top
-	# The Card ends above the hero in the follow view (not on the Map, where the hero may be anywhere).
-	if world.selection_card != null and world.selection_card.visible:
-		var hero_y := -1.0
-		if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
-			hero_y = world.camera.unproject_position(world.player.global_position).y
-		var screen_h: float = world.get_viewport().get_visible_rect().size.y
-		world.selection_card.place_clear_of(hero_y, panel_top + 40.0, screen_h, screen_h - margins.w - world.hud.navigation_height() - 8.0)
+	place_card(world, margins, panel_top)
 	world.management_sheet.show_view(world.hud.management_tab if world.management_open else "", margins, world.hud.navigation_height())
 	# The stall is a section of the Trade sheet (routes_panel.stall_view).
 	var stall = world.routes_panel.stall_view
 	if stall != null and not stall.good_shown.is_valid():
 		stall.good_shown = func(good: String) -> bool: return ReleaseGate.good_shown(world.sim, good)
+
+## The Card ends above the hero in the follow view (not on the Map, where the hero may be anywhere).
+## Also runs whenever the card's size changes (a rebuilt card measures its new height only after layout),
+## so a grown card never sits for a frame over the thumb zone.
+func place_card(world, margins: Vector4, panel_top: float) -> void:
+	if world.selection_card == null or not world.selection_card.visible:
+		return
+	var hero_y := -1.0
+	if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
+		hero_y = world.camera.unproject_position(world.player.global_position).y
+	var screen_h: float = world.get_viewport().get_visible_rect().size.y
+	world.selection_card.place_clear_of(hero_y, panel_top + 40.0, screen_h, screen_h - margins.w - world.hud.navigation_height() - 8.0)
+
+## The same placement from the world's current HUD (for the card's size-changed signal).
+func place_card_now(world) -> void:
+	if world.hud == null or world.hud.top_panel == null:
+		return
+	place_card(world, SafeArea.margins(world.get_viewport()), world.hud.top_panel.offset_top + world.hud.top_panel.size.y + 8.0)

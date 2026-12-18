@@ -314,6 +314,7 @@ func _autosave(world: World) -> void:
 	check(world.load_checkpoint(path), "the save loads")
 	check(world.paused_game, "Continue restores paused")
 	check(world.hud.dawn_card.visible and str(world.hud.dawn_card.card.get("kind", "")) == "welcome" and str(world.hud.dawn_card.line.text).contains("Welcome back"), "Continue opens on the dawn card (%s)" % world.hud.dawn_card.line.text)
+	check(str(world.notice).is_empty() and str(world.hud.dawn_card.line.text).contains("tap Resume"), "one restore message: the Welcome card says tap Resume, no floating notice (%s)" % world.notice)
 	# A corrupt main save falls back to the backup.
 	world.save_checkpoint(path)
 	world.save_checkpoint(path)

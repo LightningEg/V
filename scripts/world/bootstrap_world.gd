@@ -355,6 +355,7 @@ func _ready() -> void:
 	hud.add_child(selection_card)
 	selection_card.cancel_requested.connect(_cancel_selected_site)
 	selection_card.action.connect(_card_action)
+	selection_card.minimum_size_changed.connect(func(): world_screens.place_card_now(self))
 	for i in range(6):
 		var marker:=_disk(self,"RouteMarker%d" % i,0.15,Vector3.ZERO,Color("#e9d099"))
 		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2640,11 +2641,14 @@ func _restore_session(staged: Dictionary) -> void:
 	_update_risk_visuals()
 	save_blocked=false
 	save_status="Recovered interrupted save · tap Resume" if staged.get("recovered_temp",false) else ("Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume")
-	notice="Session restored safely. Tap Resume."
 	# M5-08: Continue opens paused on the dawn card (what the save holds; nothing happened while closed).
+	# The card already says "tap Resume", so the old floating notice only shows when the card is off.
 	rhythm.reset(self)
 	if display_profile.dawn_card:
+		notice=""
 		hud.dawn_card.show_card(DayRhythm.welcome_card(sim))
+	else:
+		notice="Session restored safely. Tap Resume."
 	_update_ui_progress(true)
 	_update_hud()
 

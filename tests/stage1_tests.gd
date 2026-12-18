@@ -102,7 +102,9 @@ func _joystick_and_card(world: World) -> void:
 	check(pressed[0] and world.mobile.joystick.finger == -1, "a click on \"%s\" presses the card button, not the joystick" % caption)
 	# Elsewhere in the thumb zone the joystick still takes the touch.
 	var free_point := Vector2(84.0, vh - 160.0)
-	check(not world.mobile.joystick.over_ui(free_point) and world.mobile.joystick.begin_drag(8, free_point), "an empty spot in the thumb zone still moves the hero")
+	# Regression (Stage 3 test pass): a card that grows after an action (Upgrade adds a site and a Why?
+	# button) is placed again when its size changes, so it never parks over the thumb zone.
+	check(not world.mobile.joystick.over_ui(free_point) and world.mobile.joystick.begin_drag(8, free_point), "an empty spot in the thumb zone still moves the hero (card %s)" % (str(world.selection_card.get_global_rect()) if world.selection_card.visible else "hidden"))
 	world.mobile.joystick.cancel()
 	world.selection = {}
 	world._refresh_selection()
