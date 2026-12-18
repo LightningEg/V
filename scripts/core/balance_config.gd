@@ -262,6 +262,40 @@ static func validate(data: Dictionary) -> String:
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem
+	var land_problem := validate_land_and_growth(data)
+	if not land_problem.is_empty():
+		return land_problem
+	return ""
+
+## Stage 3 (M4-11, M4-12, M5-02): the growing claim cost, the hub ring and the daily newcomer limit.
+## The numbers are the cards' (approved); this only checks their shape and order.
+static func validate_land_and_growth(data: Dictionary) -> String:
+	var expansion: Dictionary = data["expansion"]
+	if not _positive(expansion.get("step_sections")) or fmod(float(expansion["step_sections"]), 1.0) != 0.0:
+		return "expansion.step_sections must be a whole number above zero"
+	if not expansion.get("step") is Dictionary:
+		return "Missing expansion.step"
+	for kind in expansion["step"]:
+		if not kind in ["wood", "scrap", "food"] or not (expansion["step"][kind] is int or expansion["step"][kind] is float) or float(expansion["step"][kind]) < 0.0 or fmod(float(expansion["step"][kind]), 1.0) != 0.0:
+			return "Invalid expansion.step." + str(kind)
+	if not _positive(expansion.get("hub_ring_seconds")) or float(expansion["hub_ring_seconds"]) > 120.0:
+		return "expansion.hub_ring_seconds must be above 0 and at most 120"
+	var growth: Variant = data.get("growth")
+	if not growth is Dictionary:
+		return "Missing section: growth"
+	for key in ["per_day", "per_day_engineers"]:
+		if not _positive(growth.get(key)) or fmod(float(growth[key]), 1.0) != 0.0 or float(growth[key]) > 4.0:
+			return "growth.%s must be a whole number 1-4" % key
+	if int(growth["per_day_engineers"]) < int(growth["per_day"]):
+		return "growth.per_day_engineers must not be below growth.per_day"
+	var every: Variant = growth.get("migrant_every_days")
+	if not every is Dictionary:
+		return "Missing growth.migrant_every_days"
+	for key in ["friendly", "trusted"]:
+		if not _positive(every.get(key)) or fmod(float(every[key]), 1.0) != 0.0:
+			return "growth.migrant_every_days.%s must be a whole number of days" % key
+	if int(every["trusted"]) > int(every["friendly"]):
+		return "Trusted villages send migrants at least as often as Friendly ones"
 	return ""
 
 static func validate_clock(clock: Variant) -> String:

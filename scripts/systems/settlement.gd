@@ -342,12 +342,26 @@ func cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
 	var source: Dictionary
 	if kind=="claim":
-		source=cfg["expansion"]
+		return claim_cost_for(owned.size())
 	else:
 		source=level_spec(kind,level).get("cost",{})
 	for k in Ledger.KINDS:
 		if source.has(k):
 			result[k]=int(source[k])
+	return result
+
+## M4-11: the claim cost grows gently with the land you own: the base (balance.json expansion) plus
+## expansion.step for every expansion.step_sections sections owned (owning 12, the 13th claim costs
+## 45 wood, 29 scrap, 6 food). Derived from `owned`, never saved.
+func claim_cost_for(owned_count: int) -> Dictionary:
+	var source: Dictionary=cfg["expansion"]
+	var every:=int(source.get("step_sections",0))
+	var steps:=floori(float(maxi(owned_count,0))/float(every)) if every>0 else 0
+	var step: Dictionary=source.get("step",{})
+	var result: Dictionary={}
+	for k in Ledger.KINDS:
+		if source.has(k) or step.has(k):
+			result[k]=int(source.get(k,0))+int(step.get(k,0))*steps
 	return result
 
 func build_work(kind: String,level: int=1) -> int:

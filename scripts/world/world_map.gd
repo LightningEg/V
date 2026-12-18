@@ -10,6 +10,7 @@ const CardData = preload("res://scripts/ui/card_data.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const MAP_CARDS := ["section", "village", "nest", "goal"]
 ## How near (m) a tap must be to a nest's centre or a village's post to pick it.
 const PICK_RADIUS := 4.0
@@ -153,9 +154,10 @@ func map_pick(world, point: Vector3) -> Dictionary:
 	var s: Vector2i = Valley.section_at(point)
 	if not Valley.valid_section(s):
 		return {}
-	# The walk to storage and back, measured once per tap (the card shows it when outside every ring).
-	var one_way: float = world.walking_seconds_to_storage(Valley.section_center(s))
-	return {"type": "section", "id": s, "round_trip": one_way * 2.0 if one_way >= 0.0 else -1.0}
+	# The walk to the nearest hub and back (M4-12: workers' walk times; the card shows it outside every ring).
+	if not world.settlement.is_revealed(s):
+		return {"type": "section", "id": s, "round_trip": -1.0}
+	return {"type": "section", "id": s, "round_trip": Hubs.round_trip(sim, Valley.section_center(s))}
 
 ## Card models for the Map's selections and the goal card ({} for anything else).
 func card_model(world) -> Dictionary:

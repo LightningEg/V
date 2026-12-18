@@ -11,6 +11,9 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
+const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 const LEGEND := "■ Yours · ＋ Can claim · ⚑ Village · ☠ Nest · ? Find · ⌂ Storage"
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
@@ -128,6 +131,12 @@ func _draw() -> void:
 		elif town.adjacent(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
 			_text(centre, "＋", 26, TEXT if can_claim else DIM)
+			# Far land wants a hub (master 4.8): a soft amber edge. Hub walk times are lookups in distance
+			# fields built once per layout (sim_hubs.gd), so this stays cheap per frame.
+			if not quad.is_empty() and Hubs.section_far(sim, s):
+				var far_edge := quad.duplicate()
+				far_edge.append(quad[0])
+				draw_polyline(far_edge, FAR_EDGE, 2.0)
 		var icon := holds_icon(s)
 		if icon != "":
 			_text(centre + Vector2(0, 22), icon, 14, Color(0.9, 0.92, 0.82, 0.75))
@@ -151,8 +160,8 @@ func _draw() -> void:
 		for i in range(risk.sites.size()):
 			if risk.site_state[i] == "open" and town.is_revealed(Valley.section_at(risk.sites[i])):
 				_text(_screen(risk.sites[i]), "?", 18, Color("#dfb16b"))
-	# Storage: HQ and each depot, with a soft ring about a 30 s round trip wide.
-	var reach: float = CardData.RING_SECONDS * 0.5 * float(world.config["workers"]["speed"])
+	# Hubs: HQ and each Warehouse, with a soft ring as wide as the far line's round trip (M4-12).
+	var reach: float = Hubs.ring_seconds(world.config) * 0.5 * float(world.config["workers"]["speed"])
 	var stores: Array = [Layout.HQ_PAD]
 	for b in town.buildings:
 		if str(b["kind"]) == "depot":

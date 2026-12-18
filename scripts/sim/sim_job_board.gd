@@ -10,6 +10,8 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Trader = preload("res://scripts/sim/sim_trader.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
+## Stage 3 (M4-12): drop-offs and pick-ups use the nearest hub by walk time.
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 var _sim: WeakRef
 ## Fixed job category order for tie-breaks and request weights (data: jobs.category_order). Not a player
 ## control since M1-03: the stock limit is the only station control.
@@ -272,13 +274,18 @@ func transport_jobs() -> Array:
 			if want <= 0:
 				continue
 			var spare := saved_draw(station, good, saving)
-			for holder in ledger.holder_ids():
+			# M4-12: from the nearest hub first; the next nearest only for what it cannot give.
+			for holder in Hubs.pickup_order(world, station.point):
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
 				var qty := mini(want, mini(have, spare))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
 						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+					want -= qty
+					spare -= qty
+					if want <= 0 or spare <= 0:
+						break
 		# Output at the request fraction or more: ammo goes to the HQ locker, every other good
 		# to the nearest storage holder that accepts it and has room.
 		if float(station.output_total()) < float(station.output_capacity) * fraction:
@@ -327,13 +334,17 @@ func transport_jobs() -> Array:
 			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
 			if want <= 0:
 				continue
-			for holder in ledger.holder_ids():
+			var door := Vector3(building["access"].x, 0.0, building["access"].z)
+			for holder in Hubs.pickup_order(world, door):
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
 				var qty := mini(want, mini(have, ledger.available(good)))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
 						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"])})
+					want -= qty
+					if want <= 0:
+						break
 	# Lamp posts ask for fuel (one unit burns per night).
 	for lid in world.daynight.lamp_ids():
 		if float(world.daynight.lamp_fuel(lid)) >= float(world.daynight.LAMP_FUEL_CAP) * fraction + 0.001:
@@ -357,13 +368,16 @@ func transport_jobs() -> Array:
 			var need: int = site.missing(good) - in_transit_to(good, "site", site_id)
 			if need <= 0:
 				continue
-			for holder in ledger.holder_ids():
+			for holder in Hubs.pickup_order(world, site.point):
 				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
 				var qty := mini(need, have)
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "site:%s:%s:%s" % [site_id, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "site", "id": site_id},
 						"category": "build", "weight": site_weight})
+					need -= qty
+					if need <= 0:
+						break
 	# Storage rules: keep X of a good at a holder by moving surplus in from the others.
 	var rules := keep_at.duplicate()
 	rules[Ledger.HQ_ID] = keep_at_hq
@@ -400,8 +414,9 @@ func transport_jobs() -> Array:
 				continue
 			var urgent: bool = camp_full or raw_shortfall(good, saving, true) > 0 or world.facts.cover_days(good) < 1.0
 			var camp_weight := category_weight("supply") if urgent else category_weight("storage")
-			for target in ledger.holder_ids():
-				if target == camp_id or camps().has(target) or not ledger.accepts(target, good):
+			# M4-12: a Camp empties into its nearest hub; the next nearest only takes what that one has no room for.
+			for target in Hubs.ranked(world, holder_point(camp_id), Hubs.hub_ids(world)):
+				if not ledger.accepts(target, good):
 					continue
 				var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
 				var qty := mini(in_camp, room)
@@ -409,6 +424,9 @@ func transport_jobs() -> Array:
 					jobs.append({"type": "transport", "id": "camp:%s:%s:%s" % [camp_id, good, target], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": camp_id}, "to": {"type": "holder", "id": target},
 						"category": "storage", "weight": camp_weight})
+					in_camp -= qty
+					if in_camp <= 0:
+						break
 	return jobs
 
 func point_of(end: Dictionary) -> Vector3:
@@ -527,18 +545,9 @@ func route_job(worker) -> Dictionary:
 	return {"type": "transport", "id": "route:%d" % worker.recruit_id, "good": good, "qty": qty, "from": src.duplicate(), "to": dst.duplicate(), "category": "supply", "weight": 1.0}
 
 ## The nearest storage that accepts the good and has room for it (after goods on the way).
+## M4-12: the nearest hub by walk time first, then the next; a Camp only when no hub has room.
 func holder_with_room(good: String, near: Vector3, qty: int = 1) -> String:
-	var ledger: Ledger = sim().inventory
-	var best := ""
-	var best_distance := INF
-	for holder in ledger.holder_ids():
-		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) < qty:
-			continue
-		var d: float = Rules.planar_delta(ledger.holder_position(holder), near).length()
-		if d < best_distance:
-			best = holder
-			best_distance = d
-	return best
+	return Hubs.drop_target(sim(), good, near, qty)
 
 ## What a Trader is doing, in plain words (M4-04).
 func trade_status(worker) -> String:
@@ -558,19 +567,10 @@ func endpoint_exists(end: Dictionary, as_source: bool) -> bool:
 			return not as_source and not world.daynight.lamp_building(str(end.get("id", ""))).is_empty()
 	return false
 
-## The nearest storage holder that accepts the good and still has room (after goods in transit).
+## The storage holder a station's output goes to: its nearest hub by walk time that accepts the good and
+## still has room (after goods in transit), then the next nearest (M4-12).
 func output_holder(station, good: String) -> String:
-	var ledger: Ledger = sim().inventory
-	var best := ""
-	var best_distance := INF
-	for holder in ledger.holder_ids():
-		if not ledger.accepts(holder, good) or ledger.holder_free(holder) - in_transit_to(good, "holder", holder) <= 0:
-			continue
-		var d: float = Rules.planar_delta(ledger.holder_position(holder), station.point).length()
-		if d < best_distance:
-			best = holder
-			best_distance = d
-	return best
+	return Hubs.drop_target(sim(), good, station.point, 1)
 
 ## An operator spot: a station with a free spot for an eligible tier and its product below its limit.
 ## Workable first, then the product the town needs most (station_need), then the nearest.

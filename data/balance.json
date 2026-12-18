@@ -120,7 +120,21 @@
   "expansion": {
     "wood": 30,
     "scrap": 20,
-    "food": 6
+    "food": 6,
+    "step_sections": 4,
+    "step": {
+      "wood": 5,
+      "scrap": 3
+    },
+    "hub_ring_seconds": 30
+  },
+  "growth": {
+    "per_day": 1,
+    "per_day_engineers": 2,
+    "migrant_every_days": {
+      "friendly": 4,
+      "trusted": 2
+    }
   },
   "objectives": {
     "first_deposit": {
