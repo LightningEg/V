@@ -52,6 +52,7 @@ const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
+const EngineersRoad := preload("res://scripts/core/engineers_road.gd")
 var display_profile:=DisplayProfile.new()
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
@@ -702,6 +703,11 @@ func _apply_sim_events() -> void:
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":
 				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
+			"ambitions_open":
+				hud.toast.push("Ambitions open · tap ▸ on the goal row", "✦", "ambitions_open")
+			"ambition_done":
+				hud.toast.push("Ambition done: %s · %s" % [str(event["text"]), str(event["reward"])], "✦", "ambition:%d" % int(event["id"]))
+				_save_if_enabled()
 			"winter_coming":
 				# Stage 3: the calm warning comes two days ahead (day_rhythm); this is a line in the dawn card.
 				rhythm.news.append("Winter starts tomorrow")
@@ -1106,6 +1112,9 @@ func _update_goal_ribbon() -> void:
 	if not hud.deposits_complete or not faction.first_assigned:
 		hud.update_goal_progress(-1.0)
 		return
+	# Stage 3 (M5-01): the Ambitions board opens when the goal row reaches the first tier step.
+	if not sim.ambitions.active and not ui_teaching.active(self):
+		_run_command({"cmd": "ambitions", "action": "start"})
 	var tiers: Array = sim.config["content"]["tiers"]["tiers"]
 	match sim.housing.settlement_tier:
 		"survivors":
@@ -1117,7 +1126,8 @@ func _update_goal_ribbon() -> void:
 			var need2: Dictionary = tiers[2]["reached_when"]
 			var settlers: int = sim.housing.housed_count(1)
 			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
-			hud.objective_line.text="Goal · Engineers: %d/%d Settlers · supplied L2 house %s" % [mini(settlers,int(need2["settlers"])),int(need2["settlers"]),"✓" if l2 else "✗"]
+			# Stage 3 (two roads): the row names the next step on the shorter road to tools (EngineersRoad).
+			hud.objective_line.text=EngineersRoad.goal_line(EngineersRoad.choose(EngineersRoad.facts(sim)),settlers,int(need2["settlers"]))
 			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
 		_:
 			hud.objective_line.text="Goal · keep your outpost supplied and growing"
@@ -2599,6 +2609,9 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.army.sync_buildings()
 	if not sim.restore_v2(data.get("v2", SimWorld.v2_defaults(config))):
 		sim.restore_v2(SimWorld.v2_defaults(config))
+	# Stage 3 (M5-01): the Ambitions board (Save already checked the record).
+	if not sim.ambitions.restore(data.get("ambitions", SimWorld.Ambitions.default_data())):
+		sim.ambitions.restore(SimWorld.Ambitions.default_data())
 	player.reset_position()
 	player.place(data["player"]["position"])
 	# A valid old checkpoint may be too close to a collider after a version

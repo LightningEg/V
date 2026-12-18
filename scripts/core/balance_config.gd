@@ -262,6 +262,9 @@ static func validate(data: Dictionary) -> String:
 	var clock_problem := validate_clock(data.get("clock"))
 	if not clock_problem.is_empty():
 		return clock_problem
+	var ambitions_problem := validate_ambitions(data.get("ambitions"))
+	if not ambitions_problem.is_empty():
+		return ambitions_problem
 	var land_problem := validate_land_and_growth(data)
 	if not land_problem.is_empty():
 		return land_problem
@@ -427,4 +430,46 @@ static func validate_construction(data: Dictionary) -> String:
 			return "Invalid buildings.%s.build_work (1-40 work units)" % kind
 	if not _positive(data["hero"].get("site_work_factor")) or float(data["hero"]["site_work_factor"]) < 1.0:
 		return "Invalid hero.site_work_factor"
+	return ""
+
+## Stage 3 (M5-01, master 4.13): the R1 ambitions are templates #1, 3-10 and 17 with their approved targets
+## and rewards (coins, or friendship with a village). Three cards are open at a time.
+const AMBITION_IDS := [1, 3, 4, 5, 6, 7, 8, 9, 10, 17]
+const AMBITION_GOALS := ["sawmill_near_trees", "make", "find_village", "stall_sell", "claim_forest", "tier", "route", "houses_supplied_days", "winter_fuel"]
+const AMBITION_REQUIRES := ["start", "sawmill", "village", "claimed", "settlers", "trading_post", "houses_2", "autumn"]
+static func validate_ambitions(section: Variant) -> String:
+	if not section is Dictionary:
+		return "Missing section: ambitions"
+	if not (section.get("open") is int or section.get("open") is float) or int(section["open"]) != 3:
+		return "ambitions.open must be 3 (master 4.13)"
+	var templates: Variant = section.get("templates")
+	if not templates is Array or templates.size() != AMBITION_IDS.size():
+		return "ambitions.templates must hold the 10 R1 templates"
+	var seen := {}
+	for t in templates:
+		if not t is Dictionary or not (t.get("id") is int or t.get("id") is float) or not AMBITION_IDS.has(int(t["id"])) or seen.has(int(t["id"])):
+			return "Invalid ambitions template id"
+		seen[int(t["id"])] = true
+		if not t.get("text") is String or str(t["text"]).is_empty():
+			return "Invalid ambitions text (#%d)" % int(t["id"])
+		if not AMBITION_GOALS.has(str(t.get("goal", ""))) or not AMBITION_REQUIRES.has(str(t.get("requires", ""))):
+			return "Invalid ambitions goal or requirement (#%d)" % int(t["id"])
+		if not _positive(t.get("target")) or fmod(float(t["target"]), 1.0) != 0.0:
+			return "Invalid ambitions target (#%d)" % int(t["id"])
+		var reward: Variant = t.get("reward")
+		if not reward is Dictionary or reward.size() != 1 or not (reward.has("coins") or reward.has("friendship")):
+			return "Ambition rewards are coins or friendship only (#%d)" % int(t["id"])
+		var amount: Variant = reward.values()[0]
+		if not _positive(amount) or fmod(float(amount), 1.0) != 0.0 or float(amount) > 100.0:
+			return "Invalid ambitions reward (#%d)" % int(t["id"])
+		match str(t["goal"]):
+			"make":
+				if not t.get("good") is String or str(t["good"]).is_empty():
+					return "ambitions make needs a good (#%d)" % int(t["id"])
+			"tier":
+				if not str(t.get("tier", "")) in ["settlers", "engineers"]:
+					return "ambitions tier must be settlers or engineers (#%d)" % int(t["id"])
+			"sawmill_near_trees":
+				if not _positive(t.get("walk_seconds")):
+					return "ambitions sawmill walk must be positive (#%d)" % int(t["id"])
 	return ""

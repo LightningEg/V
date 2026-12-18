@@ -172,6 +172,7 @@ const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
 const SectionCard = preload("res://scripts/ui/section_card.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const EngineersRoad = preload("res://scripts/core/engineers_road.gd")
 ## A storage ring is a round trip this short (seconds at a worker's walking speed).
 const RING_SECONDS := 30.0
 
@@ -269,10 +270,34 @@ static func goal(world) -> Dictionary:
 			model["title"] = "NEXT TIER · Engineers"
 			model["lines"].append("%s %d Settlers in supplied houses (%d/%d)" % ["✓" if settlers >= wanted else "✗", wanted, mini(settlers, wanted), wanted])
 			model["lines"].append("✓ A supplied L%d house" % int(need2["house_level"]) if l2 else "✗ A supplied L%d house (needs %d tools)" % [int(need2["house_level"]), int(world.settlement.cost("house", int(need2["house_level"])).get("tools", 1))])
+			# Stage 3 (two roads): the shorter road to tools for this town, with both estimates.
+			var road: Dictionary = EngineersRoad.choose(EngineersRoad.facts(sim))
+			if str(road["road"]) != "done":
+				model["lines"].append("→ next: " + str(road["next"]))
+				var road_line: String = EngineersRoad.card_line(road)
+				if road_line != "" and str(road["road"]) != "house":
+					model["lines"].append(road_line)
 		_:
 			model["title"] = "GOAL"
 			model["lines"].append("Keep your outpost supplied and growing")
 	# M5-02: where the next person comes from, and the three sources.
 	model["lines"].append(Growth.next_line(sim))
 	model["lines"].append(Growth.sources_line(sim))
+	ambitions(world, model)
 	return model
+
+## Stage 3 (M5-01, U10/U30): the Ambitions section of the goal card: the open cards with their progress and
+## reward, and one Swap button per card (any card, any time). Nothing shows until the board is open.
+static func ambitions(world, model: Dictionary) -> void:
+	var board = world.sim.get("ambitions")
+	if board == null or not board.active:
+		return
+	var rows: Array = board.rows()
+	model["lines"].append("AMBITIONS (pick any)" if not rows.is_empty() else "AMBITIONS · all done for now")
+	for row in rows:
+		var amount := ""
+		if int(row["target"]) > 1:
+			var filled := int(floor(5.0 * float(row["progress"]) / float(row["target"])))
+			amount = " %s%s %d/%d" % ["▓".repeat(filled), "░".repeat(5 - filled), int(row["progress"]), int(row["target"])]
+		model["lines"].append("%d · %s%s · %s" % [int(row["slot"]) + 1, str(row["text"]), amount, str(row["reward"])])
+		model["buttons"].append({"id": "ambition_swap_%d" % int(row["slot"]), "caption": "⟳ Swap %d" % (int(row["slot"]) + 1)})

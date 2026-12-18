@@ -183,6 +183,13 @@ func card_action(world, id: String) -> bool:
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()
+	# Stage 3 (M5-01): the goal card's Swap buttons (any ambition, any time).
+	if str(sel["type"]) == "goal" and id.begins_with("ambition_swap_"):
+		var swapped: Dictionary = world._run_command({"cmd": "ambitions", "action": "swap", "slot": int(id.trim_prefix("ambition_swap_"))})
+		world.notice = str(swapped["reason"])
+		if bool(swapped["ok"]):
+			world._save_if_enabled()
+		world._refresh_selection()
 	return true
 
 ## Per HUD tick: the map layer, the Map button state, trader routes, and the bottom third kept clear

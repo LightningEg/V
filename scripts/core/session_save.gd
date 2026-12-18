@@ -11,6 +11,9 @@ const Settlement=preload("res://scripts/systems/settlement.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
+## v31 (Stage 3, M5-01): the Ambitions board, saved as the top-level "ambitions" record.
+## v33 (Stage 3, M5-02): housing arrivals per day and village migrants. (v31 and v33 were built in parallel;
+## v32 was never used.)
 const VERSION:=33
 const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
@@ -21,6 +24,7 @@ const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
+const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -75,6 +79,7 @@ static func capture(world) -> Dictionary:
 		"nests":world.sim.nests.snapshot(),
 		"groups":world.sim.groups.snapshot(),
 		"v2":world.sim.v2_snapshot(),
+		"ambitions":world.sim.ambitions.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -528,6 +533,11 @@ static func _migrate_v30(data: Dictionary) -> void:
 	if gr!=null:
 		data["groups"]={"members":members,"orders":{1:{"order":"follow" if follow else "guard","target":""}}}
 
+## v31 (Stage 3, M5-01): older saves had no Ambitions board. It starts closed and empty; the world opens it
+## when the teaching steps are done (or the sim at Settlers), exactly as in a new game. Nothing is paid back.
+static func _migrate_v31(data: Dictionary) -> void:
+	data["ambitions"]=Ambitions.default_data()
+
 ## v33 (Stage 3, M5-02 growth from three sources): housing counts arrivals per day under one shared
 ## limit and remembers each village's last migrant. Before v33 at most one person arrived a day, on
 ## `last_arrival`, so that day counts one arrival; no village has sent a migrant yet. Nothing else changes.
@@ -579,6 +589,8 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			data.erase("caravans")
 		if source_schema<30:
 			_migrate_v30(data)
+		if source_schema<31:
+			_migrate_v31(data)
 		if source_schema<33:
 			_migrate_v33(data)
 	var sim_state: Variant=data.get("sim")
@@ -651,6 +663,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			if stop_id.begins_with("h_") and not v2_record["frontier"]["holdings"].has(Frontier.holding_section(stop_id)):
 				return {}
 	data["v2"]=v2_record
+	# v31 (Stage 3): the Ambitions board. Checked here; the sim restores it with the rest.
+	var ambitions_record: Variant=data.get("ambitions",Ambitions.default_data())
+	var template_ids: Array=cfg.get("ambitions",{}).get("templates",[]).map(func(t): return int(t["id"]))
+	if not Ambitions.valid_data(ambitions_record,template_ids,int(cfg.get("ambitions",{}).get("open",3))):
+		return {}
+	data["ambitions"]=ambitions_record
 	Neighbors.block_ground(town,neighbor_data,Neighbors.sections_of(neighbor_record))
 	if not site_records is Array or not town.restore_layout(data["land"],data["buildings"],site_records):
 		return {}
