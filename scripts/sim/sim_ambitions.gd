@@ -3,8 +3,8 @@ extends RefCounted
 ## R1 templates (#1, 3-10, 17 in balance.json "ambitions") whose requirement the town meets. A card never
 ## expires and can be swapped for another at any time (the swapped card goes back to the pool). Each template
 ## pays once, in coins or friendship, the moment its goal is met. The board opens when the goal row reaches the
-## first tier step (the world sends {cmd: "ambitions", action: "start"} once the teaching steps are done), and
-## at the latest when the town reaches Settlers.
+## first tier step: the world sends {cmd: "ambitions", action: "start"} once the teaching steps are done (the
+## teaching ends at Settlers at the latest). The sim never opens it by itself, so a bare sim pays nothing.
 ##
 ## Progress counts from the moment a card is drawn (planks made, goods sold at a stall, forest land claimed,
 ## days with every house supplied), so a swapped-back card starts again. Goals that are a state of the town
@@ -265,15 +265,13 @@ func _complete(slot: int) -> void:
 		open.remove_at(slot)
 	sim.emit_event({"type": "ambition_done", "id": int(t["id"]), "text": str(t["text"]), "reward": reward_text(t), "village": village})
 
-## Every CHECK_EVERY ticks: open the board at Settlers at the latest, pay finished cards, refill.
+## Every CHECK_EVERY ticks: pay finished cards, refill.
 func tick() -> void:
 	if sim.clock.ticks % CHECK_EVERY != 0:
 		return
 	if not autumn and str(sim.clock.season()) in ["autumn", "winter"]:
 		autumn = true
 	if not active:
-		if _tier_at_least("settlers"):
-			start()
 		return
 	var slot := 0
 	while slot < open.size():

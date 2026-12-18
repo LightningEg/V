@@ -139,25 +139,27 @@ func _route_command() -> void:
 	var floor_scrap: int = int(sim.config["economy"]["reserve"]["scrap"]) + int(sim.settlement.cost("claim")["scrap"])
 	check(bot.scrap_floor(sim) == floor_scrap and floor_scrap == 26, "scrap kept at home = reserve + claim scrap (%d)" % bot.scrap_floor(sim))
 	bot.trade_village = id
+	# Stage 3: the route is a Trade-sheet route (route_save) set from what the town needs.
 	var cmd: Dictionary = bot.route_command(sim, 2)
-	check(cmd == {"cmd": "jobs", "action": "trade_route", "id": 2, "village": "ashforge", "sell": "scrap", "sell_above": 26, "buy": "tools", "buy_below": 3}, "the route command is formed as the sim expects (%s)" % str(cmd))
+	check(str(cmd["cmd"]) == "jobs" and str(cmd["action"]) == "route_save" and int(cmd["trader"]) == 2 and int(cmd["route"]) == -1 and (cmd["stops"] as Array).size() == 3 and str(cmd["stops"][1]["village"]) == "ashforge", "the route command is a route_save to Ashforge (%s)" % str(cmd))
 	# Before the stall is open nothing is sent.
 	bot._trade(sim)
-	check(not bot.sent.has("jobs/count") and not bot.sent.has("jobs/trade_route"), "no Trader before Settlers, a Trading post and an open stall")
+	check(not bot.sent.has("jobs/count") and not bot.sent.has("jobs/route_save"), "no Trader before Settlers, a Trading post and an open stall")
 	trade_fixture(sim, bot)
 	bot._trade(sim)
-	check(int(bot.sent.get("jobs/count", 0)) == 1 and int(bot.sent.get("jobs/trade_route", 0)) == 1, "one count and one route command (%s)" % str(bot.sent))
+	check(int(bot.sent.get("jobs/count", 0)) == 1 and int(bot.sent.get("jobs/route_save", 0)) == 1, "one count and one route command (%s)" % str(bot.sent))
 	check(sim.job_counts()["trader"] == 1 and bot.trader_id >= 0 and bot._is_trader(sim, bot.trader_id), "one Trader")
 	var route: Dictionary = sim.neighbors.route_of(bot.trader_id)
 	check(not route.is_empty() and int(route["id"]) == bot.trade_route_id and bot.report["first_route"] >= 0.0, "the Trader runs the saved route")
 	if not route.is_empty():
 		var stops: Array = route["stops"]
 		check(stops.size() == 3 and str(stops[1]["village"]) == "ashforge", "home -> Ashforge -> home")
-		check(stops[0]["load"] == [{"good": "scrap", "up_to": sim.workers[bot.trader_id].cap, "floor": 26}], "home loads scrap above 26 (%s)" % str(stops[0]["load"]))
-		check(stops[1]["unload"] == [{"good": "scrap", "keep": 0}] and stops[1]["load"] == [{"good": "tools", "up_to": sim.workers[bot.trader_id].cap, "until": 3}], "Ashforge: sell scrap, buy tools until 3 (%s)" % str(stops[1]))
+		var goods: Array = stops[0]["load"].map(func(e): return str(e["good"]))
+		check(goods.has("scrap") and goods.has("food") and goods.has("fuel") and stops[0]["load"].all(func(e): return int(e["floor"]) == bot.keep_at_home(sim, str(e["good"]))), "home loads every good Ashforge buys, each above what the town keeps (%s)" % str(stops[0]["load"]))
+		check(stops[1]["unload"].map(func(e): return str(e["good"])) == goods and stops[1]["load"] == [{"good": "tools", "up_to": sim.workers[bot.trader_id].cap, "until": bot.tools_until(sim)}], "Ashforge: sell them, buy tools until the L2 house is supplied (%s)" % str(stops[1]))
 	bot._route_retry = 0
 	bot._trade(sim)
-	check(int(bot.sent.get("jobs/count", 0)) == 1 and int(bot.sent.get("jobs/trade_route", 0)) == 1, "a route that holds is not sent again")
+	check(int(bot.sent.get("jobs/count", 0)) == 1 and int(bot.sent.get("jobs/route_save", 0)) == 1, "a route that holds is not sent again the same day")
 
 ## Balance for me never moves a Trader who runs a route; a Trader with no route is still balanced.
 func _traders_kept() -> void:
@@ -233,11 +235,11 @@ func _route_refused() -> void:
 		blockers.append(int(saved["route"]))
 	var day: int = sim.clock.day_index()
 	bot._trade(sim)
-	check(int(bot.sent.get("jobs/trade_route", 0)) == 1 and bot.route_refusals == 1, "the route was sent and refused (%s)" % str(bot.sent))
+	check(int(bot.sent.get("jobs/route_save", 0)) == 1 and bot.route_refusals == 1, "the route was sent and refused (%s)" % str(bot.sent))
 	check(int(bot.sent.get("jobs/count", 0)) == 2 and sim.job_counts()["trader"] == 0 and unrouted_traders(sim) == 0, "the Trader the bot added was counted back (+1, -1; traders now %d)" % sim.job_counts()["trader"])
 	check(bot.trader_id == -1 and bot._route_retry == (day + 1) * sim.clock.ticks_per_day, "the next try waits for the next dawn (retry tick %d)" % bot._route_retry)
 	bot._trade(sim)
-	check(int(bot.sent.get("jobs/count", 0)) == 2 and int(bot.sent.get("jobs/trade_route", 0)) == 1, "no retry before dawn")
+	check(int(bot.sent.get("jobs/count", 0)) == 2 and int(bot.sent.get("jobs/route_save", 0)) == 1, "no retry before dawn")
 	var most := 0
 	for attempt in range(4):
 		bot._route_retry = 0
