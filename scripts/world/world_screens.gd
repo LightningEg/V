@@ -109,7 +109,8 @@ func layout_panels(world, margins: Vector4, panel_top: float) -> void:
 		var hero_y := -1.0
 		if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
 			hero_y = world.camera.unproject_position(world.player.global_position).y
-		world.selection_card.place_clear_of(hero_y, panel_top + 40.0, world.get_viewport().get_visible_rect().size.y)
+		var screen_h: float = world.get_viewport().get_visible_rect().size.y
+		world.selection_card.place_clear_of(hero_y, panel_top + 40.0, screen_h, screen_h - margins.w - world.hud.navigation_height() - 8.0)
 	world.management_sheet.show_view(world.hud.management_tab if world.management_open else "", margins, world.hud.navigation_height())
 	# The stall is a section of the Trade sheet (routes_panel.stall_view).
 	var stall = world.routes_panel.stall_view

@@ -29,8 +29,10 @@ func _run() -> void:
 	world.player.set_physics_process(false)
 	for i in 3:
 		await process_frame
-	var sid := _sawmill(world)
+	# The autosave runs on the unmodified opening town: the sawmill fixture widens storage past what a
+	# save accepts (a save of that impossible state is rightly refused).
 	_autosave(world)
+	var sid := _sawmill(world)
 	if sid != "":
 		_why_station(world, sid)
 		_why_card(world, sid)
@@ -213,6 +215,8 @@ func _dawn_card_view(world: World) -> void:
 	card.show_card({"line": "Yesterday: a quiet day", "details": ["People: 5", "Spring · 2 days left, then summer"]})
 	world.hud.position_tabs()
 	check(card.visible and not card.details_box.visible, "the card opens as one line")
+	# Regression (Stage 3 test pass): the tap button must not make the one-line card 48 px+ tall.
+	check(card.get_combined_minimum_size().y < 48.0, "the one-line card is one line tall (%d px)" % int(card.get_combined_minimum_size().y))
 	check(card.offset_top >= world.hud.top_panel.offset_top + world.hud.top_panel.size.y, "the card sits under the top bar")
 	check(world.hud.toast.offset_top > card.offset_top, "toasts move below the card while it shows")
 	card.tick(5.0)
@@ -222,6 +226,9 @@ func _dawn_card_view(world: World) -> void:
 	card.show_card({"line": "Yesterday: a quiet day", "details": ["People: 5"]})
 	card.toggle()
 	check(card.expanded and card.details_box.visible and card.details_box.get_child_count() == 1, "a tap opens the details")
+	# Regression (Stage 3 test pass): opening kept the card's width and its first line (reset_size() had
+	# shrunk the top-wide card and the trimmed label to nothing).
+	check(card.line.get_combined_minimum_size().y >= 16.0 and card.offset_right == -24.0 and card.offset_left == 24.0, "the opened card keeps its first line and its width (line %d px)" % int(card.line.get_combined_minimum_size().y))
 	card.tick(30.0)
 	check(card.visible, "the open card stays until tapped")
 	card.toggle()

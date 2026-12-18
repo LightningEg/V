@@ -185,7 +185,8 @@ func _wo08() -> void:
 		button_ids.append(b["id"])
 	button_ids.sort()
 	# Stage 1 follow-up: an auto limit also offers "Keep planks: no limit" (the player's choice to store all).
-	check(ids == ["staff", "limit"] and button_ids == ["demolish", "limit_none", "upgrade"] and big, "the card has a staff stepper, a limit stepper, Keep: no limit, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
+	# Stage 3 (rhythm): station cards also carry a "Why?" button (the why chain).
+	check(ids == ["staff", "limit"] and button_ids == ["demolish", "limit_none", "upgrade", "why"] and big, "the card has a staff stepper, a limit stepper, Keep: no limit, Why?, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
 	# (+) issues one staff command and shows its result.
 	var before := 0
 	for w in world.sim.workers:

@@ -54,11 +54,16 @@ const HERO_CLEAR := 85.0
 ## card's bottom edge sat, so a card hid the hero. Lift the card to end above the hero when it fits between
 ## `top_limit` (under the HUD) and the hero; a card too tall for that keeps as much of the hero clear as it can
 ## without going under the HUD. hero_y < 0: no hero on screen (the Map), the default place.
-func place_clear_of(hero_y: float, top_limit: float, screen_h: float) -> void:
+## Stage 3 test pass: a card taller than the room between `top_limit` and the default bottom (the goal card
+## with Ambitions, a station card with its "Why?" chain open) moves down instead of covering the top bar,
+## ending no lower than `bottom_limit` (above the bottom bar; < 0 = the screen bottom).
+func place_clear_of(hero_y: float, top_limit: float, screen_h: float, bottom_limit: float = -1.0) -> void:
 	var bottom := screen_h - BOTTOM_GAP
+	var h := get_combined_minimum_size().y
 	if hero_y >= 0.0 and hero_y <= screen_h:
-		var h := get_combined_minimum_size().y
 		bottom = minf(bottom, maxf(hero_y - HERO_CLEAR, top_limit + h))
+	if bottom - h < top_limit:
+		bottom = minf(top_limit + h, bottom_limit if bottom_limit >= 0.0 else screen_h)
 	offset_bottom = bottom - screen_h
 	offset_top = offset_bottom
 

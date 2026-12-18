@@ -37,14 +37,20 @@ func _ready() -> void:
 	details_box.name = "Details"
 	details_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(details_box)
-	# The whole card is one tap target (a flat, empty button over it).
+	# The whole card is one tap target (a flat, empty button over it). The button sits in a plain
+	# Control so the theme's 48 px button height never makes the one-line card taller.
+	var cover := Control.new()
+	cover.name = "TapCover"
+	cover.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(cover)
 	var tap := Button.new()
 	tap.name = "Tap"
 	tap.flat = true
 	tap.focus_mode = Control.FOCUS_NONE
 	tap.tooltip_text = "Yesterday in detail"
 	tap.pressed.connect(toggle)
-	add_child(tap)
+	cover.add_child(tap)
+	tap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 
 ## Show a card {line, details}; it starts collapsed and hides itself after SHOW_SECONDS.
@@ -83,19 +89,27 @@ func toggle() -> void:
 	expanded = true
 	details_box.visible = true
 	line.clip_text = false
+	# A trimmed label has no height of its own; the open card shows the whole line, wrapped.
+	line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	reset_size()
+	_fit_height()
 	layout_changed.emit()
 
 func dismiss() -> void:
 	expanded = false
 	details_box.visible = false
 	line.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	line.autowrap_mode = TextServer.AUTOWRAP_OFF
 	hide()
 	set_process(false)
-	reset_size()
+	_fit_height()
 	layout_changed.emit()
+
+## Shrink to the content's height only. (reset_size() would also shrink the width of this top-wide card
+## to its minimum, and the wrapped lines then collapse: the opened card lost its first line.)
+func _fit_height() -> void:
+	offset_bottom = offset_top
 
 ## Real (wall) time on screen; the collapsed line goes after SHOW_SECONDS, the open card stays until tapped.
 func tick(delta: float) -> void:

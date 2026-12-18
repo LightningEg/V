@@ -673,7 +673,9 @@ func _economy_followups() -> void:
 	check(coins_needed > 0 and town.claim_pending(true) and not town.claim_pending(true, board.claim_affordable), "with only outer land left and %d coins short, the claim is not pending" % coins_needed)
 	check(not board.pending_need().has("wood") or int(board.pending_need().get("wood", 0)) < int(claim_cost["wood"]), "so nothing is saved for it (%s)" % str(board.pending_need()))
 	sim.neighbors.coins = coins_needed
-	check(int(board.pending_need().get("wood", 0)) == int(claim_cost["wood"]), "with the coins in hand the claim is pending again")
+	# Stage 3 (land): the claim cost grows with the land owned (M4-11), so compare with today's cost.
+	var claim_now: Dictionary = sim.settlement.cost("claim")
+	check(int(board.pending_need().get("wood", 0)) == int(claim_now["wood"]), "with the coins in hand the claim is pending again (%s)" % str(board.pending_need()))
 	# A3 card / B ranking / B balance / camp move use the same town.
 	_economy_mechanisms(cfg)
 

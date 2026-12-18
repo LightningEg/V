@@ -540,6 +540,8 @@ func _world_goal_and_save() -> void:
 	await process_frame
 	world.settlement.tier = "settlers"
 	world.sim.housing.settlement_tier = "settlers"
+	# Reaching a tier also widens the HQ (economy.hq_tier_bonus); a save checks that capacity.
+	world.sim.housing.apply_hq_storage()
 	world.hud.deposits_complete = true
 	world.faction.first_assigned = true
 	world._update_goal_ribbon()
