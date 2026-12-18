@@ -4,6 +4,8 @@ extends RefCounted
 ## building cards and tests all read the same answer. Live rates come from SimFlow.
 const Content = preload("res://scripts/core/content.gd")
 ## Raw goods people and the hero gather from the map.
+## Owner decision "Houses first": the claim card's line while a built house still waits on goods.
+const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 const GATHERED := {"wood": "trees", "scrap": "scrap piles", "food": "berry bushes"}
 
 ## Ledger goods in content order: [{id, name, kind}].
@@ -159,13 +161,24 @@ static func saving_words(sim, content: Dictionary = {}) -> String:
 	var need: Dictionary = board.pending_need()
 	if need.is_empty():
 		return ""
-	var what := "the land claim" if sim.settlement.claim_pending(bool(sim.faction.first_assigned), board.claim_affordable) else "the next plan"
+	var what := "the land claim" if board.claim_pending() else "the next plan"
 	var parts: PackedStringArray = []
 	for good in board.RAW:
 		var short: int = board.raw_shortfall(str(good), need, true)
 		if short > 0:
 			parts.append("%d %s" % [short, good_name(content if not content.is_empty() else sim.config["content"], str(good)).to_lower()])
 	return what + (" (needs %s)" % ", ".join(parts) if not parts.is_empty() else "")
+
+## The claim card's saving line (derived): "Saving for the land claim (needs ...)" while the town saves for
+## it; "Saving after houses are stocked" in its place while a built house waits on goods (owner decision
+## "Houses first"); "" when no claim waits only for goods.
+static func claim_saving_line(sim, content: Dictionary = {}) -> String:
+	var board = sim.job_board
+	if board.claim_held_for_houses():
+		return HOUSES_FIRST_LINE
+	if board.claim_pending():
+		return "Saving for " + saving_words(sim, content)
+	return ""
 
 ## One plain-language line saying what a station is doing and, when idle, the single most
 ## useful fix. Reads live sim state but changes nothing.

@@ -45,6 +45,8 @@ var selected:=Vector2i(1,1)
 var _assigned:=false
 var anchor:=Vector2i(8,8)
 var settlement: Settlement
+## The claim card's derived saving line (ProductionMap.claim_saving_line), set by the world before refresh.
+var saving_line:=""
 var actor_points: Array=[]
 var last_revision:=-1
 var last_key:=""
@@ -501,7 +503,7 @@ func _refresh_grid() -> void:
 		if settlement.adjacent(section):
 			tile.text+="+"
 		tile.set_pressed_no_signal(section==selected)
-	region_info.text=claim_text(settlement,selected,_assigned)
+	region_info.text=claim_text(settlement,selected,_assigned,saving_line)
 	var cost:=settlement.cost("claim")
 	claim_button.text="Owned land ✓" if settlement.owned.has(selected) else "Claim this land · "+_cost(cost)
 	claim_button.disabled=not settlement.claim_problems(selected,_assigned).is_empty()
@@ -537,7 +539,9 @@ func _refresh_grid() -> void:
 	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
 ## The claim card: the land's name and what it offers, then either "ready" or every step missing.
-static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> String:
+## `saving` (ProductionMap.claim_saving_line, derived) is shown when only goods are missing: what the town
+## saves for, or "Saving after houses are stocked" while a built house waits on goods.
+static func claim_text(town: Settlement, section: Vector2i, assigned: bool, saving: String = "") -> String:
 	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
 	var text:="%s · %s" % [info[0],info[1]]
 	if town.owned.has(section):
@@ -548,6 +552,8 @@ static func claim_text(town: Settlement, section: Vector2i, assigned: bool) -> S
 	var lines: Array=[]
 	for p in problems:
 		lines.append("✗ "+str(p))
+	if saving!="" and town.claim_gates_clear(section,assigned):
+		lines.append(saving)
 	return text+"\nTo claim it:\n"+"\n".join(lines)
 
 func _affordable(costs: Dictionary) -> bool:

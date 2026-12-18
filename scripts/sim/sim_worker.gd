@@ -38,6 +38,10 @@ var trip_elapsed := 0.0
 var state := "idle"
 var cargo_kind := ""
 var cargo := 0
+## Stage 1 fix A: units of the cargo that belong to the protected reserve or a site promise (a Hauler
+## moving them between two holders, SlicedInventory.move_out). They may only go back into storage and a
+## loss never destroys them; storing them settles the ledger's in-transit count (store_cargo).
+var cargo_protected := 0
 var cap := 8
 var speed := 3.5
 var interval := 1.0
@@ -224,7 +228,7 @@ func _begin_return() -> void:
 	drop_station = ""
 	if cargo == 0:
 		trip_active = false
-	if cargo > 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
+	if cargo > 0 and cargo_protected <= 0 and board != null and settlement != null and camp_id != "" and board.camp_ring(camp_id).has("door"):
 		# M1-07: a Camp Gatherer brings the load to the Camp's own store, nowhere else.
 		var to_camp := settlement.worker_path(position, board.camp_ring(camp_id)["door"])
 		if not to_camp.is_empty():
@@ -232,8 +236,9 @@ func _begin_return() -> void:
 			state = "returning"
 			elapsed = 0.0
 			return
-	if cargo > 0 and board != null and settlement != null:
+	if cargo > 0 and cargo_protected <= 0 and board != null and settlement != null:
 		# A station that asks for this good wins over a warehouse (owner: smarter by distance later).
+		# Protected cargo (reserve / site goods) only ever goes back into storage.
 		var wanted: String = board.station_dropoff(self)
 		if wanted != "":
 			var there: Vector3 = board.station_point(wanted)
@@ -384,7 +389,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					strategy.ammo_locker += moved
 					cargo -= moved
 			else:
-				cargo -= ledger.receive_worker(cargo_kind,cargo,here)
+				store_cargo(ledger, ledger.receive_worker(cargo_kind,cargo,here))
 		if cargo > 0:
 			if cargo_kind == "ammo":
 				return # locker full: keep the rounds until there is room
@@ -404,6 +409,7 @@ func step(delta: float, ledger: Ledger) -> void:
 			board.sim().facts.record_trip(trip_kind, trip_elapsed)
 		trip_active = false
 		cargo_kind = ""
+		cargo_protected = 0
 		wait_reason = ""
 		if requested_role in ["wood","scrap","food"] and not needs_production(ledger,requested_role):
 			# Wait at HQ without restarting useless trips. No artificial timer.
@@ -414,6 +420,18 @@ func step(delta: float, ledger: Ledger) -> void:
 		_start_role()
 	elif state == "guarding" and requested_role != role:
 		_begin_return()
+
+## Units of the cargo were put into a holder: the protected part is stored first, so it leaves the
+## ledger's in-transit count (SlicedInventory.settle_move). Returns the units stored.
+func store_cargo(ledger: Ledger, stored: int) -> int:
+	if stored <= 0:
+		return 0
+	cargo -= stored
+	var settled := mini(stored, cargo_protected)
+	if settled > 0:
+		ledger.settle_move(cargo_kind, settled)
+		cargo_protected -= settled
+	return stored
 
 func description() -> String:
 	return "%s · %s · %d/%d" % [requested_role.capitalize(),state,cargo,cap]

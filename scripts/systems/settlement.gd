@@ -230,7 +230,18 @@ func _storage_fillers(payment: Dictionary) -> String:
 ## passes every other claim step. Derived each time from the world, never saved. `can_pay` (section -> bool)
 ## says whether the town can pay the claim's coins (outer valley land costs coins); a section it cannot
 ## pay for is not pending. Without it, only the goods count.
-func claim_pending(assigned: bool, can_pay: Callable = Callable()) -> bool:
+## Owner decision "Houses first" (Stage 1 finish B): the town only saves for the claim once every built
+## house is supplied. `houses_stocked` is false while a house waits on goods; the claim is then not
+## pending (claim_held_for_houses says why). Derived only.
+func claim_pending(assigned: bool, can_pay: Callable = Callable(), houses_stocked: bool = true) -> bool:
+	return houses_stocked and claim_waits_for_goods(assigned, can_pay)
+
+## A claim would be saved for, but a built house still waits on goods: "Saving after houses are stocked".
+func claim_held_for_houses(assigned: bool, can_pay: Callable = Callable(), houses_stocked: bool = true) -> bool:
+	return not houses_stocked and claim_waits_for_goods(assigned, can_pay)
+
+## Some section next to owned land passes every claim step but the goods (and the coins, with can_pay).
+func claim_waits_for_goods(assigned: bool, can_pay: Callable = Callable()) -> bool:
 	if not (has_building("depot") or has_building("guard_post")) or not opening_complete(assigned):
 		return false
 	for section in owned:
@@ -240,11 +251,16 @@ func claim_pending(assigned: bool, can_pay: Callable = Callable()) -> bool:
 				return true
 	return false
 
+## Every claim step but the goods is done for this section (the claim card's saving line applies to it).
+func claim_gates_clear(section: Vector2i, assigned: bool) -> bool:
+	return not owned.has(section) and Valley.valid_section(section) and _claim_gate_problems(section,assigned).is_empty()
+
 ## What the town is saving up for (good -> units to spend): the pending claim's cost plus the cost
 ## of the first waiting plan. The job board keeps this, plus the reserve, free of other uses.
-func pending_need(assigned: bool, can_pay: Callable = Callable()) -> Dictionary:
+## "Houses first": the claim's cost only counts once every built house is supplied (houses_stocked).
+func pending_need(assigned: bool, can_pay: Callable = Callable(), houses_stocked: bool = true) -> Dictionary:
 	var need:={}
-	if claim_pending(assigned, can_pay):
+	if claim_pending(assigned, can_pay, houses_stocked):
 		need=cost("claim")
 	if not plans.is_empty():
 		var head:=cost(str(plans[0]["kind"]))

@@ -139,6 +139,14 @@ func supplied(id: String) -> bool:
 			return false
 	return true
 
+## Owner decision "Houses first": some built house is not supplied, so it waits on goods (the claim is not
+## saved for until none does). Derived.
+func houses_waiting() -> bool:
+	for id in house_ids():
+		if not supplied(id):
+			return true
+	return false
+
 func room_for(id: String, good: String) -> int:
 	var building := building_of(id)
 	if building.is_empty():
@@ -149,8 +157,13 @@ func room_for(id: String, good: String) -> int:
 func accept(id: String, good: String, amount: int) -> int:
 	var moved := mini(maxi(amount, 0), room_for(id, good))
 	if moved > 0:
+		var was_supplied := supplied(id)
 		var state := state_of(id)
 		state["supplies"][good] = supply_count(id, good) + moved
+		if not was_supplied and supplied(id) and building_of(id).get("kind", "") == "house":
+			# "Founders move in": a house that just became supplied takes shelter residents into its free
+			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
+			refresh()
 	return moved
 
 func supply_total(id: String) -> int:
@@ -202,11 +215,34 @@ func assign_beds() -> void:
 			worker.house_id = ""
 		if worker.house_id != "":
 			counts[worker.house_id] = int(counts.get(worker.house_id, 0)) + 1
+	_move_in(counts)
 	for worker in sim.workers:
 		if worker.house_id != "" or worker.health_status == "dead":
 			continue
 		for id in house_ids():
 			if int(counts.get(id, 0)) < beds_of(building_of(id)):
+				worker.house_id = id
+				counts[id] = int(counts.get(id, 0)) + 1
+				break
+
+## Owner decision "Founders move in" (Stage 1 finish C): anyone living in a shelter (the founders first of
+## all) moves into a free bed of a supplied house, lowest house id and lowest worker id first, so they count
+## toward the settlement tier. Only free beds are taken (capacities stay finite); the shelter bed left behind
+## can take a newcomer. Nobody moves out of a house. `counts`: house id -> residents (kept up to date).
+func _move_in(counts: Dictionary) -> void:
+	var open: Array = []
+	for id in house_ids():
+		var building := building_of(id)
+		if building["kind"] == "house" and supplied(id) and int(counts.get(id, 0)) < beds_of(building):
+			open.append(id)
+	if open.is_empty():
+		return
+	for worker in sim.workers:
+		if worker.house_id == "" or worker.health_status == "dead" or building_of(worker.house_id).get("kind", "") != "shelter":
+			continue
+		for id in open:
+			if int(counts.get(id, 0)) < beds_of(building_of(id)):
+				counts[worker.house_id] = int(counts.get(worker.house_id, 0)) - 1
 				worker.house_id = id
 				counts[id] = int(counts.get(id, 0)) + 1
 				break

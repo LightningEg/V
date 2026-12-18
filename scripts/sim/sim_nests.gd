@@ -292,20 +292,28 @@ func _hit(nest: Dictionary, who: Variant) -> void:
 	if int(wounds[w.recruit_id]) < limit:
 		return
 	wounds.erase(w.recruit_id)
-	if w.cargo > 0:
-		# Bounded loss: the one load this person carries.
-		lost[w.cargo_kind] = int(lost.get(w.cargo_kind, 0)) + w.cargo
-		sim.emit_event({"type": "cargo_lost", "id": w.recruit_id, "good": w.cargo_kind, "qty": w.cargo, "nest": nest["id"]})
-		w.cargo = 0
+	# Bounded loss: the one load this person carries, except its protected part (reserve or site goods a
+	# Hauler moves between two holders): that part is never lost and goes back into storage (Stage 1 fix A).
+	var exposed: int = maxi(0, w.cargo - w.cargo_protected)
+	if exposed > 0:
+		lost[w.cargo_kind] = int(lost.get(w.cargo_kind, 0)) + exposed
+		sim.emit_event({"type": "cargo_lost", "id": w.recruit_id, "good": w.cargo_kind, "qty": exposed, "nest": nest["id"]})
+		w.cargo -= exposed
+	if w.cargo == 0:
 		w.cargo_kind = ""
+		w.cargo_protected = 0
 	w.job = {}
 	if sim.faction.set_casualty(w.recruit_id, "injured"):
+		# Wounded cargo (only protected goods are left) stays with its owner and is stored on recovery.
 		w.casualty("injured")
 		sim.emit_event({"type": "worker_injured", "id": w.recruit_id, "nest": nest["id"]})
 	else:
-		# The healthy floor protects the last people: they are only driven off, empty-handed.
+		# The healthy floor protects the last people: they are only driven off, empty-handed except for
+		# protected goods, which they carry back into storage.
 		w.route.clear()
 		w.state = "waiting"
+		if w.cargo > 0:
+			w._begin_return()
 
 func _guards_strike(nest: Dictionary, delta: float) -> void:
 	if not nest["engaged"]:

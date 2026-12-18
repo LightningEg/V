@@ -233,8 +233,10 @@ func admit_worker(id: int) -> Worker:
 	if id < workers.size():
 		var worker: Worker = workers[id]
 		worker.position = worker.home
+		# Only a dead slot is reused, and the dead carry nothing (no protected goods either).
 		worker.cargo = 0
 		worker.cargo_kind = ""
+		worker.cargo_protected = 0
 		worker.recover_health()
 		worker.interval = strategy.work_interval()
 		return worker
