@@ -63,7 +63,9 @@ func _init() -> void:
 	request_box = VBoxContainer.new()
 	request_box.add_theme_constant_override("separation", 6)
 	add_child(request_box)
-	summary = _label(self, "", 15)
+	# Playtest: the pack and coins line sits under the title, where a first look lands (buttons are
+	# disabled with an empty pack or no coins, and a phone shows no tooltips).
+	summary = _label(names, "", 15)
 	summary.name = "StallPack"
 	message = _label(self, "", 15)
 	message.add_theme_color_override("font_color", Color("#e8d29a"))
@@ -109,6 +111,8 @@ func _price_card(parent: VBoxContainer, row: Dictionary) -> HBoxContainer:
 	pill.add_child(line)
 	var band: String = row["band"]
 	var dot := _label(line, BAND_DOTS[band], 15)
+	# No wrapping: a wrapping label may shrink to 0 width and draw over the good's name.
+	dot.autowrap_mode = TextServer.AUTOWRAP_OFF
 	dot.custom_minimum_size.x = 0
 	dot.size_flags_horizontal = Control.SIZE_FILL
 	dot.add_theme_color_override("font_color", BAND_COLORS[band])
@@ -135,7 +139,7 @@ static func pack_line(snapshot: Dictionary) -> String:
 	for good in goods:
 		if int(cargo[good]) > 0:
 			parts.append("%s %d" % [str(good).replace("_", " "), int(cargo[good])])
-	return "Your pack: %s · %d coins" % [", ".join(parts) if not parts.is_empty() else "empty", int(snapshot["coins"])]
+	return "Your pack: %s · %d coins" % [", ".join(parts) if not parts.is_empty() else "empty (carry goods here to sell)", int(snapshot["coins"])]
 
 ## An empty snapshot (not at a stall) hides the section.
 func refresh(snapshot: Dictionary) -> void:
