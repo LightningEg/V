@@ -53,6 +53,18 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_expedition(sim, command, result)
 		"frontier":
 			_frontier(sim, command, result)
+		"ambitions":
+			# Stage 3 (M5-01): open the board, or swap one card (any card, any time).
+			var amb: Dictionary
+			match str(command.get("action", "")):
+				"start":
+					amb = sim.ambitions.start()
+				"swap":
+					amb = sim.ambitions.swap(int(command.get("slot", -1)))
+				_:
+					amb = {"ok": false, "reason": "Unknown ambitions action."}
+			result["ok"] = bool(amb["ok"])
+			result["reason"] = str(amb["reason"])
 		_:
 			result["reason"] = "Unknown command."
 	return result

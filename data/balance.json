@@ -271,5 +271,114 @@
       0.2,
       0.3
     ]
+  },
+  "ambitions": {
+    "open": 3,
+    "templates": [
+      {
+        "id": 1,
+        "text": "Build a sawmill near the trees",
+        "goal": "sawmill_near_trees",
+        "target": 1,
+        "requires": "start",
+        "reward": {
+          "coins": 10
+        },
+        "walk_seconds": 10
+      },
+      {
+        "id": 3,
+        "text": "Make 20 planks",
+        "goal": "make",
+        "target": 20,
+        "requires": "sawmill",
+        "reward": {
+          "coins": 15
+        },
+        "good": "planks"
+      },
+      {
+        "id": 4,
+        "text": "Find your first village",
+        "goal": "find_village",
+        "target": 1,
+        "requires": "start",
+        "reward": {
+          "coins": 20
+        }
+      },
+      {
+        "id": 5,
+        "text": "Sell 10 goods at a stall",
+        "goal": "stall_sell",
+        "target": 10,
+        "requires": "village",
+        "reward": {
+          "friendship": 30
+        }
+      },
+      {
+        "id": 6,
+        "text": "Claim a forest section",
+        "goal": "claim_forest",
+        "target": 1,
+        "requires": "claimed",
+        "reward": {
+          "coins": 20
+        }
+      },
+      {
+        "id": 7,
+        "text": "Reach Settlers",
+        "goal": "tier",
+        "target": 1,
+        "requires": "start",
+        "reward": {
+          "coins": 30
+        },
+        "tier": "settlers"
+      },
+      {
+        "id": 8,
+        "text": "Open a trade route",
+        "goal": "route",
+        "target": 1,
+        "requires": "trading_post",
+        "reward": {
+          "coins": 25
+        }
+      },
+      {
+        "id": 9,
+        "text": "Keep every house supplied for 3 days",
+        "goal": "houses_supplied_days",
+        "target": 3,
+        "requires": "houses_2",
+        "reward": {
+          "coins": 30
+        }
+      },
+      {
+        "id": 10,
+        "text": "Get through a winter with fuel to spare",
+        "goal": "winter_fuel",
+        "target": 1,
+        "requires": "autumn",
+        "reward": {
+          "coins": 30
+        }
+      },
+      {
+        "id": 17,
+        "text": "Reach Engineers",
+        "goal": "tier",
+        "target": 1,
+        "requires": "settlers",
+        "reward": {
+          "coins": 60
+        },
+        "tier": "engineers"
+      }
+    ]
   }
 }

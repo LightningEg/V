@@ -37,6 +37,7 @@ const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
 const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
+const Ambitions = preload("res://scripts/sim/sim_ambitions.gd")
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
 var config: Dictionary
 var inventory: Inventory
@@ -82,6 +83,8 @@ var trade_post: TradePost = TradePost.new()
 var army: Army = Army.new()
 var expeditions: Expeditions = Expeditions.new()
 var autostaff: AutoStaff = AutoStaff.new()
+## Stage 3 (M5-01): the Ambitions board (saved as the top-level "ambitions" record).
+var ambitions: Ambitions = Ambitions.new()
 ## Construction progress by site id (layout lives in settlement.sites).
 var sites: Dictionary = {}
 ## Materials used up by finished buildings (audit counter).
@@ -135,6 +138,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	army.configure(self)
 	expeditions.configure(self)
 	autostaff.configure(self)
+	ambitions.configure(self)
 	var spawn: Array = player_config["spawn"]
 	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
 	var combat: Dictionary = config["combat"]
@@ -314,6 +318,7 @@ func in_safe_zone() -> bool:
 	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
 
 func emit_event(event: Dictionary) -> void:
+	ambitions.on_event(event)
 	if events.size() < 256:
 		events.append(event)
 
@@ -774,6 +779,7 @@ func step() -> void:
 		trade_post.on_day()
 		army.on_day()
 		autostaff.on_day()
+		ambitions.on_day()
 	hero.step(fixed_step, hero_colliders())
 	paths.count_step(-1, hero.position)
 	paths.tick()
@@ -789,6 +795,7 @@ func step() -> void:
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
 	autostaff.tick()
+	ambitions.tick()
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
 	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
@@ -847,7 +854,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot()}
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

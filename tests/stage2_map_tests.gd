@@ -348,7 +348,8 @@ func _goal_card() -> void:
 	check(dialogs.is_empty(), "the goal card opens no dialog")
 	var model: Dictionary = world._card_model()
 	check(world.selection.get("type") == "goal" and world.selection_card.visible and str(model.get("title", "")) == "NEXT TIER · Engineers", "the goal card is a Card titled NEXT TIER · Engineers (%s)" % str(model.get("title", "")))
-	check(model["lines"].size() == 2 and str(model["lines"][0]).contains("Settlers in supplied houses") and str(model["lines"][1]).contains("supplied L2 house") and model["lines"].all(func(l): return str(l).begins_with("✓") or str(l).begins_with("✗")), "one ✓/✗ line per step (%s)" % str(model["lines"]))
+	# Stage 3: the two ✓/✗ step lines come first; the road to tools and the Ambitions section follow.
+	check(model["lines"].size() >= 2 and str(model["lines"][0]).contains("Settlers in supplied houses") and str(model["lines"][1]).contains("supplied L2 house") and model["lines"].slice(0, 2).all(func(l): return str(l).begins_with("✓") or str(l).begins_with("✗")), "one ✓/✗ line per step (%s)" % str(model["lines"]))
 	# Visual budget: the HUD is still at most 190 px tall at 540x960.
 	world._update_hud()
 	await process_frame
