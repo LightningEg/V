@@ -1,5 +1,6 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const Teaching=preload("res://scripts/ui/ui_teaching.gd")
 signal command(action: String,target: String)
 var panel: PanelContainer
 var title: Label
@@ -51,7 +52,7 @@ func _ready() -> void:
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
 	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. On the green HQ pad or at a depot, tap Deposit (Q on PC) to store what you carry. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom are limited.",16)
 	_label(col,"At HQ, use Auto to set trade and repair policies. Tap the speed button to observe at 2× or 4×. Advance to a goal stops and pauses on completion or blockage.",16)
-	_label(col,"Orange zones and patrols are optional. Nothing attacks while you wait or explore peacefully. Accept a raid only when ready; retreat may cost materials or recruits. Protected stock and a minimum healthy population remain. Repair and recover before the next challenge.",16,Color("#dfc18e"))
+	_label(col,"Nests are optional. Nothing attacks while you wait or explore. Walk to a nest and lead a clearing with your Guards when you are ready; the card tells you the result before you start, and Retreat ends a fight at any time. Nobody dies: the hurt rest a night in bed. Protected stock and a minimum healthy population remain.",16,Color("#dfc18e"))
 	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income.",15)
 	_button(col,"Close guide",func():command.emit("close",""))
 	get_viewport().size_changed.connect(_safe)
@@ -86,17 +87,13 @@ func refresh(world) -> void:
 	var stock: Dictionary=world.inventory.deposited_snapshot()
 	var goals: Dictionary=world.config["objectives"]["first_deposit"]
 	var deposited: bool=int(stock["wood"])>=int(goals["wood"]) and int(stock["scrap"])>=int(goals["scrap"])
-	var build: bool=world.settlement.has_building("depot") or world.settlement.has_building("guard_post")
-	var stages:Array=[
-		[deposited,"Deliver %d/%d wood and %d/%d scrap" % [mini(int(stock["wood"]),int(goals["wood"])),goals["wood"],mini(int(stock["scrap"]),int(goals["scrap"])),goals["scrap"]]],
-		[world.faction.first_assigned,"Assign a recruit to gather"],
-		[build,"Build a depot or guard post"],
-		[world.settlement.owned.size()>1,"Claim an adjacent region"],
-		[world.autonomy.enabled,"Enable an economic policy (optional)"],
-		[world.nest_cleared,"Clear the nest (optional)"]]
+	var build: bool=world.settlement.has_building("depot")
+	# Stage 2: the checklist is the teaching steps (ui_teaching.STEPS), ticked as the teaching ticks them.
+	var teach=world.get("ui_teaching")
 	var lines: PackedStringArray=[]
-	for stage in stages:
-		lines.append(("✓  " if stage[0] else "○  ")+str(stage[1]))
+	for step in Teaching.STEPS:
+		var ticked: bool=teach!=null and teach.done.has(step["id"])
+		lines.append(("✓  " if ticked else "○  ")+str(step["text"]))
 	progress.text="\n".join(lines)
 	recommended=""
 	if not deposited:
@@ -119,13 +116,10 @@ func refresh(world) -> void:
 		next_action.text="NEXT · Manage → People → assign a recruit"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif not build:
-		next_action.text="NEXT · Manage → Build → choose a depot or guard post"
+		next_action.text="NEXT · Manage → Build → choose a depot"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.settlement.owned.size()==1:
 		next_action.text="NEXT · Map → tap land next to yours and claim it"
-		recommended="" if world.in_safe_zone() else "hq"
-	elif world.risk.recovery_lock:
-		next_action.text="NEXT · HQ → Risk → repair and recover"
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"

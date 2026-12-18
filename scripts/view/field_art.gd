@@ -99,13 +99,7 @@ static func building(parent: Node3D,kind: String,rect: Rect2,height: float) -> v
 	var pos:=Vector3(center.x,0,center.y)
 	var front:=rect.end.y+0.025
 	var width:=rect.size.x
-	if kind=="guard_post":
-		for side in [-1,1]:
-			box(parent,"PostBrace",Vector3(0.12,height,0.12),pos+Vector3(side*(width/2-0.12),height/2,rect.size.y/2+0.04),Color("#4d5a4f"))
-		box(parent,"WatchWindow",Vector3(width*0.70,0.47,0.08),Vector3(center.x,height-0.55,front),Color("#243a36"))
-		box(parent,"WatchRail",Vector3(width*0.82,0.09,0.14),Vector3(center.x,height-0.83,front+0.04),Color("#dfc385"))
-		taper(parent,"Signal",0.06,0.06,0.55,pos+Vector3(0.25,height+0.38,0),Color("#c8b47e"))
-	elif kind=="depot":
+	if kind=="depot":
 		box(parent,"LoadingDoor",Vector3(width*0.65,height*0.66,0.09),Vector3(center.x,height*0.35,front),Color("#364a40"))
 		for i in range(3):
 			box(parent,"DoorRib",Vector3(width*0.57,0.065,0.11),Vector3(center.x,0.27+0.23*i,front+0.035),Color("#9aab8e"))
@@ -252,21 +246,6 @@ static func regions(parent: Node3D) -> void:
 		var center:=Vector3(float(i%3-1)*16.0,0,float(floori(float(i)/3.0)-1)*16.0)
 		var tile:=box(root,"RegionTile",Vector3(15.97,0.012,15.97),center+Vector3(0,0.006,0),colors[i])
 		tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-static func nest(parent: Node3D,center: Vector3,half: Vector2) -> void:
-	var root:=Node3D.new()
-	root.name="NestDetails"
-	parent.add_child(root)
-	# Amber dashed outline marks the exact arena boundary without new collision.
-	for side in [-1,1]:
-		for i in range(8):
-			box(root,"HazardStripe",Vector3(0.56,0.025,0.1),center+Vector3(-half.x+0.5+i,0.046,side*half.y),Pal.color("blight_purple"))
-		for i in range(6):
-			box(root,"HazardStripe",Vector3(0.1,0.025,0.56),center+Vector3(side*half.x,0.046,-half.y+0.5+i),Pal.color("blight_purple"))
-	# Low-profile debris is purely decorative and does not obstruct pathing.
-	for i in range(5):
-		var piece:=box(root,"Rubble",Vector3(0.32,0.09,0.22),center+Vector3(-2.9+i*1.4,0.08,-2.35),Color("#87796a"))
-		piece.rotation.y=float(i)*0.73
 
 static func _terrain_patches(parent: Node3D) -> void:
 	# Flat, deterministic region-colored ground detail: two draw batches,

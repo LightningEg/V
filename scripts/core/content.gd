@@ -304,6 +304,38 @@ static func _validate_nests(data: Dictionary) -> String:
 		return "nests: aggro and area must fit inside the leash"
 	if not _pos_int(data.get("guard_hits")) or not _pos_int(data.get("hauler_hits")) or not _pos_int(data.get("min_distance")):
 		return "nests: hits and min_distance must be positive"
+	return _validate_clearing(data.get("clearing"))
+
+## Stage 2 (one combat, master 4.10): a clearing is decided by preparation. Strength words, the safe
+## ratio (> 1), one hurt per `members_per_hurt` people, a short fight, at most `max_guards`, and a finite
+## reward in ledger raw goods.
+static func _validate_clearing(c: Variant) -> String:
+	if not c is Dictionary:
+		return "nests: clearing block missing"
+	for key in ["strength_per_infected", "guard_strength", "members_per_hurt", "max_guards", "friendship"]:
+		if not _pos_int(c.get(key)):
+			return "nests: clearing.%s must be a positive integer" % key
+	if int(c["max_guards"]) > 12 or int(c["members_per_hurt"]) > 6:
+		return "nests: clearing max_guards <= 12, members_per_hurt <= 6"
+	for key in ["fight_seconds", "guard_arrive_seconds"]:
+		var v: Variant = c.get(key)
+		if not (v is float or v is int) or float(v) <= 0.0 or float(v) > 600.0:
+			return "nests: clearing.%s must be in (0, 600]" % key
+	var ratio: Variant = c.get("safe_ratio")
+	if not (ratio is float or ratio is int) or float(ratio) <= 1.0 or float(ratio) > 4.0:
+		return "nests: clearing.safe_ratio must be in (1, 4]"
+	var hero: Variant = c.get("hero_strength")
+	if not hero is Dictionary or not _pos_int(hero.get("melee")) or not _pos_int(hero.get("ranged")):
+		return "nests: clearing.hero_strength needs melee and ranged"
+	var words: Variant = c.get("words")
+	if not words is Dictionary or not _pos_int(words.get("small")) or not _pos_int(words.get("medium")) or int(words["small"]) >= int(words["medium"]):
+		return "nests: clearing.words small < medium"
+	var reward: Variant = c.get("reward")
+	if not reward is Dictionary or reward.is_empty():
+		return "nests: clearing.reward must be goods"
+	for good in reward:
+		if not good in ["wood", "scrap", "food"] or not _pos_int(reward[good]):
+			return "nests: clearing.reward must be raw goods"
 	return ""
 
 ## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,

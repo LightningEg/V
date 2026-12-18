@@ -9,5 +9,18 @@
   "min_distance": 22,
   "guard_reach": 1.8,
   "guard_hits": 3,
-  "hauler_hits": 1
+  "hauler_hits": 1,
+  "clearing": {
+    "strength_per_infected": 2,
+    "hero_strength": {"melee": 2, "ranged": 3},
+    "guard_strength": 3,
+    "safe_ratio": 1.25,
+    "members_per_hurt": 2,
+    "fight_seconds": 8.0,
+    "max_guards": 6,
+    "words": {"small": 5, "medium": 10},
+    "reward": {"scrap": 10},
+    "friendship": 50,
+    "guard_arrive_seconds": 60.0
+  }
 }

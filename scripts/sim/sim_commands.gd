@@ -25,6 +25,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
+		"clearing":
+			_clearing(sim, command, result)
 		"neighbor":
 			var id := str(command.get("id", ""))
 			var good := str(command.get("good", ""))
@@ -65,23 +67,15 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 	var id := int(c.get("id", -1))
 	var value := str(c.get("value", ""))
 	var success := false
-	if str(c.get("action", "")) in ["assign", "guard", "target"]:
+	if str(c.get("action", "")) in ["assign", "target"]:
 		sim.autostaff.manual_change()
 	match str(c.get("action", "")):
 		"assign":
-			if value == "guard":
-				success = faction.assign_guard(id, "HQ watch", sim.settlement.post_keys())
-				if success:
-					sim.workers[id].set_guard_post("HQ watch")
-			else:
-				success = faction.assign(id, value)
-				if success:
-					sim.workers[id].guard_post = ""
-					sim.workers[id].request_role(value)
-		"guard":
-			success = faction.assign_guard(id, value, sim.settlement.post_keys())
+			# Stage 2: Guard is an ordinary job (no posts); leaving it releases a clearing or order slot.
+			success = faction.assign(id, value)
 			if success:
-				sim.workers[id].set_guard_post(value)
+				sim.workers[id].request_role(value)
+				sim.clearing.forget(id)
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
 		"recruit":
@@ -103,7 +97,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match action:
 		"upgrade":
-			success = strategy.buy(id, settlement.has_workbench(), settlement.has_building("guard_post"))
+			success = strategy.buy(id, settlement.has_workbench())
 		"equip":
 			if id in ["standard", "hauler"]:
 				success = strategy.equip_bag(id)
@@ -155,7 +149,6 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				sim.sync_stations()
 				sim.housing.refresh()
-				sim.reconcile_guard_posts()
 				for kind in faction.targets:
 					faction.targets[kind] = mini(int(faction.targets[kind]), sim.inventory.storage_capacity)
 				sim.autonomy.clamp_limits(sim.inventory)
@@ -220,14 +213,6 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			if not Inventory.RAW3.has(kind) or value < 0 or value > sim.inventory.storage_capacity:
 				return
 			autonomy.keep[kind] = value
-		"repair":
-			if value < 0 or value > 2:
-				return
-			autonomy.repair_kind = ["off", "wood", "scrap"][value]
-		"retreat":
-			if value < 0 or value > 3:
-				return
-			autonomy.retreat_pressure = value * 2
 		"advance":
 			if not autonomy.start(sim, kind, value):
 				result["reason"] = autonomy.stop_reason
@@ -237,24 +222,12 @@ static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 			return
 	result["ok"] = true
 
+## Stage 2: the only risk command left completes a found opportunity site (survivor or trader).
 static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
 	var risk = sim.risk
 	var index := int(c.get("index", 0))
 	var success := false
-	var action := str(c.get("action", ""))
-	match action:
-		"repair_wood", "repair_scrap":
-			success = risk.repair(sim.inventory, action.trim_prefix("repair_"))
-		"heal_food", "heal_wood":
-			success = sim.faction.heal(index, action == "heal_wood")
-			if success:
-				sim.workers[index].recover_health()
-				_event(result, "worker_changed", {"id": index})
-			risk.last_result = sim.faction.last_result
-		"recover":
-			success = risk.release_recovery(sim.faction)
-		"raid_reward":
-			success = risk.claim_raid_reward(index, sim.inventory)
+	match str(c.get("action", "")):
 		"site_reward":
 			var id: int = risk.claim_site(index, sim.inventory, sim.faction)
 			success = id != -2
@@ -263,6 +236,21 @@ static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
 				_event(result, "worker_admitted", {"id": id})
 	result["ok"] = success
 	result["reason"] = risk.last_result
+
+## Stage 2 (one combat): {cmd:"clearing", action:"lead"|"retreat"|"auto", nest:id, guards:n}.
+static func _clearing(sim, c: Dictionary, result: Dictionary) -> void:
+	var done: Dictionary
+	match str(c.get("action", "")):
+		"lead":
+			done = sim.clearing.lead(int(c.get("nest", -1)), int(c.get("guards", 0)))
+		"retreat":
+			done = sim.clearing.retreat()
+		"auto":
+			done = sim.clearing.toggle_auto()
+		_:
+			done = {"ok": false, "reason": "Unknown clearing action."}
+	result["ok"] = bool(done.get("ok", false))
+	result["reason"] = str(done.get("reason", ""))
 
 static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 	var kind := str(c.get("kind", ""))
@@ -282,10 +270,6 @@ static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 
 static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 	match str(c.get("action", "")):
-		"dash":
-			var toward: Vector3 = c.get("dir", Vector3.ZERO)
-			result["ok"] = sim.hero.start_dash(toward)
-			result["reason"] = "Dash." if result["ok"] else "Dash recharging."
 		"fetch":
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
@@ -348,7 +332,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
 				return
 			if wtarget != "" and pinned.requested_role == "guard":
-				result["reason"] = "Guards keep watch; they do not work at stations."
+				result["reason"] = "Guards gather at home or follow you; they do not work at stations."
 				return
 			pinned.workplace = wtarget
 			if wtarget != "" and pinned.requested_role != "maker":
@@ -512,22 +496,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var why: String = sim.neighbors.set_trader(int(c.get("route", -1)), int(c.get("trader", -1)))
 			result["ok"] = why == ""
 			result["reason"] = why if why != "" else "Trader set."
-		"group":
-			# Phase D: put a Guard in a group (0 = no group). Groups are not capped.
-			var gr: Dictionary = sim.groups.set_member(int(c.get("id", -1)), int(c.get("group", 0)))
-			result["ok"] = gr["ok"]
-			result["reason"] = gr["reason"]
-		"group_add":
-			var made: int = sim.groups.add_group()
-			result["ok"] = made > 0
-			result["group"] = made
-			result["reason"] = "Group %d made." % made if made > 0 else "No more groups."
-		"group_remove":
-			var gone: Dictionary = sim.groups.remove_group(int(c.get("group", -1)))
-			result["ok"] = gone["ok"]
-			result["reason"] = gone["reason"]
-		"group_order":
-			var go: Dictionary = sim.groups.set_order(int(c.get("group", -1)), str(c.get("order", "")), str(c.get("target", "")))
+		"guards_order":
+			# Stage 2 (M5-04): one Guards set; Home (they gather) or Follow me (up to 6 walk with the hero).
+			var go: Dictionary = sim.groups.set_guards_order(str(c.get("value", "")))
 			result["ok"] = go["ok"]
 			result["reason"] = go["reason"]
 		"route_clear":
@@ -612,13 +583,18 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	var job := Roles.canonical(str(c.get("job", "")))
 	var delta := int(c.get("delta", 0))
-	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
+	# Stage 2: the Guards row counts too (Guards are never taken for other jobs by +).
+	if not (Roles.COUNTED.has(job) or job == "guard") or not (delta == 1 or delta == -1):
 		result["reason"] = "Pick a job and + or -."
 		return
 	var movable: Array = []
 	var tally := {}
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.requested_role == "guard":
+		if w.health_status != "healthy":
+			continue
+		if w.requested_role == "guard":
+			if job == "guard" and w.workplace == "":
+				movable.append(w)
 			continue
 		var group: String = Roles.job_of(w.requested_role)
 		tally[group] = int(tally.get(group, 0)) + 1

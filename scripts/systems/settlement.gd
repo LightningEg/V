@@ -1,6 +1,5 @@
 extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
-const Layout = preload("res://scripts/core/world_layout.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const MAX_SAVED_SITES := 16
@@ -10,10 +9,10 @@ const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
-const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Northern posts +2m coverage"],Vector2i(2,0):["Training grounds","One finite practice reward"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
+const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Open land"],Vector2i(2,0):["Old yard","Open land"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
 const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
 ## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
-const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2),"guard_post":Vector2i(1,1)}
+const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2)}
 ## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
 const HOLDER_KINDS := ["depot","camp"]
 ## A Camp stores the raw goods people gather (M1-06); a warehouse takes everything.
@@ -175,8 +174,8 @@ func _claim_gate_problems(section: Vector2i,assigned: bool) -> Array:
 		out.append("It must touch land you own.")
 	if not opening_complete(assigned):
 		out.append("Finish the opening goal (deposit wood and scrap, give someone a job).")
-	if not (has_building("depot") or has_building("guard_post")):
-		out.append("Build a Warehouse or a Guard post first.")
+	if not has_building("depot"):
+		out.append("Build a Warehouse first.")
 	return out
 
 ## Stage 1 (G1): the goods side of the claim checklist, one fact line per short good
@@ -242,7 +241,7 @@ func claim_held_for_houses(assigned: bool, can_pay: Callable = Callable(), house
 
 ## Some section next to owned land passes every claim step but the goods (and the coins, with can_pay).
 func claim_waits_for_goods(assigned: bool, can_pay: Callable = Callable()) -> bool:
-	if not (has_building("depot") or has_building("guard_post")) or not opening_complete(assigned):
+	if not has_building("depot") or not opening_complete(assigned):
 		return false
 	for section in owned:
 		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
@@ -384,8 +383,8 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 	if not adjacent(section):
 		last_result="Explore it first (walk there)." if Valley.valid_section(section) and not is_revealed(section) and not owned.has(section) else "Select an adjacent unowned section."
 		return false
-	if not opening_complete(assigned) or not (has_building("depot") or has_building("guard_post")):
-		last_result="Complete deposits, assign a recruit, build a depot or guard post."
+	if not opening_complete(assigned) or not has_building("depot"):
+		last_result="Complete deposits, assign a recruit, build a depot."
 		return false
 	var payment:=cost("claim")
 	if not ledger.transact(payment,{}):
@@ -396,7 +395,7 @@ func claim(section: Vector2i,assigned: bool) -> bool:
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
-func _make_nav(extra: Array, avoid_arena: bool=false, avoid_nests: bool=false) -> AStarGrid2D:
+func _make_nav(extra: Array, avoid_nests: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
 	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
@@ -409,8 +408,6 @@ func _make_nav(extra: Array, avoid_arena: bool=false, avoid_nests: bool=false) -
 		if not site.get("walkable",false):
 			blocks.append(site["rect"])
 	blocks.append_array(extra)
-	if avoid_arena:
-		blocks.append(Rect2(6,-14,8,6))
 	grid.set_meta("blocks",blocks)
 	for i in range(Valley.NAV_MIN,Valley.NAV_MAX+1):
 		for c in [Vector2i(i,Valley.NAV_MIN),Vector2i(i,Valley.NAV_MAX),Vector2i(Valley.NAV_MIN,i),Vector2i(Valley.NAV_MAX,i)]:
@@ -528,8 +525,6 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 			if g.is_point_solid(id):
 				continue
 			var point:=nav_point(id)
-			if Layout.inside_arena(point):
-				continue
 			if not path(HQ,point,g).is_empty():
 				candidates.append(point)
 				break
@@ -590,8 +585,6 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 			return {"ok":false,"reason":"%s is in the way. Gather it first." % what}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
 		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
-	if kind=="guard_post" and planned_count("guard_post")>=int(cfg["workers"]["max"]):
-		return {"ok":false,"reason":"Guard post limit reached."}
 	if kind=="depot":
 		var section:=section_of(anchor)
 		for b in buildings+sites+plans:
@@ -614,7 +607,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
-	var proposed:=_make_nav([rect],true)
+	var proposed:=_make_nav([rect])
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
@@ -626,7 +619,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
-		if not Layout.inside_arena(actor) and path(actor,HQ,proposed).is_empty():
+		if path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
 	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
@@ -909,21 +902,7 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	last_result=kind.replace("_"," ").capitalize()+" built."
 	return true
 
-func destination(role: String,from: Vector3,post: String="") -> Vector3:
-	if role=="guard" and not post.is_empty():
-		return post_position(post)
-	if role=="guard":
-		var nearest: Vector3=GOALS["guard"]
-		var best_distance:=INF
-		for b in buildings:
-			if b["kind"]=="guard_post":
-				var candidate:=worker_path(from,b["access"])
-				if not candidate.is_empty():
-					var d:=route_length(from,candidate)
-					if d<best_distance:
-						best_distance=d
-						nearest=b["access"]
-		return nearest
+func destination(role: String,from: Vector3) -> Vector3:
 	var best: Vector3=GOALS.get(role,HQ)
 	var best_path:=worker_path(from,best)
 	var distance:=route_length(from,best_path) if not best_path.is_empty() else INF
@@ -964,13 +943,6 @@ func at_depot(p: Vector3) -> bool:
 				return true
 	return false
 
-func coverage(point: Vector3,radius: float) -> int:
-	var count:=0
-	for b in buildings:
-		if b["kind"]=="guard_post" and Vector3(point.x,0,point.z).distance_to(b["access"])<=radius:
-			count+=1
-	return count
-
 ## Phase B: ground a neighbor settlement stands on (blocks building and walking, like a wall).
 func add_static_block(rect: Rect2) -> void:
 	_add_static(rect)
@@ -980,15 +952,20 @@ func rebuild_navigation() -> void:
 
 func _rebuild_nav() -> void:
 	nav=_make_nav([])
-	worker_nav=_make_nav([],true,true)
+	worker_nav=_make_nav([],true)
 
 func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
 	if calm_nest_centers == centers and calm_nest_radius == radius:
 		return
 	calm_nest_centers = centers
 	calm_nest_radius = radius
-	worker_nav = _make_nav([],true,true)
+	worker_nav = _make_nav([],true)
 	revision += 1
+
+## Stage 2: Guards on a clearing walk real routes that may enter a calm nest's ring (the town's
+## navigation without the rings; buildings and walls still block).
+func clearing_path(from: Vector3,to: Vector3) -> Array[Vector3]:
+	return path(from,to,nav)
 
 func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,worker_nav)
@@ -1124,28 +1101,6 @@ func building_at_anchor(anchor: Vector2i) -> int:
 			return i
 	return -1
 
-func post_key(anchor: Vector2i) -> String:
-	return "Post %d,%d" % [anchor.x,anchor.y]
-
-func post_keys() -> Array:
-	var result:Array=["HQ watch"]
-	for b in buildings:
-		if b["kind"]=="guard_post":
-			result.append(post_key(b["anchor"]))
-	return result
-
-func post_position(key: String) -> Vector3:
-	for b in buildings:
-		if b["kind"]=="guard_post" and post_key(b["anchor"])==key:
-			return b["access"]
-	return GOALS["guard"]
-
-func post_radius(key: String,base_radius: float) -> float:
-	for b in buildings:
-		if b["kind"]=="guard_post" and post_key(b["anchor"])==key and section_of(b["anchor"])==Vector2i(1,0):
-			return base_radius+2.0
-	return base_radius
-
 func regional_factor(role: String) -> float:
 	if (role=="wood" and owned.has(Vector2i(0,1))) or (role=="scrap" and owned.has(Vector2i(2,1))) or (role=="food" and owned.has(Vector2i(0,2))):
 		return float(cfg["strategy"]["regional_work_factor"])
@@ -1171,7 +1126,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			return false
 		var access: Vector3=record["access"]
 		var rect: Rect2=p["rect"]
-		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)) or Layout.inside_arena(access):
+		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)):
 			return false
 		var level: Variant=record.get("priority","normal")
 		if not level is String or not cfg["jobs"]["building_weights"].has(level):

@@ -82,7 +82,7 @@ func _nodes() -> void:
 		if cells.has(cell):
 			clash = true
 		cells[cell] = true
-		if Layout.inside_arena(node["point"]) or a.settlement.occupied.has(cell) or a.settlement.reserved.has(cell):
+		if (absf(node["point"].x - f.OLD_YARD_CENTER.x) <= f.OLD_YARD_HALF.x and absf(node["point"].z - f.OLD_YARD_CENTER.z) <= f.OLD_YARD_HALF.y) or a.settlement.occupied.has(cell) or a.settlement.reserved.has(cell):
 			bad_place = true
 		if a.settlement.section_of(cell) == Vector2i(1, 1):
 			in_hq_section += 1

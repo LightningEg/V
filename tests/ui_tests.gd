@@ -141,35 +141,20 @@ func _run() -> void:
 	check(not sp.category_buttons.has("land"), "Build has no Land switch: claiming lives on the Map's section card (Stage 2)")
 	sp._show_view("homes")
 
-	# --- simpler Guards tab: a count with - / +, order pictures, no help paragraph
-	world.hud.management_tab = "groups"
+	# --- Stage 2: Guards live on the People sheet: a count with - / + and one order line (Home / Follow me)
+	world.set_management(true, "faction")
+	var guards_before: int = int(world.sim.job_counts()["guard"])
+	world.faction_command("role_delta", 1, "guard", 1)
+	var guards_after: int = int(world.sim.job_counts()["guard"])
+	check(guards_after == guards_before + 1, "(+) on Guards makes one more Guard (%d -> %d)" % [guards_before, guards_after])
 	world._update_hud()
-	var gp = world.groups_panel
-	var guards_before := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_before += 1
-	gp._guard_plus()
-	var guards_after := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_after += 1
-	check(guards_after == guards_before + 1 and gp.number_label.text == str(guards_after), "(+) on Guards makes one person a Guard on a free post (%d -> %d)" % [guards_before, guards_after])
-	check(gp.more_button.disabled and gp.help_label.visible, "with every post taken, (+) is off and one line says to build a guard post")
+	check(world.faction_panel.guards_order_row.visible and world.faction_panel.guards_home_button.button_pressed, "the Guards order line shows, Home lit")
+	world.faction_panel.guards_follow_button.pressed.emit()
 	world._update_hud()
-	var pictures_ok := true
-	var row: HBoxContainer = gp.groups_box.get_child(1)
-	for i in range(4):
-		var ob: Button = row.get_child(i)
-		pictures_ok = pictures_ok and ob.icon != null and ob.tooltip_text != ""
-	check(pictures_ok and row.get_child(0).button_pressed, "each group's orders are pictures and the current one is lit")
-	gp._guard_minus()
-	world._update_hud()
-	var guards_end := 0
-	for w in world.sim.workers:
-		if w.requested_role == "guard":
-			guards_end += 1
-	check(guards_end == guards_before and not gp.more_button.disabled, "(-) sends a Guard back and frees the post")
+	check(world.sim.groups.guards_order() == "follow" and world.faction_panel.guards_follow_button.button_pressed, "Follow me is one tap and lights up")
+	world.faction_panel.guards_home_button.pressed.emit()
+	world.faction_command("role_delta", -1, "guard", 1)
+	check(world.sim.groups.guards_order() == "home" and int(world.sim.job_counts()["guard"]) == guards_before, "Home and (-) put it back")
 	world.set_management(false)
 
 	print("UI and readability: %d/%d" % [n - fail, n])

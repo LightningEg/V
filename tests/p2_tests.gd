@@ -64,12 +64,13 @@ func _run() -> void:
 	check(worker.cargo == carried and worker.state == "returning","reassignment preserves cargo and returns")
 	for i in range(600):
 		worker.step(0.1,flow)
-	check(worker.role == "guard" and worker.state == "guarding" and worker.cargo == 0,"guard role begins after deposit")
+	# Stage 2: a Guard on Home picks work like Unassigned; a bare worker without a job board waits.
+	check(worker.role == "guard" and worker.state in ["waiting", "going_home"] and worker.cargo == 0,"guard role begins after deposit")
 	check(flow.stock_total() == total,"no production or deletion during guard transition")
 	var guard_stock := flow.stock_total()
 	for i in range(100):
 		worker.step(0.1,flow)
-	check(flow.stock_total() == guard_stock,"guard never gathers")
+	check(flow.stock_total() == guard_stock,"a Guard without a job board never gathers")
 	worker.queue_free()
 	await process_frame
 	var blocked_worker := Recruit.new()
@@ -93,7 +94,7 @@ func _run() -> void:
 		blocked_worker.step(0.1,small)
 	for i in range(180):
 		blocked_worker.step(0.1,small)
-	check(blocked_worker.state == "guarding" and blocked_worker.cargo == 0 and small.stock_total()+small.cache_total() == 8,"blocked recruit recovers and becomes guard without cargo loss")
+	check(blocked_worker.state in ["waiting", "going_home"] and blocked_worker.role == "guard" and blocked_worker.cargo == 0 and small.stock_total()+small.cache_total() == 8,"blocked recruit recovers and becomes guard without cargo loss")
 	blocked_worker.queue_free()
 	await process_frame
 

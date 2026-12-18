@@ -67,7 +67,7 @@ func _run() -> void:
 	check(absf(a.player.current_animation_position - b.player.current_animation_position) > 0.01, "idle phases differ between figures")
 
 	# --- infected flinch when struck
-	var walker = world.walkers[0]
+	var walker = world.combat.nest_walkers[0]
 	var wf: ActorModel = walker.get_node("Figure")
 	walker.sim.flash = 0.2
 	walker._pose_figure()
@@ -99,7 +99,7 @@ func _run() -> void:
 	check(Pal.snap(Color("#9a9d98")).s < 0.13, "greys snap to greys")
 
 	# --- roofs follow ASSET_BRIEF §2.2 by building role
-	check(world._roof_color("sawmill") == Pal.color("rust") and world._roof_color("depot") == Pal.color("storage_bluegrey") and world._roof_color("house") == Pal.color("housing_red") and world._roof_color("guard_post") == Pal.color("military_olive"), "roof colours follow building roles")
+	check(world._roof_color("sawmill") == Pal.color("rust") and world._roof_color("depot") == Pal.color("storage_bluegrey") and world._roof_color("house") == Pal.color("housing_red") and world._roof_color("barracks") == Pal.color("military_olive"), "roof colours follow building roles")
 
 	# --- art-pipeline building models: sawmill shows its model, keeps collision, spins only while working
 	var where: Array = []
@@ -275,7 +275,7 @@ func _run() -> void:
 			hero_mesh_names.append(String(m.name))
 	check(hero_mesh_names.has("hero_scavenger_scarf"), "hero uses the Scavenger preset with its scarf (%s)" % str(hero_mesh_names.slice(0, 3)))
 	var infected_rim := false
-	var walker_fig: ActorModel = world.walkers[0].get_node("Figure")
+	var walker_fig: ActorModel = world.combat.nest_walkers[0].get_node("Figure")
 	for m in walker_fig.find_children("*", "MeshInstance3D", true, false):
 		var mat := (m as MeshInstance3D).get_surface_override_material(0)
 		infected_rim = infected_rim or (mat != null and mat.resource_name == "palette_character")

@@ -73,7 +73,6 @@ func _run() -> void:
 	world._update_hud()
 	world._update_risk_visuals()
 	await process_frame
-	check(not world.gate_label.visible, "Relaxed shows no NORTH GATE caption")
 	check(not hud.nav_line.visible, "Relaxed shows no floating People/HQ line")
 	world.set_management(true)
 	hud.update_save_status("Saved locally")
@@ -89,7 +88,7 @@ func _run() -> void:
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	world._update_risk_visuals()
-	check(world.gate_label.visible and hud.nav_line.visible, "Standard keeps the gate caption and the status line")
+	check(hud.nav_line.visible, "Standard keeps the status line")
 	world.sim.set_difficulty("relaxed")
 	world._update_hud()
 	world._update_risk_visuals()
@@ -139,9 +138,9 @@ func _run() -> void:
 	world.inventory.reserves = world.config["economy"]["reserve"] if world.config.has("economy") and world.config["economy"].has("reserve") else {"wood": 10, "scrap": 6, "food": 4}
 
 	# --- the site button names the site (its caption is hidden on Relaxed)
-	world.mobile.refresh(false, false, false, false, false, false, "Stranded survivor")
+	world.mobile.refresh(false, false, false, false, "Stranded survivor")
 	var survivor_text: String = world.mobile.site_button.text
-	world.mobile.refresh(false, false, false, false, false, false, "Traveling trader")
+	world.mobile.refresh(false, false, false, false, "Traveling trader")
 	check(survivor_text == "Help survivor" and world.mobile.site_button.text == "Meet trader", "the site button says who is there (%s / %s)" % [survivor_text, world.mobile.site_button.text])
 
 	# --- village and nest signs: off the world on Relaxed only

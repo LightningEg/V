@@ -278,7 +278,7 @@ func _size_pass() -> void:
 			world.hud._show_menu_page(page)
 			world._touch_pass_tick = -1000
 			world._update_hud()
-			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.routes_panel, world.groups_panel, world.chains_panel, world.selection_card]:
+			for ui_root in [world.hud, world.faction_panel, world.strategy_panel, world.facts_panel, world.routes_panel, world.chains_panel, world.selection_card]:
 				var counts: Array = TouchSizes.audit(ui_root)
 				small[0] += int(counts[0])
 				small[1] += int(counts[1])
@@ -519,7 +519,7 @@ func _clean_rules() -> void:
 	var world: World = made[0]
 	world.paused_game = false
 	world.close_guide()
-	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "groups": world.groups_panel.panel, "gear": world.strategy_panel.gear_panel}
+	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "gear": world.strategy_panel.gear_panel}
 	for key in views:
 		world.facts_panel.set_mode(1 if key == "facts" else 0)
 		world.set_management(true, key)

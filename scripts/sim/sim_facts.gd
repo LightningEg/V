@@ -12,6 +12,8 @@ var sim:
 		return _world_ref.get_ref() if _world_ref != null else null
 ## Units gathered by people (the hero's deposits are counted by the ledger).
 var gathered: Dictionary = {"wood": 0, "scrap": 0, "food": 0}
+## Stage 2: goods found as a reward (a cleared nest), good -> units; counted as made.
+var found: Dictionary = {}
 ## Finished days, oldest first: {"made": {good: n}, "used": {good: n}}.
 var days: Array = []
 var _base_made: Dictionary = {}
@@ -38,7 +40,14 @@ func totals_made() -> Dictionary:
 	var deposited: Dictionary = sim.inventory.deposited_snapshot()
 	for good in gathered:
 		made[good] += int(gathered[good]) + int(deposited.get(good, 0))
+	for good in found:
+		if made.has(good):
+			made[good] += int(found[good])
 	return made
+
+func count_found(good: String, amount: int) -> void:
+	if amount > 0:
+		found[good] = int(found.get(good, 0)) + amount
 
 ## Cumulative units used so far (recipes, construction, houses, lamps).
 func totals_used() -> Dictionary:
@@ -243,13 +252,19 @@ func forecast() -> Dictionary:
 
 # --- save ---------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"gathered": gathered.duplicate(), "days": days.duplicate(true), "base_made": _base_made.duplicate(), "base_used": _base_used.duplicate()}
+	return {"gathered": gathered.duplicate(), "days": days.duplicate(true), "base_made": _base_made.duplicate(), "base_used": _base_used.duplicate(), "found": found.duplicate()}
 
 static func valid_data(data: Variant) -> bool:
 	if not data is Dictionary or not data.get("gathered") is Dictionary or not data.get("days") is Array or not data.get("base_made") is Dictionary or not data.get("base_used") is Dictionary:
 		return false
 	if data["days"].size() > KEEP_DAYS:
 		return false
+	# Optional (Stage 2): goods found as rewards.
+	if not data.get("found", {}) is Dictionary:
+		return false
+	for good in data.get("found", {}):
+		if not good in Ledger.KINDS or not data["found"][good] is int or int(data["found"][good]) < 0:
+			return false
 	for kind in ["wood", "scrap", "food"]:
 		if not data["gathered"].get(kind) is int or int(data["gathered"][kind]) < 0:
 			return false
@@ -277,4 +292,5 @@ func restore(data: Dictionary) -> bool:
 	days = data["days"].duplicate(true)
 	_base_made = data["base_made"].duplicate()
 	_base_used = data["base_used"].duplicate()
+	found = data.get("found", {}).duplicate()
 	return true

@@ -100,7 +100,7 @@ func show_goal_card(world) -> void:
 
 ## Per HUD tick: side panels sit under the top bar and above the bottom bar; the sheet shows its view.
 func layout_panels(world, margins: Vector4, panel_top: float) -> void:
-	for p in [world.hud.cache_panel, world.strategy_panel.gear_panel, world.risk_panel.panel, world.autonomy_panel.panel, world.chains_panel.panel, world.groups_panel.panel]:
+	for p in [world.hud.cache_panel, world.strategy_panel.gear_panel, world.autonomy_panel.panel, world.chains_panel.panel]:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - world.hud.navigation_height()
 	world.management_sheet.world_hit_area.position.y = panel_top

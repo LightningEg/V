@@ -9,7 +9,6 @@ var assignments := {}
 var first_assigned := false
 var last_result := ""
 var targets := {"wood":28,"scrap":22,"food":10}
-var guard_posts := {}
 var health := {}
 
 func _init(stock: Ledger, settings: Dictionary) -> void:
@@ -26,8 +25,6 @@ func assign(id: int, role: String) -> bool:
 		last_result = "Invalid assignment."
 		return false
 	assignments[id] = role
-	if role!="guard":
-		guard_posts.erase(id)
 	if KINDS.has(role) or role == "gatherer":
 		first_assigned = true
 	last_result = "Recruit %d assigned to %s." % [id+1,role]
@@ -53,7 +50,6 @@ func recruit(rescue: bool = false) -> int:
 		recruited += 1
 	assignments[id] = "unassigned"
 	health[id]="healthy"
-	guard_posts.erase(id)
 	last_result = "Recruit %d joined." % (id+1)
 	return id
 
@@ -68,7 +64,6 @@ func arrive() -> int:
 		recruited += 1
 	assignments[id] = "unassigned"
 	health[id] = "healthy"
-	guard_posts.erase(id)
 	last_result = "A wanderer joined."
 	return id
 
@@ -78,19 +73,6 @@ func set_target(kind: String, amount: int) -> bool:
 		return false
 	targets[kind]=amount
 	last_result="%s target %d." % [kind.capitalize(),amount]
-	return true
-
-func assign_guard(id: int, post: String, valid_posts: Array) -> bool:
-	if not is_healthy(id) or not valid_posts.has(post):
-		last_result="Choose an existing guard post."
-		return false
-	for other in guard_posts:
-		if other!=id and guard_posts[other]==post:
-			last_result="This post already has an assigned recruit."
-			return false
-	assignments[id]="guard"
-	guard_posts[id]=post
-	last_result="Recruit %d assigned to %s." % [id+1,post]
 	return true
 
 func is_healthy(id: int) -> bool:
@@ -105,12 +87,13 @@ func living_count() -> int:
 func injured_count() -> int:
 	return health.values().count("injured")
 
+## Stage 2 (one combat): nobody dies any more; a person can only be hurt ("injured"), never below the
+## healthy floor. "dead" stays a valid saved state for people lost in old saves (owner Q10).
 func set_casualty(id: int, status: String) -> bool:
-	if not is_healthy(id) or not status in ["injured","dead"] or healthy_count()<=int(config["recovery"]["healthy_floor"]):
+	if not is_healthy(id) or status!="injured" or healthy_count()<=int(config["recovery"]["healthy_floor"]):
 		return false
 	health[id]=status
 	assignments[id]="unassigned"
-	guard_posts.erase(id)
 	return true
 
 func heal(id: int, alternative: bool=false) -> bool:

@@ -35,8 +35,6 @@ func toggle(world) -> void:
 			return
 		if world.hud.menu.visible:
 			world.hud.close_menu()
-		if not world._open_stall_id.is_empty():
-			world._close_stall()
 		if world.management_open:
 			world.set_management(false)
 		set_overview(world, true, true)
@@ -166,7 +164,7 @@ func card_model(world) -> Dictionary:
 		"village":
 			return CardData.village(world, str(sel["id"]))
 		"nest":
-			return CardData.nest(world, int(sel["id"]))
+			return world.combat.card_model(int(sel["id"]))
 		"goal":
 			return CardData.goal(world)
 	return {}
@@ -175,7 +173,8 @@ func card_model(world) -> Dictionary:
 ## exactly like the old Build > Land button).
 func card_action(world, id: String) -> bool:
 	var sel: Dictionary = world.selection
-	if not str(sel.get("type", "")) in MAP_CARDS:
+	# Nest buttons (Lead / Guards / Auto / Retreat) belong to world_combat.gd.
+	if not str(sel.get("type", "")) in MAP_CARDS or str(sel["type"]) == "nest":
 		return false
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
