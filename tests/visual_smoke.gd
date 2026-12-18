@@ -145,6 +145,8 @@ func _run() -> void:
 	# Stage 2 (one combat): the nest card, then a clearing the hero leads (no raids, no Risk tab).
 	var nest: Dictionary = world.sim.nests.nests[0]
 	world.sim.settlement.revealed[nest["section"]] = true
+	# The fixture reveals the section directly (no "revealed" event), so lift its mist cover too.
+	world._refresh_fog()
 	world.combat.refresh_nest_views()
 	world.place_hero(nest["center"] + Vector3(0,0.8,3))
 	world._update_camera()
@@ -244,10 +246,16 @@ func _midgame() -> void:
 		world.hud.menu_button.pressed.emit()
 		await wait_layout()
 		var menu_ok:=world.hud.menu.visible and world.hud.menu.size.x>=200.0 and inside(world.hud.menu)
+		var cut:=[]
 		for key in world.hud.menu_buttons:
 			var b: Button=world.hud.menu_buttons[key]
-			menu_ok=menu_ok and b.size.x>=ThemeDB.fallback_font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-		check(menu_ok,"the menu shows every caption at %s (%d px wide)" % [tag,int(world.hud.menu.size.x)])
+			# Stage 2: a hidden entry (More on Relaxed in R1, or Start over when More holds it) has no caption to show.
+			if not b.visible:
+				continue
+			if b.size.x<ThemeDB.fallback_font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x:
+				cut.append(b.text)
+		menu_ok=menu_ok and cut.is_empty()
+		check(menu_ok,"the menu shows every caption at %s (%d px wide; cut %s)" % [tag,int(world.hud.menu.size.x),str(cut)])
 		capture(tag+"-menu-540x960")
 		world.hud.close_menu()
 		# Out in the field (Stage 2: no minimap; the Map is the overview).
