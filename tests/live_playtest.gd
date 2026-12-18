@@ -56,15 +56,10 @@ func _run() -> void:
 	await frames(20)
 	check(world.recruits[0].position.distance_to(worker_pos) > 0.4,"resume restarts physical worker movement")
 	world.place_hero(Vector3(10,0.8,-10))
-	world.begin_encounter()
-	world.walkers[0].place(Vector3(10,0,-11))
-	world.walkers[1].place(Vector3(10,0,-11))
-	for i in range(30):
-		world._separate_walkers(1.0/60)
-	check(world.walkers[0].position.distance_to(world.walkers[1].position) > 0.65,"coincident walkers separated deterministically")
 	var before := world.player.global_position
 	world.inventory.accept_cargo({"scrap": 2})
-	check(world.start_guided_return(),"guided return accepted")
+	# Stage 2: the walk home (Retreat's walk) is the same guided walk along real routes.
+	check(world._guide_home(),"guided return accepted")
 	await frames(10)
 	check(world.player.global_position.distance_to(before) < 2.0 and not world.in_safe_zone(),"guided return is physical not instant")
 	await frames(430)

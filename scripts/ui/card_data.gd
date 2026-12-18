@@ -37,8 +37,6 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["lines"].append(("Only " + ", ".join(filter)) if not filter.is_empty() else "Accepts everything")
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
-	elif kind == "guard_post":
-		model["lines"].append("Post %s" % town.post_key(b["anchor"]))
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.cost(kind, next_level)

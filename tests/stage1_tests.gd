@@ -189,7 +189,7 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	world.place_hero(Vector3(-5.0, 0.8, 7.0))
 	world.player.manual_intent = Vector2.ZERO
 	world._update_hud()
-	check(not world.in_safe_zone() and not world.encounter_active and not world.risk.is_active(), "fixture: the hero idles in the safe field")
+	check(not world.in_safe_zone() and not world.encounter_active, "fixture: the hero idles in the safe field")
 	var shown: Array = []
 	for b in world.mobile._buttons.get_children():
 		var button := b as Button
@@ -223,7 +223,7 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	check(world.inventory.cargo_total() == 0 and world.inventory.stock_total() == stock + 9, "the Q key deposits on desktop")
 	# Review fix: a Retreat walk can be stopped with the same button (stopping is not piloting).
 	world.place_hero(Vector3(10, 0.8, -10))
-	check(world.begin_encounter() and world.start_guided_return(), "fixture: a retreat walk is running")
+	check(world._guide_home(), "fixture: a retreat walk is running (the walk Retreat starts)")
 	world._update_hud()
 	check(world.guided_return and not world.encounter_active and world.mobile.return_button.visible and world.mobile.return_button.text == "Stop walk", "a running retreat walk offers Stop walk (%s)" % world.mobile.return_button.text)
 	world.mobile.return_button.pressed.emit()
@@ -235,10 +235,12 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	world.inventory.accept_cargo({"wood": 2})
 	world._update_hud()
 	check(world.mobile.deposit_button.visible == (not world.sim.combat_active), "Deposit shows on the pad exactly when the command would accept it")
-	world.sim.combat_active = true  # set after the HUD pass, which copies the encounter flag into the sim
+	# Stage 2: in combat = a clearing fight the hero joins (fixture state, not stepped).
+	world.sim.clearing.state = "fighting"
+	world.sim.clearing.hero_joins = true
 	var refused: Dictionary = world.sim.apply({"cmd": "hero", "action": "deposit"})
 	check(not world._deposit_offered() and not refused["ok"] and world.inventory.cargo_total() == 2, "in combat neither the button nor the command deposits")
-	world.sim.combat_active = false
+	world.sim.clearing.state = ""
 	world.sim.apply({"cmd": "hero", "action": "deposit"})
 ## Stage 1 (owner, 2026-12-17): Automatic jobs are OFF for new games; "Balance for me" is the first,
 ## always-visible, primary control on the People sheet; the Automatic jobs switch is an Advanced
@@ -544,7 +546,7 @@ func _keep_stepper(world: World) -> void:
 func _save_migration(world: World) -> void:
 	var cfg := Config.load_data()
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 29 and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "the save is schema 29 (protected cargo in transit); v26, v27 and v28 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 30 and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "the save is schema 30 (Stage 2 one combat; v29 protected cargo in transit); v26, v27 and v28 are legacy versions")
 	var old := base.duplicate(true)
 	old["schema"] = 26
 	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}

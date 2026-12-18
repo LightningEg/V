@@ -14,9 +14,6 @@ var settlement: Settlement:
 var route: Array[Vector3]:
 	get: return sim.route
 	set(value): sim.route = value
-var guard_post: String:
-	get: return sim.guard_post
-	set(value): sim.guard_post = value
 var production_target: int:
 	get: return sim.production_target
 	set(value): sim.production_target = value
@@ -156,13 +153,6 @@ func request_role(value: String) -> void:
 func step(delta: float, ledger: Ledger) -> void:
 	sim.step(delta, ledger)
 	_sync()
-
-func set_guard_post(post: String) -> void:
-	sim.set_guard_post(post)
-	_sync()
-
-func ready_guard() -> bool:
-	return sim.ready_guard()
 
 func casualty(status: String) -> void:
 	sim.casualty(status)

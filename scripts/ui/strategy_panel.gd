@@ -53,9 +53,9 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage","guard_training":"Military · +3m guard coverage"}
+const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","guard_post","ammo_bench","electronics_lab","trading_post"]
+const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post"]
 var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
@@ -65,7 +65,7 @@ const BUILD_CATEGORIES := [
 	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["depot"]},
 	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
-	{"id": "land", "name": "Land", "icon": "roles/scout", "kinds": ["guard_post"]},
+	{"id": "land", "name": "Land", "icon": "roles/scout", "kinds": []},
 ]
 var category_buttons: Dictionary = {}
 var build_column: VBoxContainer
@@ -350,12 +350,10 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: b
 		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
 		for id in buy_buttons:
 			var b: Button=buy_buttons[id]
-			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench()) or (id=="guard_training" and not town.has_building("guard_post"))
+			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench())
 			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
 			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_workbench():
 				b.text+=" · Workshop required"
-			if not model.unlocked[id] and id=="guard_training" and not town.has_building("guard_post"):
-				b.text+=" · Guard post required"
 		equip_buttons["standard"].text="Standard · 20 cargo / 18 ammo"+(" ✓" if model.bag=="standard" else "")
 		equip_buttons["hauler"].text="Hauler · 32 cargo / 9 ammo"+(" ✓" if model.bag=="hauler" else "")
 		equip_buttons["melee"].text="Melee"+(" ✓" if model.weapon=="melee" else "")

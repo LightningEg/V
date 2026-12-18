@@ -10,7 +10,6 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const Worker = preload("res://scripts/sim/sim_worker.gd")
-const Enemy = preload("res://scripts/sim/sim_enemy.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
@@ -22,6 +21,7 @@ const Flow = preload("res://scripts/sim/sim_flow.gd")
 const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
 const Groups = preload("res://scripts/sim/sim_groups.gd")
+const Clearing = preload("res://scripts/sim/sim_clearing.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
@@ -37,7 +37,6 @@ const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
 const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
-const ENEMY_HOMES := [Vector3(8, 0, -12), Vector3(10, 0, -12.6), Vector3(12, 0, -12)]
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
 var config: Dictionary
 var inventory: Inventory
@@ -56,7 +55,6 @@ var hero_fetch: Dictionary = {}
 var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
 var events: Array = []
-var enemies: Array = []
 ## Production stations by id (one per workshop building).
 var stations: Dictionary = {}
 ## Houses, household supplies, tiers and wanderers.
@@ -74,6 +72,8 @@ var flow: Flow = Flow.new()
 var neighbors: Neighbors = Neighbors.new()
 var nests: Nests = Nests.new()
 var groups: Groups = Groups.new()
+## Stage 2: the one combat (a nest clearing led by the hero).
+var clearing: Clearing = Clearing.new()
 var job_board: JobBoard = JobBoard.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
@@ -89,7 +89,9 @@ var construction_consumed := {"wood": 0, "scrap": 0, "food": 0}
 ## Inputs supplied by the view layer each frame; the sim never reads nodes.
 var hero_position: Vector3:
 	get: return hero.position
-var combat_active := false
+## True while the hero joins a running clearing fight (no gathering, building or operating then).
+var combat_active: bool:
+	get: return clearing.fighting() and clearing.hero_joins
 var recruits: Array:
 	get: return workers
 var difficulty := "relaxed"
@@ -127,23 +129,16 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	neighbors.configure(self)
 	nests.configure(self)
 	groups.configure(self)
+	clearing.configure(self)
 	frontier.configure(self)
 	trade_post.configure(self)
 	army.configure(self)
 	expeditions.configure(self)
 	autostaff.configure(self)
-	for i in range(int(config["combat"]["walker_count"])):
-		var enemy := Enemy.new()
-		enemy.configure(i, config["combat"], ENEMY_HOMES[i])
-		enemy.stagger = i * 0.16
-		enemies.append(enemy)
 	var spawn: Array = player_config["spawn"]
 	# Wall boxes are 0.4 m thick, centred on the world edge: playable limit is the inner face minus body radius.
 	var combat: Dictionary = config["combat"]
 	hero.attack_move_factor = float(combat["attack_move_factor"])
-	hero.dash_distance = float(combat["dash_distance"])
-	hero.dash_seconds = float(combat["dash_seconds"])
-	hero.dash_cooldown_length = float(combat["dash_cooldown"])
 	hero.max_hp = int(player_config["max_hp"])
 	hero.hp = hero.max_hp
 	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
@@ -183,10 +178,10 @@ func context_snapshot() -> Dictionary:
 	var stall := neighbors.at_post()
 	var nest: Dictionary = nests.nest_at(settlement.section_of(settlement.cell_at(hero.position)))
 	var near_nest := not nest.is_empty() and settlement.is_revealed(nest["section"]) and not nests.danger_at(hero.position, 3.0).is_empty()
-	return {"stall": stall, "near_nest": near_nest, "calm_nest_attack": not nests.calm_hero_nest().is_empty(), "at_hq": in_safe_zone()}
+	return {"stall": stall, "near_nest": near_nest, "nest_here": int(nest["id"]) if near_nest and not nest["cleared"] else -1, "at_hq": in_safe_zone()}
 
 func commands_allowed() -> bool:
-	return not combat_active and not risk.is_active()
+	return not clearing.active()
 
 ## Positions that must stay clear when placing buildings.
 func actor_points() -> Array:
@@ -212,13 +207,6 @@ func hero_colliders() -> Array:
 ## Seconds of the current fixed step already elapsed (for view extrapolation).
 func step_progress_seconds() -> float:
 	return float(_accumulator_us) / 1000000.0
-
-func reconcile_guard_posts() -> void:
-	for id in faction.guard_posts.keys():
-		if not settlement.post_keys().has(faction.guard_posts[id]):
-			faction.assign(id, "unassigned")
-			workers[id].guard_post = ""
-			workers[id].request_role("unassigned")
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
 ## people). Players only ever get people through wanderers, and rescues.
@@ -301,25 +289,6 @@ func tick_workers(delta: float) -> void:
 		if carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
 
-## Soft contact correction between enemies in every combat state.
-func separate_enemies(delta: float) -> void:
-	for i in range(enemies.size()):
-		var a: Enemy = enemies[i]
-		if not a.is_alive():
-			continue
-		for j in range(i + 1, enemies.size()):
-			var b: Enemy = enemies[j]
-			if not b.is_alive():
-				continue
-			var offset := Rules.planar_delta(a.position, b.position)
-			var distance := offset.length()
-			if distance >= 0.74:
-				continue
-			var direction := offset.normalized() if distance > 0.0001 else Vector3.RIGHT
-			var move := direction * minf((0.74 - distance) * 0.5, delta * 2.0)
-			a.position = Layout.clamp_arena(a.position - move)
-			b.position = Layout.clamp_arena(b.position + move)
-
 ## Next entry in the configured speed table, wrapping to 1x.
 func next_speed(current: int) -> int:
 	var speeds: Array[int] = speed_table()
@@ -340,13 +309,6 @@ func add_resource_node(id: String, kind: String, point: Vector3) -> void:
 	resource_nodes.append({"id": id, "kind": kind, "position": point})
 	# The starting clusters hold more (they are the only nodes in the HQ section).
 	fields.register(id, kind, point, id in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"])
-
-func alive_enemies() -> int:
-	var count := 0
-	for enemy in enemies:
-		if enemy.is_alive():
-			count += 1
-	return count
 
 func in_safe_zone() -> bool:
 	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
@@ -612,7 +574,7 @@ func _wait_reason(w) -> String:
 			return "nothing to build"
 		"hauler", "trader":
 			return "storage full" if inventory.free_storage() <= 0 else "no input"
-		"gatherer", "unassigned":
+		"gatherer", "unassigned", "guard":
 			if inventory.free_storage() <= 0:
 				return "storage full"
 			return "no route"
@@ -717,7 +679,17 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed(), "guards": guards_snapshot()}
+
+## The one Guards set (Stage 2): how many are home and how many are with the hero (Follow me or
+## walking to / fighting at a clearing), and the set's order ("guard" = Home, "follow" = Follow me).
+func guards_snapshot() -> Dictionary:
+	var ids: Array = groups.guard_ids()
+	var with_you := 0
+	for gid in ids:
+		if clearing.chosen.has(gid) or groups.followers().has(gid):
+			with_you += 1
+	return {"total": ids.size(), "home": ids.size() - with_you, "with_you": with_you, "order": groups.guards_order()}
 
 ## A nest lies in a section the fog has lifted from.
 func nests_revealed() -> bool:
@@ -810,11 +782,9 @@ func step() -> void:
 	tick_stations(fixed_step)
 	tick_sites(fixed_step)
 	_start_planned_build()
-	if not combat_active:
-		for enemy in enemies:
-			enemy.return_step(fixed_step)
 	tick_workers(fixed_step)
 	nests.step(fixed_step)
+	clearing.step(fixed_step)
 	army.step(fixed_step)
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
@@ -835,13 +805,13 @@ func step() -> void:
 	if not reason.is_empty():
 		halt_reason = reason
 		return
-	if autonomy.step(fixed_step, faction, risk, workers):
+	if autonomy.step(fixed_step, faction, workers):
 		policy_acted = true
 	if not autonomy.goal.is_empty() and autonomy.progress(self) >= autonomy.objective(self):
 		halt_reason = "Objective reached."
 
 func _start_planned_build() -> void:
-	if settlement.plans.is_empty() or combat_active or risk.is_active():
+	if settlement.plans.is_empty() or combat_active:
 		return
 	for worker in workers:
 		if worker.health_status == "healthy" and worker.requested_role == "maker":
@@ -867,19 +837,16 @@ func state_digest() -> int:
 func state_parts() -> Dictionary:
 	var crew: Array = []
 	for worker in workers:
-		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.guard_post, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack, worker.drop_station, worker.job])
-	var foes: Array = []
-	for enemy in enemies:
-		foes.append([enemy.position, enemy.hp, enemy.state, enemy.remaining, enemy.active])
+		crew.append([worker.position, worker.role, worker.requested_role, worker.state, worker.cargo, worker.cargo_kind, snappedf(worker.elapsed, 0.0001), worker.health_status, worker.tier, worker.earned_tier, worker.house_id, worker.survivor_trait, worker.actions, worker.sleeping, worker.route_def, worker.gather_until, worker.pack, worker.drop_station, worker.job])
 	var nest_fights := []
 	for nest in nests.nests:
 		var infected := []
 		for enemy in nest["enemies"]:
 			infected.append([enemy.position, enemy.state, enemy.remaining, enemy.active])
 		nest_fights.append([nest["engaged"], infected])
-	var state := {"nest_fights": nest_fights, "wounds": nests.wounds, "guard_cooldown": nests.guard_cooldown, "clock": clock.snapshot(), "difficulty": difficulty,
+	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
-		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown, hero.target_id, hero.dash_time, hero.dash_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "enemies": foes, "faction": [faction.targets, faction.assignments, faction.recruited],
+		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot()}
 	return state
 

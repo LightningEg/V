@@ -28,7 +28,7 @@ func update(world) -> Array:
 	var deposited := 0
 	for kind in inv.deposited_snapshot():
 		deposited += int(inv.deposited_snapshot()[kind])
-	if inv.cargo_total() > 0 or deposited > 0 or world.hp < int(world.config["player"]["max_hp"]) or world.encounter_active or world.risk.is_active():
+	if inv.cargo_total() > 0 or deposited > 0 or world.hp < int(world.config["player"]["max_hp"]) or world.encounter_active:
 		_reveal("bag", fresh)
 	if inv.stock_total() * 2 > inv.storage_capacity:
 		_reveal("storage", fresh)

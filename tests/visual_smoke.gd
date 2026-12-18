@@ -110,16 +110,6 @@ func _run() -> void:
 		check(inside(world.routes_panel.panel),"trade routes panel fits "+tag)
 		if dims==Vector2i(540,960):
 			capture("routes-"+tag)
-		world.hud.management_tab="groups"
-		world._update_hud()
-		await wait_layout()
-		check(inside(world.groups_panel.panel),"guard groups panel fits "+tag)
-		if dims==Vector2i(540,960):
-			world._groups_command({"cmd":"faction","action":"guard","id":0,"value":"HQ watch"})
-			await wait_layout()
-			capture("groups-"+tag)
-			world._groups_command({"cmd":"faction","action":"assign","id":0,"value":"unassigned"})
-			world.groups_panel.message.text=""
 		world.hud.management_tab="gear"
 		world._update_hud()
 		await wait_layout()
@@ -137,12 +127,6 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.hud.cache_panel),"cache panel within portrait "+tag)
-		world.hud.management_tab="risk"
-		world._update_hud()
-		await wait_layout()
-		check(inside(world.risk_panel.panel),"risk panel within portrait "+tag)
-		if dims==Vector2i(540,960):
-			capture("risk-"+tag)
 		world.hud.management_tab="auto"
 		world._update_hud()
 		await wait_layout()
@@ -167,47 +151,31 @@ func _run() -> void:
 	check(world.mini_navigation.visible and inside(world.mini_navigation),"live navigation fits field view")
 	check(world.hud.activity_bar.visible and inside(world.hud.activity_bar),"gather progress bar fits HUD")
 	capture("forest-540x960")
-	world.place_hero(Vector3(10,0.8,-10))
+	# Stage 2 (one combat): the nest card, then a clearing the hero leads (no raids, no Risk tab).
+	var nest: Dictionary = world.sim.nests.nests[0]
+	world.sim.settlement.revealed[nest["section"]] = true
+	world.combat.refresh_nest_views()
+	world.place_hero(nest["center"] + Vector3(0,0.8,3))
 	world._update_camera()
+	world.selection = {"type":"nest","id":int(nest["id"])}
+	world._refresh_selection()
 	world._update_hud()
 	await wait_layout()
 	capture("nest-540x960")
-	world.player.reset_position()
-	world._update_camera()
-	world.nest_cleared=true
-	world.settlement.owned[Vector2i(0,1)]=true
-	world.set_management(true)
-	world.hud.management_tab="risk"
+	var led: bool = world.combat.lead(int(nest["id"]), 0)
+	check(led,"visual fixture leads a clearing")
+	world.selection = {}
+	world._refresh_selection()
 	world._update_hud()
 	await wait_layout()
-	check(world.risk_command("raid",0),"risk confirmation opens from HQ")
-	await wait_layout()
-	var confirmation: ConfirmationDialog=null
-	for node in world.get_children():
-		if node is ConfirmationDialog and node.visible:
-			confirmation=node
-	check(confirmation!=null and confirmation.size.x<=root.get_visible_rect().size.x and confirmation.size.y<=root.get_visible_rect().size.y,"risk confirmation fits portrait")
-	capture("risk-confirmation-540x960")
-	if confirmation!=null:
-		confirmation.hide()
-		confirmation.queue_free()
-	var wave_started:=world.start_raid(0)
-	check(wave_started,"visual fixture accepts wave")
-	world.place_hero(Vector3(0,0.8,-7.5))
-	world._update_camera()
-	for i in range(75):
-		if wave_started and world.risk.is_active():
-			world._tick_risk(0.1)
-	world._update_hud()
-	await wait_layout()
-	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
-	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("RAID"),"raid instruction rendered with readable height")
+	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"clearing controls fit portrait")
+	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("Clearing"),"clearing goal rendered with readable height")
 	check(not world.mini_navigation.visible,"combat view prioritizes actions")
-	capture("active-raid-540x960")
+	capture("active-clearing-540x960")
 	world.display_profile.choose("battery",world,"",false)
 	await wait_layout()
 	check(not world.get_node("Sun").shadow_enabled,"battery display shadow setting rendered")
-	capture("battery-raid-540x960")
+	capture("battery-clearing-540x960")
 	world.display_profile.choose("detail",world,"",false)
 	await wait_layout()
 	check(world.get_node("Sun").shadow_enabled,"detail setting restores shadows")

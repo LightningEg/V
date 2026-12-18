@@ -11,22 +11,13 @@ var move_speed := 5.0
 var radius := 0.35
 var hp := 100
 var max_hp := 100
-## Attack pipeline: idle -> windup -> (impact) -> recovery -> idle.
+## Cosmetic swing pose during a clearing (sim_hero_combat.swing): idle -> recovery -> idle.
 var attack_phase := "idle"
 var attack_timer := 0.0
 ## Seconds until a new attack may begin (windup + recovery of the last one).
 var attack_cooldown := 0.0
-var attack_held := false
-var auto_attack := false
-var target_id := -1
-## Walking factor while winding up or recovering (balance: attack_move_factor).
+## Walking factor while a swing pose plays (balance: attack_move_factor).
 var attack_move_factor := 0.7
-var dash_distance := 3.0
-var dash_seconds := 0.2
-var dash_cooldown_length := 2.0
-var dash_cooldown := 0.0
-var dash_time := 0.0
-var dash_direction := Vector3.ZERO
 ## Desired planar direction (length <= 1), already combining manual and guided input.
 var direction := Vector3.ZERO
 ## Guided walk: waypoints followed exactly when there is no manual input.
@@ -49,21 +40,6 @@ func configure(spawn_point: Vector3, speed: float, half_extent: float) -> void:
 func attacking() -> bool:
 	return attack_phase != "idle"
 
-## Invulnerable for the whole dash.
-func invulnerable() -> bool:
-	return dash_time > 0.0
-
-## Start a dash if off cooldown. Direction defaults to the facing.
-func start_dash(toward: Vector3) -> bool:
-	if dash_cooldown > 0.0 or dash_time > 0.0:
-		return false
-	var flat := Vector3(toward.x, 0, toward.z)
-	dash_direction = flat.normalized() if flat.length_squared() > 0.0001 else facing
-	dash_time = dash_seconds
-	dash_cooldown = dash_cooldown_length
-	face(dash_direction)
-	return true
-
 func face(toward: Vector3) -> void:
 	var flat := Vector3(toward.x, 0, toward.z)
 	if flat.length_squared() > 0.0001:
@@ -76,8 +52,6 @@ func reset() -> void:
 	route.clear()
 	attack_phase = "idle"
 	attack_timer = 0.0
-	target_id = -1
-	dash_time = 0.0
 	facing = Vector3(0, 0, -1)
 
 func teleport(point: Vector3) -> void:
@@ -87,22 +61,13 @@ func teleport(point: Vector3) -> void:
 ## One fixed step. Axes move separately so the hero slides along walls.
 func step(delta: float, colliders: Array) -> void:
 	var before := position
-	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	var dir := Vector3(direction.x, 0, direction.z).limit_length(1.0)
 	if dir.length_squared() > 0.001:
 		# Attacks do not root the hero; they slow walking (attack_move_factor).
 		if attacking():
 			dir *= attack_move_factor
-		if dash_time <= 0.0:
-			face(dir)
-	if dash_time > 0.0:
-		var span := minf(delta, dash_time)
-		dash_time -= span
-		position.x += dash_direction.x * dash_distance / dash_seconds * span
-		position = _resolve(position, colliders)
-		position.z += dash_direction.z * dash_distance / dash_seconds * span
-		position = _resolve(position, colliders)
-	elif dir.length_squared() <= 0.001 and not route.is_empty():
+		face(dir)
+	if dir.length_squared() <= 0.001 and not route.is_empty():
 		_follow_route(delta, colliders)
 	else:
 		position.x += dir.x * move_speed * delta

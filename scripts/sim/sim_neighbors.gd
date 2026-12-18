@@ -226,8 +226,6 @@ func opened(id: String) -> bool:
 	return _opened.has(id) or is_holding(id)
 
 func visit_stall() -> void:
-	if sim.risk.is_active():
-		return
 	var id := at_post()
 	if id.is_empty() or opened(id):
 		return

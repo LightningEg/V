@@ -77,7 +77,7 @@ func _run() -> void:
 		return
 	for path in ["Ground", "HQ", "Obstacle", "NorthWall", "SouthWall", "WestWall", "EastWall"]:
 		check(world.get_node_or_null(path) is StaticBody3D, path + " solid")
-	for path in ["Territory/OwnedSection", "Resources/Wood0", "Resources/Scrap0", "Resources/Food0", "EnemyZone", "HUD", "DepositPad", "Walkers", "MeleeArc"]:
+	for path in ["Territory/OwnedSection", "Resources/Wood0", "Resources/Scrap0", "Resources/Food0", "HUD", "DepositPad", "MeleeArc"]:
 		check(world.has_node(path), path + " generated")
 	check(world.player.get_child(0) is CollisionShape3D, "player collider present")
 	world.place_hero(Vector3(3, 1, 3))
@@ -91,9 +91,8 @@ func _run() -> void:
 	check(world.camera.current and world.camera.global_position.distance_to(world.player.global_position + world.camera_offset) < 0.15, "camera follows player")
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	check(world.walkers.size() == 3 and world.alive_count() == 3, "one enemy archetype, three targets")
-	check(not world.begin_encounter(), "HQ cannot activate fight")
-	check(not world.take_damage(12), "HQ cannot take encounter damage")
+	# Stage 2: the only fight is a nest clearing led at the nest; HQ cannot start one.
+	check(not world.sim.apply({"cmd": "clearing", "action": "lead", "nest": 0, "guards": 0})["ok"] and not world.encounter_active, "HQ cannot activate fight")
 	world.place_hero(Vector3(-12.7, 0.8, 2))
 	check(world.selected_resources().size() == 1 and world.gather_once() == 1, "world single target swing")
 	world.place_hero(Vector3(-9.65, 0.8, 3.2))
@@ -116,51 +115,6 @@ func _run() -> void:
 	check(world.deposit_and_recover() == 20 and world.inventory.cargo_total() == 0, "HQ deposit")
 	check(world.inventory.stock_snapshot()["wood"] == 32, "starting stock plus deposit conserved")
 	check(world.inventory.deposited_snapshot()["wood"] == 20, "scene objective uses actual deposits")
-	world.place_hero(Vector3(10, 0.8, -10))
-	check(world.attack_once() == 0 and not world.take_damage(12), "entering arena alone is safe")
-	check(world.begin_encounter(), "explicit arena opt-in")
-	world.walkers[0].place(Vector3(9.5, 0, -11.4))
-	world.walkers[1].place(Vector3(10.5, 0, -11.4))
-	world.walkers[2].place(Vector3(10, 0, -8.7))
-	world.player.facing = Vector3.FORWARD
-	check(world.attack_once() == 2, "one melee hits two front walkers")
-	check(world.walkers[0].hp == 20 and world.walkers[1].hp == 20 and world.walkers[2].hp == 40, "damage only within arc")
-	check(world.attack_once() == 0 and world.walkers[0].hp == 20, "physical swing cooldown")
-	var walker = world.walkers[2]
-	walker.state = "chase"
-	walker.remaining = 0.0
-	check(not walker.step(0.05, world.player.global_position, world.walkers) and walker.state == "windup", "walker telegraphs before strike")
-	check(not walker.step(0.1, Vector3(6, 0.8, -8), world.walkers), "no instant telegraph damage")
-	check(not walker.step(0.7, Vector3(6, 0.8, -8), world.walkers), "moving out of strike radius dodges")
-	walker.state = "chase"
-	walker.remaining = 0.0
-	check(not walker.step(0.05, world.player.global_position, world.walkers), "new strike windup")
-	check(walker.step(0.7, world.player.global_position, world.walkers), "remaining in range triggers one strike")
-	check(not walker.step(0.05, world.player.global_position, world.walkers), "strike not repeated in recovery")
-	world.auto_melee = true
-	world.place_hero(Vector3(5, 0.8, -10))
-	world._physics_process(0.02)
-	check(not world.encounter_active and not world.auto_melee and not walker.active, "leaving arena cancels combat and automation")
-	check(not world.take_damage(12), "disengaged player cannot be hit")
-	world.place_hero(Vector3(10, 0.8, -10))
-	for enemy in world.walkers:
-		enemy.return_step(10.0)
-	check(world.begin_encounter(), "re-engage deliberate")
-	check(world.take_damage(999), "lethal-sized strike intercepted")
-	check(not world.encounter_active and world.in_safe_zone() and world.hp == 100, "stop-loss returns to HQ and restores health")
-	check(world.inventory.stock_total() == 46, "retreat cannot destroy or create stock")
-	world.place_hero(Vector3(10, 0.8, -10))
-	for enemy in world.walkers:
-		enemy.return_step(10.0)
-	check(world.begin_encounter(), "re-engage after recovery")
-	world.walkers[0].place(Vector3(9.5, 0, -11.4))
-	world.walkers[1].place(Vector3(10.5, 0, -11.4))
-	world.walkers[2].place(Vector3(10, 0, -11.4))
-	world.attack_cooldown = 0.0
-	check(world.attack_once() == 3 and world.alive_count() == 1, "three-target swing clears two injured walkers")
-	world.attack_cooldown = 0.0
-	check(world.attack_once() == 1 and world.alive_count() == 0 and not world.encounter_active, "last walker defeat closes encounter")
-	check(not world.begin_encounter(), "cleared arena cannot farm respawns")
 	world.queue_free()
 	await process_frame
 	print("P0/P1 suite: ", checks - failures, "/", checks, " checks passed")

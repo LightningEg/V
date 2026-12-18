@@ -1,17 +1,16 @@
 extends RefCounted
 # Opt-in policies. No clocks advance offline. There is no market any more (trade
-# is at village stalls and on routes), so the policy layer keeps automatic gate repair, retreat
-# pressure and the bounded "advance to objective" runs.
+# is at village stalls and on routes) and, since Stage 2, no raids or gate (so no automatic repair
+# or retreat policy): the policy layer keeps the material keep levels and the bounded
+# "advance to objective" runs.
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
-const GOALS=["wood","scrap","food","targets","gate"]
+const GOALS=["wood","scrap","food","targets"]
 const LIMIT_SECONDS:=120.0
 const STALL_SECONDS:=45.0
 const POLICY_INTERVAL:=1.0
 var enabled:=false
-## Protected floor per gathered good that automatic repair will not spend below.
+## Protected floor per gathered good the policies will not spend below.
 var keep: Dictionary={"wood":20,"scrap":14,"food":8}
-var repair_kind:="off"
-var retreat_pressure:=0
 var elapsed:=0.0
 var actions:=0
 var last_result:="Policies off. Configure and enable at HQ."
@@ -25,9 +24,9 @@ var best_progress:=-1
 var stop_reason:=""
 
 func snapshot() -> Dictionary:
-	return {"enabled":enabled,"keep":keep.duplicate(),"repair":repair_kind,"retreat":retreat_pressure,"elapsed":elapsed,"actions":actions,"result":last_result}
+	return {"enabled":enabled,"keep":keep.duplicate(),"elapsed":elapsed,"actions":actions,"result":last_result}
 
-## Accepts current saves and older ones (extra market fields are ignored).
+## Accepts current saves and older ones (extra market, repair and retreat fields are ignored).
 func restore(data: Dictionary,ledger: Ledger) -> bool:
 	if not data.get("enabled") is bool or not data.get("keep") is Dictionary:
 		return false
@@ -39,12 +38,10 @@ func restore(data: Dictionary,ledger: Ledger) -> bool:
 	var clock: Variant=data.get("elapsed")
 	if not (clock is float or clock is int) or not is_finite(float(clock)) or float(clock)<0.0 or float(clock)>=POLICY_INTERVAL:
 		return false
-	if not data.get("repair") in ["off","wood","scrap"] or not data.get("retreat") in [0,2,4,6] or not data.get("retreat") is int or not data.get("result") is String or data["result"].length()>300:
+	if not data.get("result") is String or data["result"].length()>300:
 		return false
 	enabled=data["enabled"]
 	keep={"wood":int(data["keep"]["wood"]),"scrap":int(data["keep"]["scrap"]),"food":int(data["keep"]["food"])}
-	repair_kind=data["repair"]
-	retreat_pressure=data["retreat"]
 	elapsed=float(clock)
 	actions=data["actions"]
 	last_result=data["result"]
@@ -70,35 +67,19 @@ func reset_run(reason: String="") -> void:
 func effective_keep(ledger: Ledger,kind: String) -> int:
 	return maxi(int(keep.get(kind,0)),int(ledger.reserves.get(kind,0)))
 
-func can_repair(risk,ledger: Ledger) -> bool:
-	if not enabled or repair_kind=="off" or risk.is_active():
-		return false
-	var cost: Dictionary=risk.repair_cost(repair_kind)
-	return not cost.is_empty() and int(ledger.stock_snapshot()[repair_kind])-int(cost[repair_kind])>=effective_keep(ledger,repair_kind)
-
-func step(delta: float,faction,risk,workers: Array) -> bool:
-	if not enabled or risk.is_active() or delta<=0.0:
+func step(delta: float,faction,workers: Array) -> bool:
+	if not enabled or delta<=0.0:
 		return false
 	elapsed+=delta
 	if elapsed<POLICY_INTERVAL:
 		return false
 	elapsed=fmod(elapsed,POLICY_INTERVAL)
-	var ledger: Ledger=faction.ledger
-	if can_repair(risk,ledger) and risk.repair(ledger,repair_kind):
-		actions+=1
-		last_result="Auto: "+risk.last_result
-		return true
-	last_result=diagnostic(faction,risk,workers)
+	last_result=diagnostic(faction,workers)
 	return false
 
-func diagnostic(faction,risk,_workers: Array) -> String:
-	var ledger: Ledger=faction.ledger
+func diagnostic(_faction,_workers: Array) -> String:
 	if not enabled:
 		return "Policies off."
-	if risk.is_active():
-		return "Suspended during accepted challenge."
-	if repair_kind!="off" and risk.gate_hp<100 and not can_repair(risk,ledger):
-		return "Repair blocked by material keep level."
 	return "Policies satisfied; nothing to do."
 
 ## Units currently carried by healthy workers (optionally one good).
@@ -120,8 +101,6 @@ func producer(faction,workers: Array,kind: String) -> bool:
 	return false
 
 func progress(world) -> int:
-	if goal=="gate":
-		return world.risk.gate_hp
 	if goal=="targets":
 		var total:=0
 		for kind in Ledger.RAW3:
@@ -130,8 +109,6 @@ func progress(world) -> int:
 	return int(world.inventory.stock_snapshot().get(goal,0))
 
 func objective(world) -> int:
-	if goal=="gate":
-		return 100
 	if goal=="targets":
 		var total:=0
 		for kind in Ledger.RAW3:
@@ -143,12 +120,6 @@ func blocked(world) -> String:
 	var ledger: Ledger=world.inventory
 	var faction=world.faction
 	if progress(world)>=objective(world):
-		return ""
-	if goal=="gate":
-		if not enabled or repair_kind=="off":
-			return "Decision needed: select automatic repair or repair manually."
-		if not can_repair(world.risk,ledger) and not producer(faction,world.recruits,repair_kind):
-			return "Repair materials unavailable under current policies."
 		return ""
 	if goal=="targets" and objective(world)>ledger.storage_capacity:
 		return "Combined targets exceed shared storage."

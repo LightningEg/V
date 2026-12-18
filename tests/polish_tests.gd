@@ -36,7 +36,7 @@ func _run() -> void:
 	w.close_guide()
 	# Owner, 2026-12-17: only Retreat in a fight walks the hero; its breadcrumbs still show and clear.
 	w.place_hero(Vector3(10,0.8,-10))
-	check(w.begin_encounter() and w.start_guided_return(),"retreat walk starts")
+	check(w._guide_home(),"retreat walk starts")
 	w._update_hud()
 	check(w.route_markers.any(func(m):return m.visible),"route breadcrumb visible")
 	w._cancel_walk("test")
@@ -64,17 +64,8 @@ func _run() -> void:
 	w.deposit_and_recover()
 	check(w.inventory.cargo_total()==0 and w.field_feedback.labels.any(func(l):return l.visible and l.text=="+%d STORED" % cargo),"deposit feedback reports actual transfer")
 	w.place_hero(Vector3(10,0.8,-10))
-	check(w.begin_encounter(),"combat still explicitly opt-in")
-	w.auto_melee=false
-	w._update_hud()
-	w.mobile._touches[20]=w.mobile.attack_button
-	w.mobile._touches[21]=w.mobile.attack_button
-	w.touch_attack=true
-	check(w.mobile.cancel_touch(20) and w.touch_attack,"cancel one attack finger preserves other hold")
-	check(w.mobile.cancel_touch(21) and not w.touch_attack,"cancel last attack finger clears hold")
-	w.hp=21
-	check(w.take_damage(12),"damage accepted")
-	check(w.field_feedback.labels.any(func(l):return l.visible and l.text=="-1 HP"),"stop-loss feedback reports applied damage, not nominal damage")
+	check(not w.encounter_active and not w.sim.clearing.active(),"combat still explicitly opt-in")
+	w.player.reset_position()
 	check(not w.encounter_active and w.in_safe_zone(),"emergency retreat unchanged")
 	check(w.sound.voices.size()==w.sound.clips.size(),"independent bounded sound voices")
 	w.sound.enabled=false

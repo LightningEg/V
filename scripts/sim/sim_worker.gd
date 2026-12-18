@@ -8,11 +8,11 @@ const Roles = preload("res://scripts/core/roles.gd")
 const JOB_ROLES := ["hauler", "trader"]
 const ALL_ROLES := Roles.ALL
 ## Jobs that choose a task by need: Unassigned (gather, carry or build by need), Gatherer (any raw good) and Maker (build + operate).
-const TASK_ROLES := ["unassigned", "gatherer", "maker"]
+## Stage 2 (M5-04): a Guard on Home gathers like Unassigned (an order or a clearing walks it instead, sim_groups).
+const TASK_ROLES := ["unassigned", "gatherer", "maker", "guard"]
 var settlement: Settlement
 var position := Vector3.ZERO
 var route_revision := -1
-var guard_post := ""
 var production_target := -1
 var target_policy: Dictionary = {}
 var in_flight_by_kind: Dictionary = {}
@@ -200,7 +200,7 @@ func _pick_task() -> void:
 	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
 		# Unassigned with nothing to gather walks home and waits there.
-		if task == "" and role == "unassigned" and settlement != null and position.distance_to(home) > 0.2:
+		if task == "" and role in ["unassigned", "guard"] and settlement != null and position.distance_to(home) > 0.2:
 			route = settlement.worker_path(position, home)
 			if not route.is_empty():
 				state = "going_home"
@@ -215,7 +215,7 @@ func _fields():
 func _work_point(kind: String) -> Vector3:
 	if kind in ["wood","scrap","food"] and _fields() != null and gather_node != "" and _fields().nodes.has(gather_node):
 		return _fields().stand_point(gather_node)
-	return settlement.destination(kind,position,guard_post)
+	return settlement.destination(kind,position)
 
 func _begin_return() -> void:
 	if gather_node != "" and _fields() != null:
@@ -322,7 +322,7 @@ func step(delta: float, ledger: Ledger) -> void:
 		if work_kind() in ["wood","scrap","food"] and not needs_production(ledger):
 			_begin_return()
 		elif _travel(delta):
-			state = "guarding" if role == "guard" else "gathering"
+			state = "gathering"
 			elapsed = 0.0
 	elif state == "gathering":
 		if requested_role != role:
@@ -358,7 +358,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					gather_node = ""
 					_start_role()
 	elif state=="going_home":
-		if role == "unassigned" and task == "":
+		if role in ["unassigned", "guard"] and task == "":
 			if _travel(delta):
 				state = "waiting"
 		else:
@@ -445,30 +445,17 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	# An empty field is "target met" until it regrows (WO-06).
 	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
-	if role in ["gatherer", "unassigned"]:
+	if role in ["gatherer", "unassigned", "guard"]:
 		return true
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
 	var held:=cargo if cargo_kind==chosen else 0
 	return target<0 or int(ledger.stock_snapshot()[chosen])+other+held<target
 
-func set_guard_post(post: String) -> void:
-	if post==guard_post:
-		return
-	guard_post=post
-	if role=="guard" and requested_role=="guard":
-		_start_role()
-	else:
-		request_role("guard")
-
-func ready_guard() -> bool:
-	return health_status=="healthy" and settlement!=null and role=="guard" and requested_role=="guard" and state=="guarding" and not guard_post.is_empty() and settlement.post_keys().has(guard_post) and position.distance_to(settlement.post_position(guard_post))<0.25
-
 func casualty(status: String) -> void:
 	health_status=status
 	role="unassigned"
 	requested_role="unassigned"
-	guard_post=""
 	route.clear()
 	elapsed=0.0
 	state=status
@@ -481,7 +468,6 @@ func recover_health() -> void:
 	requested_role="unassigned"
 	role="unassigned"
 	route.clear()
-	guard_post=""
 	route_revision=-1
 	if cargo>0:
 		_begin_return()

@@ -37,8 +37,6 @@ func _run() -> void:
 	check(not gear.retrieve_ammo(),"full ammo blocks retrieval")
 	check(gear.store_ammo() and gear.equip_bag("standard") and gear.retrieve_ammo() and gear.ammo_locker==0 and gear.magazine+gear.reserve==ammo,"round trip conserves exact ammunition")
 	var town:=Settlement.new(ledger,cfg)
-	var safe_path:=town.worker_path(Vector3(10,0,-6.5),Vector3(10,0,-16.5))
-	check(not safe_path.is_empty() and safe_path.all(func(p):return not Layout.inside_arena(p)),"worker route avoids optional arena")
 	check(town.path(Settlement.HQ,Vector3(0,0,-2)).is_empty(),"blocked endpoint cannot silently become arrival")
 	check(town.place("depot",Vector2i(8,10),false),"depot fixture: "+town.last_result)
 	check(town.buildings.size()==1,"depot present")
@@ -104,9 +102,6 @@ func _run() -> void:
 	world.faction_command("assign",0,"wood",1)
 	check(Build.place(world,"depot",Vector2i(8,10),false),"scene depot built")
 	check(world.strategy_command("demolish","",Vector2i(8,10)) and world.building_root.get_child_count()==0,"scene removes collider/label/entry")
-	world.touch_attack=true
-	world.end_encounter("test")
-	check(not world.touch_attack,"no stuck attack after leaving encounter")
 	world.queue_free()
 	await process_frame
 	print("P3.1 refinement: ",checks-failed,"/",checks)

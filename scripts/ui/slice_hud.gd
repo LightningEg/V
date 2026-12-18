@@ -286,7 +286,7 @@ func _build_menu() -> void:
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
-	for item in [["market", "Market"], ["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["groups", "Guards"], ["risk", "Risk"], ["cache", "Cache"], ["auto", "Auto"]]:
+	for item in [["market", "Market"], ["army", "Army"], ["explore", "Explore"], ["chains", "Chains"], ["cache", "Cache"], ["auto", "Auto"]]:
 		var key: String = item[0]
 		more_buttons[key] = _button(more, item[1], func(): close_menu(); panel_requested.emit(key), 48)
 	_button(more, "Restart session…", func(): close_menu(); restart_command.emit(), 48)
@@ -620,7 +620,7 @@ func update_observation(speed: int,goal: String,elapsed: float,safe: bool) -> vo
 
 func set_legacy_tabs(show_legacy: bool) -> void:
 	_show_legacy = show_legacy
-	for key in ["risk", "cache", "auto"]:
+	for key in ["cache", "auto"]:
 		more_buttons[key].visible = _show_legacy
 
 func position_tabs() -> void:
