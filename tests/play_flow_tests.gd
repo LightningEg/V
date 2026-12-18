@@ -145,5 +145,16 @@ func _sheet_closes_after_place() -> void:
 		world._update_hud()
 		await process_frame
 	check(not world.management_sheet.frame.visible, "the build sheet is gone after placing (no empty 'Nothing here yet' sheet)")
+	# The last first step: no Trade button exists until a village is found, so the step says where to look.
+	var trade_step: Dictionary = {}
+	for step in world.ui_teaching.STEPS:
+		if step["id"] == "trade":
+			trade_step = step
+	var neighbors = world.sim.neighbors
+	var any_found: bool = neighbors.order.any(func(id): return neighbors.found(id))
+	check(not any_found and world.ui_teaching.text_of(trade_step, world).begins_with("Find a village"), "before a village is found the trade step says to find one: %s" % world.ui_teaching.text_of(trade_step, world))
+	var first: String = str(neighbors.order[0])
+	world.settlement.revealed[neighbors.places[first]["section"]] = true
+	check(neighbors.found(first) and world.ui_teaching.text_of(trade_step, world) == "Trade with a village", "once a village is found the step is the trade itself")
 	world.queue_free()
 	Save.clear(SAVE_PATH)

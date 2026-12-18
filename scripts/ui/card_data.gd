@@ -252,7 +252,7 @@ static func goal(world) -> Dictionary:
 	if world.ui_teaching.active(world):
 		model["title"] = "FIRST STEPS"
 		for step in UiTeaching.STEPS:
-			model["lines"].append(("✓ " if world.ui_teaching.done.has(step["id"]) else "✗ ") + str(step["text"]))
+			model["lines"].append(("✓ " if world.ui_teaching.done.has(step["id"]) else "✗ ") + world.ui_teaching.text_of(step, world))
 		return model
 	var sim = world.sim
 	var tiers: Array = world.config["content"]["tiers"]["tiers"]

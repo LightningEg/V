@@ -73,9 +73,16 @@ func current() -> Dictionary:
 			return step
 	return {}
 
-func line() -> String:
+func line(world = null) -> String:
 	var step := current()
-	return "%d/%d · %s" % [done.size() + 1, STEPS.size(), step["text"]] if not step.is_empty() else ""
+	return "%d/%d · %s" % [done.size() + 1, STEPS.size(), text_of(step, world)] if not step.is_empty() else ""
+
+## A step's words for this town: trading needs a village first, and the Trade button only appears once
+## the hero has found one, so until then the step says where to look.
+static func text_of(step: Dictionary, world = null) -> String:
+	if str(step.get("id", "")) == "trade" and world != null and not world.sim.neighbors.order.any(func(id): return world.sim.neighbors.found(id)):
+		return "Find a village (⚑ on the Map) and walk to its stall"
+	return str(step.get("text", ""))
 
 func fraction() -> float:
 	return float(done.size()) / float(STEPS.size())

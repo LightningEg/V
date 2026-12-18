@@ -1048,7 +1048,7 @@ func _update_hud() -> void:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
 	# M2-12: the first-10-minutes steps own the goal row unless a raid, a walk or a recovery does.
 	if ui_teaching.active(self) and not (encounter_active or guided_return) and hud.deposits_complete:
-		hud.objective_line.text=ui_teaching.line()
+		hud.objective_line.text=ui_teaching.line(self)
 		hud.update_goal_progress(ui_teaching.fraction())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	hud.guide_button.disabled=encounter_active

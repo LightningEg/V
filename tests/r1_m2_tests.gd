@@ -459,7 +459,9 @@ func _teaching() -> void:
 	check(hud.objective_line.text.begins_with("6/7 · Walk east to explore"), "house and well move the row to the walk east step")
 	world.place_hero(Vector3(21.5, 0.8, 4.0))
 	_tick_ui(world)
-	check(hud.objective_line.text.begins_with("7/7 · Trade with a village") and world.ui_teaching.walked, "walking 20 m east completes the explore step")
+	# Playtest fix (2026-12-18): with no village found yet the trade step says where to find one.
+	var found: bool = world.sim.neighbors.order.any(func(id): return world.sim.neighbors.found(id))
+	check(hud.objective_line.text.begins_with("7/7 · Trade with a village" if found else "7/7 · Find a village") and world.ui_teaching.walked, "walking 20 m east completes the explore step: %s" % hud.objective_line.text)
 	# Save and an old save, from a town that has a Camp and a sawmill only (the later steps are done in the live world).
 	check(world.ui_teaching.done.has("house_well") and world.ui_teaching.done.has("explore"), "the live world has done the house and well and the walk")
 	var small := await _fresh_world()
