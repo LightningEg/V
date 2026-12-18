@@ -2,6 +2,9 @@ extends SceneTree
 ## Phase 2 M7: runs the reference bot headless and prints the baseline report. Targets are
 ## measurements, not gates; this script only fails on engine errors or when the bot does not
 ## reach Settlers within the acceptance window (15-25 simulated minutes).
+## Report mode: --seed=1,2,3 [--minutes=N] [--mode=legacy|counts|balance|trade]
+##   [--counts-plan=house_first|legacy_order] (default house_first; legacy_order is the M1-13 build order,
+##   claim before the first house, so the old plan can be measured on the current sim).
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Bot = preload("res://scripts/tools/reference_bot.gd")
@@ -12,6 +15,7 @@ func _run() -> void:
 	var seed_value := -1
 	var seeds: Array = []
 	var mode := "legacy"
+	var counts_plan := "house_first"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = int(a.substr(10))
@@ -21,8 +25,14 @@ func _run() -> void:
 			seed_value = int(seeds[0])
 		if a.begins_with("--mode="):
 			mode = a.substr(7)
+		if a.begins_with("--counts-plan="):
+			counts_plan = a.substr(14)
 	if not Bot.MODES.has(mode):
 		printerr("FAIL: unknown --mode=%s (legacy|counts|balance|trade)" % mode)
+		quit(1)
+		return
+	if not Bot.COUNTS_PLANS.has(counts_plan):
+		printerr("FAIL: unknown --counts-plan=%s (house_first|legacy_order)" % counts_plan)
 		quit(1)
 		return
 	if seed_value < 0:
@@ -41,11 +51,11 @@ func _run() -> void:
 		return
 	var all_ok := true
 	for sd in seeds:
-		all_ok = _report(int(sd), minutes, mode) and all_ok
+		all_ok = _report(int(sd), minutes, mode, counts_plan) and all_ok
 	quit(0 if all_ok else 1)
 
 ## Stage 1: one seed, one mode; checkpoints every 30 simulated minutes (bot.snapshot).
-func _report(seed_value: int, minutes: int, mode: String) -> bool:
+func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = "house_first") -> bool:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	# The three fixed resource clusters of the default map (mirrors bootstrap_world.gd).
@@ -55,6 +65,7 @@ func _report(seed_value: int, minutes: int, mode: String) -> bool:
 		sim.add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
 	var bot = Bot.new()
 	bot.mode = mode
+	bot.counts_plan = counts_plan
 	var steps := int(minutes * 60.0 / sim.fixed_step)
 	var samples: Array = []
 	var checkpoints: Array = []
@@ -66,7 +77,7 @@ func _report(seed_value: int, minutes: int, mode: String) -> bool:
 			samples.append(_sample(sim, bot))
 		if (i + 1) % roundi(1800.0 / sim.fixed_step) == 0:
 			checkpoints.append(Bot.snapshot_text(bot.snapshot(sim)))
-	print("=== Reference bot report: seed %d, mode %s, %d simulated minutes ===" % [seed_value, mode, minutes])
+	print("=== Reference bot report: seed %d, mode %s, counts plan %s, %d simulated minutes ===" % [seed_value, mode, counts_plan, minutes])
 	for key in ["first_station", "first_claim", "settlers", "engineers"]:
 		var v = bot.report[key]
 		print("%s: %s" % [key, "%.1f min" % v if v >= 0 else "not reached"])
@@ -83,10 +94,16 @@ func _report(seed_value: int, minutes: int, mode: String) -> bool:
 		print("  ", line)
 	var last: Dictionary = bot.snapshot(sim)
 	print("final: ", Bot.snapshot_text(last))
+	print("idle (people-weighted, last in-game day): %d%%; whole run: %d%%" % [roundi(float(last["idle"]) * 100.0), roundi(float(last["idle_run"]) * 100.0)])
 	print("idle per job (last in-game day):")
 	for job in last["idle_by_job"]:
 		var row: Dictionary = last["idle_by_job"][job]
 		print("  %s x%d idle %d%% (top: %s)" % [job, int(row["people"]), roundi(float(row["idle"]) * 100.0), row["why"]])
+	print("idle per job (whole run, Maker at a station that makes nothing = idle):")
+	for job in last["idle_by_job_run"]:
+		var run_row: Dictionary = last["idle_by_job_run"][job]
+		print("  %s idle %d%% over %.0f person-min" % [job, roundi(float(run_row["idle"]) * 100.0), float(run_row["person_minutes"])])
+	print("route refusals: %d" % int(last["route_refusals"]))
 	print("route_report: %s" % str(last["route"]))
 	print("commands: %s" % str(bot.sent))
 	for s in samples:
