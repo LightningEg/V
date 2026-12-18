@@ -166,8 +166,13 @@ func _run() -> void:
 	var focus: Vector3 = world.overview.focus
 	world.overview.pan(Vector3(5, 0, -3))
 	check(world.overview.focus.distance_to(focus + Vector3(5, 0, -3)) < 0.001, "overview pans freely")
+	# The map keeps its last zoom (the pinch cycle above left it at the minimum), so zoom out in steps.
+	var grew_from: float = world.overview.size
 	world.overview.zoom(1.0 / 1.5)
-	check(world.overview.size > float(cfg["camera"]["overview_size"]) and world.overview.size <= float(cfg["camera"]["overview_max_size"]), "zooming out is clamped to the maximum size")
+	var grew: bool = world.overview.size > grew_from
+	for i in range(10):
+		world.overview.zoom(1.0 / 1.5)
+	check(grew and is_equal_approx(world.overview.size, world.overview.max_size()) and world.overview.max_size() >= float(cfg["camera"]["overview_max_size"]), "zooming out grows the map and is clamped to the maximum size (%.1f, max %.1f)" % [world.overview.size, world.overview.max_size()])
 	world.overview.zoom(10.0)
 	check(world.overview.size >= float(cfg["camera"]["overview_min_size"]), "zooming in is clamped to the minimum size")
 	world.overview.zoom(10.0)

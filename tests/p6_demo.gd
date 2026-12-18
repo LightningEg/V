@@ -125,7 +125,8 @@ func _run() -> void:
 	world._update_hud()
 	await process_frame
 	var stick=world.mobile.joystick
-	var left:=Vector2(70,stick.size.y-100)
+	# Above the bottom bar (the old point sat inside it; it only worked while a raid hid the bar).
+	var left:=Vector2(70,stick.size.y-stick.bottom_inset-60)
 	check(stick.begin_drag(4,left),"first finger starts joystick")
 	stick.update_drag(4,left+Vector2(40,0))
 	check(world.player.touch_intent.x>0.2,"joystick drag moves the hero's intent")

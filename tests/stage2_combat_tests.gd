@@ -184,7 +184,7 @@ func _retreat() -> void:
 	var p: int = sim.clearing.nest_points(nest)
 	sim.apply({"cmd": "clearing", "action": "lead", "nest": nest["id"], "guards": 0})
 	check(sim.clearing.fighting(), "the hero alone fights at once")
-	for i in range(30):
+	for i in range(50):  # 5 s of an 8 s fight: the hero alone (2 points) has dealt 1
 		sim.step()
 	var dealt: int = sim.clearing.dealt_int
 	var hp: int = sim.hero.hp
@@ -403,7 +403,7 @@ func _mid_fight_save() -> void:
 	world.sim.settlement.revealed[nest["section"]] = true
 	world.place_hero(nest["center"] + Vector3(0, 0.8, 3))
 	check(world.combat.lead(int(nest["id"]), 0) and world.encounter_active, "the hero leads a clearing from the view")
-	for i in range(30):
+	for i in range(50):
 		world.sim.step()
 	var hp: Array = nest["enemies"].map(func(e): return e.hp)
 	var dealt: int = world.sim.clearing.dealt_int

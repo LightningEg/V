@@ -780,12 +780,9 @@ func _finish_protected_cargo() -> void:
 	check(w.cargo == keep + 2 and w.cargo_protected == keep and inv.moving("wood") == keep, "a storage move lifts the reserve too, marked protected in transit (%d of %d, ledger %d)" % [w.cargo_protected, w.cargo, inv.moving("wood")])
 	check(inv.available("wood") == 0 and not inv.transact({"wood": 1}, {}), "while it is carried nothing protected can be spent")
 	var total_before: int = int(inv.stock_snapshot()["wood"]) + w.cargo
-	var lost_before := int(sim.nests.lost.get("wood", 0))
-	for i in int(sim.nests.data["hauler_hits"]):
-		sim.nests._hit({"id": "test_nest"}, w.recruit_id)
-	var lost := int(sim.nests.lost.get("wood", 0)) - lost_before
-	check(lost == 2 and w.cargo == keep and w.cargo_protected == keep and inv.moving("wood") == keep, "a nest hit destroys only the 2 unprotected units; the reserve stays with the Hauler (lost %d, cargo %d)" % [lost, w.cargo])
-	check(int(inv.stock_snapshot()["wood"]) + w.cargo == total_before - lost, "the loss is bounded to the unprotected part (conservation)")
+	# Stage 2 (one combat): nests are calm and never hit a Hauler, so nothing in transit can be lost
+	# (the old "a nest hit destroys only the unprotected units" check retired with nest hits).
+	check(int(inv.stock_snapshot()["wood"]) + w.cargo == total_before, "goods in transit are conserved (stock + cargo)")
 	check(w.drop_station == "", "protected goods are never headed for a station")
 	if w.health_status != "healthy":
 		sim.faction.health[w.recruit_id] = "healthy"

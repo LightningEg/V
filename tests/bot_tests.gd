@@ -334,6 +334,9 @@ func _idle_metric() -> void:
 	# A Maker standing at a station that makes nothing is idle (activity "waiting:..."), not working, and the
 	# snapshot's idle counts it.
 	var sim2 := make(1)
+	# The start stock is mostly protected reserve (Stage 1 stock limits), so the fixture pays from fresh stock.
+	sim2.inventory.receive_worker("wood", 20)
+	sim2.inventory.receive_worker("scrap", 10)
 	var anchor := Vector2i(-1, -1)
 	for x in range(8, 16):
 		for y in range(8, 16):
