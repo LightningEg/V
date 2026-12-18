@@ -8,7 +8,7 @@ const STEPS := [
 	{"id": "shelter", "text": "Build a shelter", "button": "build"},
 	{"id": "sawmill", "text": "Build a sawmill", "button": "build"},
 	{"id": "house_well", "text": "Build a house and a well", "button": "build"},
-	{"id": "explore", "text": "Walk east to explore", "button": "valley"},
+	{"id": "explore", "text": "Walk east to explore · tap Map", "button": "valley"},
 	{"id": "trade", "text": "Trade with a village", "button": "routes"},
 ]
 const EXPLORE_DISTANCE := 20.0

@@ -19,6 +19,8 @@ var message: Label
 var summary: Label
 var shown_id := ""
 var _snapshot: Dictionary = {}
+## Stage 2 (owner Q3): a V2 good shows only once its tier is reached (ReleaseGate.good_shown, set by the world).
+var good_shown: Callable = Callable()
 
 func _init() -> void:
 	name = "StallView"
@@ -153,11 +155,13 @@ func refresh(snapshot: Dictionary) -> void:
 	for box in [sells, buys, blueprints, request_box]:
 		_clear_rows(box)
 	for row in snapshot["sells"]:
+		if good_shown.is_valid() and not good_shown.call(str(row["good"])): continue
 		var actions := _price_card(sells, row)
 		var good: String = row["good"]
 		_button(actions, "1", row["buy_one"], func(): trade.emit("buy", id, good, 1), "Buy 1")
 		_button(actions, "5", row["buy_five"], func(): trade.emit("buy", id, good, 5), "Buy 5")
 	for row in snapshot["buys"]:
+		if good_shown.is_valid() and not good_shown.call(str(row["good"])): continue
 		var actions := _price_card(buys, row)
 		var carried: int = row["carried"]
 		actions.visible = carried > 0

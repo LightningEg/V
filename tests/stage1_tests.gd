@@ -182,7 +182,7 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 		if (l as Label).text.contains("FIELD ROUTES"):
 			header = true
 	check(pilots.is_empty() and not header, "the field guide has no route buttons (%s)" % str(pilots))
-	check(world.guide.map != null and world.guide.map.is_inside_tree(), "the guide keeps its map as a picture")
+	check(world.guide.get("map") == null, "the guide has no second map (Stage 2: the Map button is the one map)")
 	world.close_guide()
 	world.paused_game = false
 	# A safe, idle spot in the field, away from HQ, the nest and the sites.

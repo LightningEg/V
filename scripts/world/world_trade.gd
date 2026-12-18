@@ -34,7 +34,9 @@ func update_view() -> void:
 	var sheet_open: bool = world.management_open and world.hud.management_tab == "routes"
 	world.routes_panel.refresh(world, sheet_open)
 	var selection: Dictionary = world.selection
-	world.route_line.update_view(world.sim, sheet_open, int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, world.overview.active)
+	# Routes also draw on the Map (Stage 2 one map).
+	var map_open: bool = world.world_map != null and world.world_map.map_open(world)
+	world.route_line.update_view(world.sim, sheet_open or map_open, int(selection.get("id", -1)) if selection.get("type") == "worker" else -1, world.overview.active)
 
 ## The hero stands at a village stall and may open the Trade sheet there (context button "Trade").
 func stall_available(context: Dictionary) -> bool:

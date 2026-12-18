@@ -5,7 +5,9 @@ signal segment_selected(index: int)
 
 const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
-const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Valley", "facts": "Facts", "stall": "Trade", "market": "Market", "army": "Army", "explore": "Explore"}
+## Stage 2: the Map is the overview (no sheet); Army and Explore stay hosted behind ReleaseGate. The
+## village stall is a section of the Trade sheet (routes_panel.stall_view).
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "facts": "Facts", "army": "Army", "explore": "Explore"}
 
 var frame: PanelContainer
 var content: VBoxContainer
@@ -26,7 +28,6 @@ const EMPTY_HINTS := {
 	"faction": "No one to manage yet.",
 	"build": "Nothing to build here yet.",
 	"routes": "No trade yet. Visit a village stall, then build a Trading post.",
-	"valley": "Walk out of town to see the valley.",
 	"facts": "Nothing to report yet.",
 }
 const PAUSED_HINT := "Paused. Tap ▶ at the top to manage your town."
@@ -120,7 +121,7 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 		world_hit_area.hide()
 		_animate_out()
 		return
-	title.text = TITLE[key]
+	title.text = str(TITLE.get(key, key.capitalize()))
 	if not frame.visible:
 		frame.position.y = size.y
 	frame.show()

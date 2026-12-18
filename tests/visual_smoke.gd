@@ -48,7 +48,7 @@ func _run() -> void:
 		await wait_layout()
 		var tag: String="%dx%d" % [dims.x,dims.y]
 		check(inside(world.hud.top_panel) and inside(world.hud.tabs),"HQ HUD and bottom bar within portrait "+tag)
-		check(not world.mini_navigation.visible,"map inset does not clutter HQ "+tag)
+		check(not world.map_layer.visible,"the Map layer stays hidden in the follow view "+tag)
 		check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and not world.hud.objective_line.text.is_empty(),"opening objective has readable height "+tag)
 		check(world.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and is_equal_approx(world.camera.fov,38.0) and not world.overview.active,"follow camera is the master 6.11 perspective view (FOV 38) "+tag)
 		var locator_point:=world.camera.unproject_position(world.player.player_locator.global_position)
@@ -90,20 +90,6 @@ func _run() -> void:
 		check(inside(world.strategy_panel.build_panel),"build panel within portrait "+tag)
 		if dims==Vector2i(540,960):
 			capture("build-"+tag)
-		world.strategy_panel._show_view("land")
-		world._update_hud()
-		await wait_layout()
-		check(inside(world.strategy_panel.build_panel),"build land view within portrait "+tag)
-		if dims==Vector2i(540,960):
-			capture("build-land-"+tag)
-		world.strategy_panel._show_view("buildings")
-		world.hud.management_tab="chains"
-		world.chains_panel.select("tools")
-		world._update_hud()
-		await wait_layout()
-		check(inside(world.hud.tabs) and inside(world.chains_panel.panel),"chains tab and panel fit "+tag)
-		if dims==Vector2i(540,960):
-			capture("chains-"+tag)
 		world.hud.management_tab="routes"
 		world._update_hud()
 		await wait_layout()
@@ -124,11 +110,17 @@ func _run() -> void:
 		world._update_hud()
 		await wait_layout()
 		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
+		world.set_management(false)
 		world.hud.tab_buttons["valley"].pressed.emit()
+		world._update_hud()
 		await wait_layout()
-		check(inside(world.valley_panel) and world.valley_panel.visible, "Valley panel fits "+tag)
+		check(world.overview.active and world.map_layer.visible and inside(world.map_layer.legend), "the Map opens the overview with its legend on screen "+tag)
 		if dims==Vector2i(540,960):
-			capture("valley-"+tag)
+			capture("map-"+tag)
+		world.hud.tab_buttons["valley"].pressed.emit()
+		check(not world.overview.active, "tapping Map again returns to the hero "+tag)
+		world.set_management(true)
+		if dims==Vector2i(540,960):
 			world.hud.menu_button.pressed.emit()
 			await wait_layout()
 			capture("menu-"+tag)
@@ -152,7 +144,7 @@ func _run() -> void:
 		world.set_management(false)
 		check(world.open_guide(),"guide opens "+tag)
 		await wait_layout()
-		check(inside(world.guide.panel) and world.guide.map.get_global_rect().size.x>200.0,"map and guide fit "+tag)
+		check(inside(world.guide.panel),"guide fits "+tag)
 		check(inside(world.guide.next_action) and inside(world.guide.context),"next step and map note fit portrait "+tag)
 		if dims==Vector2i(540,960):
 			capture("field-guide-"+tag)
@@ -164,7 +156,6 @@ func _run() -> void:
 	world._update_hud()
 	await wait_layout()
 	check(world.hud.interaction_line.visible and world.hud.interaction_line.size.y>=16.0 and world.hud.interaction_line.text.contains("AUTO-GATHER"),"gather instruction rendered with readable height")
-	check(world.mini_navigation.visible and inside(world.mini_navigation),"live navigation fits field view")
 	check(world.hud.activity_bar.visible and inside(world.hud.activity_bar),"gather progress bar fits HUD")
 	capture("forest-540x960")
 	world.place_hero(Vector3(10,0.8,-10))
@@ -202,7 +193,6 @@ func _run() -> void:
 	await wait_layout()
 	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"active raid controls fit portrait")
 	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("RAID"),"raid instruction rendered with readable height")
-	check(not world.mini_navigation.visible,"combat view prioritizes actions")
 	capture("active-raid-540x960")
 	world.display_profile.choose("battery",world,"",false)
 	await wait_layout()
@@ -292,17 +282,11 @@ func _midgame() -> void:
 		check(menu_ok,"the menu shows every caption at %s (%d px wide)" % [tag,int(world.hud.menu.size.x)])
 		capture(tag+"-menu-540x960")
 		world.hud.close_menu()
-		# Out in the field: the minimap shows and stays clear of the joystick ring and the pill slot.
+		# Out in the field (Stage 2: no minimap; the Map is the overview).
 		world.place_hero(Vector3(-9.65,0.8,3.2))
 		world._update_camera()
 		world._update_hud()
 		await wait_layout()
-		var map_rect:=world.mini_navigation.get_global_rect()
-		var m:=SafeArea.margins(root)
-		var vh:=root.get_visible_rect().size.y
-		var ring_top: float=vh-96.0-m.w-world.mobile.joystick.bottom_inset-world.mobile.joystick.RADIUS
-		var pill_top: float=vh+world.hud.interaction_pill.offset_top
-		check(world.mini_navigation.visible and inside(world.mini_navigation) and map_rect.end.y<=ring_top and map_rect.end.y<=pill_top and map_rect.position.y>=world.hud.top_panel.get_global_rect().end.y,"the minimap clears the joystick, the pill and the top bar at %s (%s)" % [tag,map_rect])
 		check(_world_words(world).is_empty(),"no text floats over the field at %s" % tag)
 		capture(tag+"-field-540x960")
 		world.player.reset_position()

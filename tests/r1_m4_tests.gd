@@ -564,9 +564,12 @@ func _cards_and_line() -> void:
 	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
 	sim.neighbors.hinted = true
 	sim.neighbors._opened.clear()
-	world.valley_map.refresh(world)
+	# Stage 2: the Map (overview + map layer) marks the hinted village with ? and draws without error.
+	world.set_overview(true)
+	world._update_hud()
 	await process_frame
-	check(sim.neighbors.hint_active(), "the hint stays active with no village opened (the map redraws with its arrow)")
+	check(sim.neighbors.hint_active() and world.map_layer.visible, "the hint stays active with no village opened (the Map redraws with its ?)")
+	world.set_overview(false)
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame
