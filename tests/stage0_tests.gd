@@ -1,6 +1,6 @@
 extends SceneTree
 ## Stage 0 "Clean the glass" (logs/14_AUDIT_AND_GAMEPLAN.md §5): the menu shows its words (B1),
-## the minimap clears the joystick and the interaction pill (B2), the goal row is one line with
+## (B2, the minimap, was retired in Stage 2), the goal row is one line with
 ## the steps in the goal card (B3), Relaxed puts no gate caption (B4), door discs, floating status
 ## lines or region names over the world, the stock chips show what can be spent (B6), and a
 ## Relaxed first launch does not stop on the guide. View-only: no sim changes.
@@ -52,16 +52,7 @@ func _run() -> void:
 	check(hud.menu.size.x >= 200.0 and is_equal_approx(hud.menu.get_global_rect().end.x, view_w - SafeArea.margins(world.get_viewport()).z), "the More page keeps the width and the right edge")
 	hud.close_menu()
 
-	# --- B2: the minimap sits above the joystick ring and the interaction pill's slot
-	var vh: float = world.get_viewport().get_visible_rect().size.y
-	var top: float = world.mini_navigation.place(world.minimap_clearance())
-	await process_frame
-	var map_rect: Rect2 = world.mini_navigation.get_global_rect()
-	var m := SafeArea.margins(world.get_viewport())
-	var ring_top: float = vh - 96.0 - m.w - world.mobile.joystick.bottom_inset - world.mobile.joystick.RADIUS
-	var pill_top: float = vh + hud.interaction_pill.offset_top
-	check(map_rect.end.y <= ring_top and map_rect.end.y <= pill_top, "the minimap (bottom %.0f) clears the joystick ring (%.0f) and the pill (%.0f)" % [map_rect.end.y, ring_top, pill_top])
-	check(is_equal_approx(top, map_rect.position.y) and top >= hud.top_panel.offset_top + hud.top_panel.size.y, "the minimap still fits under the top bar on a 540×960 screen (top %.0f)" % top)
+	# --- B2 (minimap clearance) retired in Stage 2: the minimap is gone (owner Q6); the Map is the overview.
 
 	# --- B3: the goal row is one line; the Engineers steps live in the goal card
 	world.settlement.tier = "settlers"
@@ -82,7 +73,6 @@ func _run() -> void:
 	world._update_hud()
 	world._update_risk_visuals()
 	await process_frame
-	check(not world.gate_label.visible, "Relaxed shows no NORTH GATE caption")
 	check(not hud.nav_line.visible, "Relaxed shows no floating People/HQ line")
 	world.set_management(true)
 	hud.update_save_status("Saved locally")
@@ -98,7 +88,7 @@ func _run() -> void:
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	world._update_risk_visuals()
-	check(world.gate_label.visible and hud.nav_line.visible, "Standard keeps the gate caption and the status line")
+	check(hud.nav_line.visible, "Standard keeps the status line")
 	world.sim.set_difficulty("relaxed")
 	world._update_hud()
 	world._update_risk_visuals()
@@ -148,9 +138,9 @@ func _run() -> void:
 	world.inventory.reserves = world.config["economy"]["reserve"] if world.config.has("economy") and world.config["economy"].has("reserve") else {"wood": 10, "scrap": 6, "food": 4}
 
 	# --- the site button names the site (its caption is hidden on Relaxed)
-	world.mobile.refresh(false, false, false, false, false, false, "Stranded survivor")
+	world.mobile.refresh(false, false, false, false, "Stranded survivor")
 	var survivor_text: String = world.mobile.site_button.text
-	world.mobile.refresh(false, false, false, false, false, false, "Traveling trader")
+	world.mobile.refresh(false, false, false, false, "Traveling trader")
 	check(survivor_text == "Help survivor" and world.mobile.site_button.text == "Meet trader", "the site button says who is there (%s / %s)" % [survivor_text, world.mobile.site_button.text])
 
 	# --- village and nest signs: off the world on Relaxed only

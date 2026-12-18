@@ -113,7 +113,6 @@ func _run() -> void:
 			world.set_overview(false)
 		if m in [20,60,120]:
 			await sheet("valley","m%03d-valley" % m)
-			await sheet("market","m%03d-market" % m)
 			await sheet("army","m%03d-army" % m)
 			await sheet("explore","m%03d-explore" % m)
 			await sheet("faction","m%03d-people" % m)

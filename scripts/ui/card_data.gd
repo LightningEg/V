@@ -37,8 +37,6 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["lines"].append(("Only " + ", ".join(filter)) if not filter.is_empty() else "Accepts everything")
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
-	elif kind == "guard_post":
-		model["lines"].append("Post %s" % town.post_key(b["anchor"]))
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.cost(kind, next_level)
@@ -71,9 +69,12 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		var limit: int = board.effective_limit(product)
 		var auto: bool = board.is_auto(product)
 		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
-		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": true})
+		# Stage 1: + past the top (the town's storage) is "no limit", the player's choice to store all of it.
+		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": limit >= 0})
 		if not auto:
 			model["buttons"].append({"id": "limit_auto", "caption": "Keep %s: auto" % ProductionMap.good_name(content, product)})
+		if limit >= 0:
+			model["buttons"].append({"id": "limit_none", "caption": "Keep %s: no limit" % ProductionMap.good_name(content, product)})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 
@@ -145,3 +146,125 @@ static func field(world, node_id: String) -> Dictionary:
 			var again := "full" if left >= most else ("never regrows" if int(row["regrow"]) <= 0 else "full again in ~%d days" % int(row["regrow"]))
 			return {"title": "%s field" % kind.capitalize(), "lines": ["%d/%d · %s" % [left, most, again]], "bars": [{"label": "Left", "value": left, "max": most, "text": "%d/%d" % [left, most]}], "steppers": [], "chips": [], "buttons": []}
 	return {}
+
+# --- Stage 2: the Map's cards (section, village, nest) and the goal card ----------------------------
+const StrategyPanel = preload("res://scripts/ui/strategy_panel.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
+const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
+## A storage ring is a round trip this short (seconds at a worker's walking speed).
+const RING_SECONDS := 30.0
+
+static func cost_words(cost: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for g in cost:
+		parts.append("%d %s" % [int(cost[g]), str(g)])
+	return " ".join(parts)
+
+## Section card: "EAST PINES · Trees", the claim lines, how far storage is, and [Claim this land · cost].
+## `round_trip` is the walk to the nearest storage and back in seconds (< 0 = unknown).
+static func section(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
+	var town = world.settlement
+	var seen: bool = town.is_revealed(s)
+	var info: Array = Settlement.region_info(s) if seen else ["Unexplored land", "Walk there to lift the fog"]
+	var lines: Array = []
+	var saving: String = ProductionMap.claim_saving_line(world.sim) if not town.owned.has(s) else ""
+	var claim: PackedStringArray = StrategyPanel.claim_text(town, s, world.faction.first_assigned, saving).split("\n")
+	for i in range(1, claim.size()):
+		lines.append(claim[i])
+	if round_trip > RING_SECONDS:
+		lines.append("Far from storage (%d s)" % roundi(round_trip))
+	var model := {"title": "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	if town.owned.has(s):
+		model["badge"] = "Yours"
+	elif seen and town.adjacent(s):
+		model["buttons"].append({"id": "claim", "caption": "Claim this land · " + cost_words(town.cost("claim")), "primary": true,
+			"disabled": not town.claim_problems(s, world.faction.first_assigned).is_empty()})
+	return model
+
+## Village card (read-only): name, type, friendship, what is cheap there, what they want, the open request.
+static func village(world, id: String) -> Dictionary:
+	var nb = world.sim.neighbors
+	if not nb.places.has(id):
+		return {}
+	if not nb.found(id):
+		return {"title": "SOMEONE LIVES HERE", "lines": ["Walk there to meet them."], "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var d: Dictionary = nb.def(id)
+	var level: int = nb.friend_level(id)
+	var next: String = ("%d/%d" % [nb.friend_points(id), nb.friend_points(id) + nb.friend_next(id)]) if level < 2 else str(nb.friend_points(id))
+	var title := "%s · %s · %s %s (%s)" % [str(d["name"]).to_upper(), str(d.get("trait", "")), nb.friend_pips(id), nb.level_name(level), next]
+	var stock: Dictionary = nb.places[id].get("stock", {})
+	var sells: PackedStringArray = []
+	for good in d.get("sells", {}):
+		if ReleaseGate.good_shown(world.sim, str(good)):
+			var band: String = nb.price_band(nb._factor(id, str(good), int(stock.get(good, 0))) * nb.buy_mult(id, str(good)))
+			sells.append("%s %s" % [str(good), band])
+	var wants: PackedStringArray = []
+	for good in d.get("wants", {}):
+		if ReleaseGate.good_shown(world.sim, str(good)):
+			wants.append(str(good))
+	var lines: Array = []
+	if not sells.is_empty():
+		lines.append("Sells " + " · ".join(sells))
+	if not wants.is_empty():
+		lines.append("Wants " + ", ".join(wants))
+	var request: String = nb.request_text(id)
+	if request != "":
+		lines.append(request)
+	return {"title": title, "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
+
+## Nest strength (master 4.10 / M5-03): points = Σ ceil(2·hp / walker hp) over the living infected.
+static func nest_points(world, nest: Dictionary) -> int:
+	var clearing = world.sim.get("clearing")
+	if clearing != null and clearing.has_method("nest_points"):
+		return int(clearing.nest_points(nest))
+	var walker_hp := float(world.config["combat"]["walker_hp"])
+	var points := 0
+	for e in nest["enemies"]:
+		if e.is_alive():
+			points += ceili(2.0 * float(e.hp) / maxf(1.0, walker_hp))
+	return points
+
+## Strength words (same scale for nest and group): small ≤ 5 · medium 6–10 · large 11+.
+static func strength_word(points: int) -> String:
+	return "small" if points <= 5 else ("medium" if points <= 10 else "large")
+
+## Until the Stage 2 nest card lands (P1), a tapped nest shows its name, its infected and its strength.
+static func nest(world, id: int) -> Dictionary:
+	var nests: Array = world.sim.nests.nests
+	if id < 0 or id >= nests.size():
+		return {}
+	var n: Dictionary = nests[id]
+	var points := nest_points(world, n)
+	return {"title": str(n["name"]).to_upper(), "lines": ["%d infected · %s (%d)" % [world.sim.nests.alive(n), strength_word(points), points]] if not n["cleared"] else ["Cleared"],
+		"bars": [], "steppers": [], "chips": [], "buttons": []}
+
+## Goal card (Stage 2: a Card, no dialog): the next tier and one ✓/✗ line per step; the first-steps list
+## while the goal row still teaches.
+static func goal(world) -> Dictionary:
+	var model := {"title": "", "lines": [], "bars": [], "steppers": [], "chips": [], "buttons": []}
+	if world.ui_teaching.active(world):
+		model["title"] = "FIRST STEPS"
+		for step in UiTeaching.STEPS:
+			model["lines"].append(("✓ " if world.ui_teaching.done.has(step["id"]) else "✗ ") + str(step["text"]))
+		return model
+	var sim = world.sim
+	var tiers: Array = world.config["content"]["tiers"]["tiers"]
+	match str(sim.housing.settlement_tier):
+		"survivors":
+			var need: int = int(tiers[1]["reached_when"]["people_in_supplied_houses"])
+			var have: int = sim.housing.housed_count(1)
+			model["title"] = "NEXT TIER · Settlers"
+			model["lines"].append("%s %d people in supplied houses (%d/%d)" % ["✓" if have >= need else "✗", need, mini(have, need), need])
+		"settlers":
+			var need2: Dictionary = tiers[2]["reached_when"]
+			var settlers: int = sim.housing.housed_count(1)
+			var wanted := int(need2["settlers"])
+			var l2: bool = sim.housing.has_supplied_house(int(need2["house_level"]))
+			model["title"] = "NEXT TIER · Engineers"
+			model["lines"].append("%s %d Settlers in supplied houses (%d/%d)" % ["✓" if settlers >= wanted else "✗", wanted, mini(settlers, wanted), wanted])
+			model["lines"].append("✓ A supplied L%d house" % int(need2["house_level"]) if l2 else "✗ A supplied L%d house (needs %d tools)" % [int(need2["house_level"]), int(world.settlement.cost("house", int(need2["house_level"])).get("tools", 1))])
+		_:
+			model["title"] = "GOAL"
+			model["lines"].append("Keep your outpost supplied and growing")
+	return model

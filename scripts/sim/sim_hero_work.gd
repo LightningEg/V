@@ -18,7 +18,7 @@ func selected(sim) -> Array:
 	return Rules.nearby(sim.hero.position, live, float(gather["radius"]), int(gather["max_targets"]))
 
 func gather_blocked(sim) -> bool:
-	return sim.combat_active or sim.risk.is_active() or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or Layout.inside_arena(sim.hero.position) or not sim.hero.route.is_empty() or not sim.neighbors.at_post().is_empty()
+	return sim.combat_active or sim.in_safe_zone() or sim.settlement.at_depot(sim.hero.position) or not sim.hero.route.is_empty() or not sim.neighbors.at_post().is_empty()
 
 func gather_once(sim) -> int:
 	if gather_blocked(sim):
@@ -202,11 +202,11 @@ func serve_stations(sim) -> void:
 				sim.emit_event({"type": "station_collected", "id": id, "good": good, "amount": fits})
 
 ## One tick of the hero's passive work: heal on the HQ pad, hand goods over at stations, then
-## (outside risk and combat) auto-gather while stationary. Depositing is a tap (Deposit command).
+## (outside a clearing fight) auto-gather while stationary. Depositing is a tap (Deposit command).
 func tick(sim, delta: float) -> void:
 	recover(sim)
 	serve_stations(sim)
-	if sim.risk.is_active() or sim.combat_active:
+	if sim.combat_active:
 		return
 	update_gather(sim, delta)
 

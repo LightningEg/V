@@ -5,8 +5,6 @@ signal command(action: String,kind: String,value: int)
 var panel: PanelContainer
 var enabled: CheckButton
 var keeps: Dictionary={}
-var repair: OptionButton
-var retreat: OptionButton
 var objective: OptionButton
 var amount: SpinBox
 var start_button: Button
@@ -38,16 +36,16 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
 	_label(col,"Autonomy",21)
-	_label(col,"Repair only at HQ while safe and menus closed. No automatic raids, building, recruitment or disposal.",15)
+	_label(col,"Policies run only at HQ while safe and menus closed. No automatic building, recruitment or disposal.",15)
 	enabled=CheckButton.new()
-	enabled.text="Enable repair policy"
+	enabled.text="Enable policies"
 	enabled.custom_minimum_size.y=48
 	enabled.toggled.connect(func(on: bool):
 		if not _sync:
 			command.emit("enabled","",int(on)))
 	col.add_child(enabled)
 	for kind in ["wood","scrap","food"]:
-		_label(col,kind.capitalize()+" · keep level (repair never spends below)",16)
+		_label(col,kind.capitalize()+" · keep level (policies never spend below)",16)
 		var row:=HBoxContainer.new()
 		col.add_child(row)
 		var keep:=_number(row,0,300)
@@ -55,22 +53,12 @@ func _ready() -> void:
 			if not _sync:
 				command.emit("keep",kind,int(value)))
 		keeps[kind]=keep
-	_label(col,"Repair gate using surplus above keep level",16)
-	repair=_options(col,["Manual only","Use wood","Use scrap"])
-	repair.item_selected.connect(func(index: int):
-		if not _sync:
-			command.emit("repair","",index))
-	_label(col,"Optional guard retreat · ends accepted raid; losses may apply",16)
-	retreat=_options(col,["Manual retreat","Withdraw at 2s pressure","Withdraw at 4s pressure","Withdraw at 6s pressure"])
-	retreat.item_selected.connect(func(index: int):
-		if not _sync:
-			command.emit("retreat","",index))
 	summary=_label(col,"",15)
 	workers_line=_label(col,"",14)
 	col.add_child(HSeparator.new())
 	_label(col,"Next goal",20)
 	_label(col,"4× worker simulation. Stops and pauses at goal, blockage, decision, or 120 simulation seconds. Move or tap speed to cancel.",15)
-	objective=_options(col,["Wood stock","Scrap stock","Food stock","All production targets","Repair gate"])
+	objective=_options(col,["Wood stock","Scrap stock","Food stock","All production targets"])
 	amount=_number(col,1,300)
 	amount.value=30
 	objective.item_selected.connect(func(index: int):
@@ -132,11 +120,9 @@ func refresh(world,show_panel: bool) -> void:
 		keep.max_value=ledger.storage_capacity
 		if not keep.get_line_edit().has_focus():
 			keep.set_value_no_signal(model.keep[kind])
-	repair.select(["off","wood","scrap"].find(model.repair_kind))
-	retreat.select(int(model.retreat_pressure/2.0))
 	amount.max_value=ledger.storage_capacity
 	_sync=false
-	summary.text="Auto actions %d\n%s" % [model.actions,model.diagnostic(world.faction,world.risk,world.recruits)]
+	summary.text="Auto actions %d\n%s" % [model.actions,model.diagnostic(world.faction,world.recruits)]
 	var counts: Dictionary={}
 	for worker in world.recruits:
 		var state: String=worker.state

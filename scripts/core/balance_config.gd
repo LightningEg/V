@@ -31,7 +31,7 @@ static func load_data(path: String = PATH) -> Dictionary:
 static func merge_content(data: Dictionary, content: Dictionary) -> void:
 	data["content"] = content
 	var flat := {}
-	for id in ["depot", "guard_post", "workshop"]:
+	for id in ["depot", "workshop"]:
 		var spec := Content.building(content, id)
 		var level: Dictionary = spec["levels"][0]
 		var entry := {}
@@ -198,13 +198,13 @@ static func validate(data: Dictionary) -> String:
 		return "Invalid ammo recipe"
 	if not strategy.get("upgrades") is Dictionary:
 		return "Missing upgrades"
-	for id in ["tool","logistics","guard_training","hauler","ranged","armor"]:
+	for id in ["tool","logistics","hauler","ranged","armor"]:
 		if not strategy["upgrades"].get(id) is Dictionary:
 			return "Missing upgrade "+id
 		for kind in ["wood","scrap"]:
 			if not _positive(strategy["upgrades"][id].get(kind)) or fmod(float(strategy["upgrades"][id][kind]),1.0)!=0.0:
 				return "Invalid upgrade cost"
-	for id in ["depot","guard_post","workshop"]:
+	for id in ["depot","workshop"]:
 		if not data["buildings"].get(id) is Dictionary:
 			return "Missing building "+id
 		for kind in ["wood","scrap"]:
@@ -221,28 +221,11 @@ static func validate(data: Dictionary) -> String:
 	if not data.get("threats") is Dictionary:
 		return "Missing threats"
 	var threats: Dictionary=data["threats"]
-	for key in ["unit_hp","unit_speed","warning_seconds","pressure_limit","guard_damage","guard_interval","player_damage","player_strike_interval","max_seconds","repair_wood_per_5","repair_scrap_per_5","heal_food","heal_wood","rescue_food"]:
+	# Stage 2: raids, the gate and the deaths budget are gone; the opportunity sites and treatment stay.
+	for key in ["heal_food","heal_wood","rescue_food"]:
 		if not _positive(threats.get(key)):
 			return "Invalid threats."+key
-	for key in ["raid_land","raid_units"]:
-		if not threats.get(key) is Array or threats[key].size()!=3:
-			return "Invalid finite raid list"
-		for value in threats[key]:
-			if not _positive(value) or fmod(float(value),1.0)!=0.0:
-				return "Invalid raid number"
-	if not threats.get("raid_rewards") is Array or threats["raid_rewards"].size()!=3:
-		return "Invalid finite raid reward list"
-	for reward in threats["raid_rewards"]:
-		if not reward is Dictionary or reward.is_empty():
-			return "Raid rewards are goods"
-		for kind in reward:
-			if not ["wood","scrap","food"].has(kind) or not _positive(reward[kind]) or fmod(float(reward[kind]),1.0)!=0.0:
-				return "Invalid raid reward goods"
-	if threats["raid_land"]!=[2.0,4.0,6.0] and threats["raid_land"]!=[2,4,6]:
-		return "Invalid raid unlock milestones"
-	if int(threats["raid_units"].max())>6:
-		return "Too many raid actors"
-	for key in ["cache_reward","trade_cost","trade_reward","patrol_reward"]:
+	for key in ["cache_reward","trade_cost","trade_reward"]:
 		if not threats.get(key) is Dictionary:
 			return "Missing opportunity terms"
 		for kind in threats[key]:
@@ -339,6 +322,22 @@ static func validate_hero_and_camera(data: Dictionary) -> String:
 			return "Invalid camera." + key
 	if float(cam["overview_min_size"]) >= float(cam["overview_max_size"]) or float(cam["overview_size"]) < float(cam["overview_min_size"]) or float(cam["overview_size"]) > float(cam["overview_max_size"]):
 		return "camera overview sizes must satisfy min <= size <= max"
+	return validate_follow_camera(cam)
+
+## Master 6.11 follow camera (perspective). The keys are optional so older balance files that only
+## carry height/offset_z keep working (the rig derives pitch and distance from them); when present
+## they must make a sane rig: FOV 20-70 deg, pitch 45-85 deg (lower shows the horizon on tall phones), min <= distance <= max, small lead.
+static func validate_follow_camera(cam: Dictionary) -> String:
+	var limits := {"fov": [20.0, 70.0], "pitch": [45.0, 85.0], "distance": [4.0, 40.0], "distance_min": [4.0, 40.0], "distance_max": [4.0, 40.0], "focus_ahead": [0.0, 6.0], "lead": [0.0, 4.0], "zoom_ease_seconds": [0.0, 1.0], "transition_seconds": [0.0, 2.0]}
+	for key in limits:
+		if not cam.has(key):
+			continue
+		var value: Variant = cam[key]
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) < float(limits[key][0]) or float(value) > float(limits[key][1]):
+			return "Invalid camera.%s (%s..%s)" % [key, str(limits[key][0]), str(limits[key][1])]
+	var dist := float(cam.get("distance", Vector2(float(cam.get("offset_z", 14.0)), float(cam.get("height", 14.0))).length()))
+	if float(cam.get("distance_min", dist)) > dist or float(cam.get("distance_max", dist)) < dist:
+		return "camera follow distances must satisfy distance_min <= distance <= distance_max"
 	return ""
 
 const JOB_CATEGORIES := ["supply", "build", "food", "wood", "scrap", "storage"]
@@ -388,7 +387,7 @@ static func validate_construction(data: Dictionary) -> String:
 		return "construction.max_builders must be 1-3"
 	if float(construction["work_unit_seconds"]) < 1.0 or float(construction["work_unit_seconds"]) > 5.0:
 		return "construction.work_unit_seconds must be 1-5 s (short work actions)"
-	for kind in ["depot", "guard_post", "workshop"]:
+	for kind in ["depot", "workshop"]:
 		var work: Variant = data["buildings"][kind].get("build_work")
 		if not (work is int or work is float) or fmod(float(work), 1.0) != 0.0 or float(work) < 1.0 or float(work) > 40.0:
 			return "Invalid buildings.%s.build_work (1-40 work units)" % kind

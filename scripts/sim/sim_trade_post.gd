@@ -16,7 +16,7 @@ extends RefCounted
 ## * Visitors: Friendly villages within range send a trader every few days (Trusted: daily). The visitor
 ##   walks from their village (or the valley gate) to your storage, trades a small load each way through the
 ##   lists at a convenience cut, and walks back. Visitors are not saved: one walking in has not traded yet,
-##   one walking out has finished.
+##   one walking out has finished. Stage 2: visitors are off in R1 (data/trade.json visitors.enabled).
 const Frontier = preload("res://scripts/sim/sim_frontier.gd")
 const MODES := ["off", "sell", "buy"]
 const SELL_RULES := ["any", "fair", "high"]
@@ -66,9 +66,13 @@ func set_rule(good: String, rule: Dictionary) -> String:
 		return "Sell rule is any, fair or high."
 	if mode == "buy" and not BUY_RULES.has(row["rule"]):
 		return "Buy rule is any, fair or cheap."
+	if mode == "off" and not (SELL_RULES + BUY_RULES).has(row["rule"]):
+		return "Price rule is any, fair, high or cheap."
 	if mode == "buy" and row["upto"] < row["below"]:
 		row["upto"] = row["below"]
-	if mode == "off":
+	# Stage 2 (one trade surface): a route card can set a good's price rule without a Sell/Buy list.
+	# The line stays as mode "off" (no list trading) and only Traders read its rule.
+	if mode == "off" and row["rule"] == "any":
 		lists.erase(good)
 	else:
 		lists[good] = row
@@ -100,14 +104,20 @@ static func buy_ok(rule: String, word: String) -> bool:
 			return word == "cheap"
 	return true
 
-## May a Trader sell this good at this village now (the list's price rule, if any)?
+## May a Trader sell this good at this village now (the good's price rule, if any)?
+## The rule binds sales unless the good is on a Buy list (whose rule is about buying); a rule set from a
+## route card ("off" line) binds both ways (a sell word never blocks a buy and the other way round).
 func trader_may_sell(village: String, good: String) -> bool:
 	var r := rule_of(good)
-	return r["mode"] != "sell" or sell_ok(str(r["rule"]), sim.neighbors.sell_word(village, good))
+	return r["mode"] == "buy" or sell_ok(str(r["rule"]), sim.neighbors.sell_word(village, good))
 
 func trader_may_buy(village: String, good: String) -> bool:
 	var r := rule_of(good)
-	return r["mode"] != "buy" or buy_ok(str(r["rule"]), sim.neighbors.buy_word(village, good))
+	return r["mode"] == "sell" or buy_ok(str(r["rule"]), sim.neighbors.buy_word(village, good))
+
+## True when visiting traders walk in (data/trade.json visitors.enabled; off in R1, the code stays).
+func visitors_enabled() -> bool:
+	return bool(cfg.get("visitors", {}).get("enabled", true))
 
 ## Units the Sell list releases for a good now (stock above keep).
 func sell_room(good: String) -> int:
@@ -217,7 +227,7 @@ func prune() -> void:
 ## Dawn: Friendly villages within range send a trader (every few days; Trusted daily).
 func on_day() -> void:
 	prune()
-	if sim.neighbors.trade_slots() == 0:
+	if not visitors_enabled() or sim.neighbors.trade_slots() == 0:
 		return
 	var v: Dictionary = cfg["visitors"]
 	var day: int = sim.clock.day_index()
@@ -241,6 +251,8 @@ func _market_point() -> Vector3:
 	return sim.inventory.holder_position(holders[0]) if not holders.is_empty() else Vector3(0, 0, 4)
 
 func _spawn(id: String) -> void:
+	if not visitors_enabled():
+		return
 	var start: Vector3 = sim.neighbors.post(id)
 	var path: Array = sim.settlement.worker_path(start, _market_point())
 	if path.is_empty():

@@ -6,7 +6,6 @@ const Save=preload("res://scripts/core/session_save.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Ledger=preload("res://scripts/core/slice_inventory.gd")
 const Economy=preload("res://scripts/systems/faction_economy.gd")
-const Threats=preload("res://scripts/systems/threats.gd")
 const Config=preload("res://scripts/core/balance_config.gd")
 var n:=0
 var fail:=0
@@ -37,26 +36,26 @@ func configure_producer(world: World) -> void:
 	Build.stand_by(world.sim, [1, 2])
 	world.faction_command("assign",0,"wood",1)
 	world.faction_command("target",-1,"wood",24)
+## Stage 2: a save's old repair / retreat fields are ignored, not trusted.
+func malformed_repair(model: Autonomy,stock: Ledger) -> void:
+	var old_fields:=model.snapshot()
+	old_fields["repair"]="wood"
+	old_fields["retreat"]=30
+	var fresh:=Autonomy.new()
+	check(fresh.restore(old_fields,stock) and not fresh.snapshot().has("repair") and not fresh.snapshot().has("retreat"),"old repair and withdrawal fields are ignored on restore")
+
 func _run() -> void:
 	var cfg:=Config.load_data()
 	var stock:=Ledger.new(20,120,{"wood":32,"scrap":12,"food":8})
 	stock.reserves=cfg["economy"]["reserve"].duplicate()
 	var econ:=Economy.new(stock,cfg)
-	var risk:=Threats.new(cfg)
 	var model:=Autonomy.new()
 	var orig:=stock.stock_snapshot()
-	check(not model.step(10.0,econ,risk,[]) and stock.stock_snapshot()==orig,"default disabled: no automatic spending")
+	check(not model.step(10.0,econ,[]) and stock.stock_snapshot()==orig,"default disabled: no automatic spending")
 	model.enabled=true
-	check(not model.step(1.0,econ,risk,[]) and stock.stock_snapshot()==orig and model.actions==0,"enabled with nothing to do changes nothing (Phase 2 M1: no market, so no buy/sell policies exist)")
-	# Repair may consume only surplus above configured keep, and never unlock risk.
-	model.repair_kind="wood"
-	model.keep["wood"]=28
-	risk.gate_hp=75
-	risk.recovery_lock=true
-	check(not model.can_repair(risk,stock) and not model.step(1.0,econ,risk,[]) and risk.gate_hp==75,"repair cannot cross keep level")
+	check(not model.step(1.0,econ,[]) and stock.stock_snapshot()==orig and model.actions==0,"enabled with nothing to do changes nothing (Phase 2 M1: no market, so no buy/sell policies exist)")
 	model.keep["wood"]=20
-	check(model.step(1.0,econ,risk,[]) and risk.gate_hp==100 and risk.recovery_lock and stock.stock_snapshot()["wood"]==22,"auto repair consumes normal cost, leaves explicit recovery lock")
-	check(model.actions==1,"repair is recorded as one transaction")
+	malformed_repair(model,stock)
 	var malformed:=model.snapshot()
 	malformed["keep"]["wood"]=-1
 	check(not Autonomy.new().restore(malformed,stock),"reject negative keep level")
@@ -72,30 +71,11 @@ func _run() -> void:
 	check(world.boot_ok and not world.autonomy.enabled and world.autonomy.speed==1,"scene starts safe at 1x")
 	check(world.autonomy_command("enabled","",1) and world.autonomy_command("keep","wood",10),"HQ policy controls")
 	check(not world.autonomy_command("keep","wood",-1) and not world.autonomy_command("budget","",101) and not world.autonomy_command("mode","wood",2) and not world.autonomy_command("gold_floor","",5),"reject out-of-range settings and the removed market controls")
-	# Management itself must not consume anything.
-	world.autonomy_command("repair","",1)
-	world.inventory.receive_worker("wood",20)
-	world.risk.gate_hp=60
-	world.set_management(true)
-	tick(world,30)
-	check(world.risk.gate_hp==60 and world.autonomy.actions==0,"policy clock suspended while management open")
-	world.set_management(false)
-	tick(world,12)
-	check(world.risk.gate_hp>60 and world.autonomy.actions>=1,"safe HQ automatically repairs with reserve intact")
-	check(int(world.inventory.stock_snapshot()["wood"])>=10,"automatic repair keeps the protected wood reserve")
+	# Stage 2: the repair and withdrawal policies are gone (no gate, no raids).
+	check(not world.autonomy_command("repair","",1) and not world.autonomy_command("retreat","",1),"the removed repair and withdrawal policies are refused")
 	world.place_hero(Vector3(0,0.8,12))
 	check(not world.autonomy_command("keep","wood",30),"policy configuration only at safe HQ")
-	world.inventory.receive_worker("wood",8)
-	world.risk.gate_hp=50
-	var wood_before:=int(world.inventory.stock_snapshot()["wood"])
-	tick(world,30)
-	check(world.risk.gate_hp==50 and int(world.inventory.stock_snapshot()["wood"])==wood_before,"field exploration does not run automatic repair")
 	world.player.reset_position()
-	world.toggle_pause()
-	tick(world,30)
-	check(world.risk.gate_hp==50,"pause stops all automatic transactions")
-	world.toggle_pause()
-	world.risk.gate_hp=100
 	world.autonomy_command("enabled","",0)
 	world.autonomy_command("keep","scrap",20)
 	var path:="user://p5-regression.dat"
@@ -138,12 +118,14 @@ func _run() -> void:
 	check(accelerated.autonomy.speed==1,"pause cancels acceleration")
 	accelerated.toggle_pause()
 	accelerated.place_hero(Vector3(10,0.8,-10))
-	check(accelerated.begin_encounter(),"accepted combat begins in the arena")
+	# Stage 2: combat is a running clearing (fixture state; not stepped here).
+	accelerated.sim.clearing.state="fighting"
+	check(accelerated.encounter_active,"a running clearing counts as accepted combat")
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1,"no speed increase during accepted combat")
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1,"combat remains 1x")
-	accelerated.end_encounter("test")
+	accelerated.sim.clearing.state=""
 	accelerated.player.reset_position()
 
 	var goal_world:=world_new()
@@ -159,7 +141,7 @@ func _run() -> void:
 	check(not goal_world.autonomy_command("advance","food",30) and goal_world.autonomy.stop_reason.contains("No available"),"advance declines impossible unstaffed stock goal")
 	check(not goal_world.autonomy_command("advance","gold",50),"advance refuses the removed gold objective")
 	check(not goal_world.autonomy_command("advance","wood",1) and goal_world.autonomy.stop_reason.contains("already"),"already met goal is not a run")
-	check(not goal_world.autonomy_command("advance","gate",100),"full gate goal already satisfied")
+	check(not goal_world.autonomy_command("advance","gate",100),"the removed gate goal is refused")
 	goal_world.faction_command("target",-1,"wood",80)
 	goal_world.faction_command("target",-1,"scrap",80)
 	check(not goal_world.autonomy_command("advance","targets",0) and goal_world.autonomy.stop_reason.contains("exceed"),"infeasible combined targets stop immediately")
@@ -198,44 +180,7 @@ func _run() -> void:
 	tick(goals,120)
 	check(goals.paused_game and int(goals.inventory.stock_snapshot()["scrap"])>=11,"scrap objective is met by gathering, never by purchase")
 
-	# Real guard withdrawal policy: a deliberately accepted raid ends at pressure,
-	# uses the original capped resolver, and can never generate a new wave.
-	var raid:=world_new()
-	raid.nest_cleared=true
-	raid.settlement.owned[Vector2i(0,1)]=true
-	raid.autonomy_command("retreat","",1)
-	raid.autonomy_command("enabled","",1)
-	raid.autonomy_command("repair","",1)
-	raid.autonomy_command("keep","wood",10)
-	raid.cycle_observation_speed()
-	check(raid.start_raid(0) and raid.autonomy.speed==1,"accepted raid cancels observation")
-	var actions_before:=raid.autonomy.actions
-	raid._tick_autonomy(2.0)
-	check(raid.autonomy.actions==actions_before,"policies suspend during raid")
-	raid.auto_melee=false
-	for i in range(400):
-		if not raid.risk.is_active():
-			break
-		raid._tick_risk(0.1)
-	check(not raid.risk.is_active() and raid.risk.raids[0]=="retreated" and raid.risk.last_loss["retreat"],"configured withdrawal resolves actual accepted raid")
-	check(raid.risk.gate_hp>=75 and raid.faction.healthy_count()>=2 and raid.risk.deaths_total<=1,"withdrawal respects original stop-loss caps")
-	var outcome:=raid.risk.snapshot()
-	tick(raid,500)
-	check(raid.risk.snapshot()==outcome and raid.risk.serial==1,"no additional threats after automatic retreat")
-	# Repair a real failed raid using the same recovery cost, then pause without
-	# clearing the recovery lock or accepting the next risk.
-	raid.player.reset_position()
-	raid.guided_return=false
-	raid.return_route.clear()
-	raid.autonomy_command("keep","wood",10)
-	raid.autonomy_command("repair","",1)
-	var repair_cost: Dictionary=raid.risk.repair_cost("wood")
-	raid.inventory.receive_worker("wood",int(repair_cost.get("wood",0)))
-	check(raid.autonomy_command("advance","gate",100),"gate repair objective after actual withdrawal")
-	tick(raid,30)
-	check(raid.paused_game and raid.risk.gate_hp==100 and raid.risk.recovery_lock and raid.risk.serial==1,"gate objective repairs but never releases risk lock")
-	check(raid.risk.last_loss==outcome["loss"],"repair preserves actual loss report")
-	for item in [world,normal,accelerated,goal_world,restored,raid,goals]:
+	for item in [world,normal,accelerated,goal_world,restored,goals]:
 		item.queue_free()
 	await process_frame
 	print("P5 autonomy: ",n-fail,"/",n)

@@ -32,6 +32,16 @@ func _run() -> void:
 	bad = cfg.duplicate(true)
 	bad["camera"]["overview_min_size"] = 60
 	check(not Config.validate_hero_and_camera(bad).is_empty(), "inconsistent overview sizes rejected")
+	# Master 6.11 follow camera keys: present, in range, and optional for older balance files.
+	check(float(cfg["camera"]["fov"]) == 38.0 and absf(float(cfg["camera"]["pitch"]) - 50.0) <= 5.0 and absf(float(cfg["camera"]["distance"]) - 13.0) <= 1.5, "balance carries the 6.11 follow camera (FOV 38, ~50 deg pitch, ~13 m)")
+	for broken in [["pitch", 20], ["fov", 120], ["distance_min", 30], ["zoom_ease_seconds", -1], ["fov", "wide"]]:
+		bad = cfg.duplicate(true)
+		bad["camera"][broken[0]] = broken[1]
+		check(not Config.validate_hero_and_camera(bad).is_empty(), "camera.%s = %s is rejected" % [broken[0], str(broken[1])])
+	bad = cfg.duplicate(true)
+	for key in ["fov", "pitch", "distance", "distance_min", "distance_max", "focus_ahead", "lead", "zoom_ease_seconds", "transition_seconds"]:
+		bad["camera"].erase(key)
+	check(Config.validate_hero_and_camera(bad).is_empty(), "a balance file without the follow camera keys still validates (rig derives them)")
 
 	# --- Hero aura perk: workers near the hero finish work faster, far ones do not.
 	var near := SimWorld.new()
@@ -65,7 +75,7 @@ func _run() -> void:
 
 	# --- CC0-derived animated models load (runtime GLTF, importer "keep") with shared materials.
 	var look := new_world()
-	check(look.player.get_node_or_null("Figure") is ActorModel and look.recruits[0].get_node_or_null("Figure") is ActorModel and look.walkers[0].get_node_or_null("Figure") is ActorModel, "hero, workers and enemies use the animated rig models")
+	check(look.player.get_node_or_null("Figure") is ActorModel and look.recruits[0].get_node_or_null("Figure") is ActorModel and look.combat.nest_walkers[0].get_node_or_null("Figure") is ActorModel, "hero, workers and enemies use the animated rig models")
 	var figure: ActorModel = look.recruits[0].get_node("Figure")
 	check(figure.player != null and figure.player.has_animation("walk") and figure.player.has_animation("carry_walk") and figure.player.has_animation("gather_chop"), "model carries the shared clip set")
 	var shared_ok := false
@@ -83,16 +93,86 @@ func _run() -> void:
 	# --- Follow-cam is the default; overview is locked early, optional, and snaps back.
 	var world := new_world()
 	check(world.boot_ok and not world.overview.active, "follow-cam is the default at start")
+	# Master 6.11: the follow view is a perspective camera, FOV 38, ~50 deg pitch, ~13 m out, yaw 0.
+	var cam: Camera3D = world.camera
+	world._update_camera()
+	check(cam.projection == Camera3D.PROJECTION_PERSPECTIVE and is_equal_approx(cam.fov, float(cfg["camera"]["fov"])) and cam.keep_aspect == Camera3D.KEEP_WIDTH, "follow camera is perspective with the configured FOV (%s)" % str(cam.fov))
+	var look_dir: Vector3 = -cam.global_transform.basis.z
+	var pitch_deg := rad_to_deg(asin(-look_dir.y))
+	check(absf(pitch_deg - float(cfg["camera"]["pitch"])) < 0.5 and absf(look_dir.x) < 0.001 and look_dir.z < 0.0, "follow camera pitches ~50 deg down with yaw 0, so screen-up is world -Z (pitch %.1f)" % pitch_deg)
+	var hero_view: Vector3 = world.player.global_position
+	var to_camera: Vector3 = cam.global_position - hero_view
+	check(absf(to_camera.length() - float(cfg["camera"]["distance"])) < 1.5 and to_camera.z > 0.0 and to_camera.y > 0.0, "follow camera sits ~13 m from the hero, behind and above (%.2f m)" % to_camera.length())
+	var hero_px: Vector2 = cam.unproject_position(hero_view)
+	var view_rect: Rect2 = world.get_viewport().get_visible_rect()
+	check(hero_px.y > view_rect.size.y * 0.5 and hero_px.y < view_rect.size.y * 0.72 and absf(hero_px.x - view_rect.size.x * 0.5) < 1.0, "the hero stands a little below screen centre (y %.0f of %.0f)" % [hero_px.y, view_rect.size.y])
+	check(cam.far >= 120.0 and cam.near > 0.0 and cam.near <= 0.5, "camera clip planes cover the perspective view (near %.2f, far %.0f)" % [cam.near, cam.far])
+	var picks_exact := true
+	for ground in [hero_view * Vector3(1, 0, 1), hero_view * Vector3(1, 0, 1) + Vector3(3, 0, -5), hero_view * Vector3(1, 0, 1) + Vector3(-2.5, 0, 2)]:
+		var back: Variant = world._ground_point(cam.unproject_position(ground))
+		picks_exact = picks_exact and back != null and (back as Vector3).distance_to(ground) < 0.02
+	check(picks_exact, "screen -> ground picking round-trips exactly through the perspective follow camera")
+	# Wheel / pinch in follow mode changes the follow distance within its bounds, eased (not a cut).
+	var rig = world.camera_rig
+	var base_distance: float = rig.distance
+	world.camera_zoom(1.12)
+	check(rig.distance < base_distance and rig.distance >= float(cfg["camera"]["distance_min"]) and not world.overview.active, "zooming in moves the follow camera closer, clamped to distance_min")
+	world._update_camera(0.05)
+	check(rig.view_distance < base_distance and rig.view_distance > rig.distance, "the follow zoom eases over time instead of cutting")
+	world._update_camera(1.0)
+	check(absf(rig.view_distance - rig.distance) < 0.01, "the follow zoom settles within the 0.2 s ease")
+	for i in range(30):
+		world.camera_zoom(10.0)
+	check(is_equal_approx(rig.distance, float(cfg["camera"]["distance_min"])) and not world.overview.active, "zooming in stops at distance_min")
+	for i in range(30):
+		if world.overview.active:
+			break
+		world.camera_zoom(1.0 / 1.12)
+	check(world.overview.active and is_equal_approx(rig.distance, float(cfg["camera"]["distance_max"])), "zooming out past the farthest follow distance opens the overview map")
+	world._update_camera(0.01)
+	check(cam.projection == Camera3D.PROJECTION_PERSPECTIVE and rig.blend > 0.0 and rig.blend < 1.0, "the switch to the map eases (pitch and height blend before the projection flips)")
+	world._update_camera(2.0)
+	check(cam.projection == Camera3D.PROJECTION_ORTHOGONAL, "the blend ends on the orthographic map")
+	for i in range(40):
+		if not world.overview.active:
+			break
+		world.camera_zoom(1.12)
+	check(not world.overview.active and is_equal_approx(rig.distance, float(cfg["camera"]["distance_max"])), "pinching in past the map's minimum returns to the hero at the farthest follow distance")
+	world._update_camera()
+	check(cam.projection == Camera3D.PROJECTION_PERSPECTIVE, "back in the perspective follow view")
+	rig.distance = float(cfg["camera"]["distance"])
+	world._update_camera()
+	# Walking leads the camera a little in the walking direction (smoothed, at most `lead` metres).
+	world.sim.hero.velocity = Vector3(0, 0, -float(cfg["player"]["move_speed"]))
+	world._update_camera(0.1)
+	var lead_1: Vector3 = rig.lead
+	world._update_camera(5.0)
+	check(lead_1.z < 0.0 and rig.lead.z < lead_1.z and absf(rig.lead.length() - float(cfg["camera"]["lead"])) < 0.01, "the camera leads slightly in the walking direction, smoothed (%.2f m)" % rig.lead.length())
+	world.sim.hero.velocity = Vector3.ZERO
+	world._update_camera()
+	check(rig.lead.length() < 0.001, "the lead returns to the hero at rest")
 	# Owner decision (time is not a resource): the overview used to unlock after 5 minutes; it is available from the start.
 	check(world.overview_unlocked() and world.set_overview(true) and world.overview.active, "the overview is available immediately and can be entered (no wait)")
+	check(cam.projection == Camera3D.PROJECTION_ORTHOGONAL and is_equal_approx(cam.size, world.overview.size), "the overview is an orthographic map at the overview size")
+	check(cam.global_transform.basis.z.dot(Vector3.UP) > 0.999 and cam.global_transform.basis.y.dot(Vector3.FORWARD) > 0.999, "the overview looks straight down with screen-up still world -Z")
+	var map_exact := true
+	for ground in [world.overview.focus, world.overview.focus + Vector3(9, 0, -7), world.overview.focus + Vector3(-6, 0, 11)]:
+		var back: Variant = world._ground_point(cam.unproject_position(ground))
+		map_exact = map_exact and back != null and (back as Vector3).distance_to(ground) < 0.02
+	check(map_exact, "screen -> ground picking round-trips exactly on the overview map")
 	var gated: Dictionary = cfg.duplicate(true)
 	gated["camera"]["overview_unlock_seconds"] = 300
 	check(not Config.validate(gated).is_empty(), "a time gate on the overview is rejected by validation")
 	var focus: Vector3 = world.overview.focus
 	world.overview.pan(Vector3(5, 0, -3))
 	check(world.overview.focus.distance_to(focus + Vector3(5, 0, -3)) < 0.001, "overview pans freely")
+	# The map keeps its last zoom (the pinch cycle above left it at the minimum), so zoom out in steps.
+	var grew_from: float = world.overview.size
 	world.overview.zoom(1.0 / 1.5)
-	check(world.overview.size > float(cfg["camera"]["overview_size"]) and world.overview.size <= float(cfg["camera"]["overview_max_size"]), "zooming out is clamped to the maximum size")
+	var grew: bool = world.overview.size > grew_from
+	for i in range(10):
+		world.overview.zoom(1.0 / 1.5)
+	check(grew and is_equal_approx(world.overview.size, world.overview.max_size()) and world.overview.max_size() >= float(cfg["camera"]["overview_max_size"]), "zooming out grows the map and is clamped to the maximum size (%.1f, max %.1f)" % [world.overview.size, world.overview.max_size()])
 	world.overview.zoom(10.0)
 	check(world.overview.size >= float(cfg["camera"]["overview_min_size"]), "zooming in is clamped to the minimum size")
 	world.overview.zoom(10.0)
@@ -111,23 +191,6 @@ func _run() -> void:
 	check(restored.load_checkpoint(path) and not restored.overview.active, "follow-cam is the default after load")
 	for suffix in ["", ".bak", ".tmp", ".bak.tmp", ".recover.tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
-
-	# --- Touch dash button: shown while fighting, drives the same sim dash command.
-	var fighter := new_world()
-	fighter.place_hero(Vector3(10, 0.8, -10))
-	fighter.mobile.refresh(false, true, false, false, false)
-	check(not fighter.mobile.dash_button.visible, "dash button is hidden outside fights")
-	check(fighter.begin_encounter(), "fight accepted for the dash fixture")
-	fighter.mobile.refresh(false, true, true, false, false)
-	check(fighter.mobile.dash_button.visible and fighter.mobile.dash_button.get_global_rect().size.y >= 48.0, "dash button appears during a fight with a 48 px touch target")
-	var dash_origin: Vector3 = fighter.sim.hero.position
-	fighter.mobile.dash_button.pressed.emit()
-	check(fighter.sim.hero.dash_time > 0.0 and fighter.sim.hero.invulnerable(), "tapping Dash starts the invulnerable sim dash")
-	fighter.sim.advance(0.2)
-	check(fighter.sim.hero.position.distance_to(dash_origin) > 2.5, "the dash moves the hero about 3 m")
-	fighter.mobile.dash_button.pressed.emit()
-	check(fighter.sim.hero.dash_cooldown > 1.5, "a second tap during the cooldown does nothing")
-	fighter.queue_free()
 
 	# --- Selection card for workers, buildings and nodes (either camera).
 	world.set_overview(false)

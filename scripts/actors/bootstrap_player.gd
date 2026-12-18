@@ -212,9 +212,7 @@ func _pose_figure() -> void:
 		var view:=_figure as ActorModel
 		view.rotation.y=PI  # the node already turns toward facing; the rig faces +Z
 		var moving: bool=Vector2(hero.velocity.x,hero.velocity.z).length()>0.4
-		if hero.dash_time>0.0:
-			view.play("run",1.6)
-		elif hero.attack_phase=="windup" or hero.attack_phase=="recovery":
+		if hero.attack_phase=="windup" or hero.attack_phase=="recovery":
 			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
 		elif moving:
 			var loco: Array=view.locomotion(Vector2(hero.velocity.x,hero.velocity.z).length(),false)

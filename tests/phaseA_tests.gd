@@ -203,6 +203,22 @@ func _ui() -> void:
 		if cover.visible:
 			visible += 1
 	check(visible == 27, "all of them are shown at the start")
+	# S1 backdrop: sky, valley rim, soft mist covers, grid lines only in build mode (view only).
+	check(world.get_node_or_null("Backdrop") != null and world.get_node_or_null("ValleyRim") != null, "a valley rim surrounds the playable land")
+	check(world._environment.background_mode == Environment.BG_SKY and world._environment.sky != null, "a sky fills the background instead of a grey void")
+	check(world.fog_root.get_child(0).material_override is ShaderMaterial and not (world.fog_root.get_child(0).mesh is BoxMesh), "fog covers are soft mist cushions, not dark slabs")
+	var grid_shown := func() -> int:
+		var n := 0
+		for root_name in ["Territory", "ClaimedTerritory"]:
+			for child in world.get_node(root_name).get_children():
+				if String(child.name).begins_with("Grid") and child.visible:
+					n += 1
+		return n
+	check(grid_shown.call() == 0, "no grid lines on the ground outside build mode")
+	world.begin_build_mode("well")
+	check(grid_shown.call() > 0, "build mode shows the grid lines")
+	world.cancel_build_mode()
+	check(grid_shown.call() == 0, "leaving build mode hides them again")
 	world.sim.hero.teleport(Vector3(44, 0.8, 4))
 	world.sim.step()
 	world.sim.step()
@@ -216,8 +232,11 @@ func _ui() -> void:
 	world.hud.management_tab = "build"
 	world._update_hud()
 	await process_frame
-	check(world.strategy_panel.region_buttons.size() == 36, "the land picker shows all 36 sections")
-	check(world.strategy_panel.region_buttons[Vector2i(4, 4)].text == "?" and world.strategy_panel.region_buttons[Vector2i(4, 1)].text != "?", "unexplored land shows ?, explored land its name")
+	# Stage 2: land is picked on the Map; its section card names explored land and hides unexplored land.
+	check(world.strategy_panel.section_picker.item_count == 36, "the hand-placed grid's section list covers all 36 sections")
+	var far: Dictionary = preload("res://scripts/ui/card_data.gd").section(world, Vector2i(4, 4))
+	var rim: Dictionary = preload("res://scripts/ui/card_data.gd").section(world, Vector2i(4, 1))
+	check(str(far["title"]).begins_with("UNEXPLORED") and str(rim["title"]).begins_with("QUARRY RIM"), "unexplored land shows no name on its Map card, explored land its name (%s | %s)" % [far["title"], rim["title"]])
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

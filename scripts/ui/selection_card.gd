@@ -15,8 +15,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	offset_left = 14
 	offset_right = -190
-	offset_bottom = -374
-	offset_top = -374
+	offset_bottom = -BOTTOM_GAP
+	offset_top = -BOTTOM_GAP
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.10, 0.17, 0.14, 0.92)
@@ -44,6 +44,23 @@ func _ready() -> void:
 	cancel_button.visible = false
 	column.add_child(cancel_button)
 	visible = false
+
+## Default bottom edge, measured up from the screen bottom (above the joystick and context buttons).
+const BOTTOM_GAP := 374.0
+## Room (px) kept clear above the hero's feet so the whole figure shows.
+const HERO_CLEAR := 85.0
+
+## Final test pass: the perspective follow camera keeps the hero a little below screen centre, right where a
+## card's bottom edge sat, so a card hid the hero. Lift the card to end above the hero when it fits between
+## `top_limit` (under the HUD) and the hero; a card too tall for that keeps as much of the hero clear as it can
+## without going under the HUD. hero_y < 0: no hero on screen (the Map), the default place.
+func place_clear_of(hero_y: float, top_limit: float, screen_h: float) -> void:
+	var bottom := screen_h - BOTTOM_GAP
+	if hero_y >= 0.0 and hero_y <= screen_h:
+		var h := get_combined_minimum_size().y
+		bottom = minf(bottom, maxf(hero_y - HERO_CLEAR, top_limit + h))
+	offset_bottom = bottom - screen_h
+	offset_top = offset_bottom
 
 ## A card model (see components/card.gd); an empty model hides the card.
 func show_card(model: Dictionary) -> void:

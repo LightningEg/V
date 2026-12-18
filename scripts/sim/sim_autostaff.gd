@@ -1,10 +1,10 @@
 extends RefCounted
-## V2 (owner brainstorm 2026-12): people staff themselves. When on, the town reruns "Balance for
-## me" (jobs/balance, M1-04) at dawn and whenever a building, site, station or person is added or
-## removed. Setting jobs by hand (counts, assignments, pins, routes) is the Advanced option and
-## turns this off; the People sheet has the switch to turn it back on.
-## Off by default in the bare sim (fixtures stay exactly as before); a new game turns it on
-## (balance.json jobs.auto_staff_new_games).
+## Automatic jobs (V2). When on, the town reruns "Balance for me" (jobs/balance, M1-04) at dawn and
+## whenever a building, site, station or person is added or removed. Setting jobs by hand (counts,
+## assignments, pins, routes) turns it off again.
+## Off by default: in the bare sim, and in a new game (owner Q1, 2026-12-17: balance.json
+## jobs.auto_staff_new_games is false). The player presses "Balance for me" at the top of the People
+## sheet; the Automatic jobs switch itself lives in that sheet's More section.
 const CHECK_EVERY := 20
 var _world_ref: WeakRef
 var sim:

@@ -4,6 +4,8 @@ extends RefCounted
 ## building cards and tests all read the same answer. Live rates come from SimFlow.
 const Content = preload("res://scripts/core/content.gd")
 ## Raw goods people and the hero gather from the map.
+## Owner decision "Houses first": the claim card's line while a built house still waits on goods.
+const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 const GATHERED := {"wood": "trees", "scrap": "scrap piles", "food": "berry bushes"}
 
 ## Ledger goods in content order: [{id, name, kind}].
@@ -152,6 +154,32 @@ static func recipe_text(content: Dictionary, m: Dictionary) -> String:
 		return "%s makes %s" % [where, " + ".join(outs)]
 	return "%s turns %s into %s" % [where, " + ".join(ins), " + ".join(outs)]
 
+## Stage 1: what the town saves up for, in words: "the land claim (needs 16 wood, 8 scrap)" or "the next
+## plan (...)"; the list is the raw shortfall still missing. "" when nothing is pending.
+static func saving_words(sim, content: Dictionary = {}) -> String:
+	var board = sim.job_board
+	var need: Dictionary = board.pending_need()
+	if need.is_empty():
+		return ""
+	var what := "the land claim" if board.claim_pending() else "the next plan"
+	var parts: PackedStringArray = []
+	for good in board.RAW:
+		var short: int = board.raw_shortfall(str(good), need, true)
+		if short > 0:
+			parts.append("%d %s" % [short, good_name(content if not content.is_empty() else sim.config["content"], str(good)).to_lower()])
+	return what + (" (needs %s)" % ", ".join(parts) if not parts.is_empty() else "")
+
+## The claim card's saving line (derived): "Saving for the land claim (needs ...)" while the town saves for
+## it; "Saving after houses are stocked" in its place while a built house waits on goods (owner decision
+## "Houses first"); "" when no claim waits only for goods.
+static func claim_saving_line(sim, content: Dictionary = {}) -> String:
+	var board = sim.job_board
+	if board.claim_held_for_houses():
+		return HOUSES_FIRST_LINE
+	if board.claim_pending():
+		return "Saving for " + saving_words(sim, content)
+	return ""
+
 ## One plain-language line saying what a station is doing and, when idle, the single most
 ## useful fix. Reads live sim state but changes nothing.
 static func station_reason(sim, st) -> String:
@@ -177,6 +205,8 @@ static func station_reason(sim, st) -> String:
 					continue
 				var gname := good_name(content, str(good))
 				var have := int(stock.get(good, 0))
+				if have > 0 and sim.job_board.saved_draw(st, str(good), sim.job_board.pending_need()) <= 0 and int(sim.job_board.pending_need().get(good, 0)) > 0:
+					return "Needs %s: the %d stored are kept for %s" % [gname, have, saving_words(sim, content)]
 				if have > 0:
 					return "Needs %s: storage has %d but nobody brings it — add a Hauler" % [gname, have]
 				var sources: Array = []
@@ -200,5 +230,8 @@ static func station_reason(sim, st) -> String:
 					free += sim.inventory.holder_free(hid)
 			if free <= 0:
 				return "Output full: storage has no room for %s — build or upgrade a warehouse" % good_name(content, product)
+			# Stage 1: processed goods may not take the storage room the pending claim or plan still needs.
+			if not sim.job_board.RAW.has(product) and sim.job_board.processed_room(sim.job_board.pending_need()) <= 0:
+				return "%s wait at the %s: storage room is kept for %s" % [good_name(content, product), bname.to_lower(), saving_words(sim, content)]
 			return "Output full: nobody carries %s away — add a Hauler" % good_name(content, product)
 	return bname

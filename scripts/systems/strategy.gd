@@ -2,7 +2,8 @@ extends RefCounted
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 var ledger: Ledger
 var cfg: Dictionary
-var unlocked := {"tool":false,"logistics":false,"guard_training":false,"hauler":false,"ranged":false,"armor":false}
+## Stage 2: "guard_training" (guard post coverage) is retired with the guard post; old saves drop it (refund).
+var unlocked := {"tool":false,"logistics":false,"hauler":false,"ranged":false,"armor":false}
 var bag := "standard"
 var weapon := "melee"
 var armored := false
@@ -22,15 +23,12 @@ func cost(id: String) -> Dictionary:
 			result[kind]=int(cfg["strategy"]["upgrades"][id][kind])
 	return result
 
-func buy(id: String, workshop: bool, guard_post: bool) -> bool:
+func buy(id: String, workshop: bool, _unused: bool = false) -> bool:
 	if not unlocked.has(id) or unlocked[id]:
 		last_result="Unknown or already purchased upgrade."
 		return false
 	if id in ["ranged","armor"] and not workshop:
 		last_result="Build a workshop first."
-		return false
-	if id=="guard_training" and not guard_post:
-		last_result="Build a guard post first."
 		return false
 	if not ledger.transact(cost(id),{}):
 		last_result="Insufficient surplus resources."
@@ -179,9 +177,6 @@ func work_interval() -> float:
 
 func damage_taken(amount: int) -> int:
 	return maxi(1,ceili(amount*float(cfg["strategy"]["armor_factor"]))) if armored else amount
-
-func guard_radius() -> float:
-	return float(cfg["strategy"]["guard_radius"])+(float(cfg["strategy"]["guard_bonus"]) if unlocked["guard_training"] else 0.0)
 
 ## V2: each Armoury adds room for the fighters' ammo (set by sim_army when buildings change).
 var extra_locker := 0

@@ -24,16 +24,10 @@ func frames(count: int) -> void:
 func target_of(world: World,kind: String) -> Vector3:
 	if kind=="hq":
 		return Layout.HQ_PAD
-	if kind=="nest":
-		return Vector3(10,0,-6.5)
 	var at: Vector3=world.settlement.destination(kind,world.sim.hero.position)
 	return Vector3(at.x,at.y,at.z-0.3)
 func path_to(world: World,target: Vector3) -> Array:
-	var route: Array=world.settlement.worker_path(world.sim.hero.position,target)
-	# Inside the nest arena the town paths do not reach; the open grid path does.
-	if route.is_empty() and Layout.inside_arena(world.sim.hero.position):
-		route=world.settlement.path(world.sim.hero.position,target)
-	return route
+	return world.settlement.worker_path(world.sim.hero.position,target)
 func steer(world: World,target: Vector3,frames_left: int) -> int:
 	var route: Array=path_to(world,target)
 	while frames_left>0 and not route.is_empty():
@@ -90,7 +84,7 @@ func _run() -> void:
 	check(not world.paused_game and world.mobile.joystick.enabled,"guide closes into playable world")
 	check(not world.has_method("guide_to") and not world.guided_return,"no walk-to-a-place command outside a fight")
 	await steer(world,target_of(world,"wood"),12)
-	check(not world.in_arena(world.player.position) and world.player.position.distance_to(original["player"]["position"])<2.0 and world.player.position.distance_to(original["player"]["position"])>0.3,"the thumbstick moves the hero physically, no teleport or combat")
+	check(not world.encounter_active and world.player.position.distance_to(original["player"]["position"])<2.0 and world.player.position.distance_to(original["player"]["position"])>0.3,"the thumbstick moves the hero physically, no teleport or combat")
 	var parked:=world.player.position
 	await frames(20)
 	check(not world.guided_return and world.player.position.distance_to(parked)<0.05,"releasing the thumbstick stops the hero: nothing walks it on")
@@ -128,53 +122,16 @@ func _run() -> void:
 	check(world.strategy_command("claim","claim",Vector2i(0,1)),"first claim from starting resources without grants")
 	check(world.settlement.owned.size()==2 and world.risk.serial==0,"expansion never requires combat")
 	check(world.autonomy_command("enabled","",1) and world.autonomy_command("keep","wood",10),"enable chosen policy")
-	check(await walk(world,"nest"),"walk to safe nest approach")
-	check(not Layout.inside_arena(world.player.position) and not world.encounter_active,"optional nest never auto-engages")
-	Input.action_press("move_up")
-	await frames(35)
-	Input.action_release("move_up")
-	await frames(2)
-	check(Layout.inside_arena(world.player.position),"manual step into arena")
-	check(world.begin_encounter(),"explicitly engage nest")
-	check(not world.open_guide(),"guide does not interrupt combat")
-	world.auto_melee=true
-	# Actual pursuit, strike cooldown and hit logic; allow auto attack on nearby targets.
-	for i in range(900):
-		await physics_frame
-		if not world.encounter_active:
-			break
-	check(world.nest_cleared,"first encounter cleared by actual automatic combat")
-	if world.encounter_active:
-		world.start_guided_return()
-	if not world.in_safe_zone():
-		check(await walk(world,"hq"),"physical return after optional nest")
-	else:
-		check(true,"returned safely after nest")
-	check(world.start_raid(0),"explicit accepted raid after progression")
-	check(world.risk.is_active(),"raid active")
-	world._mobile_command("auto")
-	check(not world.auto_melee,"mobile manual toggle also works during raid")
 	world._update_hud()
 	await process_frame
 	var stick=world.mobile.joystick
-	var left:=Vector2(70,stick.size.y-100)
+	# Above the bottom bar (the old point sat inside it; it only worked while a raid hid the bar).
+	var left:=Vector2(70,stick.size.y-stick.bottom_inset-60)
 	check(stick.begin_drag(4,left),"first finger starts joystick")
 	stick.update_drag(4,left+Vector2(40,0))
-	var button:=world.mobile.attack_button
-	var right:=button.get_global_rect().get_center()
-	check(world.mobile.touch_action(5,right,true) and world.touch_attack and world.player.touch_intent.x>0.2,"second finger attacks while joystick held")
-	check(world.mobile.touch_action(5,right,false) and not world.touch_attack and world.player.touch_intent.x>0.2,"release attack leaves movement active")
+	check(world.player.touch_intent.x>0.2,"joystick drag moves the hero's intent")
 	stick.end_drag(4)
 	check(world.player.touch_intent==Vector2.ZERO,"release movement clears intent")
-	# Retreat before contact: challenge resolves once, no auto-repeat.
-	world.start_guided_return()
-	await frames(4)
-	check(not world.risk.is_active() and world.risk.raids[0]=="retreated" and world.risk.serial==1,"retreat closes accepted risk once")
-	check(world.risk.gate_hp>=75 and world.faction.healthy_count()>=2,"loss safeguards still hold")
-	for i in range(650):
-		await physics_frame
-		if not world.guided_return:
-			break
 	var path:="user://p6-demo-regression.dat"
 	Save.clear(path)
 	check(world.save_checkpoint(path),"complete demo progression saves")

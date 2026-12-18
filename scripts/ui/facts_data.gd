@@ -1,6 +1,7 @@
 extends RefCounted
 ## Facts sheet models (M2-09, U28): Numbers and Storage, built only from sim snapshots. Every row carries
 ## the field it came from and where tapping it leads: a point to look at, or the tab that owns it.
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 
 static func _source_point(sim, good: String) -> Vector3:
 	for id in sim.station_ids():
@@ -18,6 +19,9 @@ static func numbers(sim) -> Dictionary:
 	for r in sim.facts.rows():
 		var good := str(r["good"])
 		if int(r["stock"]) <= 0 and float(r["made_per_day"]) <= 0.0 and float(r["used_per_day"]) <= 0.0:
+			continue
+		# Stage 2 (owner Q3): a V2 good waits for its tier unless the town already holds some.
+		if not ReleaseGate.good_shown(sim, good):
 			continue
 		goods.append({"good": good, "stock": int(r["stock"]), "made": float(r["made_per_day"]), "used": float(r["used_per_day"]), "cover_days": float(r["cover_days"]), "trip_seconds": float(r["trip_seconds"]), "point": _source_point(sim, good), "open": ""})
 	var split: Dictionary = sim.facts.wood_split()
@@ -49,7 +53,7 @@ static func storage(sim) -> Dictionary:
 	limit_goods.sort()
 	for g in limit_goods:
 		var limit: int = board.effective_limit(str(g))
-		limits.append({"good": str(g), "limit": limit, "auto": board.is_auto(str(g)), "stock": int(stock.get(g, 0)), "reached": int(stock.get(g, 0)) >= limit, "point": _source_point(sim, str(g))})
+		limits.append({"good": str(g), "limit": limit, "auto": board.is_auto(str(g)), "stock": int(stock.get(g, 0)), "reached": limit >= 0 and int(stock.get(g, 0)) >= limit, "point": _source_point(sim, str(g))})
 	var used: int = ledger.stock_total()
 	var cap: int = ledger.storage_capacity
 	return {"used": used, "capacity": cap, "full": used >= cap, "top": top, "limits": limits}

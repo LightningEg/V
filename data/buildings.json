@@ -39,26 +39,6 @@
       ]
     },
     {
-      "id": "guard_post",
-      "name": "Guard post",
-      "size": [
-        1,
-        1
-      ],
-      "role": "post",
-      "unlock": "start",
-      "requires_blueprint": false,
-      "levels": [
-        {
-          "cost": {
-            "wood": 10,
-            "scrap": 10
-          },
-          "build_work": 7
-        }
-      ]
-    },
-    {
       "id": "workshop",
       "name": "Workshop",
       "size": [

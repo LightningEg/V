@@ -13,16 +13,18 @@ var feedback: Label
 var housing_line: Label
 var _syncing := false
 var _last_count := -1
-var _post_list: Array=[]
 var _workers_seen: Array=[]
 var target_labels: Dictionary={}
-var reward_button: Button
+## Stage 2: the Guards order line under the Guard row ([Home] [Follow me]).
+var guards_order_row: HBoxContainer
+var guards_home_button: Button
+var guards_follow_button: Button
 ## M1-12: one row per job. Legacy roles (wood, scrap, food, operator, builder) still exist in old saves and
 ## fixtures; the panel folds them into these jobs. Guards appear only once a nest has been revealed.
 const Roles = preload("res://scripts/core/roles.gd")
 const JOB_ROWS := ["unassigned","gatherer","hauler","maker","trader"]
 const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker","guard":"Guard"}
-const JOB_HELP := {"unassigned":"gather whatever runs out soonest","gatherer":"bring in wood, scrap and food","hauler":"carry goods to stations, houses and sites","maker":"build sites and run stations","trader":"run trade routes","guard":"keep watch"}
+const JOB_HELP := {"unassigned":"gather whatever runs out soonest","gatherer":"bring in wood, scrap and food","hauler":"carry goods to stations, houses and sites","maker":"build sites and run stations","trader":"run trade routes","guard":"gather at home, or follow you and clear nests"}
 const BAR_COLORS := {"working":Color("#7fa675"),"walking":Color("#829eab"),"waiting":Color("#c4ac69")}
 var job_rows: Dictionary={}
 var pin_buttons: Dictionary={}
@@ -45,7 +47,6 @@ static func group_of(role: String) -> String:
 
 static func job_name(role: String) -> String:
 	return str(JOB_NAMES.get(group_of(role),role.capitalize()))
-var post_summary: Label
 var facts_line: Label
 var target_summary: Label
 var _jobs_anchor := 0
@@ -98,7 +99,19 @@ func _ready() -> void:
 	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for role in JOB_ROWS+["guard"]:
 		_build_job_row(column,role)
-	reward_button=_button(column,"Claim training reward · 8 wood",func():command.emit("practice_reward",-1,"",1))
+	# Stage 2 (M5-04): one Guards set with one order. Home: they gather. Follow me: up to 6 walk with you.
+	guards_order_row=HBoxContainer.new()
+	guards_order_row.add_theme_constant_override("separation",8)
+	column.add_child(guards_order_row)
+	_line(guards_order_row,"Guards",15)
+	guards_home_button=_button(guards_order_row,"Home",func():command.emit("guards_order",-1,"home",1))
+	guards_home_button.tooltip_text="Guards gather at home like Unassigned"
+	guards_follow_button=_button(guards_order_row,"Follow me",func():command.emit("guards_order",-1,"follow",1))
+	guards_follow_button.tooltip_text="Up to 6 follow you; the rest stay home"
+	for b in [guards_home_button,guards_follow_button]:
+		b.toggle_mode=true
+		b.custom_minimum_size=Vector2(110,48)
+	guards_order_row.visible=false
 	feedback = _line(column,"",15)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.custom_minimum_size.x = 300
@@ -122,7 +135,6 @@ func _ready() -> void:
 	people_rows=VBoxContainer.new()
 	people_rows.visible=false
 	more_box.add_child(people_rows)
-	post_summary=_line(more_box,"",15)
 	housing_line = _line(more_box,"",15)
 	housing_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	facts_line=_line(more_box,"",15)
@@ -252,9 +264,10 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		minus.disabled=true
 		plus.disabled=true
 	if role=="guard":
+		name_label.text="⚔ Guards"
 		holder.visible=false
 
-func _build_workers(workers: Array,posts: Array) -> void:
+func _build_workers(workers: Array) -> void:
 	for child in people_rows.get_children():
 		people_rows.remove_child(child)
 		child.queue_free()
@@ -273,7 +286,6 @@ func _build_workers(workers: Array,posts: Array) -> void:
 		pin.size_flags_horizontal=Control.SIZE_SHRINK_END
 		pin_buttons[pid]=pin
 	_last_count = workers.size()
-	_post_list=posts.duplicate()
 
 ## Pin to building: the person's [Pin] button steps through the stations and Camps, then back to automatic.
 func _cycle_pin(id: int) -> void:
@@ -289,14 +301,13 @@ func _cycle_pin(id: int) -> void:
 		next=str(pin_targets[index+1])
 	command.emit("pin",id,next,1)
 
-func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=false, board=null, facts: Dictionary={}, housing_text: String="", jobs: Dictionary={}) -> void:
+func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: bool=false, board=null, facts: Dictionary={}, housing_text: String="", jobs: Dictionary={}) -> void:
 	panel.visible = can_manage
 	if not can_manage:
 		return
-	var posts: Array=town.post_keys() if town!=null else ["HQ watch"]
 	_workers_seen=workers
-	if _last_count != workers.size() or _post_list!=posts:
-		_build_workers(workers,posts)
+	if _last_count != workers.size():
+		_build_workers(workers)
 	if board!=null:
 		var lines: PackedStringArray=[]
 		for role in facts:
@@ -315,6 +326,10 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	pin_targets=jobs.get("pin_targets",[])
 	var guards_row: bool=bool(jobs.get("guards_visible",false)) or int(counts.get("guard",0))>0
 	job_rows["guard"]["root"].visible=guards_row
+	guards_order_row.visible=guards_row and int(counts.get("guard",0))>0
+	var following: bool=str(jobs.get("guards",{}).get("order","home"))=="follow"
+	guards_home_button.set_pressed_no_signal(not following)
+	guards_follow_button.set_pressed_no_signal(following)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]
 		var n:=int(counts.get(role,tally.get(role,0)))
@@ -336,6 +351,11 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 			status.text=_short_capacity(role,capacity.get(role,{}))
 			status.add_theme_color_override("font_color",Color("#b1bdb0"))
 		status.tooltip_text=_capacity_text(role,capacity.get(role,{}))
+		if role=="guard" and n>0:
+			# '⚔ Guards 4 · 2 home · 2 with you'
+			var guards: Dictionary=jobs.get("guards",{})
+			status.text="%d home · %d with you" % [int(guards.get("home",n)),int(guards.get("with_you",0))]
+			status.add_theme_color_override("font_color",Color("#b1bdb0"))
 		status.visible=status.text!=""
 	balance_button.disabled=false
 
@@ -370,13 +390,7 @@ func refresh(economy, workers: Array, can_manage: bool, town=null, reward: bool=
 	target_summary.text="Targets total %d/%d · %d space for deliveries" % [target_total,economy.ledger.storage_capacity,maxi(0,headroom)]
 	if headroom<economy.ledger.cargo_capacity:
 		target_summary.text+="\nTargets may leave too little room for your backpack."
-	var ready:=0
-	for worker in workers:
-		if worker.ready_guard():
-			ready+=1
-	post_summary.text="Guard posts %d · Ready %d · Assigned %d" % [posts.size(),ready,economy.guard_posts.size()]
 	housing_line.text = housing_text
-	reward_button.visible=reward
 	feedback.text = economy.last_result
 	feedback.visible = not economy.last_result.is_empty()
 	fit_to_content()

@@ -1,6 +1,6 @@
 extends SceneTree
 ## V2 "Frontier & Trade" (design/outpost_pack/DESIGN_V2.md, ported onto main 2026-12-10): goods and
-## chains, the Market (lists, coin floor, walking visitors), Traders' trips beyond the valley (risk,
+## chains, the Market (lists, coin floor; visitors are off in R1, Stage 2), Traders' trips beyond the valley (risk,
 ## escorts, lost loads), villages (types, growth), the frontier and its holdings (a route picks the
 ## yield up), fighters and expeditions, automatic staffing and the schema 26 save.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -75,7 +75,6 @@ func _run() -> void:
 	_holdings()
 	_market()
 	_away()
-	_visitors()
 	_army()
 	_expeditions()
 	_autostaff()
@@ -368,33 +367,6 @@ func _away() -> void:
 	check(sim.workers.size() == people and w.cargo == 0 and w.trade_leg.is_empty(), "the Trader always comes home (nobody is hurt)")
 	check(post.log_lines.size() >= 1 and "walking home" in str(post.log_lines.back()), "the Market log says what happened (%s)" % (str(post.log_lines.back()) if not post.log_lines.is_empty() else "-"))
 
-# --- visitors walk in from Friendly villages --------------------------------------------------------
-func _visitors() -> void:
-	var sim := _post_fixture()
-	var post = sim.trade_post
-	visit(sim, "greenrow")
-	sim.inventory.receive_worker("planks", 60)
-	sim.apply({"cmd": "market", "action": "rule", "good": "planks", "mode": "sell", "keep": 10, "rule": "any"})
-	post.on_day()
-	check(post.visitors.is_empty(), "no visitors while every village is only Known")
-	sim.neighbors.friendship["greenrow"] = 150
-	var coins: int = sim.neighbors.coins
-	var full_price: int = sim.neighbors.sell_total("greenrow", "planks", 8)
-	post.on_day()
-	check(post.visitors.size() == 1 and sim.inventory.available("planks") == 60, "a Friendly village sends a visitor; nothing changes hands until they arrive")
-	var start: Vector3 = post.visitors[0]["position"]
-	var arrived := false
-	for i in range(int(240.0 / sim.fixed_step)):
-		sim.step()
-		if sim.inventory.available("planks") < 60:
-			arrived = true
-			break
-	check(arrived and (post.visitors.is_empty() or (post.visitors[0]["position"] as Vector3).distance_to(start) > 4.0), "the visitor walked to your storage")
-	var sold: int = 60 - sim.inventory.available("planks")
-	check(sold == 8 and sim.neighbors.coins - coins < full_price and sim.neighbors.coins - coins > 0, "they buy a small load (8) for a bit less than the market price (%d < %d)" % [sim.neighbors.coins - coins, full_price])
-	post.on_day()
-	check(post.visitors.size() <= 1 and post.visitors.filter(func(x): return int(x["id"]) > 1).is_empty(), "Friendly visitors come every other day")
-
 # --- army ---------------------------------------------------------------------------------------
 func _army_fixture() -> SimWorld:
 	var sim := fixture()
@@ -596,7 +568,7 @@ func _save() -> void:
 	sim.neighbors.add_growth("greenrow", 50)
 	run_seconds(sim, 2.0)
 	var data := Save.capture(world)
-	check(data["schema"] == 27 and Save.VERSION == 27 and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25), "the save is schema 27; 26 and 25 are legacy versions")
+	check(data["schema"] == 30 and Save.VERSION == 30 and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25), "the save is schema 30; 29, 28, 27, 26 and 25 are legacy versions")
 	var staged := Save.decode(data.duplicate(true), cfg)
 	check(not staged.is_empty(), "a V2 save decodes")
 	var before: Dictionary = sim.v2_snapshot()

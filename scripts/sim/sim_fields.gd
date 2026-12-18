@@ -10,7 +10,9 @@ const Valley = preload("res://scripts/core/valley.gd")
 ## The node list is generated from the sim seed (same seed, same map) and saved.
 ## Data: balance.json `gather.nodes`.
 const Rules = preload("res://scripts/core/slice_rules.gd")
-const Layout = preload("res://scripts/core/world_layout.gd")
+## The old practice yard (Stage 2: the arena is gone) stays clear of nodes so the seeded layout is unchanged.
+const OLD_YARD_CENTER := Vector3(10, 0, -11)
+const OLD_YARD_HALF := Vector2(4, 3)
 const KINDS := ["wood", "scrap", "food"]
 ## Nodes per section and kind (owner, 2026-12-08: each resource lives in its own region so a
 ## production chain can be built next to it; the HQ section, Watch ridge, Training grounds and the
@@ -136,7 +138,7 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 		var center: Vector3 = town.cell_center(cell)
 		if (center - town.HQ).length() < 6.0:
 			continue
-		if absf(center.x - Layout.ARENA_CENTER.x) <= Layout.ARENA_HALF.x + 2.5 and absf(center.z - Layout.ARENA_CENTER.z) <= Layout.ARENA_HALF.y + 2.5:
+		if absf(center.x - OLD_YARD_CENTER.x) <= OLD_YARD_HALF.x + 2.5 and absf(center.z - OLD_YARD_CENTER.z) <= OLD_YARD_HALF.y + 2.5:
 			continue
 		var near_site := false
 		for p in town.opportunity_points:

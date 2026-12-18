@@ -145,7 +145,10 @@ func _build_storage(world) -> void:
 	for t in data["top"]:
 		_row(storage_box,str(t["good"]),"%s %d" % [str(t["good"]).capitalize(),int(t["amount"])],t)
 	for l in data["limits"]:
-		_row(storage_box,str(l["good"]),"Keep %s at %d · now %d%s" % [str(l["good"]),int(l["limit"]),int(l["stock"])," · paused" if bool(l["reached"]) else ""],l)
+		if int(l["limit"])<0:
+			_row(storage_box,str(l["good"]),"Keep %s: no limit · now %d" % [str(l["good"]),int(l["stock"])],l)
+		else:
+			_row(storage_box,str(l["good"]),"Keep %s at %d · now %d%s" % [str(l["good"]),int(l["limit"]),int(l["stock"])," · paused" if bool(l["reached"]) else ""],l)
 
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel

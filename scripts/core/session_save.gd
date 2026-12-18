@@ -8,12 +8,11 @@ const UiTeaching=preload("res://scripts/ui/ui_teaching.gd")
 const Strategy=preload("res://scripts/systems/strategy.gd")
 const Economy=preload("res://scripts/systems/faction_economy.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
-const Layout=preload("res://scripts/core/world_layout.gd")
 const Threats=preload("res://scripts/systems/threats.gd")
 const Autonomy=preload("res://scripts/systems/autonomy.gd")
 const Content=preload("res://scripts/core/content.gd")
-const VERSION:=27
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]
+const VERSION:=30
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -47,20 +46,17 @@ static func capture(world) -> Dictionary:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 	var workers:Array=[]
 	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"post":worker.guard_post,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node})
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node,"protected":worker.sim.cargo_protected})
 		if worker.state=="to_stop":
 			# M4-04: a Trader mid-route is saved at home with the load to put away (the trip restarts).
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
 			workers[workers.size()-1]["route"]=[]
 			workers[workers.size()-1]["job"]={}
-	var enemies:Array=[]
-	for walker in world.walkers:
-		enemies.append({"hp":walker.hp,"position":walker.position})
 	return {"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
 		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack},
-		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"posts":world.faction.guard_posts.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
+		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
 		"consumed":world.sim.construction_consumed.duplicate(),
 		"sites":world.settlement.sites.map(func(site):
@@ -82,9 +78,8 @@ static func capture(world) -> Dictionary:
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
-		"workers":workers,"walkers":enemies,"player":{"position":world.player.global_position,"hp":world.hp},
-		"nest_cleared":world.nest_cleared,"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),
-		"practice":{"active":world.practice_active,"earned":world.practice_reward_earned,"claimed":world.practice_reward_claimed},"sound":world.sound.enabled}
+		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp},
+		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
 	var hash:=HashingContext.new()
@@ -244,14 +239,21 @@ static func position_ok(value: Variant) -> bool:
 ## v8 (Phase 2 M1): currency, trading offers and the supply contract are gone.
 ## Leftover gold is dropped (owner-approved loss); the new goods start at zero.
 ## v27 (Stage 1, G1): a saved stock limit equal to the old flat data default was never the player's
-## choice, so it becomes automatic; any other value stays an override. No goods move.
+## choice, so it becomes automatic; any other value stays an override. Before v27 a good missing from a
+## saved max_stock dict had NO limit (the player removed its default), so a good with an old default that
+## is absent becomes the "no limit" override (v28, JobBoard.NO_LIMIT). A save from before stock limits
+## (no max_stock at all) gets every limit automatic. No goods move.
 const OLD_DEFAULT_LIMITS:={"planks":30,"water":20,"fuel":30,"metal":20,"tools":10,"medicine":10,"components":10}
+const NO_LIMIT:=-2
 static func _migrate_v27_limits(limits: Dictionary) -> Dictionary:
 	var kept:={}
 	for good in limits:
 		if OLD_DEFAULT_LIMITS.has(good) and int(limits[good])==int(OLD_DEFAULT_LIMITS[good]):
 			continue
 		kept[good]=int(limits[good])
+	for good in OLD_DEFAULT_LIMITS:
+		if not limits.has(good):
+			kept[good]=NO_LIMIT
 	return kept
 
 static func _migrate_v8(data: Dictionary) -> void:
@@ -421,6 +423,111 @@ static func _rename_hut_string(text: String, regex: RegEx) -> String:
 		return text
 	return m.get_string(1)+"camp"+m.get_string(3)
 
+## v29: mark the part of each holder-to-holder load that the reserve and the site promises are short of
+## as protected (goods in transit that a loss may never touch), so the reservations still load.
+static func _migrate_v29_protected(data: Dictionary,stock) -> void:
+	var ld: Dictionary=data.get("ledger",{}) if data.get("ledger") is Dictionary else {}
+	var stock_now: Dictionary=ld.get("stock",{}) if ld.get("stock") is Dictionary else {}
+	var promised:={}
+	if ld.get("site_reserved") is Dictionary:
+		for site_id in ld["site_reserved"]:
+			if ld["site_reserved"][site_id] is Dictionary:
+				for kind in ld["site_reserved"][site_id]:
+					if ld["site_reserved"][site_id][kind] is int:
+						promised[kind]=int(promised.get(kind,0))+int(ld["site_reserved"][site_id][kind])
+	var short:={}
+	for kind in Ledger.KINDS:
+		var have:=int(stock_now.get(kind,0)) if stock_now.get(kind,0) is int else 0
+		short[kind]=maxi(0,int(stock.reserves.get(kind,0))+int(promised.get(kind,0))-have)
+	for worker in data["workers"]:
+		if not worker is Dictionary:
+			continue
+		worker["protected"]=0
+		var job: Variant=worker.get("job",{})
+		var kind: Variant=worker.get("cargo_kind","")
+		if not job is Dictionary or not job.get("from") is Dictionary or not job.get("to") is Dictionary or not kind in Ledger.KINDS or not worker.get("cargo") is int:
+			continue
+		if job["from"].get("type")!="holder" or job["to"].get("type")!="holder" or int(short.get(kind,0))<=0:
+			continue
+		var guarded:=mini(int(worker["cargo"]),int(short[kind]))
+		worker["protected"]=guarded
+		short[kind]=int(short[kind])-guarded
+
+## v30 (Stage 2, one combat): raids, the gate, the deaths budget, the Infected patrol site, the
+## practice arena, guard posts and guard groups are gone. Works on the raw save before validation:
+##  - guard posts (buildings and sites) are retired with a full refund (Retired.retire);
+##  - Guard Training (bought) is refunded; rewards that were won and not yet taken (a won raid not
+##    paid, an earned patrol reward) are paid into storage (never deleted). The practice reward is
+##    dropped with the practice arena (owner, Q12);
+##  - threats keep their sites, site states, serial and last result; the patrol slot is "done";
+##  - groups merge into one Guards set (Follow me if any group followed, else Home);
+##  - autonomy drops its repair / retreat policies; guard posts on people are cleared;
+##  - the dead stay dead (owner, Q11), the injured heal as before.
+const RETIRED_V30:={"guard_post":{"levels":[{"wood":10,"scrap":10}]}}
+const GUARD_TRAINING_V30:={"wood":8,"scrap":8}
+const PATROL_REWARD_V30:={"scrap":5}
+const RAID_REWARDS_V30:=[{"scrap":6,"wood":4},{"scrap":8,"wood":6},{"scrap":10,"wood":8}]
+static func _migrate_v30(data: Dictionary) -> void:
+	Retired.retire(data,RETIRED_V30)
+	# A planned (not started) guard post had nothing paid: the plan is dropped.
+	if data.get("plans") is Array:
+		data["plans"]=data["plans"].filter(func(plan): return not (plan is Dictionary and plan.get("kind")=="guard_post"))
+	if data.get("blueprints") is Array:
+		data["blueprints"]=data["blueprints"].filter(func(id): return id!="guard_post")
+	var owed:={}
+	var gd: Variant=data.get("gear")
+	if gd is Dictionary and gd.get("unlocked") is Dictionary and gd["unlocked"].has("guard_training"):
+		if gd["unlocked"]["guard_training"]==true:
+			Retired._add(owed,GUARD_TRAINING_V30)
+		gd["unlocked"].erase("guard_training")
+	var td: Variant=data.get("threats")
+	if td is Dictionary:
+		var states: Variant=td.get("site_state")
+		if states is Array and states.size()==4:
+			if states[3]=="earned":
+				Retired._add(owed,PATROL_REWARD_V30)
+			states[3]="done"
+		var raids: Variant=td.get("raids")
+		var paid: Variant=td.get("paid")
+		if raids is Array and paid is Array and raids.size()==3 and paid.size()==3:
+			for i in range(3):
+				if raids[i]=="won" and paid[i]==false:
+					Retired._add(owed,RAID_REWARDS_V30[i])
+		data["threats"]={"seed":td.get("seed",0),"sites":td.get("sites",[]),"site_state":td.get("site_state",[]),"serial":td.get("serial",0),"result":td.get("result","")}
+	Retired._store(data,owed)
+	var ad: Variant=data.get("autonomy")
+	if ad is Dictionary:
+		ad.erase("repair")
+		ad.erase("retreat")
+	data.erase("walkers")
+	data.erase("practice")
+	data.erase("nest_cleared")
+	var fd: Variant=data.get("faction")
+	if fd is Dictionary:
+		fd.erase("posts")
+	var follow:=false
+	var gr: Variant=data.get("groups")
+	if gr is Dictionary and gr.get("orders") is Dictionary:
+		for g in gr["orders"]:
+			if gr["orders"][g] is Dictionary and gr["orders"][g].get("order")=="follow":
+				follow=true
+	var members:={}
+	if data.get("workers") is Array:
+		for worker in data["workers"]:
+			if not worker is Dictionary:
+				continue
+			worker.erase("post")
+			if worker.get("requested")=="guard" and worker.get("health")=="healthy" and worker.get("id") is int:
+				members[int(worker["id"])]=1
+				# Posts are gone: a Guard stands at home (or brings its load home first).
+				if worker.get("state")=="guarding" or worker.get("role")=="guard":
+					worker["state"]="returning" if int(worker.get("cargo",0))>0 else "waiting"
+					worker["route"]=[]
+					worker["route_fresh"]=false
+					worker["job"]={}
+	if gr!=null:
+		data["groups"]={"members":members,"orders":{1:{"order":"follow" if follow else "guard","target":""}}}
+
 static func _pad_goods(d: Dictionary) -> void:
 	for kind in Ledger.KINDS:
 		if not d.has(kind):
@@ -459,13 +566,15 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			# M4-08: caravans are gone. A caravan trade was one atomic barter, so no goods are ever held back;
 			# the saved visit state is dropped.
 			data.erase("caravans")
+		if source_schema<30:
+			_migrate_v30(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
-	for key in ["ledger","gear","faction","player","practice"]:
+	for key in ["ledger","gear","faction","player"]:
 		if not data.get(key) is Dictionary:
 			return {}
-	for key in ["land","buildings","workers","walkers"]:
+	for key in ["land","buildings","workers"]:
 		if not data.get(key) is Array:
 			return {}
 	if not data.get("sound") is bool:
@@ -590,8 +699,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	gear.reserve=gd["reserve"]
 	gear.ammo_locker=gd["locker"]
 	var ld: Dictionary=data["ledger"]
-	if source_schema<15 and ld.get("cache") is Dictionary:
-		# Refunds of retired buildings that found no room in storage wait in the cache (never deleted).
+	if source_schema<30 and ld.get("cache") is Dictionary:
+		# Refunds of retired buildings (v14, v15, v30) and v30 payouts that found no room in storage wait
+		# in the cache (never deleted).
 		var cached:=0
 		for good in ld["cache"]:
 			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
@@ -612,7 +722,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	var fd: Dictionary=data["faction"]
 	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
 		return {}
-	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary or not fd.get("posts") is Dictionary:
+	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary:
 		return {}
 	if not quantities(fd.get("targets"),stock.storage_capacity,false,Ledger.RAW3):
 		return {}
@@ -631,24 +741,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	faction.health=fd["health"].duplicate()
 	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
 		return {}
-	if fd["assignments"].size()!=faction.recruited or fd["posts"].size()>faction.recruited:
+	if fd["assignments"].size()!=faction.recruited:
 		return {}
-	var posts_used: Dictionary={}
 	for id in range(faction.recruited):
-		var role: Variant=fd["assignments"].get(id)
-		if not role in ROLES:
+		if not fd["assignments"].get(id) in ROLES:
 			return {}
-		if role=="guard":
-			var post: Variant=fd["posts"].get(id)
-			if not post is String or not town.post_keys().has(post) or posts_used.has(post):
-				return {}
-			posts_used[post]=true
-		elif fd["posts"].has(id):
-			return {}
-	if posts_used.size()!=fd["posts"].size():
-		return {}
 	faction.assignments=fd["assignments"].duplicate()
-	faction.guard_posts=fd["posts"].duplicate()
 	faction.targets=fd["targets"].duplicate()
 	faction.first_assigned=fd["assigned"]
 	var site_ids: Array=[]
@@ -660,20 +758,26 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			station_ids.append("%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y])
 	if data["workers"].size()!=faction.recruited:
 		return {}
+	# v29 (Stage 1 fix A): the reserve / site-promised part of a Hauler's load between two holders is
+	# "protected" and stays on the ledger as goods in transit. Older saves did not record it: the part
+	# of a holder-to-holder load that the reserve and the site promises are short of is protected now.
+	if source_schema is int and source_schema<29:
+		_migrate_v29_protected(data,stock)
+	var moving:={}
 	for id in range(faction.recruited):
 		var worker: Variant=data["workers"][id]
 		if legacy and worker is Dictionary:
 			worker["health"]="healthy"
-		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String or not worker.get("post") is String:
+		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String:
 			return {}
 		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
-		if worker["post"]!=faction.guard_posts.get(id,"") or (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo" or worker["cargo_kind"] in GEAR_ITEMS)):
+		if (worker["cargo"]>0 and not (worker["cargo_kind"] in Ledger.KINDS or worker["cargo_kind"]=="ammo" or worker["cargo_kind"] in GEAR_ITEMS)):
 			return {}
 		var elapsed: Variant=worker.get("elapsed")
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
 			return {}
-		if Layout.inside_arena(worker["position"]) or town.worker_path(worker["position"],Settlement.HQ).is_empty():
+		if town.worker_path(worker["position"],Settlement.HQ).is_empty():
 			return {}
 		# v4 stores the remaining route so continuation is exact; older saves recompute it.
 		var saved_route: Variant=worker.get("route",[])
@@ -688,6 +792,12 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		# Optional (Phase 3): the resource node a gatherer has claimed; older saves have none.
 		if not worker.get("node","") is String or str(worker.get("node","")).length()>32:
 			return {}
+		# v29: protected cargo (0..cargo, a stock good only).
+		var guarded: Variant=worker.get("protected",0)
+		if not integer(guarded,0,int(worker["cargo"])) or (int(guarded)>0 and not worker["cargo_kind"] in Ledger.KINDS):
+			return {}
+		if int(guarded)>0:
+			moving[worker["cargo_kind"]]=int(moving.get(worker["cargo_kind"],0))+int(guarded)
 		# Optional (WO-07): older saves have no pin.
 		if not worker.get("workplace","") is String or (worker.get("workplace","")!="" and not worker["workplace"] in station_ids):
 			return {}
@@ -718,24 +828,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
-	if data["walkers"].size()!=int(cfg["combat"]["walker_count"]):
-		return {}
-	for walker in data["walkers"]:
-		if not walker is Dictionary or not integer(walker.get("hp"),0,int(cfg["combat"]["walker_hp"])) or not position_ok(walker.get("position")) or not Layout.inside_arena(walker["position"]):
-			return {}
+	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
 	if not position_ok(player.get("position")) or not integer(player.get("hp"),int(cfg["player"]["retreat_hp"]),int(cfg["player"]["max_hp"])):
-		return {}
-	for key in ["active","earned","claimed"]:
-		if not data["practice"].get(key) is bool:
-			return {}
-	if data["practice"]["claimed"] and not data["practice"]["earned"]:
-		return {}
-	if (data["practice"]["claimed"] or data["practice"]["earned"]) and not town.owned.has(Vector2i(2,0)):
-		return {}
-	if legacy:
-		data["nest_cleared"]=data["practice"]["active"] or data["practice"]["earned"] or data["walkers"].all(func(enemy):return enemy["hp"]==0)
-	elif not data.get("nest_cleared") is bool:
 		return {}
 	var risk:=Threats.new(cfg)
 	if legacy:
@@ -746,8 +841,6 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		data["threats"]=risk.snapshot()
 		data["schema"]=VERSION
 	elif not data.get("threats") is Dictionary or not risk.restore(data["threats"],town,faction):
-		return {}
-	if not data["nest_cleared"] and (risk.raids.any(func(state):return state!="open") or (risk.is_active() and risk.active["kind"]=="raid")):
 		return {}
 	var autonomy:=Autonomy.new()
 	if source_schema in [1,2]:
@@ -802,14 +895,16 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 				return {}
 	jobs_data["keep_at"]=keep_at_data
 	# Stock limits arrived with the economy audit. Since v27 (Stage 1, G1) max_stock holds the player's
-	# overrides only; every other limit is automatic (days of use). Older saves have no overrides.
+	# overrides only; every other limit is automatic (days of use). Since v28 an override may also be
+	# NO_LIMIT (the player's "no limit"). Saves from before stock limits have no overrides.
+	var had_limits: bool=jobs_data.has("max_stock")
 	var max_stock_data: Variant=jobs_data.get("max_stock",{})
 	if not max_stock_data is Dictionary:
 		return {}
 	for good in max_stock_data:
-		if not good in Ledger.KINDS or not integer(max_stock_data[good],0,9999):
+		if not good in Ledger.KINDS or not (integer(max_stock_data[good],0,9999) or (source_schema is int and source_schema>=28 and max_stock_data[good] is int and int(max_stock_data[good])==NO_LIMIT)):
 			return {}
-	if source_schema is int and source_schema<27:
+	if source_schema is int and source_schema<27 and had_limits:
 		max_stock_data=_migrate_v27_limits(max_stock_data)
 	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
