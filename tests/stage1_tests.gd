@@ -106,6 +106,21 @@ func _joystick_and_card(world: World) -> void:
 	# button) is placed again when its size changes, so it never parks over the thumb zone.
 	check(not world.mobile.joystick.over_ui(free_point) and world.mobile.joystick.begin_drag(8, free_point), "an empty spot in the thumb zone still moves the hero (card %s)" % (str(world.selection_card.get_global_rect()) if world.selection_card.visible else "hidden"))
 	world.mobile.joystick.cancel()
+	# Regression (Stage 3 test pass): a tall card that reaches the resting stick hides it (the stick was
+	# drawn over the card's Upgrade button while touches there went to the card).
+	var cover := Control.new()
+	cover.add_to_group("blocks_joystick")
+	world.hud.add_child(cover)
+	cover.global_position = world.mobile.joystick.rest_center() - Vector2(40, 40)
+	cover.size = Vector2(80, 80)
+	await process_frame
+	await process_frame
+	check(world.mobile.joystick.rest_covered, "a card over the resting stick hides it")
+	cover.queue_free()
+	await process_frame
+	await process_frame
+	check(not world.mobile.joystick.rest_covered, "the stick shows again when the card leaves")
+	world.mobile.joystick.cancel()
 	world.selection = {}
 	world._refresh_selection()
 
