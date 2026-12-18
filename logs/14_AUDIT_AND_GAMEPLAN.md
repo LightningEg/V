@@ -148,6 +148,28 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 | Quick gate / visual smoke | 41 suites / 117 | 46 suites PASS / 100/100 | green ✓ |
 | Legacy m7 Settlers window | 18.0 median | 11.4 median (founders move in) | 15–25 ✗, owner call |
 
+## 5c. Stage 3 and the playtest pass (2026-12-18, desktop headless and xvfb, no device)
+Stage 3 (M5-01 Ambitions, M5-02 growth, M5-06 dawn card, M5-07 Why?, M5-08 dawn autosave, M4-11 section card and claim cost, M4-12 hubs, M5-09 bot to Engineers, town looks L2/L3 and cobble paving) merged on `s3-integrate`, then a playtest pass: `tests/audit/human_play.gd` plays the first minutes with real touch input (thumbstick drags, button taps found by caption) and follows the goal row through the seven first steps.
+
+Defects the playtest found and fixed (each covered by `tests/play_flow_tests.gd`, which fails without the fix):
+- **Full storage froze building.** With storage at 80/80 every person waited at the HQ holding a load; the newly named Maker held wood too, so the Shelter site never started and nobody carried its reserved wood. A person whose load cannot be stored now carries it to a site that still lacks that good, like the hero's backpack; the site's reservation shrinks by what it accepts (no goods made or lost).
+- **An empty "Build · Nothing here yet" sheet stayed on screen** after a building was placed (a re-layout during the slide-out killed it).
+- **A site placed with no Maker** gave no hint; the message and the Undo toast now say "needs a Maker (People)".
+- **The last first step was a dead end**: "Trade with a village" with no Trade button until a village is found; it now says "Find a village (⚑ on the Map) and walk to its stall" until one is found.
+- Wording: the first goal says the hero carries ("Hero: carry wood & scrap to HQ"), the HQ hint says how gathering works until those deliveries are done, locked buildings say what unlocks them ("set jobs in People first"), newcomers' toast says where to give them jobs, "1 spot", the stall's price dot no longer covers the good's name, and the pack/coins line sits under the stall title.
+
+| Measure | Stage 1+2 | Now | Target |
+|---|---|---|---|
+| Settlers, counts bot (seeds 1–3) | 19.7 · 19.7 · 21.5 | 20.0 · 19.4 · 21.2 min | ≤ 25 ✓ |
+| Settlers, Balance bot | 20.1 · 20.6 · 20.4 | 20.2 · 20.5 · 21.6 min | ≤ 25 ✓ |
+| Hero share of carrying | 4 % | 4–5 % | < 30 % ✓ |
+| Worker idle, last in-game day | 41–66 % | counts 35 · 54 · 50 %, balance 35 · 72 · 60 % (top reason "storage full") | < 50 % ✗ (4 of 6) |
+| Trade bot: route / Engineers (120 min) | route 33–35 · Engineers 46 / – / 46 | route 34.1 (seed 1) · Engineers 45.6 · 44.3 · 47.8 min | route ≤ 40 ✓ · 60–100 ✗ (early) |
+| Quick gate / visual smoke | 46 suites / 100 | 50 suites PASS / 119/119 | green ✓ |
+| Legacy m7 Settlers window | 11.4 median | 10.9 median (10.5 · 10.9 · 13.4) | 15–25 ✗, owner call |
+
+Playtest walk-through (desktop xvfb, 540×960): with the fixes a person following the goal row places a Shelter and a Sawmill, both built by day 1; House and Well queue as Plans until planks exist and are built by day 4; the walk east completes; the trade step now points to the Map. Not measured: feel, touch on a phone, performance on a phone.
+
 ## 6. Questions for the owner
 > **Owner answers (2026-12-17).** Q1 (a): Automatic jobs **off** by default, with a prominent "Balance for me" button. Q2 (a): R1 fighting is **nest clearing with strength words only**, and **nobody dies**; the V2 army and expeditions wait for R2. Q3 (a): keep the V2 extras' code, but **hide each until its tier**. Q4 (a): **loop first**: Stages 0 → 1 → 2 → 3, with the perspective-camera swap alongside Stage 1. These supersede the matching V2 "As built" rules (auto-staff default, fighters can die).
 
@@ -185,6 +207,13 @@ Order: **loop first, then cut, then beauty.** A beautiful stall is still a stall
 6. **Art direction.** Bright and cosy, or a warmer post-collapse mood? Low-poly either way.
 7. **Music.** Are CC0/licensed tracks OK, or original only?
 8. **Session target.** Is it still 10–20 minutes that finish one visible thing (C6)?
+
+**Open after Stage 3 and the playtest pass (2026-12-18):**
+
+9. **Engineers come early.** With the "two roads" spine the trade bot reaches Engineers at 44–48 min (target 60–100). Slow the second road, or move the target to 40–60?
+10. **Legacy m7 window.** The legacy bot's Settlers median is 10.9 min (window 15–25) because founders move in. Retire the legacy window (counts and Balance bots pass ≤ 25), or slow Settlers?
+11. **Idle target.** The last-day idle is 35–72 % with "storage full" on top. Bigger starting storage, accept a higher idle while storage is full, or measure idle without the storage-full waits?
+12. **Full storage and building sites.** The deadlock fix lets a person whose load cannot be stored carry it to a site that needs it, as the hero can. It moves no goods outside the ledger. Keep it?
 
 ## 7. Evidence and limits
 - **Ran.** Godot 4.4.1 import. Visual smoke 97/97. `tests/audit/audit_play.gd`: a rendered fresh game driven by the reference bot, captured at minutes 0–120 with every sheet at 20, 60 and 120. `m7_report` 150 min on seeds 1, 2, 3 and 7. `tests/audit/auto_jobs_run.gd` on seeds 1–3, 60 min. `tests/audit/cam_preview.gd`, where only the camera changes, in the capture script.

@@ -54,18 +54,18 @@ Pick the first `todo` card whose dependencies are all `done` (see `README.md` §
 | M4-08 | Remove caravans | M | M4-07 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (98c8e0f, 1386ad3) |
 | M4-09 | Requests and the wanderer's direction hint | S | M4-07, M4-08 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
 | M4-10 | Value tune | S | M4-04 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (this commit) |
-| M4-11 | Section card and growing claim cost | M | M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo (V2 already adds coin costs for outer valley land: 30, +20 per section owned) |
+| M4-11 | Section card and growing claim cost | M | M2-02 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (Stage 3, c405e68; desktop only) |
 | V2 | Frontier & Trade port (owner, 2026-12-10): goods/chains, Market, village types and growth, visitors, trips beyond the valley, holdings, army, expeditions, auto jobs; schema 26 | L | M4-10 | [design/outpost_pack/DESIGN_V2.md](../design/outpost_pack/DESIGN_V2.md) | done (this commit) |
-| M4-12 | Nearest hub | M | M1-07, M4-11 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | todo |
-| M5-01 | Ambitions board (10 templates) | M | M2-03 | [M5_long_game.md](M5_long_game.md) | todo |
-| M5-02 | Growth: 1 a day (2 at Engineers), from three sources | M | M0-03, M4-07 | [M5_long_game.md](M5_long_game.md) | todo |
+| M4-12 | Nearest hub | M | M1-07, M4-11 | [M4_valley_and_trade.md](M4_valley_and_trade.md) | done (Stage 3, c405e68; desktop only) |
+| M5-01 | Ambitions board (10 templates) | M | M2-03 | [M5_long_game.md](M5_long_game.md) | done (Stage 3, 458f909; desktop only) |
+| M5-02 | Growth: 1 a day (2 at Engineers), from three sources | M | M0-03, M4-07 | [M5_long_game.md](M5_long_game.md) | done (Stage 3, c405e68, save v33; desktop only) |
 | M5-03 | Nest card and clearing by preparation | L | M4-01, M5-04 | [M5_long_game.md](M5_long_game.md) | done (Stage 2, 863d10f) |
 | M5-04 | Guards (count) with orders Home and Follow me | M | M1-01 | [M5_long_game.md](M5_long_game.md) | done (Stage 2, 863d10f) |
 | M5-05 | The hero gathers only on tap | S | M1-13 | [M5_long_game.md](M5_long_game.md) | superseded (owner 2026-12-17: hero keeps automatic gathering) |
-| M5-06 | Dawn card and season warnings | S | M2-04 | [M5_long_game.md](M5_long_game.md) | todo |
-| M5-07 | "Why?" on any waiting icon (I7) | M | M1-09, M2-06 | [M5_long_game.md](M5_long_game.md) | todo |
-| M5-08 | Autosave at dawn and on close; Continue opens on the dawn card (I21) | S | M5-06 | [M5_long_game.md](M5_long_game.md) | todo |
-| M5-09 | Bot reaches Engineers | M | M5-01 … M5-05 | [M5_long_game.md](M5_long_game.md) | todo |
+| M5-06 | Dawn card and season warnings | S | M2-04 | [M5_long_game.md](M5_long_game.md) | done (Stage 3, 0fa825d, 0fe9a6a; desktop only) |
+| M5-07 | "Why?" on any waiting icon (I7) | M | M1-09, M2-06 | [M5_long_game.md](M5_long_game.md) | done (Stage 3, 0fa825d; desktop only) |
+| M5-08 | Autosave at dawn and on close; Continue opens on the dawn card (I21) | S | M5-06 | [M5_long_game.md](M5_long_game.md) | done (Stage 3, 0fa825d, bb318a7; desktop only) |
+| M5-09 | Bot reaches Engineers | M | M5-01 … M5-05 | [M5_long_game.md](M5_long_game.md) | built (Stage 3, 6a000d5): trade bot reaches Engineers at 45.6 · 44.3 · 47.8 min, target 60–100 missed; owner question (logs/14 §6), not retuned |
 | M6-01 | Seed in the menu; new game takes a seed | S | M2-01 | [M6_r1_hardening.md](M6_r1_hardening.md) | todo |
 | M6-02 | Starting crew | S | M6-01, M1-02 | [M6_r1_hardening.md](M6_r1_hardening.md) | todo |
 | M6-03 | Finds | M | M6-01, M5-02 | [M6_r1_hardening.md](M6_r1_hardening.md) | todo |
