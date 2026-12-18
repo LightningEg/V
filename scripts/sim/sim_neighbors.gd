@@ -824,8 +824,15 @@ func route_sentence(route: Dictionary) -> String:
 
 ## M4-04b: trips finished on this route, newest last (runtime only, last 3 kept): {coins, goods, seconds}.
 var trip_log: Dictionary = {}
+## Stage 3 (dawn card): finished Trader trips per village since the game started or loaded (runtime only,
+## never saved; the dawn card counts the difference from one dawn to the next).
+var trips_done: Dictionary = {}
 
 func record_trip(route_id: int, coins_delta: int, goods: int, seconds: float) -> void:
+	var route := route_by_id(route_id)
+	if not route.is_empty():
+		for stop in village_stops(route):
+			trips_done[str(stop["village"])] = int(trips_done.get(str(stop["village"]), 0)) + 1
 	var log: Array = trip_log.get(route_id, [])
 	log.append({"coins": coins_delta, "goods": goods, "seconds": seconds})
 	while log.size() > 3:

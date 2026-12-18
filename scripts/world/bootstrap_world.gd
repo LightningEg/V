@@ -45,6 +45,9 @@ const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
+const WhyChain=preload("res://scripts/ui/why_chain.gd")
+const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
+const TownLook=preload("res://scripts/view/look/town_look.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
@@ -418,6 +421,7 @@ func _ready() -> void:
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
 	hud.text_command.connect(_cycle_text)
+	hud.dawn_command.connect(_toggle_dawn_card)
 	guide=Guide.new()
 	guide.name="FieldGuide"
 	add_child(guide)
@@ -466,8 +470,10 @@ func _ready() -> void:
 	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
+	hud.set_dawn_card(display_profile.dawn_card)
 	_touch_pass_tick=-1000
 	_update_region_labels()
+	rhythm.reset(self)
 	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
 	if autosave_enabled:
 		var staged:=Save.read_best(save_path,config)
@@ -656,6 +662,8 @@ func _deposit_offered() -> bool:
 ## Turn sim facts into sound, text and effects. Views never change sim state here.
 func _apply_sim_events() -> void:
 	for event in sim.drain_events():
+		for t in rhythm.on_event(self,event):
+			hud.toast.push(str(t[0]),str(t[1]))
 		# Stage 2: clearing facts (nest card, toasts, knocked out) are world_combat's.
 		if combat.apply_event(event):
 			continue
@@ -695,7 +703,8 @@ func _apply_sim_events() -> void:
 			"tier_reached":
 				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
 			"winter_coming":
-				hud.toast.push("Winter starts tomorrow", "❄")
+				# Stage 3: the calm warning comes two days ahead (day_rhythm); this is a line in the dawn card.
+				rhythm.news.append("Winter starts tomorrow")
 			"hero_impact":
 				var fired: bool=event["fired"]
 				player.swing_tool()
@@ -743,6 +752,7 @@ func _apply_sim_events() -> void:
 					_save_if_enabled()
 				elif event["full"]:
 					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else "This depot is full — carry the rest to another holder."
+	_apply_rhythm()
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
 func _update_gather(delta: float) -> void:
@@ -847,6 +857,7 @@ func _update_daylight() -> void:
 	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
 	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
 	LookPass.set_winter(winter)
+	TownLook.set_night(night)
 	Backdrop.set_daylight(self,night,winter)
 
 ## Dirt, worn and paved tiles: one MultiMesh per tier (three draw calls however many cells).
@@ -859,7 +870,10 @@ func _refresh_path_tiles() -> void:
 			var multimesh:=MultiMesh.new()
 			multimesh.transform_format=MultiMesh.TRANSFORM_3D
 			# The 2x2 m path tiles from the asset set (dirt, worn, paved); a flat box if one is missing.
-			var tile: Mesh=_glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			# Stage 3: paved cells are laid stone (a cobble tile), so paving reads differently from a worn path.
+			var tile: Mesh=TownLook.cobble_tile() if tier==2 else _glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			if tier==2:
+				layer.material_override=TownLook.accent_material()
 			if tile==null:
 				var mesh:=BoxMesh.new()
 				mesh.size=Vector3(1.96,0.03,1.96)
@@ -1267,13 +1281,16 @@ func _selection_text() -> String:
 func _card_model() -> Dictionary:
 	match str(selection.get("type","")):
 		"worker":
-			return CardData.person(self,int(selection["id"]),_pin_person==int(selection["id"]))
+			var person_model := CardData.person(self,int(selection["id"]),_pin_person==int(selection["id"]))
+			WhyChain.decorate(self, selection, person_model, why_open())
+			return person_model
 		"building":
 			var model := CardData.building(self, int(selection["id"]), _demolish_armed == int(selection["id"]))
 			if paused_game and not model.is_empty():
 				for button in model["buttons"]:
 					if button["id"] == "demolish":
 						button["disabled"] = true
+			WhyChain.decorate(self, selection, model, why_open())
 			return model
 		"node":
 			return CardData.field(self,str(selection["id"]))
@@ -1282,12 +1299,24 @@ func _card_model() -> Dictionary:
 	return world_map.card_model(self)
 
 var _demolish_armed:=-1
+## Stage 3: the dawn card, the winter warning, autosave at dawn and "what's new" (scripts/ui/day_rhythm.gd).
+var rhythm:=DayRhythm.new()
 ## Which sheet view the sheet's Numbers | Storage switch is shown for ("" = none).
 var _segments_for:=""
 ## A person waiting for the next tapped station or Camp to be pinned to (person card, M2-08); -1 = none.
 var _pin_person:=-1
 
+## M5-07: the selection whose "Why?" chain is open ("" = none); read-only, so it works while paused too.
+var _why_for:=""
+
+func why_open() -> bool:
+	return _why_for != "" and _why_for == var_to_str(selection)
+
 func _card_action(id: String) -> void:
+	if id=="why":
+		_why_for="" if why_open() else var_to_str(selection)
+		_refresh_selection()
+		return
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
@@ -2189,6 +2218,8 @@ func _spawn_building(item: Dictionary) -> void:
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible=false
 		model.set_meta("anchor",item["anchor"])
+		# Stage 3: L2/L3 houses show their level (windows lit at dusk, shutters, flower box; L3 pennant and bench).
+		TownLook.decorate(model,kind,int(item.get("level",1)))
 		height=maxf(height,model.height)
 		building_models.append(model)
 	var entry: Vector3=item["access"]
@@ -2597,6 +2628,10 @@ func _restore_session(staged: Dictionary) -> void:
 	save_blocked=false
 	save_status="Recovered interrupted save · tap Resume" if staged.get("recovered_temp",false) else ("Recovered backup · tap Resume" if staged.get("backup",false) else "Loaded save · tap Resume")
 	notice="Session restored safely. Tap Resume."
+	# M5-08: Continue opens paused on the dawn card (what the save holds; nothing happened while closed).
+	rhythm.reset(self)
+	if display_profile.dawn_card:
+		hud.dawn_card.show_card(DayRhythm.welcome_card(sim))
 	_update_ui_progress(true)
 	_update_hud()
 
@@ -2912,6 +2947,20 @@ func apply_text_size() -> void:
 
 func text_scale() -> float:
 	return float(display_profile.text_scale)/100.0
+
+func _toggle_dawn_card() -> void:
+	display_profile.choose_dawn(not display_profile.dawn_card,DisplayProfile.PATH,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
+	hud.set_dawn_card(display_profile.dawn_card)
+
+## Turn the rhythm's results into toasts, the dawn card and the dawn autosave (M5-06/M5-08).
+func _apply_rhythm() -> void:
+	var out: Dictionary=rhythm.flush(self)
+	for t in out["toasts"]:
+		hud.toast.push(str(t[0]),str(t[1]))
+	if not (out["card"] as Dictionary).is_empty() and display_profile.dawn_card:
+		hud.dawn_card.show_card(out["card"])
+	if out["dawn"]:
+		_save_if_enabled()
 
 func _cycle_display() -> void:
 	display_profile.cycle(self,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
