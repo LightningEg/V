@@ -72,6 +72,22 @@ func _quad(r: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([_screen(Vector3(r.position.x, 0, r.position.y)), _screen(Vector3(r.end.x, 0, r.position.y)),
 		_screen(Vector3(r.end.x, 0, r.end.y)), _screen(Vector3(r.position.x, 0, r.end.y))])
 
+## A ground rect as a screen quad, or an empty array when it cannot be drawn as one: a corner behind
+## the camera (the perspective follow view eases into the map) or a degenerate (zero-area) quad, which
+## Godot's triangulation rejects with an engine error every frame.
+func _quad_or_empty(r: Rect2) -> PackedVector2Array:
+	for corner in [Vector3(r.position.x, 0, r.position.y), Vector3(r.end.x, 0, r.position.y), Vector3(r.end.x, 0, r.end.y), Vector3(r.position.x, 0, r.end.y)]:
+		if world.camera.is_position_behind(corner):
+			return PackedVector2Array()
+	var quad := _quad(r)
+	if Geometry2D.triangulate_polygon(quad).is_empty():
+		return PackedVector2Array()
+	return quad
+
+func _fill(quad: PackedVector2Array, color: Color) -> void:
+	if not quad.is_empty():
+		draw_colored_polygon(quad, color)
+
 func _text(at: Vector2, value: String, size: int = 15, color: Color = TEXT) -> void:
 	var font := get_theme_default_font()
 	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -98,16 +114,17 @@ func _draw() -> void:
 		_draw_frontier(sim)
 	for s in Valley.all_sections():
 		var r: Rect2 = Valley.section_rect(s)
-		var quad := _quad(r)
+		var quad := _quad_or_empty(r)
 		var centre := _screen(Valley.section_center(s))
 		if not town.is_revealed(s):
-			draw_colored_polygon(quad, FOG)
+			_fill(quad, FOG)
 			continue
 		if town.owned.has(s):
-			draw_colored_polygon(quad, OWNED)
-			var edge := quad.duplicate()
-			edge.append(quad[0])
-			draw_polyline(edge, OWNED_EDGE, 2.0)
+			if not quad.is_empty():
+				_fill(quad, OWNED)
+				var edge := quad.duplicate()
+				edge.append(quad[0])
+				draw_polyline(edge, OWNED_EDGE, 2.0)
 		elif town.adjacent(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
 			_text(centre, "＋", 26, TEXT if can_claim else DIM)
@@ -175,9 +192,11 @@ func _draw_frontier(sim) -> void:
 			var s := Vector2i(x, y)
 			if Valley.valid_section(s):
 				continue
-			var quad := _quad(Valley.section_rect(s))
+			var quad := _quad_or_empty(Valley.section_rect(s))
+			if quad.is_empty():
+				continue
 			if fr.known(s):
-				draw_colored_polygon(quad, FRONTIER_COLOURS.get(fr.section_type(s), Color("#555555")))
+				_fill(quad, FRONTIER_COLOURS.get(fr.section_type(s), Color("#555555")))
 			elif fr.reachable(s):
 				var edge := quad.duplicate()
 				edge.append(quad[0])

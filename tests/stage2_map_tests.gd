@@ -110,8 +110,8 @@ func _screens() -> void:
 	check(world.hud.tab_buttons["valley"].text == "Map", "the bottom-bar Valley button is now Map (key kept for saves)")
 	await _screen_budget(world, "fresh Relaxed")
 	# Every selection kind renders as the one Card screen.
-	world.inventory.receive_worker("wood", 60)
-	world.inventory.receive_worker("scrap", 60)
+	world.inventory.receive_worker("wood", 20)
+	world.inventory.receive_worker("scrap", 20)  # HQ room is finite: 60 wood would fill it before any scrap fits
 	var cell := spot(world.sim, "sawmill")
 	world.settlement.place("sawmill", cell, false, [])
 	world.sim.sync_stations()
@@ -160,6 +160,21 @@ func _map() -> void:
 	await process_frame
 	check(world.overview.active and not world.management_open, "Map enters the overview and closes the sheet")
 	check(world.map_layer.visible and world.map_layer.legend.visible and world.map_layer.legend_label.text.contains("☠ Nest"), "the map layer and its legend show")
+	# Regression (final test pass): the layer draws while the perspective follow view still eases into the
+	# map; a section with a corner behind the camera projected to a broken quad and Godot logged
+	# "Invalid polygon data, triangulation failed" every frame. Such sections are skipped, never drawn broken.
+	var behind := 0
+	var broken := 0
+	for s in Valley.all_sections():
+		var r: Rect2 = Valley.section_rect(s)
+		var q: PackedVector2Array = world.map_layer._quad_or_empty(r)
+		for corner in [Vector3(r.position.x, 0, r.position.y), Vector3(r.end.x, 0, r.end.y), Vector3(r.end.x, 0, r.position.y), Vector3(r.position.x, 0, r.end.y)]:
+			if world.camera.is_position_behind(corner):
+				behind += 1
+				broken += 0 if q.is_empty() else 1
+		if not q.is_empty() and Geometry2D.triangulate_polygon(q).is_empty():
+			broken += 1
+	check(world.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and behind > 0 and broken == 0, "while the camera eases into the Map, sections behind it are skipped and every drawn quad triangulates (%d corners behind, %d broken)" % [behind, broken])
 	var legend_rect: Rect2 = world.map_layer.legend.get_global_rect()
 	check(root.get_visible_rect().grow(1.0).encloses(legend_rect) and legend_rect.end.y <= world.hud.tabs.get_global_rect().position.y + 1.0, "the legend sits on screen above the bottom bar (%s)" % legend_rect)
 	check(not world.mobile.joystick.visible and not world.mobile._buttons.visible and not world.hud.interaction_pill.visible, "the joystick, the context buttons and the pill hide on the Map")
@@ -187,7 +202,9 @@ func _map() -> void:
 	world.select_at_screen(world.camera.unproject_position(nest["center"]))
 	check(world.selection.get("type") == "nest" and int(world.selection["id"]) == 0, "tapping a nest on the Map selects it (%s)" % str(world.selection))
 	var nest_card: Dictionary = world._card_model()
-	check(str(nest_card.get("title", "")) == str(nest["name"]).to_upper() and str(nest_card["lines"][0]).contains(CardData.strength_word(CardData.nest_points(world, nest))), "the nest card names the nest and its strength (%s)" % str(nest_card.get("lines", [])))
+	# The Stage 2 P1 nest card (nest_card.gd) carries the strength word in its title.
+	var nest_title := str(nest_card.get("title", ""))
+	check(nest_title.begins_with(str(nest["name"]).to_upper()) and nest_title.to_lower().contains(CardData.strength_word(CardData.nest_points(world, nest))), "the nest card names the nest and its strength (%s)" % nest_title)
 	# A village tap opens the read-only village card.
 	var id: String = world.sim.neighbors.order[0]
 	world.settlement.revealed[world.sim.neighbors.places[id]["section"]] = true
