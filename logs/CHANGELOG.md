@@ -739,3 +739,15 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - `tests/phaseA_tests.gd`: regressions for the rim, sky background, mist covers and the build-mode-only grid.
 - Evidence: Godot 4.4.1 import/parse clean; four scratch renders (xvfb software GL, a camera-only perspective swap in a scratch script) of the follow, wide, edge, pinch-out and top-down ortho views and build mode. The rim was first invisible from above (triangles wound counter-clockwise); fixed. Tests were NOT run (owner: build now, test after every round).
 - Limitations: no phone test; draw calls in the audit town at 50° follow went 639 → 569 (hidden claimed grid lines), the rim adds 1 and the sky pass is new; mist on a low camera standing over fogged land reads as a flat white sheet (the hero normally reveals land by walking).
+
+## 2026-12-18 — Final test pass after Stage 1 + camera + Stage 2 (branch `s2-integrate`)
+- First suite run since the last green gate (7129898); the Stage 1, camera and Stage 2 packages were built with parse checks only.
+- Defects fixed (code), each with a regression:
+  - every Trade sheet command (save route, price rule, coin floor) errored on the retired raid check `risk.is_active()` and did nothing (`world_trade.gd`; phaseC, r1_m4, stage2_trade cover it);
+  - the Map layer drew section quads while the perspective camera still eased into the map; corners behind the camera made broken polygons ("triangulation failed" every frame) (`map_layer.gd`);
+  - the Map layer drew over the HUD (a ＋ over the goal row); it now sits behind every HUD panel (`world_map.gd`);
+  - Relaxed find captions ("Stranded survivor") showed over the world and the Map until the first unpaused tick (`bootstrap_world.gd`);
+  - the Card covered the hero in the perspective follow view; it now ends above the hero when it fits under the HUD (`selection_card.gd`, `world_screens.gd`).
+- Tests changed for deliberate removals/changes: stage1 protected cargo (nest hits retired), content building indices (guard post removed), ui build categories, stage2_map nest card title, milestone_b map zoom (map keeps its last zoom), p6_demo joystick point (was inside the bottom bar), visual_smoke menu check (hidden More). Fixture fixes in suites that had never run: bot_tests and stage2_map stock, stage2_combat fight length, visual_smoke nest fog. No behaviour check was weakened.
+- Evidence (desktop headless Godot 4.4.1, xvfb software GL; no device): quick gate PASS 46 suites; visual smoke 100/100; `--long`: econ_tests 21/21, r1_m1_run 3/3, m7_report FAIL (legacy Settlers median 11.4 min, window 15–25; with "Founders move in" switched off in a scratch run the median is 18.0, so the owner-approved move-in is the cause; data not retuned); `--accept`: 13/18 (Settlers ≤ 25 and hero carry < 30% pass on every seed; last-day idle 41–66%, under 50% only on counts seed 2; top reason "storage full").
+- Limitations: no phone test; the m7 legacy window and the idle target need an owner decision.
