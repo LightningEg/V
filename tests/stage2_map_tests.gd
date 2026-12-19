@@ -179,9 +179,10 @@ func _map() -> void:
 	await process_frame
 	world.set_management(true, "build")
 	check(world.management_open, "fixture: a sheet is open")
+	# Sample the same early transition even on a slow frame under CI load.
 	world.hud.tab_buttons["valley"].pressed.emit()
 	world._update_hud()
-	await process_frame
+	world._update_camera(1.0 / 60.0)
 	check(world.overview.active and not world.management_open, "Map enters the overview and closes the sheet")
 	check(world.map_layer.visible and world.map_layer.legend.visible and world.map_layer.legend_label.text.contains("☠ Nest"), "the map layer and its legend show")
 	# Regression (final test pass): the layer draws while the perspective follow view still eases into the
@@ -200,6 +201,9 @@ func _map() -> void:
 			broken += 1
 	check(world.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and behind > 0 and broken == 0, "while the camera eases into the Map, sections behind it are skipped and every drawn quad triangulates (%d corners behind, %d broken)" % [behind, broken])
 	check(world.map_layer.get_index() < world.hud.top_panel.get_index() and world.map_layer.get_index() < world.hud.tabs.get_index(), "the map layer draws behind the top panel and the bottom bar (regression: a ＋ drew over the goal row)")
+	await process_frame
+	world._update_hud()
+	await process_frame
 	var legend_rect: Rect2 = world.map_layer.legend.get_global_rect()
 	check(root.get_visible_rect().grow(1.0).encloses(legend_rect) and legend_rect.end.y <= world.hud.tabs.get_global_rect().position.y + 1.0, "the legend sits on screen above the bottom bar (%s)" % legend_rect)
 	check(not world.mobile.joystick.visible and not world.mobile._buttons.visible and not world.hud.interaction_pill.visible, "the joystick, the context buttons and the pill hide on the Map")

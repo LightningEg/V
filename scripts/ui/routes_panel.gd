@@ -23,6 +23,7 @@ signal stall_trade(action: String, id: String, good: String, qty: int)
 var panel: PanelContainer
 var scroll: ScrollContainer
 var _reveal_editor := false
+var _layout_frames := 0
 var stall_view: StallView
 var stall_hint: Label
 var help_label: Label
@@ -39,6 +40,7 @@ var _key := ""
 var _inventory_kinds: Array = []
 
 func _ready() -> void:
+	set_process(false)
 	layer=2
 	panel=PanelContainer.new()
 	add_child(panel)
@@ -273,14 +275,17 @@ func refresh(world,show_panel: bool) -> void:
 	_build_editor(sim,nb,preview)
 	if _reveal_editor and draft != null:
 		_reveal_editor = false
-		_scroll_to_editor(draft)
+		_layout_frames = 2
+		set_process(true)
 
-## Wait for the generated controls to take their final height. Normal quote
-## refreshes must leave the player at the stop they are editing.
-func _scroll_to_editor(opened) -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if draft == opened and panel.is_visible_in_tree():
+## Give containers time to lay out the new stops. Keep the wait on this
+## node so closing the world mid-layout leaves no suspended coroutine.
+func _process(_delta: float) -> void:
+	_layout_frames -= 1
+	if _layout_frames > 0:
+		return
+	set_process(false)
+	if draft != null and panel.is_visible_in_tree():
 		scroll.scroll_vertical = roundi(editor_box.position.y)
 
 ## One row per open request: "Greenrow wants 10 planks: +40 friendship, +30 coins · give them at the stall".
