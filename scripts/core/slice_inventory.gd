@@ -14,6 +14,10 @@ var _cargo := _zeros()
 ## Settlement totals (stock_snapshot, stock_total, storage_capacity, free_storage)
 ## are derived read-only views over the holders.
 var _holders: Dictionary = {}
+## Derived views only. Invalidate on mutation so the next worker sees live values,
+## even when a transfer or rollback happens in the middle of a simulation tick.
+var _stock_by_kind := {}
+var _free_slots := -1
 var _order: Array[String] = []
 var cache_capacity := 40
 ## Materials promised to construction sites: still sitting in holders, but nobody
@@ -41,6 +45,7 @@ var storage_capacity: int:
 		return total
 	set(value):
 		_holders[HQ_ID]["capacity"] = maxi(0, int(_holders[HQ_ID]["capacity"]) + value - storage_capacity)
+		_free_slots = -1
 
 static func _zeros() -> Dictionary:
 	var zero := {}
@@ -105,6 +110,7 @@ func set_holder_capacity(id: String, capacity: int) -> bool:
 	if not _holders.has(id) or capacity < holder_total(id):
 		return false
 	_holders[id]["capacity"] = capacity
+	_free_slots = -1
 	return true
 
 ## Add a storage holder (a depot). Fails on a duplicate id or negative capacity.
@@ -113,6 +119,7 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 		return false
 	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position, "filter": []}
 	_order.append(id)
+	_free_slots = -1
 	return true
 
 ## Remove a holder, relocating its stock into the others. Atomic: fails (changing
@@ -130,6 +137,8 @@ func remove_holder(id: String) -> bool:
 	_order.erase(id)
 	var removed: Dictionary = _holders[id]
 	_holders.erase(id)
+	_stock_by_kind.clear()
+	_free_slots = -1
 	var ok := true
 	for kind in KINDS:
 		var left := int(moving[kind])
@@ -318,17 +327,25 @@ func load_shared_stock(stock: Dictionary) -> bool:
 func _change_holder_stock(id: String, kind: String, delta: int) -> void:
 	_holders[id]["stock"][kind] += delta
 	_holders[id]["total"] += delta
+	_stock_by_kind.erase(kind)
+	_free_slots = -1
 
 func _replace_holder_stock(id: String, stock: Dictionary) -> void:
 	_holders[id]["stock"] = stock
 	_holders[id]["total"] = _sum(stock)
+	_stock_by_kind.clear()
+	_free_slots = -1
 
 ## Count one good without assembling a snapshot of every good.
 func stock_of(kind: String) -> int:
+	if _stock_by_kind.has(kind):
+		return _stock_by_kind[kind]
 	var total := 0
 	for id in _order:
 		var stock: Dictionary = _holders[id]["stock"]
 		total += int(stock.get(kind, 0))
+	if KINDS.has(kind):
+		_stock_by_kind[kind] = total
 	return total
 
 ## Add up to amount into holders in order (HQ first). Returns units placed.
@@ -467,10 +484,11 @@ func discard_surplus(kind: String, source: String, amount: int) -> int:
 	return removed
 
 func free_storage() -> int:
-	var free := 0
-	for id in _order:
-		free += holder_free(id)
-	return free
+	if _free_slots < 0:
+		_free_slots = 0
+		for id in _order:
+			_free_slots += holder_free(id)
+	return _free_slots
 
 func available(kind: String) -> int:
 	if not KINDS.has(kind):

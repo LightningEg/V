@@ -265,6 +265,7 @@ func _sandbox() -> void:
 	check(queue.settlement.plans.map(func(plan):return plan.kind)==["house","shelter"], "the unstarted plans keep their order")
 	var house: Dictionary = queue.settlement.plans[0]
 	queue.inventory.receive_worker("planks",4)
+	check(queue.job_board.plan_room()==4,"four stored planks release four gathering slots")
 	queue.inventory.receive_worker("wood",queue.inventory.free_storage())
 	check(queue.settlement.plan_status(house).contains("4 planks") and queue.settlement.plan_status(house).contains("Storage full"),"queued House reports both missing planks and full storage")
 	var sim := make(1)
@@ -361,6 +362,17 @@ func _hero_sheet() -> void:
 		var station = w.sim.stations[w.sim.station_ids()[0]]
 		check(station.recipe_id=="hero_pack_3","Workshop card can select crafted pack recipes")
 		w._card_action("recipe_up")
+		w._card_action("order_up")
+		data=Save.capture(w)
+		staged=Save.decode(data.duplicate(true),w.config)
+		check(not staged.is_empty() and staged.data.jobs.orders=={"tools":1},"Workshop card creates a persistent town order")
+		data.jobs.orders.tools=-1
+		check(Save.decode(data,w.config).is_empty(),"negative order rejected")
+		data.jobs.erase("orders")
+		staged=Save.decode(data,w.config)
+		check(not staged.is_empty() and staged.data.jobs.orders.is_empty(),"old saves start without orders")
+		w._card_action("order_cancel")
+		check(w.sim.job_board.orders.is_empty(),"order cancellation restores the previous policy")
 		w.place_hero(station.point)
 		station.accept_input("planks",1)
 		station.accept_input("metal",1)

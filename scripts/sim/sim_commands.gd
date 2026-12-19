@@ -455,6 +455,21 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					board.keep_at[target] = rules
 			result["ok"] = true
 			result["reason"] = "Keep %d %s at %s." % [amount, good, target.replace("_", " ")] if amount > 0 else "Storage rule cleared."
+		"stock_order":
+			var product := str(c.get("good",""))
+			var target: Variant = c.get("amount")
+			if not Inventory.KINDS.has(product) or not target is int or target<0 or target>9999:
+				result.reason = "Choose a valid stock target."
+				return
+			if target==0:
+				board.orders.erase(product)
+			else:
+				if not sim.station_ids().any(func(sid): return sim.stations[sid].recipe_out.has(product)):
+					result.reason = "Select a machine that makes this good."
+					return
+				board.orders[product] = target
+			result.ok = true
+			result.reason = "Stock order cancelled." if target==0 else "%s stock target · %d" % [product.capitalize(),target]
 		"max_stock":
 			var limit_good := str(c.get("good", ""))
 			var limit := int(c.get("amount", -1))

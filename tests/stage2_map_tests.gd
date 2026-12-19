@@ -93,7 +93,7 @@ func _screen_budget(world: World, label: String) -> void:
 	var home: Array = []
 	visible_texts(world.hud.menu, home)
 	world.hud.close_menu()
-	check(home == ["Resume", "Hero · Traits & weapons", "Settings", "Save", "Help", "Start over…"], "%s: Home is Resume · Hero · Settings · Save · Help · Start over… (%s)" % [label, " · ".join(home)])
+	check(home == ["Resume", "Hero · Traits & weapons", "Inventory", "Settings", "Save", "Help", "Start over…"], "%s: Home is Resume · Hero · Inventory · Settings · Save · Help · Start over… (%s)" % [label, " · ".join(home)])
 	var everywhere: Array = _all_menu_buttons(world)
 	visible_texts(world.hud.tabs, everywhere)
 	var banned := everywhere.filter(func(t): return t in ["Market", "Army", "Explore", "Chains", "Guards", "Risk", "Valley"])

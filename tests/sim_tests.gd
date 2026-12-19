@@ -115,6 +115,17 @@ func run_steps(sim: SimWorld, count: int, policies: bool = true, shuffle_cache: 
 		sim.step()
 
 func _headless_suite(cfg: Dictionary) -> void:
+	var fields_world := make(41)
+	var fields = fields_world.fields
+	fields.register("near_tree", "wood", Vector3(1,0,0))
+	fields.register("far_tree", "wood", Vector3(5,0,0))
+	fields.register("near_food", "food", Vector3(2,0,0))
+	for pass_index in 2:
+		for radius in [INF, 3.0]:
+			var distances: Dictionary = fields.nearest_by_kind(Vector3.ZERO, Vector3.ZERO, radius)
+			for kind in Inventory.RAW3:
+				check(distances.get(kind, INF) == fields.nearest_gatherable_distance(kind, Vector3.ZERO, Vector3.ZERO, radius), "single field scan matches %s in ring %s on pass %d" % [kind, radius, pass_index])
+		fields.take_node("near_tree", 9999)
 	var a := make(11)
 	var b := make(11)
 	run_steps(a, 10000)
@@ -450,9 +461,18 @@ func _storage_suite(cfg: Dictionary) -> void:
 	check(ledger.cache_stock("wood", 5) == 5 and ledger.recover_cache("wood", 5) == 5 and ledger.free_storage() == spent_free, "cache round trip conserves stock across holders")
 	check(ledger.remove_holder("depot_a") and ledger.stock_total() <= ledger.storage_capacity and not ledger.has_holder("depot_a") and not ledger.remove_holder("hq"), "removing a depot relocates its stock; the HQ cannot be removed")
 	var tight := Inventory.new(20, 10, {"wood": 10})
+	check(tight.free_storage() == 0 and tight.stock_of("scrap") == 0, "full HQ has no spare slots or scrap")
 	tight.add_holder("depot_b", 10)
+	check(tight.free_storage() == 10, "new Warehouse capacity is visible immediately")
 	tight.receive_worker("scrap", 10, "depot_b")
 	check(not tight.remove_holder("depot_b") and tight.holder_total("depot_b") == 10, "removal that cannot relocate the stock is refused atomically")
+	check(tight.free_storage() == 0 and tight.stock_of("scrap") == 10, "failed relocation preserves town totals")
+	tight.set_holder_capacity("hq", 20)
+	check(tight.free_storage() == 10 and tight.remove_holder("depot_b") and tight.free_storage() == 0 and tight.stock_of("scrap") == 10, "resize and relocation update cached totals")
+	var saved_stock := tight.holders_snapshot()
+	tight.take_from_holder("hq", "scrap", 3)
+	check(tight.stock_of("scrap") == 7 and tight.free_storage() == 3, "pickup updates both views before the next tick")
+	check(tight.restore_holder_stock(saved_stock) and tight.stock_of("scrap") == 10 and tight.free_storage() == 0, "restoring stock drops pre-load totals")
 	# Save schema 5 keeps holders exactly; v4 shared stock migrates into the HQ first.
 	var owner := new_world()
 	owner.inventory.receive_worker("wood", 20)

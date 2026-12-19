@@ -126,6 +126,6 @@ func to_route() -> Dictionary:
 ## The command for the world to run.
 func command() -> Dictionary:
 	var c := {"cmd": "jobs", "action": "route_save", "route": route_id, "stops": to_route()["stops"]}
-	if trader >= 0:
+	if trader >= 0 or route_id >= 0:
 		c["trader"] = trader
 	return c

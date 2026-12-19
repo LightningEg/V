@@ -1,6 +1,8 @@
 # Project Outpost — sandbox development build
 An Android-first 3D strategy and automation sandbox built with Godot 4.4.1. [Field guide, current controls and completion plan](logs/16_OUTPOST_GAMEPLAN.md). The v0.20 downloads below predate these changes.
 
+Turn on **People → Auto jobs** for automatic staffing. Select a machine and raise **Maintain** to keep its product in stock. Automatic gatherers leave up to eight slots for queued construction materials. **Trade** previews valley routes and shows earnings from recent trips.
+
 ## Developer / AI handoff
 [Sandbox design review and proposed roadmap](logs/15_SANDBOX_GAMEPLAN.md)
 

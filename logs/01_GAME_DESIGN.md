@@ -1,5 +1,7 @@
 ## Sandbox changes • 2026-12-19
 
+- Automatic gatherers leave up to eight slots for missing processed goods in queued plans. Players and Traders can still fill them. Machine cards offer a shared Maintain target per product. Workers prioritize missing ingredients using configured recipes. Manual limits apply and cancelling restores the previous policy. Trade previews show estimated valley deals and reports show recent net coins per travel minute.
+
 [Current control guide and proposed next steps](16_OUTPOST_GAMEPLAN.md). These implemented changes supersede older conflicting instructions.
 
 - Manual movement allows one unit from every live node in 2 m per swing, nearest first up to capacity. Guided travel and combat suppress harvesting. Personal building work goes to one nearby target. Fetched station supplies stay reserved until used at a machine or explicitly returned to storage.

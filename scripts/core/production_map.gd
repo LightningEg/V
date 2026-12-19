@@ -28,6 +28,8 @@ static func limit_words(sim, good: String, content: Dictionary = {}) -> String:
 	var board = sim.job_board
 	var name := good_name(content if not content.is_empty() else sim.config["content"], good).to_lower()
 	var limit: int = board.effective_limit(good)
+	if board.orders.has(good):
+		return "the stock order target of %d %s" % [limit,name]
 	if limit < 0:
 		return "no limit of %s" % name
 	if not board.is_auto(good):

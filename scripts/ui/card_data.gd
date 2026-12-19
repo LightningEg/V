@@ -89,11 +89,37 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	if not st.recipe_out.is_empty() and sim.inventory.KINDS.has(st.recipe_out.keys()[0]):
 		var product := str(st.recipe_out.keys()[0])
 		var board = sim.job_board
-		var limit: int = board.effective_limit(product)
+		var limit: int = board.base_limit(product)
+		var order := int(board.orders.get(product,0))
+		model.steppers.append({"id":"order","label":"Maintain","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999})
+		if order>0:
+			var target: int = board.effective_limit(product)
+			var stored: int = sim.inventory.stock_of(product)
+			model.lines.append("%s in storage · %d/%d" % [name_of(product),stored,target])
+			if target<order:
+				model.lines.append("Raise the base limit for a larger order.")
+			elif target>order:
+				model.lines.append("A building plan needs more.")
+			var missing: PackedStringArray = []
+			var needs: Dictionary = board.order_needs()
+			for good in needs:
+				if good==product:
+					continue
+				var source := ""
+				if good not in board.RAW and not sim.station_ids().any(func(id): return sim.stations[id].recipe_out.has(good)):
+					var makers := ProductionMap.makers(content,good)
+					if not makers.is_empty():
+						source = " (%s or trade)" % name_of(makers[0].building)
+				missing.append("%d %s%s" % [needs[good],good,source])
+			if not missing.is_empty():
+				model.lines.append("Order inputs · " + ", ".join(missing))
+			elif stored<target and sim.inventory.free_storage()==0:
+				model.lines.append("Storage full · free space in Inventory")
+			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order"})
 		var auto: bool = board.is_auto(product)
 		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
 		# Stage 1: + past the top (the town's storage) is "no limit", the player's choice to store all of it.
-		model["steppers"].append({"id": "limit", "label": "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": limit >= 0})
+		model["steppers"].append({"id": "limit", "label": "Base limit" if order>0 else "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": limit >= 0})
 		if not auto:
 			model["buttons"].append({"id": "limit_auto", "caption": "Keep %s: auto" % ProductionMap.good_name(content, product)})
 		if limit >= 0:

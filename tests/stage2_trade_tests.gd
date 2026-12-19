@@ -95,6 +95,7 @@ func _run() -> void:
 	var offer: Dictionary = nb.stall_snapshot().blueprints[0]
 	check(offer.kind=="smelter" and offer.price==30 and offer.problem.is_empty(),"Friendly stall displays the discounted Smelter price")
 	check(nb.buy_blueprint("ashforge","smelter").ok and nb.coins==0,"Smelter charges exactly the displayed discount")
+	_route_income()
 	await _stall_in_trade_sheet()
 	await _route_card_fields()
 	_trader_obeys_rule()
@@ -418,3 +419,52 @@ func _save_round_trip() -> void:
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame
+
+func _route_income() -> void:
+	var sim := make()
+	var nb=sim.neighbors
+	open_village(sim,"ashforge")
+	build_post(sim)
+	sim.inventory.receive_worker("scrap",60)
+	trader(sim,0)
+	Build.stand_by(sim,[1,2])
+	var route := {"stops":[{"village":"","load":[{"good":"scrap","up_to":4,"floor":10}],"unload":[]},
+		{"village":"ashforge","load":[],"unload":[{"good":"scrap","keep":0}]},{"village":"","load":[],"unload":[]}],"trader_id":0}
+	var result: Dictionary = nb.save_route(route)
+	var price: int = nb.sale_proceeds("ashforge",0,"scrap",4)
+	var before := sim.state_digest()
+	var quote := preload("res://scripts/sim/sim_trader.gd").preview(sim,route,0)
+	check(quote.contains("+%d coins" % price) and sim.state_digest()==before,"route preview matches current price and makes no transfers")
+	var changed := false
+	var start: int = nb.coins
+	for tick in 1800:
+		sim.step()
+		if not changed and not sim.workers[0].trade_leg.is_empty():
+			nb.coins+=100
+			changed=true
+		if nb.route_report(result.id).trips>0:
+			break
+	var report: Dictionary=nb.route_report(result.id)
+	check(changed and report.trips==1 and report.coins==nb.coins-start-100 and report.coins>0,"trip excludes unrelated treasury changes")
+	nb.record_trip(999,8,4,20.0)
+	nb.record_trip(999,-3,1,40.0)
+	check(is_equal_approx(nb.route_report(999).net_per_minute,5.0),"earnings use total coins over total travel time")
+	var draft = preload("res://scripts/ui/route_draft.gd").from_route(nb.route_by_id(result.id))
+	for tick in 1800:
+		sim.step()
+		if sim.workers[0].cargo > 0 and sim.workers[0].trade_leg.get("phase")=="village":
+			break
+	var worker = sim.workers[0]
+	var carried: int = worker.cargo
+	var balance: int = nb.coins
+	draft.home_up_to = 2
+	sim.apply(draft.command())
+	check(carried>0 and nb.route_report(result.id).trips==0 and sim.job_board.trade_status(worker).contains("Route changed"),"route edit clears old results and flags the previous destination")
+	for tick in 1800:
+		sim.step()
+		if worker.trade_leg.is_empty():
+			break
+	check(worker.trade_leg.is_empty() and worker.cargo==carried and nb.coins==balance,"old waypoint cannot trigger a sale under new instructions")
+	draft.trader = -1
+	sim.apply(draft.command())
+	check(nb.route_of(0).is_empty(),"saving an unassigned route releases its previous Trader")
