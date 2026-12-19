@@ -796,3 +796,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Maintain sets a persistent town target per product. Workers prioritize missing inputs through configured recipes. Manual caps survive cancellation. Recipe costs and times are unchanged.
 - Valley routes preview current deals. Recent reports count the Trader's own net coins over travel time. Editing stops clears old results. A changed route cannot trade at an obsolete waypoint, and unassigning a Trader in the editor releases them.
 - Godot 4.4.1 desktop probes with Auto jobs and a House queued before the Sawmill completed both by minute 10 on seeds 1–3 without hero labor. Previously two stalled through minute 30. The Workshop test replaced a spent tool. Play flow passed 81/81 and the economy audit passed 21/21. Checked Workshop and Trade on a 540 × 960 desktop display. No physical Android test. Existing full storage still needs manual intervention. Route quotes can change before arrival and cover valley deals only.
+
+## 2026-12-19 • Worker simulation performance
+
+- Reuse town stock counts and free space between inventory mutations. Invalidate them on transfers, holder changes and restores. Gatherers now compare all raw goods in a single field scan and skip the scan when no gathering space remains.
+- Godot 4.4.1 desktop headless, three runs per revision on the same machine. Median time for one fixed step with 60 workers and 6 buildings fell from 2.97 to 1.64 ms. All six 2,000-step runs ended with the same state digest. In a separate probe adding 310 nodes to seed 41, median time per unassigned gathering choice fell from 1,330 to 472 microseconds over three runs of 1,000 choices. These measurements cover CPU simulation only. Android frame rates remain unmeasured.

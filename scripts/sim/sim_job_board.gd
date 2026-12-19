@@ -914,6 +914,11 @@ func _gather_pick(worker, carry_fallback: bool) -> String:
 ## The raw good to gather inside a ring (everywhere with no ring), "" when none is open.
 func _pick_kind(worker, center: Vector3, radius: float) -> String:
 	var world = sim()
+	if gather_room() <= 0:
+		return ""
+	var distances: Dictionary = world.fields.nearest_by_kind(worker.position, center, radius)
+	if distances.is_empty():
+		return ""
 	var best := ""
 	var best_cover := INF
 	var best_dist := INF
@@ -937,7 +942,7 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 			break
 	for category in category_order:
 		var kind := str(category)
-		if not kind in ["food", "wood", "scrap"] or not gather_open(kind, center, radius):
+		if not kind in ["food", "wood", "scrap"] or not distances.has(kind):
 			continue
 		# Stage 1 (G1): a raw good still short for what the town saves up for (the pending claim,
 		# the plans head) wins, the largest shortfall first; otherwise M1-05: the good with the
@@ -948,7 +953,7 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 		var short: int = maxi(0, raw_shortfall(kind, need, true) - carried)
 		if cover < 1.0:
 			short = 1 << 20
-		var dist: float = world.fields.nearest_gatherable_distance(kind, worker.position, center, radius)
+		var dist: float = distances[kind]
 		var better := false
 		if short != best_short and (short > 0 or best_short > 0):
 			better = short > best_short

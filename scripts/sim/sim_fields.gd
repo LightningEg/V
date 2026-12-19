@@ -197,6 +197,21 @@ func contents_in_reach(center: Vector3, radius: float) -> Dictionary:
 			counts[key] = int(counts[key]) + 1
 	return counts
 
+## Compare all raw goods in one pass. A farther node cannot improve its
+## kind's distance, so skip ownership and danger checks for that node.
+func nearest_by_kind(from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> Dictionary:
+	var distances := {}
+	for id in order:
+		var node: Dictionary = nodes[id]
+		if int(node.units) <= 0:
+			continue
+		var distance := Rules.planar_delta(from, node.point).length()
+		if distance >= float(distances.get(node.kind, INF)):
+			continue
+		if _in_reach(id, center, radius) and gatherable(id):
+			distances[node.kind] = distance
+	return distances
+
 ## Distance to the nearest gatherable node of a kind (INF when there is none).
 func nearest_gatherable_distance(kind: String, from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> float:
 	var best := INF

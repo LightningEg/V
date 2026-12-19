@@ -1,5 +1,6 @@
 ## Sandbox implementation • 2026-12-19
 
+- SliceInventory caches stock per good and free slots between writes. Route all stock mutations through _change_holder_stock or _replace_holder_stock and invalidate free slots on every capacity change. SimFields.nearest_by_kind computes gathering distances for one decision, with no cached field state across workers.
 - SimJobBoard.plan_room computes the queued shortfall against surplus once per good. gather_room accounts for incoming raw loads. order_needs expands configured recipes against shared stock, machine buffers and active hauls. SimCommands edits targets and SessionSave validates optional jobs.orders in schema 34. SimTrader.preview reads live valley quotes. Trip accounting accumulates only this Trader’s transactions. SimNeighbors resets reporting when stops change.
 
 - HeroWork owns manual gathering, nearest work selection and reserved cargo transfers. Use free_cargo for discretionary handoffs and sales. Return supplies uses a targeted holder transfer without delivery credit. Save schema 34 records fetch amounts and strategy traits. Validate both before restoring bag contents.
