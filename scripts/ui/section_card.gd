@@ -15,7 +15,7 @@ const Commands = preload("res://scripts/sim/sim_commands.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Checklist step ids in the order they are checked and shown.
-const STEPS := ["explored", "no_nest", "touches", "opening", "warehouse", "coins", "goods"]
+const STEPS := ["explored", "no_nest", "touches", "coins", "goods"]
 
 static func cost_words(cost: Dictionary) -> String:
 	var parts: PackedStringArray = []
@@ -101,7 +101,6 @@ static func cost_line(world, s: Vector2i) -> String:
 static func checklist(world, s: Vector2i) -> Array:
 	var town = world.settlement
 	var sim = world.sim
-	var assigned: bool = bool(world.faction.first_assigned)
 	var rows: Array = []
 	var seen: bool = town.is_revealed(s)
 	rows.append({"id": "explored", "ok": seen, "text": "Explore it first: walk there to lift the fog." if not seen else "Explored"})
@@ -112,10 +111,6 @@ static func checklist(world, s: Vector2i) -> Array:
 		if town.owned.has(s + d):
 			touches = true
 	rows.append({"id": "touches", "ok": touches, "text": "Touches your land" if touches else "It must touch land you own."})
-	var opening: bool = town.opening_complete(assigned)
-	rows.append({"id": "opening", "ok": opening, "text": "Opening done" if opening else "Finish the opening goal (deposit wood and scrap, give someone a job)."})
-	var depot: bool = town.has_building("depot")
-	rows.append({"id": "warehouse", "ok": depot, "text": "Warehouse built" if depot else "Build a Warehouse first."})
 	var coins: int = Commands.claim_coins(sim, s)
 	if coins > 0:
 		var have := int(sim.neighbors.coins)

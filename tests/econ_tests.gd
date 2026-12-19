@@ -85,7 +85,7 @@ func _run() -> void:
 	check(not tiers.housing.supplied(houses[0]), "fixture: the house is missing food")
 	check(resident.tier == "settlers" and resident.earned_tier == "settlers", "missing food keeps the resident a Settler (tier never drops)")
 	check(farm.eligible(resident.tier), "so they can still run the farm that fixes the shortage")
-	check(not smelter.eligible(resident.tier), "nobody is lifted above their earned tier")
+	check(smelter.eligible(resident.tier), "operating a smelter no longer requires a promotion")
 	var before := tiers.housing.housed_count(1)
 	check(before == tiers.housing.residents_of(houses[1]).size(), "an unsupplied house's residents don't count toward the next tier (%d counted)" % before)
 	var other = tiers.workers[tiers.housing.residents_of(houses[1])[0]]

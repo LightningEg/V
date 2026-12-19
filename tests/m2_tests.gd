@@ -136,7 +136,7 @@ func _run() -> void:
 	var sawmill = station_at(sim, "sawmill", sawmill_at)
 	check(smelter.min_tier == "settlers" and sawmill.min_tier == "survivors", "recipe min_tier comes from content (metal: settlers since Phase 3 E1, planks: survivors)")
 	var worker = sim.workers[0]
-	check(worker.tier == "survivors" and not smelter.eligible(worker.tier) and sawmill.eligible(worker.tier), "a survivor may run the sawmill but not the smelter")
+	check(worker.tier == "survivors" and smelter.eligible(worker.tier) and sawmill.eligible(worker.tier), "a survivor may run the sawmill and smelter")
 	# Stage 1: the fixture holds more planks than the auto limit; an explicit limit keeps the sawmill wanted.
 	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200})
 	assign(sim, 0, "operator")
@@ -148,7 +148,12 @@ func _run() -> void:
 	worker.tier = "survivors"
 	worker.position = smelter.point
 	worker.state = "operating"
-	check(sim.operators_at(smelter) == 0, "a survivor standing at the smelter is not counted as an operator")
+	worker.job = {"type": "operate", "station": sim.station_id("sawmill", sawmill_at)}
+	worker.tier = "settlers"
+	check(sim.operators_at(smelter) == 0, "a worker at another station's entrance only operates the assigned machine")
+	worker.job["station"] = smelter.id
+	worker.tier = "survivors"
+	check(sim.operators_at(smelter) == 1, "a survivor assigned to the smelter is counted as an operator")
 	worker.tier = "settlers"
 	check(sim.operators_at(smelter) == 1, "a Settler at the smelter counts (Phase 3 E1: metal and tools are Settlers work)")
 	sim.hero.teleport(Vector3(smelter.point.x, 0.8, smelter.point.z))
@@ -235,16 +240,16 @@ func _run() -> void:
 	var cargo_probe := Inventory.new(20, 10, {})
 	cargo_probe.add_holder("w", 30, Vector3.ZERO)
 	cargo_probe.set_filter("w", ["planks"])
-	cargo_probe.receive_worker("wood", 10, "hq")
-	check(not cargo_probe.transact({}, {"wood": 5}) and cargo_probe.stock_snapshot()["wood"] == 10, "a gain that no accepting holder can store is refused atomically (HQ full, filter blocks the depot)")
+	cargo_probe.receive_worker("wood", 8, "hq")
+	check(not cargo_probe.transact({}, {"wood": 5}) and cargo_probe.stock_of("wood") == 8 and cargo_probe.holder_free("hq") == 2 and cargo_probe.free_storage() == 32, "a filtered reward rolls back a partial deposit and restores free space")
 	cargo_probe.set_filter("w", [])
-	check(cargo_probe.transact({}, {"wood": 5}) and cargo_probe.holder_stock("w")["wood"] == 5, "clearing the filter lets the same goods in")
+	check(cargo_probe.transact({}, {"wood": 5}) and cargo_probe.holder_stock("w")["wood"] == 3 and cargo_probe.stock_total() == 13, "clearing the filter lets the same goods fill HQ and the Warehouse")
 	check(wh.settlement.deposit_route_with_room(Vector3(0, 0, 4), "wood") != wh.settlement.deposit_route_with_room(Vector3(0, 0, 4), "planks") or wh.inventory.holder_free("hq") > 0, "drop-off routing skips holders whose filter refuses the good")
 	var remover := Inventory.new(20, 10, {})
 	remover.add_holder("w", 30, Vector3.ZERO)
 	remover.set_filter("w", ["planks"])
 	remover.receive_worker("planks", 20, "w")
-	check(not remover.remove_holder("w") and remover.holder_stock("w")["planks"] == 20 and remover.has_holder("w"), "removing a holder whose goods nobody else accepts is refused without losing anything")
+	check(not remover.remove_holder("w") and remover.holder_stock("w")["planks"] == 20 and remover.holder_free("hq") == 10 and remover.stock_total() == 20, "failed Warehouse removal rolls back the partial transfer and restores both holder totals")
 	wh.apply({"cmd": "jobs", "action": "filter", "holder": depot_id, "goods": []})
 	stock(wh, {"planks": 20, "metal": 10})
 	wh.apply({"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": depot_at})
@@ -271,8 +276,8 @@ func _run() -> void:
 	check(not no_bp["ok"] and str(no_bp["reason"]).contains("blueprint"), "a building that needs a blueprint cannot be placed without it")
 	check(gate.settlement.grant_blueprint("smelter") and not gate.settlement.grant_blueprint("depot"), "blueprints can be granted (caravans, M6); buildings without one cannot")
 	gate.settlement.blueprints["electronics_lab"] = true
-	var lab: Dictionary = gate.settlement.preview("electronics_lab", Vector2i(9, 9), false, [])
-	check(not lab["ok"] and str(lab["reason"]).contains("Pioneers"), "the electronics lab stays locked until Pioneers")
+	var lab: Dictionary = gate.settlement.preview("electronics_lab", gate.settlement.nearest_valid_cell("electronics_lab",Vector3.ZERO), false, [])
+	check(lab["ok"], "the electronics lab is available with its blueprint before Pioneers")
 	var garden_here: Dictionary = gate.settlement.preview("herb_garden", Vector2i(9, 9), false, [])
 	check(not garden_here["ok"] and str(garden_here["reason"]).contains("farmland"), "a herb garden is refused outside farmland")
 	gate.settlement.owned[Vector2i(0, 2)] = true

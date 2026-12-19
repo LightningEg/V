@@ -57,6 +57,7 @@ func _run() -> void:
 	_section_checklist()
 	_far_flag()
 	_nearest_hub()
+	_paid_hire()
 	_growth_daily_limit()
 	_growth_migrants()
 	_growth_beds_and_rescue()
@@ -184,10 +185,10 @@ func _section_checklist() -> void:
 	var town = sim.settlement
 	var shim := Shim.new(sim)
 	var ids: Array = SectionCard.checklist(shim, Vector2i(1, 0)).map(func(r): return r["id"])
-	check(ids == ["explored", "no_nest", "touches", "opening", "warehouse", "goods"], "a home section's checklist runs in order, no coins row (%s)" % str(ids))
-	check(SectionCard.first_blocker(shim, Vector2i(1, 0)) == "opening", "before the opening goal, that is the first blocker (%s)" % SectionCard.first_blocker(shim, Vector2i(1, 0)))
+	check(ids == ["explored", "no_nest", "touches", "goods"], "a home section's checklist runs in order, no coins row (%s)" % str(ids))
+	check(SectionCard.first_blocker(shim, Vector2i(1, 0)) == "goods", "before the opening goal, only goods block a home claim (%s)" % SectionCard.first_blocker(shim, Vector2i(1, 0)))
 	var lines: Array = SectionCard.checklist_lines(shim, Vector2i(1, 0))
-	check(str(lines[0]).begins_with("✗ Finish the opening goal") and str(lines[1]).begins_with("✗ Build a Warehouse") and str(lines.back()).begins_with("✓ Explored"), "the card lists the blockers in order, then one ✓ line (%s)" % str(lines))
+	check(lines.size() == 2 and str(lines[0]).begins_with("✗ ") and str(lines.back()).begins_with("✓ Explored"), "the card lists the blockers in order, then one ✓ line (%s)" % str(lines))
 	check(SectionCard.first_blocker(shim, Vector2i(3, 3)) == "explored", "fogged land far away: explore first (%s)" % SectionCard.first_blocker(shim, Vector2i(3, 3)))
 	open_town(sim)
 	clear_stock(sim)
@@ -198,7 +199,7 @@ func _section_checklist() -> void:
 	town.nest_sections.erase(Vector2i(3, 1))
 	sim.neighbors.coins = 0
 	var outer: Array = SectionCard.checklist(shim, Vector2i(3, 1)).map(func(r): return r["id"])
-	check(outer == ["explored", "no_nest", "touches", "opening", "warehouse", "coins", "goods"] and SectionCard.first_blocker(shim, Vector2i(3, 1)) == "coins", "outer land adds the coins row, before the goods (%s)" % str(outer))
+	check(outer == ["explored", "no_nest", "touches", "coins", "goods"] and SectionCard.first_blocker(shim, Vector2i(3, 1)) == "coins", "outer land adds the coins row, before the goods (%s)" % str(outer))
 	var model: Dictionary = SectionCard.model(shim, Vector2i(3, 1), 10.0)
 	var text := str(model["lines"])
 	check(text.contains("Claim cost: 30 wood 20 scrap 6 food %d coins" % Commands.claim_coins(sim, Vector2i(3, 1))), "the card shows the claim cost with the coins (%s)" % text)
@@ -399,7 +400,7 @@ func _save_v33(world: World) -> void:
 	world.sim.housing.arrivals_on_day = 1
 	world.sim.housing.last_arrival_day = 2
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 33 and Save.LEGACY_VERSIONS.has(30), "the save is schema 33; v30 is a legacy version")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 34 retains previous save readers")
 	check(base["housing"]["arrivals"] == 1 and base["housing"]["migrants"] == {"fixture_village": 3}, "the growth counters are saved (%s)" % str(base["housing"]))
 	var back := Save.decode(base.duplicate(true), cfg)
 	check(not back.is_empty() and back["data"]["housing"]["migrants"] == {"fixture_village": 3} and back["data"]["housing"]["arrivals"] == 1, "and load back")
@@ -424,3 +425,16 @@ func _save_v33(world: World) -> void:
 	var bad2 := base.duplicate(true)
 	bad2["housing"]["migrants"] = {"fixture_village": "x"}
 	check(Save.decode(bad2, cfg).is_empty(), "a bad migrant day is refused")
+
+func _paid_hire() -> void:
+	var sim := growth_town()
+	var day := sim.clock.day_index()
+	check(Growth.on_dawn(sim, day) == 1, "fixture uses today's natural arrival")
+	var before := sim.inventory.available("food")
+	var people := sim.workers.size()
+	var hired: Dictionary = sim.apply({"cmd":"faction","action":"recruit"})
+	check(hired.ok and sim.inventory.available("food") == before-4, "hire costs four surplus food even after dawn")
+	check(sim.workers.size() == people+1 and sim.workers.back().house_id != "" and sim.housing.arrivals_on_day == 1, "a hire has a supplied bed outside the daily limit")
+	sim.inventory._take("food",sim.inventory.available("food"))
+	var stock := sim.inventory.stock_total()
+	check(not sim.apply({"cmd":"faction","action":"recruit"}).ok and sim.workers.size() == people+1 and sim.inventory.stock_total()==stock, "a hire cannot spend the reserve or create a worker on failure")

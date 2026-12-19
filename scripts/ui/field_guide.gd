@@ -46,12 +46,14 @@ func _ready() -> void:
 	# Stage 2 (one map): the valley map is the Map button's overview; the guide has no second map.
 	context=_label(col,"",15,Color("#b7c9ac"))
 	col.add_child(HSeparator.new())
-	_label(col,"YOUR FIRST EXPEDITION",19,Color("#dec18a"))
+	_label(col,"OPTIONAL PROJECTS",19,Color("#dec18a"))
 	progress=_label(col,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Move with the thumbstick (WASD on PC). Stop beside resource clusters to collect. On the green HQ pad or at a depot, tap Deposit (Q on PC) to store what you carry. Assign recruits in Faction, choose a building in Build, then claim adjacent land. Your backpack, stockroom are limited.",16)
-	_label(col,"At HQ, use Auto to set trade and repair policies. Tap the speed button to observe at 2× or 4×. Advance to a goal stops and pauses on completion or blockage.",16)
+	_label(col,"Steer through clusters to gather from every nearby node each swing. Deposit at HQ or a Warehouse. Tap your bag or open Hero in the menu to train with surplus resources at HQ.",16)
+	_label(col,"People → Hire costs 4 surplus food and needs a free bed in a supplied home. Use Balance for me once, or Auto jobs to keep staffing the town.",16)
+	_label(col,"Walk to a village stall to trade from your pack. For automatic deliveries, build a Trading post, visit a stall, assign a Trader and create a route in Trade.",16)
+	_label(col,"People → Guards → + forms your squad. Choose Follow me. For a rifle, build a Workshop and unlock Ranged at HQ. Equip the rifle and operate an Ammo bench with scrap.",16)
 	_label(col,"Nests are optional. Nothing attacks while you wait or explore. Walk to a nest and lead a clearing with your Guards when you are ready; the card tells you the result before you start, and Retreat ends a fight at any time. Nobody dies: the hurt rest a night in bed. Protected stock and a minimum healthy population remain.",16,Color("#dfc18e"))
 	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income.",15)
 	_button(col,"Close guide",func():command.emit("close",""))
@@ -113,10 +115,10 @@ func refresh(world) -> void:
 			recommended="scrap"
 			next_action.text="NEXT · Gather %d more scrap" % scrap_need
 	elif not world.faction.first_assigned:
-		next_action.text="NEXT · Manage → People → assign a recruit"
+		next_action.text="TIP · People → Balance for me"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif not build:
-		next_action.text="NEXT · Manage → Build → choose a depot"
+		next_action.text="TIP · A Warehouse shortens deliveries"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.settlement.owned.size()==1:
 		next_action.text="NEXT · Map → tap land next to yours and claim it"

@@ -93,7 +93,7 @@ func _screen_budget(world: World, label: String) -> void:
 	var home: Array = []
 	visible_texts(world.hud.menu, home)
 	world.hud.close_menu()
-	check(home == ["Resume", "Settings", "Save", "Help", "Start over…"], "%s: Home is Resume · Settings · Save · Help · Start over… (%s)" % [label, " · ".join(home)])
+	check(home == ["Resume", "Hero · Traits & weapons", "Settings", "Save", "Help", "Start over…"], "%s: Home is Resume · Hero · Settings · Save · Help · Start over… (%s)" % [label, " · ".join(home)])
 	var everywhere: Array = _all_menu_buttons(world)
 	visible_texts(world.hud.tabs, everywhere)
 	var banned := everywhere.filter(func(t): return t in ["Market", "Army", "Explore", "Chains", "Guards", "Risk", "Valley"])
@@ -153,7 +153,7 @@ func _screens() -> void:
 	world.hud.panel_requested.emit("gear")
 	world._update_hud()
 	check(world.management_open and world.hud.management_tab == "gear" and world.strategy_panel.gear_panel.visible, "the hero row opens the Hero sheet")
-	check((world.strategy_panel.gear_panel.find_children("*", "Label", true, false)[0] as Label).text == "You", "the Hero sheet is titled You")
+	check((world.strategy_panel.gear_panel.find_children("*", "Label", true, false)[0] as Label).text == "Hero", "the Hero sheet is titled Hero")
 	world.set_management(false)
 	# A minute-60-like town: everything revealed, Settlers, villages found, goods made.
 	world.sim.clock.ticks = 36000
@@ -312,7 +312,7 @@ func _tier_gating() -> void:
 	await process_frame
 	var shown := _cards_shown(world)
 	for kind in ["quarry", "flax_field", "loom", "bakery", "brickworks", "tailor"]:
-		check(shown.has(kind) and not shown[kind], "Survivors: the %s card is hidden" % kind)
+		check(shown.has(kind) and shown[kind], "Survivors can see requirements for %s" % kind)
 	for kind in ["gunsmith", "barracks", "armoury"]:
 		check(not shown.has(kind), "%s has no Build card in R1" % kind)
 	check(shown["sawmill"] and shown["camp"], "R1 cards still show")
@@ -323,12 +323,12 @@ func _tier_gating() -> void:
 		for kind in ["quarry", "flax_field", "loom", "bakery"]:
 			check(shown[kind], "%s: the %s card shows" % [tier.capitalize(), kind])
 		for kind in ["brickworks", "tailor"]:
-			check(shown[kind] == (tier == "engineers"), "%s: the %s card %s" % [tier.capitalize(), kind, "shows" if tier == "engineers" else "stays hidden"])
+			check(shown[kind], "%s: the %s card shows" % [tier.capitalize(), kind])
 		for kind in ["gunsmith", "barracks", "armoury"]:
 			check(not ReleaseGate.building_shown(world.sim, kind), "%s: %s stays hidden (R2)" % [tier.capitalize(), kind])
 	world.settlement.tier = "survivors"
 	world.sim.housing.settlement_tier = "survivors"
-	check(not ReleaseGate.good_shown(world.sim, "bread") and not ReleaseGate.good_shown(world.sim, "gun_parts"), "Survivors: V2 goods are hidden")
+	check(ReleaseGate.good_shown(world.sim, "bread") and not ReleaseGate.good_shown(world.sim, "gun_parts"), "Survivors see active production goods")
 	world.inventory.receive_worker("bread", 3)
 	check(ReleaseGate.good_shown(world.sim, "bread"), "a V2 good the town holds is shown")
 	var rows: Array = FactsData.numbers(world.sim)["goods"].map(func(r): return str(r["good"]))

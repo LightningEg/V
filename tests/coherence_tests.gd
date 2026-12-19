@@ -85,7 +85,7 @@ func _run() -> void:
 	check(world.settlement.owned.size()==9 and world.risk.serial==0 and world.faction.healthy_count()==3,"all land reachable without accepting any threat")
 	check(world.resource_nodes.size()==9 and world.sim.resource_nodes.size()==world.sim.fields.order.size(),"claiming spawns no extra nodes (Phase 3: every node is generated once in sim.fields)")
 	check(world.inventory.stock_snapshot()["wood"]>=10 and world.inventory.stock_snapshot()["scrap"]>=6 and world.inventory.stock_snapshot()["food"]>=4,"all claims preserve protected reserves")
-	check(not world.settlement.preview("depot",Vector2i(7,12),true)["ok"],"cross-section footprint cannot bypass per-section limits")
+	check(not world.settlement.preview("depot",Vector2i(7,12),true)["ok"],"a building footprint stays within its section")
 	for i in range(3):
 		check(world.debug_admit_survivor()>=0,"population expansion %d" % (i+1))
 	check(world.faction.living_count()==6 and world.recruits.size()==6,"six survivors")

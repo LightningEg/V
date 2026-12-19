@@ -115,7 +115,7 @@ func _run() -> void:
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()
 	check(sim.autostaff.enabled != was and people.auto_jobs_button.text.contains("ON" if not was else "OFF"), "the Automatic jobs switch flips (%s)" % people.auto_jobs_button.text)
-	check(people.more_box.is_ancestor_of(people.auto_jobs_button), "the Automatic jobs switch sits under More (Advanced)")
+	check(not people.more_box.is_ancestor_of(people.auto_jobs_button), "automatic staffing is on the main People sheet")
 	check(people.balance_button.is_visible_in_tree() and not people.balance_button.disabled, "Balance for me stays visible whether jobs are automatic or not (auto %s)" % sim.autostaff.enabled)
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()

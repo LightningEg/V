@@ -7,17 +7,17 @@ const Scatter := preload("res://scripts/view/look/scatter.gd")
 const Bubbles := preload("res://scripts/view/look/label_bubbles.gd")
 const Props := preload("res://scripts/view/look/world_props.gd")
 ## Daytime light. The day/night code in bootstrap_world.gd reads these instead of its old numbers.
-const SUN_COLOR := Color("#ffd7a3")      # warm late-afternoon key
+const SUN_COLOR := Color("#ffe2bd")      # warm late-afternoon key
 const SUN_ENERGY := 1.35
-const AMBIENT_COLOR := Color("#9aa7b0")  # cool fill against the warm sun
-const AMBIENT_ENERGY := 0.42
+const AMBIENT_COLOR := Color("#b6c5d6")  # cool fill against the warm sun
+const AMBIENT_ENERGY := 0.50
 
 const GROUND_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-uniform vec3 grass : source_color = vec3(0.42, 0.45, 0.28);
+uniform vec3 grass : source_color = vec3(0.36, 0.49, 0.32);
 uniform vec3 dry : source_color = vec3(0.56, 0.52, 0.33);
-uniform vec3 dark : source_color = vec3(0.33, 0.37, 0.23);
+uniform vec3 dark : source_color = vec3(0.27, 0.39, 0.26);
 uniform vec3 dirt : source_color = vec3(0.50, 0.42, 0.30);
 uniform float worn = 0.0;
 uniform vec3 tint : source_color = vec3(0.5);
@@ -29,7 +29,7 @@ float noise(vec2 p){
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
 }
-float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 3; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wpos.xz;
@@ -57,26 +57,31 @@ static func install(world: Node) -> void:
 	Scatter.build(world)
 	Props.build(world)
 
-static var _ground_mats: Array = []
+static var _ground_shader: Shader
 
 ## Seasons: call with 0.0 (none) to 1.0 (full snow) from the existing winter code.
-static func set_winter(amount: float) -> void:
-	for m in _ground_mats:
-		if is_instance_valid(m):
-			(m as ShaderMaterial).set_shader_parameter("winter", clampf(amount, 0.0, 1.0))
+static func set_winter(world: Node, amount: float) -> void:
+	if world.get_meta("snow_amount", -1.0) == amount:
+		return
+	world.set_meta("snow_amount", amount)
+	for mat in world.get_meta("ground_materials", []):
+		mat.set_shader_parameter("winter", amount)
 
-static func _ground_material(worn: float = 0.0, tint: Color = Color(0.5, 0.5, 0.5), tint_mix: float = 0.0) -> ShaderMaterial:
+static func _ground_material(world: Node, worn: float = 0.0, tint: Color = Color(0.5, 0.5, 0.5), tint_mix: float = 0.0) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = GROUND_SHADER
-	mat.shader = sh
+	if _ground_shader == null:
+		_ground_shader = Shader.new()
+		_ground_shader.code = GROUND_SHADER
+	mat.shader = _ground_shader
 	mat.set_shader_parameter("worn", worn)
 	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("tint_mix", tint_mix)
-	_ground_mats.append(mat)
+	world.get_meta("ground_materials").append(mat)
 	return mat
 
 static func apply(world: Node) -> void:
+	world.set_meta("ground_materials", [])
+	world.set_meta("snow_amount", -1.0)
 	var env := world.get("_environment") as Environment
 	if env:
 		env.background_color = Color("#8f8a78")
@@ -103,7 +108,7 @@ static func apply(world: Node) -> void:
 		sun.shadow_blur = 1.6
 	var ground := world.get_node_or_null("Ground")
 	if ground:
-		var mat := _ground_material()
+		var mat := _ground_material(world)
 		for m in ground.find_children("*", "MeshInstance3D", true, false):
 			(m as MeshInstance3D).material_override = mat
 	# Region tiles keep their identity as a soft tint over the textured ground (no flat slabs).
@@ -115,7 +120,7 @@ static func apply(world: Node) -> void:
 			if src == null and mi.mesh and mi.mesh.get_surface_count() > 0:
 				src = mi.get_active_material(0) as StandardMaterial3D
 			var tint := src.albedo_color if src else Color(0.5, 0.5, 0.5)
-			(tile as MeshInstance3D).material_override = _ground_material(0.0, tint, 0.35)
+			(tile as MeshInstance3D).material_override = _ground_material(world, 0.0, tint, 0.35)
 	# The hex flecks are replaced by the shader's own variation.
 	for name in ["RegionGroundPatches", "GroundFlecks"]:
 		var n := world.find_child(name, true, false)
@@ -127,7 +132,7 @@ static func apply(world: Node) -> void:
 		line.albedo_color = Color(0.30, 0.26, 0.17, 0.45)   # grid stays, as quiet worn lines
 		line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var worn := _ground_material(0.45)                    # your land: trampled, not painted
+		var worn := _ground_material(world, 0.45)                    # your land: trampled, not painted
 		for child in territory.get_children():
 			var target: Material = line if String(child.name).begins_with("GridX") else worn
 			for m in child.find_children("*", "MeshInstance3D", true, false):

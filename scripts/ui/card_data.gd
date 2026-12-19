@@ -67,6 +67,12 @@ static func hub_holds_line(world, hid: String) -> String:
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim
 	var content: Dictionary = world.config["content"]
+	var recipes: Array = world.settlement.spec(st.kind).get("recipes", [])
+	if recipes.size() > 1:
+		var empty: bool = st.input_total() == 0 and st.output_total() == 0 and st.progress == 0.0
+		model["steppers"].append({"id":"recipe", "label":"Recipe", "text":name_of(st.recipe_id), "can_minus":empty, "can_plus":empty})
+		if not empty:
+			model["lines"].append("Empty inputs and outputs to switch recipes.")
 	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.work_seconds)}
 	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity]})
 	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity]})
@@ -80,7 +86,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		model["lines"].append(", ".join(names))
 	if str(st.state) != "working":
 		model["lines"].append(ProductionMap.station_reason(sim, st))
-	if not st.recipe_out.is_empty():
+	if not st.recipe_out.is_empty() and sim.inventory.KINDS.has(st.recipe_out.keys()[0]):
 		var product := str(st.recipe_out.keys()[0])
 		var board = sim.job_board
 		var limit: int = board.effective_limit(product)

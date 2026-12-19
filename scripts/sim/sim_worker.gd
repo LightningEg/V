@@ -487,7 +487,7 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
 	var held:=cargo if cargo_kind==chosen else 0
-	return target<0 or int(ledger.stock_snapshot()[chosen])+other+held<target
+	return target<0 or ledger.stock_of(chosen)+other+held<target
 
 func casualty(status: String) -> void:
 	health_status=status

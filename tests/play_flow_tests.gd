@@ -61,8 +61,14 @@ func everyone_stuck(sim: SimWorld) -> bool:
 	return true
 
 func _run() -> void:
+	_sandbox()
+	await _inventory_controls()
+	await _hero_sheet()
 	_full_storage_builds()
+	await _warehouse_and_station()
 	await _sheet_closes_after_place()
+	await process_frame
+	await process_frame
 	print("Play flow (human playtest defects): %d/%d" % [n - fail, n])
 	quit(1 if fail > 0 else 0)
 
@@ -127,19 +133,21 @@ func _sheet_closes_after_place() -> void:
 	world.close_guide()
 	for i in range(5):
 		await process_frame
-	open(world.sim)
-	world.sim.apply({"cmd": "jobs", "action": "balance"})
-	world.faction.first_assigned = true
+	check(not world.settlement.opening_complete(world.faction.first_assigned), "fresh opening checklist is incomplete")
+	world.inventory.receive_worker("wood", 16)
 	world.set_management(true, "build")
 	world._update_hud()
 	for i in range(5):
 		await process_frame
-	check(world.begin_build_mode("shelter"), "fixture: build mode for a Shelter")
+	var shelter: Button = world.strategy_panel.cards["shelter"]
+	check(not shelter.disabled, "a starter building is available in the Build sheet before the opening goal")
+	shelter.pressed.emit()
+	check(world.build_mode.active and world.build_mode.valid, "the Shelter opens with a valid placement before the opening goal")
 	world._update_hud()
 	for i in range(3):
 		await process_frame
 	var placed: bool = world.confirm_build_mode()
-	check(placed, "fixture: the Shelter is placed")
+	check(placed, "the Shelter is placed before the opening goal")
 	check(world.notice.contains("Nobody is a Maker yet"), "a site with nobody to build it says how to start it: %s" % world.notice)
 	for i in range(60):
 		world._update_hud()
@@ -157,4 +165,266 @@ func _sheet_closes_after_place() -> void:
 	world.settlement.revealed[neighbors.places[first]["section"]] = true
 	check(neighbors.found(first) and world.ui_teaching.text_of(trade_step, world) == "Trade with a village", "once a village is found the step is the trade itself")
 	world.queue_free()
+	Save.clear(SAVE_PATH)
+
+
+func _warehouse_and_station() -> void:
+	Save.clear(SAVE_PATH)
+	var world := MAIN.instantiate() as World
+	world.save_path=SAVE_PATH
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	world.autosave_enabled = false
+	var sim := world.sim
+	var town := world.settlement
+	var placed: Array[Vector2i] = []
+	# Add two stores in the starting section using normal placement and distinct footprints.
+	for i in 2:
+		sim.inventory.receive_worker("wood", 20)
+		sim.inventory.receive_worker("scrap", 20)
+		var cell := town.nearest_valid_cell("depot", Vector3(-6.0 + 12.0 * i, 0, -5.0))
+		if town.place("depot", cell, false):
+			placed.append(cell)
+	check(placed.size() == 2 and town.section_of(placed[0]) == town.section_of(placed[1]), "two Warehouses can stand in the same section")
+	if placed.size() < 2:
+		world.queue_free()
+		return
+	var warehouse: Dictionary = town.buildings[1]
+	var holder := town.depot_id(placed[1])
+	var rear := _far_edge(warehouse["rect"], warehouse["access"])
+	world.place_hero(rear)
+	sim.inventory.accept_cargo({"wood": 4})
+	world._update_hud()
+	check(town.holder_id_at(rear) == "" and world.mobile.deposit_button.is_visible_in_tree(), "Warehouse Deposit appears at the side away from its worker entrance")
+	await process_frame
+	var tap := world.mobile.deposit_button.get_global_rect().get_center()
+	world.mobile.touch_action(0, tap, true)
+	world.mobile.touch_action(0, tap, false)
+	check(sim.inventory.holder_stock(holder)["wood"] == 4 and sim.inventory.holder_stock(town.depot_id(placed[0]))["wood"] == 0, "Deposit credits only the nearby Warehouse")
+
+	var mill_cell := town.nearest_valid_cell("sawmill", Vector3(-6, 0, 6))
+	var mill_placed := town.place("sawmill", mill_cell, false)
+	check(mill_placed, "fixture: a sawmill is built (%s)" % town.last_result)
+	if mill_placed:
+		sim.sync_stations()
+		var mill = sim.stations[sim.station_ids()[0]]
+		world.place_hero(_far_edge(town.buildings[0]["rect"], town.buildings[0]["access"]))
+		check(not world._fetch_offered(), "an empty Warehouse cannot offer inputs held elsewhere")
+		world.place_hero(rear)
+		var fetched: Dictionary = sim.apply({"cmd": "hero", "action": "fetch"})
+		check(fetched["ok"] and sim.inventory.cargo_snapshot()["wood"] == 4 and sim.inventory.holder_stock(holder)["wood"] == 0, "the hero can take station inputs from the Warehouse perimeter")
+		var prior := sim.inventory.deposited_snapshot()
+		sim.inventory.accept_cargo({"wood":1})
+		world._update_hud()
+		await process_frame
+		check(world.mobile.supplies_button.is_visible_in_tree(),"Return supplies appears at a Warehouse")
+		tap = world.mobile.supplies_button.get_global_rect().get_center()
+		world.mobile.touch_action(0,tap,true)
+		world.mobile.touch_action(0,tap,false)
+		check(sim.hero_fetch.is_empty() and sim.inventory.holder_stock(holder).wood==4 and sim.inventory.cargo_snapshot().wood==1 and sim.inventory.deposited_snapshot()==prior, "return only reserved goods to the nearby store without counting a new delivery")
+		sim.apply({"cmd":"hero","action":"fetch"})
+		world.place_hero(_far_edge(mill.footprint, mill.point))
+		check(not mill.within_reach(sim.hero.position), "the hero is outside the sawmill's old entrance radius")
+		for i in ceili(mill.work_seconds / sim.fixed_step) + 3:
+			sim.step()
+		check(mill.cycles >= 1 and sim.inventory.cargo_snapshot()["planks"] > 0, "the hero feeds, operates and collects from the sawmill without an assigned Maker")
+		world._refresh_gather_view()
+		check(world.interaction.begins_with("Sawmill"), "the play HUD identifies the machine in reach")
+
+	world._rebuild_buildings()
+	var center: Vector2 = warehouse["rect"].get_center()
+	var stored: Dictionary = world.inventory.holder_stock(holder)
+	world.place_hero(Vector3(center.x, 0.8, center.y))
+	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH), "same-section Warehouses and a hero inside one survive a checkpoint")
+	check(world.settlement.depot_count() == 2 and world.inventory.holder_stock(holder) == stored, "both Warehouses and their stock remain after loading")
+	world.queue_free()
+	Save.clear(SAVE_PATH)
+	await process_frame
+
+## Position half a metre from the edge opposite the worker entrance.
+func _far_edge(rect: Rect2, entrance: Vector3) -> Vector3:
+	var center := rect.get_center()
+	var toward_door := Vector2(entrance.x, entrance.z) - center
+	var point := center
+	if absf(toward_door.x) > absf(toward_door.y):
+		point.x = rect.position.x - 0.5 if toward_door.x > 0 else rect.end.x + 0.5
+	else:
+		point.y = rect.position.y - 0.5 if toward_door.y > 0 else rect.end.y + 0.5
+	return Vector3(point.x, 0.8, point.y)
+
+func _sandbox() -> void:
+	var queue := make(1)
+	for kind in ["house","sawmill","shelter"]:
+		var spot := queue.settlement.nearest_valid_cell(kind,Vector3(-6,0,6))
+		check(queue.settlement.place_or_plan(kind,spot,false,[])=="plan_changed","queue unfunded "+kind)
+	queue.inventory.receive_worker("wood",12)
+	queue.inventory.receive_worker("scrap",8)
+	queue._start_planned_build()
+	check(queue.site_ids().size()==1 and queue.sites[queue.site_ids()[0]].kind=="sawmill" and queue.job_counts().get("maker",0)==0,"without a Maker, the first affordable plan starts")
+	check(queue.settlement.plans.map(func(plan):return plan.kind)==["house","shelter"], "the unstarted plans keep their order")
+	var house: Dictionary = queue.settlement.plans[0]
+	queue.inventory.receive_worker("planks",4)
+	queue.inventory.receive_worker("wood",queue.inventory.free_storage())
+	check(queue.settlement.plan_status(house).contains("4 planks") and queue.settlement.plan_status(house).contains("Storage full"),"queued House reports both missing planks and full storage")
+	var sim := make(1)
+	sim.hero.teleport(Vector3(-9.65,0.8,3.2))
+	for i in 3:
+		sim.add_resource_node("extra_%d" % i, "wood", sim.hero.position + Vector3(0.1*i,0,0))
+	sim.hero.direction = Vector3.LEFT
+	sim.hero.velocity = Vector3.LEFT * 5
+	sim.hero_work.update_gather(sim, sim.strategy.gather_interval())
+	check(sim.inventory.cargo_total()==6, "moving swing gathers all six live targets")
+	sim.hero.route.assign([Vector3.ZERO])
+	check(sim.hero_work.gather_once(sim)==0, "no harvesting on automatic travel")
+	sim.hero.route.clear()
+	sim.inventory.accept_cargo({"wood":13})
+	check(sim.hero_work.gather_once(sim)==1 and sim.inventory.cargo_total()==20, "dense swing respects the last free slot")
+	sim = make(1)
+	sim.inventory.receive_worker("wood",30)
+	sim.inventory.receive_worker("scrap",20)
+	sim.inventory.receive_worker("food",4)
+	check(sim.apply({"cmd":"strategy","action":"claim","cell":Vector2i(1,0)}).ok, "claim with materials before Warehouse, assignment or deposits")
+	sim = make(1)
+	sim.inventory.receive_worker("wood",30)
+	check(sim.place_site("shelter",Vector2i(8,10),false) and sim.place_site("shelter",Vector2i(8,14),false), "overlapping site fixture")
+	sim.hero.teleport(Vector3(-7,0.8,3))
+	sim.inventory.accept_cargo({"wood":10})
+	sim.hero_fetch={"wood":10}
+	sim.hero_work.serve_buildings(sim)
+	var credit := 0.0
+	for site in sim.sites.values():
+		credit += sim.builders_at(site)
+	check(is_equal_approx(credit,1.5) and sim.inventory.cargo_total()==10, "one builder contribution and no station cargo diverted")
+	sim.inventory.accept_cargo({"wood":2})
+	check(sim.hero_work.depositable(sim)==2, "fresh goods stay depositable")
+
+func _hero_sheet() -> void:
+	var w := MAIN.instantiate() as World
+	w.save_path=SAVE_PATH
+	root.add_child(w)
+	w.autosave_enabled=false
+	w.set_physics_process(false)
+	w.player.set_physics_process(false)
+	w.close_guide()
+	w.place_hero(Vector3(0,0.8,4))
+	w.set_management(true,"gear")
+	check(w.strategy_panel.trait_buttons.packing.disabled, "training requires surplus stock")
+	w.inventory.receive_worker("wood",18)
+	w.inventory.receive_worker("scrap",12)
+	w.inventory.receive_worker("planks",12)
+	w.inventory.receive_worker("tools",3)
+	w._update_hud()
+	var base := w.strategy.gather_interval()
+	for branch in w.strategy_panel.trait_buttons:
+		var button: Button = w.strategy_panel.trait_buttons[branch]
+		for rank in [1,2]:
+			check(not button.disabled, "%s rank %d is affordable" % [branch,rank])
+			button.pressed.emit()
+			check(w.strategy.traits[branch]==rank, "the training button learns the chosen rank")
+		check(button.disabled and not w.strategy_command("train",branch), "maximum rank cannot be bought twice")
+	check(w.inventory.cargo_capacity==30 and is_equal_approx(w.strategy.gather_interval()*1.2,base), "rank two adds 10 slots and 20 percent gathering speed")
+	w.inventory.accept_cargo({"wood":23})
+	w.sim.hero_fetch={"wood":2}
+	var data:=Save.capture(w)
+	var staged:=Save.decode(data.duplicate(true),w.config)
+	check(not staged.is_empty() and staged.strategy.traits==w.strategy.traits and staged.inventory.cargo_capacity==30 and staged.data.gear.fetch.wood==2, "training, extended pack and station goods survive decode")
+	var bad:=data.duplicate(true)
+	bad.gear.traits.packing=3
+	check(Save.decode(bad,w.config).is_empty(), "invalid training rejected")
+	bad=data.duplicate(true)
+	bad.gear.fetch.wood=24
+	check(Save.decode(bad,w.config).is_empty(), "fetched amount cannot exceed carried goods")
+	w.set_management(false)
+	var filler := w.inventory.receive_worker("scrap",w.inventory.free_storage()-1)
+	w._update_hud()
+	w.mobile.supplies_button.pressed.emit()
+	check(w.inventory.cargo_snapshot().wood==22 and w.sim.hero_fetch.wood==1, "return only what fits at HQ")
+	check(not w.sim.apply({"cmd":"hero","action":"return_supplies"}).ok and w.sim.hero_fetch.wood==1, "full HQ keeps the rest reserved")
+	w.inventory.take_from_holder(w.inventory.HQ_ID,"scrap",filler)
+	w.inventory.remove_cargo("wood",22)
+	w.sim.hero_fetch.clear()
+	data=Save.capture(w)
+	data.schema=33
+	data.gear.erase("traits")
+	data.gear.erase("fetch")
+	staged=Save.decode(data,w.config)
+	check(not staged.is_empty() and staged.inventory.cargo_capacity==20 and staged.strategy.traits.packing==0, "v33 loads with base traits")
+	w.set_management(false)
+	w.inventory.receive_worker("wood",20)
+	w.inventory.receive_worker("scrap",16)
+	var cell := w.settlement.nearest_valid_cell("workshop",Vector3(-6,0,6))
+	if w.settlement.place("workshop",cell,false):
+		w.sim.sync_stations()
+		w.selection={"type":"building","id":0}
+		w._card_action("recipe_down")
+		var station = w.sim.stations[w.sim.station_ids()[0]]
+		check(station.recipe_id=="hero_pack_3","Workshop card can select crafted pack recipes")
+		w._card_action("recipe_up")
+		w.place_hero(station.point)
+		station.accept_input("planks",1)
+		station.accept_input("metal",1)
+		w.sim.tick_stations(1.0)
+		check(is_equal_approx(station.progress,1.2),"Craftsmanship works at a single-spot station")
+	else:
+		check(false,"Workshop fixture")
+	w.set_management(true,"faction")
+	check(w.faction_panel.hire_button.disabled,"People explains missing housing")
+	for good in ["wood","planks","food"]:
+		w.inventory.receive_worker(good,15)
+	var home := w.settlement.nearest_valid_cell("house",Vector3(6,0,6))
+	check(w.settlement.place("house",home,false),"hire fixture has a house")
+	var housing = w.sim.housing
+	for id in housing.house_ids():
+		var house: Dictionary = housing.building_of(id)
+		for good in housing.daily_need(house):
+			housing.accept(id,good,housing.buffer_cap(house,good))
+	housing.refresh()
+	w._update_hud()
+	var people := w.sim.workers.size()
+	check(not w.faction_panel.hire_button.disabled,"People enables hiring for a supplied bed")
+	w.faction_panel.hire_button.pressed.emit()
+	check(w.sim.workers.size()==people+1 and w.recruits.size()==people+1,"People adds a visible recruit")
+	w.queue_free()
+	await process_frame
+
+func _inventory_controls() -> void:
+	Save.clear(SAVE_PATH)
+	var w := MAIN.instantiate() as World
+	w.save_path=SAVE_PATH
+	root.add_child(w)
+	w.autosave_enabled=false
+	w.set_physics_process(false)
+	w.player.set_physics_process(false)
+	w.close_guide()
+	w.inventory.receive_worker("wood",20)
+	w.inventory.accept_cargo({"planks":7})
+	w.sim.hero_fetch={"planks":4}
+	w.hud.toggle_menu()
+	w.hud.menu_buttons.inventory.pressed.emit()
+	var h=w.hud
+	check(h.inventory_open() and h.inventory_good=="wood","Inventory opens directly from the menu")
+	var before:=w.inventory.stock_of("wood")
+	h.inventory_amount.value=2
+	h.inventory_delete.pressed.emit()
+	var dialog=w.get_node("ConfirmDiscard")
+	check(dialog.visible and w.inventory.stock_of("wood")==before,"deletion requires confirmation")
+	dialog.canceled.emit()
+	await process_frame
+	await process_frame
+	check(w.inventory.stock_of("wood")==before,"cancel keeps the stock")
+	h.inventory_delete.pressed.emit()
+	w.get_node("ConfirmDiscard").confirmed.emit()
+	await process_frame
+	await process_frame
+	check(w.inventory.stock_of("wood")==before-2,"delete takes exactly the selected quantity")
+	h.inventory_tabs.cargo.pressed.emit()
+	h.inventory_max.pressed.emit()
+	check(h.inventory_good=="planks" and h.inventory_amount.value==3,"Max excludes reserved supplies")
+	h.inventory_delete.pressed.emit()
+	w.get_node("ConfirmDiscard").confirmed.emit()
+	check(w.inventory.cargo_snapshot().planks==4 and h.inventory_delete.disabled,"reserved station planks remain in the bag")
+	check(w.sim.apply({"cmd":"cache","action":"discard","source":"cargo","kind":"planks","amount":99}).moved==0,"direct discard also respects fetched goods")
+	w.queue_free()
+	await process_frame
 	Save.clear(SAVE_PATH)

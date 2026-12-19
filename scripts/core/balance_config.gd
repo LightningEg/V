@@ -83,7 +83,7 @@ static func validate(data: Dictionary) -> String:
 	var gather: Dictionary = data["gather"]
 	var economy: Dictionary = data["economy"]
 	var combat: Dictionary = data["combat"]
-	for key in ["radius", "max_targets", "units_per_target", "swing_seconds", "stationary_speed"]:
+	for key in ["radius", "units_per_target", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
 	if not gather.get("nodes") is Dictionary or not _positive(gather["nodes"].get("reach")):
@@ -121,11 +121,11 @@ static func validate(data: Dictionary) -> String:
 		total += int(amount)
 	if total > int(economy["storage_capacity"]):
 		return "Initial stock exceeds capacity"
-	for pair in [[player, "max_hp"], [player, "retreat_hp"], [player, "backpack_capacity"], [gather, "max_targets"], [gather, "units_per_target"], [economy, "storage_capacity"], [combat, "melee_damage"], [combat, "walker_hp"], [combat, "walker_damage"], [combat, "walker_count"]]:
+	for pair in [[player, "max_hp"], [player, "retreat_hp"], [player, "backpack_capacity"], [gather, "units_per_target"], [economy, "storage_capacity"], [combat, "melee_damage"], [combat, "walker_hp"], [combat, "walker_damage"], [combat, "walker_count"]]:
 		if fmod(float(pair[0][pair[1]]), 1.0) != 0.0:
 			return "Expected integer: " + str(pair[1])
-	if int(gather["max_targets"]) > 3:
-		return "P1 supports at most three gathering targets"
+	if int(gather["units_per_target"]) != 1:
+		return "Each gathering swing takes one unit per node"
 	var objectives: Dictionary = data["objectives"]
 	if not objectives.get("first_deposit") is Dictionary:
 		return "Missing first deposit objective"
@@ -171,7 +171,7 @@ static func validate(data: Dictionary) -> String:
 		if not data.get(key) is Dictionary:
 			return "Missing P3 section: "+key
 	var strategy: Dictionary=data["strategy"]
-	if not _positive(strategy.get("regional_work_factor")) or float(strategy["regional_work_factor"])>1.0 or not _positive(strategy.get("max_depots")) or int(strategy["max_depots"])>9:
+	if not _positive(strategy.get("regional_work_factor")) or float(strategy["regional_work_factor"])>1.0:
 		return "Invalid regional balance"
 	if not _positive(strategy.get("demolition_refund")) or float(strategy["demolition_refund"])>1.0:
 		return "Invalid demolition refund"

@@ -322,7 +322,7 @@ func _build_mode() -> void:
 		check(false, "build mode exists")
 		return
 	world.begin_build_mode("well")
-	check(not world.build_mode.valid and world.build_mode.reason.contains("deliver wood and scrap"), "before the opening goal the outline says what to do first")
+	check(world.build_mode.valid, "the starter building outline is valid before the opening goal")
 	world.cancel_build_mode()
 	world.inventory._deposited["wood"] = 40
 	world.inventory._deposited["scrap"] = 40

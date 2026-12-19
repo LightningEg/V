@@ -264,7 +264,7 @@ func _whats_new(world: World) -> void:
 	town.tier = "settlers"
 	var toasts: Array = world.rhythm.on_event(world, {"type": "tier_reached", "tier": "settlers"})
 	var text := str(toasts[0][0]) if not toasts.is_empty() else ""
-	check(text.begins_with("New to build: ") and text.contains("Lamp post"), "reaching Settlers names what can now be built (%s)" % text)
+	check(text.is_empty(), "population promotion does not announce retired or unlocked buildings (%s)" % text)
 	check(not text.contains("Barracks") and not text.contains("Gunsmith"), "R2 buildings stay hidden (ReleaseGate)")
 	check(world.rhythm.on_event(world, {"type": "tier_reached", "tier": "settlers"}).is_empty(), "nothing new twice")
 	var had: bool = town.blueprints.has("smelter")

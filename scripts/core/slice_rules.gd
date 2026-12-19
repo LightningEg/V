@@ -6,13 +6,13 @@ static func planar_delta(origin: Vector3, target: Vector3) -> Vector3:
 	delta.y = 0.0
 	return delta
 
-static func nearby(origin: Vector3, records: Array, radius: float, maximum: int) -> Array:
+static func nearby(origin: Vector3, records: Array, radius: float, maximum: int, fields = null) -> Array:
 	var candidates: Array = []
 	if radius <= 0.0 or maximum <= 0:
 		return candidates
 	for record in records:
 		var distance_sq := planar_delta(origin, record["position"]).length_squared()
-		if distance_sq <= radius * radius:
+		if distance_sq <= radius * radius and (fields == null or fields.units_of(str(record["id"])) > 0):
 			candidates.append({"record": record, "distance": distance_sq})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["distance"] == b["distance"]:

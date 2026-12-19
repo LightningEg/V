@@ -1,7 +1,9 @@
-# Project Outpost — Demo v0.20
-A low-stress, Android-first 3D strategy and automation sandbox. Godot 4.4.1 standard, portrait touch controls, original refined low-poly assets, field minimap and navigation feedback. P0–P11 implemented; **684/684 automated checks passed**. Playable demo candidate, not a production store release.
+# Project Outpost — sandbox development build
+An Android-first 3D strategy and automation sandbox built with Godot 4.4.1. [Field guide, current controls and completion plan](logs/16_OUTPOST_GAMEPLAN.md). The v0.20 downloads below predate these changes.
 
 ## Developer / AI handoff
+[Sandbox design review and proposed roadmap](logs/15_SANDBOX_GAMEPLAN.md)
+
 Start with [logs/README.md](logs/README.md) for the curated project knowledge base: design, mechanics, balance, architecture, asset provenance, decisions, CI and next-work checklist. [AGENTS.md](AGENTS.md) defines the contribution workflow. Keep the knowledge base current as the game evolves.
 
 For the trading-valley branch, the developer blueprint maps all 36 regions of seed 41 and traces a shipment from production to sale and return. [Gameplay map and implementation briefs](logs/12_VALLEY_BLUEPRINT.md)
@@ -11,15 +13,16 @@ For the trading-valley branch, the developer blueprint maps all 36 regions of se
 [Windows preview](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039784553) · [Rendered screenshots](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16039673130) · [Test evidence](https://github.com/LightningEg/V/actions/runs/47774968551/artifacts/16040645172) · [Verified CI](https://github.com/LightningEg/V/actions/runs/47774968551).
 
 ## First expedition
-1. Open the Map / Field Guide. Follow the recommended missing resource or choose Walk to wood, stop beside the nodes, then Return HQ to deposit. Repeat for scrap. The first goal is 12 wood and 8 scrap delivered.
-2. Manage HQ → Faction: assign recruits to gather wood, scrap or food; set production targets. Build a depot or guard post from surplus materials.
-3. Claim an adjacent territory. New regions offer distinct benefits and finite market batches. Recovery payment can substitute extra surplus wood for missing gold on specific claims or recruits.
-4. Gear: invest in personal tools, logistics, equipment and armor. Backpack capacity trades off with speed and ammunition reserve. Workshop unlocks ranged crafting; finite ammunition falls back to melee, and the HQ locker stores existing rounds.
-5. Auto: optionally enable policies at safe HQ. Configure buy/sell/off, keep levels, gold floor and a finite purchase allowance. Select 1×/2×/4× worker simulation or advance toward a stock/gold/production/repair objective. The run pauses at success, blockage, 45s stall or 120 simulated seconds.
-6. Explore at your own pace. Walk to the safe nest approach, enter manually and opt in to fight. Retreat when desired; choose finite raids at HQ only when ready. Recover by repairing the gate, treating injuries or replacing recruits. No automatic danger or offline resource production.
+1. Move through wood, food or scrap clusters. Each swing collects from every live node in reach up to available bag space. Tap Deposit at HQ or a nearby Warehouse.
+2. Open Build whenever you want. A funded plan starts without a Maker and can pass an unfunded plan. Supply and work the site yourself or use People → Auto jobs. Balance for me adjusts assignments once.
+3. Stop beside a machine to work. Take for stations collects available inputs at storage. Return supplies unloads only reserved cargo. Tap an empty Workshop to switch recipes.
+4. Hire from People for four surplus food and a free supplied bed. At HQ, open Hero to train Packing, Fieldcraft or Craftsmanship. Use Guards + and Follow me in People for an escort.
+5. Discover a village and walk to the stall to trade from your pack. Use a Trading Post for automatic routes. Direct claims and ordinary production can proceed without completing the opening checklist or reaching a population tier.
+
+Use **≡ → Inventory → Storage or Backpack** to choose a good and quantity. Delete asks for confirmation and keeps protected supplies. Build → Plans shows shortages.
 
 ## Controls and persistence
-Floating thumbstick; second finger can hold attack while moving. Desktop WASD/arrows, Space, E engage, F toggle auto, R retreat/return, M map, Esc pause/close map. Map routes use existing navigation and physical walking, not teleportation; gold breadcrumbs mark the route and manual movement cancels. A read-only minimap appears in the peaceful field, while the player locator remains visible through scenery. Map pauses gameplay; cannot open during an accepted fight. HQ has automatic deposit and personal healing; depots deposit only. Menus close while moving away from HQ. Local saves preserve resources, land, buildings, faction, gear, risk and policy budgets; schema 3 supports schema 1/2 migration. Resume paused at 1×; Cache → Restart confirms deletion.
+Use the thumbstick or WASD to move. Resume a loaded game to open Hero. Saves use schema 34 and include training and carried station supplies. Automatic jobs start off. Combat is voluntary and there is no offline simulation.
 
 ## Safety contract
 No automatic raids, passive upkeep, time gates or offline losses. Accepted settlement raids lose at most 25 gate HP, 20% exposed resources and one recruit per encounter; at most two deaths before full replacement and recovery. A minimum of two healthy recruits survives. Protected reserves, HQ, technology, cache, cargo and treasury remain safe. Retreat from the nest or field patrol does not harm settlement resources. Gate and treatment each have two material routes. Combat is optional throughout territory expansion.

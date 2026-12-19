@@ -280,13 +280,13 @@ func _jobs_default_and_balance(world: World) -> void:
 	check(people.balance_button.custom_minimum_size.y >= 48.0 and people.balance_button.size.y >= 48.0, "Balance for me is at least 48 px tall (%.0f)" % people.balance_button.size.y)
 	var skin = people.balance_button.get_theme_stylebox("normal")
 	check(skin is StyleBoxFlat and (skin as StyleBoxFlat).bg_color == Color("#d6b04a"), "Balance for me has the primary (accent) style")
-	check(people.more_box.is_ancestor_of(people.auto_jobs_button) and not people.auto_jobs_button.is_visible_in_tree(), "the Automatic jobs switch lives inside More (hidden until More opens)")
+	check(people.auto_jobs_button.is_visible_in_tree() and not people.more_box.is_ancestor_of(people.auto_jobs_button), "automatic staffing is visible beside Balance")
 	people.more_toggle.pressed.emit()
 	await process_frame
 	check(people.auto_jobs_button.is_visible_in_tree() and people.auto_jobs_button.text.contains("OFF"), "opening More shows the switch, reading OFF (%s)" % people.auto_jobs_button.text)
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()
-	check(world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("ON"), "the switch inside More still turns automatic jobs on (%s)" % people.auto_jobs_button.text)
+	check(world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("ON"), "the switch turns automatic jobs on (%s)" % people.auto_jobs_button.text)
 	check(people.balance_button.is_visible_in_tree(), "Balance for me stays visible while jobs are automatic")
 	# Balance while automatic jobs are on runs one balance and leaves automatic jobs on.
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "unassigned"})
@@ -563,7 +563,7 @@ func _keep_stepper(world: World) -> void:
 func _save_migration(world: World) -> void:
 	var cfg := Config.load_data()
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 33 and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "the save is schema 30 (Stage 2 one combat; v29 protected cargo in transit); v26, v27 and v28 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "schema 34 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 26
 	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}

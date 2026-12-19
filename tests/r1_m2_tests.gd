@@ -570,5 +570,5 @@ func _clean_rules() -> void:
 	world.set_management(true, "faction")
 	world._update_hud()
 	await process_frame
-	check(world.faction_panel.job_rows["guard"]["root"].visible == world.sim.nests_revealed(), "the Guards row waits for a nest")
+	check(world.faction_panel.job_rows["guard"]["root"].visible, "a squad can be prepared before scouting")
 	world.queue_free()

@@ -124,7 +124,7 @@ func _run() -> void:
 	var total_before:=ledger.stock_total()
 	check(town.claim(Vector2i(0,1),true) and ledger.stock_total()==total_before-int(payment["wood"])-int(payment["scrap"])-int(payment["food"]),"claim consumes exactly its goods cost")
 	check(town.regional_factor("wood")==0.85 and town.regional_factor("scrap")==1.0,"regional specialization only affects intended work")
-	check(not town.place("depot",Vector2i(8,14),false),"second depot in same section blocked")
+	check(town.place("depot",Vector2i(8,14),false),"second depot fits in the same section")
 	# Real dynamic route segments and actor travel, not a vacuous all() on an empty route.
 	var from:=Vector3(10,0,-6.5)
 	var route:=town.worker_path(from,Vector3(10,0,-16.5))

@@ -116,7 +116,7 @@ func _wo07() -> void:
 			shop = sid
 	var pin: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": shop})
 	var problem: String = sim.job_board.pin_problem(sim.workers[1])
-	check(pin["ok"] and problem.begins_with("Waiting: not eligible"), "an ineligible pin is reported as a fact, not silently ignored: " + problem)
+	check(pin["ok"] and problem.is_empty(), "a first-tier worker can pin to the Workshop: " + problem)
 	# (+)/(-) on the building.
 	sim.apply({"cmd": "jobs", "action": "workplace", "id": 1, "target": ""})
 	var plus: Dictionary = sim.apply({"cmd": "jobs", "action": "staff", "target": ids["sawmill"], "delta": 1})
@@ -217,7 +217,7 @@ func _wo15() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.role_counts.size() == 6 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer") and panel.role_counts.has("trader") and not panel.job_rows["guard"]["root"].visible, "the People panel has a row for every job (Unassigned, Gatherer, Hauler, Maker, Trader; Guard hidden until a nest is revealed)")
+	check(panel.role_counts.size() == 6 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer") and panel.role_counts.has("trader") and panel.job_rows["guard"]["root"].visible, "the People panel has a row for every job (Unassigned, Gatherer, Hauler, Maker, Trader; Guard available from the start)")
 	check(panel.people_labels.size() == world.sim.workers.size() and not panel.people_rows.visible and not "worker_selects" in panel, "one tappable row per person in a collapsed list; no per-person role dropdowns (M1-12)")
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
@@ -269,7 +269,7 @@ func _wo10() -> void:
 	for r in rows:
 		if str(r["id"]).begins_with("workshop"):
 			why = str(r["why"])
-	check(why.contains("operators must be Settlers") and why.contains("hero"), "an ineligible station shows why nobody can operate it, naming the hero: " + why)
+	check(why.is_empty() and rows.any(func(r): return str(r["id"]).begins_with("workshop")), "Workshop facts no longer report tier locks: " + why)
 	var steps: String = world._engineers_steps()
 	check(steps.begins_with("1 Upgrade a house to L2") and steps.contains("2 Tools") and steps.contains("3 Medicine"), "the Engineers sub-steps are listed in order")
 	world.settlement.blueprints["smelter"] = true

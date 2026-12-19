@@ -50,11 +50,11 @@ static func _zeros() -> Dictionary:
 
 func _init(carry: int = 20, storage: int = 80, initial: Dictionary = {}) -> void:
 	cargo_capacity = maxi(0, carry)
-	_holders[HQ_ID] = {"capacity": maxi(0, storage), "stock": _zeros(), "position": Vector3(0, 0, 4)}
+	_holders[HQ_ID] = {"capacity": maxi(0, storage), "stock": _zeros(), "total": 0, "position": Vector3(0, 0, 4)}
 	_order.append(HQ_ID)
 	for kind in KINDS:
 		var amount := clampi(int(initial.get(kind, 0)), 0, storage_capacity - stock_total())
-		_holders[HQ_ID]["stock"][kind] = amount
+		_change_holder_stock(HQ_ID, kind, amount)
 
 # --- holders -----------------------------------------------------------------
 func holder_ids() -> Array:
@@ -67,9 +67,7 @@ func holder_capacity(id: String) -> int:
 	return int(_holders[id]["capacity"]) if _holders.has(id) else 0
 
 func holder_total(id: String) -> int:
-	if not _holders.has(id):
-		return 0
-	return _sum(_holders[id]["stock"])
+	return int(_holders[id]["total"]) if _holders.has(id) else 0
 
 func holder_free(id: String) -> int:
 	return maxi(0, holder_capacity(id) - holder_total(id))
@@ -113,7 +111,7 @@ func set_holder_capacity(id: String, capacity: int) -> bool:
 func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> bool:
 	if id.is_empty() or _holders.has(id) or capacity < 0:
 		return false
-	_holders[id] = {"capacity": capacity, "stock": _zeros(), "position": position, "filter": []}
+	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position, "filter": []}
 	_order.append(id)
 	return true
 
@@ -140,7 +138,7 @@ func remove_holder(id: String) -> bool:
 			ok = false
 	if not ok:
 		for other in backup:
-			_holders[other]["stock"] = backup[other]
+			_replace_holder_stock(other, backup[other])
 		_holders[id] = removed
 		_order.insert(position, id)
 		return false
@@ -151,7 +149,7 @@ func take_from_holder(id: String, kind: String, amount: int) -> int:
 	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
 		return 0
 	var moved := mini(amount, mini(int(_holders[id]["stock"][kind]), available(kind)))
-	_holders[id]["stock"][kind] -= moved
+	_change_holder_stock(id, kind, -moved)
 	return moved
 
 ## Stage 1: take goods out of a holder to carry them into another storage holder (a Camp's store into a
@@ -170,7 +168,7 @@ func move_out(id: String, kind: String, amount: int) -> Dictionary:
 	var free_before := available(kind)
 	var moved := mini(amount, int(_holders[id]["stock"][kind]))
 	var guarded := maxi(0, moved - free_before)
-	_holders[id]["stock"][kind] -= moved
+	_change_holder_stock(id, kind, -moved)
 	_moving[kind] += guarded
 	return {"moved": moved, "protected": guarded}
 
@@ -235,7 +233,7 @@ func take_reserved(holder_id: String, kind: String, amount: int, site_id: String
 	var moved := mini(amount, mini(promised, int(_holders[holder_id]["stock"][kind])))
 	if moved <= 0:
 		return 0
-	_holders[holder_id]["stock"][kind] -= moved
+	_change_holder_stock(holder_id, kind, -moved)
 	_site_reserved[site_id][kind] = promised - moved
 	return moved
 
@@ -259,7 +257,7 @@ func restore_site_reservations(data: Dictionary) -> bool:
 				return false
 			sums[kind] += int(data[id][kind])
 	for kind in KINDS:
-		if sums[kind] > _total_of(kind) + int(_moving[kind]):
+		if sums[kind] > stock_of(kind) + int(_moving[kind]):
 			return false
 	_site_reserved = data.duplicate(true)
 	return true
@@ -299,7 +297,7 @@ func restore_holder_stock(data: Dictionary) -> bool:
 		var fresh := _zeros()
 		for kind in KINDS:
 			fresh[kind] = int(data[id]["stock"][kind])
-		_holders[id]["stock"] = fresh
+		_replace_holder_stock(id, fresh)
 	return true
 
 ## Place a legacy shared total: HQ first, overflow into depots in build order.
@@ -310,36 +308,53 @@ func load_shared_stock(stock: Dictionary) -> bool:
 	if total > storage_capacity:
 		return false
 	for id in _order:
-		_holders[id]["stock"] = _zeros()
+		_replace_holder_stock(id, _zeros())
 	for kind in KINDS:
 		var left := int(stock.get(kind, 0))
 		left -= _put(kind, left)
 	return true
 
-func _total_of(kind: String) -> int:
+## Keep holder occupancy beside its stock so capacity checks do not scan every good.
+func _change_holder_stock(id: String, kind: String, delta: int) -> void:
+	_holders[id]["stock"][kind] += delta
+	_holders[id]["total"] += delta
+
+func _replace_holder_stock(id: String, stock: Dictionary) -> void:
+	_holders[id]["stock"] = stock
+	_holders[id]["total"] = _sum(stock)
+
+## Count one good without assembling a snapshot of every good.
+func stock_of(kind: String) -> int:
 	var total := 0
 	for id in _order:
-		total += int(_holders[id]["stock"][kind])
+		var stock: Dictionary = _holders[id]["stock"]
+		total += int(stock.get(kind, 0))
 	return total
 
 ## Add up to amount into holders in order (HQ first). Returns units placed.
 func _put(kind: String, amount: int, only: String = "") -> int:
 	var left := amount
 	for id in (_order if only.is_empty() else [only]):
+		if left == 0:
+			break
 		if not _holders.has(id) or not accepts(id, kind):
 			continue
 		var room := mini(left, holder_free(id))
-		_holders[id]["stock"][kind] += room
-		left -= room
+		if room > 0:
+			_change_holder_stock(id, kind, room)
+			left -= room
 	return amount - left
 
 ## Remove up to amount from holders in order (HQ first). Returns units removed.
 func _take(kind: String, amount: int) -> int:
 	var left := amount
 	for id in _order:
+		if left == 0:
+			break
 		var have := mini(left, int(_holders[id]["stock"][kind]))
-		_holders[id]["stock"][kind] -= have
-		left -= have
+		if have > 0:
+			_change_holder_stock(id, kind, -have)
+			left -= have
 	return amount - left
 
 func cargo_total() -> int:
@@ -353,8 +368,8 @@ static func _sum(stack: Dictionary) -> int:
 
 func stock_total() -> int:
 	var total := 0
-	for kind in KINDS:
-		total += _total_of(kind)
+	for id in _order:
+		total += holder_total(id)
 	return total
 
 func cargo_snapshot() -> Dictionary:
@@ -363,7 +378,7 @@ func cargo_snapshot() -> Dictionary:
 func stock_snapshot() -> Dictionary:
 	var snapshot := {}
 	for kind in KINDS:
-		snapshot[kind] = _total_of(kind)
+		snapshot[kind] = stock_of(kind)
 	return snapshot
 
 func deposited_snapshot() -> Dictionary:
@@ -462,7 +477,7 @@ func available(kind: String) -> int:
 		return 0
 	# Protected goods in a mover's hands still count against the reserve and the promises, but
 	# never more than what physically sits in the holders can be spent.
-	var physical := _total_of(kind)
+	var physical := stock_of(kind)
 	return maxi(0, mini(physical, physical + int(_moving[kind]) - int(reserves.get(kind,0)) - site_reserved_total(kind)))
 
 ## Worker drop-off. With a holder id the goods go into that holder only (partial
@@ -502,7 +517,7 @@ func transact(costs: Dictionary, rewards: Dictionary) -> bool:
 		var wanted := int(rewards.get(kind,0))
 		if _put(kind, wanted) != wanted:
 			for id in backup:
-				_holders[id]["stock"] = backup[id]
+				_replace_holder_stock(id, backup[id])
 			return false
 	return true
 
