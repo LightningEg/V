@@ -95,7 +95,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		if order>0:
 			var target: int = board.effective_limit(product)
 			var stored: int = sim.inventory.stock_of(product)
-			model.lines.append("%s in storage · %d/%d" % [name_of(product),stored,target])
+			model.lines.append("%s · %d stored · target %d" % [name_of(product),stored,target])
 			if target<order:
 				model.lines.append("Raise the base limit for a larger order.")
 			elif target>order:
@@ -112,7 +112,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 						source = " (%s or trade)" % name_of(makers[0].building)
 				missing.append("%d %s%s" % [needs[good],good,source])
 			if not missing.is_empty():
-				model.lines.append("Order inputs · " + ", ".join(missing))
+				model.lines.append("All orders need · " + ", ".join(missing))
 			elif stored<target and sim.inventory.free_storage()==0:
 				model.lines.append("Storage full · free space in Inventory")
 			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order"})

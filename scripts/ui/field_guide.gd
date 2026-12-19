@@ -51,6 +51,7 @@ func _ready() -> void:
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
 	_label(col,"Steer through clusters to gather from every nearby node each swing. Deposit at HQ or a Warehouse. Tap your bag or open Hero in the menu to train with surplus resources at HQ.",16)
+	_label(col,"Menu → Inventory shows what you can use and what is protected. Select a machine and raise Maintain to have workers replace goods as you spend them.",16)
 	_label(col,"People → Hire costs 4 surplus food and needs a free bed in a supplied home. Use Balance for me once, or Auto jobs to keep staffing the town.",16)
 	_label(col,"Walk to a village stall to trade from your pack. For automatic deliveries, build a Trading post, visit a stall, assign a Trader and create a route in Trade.",16)
 	_label(col,"People → Guards → + forms your squad. Choose Follow me. For a rifle, build a Workshop and unlock Ranged at HQ. Equip the rifle and operate an Ammo bench with scrap.",16)
@@ -104,7 +105,7 @@ func refresh(world) -> void:
 		var scrap_need:=maxi(0,int(goals["scrap"])-int(stock["scrap"])-int(bag["scrap"]))
 		if world.inventory.free_storage()==0:
 			recommended="" if world.in_safe_zone() else "hq"
-			next_action.text="NEXT · Free HQ storage using Cache or trade"
+			next_action.text="TIP · Trade surplus or open Menu → Inventory"
 		elif world.inventory.cargo_total()>=world.inventory.cargo_capacity or (wood_need==0 and scrap_need==0):
 			recommended="" if world.in_safe_zone() else "hq"
 			next_action.text="NEXT · Walk to the HQ pad and tap Deposit"

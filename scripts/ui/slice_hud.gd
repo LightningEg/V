@@ -12,7 +12,11 @@ signal inventory_requested
 signal discard_requested(kind: String, source: String, amount: int)
 var inventory_source := "stock"
 var inventory_good := ""
-var inventory_goods: Array = []
+var inventory_items := {}
+var inventory_capacity: Label
+var inventory_meter: ProgressBar
+var inventory_scroll: ScrollContainer
+var inventory_grid: GridContainer
 var inventory_amount: SpinBox
 var inventory_title: Label
 var inventory_detail: Label
@@ -52,7 +56,8 @@ var quiet_world := false
 ## Units per good that cannot be spent (protected reserve + site promises); set by the world.
 var held_back: Dictionary = {}
 var clock_label: Label
-var season_glyph: Label
+var season_glyph: Control
+var _night := false
 var resource_strip: HBoxContainer
 var hud_rows: VBoxContainer
 var status_column: VBoxContainer
@@ -123,13 +128,17 @@ func _ready() -> void:
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
-	season_glyph = _line(top, "", 17)
+	season_glyph = Control.new()
+	season_glyph.custom_minimum_size = Vector2(24,24)
+	season_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	season_glyph.draw.connect(_draw_clock)
+	top.add_child(season_glyph)
 	clock_label = _line(top,"OUTPOST",17,Color("#e8c681"))
 	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clock_label.size_flags_stretch_ratio = 1.6
+	clock_label.size_flags_stretch_ratio = 1.95
 	speed_button=_button(top,"1×",func():speed_command.emit(),48)
 	pause_button = _button(top,"Pause",func(): pause_command.emit(),48)
-	menu_button = _button(top, "≡", func(): toggle_menu(), 48)
+	menu_button = _button(top, "Menu", func(): toggle_menu(), 48)
 	menu_button.tooltip_text = "Menu"
 	var resources := HBoxContainer.new()
 	column.add_child(resources)
@@ -322,27 +331,39 @@ func _build_menu() -> void:
 	close_menu()
 
 func _build_inventory(page: VBoxContainer) -> void:
+	page.add_theme_constant_override("separation", 6)
+	var header := HBoxContainer.new()
+	page.add_child(header)
+	_line(header, "Inventory", 20, Color("#ffe2a2")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := _button(header,"Back",func(): _show_menu_page("home"),48)
+	back.custom_minimum_size.x = 96
+	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tabs_row := HBoxContainer.new()
 	page.add_child(tabs_row)
 	for source in ["stock","cargo"]:
 		var tab := _button(tabs_row, "Storage" if source=="stock" else "Backpack", func():
 			inventory_source=source
 			inventory_good=""
+			inventory_scroll.scroll_vertical=0
 			inventory_requested.emit(), 48)
 		inventory_tabs[source]=tab
 		tab.toggle_mode=true
-	var goods_row := HBoxContainer.new()
-	page.add_child(goods_row)
-	var prev := _button(goods_row,"‹",func(): _cycle_good(-1),48)
-	inventory_title=_line(goods_row,"",16)
-	inventory_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	inventory_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var next := _button(goods_row,"›",func(): _cycle_good(1),48)
-	for b in [prev,next]:
-		b.size_flags_horizontal=Control.SIZE_FILL
-		b.custom_minimum_size.x=48
-		b.add_theme_font_size_override("font_size",24)
-	inventory_detail=_line(page,"",15,Color("#e8c681"))
+	inventory_capacity = _line(page, "", 16)
+	inventory_meter = _bar(page, Color("#78c7a3"))
+	inventory_meter.custom_minimum_size.y = 8
+	inventory_scroll = ScrollContainer.new()
+	inventory_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	inventory_scroll.follow_focus = true
+	page.minimum_size_changed.connect(_fit_inventory)
+	page.add_child(inventory_scroll)
+	inventory_grid = GridContainer.new()
+	inventory_grid.columns = 2
+	inventory_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_scroll.add_child(inventory_grid)
+	inventory_grid.minimum_size_changed.connect(_fit_inventory)
+	page.add_child(HSeparator.new())
+	inventory_title = _line(page,"",18,Color("#ffe2a2"))
+	inventory_detail = _line(page,"",15,Color("#d4e5d9"))
 	var amounts := HBoxContainer.new()
 	page.add_child(amounts)
 	inventory_amount=SpinBox.new()
@@ -351,19 +372,37 @@ func _build_inventory(page: VBoxContainer) -> void:
 	inventory_amount.custom_minimum_size=Vector2(112,48)
 	amounts.add_child(inventory_amount)
 	inventory_max=_button(amounts,"Max",func(): inventory_amount.value=inventory_amount.max_value,48)
-	inventory_delete=_button(page,"Delete…",func():
+	inventory_delete=_button(amounts,"Delete…",func():
 		if inventory_amount.get_line_edit().has_focus():
 			inventory_amount.apply()
 		discard_requested.emit(inventory_good,inventory_source,int(inventory_amount.value)),48)
 	inventory_delete.add_theme_color_override("font_color",Color("#ffb794"))
-	_button(page,"Back",func(): _show_menu_page("home"),48)
 
-func _cycle_good(direction: int) -> void:
-	if inventory_goods.is_empty():
-		return
-	inventory_good=inventory_goods[posmod(inventory_goods.find(inventory_good)+direction,inventory_goods.size())]
-	inventory_amount.value=1
-	inventory_requested.emit()
+func _inventory_item(good: String) -> Button:
+	if inventory_items.has(good):
+		return inventory_items[good]
+	var item := _button(inventory_grid, good.capitalize(), func():
+		if inventory_good != good:
+			inventory_good = good
+			inventory_amount.value = 1
+		inventory_requested.emit(), 52)
+	item.toggle_mode = true
+	var selected := StyleBoxFlat.new()
+	selected.bg_color = Color("#21483e")
+	selected.border_color = Color("#8adec0")
+	selected.set_border_width_all(2)
+	selected.set_corner_radius_all(9)
+	selected.set_content_margin_all(10)
+	for state in ["pressed", "hover_pressed"]:
+		item.add_theme_stylebox_override(state, selected)
+		item.add_theme_color_override("font_" + state + "_color", Color("#f6fff9"))
+	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	item.icon = load("res://assets/ui/icons/goods/%s.svg" % good)
+	item.add_theme_constant_override("icon_max_width", 24)
+	item.add_theme_constant_override("h_separation", 8)
+	item.add_theme_font_size_override("font_size", 16)
+	inventory_items[good] = item
+	return item
 
 func inventory_open() -> bool:
 	return menu.visible and _menu_page=="inventory"
@@ -373,23 +412,61 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool) -> void:
 	for key in inventory_tabs:
 		inventory_tabs[key].set_pressed_no_signal(key==inventory_source)
 	var contents: Dictionary = ledger.stock_snapshot() if stored else ledger.cargo_snapshot()
-	inventory_goods.clear()
+	var used: int = ledger.stock_total() if stored else ledger.cargo_total()
+	var cap: int = ledger.storage_capacity if stored else ledger.cargo_capacity
+	inventory_capacity.text = "%d / %d slots    ·    %s" % [used, cap, "Full" if used >= cap else "%d empty" % (cap-used)]
+	inventory_meter.max_value = maxi(1, cap)
+	inventory_meter.value = used
+	(inventory_meter.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color("#ff947e") if used >= cap else Color("#78c7a3")
+	var first := ""
 	for good in ledger.KINDS:
-		if contents[good]>0:
-			inventory_goods.append(good)
-	if not inventory_goods.has(inventory_good):
-		inventory_good="" if inventory_goods.is_empty() else inventory_goods[0]
-		inventory_amount.value=1
+		if contents[good] > 0:
+			if first.is_empty():
+				first = good
+			var item := _inventory_item(good)
+			item.show()
+			item.text = "%s  ·  %d" % [good.capitalize(), contents[good]]
+			item.tooltip_text = item.text
+		elif inventory_items.has(good):
+			inventory_items[good].hide()
+	if contents.get(inventory_good, 0) == 0:
+		inventory_good = first
+		inventory_amount.value = 1
+	for good in inventory_items:
+		inventory_items[good].set_pressed_no_signal(good == inventory_good)
+	inventory_scroll.visible = used > 0
 	var total := int(contents.get(inventory_good,0))
 	var free := 0
 	if total>0:
 		free=ledger.available(inventory_good) if stored else maxi(0,total-int(reserved.get(inventory_good,0)))
-	inventory_title.text=inventory_good.replace("_"," ").capitalize() if total>0 else "Empty"
-	inventory_detail.text="Finish combat first" if fighting else "%d free · %d protected" % [free,total-free]
+	inventory_title.text = "%s  ·  %d available" % [inventory_good.capitalize(),free] if total > 0 else ("Storage is empty" if stored else "Backpack is empty")
+	inventory_detail.text = "%d total   ·   %d protected" % [total, total-free]
+	if fighting:
+		inventory_detail.text = "Finish combat before deleting goods."
+	elif total == 0:
+		inventory_detail.text = "Deposit goods at HQ or a Warehouse." if stored else "Walk near resources to gather."
+	elif free == 0:
+		inventory_detail.text = "Reserved for the town or building plans." if stored else "Return supplies at HQ or a Warehouse."
+	inventory_amount.get_parent().visible = total > 0
 	inventory_delete.disabled=fighting or free==0
 	inventory_max.disabled=inventory_delete.disabled
 	inventory_amount.editable=not inventory_delete.disabled
 	inventory_amount.max_value=maxi(free,1)
+	_fit_inventory()
+
+## Measure the fixed rows at the current text scale. Only the goods list scrolls.
+func _fit_inventory() -> void:
+	if not inventory_open():
+		return
+	var lower := get_viewport().get_visible_rect().size.y - SafeArea.margins(get_viewport()).w - navigation_height() - 228.0
+	var height := menu.get_combined_minimum_size().y
+	if inventory_scroll.visible:
+		var fixed := height - inventory_scroll.custom_minimum_size.y
+		var room := maxf(52, lower - menu.offset_top - fixed)
+		var list_height := minf(inventory_grid.get_combined_minimum_size().y, room)
+		inventory_scroll.custom_minimum_size.y = list_height
+		height = fixed + list_height
+	menu.offset_bottom = menu.offset_top + height
 
 func _menu_action(action: String) -> void:
 	close_menu()
@@ -416,7 +493,11 @@ func _show_menu_page(page: String) -> void:
 func _place_menu_horizontally() -> void:
 	var m := SafeArea.margins(get_viewport())
 	menu.offset_right = -m.z
-	menu.offset_left = -m.z - MENU_WIDTH
+	var width := MENU_WIDTH
+	if _menu_page == "inventory":
+		width = minf(516.0, get_viewport().get_visible_rect().size.x - m.x - m.z)
+		inventory_grid.columns = 2 if width >= 440.0 else 1
+	menu.offset_left = -m.z - width
 
 func navigation_height() -> float:
 	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
@@ -568,15 +649,27 @@ func show_good_fact(row: Dictionary) -> void:
 	good_fact.text = "%s\nMade %.1f/day · Used %.1f/day" % [str(row["good"]).capitalize(), row["made_per_day"], row["used_per_day"]]
 	good_popup.popup_centered(Vector2i(290, 72))
 
+func _draw_clock() -> void:
+	var center := season_glyph.size * 0.5
+	if _night:
+		season_glyph.draw_circle(center, 9, Color("#bddafa"), true, -1, true)
+		season_glyph.draw_circle(center + Vector2(4,-3), 8, Color("#102019"), true, -1, true)
+	else:
+		season_glyph.draw_circle(center, 5, Color("#ffda8c"), true, -1, true)
+		for i in 8:
+			var ray := Vector2.RIGHT.rotated(i * TAU / 8.0)
+			season_glyph.draw_line(center + ray * 7.5, center + ray * 11, Color("#ffda8c"), 2, true)
+
 ## The clock replaces the old brand text: day, season and night at a glance.
 func update_clock(season: String, day: int, night: bool, planning: bool = false) -> void:
-	var glyphs := {"spring": "✿", "summer": "☀", "autumn": "◆", "winter": "❄"}
-	var colors := {"spring": Color("#43785c"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
-	season_glyph.text = glyphs.get(season, "·")
-	season_glyph.add_theme_color_override("font_color", colors.get(season, Color.WHITE))
+	var colors := {"spring": Color("#84dbab"), "summer": Color("#e8c681"), "autumn": Color("#efaa74"), "winter": Color("#9dc9ee")}
+	if _night != night:
+		_night = night
+		season_glyph.queue_redraw()
+	clock_label.add_theme_color_override("font_color", Color("#e8c681") if planning else colors.get(season, Color.WHITE))
 	season_glyph.visible = not planning
 	speed_button.visible = not planning
-	clock_label.text = "Planning (paused)" if planning else "%s %d%s" % [season.capitalize(), day, " ☾" if night else ""]
+	clock_label.text = "Planning (paused)" if planning else "%s %d" % [season.capitalize(), day]
 	clock_label.tooltip_text = "%s, day %d%s" % [season.capitalize(), day, ", night" if night else ""]
 
 ## Goal ribbon progress (0..1); a negative value hides the bar.
@@ -642,18 +735,18 @@ func update_view(hp: int,max_hp: int,carry: int,cap: int,stock: Dictionary,bag: 
 	objective_line.text="Deliveries complete ✓" if complete else "Optional · HQ delivery  ·  wood %d/%d  ·  scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
 	interaction_line.text=interaction
 	interaction_line.visible=not interaction.is_empty()
-	interaction_pill.visible = interaction_line.visible
+	interaction_pill.visible = interaction_line.visible and not inventory_open()
 	interaction_line.tooltip_text = interaction
 	if notice != _last_notice:
 		_last_notice = notice
-		if notice != interaction and notice not in ["Resumed.", "Walk near resources to gather."]:
+		if not notice.begins_with("Gathered ") and notice != interaction and notice not in ["Resumed.", "Walk near resources to gather."]:
 			toast.push(notice)
 	health.tooltip_text="Health %d/%d" % [hp,max_hp]
 	cargo.tooltip_text="Carry %d/%d (W%d S%d F%d)" % [carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.text="HP %d/%d  ·  Bag %d/%d  ·  W%d S%d F%d" % [hp,max_hp,carry,cap,bag["wood"],bag["scrap"],bag["food"]]
 	faction_line.visible=false
 	health_text.text="HP %d" % hp
-	cargo_text.text="Bag %d/%d  ·  Traits ›" % [carry,cap]
+	cargo_text.text = ("Bag full  ·  %d/%d" if carry >= cap else "Bag %d/%d  ·  Traits ›") % [carry,cap]
 	update_resources(stock,stored,storage_cap,held_back)
 
 ## Stage 0: on Relaxed the world carries no floating status text; People lives in the

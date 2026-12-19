@@ -801,3 +801,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 - Reuse town stock counts and free space between inventory mutations. Invalidate them on transfers, holder changes and restores. Gatherers now compare all raw goods in a single field scan and skip the scan when no gathering space remains.
 - Godot 4.4.1 desktop headless, three runs per revision on the same machine. Median time for one fixed step with 60 workers and 6 buildings fell from 2.97 to 1.64 ms. All six 2,000-step runs ended with the same state digest. In a separate probe adding 310 nodes to seed 41, median time per unassigned gathering choice fell from 1,330 to 472 microseconds over three runs of 1,000 choices. These measurements cover CPU simulation only. Android frame rates remain unmeasured.
+
+## 2026-12-19 • Portrait interface and feedback
+
+- Menu → Inventory shows a scrollable grid of goods, used capacity, available amounts and protected stock. Picking another good resets the quantity. The same confirmation and protection rules apply.
+- The clock now draws a sun or moon. Gathering shows what fits on the next swing, with a fading result over the hero. Machines name missing ingredients and full stores suggest alternatives. Long cards scroll between the HUD and navigation. Resuming clears the obsolete restore prompt while keeping unrelated notices.
+- Godot 4.4.1 desktop quick gate passed 50 suites. Play flow passed 89/89, UI shell 93/93 and day rhythm 76/76. The rendered portrait run passed 119/119 with an isolated screenshot directory, including 20- and 60-minute saves. That run started before the final prompt and guide edits. Targeted headless reruns covered those changes. Manually inspected inventory and Workshop at 540 × 960 through 130% text. No physical Android test or gameplay rule change.

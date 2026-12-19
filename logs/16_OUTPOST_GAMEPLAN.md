@@ -8,11 +8,13 @@ The first test of that idea is simple. Queue a House before a Sawmill, turn on a
 
 **For a town that manages itself**, open **People → Auto jobs** and switch it on. It starts off. The town balances work at dawn and when staffing or buildings change. **Balance for me** makes a single adjustment. Changing assignments by hand can turn automatic jobs off. Check the switch after organizing guards. Production runs while the simulation runs. Closing the game preserves the settlement without simulating time away.
 
+**To gather**, move close to trees, bushes or scrap. The line above the joystick previews what the next swing can collect. If your bag has only one slot left, the preview shows the nearest resource that fits. The progress bar shows when the swing lands.
+
 **To build**, open Build immediately. The HQ delivery line is optional. A plan can wait for goods while a later affordable plan starts. Among affordable plans, the first wins. A funded site still needs someone to deliver the goods and do the work. Stand close yourself or let a Hauler and Maker handle it. Direct land claims no longer require an opening checklist or a Warehouse. Ordinary buildings and recipes no longer wait for a population title. Land, materials, blueprints, worker access and some building-specific limits still matter.
 
-**To run a machine**, take inputs from HQ or a Warehouse with **Take for stations**, or gather them. Stop near any side of the machine. The hero feeds it, works and collects output. At overlapping sites, approach the one you want most closely. **Deposit** unloads loose goods. **Return supplies** unloads reserved inputs up to local capacity. You can walk through buildings and use several Warehouses in one section. Workers still need a path to the entrance.
+**To run a machine**, take inputs from HQ or a Warehouse with **Take for stations**, or gather them. Stop near any side of the machine. The hero feeds it, works and collects output. If it needs supplies, the prompt lists missing ingredients for the next batch. Swipe up on long machine cards to reach the remaining controls. At overlapping sites, approach the one you want most closely. **Deposit** unloads loose goods. **Return supplies** unloads reserved inputs up to local capacity. You can walk through buildings and use several Warehouses in one section. Workers still need a path to the entrance.
 
-**To free space**, open **≡ → Inventory**. Choose Storage for the town or Backpack for the hero. Use the arrows to choose a resource, type a quantity or tap Max, then tap Delete and confirm. This is permanent. The free count excludes protected stock, goods promised to sites and carried station supplies. Storage combines HQ and Warehouses. If you have spare capacity elsewhere, trading or using the goods preserves their value.
+**To free space**, open **Menu → Inventory**. Choose Storage for the town or Backpack for the hero. The bar shows occupied slots. Scroll through the goods and tap a resource to see how much you can use and how much is protected. Type a quantity or tap Max, then tap Delete and confirm. This is permanent. The available count excludes protected stock, goods promised to sites and carried station supplies. Storage combines HQ and Warehouses. If you have spare capacity elsewhere, trading or using the goods preserves their value.
 
 Open **Build → Plans** to check the actual shortage. A House needs 8 planks and 4 wood. With 4 surplus planks already stored, automatic gatherers leave 4 spaces for the rest. The town leaves at most 8 spaces across all queued plans. Deposits and trade can use that space. If storage was already full, sell, use or manually discard surplus. Nothing gets deleted automatically.
 
@@ -20,7 +22,7 @@ Open **Build → Plans** to check the actual shortage. A House needs 8 planks an
 
 **To grow**, build housing and stock it. In People, **Hire settler** spends 4 food above reserves and fills a free supplied bed immediately, even if someone already arrived at dawn. See the reason below the button when hiring is unavailable.
 
-**To train**, resume play at HQ and open **≡ → Hero** or the bag shortcut when visible. Each branch has two ranks. First rank costs 6 wood and 4 scrap. Second costs 4 planks and 1 tool. Costs come from surplus. These are initial tuning values.
+**To train**, resume play at HQ and open **Menu → Hero** or the bag shortcut when visible. Each branch has two ranks. First rank costs 6 wood and 4 scrap. Second costs 4 planks and 1 tool. Costs come from surplus. These are initial tuning values.
 
 | Branch | Rank I | Rank II, total | Choose it when |
 |---|---|---|---|
