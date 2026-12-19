@@ -16,6 +16,8 @@ var _last_count := -1
 var _workers_seen: Array=[]
 var target_labels: Dictionary={}
 ## Stage 2: the Guards order line under the Guard row ([Home] [Follow me]).
+var hire_button: Button
+var hire_hint: Label
 var guards_order_row: HBoxContainer
 var guards_home_button: Button
 var guards_follow_button: Button
@@ -89,16 +91,23 @@ func _ready() -> void:
 	summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	unassigned_line=summary
 	# Stage 1 (owner, 2026-12-17): Balance for me is the first, always-visible, primary control.
-	balance_button=_button(column,"Balance for me",func():command.emit("balance",-1,"",1))
+	var actions:=HBoxContainer.new()
+	column.add_child(actions)
+	balance_button=_button(actions,"Balance for me",func():command.emit("balance",-1,"",1))
 	balance_button.tooltip_text="Split everyone by what the town needs now"
 	balance_button.custom_minimum_size.y=52
 	balance_button.add_theme_font_size_override("font_size",18)
 	_primary(balance_button)
+	auto_jobs_button=_button(actions,"Automatic jobs: OFF",func():command.emit("auto_jobs",-1,"",1))
+	auto_jobs_button.tooltip_text="ON: people re-balance their jobs by themselves. OFF: jobs change only when you set them."
+	hire_button=_button(column,"Hire settler · 4 food",func(): command.emit("recruit",-1,"",1))
+	hire_hint=_line(column,"",15)
+	hire_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	hire_hint.add_theme_color_override("font_color",Color("#efcf91"))
 	injured_line=_line(column,"",15)
 	injured_line.add_theme_color_override("font_color",Color("#efa58b"))
 	injured_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	for role in JOB_ROWS+["guard"]:
-		_build_job_row(column,role)
+	_build_job_row(column,"guard")
 	# Stage 2 (M5-04): one Guards set with one order. Home: they gather. Follow me: up to 6 walk with you.
 	guards_order_row=HBoxContainer.new()
 	guards_order_row.add_theme_constant_override("separation",8)
@@ -112,6 +121,8 @@ func _ready() -> void:
 		b.toggle_mode=true
 		b.custom_minimum_size=Vector2(110,48)
 	guards_order_row.visible=false
+	for role in JOB_ROWS:
+		_build_job_row(column,role)
 	feedback = _line(column,"",15)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.custom_minimum_size.x = 300
@@ -124,8 +135,6 @@ func _ready() -> void:
 	column.add_child(more_box)
 	# Advanced: automatic jobs (off in new games). Changing a job by hand switches them off again.
 	_line(more_box,"Advanced",16)
-	auto_jobs_button=_button(more_box,"Automatic jobs: OFF",func():command.emit("auto_jobs",-1,"",1))
-	auto_jobs_button.tooltip_text="ON: people re-balance their jobs by themselves. OFF: jobs change only when you set them."
 	var auto_help:=_line(more_box,"ON: people re-balance their jobs by themselves at dawn and whenever a building, site or person is added or lost. Setting a job by hand turns it OFF.",14)
 	auto_help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	auto_help.add_theme_color_override("font_color",Color("#b1bdb0"))
@@ -265,7 +274,7 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		plus.disabled=true
 	if role=="guard":
 		name_label.text="⚔ Guards"
-		holder.visible=false
+		holder.visible=true
 
 func _build_workers(workers: Array) -> void:
 	for child in people_rows.get_children():
@@ -324,7 +333,10 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	var pins: Dictionary=jobs.get("pins",{})
 	var activity: Dictionary=jobs.get("activity",{})
 	pin_targets=jobs.get("pin_targets",[])
-	var guards_row: bool=bool(jobs.get("guards_visible",false)) or int(counts.get("guard",0))>0
+	var problem := str(jobs.get("hire_problem", ""))
+	hire_button.disabled = not problem.is_empty()
+	hire_hint.text = problem if hire_button.disabled else "A bed is ready. Hiring leaves dawn arrivals available."
+	var guards_row: bool=bool(jobs.get("guards_visible",true))
 	job_rows["guard"]["root"].visible=guards_row
 	guards_order_row.visible=guards_row and int(counts.get("guard",0))>0
 	var following: bool=str(jobs.get("guards",{}).get("order","home"))=="follow"
@@ -351,6 +363,8 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			status.text=_short_capacity(role,capacity.get(role,{}))
 			status.add_theme_color_override("font_color",Color("#b1bdb0"))
 		status.tooltip_text=_capacity_text(role,capacity.get(role,{}))
+		if role=="guard" and n==0:
+			status.text="Tap + to form a squad"
 		if role=="guard" and n>0:
 			# '⚔ Guards 4 · 2 home · 2 with you'
 			var guards: Dictionary=jobs.get("guards",{})
@@ -473,4 +487,4 @@ static func _affordable(ledger,cost: Dictionary) -> bool:
 	return true
 
 func show_auto_jobs(enabled: bool) -> void:
-	auto_jobs_button.text="Automatic jobs: ON" if enabled else "Automatic jobs: OFF"
+	auto_jobs_button.text="Auto jobs · ON" if enabled else "Auto jobs · OFF"

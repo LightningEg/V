@@ -108,9 +108,8 @@ static func station(sim, st) -> Dictionary:
 					eligible = true
 					break
 			if not eligible:
-				links.append("no Maker of the %s tier" % str(st.min_tier).capitalize())
-				links.append("better houses raise tiers")
-				levers.append("Stock better houses (Build)")
+				links.append("no available Maker")
+				levers.append("Hire a settler (People)")
 			else:
 				links.append("no Maker")
 				var unassigned := 0

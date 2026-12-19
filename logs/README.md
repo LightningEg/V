@@ -19,6 +19,8 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) | **Current plan (2026-12-08):** R1 scope decisions and milestones M0–M6; cards in [`../tasks/`](../tasks/README.md) |
 | [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md) | **Audit of `main` (2026-12-17):** visual and gameplay findings with bot evidence, bug list, staged gameplan (loop → cut → beauty) and owner questions. A proposal until the owner answers |
 | [CHANGELOG.md](CHANGELOG.md) | Append-only handoff entries for future AI developers |
+| [15_SANDBOX_GAMEPLAN.md](15_SANDBOX_GAMEPLAN.md) | Sandbox proposal, opening probe, interaction defects, milestones and playtest criteria. |
+| [16_OUTPOST_GAMEPLAN.md](16_OUTPOST_GAMEPLAN.md) | Current field guide, active and automatic play, production economics, proposed completion tests. |
 
 ## Which source wins?
 **Design (2026-12-08 on):** owner's latest message → [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) → [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) Part A → everything else here. Files 10–12 and older design docs are superseded where they disagree.

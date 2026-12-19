@@ -1,3 +1,11 @@
+## Sandbox implementation • 2026-12-19
+
+- HeroWork owns manual gathering, nearest work selection and reserved cargo transfers. Use free_cargo for discretionary handoffs and sales. Return supplies uses a targeted holder transfer without delivery credit. Save schema 34 records fetch amounts and strategy traits. Validate both before restoring bag contents.
+- SliceHUD opens the Inventory page. BootstrapWorld confirms destruction and routes it through the existing cache discard command. SimCommands caps backpack deletion at free cargo. The ledger protects town stock. Settlement.plan_status derives shortages for visible plan rows.
+- Strategy owns training costs, capacity and speed modifiers. SimStation adds hero work bonuses after the physical operator cap. SimWorld selects one target for personal site and station work. SimGrowth shares bed allocation with dawn migration while handling the paid hire separately.
+- SimNeighbors computes actual market totals and friendship-adjusted blueprint prices. NeighborPanel displays quotes. The station card uses the jobs recipe command. Settlement distinguishes direct claim eligibility from automated saving preferences.
+- The field display checks distance before looking up live node state. Ground materials share a shader within the scene and winter uniforms update on transitions. See tests/play_flow_tests.gd, stage2_trade_tests.gd and stage3_C_tests.gd for integration evidence.
+
 # Technical architecture and source map
 ## Environment
 Godot 4.4.1 stable standard (not .NET), GDScript, GL Compatibility; no external runtime dependency. `project.godot` sets main scene, viewport, theme, Android portrait. `scenes/main.tscn` instantiates `scripts/world/bootstrap_world.gd` (the integration hub). `data/balance.json` is validated by `scripts/core/balance_config.gd`. `export_presets.cfg` contains Android ARM64 debug and Windows x64 export settings. CI is `.github/workflows/p0-smoke.yml`.
@@ -114,3 +122,9 @@ The Build sheet reads the sim’s ordered Plans snapshot and sends cancel and re
 ### M4-02 village opening
 
 The sim records a first visit when the hero reaches a revealed village’s stall. Trade routes only use open villages. Schema 21 stores the open village IDs. Older saves identify blueprint sellers by ID and record only a total for other trades. When that total includes goods trades, the migration keeps all previously revealed villages open so existing trade partners stay available. Friendship and requests are scheduled for later M4 cards.
+
+### Hero movement and building interaction
+
+Starter construction uses the normal placement and material checks through Build, including when the opening checklist is incomplete. The checklist also tracks readiness to claim land. Warehouses use the same footprint checks as other buildings and each registers an independent inventory holder. Funded normal placement queues a plan when the active site limit is reached, so construction remains within the save format's site bound.
+
+The hero and NPCs use separate navigation grids. Manual hero movement and guided hero paths share the same obstacle geometry. The HQ building, constructed buildings and construction sites are passable to the hero. NPC routes and job checks use access points and preserve building clearance. The hero uses the footprint perimeter and entrance reach. Warehouse actions use the specific holder in reach, and stopping near a machine works its recipe and moves inputs and outputs through the hero's backpack. Overlapping machine areas select one station. The follow camera starts at 14.5 m.

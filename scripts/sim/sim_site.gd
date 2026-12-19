@@ -3,11 +3,13 @@ extends RefCounted
 ## transporters, or by the hero from the backpack); work is performed in short work
 ## actions by builders or the hero standing at the site. There is no timer: progress
 ## only comes from work actions, and work can never run ahead of delivered materials.
+const Layout = preload("res://scripts/core/world_layout.gd")
 const STATES := ["building", "waiting_materials", "no_builder"]
 var id := ""
 var kind := ""
 var anchor := Vector2i.ZERO
 var point := Vector3.ZERO
+var footprint := Rect2()
 var needs: Dictionary = {}
 var delivered: Dictionary = {}
 var work_total := 1
@@ -24,6 +26,7 @@ func configure(site: Dictionary, cost: Dictionary, work_units: int, construction
 	id = site["id"]
 	kind = site["kind"]
 	anchor = site["anchor"]
+	footprint = site["rect"]
 	point = Vector3(site["access"].x, 0.0, site["access"].z)
 	needs = cost.duplicate()
 	for good in needs:
@@ -35,6 +38,9 @@ func configure(site: Dictionary, cost: Dictionary, work_units: int, construction
 
 func within_reach(p: Vector3) -> bool:
 	return Vector3(p.x - point.x, 0.0, p.z - point.z).length() <= reach
+
+func hero_in_reach(p: Vector3) -> bool:
+	return Layout.footprint_distance(p, footprint, point, reach) < INF
 
 func missing(good: String) -> int:
 	return maxi(0, int(needs.get(good, 0)) - int(delivered.get(good, 0)))

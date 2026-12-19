@@ -67,7 +67,7 @@ func _run() -> void:
 	fresh.set_physics_process(false)
 	fresh.player.set_physics_process(false)
 	var before:=fresh.inventory.stock_total()
-	check(not fresh.faction_command("recruit",-1,"",1) and fresh.inventory.stock_total()==before and fresh.faction.last_result.contains("on their own"),"recruiting for goods is gone: survivors arrive by themselves (Phase 2 M3)")
+	check(not fresh.faction_command("recruit",-1,"",1) and fresh.inventory.stock_total()==before and fresh.faction.last_result.contains("bed"),"a new settlement needs a free supplied bed before hiring")
 	# No currency identifier survives in runtime code.
 	var offenders:PackedStringArray=[]
 	for dir in ["res://scripts/sim","res://scripts/systems","res://scripts/core","res://scripts/ui","res://scripts/world"]:

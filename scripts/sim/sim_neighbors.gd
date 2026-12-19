@@ -296,19 +296,20 @@ func stall_snapshot() -> Dictionary:
 	for good in village["sells"]:
 		var have: int = stock[good]
 		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have) * buy_mult(id, good)),
-			"buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
+			"five_total": buy_total(id,good,5) if have >= 5 else 0, "buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
 	var buys: Array[Dictionary] = []
 	for good in village["wants"]:
 		var have: int = stock[good]
-		var carried: int = cargo.get(good, 0)
+		var carried: int = maxi(0, int(cargo.get(good, 0)) - int(sim.hero_fetch.get(good, 0)))
 		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_factor(id, good, have) * sell_mult(id)), "carried": carried}
 		if carried > 0:
 			row["sell_one"] = sell_problem(id, good, 1)
 			row["sell_all"] = sell_problem(id, good, carried)
+			row["all_total"] = sell_total(id, good, carried)
 		buys.append(row)
 	var blueprints: Array[Dictionary] = []
 	for building in village["blueprints"]:
-		blueprints.append({"kind": building, "price": village["blueprints"][building],
+		blueprints.append({"kind": building, "price": blueprint_price(id, building),
 			"owned": sim.settlement.blueprints.has(building), "problem": blueprint_problem(id, building)})
 	return {"id": id, "name": village["name"], "trait": village["trait"], "sells": sells, "buys": buys,
 		"blueprints": blueprints, "coins": coins, "pack": sim.inventory.cargo_total(), "capacity": sim.inventory.cargo_capacity,
@@ -335,8 +336,9 @@ func buy_problem(id: String, good: String, qty: int) -> String:
 		return "Walk to %s's trading post." % def(id)["name"]
 	if int(places[id]["stock"][good]) < qty:
 		return "They only have %d." % int(places[id]["stock"][good])
-	if coins < buy_total(id, good, qty):
-		return "Needs %d coins (you have %d)." % [buy_total(id, good, qty), coins]
+	var total := buy_total(id, good, qty)
+	if coins < total:
+		return "Needs %d coins (you have %d)." % [total, coins]
 	if sim.inventory.cargo_total() + qty > sim.inventory.cargo_capacity:
 		return "Your backpack is full."
 	return ""
@@ -346,7 +348,7 @@ func sell_problem(id: String, good: String, qty: int) -> String:
 		return "They do not buy that."
 	if at_post() != id:
 		return "Walk to %s's trading post." % def(id)["name"]
-	if int(sim.inventory.cargo_snapshot().get(good, 0)) < qty:
+	if sim.hero_work.free_cargo(sim, good) < qty:
 		return "Carry it here in your backpack first."
 	if int(places[id]["stock"][good]) + qty > 2 * int(_row(id, good)["target"]):
 		return "They have enough %s for now." % good
@@ -470,7 +472,7 @@ func request_problem(id: String) -> String:
 	if at_post() != id:
 		return "Walk to %s's trading post." % def(id)["name"]
 	var req: Dictionary = requests[id]
-	var have: int = sim.inventory.cargo_snapshot().get(req["good"], 0)
+	var have: int = sim.hero_work.free_cargo(sim, req["good"])
 	if have < int(req["qty"]):
 		return "Needs %d %s in your pack (you have %d)." % [req["qty"], req["good"], have]
 	return ""

@@ -14,8 +14,9 @@ const Content=preload("res://scripts/core/content.gd")
 ## v31 (Stage 3, M5-01): the Ambitions board, saved as the top-level "ambitions" record.
 ## v33 (Stage 3, M5-02): housing arrivals per day and village migrants. (v31 and v33 were built in parallel;
 ## v32 was never used.)
-const VERSION:=33
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]
+## v34 stores hero training and station cargo intent.
+const VERSION:=34
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -59,7 +60,7 @@ static func capture(world) -> Dictionary:
 	return {"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
 		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
-		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack},
+		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack,"traits":world.strategy.traits.duplicate(),"fetch":world.sim.hero_fetch.duplicate()},
 		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
 		"consumed":world.sim.construction_consumed.duplicate(),
@@ -722,6 +723,15 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 	gear.gear_store=store_data.duplicate()
 	gear.hero_pack=int(gd.get("hero_pack",0))
+	if source_schema < 34:
+		gd["traits"]=gear.traits.duplicate()
+		gd["fetch"]={}
+	if not gd.get("traits") is Dictionary or gd["traits"].size()!=gear.traits.size() or not gd.get("fetch") is Dictionary:
+		return {}
+	for branch in gear.traits:
+		if not integer(gd["traits"].get(branch),0,gear.TRAIT_COSTS.size()):
+			return {}
+		gear.traits[branch]=gd["traits"][branch]
 	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
 		return {}
 	if not integer(gd.get("magazine"),0,int(cfg["combat"]["magazine"])) or not integer(gd.get("reserve"),0,gear.reserve_cap()) or not integer(gd.get("locker"),0,gear.locker_capacity()):
@@ -739,6 +749,9 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		stock.cache_capacity=maxi(stock.cache_capacity,cached)
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
+	for good in gd["fetch"]:
+		if not Ledger.KINDS.has(good) or not integer(gd["fetch"][good],0,ld["cargo"][good]):
+			return {}
 	if source_schema<5:
 		# Before v5 stock was one shared pool: HQ first, overflow into depots in build order.
 		if not stock.load_shared_stock(ld["stock"]):

@@ -626,7 +626,7 @@ func _people_sheet() -> void:
 	world._update_hud()
 	var panel = world.faction_panel
 	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"] and panel.role_counts.size() == 6, "the sheet has the five rows: Unassigned, Gatherer, Hauler, Maker, Trader")
-	check(not panel.job_rows["guard"]["root"].visible, "the Guards row is hidden until a nest has been revealed")
+	check(panel.job_rows["guard"]["root"].visible, "the Guards row is visible before scouting")
 	var unassigned_before: int = world.sim.job_counts()["unassigned"]
 	panel.job_rows["hauler"]["plus"].pressed.emit()
 	world._update_hud()
@@ -678,7 +678,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 33 and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "the save is schema 29 (protected cargo in transit) and v28, v27, v26, v25, v15, v17, v18, v19 and v20 are legacy versions")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "schema 34 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

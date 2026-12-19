@@ -86,6 +86,15 @@ func pill_button(box: Node, good: String, caption: String) -> Button:
 	return null
 
 func _run() -> void:
+	var sim := make()
+	open_village(sim,"ashforge")
+	var nb = sim.neighbors
+	sim.hero.teleport(nb.post("ashforge"))
+	nb.add_friendship("ashforge",150)
+	nb.coins=30
+	var offer: Dictionary = nb.stall_snapshot().blueprints[0]
+	check(offer.kind=="smelter" and offer.price==30 and offer.problem.is_empty(),"Friendly stall displays the discounted Smelter price")
+	check(nb.buy_blueprint("ashforge","smelter").ok and nb.coins==0,"Smelter charges exactly the displayed discount")
 	await _stall_in_trade_sheet()
 	await _route_card_fields()
 	_trader_obeys_rule()
@@ -136,23 +145,25 @@ func _stall_in_trade_sheet() -> void:
 	# Buy one unit: goods and coins move together.
 	var buy_row: Dictionary = nb.stall_snapshot()["sells"][0]
 	var good: String = buy_row["good"]
+	check(buy_row.five_total==nb.buy_total("greenrow",good,5),"Buy 5 shows the exact batch quote")
 	var price: int = nb.buy_total("greenrow", good, 1)
 	var stock_before: int = int(nb.places["greenrow"]["stock"][good])
 	var cargo_before: int = int(sim.inventory.cargo_snapshot().get(good, 0))
-	var buy := pill_button(stall.sells, good, "1")
+	var buy := pill_button(stall.sells, good, "Buy 1")
 	check(buy != null and not buy.disabled, "They sell: %s has a [1] button" % good)
 	if buy != null:
 		buy.pressed.emit()
 	check(nb.coins == 100 - price and int(nb.places["greenrow"]["stock"][good]) == stock_before - 1 and int(sim.inventory.cargo_snapshot().get(good, 0)) == cargo_before + 1, "buying 1 %s from the section moves 1 unit and %d coins (conserved)" % [good, price])
 	check(stall.message.text.begins_with("Bought"), "the section says what happened (%s)" % stall.message.text)
 	# Sell buttons only for goods in the pack.
-	check(pill_button(stall.buys, "Planks", "1") == null, "no sell button for planks before they are in the pack")
+	check(pill_button(stall.buys, "Planks", "Sell 1") == null, "no sell button for planks before they are in the pack")
 	sim.inventory.accept_cargo({"planks": 4})
 	world._update_hud()
-	var sell := pill_button(stall.buys, "Planks", "all")
+	var sell := pill_button(stall.buys, "Planks", "Sell all")
 	check(sell != null and not sell.disabled, "with planks in the pack, They buy: Planks offers [1] [all]")
 	var coins_before: int = nb.coins
 	var paid: int = nb.sell_total("greenrow", "planks", 4)
+	check(nb.stall_snapshot().buys[0].all_total==paid,"Sell all quotes actual proceeds")
 	var planks_stock: int = int(nb.places["greenrow"]["stock"]["planks"])
 	if sell != null:
 		sell.pressed.emit()

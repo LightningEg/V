@@ -44,7 +44,7 @@ func _init() -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 12)
 	add_child(columns)
-	for side in ["They sell", "They buy"]:
+	for side in ["Buy for your pack", "Sell from your pack"]:
 		var group := VBoxContainer.new()
 		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		group.add_theme_constant_override("separation", 8)
@@ -53,7 +53,7 @@ func _init() -> void:
 		var offers := VBoxContainer.new()
 		offers.add_theme_constant_override("separation", 8)
 		group.add_child(offers)
-		if side == "They sell":
+		if side == "Buy for your pack":
 			sells = offers
 		else:
 			buys = offers
@@ -116,7 +116,7 @@ func _price_card(parent: VBoxContainer, row: Dictionary) -> HBoxContainer:
 	dot.custom_minimum_size.x = 0
 	dot.size_flags_horizontal = Control.SIZE_FILL
 	dot.add_theme_color_override("font_color", BAND_COLORS[band])
-	var quote := _label(line, "%s %d · %s" % [str(row["good"]).replace("_", " ").capitalize(), row["price"], band], 15)
+	var quote := _label(line, "%s %d coins · %s" % [str(row["good"]).replace("_", " ").capitalize(), row["price"], band], 15)
 	quote.name = "Quote"
 	var actions := HBoxContainer.new()
 	card.add_child(actions)
@@ -161,18 +161,31 @@ func refresh(snapshot: Dictionary) -> void:
 	for row in snapshot["sells"]:
 		if good_shown.is_valid() and not good_shown.call(str(row["good"])): continue
 		var actions := _price_card(sells, row)
+		var problem := str(row["buy_one"])
+		var detail := "5 for %d coins" % row["five_total"]
+		if problem.is_empty() and not str(row["buy_five"]).is_empty():
+			problem = "Buy 5 · " + str(row["buy_five"])
+		var hint := _label(actions.get_parent(), detail if problem.is_empty() else problem, 14)
+		if not problem.is_empty():
+			hint.add_theme_color_override("font_color",Color("#f0cd86"))
 		var good: String = row["good"]
-		_button(actions, "1", row["buy_one"], func(): trade.emit("buy", id, good, 1), "Buy 1")
-		_button(actions, "5", row["buy_five"], func(): trade.emit("buy", id, good, 5), "Buy 5")
+		_button(actions, "Buy 1", row["buy_one"], func(): trade.emit("buy", id, good, 1), "Buy 1")
+		_button(actions, "Buy 5", row["buy_five"], func(): trade.emit("buy", id, good, 5), "Buy 5")
 	for row in snapshot["buys"]:
 		if good_shown.is_valid() and not good_shown.call(str(row["good"])): continue
 		var actions := _price_card(buys, row)
 		var carried: int = row["carried"]
 		actions.visible = carried > 0
+		var detail := "None to sell"
+		if carried > 0:
+			detail = "%d for %d coins" % [carried,row["all_total"]] if str(row["sell_all"]).is_empty() else "Sell all · " + str(row["sell_all"])
+		elif int(snapshot.cargo.get(row.good,0)) > 0:
+			detail = "Reserved for stations"
+		_label(actions.get_parent(),detail,14)
 		if carried > 0:
 			var good: String = row["good"]
-			_button(actions, "1", row["sell_one"], func(): trade.emit("sell", id, good, 1), "Sell 1")
-			_button(actions, "all", row["sell_all"], func(): trade.emit("sell", id, good, carried), "Sell all %d" % carried)
+			_button(actions, "Sell 1", row["sell_one"], func(): trade.emit("sell", id, good, 1), "Sell 1")
+			_button(actions, "Sell all", row["sell_all"], func(): trade.emit("sell", id, good, carried), "Sell all %d" % carried)
 	for offer in snapshot["blueprints"]:
 		var kind: String = offer["kind"]
 		var row := HBoxContainer.new()

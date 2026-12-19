@@ -3,6 +3,7 @@ const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
+signal close_hero
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 class PlanDrag extends Button:
 	var plan_id: String
@@ -24,6 +25,10 @@ class PlanDrag extends Button:
 
 var gear_panel: PanelContainer
 var build_panel: PanelContainer
+var at_hq := false
+var trait_buttons := {}
+var trait_labels := {}
+var trait_hint: Label
 var info: Label
 var message: Label
 var buy_buttons: Dictionary={}
@@ -31,14 +36,12 @@ var equip_buttons: Dictionary={}
 var build_info: Label
 var place_button: Button
 var demolish_button: Button
-var ready_to_build:=false
 var section_picker: OptionButton
 var type_picker: OptionButton
 var rotate_button: CheckButton
 var grid: GridContainer
 var tiles: Dictionary={}
 var selected:=Vector2i(1,1)
-var _assigned:=false
 var anchor:=Vector2i(8,8)
 var settlement: Settlement
 var actor_points: Array=[]
@@ -47,7 +50,7 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · 32 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
+const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · +12 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
 const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
@@ -74,20 +77,37 @@ var pave_button: Button
 var plans_toggle: Button
 var plans_rows: VBoxContainer
 var shown_plans: Array[Dictionary] = []
+var plan_labels := {}
 func _ready() -> void:
 	layer=2
 	gear_panel=_panel()
 	build_panel=_panel()
 	var gear:=_scroll(gear_panel)
-	_label(gear,"You",21)
+	var hero_header:=HBoxContainer.new()
+	gear.add_child(hero_header)
+	var title:=_label(hero_header,"Hero",22)
+	title.custom_minimum_size.x=100
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var done:=_button(hero_header,"Done",func():close_hero.emit())
+	done.custom_minimum_size.x=96
+	done.size_flags_horizontal=Control.SIZE_SHRINK_END
 	info=_label(gear,"",16)
+	trait_hint=_label(gear,"",15)
+	trait_hint.add_theme_color_override("font_color",Color("#f0cd86"))
+	for branch in ["packing","fieldcraft","craftsmanship"]:
+		trait_labels[branch]=_label(gear,"",17)
+		trait_buttons[branch]=_button(gear,"Train",func(): command.emit("train",branch,Vector2i.ZERO,false))
+	gear.add_child(HSeparator.new())
+	_label(gear,"Equipment & training",20)
+	_label(gear,"Tap an empty Workshop and use Recipe −/+ to craft a hero pack. Equip packs in order here at HQ.",15)
+	_label(gear,"At HQ, unlock Ranged after building a Workshop, then equip the rifle. At an Ammo bench, bring 2 scrap for 3 rounds. Without ammo you use the crowbar.",15)
+	equip_buttons["hero_pack"]=_button(gear,"Equip crafted pack",func(): command.emit("hero_pack","",Vector2i.ZERO,false))
 	for id in TITLES:
 		_label(gear,TITLES[id],16)
 		buy_buttons[id]=_button(gear,"Unlock",func(): command.emit("upgrade",id,Vector2i.ZERO,false))
 	gear.add_child(HSeparator.new())
 	for id in ["standard","hauler","melee","ranged","armor","no_armor"]:
 		equip_buttons[id]=_button(gear,"Equip "+id,func(): command.emit("equip",id,Vector2i.ZERO,false))
-	equip_buttons["craft"]=_button(gear,"Craft ammunition",func(): command.emit("craft","ammo",Vector2i.ZERO,false))
 	equip_buttons["store"]=_button(gear,"Store ammo at HQ",func(): command.emit("store_ammo","ammo",Vector2i.ZERO,false))
 	equip_buttons["retrieve"]=_button(gear,"Retrieve ammo",func(): command.emit("retrieve_ammo","ammo",Vector2i.ZERO,false))
 	message=_label(gear,"",15)
@@ -313,41 +333,59 @@ func _button(parent: Control,caption: String,callback: Callable) -> Button:
 func _cost(costs: Dictionary) -> String:
 	var parts: PackedStringArray=[]
 	for kind in costs:
-		parts.append("%d %s" % [costs[kind],kind])
+		parts.append("%d %s" % [costs[kind],"tool" if kind=="tools" and costs[kind]==1 else kind])
 	return " + ".join(parts)
 
-func refresh(model, town: Settlement, tab: String, can_manage: bool, assigned: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
+func refresh(model, town: Settlement, tab: String, can_manage: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
-	ready_to_build=town.opening_complete(assigned)
-	_assigned=assigned
 	actor_points=actors
 	gear_panel.visible=can_manage and tab=="gear"
 	build_panel.visible=can_manage and tab=="build"
 	if gear_panel.visible:
-		info.text="%s bag · %s weapon · %d/%d + %d/%d ammo" % [model.bag,model.weapon,model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
+		info.text="%s bag · %d slots · %s · %d/%d + %d/%d ammo" % [str(model.bag).capitalize(),model.bag_capacity(model.bag),"Rifle" if model.weapon=="ranged" else "Crowbar",model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
+		trait_hint.text="Train at HQ with surplus goods." if at_hq else "Return to HQ to train or change equipment."
+		for branch in trait_buttons:
+			var rank := int(model.traits[branch])
+			var button: Button = trait_buttons[branch]
+			var effect: String = {"packing":"+5 → +10 bag slots", "fieldcraft":"+10% → +20% gathering speed", "craftsmanship":"+10% → +20% machine speed"}[branch]
+			trait_labels[branch].text = "%s   %s   %s" % [branch.capitalize(), ["○ ○","● ○","● ●"][rank], effect]
+			var cost: Dictionary = model.TRAIT_COSTS[rank] if rank < 2 else {}
+			button.text = "Fully trained" if rank == 2 else "Rank %d · %s" % [rank + 1, _cost(cost)]
+			button.disabled = not at_hq or rank == 2 or not _affordable(cost)
+		var pack := int(model.hero_pack)+1
+		var ready: bool = model.gear_count("hero_pack_%d" % pack)>0
+		equip_buttons["hero_pack"].text = "Best crafted pack equipped" if pack>3 else ("Equip hero pack %d" % pack if ready else "Requires crafted hero pack %d" % pack)
+		equip_buttons["hero_pack"].disabled = not ready
 		for id in buy_buttons:
 			var b: Button=buy_buttons[id]
-			b.disabled=model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench())
+			b.disabled=not at_hq or model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench())
 			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
 			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_workbench():
 				b.text+=" · Workshop required"
-		equip_buttons["standard"].text="Standard · 20 cargo / 18 ammo"+(" ✓" if model.bag=="standard" else "")
-		equip_buttons["hauler"].text="Hauler · 32 cargo / 9 ammo"+(" ✓" if model.bag=="hauler" else "")
-		equip_buttons["melee"].text="Melee"+(" ✓" if model.weapon=="melee" else "")
-		equip_buttons["ranged"].text="Ranged"+(" ✓" if model.weapon=="ranged" else "")
+		equip_buttons["standard"].text="Standard · %d cargo / 18 ammo" % model.bag_capacity("standard")+(" ✓" if model.bag=="standard" else "")
+		equip_buttons["hauler"].text="Hauler · %d cargo / 9 ammo" % model.bag_capacity("hauler")+(" ✓" if model.bag=="hauler" else "")
+		equip_buttons["melee"].text="Equip crowbar"+(" ✓" if model.weapon=="melee" else "")
+		equip_buttons["ranged"].text="Equip rifle"+(" ✓" if model.weapon=="ranged" else "")
 		equip_buttons["hauler"].disabled=not model.unlocked["hauler"]
 		equip_buttons["ranged"].disabled=not model.unlocked["ranged"]
 		equip_buttons["armor"].disabled=not model.unlocked["armor"]
 		equip_buttons["armor"].text="Equip armor"+(" ✓" if model.armored else "")
 		equip_buttons["no_armor"].text="Remove armor"
-		equip_buttons["craft"].disabled=not town.has_workbench() or not model.unlocked["ranged"]
-		equip_buttons["craft"].text="Craft 3 rounds · 2 scrap"
+		equip_buttons["standard"].disabled=false
+		equip_buttons["melee"].disabled=false
+		equip_buttons["no_armor"].disabled=false
 		equip_buttons["store"].disabled=model.magazine+model.reserve==0 or model.ammo_locker>=model.locker_capacity()
 		equip_buttons["retrieve"].disabled=model.ammo_locker==0 or model.magazine+model.reserve>=int(model.cfg["combat"]["magazine"])+model.reserve_cap()
 		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
+		if not at_hq:
+			for b in equip_buttons.values():
+				b.disabled=true
 		message.text=model.last_result
 	if build_panel.visible:
 		_refresh_plans(plans)
+		if plans_rows.visible:
+			for plan in plans:
+				plan_labels[plan.id].text=town.plan_status(plan)
 		_refresh_cards()
 		_refresh_grid()
 
@@ -358,6 +396,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 	if plans == shown_plans:
 		return
 	shown_plans = plans
+	plan_labels.clear()
 	for child in plans_rows.get_children():
 		plans_rows.remove_child(child)
 		child.queue_free()
@@ -384,6 +423,8 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		var cancel := _button(row, "Cancel", func(): command.emit("cancel_plan", id, Vector2i.ZERO, false))
 		cancel.custom_minimum_size = Vector2(86, 48)
 		cancel.size_flags_horizontal = Control.SIZE_FILL
+		plan_labels[id]=_label(plans_rows,"",15)
+		plan_labels[id].add_theme_color_override("font_color",Color("#efcf91"))
 
 ## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
 func _refresh_cards() -> void:
@@ -400,12 +441,8 @@ func _refresh_cards() -> void:
 			reason="not in this build"
 		elif not settlement.has_blueprint(kind):
 			reason="needs the %s blueprint (village)" % kind.replace("_"," ")
-		elif settlement.unlock_rank(kind)>Content.tier_rank(settlement.tier):
-			reason="unlocks at %s" % Content.TIER_IDS[settlement.unlock_rank(kind)].capitalize()
 		elif not _affordable(cost):
 			reason="not enough goods"
-		elif not ready_to_build:
-			reason="finish the opening first" if not settlement.opening_complete(true) else "set jobs in People first"
 		var parts: Dictionary=card_parts[kind]
 		var chips: HBoxContainer=parts["chips"]
 		var shortages := {}
@@ -441,9 +478,9 @@ func _refresh_cards() -> void:
 		why.text = "" if reason == "not enough goods" else _short_reason(reason)
 		why.visible=why.text!=""
 		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
-		b.disabled = reason not in ["", "not enough goods"] or not ready_to_build
-		# Order: ready to build, then short of goods or the opening, then locked (blueprint or tier).
-		var rank:=0 if reason=="" else (1 if reason in ["not enough goods","finish the opening first","set jobs in People first"] else 2)
+		b.disabled = reason not in ["", "not enough goods"]
+		# Order: ready to build, then short of goods, then locked by blueprint or tier.
+		var rank:=0 if reason=="" else (1 if reason=="not enough goods" else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
 	for g in range(group_grids.size()):
@@ -461,10 +498,6 @@ static func _short_reason(reason: String) -> String:
 		return "needs blueprint"
 	if reason.begins_with("unlocks at"):
 		return "at "+reason.trim_prefix("unlocks at ")
-	if reason=="finish the opening first":
-		return "deliver wood & scrap first"
-	if reason=="set jobs in People first":
-		return "set jobs in People first"
 	return reason
 
 func _refresh_grid() -> void:
@@ -496,12 +529,12 @@ func _refresh_grid() -> void:
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
 		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
 	var funded := settlement.can_fund(kind)
-	place_button.disabled=not valid_preview or not ready_to_build
+	place_button.disabled=not valid_preview
 	place_button.text="Build selected" if funded else "Plan selected"
 	var removal:=settlement.demolition_preview(anchor)
 	demolish_button.disabled=not removal["ok"]
 	demolish_button.text="Remove · refund "+_cost(removal["refund"]) if settlement.building_at(anchor)>=0 else "Remove selected building…"
-	build_info.text=("Finish deposit and recruit objectives first.\n" if not ready_to_build else "")+("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
+	build_info.text=("Waits for materials in Plans.\n" if not funded else "")+preview_reason+("\n"+settlement.last_result if not settlement.last_result.is_empty() else "")
 
 ## The claim lines (Stage 2: shown on the Map's section card): the land's name and what it offers, then either
 ## "ready" or every step missing. `saving` (ProductionMap.claim_saving_line, derived) is shown when only goods are

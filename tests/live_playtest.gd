@@ -39,12 +39,14 @@ func _run() -> void:
 	await move("move_down",10)
 	await frames(10)
 	world._update_hud()
-	check(world.in_safe_zone() and world.inventory.cargo_total() == carry and world.mobile.deposit_button.visible,"actual walking to the pad keeps the cargo and offers Deposit")
+	check(world.in_safe_zone() and world.inventory.cargo_total() >= carry and world.mobile.deposit_button.visible,"actual walking to the pad keeps the cargo and offers Deposit")
+	carry = world.inventory.cargo_total()
 	world.mobile.deposit_button.pressed.emit()
 	check(world.inventory.cargo_total() == 0 and world.inventory.deposited_snapshot()["wood"] >= carry,"tapping Deposit after actual walking stores the gathered stock")
-	# Walk into HQ collider from the south; never enter solid footprint.
-	await move("move_up",100)
-	check(world.player.global_position.z > -0.3,"real collision blocks movement through HQ")
+	# Walk through the HQ building from the south with normal keyboard movement.
+	world.place_hero(Vector3(0, 0.8, 4))
+	await move("move_up",110)
+	check(world.player.global_position.z < -3.5,"the hero can walk through HQ")
 	world.player.reset_position()
 	await frames(2)
 	world.faction_command("assign",0,"wood",1)

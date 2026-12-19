@@ -100,13 +100,13 @@ func _run() -> void:
 	var interval := float(data["gather"]["swing_seconds"])
 	world.gather_elapsed = 0.0
 	world.sim.hero.velocity = Vector3(2, 0, 0)
-	world._update_gather(interval * 2)
-	check(world.inventory.cargo_total() == 4, "moving prevents auto-gather")
+	world._update_gather(interval)
+	check(world.inventory.cargo_total() == 7, "moving gathers at the normal cadence")
 	world.sim.hero.velocity = Vector3.ZERO
 	world._update_gather(interval * 0.5)
-	check(world.inventory.cargo_total() == 4, "swing requires physical cadence")
+	check(world.inventory.cargo_total() == 7, "swing requires physical cadence")
 	world._update_gather(interval * 0.5)
-	check(world.inventory.cargo_total() == 7, "stationary cadence automatically yields three units")
+	check(world.inventory.cargo_total() == 10, "stationary cadence automatically yields three units")
 	for i in range(10):
 		world.gather_once()
 	check(world.inventory.cargo_total() == 20, "world cargo bounded")

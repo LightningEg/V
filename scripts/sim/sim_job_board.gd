@@ -143,7 +143,7 @@ func raw_shortfall(good: String, need: Dictionary = {}, use_given: bool = false)
 	if int(need.get(good, 0)) <= 0:
 		return 0
 	var ledger: Ledger = sim().inventory
-	var stock := int(ledger.stock_snapshot().get(good, 0)) + in_transit_to_storage(good)
+	var stock := ledger.stock_of(good) + in_transit_to_storage(good)
 	return maxi(0, int(need[good]) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) - stock)
 
 func raw_shortfall_total(need: Dictionary = {}, use_given: bool = false) -> int:
@@ -178,7 +178,7 @@ func stock_room(kind: String) -> int:
 	var limit := effective_limit(kind)
 	if limit < 0:
 		return 1 << 30
-	var stored: int = int(sim().inventory.stock_snapshot().get(kind, 0)) + in_transit_to_storage(kind)
+	var stored: int = sim().inventory.stock_of(kind) + in_transit_to_storage(kind)
 	return maxi(0, limit - stored)
 
 func sim():
@@ -614,7 +614,7 @@ func station_need(station, saving: Dictionary = {}) -> Array:
 	var product := _product_of(station)
 	if product == "":
 		return [0, 0.0]
-	var have := float(sim().inventory.stock_snapshot().get(product, 0)) + float(in_transit_to_storage(product))
+	var have := float(sim().inventory.stock_of(product)) + float(in_transit_to_storage(product))
 	for sid in sim().station_ids():
 		have += float(sim().stations[sid].output.get(product, 0))
 	var pending := float(saving.get(product, 0)) + float(house_wants(product))
@@ -700,7 +700,7 @@ func stock_need(station) -> float:
 	var waiting := 0
 	for sid in sim().station_ids():
 		waiting += int(sim().stations[sid].output.get(product, 0))
-	var stored: float = float(sim().inventory.stock_snapshot().get(product, 0)) + float(in_transit_to_storage(product)) + float(waiting)
+	var stored: float = float(sim().inventory.stock_of(product)) + float(in_transit_to_storage(product)) + float(waiting)
 	return clampf((float(limit) - stored) / float(limit), 0.0, 1.0)
 
 ## True when storage holds the stock limit of this station's product ("stock reached").
@@ -726,7 +726,7 @@ func pin_problem(worker) -> String:
 		return "Waiting: the station is gone."
 	var station = world.stations[worker.workplace]
 	if not station.eligible(worker.tier):
-		return "Waiting: not eligible (operators must be %s)." % str(station.min_tier).capitalize()
+		return "Waiting for an available Maker."
 	var mine: bool = worker.job.get("type") == "operate" and worker.job.get("station") == worker.workplace
 	if not mine and spots_taken(worker.workplace) >= station.spots:
 		return "Waiting: no free spot."

@@ -190,14 +190,7 @@ static func station_reason(sim, st) -> String:
 		"working":
 			return "Working: " + recipe_text(content, m)
 		"no_operator":
-			var eligible := false
-			for w in sim.workers:
-				if st.eligible(str(w.tier)):
-					eligible = true
-					break
-			if not eligible:
-				return "Nobody here can run it: it needs a %s-tier operator (better houses raise tiers)" % str(st.min_tier).capitalize()
-			return "Nobody works here: give someone the Maker job (People) or tap +"
+			return "Stop nearby to operate, or assign a Maker."
 		"waiting_input":
 			var stock: Dictionary = sim.inventory.stock_snapshot()
 			for good in st.recipe_in:

@@ -104,11 +104,25 @@ static func on_dawn(sim, day: int) -> int:
 		count += 1
 	return count
 
-## One newcomer walks in (a wanderer, or a migrant from `village`). Needs room in the day's limit and a
+const HIRE_FOOD := 4
+
+static func hire_problem(sim) -> String:
+	if sim.combat_active:
+		return "Finish the encounter first."
+	if sim.faction.living_count() >= sim.housing.population_cap() or free_home(sim.housing).is_empty():
+		return "Build a Shelter or House and stock a free bed."
+	var missing: int = HIRE_FOOD - sim.inventory.available("food")
+	return "Deposit %d more food above reserves." % missing if missing > 0 else ""
+
+## Paid hires use the same road and beds as dawn arrivals but no daily slot.
+## One newcomer walks in. Automatic arrivals need room in the day's limit and a
 ## free bed in a supplied house; a wanderer also needs 1 food above the reserve.
 static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	var housing = sim.housing
-	if room_on(sim, day) <= 0:
+	if source == "hire":
+		if hire_problem(sim) != "":
+			return false
+	elif room_on(sim, day) <= 0:
 		return false
 	var home := free_home(housing)
 	if home.is_empty():
@@ -118,6 +132,8 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	if source == "migrant" and (village == "" or migrant_in(sim, village, day) != 0):
 		return false
 	if sim.faction.living_count() >= housing.population_cap():
+		return false
+	if source == "hire" and not sim.inventory.transact({"food": HIRE_FOOD}, {}):
 		return false
 	var arrival: int = sim.faction.arrive()
 	if arrival < 0:
@@ -133,8 +149,9 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 			entry = worker.home
 	worker.position = entry
 	worker._start_role()
-	record(housing, day)
-	housing.wanderers_total += 1
+	if source != "hire":
+		record(housing, day)
+		housing.wanderers_total += 1
 	var event := {"type": "wanderer_arrived", "id": arrival, "house": home, "source": source}
 	if source == "migrant":
 		housing.migrant_days[village] = day

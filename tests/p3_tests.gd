@@ -67,7 +67,7 @@ func _run() -> void:
 	check(not town.place("depot",Vector2i(0,0),false) and ledger.stock_total()==before,"unowned placement rejected without debit")
 	check(not town.place("well",Vector2i(11,10),false),"HQ protected")
 	check(not town.claim(Vector2i(2,2),true),"diagonal claim rejected")
-	check(not town.claim(Vector2i(2,1),true),"achievement gate")
+	check(town.claim(Vector2i(2,1),false),"resources allow expansion before the opening or Warehouse")
 	check(not town.place("depot",Vector2i(8,8),false),"food cluster protected")
 	var site:=Vector2i(8,10)
 	var cap:=ledger.storage_capacity
@@ -80,7 +80,7 @@ func _run() -> void:
 	ledger.gather([{"id":"s2","kind":"scrap"}],8,1)
 	ledger.deposit()
 	check(town.claim(Vector2i(0,1),true),"adjacent claim after objective and depot: "+town.last_result)
-	check(town.owned.has(Vector2i(0,1)) and town.owned.size()==2,"claimed section persists in session")
+	check(town.owned.has(Vector2i(0,1)) and town.owned.size()==3,"claimed section persists in session")
 	check(not town.claim(Vector2i(0,1),true),"cannot claim twice")
 	check(town.place("well",Vector2i(5,8),false),"build within newly claimed section: "+town.last_result)
 	check(not town.place("depot",Vector2i(6,14),false),"placement cannot obstruct the wood gathering approach")

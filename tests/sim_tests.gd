@@ -267,8 +267,7 @@ func _benchmark(cfg: Dictionary) -> void:
 		sim.step()
 	var per_step := float(Time.get_ticks_usec() - started) / 1000.0 / float(steps)
 	print("BENCH: %d workers, %d buildings, %.4f ms per fixed step (%.1f ms per second of sim at 16x)" % [sim.workers.size(), sim.settlement.buildings.size(), per_step, per_step * 10.0 * 16.0 / 1.0])
-	# The one-section map only admits one depot plus a few guard posts, so 40 buildings
-	# are unreachable under current rules; the benchmark uses every building that fits.
+	# The benchmark uses as many buildings as fit while preserving worker access.
 	check(sim.workers.size() == 60 and sim.settlement.buildings.size() >= 1, "benchmark fixture has 60 workers and the buildings the rules allow")
 	check(per_step < 8.0, "60-worker step stays under the 8 ms ceiling (measured %.3f ms)" % per_step)
 
@@ -284,18 +283,22 @@ func _hero_suite() -> void:
 	sim.hero.direction = Vector3.ZERO
 	sim.step()
 	check(sim.hero.velocity.length() < 0.001, "hero stops when intent is released")
-	# HQ footprint is Rect2(-2,-3.5,4,3): walking north from the pad must stop at its south face.
+	# The hero can cross the HQ building, while the nearby supply stack still blocks.
 	sim.hero.teleport(Vector3(0, 0.8, 4))
 	sim.hero.direction = Vector3(0, 0, -1)
-	for i in range(60):
+	for i in range(18):
 		sim.step()
-	check(sim.hero.position.z >= -0.5 + sim.hero.radius - 0.001 and sim.hero.position.z <= -0.5 + sim.hero.radius + 0.05, "hero cannot enter the HQ footprint")
-	# Diagonal into a wall slides along it.
-	sim.hero.teleport(Vector3(0.5, 0.8, 0.0))
+	check(sim.hero.position.z < -3.5, "hero walks through the HQ building")
+	sim.hero.teleport(Vector3(5, 0.8, 7))
+	for i in range(10):
+		sim.step()
+	check(is_equal_approx(sim.hero.position.z, 5.0 + sim.hero.radius), "hero cannot enter the supply stack")
+	# Diagonal into a solid obstacle slides along it.
+	sim.hero.teleport(Vector3(4.5, 0.8, 5.5))
 	sim.hero.direction = Vector3(1, 0, -1).normalized()
 	for i in range(3):
 		sim.step()
-	check(sim.hero.position.x > 1.2 and sim.hero.position.z >= -0.5 + sim.hero.radius - 0.001, "hero slides along a collider instead of sticking")
+	check(sim.hero.position.x > 5.2 and sim.hero.position.z >= 5.0 + sim.hero.radius - 0.001, "hero slides along a collider instead of sticking")
 	# World bounds hold the hero inside the walls.
 	sim.hero.teleport(Vector3(20, 0.8, 20))
 	sim.hero.direction = Vector3(1, 0, 1)
@@ -303,7 +306,7 @@ func _hero_suite() -> void:
 		sim.step()
 	# Phase A: the bounds are the valley's walls (96 m), not the old 48 m town.
 	check(sim.hero.position.x <= sim.hero.hi + 0.0001 and sim.hero.position.z <= sim.hero.hi + 0.0001 and sim.hero.position.x > 40.0, "hero walks out into the valley but cannot leave its bounds (%s)" % str(sim.hero.position))
-	# Placed buildings become hero colliders.
+	# Heroes can cross placed buildings while workers still use the entrance.
 	var built := make(52)
 	built.inventory.receive_worker("wood", 20)
 	built.inventory.receive_worker("scrap", 20)
@@ -311,9 +314,12 @@ func _hero_suite() -> void:
 	var rect: Rect2 = built.settlement.buildings[0]["rect"]
 	built.hero.teleport(Vector3(rect.get_center().x, 0.8, rect.end.y + 3.0))
 	built.hero.direction = Vector3(0, 0, -1)
-	for i in range(40):
+	for i in range(16):
 		built.step()
-	check(built.hero.position.z >= rect.end.y + built.hero.radius - 0.001, "hero cannot walk through a built structure")
+	check(built.hero.position.z < rect.position.y, "hero walks through a built structure and out the other side")
+	var inside := Vector3(rect.get_center().x, 0.8, rect.get_center().y)
+	check(not built.settlement.hero_path(inside, built.settlement.HQ).is_empty(), "guided hero routes work from inside a building")
+	check(built.settlement.worker_path(built.settlement.HQ, inside).is_empty(), "worker routes still require a building entrance")
 	# Guided route: exact waypoint following, deterministic, no manual input.
 	var guided := make(53)
 	guided.hero.teleport(Vector3(0, 0.8, 4))
@@ -345,13 +351,12 @@ func _hero_work_suite() -> void:
 	var gathered: int = sim.inventory.cargo_total()
 	var events := sim.drain_events()
 	check(events.any(func(e): return e["type"] == "hero_gathered"), "gathering emits a hero_gathered fact for views")
-	# Moving prevents gathering.
-	sim.inventory.cargo_snapshot()
-	sim.hero.direction = Vector3(0, 0, 1)
-	var moving_cargo: int = sim.inventory.cargo_total()
-	for i in range(5):
+	# Steer back and forth through the cluster without losing the swing.
+	for i in range(10):
+		sim.hero.direction = Vector3.RIGHT if i % 2 == 0 else Vector3.LEFT
 		sim.step()
-	check(sim.inventory.cargo_total() == moving_cargo, "moving hero does not gather")
+	check(sim.inventory.cargo_total() > gathered, "manual movement gathers across changing targets")
+	gathered = sim.inventory.cargo_total()
 	# Walk to the HQ pad and deposit.
 	sim.hero.direction = Vector3.ZERO
 	sim.hero.teleport(Vector3(-9.65, 0.8, 3.2))

@@ -234,13 +234,10 @@ func _world_suite(cfg: Dictionary) -> void:
 	world.inventory.receive_worker("wood", 30)
 	world.inventory.receive_worker("scrap", 30)
 	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
-	# The player command path still enforces the opening, then places a site and shows a ghost.
-	var blocked: bool = world.strategy_command("place", "depot", Vector2i(8, 10), false)
-	check(not blocked, "the opening gate still applies to placing a site")
-	world.sim.inventory._deposited["wood"] = 12
-	world.sim.inventory._deposited["scrap"] = 8
-	world.sim.faction.first_assigned = true
-	check(world.strategy_command("place", "depot", Vector2i(8, 10), false) and world.site_root.get_child_count() == 1 and world.building_root.get_child_count() == 0, "a placed site shows as a ghost, not a building")
+	# A starter site can be placed before the opening checklist and shows its construction ghost.
+	var placed := world.strategy_command("place", "depot", Vector2i(8, 10), false)
+	check(placed and not world.settlement.opening_complete(world.faction.first_assigned), "a Warehouse site can be placed before the opening checklist")
+	check(world.site_root.get_child_count() == 1 and world.building_root.get_child_count() == 0, "a placed site shows as a construction ghost")
 	world.selection = {"type": "site", "id": world.settlement.sites[0]["id"]}
 	check(world._selection_text().contains("construction") and world._selection_text().contains("wood 0/"), "the site card shows progress and delivered materials")
 	world.faction_command("assign", 0, "transporter", 1)

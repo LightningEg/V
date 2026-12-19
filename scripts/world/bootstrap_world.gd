@@ -102,7 +102,7 @@ var gather_elapsed: float:
 var attack_cooldown: float:
 	get: return sim.hero.attack_cooldown
 	set(value): sim.hero.attack_cooldown = value
-var notice := "Explore; stop near resources."
+var notice := "Walk near resources to gather."
 var interaction := ""
 var _swing: MeshInstance3D
 var _swing_time := 0.0
@@ -210,8 +210,7 @@ func _ready() -> void:
 	if not sim.setup(config,headless_seed):
 		push_error("Unable to place finite opportunities.")
 		return
-	# Stage 1: automatic jobs start OFF in a new game (balance.json jobs.auto_staff_new_games); the People
-	# sheet has Balance for me and, under More, the Advanced switch. A loaded save keeps its own choice.
+	# New games use the configured default. Saves keep the player's staffing choice.
 	sim.autostaff.set_enabled(bool(config["jobs"].get("auto_staff_new_games",false)))
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -363,6 +362,8 @@ func _ready() -> void:
 		marker.hide()
 		route_markers.append(marker)
 	hud.cache_command.connect(_cache_command)
+	hud.inventory_requested.connect(_refresh_inventory)
+	hud.discard_requested.connect(_confirm_discard)
 	hud.pause_command.connect(toggle_pause)
 	hud.restart_command.connect(_ask_restart)
 	hud.close_management.connect(func(): set_management(false))
@@ -384,6 +385,7 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	strategy_panel.close_hero.connect(func():set_management(false))
 	autonomy_panel=AutonomyPanel.new()
 	autonomy_panel.name="AutonomyPanel"
 	add_child(autonomy_panel)
@@ -660,7 +662,7 @@ func deposit() -> bool:
 
 ## The Deposit button shows on the HQ pad or at a depot while the backpack holds goods to store.
 func _deposit_offered() -> bool:
-	return (in_safe_zone() or settlement.at_depot(sim.hero.position)) and not sim.combat_active and HeroWork.depositable(sim)>0
+	return not HeroWork.storage_in_reach(sim).is_empty() and not sim.combat_active and HeroWork.depositable(sim)>0
 
 ## Turn sim facts into sound, text and effects. Views never change sim state here.
 func _apply_sim_events() -> void:
@@ -777,30 +779,49 @@ func _refresh_gather_view() -> void:
 		_highlight([])
 		interaction = "Trade at %s’s stall." % sim.neighbors.def(stall)["name"]
 		return
-	var targets:=sim.hero_work.selected(sim)
-	_highlight(targets if inventory.cargo_total() < inventory.cargo_capacity and not guided_return else [])
 	if guided_return:
+		_highlight([])
 		interaction = "Walking to "+guide_destination+" · move to take over"
 		return
+	var station = HeroWork.nearby_station(sim)
+	if station != null:
+		_highlight([])
+		var title: String = settlement.spec(station.kind).get("name", station.kind)
+		if not HeroWork.is_stationary(sim):
+			interaction = title + " · stop to operate"
+		else:
+			var status: String = {
+				"working": "operating · %d%%" % clampi(int(station.progress / station.work_seconds * 100.0), 0, 100),
+				"waiting_input": "waiting for recipe inputs",
+				"output_full": "output full · make room in your backpack",
+				"stock_reached": "stock target reached",
+			}.get(station.state, "starting work")
+			interaction = title + " · " + status
+		return
+	if _return_offered():
+		_highlight([])
+		interaction = "Return supplies unloads only reserved station goods"
+		return
 	if in_safe_zone():
+		_highlight([])
 		if HeroWork.depositable(sim)>0:
 			interaction = "SAFE HQ · tap Deposit to store your cargo"
 		else:
 			# First minutes: say how the hero gathers until the opening deliveries are done.
-			interaction = "SAFE HQ · walk to trees or scrap and stand still to gather" if not hud.deposits_complete else "SAFE HQ · you recover here"
+			interaction = "SAFE HQ · walk past trees or scrap to gather" if not hud.deposits_complete else "SAFE HQ · you recover here"
 		return
-	if settlement.at_depot(sim.hero.position):
-		interaction="Depot · tap Deposit to store your cargo" if HeroWork.depositable(sim)>0 else "Depot · nothing to deposit"
+	if not settlement.hero_holder_at(sim.hero.position).is_empty():
+		_highlight([])
+		interaction = "Storage · tap Deposit to store your cargo" if HeroWork.depositable(sim) > 0 else "Storage · nothing to deposit"
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
-		interaction = "BACKPACK FULL · tap Deposit on the green HQ pad"
+		_highlight([])
+		interaction = "BACKPACK FULL · deposit at HQ or a Warehouse"
 		return
+	var targets := sim.hero_work.selected(sim)
+	_highlight(targets)
 	if targets.is_empty():
 		interaction = "Explore wood, scrap and food clusters."
-		return
-	var horizontal := Vector2(sim.hero.velocity.x, sim.hero.velocity.z).length()
-	if sim.hero.direction.length_squared() > 0.001 or horizontal > float(config["gather"]["stationary_speed"]):
-		interaction = "%d nodes in reach · stop to gather" % targets.size()
 		return
 	var interval := strategy.gather_interval()
 	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
@@ -849,7 +870,7 @@ func _refresh_station_icons() -> void:
 			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
 			icon.set_meta("state",key)
 
-## Night as a light lerp (ambient never below 0.3 so silhouettes stay readable), winter as a cool tint.
+## Fade once across dusk and dawn. Cool moonlight preserves road and roof silhouettes.
 func _update_daylight() -> void:
 	if _sun==null or _environment==null:
 		return
@@ -858,18 +879,16 @@ func _update_daylight() -> void:
 	var ramp:=60.0
 	var night:=0.0
 	if sim.daynight.enabled:
-		if t>=clock.daylight_ticks:
-			night=clampf(float(t-clock.daylight_ticks)/ramp,0.0,1.0)
-		elif t<int(ramp) and clock.day_index()>0:
-			night=1.0-float(t)/ramp
-		elif t>=clock.daylight_ticks-int(ramp):
-			night=float(t-(clock.daylight_ticks-int(ramp)))/ramp
+		if t<int(ramp) and clock.day_index()>0:
+			night=1.0-smoothstep(0.0,ramp,float(t))
+		else:
+			night=smoothstep(-ramp,ramp,float(t-clock.daylight_ticks))
 	var winter:=1.0 if clock.season()=="winter" else 0.0
-	_sun.light_energy=lerpf(LookPass.SUN_ENERGY,0.12,night)
-	_sun.light_color=LookPass.SUN_COLOR.lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#6f86b8"),night)
-	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.3,night)
-	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#b9c8e0"),winter*0.5+night*0.4)
-	LookPass.set_winter(winter)
+	_sun.light_energy=lerpf(LookPass.SUN_ENERGY,0.36,night)
+	_sun.light_color=LookPass.SUN_COLOR.lerp(Color("#cfe0f2"),winter*0.6).lerp(Color("#91b3ec"),night)
+	_environment.ambient_light_energy=lerpf(LookPass.AMBIENT_ENERGY,0.48,night)
+	_environment.ambient_light_color=LookPass.AMBIENT_COLOR.lerp(Color("#aec7f5"),winter*0.4+night*0.6)
+	LookPass.set_winter(self,winter)
 	TownLook.set_night(night)
 	Backdrop.set_daylight(self,night,winter)
 
@@ -1019,16 +1038,20 @@ func _update_hud() -> void:
 		combat_text = "Combat: %s · %s" % [combat.goal_line(), "Auto ON" if auto_melee else "Auto OFF"]
 	hud.held_back = held_back_snapshot()
 	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
+	if hud.inventory_open():
+		_refresh_inventory()
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
 	var offset := Rules.planar_delta(sim.hero.position,_deposit_center)
 	hud.update_faction_status(faction.first_assigned, faction.living_count(), offset, in_safe_zone())
 	if management_sheet != null:
 		management_sheet.paused_hint = paused_game
 	faction_panel.show_auto_jobs(sim.autostaff.enabled)
-	faction_panel.refresh(faction,recruits,management_open and hud.management_tab=="faction",settlement,false,sim.job_board,sim.role_facts(),_housing_text(),sim.jobs_snapshot())
+	var people_open: bool = management_open and hud.management_tab=="faction"
+	faction_panel.refresh(faction,recruits,people_open,settlement,false,sim.job_board,sim.role_facts() if people_open else {},_housing_text() if people_open else "",sim.jobs_snapshot() if people_open else {})
 	hud.update_coins(sim.neighbors.coins, sim.neighbors.order.any(func(id): return sim.neighbors.found(id)))
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),faction.first_assigned,_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
+	strategy_panel.at_hq = in_safe_zone()
+	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot"),settlement.owned.size(),faction.first_assigned)
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -1076,7 +1099,7 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_near(sim.hero.position) if not encounter_active else -1
-	mobile.refresh(in_safe_zone(),encounter_active,auto_melee,paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),_deposit_offered())
+	mobile.refresh(in_safe_zone(),encounter_active,auto_melee,paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),_deposit_offered(),_return_offered())
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if stall_available:
@@ -1337,7 +1360,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade"]):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none"]):
 		return
 	if str(selection.get("type",""))=="nest":
 		combat.card_action(id)
@@ -1366,6 +1389,13 @@ func _card_action(id: String) -> void:
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
 			if result["ok"]:
 				_rebuild_sites()
+		"recipe_up","recipe_down":
+			var station = sim.stations.get(sid)
+			var recipes: Array = settlement.spec(b["kind"]).get("recipes", [])
+			if station != null and recipes.size() > 1:
+				var offset := 1 if id=="recipe_up" else -1
+				var next := posmod(recipes.find(station.recipe_id) + offset, recipes.size())
+				result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":recipes[next]})
 		"staff_up":
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":1})
 		"staff_down":
@@ -1519,7 +1549,7 @@ func start_guided_return() -> bool:
 	return combat.retreat()
 
 func _guide_home() -> bool:
-	var route:=settlement.worker_path(sim.hero.position,_deposit_center)
+	var route:=settlement.hero_path(sim.hero.position,_deposit_center)
 	if route.is_empty():
 		_cancel_walk("No clear return route. Move to an open path.")
 		return false
@@ -1567,6 +1597,32 @@ func _ask_restart() -> void:
 	dialog.dialog_autowrap=true
 	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
+func _refresh_inventory() -> void:
+	hud.refresh_inventory(inventory,sim.hero_fetch,encounter_active)
+
+func _confirm_discard(kind: String, source: String, amount: int) -> void:
+	if encounter_active or amount<=0 or kind.is_empty():
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.name="ConfirmDiscard"
+	dialog.title="Delete resources?"
+	var location: String = {"stock":"storage","cargo":"your backpack","cache":"the cache"}[source]
+	dialog.dialog_text="Permanently delete up to %d %s from %s? Protected goods will stay." % [amount,kind.replace("_"," "),location]
+	dialog.ok_button_text="Delete"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		if not encounter_active:
+			var removed := int(_run_command({"cmd":"cache","action":"discard","kind":kind,"source":source,"amount":amount}).get("moved",0))
+			notice="Deleted %d %s." % [removed,kind.replace("_"," ")]
+			if removed>0:
+				_save_if_enabled()
+			hud.inventory_amount.value=1
+			_update_hud()
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.dialog_autowrap=true
+	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
+
 func _cache_command(action: String, kind: String, source: String) -> void:
 	if not in_safe_zone() or encounter_active or paused_game:
 		notice = "Manage inventory at the safe HQ pad."
@@ -1576,19 +1632,7 @@ func _cache_command(action: String, kind: String, source: String) -> void:
 		"cache", "recover":
 			amount = int(_run_command({"cmd":"cache","action":action,"kind":kind})["moved"])
 		"discard":
-			var dialog := ConfirmationDialog.new()
-			dialog.title = "Discard surplus?"
-			dialog.dialog_text = "Permanently discard up to 10 " + kind + " from " + source + "? Protected reserve stays."
-			add_child(dialog)
-			dialog.confirmed.connect(func():
-				if in_safe_zone() and not encounter_active and not paused_game:
-					var removed := int(_run_command({"cmd":"cache","action":"discard","kind":kind,"source":source})["moved"])
-					notice = "Discarded %d %s." % [removed, kind]
-					_save_if_enabled()
-				dialog.queue_free())
-			dialog.canceled.connect(dialog.queue_free)
-			dialog.dialog_autowrap=true
-			dialog.popup_centered_clamped(Vector2i(410,220),0.85)
+			_confirm_discard(kind,source,10)
 			return
 	notice = "%s: moved %d %s." % [action.capitalize(), amount, kind]
 	if amount>0:
@@ -1699,7 +1743,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs"]
+	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit", "guards_order"]
 	if encounter_active or (paused_game and (not _planning_available() or not planning_action)):
 		faction.last_result = "That action is unavailable right now."
 		return false
@@ -1743,6 +1787,8 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 	else:
 		var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
 		success=result["ok"]
+		if action=="recruit" and success:
+			_apply_sim_events()
 	notice = faction.last_result
 	if success:
 		_save_if_enabled()
@@ -1847,9 +1893,6 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	_refresh_camp_preview()
 	build_mode.valid=bool(check["ok"])
 	build_mode.reason=str(check.get("reason",""))
-	if build_mode.valid and not settlement.opening_complete(faction.first_assigned):
-		build_mode.valid=false
-		build_mode.reason="First deliver wood and scrap yourself and assign a recruit (see the goal)."
 	var funded := settlement.can_fund(kind)
 	var all_valid:=cells.all(func(c): return settlement.valid_cell(c))
 	if not cells.is_empty() and all_valid:
@@ -1982,7 +2025,7 @@ func builder_hint() -> String:
 	for w in sim.workers:
 		if w.health_status == "healthy" and Roles.job_of(w.requested_role) == "maker":
 			return ""
-	return " Nobody is a Maker yet: tap People, then Balance for me."
+	return " Nobody is a Maker yet. Stand nearby to build or use People → Balance for me."
 
 func cancel_build_mode() -> void:
 	build_mode.active=false
@@ -2095,15 +2138,10 @@ func gather_spot(kind: String) -> Vector3:
 ## The "Take for stations" button shows at HQ or a warehouse while a station is short of a good
 ## that storage can spare (Phase 3, economy fix E4).
 func _fetch_offered() -> bool:
-	if not (in_safe_zone() or settlement.at_depot(sim.hero.position)) or sim.station_ids().is_empty():
-		return false
-	if sim.inventory.cargo_total() >= sim.inventory.cargo_capacity:
-		return false
-	var want: Dictionary=HeroWork.station_shortfall(sim)
-	for good in want:
-		if sim.inventory.available(good)>0:
-			return true
-	return false
+	return not HeroWork.fetchable_goods(sim, HeroWork.storage_in_reach(sim)).is_empty()
+
+func _return_offered() -> bool:
+	return not sim.hero_fetch.is_empty() and not HeroWork.storage_in_reach(sim).is_empty() and inventory.cargo_total() > HeroWork.depositable(sim)
 
 func _mobile_command(action: String) -> void:
 	if paused_game:
@@ -2113,8 +2151,8 @@ func _mobile_command(action: String) -> void:
 			world_trade.open_stall()
 		"deposit":
 			deposit()
-		"fetch":
-			var fetched:=_run_command({"cmd":"hero","action":"fetch"})
+		"fetch", "return_supplies":
+			var fetched:=_run_command({"cmd":"hero","action":action})
 			notice=fetched["reason"]
 			_update_hud()
 		"site":
@@ -2159,7 +2197,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 			return false
 		action="place"
 		cell=found
-	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack"]
+	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack","train"]
 	if (hq_only and not in_safe_zone()) or encounter_active:
 		notice="Manage gear at HQ." if hq_only else "Unavailable while fighting."
 		return false
@@ -2555,6 +2593,7 @@ func _restore_session(staged: Dictionary) -> void:
 	# Only the nine starting clusters have view markers; every node lives in sim.fields (saved).
 	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
+	sim.hero_fetch=data["gear"]["fetch"].duplicate()
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)

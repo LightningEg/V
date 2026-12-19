@@ -11,6 +11,7 @@ var manage_button: Button
 var site_button: Button
 ## Phase 3: at HQ or a warehouse, take what your stations are short of into the backpack.
 var fetch_button: Button
+var supplies_button: Button
 ## Owner, 2026-12-17: cargo goes into storage only on this tap (HQ pad or a depot).
 var deposit_button: Button
 var _buttons: VBoxContainer
@@ -37,6 +38,8 @@ func _ready() -> void:
 	manage_button = _button("Manage","manage")
 	site_button=_button("Explore site","site")
 	fetch_button=_button("Take for stations","fetch")
+	supplies_button=_button("Return supplies","return_supplies")
+	supplies_button.add_theme_font_size_override("font_size",18)
 	deposit_button=_button("Deposit","deposit")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -63,7 +66,7 @@ func _button(caption: String, action: String) -> Button:
 	return button
 
 ## clearing: a clearing runs (Auto ON/OFF + Retreat); auto: the hero joins it.
-func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false) -> void:
+func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -81,6 +84,7 @@ func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String
 	fetch_button.visible=fetch and not clearing and not walking
 	# The world offers Deposit exactly when the sim command would accept it.
 	deposit_button.visible=deposit
+	supplies_button.visible=supplies and not clearing and not walking
 	# Stage 0: the button names the site, since Relaxed shows no caption over it.
 	site_button.text={"Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
 

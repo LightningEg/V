@@ -6,7 +6,7 @@ const Content = preload("res://scripts/core/content.gd")
 const RELEASE := 1
 ## Features and building kinds that wait for a later release (key -> release).
 const LATER := {"army": 2, "barracks": 2, "armoury": 2, "gunsmith": 2, "expeditions": 2, "chains": 2, "patrol": 2, "escort": 2, "visitors": 2, "frontier": 3}
-## V2 buildings that appear once their tier is reached (buildings.json "unlock").
+## Buildings formerly hidden by population tier.
 const BY_TIER := ["quarry", "flax_field", "loom", "bakery", "brickworks", "tailor"]
 ## V2 goods -> the building that makes them.
 const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "bread": "bakery", "bricks": "brickworks", "clothes": "tailor", "gun_parts": "gunsmith"}
@@ -14,11 +14,9 @@ const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "br
 static func open(key: String) -> bool:
 	return int(LATER.get(key, 0)) <= RELEASE
 
-static func building_shown(sim, kind: String) -> bool:
+static func building_shown(_sim, kind: String) -> bool:
 	if not open(kind):
 		return false
-	if kind in BY_TIER:
-		return sim.settlement.unlock_rank(kind) <= Content.tier_rank(sim.settlement.tier)
 	return true
 
 static func good_shown(sim, good: String) -> bool:

@@ -42,6 +42,24 @@ const HERO_PACK_BONUS := [0, 8, 16, 28]
 var gear_store: Dictionary = {}
 var hero_pack := 0
 
+const TRAIT_COSTS := [{"wood": 6, "scrap": 4}, {"planks": 4, "tools": 1}]
+var traits := {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}
+
+func trait_bonus(id: String) -> float:
+	return 0.1 * int(traits[id])
+
+func train(id: String) -> bool:
+	if not traits.has(id) or int(traits[id]) >= TRAIT_COSTS.size():
+		last_result = "No further rank available."
+		return false
+	if not ledger.transact(TRAIT_COSTS[traits[id]], {}):
+		last_result = "Insufficient surplus resources."
+		return false
+	traits[id] += 1
+	ledger.cargo_capacity = bag_capacity(bag)
+	last_result = "%s · rank %d learned" % [id.capitalize(), traits[id]]
+	return true
+
 func gear_count(item: String) -> int:
 	return int(gear_store.get(item, 0))
 
@@ -73,7 +91,7 @@ func equip_hero_pack() -> bool:
 
 func bag_capacity(profile: String) -> int:
 	var base := int(cfg["player"]["backpack_capacity"]) if profile=="standard" else int(cfg["strategy"]["hauler_capacity"])
-	return base + int(HERO_PACK_BONUS[hero_pack])
+	return base + int(HERO_PACK_BONUS[hero_pack]) + 5 * int(traits["packing"])
 
 func reserve_cap(profile: String = "") -> int:
 	var selected := bag if profile.is_empty() else profile
@@ -170,7 +188,7 @@ func movement_speed() -> float:
 	return float(cfg["player"]["move_speed"]) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
 
 func gather_interval() -> float:
-	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0)
+	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (1.0 + trait_bonus("fieldcraft"))
 
 func work_interval() -> float:
 	return float(cfg["workers"]["work_seconds"])*(float(cfg["strategy"]["logistics_factor"]) if unlocked["logistics"] else 1.0)

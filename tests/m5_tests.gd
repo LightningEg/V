@@ -264,9 +264,11 @@ func _run() -> void:
 	var gatherers_before: int = packs.strategy.gear_count("backpack_12")
 	check(cmd(packs, {"cmd": "jobs", "action": "role_pack", "role": "transporter", "size": 12})["ok"] == (gatherers_before > 0), "a pack can be handed to everyone in a role while stock lasts")
 	var smelt_recipe := cmd(packs, {"cmd": "jobs", "action": "recipe", "station": workshop, "recipe": "backpack_24"})
-	check(smelt_recipe["ok"] == (ws.recipe_id == "backpack_24") or not ws.eligible("survivors"), "the 24-slot backpack is an Engineers recipe")
+	check(smelt_recipe["ok"] == (ws.recipe_id == "backpack_24"), "the 24-slot pack selection matches the Workshop command result")
 	var big_recipe: Dictionary = Content.recipe(packs.config["content"], "backpack_24")
-	check(big_recipe["min_tier"] == "engineers" and Content.tier_rank("survivors") < Content.tier_rank(big_recipe["min_tier"]), "the 24-slot backpack needs Engineers to operate")
+	var empty_shop = preload("res://scripts/sim/sim_station.gd").new()
+	empty_shop.kind = "workshop"
+	check(empty_shop.change_recipe(big_recipe) and empty_shop.min_tier=="engineers" and empty_shop.eligible("survivors"), "Survivors can operate the 24-slot recipe despite historical tier metadata")
 	var hero_world := make()
 	stock(hero_world, {"wood": 40, "scrap": 40, "planks": 40, "metal": 10, "tools": 4})
 	var hero_ws_id := place_near(hero_world, "workshop", Vector3(0, 0, 8), 8.0)

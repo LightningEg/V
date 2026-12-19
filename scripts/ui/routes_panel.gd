@@ -21,6 +21,7 @@ signal show_trader(worker_id: int)
 signal stall_trade(action: String, id: String, good: String, qty: int)
 var panel: PanelContainer
 var stall_view: StallView
+var stall_hint: Label
 var help_label: Label
 var floor_row: HBoxContainer
 var floor_stepper
@@ -56,8 +57,11 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
+	stall_hint=_label(col,"Walk to a village stall to buy and sell from your pack. A Trading post is only needed for automatic routes.",16)
+	stall_hint.add_theme_color_override("font_color",Color("#f0cd86"))
 	stall_view=StallView.new()
 	col.add_child(stall_view)
+	col.move_child(stall_view,0)
 	stall_view.trade.connect(func(action: String,id: String,good: String,qty: int): stall_trade.emit(action,id,good,qty))
 	help_label=_label(col,"",15)
 	help_label.name="TradeHeader"
@@ -229,13 +233,18 @@ func refresh(world,show_panel: bool) -> void:
 	_nb=nb
 	_kinds=sim.inventory.KINDS
 	stall_view.refresh(nb.stall_snapshot())
+	stall_hint.visible=not stall_view.visible
 	var slots: int=nb.trade_slots()
 	help_label.text=header_line(sim)
 	_floor=int(sim.trade_post.coin_floor)
 	floor_row.visible=slots>0
 	floor_stepper.set_value(str(_floor),_floor>0,true)
 	villages_label.text=villages_line(nb)
-	new_button.disabled=slots==0 or draft!=null or Draft.opened_villages(nb).is_empty()
+	var no_village := Draft.opened_villages(nb).is_empty()
+	new_button.visible=draft==null
+	var full: bool = nb.trade_routes_used() >= slots
+	new_button.disabled=full or draft!=null or no_village
+	new_button.text="Build a Trading post first" if slots==0 else ("Visit a village stall first" if no_village else ("All routes in use · upgrade your post" if full else "+ New route"))
 	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision,nb.requests,sim.trade_post.lists])
 	var reports:=[]
 	for r in nb.routes:

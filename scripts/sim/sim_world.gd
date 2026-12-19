@@ -1,6 +1,7 @@
 extends RefCounted
 ## Headless simulation root. Owns the authoritative models and the fixed-step
 ## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
+const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Inventory = preload("res://scripts/core/slice_inventory.gd")
@@ -187,9 +188,9 @@ func context_snapshot() -> Dictionary:
 func commands_allowed() -> bool:
 	return not clearing.active()
 
-## Positions that must stay clear when placing buildings.
+## Workers must still have clear routes after a building is placed.
 func actor_points() -> Array:
-	var points: Array = [hero_position]
+	var points: Array = []
 	for worker in workers:
 		if worker.health_status != "dead":
 			points.append(worker.position)
@@ -198,15 +199,6 @@ func actor_points() -> Array:
 func refresh_worker_intervals() -> void:
 	for worker in workers:
 		worker.interval = strategy.work_interval()
-
-## Static rectangles the hero cannot enter: fixed colliders plus built structures.
-func hero_colliders() -> Array:
-	var rects: Array = settlement.obstacles.duplicate()
-	for building in settlement.buildings:
-		rects.append(building["rect"])
-	for site in settlement.sites:
-		rects.append(site["rect"])
-	return rects
 
 ## Seconds of the current fixed step already elapsed (for view extrapolation).
 func step_progress_seconds() -> float:
@@ -414,23 +406,26 @@ func place_paving(cell: Vector2i) -> bool:
 
 ## Effective number of people working on a site: NPC builders on site, and the hero
 ## standing there (the hero works faster: hero.site_work_factor).
-func builders_at(site) -> float:
+func builders_at(site, target: Variant = false) -> float:
 	var total := 0.0
-	if not combat_active and site.within_reach(hero.position):
+	if target is bool:
+		target = HeroWork.work_target(self)
+	if not combat_active and target == site:
 		total += float(config["hero"]["site_work_factor"])
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.state == "building" and site.within_reach(worker.position):
+		if worker.health_status == "healthy" and worker.state == "building" and worker.job.get("site") == site.id and site.within_reach(worker.position):
 			total += housing.work_bonus(worker, "build")
 	return total * daynight.build_factor()
 
 func tick_sites(delta: float) -> void:
+	var target = HeroWork.work_target(self) if not sites.is_empty() else null
 	for id in site_ids():
 		var site = sites[id]
 		var units_before: int = site.work_done
-		site.step(delta, builders_at(site))
+		site.step(delta, builders_at(site, target))
 		if site.work_done > units_before:
 			for worker in workers:
-				if worker.health_status == "healthy" and worker.state == "building" and site.within_reach(worker.position):
+				if worker.health_status == "healthy" and worker.state == "building" and worker.job.get("site") == site.id and site.within_reach(worker.position):
 					for i in range(site.work_done - units_before):
 						housing.count_action(worker, "build")
 		if site.complete():
@@ -514,24 +509,27 @@ func station_ids() -> Array:
 
 ## Effective number of people operating a station this tick: the hero standing at it plus
 ## eligible NPC operators (each scaled by their Handy / Green thumb / specialist bonus).
-func operators_at(station) -> float:
-	var count := 0.0
-	if not combat_active and station.within_reach(hero.position):
-		count += 1.0
+func operators_at(station, hero_present: Variant = null) -> float:
+	if hero_present == null:
+		hero_present = not combat_active and HeroWork.is_stationary(self) and HeroWork.nearby_station(self) == station
+	var count := 1.0 if hero_present else 0.0
 	for worker in workers:
-		if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
+		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
 	return count
 
 func tick_stations(delta: float) -> void:
+	var hero_station = null
+	if not combat_active and HeroWork.is_stationary(self):
+		hero_station = HeroWork.nearby_station(self)
 	for id in station_ids():
 		var station = stations[id]
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station)
-		station.step(delta, operators_at(station))
+		station.step(delta, operators_at(station, station == hero_station), strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0)
 		if station.cycles > cycles_before:
 			for worker in workers:
-				if worker.health_status == "healthy" and worker.state == "operating" and station.within_reach(worker.position) and station.eligible(worker.tier):
+				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
 
@@ -676,7 +674,7 @@ func job_capacity() -> Dictionary:
 	}
 
 ## Everything the People sheet shows (M1-12): counts, capacity, pins, last-day activity, what can be pinned
-## to, and whether the Guards row is shown (a nest has been revealed).
+## to, available hiring and squad orders.
 func jobs_snapshot() -> Dictionary:
 	var targets: Array = []
 	for sid in station_ids():
@@ -684,7 +682,7 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "guards_visible": nests_revealed(), "guards": guards_snapshot()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_problem": Growth.hire_problem(self), "guards_visible": true, "guards": guards_snapshot()}
 
 ## The one Guards set (Stage 2): how many are home and how many are with the hero (Follow me or
 ## walking to / fighting at a clearing), and the set's order ("guard" = Home, "follow" = Follow me).
@@ -780,7 +778,7 @@ func step() -> void:
 		army.on_day()
 		autostaff.on_day()
 		ambitions.on_day()
-	hero.step(fixed_step, hero_colliders())
+	hero.step(fixed_step, settlement.hero_obstacles)
 	paths.count_step(-1, hero.position)
 	paths.tick()
 	hero_work.tick(self, fixed_step)
@@ -820,13 +818,10 @@ func step() -> void:
 func _start_planned_build() -> void:
 	if settlement.plans.is_empty() or combat_active:
 		return
-	for worker in workers:
-		if worker.health_status == "healthy" and worker.requested_role == "maker":
-			var id := settlement.start_next_plan(actor_points())
-			if not id.is_empty():
-				sync_sites()
-				emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
-			return
+	var id := settlement.start_next_plan(actor_points())
+	if not id.is_empty():
+		sync_sites()
+		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
 
 func reset_accumulator() -> void:
 	_accumulator_us = 0
@@ -854,7 +849,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot()}
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

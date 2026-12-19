@@ -170,7 +170,7 @@ func _reasons() -> void:
 	for w in sim.workers:
 		w.tier = "survivors"
 	var why: String = ProductionMap.station_reason(sim, st)
-	check(why.contains("Settlers-tier"), "a tier-gated station names the tier it needs (%s)" % why)
+	check(why.contains("assign a Maker") and not why.contains("tier"), "a machine asks for a Maker at any tier (%s)" % why)
 
 # --- UI ---------------------------------------------------------------------------------------------
 func _ui() -> void:

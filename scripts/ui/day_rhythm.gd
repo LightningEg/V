@@ -62,7 +62,7 @@ static func buildable_kinds(sim) -> Dictionary:
 		var kind := str(b["id"])
 		if town.spec(kind).is_empty() or not ReleaseGate.building_shown(sim, kind):
 			continue
-		if town.unlock_rank(kind) > Content.tier_rank(str(town.tier)) or not town.has_blueprint(kind):
+		if bool(b.get("retired",false)) or not town.has_blueprint(kind):
 			continue
 		out[kind] = true
 	return out

@@ -91,9 +91,10 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
 		"recruit":
-			# Recruiting for goods is gone (Phase 2 M3): survivors walk in by themselves
-			# when a house has a free bed, supplies and the settlement has food.
-			faction.last_result = "Survivors arrive on their own: build houses and keep them supplied."
+			faction.last_result = Growth.hire_problem(sim)
+			if faction.last_result.is_empty():
+				success = Growth.arrive(sim, sim.clock.day_index(), "hire")
+				faction.last_result = "Hired a settler · 4 food spent." if success else "Could not hire."
 	result["ok"] = success
 	result["reason"] = faction.last_result
 	if success and str(c.get("action", "")) == "assign":
@@ -108,6 +109,11 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var cell: Vector2i = c.get("cell", Vector2i.ZERO)
 	var success := false
 	match action:
+		"train":
+			if not sim.in_safe_zone() or sim.combat_active:
+				strategy.last_result = "Return to HQ to train."
+			else:
+				success = strategy.train(id)
 		"upgrade":
 			success = strategy.buy(id, settlement.has_workbench())
 		"equip":
@@ -118,8 +124,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			elif id in ["armor", "no_armor"]:
 				success = strategy.equip_armor(id == "armor")
 		"craft":
-			# Crafting is a station now: stand at the Workshop door (bring scrap) to operate the ammo bench.
-			strategy.last_result = "Operate the ammo bench: bring scrap to its door and stand there." if settlement.has_building("ammo_bench") else "Build an ammo bench (and own a ranged weapon) first."
+			strategy.last_result = "Bring scrap and stop near the ammo bench to operate it." if settlement.has_building("ammo_bench") else "Build an ammo bench (and own a ranged weapon) first."
 		"store_ammo":
 			success = strategy.store_ammo()
 		"retrieve_ammo":
@@ -166,16 +171,13 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.autonomy.clamp_limits(sim.inventory)
 				_event(result, "buildings_changed")
 		"place":
-			if not settlement.opening_complete(faction.first_assigned):
-				settlement.last_result = "Deposit wood and scrap, then assign a recruit first."
-			else:
-				var outcome: String = settlement.place_or_plan(id, cell, bool(c.get("rotated", false)), sim.actor_points())
-				success = not outcome.is_empty()
-				if outcome == "site_placed":
-					sim.sync_sites()
-					_event(result, outcome, {"id": settlement.site_id(id, cell)})
-				elif success:
-					_event(result, outcome)
+			var outcome: String = settlement.place_or_plan(id, cell, bool(c.get("rotated", false)), sim.actor_points())
+			success = not outcome.is_empty()
+			if outcome == "site_placed":
+				sim.sync_sites()
+				_event(result, outcome, {"id": settlement.site_id(id, cell)})
+			elif success:
+				_event(result, outcome)
 		"cancel_plan", "reorder_plan":
 			success = settlement.cancel_plan(id) if action == "cancel_plan" else settlement.reorder_plan(id, cell)
 			if success:
@@ -285,7 +287,10 @@ static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 		"recover":
 			moved = sim.inventory.recover_cache(kind, amount)
 		"discard":
-			moved = sim.inventory.discard_surplus(kind, str(c.get("source", "stock")), amount)
+			var source := str(c.get("source", "stock"))
+			if source == "cargo":
+				amount = mini(amount, HeroWork.free_cargo(sim, kind))
+			moved = sim.inventory.discard_surplus(kind, source, amount)
 		_:
 			return
 	result["ok"] = true
@@ -297,8 +302,8 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
-		"deposit":
-			var stored: Dictionary = HeroWork.deposit(sim)
+		"deposit", "return_supplies":
+			var stored: Dictionary = HeroWork.deposit(sim) if c.action == "deposit" else HeroWork.return_supplies(sim)
 			result["ok"] = stored["ok"]
 			result["reason"] = stored["reason"]
 			result["amount"] = stored["amount"]
@@ -418,7 +423,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 					pick_score = score
 					pick = w
 			if pick == null:
-				result["reason"] = "No eligible person is free (operators must be %s)." % str(station.min_tier).capitalize()
+				result["reason"] = "No Maker is free. Unpin a worker or operate it yourself."
 				return
 			# A pinned person is a Maker (Unassigned people only gather, so they would never operate).
 			if pick.requested_role != "maker":

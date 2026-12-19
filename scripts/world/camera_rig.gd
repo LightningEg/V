@@ -1,6 +1,6 @@
 extends RefCounted
 ## Master 6.11 camera rig. Follow mode: perspective, FOV 38 deg (horizontal, the camera keeps
-## the width on a portrait phone), ~50 deg pitch, ~13 m from the hero, yaw 0 so screen-up is
+## the width on a portrait phone), ~50 deg pitch, 14.5 m from the hero, yaw 0 so screen-up is
 ## world -Z (the joystick stays screen-relative). The look point sits `focus_ahead` m in front
 ## of the hero so he stands a little below screen centre, clear of the HUD bars and the
 ## joystick. A small, smoothed lead in the walking direction; zoom (distance) eases over
@@ -19,7 +19,7 @@ const FAR := 200.0
 var fov := 38.0
 var pitch := 50.0
 ## Wanted follow distance (zoom target) and its bounds.
-var distance := 13.0
+var distance := 14.5
 var distance_min := 9.0
 var distance_max := 18.0
 var focus_ahead := 1.3
@@ -29,7 +29,7 @@ var transition_seconds := 0.35
 var move_speed := 5.0
 
 ## Live, eased state.
-var view_distance := 13.0
+var view_distance := 14.5
 var lead := Vector3.ZERO
 ## 0 = follow, 1 = overview; advances linearly and is shaped with smoothstep.
 var blend := 0.0

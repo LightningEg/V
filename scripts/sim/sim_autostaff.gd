@@ -4,7 +4,7 @@ extends RefCounted
 ## assignments, pins, routes) turns it off again.
 ## Off by default: in the bare sim, and in a new game (owner Q1, 2026-12-17: balance.json
 ## jobs.auto_staff_new_games is false). The player presses "Balance for me" at the top of the People
-## sheet; the Automatic jobs switch itself lives in that sheet's More section.
+## sheet; Auto jobs is alongside it.
 const CHECK_EVERY := 20
 var _world_ref: WeakRef
 var sim:

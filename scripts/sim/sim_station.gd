@@ -4,15 +4,17 @@ extends RefCounted
 ## inputs are present and the output has room. No fixed production rates exist: output
 ## is the number of work cycles performed. States are facts, never auto-fixed.
 const Content = preload("res://scripts/core/content.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
 const STATES := ["working", "waiting_input", "output_full", "no_operator", "stock_reached"]
 var id := ""
 var kind := "ammo_bench"
 var recipe_id := ""
-## Lowest tier an NPC operator may have (the hero is exempt); a rank into tiers.json.
+## Legacy recipe tier for reference. All worker tiers can operate an available recipe.
 var min_tier := "survivors"
 var anchor := Vector2i.ZERO
 ## Where operators stand and goods are delivered/collected (the building's access point).
 var point := Vector3.ZERO
+var footprint := Rect2()
 var spots := 1
 var work_seconds := 2.0
 var reach := 1.3
@@ -50,6 +52,7 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 	var recipe: Dictionary = Content.recipe(config["content"], chosen)
 	var station = load("res://scripts/sim/sim_station.gd").new()
 	station.configure("%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y], building["kind"], building["anchor"], building["access"], level, recipe, float(config["stations"]["reach"]))
+	station.footprint = building["rect"]
 	return station
 
 func configure(station_id: String, building_kind: String, building_anchor: Vector2i, access: Vector3, level: Dictionary, recipe: Dictionary, reach_distance: float) -> void:
@@ -108,7 +111,7 @@ func input_room_for(good: String) -> int:
 	return maxi(0, mini(input_cap(good) - int(input.get(good, 0)), input_capacity - input_total()))
 
 func eligible(tier: String) -> bool:
-	return Content.tier_rank(tier) >= Content.tier_rank(min_tier)
+	return Content.tier_rank(tier) >= 0
 
 func input_total() -> int:
 	var total := 0
@@ -156,7 +159,7 @@ func output_fits() -> bool:
 	return output_total() + add <= output_capacity
 
 ## Advance by dt with `operators` people present (each spot works its own cycle).
-func step(dt: float, operators: float) -> void:
+func step(dt: float, operators: float, hero_bonus: float = 0.0) -> void:
 	var active := minf(operators, float(spots))
 	if active <= 0.0:
 		state = "no_operator"
@@ -168,7 +171,7 @@ func step(dt: float, operators: float) -> void:
 		state = "output_full"
 	else:
 		state = "working"
-		progress += dt * active
+		progress += dt * (active + hero_bonus)
 		while progress >= work_seconds and has_inputs() and output_fits():
 			progress -= work_seconds
 			for good in recipe_in:
