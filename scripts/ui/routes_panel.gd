@@ -1,5 +1,6 @@
 extends CanvasLayer
 const Roles = preload("res://scripts/core/roles.gd")
+const Trader = preload("res://scripts/sim/sim_trader.gd")
 const Draft = preload("res://scripts/ui/route_draft.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 ## Trade tab (M4-05): one card per route (sentence, payoff, round trip, Trader), [+ New route] opens the
@@ -247,7 +248,12 @@ func refresh(world,show_panel: bool) -> void:
 	new_button.text="Build a Trading post first" if slots==0 else ("Visit a village stall first" if no_village else ("All routes in use · upgrade your post" if full else "+ New route"))
 	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision,nb.requests,sim.trade_post.lists])
 	var reports:=[]
+	var estimates:={}
+	var preview := Trader.preview(sim,draft.to_route(),draft.trader) if draft!=null else ""
+	key+=preview
 	for r in nb.routes:
+		estimates[r.id]=Trader.preview(sim,r,int(r.trader_id))
+		reports.append(estimates[r.id])
 		reports.append(nb.route_report(int(r["id"])))
 		reports.append(sim.job_board.trade_status(sim.workers[int(r["trader_id"])]) if int(r["trader_id"])>=0 else "")
 	key+=str(reports)
@@ -255,8 +261,8 @@ func refresh(world,show_panel: bool) -> void:
 		return
 	_key=key
 	_build_requests(nb)
-	_build_cards(sim,nb)
-	_build_editor(sim,nb)
+	_build_cards(sim,nb,estimates)
+	_build_editor(sim,nb,preview)
 
 ## One row per open request: "Greenrow wants 10 planks: +40 friendship, +30 coins · give them at the stall".
 func _build_requests(nb) -> void:
@@ -287,7 +293,7 @@ func _rule_row(parent: Control,sim,side: String,good: String) -> void:
 		b.tooltip_text="For every route: %s %s only at %s prices." % ["sell" if side=="sell" else "buy",_good(good),words[rule]]
 		b.add_theme_font_size_override("font_size",14)
 
-func _build_cards(sim,nb) -> void:
+func _build_cards(sim,nb,estimates: Dictionary) -> void:
 	for child in routes_box.get_children():
 		routes_box.remove_child(child)
 		child.queue_free()
@@ -304,10 +310,12 @@ func _build_cards(sim,nb) -> void:
 				show_trader.emit(tid))
 		head.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		head.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		_label(card,estimates[route.id],15)
 		var rep: Dictionary=nb.route_report(int(route["id"]))
 		var payoff:="No trips yet."
 		if int(rep["trips"])>0:
-			payoff="Last %d trips: %d coins, %d goods each · round trip %d s" % [rep["trips"],rep["coins"],rep["goods"],int(rep["seconds"])]
+			var period := "Last trip" if rep.trips==1 else "Last %d trips" % rep.trips
+			payoff="%s · %+.1f net coins/min while traveling\nAverage trip · %+d coins · %d goods · %d s" % [period,rep.net_per_minute,rep.coins,rep.goods,roundi(rep.seconds)]
 		_label(card,payoff,14)
 		var friends: Array=[]
 		for st in route["stops"]:
@@ -350,7 +358,7 @@ func _next_trader(sim,route_id: int,current: int) -> int:
 				options.append(w.recruit_id)
 	return Draft.cycle(options,current)
 
-func _build_editor(sim,nb) -> void:
+func _build_editor(sim,nb,preview: String) -> void:
 	for child in editor_box.get_children():
 		editor_box.remove_child(child)
 		child.queue_free()
@@ -358,6 +366,7 @@ func _build_editor(sim,nb) -> void:
 		return
 	var open: Array=Draft.opened_villages(nb)
 	_label(editor_box,"Route stops",18)
+	_label(editor_box,preview,15).add_theme_color_override("font_color",Color("#efcf91"))
 	var two: bool=nb.max_village_stops()>=2
 	# Stop picker: first stop and (level 2) an optional second.
 	_button(editor_box,"First stop: "+str(nb.def(draft.villages[0])["name"]),func():
@@ -371,7 +380,7 @@ func _build_editor(sim,nb) -> void:
 	# Home stop card.
 	_label(editor_box,"Home: load",16)
 	_slot_row(editor_box,"Load",draft.home_goods(nb,_kinds),draft.home_good,func(g):draft.home_good=g,
-		"up to",draft.home_up_to,func(d):draft.home_up_to=clampi(draft.home_up_to+d,1,sim.workers[0].cap if not sim.workers.is_empty() else 8))
+		"up to",draft.home_up_to,func(d):draft.home_up_to=clampi(draft.home_up_to+d,1,nb.trader_pack(draft.to_route(),sim.workers[draft.trader].cap if draft.trader>=0 else sim.config.workers.cargo)))
 	if draft.home_good!="":
 		_stepper_row(editor_box,"leave at home",draft.home_floor,func(d):draft.home_floor=clampi(draft.home_floor+d*5,0,9999))
 	for i in range(draft.villages.size()):

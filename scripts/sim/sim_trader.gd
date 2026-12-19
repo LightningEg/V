@@ -34,6 +34,8 @@ static func status(w, sim) -> String:
 	var leg: Dictionary = w.trade_leg
 	if leg.is_empty():
 		return "Waiting: %s" % (w.wait_reason if w.wait_reason != "" else "at home")
+	if _current_trip(w,sim).is_empty():
+		return "Route changed · returning cargo after this leg"
 	var stops: Array = route["stops"]
 	var st: Dictionary = stops[int(leg["stop"])]
 	if str(leg["phase"]) == "away":
@@ -59,7 +61,7 @@ static func start(w, sim) -> void:
 		if id != "" and not sim.neighbors.opened(id):
 			w.wait_reason = "Visit the stall first." if sim.neighbors.is_valley(id) else "Open that place first."
 			return
-	var leg := {"route": int(route["id"]), "stop": 0, "phase": "load_home", "coins0": int(sim.neighbors.coins), "goods": 0, "t": 0.0}
+	var leg := {"route": int(route["id"]), "stops": route.stops, "stop": 0, "phase": "load_home", "net": 0, "goods": 0, "t": 0.0}
 	var home_stop: Dictionary = route["stops"][0]
 	var pick := _home_pick(w, sim, home_stop, _cap(w, sim, route))
 	if not pick.is_empty():
@@ -141,6 +143,83 @@ static func _room_home(sim, good: String) -> int:
 			total += ledger.holder_free(holder)
 	return total
 
+## Estimate one valley trip at today's quotes. No reservations or speculative trades.
+## A pack carries one good. A partial sale can block a different import.
+static func preview(sim, route: Dictionary, tid: int) -> String:
+	var nb = sim.neighbors
+	var worker = sim.workers[tid] if tid >= 0 and tid < sim.workers.size() else null
+	var cap: int = nb.trader_pack(route,worker.cap if worker!=null else sim.config.workers.cargo)
+	var home: Dictionary = route.stops[0]
+	var pick := _home_pick(worker,sim,home,cap)
+	var cargo := str(pick.get("good",""))
+	var held := int(pick.get("qty",0))
+	var net := 0
+	var notes: PackedStringArray = []
+	if pick.is_empty() and not home.load.is_empty():
+		notes.append("No surplus above the home floor")
+	for stop in nb.village_stops(route):
+		var id := str(stop.village)
+		if not nb.is_valley(id):
+			return "Estimates cover valley routes only."
+		for sale in stop.unload:
+			if cargo!=sale.good or held<=0:
+				continue
+			if not sim.trade_post.trader_may_sell(id,cargo):
+				notes.append("Waiting for sell price")
+				continue
+			var sold := mini(held-int(sale.get("keep",0)),nb.room_for(id,cargo))
+			if sold<=0:
+				notes.append("No demand or cargo kept")
+				continue
+			var earned: int = nb.sale_proceeds(id,tid,cargo,sold)
+			notes.append("Sell %d %s +%d" % [sold,cargo,earned])
+			held -= sold
+			net += earned
+		for buy in stop.load:
+			var good := str(buy.good)
+			if held>0 and cargo!=good:
+				notes.append("Pack still holds "+cargo)
+				continue
+			if not sim.trade_post.trader_may_buy(id,good):
+				notes.append("Waiting for buy price")
+				continue
+			var want := mini(int(buy.up_to),cap) - held
+			if buy.has("until"):
+				var home_stock: int = sim.inventory.stock_of(good)
+				if pick.get("good","")==good:
+					home_stock -= int(pick.qty)
+				for other in sim.workers:
+					if other != worker and other.cargo_kind==good and not other.trade_leg.is_empty():
+						home_stock += other.cargo
+				want = mini(want,int(buy.until)-home_stock-held)
+			if want<=0:
+				notes.append("Stock target met or pack full")
+				continue
+			var room := _room_home(sim,good)
+			if not pick.is_empty() and sim.inventory.accepts(pick.holder,good):
+				room += int(pick.qty)
+			var budget := maxi(0,nb.coins+net-sim.trade_post.coin_floor)
+			var qty: int = nb.affordable_with_budget(id,good,mini(room,want),budget)
+			if qty<=0:
+				if room<=0:
+					notes.append("No room for "+good)
+				elif int(nb.places[id].stock.get(good,0))==0:
+					notes.append("Village out of "+good)
+				else:
+					notes.append("%s needs %d coins above floor" % [good.capitalize(),nb.buy_total(id,good,1)])
+				continue
+			var cost: int = nb.purchase_cost(id,tid,good,qty)
+			notes.append("Buy %d %s −%d" % [qty,good,cost])
+			net -= cost
+			held += qty
+			cargo = good
+			break
+	if notes.is_empty():
+		return "Choose matching load and sale goods or an import."
+	if worker==null:
+		notes.append("Assign a Trader")
+	return "Estimated net %+d coins · %s" % [net," · ".join(notes)]
+
 static func _walk(w, sim, leg: Dictionary) -> void:
 	w.trade_leg = leg
 	var point: Vector3 = leg["point"]
@@ -167,11 +246,19 @@ static func step(w, sim, delta: float) -> void:
 static func target(w) -> Vector3:
 	return w.trade_leg["point"] if not w.trade_leg.is_empty() else Vector3.INF
 
+## Route edits replace the stops array. Never trade at a new stop using an old waypoint.
+static func _current_trip(w, sim) -> Dictionary:
+	var leg: Dictionary = w.trade_leg
+	var route := active_route(w,sim)
+	if route.is_empty() or route.id != leg.route or route.stops != leg.get("stops",route.stops):
+		return {}
+	return route
+
 ## The Trader reached the current waypoint.
 static func arrive(w, sim) -> void:
 	var leg: Dictionary = w.trade_leg
-	var route: Dictionary = sim.neighbors.route_by_id(int(leg.get("route", -1)))
-	if route.is_empty() or active_route(w, sim).is_empty():
+	var route := _current_trip(w,sim)
+	if route.is_empty():
 		_abort(w)
 		return
 	var stops: Array = route["stops"]
@@ -216,18 +303,25 @@ static func arrive(w, sim) -> void:
 ## Back at the gate from beyond the valley: the seeded roll, then trading out there, then on to the next stop.
 static func _back_from_away(w, sim) -> void:
 	var leg: Dictionary = w.trade_leg
-	var route: Dictionary = sim.neighbors.route_by_id(int(leg.get("route", -1)))
+	var route := _current_trip(w,sim)
+	# An edit cannot move an expedition already beyond the gate or bypass its risk.
+	var stops: Array = leg.get("stops",route.get("stops",[]))
+	if int(leg.stop) >= stops.size():
+		_abort(w)
+		return
+	var st: Dictionary = stops[int(leg.stop)]
+	var id := str(st.village)
+	leg.phase = "village"
+	var lost: bool = sim.trade_post.roll_loss(int(leg.route), id)
+	if lost:
+		sim.trade_post.record_loss(int(leg.route), id, w.cargo_kind, w.cargo)
+		w.cargo = 0
+		w.cargo_kind = ""
 	if route.is_empty():
 		_abort(w)
 		return
-	var st: Dictionary = route["stops"][int(leg["stop"])]
-	var id := str(st["village"])
-	leg["phase"] = "village"
-	if sim.trade_post.roll_loss(int(route["id"]), id):
-		sim.trade_post.record_loss(int(route["id"]), id, w.cargo_kind, w.cargo)
-		w.cargo = 0
-		w.cargo_kind = ""
-		leg["stop"] = (route["stops"] as Array).size() - 2  # skip any later stop: walk straight home
+	if lost:
+		leg["stop"] = stops.size() - 2  # skip any later stop and walk straight home
 	elif sim.neighbors.opened(id):
 		_trade_at(w, sim, leg, route, st)
 	_advance(w, sim, leg, route)
@@ -249,6 +343,9 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 				leg["goods"] = int(leg["goods"]) + got
 				break
 		return
+	# Only this stop's transactions belong to the trip. Another trader or the hero
+	# may have changed the town coin balance while this worker was walking.
+	var before: int = sim.neighbors.coins
 	for e in st["unload"]:
 		if w.cargo > 0 and w.cargo_kind == str(e["good"]) and sim.trade_post.trader_may_sell(id, w.cargo_kind):
 			var sell: int = w.cargo - int(e.get("keep", 0))
@@ -267,6 +364,8 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 				w.cargo_kind = str(e["good"])
 				leg["goods"] = int(leg["goods"]) + got
 				break
+
+	leg.net = int(leg.get("net",0)) + int(sim.neighbors.coins) - before
 
 ## Move on to the next stop (or home).
 static func _advance(w, sim, leg: Dictionary, route: Dictionary) -> void:
@@ -314,7 +413,7 @@ static func _end_trip(w, sim, forced: bool) -> void:
 		if w.cargo == 0:
 			w.cargo_kind = ""
 	if not leg.is_empty():
-		sim.neighbors.record_trip(int(leg["route"]), int(sim.neighbors.coins) - int(leg["coins0"]), int(leg["goods"]), float(leg["t"]))
+		sim.neighbors.record_trip(int(leg["route"]), int(leg.get("net",0)), int(leg["goods"]), float(leg["t"]))
 	w.trade_leg = {}
 	w.job = {}
 	if w.cargo > 0:

@@ -483,7 +483,7 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
 	if role in ["gatherer", "unassigned", "guard"]:
-		return true
+		return board == null or settlement == null or settlement.plans.is_empty() or board.gather_room() > 0
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))
 	var held:=cargo if cargo_kind==chosen else 0

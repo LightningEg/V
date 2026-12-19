@@ -754,6 +754,8 @@ func save_route(route: Dictionary, route_id: int = -1) -> Dictionary:
 	if route_id >= 0:
 		for i in range(routes.size()):
 			if int(routes[i]["id"]) == route_id:
+				if routes[i].stops != clean.stops:
+					trip_log.erase(route_id)
 				routes[i] = clean
 	else:
 		next_route_id += 1
@@ -763,6 +765,7 @@ func save_route(route: Dictionary, route_id: int = -1) -> Dictionary:
 func remove_route(route_id: int) -> bool:
 	for i in range(routes.size()):
 		if int(routes[i]["id"]) == route_id:
+			trip_log.erase(route_id)
 			routes.remove_at(i)
 			return true
 	return false
@@ -845,7 +848,7 @@ func record_trip(route_id: int, coins_delta: int, goods: int, seconds: float) ->
 func route_report(route_id: int) -> Dictionary:
 	var log: Array = trip_log.get(route_id, [])
 	if log.is_empty():
-		return {"trips": 0, "coins": 0, "goods": 0, "seconds": 0.0}
+		return {"trips": 0, "net_per_minute": 0.0, "coins": 0, "goods": 0, "seconds": 0.0}
 	var c := 0
 	var g := 0
 	var t := 0.0
@@ -853,7 +856,7 @@ func route_report(route_id: int) -> Dictionary:
 		c += int(e["coins"])
 		g += int(e["goods"])
 		t += float(e["seconds"])
-	return {"trips": log.size(), "coins": int(round(float(c) / log.size())), "goods": int(round(float(g) / log.size())), "seconds": t / log.size()}
+	return {"trips": log.size(), "net_per_minute": 60.0*c/t if t>0 else 0.0, "coins": int(round(float(c) / log.size())), "goods": int(round(float(g) / log.size())), "seconds": t / log.size()}
 
 ## Trader trait: +5% on that person's sales, -5% on their buys (M4-04).
 func _trader_trait(worker_id: int) -> bool:
@@ -870,7 +873,10 @@ func affordable(id: String, good: String, qty: int) -> int:
 	if not places.has(id) or not def(id)["sells"].has(good):
 		return 0
 	var n := mini(qty, int(places[id]["stock"][good]))
-	var can_spend := spendable()
+	return affordable_with_budget(id,good,n,spendable())
+
+func affordable_with_budget(id: String, good: String, qty: int, can_spend: int) -> int:
+	var n := mini(qty,int(places[id].stock.get(good,0)))
 	while n > 0 and buy_total(id, good, n) > can_spend:
 		n -= 1
 	return n
@@ -881,6 +887,14 @@ func spendable() -> int:
 		return maxi(0, coins - int(sim.trade_post.coin_floor))
 	return coins
 
+func sale_proceeds(id: String, worker_id: int, good: String, qty: int) -> int:
+	var total := sell_total(id,good,qty)
+	return roundi(total * 1.05) if _trader_trait(worker_id) else total
+
+func purchase_cost(id: String, worker_id: int, good: String, qty: int) -> int:
+	var total := buy_total(id,good,qty)
+	return roundi(total * 0.95) if _trader_trait(worker_id) else total
+
 ## A hauler standing at the post sells what it carries (what they take). Returns units sold.
 func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	if not opened(id):
@@ -890,9 +904,7 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 		n -= 1
 	if n <= 0:
 		return 0
-	var paid := sell_total(id, good, n)
-	if _trader_trait(worker_id):
-		paid = int(round(float(paid) * 1.05))
+	var paid := sale_proceeds(id,worker_id,good,n)
 	coins += paid
 	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
 	trades += 1
@@ -910,9 +922,7 @@ func worker_buy(id: String, worker_id: int, good: String, qty: int) -> int:
 	var n := affordable(id, good, qty)
 	if n <= 0:
 		return 0
-	var cost := buy_total(id, good, n)
-	if _trader_trait(worker_id):
-		cost = int(round(float(cost) * 0.95))
+	var cost := purchase_cost(id,worker_id,good,n)
 	coins -= cost
 	places[id]["stock"][good] = int(places[id]["stock"][good]) - n
 	trades += 1

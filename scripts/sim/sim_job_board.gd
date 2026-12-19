@@ -27,6 +27,8 @@ var keep_at: Dictionary = {}
 ## (jobs.min_stock) follows effective_limit(): days of use with a floor, plus what the plans need.
 ## An override of NO_LIMIT is the player's "no limit" choice (distinct from auto, which is no entry).
 var max_stock: Dictionary = {}
+## Optional standing orders by output. Keep separate from caps so cancellation restores the policy.
+var orders: Dictionary = {}
 const NO_LIMIT := -2
 ## Goods with an automatic limit and its floor (data: jobs.min_stock), and the days of use kept.
 var min_stock: Dictionary = {}
@@ -38,6 +40,7 @@ func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	max_stock = {}
+	orders = {}
 	min_stock = {}
 	var floors: Dictionary = cfg["jobs"].get("min_stock", {})
 	for good in floors:
@@ -47,6 +50,8 @@ func configure(sim, cfg: Dictionary) -> void:
 # --- Stage 1 (G1): stock limits in days of use ----------------------------------------------
 ## Does this good have a stock limit at all (an override or an automatic one)? A "no limit" override has none.
 func has_limit(good: String) -> bool:
+	if orders.has(good):
+		return true
 	if max_stock.has(good):
 		return int(max_stock[good]) != NO_LIMIT
 	return min_stock.has(good)
@@ -62,6 +67,15 @@ func is_auto(good: String) -> bool:
 ## The limit in force: the player's override, else max(min_stock, days x use a day + pending need);
 ## -1 for a good without a limit.
 func effective_limit(good: String) -> int:
+	var cap := base_limit(good)
+	if not orders.has(good):
+		return cap
+	var target := int(orders[good])
+	if is_auto(good):
+		return maxi(target, int(pending_need().get(good,0)))
+	return mini(target,cap) if cap >= 0 else target
+
+func base_limit(good: String) -> int:
 	if max_stock.has(good):
 		return -1 if int(max_stock[good]) == NO_LIMIT else int(max_stock[good])
 	if not min_stock.has(good):
@@ -247,9 +261,62 @@ func best_build_site(worker) -> String:
 func holder_point(id: String) -> Vector3:
 	return Settlement.HQ if id == Ledger.HQ_ID else sim().inventory.holder_position(id)
 
-## Station priority is gone (M1-03): every station weighs the same; stock decides.
-func station_weight(_station) -> float:
-	return 1.0
+## Expand only configured machines. A missing producer remains a visible shortage.
+## Pool shared inputs once across orders, including units already inside the chain.
+func order_needs() -> Dictionary:
+	if orders.is_empty():
+		return {}
+	var world = sim()
+	var machines := {}
+	var buffered := {}
+	var pool := {}
+	for sid in world.station_ids():
+		var st = world.stations[sid]
+		var product := _product_of(st)
+		machines[product] = st
+		for input in st.recipe_in:
+			var key := product + "/" + str(input)
+			pool[key] = int(pool.get(key,0)) + int(st.input.get(input,0))
+		buffered[product] = int(buffered.get(product,0)) + int(st.output.get(product,0))
+	for w in world.workers:
+		if w.cargo <= 0 or w.job.get("type") != "transport":
+			continue
+		if w.job.to.type == "station" and world.stations.has(w.job.to.id):
+			var key := _product_of(world.stations[w.job.to.id]) + "/" + str(w.cargo_kind)
+			pool[key] = int(pool.get(key,0)) + w.cargo
+		elif w.job.to.type == "holder" and w.job.from.type == "station":
+			buffered[w.cargo_kind] = int(buffered.get(w.cargo_kind,0)) + w.cargo
+	var need := {}
+	for good in orders:
+		if machines.has(good):
+			var missing := maxi(0,effective_limit(good) - world.inventory.stock_of(good))
+			_expand_order(good,missing,machines,buffered,pool,need,[])
+	return need
+
+func _expand_order(good: String, qty: int, machines: Dictionary, buffered: Dictionary, pool: Dictionary, need: Dictionary, path: Array) -> void:
+	if qty<=0 or path.has(good):
+		return
+	need[good] = int(need.get(good,0)) + qty
+	var ready := mini(qty,buffered.get(good,0))
+	buffered[good] = int(buffered.get(good,0)) - ready
+	if not machines.has(good) or ready==qty:
+		return
+	var st = machines[good]
+	var batches := ceili(float(qty-ready)/int(st.recipe_out[good]))
+	var world = sim()
+	for input in st.recipe_in:
+		if not pool.has(input):
+			pool[input] = world.inventory.available(input)
+		var key := good + "/" + str(input)
+		var wanted := batches * int(st.recipe_in[input])
+		for bucket in [key,input]:
+			var used := mini(wanted,pool[bucket])
+			pool[bucket] -= used
+			wanted -= used
+		_expand_order(input,wanted,machines,buffered,pool,need,path+[good])
+
+func station_weight(station) -> float:
+	return 2.0 if order_needs().has(_product_of(station)) else 1.0
 
 ## Every currently open transport request, net of goods already in transit.
 func transport_jobs() -> Array:
@@ -264,8 +331,11 @@ func transport_jobs() -> Array:
 	# stations never both get the same free space (the claim's room, or the room under a stock limit).
 	var room_for_processed := processed_room(saving)
 	var limit_used := {}
+	var ordered := order_needs()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
+		var priority := ordered.has(_product_of(station))
+		var weight := category_weight("supply") * (2.0 if priority else 1.0)
 		# Input below the request fraction: bring the missing goods from holders that have them.
 		for good in station.recipe_in:
 			if float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
@@ -273,6 +343,10 @@ func transport_jobs() -> Array:
 			var want: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
 			if want <= 0:
 				continue
+			if orders.has(_product_of(station)):
+				want = mini(want,input_for_limit(station,good) - in_transit_to(good,"station",sid))
+				if want <= 0:
+					continue
 			var spare := saved_draw(station, good, saving)
 			# M4-12: from the nearest hub first; the next nearest only for what it cannot give.
 			for holder in Hubs.pickup_order(world, station.point):
@@ -281,14 +355,17 @@ func transport_jobs() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
-						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+						"category": "supply", "weight": weight})
 					want -= qty
 					spare -= qty
 					if want <= 0 or spare <= 0:
 						break
 		# Output at the request fraction or more: ammo goes to the HQ locker, every other good
 		# to the nearest storage holder that accepts it and has room.
-		if float(station.output_total()) < float(station.output_capacity) * fraction:
+		# Small requested batches must leave the machine even below the normal haul threshold.
+		var product := _product_of(station)
+		var plan_waiting := saving.has(product) and int(saving[product]) > ledger.available(product)
+		if not priority and not plan_waiting and float(station.output_total()) < float(station.output_capacity) * fraction:
 			continue
 		for good in station.output:
 			var waiting: int = int(station.output[good]) - in_transit_from(good, "station", sid)
@@ -299,13 +376,13 @@ func transport_jobs() -> Array:
 				if locker_room > 0:
 					jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": mini(waiting, locker_room),
 						"from": {"type": "station", "id": sid}, "to": {"type": "locker", "id": Ledger.HQ_ID},
-						"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+						"category": "supply", "weight": weight})
 				continue
 			if good.begins_with("backpack_") or good.begins_with("hero_pack_"):
 				# Crafted backpacks go to the HQ gear store.
 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": waiting,
 					"from": {"type": "station", "id": sid}, "to": {"type": "gear", "id": Ledger.HQ_ID},
-					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+					"category": "supply", "weight": weight})
 				continue
 			var limit_room := stock_room(good) - int(limit_used.get(good, 0))
 			if not RAW.has(good):
@@ -320,7 +397,7 @@ func transport_jobs() -> Array:
 				var out_qty := mini(waiting, room)
 				jobs.append({"type": "transport", "id": "out:%s:%s" % [sid, good], "good": good, "qty": out_qty,
 					"from": {"type": "station", "id": sid}, "to": {"type": "holder", "id": target},
-					"category": "supply", "weight": category_weight("supply") * station_weight(station)})
+					"category": "supply", "weight": weight})
 				limit_used[good] = int(limit_used.get(good, 0)) + out_qty
 				if not RAW.has(good):
 					room_for_processed -= out_qty
@@ -484,7 +561,7 @@ func station_dropoff(worker) -> String:
 		var room: int = station.input_room_for(kind) - in_transit_to(kind, "station", sid) - claimed
 		# Stage 1: a load the town is short of for its pending need goes to storage, except what the station
 		# needs to bring its product up to its stock limit (the same rule as inputs taken from storage).
-		if short > 0:
+		if short > 0 or orders.has(_product_of(station)):
 			room = mini(room, input_for_limit(station, kind))
 		if room <= 0:
 			continue
@@ -583,12 +660,13 @@ func best_operator_station(worker) -> String:
 	var best_need: Array = []
 	var best_dist := INF
 	var best_workable := false
+	var demand := order_needs()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
 		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier) or limit_reached(station):
 			continue
 		var workable: bool = station.has_inputs() and station.output_fits()
-		var need := station_need(station, saving)
+		var need := station_need(station, saving, demand)
 		var dist: float = Rules.planar_delta(worker.position, station.point).length()
 		var better := false
 		if best == "" or workable != best_workable:
@@ -610,7 +688,7 @@ func best_operator_station(worker) -> String:
 ## heating, measured construction): value = minus its days of cover beyond the pending need, so the fewest
 ## days first. Rank 1: nothing uses it and nothing waits for it: value = the share below its limit. Stock
 ## counts what is stored, on its way to storage and waiting in station buffers.
-func station_need(station, saving: Dictionary = {}) -> Array:
+func station_need(station, saving: Dictionary = {}, demand: Variant = null) -> Array:
 	var product := _product_of(station)
 	if product == "":
 		return [0, 0.0]
@@ -618,6 +696,9 @@ func station_need(station, saving: Dictionary = {}) -> Array:
 	for sid in sim().station_ids():
 		have += float(sim().stations[sid].output.get(product, 0))
 	var pending := float(saving.get(product, 0)) + float(house_wants(product))
+	var ordered := int((order_needs() if demand == null else demand).get(product,0))
+	if ordered > 0 and have < float(sim().inventory.stock_of(product)) + ordered:
+		return [3, maxf(float(ordered),pending-have)]
 	if have < pending:
 		return [3, pending - have]
 	var use := use_per_day(product)
@@ -657,13 +738,18 @@ func operator_should_leave(worker, station) -> bool:
 	if limit_reached(station):
 		return true
 	var saving := pending_need()
-	if int(station_need(station, saving)[0]) >= 2:
+	var demand := order_needs()
+	if not demand.is_empty() and not demand.has(_product_of(station)):
+		var candidate := best_operator_station(worker)
+		if candidate!="" and demand.has(_product_of(sim().stations[candidate])) and urgent_station(sim().stations[candidate]):
+			return true
+	if int(station_need(station, saving, demand)[0]) >= 2:
 		return false
 	var other := best_operator_station(worker)
 	if other == "":
 		return false
 	var there = sim().stations[other]
-	return there.has_inputs() and there.output_fits() and int(station_need(there, saving)[0]) >= 2
+	return there.has_inputs() and there.output_fits() and int(station_need(there, saving, demand)[0]) >= 2
 
 ## Units of an input a station still needs to bring its product up to the stock limit. Stage 1: 0 when the
 ## product has no stock limit (ammo, bread, food from a farm, packs, or the player's "no limit"): nothing
@@ -675,6 +761,8 @@ func input_for_limit(station, good: String) -> int:
 	# Output already in the station's buffer is not subtracted: below the request fraction it is not
 	# hauled yet, so the station must be able to work on until the buffer is worth a trip.
 	var room: int = stock_room(product)
+	if orders.has(product):
+		room = mini(room,order_shortfall(product))
 	var per_cycle: int = maxi(1, int(station.recipe_out[product]))
 	var cycles: int = int(ceil(float(maxi(0, room)) / float(per_cycle)))
 	return maxi(0, cycles * int(station.recipe_in[good]) - int(station.input.get(good, 0)))
@@ -704,8 +792,17 @@ func stock_need(station) -> float:
 	return clampf((float(limit) - stored) / float(limit), 0.0, 1.0)
 
 ## True when storage holds the stock limit of this station's product ("stock reached").
+func order_shortfall(product: String) -> int:
+	var missing := stock_room(product)
+	for sid in sim().station_ids():
+		var st = sim().stations[sid]
+		missing -= maxi(0,int(st.output.get(product,0)) - in_transit_from(product,"station",sid))
+	return maxi(0,missing)
+
 func limit_reached(station) -> bool:
 	var product := _product_of(station)
+	if orders.has(product):
+		return order_shortfall(product)<=0
 	return product != "" and has_limit(product) and stock_room(product) <= 0
 
 func _product_of(station) -> String:
@@ -732,10 +829,46 @@ func pin_problem(worker) -> String:
 		return "Waiting: no free spot."
 	return ""
 
+## A soft ceiling for automatic harvesting only. Existing cargo is always delivered.
+## Count each queued cost against surplus once, including repeated plans for the same good.
+const PLAN_ROOM := 8
+func plan_room() -> int:
+	var world = sim()
+	if world.settlement.plans.is_empty():
+		return 0
+	var total := 0
+	var left := {}
+	for plan in world.settlement.plans:
+		var cost: Dictionary = world.settlement.cost(plan.kind)
+		for good in cost:
+			if good in RAW:
+				continue
+			if not left.has(good):
+				left[good] = world.inventory.available(good)
+			var used := mini(left[good],cost[good])
+			left[good] -= used
+			total += int(cost[good]) - used
+			if total >= PLAN_ROOM:
+				return PLAN_ROOM
+	return total
+
+func gather_room() -> int:
+	var world = sim()
+	var free: int = world.inventory.free_storage()
+	if free <= 0 or world.settlement.plans.is_empty():
+		return free
+	var reserved := plan_room()
+	if reserved == 0:
+		return free
+	for w in world.workers:
+		if w.health_status == "healthy" and w.cargo_kind in RAW and w.job.is_empty():
+			reserved += w.cargo
+	return maxi(0,free-reserved)
+
 ## Open work for undirected gatherers requires a live field and free storage.
 func gather_open(kind: String, center: Vector3 = Vector3.INF, radius: float = INF) -> bool:
 	var world = sim()
-	return world.inventory.free_storage() > 0 and world.fields.has_gatherable(kind, center, radius)
+	return gather_room() > 0 and world.fields.has_gatherable(kind, center, radius)
 
 func _carried(kind: String) -> int:
 	var total := 0
@@ -786,6 +919,22 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 	var best_dist := INF
 	var best_short := 0
 	var need := pending_need()
+	var required := order_needs()
+	for input in required:
+		if input in RAW:
+			need[input] = maxi(need.get(input,0),world.inventory.available(input)+int(required[input]))
+	# A House waiting on planks must not starve the Sawmill behind it of scrap.
+	for plan in world.settlement.plans:
+		var cost: Dictionary = world.settlement.cost(plan.kind)
+		var ready := true
+		for good in cost:
+			if good not in RAW and world.inventory.available(good) < cost[good]:
+				ready = false
+				break
+		if ready:
+			for good in RAW:
+				need[good] = maxi(need.get(good,0),cost.get(good,0))
+			break
 	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not gather_open(kind, center, radius):

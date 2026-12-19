@@ -74,7 +74,7 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
+		"jobs":{"orders":world.sim.job_board.orders.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"neighbors":world.sim.neighbors.snapshot(),
 		"nests":world.sim.nests.snapshot(),
@@ -950,6 +950,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 	if source_schema is int and source_schema<27 and had_limits:
 		max_stock_data=_migrate_v27_limits(max_stock_data)
+	var orders: Variant=jobs_data.get("orders",{})
+	if not orders is Dictionary:
+		return {}
+	for good in orders:
+		if good not in Ledger.KINDS or not integer(orders[good],1,9999):
+			return {}
+	jobs_data["orders"]=orders
 	jobs_data["max_stock"]=max_stock_data
 	data["jobs"]=jobs_data
 	var paths_data: Variant=data.get("paths",{"walks":{},"paved":[]})

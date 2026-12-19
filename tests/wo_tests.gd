@@ -19,6 +19,8 @@ func check(ok: bool, caption: String) -> void:
 		printerr("FAIL: ", caption)
 func _run() -> void:
 	var cfg := Config.load_data()
+	_queued_house(cfg)
+	_maintain_tools(cfg)
 	# --- WO-12 (M4-08): farm and smelter blueprints are not in the starting crate; villages give or sell them.
 	var starting: Array = cfg["content"]["buildings"]["starting_blueprints"]
 	check(not starting.has("farm") and not starting.has("smelter"), "the starting crate holds neither the farm nor the smelter blueprint")
@@ -186,7 +188,7 @@ func _wo08() -> void:
 	button_ids.sort()
 	# Stage 1 follow-up: an auto limit also offers "Keep planks: no limit" (the player's choice to store all).
 	# Stage 3 (rhythm): station cards also carry a "Why?" button (the why chain).
-	check(ids == ["staff", "limit"] and button_ids == ["demolish", "limit_none", "upgrade", "why"] and big, "the card has a staff stepper, a limit stepper, Keep: no limit, Why?, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
+	check(ids == ["staff", "order", "limit"] and button_ids == ["demolish", "limit_none", "upgrade", "why"] and big, "the card has staff, order and limit steppers, Keep: no limit, Why?, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
 	# (+) issues one staff command and shows its result.
 	var before := 0
 	for w in world.sim.workers:
@@ -484,3 +486,57 @@ func _wo21() -> void:
 	for n in world.get_tree().get_nodes_in_group("world_name_labels"):
 		all_names = all_names and n.visible
 	check(all_names, "overview shows every building name")
+
+func _queued_house(cfg: Dictionary) -> void:
+	# Seed 2 used to fill the HQ with 4/8 planks and freeze for 30 minutes.
+	var town := SimWorld.new()
+	town.setup(cfg,2)
+	for i in 3:
+		town.add_resource_node("wood_%d" % i,"wood",Vector3(-11+i*1.35,0,2))
+		town.add_resource_node("scrap_%d" % i,"scrap",Vector3(10+i*1.35,0,-1))
+		town.add_resource_node("food_%d" % i,"food",Vector3(-11+i*1.35,0,-6))
+	town.hero.teleport(Vector3(-23,0,-23))
+	for kind in ["house","sawmill"]:
+		var spot := town.settlement.nearest_valid_cell(kind,Vector3(-6,0,6))
+		check(town.settlement.place_or_plan(kind,spot,false,town.actor_points())=="plan_changed","queue "+kind)
+	check(town.job_board.plan_room()==8,"leave space for eight planks")
+	town.apply({"cmd":"jobs","action":"auto","value":true})
+	for i in 6000:
+		town.step()
+		town.drain_events()
+		if town.settlement.has_building("house"):
+			break
+	check(town.settlement.has_building("house") and town.settlement.has_building("sawmill"),"Auto jobs supplies and builds a House queued before the mill")
+	check(town.job_board.plan_room()==0,"finished plan releases gathering space")
+
+func _maintain_tools(cfg: Dictionary) -> void:
+	var town := SimWorld.new()
+	town.setup(cfg,41)
+	town.inventory.storage_capacity=500
+	town.hero.teleport(Vector3(-23,0,-23))
+	town.settlement.grant_blueprint("smelter")
+	for good in ["wood","scrap","planks","metal","tools"]:
+		town.inventory.receive_worker(good,70)
+	for kind in ["sawmill","kiln","smelter","workshop"]:
+		var spot := town.settlement.nearest_valid_cell(kind,Vector3(-6,0,6))
+		check(town.settlement.place(kind,spot,false),"supply chain fixture "+kind)
+	for good in ["planks","metal","tools"]:
+		town.inventory.discard_surplus(good,"stock",999)
+	town.sync_stations()
+	for id in 3:
+		town.apply({"cmd":"faction","action":"assign","id":id,"value":"operator" if id==0 else "transporter"})
+	var order := {"cmd":"jobs","action":"stock_order","amount":1,"good":"tools"}
+	check(town.apply(order).ok and town.job_board.order_needs()=={"tools":1,"metal":1,"planks":1,"fuel":1},"tool order expands through active recipes with raw goods in stock")
+	for cycle in 2:
+		for i in 3600:
+			town.step()
+			town.drain_events()
+			if town.inventory.stock_of("tools")>0:
+				break
+		check(town.inventory.stock_of("tools")==1 and town.job_board.order_needs().is_empty(),"maintain one tool, delivery %d" % (cycle+1))
+		if cycle==0:
+			check(town.inventory.transact({"tools":1},{}),"spending reopens the order")
+	town.apply({"cmd":"jobs","action":"max_stock","good":"tools","amount":0})
+	check(town.job_board.effective_limit("tools")==0,"manual cap wins")
+	order.amount=0
+	check(town.apply(order).ok and town.job_board.orders.is_empty() and town.job_board.effective_limit("tools")==0,"cancelling preserves the cap")

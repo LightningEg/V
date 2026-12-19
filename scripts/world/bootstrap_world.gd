@@ -1360,7 +1360,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none"]):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none"]):
 		return
 	if str(selection.get("type",""))=="nest":
 		combat.card_action(id)
@@ -1400,13 +1400,20 @@ func _card_action(id: String) -> void:
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":1})
 		"staff_down":
 			result=_run_command({"cmd":"jobs","action":"staff","target":sid,"delta":-1})
+		"order_up","order_down","order_cancel":
+			var station = sim.stations.get(sid)
+			if station!=null and not station.recipe_out.is_empty():
+				var product := str(station.recipe_out.keys()[0])
+				var amount := int(sim.job_board.orders.get(product,0))
+				amount = 0 if id=="order_cancel" else clampi(amount+(1 if id=="order_up" else -1),0,9999)
+				result=_run_command({"cmd":"jobs","action":"stock_order","good":product,"amount":amount})
 		"limit_up","limit_down":
 			var st=sim.stations.get(sid)
 			if st!=null and not st.recipe_out.is_empty():
 				var product:String=str(st.recipe_out.keys()[0])
 				# Stage 1: +/- set an override starting from the limit in force (auto or not).
 				# Past the top (the town's storage) + means "no limit"; - from "no limit" comes back to the top.
-				var current:int=sim.job_board.effective_limit(product)
+				var current:int=sim.job_board.base_limit(product)
 				var step:=2
 				var top:int=sim.inventory.storage_capacity
 				var next:int=0
@@ -2561,6 +2568,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.daynight.restore(data["daynight"])
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.job_board.orders=data["jobs"]["orders"].duplicate()
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
 	sim.neighbors.restore(data["neighbors"])
