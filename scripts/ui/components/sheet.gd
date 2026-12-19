@@ -12,6 +12,8 @@ const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "facts
 var frame: PanelContainer
 var content: VBoxContainer
 var title: Label
+var expand_button: Button
+var close_button: Button
 var segments: HBoxContainer
 var world_hit_area: Control
 var shade: ColorRect
@@ -30,7 +32,7 @@ const EMPTY_HINTS := {
 	"routes": "No trade yet. Visit a village stall, then build a Trading post.",
 	"facts": "Nothing to report yet.",
 }
-const PAUSED_HINT := "Paused. Tap ▶ at the top to manage your town."
+const PAUSED_HINT := "Paused. Tap Resume at the top to manage your town."
 var paused_hint := false
 var empty_hint: Label
 
@@ -58,18 +60,22 @@ func _ready() -> void:
 	frame.add_theme_stylebox_override("panel", skin)
 	var column := VBoxContainer.new()
 	frame.add_child(column)
-	var handle := Button.new()
-	handle.text = "━"
-	handle.tooltip_text = "Drag sheet up or down"
-	handle.flat = true
-	handle.custom_minimum_size.y = 48
-	handle.focus_mode = Control.FOCUS_NONE
-	handle.gui_input.connect(_handle_input)
-	column.add_child(handle)
+	var header := HBoxContainer.new()
+	column.add_child(header)
 	title = Label.new()
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#e8c681"))
-	column.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.mouse_filter = Control.MOUSE_FILTER_STOP
+	title.tooltip_text = "Drag up or down to resize"
+	title.gui_input.connect(_handle_input)
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Color("#ffe1a0"))
+	header.add_child(title)
+	expand_button = _header_button(header, "Expand")
+	expand_button.pressed.connect(func():
+		expanded = not expanded
+		_layout(true))
+	close_button = _header_button(header, "Close")
+	close_button.pressed.connect(func(): dismissed.emit())
 	segments = HBoxContainer.new()
 	column.add_child(segments)
 	segments.hide()
@@ -84,6 +90,15 @@ func _ready() -> void:
 	empty_hint.hide()
 	content.add_child(empty_hint)
 	frame.hide()
+
+func _header_button(header: Control, caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(108,48)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 16)
+	header.add_child(button)
+	return button
 
 func host(key: String, view: Control) -> void:
 	view.reparent(content, false)
@@ -116,6 +131,7 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 		if resized and frame.visible and views.has(active_view):
 			_layout(false)
 		return
+	_dragging = false
 	active_view = key
 	expanded = false
 	shade.hide()
@@ -137,6 +153,7 @@ func layout_changed() -> void:
 func _layout(animated: bool) -> void:
 	if _motion != null:
 		_motion.kill()
+	expand_button.text = "Collapse" if expanded else "Expand"
 	var top := _margins.y
 	var bottom := size.y - _margins.w - _bottom_inset
 	var height := bottom - top if expanded else minf(size.y * 0.5, bottom - top)
@@ -169,11 +186,11 @@ func _handle_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if event.pressed:
-		_drag_origin = get_global_mouse_position().y
+		_drag_origin = event.global_position.y
 		_dragging = true
 	elif _dragging:
 		_dragging = false
-		var delta := get_global_mouse_position().y - _drag_origin
+		var delta: float = event.global_position.y - _drag_origin
 		if delta >= DRAG_THRESHOLD and not expanded:
 			dismissed.emit()
 		elif absf(delta) >= DRAG_THRESHOLD:

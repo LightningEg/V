@@ -807,3 +807,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Menu → Inventory shows a scrollable grid of goods, used capacity, available amounts and protected stock. Picking another good resets the quantity. The same confirmation and protection rules apply.
 - The clock now draws a sun or moon. Gathering shows what fits on the next swing, with a fading result over the hero. Machines name missing ingredients and full stores suggest alternatives. Long cards scroll between the HUD and navigation. Resuming clears the obsolete restore prompt while keeping unrelated notices.
 - Godot 4.4.1 desktop quick gate passed 50 suites. Play flow passed 89/89, UI shell 93/93 and day rhythm 76/76. The rendered portrait run passed 119/119 with an isolated screenshot directory, including 20- and 60-minute saves. That run started before the final prompt and guide edits. Targeted headless reruns covered those changes. Manually inspected inventory and Workshop at 540 × 960 through 130% text. No physical Android test or gameplay rule change.
+
+## 2026-12-19 • Build and Trade controls
+
+- Management panels have visible Expand, Collapse and Close controls. The title retains drag gestures. Selected navigation, Build and inventory tabs keep icons on a dark background.
+- Build cards show the remaining quantities after reserves, update on partial deliveries and use the content names, including Warehouse. Trade opens unassigned routes for editing, scrolls to newly opened stops and explains unavailable Trader assignments.
+- Godot 4.4.1 desktop UI passed 37/37 and Stage 2 trade passed 73/73. Inspected 540 × 960 renders of Build at standard and 130% text and Trade with a route and its editor. No physical Android test. Gameplay rules unchanged.

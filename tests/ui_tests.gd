@@ -130,6 +130,12 @@ func _run() -> void:
 	var shelter_chips: HBoxContainer = sp.card_parts["shelter"]["chips"]
 	check(shelter_chips.get_child_count() >= 2 and shelter_chips.get_child(0) is TextureRect and (shelter_chips.get_child(0) as TextureRect).texture != null, "a card shows its cost as good icons with numbers")
 	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "needs blueprint", "a locked card says why in two words")
+	check(sp.card_parts.depot.title.text == "Warehouse" and sp.type_picker.get_item_text(sp.TYPES.find("depot")) == "Warehouse", "both Build views use the Warehouse name")
+	check(sp.card_parts.shelter.why.text == "Materials ready", "a funded plan shows that its materials are ready")
+	check(sp.card_parts.house.why.text == "Need 8 planks" and not sp.cards.house.disabled, "a shortage shows the exact gap and still allows planning")
+	world.inventory.receive_worker("planks", 3)
+	world._update_hud()
+	check(sp.card_parts.house.why.text == "Need 5 planks", "Build updates the gap after a partial delivery")
 	var grouped := 0
 	for g in sp.group_grids:
 		grouped += g.get_child_count()
@@ -140,6 +146,13 @@ func _run() -> void:
 	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() > sp.cards["sawmill"].get_index(), "inside a group, ready cards come first and locked ones last")
 	check(not sp.category_buttons.has("land"), "Build has no Land switch: claiming lives on the Map's section card (Stage 2)")
 	sp._show_view("homes")
+	var sheet = world.management_sheet
+	sheet.expand_button.pressed.emit()
+	check(sheet.expanded and sheet.shade.visible and sheet.expand_button.text == "Collapse", "Expand opens the full management sheet")
+	sheet.expand_button.pressed.emit()
+	check(not sheet.expanded and sheet.expand_button.text == "Expand", "Collapse restores the compact sheet")
+	sheet.close_button.pressed.emit()
+	check(not world.management_open, "Close returns to the world")
 
 	# --- Stage 2: Guards live on the People sheet: a count with - / + and one order line (Home / Follow me)
 	world.set_management(true, "faction")

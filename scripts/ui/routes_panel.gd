@@ -21,6 +21,8 @@ signal show_trader(worker_id: int)
 ## The stall's buttons (buy / sell / blueprint / request); the world runs the sim command.
 signal stall_trade(action: String, id: String, good: String, qty: int)
 var panel: PanelContainer
+var scroll: ScrollContainer
+var _reveal_editor := false
 var stall_view: StallView
 var stall_hint: Label
 var help_label: Label
@@ -51,14 +53,14 @@ func _ready() -> void:
 	skin.content_margin_top=10
 	skin.content_margin_bottom=10
 	panel.add_theme_stylebox_override("panel",skin)
-	var scroll:=ScrollContainer.new()
+	scroll=ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
 	var col:=VBoxContainer.new()
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",6)
 	scroll.add_child(col)
-	stall_hint=_label(col,"Walk to a village stall to buy and sell from your pack. A Trading post is only needed for automatic routes.",16)
+	stall_hint=_label(col,"Walk to a village stall to trade from your backpack.",16)
 	stall_hint.add_theme_color_override("font_color",Color("#f0cd86"))
 	stall_view=StallView.new()
 	col.add_child(stall_view)
@@ -133,6 +135,7 @@ func _who(sim,id: int) -> String:
 # --- editor actions (draft edits rebuild the panel on the next refresh) -----------------------
 func _new_route() -> void:
 	draft=Draft.fresh(_nb,_kinds)
+	_reveal_editor = not draft.villages.is_empty()
 	if draft.villages.is_empty():
 		message.text="Visit a village stall first."
 		draft=null
@@ -140,6 +143,7 @@ func _new_route() -> void:
 
 func _edit(route: Dictionary) -> void:
 	draft=Draft.from_route(route)
+	_reveal_editor = true
 	_key=""
 
 func _cancel() -> void:
@@ -184,9 +188,9 @@ static func header_line(sim) -> String:
 	var nb=sim.neighbors
 	var level:=post_level(sim)
 	if level==0 or nb.trade_slots()==0:
-		return "TRADE · %d coins · no Trading post\nBuild a Trading post (Build tab) to send Traders trading with villages you have visited." % nb.coins
+		return "TRADE · %d coins\nFor automatic routes, open Build → Trade and place a Trading post." % nb.coins
 	var slots: int=nb.trade_slots()
-	return "TRADE · %d coins · Trading post L%d (%d route%s)\nRoutes %d/%d in use. A Trader walks the route: sells what a stop unloads, buys what it loads, and brings it home." % [nb.coins,level,slots,"" if slots==1 else "s",nb.trade_routes_used(),slots]
+	return "TRADE · %d coins · Trading post L%d (%d route%s)\nRoutes in use · %d/%d" % [nb.coins,level,slots,"" if slots==1 else "s",nb.trade_routes_used(),slots]
 
 ## "VILLAGES Timberhold ●○○ · Greenrow ●●○ · Ashforge ? (not found)" (valley villages only).
 static func villages_line(nb) -> String:
@@ -246,7 +250,11 @@ func refresh(world,show_panel: bool) -> void:
 	var full: bool = nb.trade_routes_used() >= slots
 	new_button.disabled=full or draft!=null or no_village
 	new_button.text="Build a Trading post first" if slots==0 else ("Visit a village stall first" if no_village else ("All routes in use · upgrade your post" if full else "+ New route"))
-	var key:=str([nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision,nb.requests,sim.trade_post.lists])
+	var traders := []
+	for worker in sim.workers:
+		if Roles.job_of(worker.requested_role) == "trader":
+			traders.append([worker.recruit_id, worker.health_status])
+	var key:=str([traders,nb.routes,nb.friendship,nb.coins/5,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,sim.settlement.revision,nb.requests,sim.trade_post.lists])
 	var reports:=[]
 	var estimates:={}
 	var preview := Trader.preview(sim,draft.to_route(),draft.trader) if draft!=null else ""
@@ -263,6 +271,17 @@ func refresh(world,show_panel: bool) -> void:
 	_build_requests(nb)
 	_build_cards(sim,nb,estimates)
 	_build_editor(sim,nb,preview)
+	if _reveal_editor and draft != null:
+		_reveal_editor = false
+		_scroll_to_editor(draft)
+
+## Wait for the generated controls to take their final height. Normal quote
+## refreshes must leave the player at the stop they are editing.
+func _scroll_to_editor(opened) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if draft == opened and panel.is_visible_in_tree():
+		scroll.scroll_vertical = roundi(editor_box.position.y)
 
 ## One row per open request: "Greenrow wants 10 planks: +40 friendship, +30 coins · give them at the stall".
 func _build_requests(nb) -> void:
@@ -307,7 +326,10 @@ func _build_cards(sim,nb,estimates: Dictionary) -> void:
 		routes_box.add_child(card)
 		var head:=_button(card,nb.route_sentence(route),func():
 			if tid>=0:
-				show_trader.emit(tid))
+				show_trader.emit(tid)
+			else:
+				_edit(route))
+		head.tooltip_text = "Show Trader" if tid >= 0 else "Edit route"
 		head.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		head.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		_label(card,estimates[route.id],15)
@@ -344,6 +366,9 @@ func _build_cards(sim,nb,estimates: Dictionary) -> void:
 		var rid: int=int(route["id"])
 		var pick:=_button(row,"Trader: "+(_who(sim,tid) if tid>=0 else "none"),func():command.emit({"cmd":"jobs","action":"route_trader","route":rid,"trader":_next_trader(sim,rid,tid)}))
 		pick.tooltip_text="Change the Trader on this route"
+		if tid < 0 and _next_trader(sim,rid,tid) < 0:
+			pick.disabled = true
+			_label(card, "Assign a Trader in People or free one from another route.", 15)
 		_button(row,"Edit",func():_edit(route))
 		_button(row,"Remove",func():command.emit({"cmd":"jobs","action":"route_remove","route":rid}))
 		card.add_child(HSeparator.new())
@@ -397,9 +422,12 @@ func _build_editor(sim,nb,preview: String) -> void:
 			_stepper_row(editor_box,"until home has",int(slot["until"]),func(d):slot["until"]=clampi(int(slot["until"])+d*5,0,9999))
 			_rule_row(editor_box,sim,"buy",str(slot["buy"]))
 	var tid: int=draft.trader
-	_button(editor_box,"Trader: "+(_who(sim,tid) if tid>=0 else "none"),func():
+	var pick := _button(editor_box,"Trader: "+(_who(sim,tid) if tid>=0 else "none"),func():
 		draft.trader=_next_trader(sim,draft.route_id,tid)
 		_key="")
+	if tid < 0 and _next_trader(sim,draft.route_id,tid) < 0:
+		pick.disabled = true
+		_label(editor_box,"Save the route. In People, assign a Trader, then select them here.",15)
 	var row:=HBoxContainer.new()
 	editor_box.add_child(row)
 	_button(row,"Save route",_save)

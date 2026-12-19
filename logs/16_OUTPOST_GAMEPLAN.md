@@ -6,6 +6,10 @@ The first test of that idea is simple. Queue a House before a Sawmill, turn on a
 
 ## 01 • Play the current build
 
+**Managing on a phone.** Tap Expand to see a full panel, Collapse to see the town again, or Close to return to play. Dragging the title also resizes the panel. In Build, each card lists the total cost and how much you still need after reserves. You can queue a plan while short of materials. The Store tab lists the Warehouse.
+
+**Editing a route.** Tap Edit or an unassigned route heading to jump to its stops. If no Trader is free, assign one in People or free one from another route, then tap Trader in Trade to attach them. Tapping an assigned route heading shows its Trader.
+
 **For a town that manages itself**, open **People → Auto jobs** and switch it on. It starts off. The town balances work at dawn and when staffing or buildings change. **Balance for me** makes a single adjustment. Changing assignments by hand can turn automatic jobs off. Check the switch after organizing guards. Production runs while the simulation runs. Closing the game preserves the settlement without simulating time away.
 
 **To gather**, move close to trees, bushes or scrap. The line above the joystick previews what the next swing can collect. If your bag has only one slot left, the preview shows the nearest resource that fits. The progress bar shows when the swing lands.

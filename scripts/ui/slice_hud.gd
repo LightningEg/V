@@ -1,4 +1,5 @@
 extends CanvasLayer
+const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const ReleaseGate=preload("res://scripts/core/release_gate.gd")
@@ -249,6 +250,7 @@ func _ready() -> void:
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 24)
 		button.toggle_mode = true
+		UiTheme.style_tab(button)
 		tab_buttons[key] = button
 	_build_menu()
 	cache_panel = PanelContainer.new()
@@ -348,6 +350,7 @@ func _build_inventory(page: VBoxContainer) -> void:
 			inventory_requested.emit(), 48)
 		inventory_tabs[source]=tab
 		tab.toggle_mode=true
+		UiTheme.style_tab(tab)
 	inventory_capacity = _line(page, "", 16)
 	inventory_meter = _bar(page, Color("#78c7a3"))
 	inventory_meter.custom_minimum_size.y = 8
@@ -387,15 +390,7 @@ func _inventory_item(good: String) -> Button:
 			inventory_amount.value = 1
 		inventory_requested.emit(), 52)
 	item.toggle_mode = true
-	var selected := StyleBoxFlat.new()
-	selected.bg_color = Color("#21483e")
-	selected.border_color = Color("#8adec0")
-	selected.set_border_width_all(2)
-	selected.set_corner_radius_all(9)
-	selected.set_content_margin_all(10)
-	for state in ["pressed", "hover_pressed"]:
-		item.add_theme_stylebox_override(state, selected)
-		item.add_theme_color_override("font_" + state + "_color", Color("#f6fff9"))
+	UiTheme.style_tab(item)
 	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	item.icon = load("res://assets/ui/icons/goods/%s.svg" % good)
 	item.add_theme_constant_override("icon_max_width", 24)
