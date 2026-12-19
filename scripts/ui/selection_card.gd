@@ -8,6 +8,9 @@ signal action(id: String)
 var card: Card
 var cancel_button: Button
 var label: Label
+var scroll: ScrollContainer
+var column: VBoxContainer
+var _content_limit := INF
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -25,9 +28,15 @@ func _ready() -> void:
 	style.set_corner_radius_all(12)
 	style.set_content_margin_all(10)
 	add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+	column = VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.minimum_size_changed.connect(_fit_content)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(column)
+	scroll.add_child(column)
 	card = Card.new()
 	card.action.connect(func(id: String): action.emit(id))
 	column.add_child(card)
@@ -45,6 +54,9 @@ func _ready() -> void:
 	column.add_child(cancel_button)
 	visible = false
 
+func _fit_content() -> void:
+	scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, _content_limit)
+
 ## Default bottom edge, measured up from the screen bottom (above the joystick and context buttons).
 const BOTTOM_GAP := 374.0
 ## Room (px) kept clear above the hero's feet so the whole figure shows.
@@ -58,12 +70,15 @@ const HERO_CLEAR := 85.0
 ## with Ambitions, a station card with its "Why?" chain open) moves down instead of covering the top bar,
 ## ending no lower than `bottom_limit` (above the bottom bar; < 0 = the screen bottom).
 func place_clear_of(hero_y: float, top_limit: float, screen_h: float, bottom_limit: float = -1.0) -> void:
+	var lower := bottom_limit if bottom_limit >= 0.0 else screen_h
+	_content_limit = maxf(0.0, lower - top_limit - get_theme_stylebox("panel").get_minimum_size().y)
+	_fit_content()
 	var bottom := screen_h - BOTTOM_GAP
 	var h := get_combined_minimum_size().y
 	if hero_y >= 0.0 and hero_y <= screen_h:
 		bottom = minf(bottom, maxf(hero_y - HERO_CLEAR, top_limit + h))
 	if bottom - h < top_limit:
-		bottom = minf(top_limit + h, bottom_limit if bottom_limit >= 0.0 else screen_h)
+		bottom = minf(top_limit + h, lower)
 	offset_bottom = bottom - screen_h
 	offset_top = offset_bottom
 

@@ -1,5 +1,7 @@
 ## Sandbox implementation • 2026-12-19
 
+- SliceHUD maintains a reusable inventory button per encountered good and fits the scroll area around the fixed controls. SelectionCard constrains long content to the space supplied by WorldScreens. BootstrapWorld clears scroll position on a selection change, previews the nearest harvest using bag space and reports local storage and machine shortages. These views use existing simulation data and commands.
+
 - SliceInventory caches stock per good and free slots between writes. Route all stock mutations through _change_holder_stock or _replace_holder_stock and invalidate free slots on every capacity change. SimFields.nearest_by_kind computes gathering distances for one decision, with no cached field state across workers.
 - SimJobBoard.plan_room computes the queued shortfall against surplus once per good. gather_room accounts for incoming raw loads. order_needs expands configured recipes against shared stock, machine buffers and active hauls. SimCommands edits targets and SessionSave validates optional jobs.orders in schema 34. SimTrader.preview reads live valley quotes. Trip accounting accumulates only this Trader’s transactions. SimNeighbors resets reporting when stops change.
 

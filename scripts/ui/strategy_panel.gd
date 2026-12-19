@@ -1,4 +1,5 @@
 extends CanvasLayer
+const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
@@ -137,6 +138,7 @@ func _ready() -> void:
 		var button := _button(tabs, category["name"], func(): _show_view(key))
 		button.custom_minimum_size = Vector2(56, 54)
 		button.toggle_mode = true
+		UiTheme.style_tab(button)
 		button.icon = load("res://assets/ui/icons/%s.svg" % category["icon"])
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -228,11 +230,10 @@ func focus_building(kind: String) -> void:
 			_show_view(category["id"])
 			return
 
-## A building card: its name, its cost as good icons with numbers, and a short line only when
-## something other than goods holds it back. Short goods turn their number red.
+## Keep the full cost beside the thumbnail and show the remaining shortfall separately.
 func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var b:=Button.new()
-	b.custom_minimum_size=Vector2(128,148)
+	b.custom_minimum_size=Vector2(128,160)
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.focus_mode=Control.FOCUS_NONE
 	b.tooltip_text=kind.replace("_"," ").capitalize()
@@ -252,7 +253,7 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
 	if ResourceLoader.exists(thumb_path):
 		thumbnail.texture = load(thumb_path)
-	thumbnail.custom_minimum_size.y = 76
+	thumbnail.custom_minimum_size.y = 64
 	thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -272,11 +273,13 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var why:=Label.new()
 	why.add_theme_font_size_override("font_size",15)
 	why.add_theme_color_override("font_color",Color("#e1c18a"))
-	why.clip_text=true
-	why.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	why.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	why.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	box.add_child(why)
-	card_parts[kind]={"chips":chips,"why":why}
+	# Text scaling and multi-good costs can add a second line.
+	box.minimum_size_changed.connect(func():
+		b.custom_minimum_size.y = maxf(160, box.get_combined_minimum_size().y + 12))
+	card_parts[kind]={"title":title,"chips":chips,"why":why}
 	return b
 
 func _panel() -> PanelContainer:
@@ -412,7 +415,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		drag.plan_id = plan["id"]
 		drag.destination = plan["anchor"]
 		drag.reorder = func(id: String, cell: Vector2i): command.emit("reorder_plan", id, cell, false)
-		drag.text = "≡  " + str(plan["kind"]).replace("_", " ").capitalize()
+		drag.text = "≡  " + str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize()))
 		drag.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		drag.custom_minimum_size.y = 48
 		drag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -441,13 +444,22 @@ func _refresh_cards() -> void:
 			reason="not in this build"
 		elif not settlement.has_blueprint(kind):
 			reason="needs the %s blueprint (village)" % kind.replace("_"," ")
-		elif not _affordable(cost):
-			reason="not enough goods"
+
 		var parts: Dictionary=card_parts[kind]
+		var display_name := str(spec.get("name", kind.capitalize()))
+		if parts.title.text != display_name:
+			parts.title.text = display_name
+			type_picker.set_item_text(TYPES.find(kind), display_name)
 		var chips: HBoxContainer=parts["chips"]
 		var shortages := {}
+		var missing := {}
 		for good in cost:
-			shortages[good] = settlement.ledger.available(good) < int(cost[good])
+			var shortfall := int(cost[good]) - settlement.ledger.available(good)
+			shortages[good] = shortfall > 0
+			if shortfall > 0:
+				missing[good] = shortfall
+		if reason == "" and not missing.is_empty():
+			reason = "not enough goods"
 		var chip_key := str(cost) + str(shortages)
 		if chips.get_meta("key","")!=chip_key:
 			chips.set_meta("key",chip_key)
@@ -469,15 +481,18 @@ func _refresh_cards() -> void:
 				amount.text=str(int(cost[good]))
 				amount.add_theme_font_size_override("font_size",15)
 				var short: bool = shortages[good]
-				icon.modulate = Color("#a6aaa4") if short else Color.WHITE
-				amount.add_theme_color_override("font_color", Color("#a6aaa4") if short else Color("#e7e7db"))
+				amount.add_theme_color_override("font_color", Color("#ffc1a2") if short else Color("#e7e7db"))
 				amount.mouse_filter=Control.MOUSE_FILTER_IGNORE
 				chips.add_child(amount)
-		# Grey chips identify each short good. The reason line explains other locks.
-		var why: Label=parts["why"]
-		why.text = "" if reason == "not enough goods" else _short_reason(reason)
-		why.visible=why.text!=""
-		b.tooltip_text=kind.replace("_"," ").capitalize()+((" · "+reason) if reason!="" else "")
+		var why: Label = parts.why
+		var caption := _short_reason(reason)
+		if reason == "not enough goods":
+			caption = "Need " + _cost(missing)
+		elif reason.is_empty():
+			caption = "Materials ready"
+		why.text = caption
+		why.add_theme_color_override("font_color", Color("#a5ebc3") if reason.is_empty() else Color("#ffd3a8"))
+		b.tooltip_text = display_name + " · " + (reason if reason.begins_with("needs the") else caption)
 		b.disabled = reason not in ["", "not enough goods"]
 		# Order: ready to build, then short of goods, then locked by blueprint or tier.
 		var rank:=0 if reason=="" else (1 if reason=="not enough goods" else 2)
@@ -569,7 +584,7 @@ func _confirm_demolition() -> void:
 		return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Remove building?"
-	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nDepot capacity will decrease if applicable."
+	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nWarehouse capacity will decrease if applicable."
 	add_child(dialog)
 	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)

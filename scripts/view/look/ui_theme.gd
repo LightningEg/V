@@ -90,3 +90,16 @@ static func bubble(name: String, color: Color = Color("#E3B261")) -> Texture2D:
 	if glyph:
 		img.blend_rect(glyph, Rect2i(Vector2i.ZERO, glyph.get_size()), Vector2i((size - glyph.get_width()) / 2, (size - glyph.get_height()) / 2))
 	return ImageTexture.create_from_image(img)
+
+## Keep coloured icons readable when a tab or inventory item is selected.
+static func style_tab(button: Button) -> void:
+	var selected := StyleBoxFlat.new()
+	selected.bg_color = Color("#21483e")
+	selected.border_color = Color("#8adec0")
+	selected.set_border_width_all(2)
+	selected.set_corner_radius_all(9)
+	selected.set_content_margin_all(10)
+	for state in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, selected)
+		button.add_theme_color_override("font_" + state + "_color", Color("#f6fff9"))
+		button.add_theme_color_override("icon_" + state + "_color", Color.WHITE)

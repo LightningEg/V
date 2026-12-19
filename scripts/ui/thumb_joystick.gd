@@ -24,7 +24,7 @@ func rest_center() -> Vector2:
 var rest_covered := false
 
 func _process(_delta: float) -> void:
-	var covered := finger == -1 and enabled and over_ui(rest_center())
+	var covered := finger == -1 and enabled and over_ui(rest_center(), RADIUS)
 	if covered != rest_covered:
 		rest_covered = covered
 		queue_redraw()
@@ -55,13 +55,13 @@ func begin_drag(id: int, point: Vector2) -> bool:
 
 ## True when a visible blocker or an open dialog is under the touch (Stage 1 fix: the
 ## joystick read touches in _input before the building card's Upgrade button could).
-func over_ui(point: Vector2) -> bool:
+func over_ui(point: Vector2, radius: float = 0.0) -> bool:
 	for window in get_viewport().get_embedded_subwindows():
 		if window.visible:
 			return true
 	for node in get_tree().get_nodes_in_group(BLOCKER_GROUP):
 		var control := node as Control
-		if control != null and control.is_visible_in_tree() and control.get_global_rect().has_point(point):
+		if control != null and control.is_visible_in_tree() and control.get_global_rect().grow(radius).has_point(point):
 			return true
 	return false
 

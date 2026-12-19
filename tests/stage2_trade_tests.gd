@@ -265,6 +265,20 @@ func _route_card_fields() -> void:
 	check(panel.floor_stepper.value_label.text == str(floor_before + 10), "the stepper shows the floor")
 	panel.floor_stepper.minus.pressed.emit()
 	check(sim.trade_post.coin_floor == floor_before + 5, "[−] lowers it by 5")
+	sim.neighbors.set_trader(sim.neighbors.routes[0].id, -1)
+	sim.workers[0].requested_role = "gatherer"
+	world._update_hud()
+	var pick := find_button(panel.routes_box, "Trader: none")
+	check(pick != null and pick.disabled, "the assignment button explains when no Trader is available")
+	sim.workers[0].requested_role = "trader"
+	world._update_hud()
+	pick = find_button(panel.routes_box, "Trader: none")
+	check(pick != null and not pick.disabled, "a newly available Trader enables assignment")
+	panel.routes_box.get_child(0).get_child(0).pressed.emit()
+	world._update_hud()
+	for i in 4:
+		await process_frame
+	check(panel.draft != null and panel.scroll.scroll_vertical > 0 and panel.scroll.get_global_rect().has_point(panel.editor_box.global_position + Vector2(4, 8)), "an unassigned route opens at the first editor row")
 	world.set_management(false)
 	Save.clear(world.save_path)
 	world.queue_free()

@@ -55,6 +55,7 @@ func _build() -> void:
 	var head := _row()
 	var title := _label(str(model.get("title", "")), 19, head)
 	title.name = "Title"
+	title.add_theme_color_override("font_color", Color("#ffe4a8"))
 	if str(model.get("badge", "")) != "":
 		var badge := Label.new()
 		badge.name = "Badge"
@@ -95,6 +96,11 @@ func _build() -> void:
 		name_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var p := ProgressBar.new()
 		p.show_percentage = false
+		for part in ["background", "fill"]:
+			var skin := StyleBoxFlat.new()
+			skin.set_corner_radius_all(5)
+			skin.bg_color = Color("#394d43") if part == "background" else Color("#80c9a3")
+			p.add_theme_stylebox_override(part, skin)
 		p.max_value = maxf(1.0, float(bar["max"]))
 		p.value = float(bar["value"])
 		p.custom_minimum_size = Vector2(80, 16)

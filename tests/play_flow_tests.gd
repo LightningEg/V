@@ -416,6 +416,16 @@ func _inventory_controls() -> void:
 	w.hud.menu_buttons.inventory.pressed.emit()
 	var h=w.hud
 	check(h.inventory_open() and h.inventory_good=="wood","Inventory opens directly from the menu")
+	check(w._station_status({"state":"waiting_input","recipe_in":{"wood":2,"scrap":1},"input":{"wood":1,"scrap":1}}) == "needs 1 wood", "machine hint shows just the remaining ingredients")
+	var preview := w._gather_preview([{"kind":"wood"},{"kind":"wood"},{"kind":"food"},{"kind":"scrap"}],3)
+	check(preview.contains("+2 wood") and preview.contains("+1 food") and not preview.contains("scrap"), "the harvest preview respects bag space and harvest order")
+	w.inventory.receive_worker("scrap",6)
+	w._update_hud()
+	h.inventory_max.pressed.emit()
+	h.inventory_items.scrap.pressed.emit()
+	check(h.inventory_good=="scrap" and h.inventory_amount.value==1 and h.inventory_items.scrap.button_pressed,"tapping a good resets Max and selects that good")
+	h.inventory_items.wood.pressed.emit()
+	check(h.inventory_meter.value==w.inventory.stock_total() and h.inventory_meter.max_value==w.inventory.storage_capacity,"inventory meter reflects physical stock")
 	var before:=w.inventory.stock_of("wood")
 	h.inventory_amount.value=2
 	h.inventory_delete.pressed.emit()
@@ -433,10 +443,32 @@ func _inventory_controls() -> void:
 	h.inventory_tabs.cargo.pressed.emit()
 	h.inventory_max.pressed.emit()
 	check(h.inventory_good=="planks" and h.inventory_amount.value==3,"Max excludes reserved supplies")
+	for frame in 3:
+		await process_frame
+	check(h.inventory_detail.size.y >= 15 and h.inventory_detail.text.contains("4 protected"), "the protected amount has a readable row (%s, %s)" % [h.inventory_detail.text, h.inventory_detail.size])
 	h.inventory_delete.pressed.emit()
 	w.get_node("ConfirmDiscard").confirmed.emit()
 	check(w.inventory.cargo_snapshot().planks==4 and h.inventory_delete.disabled,"reserved station planks remain in the bag")
 	check(w.sim.apply({"cmd":"cache","action":"discard","source":"cargo","kind":"planks","amount":99}).moved==0,"direct discard also respects fetched goods")
+	w.place_hero(Vector3(0,0.8,4))
+	w.inventory.receive_worker("wood",w.inventory.free_storage())
+	w._refresh_gather_view()
+	check(w.interaction.contains("Menu → Inventory"),"a full town directs the hero to inventory before a deposit")
+	w.inventory.storage_capacity = 400
+	for good in w.inventory.KINDS:
+		w.inventory.receive_worker(good, 5)
+	h.inventory_tabs.stock.pressed.emit()
+	w.display_profile.text_scale = 130
+	w.apply_text_size()
+	for frame in 4:
+		await process_frame
+	check(h.inventory_scroll.get_v_scroll_bar().visible and h.menu.get_global_rect().end.y < w.mobile.joystick.rest_center().y - w.mobile.joystick.RADIUS, "large inventory scrolls above the joystick at 130%% text (%s, %s, joystick %s)" % [h.menu.get_global_rect(),h.inventory_scroll.size,w.mobile.joystick.rest_center()])
+	h.close_menu()
+	w.selection_card.show_card({"title":"Long card","lines":Array(range(50))})
+	for frame in 4:
+		await process_frame
+	var card := w.selection_card
+	check(card.scroll.get_v_scroll_bar().visible and card.get_global_rect().position.y >= h.top_panel.get_global_rect().end.y and card.get_global_rect().end.y <= h.tabs.get_global_rect().position.y, "tall cards scroll within the space between HUD and navigation")
 	w.queue_free()
 	await process_frame
 	Save.clear(SAVE_PATH)

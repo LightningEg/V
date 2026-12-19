@@ -75,6 +75,7 @@ var overview: OverviewCamera = OverviewCamera.new()
 var camera_rig: CameraRig = CameraRig.new()
 var selection: Dictionary = {}
 var selection_card: SelectionCard
+var _card_selection := {}
 var _press_position := Vector2.ZERO
 var _press_usec := 0
 var _press_blocked := false
@@ -554,7 +555,9 @@ func _physics_process(delta: float) -> void:
 	_gain_time = maxf(0.0, _gain_time - delta)
 	_gain_label.visible = _gain_time > 0.0
 	if _gain_label.visible:
-		_gain_label.position.y += delta * 0.8
+		_gain_label.position.y += delta * (0.45 + _gain_time)
+		_gain_label.modulate.a = smoothstep(0.0, 0.24, _gain_time)
+		_gain_label.outline_modulate.a = _gain_label.modulate.a
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_swing_time = maxf(0.0, _swing_time - delta)
 	_swing.visible = _swing_time > 0.0 and not _ranged_swing.visible
@@ -750,6 +753,8 @@ func _apply_sim_events() -> void:
 				_gain_label.text = " · ".join(changes)
 				_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
 				_gain_label.outline_size=9
+				_gain_label.modulate.a = 1.0
+				_gain_label.outline_modulate.a = 1.0
 				_gain_time = 0.7
 				_gain_label.visible = true
 				notice = "Gathered "+", ".join(changes)
@@ -790,13 +795,13 @@ func _refresh_gather_view() -> void:
 		if not HeroWork.is_stationary(sim):
 			interaction = title + " · stop to operate"
 		else:
-			var status: String = {
-				"working": "operating · %d%%" % clampi(int(station.progress / station.work_seconds * 100.0), 0, 100),
-				"waiting_input": "waiting for recipe inputs",
-				"output_full": "output full · make room in your backpack",
-				"stock_reached": "stock target reached",
-			}.get(station.state, "starting work")
-			interaction = title + " · " + status
+			interaction = title + " · " + _station_status(station)
+		return
+	var holder := HeroWork.storage_in_reach(sim)
+	if not holder.is_empty() and inventory.holder_free(holder) == 0 and inventory.cargo_total() > 0:
+		_highlight([])
+		var store := "HQ" if holder == Inventory.HQ_ID else "Warehouse"
+		interaction = store + (" full · try another store" if inventory.free_storage() > 0 else " full · trade or open Menu → Inventory")
 		return
 	if _return_offered():
 		_highlight([])
@@ -810,7 +815,7 @@ func _refresh_gather_view() -> void:
 			# First minutes: say how the hero gathers until the opening deliveries are done.
 			interaction = "SAFE HQ · walk past trees or scrap to gather" if not hud.deposits_complete else "SAFE HQ · you recover here"
 		return
-	if not settlement.hero_holder_at(sim.hero.position).is_empty():
+	if not holder.is_empty():
 		_highlight([])
 		interaction = "Storage · tap Deposit to store your cargo" if HeroWork.depositable(sim) > 0 else "Storage · nothing to deposit"
 		return
@@ -823,8 +828,39 @@ func _refresh_gather_view() -> void:
 	if targets.is_empty():
 		interaction = "Explore wood, scrap and food clusters."
 		return
-	var interval := strategy.gather_interval()
-	interaction = "AUTO-GATHER %d nodes · %d%%" % [targets.size(), mini(100, int(gather_elapsed / interval * 100.0))]
+	interaction = _gather_preview(targets, inventory.cargo_capacity - inventory.cargo_total())
+
+func _station_status(station) -> String:
+	match station.state:
+		"working":
+			return "operating · %d%%" % clampi(int(station.progress / station.work_seconds * 100.0), 0, 100)
+		"waiting_input":
+			var missing: PackedStringArray = []
+			for good in station.recipe_in:
+				var amount := int(station.recipe_in[good]) - int(station.input.get(good, 0))
+				if amount > 0:
+					missing.append("%d %s" % [amount, str(good).replace("_", " ")])
+			if not missing.is_empty():
+				return "needs " + ", ".join(missing)
+		"output_full":
+			return "output full · make room in your backpack"
+		"stock_reached":
+			return "stock target reached"
+	return "starting work"
+
+## The nearby list already has harvest order. Preview only the units that fit.
+func _gather_preview(targets: Array, room: int) -> String:
+	var amounts := {}
+	for target in targets:
+		if room <= 0:
+			break
+		var units := mini(room, int(config.gather.units_per_target))
+		amounts[target.kind] = int(amounts.get(target.kind, 0)) + units
+		room -= units
+	var goods: PackedStringArray = []
+	for kind in amounts:
+		goods.append("+%d %s" % [amounts[kind],kind])
+	return "AUTO-GATHER  ·  " + "   ".join(goods)
 
 ## Missing-supplies icon over unsupplied houses; tier badge for supplied ones (facts, not buttons).
 func _refresh_house_icons() -> void:
@@ -1091,6 +1127,8 @@ func _update_hud() -> void:
 	hud.position_tabs()
 	var panel_top: float = hud.top_panel.offset_top + hud.top_panel.size.y + 8.0
 	world_screens.layout_panels(self, margins, panel_top)
+	if selection_card.visible and selection_card.get_global_rect().intersects(hud.interaction_pill.get_global_rect()):
+		hud.interaction_pill.hide()
 	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
 	if segments_view!=_segments_for:
 		_segments_for=segments_view
@@ -1487,6 +1525,9 @@ func _cancel_selected_site() -> void:
 func _refresh_selection() -> void:
 	if selection_card==null:
 		return
+	if _card_selection != selection:
+		_card_selection = selection.duplicate()
+		selection_card.scroll.scroll_vertical = 0
 	if selection.get("type") == "site":
 		var site = sim.sites.get(selection["id"])
 		if site != _armed_site:
@@ -1573,6 +1614,8 @@ func _tick_return() -> void:
 	if return_route.is_empty():
 		_cancel_walk("Arrived at "+guide_destination+".")
 
+const RESTORE_PROMPT := "Session restored safely. Tap Resume."
+
 func toggle_pause() -> void:
 	if guide_open:
 		return
@@ -1582,6 +1625,11 @@ func toggle_pause() -> void:
 		if management_open and (not _planning_available() or hud.management_tab not in PLANNING_TABS):
 			set_management(false)
 		mobile.cancel()
+	else:
+		if hud.dawn_card.visible and hud.dawn_card.card.get("kind") == "welcome":
+			hud.dawn_card.dismiss()
+		hud.toast.dismiss_key(RESTORE_PROMPT)
+		save_status = save_status.trim_suffix(" · tap Resume")
 	player.set_physics_process(not paused_game)
 	notice = "" if paused_game else "Resumed."
 	hud.set_paused_state(paused_game)
@@ -2711,7 +2759,7 @@ func _restore_session(staged: Dictionary) -> void:
 		notice=""
 		hud.dawn_card.show_card(DayRhythm.welcome_card(sim))
 	else:
-		notice="Session restored safely. Tap Resume."
+		notice=RESTORE_PROMPT
 	_update_ui_progress(true)
 	_update_hud()
 

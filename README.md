@@ -21,7 +21,7 @@ For the trading-valley branch, the developer blueprint maps all 36 regions of se
 4. Hire from People for four surplus food and a free supplied bed. At HQ, open Hero to train Packing, Fieldcraft or Craftsmanship. Use Guards + and Follow me in People for an escort.
 5. Discover a village and walk to the stall to trade from your pack. Use a Trading Post for automatic routes. Direct claims and ordinary production can proceed without completing the opening checklist or reaching a population tier.
 
-Use **≡ → Inventory → Storage or Backpack** to choose a good and quantity. Delete asks for confirmation and keeps protected supplies. Build → Plans shows shortages.
+Open **Menu → Inventory**. Choose Storage or Backpack, tap a resource in the grid and check how many units are protected before choosing a quantity. Delete asks for confirmation and keeps protected supplies. Build → Plans shows shortages.
 
 ## Controls and persistence
 Use the thumbstick or WASD to move. Resume a loaded game to open Hero. Saves use schema 34 and include training and carried station supplies. Automatic jobs start off. Combat is voluntary and there is no offline simulation.

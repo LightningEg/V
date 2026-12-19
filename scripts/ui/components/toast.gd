@@ -79,6 +79,17 @@ func _perform_action() -> void:
 	if available.call():
 		action.call()
 
+## Retire an obsolete prompt without dropping other queued notices.
+func dismiss_key(key: String) -> void:
+	if key.is_empty():
+		return
+	for i in range(queued.size() - 1, -1, -1):
+		if queued[i].key == key:
+			queued.remove_at(i)
+	if active.get("key") == key:
+		_motion.kill()
+		_advance()
+
 func clear() -> void:
 	if _motion != null:
 		_motion.kill()
