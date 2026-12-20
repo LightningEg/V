@@ -49,6 +49,7 @@ const BuildingModel=preload("res://scripts/view/building_model.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
 const TownLook=preload("res://scripts/view/look/town_look.gd")
+const HqLook=preload("res://scripts/view/look/hq_look.gd")
 const WorldProps=preload("res://scripts/view/look/world_props.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
@@ -290,6 +291,9 @@ func _ready() -> void:
 	resource_view.refresh(sim)
 	for root_name in ["HQDetails","SupplyStackDetails"]:
 		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
+	# The HQ grows with the tier (L1 camp, L2 concrete post, L3 lookout and mast); view only.
+	HqLook.build(self)
+	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
 
 	player = PlayerScript.new()
 	player.name = "Player"
@@ -1103,6 +1107,7 @@ func _update_hud() -> void:
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	if not free_play:
 		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot"),settlement.owned.size(),faction.first_assigned)
+	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]), _planning_available())

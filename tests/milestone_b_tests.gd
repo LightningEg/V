@@ -33,7 +33,7 @@ func _run() -> void:
 	bad["camera"]["overview_min_size"] = 60
 	check(not Config.validate_hero_and_camera(bad).is_empty(), "inconsistent overview sizes rejected")
 	# Master 6.11 follow camera keys: present, in range, and optional for older balance files.
-	check(float(cfg["camera"]["fov"]) == 38.0 and absf(float(cfg["camera"]["pitch"]) - 50.0) <= 5.0 and absf(float(cfg["camera"]["distance"]) - 13.0) <= 1.5, "balance carries the 6.11 follow camera (FOV 38, ~50 deg pitch, ~13 m)")
+	check(float(cfg["camera"]["fov"]) == 38.0 and absf(float(cfg["camera"]["pitch"]) - 50.0) <= 5.0 and absf(float(cfg["camera"]["distance"]) - 17.5) <= 1.5, "balance carries the follow camera (FOV 38, ~48 deg pitch, ~17.5 m; owner 2026-12-20: show more of the town)")
 	for broken in [["pitch", 20], ["fov", 120], ["distance_min", 30], ["zoom_ease_seconds", -1], ["fov", "wide"]]:
 		bad = cfg.duplicate(true)
 		bad["camera"][broken[0]] = broken[1]
@@ -102,7 +102,8 @@ func _run() -> void:
 	check(absf(pitch_deg - float(cfg["camera"]["pitch"])) < 0.5 and absf(look_dir.x) < 0.001 and look_dir.z < 0.0, "follow camera pitches ~50 deg down with yaw 0, so screen-up is world -Z (pitch %.1f)" % pitch_deg)
 	var hero_view: Vector3 = world.player.global_position
 	var to_camera: Vector3 = cam.global_position - hero_view
-	check(absf(to_camera.length() - float(cfg["camera"]["distance"])) < 1.5 and to_camera.z > 0.0 and to_camera.y > 0.0, "follow camera sits ~13 m from the hero, behind and above (%.2f m)" % to_camera.length())
+	# The look point sits focus_ahead in front of the hero, so the hero-to-camera length is the rig offset.
+	check(absf(to_camera.length() - world.camera_rig.follow_offset(float(cfg["camera"]["distance"])).length()) < 0.5 and to_camera.z > 0.0 and to_camera.y > 0.0, "follow camera sits at the configured distance from the hero, behind and above (%.2f m)" % to_camera.length())
 	var hero_px: Vector2 = cam.unproject_position(hero_view)
 	var view_rect: Rect2 = world.get_viewport().get_visible_rect()
 	check(hero_px.y > view_rect.size.y * 0.5 and hero_px.y < view_rect.size.y * 0.72 and absf(hero_px.x - view_rect.size.x * 0.5) < 1.0, "the hero stands a little below screen centre (y %.0f of %.0f)" % [hero_px.y, view_rect.size.y])
