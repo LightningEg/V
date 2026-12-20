@@ -1,6 +1,7 @@
 extends Node3D
 const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 const Roles = preload("res://scripts/core/roles.gd")
+const Fx = preload("res://scripts/view/look/fx.gd")
 const ResourceFieldView = preload("res://scripts/view/resource_field_view.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Sheet = preload("res://scripts/ui/components/sheet.gd")
@@ -404,6 +405,7 @@ func _ready() -> void:
 	add_child(facts_panel)
 	facts_panel.focus.connect(_facts_focus)
 	facts_panel.open_tab.connect(_open_management_tab)
+	facts_panel.build_store.connect(open_store_builds)
 	facts_panel.mode_changed.connect(func(index: int):
 		if _segments_for=="facts":
 			management_sheet.set_segments(FactsPanel.MODES,index))
@@ -595,6 +597,7 @@ func _process(delta: float) -> void:
 		if build_mode.active:
 			_update_placement_guidance()
 		if not paused_game:
+			_show_worker_dropoffs()
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
 		resource_view.refresh(sim)
@@ -632,7 +635,7 @@ func place_hero(point: Vector3) -> void:
 	player.place(point)
 
 const PLANNING_TABS := WorldScreens.PLANNING_TABS
-const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
+const PLANNING_STRATEGY := ["build_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
 	return paused_game and boot_ok and not guide_open and not encounter_active
@@ -723,10 +726,15 @@ func _apply_sim_events() -> void:
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":
 				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
+				# A moment, not just a line: the chime and the name over the HQ.
+				sound.feedback("complete")
+				field_feedback.show_value(str(event["tier"]).to_upper()+"!", settlement.HQ+Vector3(0,1.2,0), Color("#f2ce85"))
+				Fx.puff(self, settlement.HQ+Vector3(0,0.4,0), Color("#f2ce85"), 16, 0.07, 1.6, 0.9)
 			"ambitions_open":
 				hud.toast.push("Ambitions open · tap ▸ on the goal row", "✦", "ambitions_open")
 			"ambition_done":
 				hud.toast.push("Ambition done: %s · %s" % [str(event["text"]), str(event["reward"])], "✦", "ambition:%d" % int(event["id"]))
+				sound.feedback("complete")
 				_save_if_enabled()
 			"winter_coming":
 				# Stage 3: the calm warning comes two days ahead (day_rhythm); this is a line in the dawn card.
@@ -750,6 +758,7 @@ func _apply_sim_events() -> void:
 				_rebuild_buildings()
 				sound.feedback("complete")
 				notice=str(event["kind"]).replace("_"," ").capitalize()+" built."
+				celebrate_built(event)
 				_save_if_enabled()
 			"hero_gathered":
 				_resource_flash = 0.16
@@ -1025,6 +1034,32 @@ func _refresh_lamp_pools() -> void:
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		_lamp_pools[id]=pool
 
+## "Build more storage" (Facts > Storage when full): the Build sheet on its Store buildings.
+func open_store_builds() -> void:
+	if not manage_available():
+		return
+	set_management(true, "build")
+	strategy_panel._show_view("store")
+
+## Presentation only: a finished building gets a dust burst and its name floating up from the spot.
+func celebrate_built(event: Dictionary) -> void:
+	var at: Variant = event.get("point")
+	if not at is Vector3 or str(event.get("kind","")) == "paving":
+		return
+	Fx.puff(self, at + Vector3(0, 0.3, 0), Fx.DUST, 14, 0.07, 1.3, 0.8)
+	field_feedback.show_value(str(event["kind"]).replace("_", " ").capitalize() + " built", at, Color("#f2ce85"))
+
+## Presentation only: when a person's load goes into a store, "+N wood" rises from them (read from the
+## sim, never written). Loads handed to sites, stations or houses are not shown.
+var _seen_cargo := {}
+func _show_worker_dropoffs() -> void:
+	for worker in sim.workers:
+		var before: Array = _seen_cargo.get(worker.recruit_id, [0, ""])
+		var now: int = worker.cargo
+		if now < int(before[0]) and str(before[1]) != "" and settlement.holder_id_at(worker.position) != "":
+			field_feedback.show_value("+%d %s" % [int(before[0]) - now, str(before[1])], worker.position, Color("#b6e0a2"))
+		_seen_cargo[worker.recruit_id] = [now, worker.cargo_kind]
+
 ## WO-21: building names only for the selected building (or in overview); region names in overview.
 func _refresh_world_labels() -> void:
 	var selected_worker := int(selection.get("id", -1)) if selection.get("type") == "worker" else -1
@@ -1238,7 +1273,7 @@ func _engineers_steps() -> String:
 		steps.append("1 Upgrade a house to L2 (needs %d tools)" % int(settlement.cost("house",2).get("tools",1)))
 	if int(stock["tools"])<1 and not has_house_l2:
 		if not settlement.blueprints.has("smelter"):
-			steps.append("2 Tools: the smelter blueprint is sold in Ashforge (Friendly: half price)")
+			steps.append("2 Tools: buy the smelter blueprint on its Build card (or in Ashforge)")
 		else:
 			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until housed Settlers do")
 	if int(stock["medicine"])<1 and sim.station_ids().filter(func(k): return k.begins_with("herb_garden")).is_empty():
@@ -2283,6 +2318,8 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
 	var success: bool=result["ok"]
 	notice=result["reason"]
+	if success and action=="buy_blueprint":
+		hud.toast.push(notice, "✦", "blueprint:"+id)
 	if success:
 		player.move_speed=strategy.movement_speed()
 		sound.feedback("complete")

@@ -13,6 +13,8 @@ const MODES := ["Numbers","Storage"]
 signal focus(point: Vector3)
 signal open_tab(tab: String)
 signal mode_changed(index: int)
+## "Build more storage" on a full Storage view: the world opens Build on its Store buildings.
+signal build_store
 var panel: PanelContainer
 var mode := 0
 var numbers_box: VBoxContainer
@@ -142,6 +144,12 @@ func _build_storage(world) -> void:
 	_label(storage_box,"Storage %d/%d" % [int(data["used"]),int(data["capacity"])],17)
 	if bool(data["full"]):
 		_label(storage_box,"FULL: gatherers cannot drop off",16)
+		var more:=Button.new()
+		more.name="BuildStorage"
+		more.text="Build more storage"
+		more.custom_minimum_size=Vector2(0,48)
+		more.pressed.connect(func(): build_store.emit())
+		storage_box.add_child(more)
 	for t in data["top"]:
 		_row(storage_box,str(t["good"]),"%s %d" % [str(t["good"]).capitalize(),int(t["amount"])],t)
 	for l in data["limits"]:

@@ -152,7 +152,8 @@ func _ready() -> void:
 		group_grids.append(category_grid)
 		for kind in category["kinds"]:
 			var card_kind: String = kind
-			cards[kind] = _card(category_grid, card_kind, func(): command.emit("build_mode", card_kind, Vector2i.ZERO, false))
+			# Owner (2026-12-20): a card without its blueprint buys the blueprint from storage; then it builds.
+			cards[kind] = _card(category_grid, card_kind, func(): command.emit("build_mode" if settlement.has_blueprint(card_kind) else "buy_blueprint", card_kind, Vector2i.ZERO, false))
 	more_toggle=_button(buildings_box,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -443,13 +444,17 @@ func _refresh_cards() -> void:
 		if spec.is_empty():
 			reason="not in this build"
 		elif not settlement.has_blueprint(kind):
-			reason="needs the %s blueprint (village)" % kind.replace("_"," ")
+			reason="needs the %s blueprint" % kind.replace("_"," ")
 
 		var parts: Dictionary=card_parts[kind]
 		var display_name := str(spec.get("name", kind.capitalize()))
 		if parts.title.text != display_name:
 			parts.title.text = display_name
 			type_picker.set_item_text(TYPES.find(kind), display_name)
+		# Without the blueprint, the chips show what the blueprint costs (paid from storage).
+		var locked := reason.begins_with("needs the")
+		if locked:
+			cost = settlement.blueprint_cost(kind)
 		var chips: HBoxContainer=parts["chips"]
 		var shortages := {}
 		var missing := {}
@@ -460,7 +465,7 @@ func _refresh_cards() -> void:
 				missing[good] = shortfall
 		if reason == "" and not missing.is_empty():
 			reason = "not enough goods"
-		var chip_key := str(cost) + str(shortages)
+		var chip_key := str(locked) + str(cost) + str(shortages)
 		if chips.get_meta("key","")!=chip_key:
 			chips.set_meta("key",chip_key)
 			for child in chips.get_children():
@@ -486,16 +491,20 @@ func _refresh_cards() -> void:
 				chips.add_child(amount)
 		var why: Label = parts.why
 		var caption := _short_reason(reason)
+		var blueprint_missing := {}
 		if reason == "not enough goods":
 			caption = "Need " + _cost(missing)
 		elif reason.is_empty():
 			caption = "Materials ready"
+		elif locked:
+			blueprint_missing = missing
+			caption = "Buy blueprint" if missing.is_empty() else ("Blueprint · need " + _cost(missing))
 		why.text = caption
 		why.add_theme_color_override("font_color", Color("#a5ebc3") if reason.is_empty() else Color("#ffd3a8"))
-		b.tooltip_text = display_name + " · " + (reason if reason.begins_with("needs the") else caption)
-		b.disabled = reason not in ["", "not enough goods"]
+		b.tooltip_text = display_name + " · " + caption
+		b.disabled = reason not in ["", "not enough goods"] and not (reason.begins_with("needs the") and blueprint_missing.is_empty())
 		# Order: ready to build, then short of goods, then locked by blueprint or tier.
-		var rank:=0 if reason=="" else (1 if reason=="not enough goods" else 2)
+		var rank:=0 if reason=="" else (1 if reason=="not enough goods" or not b.disabled else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
 	for g in range(group_grids.size()):

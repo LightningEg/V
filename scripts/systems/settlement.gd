@@ -314,6 +314,48 @@ func has_blueprint(kind: String) -> bool:
 	var s:=spec(kind)
 	return not s.is_empty() and (not s["requires_blueprint"] or blueprints.has(kind))
 
+## Owner (2026-12-20): any blueprint can be bought at HQ, paid from storage (reserves and site
+## promises stay protected: one atomic ledger transaction). Villages and frontier finds still give them too.
+func blueprint_cost(kind: String) -> Dictionary:
+	var s:=spec(kind)
+	var cost: Variant=s.get("blueprint_cost",{})
+	var out:={}
+	if s.get("requires_blueprint",false) and cost is Dictionary:
+		for good in cost:
+			out[str(good)]=int(cost[good])
+	return out
+
+func blueprint_shortfall(kind: String) -> Dictionary:
+	var missing:={}
+	var cost:=blueprint_cost(kind)
+	for good in cost:
+		var gap:=int(cost[good])-ledger.available(str(good))
+		if gap>0:
+			missing[good]=gap
+	return missing
+
+func buy_blueprint(kind: String) -> bool:
+	var s:=spec(kind)
+	var name:=str(s.get("name",kind.replace("_"," ").capitalize()))
+	if s.is_empty() or not s.get("requires_blueprint",false):
+		last_result="%s needs no blueprint." % name
+		return false
+	if blueprints.has(kind):
+		last_result="You already own the %s blueprint." % name
+		return false
+	var cost:=blueprint_cost(kind)
+	var missing:=blueprint_shortfall(kind)
+	if not missing.is_empty() or not ledger.transact(cost,{}):
+		var parts: PackedStringArray=[]
+		for good in missing:
+			parts.append("%d %s" % [int(missing[good]),str(good).replace("_"," ")])
+		last_result="The %s blueprint needs %s more in storage." % [name,", ".join(parts)] if not parts.is_empty() else "The %s blueprint could not be paid." % name
+		return false
+	blueprints[kind]=true
+	revision+=1
+	last_result="%s blueprint bought. Tap its card to build." % name
+	return true
+
 func grant_blueprint(kind: String) -> bool:
 	var s:=spec(kind)
 	if s.is_empty() or not s["requires_blueprint"]:
@@ -578,7 +620,7 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 	if not restoring_layout and not allow_retired and bool(building_spec.get("retired",false)):
 		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}
 	if not restoring_layout and not has_blueprint(kind):
-		return {"ok":false,"reason":"Needs the %s blueprint (a village gives it when it is Friendly)." % kind.replace("_"," ")}
+		return {"ok":false,"reason":"Needs the %s blueprint: buy it on its Build card." % kind.replace("_"," ")}
 	if building_spec.has("regions"):
 		var allowed:=false
 		for tag in building_spec["regions"]:

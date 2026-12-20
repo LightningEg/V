@@ -196,6 +196,10 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				sim.sync_sites()
 				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+		"buy_blueprint":
+			success = settlement.buy_blueprint(id)
+			if success:
+				_event(result, "blueprint_bought", {"kind": id})
 		"claim":
 			# V2: outer valley land also costs coins (the nine home sections cost goods only).
 			var coin_cost := claim_coins(sim, cell)
@@ -209,7 +213,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				_event(result, "section_claimed", {"cell": cell})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")

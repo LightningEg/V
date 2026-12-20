@@ -1,20 +1,24 @@
 extends Node3D
 # Pure presentation, reusable labels. Never changes the simulation or save data.
+# Floating values ("+6 wood", "Shelter built") are screen labels that follow a world point: 3D text drew
+# with a dark fill under the GL Compatibility look pass, and screen text stays crisp at any zoom. They sit
+# on the default canvas, so every HUD layer stays above them.
 const POOL_SIZE:=10
 const LIFE:=0.85
-var labels: Array[Label3D]=[]
+const RISE_PX:=46.0
+var labels: Array[Label]=[]
 var remaining: Array[float]=[]
 var bases: Array[Vector3]=[]
 var colors: Array[Color]=[]
 var cursor:=0
 func _ready() -> void:
 	for i in range(POOL_SIZE):
-		var label:=Label3D.new()
-		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		label.font_size=48
-		label.outline_size=10
-		label.pixel_size=0.010
-		label.no_depth_test=true
+		var label:=Label.new()
+		label.add_theme_font_size_override("font_size",22)
+		label.add_theme_constant_override("outline_size",7)
+		label.add_theme_color_override("font_outline_color",Color(0.08,0.1,0.08,0.9))
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		label.hide()
 		add_child(label)
 		labels.append(label)
@@ -35,9 +39,20 @@ func show_value(value: String,at: Vector3,color: Color) -> void:
 	colors[slot]=color
 	remaining[slot]=LIFE
 	label.text=value
-	label.global_position=bases[slot]
-	label.modulate=color
+	label.add_theme_color_override("font_color",color)
+	label.modulate=Color.WHITE
 	label.show()
+	_place(slot)
+func _place(i: int) -> void:
+	var label:=labels[i]
+	var camera:=get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera==null or camera.is_position_behind(bases[i]):
+		label.visible=false
+		return
+	var progress:=1.0-remaining[i]/LIFE
+	var point:=camera.unproject_position(bases[i])-Vector2(0,progress*RISE_PX)
+	label.reset_size()
+	label.position=point-Vector2(label.size.x*0.5,label.size.y)
 func tick(delta: float) -> void:
 	for i in range(labels.size()):
 		if remaining[i]<=0.0:
@@ -46,11 +61,8 @@ func tick(delta: float) -> void:
 		var label:=labels[i]
 		label.visible=remaining[i]>0.0
 		if label.visible:
-			var progress:=1.0-remaining[i]/LIFE
-			label.global_position=bases[i]+Vector3(0,progress*0.9,0)
-			var color:=colors[i]
-			color.a=clampf(remaining[i]/0.25,0.0,1.0)
-			label.modulate=color
+			_place(i)
+			label.modulate.a=clampf(remaining[i]/0.25,0.0,1.0)
 func clear() -> void:
 	for i in range(labels.size()):
 		remaining[i]=0.0

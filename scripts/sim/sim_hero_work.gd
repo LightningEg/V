@@ -5,9 +5,12 @@ extends RefCounted
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 var gather_elapsed := 0.0
+## Swing charge built up while no node is in reach (transient, not saved: like an animation timer).
+var swing_charge := 0.0
 
 func reset() -> void:
 	gather_elapsed = 0.0
+	swing_charge = 0.0
 
 func selected(sim) -> Array:
 	var gather: Dictionary = sim.config["gather"]
@@ -276,11 +279,19 @@ func update_gather(sim, delta: float) -> void:
 		reset()
 		return
 	var targets := selected(sim)
-	# Keep the swing going through a cluster as nearer nodes change order.
-	if targets.is_empty():
-		reset()
-		return
 	var interval: float = sim.strategy.gather_interval()
+	# Owner request (2026-12-20): gathering on the move should feel smooth. Out of reach the swing
+	# keeps charging, capped at one swing, so the hero hits as soon as a node comes into range and
+	# walking between nodes in a cluster never restarts the timer. The cadence cap is unchanged:
+	# never more than one swing per interval.
+	# The charge lives in swing_charge so gather_elapsed (saved state) reads 0 out of reach, as before.
+	if targets.is_empty():
+		swing_charge = minf(maxf(swing_charge, gather_elapsed) + delta, interval)
+		gather_elapsed = 0.0
+		return
+	if swing_charge > 0.0:
+		gather_elapsed = maxf(gather_elapsed, swing_charge)
+		swing_charge = 0.0
 	gather_elapsed += delta
 	if gather_elapsed >= interval:
 		gather_elapsed -= interval

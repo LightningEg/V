@@ -67,10 +67,50 @@ func _run() -> void:
 	_full_storage_builds()
 	await _warehouse_and_station()
 	await _sheet_closes_after_place()
+	await _feedback_moments()
+	await _blueprints_at_hq()
 	await process_frame
 	await process_frame
 	print("Play flow (human playtest defects): %d/%d" % [n - fail, n])
 	quit(1 if fail > 0 else 0)
+
+## Owner request (2026-12-20): gather while moving whenever a node is in range, smoothly.
+func _gather_on_the_move() -> void:
+	var sim := make(1)
+	var radius := float(sim.config["gather"]["radius"])
+	var speed := float(sim.config["player"]["move_speed"])
+	var interval: float = sim.strategy.gather_interval()
+	var lane := Vector3(40, 0.8, -40)
+	sim.add_resource_node("lane_tree", "wood", lane)
+	# Walk past the node at full speed, 1.2 m off its centre (a glancing pass, shorter than one swing),
+	# from well outside reach to well past it. Before the change this gathered nothing.
+	var dt := 1.0 / 60.0
+	var at := lane + Vector3(-radius - 6.0, 0, 1.2)
+	sim.hero.teleport(at)
+	sim.hero.direction = Vector3.RIGHT
+	sim.hero.velocity = Vector3.RIGHT * speed
+	var in_reach := 0.0
+	while at.x < lane.x + radius + 2.0:
+		at += Vector3.RIGHT * speed * dt
+		sim.hero.teleport(at)
+		sim.hero.direction = Vector3.RIGHT
+		sim.hero.velocity = Vector3.RIGHT * speed
+		if sim.hero_work.selected(sim).size() > 0:
+			in_reach += dt
+		sim.hero_work.update_gather(sim, dt)
+	check(in_reach > 0.0 and in_reach < interval, "fixture: a glancing full-speed pass is shorter than one swing (%.2fs)" % in_reach)
+	check(int(sim.inventory.cargo_snapshot().get("wood", 0)) >= 1, "walking past a node at full speed still gathers it")
+	# Ducking in and out of reach never beats one swing per interval.
+	sim = make(1)
+	sim.add_resource_node("lane_tree", "wood", lane)
+	var t := 0.0
+	var inside := false
+	while t < interval * 4.0 - dt * 0.5:
+		inside = not inside if fmod(t, 0.2) < dt else inside
+		sim.hero.teleport(lane if inside else lane + Vector3(radius + 1.0, 0, 0))
+		sim.hero_work.update_gather(sim, dt)
+		t += dt
+	check(sim.inventory.cargo_total() <= 4, "stepping in and out keeps the swing cadence (%d in 4 swings)" % sim.inventory.cargo_total())
 
 func _full_storage_builds() -> void:
 	var sim := make(1)
@@ -281,6 +321,7 @@ func _sandbox() -> void:
 	sim.hero.route.clear()
 	sim.inventory.accept_cargo({"wood":13})
 	check(sim.hero_work.gather_once(sim)==1 and sim.inventory.cargo_total()==20, "dense swing respects the last free slot")
+	_gather_on_the_move()
 	sim = make(1)
 	sim.inventory.receive_worker("wood",30)
 	sim.inventory.receive_worker("scrap",20)
@@ -471,4 +512,120 @@ func _inventory_controls() -> void:
 	check(card.scroll.get_v_scroll_bar().visible and card.get_global_rect().position.y >= h.top_panel.get_global_rect().end.y and card.get_global_rect().end.y <= h.tabs.get_global_rect().position.y, "tall cards scroll within the space between HUD and navigation")
 	w.queue_free()
 	await process_frame
+	Save.clear(SAVE_PATH)
+
+## Presentation pass (2026-12-20): a finished building, a worker's drop-off and a full store give feedback,
+## and none of it changes the sim.
+func shown(world, text: String) -> bool:
+	for i in range(world.field_feedback.labels.size()):
+		if world.field_feedback.remaining[i] > 0.0 and str(world.field_feedback.labels[i].text).contains(text):
+			return true
+	return false
+
+func _feedback_moments() -> void:
+	Save.clear(SAVE_PATH)
+	var world := MAIN.instantiate() as World
+	world.save_path = SAVE_PATH
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.close_guide()
+	for i in range(5):
+		await process_frame
+	var sim: SimWorld = world.sim
+	# A finished site: the event names where it stood, and its name floats up there.
+	open(sim)
+	var spot := Vector2i(-1, -1)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if spot.x < 0 and sim.settlement.preview("shelter", Vector2i(x, y), false, [])["ok"]:
+				spot = Vector2i(x, y)
+	sim.apply({"cmd": "strategy", "action": "place", "id": "shelter", "cell": spot, "rotated": false})
+	var sid: String = sim.site_ids()[0]
+	var site = sim.sites[sid]
+	for good in site.needs:
+		site.delivered[good] = int(site.needs[good])
+	site.work_done = site.work_total
+	var stock_before: Dictionary = sim.inventory.stock_snapshot()
+	sim.step()
+	var event: Dictionary = {}
+	for e in sim.events:
+		if str(e.get("type")) == "site_completed":
+			event = e
+	check(event.get("point") is Vector3, "site_completed says where the building stood")
+	world._apply_sim_events()
+	check(shown(world, "Shelter built"), "a finished building's name floats up")
+	# A worker storing a load: "+N wood" over them; the sim is only read.
+	var w = sim.workers[0]
+	world._show_worker_dropoffs()
+	w.cargo_kind = "wood"
+	w.cargo = 4
+	world._show_worker_dropoffs()
+	w.position = world.settlement.HQ
+	check(world.settlement.holder_id_at(w.position) != "", "fixture: the worker stands at the HQ store")
+	w.cargo = 0
+	world._show_worker_dropoffs()
+	check(shown(world, "+4 wood"), "a worker's drop-off shows +4 wood")
+	# Full storage: the Storage view offers "Build more storage", which opens Build on the Store buildings.
+	world.set_management(false)
+	sim.inventory.storage_capacity = sim.inventory.stock_total()
+	world.hud.storage_requested.emit()
+	world._update_hud()
+	await process_frame
+	var more: Button = world.facts_panel.storage_box.find_child("BuildStorage", true, false)
+	check(world.hud.management_tab == "facts" and more != null and more.is_visible_in_tree(), "full storage: the Storage view offers Build more storage")
+	if more != null:
+		more.pressed.emit()
+	await process_frame
+	check(world.management_open and world.hud.management_tab == "build" and world.strategy_panel.build_view == "store", "Build more storage opens Build on Store (%s %s)" % [world.hud.management_tab, world.strategy_panel.build_view])
+	world.queue_free()
+	Save.clear(SAVE_PATH)
+
+## Owner (2026-12-20): "no limits ... outside of resource shortage or blueprints", "easier way to get blueprints
+## and clearer". Any blueprint can be bought from its Build card with goods from storage; one-per-town caps are gone.
+func _blueprints_at_hq() -> void:
+	var sim := make(1)
+	var town = sim.settlement
+	check(not town.has_blueprint("farm") and town.blueprint_cost("farm") == {"wood": 20, "scrap": 10}, "the Farm blueprint has a storage price")
+	var stock_before: Dictionary = sim.inventory.stock_snapshot()
+	var poor := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not poor.ok and str(poor.reason).contains("more in storage") and sim.inventory.stock_snapshot() == stock_before and not town.has_blueprint("farm"), "short of goods: no blueprint and nothing spent (%s)" % poor.reason)
+	sim.inventory.receive_worker("wood", 30)
+	sim.inventory.receive_worker("scrap", 30)
+	sim.inventory.reserves["wood"] = int(sim.inventory.stock_of("wood")) - 10
+	var guarded := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not guarded.ok and not town.has_blueprint("farm"), "the protected reserve is never spent on a blueprint")
+	sim.inventory.reserves["wood"] = 0
+	var wood: int = sim.inventory.stock_of("wood")
+	var scrap: int = sim.inventory.stock_of("scrap")
+	var bought := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(bought.ok and town.has_blueprint("farm") and sim.inventory.stock_of("wood") == wood - 20 and sim.inventory.stock_of("scrap") == scrap - 10, "buying spends exactly the price and grants the blueprint")
+	check(bought.events.any(func(e): return e.type == "blueprint_bought" and e.kind == "farm"), "the sim reports the purchase")
+	var again := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not again.ok and sim.inventory.stock_of("wood") == wood - 20, "a blueprint is bought once")
+	check(not sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "shelter"}).ok, "buildings without blueprints cannot be bought")
+	for b in sim.config["content"]["buildings"]["buildings"]:
+		check(int(b.get("max_count", 0)) == 0, "no one-per-town cap on %s" % b.id)
+	# In the game (guided start, so blueprints are not handed out): tapping the locked card buys it.
+	Save.clear(SAVE_PATH)
+	var world := MAIN.instantiate() as World
+	world.save_path = SAVE_PATH
+	world.free_play = false
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.close_guide()
+	for i in range(5):
+		await process_frame
+	world.sim.inventory.storage_capacity = 400
+	world.sim.inventory.receive_worker("planks", 20)
+	world.sim.inventory.receive_worker("scrap", 30)
+	world.set_management(true, "build")
+	world._update_hud()
+	var sp = world.strategy_panel
+	check(not world.settlement.has_blueprint("smelter") and sp.card_parts.smelter.why.text == "Buy blueprint" and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 12") and not sp.cards.smelter.disabled, "the Smelter card shows its blueprint price (%s)" % sp.card_parts.smelter.why.text)
+	check(sp.card_parts.loom.why.text.begins_with("Blueprint · need") and sp.cards.loom.disabled, "an unaffordable blueprint says what is missing")
+	sp.cards.smelter.pressed.emit()
+	world._update_hud()
+	check(world.settlement.has_blueprint("smelter") and world.inventory.stock_snapshot().get("planks", 0) == 8, "tapping the card buys the blueprint")
+	check(not sp.card_parts.smelter.why.text.contains("lueprint") and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 8"), "after buying, the card shows the building's own cost (%s)" % sp.card_parts.smelter.why.text)
+	world.queue_free()
 	Save.clear(SAVE_PATH)
