@@ -211,6 +211,7 @@ func _run() -> void:
 func _midgame() -> void:
 	root.size=Vector2i(540,960)
 	var world:=MAIN.instantiate() as World
+	world.free_play=false  # these checks cover the guided start (goal row, Ambitions board)
 	world.save_path=SMOKE_SAVE
 	root.add_child(world)
 	world.autosave_enabled=false

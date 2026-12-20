@@ -6,6 +6,9 @@ var mode:="balanced"
 var text_scale:=100
 ## Stage 3 (M5-06, master U33): the dawn card can be turned off in Settings; kept next to the display profile.
 var dawn_card:=true
+## Free play (owner, 2026-12-20): no goal row, no teaching steps, every tab and blueprint from the start.
+## On by default; Menu → Settings turns the old guided start back on.
+var free_play:=true
 var persisted:=false
 func load_setting(path: String=PATH) -> void:
 	var cfg:=ConfigFile.new()
@@ -19,6 +22,9 @@ func load_setting(path: String=PATH) -> void:
 		var dawn: Variant=cfg.get_value("display","dawn_card",true)
 		if dawn is bool:
 			dawn_card=dawn
+		var free: Variant=cfg.get_value("play","free_play",true)
+		if free is bool:
+			free_play=free
 func apply(world) -> void:
 	var sun:=world.get_node_or_null("Sun") as DirectionalLight3D
 	if sun!=null:
@@ -40,6 +46,7 @@ func choose(value: String,world,path: String=PATH,save: bool=true) -> bool:
 		cfg.set_value("display","profile",mode)
 		cfg.set_value("display","text_scale",text_scale)
 		cfg.set_value("display","dawn_card",dawn_card)
+		cfg.set_value("play","free_play",free_play)
 		persisted=cfg.save(path)==OK
 	return true
 func cycle(world,save: bool=true) -> void:
@@ -56,6 +63,7 @@ func choose_text(value: int,path: String=PATH,save: bool=true) -> bool:
 		cfg.set_value("display","profile",mode)
 		cfg.set_value("display","text_scale",text_scale)
 		cfg.set_value("display","dawn_card",dawn_card)
+		cfg.set_value("play","free_play",free_play)
 		persisted=cfg.save(path)==OK
 	return true
 func cycle_text(save: bool=true) -> void:
@@ -70,4 +78,17 @@ func choose_dawn(value: bool,path: String=PATH,save: bool=true) -> void:
 		cfg.set_value("display","profile",mode)
 		cfg.set_value("display","text_scale",text_scale)
 		cfg.set_value("display","dawn_card",dawn_card)
+		cfg.set_value("play","free_play",free_play)
+		persisted=cfg.save(path)==OK
+
+## Free play on/off (kept next to the display profile, not in the game save).
+func choose_free_play(value: bool,path: String=PATH,save: bool=true) -> void:
+	free_play=value
+	if save:
+		var cfg:=ConfigFile.new()
+		cfg.load(path)
+		cfg.set_value("display","profile",mode)
+		cfg.set_value("display","text_scale",text_scale)
+		cfg.set_value("display","dawn_card",dawn_card)
+		cfg.set_value("play","free_play",free_play)
 		persisted=cfg.save(path)==OK

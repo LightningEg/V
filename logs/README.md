@@ -21,6 +21,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [CHANGELOG.md](CHANGELOG.md) | Append-only handoff entries for future AI developers |
 | [15_SANDBOX_GAMEPLAN.md](15_SANDBOX_GAMEPLAN.md) | Sandbox proposal, opening probe, interaction defects, milestones and playtest criteria. |
 | [16_OUTPOST_GAMEPLAN.md](16_OUTPOST_GAMEPLAN.md) | Current field guide, active and automatic play, production economics, proposed completion tests. |
+| [17_ART_AND_PLAY_GAMEPLAN.md](17_ART_AND_PLAY_GAMEPLAN.md) | **Review of `main` (2026-12-20):** art, beauty and gameplay findings from a rendered 120-minute run; beauty track (frame, ground, water, buildings, life, map, sound) and gameplay track (finds, peaceful road, hero mid-game, winter, phone). A proposal until the owner answers its §6 |
 
 ## Which source wins?
 **Design (2026-12-08 on):** owner's latest message → [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) → [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) Part A → everything else here. Files 10–12 and older design docs are superseded where they disagree.

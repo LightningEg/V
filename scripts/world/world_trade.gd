@@ -6,6 +6,7 @@ extends RefCounted
 ## * Every stall button runs the existing sim command (neighbor buy / sell / blueprint / request); every
 ##   route card change runs the existing jobs / market command. No other path moves coins or goods.
 ## * The village views (houses, stall, sign) stand on the ground the sim blocked for each neighbor.
+const VillageLook = preload("res://scripts/view/look/village_look.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
 const RouteLine = preload("res://scripts/world/route_line.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
@@ -95,7 +96,6 @@ func build_neighbor_views() -> void:
 	neighbor_root.name = "Neighbors"
 	world.add_child(neighbor_root)
 	var sim = world.sim
-	var colors := {"timberhold": Color("#8a6a45"), "ashforge": Color("#6d6f73"), "greenrow": Color("#7f9a5a")}
 	for id in sim.neighbors.order:
 		var village := Node3D.new()
 		village.name = "Village_" + id
@@ -103,13 +103,10 @@ func build_neighbor_views() -> void:
 		neighbor_root.add_child(village)
 		var r: Rect2 = sim.neighbors.footprint(sim.neighbors.data, sim.neighbors.places[id]["section"])
 		var c := Vector3(r.get_center().x, 0, r.get_center().y)
-		var wall: Color = colors.get(id, Pal.color("wood_dark"))
-		for spot in [Vector3(-1.6, 0, -1.4), Vector3(1.5, 0, -1.2), Vector3(0.0, 0, 1.2)]:
-			world._box(village, "House", Vector3(2.2, 1.6, 2.0), c + spot + Vector3(0, 0.8, 0), wall)
-			world._box(village, "Roof", Vector3(2.5, 0.5, 2.3), c + spot + Vector3(0, 1.85, 0), Pal.color("cream_dk"))
+		# Each village has its own style (VillageLook): Timberhold logs, Greenrow whitewash and thatch,
+		# Ashforge dark stone and embers. One merged mesh per village.
 		var post: Vector3 = sim.neighbors.post(id)
-		world._box(village, "Stall", Vector3(1.8, 0.9, 0.8), post + Vector3(0, 0.45, -0.9), Pal.color("wood_dark"))
-		world._box(village, "Awning", Vector3(2.0, 0.12, 1.0), post + Vector3(0, 1.6, -0.9), Color("#d1b46a"))
+		VillageLook.build(village, id, c, post)
 		var sign := Label3D.new()
 		sign.text = sim.neighbors.def(id)["name"] + "\n" + sim.neighbors.def(id)["trait"]
 		sign.position = c + Vector3(0, 3.2, 0)

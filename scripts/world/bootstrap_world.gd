@@ -49,12 +49,17 @@ const BuildingModel=preload("res://scripts/view/building_model.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
 const TownLook=preload("res://scripts/view/look/town_look.gd")
+const HqLook=preload("res://scripts/view/look/hq_look.gd")
+const WorldProps=preload("res://scripts/view/look/world_props.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 const EngineersRoad := preload("res://scripts/core/engineers_road.gd")
 var display_profile:=DisplayProfile.new()
+## Free play (owner, 2026-12-20): no goal row, no teaching steps, no how-to hints; every tab and blueprint
+## from the start. Read from the display profile; Menu → Settings switches it.
+var free_play:=true
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
@@ -286,6 +291,9 @@ func _ready() -> void:
 	resource_view.refresh(sim)
 	for root_name in ["HQDetails","SupplyStackDetails"]:
 		baked_draw_reduction+=Art.batch_decor(get_node(root_name))
+	# The HQ grows with the tier (L1 camp, L2 concrete post, L3 lookout and mast); view only.
+	HqLook.build(self)
+	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
 
 	player = PlayerScript.new()
 	player.name = "Player"
@@ -428,6 +436,7 @@ func _ready() -> void:
 	hud.display_command.connect(_cycle_display)
 	hud.text_command.connect(_cycle_text)
 	hud.dawn_command.connect(_toggle_dawn_card)
+	hud.free_play_command.connect(_toggle_free_play)
 	guide=Guide.new()
 	guide.name="FieldGuide"
 	add_child(guide)
@@ -470,6 +479,8 @@ func _ready() -> void:
 		display_profile.load_setting()
 	else:
 		display_profile.mode="detail"
+		# Headless runs and tests keep the mode set on the node before it entered the tree.
+		display_profile.free_play=free_play
 	display_profile.apply(self)
 	LookPass.install(self)
 	Backdrop.install(self)
@@ -477,6 +488,7 @@ func _ready() -> void:
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
 	hud.set_dawn_card(display_profile.dawn_card)
+	set_free_play(display_profile.free_play)
 	_touch_pass_tick=-1000
 	_update_region_labels()
 	rhythm.reset(self)
@@ -813,7 +825,7 @@ func _refresh_gather_view() -> void:
 			interaction = "SAFE HQ · tap Deposit to store your cargo"
 		else:
 			# First minutes: say how the hero gathers until the opening deliveries are done.
-			interaction = "SAFE HQ · walk past trees or scrap to gather" if not hud.deposits_complete else "SAFE HQ · you recover here"
+			interaction = "" if free_play else ("SAFE HQ · walk past trees or scrap to gather" if not hud.deposits_complete else "SAFE HQ · you recover here")
 		return
 	if not holder.is_empty():
 		_highlight([])
@@ -826,7 +838,7 @@ func _refresh_gather_view() -> void:
 	var targets := sim.hero_work.selected(sim)
 	_highlight(targets)
 	if targets.is_empty():
-		interaction = "Explore wood, scrap and food clusters."
+		interaction = "" if free_play else "Explore wood, scrap and food clusters."
 		return
 	interaction = _gather_preview(targets, inventory.cargo_capacity - inventory.cargo_total())
 
@@ -939,9 +951,13 @@ func _refresh_path_tiles() -> void:
 			multimesh.transform_format=MultiMesh.TRANSFORM_3D
 			# The 2x2 m path tiles from the asset set (dirt, worn, paved); a flat box if one is missing.
 			# Stage 3: paved cells are laid stone (a cobble tile), so paving reads differently from a worn path.
-			var tile: Mesh=TownLook.cobble_tile() if tier==2 else _glb_mesh("res://assets/models/paths/path_%s.glb" % ["dirt","worn","paved"][tier])
+			# Beauty pass (2026-12-20): dirt and worn cells are soft-edged patches that merge into one trail.
+			var tile: Mesh=TownLook.cobble_tile() if tier==2 else WorldProps.soft_path_mesh()
 			if tier==2:
 				layer.material_override=TownLook.accent_material()
+			else:
+				layer.material_override=WorldProps.soft_path_material(tier)
+				layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if tile==null:
 				var mesh:=BoxMesh.new()
 				mesh.size=Vector3(1.96,0.03,1.96)
@@ -1040,6 +1056,7 @@ func _update_ui_progress(quiet: bool=false) -> void:
 	if not quiet and sim.clock.ticks-_progress_tick<5 and sim.clock.ticks>=_progress_tick:
 		return
 	_progress_tick=sim.clock.ticks
+	_grant_free_blueprints()
 	var fresh:=ui_progress.update(self)
 	if not fresh.is_empty() or hud.revealed==null:
 		hud.apply_reveal(ui_progress.revealed)
@@ -1088,7 +1105,9 @@ func _update_hud() -> void:
 	hud.update_gear("%s · %s · Ammo %d + %d · Land %d/36 · %d coins" % [strategy.bag,strategy.effective_weapon(),strategy.magazine,strategy.reserve,settlement.owned.size(),sim.neighbors.coins])
 	strategy_panel.at_hq = in_safe_zone()
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
-	hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot"),settlement.owned.size(),faction.first_assigned)
+	if not free_play:
+		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot"),settlement.owned.size(),faction.first_assigned)
+	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]), _planning_available())
@@ -1110,6 +1129,8 @@ func _update_hud() -> void:
 		hud.objective_line.text=ui_teaching.line(self)
 		hud.update_goal_progress(ui_teaching.fraction())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
+	# Free play: the goal row only carries a fight, a walk or a timed run.
+	hud.goal_row.visible=not free_play or encounter_active or guided_return or not str(autonomy.goal).is_empty()
 	hud.guide_button.disabled=encounter_active
 	hud.gear_line.visible=strategy.weapon=="ranged" or encounter_active
 	if guide_open:
@@ -1177,6 +1198,9 @@ func held_back_snapshot() -> Dictionary:
 	return held
 
 func _update_goal_ribbon() -> void:
+	if free_play:
+		hud.update_goal_progress(-1.0)
+		return
 	if not hud.deposits_complete or not faction.first_assigned:
 		hud.update_goal_progress(-1.0)
 		return
@@ -2456,6 +2480,8 @@ func _update_sites_view() -> void:
 		for good in site.needs:
 			parts.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
 		(view["label"] as Label3D).text="%s %d%%\n%s" % [str(site.kind).replace("_"," ").to_upper(),site.percent()," · ".join(parts)]
+		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
+		(view["label"] as Label3D).visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
 
 func _rebuild_buildings() -> void:
 	building_models.clear()
@@ -3075,6 +3101,29 @@ func apply_text_size() -> void:
 
 func text_scale() -> float:
 	return float(display_profile.text_scale)/100.0
+
+func _toggle_free_play() -> void:
+	display_profile.choose_free_play(not display_profile.free_play,DisplayProfile.PATH,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))
+	set_free_play(display_profile.free_play)
+
+## Free play on: the goal row, teaching steps and how-to hints go; every bottom tab and every blueprint is
+## available at once (blueprints stay owned if free play is turned off later). Off: the guided start returns.
+func set_free_play(on: bool) -> void:
+	free_play=on
+	display_profile.free_play=on
+	if hud!=null:
+		hud.set_free_play(on)
+	_grant_free_blueprints()
+	_progress_tick=-1000
+	if hud!=null and sim!=null:
+		_update_ui_progress(true)
+
+func _grant_free_blueprints() -> void:
+	if not free_play or sim==null or settlement==null:
+		return
+	for b in sim.config["content"]["buildings"]["buildings"]:
+		if bool(b.get("requires_blueprint",false)) and not settlement.blueprints.has(str(b["id"])):
+			settlement.grant_blueprint(str(b["id"]))
 
 func _toggle_dawn_card() -> void:
 	display_profile.choose_dawn(not display_profile.dawn_card,DisplayProfile.PATH,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))

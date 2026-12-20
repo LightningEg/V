@@ -814,3 +814,26 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Build cards show the remaining quantities after reserves, update on partial deliveries and use the content names, including Warehouse. Trade opens unassigned routes for editing, scrolls to newly opened stops and explains unavailable Trader assignments.
 - Godot 4.4.1 desktop UI passed 37/37 and Stage 2 trade passed 73/73. Inspected 540 × 960 renders of Build at standard and 130% text and Trade with a route and its editor. No physical Android test. Gameplay rules unchanged.
 - The first full run caught a suspended route editor task at teardown and a map check that missed the camera transition under load. The panel now owns its layout wait. The map test samples a fixed 1/60 second step and lets the legend settle before measuring. Reruns passed Phase C 44/44, valley and trade 113/113, map 108/108 and Stage 2 trade 73/73 without cleanup errors. Verified the rendered editor still opens at the first stop.
+
+## 2026-12-20 • Art, beauty and gameplay review
+
+- Added the proposed plan in logs/17_ART_AND_PLAY_GAMEPLAN.md and linked it from the index. No runtime changes.
+- Evidence: Godot 4.4.1 desktop, xvfb with software GL, `tests/audit/audit_play.gd` on `92e3b31` (seed 1, legacy bot, 120 minutes, 36 captures at 540×960). The non-trading town held at 18 people, 6 homes and 4 stations from minute 30 to minute 120. The UI covered about 48% of the screen height. Two possible defects came from scripted captures and need confirmation with real input: Facts rates blank after Continue, and the map hint lingering over other sheets. No quick gate (no code changed), no phone test, no human playtest, no trade-bot render.
+
+## 2026-12-20 • Free play and a low-poly beauty pass (owner direction)
+
+- Owner: "do not limit or tell me how to progress", and "don't copy Minecraft art, just beautify it a little from low polygons". Recorded in logs/05 and logs/17 §8.
+- Free play, on by default, with a Menu → Settings switch saved next to the display profile. It hides the goal row unless a fight, a walk or a timed run uses it, stops the teaching steps and how-to hints, shows all five bottom tabs at once, and grants every blueprint into the save. Costs, storage, reserves, claims and worker routes are unchanged. Five suites that cover the guided start now set `world.free_play = false` before boot, with no assertion loosened. New `tests/free_play_tests.gd` 13/13.
+- Beauty pass, view only: soft-edged worn paths that merge into trails, claimed land kept green, wildflower drifts, wind-swayed grass, drifting cloud shadows, saturation 1.0.
+- Evidence (Godot 4.4.1 desktop headless and xvfb software GL): quick gate PASS 51 suites. `--long`: econ_tests 21/21, r1_m1_run 3/3 (Settlers median 21.2 min), m7_report FAIL with a legacy median of 11.5 min, the same as before this change (open owner question logs/14 Q10). Rendered 120-minute capture before and after: with free play the legacy bot reached Engineers by minute 60 (26 people, 9 stations); before, it held at Settlers (18 people, 4 stations). No phone test, no human playtest, no frame-time measurement of the new shaders.
+
+## 2026-12-20 • Camera, HQ levels and village styles (owner request)
+
+- Follow camera sits farther back (17.5 m, zoom 9–22 m, pitch 48°) and looks 3 m ahead of the hero, so more of the town shows. The HQ grows by tier: canvas camp, then the concrete post, then a lookout with lit windows and a radio mast. Timberhold, Greenrow and Ashforge each have their own style and stall goods. View only, with no sim or save changes. Details in logs/17 §9.
+- Evidence (Godot 4.4.1 desktop headless and xvfb software GL): quick gate PASS 52 suites, including new `look_levels_tests` 12/12. One assertion was rewritten for the new camera spec: milestone B now compares hero-to-camera length against the rig offset, which includes the 3 m look-ahead. Rendered captures from `tests/audit/look_levels.gd` and a 120-minute `audit_play.gd` run. No phone test or frame-time measurement.
+
+## 2026-12-20 • CI fix for PR #33: site labels and the guided visual smoke
+
+- CI's rendered `visual_smoke` failed on the branch. With free play the bot had open construction sites at minute 20, and their "WELL 0% …" labels floated over the world. This breaks the Stage 0 rule that only the selection carries words. Site progress labels now show only for the selected site, in build mode or on the map. Regression in `look_levels_tests` (14/14): an unselected site shows no words, a selected one does.
+- The mid-game part of `visual_smoke` checks the goal row and the Ambitions board, which belong to the guided start, so it now sets `world.free_play = false`, like the other guided-start suites.
+- Evidence (desktop): quick gate PASS 52 suites. `visual_smoke` under xvfb software GL 119/119.
