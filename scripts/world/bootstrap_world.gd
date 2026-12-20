@@ -2480,6 +2480,8 @@ func _update_sites_view() -> void:
 		for good in site.needs:
 			parts.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
 		(view["label"] as Label3D).text="%s %d%%\n%s" % [str(site.kind).replace("_"," ").to_upper(),site.percent()," · ".join(parts)]
+		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
+		(view["label"] as Label3D).visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
 
 func _rebuild_buildings() -> void:
 	building_models.clear()

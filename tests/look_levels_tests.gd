@@ -60,6 +60,24 @@ func _run() -> void:
 	check(world.world_trade.neighbor_root.get_node_or_null("Village_ashforge/VillageGlow") != null, "Ashforge has glowing embers")
 	check(counts.size() == 3 and counts.values()[0] != counts.values()[1] and counts.values()[1] != counts.values()[2], "the three villages are built differently (%s)" % str(counts))
 
+	# Clean glass: a construction site's progress words float only while it is selected (or in build mode / map).
+	world.inventory.receive_worker("wood", 30)
+	world.inventory.receive_worker("scrap", 30)
+	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
+	var placed: bool = world.strategy_command("place", "depot", Vector2i(8, 10), false)
+	world._apply_sim_events()
+	world._rebuild_sites()
+	world.selection = {}
+	world._update_hud()
+	var site_id = world.settlement.sites[0]["id"] if not world.settlement.sites.is_empty() else -1
+	var label: Label3D = world._site_views[site_id]["label"] if world._site_views.has(site_id) else null
+	check(placed and label != null and not label.visible, "an unselected site shows no floating words")
+	world.selection = {"type": "site", "id": site_id}
+	world._update_hud()
+	check(label != null and label.visible and label.text.contains("%"), "a selected site shows its progress (%s)" % (label.text.c_escape() if label else "none"))
+	world.selection = {}
+	world._update_hud()
+
 	var cfg: Dictionary = world.sim.config["camera"] if world.sim.config.has("camera") else world.config["camera"]
 	check(float(cfg["distance"]) >= 16.0 and float(cfg["focus_ahead"]) >= 2.5, "the follow camera sits farther back and looks ahead of the hero")
 

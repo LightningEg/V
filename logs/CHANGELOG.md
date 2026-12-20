@@ -831,3 +831,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 
 - Follow camera sits farther back (17.5 m, zoom 9–22 m, pitch 48°) and looks 3 m ahead of the hero, so more of the town shows. The HQ grows by tier: canvas camp, then the concrete post, then a lookout with lit windows and a radio mast. Timberhold, Greenrow and Ashforge each have their own style and stall goods. View only, with no sim or save changes. Details in logs/17 §9.
 - Evidence (Godot 4.4.1 desktop headless and xvfb software GL): quick gate PASS 52 suites, including new `look_levels_tests` 12/12. One assertion was rewritten for the new camera spec: milestone B now compares hero-to-camera length against the rig offset, which includes the 3 m look-ahead. Rendered captures from `tests/audit/look_levels.gd` and a 120-minute `audit_play.gd` run. No phone test or frame-time measurement.
+
+## 2026-12-20 • CI fix for PR #33: site labels and the guided visual smoke
+
+- CI's rendered `visual_smoke` failed on the branch. With free play the bot had open construction sites at minute 20, and their "WELL 0% …" labels floated over the world. This breaks the Stage 0 rule that only the selection carries words. Site progress labels now show only for the selected site, in build mode or on the map. Regression in `look_levels_tests` (14/14): an unselected site shows no words, a selected one does.
+- The mid-game part of `visual_smoke` checks the goal row and the Ambitions board, which belong to the guided start, so it now sets `world.free_play = false`, like the other guided-start suites.
+- Evidence (desktop): quick gate PASS 52 suites. `visual_smoke` under xvfb software GL 119/119.
