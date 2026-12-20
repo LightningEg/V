@@ -814,3 +814,8 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Build cards show the remaining quantities after reserves, update on partial deliveries and use the content names, including Warehouse. Trade opens unassigned routes for editing, scrolls to newly opened stops and explains unavailable Trader assignments.
 - Godot 4.4.1 desktop UI passed 37/37 and Stage 2 trade passed 73/73. Inspected 540 × 960 renders of Build at standard and 130% text and Trade with a route and its editor. No physical Android test. Gameplay rules unchanged.
 - The first full run caught a suspended route editor task at teardown and a map check that missed the camera transition under load. The panel now owns its layout wait. The map test samples a fixed 1/60 second step and lets the legend settle before measuring. Reruns passed Phase C 44/44, valley and trade 113/113, map 108/108 and Stage 2 trade 73/73 without cleanup errors. Verified the rendered editor still opens at the first stop.
+
+## 2026-12-20 • Art, beauty and gameplay review
+
+- Added the proposed plan in logs/17_ART_AND_PLAY_GAMEPLAN.md and linked it from the index. No runtime changes.
+- Evidence: Godot 4.4.1 desktop, xvfb with software GL, `tests/audit/audit_play.gd` on `92e3b31` (seed 1, legacy bot, 120 minutes, 36 captures at 540×960). The non-trading town held at 18 people, 6 homes and 4 stations from minute 30 to minute 120. The UI covered about 48% of the screen height. Two possible defects came from scripted captures and need confirmation with real input: Facts rates blank after Continue, and the map hint lingering over other sheets. No quick gate (no code changed), no phone test, no human playtest, no trade-bot render.
