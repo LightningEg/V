@@ -73,6 +73,44 @@ func _run() -> void:
 	print("Play flow (human playtest defects): %d/%d" % [n - fail, n])
 	quit(1 if fail > 0 else 0)
 
+## Owner request (2026-12-20): gather while moving whenever a node is in range, smoothly.
+func _gather_on_the_move() -> void:
+	var sim := make(1)
+	var radius := float(sim.config["gather"]["radius"])
+	var speed := float(sim.config["player"]["move_speed"])
+	var interval: float = sim.strategy.gather_interval()
+	var lane := Vector3(40, 0.8, -40)
+	sim.add_resource_node("lane_tree", "wood", lane)
+	# Walk past the node at full speed, 1.2 m off its centre (a glancing pass, shorter than one swing),
+	# from well outside reach to well past it. Before the change this gathered nothing.
+	var dt := 1.0 / 60.0
+	var at := lane + Vector3(-radius - 6.0, 0, 1.2)
+	sim.hero.teleport(at)
+	sim.hero.direction = Vector3.RIGHT
+	sim.hero.velocity = Vector3.RIGHT * speed
+	var in_reach := 0.0
+	while at.x < lane.x + radius + 2.0:
+		at += Vector3.RIGHT * speed * dt
+		sim.hero.teleport(at)
+		sim.hero.direction = Vector3.RIGHT
+		sim.hero.velocity = Vector3.RIGHT * speed
+		if sim.hero_work.selected(sim).size() > 0:
+			in_reach += dt
+		sim.hero_work.update_gather(sim, dt)
+	check(in_reach > 0.0 and in_reach < interval, "fixture: a glancing full-speed pass is shorter than one swing (%.2fs)" % in_reach)
+	check(int(sim.inventory.cargo_snapshot().get("wood", 0)) >= 1, "walking past a node at full speed still gathers it")
+	# Ducking in and out of reach never beats one swing per interval.
+	sim = make(1)
+	sim.add_resource_node("lane_tree", "wood", lane)
+	var t := 0.0
+	var inside := false
+	while t < interval * 4.0 - dt * 0.5:
+		inside = not inside if fmod(t, 0.2) < dt else inside
+		sim.hero.teleport(lane if inside else lane + Vector3(radius + 1.0, 0, 0))
+		sim.hero_work.update_gather(sim, dt)
+		t += dt
+	check(sim.inventory.cargo_total() <= 4, "stepping in and out keeps the swing cadence (%d in 4 swings)" % sim.inventory.cargo_total())
+
 func _full_storage_builds() -> void:
 	var sim := make(1)
 	open(sim)
@@ -282,6 +320,7 @@ func _sandbox() -> void:
 	sim.hero.route.clear()
 	sim.inventory.accept_cargo({"wood":13})
 	check(sim.hero_work.gather_once(sim)==1 and sim.inventory.cargo_total()==20, "dense swing respects the last free slot")
+	_gather_on_the_move()
 	sim = make(1)
 	sim.inventory.receive_worker("wood",30)
 	sim.inventory.receive_worker("scrap",20)
