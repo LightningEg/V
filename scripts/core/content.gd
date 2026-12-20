@@ -380,6 +380,16 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		return "buildings.%s: invalid size" % id
 	if not b.get("role") in BUILDING_ROLES or not b.get("requires_blueprint") is bool:
 		return "buildings.%s: invalid role or requires_blueprint" % id
+	# Owner (2026-12-20): every blueprint can be bought at HQ with goods from storage.
+	var bp_cost: Variant = b.get("blueprint_cost")
+	if b["requires_blueprint"] != (bp_cost != null):
+		return "buildings.%s: blueprint_cost goes with requires_blueprint" % id
+	if bp_cost != null:
+		if not bp_cost is Dictionary or bp_cost.is_empty():
+			return "buildings.%s: blueprint_cost needs goods" % id
+		for good in bp_cost:
+			if not goods.has(good) or not goods[good]["ledger"] or not _pos_int(bp_cost[good]):
+				return "buildings.%s: bad blueprint_cost good %s" % [id, good]
 	var levels: Variant = b.get("levels")
 	if not levels is Array or levels.is_empty() or levels.size() > 3:
 		return "buildings.%s: 1-3 levels" % id

@@ -90,7 +90,10 @@
         "hero_pack_2",
         "hero_pack_3"
       ],
-      "max_count": 1
+      "blueprint_cost": {
+        "wood": 20,
+        "scrap": 14
+      }
     },
     {
       "id": "shelter",
@@ -295,7 +298,11 @@
       ],
       "regions": [
         "farmland"
-      ]
+      ],
+      "blueprint_cost": {
+        "wood": 20,
+        "scrap": 10
+      }
     },
     {
       "id": "sawmill",
@@ -436,7 +443,11 @@
       "station": "smelter",
       "recipes": [
         "metal"
-      ]
+      ],
+      "blueprint_cost": {
+        "planks": 12,
+        "scrap": 16
+      }
     },
     {
       "id": "herb_garden",
@@ -487,7 +498,11 @@
       "farmland_only": true,
       "regions": [
         "farmland"
-      ]
+      ],
+      "blueprint_cost": {
+        "wood": 16,
+        "food": 8
+      }
     },
     {
       "id": "electronics_lab",
@@ -538,7 +553,12 @@
       "recipes": [
         "components"
       ],
-      "locked_until": "pioneers"
+      "locked_until": "pioneers",
+      "blueprint_cost": {
+        "planks": 16,
+        "metal": 12,
+        "tools": 2
+      }
     },
     {
       "id": "lamp_post",
@@ -832,7 +852,11 @@
       "station": "loom",
       "recipes": [
         "cloth"
-      ]
+      ],
+      "blueprint_cost": {
+        "planks": 12,
+        "food": 10
+      }
     },
     {
       "id": "bakery",
@@ -880,7 +904,11 @@
       "station": "bakery",
       "recipes": [
         "bread"
-      ]
+      ],
+      "blueprint_cost": {
+        "planks": 12,
+        "food": 12
+      }
     },
     {
       "id": "gunsmith",
@@ -928,7 +956,11 @@
       "station": "gunsmith",
       "recipes": [
         "gun_parts"
-      ]
+      ],
+      "blueprint_cost": {
+        "planks": 12,
+        "metal": 10
+      }
     },
     {
       "id": "brickworks",
@@ -976,7 +1008,11 @@
       "station": "brickworks",
       "recipes": [
         "bricks"
-      ]
+      ],
+      "blueprint_cost": {
+        "planks": 12,
+        "stone": 14
+      }
     },
     {
       "id": "tailor",
@@ -1065,7 +1101,6 @@
       "role": "armoury",
       "unlock": "settlers",
       "requires_blueprint": false,
-      "max_count": 1,
       "levels": [
         {
           "cost": {

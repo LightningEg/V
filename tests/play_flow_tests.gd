@@ -68,6 +68,7 @@ func _run() -> void:
 	await _warehouse_and_station()
 	await _sheet_closes_after_place()
 	await _feedback_moments()
+	await _blueprints_at_hq()
 	await process_frame
 	await process_frame
 	print("Play flow (human playtest defects): %d/%d" % [n - fail, n])
@@ -576,5 +577,55 @@ func _feedback_moments() -> void:
 		more.pressed.emit()
 	await process_frame
 	check(world.management_open and world.hud.management_tab == "build" and world.strategy_panel.build_view == "store", "Build more storage opens Build on Store (%s %s)" % [world.hud.management_tab, world.strategy_panel.build_view])
+	world.queue_free()
+	Save.clear(SAVE_PATH)
+
+## Owner (2026-12-20): "no limits ... outside of resource shortage or blueprints", "easier way to get blueprints
+## and clearer". Any blueprint can be bought from its Build card with goods from storage; one-per-town caps are gone.
+func _blueprints_at_hq() -> void:
+	var sim := make(1)
+	var town = sim.settlement
+	check(not town.has_blueprint("farm") and town.blueprint_cost("farm") == {"wood": 20, "scrap": 10}, "the Farm blueprint has a storage price")
+	var stock_before: Dictionary = sim.inventory.stock_snapshot()
+	var poor := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not poor.ok and str(poor.reason).contains("more in storage") and sim.inventory.stock_snapshot() == stock_before and not town.has_blueprint("farm"), "short of goods: no blueprint and nothing spent (%s)" % poor.reason)
+	sim.inventory.receive_worker("wood", 30)
+	sim.inventory.receive_worker("scrap", 30)
+	sim.inventory.reserves["wood"] = int(sim.inventory.stock_of("wood")) - 10
+	var guarded := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not guarded.ok and not town.has_blueprint("farm"), "the protected reserve is never spent on a blueprint")
+	sim.inventory.reserves["wood"] = 0
+	var wood: int = sim.inventory.stock_of("wood")
+	var scrap: int = sim.inventory.stock_of("scrap")
+	var bought := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(bought.ok and town.has_blueprint("farm") and sim.inventory.stock_of("wood") == wood - 20 and sim.inventory.stock_of("scrap") == scrap - 10, "buying spends exactly the price and grants the blueprint")
+	check(bought.events.any(func(e): return e.type == "blueprint_bought" and e.kind == "farm"), "the sim reports the purchase")
+	var again := sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "farm"})
+	check(not again.ok and sim.inventory.stock_of("wood") == wood - 20, "a blueprint is bought once")
+	check(not sim.apply({"cmd": "strategy", "action": "buy_blueprint", "id": "shelter"}).ok, "buildings without blueprints cannot be bought")
+	for b in sim.config["content"]["buildings"]["buildings"]:
+		check(int(b.get("max_count", 0)) == 0, "no one-per-town cap on %s" % b.id)
+	# In the game (guided start, so blueprints are not handed out): tapping the locked card buys it.
+	Save.clear(SAVE_PATH)
+	var world := MAIN.instantiate() as World
+	world.save_path = SAVE_PATH
+	world.free_play = false
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.close_guide()
+	for i in range(5):
+		await process_frame
+	world.sim.inventory.storage_capacity = 400
+	world.sim.inventory.receive_worker("planks", 20)
+	world.sim.inventory.receive_worker("scrap", 30)
+	world.set_management(true, "build")
+	world._update_hud()
+	var sp = world.strategy_panel
+	check(not world.settlement.has_blueprint("smelter") and sp.card_parts.smelter.why.text == "Buy blueprint" and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 12") and not sp.cards.smelter.disabled, "the Smelter card shows its blueprint price (%s)" % sp.card_parts.smelter.why.text)
+	check(sp.card_parts.loom.why.text.begins_with("Blueprint · need") and sp.cards.loom.disabled, "an unaffordable blueprint says what is missing")
+	sp.cards.smelter.pressed.emit()
+	world._update_hud()
+	check(world.settlement.has_blueprint("smelter") and world.inventory.stock_snapshot().get("planks", 0) == 8, "tapping the card buys the blueprint")
+	check(not sp.card_parts.smelter.why.text.contains("lueprint") and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 8"), "after buying, the card shows the building's own cost (%s)" % sp.card_parts.smelter.why.text)
 	world.queue_free()
 	Save.clear(SAVE_PATH)

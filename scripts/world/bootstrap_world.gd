@@ -635,7 +635,7 @@ func place_hero(point: Vector3) -> void:
 	player.place(point)
 
 const PLANNING_TABS := WorldScreens.PLANNING_TABS
-const PLANNING_STRATEGY := ["build_mode", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
+const PLANNING_STRATEGY := ["build_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
 	return paused_game and boot_ok and not guide_open and not encounter_active
@@ -1273,7 +1273,7 @@ func _engineers_steps() -> String:
 		steps.append("1 Upgrade a house to L2 (needs %d tools)" % int(settlement.cost("house",2).get("tools",1)))
 	if int(stock["tools"])<1 and not has_house_l2:
 		if not settlement.blueprints.has("smelter"):
-			steps.append("2 Tools: the smelter blueprint is sold in Ashforge (Friendly: half price)")
+			steps.append("2 Tools: buy the smelter blueprint on its Build card (or in Ashforge)")
 		else:
 			steps.append("2 Tools: run the smelter + workshop yourself (stand at them) until housed Settlers do")
 	if int(stock["medicine"])<1 and sim.station_ids().filter(func(k): return k.begins_with("herb_garden")).is_empty():
@@ -2318,6 +2318,8 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
 	var success: bool=result["ok"]
 	notice=result["reason"]
+	if success and action=="buy_blueprint":
+		hud.toast.push(notice, "✦", "blueprint:"+id)
 	if success:
 		player.move_speed=strategy.movement_speed()
 		sound.feedback("complete")

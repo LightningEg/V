@@ -130,7 +130,8 @@ func _run() -> void:
 	check(sp.buildings_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
 	var shelter_chips: HBoxContainer = sp.card_parts["shelter"]["chips"]
 	check(shelter_chips.get_child_count() >= 2 and shelter_chips.get_child(0) is TextureRect and (shelter_chips.get_child(0) as TextureRect).texture != null, "a card shows its cost as good icons with numbers")
-	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "needs blueprint", "a locked card says why in two words")
+	# Owner (2026-12-20): a locked card names the blueprint's price, paid from storage (60 wood, 60 scrap here).
+	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "Buy blueprint" and str(sp.card_parts["farm"]["chips"].get_meta("key", "")).contains("20") and not sp.cards.farm.disabled, "a locked card offers its blueprint, its chips showing the price")
 	check(sp.card_parts.depot.title.text == "Warehouse" and sp.type_picker.get_item_text(sp.TYPES.find("depot")) == "Warehouse", "both Build views use the Warehouse name")
 	check(sp.card_parts.shelter.why.text == "Materials ready", "a funded plan shows that its materials are ready")
 	check(sp.card_parts.house.why.text == "Need 8 planks" and not sp.cards.house.disabled, "a shortage shows the exact gap and still allows planning")

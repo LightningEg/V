@@ -286,7 +286,9 @@ func _run() -> void:
 	var farm_ok: Array = spot(gate, "farm", Vector2i(0, 2))
 	check(garden_at.x >= 0 and not farm_ok.is_empty(), "herb garden and farm can be placed on farmland")
 	var second_workshop := build(gate, "workshop")
-	check(second_workshop.x >= 0 and not gate.settlement.preview("workshop", spot(gate, "ammo_bench")[0] if false else Vector2i(12, 12), false, [])["ok"] or gate.settlement.planned_count("workshop") == 1, "only one workshop per settlement (content max_count)")
+	# Owner (2026-12-20): no one-per-town caps; only goods and blueprints limit building.
+	var third_workshop: Array = spot(gate, "workshop")
+	check(second_workshop.x >= 0 and not third_workshop.is_empty(), "a town may build more than one workshop (owner: no one-per-town caps)")
 
 	# --- Save/load mid-production keeps levels, filters, blueprints, tiers and buffers.
 	var world := MAIN.instantiate() as World
