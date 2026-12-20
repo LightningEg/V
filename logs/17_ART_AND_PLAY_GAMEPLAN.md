@@ -2,6 +2,8 @@
 
 Review of `main` at `92e3b31` (after PR #32, portrait polish). **This is a proposal.** Nothing here is approved until the owner answers §6. It continues [14_AUDIT_AND_GAMEPLAN.md](14_AUDIT_AND_GAMEPLAN.md). That plan's Stages 0–3 (clean the glass, the town runs itself, one game, a spine) are done. Stages 4 (beautiful), 5 (sound) and 6 (phone test) are still open. This file turns Stages 4 and 5 into concrete steps and adds a gameplay track for minutes 30–120.
 
+> **Owner direction (2026-12-20).** Free play: the game must not limit or tell the player how to progress. Art: stay low-poly and beautify it, with no Minecraft or voxel look. **Built the same day (§8):** free play (on by default) and a first low-poly beauty pass (soft paths, green claimed land, wildflowers, swaying grass, cloud shadows, richer grade). With free play on, G2 (peaceful road) and the goal-row parts of B1 no longer apply. The goal row and teaching only return if the player switches free play off.
+
 ## 1. Verdict
 The engine room is finished. The shop window is not.
 - **What works.** Conservation, atomic trades, saves with recovery, two roads to Engineers, Why? chains, dawn card, hiring, traits, Maintain orders and route reports. A non-trading town reaches Settlers in about 20 minutes. The perspective follow camera (FOV 38°, 50° pitch) and the orthographic map are built. The UI kit is consistent (one panel style, icon chips, tabular numbers).
@@ -85,3 +87,8 @@ Order: **frame, then ground, then buildings and life, then sound. Run the gamepl
 ## 7. Evidence and limits
 - **Ran:** Godot 4.4.1 `--import`, then `tests/audit/audit_play.gd` under xvfb with software GL, seed 1, legacy bot, 120 minutes, 36 captures at 540×960. No runtime code changed, so the quick gate was not run.
 - **Not done:** no phone test, no human playtest, no trade-bot render, no dusk or winter capture, and no frame-time measurement. P-4 and the lingering map hint (A-6) were seen in scripted captures that reload saves and open sheets by script. Confirm both with real input before fixing.
+
+## 8. Built on 2026-12-20 (desktop headless and xvfb, no device)
+- **Free play** (`display_profile.free_play`, default on, Menu → Settings): the goal row is hidden unless a fight, a walk or a timed run uses it. Teaching steps never run. The "SAFE HQ · walk past trees…" and "Explore wood, scrap and food clusters." hints are gone. People, Build, Trade, Map and Facts show from the start. Every blueprint building is owned (granted into the save, kept after a reload or switching off). Tests that cover the guided start set `world.free_play = false` before boot. New suite `tests/free_play_tests.gd` (13 checks).
+- **Beauty pass** (view only): dirt and worn path cells are soft-edged 3.4 m patches coloured in world space, so neighbours merge into one trail (`world_props.gd` SOFT_PATH). Claimed land is lightly trodden grass instead of brown (worn 0.45 → 0.12). Wildflower drifts (420 stems and heads, muted palette) and grass that sways in a light wind (`scatter.gd`). Slow cloud shadows on the ground (`look_pass.gd`). Saturation 0.92 → 1.0.
+- **Side effect measured:** the legacy reference bot (seed 1, 120 minutes, capture run) reached Engineers with 26 people, 8 homes and 9 stations at minute 60. Before free play it held at Settlers with 18 people, 6 homes and 4 stations.

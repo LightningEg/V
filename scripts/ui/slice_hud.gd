@@ -8,6 +8,7 @@ const DawnCard=preload("res://scripts/ui/dawn_card.gd")
 var dawn_card: DawnCard
 var dawn_button: Button
 signal dawn_command
+signal free_play_command
 var top_panel: PanelContainer
 signal inventory_requested
 signal discard_requested(kind: String, source: String, amount: int)
@@ -70,6 +71,9 @@ var _chip_tweens: Dictionary = {}
 var resource_chips: Dictionary = {}
 var storage_chip: Button
 var goal_bar: ProgressBar
+## The goal row (objective line, bar, details button). Free play hides it unless a fight, walk or run uses it.
+var goal_row: HBoxContainer
+var free_play_button: Button
 var health_text: Label
 var cargo_text: Label
 signal restart_command
@@ -182,7 +186,7 @@ func _ready() -> void:
 		bar.add_child(hero_button)
 		hero_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hero_button.pressed.connect(func(): panel_requested.emit("gear"))
-	var goal_row := HBoxContainer.new()
+	goal_row = HBoxContainer.new()
 	column.add_child(goal_row)
 	var goal_progress := VBoxContainer.new()
 	goal_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -321,6 +325,7 @@ func _build_menu() -> void:
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
 	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
+	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
@@ -847,6 +852,9 @@ func set_dawn_card(on: bool) -> void:
 	dawn_button.text = "Dawn card: on" if on else "Dawn card: off"
 	if not on and dawn_card.visible:
 		dawn_card.dismiss()
+
+func set_free_play(on: bool) -> void:
+	free_play_button.text = "Free play: on" if on else "Free play: off (guided start)"
 
 func set_display_mode(value: String) -> void:
 	display_button.text="Display: "+value.capitalize()+" · tap to change"

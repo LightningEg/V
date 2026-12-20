@@ -531,6 +531,7 @@ func _bot_clearing() -> void:
 func _world_goal_and_save() -> void:
 	root.size = Vector2i(540, 960)
 	var world := MAIN.instantiate() as World
+	world.free_play = false  # these checks cover the guided start (free play off)
 	world.save_path = "user://stage3-spine.dat"
 	Save.clear(world.save_path)
 	root.add_child(world)

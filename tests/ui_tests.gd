@@ -21,6 +21,7 @@ func check(ok: bool, caption: String) -> void:
 
 func _run() -> void:
 	var world := MAIN.instantiate() as World
+	world.free_play = false  # these checks cover the guided start (free play off)
 	root.add_child(world)
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)

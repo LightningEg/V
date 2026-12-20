@@ -32,6 +32,59 @@ void fragment(){
 }
 """
 
+## Worn paths (2026-12-20 beauty pass): soft dirt patches instead of hard 2x2 m squares. Each path cell is a
+## slightly larger plane whose edge fades with noise, coloured in world space, so neighbouring cells merge into
+## one trail and the grass shows through at the borders. `strength` is how trodden the tier is.
+const SOFT_PATH := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled, depth_draw_never, cull_back;
+uniform vec3 base : source_color = vec3(0.55, 0.45, 0.32);
+uniform vec3 dark : source_color = vec3(0.42, 0.34, 0.24);
+uniform float strength = 0.8;
+uniform float half_size = 1.7;
+varying vec3 wpos;
+varying vec3 lpos;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lpos = VERTEX; }
+void fragment(){
+	float n = noise(wpos.xz * 1.3) * 0.65 + noise(wpos.xz * 4.1) * 0.35;
+	vec2 q = abs(lpos.xz) / half_size;
+	float d = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
+	float speck = step(0.97, hash(floor(wpos.xz * 9.0)));
+	vec3 c = mix(dark, base, n);
+	c = mix(c, c * 1.25, speck * 0.6);
+	ALBEDO = c;
+	ALPHA = strength * (1.0 - smoothstep(0.62 - n * 0.18, 1.0, d));
+	ROUGHNESS = 1.0;
+}
+"""
+static var _path_shader: Shader
+
+## A soft path patch for one 2x2 m path cell and its material (tier 0 = light dirt, 1 = worn).
+static func soft_path_mesh() -> PlaneMesh:
+	var m := PlaneMesh.new()
+	m.size = Vector2(3.4, 3.4)
+	return m
+
+static func soft_path_material(tier: int) -> ShaderMaterial:
+	if _path_shader == null:
+		_path_shader = Shader.new()
+		_path_shader.code = SOFT_PATH
+	var mat := ShaderMaterial.new()
+	mat.shader = _path_shader
+	mat.render_priority = tier
+	if tier == 0:
+		mat.set_shader_parameter("base", Color("#9a8460"))
+		mat.set_shader_parameter("dark", Color("#7c6a4c"))
+		mat.set_shader_parameter("strength", 0.7)
+	else:
+		mat.set_shader_parameter("base", Color("#8c7353"))
+		mat.set_shader_parameter("dark", Color("#6b5840"))
+		mat.set_shader_parameter("strength", 0.85)
+	return mat
+
 static func build(world: Node) -> void:
 	if world.get_node_or_null("LookProps") != null:
 		return

@@ -39,6 +39,10 @@ func update(world) -> Array:
 		_reveal("valley", fresh)
 	if something_waits(sim) or inv.stock_total() >= inv.storage_capacity:
 		_reveal("facts", fresh)
+	# Free play: every bottom tab, the bag row and the storage meter from the start.
+	if world.get("free_play") == true:
+		for key in ["bag", "storage", "trade", "valley", "facts"]:
+			_reveal(key, fresh)
 	# Stage 2: the Guards sheet is gone; a saved "guards" key still restores harmlessly.
 	return fresh
 

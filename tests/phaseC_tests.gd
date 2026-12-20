@@ -205,6 +205,7 @@ func _buy_only() -> void:
 
 func _save() -> void:
 	var world := MAIN.instantiate() as World
+	world.free_play = false  # these checks cover the guided start (free play off)
 	world.save_path = "user://phaseC-test.dat"
 	Save.clear(world.save_path)
 	root.add_child(world)
@@ -234,6 +235,7 @@ func _save() -> void:
 
 func _ui() -> void:
 	var world := MAIN.instantiate() as World
+	world.free_play = false  # these checks cover the guided start (free play off)
 	world.save_path = "user://phaseC-ui.dat"
 	Save.clear(world.save_path)
 	root.add_child(world)

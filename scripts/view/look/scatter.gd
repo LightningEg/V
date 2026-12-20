@@ -5,6 +5,24 @@ extends RefCounted
 const COUNT := 700
 const TOWN_HALF := 8.3          # half-size of the home section (m); scatter stays outside it
 const SEED := 7341
+## Beauty pass (2026-12-20): wildflowers among the tufts, and grass that sways in a light wind (vertex shader,
+## no extra draw calls). Flowers keep the town's muted palette: cream, butter, coral and dusty lilac.
+const FLOWERS := 420
+const FLOWER_COLOURS := [Color("#efe6cf"), Color("#e9c96a"), Color("#e48f74"), Color("#b9a3c9"), Color("#f2d9a0")]
+const SWAY_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+uniform float sway = 0.18;
+void vertex(){
+	vec3 w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float h = max(VERTEX.y, 0.0);
+	float gust = 0.6 + 0.4 * sin(TIME * 0.35 + w.x * 0.05);
+	VERTEX.x += sin(TIME * 1.7 + w.x * 0.8 + w.z * 0.5) * sway * h * gust;
+	VERTEX.z += cos(TIME * 1.3 + w.z * 0.7) * sway * 0.5 * h * gust;
+}
+void fragment(){ ALBEDO = COLOR.rgb; ROUGHNESS = 1.0; }
+"""
+static var _sway_shader: Shader
 
 static func build(world: Node) -> void:
 	if world.get_node_or_null("LookScatter") != null or COUNT <= 0:
@@ -43,8 +61,31 @@ static func build(world: Node) -> void:
 	for i in range(stones.size()):
 		grey.append(Color("#7d7a70") if i % 3 else Color("#615f58"))
 	root.add_child(_batch("Pebbles", _stone_mesh(), stones, grey))
+	# Wildflowers: a short stem tuft plus a coloured head, in loose drifts (a few seeds, flowers near each).
+	var stems: Array[Transform3D] = []
+	var stem_colours: Array[Color] = []
+	var heads: Array[Transform3D] = []
+	var head_colours: Array[Color] = []
+	var drift := Vector3.ZERO
+	var drift_colour := Color.WHITE
+	for i in range(FLOWERS):
+		if i % 12 == 0:
+			drift = Vector3(centre.x + rng.randf_range(-half, half), 0.0, centre.z + rng.randf_range(-half, half))
+			drift_colour = FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()]
+		var p2 := drift + Vector3(rng.randf_range(-2.2, 2.2), 0.0, rng.randf_range(-2.2, 2.2))
+		if absf(p2.x) < TOWN_HALF and absf(p2.z) < TOWN_HALF:
+			continue
+		var b2 := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		var hs := rng.randf_range(0.75, 1.15)
+		stems.append(Transform3D(b2.scaled(Vector3(0.45, hs, 0.45)), p2))
+		stem_colours.append(Color("#6c7a45"))
+		var hr := rng.randf_range(0.045, 0.07)
+		heads.append(Transform3D(b2.scaled(Vector3(hr, hr * 0.7, hr)), p2 + Vector3(0, 0.3 * hs, 0)))
+		head_colours.append(drift_colour if rng.randf() < 0.85 else FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()])
+	root.add_child(_batch("FlowerStems", _tuft_mesh(), stems, stem_colours))
+	root.add_child(_batch("FlowerHeads", _stone_mesh(), heads, head_colours, false))
 
-static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color]) -> MultiMeshInstance3D:
+static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color], sways: bool = true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -56,11 +97,19 @@ static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours:
 	var inst := MultiMeshInstance3D.new()
 	inst.name = name
 	inst.multimesh = mm
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	inst.material_override = mat
+	if sways and name != "Pebbles":
+		if _sway_shader == null:
+			_sway_shader = Shader.new()
+			_sway_shader.code = SWAY_SHADER
+		var sm := ShaderMaterial.new()
+		sm.shader = _sway_shader
+		inst.material_override = sm
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 1.0
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		inst.material_override = mat
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return inst
 

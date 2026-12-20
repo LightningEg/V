@@ -43,6 +43,9 @@ void fragment(){
 	c = mix(c, tint * (0.85 + 0.3 * mid), tint_mix);
 	c = mix(c, vec3(0.80, 0.82, 0.82), winter * (0.55 + 0.25 * fine));
 	c *= 0.92 + fine * 0.12;
+	// Beauty pass (2026-12-20): slow cloud shadows drifting across the valley.
+	float cloud = fbm(p * 0.022 + vec2(TIME * 0.010, TIME * 0.004));
+	c *= 1.0 - 0.11 * smoothstep(0.52, 0.72, cloud);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 }
@@ -94,7 +97,7 @@ static func apply(world: Node) -> void:
 		env.adjustment_enabled = true
 		env.adjustment_brightness = 1.0
 		env.adjustment_contrast = 1.14
-		env.adjustment_saturation = 0.92          # muted, weathered
+		env.adjustment_saturation = 1.0           # beauty pass: a little richer, still weathered
 		env.fog_enabled = true
 		env.fog_light_color = Color("#b3a88f")     # dusty haze toward the distance
 		env.fog_light_energy = 1.0
@@ -132,7 +135,7 @@ static func apply(world: Node) -> void:
 		line.albedo_color = Color(0.30, 0.26, 0.17, 0.45)   # grid stays, as quiet worn lines
 		line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var worn := _ground_material(world, 0.45)                    # your land: trampled, not painted
+		var worn := _ground_material(world, 0.12)                    # your land: lightly trodden, still green
 		for child in territory.get_children():
 			var target: Material = line if String(child.name).begins_with("GridX") else worn
 			for m in child.find_children("*", "MeshInstance3D", true, false):

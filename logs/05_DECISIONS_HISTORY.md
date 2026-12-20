@@ -69,3 +69,7 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - 2026-12-08 Caravans removed; a wanderer's line gives the direction hint. Villages open on the hero's first visit; friendship 150 / 500; trade routes are drawn Anno style (R1: route cards plus a read-only line, see `logs/13`).
 - 2026-12-08 Guards are one job with roles; clearing a nest is by preparation (strength words, Guards, medicine, Retreat keeps progress). Decorations, festivals and celebrations removed. Goal of the game: expansion, no final goal.
 - 2026-12-08 Nests never act on Relaxed; Drifters roam only the wilds; calm rules C1-C7 apply to every change; no spoilage ever (I11).
+
+## Owner decisions of 2026-12-20
+- 2026-12-20 **Free play:** "do not limit or tell me how to progress." On by default: no goal row, no first-steps teaching, no how-to hint lines, every bottom tab from the start and every blueprint owned. Menu → Settings → Free play turns the guided start back on (blueprints already granted stay). Costs, storage, reserves, adjacent claims and worker routes are unchanged. Supersedes the goal-row teaching of master §6.3/M2-12 and the blueprint gates for default play.
+- 2026-12-20 **Art direction:** stay low-poly and make it prettier; no Minecraft or voxel style ("don't copy Minecraft art, just beautify it a little from low polygons"). Answers logs/14 Q6 only as far as "keep low-poly"; warm or bright palette is still open.
