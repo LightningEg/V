@@ -437,6 +437,7 @@ func finish_site(id: String) -> void:
 		construction_consumed[good] = int(construction_consumed.get(good, 0)) + int(site.delivered[good])
 	inventory.release_site(id)
 	var kind: String = site.kind
+	var point: Vector3 = site.point
 	settlement.complete_site(id)
 	sites.erase(id)
 	sync_stations()
@@ -444,7 +445,7 @@ func finish_site(id: String) -> void:
 	daynight.sync_lamps()
 	if kind == "paving":
 		paths.mark_dirty()
-	emit_event({"type": "site_completed", "id": id, "kind": kind})
+	emit_event({"type": "site_completed", "id": id, "kind": kind, "point": point})
 
 ## Undo releases a reservation. A started site follows the same salvage rule as a building.
 func site_removal_preview(id: String) -> Dictionary:

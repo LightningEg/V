@@ -67,6 +67,7 @@ func _run() -> void:
 	_full_storage_builds()
 	await _warehouse_and_station()
 	await _sheet_closes_after_place()
+	await _feedback_moments()
 	await process_frame
 	await process_frame
 	print("Play flow (human playtest defects): %d/%d" % [n - fail, n])
@@ -471,4 +472,70 @@ func _inventory_controls() -> void:
 	check(card.scroll.get_v_scroll_bar().visible and card.get_global_rect().position.y >= h.top_panel.get_global_rect().end.y and card.get_global_rect().end.y <= h.tabs.get_global_rect().position.y, "tall cards scroll within the space between HUD and navigation")
 	w.queue_free()
 	await process_frame
+	Save.clear(SAVE_PATH)
+
+## Presentation pass (2026-12-20): a finished building, a worker's drop-off and a full store give feedback,
+## and none of it changes the sim.
+func shown(world, text: String) -> bool:
+	for i in range(world.field_feedback.labels.size()):
+		if world.field_feedback.remaining[i] > 0.0 and str(world.field_feedback.labels[i].text).contains(text):
+			return true
+	return false
+
+func _feedback_moments() -> void:
+	Save.clear(SAVE_PATH)
+	var world := MAIN.instantiate() as World
+	world.save_path = SAVE_PATH
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.close_guide()
+	for i in range(5):
+		await process_frame
+	var sim: SimWorld = world.sim
+	# A finished site: the event names where it stood, and its name floats up there.
+	open(sim)
+	var spot := Vector2i(-1, -1)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if spot.x < 0 and sim.settlement.preview("shelter", Vector2i(x, y), false, [])["ok"]:
+				spot = Vector2i(x, y)
+	sim.apply({"cmd": "strategy", "action": "place", "id": "shelter", "cell": spot, "rotated": false})
+	var sid: String = sim.site_ids()[0]
+	var site = sim.sites[sid]
+	for good in site.needs:
+		site.delivered[good] = int(site.needs[good])
+	site.work_done = site.work_total
+	var stock_before: Dictionary = sim.inventory.stock_snapshot()
+	sim.step()
+	var event: Dictionary = {}
+	for e in sim.events:
+		if str(e.get("type")) == "site_completed":
+			event = e
+	check(event.get("point") is Vector3, "site_completed says where the building stood")
+	world._apply_sim_events()
+	check(shown(world, "Shelter built"), "a finished building's name floats up")
+	# A worker storing a load: "+N wood" over them; the sim is only read.
+	var w = sim.workers[0]
+	world._show_worker_dropoffs()
+	w.cargo_kind = "wood"
+	w.cargo = 4
+	world._show_worker_dropoffs()
+	w.position = world.settlement.HQ
+	check(world.settlement.holder_id_at(w.position) != "", "fixture: the worker stands at the HQ store")
+	w.cargo = 0
+	world._show_worker_dropoffs()
+	check(shown(world, "+4 wood"), "a worker's drop-off shows +4 wood")
+	# Full storage: the Storage view offers "Build more storage", which opens Build on the Store buildings.
+	world.set_management(false)
+	sim.inventory.storage_capacity = sim.inventory.stock_total()
+	world.hud.storage_requested.emit()
+	world._update_hud()
+	await process_frame
+	var more: Button = world.facts_panel.storage_box.find_child("BuildStorage", true, false)
+	check(world.hud.management_tab == "facts" and more != null and more.is_visible_in_tree(), "full storage: the Storage view offers Build more storage")
+	if more != null:
+		more.pressed.emit()
+	await process_frame
+	check(world.management_open and world.hud.management_tab == "build" and world.strategy_panel.build_view == "store", "Build more storage opens Build on Store (%s %s)" % [world.hud.management_tab, world.strategy_panel.build_view])
+	world.queue_free()
 	Save.clear(SAVE_PATH)
