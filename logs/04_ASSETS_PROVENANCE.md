@@ -104,3 +104,7 @@ Warehouse, Drop point, Camp, Trading post, Electronics lab, Gunsmith, Quarry, Br
 ### 2026-12-22 · Trips, nests and land
 
 The nests, the trip camp, the three machine parts, scrap piles, bushes, border stones, ferns and boulders are original low-poly meshes made in code (`scripts/view/look/`, `scripts/view/resource_field_view.gd`). New icons in `assets/ui/icons/ui/` (bus, clock, compass, fan, gauge, printer, sprout, sun, swords, tower, train) are from Lucide (lucide-static 1.89.0, ISC, license text in `assets/ui/icons/LICENSE-lucide.txt`).
+
+### 2026-12-22 · Weapons, fire tower and cannon tower
+
+The spear, war hammer, long rifle and the new shotgun and rifle (`scripts/view/look/hand_tools.gd`), the fire tower and cannon tower (`scripts/view/look/buildings/`), and the streaks, dust rings, flames and shells (`scripts/view/arms_fx.gd`) are original low-poly shapes made in code. The sounds for the smash, long rifle, cannon and fire are generated in `scripts/ui/slice_sound.gd`. The icons `machete`, `spear`, `war-hammer`, `shotgun`, `rifle`, `long-rifle`, `hit-arc`, `hit-line`, `hit-around`, `hit-fan` and `hit-through` in `assets/ui/icons/ui/` were drawn for this project. The two pictures in `assets/ui/thumbs/` are renders of the game's own models (`tools/assets/render_build_thumbnails.gd`). No third-party source.

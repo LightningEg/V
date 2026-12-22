@@ -933,3 +933,12 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Tests changed:** "a dawn writes a save" now lets the three parts of the save run.
 - **Note:** the owner had asked for no gate runs until the work is finished (logs/05); the gate was run here before that note was read.
 - **Not done:** no phone test, so no real frame rate, heat or battery use; no human playtest; no second reader; no long bot runs.
+
+## 2026-12-22 — Weapons, fire tower and cannon tower to look at (branch `wip/arms`, schema unchanged)
+- **Weapons:** the hero holds the spear, war hammer, long rifle, rifle and shotgun in both hands, also while walking. The spear thrusts with a narrow streak, the hammer comes down from overhead with a dust ring, the long rifle draws a line to its full reach. A guard can carry the long rifle.
+- **Towers:** three looks each for the fire tower (flames over its true range) and the cannon tower (the barrel turns to the enemy, a ring shows the true splash). Both join up with walls.
+- **Menus:** both towers are under Build → Defend. Every tower card says how far, how hard, whom it hits and what a shot takes; a selected tower says when it lacks ammo or fuel. The Gear page shows each weapon with its own icon, whom it hits, damage, reach, seconds a blow and ammo a shot; the figure there holds the weapon upright.
+- **Found and fixed:** `move-up-right` and `scan-eye`, named in `data/combat.json`, did not exist; a gate and a guard tower shared a letter in the key of the wall drawing, so swapping one for the other could leave the old drawing; the hero's wind-up was drawn shorter than the simulation's 0.1 s steps make it; a gun's kick moved the hero back in one frame, away from its own flash.
+- **Data:** only the icon names of the six weapons in `data/combat.json` changed. No rule or number changed.
+- **Evidence (Godot 4.4.1, desktop):** pictures with software GL of every weapon, both towers at all three levels, by day and at night, the Defend list, tower cards and Gear page. A throwaway headless script ran the two new checks of `friendly_ui_tests` and the ammo and fuel lines: no failure. Largest new tower: 888 triangles.
+- **Not run:** no test suite and no gate, as the owner asked. **Not done:** no phone test, so the cost of the flames (large see-through areas) on a phone is unknown; the sounds were not listened to.

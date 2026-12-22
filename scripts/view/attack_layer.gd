@@ -32,7 +32,7 @@ const STANCES := {
 		"carry": [-0.22, -0.32, 0.18, 52.0, 24.0, 0.44, 0.0, 0.0],
 		"wound": [-0.13, 0.06, 0.3, 0.0, 0.0, 0.4, -0.5, 0.06],
 		"hit": [-0.13, 0.06, 0.3, 0.0, 0.0, 0.4, -0.5, 0.06],
-		"after": [-0.13, 0.1, 0.1, 0.0, 17.0, 0.4, -0.7, -0.16]},
+		"after": [-0.13, 0.1, 0.16, 0.0, 13.0, 0.4, -0.6, -0.14]},
 	"rifle": {"draw": 0.8, "hold": 0.4,
 		"carry": [-0.2, -0.34, 0.2, 46.0, 14.0, 0.36, 0.0, 0.0],
 		"wound": [-0.13, 0.06, 0.26, 0.0, 0.0, 0.34, -0.4, 0.05],
@@ -195,7 +195,8 @@ func _moment() -> PackedFloat32Array:
 		return _between(way["wound"], way["hit"], pow((u - draw) / (1.0 - draw), 1.7))
 	var out := _time - _windup
 	if out < 0.12:
-		return _between(way["hit"], way["after"], 1.0 - pow(1.0 - out / 0.12, 2.0))
+		# A blow is stopped at once; a gun's kick swells first, so the flash is still at its muzzle.
+		return _between(way["hit"], way["after"], smoothstep(0.0, 1.0, out / 0.12) if HandTools.GUNS.has(stance) else 1.0 - pow(1.0 - out / 0.12, 2.0))
 	return _between(way["after"], way["carry"], smoothstep(float(way["hold"]), 1.0, (out - 0.12) / maxf(0.1, _recover - 0.12)))
 
 static func _between(a, b, u: float) -> PackedFloat32Array:
