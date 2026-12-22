@@ -153,6 +153,8 @@ func repair_cost(id: int) -> Dictionary:
 func repair(id: int) -> Dictionary:
 	if not items.has(id):
 		return {"ok": false, "reason": "No such item."}
+	if sim.guards.with_gun(id) != null and sim.guards.with_gun(id).stay != "":
+		return {"ok": false, "reason": "Their gun is their own."}
 	if int(items[id]["wear"]) == 0:
 		return {"ok": false, "reason": "It is as good as new."}
 	if not pay(repair_cost(id)):
@@ -172,6 +174,8 @@ func wear_item(id: int, guard_id: int = 0) -> Dictionary:
 	if old == id:
 		return {"ok": true, "reason": ""}
 	var from = sim.guards.with_gun(id)
+	if (from != null and from.stay != "") or (to != null and to.stay != ""):
+		return {"ok": false, "reason": "Their gun is their own."}
 	if (from != null or to != null) and not (old == 0 or bool(item_rule(old).get("guard", false))) and from != null:
 		return {"ok": false, "reason": "A guard uses it, and guards only carry guns."}
 	if from != null and old == 0:

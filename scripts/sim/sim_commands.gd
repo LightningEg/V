@@ -26,7 +26,16 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 		"jobs":
 			_jobs(sim, command, result)
 		"raid":
-			var called: Dictionary = sim.raids.bring() if command.get("action") == "bring" else {"ok": false, "reason": "Unknown raid action."}
+			var called := {"ok": false, "reason": "Unknown raid action."}
+			match str(command.get("action", "")):
+				"bring":
+					called = sim.raids.bring()
+				"pay":
+					called = sim.raids.pay()
+				"help":
+					called = sim.raids.hire_help()
+				"ammo":
+					called = sim.raids.buy_ammo()
 			result["ok"] = called["ok"]
 			result["reason"] = called["reason"]
 		"gear":

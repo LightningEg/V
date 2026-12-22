@@ -35,6 +35,12 @@ var walk_timer := 0.0
 var walk_goal := Vector3.INF
 ## The nest's area (its infected never leave it).
 var bounds := Rect2()
+## Where a spit or a stomp will land, fixed when the wind-up begins: whoever walks out of it is not hit.
+var aims: Array = []
+## Goods a looter carries off: good -> units.
+var loot: Dictionary = {}
+## Guards that only stay for one attack: "" or "hired" (paid with coins) or "friend" (sent by a village).
+var stay := ""
 ## Guards: the item id of the gun, beyond the valley, and the name shown.
 var gun := 0
 var away := false

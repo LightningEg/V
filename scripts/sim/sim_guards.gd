@@ -39,7 +39,11 @@ func with_gun(item: int):
 
 ## Those who can fight or leave now.
 func ready() -> Array:
-	return units.filter(func(g): return g.hp > 0 and g.state != "down" and not g.away and not sim.trips.has(g.id))
+	return units.filter(func(g): return g.hp > 0 and g.state != "down" and not g.away and g.stay == "" and not sim.trips.has(g.id))
+
+## Your own: those lent for one attack do not count.
+func own() -> Array:
+	return units.filter(func(g): return g.stay == "")
 
 func strength(g) -> int:
 	return int(rule(g.kind)["strength"]) + (1 if sim.skills.has("f_drill") else 0)
@@ -64,7 +68,7 @@ func hire_problem(kind: String) -> String:
 		return "Unknown guard."
 	if r.has("from") and not sim.neighbors.found(str(r["from"])):
 		return "Find %s first." % sim.neighbors.def(str(r["from"]))["name"]
-	if units.size() >= int(cfg["guard_cap"]):
+	if own().size() >= int(cfg["guard_cap"]):
 		return "No more than %d guards." % int(cfg["guard_cap"])
 	if sim.gear.items.size() >= sim.gear.MOST:
 		return "No room for more items."
@@ -96,10 +100,23 @@ func add(kind: String):
 	sim.emit_event({"type": "guard_joined", "id": g.id})
 	return g
 
+## Fighters for one attack: "hired" with coins or a "friend" from a village. They bring their gun and take it home.
+func lend(kind: String, stay: String) -> void:
+	if units.size() >= 2 * int(cfg["guard_cap"]) or sim.gear.items.size() >= sim.gear.MOST:
+		return
+	add(kind).stay = stay
+
+func send_home() -> void:
+	for g in units.duplicate():
+		if g.stay != "":
+			sim.gear.remove(g.gun)
+			units.erase(g)
+			sim.emit_event({"type": "guard_left", "id": g.id})
+
 ## Let one go. The gun stays.
 func dismiss(id: int) -> Dictionary:
 	var g = by_id(id)
-	if g == null or sim.trips.has(id):
+	if g == null or g.stay != "" or sim.trips.has(id):
 		return {"ok": false, "reason": "Not now."}
 	units.erase(g)
 	sim.emit_event({"type": "guard_left", "id": id})
@@ -124,19 +141,21 @@ func post(g) -> Vector3:
 
 func snapshot_view() -> Dictionary:
 	var here := ready().size()
-	return {"total": units.size(), "ready": here, "away": sim.trips.trip.get("members", []).size(), "order": order}
+	return {"total": own().size(), "ready": here, "away": sim.trips.trip.get("members", []).size(), "order": order}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"order": order, "next": next_id, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "down": g.remaining if g.state == "down" else 0.0})}
+	return {"order": order, "next": next_id, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "down": g.remaining if g.state == "down" else 0.0})}
 
 static func valid_data(record: Variant, content: Dictionary, items: Dictionary) -> bool:
-	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > int(content["guard_cap"]):
+	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > 2 * int(content["guard_cap"]):
 		return false
 	var seen := {}
 	var guns := {}
 	for row in record["units"]:
 		if not row is Dictionary or not row.get("id") is int or seen.has(row["id"]) or row["id"] < 1 or row["id"] >= record["next"] or not content["guards"].has(row.get("kind")) or not row.get("title") is String or not row.get("hp") is int or row["hp"] < 0 or not row.get("position") is Vector3 or not row["position"].is_finite() or not row.get("away") is bool or not row.get("down") is float or not is_finite(row["down"]):
+			return false
+		if not row.get("stay", "") in ["", "hired", "friend"]:
 			return false
 		var gun: Variant = row.get("gun")
 		if not gun is int or guns.has(gun) or (gun != 0 and (not items.has(gun) or not bool(content["weapons"].get(items[gun]["kind"], {}).get("guard", false)))):
@@ -157,6 +176,7 @@ func restore(record: Dictionary) -> void:
 		g.title = row["title"]
 		g.gun = row["gun"]
 		g.away = row["away"]
+		g.stay = row.get("stay", "")
 		units.append(g)
 		_shape(g)
 		g.hp = clampi(int(row["hp"]), 0, g.max_hp)
