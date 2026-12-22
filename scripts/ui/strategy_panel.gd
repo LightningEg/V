@@ -4,6 +4,8 @@ const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Settlement=preload("res://scripts/systems/settlement.gd")
 const Content=preload("res://scripts/core/content.gd")
+const ProductionMap=preload("res://scripts/core/production_map.gd")
+const Info=preload("res://scripts/ui/building_info.gd")
 signal close_hero
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 class PlanDrag extends Button:
@@ -53,7 +55,7 @@ var preview_reason:=""
 var preview_elapsed:=0.0
 const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · +12 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -64,7 +66,7 @@ const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
 	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
 	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
-	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["depot"]},
+	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
 	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
 ]
 ## Stage 2: Build > Land is gone; claiming lives on the Map's section card.
@@ -145,7 +147,7 @@ func _ready() -> void:
 		button.add_theme_constant_override("icon_max_width", 20)
 		category_buttons[key] = button
 		var category_grid := GridContainer.new()
-		category_grid.columns = 2
+		category_grid.columns = 1
 		category_grid.add_theme_constant_override("h_separation", 6)
 		category_grid.add_theme_constant_override("v_separation", 6)
 		buildings_box.add_child(category_grid)
@@ -231,57 +233,150 @@ func focus_building(kind: String) -> void:
 			_show_view(category["id"])
 			return
 
-## Keep the full cost beside the thumbnail and show the remaining shortfall separately.
+## One full-width card per building (owner, 2026-12-22: "I have no idea what things does"): picture, name and
+## how many stand, one sentence saying what it is for, what goes in and comes out, how fast, what it costs
+## (every good by name) and what is still missing. "More" opens where inputs come from and what levels bring.
 func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var b:=Button.new()
-	b.custom_minimum_size=Vector2(128,160)
+	b.custom_minimum_size=Vector2(128,150)
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	b.focus_mode=Control.FOCUS_NONE
 	b.tooltip_text=kind.replace("_"," ").capitalize()
 	b.pressed.connect(callback)
 	parent.add_child(b)
-	var box:=VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_left=8
-	box.offset_right=-6
-	box.offset_top=6
-	box.offset_bottom=-6
-	box.alignment=BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation",2)
-	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	b.add_child(box)
+	var row:=HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left=10
+	row.offset_right=-10
+	row.offset_top=8
+	row.offset_bottom=-8
+	row.add_theme_constant_override("separation",10)
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var side:=VBoxContainer.new()
+	side.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	side.add_theme_constant_override("separation",6)
+	row.add_child(side)
 	var thumbnail := TextureRect.new()
 	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
 	if ResourceLoader.exists(thumb_path):
 		thumbnail.texture = load(thumb_path)
-	thumbnail.custom_minimum_size.y = 64
+	thumbnail.custom_minimum_size = Vector2(84,72)
 	thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(thumbnail)
-	var title:=Label.new()
+	side.add_child(thumbnail)
+	var more:=Button.new()
+	more.text="More ▾"
+	more.focus_mode=Control.FOCUS_NONE
+	more.custom_minimum_size=Vector2(84,48)
+	more.add_theme_font_size_override("font_size",15)
+	more.tooltip_text="Where its goods come from, and what each level brings"
+	side.add_child(more)
+	var box:=VBoxContainer.new()
+	box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation",4)
+	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.add_child(box)
+	var head:=HBoxContainer.new()
+	head.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	box.add_child(head)
+	var title:=_card_label(head,17,Color("#ffe4a8"))
 	title.text=kind.replace("_"," ").capitalize()
-	title.add_theme_font_size_override("font_size",16)
-	title.add_theme_color_override("font_color",Color("#f0e6c8"))
+	title.autowrap_mode=TextServer.AUTOWRAP_OFF
 	title.clip_text=true
 	title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	box.add_child(title)
-	var chips:=HBoxContainer.new()
-	chips.add_theme_constant_override("separation",3)
-	chips.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	box.add_child(chips)
-	var why:=Label.new()
-	why.add_theme_font_size_override("font_size",15)
-	why.add_theme_color_override("font_color",Color("#e1c18a"))
-	why.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	why.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	box.add_child(why)
-	# Text scaling and multi-good costs can add a second line.
-	box.minimum_size_changed.connect(func():
-		b.custom_minimum_size.y = maxf(160, box.get_combined_minimum_size().y + 12))
-	card_parts[kind]={"title":title,"chips":chips,"why":why}
+	var count:=_card_label(head,15,Color("#b1bdb0"))
+	count.autowrap_mode=TextServer.AUTOWRAP_OFF
+	count.size_flags_horizontal=Control.SIZE_SHRINK_END
+	var about:=_card_label(box,15,Color("#e7e7db"))
+	var recipe:=_card_chips(box)
+	recipe.hide()
+	var gives:=_card_label(box,15,Color("#bcd3e2"))
+	var land:=_card_label(box,15,Color("#ffd3a8"))
+	land.hide()
+	var chips:=_card_chips(box)
+	var why:=_card_label(box,15,Color("#e1c18a"))
+	var details:=_card_label(box,15,Color("#c9d3c4"))
+	details.hide()
+	more.pressed.connect(func():
+		details.visible=not details.visible
+		more.text="Less ▴" if details.visible else "More ▾")
+	# Text scaling and longer lines make the card taller; it always fits what it says.
+	row.minimum_size_changed.connect(func():
+		b.custom_minimum_size.y = maxf(150, row.get_combined_minimum_size().y + 16))
+	card_parts[kind]={"title":title,"chips":chips,"why":why,"count":count,"about":about,"recipe":recipe,"gives":gives,"land":land,"details":details,"more":more}
 	return b
+
+func _card_label(parent: Control, size: int, color: Color) -> Label:
+	var label:=Label.new()
+	label.add_theme_font_size_override("font_size",size)
+	label.add_theme_color_override("font_color",color)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+func _card_chips(parent: Control) -> HFlowContainer:
+	var chips:=HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation",4)
+	chips.add_theme_constant_override("v_separation",2)
+	chips.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(chips)
+	return chips
+
+## Icon, then "2 Wood" (never a bare picture: every good is named). `short` marks what is missing.
+func _good_chip(parent: Control, good: String, amount: int, short: bool = false) -> void:
+	var icon:=TextureRect.new()
+	var path:="res://assets/ui/icons/goods/%s.svg" % good
+	if ResourceLoader.exists(path):
+		icon.texture=load(path)
+	icon.custom_minimum_size=Vector2(20,20)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(icon)
+	_word(parent,"%d %s" % [amount,ProductionMap.good_name(settlement.cfg["content"],good).to_lower()],Color("#ffc1a2") if short else Color("#e7e7db"))
+
+func _word(parent: Control, text: String, color: Color) -> Label:
+	var label:=_card_label(parent,15,color)
+	label.text=text
+	label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	label.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	return label
+
+## The parts of a card that only depend on the content files, filled once.
+func _fill_card_facts(kind: String) -> void:
+	var parts: Dictionary=card_parts[kind]
+	if parts.has("filled"):
+		return
+	parts["filled"]=true
+	var content: Dictionary=settlement.cfg["content"]
+	parts.about.text=Info.about(content,kind)
+	var record:=Info.recipe(content,kind)
+	if not record.is_empty():
+		for good in record["inputs"]:
+			_good_chip(parts.recipe,str(good),int(record["inputs"][good]))
+		_word(parts.recipe,"→" if not record["inputs"].is_empty() else "Makes",Color("#ffe4a8"))
+		for good in record["outputs"]:
+			_good_chip(parts.recipe,str(good),int(record["outputs"][good]))
+		parts.recipe.show()
+	parts.gives.text=Info.rate_line(content,kind) if not record.is_empty() else Info.gives_line(content,kind)
+	parts.gives.visible=parts.gives.text!=""
+	parts.details.text="\n".join(PackedStringArray(Info.details(content,kind).map(func(line): return "• "+str(line))))
+
+## "Farmland only": say it on the card, before anyone pays for a blueprint they cannot use yet.
+func _land_line(kind: String) -> String:
+	var tags: Array=settlement.spec(kind).get("regions",[])
+	if tags.is_empty():
+		return ""
+	var words:=" or ".join(PackedStringArray(tags))
+	for tag in tags:
+		for section in settlement.region_sections(tag):
+			if settlement.owned.has(section):
+				return ""
+	return "Only on %s. You own none yet: claim some on the Map." % words
 
 func _panel() -> PanelContainer:
 	var panel:=PanelContainer.new()
@@ -447,6 +542,14 @@ func _refresh_cards() -> void:
 			reason="needs the %s blueprint" % kind.replace("_"," ")
 
 		var parts: Dictionary=card_parts[kind]
+		_fill_card_facts(kind)
+		var standing:=0
+		for item in settlement.buildings:
+			if item["kind"]==kind:
+				standing+=1
+		parts.count.text="You have %d" % standing if standing>0 else ""
+		parts.land.text=_land_line(kind)
+		parts.land.visible=parts.land.text!=""
 		var display_name := str(spec.get("name", kind.capitalize()))
 		if parts.title.text != display_name:
 			parts.title.text = display_name
@@ -455,7 +558,7 @@ func _refresh_cards() -> void:
 		var locked := reason.begins_with("needs the")
 		if locked:
 			cost = settlement.blueprint_cost(kind)
-		var chips: HBoxContainer=parts["chips"]
+		var chips: HFlowContainer=parts["chips"]
 		var shortages := {}
 		var missing := {}
 		for good in cost:
@@ -471,24 +574,9 @@ func _refresh_cards() -> void:
 			for child in chips.get_children():
 				chips.remove_child(child)
 				child.queue_free()
+			_word(chips,"Blueprint:" if locked else "Cost:",Color("#b1bdb0"))
 			for good in cost:
-				var icon:=TextureRect.new()
-				var path:="res://assets/ui/icons/goods/%s.svg" % good
-				if ResourceLoader.exists(path):
-					icon.texture=load(path)
-				icon.custom_minimum_size=Vector2(16,16)
-				icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-				icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
-				icon.tooltip_text=str(good).capitalize()
-				chips.add_child(icon)
-				var amount:=Label.new()
-				amount.text=str(int(cost[good]))
-				amount.add_theme_font_size_override("font_size",15)
-				var short: bool = shortages[good]
-				amount.add_theme_color_override("font_color", Color("#ffc1a2") if short else Color("#e7e7db"))
-				amount.mouse_filter=Control.MOUSE_FILTER_IGNORE
-				chips.add_child(amount)
+				_good_chip(chips,str(good),int(cost[good]),shortages[good])
 		var why: Label = parts.why
 		var caption := _short_reason(reason)
 		var blueprint_missing := {}
@@ -593,7 +681,7 @@ func _confirm_demolition() -> void:
 		return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Remove building?"
-	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nWarehouse capacity will decrease if applicable."
+	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nRemoving a store lowers your storage."
 	add_child(dialog)
 	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)

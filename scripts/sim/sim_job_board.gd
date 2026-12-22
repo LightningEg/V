@@ -175,11 +175,12 @@ func processed_room(need: Dictionary) -> int:
 		var job: Dictionary = worker.job
 		if job.get("type") == "transport" and job["to"]["type"] == "holder" and not RAW.has(str(job["good"])):
 			pending_in += int(job["qty"])
+	pending_in += sim().carts.loaded_total()
 	return sim().inventory.free_storage() - pending_in - raw_shortfall_total(need, true)
 
-## Units of a good on their way into any storage holder.
+## Units of a good on their way into any storage holder (people's loads and Drop point carts).
 func in_transit_to_storage(kind: String) -> int:
-	var total := 0
+	var total: int = sim().carts.loaded(kind)
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == "holder":
@@ -212,7 +213,7 @@ func building_weight(anchor: Vector2i, include_sites: bool = false) -> float:
 
 # --- reservations (derived from workers' current jobs) -------------------------
 func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
-	var total := 0
+	var total: int = sim().carts.incoming(kind, to_id) if to_type == "holder" else 0
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == to_type and job["to"]["id"] == to_id:
@@ -492,10 +493,10 @@ func transport_jobs() -> Array:
 			var urgent: bool = camp_full or raw_shortfall(good, saving, true) > 0 or world.facts.cover_days(good) < 1.0
 			var camp_weight := category_weight("supply") if urgent else category_weight("storage")
 			# M4-12: a Camp empties into its nearest hub; the next nearest only takes what that one has no room for.
-			for target in Hubs.ranked(world, holder_point(camp_id), Hubs.hub_ids(world)):
+			for target in Hubs.ranked(world, holder_point(camp_id), Hubs.drop_ids(world)):
 				if not ledger.accepts(target, good):
 					continue
-				var room: int = ledger.holder_free(target) - in_transit_to(good, "holder", target)
+				var room: int = Hubs.drop_room(world, str(target), good)
 				var qty := mini(in_camp, room)
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "camp:%s:%s:%s" % [camp_id, good, target], "good": good, "qty": qty,

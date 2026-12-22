@@ -563,7 +563,7 @@ func _keep_stepper(world: World) -> void:
 func _save_migration(world: World) -> void:
 	var cfg := Config.load_data()
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "schema 34 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "schema 35 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 26
 	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}

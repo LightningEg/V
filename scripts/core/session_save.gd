@@ -15,8 +15,9 @@ const Content=preload("res://scripts/core/content.gd")
 ## v33 (Stage 3, M5-02): housing arrivals per day and village migrants. (v31 and v33 were built in parallel;
 ## v32 was never used.)
 ## v34 stores hero training and station cargo intent.
-const VERSION:=34
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33]
+## v35 stores the Drop point carts (top-level "carts"); older saves have no Drop points.
+const VERSION:=35
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33,34]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -26,6 +27,7 @@ const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
+const Carts=preload("res://scripts/sim/sim_carts.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -81,6 +83,7 @@ static func capture(world) -> Dictionary:
 		"groups":world.sim.groups.snapshot(),
 		"v2":world.sim.v2_snapshot(),
 		"ambitions":world.sim.ambitions.snapshot(),
+		"carts":world.sim.carts.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -594,6 +597,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v31(data)
 		if source_schema<33:
 			_migrate_v33(data)
+		data["carts"]=[]
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -872,6 +876,11 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
+	if not Carts.valid_data(data.get("carts"),stock):
+		return {}
+	var on_carts:=Carts.protected_in(data["carts"])
+	for good in on_carts:
+		moving[good]=int(moving.get(good,0))+int(on_carts[good])
 	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
 	if not position_ok(player.get("position")) or not integer(player.get("hp"),int(cfg["player"]["retreat_hp"]),int(cfg["player"]["max_hp"])):

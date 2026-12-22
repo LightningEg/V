@@ -2,6 +2,7 @@ extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
+const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
 
@@ -23,7 +24,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	var b: Dictionary = town.buildings[index]
 	var kind: String = b["kind"]
 	var level := int(b.get("level", 1))
-	var model := {"title": name_of(kind), "badge": "L%d" % level, "lines": [], "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var content: Dictionary = world.config["content"]
+	var model := {"title": BuildingInfo.name_of(content, kind), "badge": "L%d" % level, "lines": [BuildingInfo.about(content, kind)], "bars": [], "steppers": [], "chips": [], "buttons": []}
 	var sid: String = sim.station_id(kind, b["anchor"])
 	var inv = sim.inventory
 	if sim.stations.has(sid):
@@ -34,8 +36,11 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		var hid: String = town.holder_id(kind, b["anchor"])
 		model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
 		var filter: Array = inv.holder_filter(hid)
-		model["lines"].append(("Only " + ", ".join(filter)) if not filter.is_empty() else "Accepts everything")
-		if kind == "depot":
+		if not filter.is_empty():
+			model["lines"].append("Only " + ", ".join(filter))
+		if kind == "drop_point":
+			model["lines"].append(cart_line(sim, hid))
+		else:
 			# M4-12 hub card: what the hub holds and which buildings use it (it is their nearest hub).
 			model["lines"].append(hub_holds_line(world, hid))
 			model["lines"].append(Hubs.users_line(sim, hid))
@@ -47,9 +52,31 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		for g in cost:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
 		model["chips_label"] = "Cost"
+		model["chips_note"] = "Level %d: %s" % [next_level, BuildingInfo.gain_line(content, kind, next_level)]
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade to L%d" % next_level, "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish"})
 	return model
+
+## Where a Drop point's goods go and what its cart is doing now.
+static func cart_line(sim, hid: String) -> String:
+	if not sim.carts.carts.has(hid):
+		return "Its cart arrives in a moment"
+	var cart: Dictionary = sim.carts.carts[hid]
+	if bool(cart["blocked"]):
+		return "Cart waits: every store it can reach is full. Build a Warehouse."
+	var goal: Dictionary = sim.carts.destination(hid)
+	var store := str(goal.get("target", ""))
+	if store == "":
+		return "Its cart has no store to go to"
+	var name := "HQ" if store == sim.inventory.HQ_ID else BuildingInfo.name_of(sim.config["content"], Hubs.kind_of(store))
+	var load: int = sim.carts.units(cart["load"])
+	var doing := "cart is here"
+	match str(cart["state"]):
+		"out":
+			doing = "cart on its way with %d" % load
+		"back":
+			doing = "cart coming back"
+	return "Goes to %s, %d s away · %s" % [name if name == "HQ" else "the " + name, roundi(float(goal["seconds"])), doing]
 
 ## "Holds wood 24 · food 12 · planks 6" (the largest stocks first, at most four), or "Empty".
 static func hub_holds_line(world, hid: String) -> String:
@@ -91,7 +118,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		var board = sim.job_board
 		var limit: int = board.base_limit(product)
 		var order := int(board.orders.get(product,0))
-		model.steppers.append({"id":"order","label":"Maintain","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999})
+		model.steppers.append({"id":"order","label":"Refill up to","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999})
 		if order>0:
 			var target: int = board.effective_limit(product)
 			var stored: int = sim.inventory.stock_of(product)

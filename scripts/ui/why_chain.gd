@@ -167,7 +167,7 @@ static func station(sim, st) -> Dictionary:
 				if free <= 0:
 					links.append("storage full")
 					links.append("no room for " + _gname(sim, out))
-					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "depot"))
+					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 					levers.append("Lower Keep limits on other cards")
 				elif not board.RAW.has(out) and board.processed_room(board.pending_need()) <= 0:
 					links.append("storage full")
@@ -175,7 +175,7 @@ static func station(sim, st) -> Dictionary:
 					var held: String = ProductionMap.claim_saving_line(sim)
 					if held == ProductionMap.HOUSES_FIRST_LINE:
 						links.append("houses stocked first")
-					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "depot"))
+					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 					levers.append("More Gatherers to finish the saving (People)")
 				else:
 					links.append("output full")
@@ -239,13 +239,13 @@ static func person(sim, w) -> Dictionary:
 			if Roles.job_of(w.requested_role) == "trader":
 				levers.append("Change the route's goods (Trade)")
 		"storage full":
-			levers.append("Build or upgrade a %s (Build)" % _bname(sim, "depot"))
+			levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 			levers.append("Lower Keep limits on station cards")
 		"target met":
 			levers.append("Keep + on the station card")
 		"camp full":
 			levers.append("Upgrade the Camp")
-			levers.append("Build a %s nearby" % _bname(sim, "depot"))
+			levers.append("Build a %s nearby" % _bname(sim, "drop_point"))
 		"no route":
 			if Roles.job_of(w.requested_role) == "trader":
 				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "no trade route set")

@@ -4,6 +4,7 @@ extends RefCounted
 ## and effects. Uses the same shared ledger as workers.
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 var gather_elapsed := 0.0
 ## Swing charge built up while no node is in reach (transient, not saved: like an animation timer).
 var swing_charge := 0.0
@@ -104,16 +105,16 @@ static func storage_in_reach(sim) -> String:
 static func deposit(sim) -> Dictionary:
 	var holder := storage_in_reach(sim)
 	if holder.is_empty() or sim.combat_active:
-		return {"ok": false, "amount": 0, "reason": "Stand on the HQ pad or near a warehouse to deposit."}
+		return {"ok": false, "amount": 0, "reason": "Stand on the HQ pad, or near a Drop point or Warehouse, to deposit."}
 	if depositable(sim) <= 0:
 		return {"ok": false, "amount": 0, "reason": "Nothing to deposit." if sim.inventory.cargo_total() == 0 else "You carry only goods for your stations."}
 	_trim_fetch(sim)
 	var amount: int = sim.inventory.deposit(holder, sim.hero_fetch)
 	if amount <= 0:
-		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else "This depot is full; carry the rest to another store."}
+		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else ("This Drop point is full; its cart makes room soon." if Hubs.is_drop_point(holder) else "This store is full; carry the rest to another one.")}
 	var rest: int = depositable(sim)
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
-	return {"ok": true, "amount": amount, "holder": holder, "reason": "Deposited %d unit(s)." % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
+	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
 
 ## This reverses a fetch, so it must not credit fresh deposits or touch loose cargo.
 static func return_supplies(sim) -> Dictionary:

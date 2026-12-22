@@ -1,6 +1,6 @@
 extends RefCounted
 ## Stage 3, M4-12 "Nearest hub" (master 4.6 rule 1 only; the 2-day local need is R2).
-## HQ and every Warehouse (depot) is a hub. Every Camp, station, house and Trading post drops off at,
+## HQ, every Depot and every Warehouse is a hub. Every Camp, station, house and Trading post drops off at,
 ## and picks up from, its nearest hub by walk time; when that hub is full or lacks the good, the next
 ## nearest. The storage limit stays one shared number: nothing here changes a capacity or a ledger.
 ##
@@ -18,16 +18,35 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const SEARCH := 6
 const WIDTH := Valley.NAV_MAX - Valley.NAV_MIN + 1
 
-## Every hub id: HQ first, then the Warehouses in ledger order.
+## Drop points (owner, 2026-12-22) are not hubs: people may leave goods there when it is the nearest place
+## with room, and its cart (sim_carts.gd) takes them on to a hub.
+const HUB_PREFIXES := ["depot_", "warehouse_"]
+const DROP_PREFIX := "drop_point_"
+
+## Every hub id: HQ first, then the Depots and Warehouses in ledger order.
 static func hub_ids(sim) -> Array:
 	var out: Array = [Ledger.HQ_ID]
 	for id in sim.inventory.holder_ids():
-		if str(id).begins_with("depot_"):
+		if id != Ledger.HQ_ID and is_hub(str(id)):
 			out.append(id)
 	return out
 
 static func is_hub(id: String) -> bool:
-	return id == Ledger.HQ_ID or id.begins_with("depot_")
+	return id == Ledger.HQ_ID or HUB_PREFIXES.any(func(prefix): return id.begins_with(prefix))
+
+## "drop_point_4_7" -> "drop_point": the building kind behind a holder id.
+static func kind_of(id: String) -> String:
+	return id.rsplit("_", true, 2)[0]
+
+static func is_drop_point(id: String) -> bool:
+	return id.begins_with(DROP_PREFIX)
+
+static func is_warehouse(id: String) -> bool:
+	return id.begins_with("warehouse_")
+
+## Where people may put goods away: the hubs, then the Drop points, in ledger order.
+static func drop_ids(sim) -> Array:
+	return hub_ids(sim) + sim.inventory.holder_ids().filter(func(id): return is_drop_point(str(id)))
 
 ## Where a holder is met: the HQ pad, or the building's door.
 static func point_of(sim, id: String) -> Vector3:
@@ -168,16 +187,23 @@ static func section_far(sim, section: Vector2i) -> bool:
 ## The order only depends on the layout and the holders, so it is kept with the distance fields (dropped
 ## when navigation is rebuilt) per destination point and holder list: the job board asks every pass.
 static func pickup_order(sim, to: Vector3) -> Array:
+	return _order(sim, to, false)
+
+## Put-away order near a point: like pickup_order, but Drop points stand in line with the hubs by walk time.
+static func drop_order(sim, near: Vector3) -> Array:
+	return _order(sim, near, true)
+
+static func _order(sim, to: Vector3, with_drops: bool) -> Array:
 	var holders: Array = sim.inventory.holder_ids()
 	var grid: AStarGrid2D = sim.settlement.worker_nav
 	var cache: Dictionary = grid.get_meta("hub_orders", {})
-	var key := "%.2f,%.2f|%s" % [to.x, to.z, ",".join(PackedStringArray(holders))]
+	var key := "%.2f,%.2f|%s|%s" % [to.x, to.z, with_drops, ",".join(PackedStringArray(holders))]
 	if cache.has(key):
 		return cache[key]
 	var hubs: Array = []
 	var others: Array = []
 	for id in holders:
-		if is_hub(str(id)):
+		if is_hub(str(id)) or (with_drops and is_drop_point(str(id))):
 			hubs.append(id)
 		else:
 			others.append(id)
@@ -188,16 +214,23 @@ static func pickup_order(sim, to: Vector3) -> Array:
 	grid.set_meta("hub_orders", cache)
 	return order
 
-## Drop-off for a load of `good` near a point: the nearest hub that accepts it and has room for at least
+## A person leaves goods at a Drop point only when a whole load fits (small stores must not bounce people on).
+const DROP_LOAD := 8
+
+## Room a put-away trip can count on at a store; a Drop point without room for a whole load counts as full.
+static func drop_room(sim, id: String, good: String) -> int:
+	var room: int = sim.inventory.holder_free(id) - sim.job_board.in_transit_to(good, "holder", id)
+	return 0 if is_drop_point(id) and room < DROP_LOAD else room
+
+## Drop-off for a load of `good` near a point: the nearest hub or Drop point that accepts it and has room for at least
 ## `qty` (after goods on the way), then the next nearest; only when no hub can take it, another holder
 ## (a Camp, for raw goods). "" when nothing has room.
 static func drop_target(sim, good: String, near: Vector3, qty: int = 1, skip: String = "") -> String:
 	var ledger = sim.inventory
-	var board = sim.job_board
-	for id in pickup_order(sim, near):
+	for id in drop_order(sim, near):
 		if str(id) == skip or not ledger.accepts(id, good):
 			continue
-		if ledger.holder_free(id) - board.in_transit_to(good, "holder", id) >= maxi(1, qty):
+		if drop_room(sim, str(id), good) >= maxi(1, qty):
 			return str(id)
 	return ""
 
@@ -226,4 +259,4 @@ static func users_line(sim, hub: String) -> String:
 		parts.append("%d house%s" % [int(u["houses"]), "" if int(u["houses"]) == 1 else "s"])
 	if int(u["camps"]) > 0:
 		parts.append("%d Camp%s" % [int(u["camps"]), "" if int(u["camps"]) == 1 else "s"])
-	return ("Hub for " + " · ".join(parts)) if not parts.is_empty() else "No building uses this hub yet"
+	return ("Nearest store for " + " · ".join(parts)) if not parts.is_empty() else "No building is nearest to it yet"

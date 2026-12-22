@@ -9,7 +9,9 @@ const StateBar=preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip=preload("res://scripts/ui/components/goods_chip.gd")
 const WOOD_ORDER := ["planks","fuel","construction"]
 const WOOD_COLORS := {"planks":Color("#c9a45c"),"fuel":Color("#d98c4a"),"construction":Color("#6f93b5")}
-const MODES := ["Numbers","Storage"]
+const TownNeeds=preload("res://scripts/ui/town_needs.gd")
+const MODES := ["Numbers","Storage","Needs"]
+const NEEDS_MODE := 2
 signal focus(point: Vector3)
 signal open_tab(tab: String)
 signal mode_changed(index: int)
@@ -19,6 +21,7 @@ var panel: PanelContainer
 var mode := 0
 var numbers_box: VBoxContainer
 var storage_box: VBoxContainer
+var needs_box: VBoxContainer
 var forecast_label: Label
 var _key := ""
 
@@ -50,6 +53,9 @@ func _ready() -> void:
 	storage_box=VBoxContainer.new()
 	storage_box.add_theme_constant_override("separation",4)
 	col.add_child(storage_box)
+	needs_box=VBoxContainer.new()
+	needs_box.add_theme_constant_override("separation",6)
+	col.add_child(needs_box)
 	panel.hide()
 	set_mode(0)
 
@@ -57,12 +63,20 @@ func set_mode(index: int) -> void:
 	mode=clampi(index,0,MODES.size()-1)
 	numbers_box.visible=mode==0
 	storage_box.visible=mode==1
+	needs_box.visible=mode==NEEDS_MODE
 	_key=""
 	mode_changed.emit(mode)
 
 ## The storage meter on the HUD opens this sheet on its Storage view.
 func focus_storage() -> void:
-	set_mode(1)
+	_focus_mode(1)
+
+## The needs line on the HUD opens this sheet on its Needs view.
+func focus_needs() -> void:
+	_focus_mode(NEEDS_MODE)
+
+func _focus_mode(index: int) -> void:
+	set_mode(index)
 	var scroll := panel.get_child(0) as ScrollContainer
 	if scroll != null:
 		scroll.set_deferred("scroll_vertical", 0)
@@ -105,7 +119,9 @@ func _row(parent: Control,good: String,text: String,source: Dictionary) -> Butto
 
 ## Tapping a row reaches its source: a point to look at, or the tab that owns it.
 func _tapped(source: Dictionary) -> void:
-	if str(source.get("open","")) != "":
+	if str(source.get("act","")) == "store":
+		build_store.emit()
+	elif str(source.get("open","")) != "":
 		open_tab.emit(str(source["open"]))
 	elif source.has("point"):
 		focus.emit(source["point"])
@@ -158,15 +174,30 @@ func _build_storage(world) -> void:
 		else:
 			_row(storage_box,str(l["good"]),"Keep %s at %d · now %d%s" % [str(l["good"]),int(l["limit"]),int(l["stock"])," · paused" if bool(l["reached"]) else ""],l)
 
+## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
+func _build_needs(rows: Array) -> void:
+	_clear(needs_box)
+	if rows.is_empty():
+		_label(needs_box,TownNeeds.ALL_WELL,17)
+		return
+	for need in rows:
+		var row:=_row(needs_box,str(need.get("good","")),"%s\n→ %s" % [need["text"],need["fix"]],need)
+		row.clip_text=false
+		row.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		row.custom_minimum_size.y=60
+
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel
 	if not show_panel:
 		return
-	var key:=var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
+	var needs: Array=world.town_needs.rows(world.sim) if mode==NEEDS_MODE else []
+	var key:=var_to_str([mode,needs]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
 	if key==_key:
 		return
 	_key=key
-	if mode==0:
+	if mode==NEEDS_MODE:
+		_build_needs(needs)
+	elif mode==0:
 		_build_numbers(world)
 	else:
 		_build_storage(world)

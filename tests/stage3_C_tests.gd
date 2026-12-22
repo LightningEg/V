@@ -400,7 +400,7 @@ func _save_v33(world: World) -> void:
 	world.sim.housing.arrivals_on_day = 1
 	world.sim.housing.last_arrival_day = 2
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 34 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 35 retains previous save readers")
 	check(base["housing"]["arrivals"] == 1 and base["housing"]["migrants"] == {"fixture_village": 3}, "the growth counters are saved (%s)" % str(base["housing"]))
 	var back := Save.decode(base.duplicate(true), cfg)
 	check(not back.is_empty() and back["data"]["housing"]["migrants"] == {"fixture_village": 3} and back["data"]["housing"]["arrivals"] == 1, "and load back")

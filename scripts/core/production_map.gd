@@ -224,7 +224,7 @@ static func station_reason(sim, st) -> String:
 				if sim.inventory.accepts(hid, product):
 					free += sim.inventory.holder_free(hid)
 			if free <= 0:
-				return "Output full: storage has no room for %s — build or upgrade a warehouse" % good_name(content, product)
+				return "Output full: storage has no room for %s — build or upgrade a Warehouse" % good_name(content, product)
 			# Stage 1: processed goods may not take the storage room the pending claim or plan still needs.
 			if not sim.job_board.RAW.has(product) and sim.job_board.processed_room(sim.job_board.pending_need()) <= 0:
 				return "%s wait at the %s: storage room is kept for %s" % [good_name(content, product), bname.to_lower(), saving_words(sim, content)]

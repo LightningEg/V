@@ -1,0 +1,193 @@
+extends RefCounted
+## Owner, 2026-12-22: "when I open the build tab, I have no idea what things does ... what is the input, what
+## is the output". What a building is for, what goes in, what comes out and how fast, in plain words, read
+## straight from the content files, so the Build tab, the placing bar and the tapped building all agree with
+## the game. Pure functions: nothing here changes the game.
+const Content = preload("res://scripts/core/content.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
+const STORES := ["depot", "warehouse"]
+
+static func spec(content: Dictionary, kind: String) -> Dictionary:
+	return Content.building(content, kind)
+
+static func name_of(content: Dictionary, kind: String) -> String:
+	return ProductionMap.building_name(content, kind)
+
+## One sentence: what it is for.
+static func about(content: Dictionary, kind: String) -> String:
+	return str(spec(content, kind).get("about", ""))
+
+static func level(content: Dictionary, kind: String, at: int) -> Dictionary:
+	var levels: Array = spec(content, kind).get("levels", [])
+	return levels[at - 1] if at >= 1 and at <= levels.size() else {}
+
+## The recipe a new building of this kind starts with ({} when it makes nothing).
+static func recipe(content: Dictionary, kind: String) -> Dictionary:
+	var recipes: Array = spec(content, kind).get("recipes", [])
+	return Content.recipe(content, str(recipes[0])) if not recipes.is_empty() else {}
+
+static func _number(value: float) -> String:
+	return str(snappedf(value, 0.1)).trim_suffix(".0")
+
+## How many units one Maker makes in a minute at normal speed.
+static func per_minute(record: Dictionary) -> float:
+	var out := 0
+	for good in record.get("outputs", {}):
+		out += int(record["outputs"][good])
+	return 60.0 * float(out) / maxf(0.1, float(record.get("work_seconds", 1.0)))
+
+static func rate_line(content: Dictionary, kind: String) -> String:
+	var record := recipe(content, kind)
+	if record.is_empty():
+		return ""
+	var good := str(record["outputs"].keys()[0])
+	return "About %s %s a minute for each Maker" % [_number(per_minute(record)), ProductionMap.good_name(content, good).to_lower()]
+
+## What a building without a recipe gives, for the Build card: "Holds 200 goods", "Beds for 4", ...
+static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String:
+	var l := level(content, kind, at)
+	match str(spec(content, kind).get("role", "")):
+		"holder":
+			return "Holds %d goods" % int(l["capacity"]) + (" until its cart takes them" if kind == "drop_point" else "")
+		"house":
+			return "Beds for %d · uses %s" % [int(l["beds"]), _daily_words(content, kind, at)]
+		"camp":
+			return "Work for %d Gatherer%s · holds %d goods" % [int(l["slots"]), "" if int(l["slots"]) == 1 else "s", int(l["capacity"])]
+		"market":
+			return "%d trade route%s" % [int(l["routes"]), "" if int(l["routes"]) == 1 else "s"]
+		"station":
+			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
+	return ""
+
+## What a house uses each day at a level.
+static func supplies(content: Dictionary, kind: String, at: int = 1) -> Dictionary:
+	var daily: Dictionary = content["tiers"].get("house_daily_supplies", {})
+	return daily.get("shelter" if kind == "shelter" else "house_%d" % at, {})
+
+## "4 food, 2 water a day", with goods used less often named with their days.
+static func _daily_words(content: Dictionary, kind: String, at: int) -> String:
+	var every: Dictionary = content["tiers"].get("house_supply_every_days", {})
+	var daily: PackedStringArray = []
+	var rare: PackedStringArray = []
+	var goods := supplies(content, kind, at)
+	for good in goods:
+		var words := "%d %s" % [int(goods[good]), ProductionMap.good_name(content, str(good)).to_lower()]
+		if int(every.get(good, 1)) > 1:
+			rare.append("%s every %d days" % [words, int(every[good])])
+		else:
+			daily.append(words)
+	return ", ".join(PackedStringArray([", ".join(daily) + " a day"]) + rare)
+
+## "Who works here", so nobody builds a Sawmill and waits for it to run by itself.
+static func worker_line(content: Dictionary, kind: String) -> String:
+	match str(spec(content, kind).get("role", "")):
+		"station":
+			return "Needs a Maker to run it, or stand there yourself"
+		"camp":
+			return "Needs a Gatherer (People)"
+		"market":
+			return "Needs a Trader (People)"
+	return "Runs by itself" if kind == "drop_point" else ""
+
+## Where a good comes from: "trees", "Sawmill", "berry bushes or Farm".
+static func source_words(content: Dictionary, good: String) -> String:
+	var from: PackedStringArray = []
+	for maker in ProductionMap.makers(content, good):
+		from.append(str(maker["from"]) if maker["type"] == "gather" else name_of(content, str(maker["building"])))
+	return " or ".join(from) if not from.is_empty() else "trade"
+
+## What a good is for, short: "tools, metal · building and upgrades · houses" (`most` recipes at the most).
+static func use_words(content: Dictionary, good: String, most: int = 3) -> String:
+	var made: PackedStringArray = []
+	var parts: PackedStringArray = []
+	for user in ProductionMap.users(content, good):
+		match str(user["type"]):
+			"recipe":
+				var word := "packs" if bool(user.get("gear", false)) else ProductionMap.good_name(content, str(user["product"])).to_lower()
+				if made.size() < most and not made.has(word):
+					made.append(word)
+			"build":
+				parts.append("building")
+			"house":
+				parts.append("houses, every day")
+			"heating":
+				parts.append("winter heating")
+			"trade":
+				parts.append("selling")
+	if not made.is_empty():
+		parts.insert(0, "making " + ", ".join(made))
+	return " · ".join(parts) if not parts.is_empty() else "keeping"
+
+## The lines behind "More" on a Build card: inputs, output, workers, levels.
+static func details(content: Dictionary, kind: String) -> Array:
+	var out: Array = []
+	var record := recipe(content, kind)
+	for good in record.get("inputs", {}):
+		out.append("%s comes from: %s" % [ProductionMap.good_name(content, str(good)), source_words(content, str(good))])
+	for good in record.get("outputs", {}):
+		out.append("%s is for: %s" % [ProductionMap.good_name(content, str(good)), use_words(content, str(good))])
+	if spec(content, kind).get("recipes", []).size() > 1:
+		out.append("Can also make packs: pick the recipe on its card")
+	var who := worker_line(content, kind)
+	if who != "":
+		out.append(who)
+	if kind == "drop_point":
+		out.append("No Warehouse yet? The cart uses the nearest Depot or HQ")
+	if kind in STORES or kind == "camp":
+		out.append("Everyone shares all storage, wherever it stands")
+	for at in range(2, spec(content, kind).get("levels", []).size() + 1):
+		out.append("Level %d: %s" % [at, gain_line(content, kind, at)])
+	return out
+
+## What a level brings over the one before: "holds 350 (+150)", "2 Makers at once", ...
+static func gain_line(content: Dictionary, kind: String, at: int) -> String:
+	var l := level(content, kind, at)
+	var before := level(content, kind, at - 1)
+	if l.is_empty() or before.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d trade routes (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
+		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
+			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
+	if str(spec(content, kind).get("role", "")) == "house":
+		var more: PackedStringArray = []
+		var had := supplies(content, kind, at - 1)
+		for good in supplies(content, kind, at):
+			if not had.has(good):
+				more.append(ProductionMap.good_name(content, str(good)).to_lower())
+		if l.get("tier", "") != before.get("tier", ""):
+			parts.append("its people become %s" % str(l["tier"]).capitalize())
+		if not more.is_empty():
+			parts.append("also needs " + ", ".join(more))
+	return " · ".join(parts) if not parts.is_empty() else "works better"
+
+## Tapping a good on the top bar: how much, what is held back, made and used, where it comes from, what it is for.
+static func good_lines(sim, good: String, held: Dictionary) -> Array:
+	var content: Dictionary = sim.config["content"]
+	var stock := int(sim.inventory.stock_snapshot().get(good, 0))
+	var spend: int = sim.inventory.available(good)
+	var out: Array = []
+	var kept: PackedStringArray = []
+	if int(held.get("reserve", 0)) > 0:
+		kept.append("%d kept as the town's reserve" % int(held["reserve"]))
+	if int(held.get("sites", 0)) > 0:
+		kept.append("%d promised to building sites" % int(held["sites"]))
+	out.append("%d in storage" % stock + (" · %d free to spend" % spend if spend != stock else ""))
+	if not kept.is_empty():
+		out.append(" · ".join(kept))
+	var row: Dictionary = sim.facts.good_row(good)
+	if float(row["made_per_day"]) > 0.0 or float(row["used_per_day"]) > 0.0:
+		var pace := "Each day: %s made, %s used" % [_number(float(row["made_per_day"])), _number(float(row["used_per_day"]))]
+		if float(row["used_per_day"]) > float(row["made_per_day"]):
+			pace += " · lasts %s days" % _number(maxf(0.0, float(row["cover_days"])))
+		out.append(pace)
+	var from: PackedStringArray = []
+	for maker in ProductionMap.makers(content, good):
+		if maker["type"] == "gather":
+			from.append(str(maker["from"]))
+		else:
+			var standing: int = sim.settlement.building_count(str(maker["building"]))
+			from.append("%s (%s)" % [name_of(content, str(maker["building"])), "you have %d" % standing if standing > 0 else "not built yet"])
+	out.append("Get it from: " + (" or ".join(from) if not from.is_empty() else "trade"))
+	out.append("Used for: " + use_words(content, good))
+	return out

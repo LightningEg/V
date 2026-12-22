@@ -88,3 +88,7 @@ props for the input/output piles), plus three CC0 KayKit parts re-coloured to th
 ### 2026-12-10 · Build card thumbnails
 
 The transparent 128 px thumbnails in `assets/ui/thumbs/` render Outpost's existing level-one GLBs and the current procedural meshes for buildings without a GLB. Regenerate with `tools/assets/render_build_thumbnails.gd` in Godot GL Compatibility with a display or Xvfb. All geometry and materials come from this repository.
+
+### 2026-12-22 · Warehouse, Drop point, cart and missing thumbnails
+
+The Warehouse hall, the Drop point landing, the cart and the signs on Loom, Bakery, Brickworks, Tailor, Quarry and Flax field are original procedural meshes in `scripts/view/field_art.gd` and `scripts/view/cart_view.gd`. Eight new thumbnails come from `tools/assets/render_build_thumbnails.gd`. No third-party source.

@@ -3,7 +3,7 @@ extends VBoxContainer
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
 ## {title, badge, lines:[str], recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
-##  steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], buttons:[{id,caption,primary,disabled}]}
+##  steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_note (a line above them), buttons:[{id,caption,primary,disabled}]}
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
@@ -123,6 +123,8 @@ func _build() -> void:
 		r.add_child(bar)
 	var chips: Array = model.get("chips", [])
 	if not chips.is_empty():
+		if str(model.get("chips_note", "")) != "":
+			_label(str(model["chips_note"]), 15).add_theme_color_override("font_color", Color("#bcd3e2"))
 		var r := _row()
 		r.name = "Chips"
 		if str(model.get("chips_label", "")) != "":

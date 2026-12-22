@@ -250,6 +250,11 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		bar.add_child(rect)
 		rects[key]=rect
+	# Owner, 2026-12-22: what a job does is on the screen, not in a tooltip a phone never shows.
+	var help:=_line(middle,str(JOB_HELP[role]).left(1).to_upper()+str(JOB_HELP[role]).substr(1),14)
+	help.name="Help"
+	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	help.custom_minimum_size.x=60
 	var status:=_line(middle,"",15)
 	status.add_theme_color_override("font_color",Color("#b1bdb0"))
 	status.clip_text=true
@@ -355,9 +360,10 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		row["bar_box"].visible=float(shares["working"])+float(shares["walking"])+float(shares["waiting"])>0.0
 		row["bar_box"].tooltip_text=_activity_text(role,info,n)
 		var status: Label=row["capacity"]
-		var reason:=str(info.get("top_reason","")) if n>0 else ""
+		# A short pause between two jobs is no news: name a reason only once it costs real time.
+		var reason:=str(info.get("top_reason","")) if n>0 and float(shares["waiting"])>=0.2 else ""
 		if reason!="":
-			status.text="waiting: "+reason
+			status.text="%d%% of the day waiting: %s" % [roundi(float(shares["waiting"])*100.0),reason]
 			status.add_theme_color_override("font_color",Color("#e1c18a"))
 		else:
 			status.text=_short_capacity(role,capacity.get(role,{}))

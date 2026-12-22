@@ -1,0 +1,211 @@
+extends SceneTree
+## Owner, 2026-12-22: "when I open the build tab, I have no idea what things does ... what's needed from me".
+## Build cards say what a building is for, what goes in, what comes out, how fast and what it costs; the Needs
+## list names what is stuck and one way out; a tapped good explains itself; a full bag points to a drop-off.
+const MAIN = preload("res://scenes/main.tscn")
+const World = preload("res://scripts/world/bootstrap_world.gd")
+const Info = preload("res://scripts/ui/building_info.gd")
+const Needs = preload("res://scripts/ui/town_needs.gd")
+const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
+const CardData = preload("res://scripts/ui/card_data.gd")
+const Content = preload("res://scripts/core/content.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+var n := 0
+var fail := 0
+var world: World
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, caption: String) -> void:
+	n += 1
+	if ok:
+		print("PASS: ", caption)
+	else:
+		fail += 1
+		printerr("FAIL: ", caption)
+
+func _run() -> void:
+	root.size = Vector2i(540, 960)
+	world = MAIN.instantiate() as World
+	world.autosave_enabled = false
+	world.save_path = "user://friendly-ui-test.dat"
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	for i in 3:
+		await process_frame
+	world.close_guide()
+	world.set_free_play(true)
+	_info()
+	await _build_cards()
+	await _needs()
+	_good()
+	_full_bag()
+	_placing()
+	_people()
+	world.queue_free()
+	await process_frame
+	print("Friendly UI: %d/%d" % [n - fail, n])
+	quit(0 if fail == 0 else 1)
+
+func put(kind: String, section := Vector2i(1, 1)) -> int:
+	var sim = world.sim
+	for y in range(section.y * 8, section.y * 8 + 8):
+		for x in range(section.x * 8, section.x * 8 + 8):
+			if sim.settlement.preview(kind, Vector2i(x, y), false)["ok"]:
+				for good in sim.settlement.cost(kind):
+					sim.inventory.receive_worker(good, int(sim.settlement.cost(kind)[good]))
+				if sim.settlement.place(kind, Vector2i(x, y), false):
+					sim.sync_stations()
+					sim.housing.refresh()
+					return sim.settlement.buildings.size() - 1
+	return -1
+
+func _info() -> void:
+	var content: Dictionary = world.config["content"]
+	var told := true
+	var paced := true
+	for b in content["buildings"]["buildings"]:
+		var kind := str(b["id"])
+		told = told and Info.about(content, kind).length() > 10
+		var recipe := Info.recipe(content, kind)
+		if recipe.is_empty():
+			continue
+		var made := 0
+		for good in recipe["outputs"]:
+			made += int(recipe["outputs"][good])
+		paced = paced and absf(Info.per_minute(recipe) * float(recipe["work_seconds"]) / 60.0 - made) < 0.001 and Info.rate_line(content, kind) != ""
+	check(told, "every building says what it is for")
+	check(paced, "the rate on a card is the recipe's own output and work time")
+	check(Info.gives_line(content, "warehouse") == "Holds 200 goods" and Info.gives_line(content, "shelter").begins_with("Beds for 2"), "stores and homes say what they give")
+	var gains := true
+	for kind in ["depot", "warehouse", "drop_point", "sawmill", "house", "camp", "trading_post"]:
+		for at in range(2, Info.spec(content, kind)["levels"].size() + 1):
+			gains = gains and Info.gain_line(content, kind, at) not in ["", "works better"]
+	check(gains, "every level of the common buildings says what it adds")
+
+func _build_cards() -> void:
+	world.set_management(true, "build")
+	world._update_hud()
+	await process_frame
+	var panel = world.strategy_panel
+	var content: Dictionary = world.config["content"]
+	var said := true
+	var named := true
+	var thumbs := true
+	for kind in panel.card_parts:
+		if not world.settlement.spec(kind).is_empty():
+			var parts: Dictionary = panel.card_parts[kind]
+			said = said and parts["about"].text == Info.about(content, kind) and parts["gives"].text != ""
+			named = named and parts["title"].text.to_lower().begins_with(Info.name_of(content, kind).to_lower())
+			thumbs = thumbs and ResourceLoader.exists("res://assets/ui/thumbs/%s.png" % kind)
+	check(panel.card_parts.has("warehouse") and panel.card_parts.has("drop_point"), "Warehouse and Drop point can be built")
+	check(said, "every Build card says what the building does and what you get")
+	check(named, "cards use the building's own name")
+	check(thumbs, "every card has a picture")
+	var words := ""
+	for child in panel.card_parts["sawmill"]["recipe"].get_children():
+		if child is Label:
+			words += child.text + " "
+	check(words == "2 wood → 1 planks ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
+	var sawmill: Dictionary = panel.card_parts["sawmill"]
+	check(not sawmill["details"].visible, "details stay folded")
+	sawmill["more"].pressed.emit()
+	check(sawmill["details"].visible and sawmill["details"].text.contains("Wood comes from") and sawmill["details"].text.contains("Planks is for") and sawmill["details"].text.contains("Level 2"), "More tells where inputs come from, what the output is for and what levels bring")
+	check(not world.build_mode.active, "opening More does not start placing")
+	panel._show_view("store")
+	await process_frame
+	await process_frame
+	var inside := true
+	for kind in ["warehouse", "drop_point", "depot"]:
+		var parts: Dictionary = panel.card_parts[kind]
+		var card: Control = parts["more"]
+		while not (card is Button and card != parts["more"]):
+			card = card.get_parent()
+		inside = inside and card.get_global_rect().grow(1.0).encloses(parts["why"].get_global_rect()) and card.get_global_rect().size.x <= 540.0
+	check(inside, "a card is as tall as what it says and fits a 540 px screen")
+	world.set_management(false)
+
+func _needs() -> void:
+	var sim = world.sim
+	for i in range(sim.workers.size()):
+		sim.workers[i].house_id = "x"
+	check(Needs.collect(sim).is_empty(), "a town with nothing stuck needs nothing")
+	for w in sim.workers:
+		w.house_id = ""
+	var rows: Array = Needs.collect(sim)
+	check(rows.size() == 1 and rows[0]["key"] == "beds" and rows[0]["fix"] != "", "people without a bed are named with a way out")
+	var mill := put("sawmill")
+	check(mill >= 0, "fixture: a sawmill nobody works at")
+	rows = Needs.collect(sim)
+	check(rows.any(func(r): return str(r["key"]).begins_with("station:sawmill") and r["text"].contains("Sawmill stopped")), "a stopped workplace is named")
+	world.town_needs.clear()
+	check(not world.town_needs.rows(sim).any(func(r): return str(r["key"]).begins_with("station:")), "a workplace that only just paused is not news yet")
+	sim.clock.ticks += int(Needs.SETTLE_SECONDS / sim.clock.step_seconds) + 5
+	check(world.town_needs.rows(sim).any(func(r): return str(r["key"]).begins_with("station:")), "one that stays stopped is")
+	var free: int = sim.inventory.free_storage()
+	sim.inventory.receive_worker("scrap", free)
+	rows = Needs.collect(sim)
+	check(rows[0]["key"] == "storage" and rows[0]["text"].contains("full"), "full storage comes first")
+	var before := var_to_str([sim.inventory.stock_snapshot(), sim.inventory.available("wood"), sim.settlement.plans, sim.clock.ticks])
+	Needs.collect(sim)
+	check(before == var_to_str([sim.inventory.stock_snapshot(), sim.inventory.available("wood"), sim.settlement.plans, sim.clock.ticks]), "reading the needs changes nothing")
+	sim.clock.ticks += 10
+	world._update_hud()
+	await process_frame
+	await process_frame
+	check(world.hud.needs_button.visible and world.hud.needs_button.text.contains("Storage is full"), "the top bar names the most urgent need")
+	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 190.0, "free play still has no goal row, and the top bar stays under 190 px (%d)" % int(world.hud.top_panel.size.y))
+	world.hud.needs_requested.emit()
+	await process_frame
+	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Facts → Needs with a row for each")
+	(world.facts_panel.needs_box.get_child(0) as Button).pressed.emit()
+	check(world.hud.management_tab == "build", "tapping the full-storage row opens Build on its stores")
+	world.set_management(false)
+	sim.inventory.discard_surplus("scrap", "stock", 60)
+
+func _good() -> void:
+	var text := "\n".join(PackedStringArray(Info.good_lines(world.sim, "planks", {"reserve": 3})))
+	check(text.contains("in storage") and text.contains("Sawmill (you have 1)") and text.contains("Used for:") and text.contains("3 kept"), "a tapped good says how much, where from and what for")
+	world.hud.good_requested.emit("fuel")
+	check(world.hud.good_fact.text.begins_with("FUEL") and world.hud.good_fact.text.contains("Kiln (not built yet)"), "and names the building you still need")
+	world.hud.good_popup.hide()
+
+func _full_bag() -> void:
+	var sim = world.sim
+	world.settlement.owned[Vector2i(2, 1)] = true
+	var at := put("drop_point", Vector2i(2, 1))
+	check(at >= 0, "fixture: a Drop point on the next section")
+	var b: Dictionary = world.settlement.buildings[at]
+	var drop: String = world.settlement.holder_id("drop_point", b["anchor"])
+	var card: Dictionary = CardData.building(world, at, false)
+	sim.carts.step(0.1)
+	card = CardData.building(world, at, false)
+	check(card["title"] == "Drop point" and str(card["lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
+	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
+	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})
+	var spot: Dictionary = world.nearest_dropoff()
+	check(spot.get("id", "") == drop, "the nearest place that takes cargo is the Drop point")
+	check(world._full_bag_line().contains("Drop point") and world._full_bag_line().contains(" m "), "a full bag names it and how far it is")
+	world._update_dropoff_arrow()
+	check(world._dropoff_arrow != null and world._dropoff_arrow.visible, "and an arrow on the ground points there")
+	world.place_hero(sim.inventory.holder_position(drop))
+	world._update_dropoff_arrow()
+	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
+	check(world.deposit() and sim.inventory.holder_total(drop) > 0 and world.notice.contains("cart"), "dropping there says the cart takes it on")
+
+func _placing() -> void:
+	check(world.begin_build_mode("warehouse") and world.build_mode.purpose.visible and world.build_mode.purpose.text.contains("Holds 200 goods"), "placing a building still says what it does")
+	check(not world._auto_suggest_placement, "nothing drags a Warehouse away from where you want it")
+	world.cancel_build_mode()
+
+func _people() -> void:
+	world.set_management(true, "faction")
+	world._update_hud()
+	var shown := true
+	for role in world.faction_panel.job_rows:
+		var help := (world.faction_panel.job_rows[role]["root"] as Node).find_child("Help", true, false) as Label
+		shown = shown and help != null and help.visible and help.text.length() > 5
+	check(shown, "every job says what it does on the screen")
+	world.set_management(false)

@@ -380,6 +380,9 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		return "buildings.%s: invalid size" % id
 	if not b.get("role") in BUILDING_ROLES or not b.get("requires_blueprint") is bool:
 		return "buildings.%s: invalid role or requires_blueprint" % id
+	# Owner (2026-12-22): every building says in one plain sentence what it is for (Build tab, cards).
+	if not b.get("about") is String or str(b["about"]).strip_edges().is_empty() or str(b["about"]).length() > 100:
+		return "buildings.%s: needs an about sentence (100 characters at most)" % id
 	# Owner (2026-12-20): every blueprint can be bought at HQ with goods from storage.
 	var bp_cost: Variant = b.get("blueprint_cost")
 	if b["requires_blueprint"] != (bp_cost != null):

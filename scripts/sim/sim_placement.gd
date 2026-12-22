@@ -2,6 +2,7 @@ extends RefCounted
 ## Read-only suggestions and facts for the placement view.
 const Rules := preload("res://scripts/core/slice_rules.gd")
 const Content := preload("res://scripts/core/content.gd")
+const Hubs := preload("res://scripts/sim/sim_hubs.gd")
 const COMPARISON_RADIUS := 16.0
 const FRAME_BUDGET_US := 2200
 
@@ -192,7 +193,7 @@ func _route_context() -> Array:
 	var posts: Dictionary = {}
 	for id in sim.inventory.holder_ids():
 		var point: Vector3 = sim.job_board.holder_point(id)
-		if id == "hq" or str(id).begins_with("depot_"):
+		if Hubs.is_hub(str(id)):
 			stores[point] = true
 		var stock: Dictionary = sim.inventory.holder_stock(id)
 		for good in inputs:

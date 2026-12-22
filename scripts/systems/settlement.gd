@@ -15,7 +15,9 @@ const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):
 ## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2)}
 ## Buildings that store goods (warehouse and the gathering huts) and the good a hut collects.
-const HOLDER_KINDS := ["depot","camp"]
+const HOLDER_KINDS := ["depot","warehouse","drop_point","camp"]
+## The stores goods stay in (hubs). A Drop point only passes goods on, a Camp only collects them.
+const STORE_KINDS := ["depot","warehouse"]
 ## A Camp stores the raw goods people gather (M1-06); a warehouse takes everything.
 const CAMP_GOODS := ["wood","scrap","food"]
 var ledger: Ledger
@@ -246,7 +248,7 @@ func claim_held_for_houses(assigned: bool, can_pay: Callable = Callable(), house
 func claim_waits_for_goods(assigned: bool, can_pay: Callable = Callable()) -> bool:
 	# Automatic stockpiling stays opt-in through the original opening.
 	# This policy never restricts direct purchases on the map.
-	if not has_building("depot") or not opening_complete(assigned):
+	if not has_store() or not opening_complete(assigned):
 		return false
 	for section in owned:
 		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
@@ -933,7 +935,7 @@ func _register_holder(building: Dictionary) -> void:
 func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
-	if building["kind"]=="depot" and section_of(building["anchor"])==Vector2i(1,2):
+	if building["kind"] in STORE_KINDS and section_of(building["anchor"])==Vector2i(1,2):
 		capacity+=20
 	return capacity
 
@@ -991,7 +993,7 @@ func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
 	var best:=worker_path(from,HQ)
 	var distance:=route_length(from,best) if not best.is_empty() else INF
 	for b in buildings:
-		if b["kind"]!="depot":
+		if not b["kind"] in STORE_KINDS:
 			continue
 		var candidate:=worker_path(from,b["access"])
 		if candidate.is_empty():
@@ -1115,6 +1117,10 @@ func all_goals() -> Array:
 	for section in EXTRA_GOALS:
 		result.append_array(EXTRA_GOALS[section].values())
 	return result
+
+## A Depot or a Warehouse stands (the town has storage besides HQ).
+func has_store() -> bool:
+	return STORE_KINDS.any(func(kind): return has_building(kind))
 
 func depot_count() -> int:
 	var count:=0

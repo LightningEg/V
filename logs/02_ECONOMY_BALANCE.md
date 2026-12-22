@@ -95,3 +95,11 @@ Review that led to these changes: `logs/10_GAMEPLAN.md` §3 (tool deadlock at Se
 - **E6** HQ storage `economy.hq_tier_bonus`: +40 at Settlers, +40 at Engineers (80 → 120 → 160). Never shrinks; applied on the tier event and before holder stock is restored from a save.
 - **Resource nodes** (`gather.nodes`): reach 2.6 m; wood start 20 / node 10 / a cut tree is gone and a new one sprouts in the forest after 3 days (`regrow_days`; the three starting trees regrow in place); scrap start 20 / node 8 / 3 new piles a day in the scrap regions, cap 34, never regrows; food start 15 / node 6 / refills after 2 days. Per-region counts are in `sim_fields.gd` `SECTION_MIX` (forest 30 trees, scrap regions 18 piles, farmland 10 on its outer half + woodland 2 bushes). Totals at a new game: about 60+300 wood, 60+144 scrap, 45+72 food.
 - E5 (caravan prices) and E8 (this table) only documented; no numbers changed. *[historical: superseded by "Current rule (2026-12-08)" above]*
+
+## Warehouse and Drop point (2026-12-22)
+| Building | Size | L1 | L2 | L3 |
+|---|---|---|---|---|
+| Warehouse | 2×3 | 30 wood + 16 scrap, holds 200 | 16 planks + 12 scrap, holds 350 | 20 planks + 8 metal, holds 500 |
+| Drop point | 1×1 | 8 wood + 4 scrap, holds 24 | 4 planks + 4 scrap, holds 36 | 6 planks + 2 metal, holds 48 |
+
+A Drop point's cart leaves 3 s after goods arrive (at once when full), carries everything there, walks at worker speed and prefers the nearest Warehouse with room, then the nearest Depot or HQ. Both kinds count towards the shared storage limit. The Depot is unchanged (40/80/140). Capacity per good spent is better than the Depot's; pacing was not measured with the long bot runs.

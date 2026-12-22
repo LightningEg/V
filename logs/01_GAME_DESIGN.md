@@ -4,6 +4,8 @@
 
 [Current control guide and proposed next steps](16_OUTPOST_GAMEPLAN.md). These implemented changes supersede older conflicting instructions.
 
+- **2026-12-22:** Build shows one full-width card per building with its purpose, inputs → output, rate per Maker, cost by name and a More fold (where inputs come from, what the output is for, what each level adds). **Warehouse** is the big store, **Depot** the small one, and a **Drop point** is a small landing whose own cart takes goods to the nearest Warehouse with room (else a Depot or HQ). Facts → **Needs** lists what is stuck with one way out; in free play the most urgent one is a tappable line on the top bar. Tapping a good on the top bar explains it. A full bag names the nearest drop-off and an arrow on the ground points there. People shows what each job does.
+
 - Manual movement allows one unit from every live node in 2 m per swing, nearest first up to capacity. Guided travel and combat suppress harvesting. Personal building work goes to one nearby target. Fetched station supplies stay reserved until used at a machine or explicitly returned to storage.
 - Inventory allows confirmed deletion of a chosen quantity from town stock or the backpack outside combat. Protected goods cannot be discarded. Build → Plans shows missing amounts and blocked placement reasons.
 - At HQ the hero can train Packing, Fieldcraft and Craftsmanship with surplus goods. The rank costs are 6 wood plus 4 scrap, then 4 planks plus 1 tool. Total bonuses at ranks I and II are 5 and 10 slots or 10% and 20% speed. Crafted packs stack separately.

@@ -133,3 +133,10 @@ The sim records a first visit when the hero reaches a revealed village’s stall
 Starter construction uses the normal placement and material checks through Build, including when the opening checklist is incomplete. The checklist also tracks readiness to claim land. Warehouses use the same footprint checks as other buildings and each registers an independent inventory holder. Funded normal placement queues a plan when the active site limit is reached, so construction remains within the save format's site bound.
 
 The hero and NPCs use separate navigation grids. Manual hero movement and guided hero paths share the same obstacle geometry. The HQ building, constructed buildings and construction sites are passable to the hero. NPC routes and job checks use access points and preserve building clearance. The hero uses the footprint perimeter and entrance reach. Warehouse actions use the specific holder in reach, and stopping near a machine works its recipe and moves inputs and outputs through the hero's backpack. Overlapping machine areas select one station. The follow camera starts at 14.5 m.
+
+## Storage routes and plain-language UI (2026-12-22, save schema 35)
+- `data/buildings.json`: every building needs an `about` sentence (validated, 100 characters at most).
+- `sim_carts.gd` owns one cart per Drop point. Goods on a cart leave the ledger through `move_out`/`settle_move`, like a Hauler's load. `sim_job_board` counts carts as in transit. Saved as top-level `carts`; schema 34 saves migrate to an empty list.
+- `sim_hubs.gd`: hubs are HQ, Depots and Warehouses. A Drop point is a place to put goods down, never a pickup hub. `settlement.has_store()` replaces checks for a Depot.
+- `building_info.gd` (pure) turns content into words for the Build cards, the placing bar, building cards and the tapped-good card. `town_needs.gd` lists what is stuck, from WhyChain, the ledger, sites, plans, houses and the forecast; waiting rows show after 12 s. Neither changes the sim.
+- `cart_view.gd` draws the carts. The HUD's good counts include cart loads; the storage meter does not.

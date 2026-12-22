@@ -104,11 +104,80 @@ static func building(parent: Node3D,kind: String,rect: Rect2,height: float) -> v
 		for i in range(3):
 			box(parent,"DoorRib",Vector3(width*0.57,0.065,0.11),Vector3(center.x,0.27+0.23*i,front+0.035),Color("#9aab8e"))
 		box(parent,"RoofMark",Vector3(width*0.7,0.025,0.21),pos+Vector3(0,height+0.19,0),Color("#d1b572"))
+	elif kind=="warehouse":
+		_warehouse(parent,rect,height)
+	elif kind=="drop_point":
+		_drop_point(parent,pos,height)
+	elif kind=="flax_field":
+		for i in range(4):
+			var z: float=rect.position.y+rect.size.y*(0.17+0.22*i)
+			box(parent,"FlaxRow",Vector3(width*0.86,0.34,0.34),Vector3(center.x,height+0.3,z),Color("#6d8d59"))
+			box(parent,"FlaxBloom",Vector3(width*0.8,0.09,0.22),Vector3(center.x,height+0.51,z),Color("#829eab"))
+	elif kind=="quarry":
+		for block in [[-0.26,-0.2,1.0,0.75],[0.22,-0.24,0.8,0.5],[0.02,0.16,1.15,0.4],[-0.3,0.28,0.6,0.55]]:
+			box(parent,"StoneBlock",Vector3(block[2],block[3],block[2]*0.8),pos+Vector3(block[0]*width,height+0.17+block[3]*0.5,block[1]*rect.size.y),Color("#b2b8a5"))
 	else:
 		box(parent,"WorkshopDoor",Vector3(width*0.42,1.45,0.08),Vector3(center.x,0.78,front),Color("#293c38"))
 		for side in [-1,1]:
 			box(parent,"WorkshopWindow",Vector3(width*0.18,0.38,0.08),Vector3(center.x+side*width*0.31,1.5,front),Color("#e0b870"))
 		taper(parent,"Exhaust",0.15,0.15,0.57,pos+Vector3(width*0.31,height+0.35,-rect.size.y*0.28),Color("#3e4b47"),8)
+		_trade_sign(parent,kind,pos,rect,height)
+
+## What this workplace makes, readable from outside (these kinds have no model of their own yet).
+static func _trade_sign(parent: Node3D,kind: String,pos: Vector3,rect: Rect2,height: float) -> void:
+	var top:=pos+Vector3(0,height+0.17,0)
+	var w:=rect.size.x
+	match kind:
+		"loom","tailor":
+			var tones: Array=["#efe3c2","#829eab","#c9a45c"] if kind=="loom" else ["#a0523c","#829eab","#e0c872"]
+			for i in range(3):
+				var roll:=taper(parent,"ClothRoll",0.24,0.24,w*0.5,top+Vector3(-w*0.12,0.24,-rect.size.y*0.28+i*0.55),Color(tones[i]),8)
+				roll.rotation.z=PI/2
+		"bakery":
+			taper(parent,"OvenChimney",0.42,0.3,1.0,top+Vector3(-w*0.24,0.5,-rect.size.y*0.2),Color("#a0523c"),8)
+			for i in range(3):
+				box(parent,"Loaf",Vector3(0.5,0.26,0.28),top+Vector3(-0.1+i*0.02,0.14,0.2+i*0.42),Color("#d6b04a"))
+		"brickworks":
+			taper(parent,"KilnStack",0.5,0.32,1.5,top+Vector3(-w*0.24,0.75,-rect.size.y*0.2),Color("#7d4a37"),8)
+			for i in range(3):
+				box(parent,"BrickPile",Vector3(1.2-0.3*i,0.22,0.7-0.12*i),top+Vector3(0.15,0.11+0.22*i,rect.size.y*0.24),Color("#a0523c"))
+
+## The big store: a long hall with a pitched roof, wide doors on both ends and crates at the wall.
+static func _warehouse(parent: Node3D,rect: Rect2,height: float) -> void:
+	var center:=rect.get_center()
+	var pos:=Vector3(center.x,0,center.y)
+	var long_x:=rect.size.x>rect.size.y
+	var span:=minf(rect.size.x,rect.size.y)
+	var length:=maxf(rect.size.x,rect.size.y)
+	var hall:=Node3D.new()
+	hall.name="WarehouseHall"
+	hall.position=pos
+	hall.rotation.y=PI/2 if long_x else 0.0
+	parent.add_child(hall)
+	var roof:=PrismMesh.new()
+	roof.size=Vector3(span+0.3,0.95,length+0.2)
+	mesh(hall,"PitchedRoof",roof,Vector3(0,height+0.64,0),material(Color("#5d7484")))
+	for i in range(3):
+		box(hall,"RoofRib",Vector3(span+0.36,0.1,0.14),Vector3(0,height+0.2,-length*0.33+length*0.33*i),Color("#d1b572"))
+	for side in [-1.0,1.0]:
+		box(hall,"HallDoor",Vector3(span*0.6,height*0.78,0.1),Vector3(0,height*0.39,side*(length*0.5+0.03)),Color("#364a40"))
+		for i in range(4):
+			box(hall,"DoorRib",Vector3(span*0.54,0.07,0.12),Vector3(0,0.3+0.42*i,side*(length*0.5+0.06)),Color("#9aab8e"))
+		for i in range(3):
+			box(hall,"HighWindow",Vector3(0.08,0.36,0.8),Vector3(side*(span*0.5+0.02),height*0.72,-length*0.3+length*0.3*i),Color("#e0b870"))
+
+## A small landing: an open deck with crates and a sign that points on to the Warehouse.
+static func _drop_point(parent: Node3D,pos: Vector3,height: float) -> void:
+	var deck:=height+0.17
+	box(parent,"CrateBig",Vector3(0.7,0.6,0.7),pos+Vector3(-0.42,deck+0.3,-0.4),Color("#b89a63"))
+	box(parent,"CrateSmall",Vector3(0.5,0.42,0.5),pos+Vector3(0.28,deck+0.21,-0.5),Color("#c9a45c"))
+	box(parent,"SignPost",Vector3(0.12,1.7,0.12),pos+Vector3(0.68,deck+0.85,0.55),Color("#6b5236"))
+	box(parent,"SignBoard",Vector3(0.95,0.42,0.1),pos+Vector3(0.52,deck+1.5,0.62),Color("#5d7484"))
+	var arrow:=PrismMesh.new()
+	arrow.size=Vector3(0.42,0.36,0.1)
+	var tip:=mesh(parent,"SignArrow",arrow,pos+Vector3(-0.12,deck+1.5,0.62),material(Color("#5d7484")))
+	tip.rotation.z=PI/2
+	box(parent,"SignMark",Vector3(0.6,0.08,0.03),pos+Vector3(0.5,deck+1.5,0.69),Color("#e4cf9c"))
 
 static func terrain(parent: Node3D) -> void:
 	var decor:=Node3D.new()
