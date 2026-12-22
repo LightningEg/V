@@ -199,7 +199,7 @@ func _ready() -> void:
 	scroll.add_child(cache_column)
 	cache_line = _line(cache_column,"",18,Color("#e8c681"))
 	display_button=_button(cache_column,"Display: balanced",func():display_command.emit(),48)
-	_line(cache_column,"Battery: 30 FPS, reduced detail. Balanced: 30 FPS. Detail: 60 FPS.",14)
+	_line(cache_column,"Battery: 30 FPS, reduced detail. Balanced: up to 60 FPS, adapts to the phone. Detail: 60 FPS, everything drawn.",14)
 	kind_select = OptionButton.new()
 	kind_select.custom_minimum_size.y=46
 	for kind in ["wood","scrap","food"]:

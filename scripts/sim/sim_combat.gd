@@ -91,8 +91,10 @@ static func _gap(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 func enemy_near(p: Vector3, radius: float) -> bool:
+	var most := radius * radius
 	for e in _enemies:
-		if _gap(e.position, p) <= radius:
+		var at: Vector3 = e.position
+		if (at.x - p.x) * (at.x - p.x) + (at.z - p.z) * (at.z - p.z) <= most:
 			return true
 	return false
 
@@ -853,11 +855,18 @@ func _step_people(delta: float) -> void:
 				w.request_role(job)
 	if _enemies.is_empty() and hiding.is_empty():
 		return
+	# Most people are far from the whole pack: one look at the box around it is enough for them.
+	var pack := Rect2()
+	for i in _enemies.size():
+		var at := Vector2(_enemies[i].position.x, _enemies[i].position.z)
+		pack = Rect2(at, Vector2.ZERO) if i == 0 else pack.expand(at)
+	var here: bool = sim.raids.here()
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.away:
 			continue
 		var scared := hiding.has(w.recruit_id)
-		if not sim.raids.here() or not enemy_near(w.position, float(cfg["people"]["calm" if scared else "fear"])):
+		var far := float(cfg["people"]["calm" if scared else "fear"])
+		if not here or not pack.grow(far + 0.01).has_point(Vector2(w.position.x, w.position.z)) or not enemy_near(w.position, far):
 			if scared:
 				hiding.erase(w.recruit_id)
 				w.sheltered = false

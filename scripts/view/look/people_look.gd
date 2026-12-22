@@ -35,10 +35,7 @@ static func refresh(view: Node3D) -> void:
 	on_clip(view, str(view.get("clip")))
 
 static func _hold(view: Node3D, tool: String) -> void:
-	var skeleton: Skeleton3D = null
-	for node in view.find_children("*", "Skeleton3D", true, false):
-		skeleton = node as Skeleton3D
-		break
+	var skeleton: Skeleton3D = view.skeleton_of()
 	if skeleton == null or skeleton.find_bone(SOCKET) < 0:
 		return
 	var holder := skeleton.get_node_or_null("LookHand") as BoneAttachment3D

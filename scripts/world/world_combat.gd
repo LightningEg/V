@@ -35,6 +35,7 @@ var _spare: Dictionary = {}
 var _towers: Dictionary = {} # anchor -> {node, figure, level, look, blow}
 var _runs: MeshInstance3D
 var _runs_key := "-"
+var _runs_town: Array = []
 var _shakes: Dictionary = {} # building anchor -> seconds left
 var _hurt_seen: Dictionary = {} # building anchor -> seconds its bar still shows
 var _arrow: MeshInstance3D
@@ -68,7 +69,19 @@ func reset() -> void:
 	_towers = {}
 	_shakes = {}
 	_hurt_seen = {}
+	for row in _moving:
+		if is_instance_valid(row["group"]):
+			if row["down"]:
+				row["group"].queue_free()
+			else:
+				row["group"].transform = Transform3D.IDENTITY
+	_moving = []
+	_ruins = {}
 	_raid_at = Vector3.INF
+	_missing = []
+	_seen_tick = -1
+	_arrow_tick = -1
+	_runs_town = []
 	build_nest_views()
 
 # --- nests ----------------------------------------------------------------------------------
@@ -164,7 +177,11 @@ func frame(delta: float) -> void:
 	var tick: int = sim.clock.ticks
 	var part: float = sim.step_progress_seconds() / sim.fixed_step
 	var middle: Vector3 = world.player.global_position
-	_sync_fighters()
+	# Who fights, and with what, changes only when the sim takes a step.
+	var step: bool = tick != _seen_tick or not _missing.is_empty()
+	_seen_tick = tick
+	if step:
+		_sync_fighters()
 	var rows: Array = []
 	for unit in _views.keys():
 		var view: FighterView = _views[unit]
@@ -174,9 +191,10 @@ func frame(delta: float) -> void:
 		view.show()
 		var rule: Dictionary = {}
 		if view.guard:
-			var weapon: Dictionary = sim.gear.weapon_of(unit.gun)
-			view.hold(str(weapon["kind"]))
-			rule = weapon
+			if step or view.weapon_rule.is_empty():
+				view.weapon_rule = sim.gear.weapon_of(unit.gun)
+				view.hold(str(view.weapon_rule["kind"]))
+			rule = view.weapon_rule
 		else:
 			rule = sim.combat.cfg["enemies"][unit.kind]
 		view.frame(tick, part, delta, rule)
@@ -206,19 +224,27 @@ func frame(delta: float) -> void:
 	bars.show_rows(rows, world.camera)
 	_frame_arrow()
 
+var _seen_tick := -1
+## Fighters without a figure yet: each costs a few ms on a phone, so a big wave gets them over several frames.
+var _missing: Array = []
+const NEW_A_FRAME := 2
+
 func _sync_fighters() -> void:
-	for unit in sim.raids.units:
-		if unit.is_alive() and not _views.has(unit):
-			_views[unit] = _figure(unit, false)
-			fighters_root.add_child(_views[unit])
-	for unit in sim.guards.units:
-		if not _views.has(unit):
-			_views[unit] = _figure(unit, true)
-			fighters_root.add_child(_views[unit])
+	var there := {}
+	_missing = []
+	for guard in [true, false]:
+		for unit in (sim.guards.units if guard else sim.raids.units):
+			there[unit] = true
+			if not _views.has(unit) and (guard or unit.is_alive()):
+				_missing.append([unit, guard])
+	for row in _missing.slice(0, NEW_A_FRAME):
+		_views[row[0]] = _figure(row[0], row[1])
+		fighters_root.add_child(_views[row[0]])
+	_missing = _missing.slice(NEW_A_FRAME)
 	for unit in _views.keys():
 		var view: FighterView = _views[unit]
 		# Dismissed guards go, dead ones lie down first; an attack that ended takes the rest with it.
-		if view.fallen < 0.0 and unit.is_alive() and not (sim.guards.units.has(unit) if view.guard else sim.raids.units.has(unit)):
+		if view.fallen < 0.0 and unit.is_alive() and not there.has(unit):
 			_views.erase(unit)
 			view.queue_free()
 
@@ -230,7 +256,11 @@ func view_of_guard(id: int) -> FighterView:
 
 # --- towers and walls -------------------------------------------------------------------------
 func _frame_towers(delta: float) -> void:
-	var key := WallRuns.key_of(world.settlement.buildings)
+	var town := [world.settlement.get_instance_id(), world.settlement.revision, world.settlement.buildings.size()]
+	var key := _runs_key
+	if town != _runs_town:
+		_runs_town = town
+		key = WallRuns.key_of(world.settlement.buildings)
 	if key != _runs_key:
 		_runs_key = key
 		_runs.mesh = WallRuns.build(world.settlement.buildings)
@@ -290,6 +320,63 @@ func _frame_buildings(delta: float, rows: Array) -> void:
 			if group != null:
 				group.position = Vector3.ZERO
 
+	_frame_moving(delta)
+
+## Buildings on their way up (just finished) or down (just destroyed): {group, middle, time, down, way}.
+var _moving: Array = []
+var _ruins: Dictionary = {} # anchors that fell, until their picture is taken over
+const RISE := 0.45
+const TUMBLE := 0.9
+
+## A finished building comes out of the ground with a small overshoot.
+func raise(anchor: Vector2i) -> void:
+	var group := _building_group(anchor)
+	var index: int = world.settlement.building_at_anchor(anchor)
+	if group == null or index < 0:
+		return
+	var c: Vector2 = world.settlement.buildings[index]["rect"].get_center()
+	_moving.append({"group": group, "middle": Vector3(c.x, 0, c.y), "time": 0.0, "down": false})
+	_pose_moving(_moving[-1])
+
+## The picture of a destroyed building stays for a moment and falls. False: it was only taken down or upgraded.
+func take_ruin(item: Dictionary, group: Node3D) -> bool:
+	if not _ruins.erase(item["anchor"]):
+		return false
+	for sign in group.find_children("*", "Label3D", true, false) + group.find_children("*", "Sprite3D", true, false):
+		sign.hide()
+	fighters_root.add_child(group)
+	var c: Vector2 = item["rect"].get_center()
+	var turn := float(absi(hash(item["anchor"])) % 628) / 100.0
+	_moving.append({"group": group, "middle": Vector3(c.x, 0, c.y), "time": 0.0, "down": true, "way": Vector3(cos(turn), 0, sin(turn)), "tall": 1.0 + minf(item["rect"].size.x, 4.0) * 0.45})
+	return true
+
+func _frame_moving(delta: float) -> void:
+	for row in _moving.duplicate():
+		row["time"] += delta
+		if not is_instance_valid(row["group"]):
+			_moving.erase(row)
+			continue
+		_pose_moving(row)
+		if row["time"] >= (TUMBLE if row["down"] else RISE):
+			_moving.erase(row)
+			if row["down"]:
+				row["group"].queue_free()
+			else:
+				row["group"].transform = Transform3D.IDENTITY
+
+func _pose_moving(row: Dictionary) -> void:
+	var pose := Transform3D.IDENTITY
+	if row["down"]:
+		var u := clampf(float(row["time"]) / TUMBLE, 0.0, 1.0)
+		var shake := sin(float(row["time"]) * 60.0) * 0.05 * (1.0 - u)
+		pose = Transform3D(Basis(row["way"], u * u * 0.32).scaled(Vector3(1.0, 1.0 - 0.45 * u * u, 1.0)), Vector3(shake, -float(row["tall"]) * u * u * 1.6, shake * 0.6))
+	else:
+		var u := clampf(float(row["time"]) / RISE, 0.0, 1.0)
+		var grown := 1.0 + 2.2 * pow(u - 1.0, 3.0) + 1.2 * pow(u - 1.0, 2.0) # past full height, then back
+		pose.basis = Basis.from_scale(Vector3(0.86 + 0.14 * minf(grown, 1.05), maxf(0.02, grown), 0.86 + 0.14 * minf(grown, 1.05)))
+	var middle: Vector3 = row["middle"]
+	(row["group"] as Node3D).transform = Transform3D(Basis(), middle) * pose * Transform3D(Basis(), -middle)
+
 func _building_group(anchor: Vector2i) -> Node3D:
 	for key in world._building_views:
 		if world._building_views[key]["item"]["anchor"] == anchor:
@@ -303,6 +390,19 @@ func _frame_arrow() -> void:
 		_arrow.name = "AttackArrow"
 		(_arrow.material_override as StandardMaterial3D).albedo_color = Color("#ef6a52")
 		_arrow.scale = Vector3.ONE * 1.5
+	if _arrow_tick != sim.clock.ticks:
+		_arrow_tick = sim.clock.ticks
+		_arrow_goal = _attack_goal()
+	var goal := _arrow_goal
+	_arrow.visible = goal.is_finite() and not world.overview.active and not world.build_mode.active
+	if _arrow.visible:
+		var way := Vector3(goal.x - world.player.global_position.x, 0, goal.z - world.player.global_position.z).normalized()
+		_arrow.position = Vector3(world.player.global_position.x, 0.13, world.player.global_position.z) + way * 1.9
+		_arrow.rotation.y = atan2(way.x, way.z)
+
+var _arrow_tick := -1
+var _arrow_goal := Vector3.INF
+func _attack_goal() -> Vector3:
 	var view: Dictionary = sim.raids.view()
 	var goal := Vector3.INF
 	if view["here"]:
@@ -318,11 +418,7 @@ func _frame_arrow() -> void:
 			goal = Vector3.INF
 	elif view["on"] and view["wait"] < 25.0:
 		goal = sim.raids.spawn_point()
-	_arrow.visible = goal.is_finite() and not world.overview.active and not world.build_mode.active
-	if _arrow.visible:
-		var way := Vector3(goal.x - world.player.global_position.x, 0, goal.z - world.player.global_position.z).normalized()
-		_arrow.position = Vector3(world.player.global_position.x, 0.13, world.player.global_position.z) + way * 1.9
-		_arrow.rotation.y = atan2(way.x, way.z)
+	return goal
 
 # --- events ---------------------------------------------------------------------------------------
 static func side_text(side: String) -> String:
@@ -373,11 +469,11 @@ func apply_event(event: Dictionary) -> bool:
 		"guard_died":
 			world.hud.toast.push("%s died" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
-			world._save_if_enabled()
+			world._save_soon()
 		"person_died":
 			world.hud.toast.push("%s died out there" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
-			world._save_if_enabled()
+			world._save_soon()
 		"worker_injured":
 			world.hud.toast.push("%s is down for a moment" % sim.workers[int(event["id"])].person_name, "✚", "down", 1)
 		"guard_joined":
@@ -400,14 +496,16 @@ func apply_event(event: Dictionary) -> bool:
 			world._demolish_armed = -1
 			if str(world.selection.get("type", "")) == "building":
 				world.selection = {}
+			_ruins[event["anchor"]] = true
 			world._sync_buildings()
-			world._save_if_enabled()
+			_ruins.clear()
+			world._save_soon()
 		"hq_fell":
 			world.hud.toast.push("HQ was overrun. What it held is gone", "✕")
 			world.sound.feedback("boom")
 			for i in 6:
 				fx.chips(Vector3(sin(i) * 1.8, 1.2, -2 + cos(i) * 1.4), DUST, 14, 0.2, 2.8, 1.0)
-			world._save_if_enabled()
+			world._save_soon()
 		"item_broken":
 			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
 		"raid_warning":
@@ -419,28 +517,37 @@ func apply_event(event: Dictionary) -> bool:
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:
 				world._stop_observation("Attack.", false)
-			world._save_if_enabled()
+			world._save_soon()
 		"raid_over":
 			_raid_at = Vector3.INF
 			if event["won"]:
 				world.hud.toast.push("Beaten back · +%d coins" % int(event["coins"]), "✦")
 				world.sound.feedback("complete")
+				_cheer()
 			else:
 				world.hud.toast.push("They are gone. %d buildings lost" % int(event["lost"]), "⚔")
 			world._sync_buildings()
-			world._save_if_enabled()
+			world._save_soon()
 		"nest_cleared":
 			var nest: Dictionary = sim.nests.nests[int(event["id"])]
 			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), Settlement.region_info(nest["section"])[0]], "✦")
 			world.sound.feedback("complete")
 			refresh_nest_views()
-			world._save_if_enabled()
+			world._save_soon()
 		"nest_reward":
 			for good in event["goods"]:
 				world.field_feedback.show_picture("+%d" % int(event["goods"][good]), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
 		_:
 			return false
 	return true
+
+## The attack is beaten: guards and whoever stands about throw their arms up.
+func _cheer() -> void:
+	for unit in _views:
+		if _views[unit].guard and unit.hp > 0 and unit.state != "down":
+			_views[unit].perform("cheer", 0.95 + 0.02 * float(unit.id % 6))
+	for recruit in world.recruits:
+		recruit.cheer(3.2 + 0.15 * float(recruit.recruit_id % 5))
 
 var _swing := {"back": false, "reach": 2.3, "arc": 150.0}
 

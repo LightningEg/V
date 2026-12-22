@@ -5,6 +5,7 @@ extends RefCounted
 ## Tune the numbers in this file; nothing else needs to change.
 const Scatter := preload("res://scripts/view/look/scatter.gd")
 const Bubbles := preload("res://scripts/view/look/label_bubbles.gd")
+const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
 const Props := preload("res://scripts/view/look/world_props.gd")
 ## Daytime light. The day/night code in bootstrap_world.gd reads these instead of its old numbers.
 const SUN_COLOR := Color("#ffe2bd")      # warm late-afternoon key
@@ -25,12 +26,7 @@ uniform float tint_mix = 0.0;
 uniform float winter = 0.0;
 varying vec3 wpos;
 varying vec2 local;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
-}
-float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 3; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+NOISE
 void vertex(){ local = VERTEX.xz; wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wpos.xz;
@@ -79,8 +75,7 @@ static func set_winter(world: Node, amount: float) -> void:
 static func _ground_material(world: Node, worn: float = 0.0, tint: Color = Color(0.5, 0.5, 0.5), tint_mix: float = 0.0) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	if _ground_shader == null:
-		_ground_shader = Shader.new()
-		_ground_shader.code = GROUND_SHADER
+		_ground_shader = SoftNoise.shader(GROUND_SHADER)
 	mat.shader = _ground_shader
 	mat.set_shader_parameter("worn", worn)
 	mat.set_shader_parameter("tint", tint)

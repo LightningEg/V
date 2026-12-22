@@ -3,6 +3,7 @@ extends RefCounted
 ##  - Deposit pad: the blue disc becomes trampled ground with a crate and barrel pile at its back edge.
 ##  - Nest arena: the flat grey box and dashed stripes become blighted ground, a ruined wall and a dead tree.
 ##  - Paths: the pale flat strips become worn dirt.
+const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
 const WOOD := Color("#7d5e3e")
 const WOOD_DARK := Color("#5a4129")
 const RUST := Color("#8e4a2c")
@@ -19,9 +20,7 @@ uniform float round_shape = 0.0;   // 1 = round patch (PlaneMesh UV); 0 = strip 
 uniform float half_width = 0.38;
 varying vec3 wpos;
 varying vec3 lpos;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
-	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+NOISE
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lpos = VERTEX; }
 void fragment(){
 	float n = noise(wpos.xz * 1.7) * 0.6 + noise(wpos.xz * 5.0) * 0.4;
@@ -45,8 +44,7 @@ uniform float half_size = 1.7;
 varying vec3 wpos;
 varying vec3 lpos;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
-	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+NOISE
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lpos = VERTEX; }
 void fragment(){
 	float n = noise(wpos.xz * 1.3) * 0.65 + noise(wpos.xz * 4.1) * 0.35;
@@ -70,8 +68,7 @@ static func soft_path_mesh() -> PlaneMesh:
 
 static func soft_path_material(tier: int) -> ShaderMaterial:
 	if _path_shader == null:
-		_path_shader = Shader.new()
-		_path_shader.code = SOFT_PATH
+		_path_shader = SoftNoise.shader(SOFT_PATH)
 	var mat := ShaderMaterial.new()
 	mat.shader = _path_shader
 	mat.render_priority = tier
@@ -97,9 +94,7 @@ static func build(world: Node) -> void:
 
 static func _soft(base: Color, dark: Color, edge: float, round_shape: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = SOFT_GROUND
-	m.shader = sh
+	m.shader = SoftNoise.shader(SOFT_GROUND)
 	m.set_shader_parameter("base", base)
 	m.set_shader_parameter("dark", dark)
 	m.set_shader_parameter("edge", edge)

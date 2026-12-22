@@ -21,7 +21,8 @@ static func step(w, sim, delta: float) -> void:
 	if w.settlement != null and w.route_revision != w.settlement.revision and w.state in ["to_source", "to_dest", "to_station", "to_site", "to_stop"]:
 		w.route_revision = w.settlement.revision
 		var target := _target(w, sim)
-		w.route.assign(w.settlement.worker_path(w.position, target) if target != Vector3.INF else [])
+		if not w.settlement.way_holds(w.position, w.route, target):
+			w.route.assign(w.settlement.worker_path(w.position, target) if target != Vector3.INF else [])
 	match w.state:
 		"to_stop":
 			Trader.step(w, sim, delta)

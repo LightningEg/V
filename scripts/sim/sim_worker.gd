@@ -330,6 +330,18 @@ func _travel(delta: float) -> bool:
 			remaining = 0.0
 	return route.is_empty()
 
+func _way_holds() -> bool:
+	match state:
+		"outbound", "guarding":
+			return settlement.way_holds(position, route, _work_point(work_kind()))
+		"going_home":
+			return settlement.way_holds(position, route, home)
+		"returning":
+			if cargo == 0:
+				return settlement.way_holds(position, route, home)
+			return drop_station == "" and not route.is_empty() and settlement.is_dropoff(route.back()) and settlement.way_holds(position, route, route.back())
+	return false
+
 func step(delta: float, ledger: Ledger) -> void:
 	if delta <= 0.0 or health_status!="healthy":
 		return
@@ -337,7 +349,9 @@ func step(delta: float, ledger: Ledger) -> void:
 		trip_elapsed += delta
 	if settlement != null and route_revision != settlement.revision:
 		route_revision=settlement.revision
-		if state=="outbound" or state=="guarding":
+		if _way_holds():
+			pass # nothing stands in the way: walk on
+		elif state=="outbound" or state=="guarding":
 			route=settlement.worker_path(position,_work_point(work_kind()))
 			state="outbound" if not route.is_empty() else "path blocked"
 		elif state=="going_home":

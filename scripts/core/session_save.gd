@@ -132,8 +132,13 @@ static func read_raw(path: String) -> Dictionary:
 ## Main thread only. In Godot 4.4.1 two threads that read the same constant Array (Ledger.KINDS) get each other's
 ## elements, so checking a save on a worker thread breaks the check and could also break the running game (tried 2026-12-22).
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
-	if decode(data,cfg,true).is_empty():
-		return false
+	return check(data,cfg) and store(path,data,cfg)
+
+## The two halves of a write, for a save that is spread over frames: only what passed `check` may be stored.
+static func check(data: Dictionary,cfg: Dictionary) -> bool:
+	return not decode(data,cfg,true).is_empty()
+
+static func store(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	var payload:=var_to_bytes(data)
 	var bytes:=MAGIC.to_ascii_buffer()
 	bytes.append_array(_digest(payload))
@@ -1030,7 +1035,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		var elapsed: Variant=worker.get("elapsed")
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or float(elapsed)<0.0 or float(elapsed)>60.0:
 			return {}
-		if town.worker_path(worker["position"],Settlement.HQ).is_empty():
+		if not town.gets_home(worker["position"]):
 			return {}
 		# v4 stores the remaining route so continuation is exact; older saves recompute it.
 		var saved_route: Variant=worker.get("route",[])

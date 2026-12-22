@@ -31,7 +31,18 @@ func configure(world) -> void:
 	cfg = world.config["content"]["army"]
 
 # --- buildings ----------------------------------------------------------------------------------
+var _levels: Dictionary = {} # role -> what was found in the town as it stood at _levels_of
+var _levels_of: Array = []
 func _role_levels(role: String) -> Array:
+	var town := [sim.settlement.get_instance_id(), sim.settlement.revision, sim.settlement.buildings.size()]
+	if town != _levels_of:
+		_levels_of = town
+		_levels = {}
+	if not _levels.has(role):
+		_levels[role] = _find_levels(role)
+	return _levels[role]
+
+func _find_levels(role: String) -> Array:
 	var out: Array = []
 	for b in sim.settlement.buildings:
 		var spec: Dictionary = sim.settlement.spec(str(b["kind"]))

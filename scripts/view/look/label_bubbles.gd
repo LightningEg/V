@@ -50,8 +50,9 @@ func _process(delta: float) -> void:
 		var label := node as Label3D
 		if label == null or label.is_queued_for_deletion():
 			continue
-		label.modulate.a = 0.0
-		label.outline_modulate.a = 0.0
+		if label.modulate.a > 0.0 or label.outline_modulate.a > 0.0:
+			label.modulate.a = 0.0
+			label.outline_modulate.a = 0.0
 		var icon := _icon_for(label.text)
 		var bubble := label.get_node_or_null("LookBubble") as Sprite3D
 		if icon.is_empty():
@@ -67,7 +68,8 @@ func _process(delta: float) -> void:
 			bubble.render_priority = 10
 			bubble.texture = _texture(icon)
 			label.add_child(bubble)
-		bubble.visible = label.visible
+		if bubble.visible != label.visible:
+			bubble.visible = label.visible
 
 func _restore(label: Label3D) -> void:
 	label.modulate.a = 1.0
@@ -76,7 +78,15 @@ func _restore(label: Label3D) -> void:
 	if bubble:
 		bubble.visible = false
 
+var _icons: Dictionary = {} # text -> icon
 func _icon_for(text: String) -> String:
+	if not _icons.has(text):
+		if _icons.size() > 200:
+			_icons.clear()
+		_icons[text] = _find_icon(text)
+	return _icons[text]
+
+func _find_icon(text: String) -> String:
 	var t := text.to_upper()
 	for word in ICONS:
 		if t.contains(word):
