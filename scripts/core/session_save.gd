@@ -1215,6 +1215,9 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if not saved is Dictionary or saved.size()!=station_map.size():
 			return {}
 		for id in station_map:
+			# Machines work twice as fast since version 36: work begun before is at most just finished.
+			if source_schema<36 and saved.get(id) is Dictionary and saved[id].get("progress") is float and is_finite(saved[id]["progress"]):
+				saved[id]["progress"]=minf(saved[id]["progress"],station_map[id].work_seconds)
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}
 	data["schema"]=VERSION

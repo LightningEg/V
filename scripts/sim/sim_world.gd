@@ -388,6 +388,29 @@ func sync_stations() -> void:
 	trips.sync_machines()
 	if army.sim != null:
 		army.sync_buildings()
+	_let_go()
+
+## Nobody keeps a place, an errand or a route at a building that is gone (a save would be refused).
+func _let_go() -> void:
+	for cart in carts.carts.values():
+		if cart["target"] != "" and not inventory.has_holder(cart["target"]):
+			carts._send(cart)
+	var gone := func(end) -> bool:
+		if not end is Dictionary:
+			return false
+		var id := str(end.get("id", ""))
+		return (end.get("type") == "station" and not stations.has(id)) or (end.get("type") == "holder" and not inventory.has_holder(id))
+	for w in workers:
+		if w.workplace != "" and not stations.has(w.workplace):
+			w.workplace = ""
+		if w.drop_station != "" and not stations.has(w.drop_station):
+			w.drop_station = ""
+		if not w.route_def.is_empty() and (gone.call(w.route_def.get("from")) or gone.call(w.route_def.get("to"))):
+			w.route_def = {}
+		if (w.job.get("type") == "operate" and not stations.has(str(w.job.get("station", "")))) or gone.call(w.job.get("from")) or gone.call(w.job.get("to")):
+			w.job = {}
+			if w.health_status == "healthy" and not w.away and not combat.hides(w):
+				combat._back_to_work(w)
 
 ## Another recipe for a machine, any time. What lies in it goes back to storage first; no room, no change.
 func switch_recipe(sid: String, recipe_id: String) -> Dictionary:

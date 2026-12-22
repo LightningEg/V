@@ -146,3 +146,14 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 **Parts:** Motor (1.5× speed), Solar roof (works like one more person, also alone), Fine gauge (every third batch makes one more). One per machine, free to fit, move or take out on the machine's card; a machine that is torn down gives it back. The part stands beside its machine.
 
 **Land.** Each of the four nests has its own ruined place (rotten trunks, burnt tents, a wrecked car, swollen pods). Scrap piles and berry bushes are drawn heaps, trees differ a little in colour, open land has ferns and stones, regions blend into each other, and your border is posts and field stones instead of a cream bar.
+
+## Runs, attacks, gear and guards (2026-12-22, replaces older rules where they differ)
+- **A run:** you arrive with a little of everything and never enough. What you spend decides how you survive. No roles, cards, fixed path or end; Start over any time. At first everything is done by hand; after five minutes Auto jobs come on once by themselves, and stay off when switched off.
+- **Attacks** come by the clock: the first at minute 6, then about every 4 minutes, stronger with time. A warning shows the side 90 seconds before. "Bring them now" starts one early for coins. They break what stands in their way. A fallen building leaves a plan at its place. When HQ falls its goods are lost except the protected reserve, and the run goes on.
+- **Defence:** walls hold, gates let your own people through, guard towers have their own shooter (nobody of the town) and need ammo. Buildings mend by themselves after the attack.
+- **Life:** on your land a person or the hero who is struck down gets up again and heals. Outside, people can die for good (the last two never do).
+- **Hero fight:** strikes by itself in reach, with a wide slash. The machete reaches a little further than the enemies, so stepping back in time avoids every hit. Guns: shotgun (short, wide), rifle (long); both use ammo.
+- **Gear:** weapon, armour and shoes have their own slots on the Gear screen. Items wear out with use and are repaired with goods.
+- **Guards** are hired, never made from people, and do not use a bed: Shooter, Tank, and from friendly villages Ranger, Breaker and Medic. They carry only a gun. Order: stay home or follow the hero. Trips take Guards, who then cannot defend.
+- **Skills** (Make, Gather, Fight, Trade) are paid with goods, or with coins for what is missing. No levels or stars. Deeper ones need goods of deeper chains.
+- **Removed:** feasts, village gifts, home comforts, the Fast or Thrifty choice, the Guard job, hero training. Bread, clothes and furniture are trade goods and prices.

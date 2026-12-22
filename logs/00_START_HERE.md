@@ -1,6 +1,8 @@
 > **Update 2026-12-08:** the current design is [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) (Part A); the R1 plan is [`13_R1_EXECUTION_PLAN.md`](13_R1_EXECUTION_PLAN.md); implementation work is split into cards in [`tasks/`](../tasks/README.md) (board: `tasks/STATUS.md`). The working line is the valley line (`audit/valley-trade-integrity` lineage). Status text below is older.
 
 # Quick handoff
+> **Run-based game (owner, 2026-12-22, save schema 36).** This replaces every older line here that says nobody dies, no enemy enters your land, danger is only by choice, or that feasts, village gifts, home comforts, training levels or Guard jobs exist. Rules: logs/01 "Runs, attacks, gear and guards"; quotes: logs/05.
+
 ## What is Outpost?
 An Android-first, portrait, continuous low-poly 3D settlement strategy/automation sandbox with optional survival combat. The player builds a small outpost, delegates work to visible recruits, manages finite capacity and shared resources, chooses investments, expands territory, and decides whether to accept bounded danger. Inspiration: Last Stronghold: Idle Survival's accessible one-thumb movement, elevated camera, auto-gathering and base progression; Outpost is an original game, not a clone or asset extraction.
 
@@ -8,7 +10,7 @@ An Android-first, portrait, continuous low-poly 3D settlement strategy/automatio
 Think → act → automate → observe → optimize. The intended appeal is planning, trade-offs, watching physical logistics and experimenting without stress. The player can actively gather/fight but gradually delegates repetitive work. Losses matter but must never wipe an ordinary run. No monetization, ads, premium currency, forced waiting, automatic raids, passive hunger/decay, offline danger, multiplayer, cloud backend or live-service dependency in the demo.
 
 ## Non-negotiable constraints
-- Explicitly accepted danger only; no automatic combat or settlement raids.
+- (Replaced 2026-12-22: attacks come by the clock and break buildings; see the note at the top.) - Explicitly accepted danger only; no automatic combat or settlement raids.
 - Safe manual/guided retreat; emergency player stop-loss at 20 HP. Permanent settlement losses bounded as described in 01.
 - Finite storage/cargo/ammo, protected reserves, atomic transactions. Never delete overflow silently; never mint goods to cover a shortfall (there is no gold since Phase 2 M1).
 - Real physical worker trips and actual guard staffing; no magical remote deposits or empty-post protection.

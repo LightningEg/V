@@ -166,3 +166,10 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `hero_order` (runtime only) marks the bag's goods for orders, so machines leave them alone. After a load that mark is gone and a machine may take them.
 - **Speed.** `settlement.preview` floods the ground once per grid (`_reach`) and searches a route only near the footprint; answers equal the full search. `bootstrap_world._sync_buildings()` replaces only what changed; `_rebuild_buildings()` stays for loads. Guide, Auto and Chains are built when first opened: ask for `_guide` etc. to look without building. Models are read one per frame after the start. People other than the hero cast no sun shadow except in "detail".
 - **No worker threads for game rules.** In Godot 4.4.1 two threads reading the same constant Array got each other's elements. Saving on a thread was tried and removed for that reason.
+
+### Attacks, gear and guards (2026-12-22, save schema 36)
+- `sim_combat.gd` (all fighting, damage to people and buildings, towers), `sim_raids.gd` (calendar, side, party), `sim_guards.gd`, `sim_gear.gd`, `sim_unit.gd`; numbers in `data/combat.json`. Views: `world_combat.gd`, `fighter_view.gd`, `gear_panel.gd`. Bot: `scripts/tools/bot_defence.gd`; report: `tests/run_report.gd`.
+- Things that last moments (wind-ups, targets, tower timers) are not saved. Loading the same save twice always goes on the same; a save made in the middle of an attack may go on slightly differently from the game that was not reloaded.
+- When a building is gone `SimWorld._let_go()` frees every place, errand, route and cart that named it; else saving is refused.
+- `settlement._move_doors()`: a wall, gate or tower has no fixed entrance; the side people reach it from moves when that side is built over.
+- `site_gap` / `renew_site_promises`: a building site asks again for goods lost in an attack.

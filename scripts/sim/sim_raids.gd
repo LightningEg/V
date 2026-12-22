@@ -155,7 +155,7 @@ func _arrive() -> void:
 func _enter(kind: String) -> void:
 	var u := Unit.new()
 	u.kind = kind
-	var k := queue.size() # by its place in the party, so a loaded game goes on the same
+	var k := queue.size() + count # by its place in the party, so a loaded game goes on the same
 	var at := spawn_point() + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
 	u.configure(ID_BASE + k, cfg["enemies"][kind], at if not sim.combat.blocked(at) else spawn_point())
 	u.max_hp = int(float(u.max_hp) * float(raid["scale"]))

@@ -243,6 +243,10 @@ func age(raw: Dictionary, ranks: Array) -> Dictionary:
 
 func _old_save(world: World) -> void:
 	var sim = world.sim
+	for good in ["wood", "scrap", "planks"]:
+		sim.inventory.receive_worker(good, 14)
+	check(sim.settlement.place("sawmill", sim.settlement.nearest_valid_cell("sawmill", Vector3(6, 0, 8)), false, []), "fixture: a Sawmill")
+	sim.sync_stations()
 	for i in 700:
 		sim.step()
 	check(world.save_checkpoint(SAVE_PATH), "fixture: a town is saved")
@@ -263,6 +267,14 @@ func _old_save(world: World) -> void:
 				if staged["inventory"].cargo_total() - int(raw["ledger"]["cargo"]["scrap"]) - int(raw["ledger"]["cargo"]["food"]) != load or record["perks"].has("g_bag") != (a > 0) or record["perks"].has("g_feet") != (b > 0) or record["perks"].has("m_hands") != (c > 0):
 					bad.append([a, b, c, record])
 	check(bad.is_empty(), "27 old saves with every training rank load with a full bag (%s)" % str(bad))
+	# Work went slower before: a machine may be further along than one whole batch takes now.
+	var works := age(raw, [0, 0, 0])
+	works["schema"] = 35
+	var busy := 0
+	for id in works["stations"]:
+		works["stations"][id]["progress"] = 23.5
+		busy += 1
+	check(busy > 0 and not Save.decode(works, sim.config).is_empty(), "an old save with %d machines at work loads" % busy)
 	var staged: Dictionary = Save.decode(age(raw, [2, 1, 0]), sim.config)
 	world._restore_session(staged)
 	check(world.sim.skills.has("g_bag") and world.sim.inventory.cargo_capacity == 30 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills, storage is the same")
