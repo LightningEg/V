@@ -11,6 +11,8 @@ const BEATS := {
 	"gather_pick": [0.2, 0.62, 1.1],
 }
 const BLEND := 0.07
+## A wind-up longer than this is a threat to be seen (infected), not a flick.
+const LONG := 0.38
 ## The shooting clip aims 28 degrees to the side of where the feet point; half of what puts it straight.
 const SQUARE_UP := 0.25
 var player: AnimationPlayer
@@ -22,6 +24,7 @@ var _clip := ""
 var _time := 0.0
 var _windup := 0.1
 var _recover := 0.4
+var _stopped := -1.0          # seconds since the blow was broken off, -1 while it goes on
 var _back := false            # the clip runs backward: a blow from the other side
 var _twist := 0.0
 var _flinch := 0.0
@@ -69,7 +72,13 @@ func strike(clip: String, windup: float, recover: float, back: bool = false, twi
 	_recover = maxf(recover, 0.12)
 	_back = back
 	_twist = twist
+	_stopped = -1.0
 	_wake()
+
+## Broken off (a heavy hit, a dead mark): the arms sink back to the clip instead of striking the air.
+func stop() -> void:
+	if striking() and _stopped < 0.0:
+		_stopped = 0.0
 
 func striking() -> bool:
 	return _clip != ""
@@ -89,7 +98,9 @@ func _wake() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_flinch = maxf(0.0, _flinch - delta * 5.5)
-	if striking() and _time >= _windup + _recover:
+	if _stopped >= 0.0:
+		_stopped += delta
+	if striking() and (_time >= _windup + _recover or _stopped >= 0.18):
 		_clip = ""
 		_last = {}
 	if not striking() and _flinch <= 0.0 and absf(aim) <= 0.01:
@@ -121,6 +132,9 @@ func _pose(skeleton: Skeleton3D) -> void:
 	if _time < _windup:
 		var u := _time / _windup
 		at = lerpf(raised, hit, u * u) if not _back else lerpf(hit + 0.1, hit, u * u)
+		if _windup > LONG and not _back: # a slow blow is still being drawn while it threatens, then comes down fast
+			var late := clampf((u - 0.6) / 0.4, 0.0, 1.0)
+			at = lerpf(raised * 0.45, raised, smoothstep(0.0, 0.6, u)) if late <= 0.0 else lerpf(raised, hit, late * late)
 		turn = lerpf(-1.0, 0.1, u * u * u)
 	else:
 		# The follow-through is quick whatever the weapon, then the arms come down slowly.
@@ -132,8 +146,10 @@ func _pose(skeleton: Skeleton3D) -> void:
 			at = lerpf(hit, minf(done, hit + 0.12), quick) + maxf(0.0, done - hit - 0.12) * v * v
 		turn = lerpf(0.1, 1.0, quick) * (1.0 - smoothstep(0.45, 1.0, v))
 	var left := _windup + _recover - _time
-	var weight := smoothstep(0.0, 1.0, clampf(_time / BLEND, 0.0, 1.0))
+	var weight := smoothstep(0.0, 1.0, clampf(_time / clampf(_windup * 0.4, BLEND, 0.26), 0.0, 1.0))
 	var out := smoothstep(0.0, 1.0, clampf(left / maxf(0.12, _recover * 0.4), 0.0, 1.0))
+	if _stopped >= 0.0:
+		out *= 1.0 - smoothstep(0.0, 0.18, _stopped)
 	var animation := player.get_animation(_clip)
 	var spine := _bone("spine")
 	var chest := _bone("chest")
