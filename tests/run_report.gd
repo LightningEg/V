@@ -1,7 +1,7 @@
 extends SceneTree
 ## A whole run as the game starts it (attacks on, every building known), played by the reference bot: how the town
 ## grows, what attacks do, what stands and lies in storage every five minutes. A measurement, not a gate.
-##   godot --headless --path . --script res://tests/run_report.gd -- seed=1 minutes=30 play=defend|hero|nothing
+##   godot --headless --path . --script res://tests/run_report.gd -- seed=1 minutes=30 play=defend|trade|hero|nothing
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Bot = preload("res://scripts/tools/reference_bot.gd")
@@ -31,6 +31,7 @@ func _run() -> void:
 	bot.orders = Orders.new(bot)
 	bot.defence = Defence.new(bot)
 	bot.defence.spends = asked["play"] == "defend"
+	bot.defence.pays = asked["play"] == "trade"
 	bot.defence.fights = asked["play"] != "nothing"
 	var knocked := 0
 	var steps := int(float(asked["minutes"]) * 60.0 / sim.fixed_step)
@@ -73,5 +74,6 @@ func _run() -> void:
 	print("seed %s attacks [minute, side, points, won, buildings lost, people gone]: %s · hero knocked out %d" % [asked["seed"], str(bot.defence.raids), knocked])
 	if asked.has("log"):
 		print("\n".join(PackedStringArray(bot.log)))
+	print("seed %s coins spent on defence %s" % [asked["seed"], str(bot.defence.spent)])
 	print("seed %s skills %s" % [asked["seed"], str(bot.orders.learned)])
 	quit()
