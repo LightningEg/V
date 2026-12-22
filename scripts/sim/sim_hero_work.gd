@@ -14,9 +14,8 @@ func reset() -> void:
 	swing_charge = 0.0
 
 func selected(sim) -> Array:
-	var gather: Dictionary = sim.config["gather"]
 	# Phase 3: only nodes that still hold something (stumps and picked bushes are skipped).
-	return Rules.nearby(sim.hero.position, sim.resource_nodes, float(gather["radius"]), sim.resource_nodes.size(), sim.fields)
+	return Rules.nearby(sim.hero.position, sim.resource_nodes, sim.strategy.swing_reach(), sim.resource_nodes.size(), sim.fields)
 
 func gather_blocked(sim) -> bool:
 	return sim.combat_active or not sim.hero.route.is_empty()
@@ -27,26 +26,20 @@ func gather_once(sim) -> int:
 	return _harvest(sim, selected(sim))
 
 func _harvest(sim, targets: Array) -> int:
-	var gather: Dictionary = sim.config["gather"]
-	var previous: Dictionary = sim.inventory.cargo_snapshot()
-	var gained: int = sim.inventory.gather(targets, int(gather["units_per_target"]), targets.size())
+	var gained := 0
+	var hit: Array = []
+	var changes := {}
+	for target in targets:
+		# Each node gives exactly what the backpack receives: never more than it holds.
+		var units: int = sim.inventory.gather([target], mini(sim.strategy.swing_units(), sim.fields.units_of(str(target["id"]))), 1)
+		if units <= 0:
+			continue
+		sim.fields.take_node(str(target["id"]), units)
+		hit.append(target["id"])
+		changes[target["kind"]] = int(changes.get(target["kind"], 0)) + units
+		gained += units
 	if gained > 0:
-		var hit: Array = []
-		var remaining := gained
-		for target in targets:
-			if remaining <= 0:
-				break
-			hit.append(target["id"])
-			remaining -= int(gather["units_per_target"])
-		var current: Dictionary = sim.inventory.cargo_snapshot()
-		var changes := {}
-		for kind in current:
-			var added := int(current[kind]) - int(previous[kind])
-			if added > 0:
-				changes[kind] = added
-		# Each hit node gives exactly the unit the backpack received.
-		for id in hit:
-			sim.fields.take_node(str(id), int(gather["units_per_target"]))
+		sim.skills.add_xp("gather", gained)
 		sim.emit_event({"type": "hero_gathered", "targets": hit, "changes": changes})
 	return gained
 
@@ -182,10 +175,40 @@ static func fetchable_goods(sim, holder: String) -> Dictionary:
 
 ## Take station inputs from the nearby holder without spending reserves or overfilling the backpack.
 static func fetch_for_stations(sim) -> Dictionary:
-	var holder := storage_in_reach(sim)
+	return _take(sim, storage_in_reach(sim), fetchable_goods(sim, storage_in_reach(sim)), "for your stations. Stop near a station to hand it over.",
+		"No station is short of anything this storage has (or your backpack is full).")
+
+## What the hero can take from this store for accepted village orders, in order of the villages. Goods he or a
+## Trader already carries for them are not taken twice.
+static func order_goods(sim, holder: String) -> Dictionary:
+	var goods := {}
+	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
+	if holder.is_empty() or sim.combat_active or room <= 0:
+		return goods
+	var carried: Dictionary = sim.inventory.cargo_snapshot()
+	for id in sim.neighbors.order:
+		if not sim.village_orders.accepted(id):
+			continue
+		for row in sim.village_orders.open[id]["lines"]:
+			var good := str(row["good"])
+			var need: int = maxi(0, sim.village_orders.left(id, good) - sim.village_orders.in_hand(id, good))
+			var covered := mini(need, int(carried.get(good, 0)))
+			carried[good] = int(carried.get(good, 0)) - covered
+			var taken := int(goods.get(good, 0))
+			var amount := mini(mini(room, need - covered), mini(sim.village_orders.spare(good), sim.inventory.held(holder, good)) - taken)
+			if amount > 0:
+				goods[good] = taken + amount
+				room -= amount
+	return goods
+
+## Take goods for village orders. They are kept like station goods: Deposit leaves them in the bag, houses and
+## tables on the way get none of them, and Return supplies gives them back.
+static func fetch_for_orders(sim) -> Dictionary:
+	return _take(sim, storage_in_reach(sim), order_goods(sim, storage_in_reach(sim)), "for the orders.", "Nothing here for the orders (or your bag is full).")
+
+static func _take(sim, holder: String, goods: Dictionary, purpose: String, nothing: String) -> Dictionary:
 	if holder.is_empty() or sim.combat_active:
-		return {"ok": false, "reason": "Stand on the HQ pad or near a warehouse to take goods for stations."}
-	var goods := fetchable_goods(sim, holder)
+		return {"ok": false, "reason": "Stand on the HQ pad or near a warehouse to take goods."}
 	_trim_fetch(sim)
 	var taken := {}
 	for good in goods:
@@ -199,11 +222,11 @@ static func fetch_for_stations(sim) -> Dictionary:
 		sim.hero_fetch[good] = int(sim.hero_fetch.get(good, 0)) + got
 		taken[good] = got
 	if taken.is_empty():
-		return {"ok": false, "reason": "No station is short of anything this storage has (or your backpack is full)."}
+		return {"ok": false, "reason": nothing}
 	var parts: PackedStringArray = []
 	for good in taken:
 		parts.append("%d %s" % [int(taken[good]), good])
-	return {"ok": true, "reason": "Took %s for your stations. Stop near a station to hand it over." % ", ".join(parts), "taken": taken}
+	return {"ok": true, "reason": "Took %s %s" % [", ".join(parts), purpose], "taken": taken}
 
 ## Deliver goods to sites and homes, and supply and collect from a station while stopped.
 func serve_buildings(sim) -> void:

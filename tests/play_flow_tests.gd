@@ -64,6 +64,7 @@ func _run() -> void:
 	_sandbox()
 	await _inventory_controls()
 	await _hero_sheet()
+	await _inside_a_building()
 	_full_storage_builds()
 	await _warehouse_and_station()
 	await _sheet_closes_after_place()
@@ -352,31 +353,35 @@ func _hero_sheet() -> void:
 	w.player.set_physics_process(false)
 	w.close_guide()
 	w.place_hero(Vector3(0,0.8,4))
-	w.set_management(true,"gear")
-	check(w.strategy_panel.trait_buttons.packing.disabled, "training requires surplus stock")
-	w.inventory.receive_worker("wood",18)
-	w.inventory.receive_worker("scrap",12)
-	w.inventory.receive_worker("planks",12)
-	w.inventory.receive_worker("tools",3)
+	# Skills: learned on their sheet with the one button of the card, and part of the save.
+	w.set_management(true,"skills")
+	var skills = w.skills_panel
+	var act := func() -> Button: return skills.card.find_child("Act",true,false)
+	skills.open_perk("g_bag")
+	check(skills.branch=="gather" and act.call().text=="Gather 1" and act.call().disabled, "without a level the button says which one is missing (%s)" % act.call().text)
+	check(w.hud.management_tab=="skills" and skills.is_visible_in_tree(), "the Skills sheet is open")
+	w.sim.skills.add_xp("gather",800)
+	for good in {"planks":20,"fuel":3,"medicine":2,"wood":18}:
+		w.inventory.receive_worker(good,{"planks":20,"fuel":3,"medicine":2,"wood":18}[good])
 	w._update_hud()
 	var base := w.strategy.gather_interval()
-	for branch in w.strategy_panel.trait_buttons:
-		var button: Button = w.strategy_panel.trait_buttons[branch]
-		for rank in [1,2]:
-			check(not button.disabled, "%s rank %d is affordable" % [branch,rank])
-			button.pressed.emit()
-			check(w.strategy.traits[branch]==rank, "the training button learns the chosen rank")
-		check(button.disabled and not w.strategy_command("train",branch), "maximum rank cannot be bought twice")
-	check(w.inventory.cargo_capacity==30 and is_equal_approx(w.strategy.gather_interval()*1.2,base), "rank two adds 10 slots and 20 percent gathering speed")
+	var walk := w.player.move_speed
+	for id in ["g_bag","g_feet"]:
+		skills.nodes[id].pressed.emit()
+		check(act.call().text=="Learn" and not act.call().disabled, "%s can be learned" % id)
+		act.call().pressed.emit()
+		check(w.sim.skills.has(id) and act.call().text=="Take back", "%s is learned with one tap" % id)
+	check(w.inventory.cargo_capacity==30 and w.strategy.gather_interval()<base and w.player.move_speed>walk, "ten more slots, faster hands and faster feet at once")
+	act.call().pressed.emit()
+	check(w.sim.skills.has("g_feet") and act.call().text!="Take back", "the first tap on Take back only asks")
+	act.call().pressed.emit()
+	check(not w.sim.skills.has("g_feet") and is_equal_approx(w.player.move_speed,walk), "the second one takes it back")
 	w.inventory.accept_cargo({"wood":23})
 	w.sim.hero_fetch={"wood":2}
 	var data:=Save.capture(w)
 	var staged:=Save.decode(data.duplicate(true),w.config)
-	check(not staged.is_empty() and staged.strategy.traits==w.strategy.traits and staged.inventory.cargo_capacity==30 and staged.data.gear.fetch.wood==2, "training, extended pack and station goods survive decode")
+	check(not staged.is_empty() and staged.data.skills.perks==["g_bag"] and staged.inventory.cargo_capacity==30 and staged.data.gear.fetch.wood==2, "skills, the bigger bag and station goods survive decode")
 	var bad:=data.duplicate(true)
-	bad.gear.traits.packing=3
-	check(Save.decode(bad,w.config).is_empty(), "invalid training rejected")
-	bad=data.duplicate(true)
 	bad.gear.fetch.wood=24
 	check(Save.decode(bad,w.config).is_empty(), "fetched amount cannot exceed carried goods")
 	w.set_management(false)
@@ -388,23 +393,20 @@ func _hero_sheet() -> void:
 	w.inventory.take_from_holder(w.inventory.HQ_ID,"scrap",filler)
 	w.inventory.remove_cargo("wood",22)
 	w.sim.hero_fetch.clear()
-	data=Save.capture(w)
-	data.schema=33
-	data.gear.erase("traits")
-	data.gear.erase("fetch")
-	staged=Save.decode(data,w.config)
-	check(not staged.is_empty() and staged.inventory.cargo_capacity==20 and staged.strategy.traits.packing==0, "v33 loads with base traits")
+	_words_for_every_block(skills)
 	w.set_management(false)
-	w.inventory.receive_worker("wood",20)
-	w.inventory.receive_worker("scrap",16)
+	for good in ["wood","planks","fuel","medicine"]: # room for the workshop's goods
+		w.inventory._take(good,9999)
+	for good in w.settlement.cost("workshop"):
+		w.inventory.receive_worker(good,int(w.settlement.cost("workshop")[good])+int(w.inventory.reserves.get(good,0)))
 	var cell := w.settlement.nearest_valid_cell("workshop",Vector3(-6,0,6))
 	if w.settlement.place("workshop",cell,false):
 		w.sim.sync_stations()
 		w.selection={"type":"building","id":0}
-		w._card_action("recipe_down")
+		w._card_action("recipe:hero_pack_3")
 		var station = w.sim.stations[w.sim.station_ids()[0]]
 		check(station.recipe_id=="hero_pack_3","Workshop card can select crafted pack recipes")
-		w._card_action("recipe_up")
+		w._card_action("recipe:tools")
 		w._card_action("order_up")
 		data=Save.capture(w)
 		staged=Save.decode(data.duplicate(true),w.config)
@@ -420,9 +422,9 @@ func _hero_sheet() -> void:
 		station.accept_input("planks",1)
 		station.accept_input("metal",1)
 		w.sim.tick_stations(1.0)
-		check(is_equal_approx(station.progress,1.2),"Craftsmanship works at a single-spot station")
+		check(is_equal_approx(station.progress,1.0),"the hero works alone at a single-spot station")
 	else:
-		check(false,"Workshop fixture")
+		check(false,"Workshop fixture (%s)" % w.settlement.last_result)
 	w.set_management(true,"faction")
 	w._update_hud()
 	check(w.faction_panel.hire_button.text=="Build a House" and w.faction_panel.hire_hint.visible,"People says a bed is missing (%s)" % w.faction_panel.hire_hint.text)
@@ -447,6 +449,47 @@ func _hero_sheet() -> void:
 	w.queue_free()
 	await process_frame
 
+## Whatever holds a skill back, the button says it.
+func _words_for_every_block(panel) -> void:
+	var row := {"tier":3,"learned":false,"twin":false,"holds":[],"words":"First: Steel","block":""}
+	var said := {}
+	for block in ["","level","link","point","choice","goods","gifts","fight"]:
+		row.block=block
+		var say: Array = panel.button_text(row,"make",false)
+		said[block]=say
+		check(say[0]!="" and say[1]==(block==""), "block '%s' reads '%s'" % [block,say[0]])
+	check(said.level[0]=="Make 3" and said.link[0]=="First: Steel" and said.point[0]=="Needs a star" and said.fight[0]=="After the fight", "and in plain words")
+
+## The hero walks through buildings, which turn see-through; a save made inside one loads in place.
+func _inside_a_building() -> void:
+	Save.clear(SAVE_PATH)
+	var w := MAIN.instantiate() as World
+	w.save_path=SAVE_PATH
+	root.add_child(w)
+	w.autosave_enabled=false
+	w.set_physics_process(false)
+	w.player.set_physics_process(false)
+	w.close_guide()
+	for good in w.settlement.cost("shelter"):
+		w.inventory.receive_worker(good,int(w.settlement.cost("shelter")[good]))
+	check(w.settlement.place("shelter",w.settlement.nearest_valid_cell("shelter",Vector3(8,0,6)),false),"fixture: a building")
+	w._rebuild_buildings()
+	w.sim.sync_stations()
+	w.sim.housing.refresh()
+	var inside: Vector2 = w.settlement.buildings[0].rect.get_center()
+	w.place_hero(Vector3(inside.x,0.8,inside.y))
+	var mesh: MeshInstance3D = w.building_root.get_child(0).find_children("*","MeshInstance3D",true,false)[-1]
+	var before := [mesh.material_override,mesh.get_active_material(0)]
+	w.see_through.follow(w.player.global_position,false)
+	check([mesh.material_override,mesh.get_active_material(0)]!=before,"the building around the hero is see-through")
+	w.see_through.follow(w.player.global_position,true)
+	check([mesh.material_override,mesh.get_active_material(0)]==before,"and solid again on the Map")
+	check(w.save_checkpoint(SAVE_PATH) and w.load_checkpoint(SAVE_PATH),"a save inside a building loads")
+	check(Vector2(w.sim.hero.position.x,w.sim.hero.position.z).distance_to(inside)<0.01,"with the hero where he stood")
+	w.queue_free()
+	Save.clear(SAVE_PATH)
+	await process_frame
+
 func _inventory_controls() -> void:
 	Save.clear(SAVE_PATH)
 	var w := MAIN.instantiate() as World
@@ -459,13 +502,17 @@ func _inventory_controls() -> void:
 	w.inventory.receive_worker("wood",20)
 	w.inventory.accept_cargo({"planks":7})
 	w.sim.hero_fetch={"planks":4}
-	w.hud.toggle_menu()
-	w.hud.menu_buttons.inventory.pressed.emit()
 	var h=w.hud
-	check(h.inventory_open() and h.inventory_good=="wood","Inventory opens directly from the menu")
+	h.open_inventory("stock","wood")
+	check(h.inventory_open() and h.inventory_good=="wood","the stock pop-up opens on a good")
 	check(w._station_status({"state":"waiting_input","recipe_in":{"wood":2,"scrap":1},"input":{"wood":1,"scrap":1}}) == "needs 1 wood", "machine hint shows just the remaining ingredients")
-	var preview := w._gather_preview([{"kind":"wood"},{"kind":"wood"},{"kind":"food"},{"kind":"scrap"}],3)
+	var near: Array = [["wood", "wood_0"], ["wood", "wood_1"], ["food", "food_0"], ["scrap", "scrap_0"]].map(func(row): return {"kind": row[0], "id": row[1]})
+	var preview := w._gather_preview(near,3)
 	check(preview.contains("+2 wood") and preview.contains("+1 food") and not preview.contains("scrap"), "the harvest preview respects bag space and harvest order")
+	w.strategy.long_arms = true
+	preview = w._gather_preview(near,5)
+	check(preview.contains("+4 wood") and preview.contains("+1 food"), "with Long arms it says two from each (%s)" % preview)
+	w.strategy.long_arms = false
 	w.inventory.receive_worker("scrap",6)
 	w._update_hud()
 	h.inventory_max.pressed.emit()
@@ -488,19 +535,21 @@ func _inventory_controls() -> void:
 	await process_frame
 	check(w.inventory.stock_of("wood")==before-2,"delete takes exactly the selected quantity")
 	h.inventory_tabs.cargo.pressed.emit()
+	h.inventory_items.planks.pressed.emit()
 	h.inventory_max.pressed.emit()
 	check(h.inventory_good=="planks" and h.inventory_amount.value==3,"Max excludes reserved supplies")
 	for frame in 3:
 		await process_frame
-	check(h.inventory_detail.size.y >= 15 and h.inventory_detail.text.contains("4 protected"), "the protected amount has a readable row (%s, %s)" % [h.inventory_detail.text, h.inventory_detail.size])
+	check(h.inventory_detail.size.y >= 15 and h.inventory_detail.text.contains("4 kept"), "the protected amount has a readable row (%s, %s)" % [h.inventory_detail.text, h.inventory_detail.size])
 	h.inventory_delete.pressed.emit()
 	w.get_node("ConfirmDiscard").confirmed.emit()
-	check(w.inventory.cargo_snapshot().planks==4 and h.inventory_delete.disabled,"reserved station planks remain in the bag")
+	h.inventory_requested.emit()
+	check(w.inventory.cargo_snapshot().planks==4 and h.inventory_delete.disabled,"reserved station planks remain in the bag (%s, %s)" % [w.inventory.cargo_snapshot().planks,h.inventory_good])
 	check(w.sim.apply({"cmd":"cache","action":"discard","source":"cargo","kind":"planks","amount":99}).moved==0,"direct discard also respects fetched goods")
 	w.place_hero(Vector3(0,0.8,4))
 	w.inventory.receive_worker("wood",w.inventory.free_storage())
 	w._refresh_gather_view()
-	check(w.interaction.contains("Menu → Inventory"),"a full town directs the hero to inventory before a deposit")
+	check(w.interaction.contains("Warehouse"),"a full town says what makes room (%s)" % w.interaction)
 	w.inventory.storage_capacity = 400
 	for good in w.inventory.KINDS:
 		w.inventory.receive_worker(good, 5)
@@ -509,7 +558,7 @@ func _inventory_controls() -> void:
 	w.apply_text_size()
 	for frame in 4:
 		await process_frame
-	check(h.inventory_scroll.get_v_scroll_bar().visible and h.menu.get_global_rect().end.y < w.mobile.joystick.rest_center().y - w.mobile.joystick.RADIUS, "large inventory scrolls above the joystick at 130%% text (%s, %s, joystick %s)" % [h.menu.get_global_rect(),h.inventory_scroll.size,w.mobile.joystick.rest_center()])
+	check(h.menu.get_global_rect().end.y < w.mobile.joystick.rest_center().y - w.mobile.joystick.RADIUS, "a full inventory stays above the joystick at 130%% text (%s, %s, joystick %s)" % [h.menu.get_global_rect(),h.inventory_scroll.size,w.mobile.joystick.rest_center()])
 	h.close_menu()
 	w.selection_card.show_card({"title":"Long card","lines":Array(range(50))})
 	for frame in 4:
@@ -574,7 +623,8 @@ func _feedback_moments() -> void:
 	# Full storage: the Storage view offers "Build more storage", which opens Build on the Store buildings.
 	world.set_management(false)
 	sim.inventory.storage_capacity = sim.inventory.stock_total()
-	world.hud.storage_requested.emit()
+	world.set_management(true, "facts")
+	world.facts_panel.focus_storage()
 	world._update_hud()
 	await process_frame
 	var more: Button = world.facts_panel.storage_box.find_child("BuildStorage", true, false)

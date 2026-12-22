@@ -154,11 +154,11 @@ func _needs() -> void:
 	world._update_hud()
 	await process_frame
 	await process_frame
-	check(world.hud.needs_button.visible and world.hud.needs_button.text.contains("Storage is full"), "the top bar names the most urgent need")
-	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 190.0, "free play still has no goal row, and the top bar stays under 190 px (%d)" % int(world.hud.top_panel.size.y))
+	check(world.hud.needs_chip.visible and world.hud._needs_text.text == str(world.town_needs.rows(sim).size()), "the top bar counts what is stuck")
+	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 60.0, "free play still has no goal row, and the top bar is one row (%d)" % int(world.hud.top_panel.size.y))
 	world.hud.needs_requested.emit()
 	await process_frame
-	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Facts → Needs with a row for each")
+	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Town → Needs with a row for each")
 	(world.facts_panel.needs_box.get_child(0) as Button).pressed.emit()
 	check(world.hud.management_tab == "build", "tapping the full-storage row opens Build on its stores")
 	world.set_management(false)
@@ -167,9 +167,10 @@ func _needs() -> void:
 func _good() -> void:
 	var text := "\n".join(PackedStringArray(Info.good_lines(world.sim, "planks", {"reserve": 3})))
 	check(text.contains("in storage") and text.contains("Sawmill (you have 1)") and text.contains("Used for:") and text.contains("3 kept"), "a tapped good says how much, where from and what for")
-	world.hud.good_requested.emit("fuel")
-	check(world.hud.good_fact.text.begins_with("FUEL") and world.hud.good_fact.text.contains("Kiln (not built yet)"), "and names the building you still need")
-	world.hud.good_popup.hide()
+	world.sim.inventory.receive_worker("fuel", 2)
+	world.hud.open_inventory("stock", "fuel")
+	check(world.hud.inventory_title.text.begins_with("Fuel") and world.hud.inventory_fact.text.contains("Kiln (not built yet)") and world.hud.inventory_build.visible, "and names the building you still need, with a button to build it")
+	world.hud.close_menu()
 
 func _full_bag() -> void:
 	var sim = world.sim
@@ -182,7 +183,7 @@ func _full_bag() -> void:
 	sim.carts.step(0.1)
 	card = CardData.building(world, at, false)
 	sim.carts.step(0.0)
-	check(card["title"] == "Drop point" and str(card["lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
+	check(card["title"] == "Drop point" and str(card["more_lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
 	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})
 	var spot: Dictionary = world.nearest_dropoff()
@@ -205,7 +206,6 @@ func _people() -> void:
 	world._update_hud()
 	var shown := true
 	for role in world.faction_panel.job_rows:
-		var help := (world.faction_panel.job_rows[role]["root"] as Node).find_child("Help", true, false) as Label
-		shown = shown and help != null and help.visible and help.text.length() > 5
-	check(shown, "every job says what it does on the screen")
+		shown = shown and (world.faction_panel.job_rows[role]["root"] as Control).tooltip_text.length() > 5
+	check(shown, "every job says what it does on a long press")
 	world.set_management(false)

@@ -93,7 +93,7 @@ func _data() -> void:
 	for g in content["goods"]["goods"]:
 		if g["ledger"]:
 			ledger += 1
-	check(ledger == 17 and Content.good_ids(content).has("ammo"), "18 goods: 17 ledger goods plus ammo (%d)" % ledger)
+	check(ledger == 19 and Content.good_ids(content).has("ammo"), "20 goods: 19 ledger goods plus ammo (%d)" % ledger)
 	for good in ["stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes"]:
 		check(not Content.recipe(content, good).is_empty(), "%s has a recipe" % good)
 	var ammo := Content.recipe(content, "ammo")

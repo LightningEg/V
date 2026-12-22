@@ -17,7 +17,7 @@ func _ready() -> void:
 	add_to_group("blocks_joystick")
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	offset_left = 14
-	offset_right = -190
+	offset_right = -146
 	offset_bottom = -BOTTOM_GAP
 	offset_top = -BOTTOM_GAP
 	grow_vertical = Control.GROW_DIRECTION_BEGIN

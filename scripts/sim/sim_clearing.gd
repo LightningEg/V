@@ -91,15 +91,22 @@ func word(points: int) -> String:
 		return "MEDIUM"
 	return "LARGE"
 
+## Strong arm and Drill.
+const STRONG_ARM := 2
+const DRILL := 1
+## Experience: per point dealt, and for a nest that is empty.
+const XP_POINT := 10
+const XP_NEST := 25
+
 func hero_strength() -> int:
 	var strength: Dictionary = cfg["hero_strength"]
-	return int(strength["ranged"]) if sim.strategy.effective_weapon() == "ranged" else int(strength["melee"])
+	return int(strength["ranged" if sim.strategy.effective_weapon() == "ranged" else "melee"]) + (STRONG_ARM if sim.skills.has("f_arm") else 0)
 
 func hero_weapon_name() -> String:
 	return "rifle" if sim.strategy.effective_weapon() == "ranged" else "crowbar"
 
 func guard_strength() -> int:
-	return int(cfg["guard_strength"])
+	return int(cfg["guard_strength"]) + (DRILL if sim.skills.has("f_drill") else 0)
 
 func healthy_guards() -> Array:
 	return sim.groups.guard_ids()
@@ -340,6 +347,7 @@ func _deal(nest: Dictionary, points: int) -> void:
 		var before: int = target.hp
 		target.damage(mini(per, target.hp))
 		dealt_int += 1
+		sim.skills.add_xp("fight", XP_POINT)
 		sim.emit_event({"type": "infected_hit", "nest": nest_id, "enemy": target.id, "damage": before - target.hp, "position": target.position, "killed": not target.is_alive()})
 
 ## One planned hurt: the lowest-id joining Guard not yet hurt; the healthy floor may refuse (then
@@ -375,6 +383,7 @@ func _finish(retreated: bool) -> void:
 			e.set_engaged(false)
 		if not nest["cleared"] and sim.nests.alive(nest) == 0:
 			sim.nests._clear(nest)
+			sim.skills.add_xp("fight", XP_NEST)
 			_reward(nest)
 			cleared = true
 		elif nest["cleared"]:
@@ -410,10 +419,19 @@ func _finish(retreated: bool) -> void:
 ## grows if it must: nothing is ever dropped). Counted in facts as found. Plus friendship with the
 ## nearest valley village.
 func _reward(nest: Dictionary) -> void:
+	var given := give(cfg["reward"])
+	given.merge(sim.skills.pay_loot())
+	var village := _nearest_village(nest["center"])
+	if village != "":
+		sim.neighbors.add_friendship(village, int(cfg["friendship"]))
+	sim.emit_event({"type": "clearing_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": int(cfg["friendship"]) if village != "" else 0})
+
+## Found goods: {good: {stored, carried, cached}}.
+func give(goods: Dictionary) -> Dictionary:
 	var inv = sim.inventory
 	var given := {}
-	for good in cfg["reward"]:
-		var left := int(cfg["reward"][good])
+	for good in goods:
+		var left := int(goods[good])
 		var stored: int = inv.receive_worker(str(good), left, Ledger.HQ_ID)
 		left -= stored
 		var carried := 0
@@ -430,12 +448,9 @@ func _reward(nest: Dictionary) -> void:
 			inv.cache_capacity = maxi(inv.cache_capacity, inv.cache_total())
 			cached = left
 			left = 0
-		sim.facts.count_found(str(good), int(cfg["reward"][good]))
+		sim.facts.count_found(str(good), int(goods[good]))
 		given[str(good)] = {"stored": stored, "carried": carried, "cached": cached}
-	var village := _nearest_village(nest["center"])
-	if village != "":
-		sim.neighbors.add_friendship(village, int(cfg["friendship"]))
-	sim.emit_event({"type": "clearing_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": int(cfg["friendship"]) if village != "" else 0})
+	return given
 
 func _nearest_village(center: Vector3) -> String:
 	var best := ""

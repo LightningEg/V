@@ -36,8 +36,6 @@ func _draw() -> void:
 	draw_circle(center,RADIUS,Color(0.05,0.10,0.08,0.35))
 	draw_arc(center,RADIUS,0,TAU,48,Color(1,1,1,0.45),2.0,true)
 	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
-	if finger == -1:
-		draw_string(ThemeDB.fallback_font,center+Vector2(-20,5),"MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#263a31"))
 
 ## Controls that sit over the thumb zone (the building card, the menu, the top bar) join this
 ## group; a touch on one of them belongs to that control, not to the joystick.

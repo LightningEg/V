@@ -29,6 +29,8 @@ const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
 const Feast=preload("res://scripts/sim/sim_feast.gd")
+const Orders=preload("res://scripts/sim/sim_orders.gd")
+const Skills=preload("res://scripts/sim/sim_skills.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -60,7 +62,7 @@ static func capture(world) -> Dictionary:
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
 			workers[workers.size()-1]["route"]=[]
 			workers[workers.size()-1]["job"]={}
-	return {"schema":VERSION,
+	var data:={"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
 		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack,"traits":world.strategy.traits.duplicate(),"fetch":world.sim.hero_fetch.duplicate()},
@@ -91,6 +93,12 @@ static func capture(world) -> Dictionary:
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp},
 		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
+	# Always there, also when empty: a save without it is from before skills and is converted (Skills.from_old).
+	data["skills"]=world.sim.skills.snapshot()
+	var village_orders: Dictionary=world.sim.village_orders.snapshot()
+	if not village_orders.is_empty():
+		data["village_orders"]=village_orders
+	return data
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
 	var hash:=HashingContext.new()
@@ -209,9 +217,9 @@ static func valid_time_in(value: Variant) -> bool:
 	return true
 
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
-## 4 more. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+## 4 more, and a Trader with Great packs up to 64. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
 const MAX_JOB_UNITS := 1000
-const MAX_CARGO := 32
+const MAX_CARGO := 64
 
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
@@ -574,6 +582,31 @@ static func _pad_goods(d: Dictionary) -> void:
 		if not d.has(kind):
 			d[kind]=0
 
+## Steel and furniture came without a new save version: older saves simply hold none of them.
+const NEW_GOODS:=["steel","furniture"]
+static func _needs_new_goods(data: Dictionary) -> bool:
+	return data.get("ledger") is Dictionary and data["ledger"].get("stock") is Dictionary and not data["ledger"]["stock"].has_all(NEW_GOODS)
+
+static func _pad_new_goods(data: Dictionary) -> void:
+	var tables: Array=[]
+	for key in ["stock","cargo","cache","deposited"]:
+		tables.append(data["ledger"].get(key))
+	var holders: Variant=data["ledger"].get("holders")
+	for id in holders if holders is Dictionary else {}:
+		if holders[id] is Dictionary:
+			tables.append(holders[id].get("stock"))
+	var facts: Variant=data.get("facts")
+	if facts is Dictionary:
+		tables.append_array([facts.get("base_made"),facts.get("base_used")])
+		for day in facts["days"] if facts.get("days") is Array else []:
+			if day is Dictionary:
+				tables.append_array([day.get("made"),day.get("used")])
+	for table in tables:
+		if table is Dictionary:
+			for good in NEW_GOODS:
+				if not table.has(good):
+					table[good]=0
+
 ## repeat: this session proved this layout a moment ago (autosave); see Settlement.restore_layout.
 static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
@@ -615,6 +648,11 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if source_schema<33:
 			_migrate_v33(data)
 		data["carts"]=[]
+	var before_skills: bool=not data.has("skills")
+	if not migrate and (before_skills or _needs_new_goods(data)):
+		data=data.duplicate(true)
+	if _needs_new_goods(data):
+		_pad_new_goods(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -746,14 +784,20 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	gear.gear_store=store_data.duplicate()
 	gear.hero_pack=int(gd.get("hero_pack",0))
 	if source_schema < 34:
-		gd["traits"]=gear.traits.duplicate()
+		gd["traits"]={"packing":0,"fieldcraft":0,"craftsmanship":0}
 		gd["fetch"]={}
 	if not gd.get("traits") is Dictionary or gd["traits"].size()!=gear.traits.size() or not gd.get("fetch") is Dictionary:
 		return {}
 	for branch in gear.traits:
-		if not integer(gd["traits"].get(branch),0,gear.TRAIT_COSTS.size()):
+		if not integer(gd["traits"].get(branch),0,2):
 			return {}
-		gear.traits[branch]=gd["traits"][branch]
+	# The hero's old training lives on as skills. The bag is checked below, so its size must be known here.
+	if before_skills:
+		data["skills"]=Skills.from_old(data,cfg["content"])
+	if not Skills.valid_data(data["skills"],cfg["content"]):
+		return {}
+	gd["traits"]=gear.traits.duplicate()
+	gear.extra_slots=Skills.saved_slots(data["skills"])
 	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
 		return {}
 	if not integer(gd.get("magazine"),0,int(cfg["combat"]["magazine"])) or not integer(gd.get("reserve"),0,gear.reserve_cap()) or not integer(gd.get("locker"),0,gear.locker_capacity()):
@@ -896,6 +940,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			return {}
 	if not Feast.valid_data(data.get("feast",{}),town):
 		return {}
+	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
+		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}
 	var on_carts:=Carts.protected_in(data["carts"])
@@ -1028,7 +1074,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}
 	data["schema"]=VERSION
-	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
+	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"skills_new":before_skills,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
 	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:

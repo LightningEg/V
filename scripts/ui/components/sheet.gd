@@ -8,13 +8,17 @@ const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
 ## Stage 2: the Map is the overview (no sheet); Army and Explore stay hosted behind ReleaseGate. The
 ## village stall is a section of the Trade sheet (routes_panel.stall_view).
-const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "facts": "Facts", "army": "Army", "explore": "Explore"}
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "skills": "Skills", "facts": "Town", "army": "Army", "explore": "Explore"}
+## These need the whole height: a half sheet cannot show a skill tree.
+const TALL := ["skills"]
 
 var frame: PanelContainer
 var content: VBoxContainer
 var title: Label
 var expand_button: Button
 var close_button: Button
+## Room between the title and the buttons for what the open view counts (free stars); cleared with every view.
+var header_right: HBoxContainer
 var segments: HBoxContainer
 var world_hit_area: Control
 var shade: ColorRect
@@ -33,7 +37,7 @@ const EMPTY_HINTS := {
 	"routes": "No trade yet.",
 	"facts": "Nothing to report yet.",
 }
-const PAUSED_HINT := "Paused. Tap Resume at the top to manage your town."
+const PAUSED_HINT := "Paused. Tap ▶."
 var paused_hint := false
 var empty_hint: Label
 
@@ -52,6 +56,8 @@ func _ready() -> void:
 	world_hit_area.hide()
 	frame = PanelContainer.new()
 	add_child(frame)
+	# A frame that grew for a long text does not shrink by itself: measure again once the view settled.
+	frame.minimum_size_changed.connect(func(): _refit.call_deferred())
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = Color("#1a2b22eb")
 	skin.border_color = Color("#a9b895")
@@ -71,6 +77,8 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 21)
 	title.add_theme_color_override("font_color", Color("#ffe1a0"))
 	header.add_child(title)
+	header_right = Kit.row(header, 6)
+	header_right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	expand_button = _header_button(header, "Expand", "taller")
 	expand_button.pressed.connect(func():
 		expanded = not expanded
@@ -136,8 +144,9 @@ func show_view(key: String, margins: Vector4, bottom_inset: float) -> void:
 		return
 	_dragging = false
 	active_view = key
-	expanded = false
+	expanded = key in TALL
 	shade.hide()
+	Kit.clear(header_right)
 	if not views.has(key):
 		world_hit_area.hide()
 		_animate_out()
@@ -153,9 +162,15 @@ func layout_changed() -> void:
 	if frame.visible and views.has(active_view):
 		_layout(false)
 
+func _refit() -> void:
+	var room := size.y - _margins.w - _bottom_inset - _margins.y
+	if frame.visible and expanded and frame.size.y > room and frame.get_combined_minimum_size().y <= room:
+		_layout(false)
+
 func _layout(animated: bool) -> void:
 	if _motion != null:
 		_motion.kill()
+	expand_button.visible = active_view not in TALL
 	expand_button.tooltip_text = "Collapse" if expanded else "Expand"
 	expand_button.icon = Kit.texture("shorter" if expanded else "taller")
 	var top := _margins.y
@@ -195,7 +210,7 @@ func _handle_input(event: InputEvent) -> void:
 	elif _dragging:
 		_dragging = false
 		var delta: float = event.global_position.y - _drag_origin
-		if delta >= DRAG_THRESHOLD and not expanded:
+		if delta >= DRAG_THRESHOLD and (not expanded or active_view in TALL):
 			dismissed.emit()
 		elif absf(delta) >= DRAG_THRESHOLD:
 			expanded = delta < 0.0

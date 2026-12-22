@@ -58,14 +58,14 @@ func _run() -> void:
 		check(locator_point.y>world.hud.top_panel.get_global_rect().end.y and locator_point.y<root.get_visible_rect().end.y-120.0,"player locator remains in playfield "+tag)
 		if dims==Vector2i(540,960):
 			print("HUD HEIGHT 540x960: ",world.hud.top_panel.size.y)
-			check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at 540x960 (%d px)" % int(world.hud.top_panel.size.y))
+			check(world.hud.hud_bottom()<=140.0,"the HUD is at most 140 px tall at 540x960 (%d px)" % int(world.hud.hud_bottom()))
 		if dims==Vector2i(540,960):
 			for percent in [115,130]:
 				world.display_profile.choose_text(percent,"",false)
 				world.apply_text_size()
 				await wait_layout()
-				print("HUD HEIGHT at text %d%%: %d" % [percent,int(world.hud.top_panel.size.y)])
-				check(world.hud.top_panel.size.y<=190.0,"the HUD is at most 190 px tall at text %d%% (%d px)" % [percent,int(world.hud.top_panel.size.y)])
+				print("HUD HEIGHT at text %d%%: %d" % [percent,int(world.hud.hud_bottom())])
+				check(world.hud.hud_bottom()<=140.0,"the HUD is at most 140 px tall at text %d%% (%d px)" % [percent,int(world.hud.hud_bottom())])
 			world.display_profile.choose_text(100,"",false)
 			world.apply_text_size()
 			await wait_layout()
@@ -78,14 +78,14 @@ func _run() -> void:
 		if dims==Vector2i(540,960):
 			capture("people-"+tag)
 		# M2-09: Facts on Numbers and on Storage fit the sheet.
-		for facts_mode in [0,1]:
+		for facts_mode in [0,1,2]:
 			world.facts_panel.set_mode(facts_mode)
 			world.hud.management_tab="facts"
 			world._update_hud()
 			await wait_layout()
-			check(world.facts_panel.panel.visible and inside(world.management_sheet.frame),"Facts %s fits the sheet %s" % [["Numbers","Storage"][facts_mode],tag])
+			check(world.facts_panel.panel.visible and inside(world.management_sheet.frame),"Facts %s fits the sheet %s" % [["Needs","Goods","Storage"][facts_mode],tag])
 			if dims==Vector2i(540,960):
-				capture("facts-%s-%s" % [["numbers","storage"][facts_mode],tag])
+				capture("facts-%s-%s" % [["needs","goods","storage"][facts_mode],tag])
 		world.facts_panel.set_mode(0)
 		world.hud.management_tab="build"
 		world._update_hud()
@@ -104,13 +104,13 @@ func _run() -> void:
 		await wait_layout()
 		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
 		world.set_management(false)
-		world.hud.tab_buttons["valley"].pressed.emit()
+		world.hud.map_requested.emit()
 		world._update_hud()
 		await wait_layout()
 		check(world.overview.active and world.map_layer.visible and inside(world.map_layer.legend), "the Map opens the overview with its legend on screen "+tag)
 		if dims==Vector2i(540,960):
 			capture("map-"+tag)
-		world.hud.tab_buttons["valley"].pressed.emit()
+		world.hud.map_requested.emit()
 		check(not world.overview.active, "tapping Map again returns to the hero "+tag)
 		world.set_management(true)
 		if dims==Vector2i(540,960):
@@ -142,8 +142,7 @@ func _run() -> void:
 	world._update_gather(0.3)
 	world._update_hud()
 	await wait_layout()
-	check(world.hud.interaction_line.visible and world.hud.interaction_line.size.y>=16.0 and world.hud.interaction_line.text.contains("AUTO-GATHER"),"gather instruction rendered with readable height")
-	check(world.hud.activity_bar.visible and inside(world.hud.activity_bar),"gather progress bar fits HUD")
+	check(not world.hud.interaction_pill.visible and not world.hud.activity_bar.visible,"gathering needs no line and no bar: the world shows what you get")
 	capture("forest-540x960")
 	# Stage 2 (one combat): the nest card, then a clearing the hero leads (no raids, no Risk tab).
 	var nest: Dictionary = world.sim.nests.nests[0]
@@ -242,7 +241,7 @@ func _midgame() -> void:
 		await wait_layout()
 		var tag:="minute%d" % int(minute)
 		print("STATE %s tier=%s people=%d buildings=%d" % [tag,world.sim.housing.settlement_tier,world.sim.workers.size(),world.settlement.buildings.size()])
-		check(world.hud.top_panel.size.y<=190.0 and inside(world.hud.top_panel) and inside(world.hud.tabs),"the HUD is at most 190 px and on screen at %s (%d px)" % [tag,int(world.hud.top_panel.size.y)])
+		check(world.hud.hud_bottom()<=140.0 and inside(world.hud.top_panel) and inside(world.hud.tabs),"the HUD is at most 140 px and on screen at %s (%d px)" % [tag,int(world.hud.hud_bottom())])
 		check(not world.hud.objective_line.text.contains("\n") and world.hud.objective_line.size.y<=40.0,"the goal row is one line at %s (%s)" % [tag,world.hud.objective_line.text.c_escape()])
 		var words:=_world_words(world)
 		check(words.is_empty(),"no text floats over the world at %s: %s" % [tag,words])
@@ -254,7 +253,7 @@ func _midgame() -> void:
 		for key in world.hud.menu_buttons:
 			var b: Button=world.hud.menu_buttons[key]
 			# Stage 2: a hidden entry (More on Relaxed in R1, or Start over when More holds it) has no caption to show.
-			if not b.visible:
+			if not b.is_visible_in_tree():
 				continue
 			if b.size.x<ThemeDB.fallback_font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x:
 				cut.append(b.text)
@@ -371,7 +370,7 @@ func _stage3(world) -> void:
 		world.player.reset_position()
 		world._update_camera()
 	# The Map with hub rings, then a section card.
-	world.hud.tab_buttons["valley"].pressed.emit()
+	world.hud.map_requested.emit()
 	world._update_hud()
 	await wait_layout()
 	check(world.overview.active and world.map_layer.visible and Hubs.hub_ids(world.sim).size()>=1,"the Map shows the hubs (%s)" % str(Hubs.hub_ids(world.sim)))
@@ -395,7 +394,7 @@ func _stage3(world) -> void:
 		capture("s3-section-card-540x960")
 		world.selection={}
 		world._refresh_selection()
-	world.hud.tab_buttons["valley"].pressed.emit()
+	world.hud.map_requested.emit()
 	world._update_hud()
 	await wait_layout()
 

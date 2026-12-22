@@ -294,22 +294,21 @@ func _hero_suite() -> void:
 	sim.hero.direction = Vector3.ZERO
 	sim.step()
 	check(sim.hero.velocity.length() < 0.001, "hero stops when intent is released")
-	# The hero can cross the HQ building, while the nearby supply stack still blocks.
+	# The hero crosses everything that stands in the valley: the HQ, the supply stack, a village.
 	sim.hero.teleport(Vector3(0, 0.8, 4))
 	sim.hero.direction = Vector3(0, 0, -1)
 	for i in range(18):
 		sim.step()
 	check(sim.hero.position.z < -3.5, "hero walks through the HQ building")
 	sim.hero.teleport(Vector3(5, 0.8, 7))
-	for i in range(10):
+	for i in range(18):
 		sim.step()
-	check(is_equal_approx(sim.hero.position.z, 5.0 + sim.hero.radius), "hero cannot enter the supply stack")
-	# Diagonal into a solid obstacle slides along it.
-	sim.hero.teleport(Vector3(4.5, 0.8, 5.5))
-	sim.hero.direction = Vector3(1, 0, -1).normalized()
-	for i in range(3):
+	check(sim.hero.position.z < 2.5, "hero walks through the supply stack")
+	var village: Vector2 = sim.neighbors.footprint(sim.neighbors.data, sim.neighbors.places[sim.neighbors.order[0]]["section"]).get_center()
+	sim.hero.teleport(Vector3(village.x, 0.8, village.y + 4.0))
+	for i in range(22):
 		sim.step()
-	check(sim.hero.position.x > 5.2 and sim.hero.position.z >= 5.0 + sim.hero.radius - 0.001, "hero slides along a collider instead of sticking")
+	check(sim.hero.position.z < village.y - 3.5, "hero walks between the huts of a village")
 	# World bounds hold the hero inside the walls.
 	sim.hero.teleport(Vector3(20, 0.8, 20))
 	sim.hero.direction = Vector3(1, 0, 1)

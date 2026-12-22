@@ -62,7 +62,7 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 	ledger=stock
 	cfg=settings
 	# Actual static collider bounds; padded navigation and reserved construction cells.
-	_add_static(Rect2(-2,-3.5,4,3),false)
+	_add_static(Rect2(-2,-3.5,4,3))
 	_add_static(Rect2(3.5,3,3,2))
 	for i in range(3):
 		_add_static(Rect2(-11+i*1.35-0.35,1.65,0.7,0.7))
@@ -91,7 +91,8 @@ func _reserve_rect(rect: Rect2) -> void:
 			if cell_rect(c).intersects(rect):
 				reserved[c]=true
 
-func _add_static(rect: Rect2,blocks_hero: bool=true) -> void:
+## Townspeople walk around fixed ground; the hero walks through everything but the valley edge.
+func _add_static(rect: Rect2,blocks_hero: bool=false) -> void:
 	obstacles.append(rect)
 	if blocks_hero:
 		hero_obstacles.append(rect)

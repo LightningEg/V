@@ -100,17 +100,26 @@ static func worker_line(content: Dictionary, kind: String) -> String:
 	return "Runs by itself" if kind == "drop_point" else ""
 
 ## Where a good comes from: "trees", "Sawmill", "berry bushes or Farm".
-static func source_words(content: Dictionary, good: String) -> String:
+static func source_words(content: Dictionary, good: String, sim = null) -> String:
 	var from: PackedStringArray = []
-	for maker in ProductionMap.makers(content, good):
-		from.append(str(maker["from"]) if maker["type"] == "gather" else name_of(content, str(maker["building"])))
-	return " or ".join(from) if not from.is_empty() else "trade"
+	for maker in ProductionMap.makers(content, good, sim):
+		var place := str(maker["from"]) if maker["type"] == "gather" else name_of(content, str(maker["building"]))
+		if not from.has(place): # two recipes of one machine
+			from.append(place)
+	return " or ".join(from) if not from.is_empty() else _other_source(content, good)
+
+## A good no open recipe makes: "trade or Smelter with a skill".
+static func _other_source(content: Dictionary, good: String) -> String:
+	for r in content["recipes"]["recipes"]:
+		if r.has("skill") and r["outputs"].has(good):
+			return "trade or %s with a skill" % name_of(content, ProductionMap.building_for_station(content, str(r["station"])))
+	return "trade"
 
 ## What a good is for, short: "tools, metal · building and upgrades · houses" (`most` recipes at the most).
-static func use_words(content: Dictionary, good: String, most: int = 3) -> String:
+static func use_words(content: Dictionary, good: String, most: int = 3, sim = null) -> String:
 	var made: PackedStringArray = []
 	var parts: PackedStringArray = []
-	for user in ProductionMap.users(content, good):
+	for user in ProductionMap.users(content, good, sim):
 		match str(user["type"]):
 			"recipe":
 				var word := "packs" if bool(user.get("gear", false)) else ProductionMap.good_name(content, str(user["product"])).to_lower()
@@ -140,8 +149,17 @@ static func details(content: Dictionary, kind: String) -> Array:
 		out.append("%s comes from: %s" % [ProductionMap.good_name(content, str(good)), source_words(content, str(good))])
 	for good in record.get("outputs", {}):
 		out.append("%s is for: %s" % [ProductionMap.good_name(content, str(good)), use_words(content, str(good))])
-	if spec(content, kind).get("recipes", []).size() > 1:
-		out.append("Can also make packs: pick the recipe on its card")
+	for id in spec(content, kind).get("recipes", []).slice(1):
+		if str(id).contains("pack"):
+			out.append("Can also make packs: pick the recipe on its card")
+			break
+	var taught: PackedStringArray = []
+	for id in spec(content, kind).get("recipes", []):
+		var product := str(Content.recipe(content, str(id))["outputs"].keys()[0])
+		if Content.recipe(content, str(id)).has("skill") and not record["outputs"].has(product):
+			taught.append(ProductionMap.good_name(content, product).to_lower())
+	if not taught.is_empty():
+		out.append("With a skill it also makes " + ", ".join(taught))
 	if not record.is_empty():
 		out.append(rate_line(content, kind))
 	var who := worker_line(content, kind)
@@ -205,12 +223,13 @@ static func good_lines(sim, good: String, held: Dictionary) -> Array:
 			pace += " · lasts %s days" % _number(maxf(0.0, float(row["cover_days"])))
 		out.append(pace)
 	var from: PackedStringArray = []
-	for maker in ProductionMap.makers(content, good):
-		if maker["type"] == "gather":
-			from.append(str(maker["from"]))
-		else:
+	for maker in ProductionMap.makers(content, good, sim):
+		var place := str(maker.get("from", ""))
+		if maker["type"] != "gather":
 			var standing: int = sim.settlement.building_count(str(maker["building"]))
-			from.append("%s (%s)" % [name_of(content, str(maker["building"])), "you have %d" % standing if standing > 0 else "not built yet"])
-	out.append("Get it from: " + (" or ".join(from) if not from.is_empty() else "trade"))
-	out.append("Used for: " + use_words(content, good))
+			place = "%s (%s)" % [name_of(content, str(maker["building"])), "you have %d" % standing if standing > 0 else "not built yet"]
+		if not from.has(place):
+			from.append(place)
+	out.append("Get it from: " + (" or ".join(from) if not from.is_empty() else _other_source(content, good)))
+	out.append("Used for: " + use_words(content, good, 3, sim))
 	return out

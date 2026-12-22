@@ -121,6 +121,20 @@
       "ledger": true
     },
     {
+      "id": "steel",
+      "name": "Steel",
+      "kind": "processed",
+      "value": 42,
+      "ledger": true
+    },
+    {
+      "id": "furniture",
+      "name": "Furniture",
+      "kind": "processed",
+      "value": 38,
+      "ledger": true
+    },
+    {
       "id": "ammo",
       "name": "Ammo",
       "kind": "ammo",

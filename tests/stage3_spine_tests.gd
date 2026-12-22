@@ -562,7 +562,7 @@ func _world_goal_and_save() -> void:
 	world._update_hud()
 	await process_frame
 	await process_frame
-	check(world.hud.top_panel.size.y <= 190.0, "the HUD stays at most 190 px (%d)" % int(world.hud.top_panel.size.y))
+	check(world.hud.hud_bottom() <= 140.0, "the HUD stays at most 140 px (%d)" % int(world.hud.hud_bottom()))
 	# Save and load keep the board.
 	var cfg := Config.load_data()
 	var data := Save.capture(world)

@@ -181,7 +181,8 @@ func _with_clearance(row: Dictionary, actors: Array) -> Dictionary:
 
 func _route_context() -> Array:
 	var spec: Dictionary = sim.settlement.spec(kind)
-	var recipes: Array = spec.get("recipes", [])
+	# What it will make when built: not a recipe a skill has replaced.
+	var recipes: Array = spec.get("recipes", []).filter(func(id): return sim.skills.recipe_open(id) and not sim.skills.recipe_replaced(id))
 	var recipe := Content.recipe(sim.config["content"], recipes[0]) if not recipes.is_empty() else {}
 	var inputs: Dictionary = recipe.get("inputs", {})
 	var traded: Array = recipe.get("outputs", {}).keys() + inputs.keys()

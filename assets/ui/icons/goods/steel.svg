@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- steel: two blue-grey I-beams, so it does not look like the metal anvil -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 34 L20 26 H58 L46 34 Z" fill="#A9C0CE"/>
+    <path d="M8 34 H46 V40 H31 V48 H46 V54 H8 V48 H23 V40 H8 Z" fill="#7F9AAA"/>
+    <path d="M46 34 L58 26 V32 L46 40 Z M46 48 L58 40 V46 L46 54 Z" fill="#5C7484"/>
+    <path d="M14 18 L24 11 H54 L44 18 Z" fill="#C3D5DF"/>
+    <path d="M14 18 H44 V23 H14 Z" fill="#8FA9B8"/>
+    <path d="M44 18 L54 11 V16 L44 23 Z" fill="#5C7484"/>
+  </g>
+</svg>

@@ -204,7 +204,8 @@ func _ui() -> void:
 	var res: Dictionary = world.neighbor_trade("sell", "greenrow", "planks", 4)
 	check(res["ok"] and sim.neighbors.coins > 0 and world.routes_panel.stall_view.message.text.begins_with("Sold"), "selling from the sheet pays coins (%s)" % res["reason"])
 	world._update_hud()
-	check(world.hud.gear_line.text.contains("%d coins" % sim.neighbors.coins), "the HUD shows your coins")
+	world._refresh_inventory()
+	check(world.hud.inventory_coins.text == str(sim.neighbors.coins), "the HUD shows your coins")
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

@@ -253,7 +253,7 @@ func _ui() -> void:
 	check(find_button(world.routes_panel.start_box, "Open map") != null, "before any village is found the sheet has one step: the map")
 	visit_stall(world.sim, "ashforge")
 	world._update_hud()
-	check(find_button(world.routes_panel.start_box, "Build a Trading post") != null and not world.routes_panel.new_button.visible, "with a village but no post the one step is to build it")
+	check(find_button(world.routes_panel.start_box, "Build a Trading post") != null and world.routes_panel.routes_box.find_child("NewTrade", true, false) == null, "with a village but no post the one step is to build it")
 	find_button(world.routes_panel.start_box, "Build a Trading post").pressed.emit()
 	check(world.hud.management_tab == "build" and world.strategy_panel.build_view == "trade", "and its button goes to that card")
 	world.set_management(true, "routes")
@@ -264,9 +264,9 @@ func _ui() -> void:
 	var valley_nest: Dictionary = world.sim.nests.nests[0]
 	valley_nest["center"] = world.sim.neighbors.post("ashforge")
 	panel._danger_cache.clear()
-	find_button(panel.panel, "New trade").pressed.emit()
+	(panel.routes_box.find_child("NewTrade", true, false) as Button).pressed.emit()
 	world._update_hud()
-	check(panel.draft != null and tile(panel, "Village_ashforge").button_pressed, "New trade opens on the first opened village")
+	check(panel.draft != null and tile(panel, "Village_ashforge").button_pressed, "+ on a village card opens a new trade with it")
 	check((panel.footer.find_child("Save", true, false) as Button).disabled, "nothing can start before something is picked")
 	# Tap what to sell, tap Start: a free Trader is picked, a full pack is loaded, some stays at home.
 	tile(panel, "Sell_scrap").pressed.emit()

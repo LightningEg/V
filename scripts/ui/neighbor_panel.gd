@@ -1,10 +1,12 @@
 extends VBoxContainer
-## The village stall: a section of the Trade sheet while the hero stands there. One line per good: picture,
-## name, price, and buttons to buy or sell. A view only: every button emits `trade`, which the world turns into
-## the existing sim command (neighbor buy / sell / blueprint / request) through `neighbor_trade`.
+## The village stall: a section of the Trade sheet while the hero stands there. The village's big order on top
+## (Give hands over all that fits), then one line per good: picture, name, price, and buttons to buy or sell.
+## A view only: every button emits `trade`, which the world turns into the existing sim command (neighbor buy /
+## sell / blueprint) through `neighbor_trade`, or `order_command` with the command itself.
 const Kit = preload("res://scripts/ui/kit.gd")
 
 signal trade(action: String, id: String, good: String, qty: int)
+signal order_command(command: Dictionary)
 
 var title: Label
 var pips: HBoxContainer
@@ -12,10 +14,11 @@ var bag: Label
 var sells: VBoxContainer
 var buys: VBoxContainer
 var blueprints: VBoxContainer
-var request_box: VBoxContainer
+var order_box: VBoxContainer
 var message: Label
 var shown_id := ""
 var _snapshot: Dictionary = {}
+var _sim
 ## Stage 2 (owner Q3): a V2 good shows only once its tier is reached (ReleaseGate.good_shown, set by the world).
 var good_shown: Callable = Callable()
 
@@ -32,7 +35,7 @@ func _init() -> void:
 	bag.name = "StallPack"
 	message = Kit.label(self, "", 16, Kit.WARN, true)
 	message.hide()
-	request_box = Kit.column(self)
+	order_box = Kit.column(self, 8)
 	sells = _section("Buy")
 	buys = _section("Sell")
 	blueprints = Kit.column(self)
@@ -70,7 +73,9 @@ static func deal(band: String, selling: bool) -> Color:
 	return Kit.WARN if band == ("cheap" if selling else "high") else Kit.COIN
 
 ## An empty snapshot (not at a stall) hides the section.
-func refresh(snapshot: Dictionary) -> void:
+func refresh(snapshot: Dictionary, sim = null) -> void:
+	if sim != null:
+		_sim = sim
 	visible = not snapshot.is_empty()
 	var id: String = snapshot.get("id", "")
 	if id != shown_id:
@@ -85,7 +90,7 @@ func refresh(snapshot: Dictionary) -> void:
 	Kit.clear(pips)
 	Kit.hearts(pips, str(snapshot["friend"]).count("●"))
 	bag.text = "%d/%d" % [snapshot["pack"], snapshot["capacity"]]
-	for box in [sells, buys, blueprints, request_box]:
+	for box in [sells, buys, blueprints, order_box]:
 		Kit.clear(box)
 	for row in snapshot["sells"]:
 		var good: String = row["good"]
@@ -112,15 +117,22 @@ func refresh(snapshot: Dictionary) -> void:
 		var thumb := "res://assets/ui/thumbs/%s.png" % kind
 		var line := _line(blueprints, load(thumb) if ResourceLoader.exists(thumb) else Kit.texture("house"), "%s blueprint" % Kit.words(kind), offer["price"], Kit.COIN)
 		_button(line, "Buy", offer["problem"], func(): trade.emit("blueprint", id, kind, 1))
-	var request: Dictionary = snapshot.get("request", {})
-	if not request.is_empty():
-		var card := Kit.card(request_box, 0)
-		var line := Kit.row(card, 8)
-		line.name = "RequestRow"
-		Kit.label(line, "Wants", 16)
-		Kit.amount(line, Kit.good_texture(str(request["good"])), str(int(request["qty"])))
-		Kit.label(line, "→", 16, Kit.QUIET)
-		Kit.coins(line, "+%d" % int(request["coins"]))
-		Kit.amount(line, Kit.texture("heart"), "+%d" % int(request["friendship"]), Kit.HEART, 17, 18, Kit.HEART)
-		Kit.space(line)
-		_button(line, "Give", request["problem"], func(): trade.emit("request", id, "", 1))
+	_build_order(id, snapshot.get("order", {}))
+
+func _build_order(id: String, view: Dictionary) -> void:
+	if view.is_empty() or _sim == null:
+		return
+	var card := Kit.card(order_box, 8)
+	var send := func(action: String, more: Dictionary = {}):
+		var command := {"cmd": "order", "action": action, "id": id}
+		command.merge(more)
+		order_command.emit(command)
+	# Loaded by path: the Trade sheet holds this section, so a preload would go round in a circle.
+	load("res://scripts/ui/routes_panel.gd").order_choice(card, _sim, view, func(): send.call("pick"))
+	var line := Kit.row(card, 8)
+	var give := Kit.button(line, "Give", func(): send.call("give"), true)
+	give.name = "Give"
+	give.disabled = not view["can_give"]
+	if not view["accepted"]:
+		# Accept lets the town make and bring the rest.
+		Kit.button(line, "Accept", func(): send.call("accept", {"on": true}), give.disabled).name = "Accept"

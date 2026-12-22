@@ -12,7 +12,8 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Autostore = preload("res://scripts/sim/sim_autostore.gd")
-const SAVE_PATH := "user://automation-test.dat"
+## One file for each suite built on this one: the gate runs them side by side.
+var SAVE_PATH: String = "user://%s.dat" % (get_script() as Script).resource_path.get_file().get_basename()
 var n := 0
 var fail := 0
 

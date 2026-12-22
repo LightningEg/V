@@ -17,7 +17,7 @@ func _run() -> void:
 	world.sim.inventory.storage_capacity=world.sim.inventory.stock_total()
 	world._update_hud()
 	await frames(5)
-	world._storage_chip()
+	world._update_hud()
 	await frames(20)
 	await shot("fx-storage-chip")
 	quit(0)

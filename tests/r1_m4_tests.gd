@@ -72,7 +72,12 @@ func _run() -> void:
 	_old_save()
 	_draft()
 	_friendship()
-	_requests()
+	_orders()
+	_order_pay()
+	_order_trip()
+	_order_made()
+	_order_hero()
+	_order_save()
 	_hint()
 	_value_tune()
 	await _cards_and_line()
@@ -309,74 +314,241 @@ func _friendship() -> void:
 	var line: String = nb.friend_line("greenrow")
 	check("●●●" in line and "Trusted" in line and "500 pts" in line, "the row line shows pips, level and points (%s)" % line)
 
-func _requests() -> void:
+## An accepted order for one good, whatever the seed drew.
+func give_order(sim: SimWorld, id: String, good: String, need: int) -> void:
+	sim.village_orders.open[id] = {"lines": [{"good": good, "need": need, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
+
+func _orders() -> void:
 	var sim := make()
+	var orders = sim.village_orders
+	var nb = sim.neighbors
+	sim.village_orders.on_day()
+	check(orders.open.is_empty(), "a village nobody visited orders nothing")
 	for v in ["ashforge", "greenrow", "timberhold"]:
 		visit(sim, v)
-	var nb = sim.neighbors
-	nb.on_day()
-	check(nb.requests.is_empty(), "Known villages have no request")
-	nb.add_friendship("greenrow", 150)
-	check(nb.requests.is_empty(), "the request waits for the next dawn")
-	nb.on_day()
-	var req: Dictionary = nb.requests.get("greenrow", {})
-	check(not req.is_empty() and nb.def("greenrow")["wants"].has(req["good"]) and int(req["qty"]) >= 1, "a Friendly village gets one open request for something it wants (%s)" % str(req))
-	var first := req.duplicate()
-	nb.on_day()
-	nb.on_day()
-	check(nb.requests["greenrow"] == first, "it does not expire or change")
-	check(nb.requests.size() == 1, "only Friendly villages ask")
-	var good: String = req["good"]
-	var qty: int = req["qty"]
-	var rewards: Dictionary = nb.request_reward("greenrow")
-	check(int(rewards["coins"]) > 0 and int(rewards["friendship"]) > int(rewards["coins"]), "the reward is coins and friendship (%s)" % str(rewards))
-	# The hero must be at the stall and carry enough.
-	var r: Dictionary = nb.fulfil_request("greenrow")
-	check(not r["ok"] and nb.requests.has("greenrow"), "not at the stall: refused (%s)" % r["reason"])
-	sim.hero.teleport(nb.post("greenrow") + Vector3.UP * sim.hero.position.y)
-	r = nb.fulfil_request("greenrow")
-	check(not r["ok"] and nb.requests.has("greenrow"), "without the goods: refused (%s)" % r["reason"])
-	sim.inventory.cargo_capacity = 60
-	sim.inventory.accept_cargo({good: qty - 1})
-	check(not nb.fulfil_request("greenrow")["ok"] and sim.inventory.cargo_snapshot().get(good, 0) == qty - 1, "one short: nothing is taken")
-	sim.inventory.accept_cargo({good: 1})
-	var coins0: int = nb.coins
-	var pts0: int = nb.friend_points("greenrow")
-	r = nb.fulfil_request("greenrow")
-	check(r["ok"] and not nb.requests.has("greenrow"), "handing it over completes the request (%s)" % r["reason"])
-	check(sim.inventory.cargo_snapshot().get(good, 0) == 0 and nb.coins == coins0 + int(rewards["coins"]) and nb.friend_points("greenrow") == pts0 + int(rewards["friendship"]), "goods leave, coins and friendship arrive exactly once")
-	r = nb.fulfil_request("greenrow")
-	check(not r["ok"] and nb.coins == coins0 + int(rewards["coins"]), "a completed request cannot be completed again")
-	nb.on_day()
-	var second: Dictionary = nb.requests.get("greenrow", {})
-	check(not second.is_empty() and second != first, "a new request appears at the next dawn and differs from the last (%s)" % str(second))
-	# A Trader unloading enough of the good completes it too, once.
-	var sim2 := make()
-	visit(sim2, "greenrow")
-	var nb2 = sim2.neighbors
-	nb2.add_friendship("greenrow", 150)
-	nb2.on_day()
-	var q2: Dictionary = nb2.requests["greenrow"]
-	trader(sim2, 0)
-	var sold: int = nb2.worker_sell("greenrow", 0, q2["good"], int(q2["qty"]) - 1)
-	check(nb2.requests.has("greenrow") or sold < int(q2["qty"]), "a partial delivery does not complete it")
-	sold = nb2.worker_sell("greenrow", 0, q2["good"], int(q2["qty"]))
-	check(sold >= int(q2["qty"]) and not nb2.requests.has("greenrow"), "a Trader unloading the full amount completes it")
-	var evs := 0
-	for e in sim2.drain_events():
-		if e.get("type") == "request_done":
-			evs += 1
-	check(evs == 1, "one completion event")
-	# Save round trip.
-	var snap: Dictionary = nb.snapshot()
-	check(snap["requests"].has("greenrow") and snap.has("request_n"), "requests are in the save")
-	var rec := snap.duplicate(true)
-	rec["requests"] = {"greenrow": {"good": "gold", "qty": 5}}
-	check(not Neighbors.valid_data(rec, nb.data), "a request for a good the village does not want is rejected")
-	rec["requests"] = {"greenrow": {"good": "planks", "qty": 0}}
-	check(not Neighbors.valid_data(rec, nb.data), "a zero-quantity request is rejected")
+	check(orders.open.size() == 3, "each opened village has an order at once")
+	for id in orders.open:
+		var order: Dictionary = orders.open[id]
+		check(order["lines"].size() == 1 and order["gifts"] == 1 and not order["accepted"] and not nb.def(id)["sells"].has(order["lines"][0]["good"]), "%s: one good it does not sell, one gift, not accepted (%s)" % [id, str(order)])
+	check(orders.steps(orders.open["timberhold"]["lines"][0]["good"]) <= orders.steps("medicine"), "the first order is one of the nearest goods to make")
+	var before: Dictionary = orders.open.duplicate(true)
+	sim.village_orders.on_day()
+	check(orders.open == before, "a new day changes no open order")
+	var twin := make()
+	for v in ["ashforge", "greenrow", "timberhold"]:
+		visit(twin, v)
+	check(twin.village_orders.open == before, "the same seed and town give the same orders")
+	# Accept, pause, swap.
+	check(orders.missing(before["greenrow"]["lines"][0]["good"]) == 0, "an order nobody accepted asks nothing of the town")
+	check(sim.apply({"cmd": "order", "action": "accept", "id": "greenrow", "on": true})["ok"] and orders.missing(before["greenrow"]["lines"][0]["good"]) > 0, "Accept makes the town work for it")
+	check(sim.apply({"cmd": "order", "action": "accept", "id": "greenrow", "on": false})["ok"] and not orders.accepted("greenrow"), "and it can be paused")
+	var good: String = before["greenrow"]["lines"][0]["good"]
+	orders.deliver("greenrow", good, 2)
+	var worth: int = 2 * int(nb.goods_value[good])
+	check(sim.apply({"cmd": "order", "action": "swap", "id": "greenrow"})["ok"] and orders.open["greenrow"]["credit"] == worth and orders.open["greenrow"]["lines"][0]["good"] != good, "another order asks for something else and keeps what was brought (%s)" % str(orders.open["greenrow"]))
+	var r: Dictionary = sim.apply({"cmd": "order", "action": "swap", "id": "greenrow"})
+	check(not r["ok"] and r["reason"] == "Another one in 3 days.", "then it takes a few days (%s)" % r["reason"])
+	check(not sim.apply({"cmd": "order", "action": "pick", "id": "greenrow"})["ok"], "without the skill there is one order only")
+	# Skills: two offers to choose from, another order any day, one more gift.
+	sim.skills._owned = {"t_pick": true, "t_gift": true}
+	check(orders.swap_in("greenrow") == 1, "Two offers: another one tomorrow already")
+	orders.swap_day.erase("greenrow")
+	check(orders.swap("greenrow")["ok"] and orders.open["greenrow"]["gifts"] == 2, "Good friends: one more gift")
+	var first: Dictionary = orders.open["greenrow"].duplicate(true)
+	check(first.has("alt") and first["alt"]["lines"][0]["good"] != first["lines"][0]["good"], "the second offer wants another good (%s)" % str(first))
+	check(sim.apply({"cmd": "order", "action": "pick", "id": "greenrow"})["ok"] and orders.open["greenrow"]["lines"] == first["alt"]["lines"] and orders.open["greenrow"]["alt"]["lines"] == first["lines"], "a tap takes the other one")
+	orders.accept("greenrow", true)
+	check(not orders.view("greenrow").is_empty() and orders.view("greenrow")["alt"].is_empty(), "Accept keeps the chosen one only")
+	sim.skills._owned = {}
+	# Friendship makes orders bigger, with a second good.
+	orders.open.clear()
+	nb.friendship["greenrow"] = 500
+	orders.offer("greenrow")
+	check(orders.open["greenrow"]["gifts"] == 3 and orders.open["greenrow"]["lines"].size() == 2, "a Trusted village wants two goods and gives three gifts (%s)" % str(orders.open["greenrow"]))
+	# The lumber cart never makes a big bag smaller.
+	nb.friendship["timberhold"] = 150
+	var cart := {"stops": [{"village": "", "load": [], "unload": []}, {"village": "timberhold", "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]}
+	check(nb.trader_pack(cart, 24) >= 24, "a bag of 24 stays 24 with the lumber cart (%d)" % nb.trader_pack(cart, 24))
+
+func _order_pay() -> void:
+	var sim := make()
+	var orders = sim.village_orders
+	orders.gifts = {"acorn": 2, "ember": 3}
+	check(orders.can_pay({}) and orders.can_pay({"any": 5}) and not orders.can_pay({"any": 6}) and not orders.can_pay({"acorn": 3}) and not orders.can_pay({"ember": 3, "any": 3}), "gifts pay for what is there")
+	check(not orders.pay({"acorn": 2, "ember": 4}) and orders.gifts == {"acorn": 2, "ember": 3}, "all or nothing")
+	check(orders.pay({"any": 2}) and orders.gifts == {"acorn": 1, "ember": 2}, "any kind: the one there is most of first (%s)" % str(orders.gifts))
+
+func _order_trip() -> void:
+	var sim := make()
+	visit(sim, "greenrow")
+	build_post(sim)
+	Build.stand_by(sim, [1, 2])
+	give_order(sim, "greenrow", "planks", 16)
+	var orders = sim.village_orders
+	# Demand: the auto limit rises by what is missing, also when the town already uses a lot.
+	sim.neighbors.coins = 0
+	orders.open["greenrow"]["accepted"] = false
+	var quiet: int = sim.job_board.effective_limit("planks")
+	orders.open["greenrow"]["accepted"] = true
+	check(sim.job_board.effective_limit("planks") == quiet + 16 and sim.job_board.is_auto("planks"), "the auto limit makes room for the order (%d -> %d)" % [quiet, sim.job_board.effective_limit("planks")])
+	var used := {}
+	for g in sim.inventory.KINDS:
+		used[g] = 0
+	used["planks"] = 40
+	var busy := make()
+	visit(busy, "greenrow")
+	busy.facts.days = [{"made": used.duplicate(), "used": used.duplicate()}]
+	var plain: int = busy.job_board.effective_limit("planks")
+	give_order(busy, "greenrow", "planks", 16)
+	check(busy.job_board.effective_limit("planks") == plain + 16, "also with high measured use (%d -> %d)" % [plain, busy.job_board.effective_limit("planks")])
+	# One tap makes a Trader and a route for orders; the goods are walked there in loads.
+	check(orders.view("greenrow")["status"]["kind"] == "make_trader", "the card offers a Trader (%s)" % str(orders.view("greenrow")["status"]))
+	var r: Dictionary = sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
+	check(r["ok"] and sim.neighbors.is_order_route(sim.neighbors.route_of(0)), "the order route is made (%s)" % r["reason"])
+	check(orders.view("greenrow")["status"]["kind"] in ["build", "making"], "then the card tells what the goods wait for (%s)" % str(orders.view("greenrow")["status"]))
+	check(not sim.apply({"cmd": "jobs", "action": "route_save", "stops": sim.neighbors.route_of(0)["stops"], "trader": -1})["ok"], "an ordinary trade still needs a good")
+	check(sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 4})["ok"] and orders.view("greenrow")["status"]["kind"] == "limit", "a low limit of the player's own is named, not changed")
+	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": -1})
+	for i in range(40):
+		sim.step()
+	check(sim.workers[0].cargo == 0 and "goods for the order" in sim.job_board.trade_status(sim.workers[0]), "without planks he waits at home (%s)" % sim.job_board.trade_status(sim.workers[0]))
+	var spare0: int = orders.spare("planks")
+	var stock0: int = sim.inventory.stock_of("planks")
+	sim.inventory.receive_worker("planks", 16 + int(sim.inventory.reserves["planks"]) + int(sim.job_board.pending_need().get("planks", 0)))
+	var total: int = sim.inventory.stock_of("planks")
+	var pay: int = orders.unit_pay("greenrow", "planks")
+	var on_way := false
+	var village0: int = sim.neighbors.places["greenrow"]["stock"]["planks"]
+	for i in range(14000):
+		sim.step()
+		if not orders.open.has("greenrow") or orders.open["greenrow"]["lines"][0]["good"] != "planks":
+			break
+		var have: int = sim.inventory.stock_of("planks") + int(orders.open["greenrow"]["lines"][0]["done"])
+		for w in sim.workers:
+			have += w.cargo if w.cargo_kind == "planks" else 0
+		if have != total:
+			check(false, "planks add up on the way (%d of %d)" % [have, total])
+			break
+		if not on_way and orders.view("greenrow")["status"]["kind"] == "on_way":
+			on_way = true
+	check(on_way, "the card shows the load on its way")
+	check(orders.gifts == {"sunflower": 1} and orders.finished == {"greenrow": 1}, "the last unit brings the gift (%s, spare was %d of %d)" % [str(orders.gifts), spare0, stock0])
+	check(sim.neighbors.coins == 16 * pay and sim.inventory.stock_of("planks") == total - 16, "16 planks paid %d coins each, and only those 16 left the town (%d coins, %d of %d left)" % [pay, sim.neighbors.coins, sim.inventory.stock_of("planks"), total])
+	check(sim.neighbors.places["greenrow"]["stock"]["planks"] <= village0 and sim.neighbors.friend_points("greenrow") == 48, "their stall stock and price stay out of it; friendship comes at the end (%d)" % sim.neighbors.friend_points("greenrow"))
+
+## The whole way without a hand: an accepted order, one Sawmill, one Maker, one Trader.
+func _order_made() -> void:
+	var sim := make()
+	visit(sim, "greenrow")
+	build_post(sim)
+	var placed := false
+	sim.inventory.receive_worker("wood", 200)
+	sim.inventory.receive_worker("scrap", 60)
+	for x in range(6, 18):
+		for y in range(6, 18):
+			if not placed and sim.settlement.preview("sawmill", Vector2i(x, y), false, [])["ok"]:
+				placed = sim.settlement.place("sawmill", Vector2i(x, y), false, [])
+	sim.sync_stations()
+	give_order(sim, "greenrow", "planks", 16)
+	sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "maker", "quantity": 1})
+	sim.apply({"cmd": "faction", "action": "assign", "id": 2, "value": "hauler", "quantity": 1})
+	sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
+	var wood := func() -> void:
+		var low: int = 60 - sim.inventory.stock_of("wood")
+		if low > 0:
+			sim.inventory.receive_worker("wood", low)
+	var days := 0
+	while days < 12 and not sim.village_orders.finished.has("greenrow"):
+		wood.call()
+		for i in range(sim.clock.ticks_per_day):
+			sim.step()
+		days += 1
+	check(placed and sim.village_orders.finished.get("greenrow", 0) == 1 and sim.job_board.is_auto("planks"), "the town makes and brings 16 planks by itself, with the auto limit untouched (%d days)" % days)
+
+func _order_hero() -> void:
+	var sim := make()
+	visit(sim, "greenrow")
+	give_order(sim, "greenrow", "planks", 16)
+	var orders = sim.village_orders
+	sim.neighbors.coins = 0
+	sim.inventory.receive_worker("planks", 30)
+	var total: int = sim.inventory.stock_of("planks")
+	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
+	var r: Dictionary = sim.apply({"cmd": "hero", "action": "fetch_order"})
+	var carried: int = sim.inventory.cargo_snapshot()["planks"]
+	check(r["ok"] and carried > 0 and carried <= 16 and sim.inventory.stock_of("planks") == total - carried, "the hero takes the ordered goods (%d: %s)" % [carried, r["reason"]])
+	check(not sim.apply({"cmd": "order", "action": "give", "id": "greenrow"})["ok"], "he can only give them at the village")
+	sim.hero.teleport(sim.neighbors.post("greenrow") + Vector3.UP * sim.hero.position.y)
+	check(sim.neighbors.stall_snapshot()["order"]["can_give"], "the stall offers Give")
+	# A part is fine and pays at once.
+	var kept: int = sim.inventory.remove_cargo("planks", carried - 5)
+	r = sim.apply({"cmd": "order", "action": "give", "id": "greenrow"})
+	check(r["ok"] and orders.left("greenrow", "planks") == 11 and sim.neighbors.coins == 5 * orders.unit_pay("greenrow", "planks") and sim.hero_fetch.is_empty(), "5 planks are paid at once, 11 are left (%s)" % r["reason"])
+	r = sim.apply({"cmd": "order", "action": "give", "id": "greenrow"})
+	check(not r["ok"] and r["reason"] == "You carry none of it.", "nothing more to give (%s)" % r["reason"])
+	sim.inventory.cargo_capacity = 40
+	sim.inventory.accept_cargo({"planks": 14})
+	sim.drain_events()
+	r = sim.apply({"cmd": "order", "action": "give", "id": "greenrow"})
+	check(r["ok"] and not orders.open.has("greenrow") and sim.inventory.cargo_snapshot()["planks"] == 3, "the order takes the last 11 of 14 planks (%d were put aside)" % kept)
+	check(sim.drain_events().filter(func(e): return e.get("type") == "order_done").size() == 1, "and is finished once")
+	sim.village_orders.on_day()
+	check(orders.open.has("greenrow"), "the next one comes at dawn")
+
+func _order_save() -> void:
+	var world := MAIN.instantiate() as World
+	world.save_path = "user://r1m4-orders.dat"
+	Save.clear(world.save_path)
+	root.add_child(world)
+	world.autosave_enabled = false
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	var sim = world.sim
+	visit(sim, "greenrow")
+	visit(sim, "timberhold")
+	build_post(sim)
+	give_order(sim, "greenrow", "planks", 16)
+	sim.village_orders.open["timberhold"]["alt"] = {"lines": [{"good": "bread", "need": 13, "done": 0}], "gifts": 1}
+	sim.village_orders.gifts = {"acorn": 2}
+	sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
+	sim.inventory.receive_worker("planks", 30)
+	for i in range(3000):
+		sim.step()
+		if sim.workers[0].cargo > 0 and str(sim.workers[0].trade_leg.get("phase", "")) == "village":
+			break
+	check(sim.workers[0].cargo > 0 and sim.village_orders.in_hand("greenrow", "planks") > 0, "fixture: a Trader is on the way with a load")
+	var data: Dictionary = Save.capture(world)
+	var staged: Dictionary = Save.decode(data.duplicate(true), world.config)
+	check(not staged.is_empty() and data.has("village_orders"), "a game with orders on their way saves and loads")
 	var back := make()
-	check(back.neighbors.restore(snap) and back.neighbors.requests == nb.requests, "requests survive a restore")
+	back.neighbors.restore(data["neighbors"])
+	back.village_orders.restore(data["village_orders"])
+	check(back.village_orders.snapshot() == sim.village_orders.snapshot() and str(back.village_orders.snapshot()) == str(sim.village_orders.snapshot()) and back.neighbors.routes == sim.neighbors.routes, "orders, both offers, gifts and the order route come back the same")
+	# The real thing: load the game, twice the same, no plank lost, and the order gets done.
+	var planks := func() -> int:
+		return int(goods_total(world.sim)["planks"])
+	var had: int = planks.call()
+	var was: String = str(sim.village_orders.snapshot())
+	check(world.save_checkpoint(world.save_path) and world.load_checkpoint(world.save_path), "saving and loading in the middle of a trip works")
+	var digest: int = world.sim.state_digest()
+	check(str(world.sim.village_orders.snapshot()) == was and planks.call() == had, "with the same orders and all %d planks" % had)
+	check(world.load_checkpoint(world.save_path) and world.sim.state_digest() == digest, "loading it again gives the same town")
+	for i in range(9000):
+		world.sim.step()
+		if world.sim.village_orders.finished.has("greenrow"):
+			break
+	check(world.sim.village_orders.finished.get("greenrow", 0) == 1, "the loaded town brings the order to its end")
+	var old := data.duplicate(true)
+	old.erase("village_orders")
+	old["neighbors"]["requests"] = {"greenrow": {"good": "planks", "qty": 10}}
+	old["neighbors"]["request_n"] = {"greenrow": 3}
+	check(not Save.decode(old, world.config).is_empty(), "a save from before the orders loads; its small requests are ignored")
+	for bad in [{"open": {"ghost": data["village_orders"]["open"]["greenrow"]}}, {"gifts": {"gold": 1}}, {"gifts": {"acorn": -1}}, {"other": {}}, {"open": {"greenrow": {"lines": [{"good": "planks", "need": 5, "done": 5}], "accepted": true, "gifts": 1, "credit": 0}}}]:
+		var broken := data.duplicate(true)
+		broken["village_orders"] = bad
+		check(Save.decode(broken, world.config).is_empty(), "a broken order record is refused (%s)" % str(bad).left(60))
+	Save.clear(world.save_path)
+	world.queue_free()
 
 func _hint() -> void:
 	var sim := make()
@@ -481,7 +653,7 @@ func _cards_and_line() -> void:
 	world.hud.management_tab = "routes"
 	world._update_hud()
 	var panel = world.routes_panel
-	find_button(panel.panel, "New trade").pressed.emit()
+	(panel.panel.find_child("NewTrade", true, false) as Button).pressed.emit()
 	world._update_hud()
 	var pick := func(caption: String) -> void:
 		(panel.editor_box.find_child(caption, true, false) as Button).pressed.emit()
@@ -506,7 +678,7 @@ func _cards_and_line() -> void:
 	var route: Dictionary = sim.neighbors.route_of(0)
 	check(not route.is_empty() and route["stops"].size() == 4, "the sim received the two-stop route (%s)" % str(route.get("stops", []).size()))
 	world._update_hud()
-	check(panel.draft == null and panel.routes_box.get_child_count() == 1, "the card list shows it and the editor closes")
+	check(panel.draft == null and panel.panel.find_children("Trade_*", "", true, false).size() == 1, "the card list shows it and the editor closes")
 	var card: Node = panel.routes_box.get_child(0)
 	var said := ""
 	for l in card.find_children("*", "Label", true, false):
@@ -552,14 +724,13 @@ func _cards_and_line() -> void:
 	world._update_hud()
 	panel.show_trader.emit(0)
 	check(world.selection.get("type") == "worker" and int(world.selection["id"]) == 0, "tapping a route card selects its Trader in the world")
-	# M4-09: the stall shows the request with a Give button, and the hint arrow draws without error.
+	# The stall shows the order with a Give button, and the hint arrow draws without error.
 	# Stage 2: the stall is the Trade sheet's stall section.
-	sim.neighbors.add_friendship("greenrow", 150)
-	sim.neighbors.on_day()
+	give_order(sim, "greenrow", "planks", 16)
 	sim.hero.teleport(sim.neighbors.post("greenrow") + Vector3.UP * sim.hero.position.y)
 	world.routes_panel.stall_view.refresh(sim.neighbors.stall_snapshot())
-	var give: Button = find_button(world.routes_panel.stall_view.request_box, "Give")
-	check(give != null and give.disabled and "would love" in sim.neighbors.request_text("greenrow"), "the stall shows the request with a disabled Give until the goods are carried")
+	var give: Button = find_button(world.routes_panel.stall_view, "Give")
+	check(give != null and give.disabled, "the stall shows the order with a disabled Give until the goods are carried")
 	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
 	sim.neighbors.hinted = true
 	sim.neighbors._opened.clear()
@@ -599,15 +770,12 @@ func _old_save() -> void:
 	check(not Save.decode(no_friends, world.config).is_empty(), "an older save without friendship loads with none")
 	var v24 := snap.duplicate(true)
 	v24["schema"] = 24
-	for key in ["requests", "request_n", "hinted"]:
-		v24["neighbors"].erase(key)
-	check(not Save.decode(v24, world.config).is_empty(), "a schema-24 save without requests loads with none")
+	v24["neighbors"].erase("hinted")
+	check(not Save.decode(v24, world.config).is_empty(), "a schema-24 save without the hint flag loads")
 	world.sim.neighbors.friendship = {"greenrow": 210}
-	world.sim.neighbors.requests = {"greenrow": {"good": "planks", "qty": 10}}
 	world.sim.neighbors.hinted = true
-	var with_ask: Dictionary = Save.decode(Save.capture(world), world.config)
-	check(not with_ask.is_empty() and with_ask["data"]["neighbors"]["requests"]["greenrow"]["qty"] == 10 and with_ask["data"]["neighbors"]["hinted"], "an open request and the hint flag survive save and load")
-	world.sim.neighbors.requests = {}
+	var hinted: Dictionary = Save.decode(Save.capture(world), world.config)
+	check(not hinted.is_empty() and hinted["data"]["neighbors"]["hinted"], "the hint flag survives save and load")
 	world.sim.neighbors.hinted = false
 	var bad_friends := snap.duplicate(true)
 	bad_friends["neighbors"]["friendship"] = {"ghost": 5}

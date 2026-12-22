@@ -157,7 +157,7 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-## One job row: picture, name, what the job does (or the one thing that holds it back), and − count +.
+## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
 	var holder:=Kit.row(column,10)
 	Kit.picture(holder,load(str(JOB_ICONS[role])),32)
@@ -166,8 +166,11 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	var top:=Kit.row(middle)
 	var name_label:=Kit.label(top,str(JOB_NAMES[role]),17)
 	var pinned_label:=Kit.label(top,"",15,Kit.QUIET)
-	var help:=Kit.label(middle,str(JOB_HELP[role]),15,Kit.QUIET)
+	var help:=Kit.label(middle,"",15,Kit.QUIET)
 	help.name="Help"
+	help.hide()
+	# What a job does waits behind a long press: the picture and the name carry the row.
+	holder.tooltip_text=str(JOB_HELP[role])
 	var status:=Kit.label(middle,"",15,Kit.WARN)
 	for line in [help,status]:
 		line.clip_text=true
@@ -269,12 +272,10 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			status="%d with nothing to do" % int(cap["waiting"])
 		row["status"].text=status
 		row["status"].visible=status!=""
-		row["help"].visible=status==""
+		row["help"].visible=status=="" and role=="guard" and n>0
 		if role=="guard" and n>0:
 			var guards: Dictionary=jobs.get("guards",{})
 			row["help"].text="%d home · %d with you" % [int(guards.get("home",n)),int(guards.get("with_you",0))]
-		elif role=="guard":
-			row["help"].text=str(JOB_HELP[role])
 	balance_button.disabled=false
 
 	var hurt: PackedStringArray=[]

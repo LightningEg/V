@@ -3,7 +3,7 @@ extends RefCounted
 ## * The Trade sheet (routes_panel) and the route line are made and refreshed here.
 ## * The stall is a section of the Trade sheet: at a village stall the context button "Trade" opens the
 ##   Trade sheet (set_management(true, "routes")); walking away hides the section, the sheet stays.
-## * Every stall button runs the existing sim command (neighbor buy / sell / blueprint / request); every
+## * Every stall button runs the existing sim command (neighbor buy / sell / blueprint, order); every
 ##   route card change runs the existing jobs / market command. No other path moves coins or goods.
 ## * The village views (houses, stall, sign) stand on the ground the sim blocked for each neighbor.
 const VillageLook = preload("res://scripts/view/look/village_look.gd")
@@ -28,6 +28,9 @@ func setup() -> void:
 	panel.open_post.connect(func():
 		world.set_management(true, "build")
 		world.strategy_panel.focus_building("trading_post"))
+	panel.open_building.connect(func(kind: String):
+		world.set_management(true, "build")
+		world.strategy_panel.focus_building(kind))
 	panel.open_map.connect(func():
 		world.set_management(false)
 		world.set_overview(true))
@@ -56,7 +59,7 @@ func open_stall() -> void:
 	if not id.is_empty() and world.manage_available() and not world.management_open and not world.build_mode.active:
 		world.set_management(true, "routes")
 
-## Phase B: a stall button (sell / buy / blueprint / request) through the sim command.
+## Phase B: a stall button (sell / buy / blueprint) through the sim command.
 func neighbor_trade(action: String, id: String, good: String, qty: int) -> Dictionary:
 	var command := {"cmd": "neighbor", "action": action, "id": id, "good": good, "qty": qty}
 	if action == "blueprint":
@@ -69,7 +72,7 @@ func neighbor_trade(action: String, id: String, good: String, qty: int) -> Dicti
 	world._update_hud()
 	return result
 
-## Trade sheet commands: routes (jobs), the coin floor and a good's price rule (market).
+## Trade sheet commands: village orders (order), routes (jobs), the coin floor and a good's price rule (market).
 func routes_command(command: Dictionary) -> void:
 	if world.encounter_active or world.guide_open or (world.paused_game and not world._planning_available()):
 		return
@@ -81,6 +84,8 @@ func routes_command(command: Dictionary) -> void:
 	if str(command.get("action", "")) == "route_save":
 		world.routes_panel.saved(bool(result["ok"]))
 	if result["ok"]:
+		if str(command.get("action", "")) == "give":
+			world.sound.feedback("deposit")
 		world._save_if_enabled()
 	world._update_hud()
 

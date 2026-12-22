@@ -26,8 +26,8 @@ func _ready() -> void:
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.clip_text = true
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.max_lines_visible = 2
 	line.add_theme_font_size_override("font_size", 16)
 	row.add_child(line)
 	action_button = Button.new()

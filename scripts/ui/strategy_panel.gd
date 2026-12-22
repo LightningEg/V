@@ -31,9 +31,6 @@ class PlanDrag extends Button:
 var gear_panel: PanelContainer
 var build_panel: PanelContainer
 var at_hq := false
-var trait_buttons := {}
-var trait_labels := {}
-var trait_hint: Label
 var info: Label
 var message: Label
 var buy_buttons: Dictionary={}
@@ -98,15 +95,8 @@ func _ready() -> void:
 	done.custom_minimum_size.x=96
 	done.size_flags_horizontal=Control.SIZE_SHRINK_END
 	info=_label(gear,"",16)
-	trait_hint=_label(gear,"",15)
-	trait_hint.add_theme_color_override("font_color",Color("#f0cd86"))
-	for branch in ["packing","fieldcraft","craftsmanship"]:
-		trait_labels[branch]=_label(gear,"",17)
-		trait_buttons[branch]=_button(gear,"Train",func(): command.emit("train",branch,Vector2i.ZERO,false))
 	gear.add_child(HSeparator.new())
-	_label(gear,"Equipment & training",20)
-	_label(gear,"Tap an empty Workshop and use Recipe −/+ to craft a hero pack. Equip packs in order here at HQ.",15)
-	_label(gear,"At HQ, unlock Ranged after building a Workshop, then equip the rifle. At an Ammo bench, bring 2 scrap for 3 rounds. Without ammo you use the crowbar.",15)
+	_label(gear,"Equipment",20)
 	equip_buttons["hero_pack"]=_button(gear,"Equip crafted pack",func(): command.emit("hero_pack","",Vector2i.ZERO,false))
 	for id in TITLES:
 		_label(gear,TITLES[id],16)
@@ -410,15 +400,6 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, actors: Arr
 	build_panel.visible=can_manage and tab=="build"
 	if gear_panel.visible:
 		info.text="%s bag · %d slots · %s · %d/%d + %d/%d ammo" % [str(model.bag).capitalize(),model.bag_capacity(model.bag),"Rifle" if model.weapon=="ranged" else "Crowbar",model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
-		trait_hint.text="Train at HQ with surplus goods." if at_hq else "Return to HQ to train or change equipment."
-		for branch in trait_buttons:
-			var rank := int(model.traits[branch])
-			var button: Button = trait_buttons[branch]
-			var effect: String = {"packing":"+5 bag slots a rank", "fieldcraft":"+10% gathering, +7% walking a rank", "craftsmanship":"+10% at machines a rank"}[branch]
-			trait_labels[branch].text = "%s   %s   %s" % [branch.capitalize(), ["○ ○","● ○","● ●"][rank], effect]
-			var cost: Dictionary = model.TRAIT_COSTS[rank] if rank < 2 else {}
-			button.text = "Fully trained" if rank == 2 else "Rank %d · %s" % [rank + 1, _cost(cost)]
-			button.disabled = not at_hq or rank == 2 or not _affordable(cost)
 		var pack := int(model.hero_pack)+1
 		var ready: bool = model.gear_count("hero_pack_%d" % pack)>0
 		equip_buttons["hero_pack"].text = "Best crafted pack equipped" if pack>3 else ("Equip hero pack %d" % pack if ready else "Requires crafted hero pack %d" % pack)
@@ -445,6 +426,7 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, actors: Arr
 		equip_buttons["retrieve"].disabled=model.ammo_locker==0 or model.magazine+model.reserve>=int(model.cfg["combat"]["magazine"])+model.reserve_cap()
 		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
 		if not at_hq:
+			info.text+="\nWalk to HQ to change gear."
 			for b in equip_buttons.values():
 				b.disabled=true
 		message.text=model.last_result

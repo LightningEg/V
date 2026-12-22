@@ -8,7 +8,7 @@ const STEPS := [
 	{"id": "shelter", "text": "Build a shelter", "button": "build"},
 	{"id": "sawmill", "text": "Build a sawmill", "button": "build"},
 	{"id": "house_well", "text": "Build a house and a well", "button": "build"},
-	{"id": "explore", "text": "Walk east to explore · tap Map", "button": "valley"},
+	{"id": "explore", "text": "Walk east to explore", "button": ""},
 	{"id": "trade", "text": "Trade with a village", "button": "routes"},
 ]
 const EXPLORE_DISTANCE := 20.0
@@ -83,7 +83,7 @@ func line(world = null) -> String:
 ## the hero has found one, so until then the step says where to look.
 static func text_of(step: Dictionary, world = null) -> String:
 	if str(step.get("id", "")) == "trade" and world != null and not world.sim.neighbors.order.any(func(id): return world.sim.neighbors.found(id)):
-		return "Find a village (⚑ on the Map) and walk to its stall"
+		return "Find a village (flag on the map) and walk to its stall"
 	return str(step.get("text", ""))
 
 func fraction() -> float:

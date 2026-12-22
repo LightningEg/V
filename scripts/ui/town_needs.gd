@@ -1,7 +1,7 @@
 extends RefCounted
 ## "What's needed from me" (owner, 2026-12-22): everything in the town that is stuck right now, each with one
 ## plain way out. Facts only and pull-based (free play stays the default): nothing here sets a goal, changes the
-## game or fixes itself. Shown as Facts → Needs, with the top line on the HUD.
+## game or fixes itself. Shown as Town → Needs, with their number on the HUD chip and marks on the mini map.
 ## A row: {key, text, fix, rank, good?, open? (a tab), act? ("store"), point?}. Lower rank = more urgent.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")

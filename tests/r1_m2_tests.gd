@@ -143,8 +143,8 @@ func _person_house_field() -> void:
 	world.selection = {"type": "worker", "id": 1}
 	var m: Dictionary = world._card_model()
 	var w = world.sim.workers[1]
-	check(m["title"] == w.person_name and m["badge"] == str(w.tier).capitalize() and str(m["lines"].back()) != "" and m["buttons"][0]["id"] == "pin_person", "the person card shows name, tier, job and activity, and [Pin to building]")
-	var trait_line := str(m["lines"][0])
+	check(m["title"] == w.person_name and m["badge"] == str(w.tier).capitalize() and str(m["lines"][0]) != "" and m["buttons"][0]["id"] == "pin_person", "the person card shows name, tier, job and activity, and [Pin to building]")
+	var trait_line := str(m["more_lines"][0]) if not m["more_lines"].is_empty() else ""
 	check(w.survivor_trait == "" or trait_line != "", "a person with a trait shows a trait chip line")
 	# Pin: arm, then tap the sawmill.
 	world._card_action("pin_person")
@@ -158,7 +158,7 @@ func _person_house_field() -> void:
 	var hm: Dictionary = CardData.building(hw, house[1], false)
 	var b: Dictionary = hw.settlement.buildings[house[1]]
 	var need: Dictionary = hw.sim.housing.daily_need(b)
-	check(hm["bars"].size() == need.size() and need.size() > 0 and str(hm["lines"].back()).begins_with("Missing: "), "a house card shows a bar per supply and which one is missing")
+	check(hm["bars"].size() == need.size() and need.size() > 0 and str(hm["lines"].back()["text"]).begins_with("Missing: "), "a house card shows a bar per supply and which one is missing")
 	hw.queue_free()
 	# Field card.
 	var fw := world_with("sawmill")[0] as World
@@ -181,6 +181,7 @@ func _facts_sheet() -> void:
 	world._update_hud()
 	await process_frame
 	var panel = world.facts_panel
+	panel.set_mode(1)
 	var numbers: Dictionary = FactsData.numbers(sim)
 	var rows: Array = sim.facts.rows()
 	var mapped := true
@@ -232,18 +233,20 @@ func _facts_sheet() -> void:
 	check(planks_limit, "the stock limits show with whether each is reached")
 	sim.inventory.storage_capacity = sim.inventory.stock_total()
 	check(FactsData.storage(sim)["full"], "a full storage says so (gatherers cannot drop off)")
-	# The sheet's Numbers | Storage switch and the HUD storage meter shortcut (the job row above opened People).
+	# The sheet's Needs | Goods | Storage switch and the shortcut to Storage (the job row above opened People).
 	world.set_management(true, "facts")
 	world._update_hud()
-	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 3 and panel.numbers_box.visible and not panel.storage_box.visible, "the sheet shows a Numbers | Storage | Needs switch on Numbers")
-	world.management_sheet.segments.get_child(1).pressed.emit()
+	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 3 and panel.needs_box.visible and not panel.storage_box.visible, "the Town sheet shows a Needs | Goods | Storage switch")
+	world.management_sheet.segments.get_child(2).pressed.emit()
 	await process_frame
-	check(panel.mode == 1 and panel.storage_box.visible and not panel.numbers_box.visible, "choosing Storage on the switch shows the Storage view")
+	check(panel.mode == 2 and panel.storage_box.visible and not panel.numbers_box.visible, "choosing Storage on the switch shows the Storage view")
 	world.set_management(false)
 	world._update_hud()
-	world.hud.storage_requested.emit()
+	panel.focus_storage()
+	world.set_management(true, "facts")
+	world._update_hud()
 	await process_frame
-	check(world.management_open and world.hud.management_tab == "facts" and panel.mode == 1, "tapping the HUD storage meter opens Facts on Storage")
+	check(world.management_open and world.hud.management_tab == "facts" and panel.mode == 2, "a row about storage opens Town on Storage")
 	world.queue_free()
 
 ## M2-10: every control of every new panel keeps 48 px targets and 15 px text at each text scale; chips have contrast.
@@ -264,9 +267,9 @@ func _size_pass() -> void:
 		world.hud.set_text_size(percent)
 		var small := [0, 0]
 		for view in ["faction", "build", "routes", "facts", "gear", "chains", "groups"]:
-			if view == "facts":
-				world.facts_panel.set_mode(1)
 			world.set_management(true, view)
+			if view == "facts":
+				world.facts_panel.set_mode(2)
 			world._touch_pass_tick = -1000
 			world._update_hud()
 			await process_frame
@@ -276,7 +279,7 @@ func _size_pass() -> void:
 		world.hud.toggle_menu()
 		world._touch_pass_tick = -1000
 		world._update_hud()
-		for page in ["home", "settings", "more"]:
+		for page in ["home", "settings", "more", "clock"]:
 			world.hud._show_menu_page(page)
 			world._touch_pass_tick = -1000
 			world._update_hud()
@@ -315,7 +318,7 @@ func _fresh_world() -> World:
 
 func _nav_visible(world: World) -> Array:
 	var out := []
-	for key in ["faction", "build", "routes", "valley", "facts"]:
+	for key in ["faction", "build", "routes", "skills", "facts"]:
 		if world.hud.tab_buttons[key].visible:
 			out.append(key)
 	return out
@@ -323,60 +326,39 @@ func _nav_visible(world: World) -> Array:
 func _grows_with_the_town() -> void:
 	var world := await _fresh_world()
 	var hud = world.hud
-	var stock: Dictionary = world.inventory.stock_snapshot()
-	var shown_goods := []
-	for kind in hud.resource_chips:
-		if hud.resource_chips[kind].visible:
-			shown_goods.append(kind)
-	var wanted_goods := []
-	for kind in hud.resource_chips:
-		if int(stock.get(kind, 0)) > 0:
-			wanted_goods.append(kind)
-	check(_nav_visible(world) == ["faction", "build"] and not hud.bars_row.visible and not hud.storage_chip.visible and not hud.coin_chip.visible and shown_goods == wanted_goods, "a fresh start shows only People, Build, the goods you have, the clock and the goal (nav %s, chips %s)" % [str(_nav_visible(world)), str(shown_goods)])
-	check(hud.objective_line.visible and world.mobile.joystick != null and hud.clock_label.visible, "the goal row, the joystick and the clock are there from the start")
+	check(_nav_visible(world) == ["faction", "build"] and not hud.health_row.visible and not hud.bag_chip.visible and not hud.stock_chip.visible, "a fresh start shows only People, Build, the clock and the goal (nav %s)" % str(_nav_visible(world)))
+	check(hud.objective_line.visible and world.mobile.joystick != null and hud.clock_chip.visible and hud.mini_map.visible, "the goal row, the mini map, the joystick and the clock are there from the start")
 	# One test per trigger.
 	world.inventory.receive_worker("planks", 3)
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.resource_chips["planks"].visible and ui_has(world, "goods:planks"), "a goods chip appears when that good is first stored")
+	check(ui_has(world, "goods:planks"), "a good counts as known once it is first stored")
 	world.inventory.storage_capacity = world.inventory.stock_total() * 2 - 2
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.storage_chip.visible and ui_has(world, "storage"), "the storage meter appears when storage passes 50%")
+	check(hud.stock_chip.visible and ui_has(world, "storage"), "the storage chip appears when storage passes 50%")
 	world.hp = int(world.config["player"]["max_hp"]) - 10
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.bars_row.visible and ui_has(world, "bag"), "the HP and bag row appears when the hero is hurt, carries something or fights")
+	check(hud.health_row.visible, "the health shows when the hero is hurt")
 	var neighbor_id: String = world.sim.neighbors.order[0]
 	world.sim.settlement.revealed[world.sim.neighbors.places[neighbor_id]["section"]] = true
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.tab_buttons["routes"].visible and hud.coin_chip.visible and ui_has(world, "trade"), "Trade and the coins chip appear when the first village is found")
+	check(hud.tab_buttons["routes"].visible and ui_has(world, "trade"), "Trade appears when the first village is found")
 	check(hud.toast.active.get("text", "") == "New: Trade", "a new button comes with a New: Trade toast (%s)" % str(hud.toast.active.get("text", "")))
-	check(not hud.tab_buttons["valley"].visible, "Valley still waits before minute 8 and before the hero leaves town")
-	world.sim.clock.ticks = 4800
-	world._progress_tick = -1000
-	world._update_hud()
-	check(hud.tab_buttons["valley"].visible and ui_has(world, "valley"), "Valley appears at minute 8")
-	check(not hud.tab_buttons["facts"].visible, "Facts waits until something waits")
+	check(not hud.tab_buttons["skills"].visible, "Skills still waits before the first star")
+	check(not hud.tab_buttons["facts"].visible, "Town waits until something waits")
 	world.sim.workers[0].wait_reason = "no input"
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.tab_buttons["facts"].visible and ui_has(world, "facts"), "Facts appears when something first waits")
+	check(hud.tab_buttons["facts"].visible and ui_has(world, "facts"), "Town appears when something first waits")
 	world.sim.workers[0].wait_reason = ""
 	world.inventory.storage_capacity = 9999
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.tab_buttons["facts"].visible and hud.storage_chip.visible and hud.tab_buttons["routes"].visible, "a revealed element stays revealed")
+	check(hud.tab_buttons["facts"].visible and hud.stock_chip.visible and hud.tab_buttons["routes"].visible, "a revealed element stays revealed")
 	world.queue_free()
-	# Valley by walking out of town.
-	var walker := await _fresh_world()
-	check(not walker.hud.tab_buttons["valley"].visible, "Valley is hidden while the hero is in town")
-	walker.place_hero(Vector3(-23.4, 0.8, -23.4))
-	walker._progress_tick = -1000
-	walker._update_hud()
-	check(walker.hud.tab_buttons["valley"].visible or walker.in_safe_zone(), "Valley appears when the hero walks out of town")
-	walker.queue_free()
 	# Save and an old save.
 	var played := await _fresh_world()
 	played.inventory.receive_worker("planks", 3)
@@ -397,7 +379,7 @@ func _grows_with_the_town() -> void:
 	check(not staged.is_empty() and staged["data"]["ui"]["revealed"].is_empty(), "a v18 save migrates to an empty revealed set")
 	played._restore_session(staged)
 	await process_frame
-	check(played.hud.tab_buttons["valley"].visible and ui_has(played, "valley") and not str(played.hud.toast.active.get("text", "")).begins_with("New:") and played.hud.toast.queued.all(func(t): return not str(t["text"]).begins_with("New:")), "an old save opens with what it qualifies for already visible, and without New: toasts")
+	check(ui_has(played, "goods:planks") and not str(played.hud.toast.active.get("text", "")).begins_with("New:") and played.hud.toast.queued.all(func(t): return not str(t["text"]).begins_with("New:")), "an old save opens with what it qualifies for already visible, and without New: toasts")
 	played.queue_free()
 
 func ui_has(world: World, key: String) -> bool:
@@ -526,8 +508,8 @@ func _clean_rules() -> void:
 	world.close_guide()
 	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "gear": world.strategy_panel.gear_panel}
 	for key in views:
-		world.facts_panel.set_mode(1 if key == "facts" else 0)
 		world.set_management(true, key)
+		world.facts_panel.set_mode(2 if key == "facts" else 1)
 		world._touch_pass_tick = -1000
 		world._update_hud()
 		await process_frame
@@ -550,9 +532,9 @@ func _clean_rules() -> void:
 			card_primary += 1
 	check(card_primary == 1, "the building card has exactly one primary button")
 	# Rule 1: no list shows a row for a zero count. Facts rows, Storage rows and Chains goods rows.
-	world.facts_panel.set_mode(0)
 	world.set_management(true, "facts")
 	world._update_hud()
+	world.facts_panel.set_mode(1)
 	world.facts_panel.refresh(world, true)
 	var zero_rows := []
 	for b in world.facts_panel.numbers_box.find_children("*", "Button", true, false):

@@ -173,7 +173,8 @@
         "backpack_24",
         "hero_pack_1",
         "hero_pack_2",
-        "hero_pack_3"
+        "hero_pack_3",
+        "furniture"
       ],
       "blueprint_cost": {
         "wood": 20,
@@ -501,7 +502,8 @@
       ],
       "station": "kiln", "specials": ["fast", "thrifty"],
       "recipes": [
-        "fuel"
+        "fuel",
+        "fuel_slow"
       ]
     },
     {
@@ -551,7 +553,9 @@
       ],
       "station": "smelter", "specials": ["fast", "thrifty"],
       "recipes": [
-        "metal"
+        "metal",
+        "metal_scrap",
+        "steel"
       ],
       "blueprint_cost": {
         "planks": 12,
@@ -605,7 +609,8 @@
       ],
       "station": "herb_garden", "specials": ["fast", "alone"],
       "recipes": [
-        "medicine"
+        "medicine",
+        "medicine_broth"
       ],
       "farmland_only": true,
       "regions": [
@@ -666,7 +671,8 @@
       ],
       "station": "electronics_lab", "specials": ["fast", "thrifty"],
       "recipes": [
-        "components"
+        "components",
+        "components_steel"
       ],
       "locked_until": "pioneers",
       "blueprint_cost": {

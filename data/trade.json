@@ -65,6 +65,10 @@
         "tools": [
           5,
           1
+        ],
+        "steel": [
+          5,
+          1
         ]
       },
       "ladder": [
@@ -105,6 +109,10 @@
         "fuel": [
           12,
           3
+        ],
+        "steel": [
+          5,
+          1
         ]
       },
       "ladder": [
@@ -149,6 +157,10 @@
         "fuel": [
           12,
           3
+        ],
+        "furniture": [
+          5,
+          1
         ]
       },
       "ladder": [
@@ -237,6 +249,95 @@
   "away": {
     "seconds_per_section": 20.0,
     "trade_seconds": 4.0
+  },
+  "orders": {
+    "worth": [
+      80,
+      140,
+      200
+    ],
+    "gifts": [
+      1,
+      2,
+      3
+    ],
+    "worth_step": 10,
+    "worth_step_max": 200,
+    "main_share": 0.6,
+    "max_units": 30,
+    "min_units": 2,
+    "pay": 1.5,
+    "friendship": 0.6,
+    "swap_days": 3,
+    "credit_floor": 0.33,
+    "types": {
+      "lumber": {
+        "gift": "acorn",
+        "goods": [
+          "medicine",
+          "bread",
+          "metal",
+          "cloth",
+          "tools",
+          "clothes",
+          "components",
+          {
+            "good": "steel",
+            "made_only": true
+          }
+        ]
+      },
+      "forge": {
+        "gift": "ember",
+        "goods": [
+          "planks",
+          "fuel",
+          "medicine",
+          "bread",
+          "cloth",
+          "bricks",
+          "clothes",
+          {
+            "good": "steel",
+            "made_only": true
+          },
+          {
+            "good": "furniture",
+            "made_only": true
+          }
+        ]
+      },
+      "farm": {
+        "gift": "sunflower",
+        "goods": [
+          "planks",
+          "fuel",
+          "metal",
+          "cloth",
+          "tools",
+          "bricks",
+          "components",
+          {
+            "good": "furniture",
+            "made_only": true
+          }
+        ]
+      }
+    },
+    "gifts_def": {
+      "acorn": {
+        "name": "Acorn",
+        "color": "#c99a5b"
+      },
+      "ember": {
+        "name": "Ember",
+        "color": "#f08a4b"
+      },
+      "sunflower": {
+        "name": "Sunflower",
+        "color": "#f2cf4a"
+      }
+    }
   },
   "_note": "V2 Frontier & Trade on main (2026-12-10): Traders (people) run every route; no carts. Friendship stays in neighbors.json (M4-07). Price words use the stall bands (0.85 / 1.15)."
 }

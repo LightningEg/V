@@ -11,6 +11,7 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
@@ -24,6 +25,9 @@ const FRONTIER_COLOURS := {"forest": Color("#3f6b3a"), "scrap": Color("#7a6a58")
 var world
 var legend: PanelContainer
 var legend_label: Label
+## The legend shows by itself on the first Map; later this button opens it.
+var legend_folded := false
+var help_button: Button
 
 func _ready() -> void:
 	name = "MapLayer"
@@ -53,6 +57,9 @@ func _ready() -> void:
 	legend_label.add_theme_color_override("font_color", Color("#e7e7db"))
 	legend_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	legend.add_child(legend_label)
+	help_button = Kit.button(self, "", func(): legend_folded = not legend_folded, false, Kit.texture("circle-help"), 48)
+	help_button.tooltip_text = "Map signs"
+	help_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	hide()
 
 ## Show or hide the layer; while shown, redraw and keep the legend just above the bottom bar.
@@ -63,7 +70,12 @@ func refresh(session, shown: bool, bottom_inset: float) -> void:
 		return
 	var m := SafeArea.margins(get_viewport())
 	legend.offset_left = m.x + 8.0
-	legend.offset_right = -m.z - 8.0
+	help_button.offset_left = -m.z - 56.0
+	help_button.offset_right = -m.z - 8.0
+	help_button.offset_bottom = -m.w - bottom_inset - 6.0
+	help_button.offset_top = help_button.offset_bottom - 48.0
+	legend.visible = not legend_folded
+	legend.offset_right = -m.z - 64.0
 	legend.offset_bottom = -m.w - bottom_inset - 6.0
 	legend.offset_top = legend.offset_bottom - legend.get_combined_minimum_size().y
 	queue_redraw()

@@ -1,5 +1,5 @@
 extends RefCounted
-## Facts sheet models (M2-09, U28): Numbers and Storage, built only from sim snapshots. Every row carries
+## Town sheet models (M2-09, U28): Goods and Storage, built only from sim snapshots. Every row carries
 ## the field it came from and where tapping it leads: a point to look at, or the tab that owns it.
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 

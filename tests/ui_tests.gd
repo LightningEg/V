@@ -1,4 +1,5 @@
 extends SceneTree
+const MiniMap = preload("res://scripts/ui/mini_map.gd")
 ## UI and readability audit (2026-12-08): the top bar shows every stored good as an icon chip
 ## and warns when storage is full; the clock and the tier goal are always readable; stations
 ## show their fact state as an icon; workers show their role as an icon and carry the real good
@@ -30,23 +31,32 @@ func _run() -> void:
 		await process_frame
 	var hud = world.hud
 
-	# --- top bar: icon chips for goods
-	# The world already showed the spendable wood (Stage 0, B6), so the number eases to 12 over
-	# 0.2 s; hold the world's own HUD refresh while these direct calls are checked.
+	# --- top bar: chips with a picture and a number, only for what matters now
 	world.set_process(false)
-	hud.update_resources({"wood": 12, "scrap": 3, "food": 6, "water": 0, "planks": 5, "fuel": 0}, 26, 80)
-	await create_timer(0.3).timeout
-	var wood_chip: HBoxContainer = hud.resource_chips["wood"]
-	var fuel_chip: HBoxContainer = hud.resource_chips["fuel"]
-	var planks_chip: HBoxContainer = hud.resource_chips["planks"]
-	check(wood_chip.visible and (wood_chip.get_child(0) as TextureRect).texture != null and (wood_chip.get_child(1) as Label).text == "12", "wood shows as an icon chip with its amount")
-	# M2-11: a goods chip appears when that good is first stored, so an unused water chip stays hidden.
-	check(not hud.resource_chips["water"].visible and hud.resource_chips["planks"].visible, "a chip shows only for goods that have been stored (water at zero stays hidden)")
-	check(planks_chip.visible and not fuel_chip.visible, "other goods appear only once there are some")
-	check(hud.storage_chip.text == "26/80", "storage meter reads used/capacity")
-	hud.update_resources({"wood": 80}, 80, 80)
-	check(hud.storage_chip.text.begins_with("FULL"), "a full storage says FULL")
+	var state := {"hp": 100, "max_hp": 100, "carry": 0, "cap": 20, "stored": 26, "storage_cap": 80, "fighting": false, "building": false, "needs": 0, "ammo": ""}
+	hud.apply_reveal({"storage": true})
+	hud.update_top(state)
+	check(not hud.bag_chip.visible and not hud.needs_chip.visible and not hud.health_row.visible and hud.stock_chip.visible and hud.stock_fill.value == 26.0, "an empty bag, no trouble and full health show nothing; the storage shows how full it is")
+	hud.update_top(state.merged({"hp": 60, "carry": 12, "needs": 3}, true))
+	check(hud.bag_chip.visible and hud._bag_text.text == "12/20" and hud._needs_text.text == "3" and hud.health_row.visible and hud.health.value == 60.0, "the bag, the needs and the health show once there is something to see")
+	hud.update_top(state.merged({"carry": 12, "needs": 3, "fighting": true, "ammo": "ammo 12+18"}, true))
+	check(not hud.bag_chip.visible and not hud.needs_chip.visible and not hud.stock_chip.visible and hud.health_row.visible and hud.ammo_line.visible, "a fight shows the health and the ammo only")
+	# The five chips beside the mini map, at the largest text.
+	hud.update_top(state.merged({"carry": 188, "cap": 200, "needs": 12}, true))
+	hud.set_text_size(130)
+	await process_frame
+	check(hud.top_panel.get_combined_minimum_size().x <= 384.0, "the 5 chips fit 384 px at 130%% (%d px)" % int(hud.top_panel.get_combined_minimum_size().x))
+	hud.set_text_size(100)
+	hud.set_paused_state(true)
+	check(hud.resume_button.visible and hud.resume_button.custom_minimum_size.y >= 48.0, "paused: a Resume button shows")
+	hud.set_paused_state(world.paused_game)
 	world.set_process(true)
+	# --- the mini map: the baked land has the buildings at their place
+	var ground := Image.create(MiniMap.BAKE_SIZE, MiniMap.BAKE_SIZE, false, Image.FORMAT_RGBA8)
+	MiniMap.bake(world, ground)
+	var hq: Vector2 = (Vector2(0, -2) + MiniMap.ORIGIN) * MiniMap.PX
+	check(ground.get_pixelv(Vector2i(hq)).is_equal_approx(MiniMap.HQ_COLOR), "the mini map draws HQ where it stands")
+	check(MiniMap.land_key(world) == MiniMap.land_key(world), "and the land is baked again only when it changes")
 	hud.update_clock("winter", 9, true)
 	check(hud.clock_label.text.begins_with("Winter 9"), "the clock shows season and day (%s)" % hud.clock_label.text)
 	hud.update_goal_progress(0.4)
@@ -113,7 +123,7 @@ func _run() -> void:
 	world._update_hud()
 	await process_frame
 	var people = world.faction_panel
-	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"]["help"].visible and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and a short line per job; people, pins and targets wait behind More")
+	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and not people.job_rows["gatherer"]["help"].visible and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a name and a number per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
 

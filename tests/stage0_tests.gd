@@ -45,7 +45,7 @@ func _run() -> void:
 			shown += 1
 			var need := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 			widest_ok = widest_ok and b.size.x >= need
-	check(hud.menu.visible and hud.menu.size.x >= 200.0 and shown >= 4 and widest_ok, "the menu is %.0f px wide and every button fits its caption" % hud.menu.size.x)
+	check(hud.menu.visible and hud.menu.size.x >= 200.0 and shown >= 2 and widest_ok, "the menu is %.0f px wide and every button fits its caption" % hud.menu.size.x)
 	var view_w: float = world.get_viewport().get_visible_rect().size.x
 	check(hud.menu.get_global_rect().end.x <= view_w + 0.5 and hud.menu.get_global_rect().position.x >= 0.0, "the menu stays on screen (%s)" % hud.menu.get_global_rect())
 	hud._show_menu_page("more")
@@ -74,7 +74,6 @@ func _run() -> void:
 	world._update_hud()
 	world._update_risk_visuals()
 	await process_frame
-	check(not hud.nav_line.visible, "Relaxed shows no floating People/HQ line")
 	world.set_management(true)
 	hud.update_save_status("Saved locally")
 	check(not hud.save_line.visible, "a normal save adds no line, even with a panel open")
@@ -89,7 +88,6 @@ func _run() -> void:
 	world.sim.set_difficulty("standard")
 	world._update_hud()
 	world._update_risk_visuals()
-	check(hud.nav_line.visible, "Standard keeps the status line")
 	world.sim.set_difficulty("relaxed")
 	world._update_hud()
 	world._update_risk_visuals()
@@ -110,14 +108,12 @@ func _run() -> void:
 	world._update_hud()
 	check(discs.all(func(d): return not d.visible), "and hide again after")
 
-	# --- B6: the stock chips show what can be spent; the reserve is named in the tooltip
-	world._update_hud()
-	await create_timer(0.35).timeout  # the chip number eases to its new value over 0.2 s
-	var wood_total: int = int(world.inventory.stock_snapshot()["wood"])
+	# --- B6: the storage pop-up shows what can be spent; its card names what is kept
+	hud.open_inventory("stock", "wood")
+	var wood_total: int = int(world.town_stock()["wood"])
 	var wood_free: int = world.inventory.available("wood")
-	var wood_label := (hud.resource_chips["wood"] as HBoxContainer).get_child(1) as Label
-	check(wood_total > wood_free and wood_label.text == str(wood_free), "the wood chip shows the %d spendable, not the %d stored" % [wood_free, wood_total])
-	check(hud.resource_chips["wood"].tooltip_text.contains("%d kept as reserve" % (wood_total - wood_free)), "the chip tooltip names the reserve (%s)" % hud.resource_chips["wood"].tooltip_text)
+	check(wood_total > wood_free and hud.item_label("wood").text == str(wood_free), "the wood tile shows the %d spendable, not the %d stored" % [wood_free, wood_total])
+	check(hud.inventory_title.text == "Wood  %d" % wood_free and hud.inventory_detail.text == "%d kept" % (wood_total - wood_free), "its card names what is kept (%s · %s)" % [hud.inventory_title.text, hud.inventory_detail.text])
 
 	# --- B7 (no defect): text size scales the HUD's words while the bar keeps its 144 px rows
 	var base_font: int = hud.objective_line.get_theme_font_size("font_size")
@@ -125,16 +121,16 @@ func _run() -> void:
 	world.apply_text_size()
 	await process_frame
 	var big_font: int = hud.objective_line.get_theme_font_size("font_size")
-	check(big_font > base_font and hud.top_panel.get_combined_minimum_size().y <= 190.0, "text 130%% grows the goal row %d → %d px and the HUD stays ≤ 190 px" % [base_font, big_font])
+	check(big_font > base_font and hud.top_panel.get_combined_minimum_size().y <= 60.0, "text 130%% grows the goal row %d → %d px and the chips stay one row" % [base_font, big_font])
 	world.display_profile.choose_text(100, "", false)
 	world.apply_text_size()
 
 	# B6 review: goods promised to a building site are named as such, not as reserve.
 	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
 	check(world.inventory.reserve_for_site("stage0-test", {"wood": 5}), "a site promise holds 5 wood")
-	world._update_hud()
-	var tip: String = hud.resource_chips["wood"].tooltip_text
-	check(tip.contains("5 promised to building sites") and not tip.contains("reserve"), "the tooltip names the site promise (%s)" % tip)
+	hud.inventory_requested.emit()
+	check(hud.inventory_detail.text == "5 kept", "goods promised to a site count as kept (%s)" % hud.inventory_detail.text)
+	hud.close_menu()
 	world.inventory.release_site("stage0-test")
 	world.inventory.reserves = world.config["economy"]["reserve"] if world.config.has("economy") and world.config["economy"].has("reserve") else {"wood": 10, "scrap": 6, "food": 4}
 

@@ -41,9 +41,10 @@ func _hero_upgrades() -> void:
 	check(walk > float(sim.config["workers"]["speed"]), "and is still faster than the people")
 	gear.unlocked["tool"] = true
 	check(is_equal_approx(gear.gather_interval(), 0.75), "the better tool brings back the old gathering speed")
-	for good in ["wood", "scrap", "planks", "tools"]:
+	for good in ["planks", "medicine"]:
 		sim.inventory.receive_worker(good, 20)
-	check(gear.train("fieldcraft") and gear.train("fieldcraft") and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.63, "with both ranks of fieldcraft the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
+	sim.skills.add_xp("gather", 150)
+	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.63, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
 
 ## A machine next to a Drop point, HQ further off: Haulers take what lies at the Drop point first.
 func _nearest_pickup() -> void:
