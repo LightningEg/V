@@ -118,14 +118,13 @@ func _run() -> void:
 	check(accelerated.autonomy.speed==1,"pause cancels acceleration")
 	accelerated.toggle_pause()
 	accelerated.place_hero(Vector3(10,0.8,-10))
-	# Stage 2: combat is a running clearing (fixture state; not stepped here).
-	accelerated.sim.clearing.state="fighting"
-	check(accelerated.encounter_active,"a running clearing counts as accepted combat")
+	accelerated.sim.combat.hero_rest=0.0
+	check(accelerated.encounter_active,"a fight counts as combat")
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1,"no speed increase during accepted combat")
 	accelerated.cycle_observation_speed()
 	check(accelerated.autonomy.speed==1,"combat remains 1x")
-	accelerated.sim.clearing.state=""
+	accelerated.sim.combat.hero_rest=99.0
 	accelerated.player.reset_position()
 
 	var goal_world:=world_new()

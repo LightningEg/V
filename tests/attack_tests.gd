@@ -70,6 +70,11 @@ func _run() -> void:
 	_people()
 	_skills()
 	_records()
+	_wall_row()
+	_even_gathering()
+	_bare_field()
+	_site_after_attack()
+	_own_jobs()
 	print("Attacks: %d/%d" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
 
@@ -243,7 +248,7 @@ func _break_things() -> void:
 	sim.inventory.receive_worker("wood", 30, "hq")
 	raid_now(sim, "south")
 	sim.combat.hurt_hq(5000.0)
-	check(not sim.raids.here() and sim.inventory.stock_of("wood") == 0, "when HQ falls its goods are gone and they leave; the run goes on")
+	check(not sim.raids.here() and sim.inventory.stock_of("wood") == int(sim.inventory.reserves["wood"]) and sim.inventory.stock_of("planks") == 0, "when HQ falls its goods are gone but the protected reserve, and they leave; the run goes on")
 	sim.hero.position = HQ
 	for i in 200:
 		sim.step()
@@ -375,3 +380,98 @@ func _records() -> void:
 		for i in 400:
 			s.step()
 	check(a.raids.snapshot() == b.raids.snapshot() and a.combat.snapshot() == b.combat.snapshot(), "the same town and seed give the same attack")
+
+# --- faults found while this version was made ---------------------------------------------------------
+## A gate between two walls stays open for the town (its navigation cell was closed by its neighbours once).
+func _wall_row() -> void:
+	var sim := make()
+	rich(sim)
+	var row := Vector2i(-1, -1)
+	sim.settlement.owned[Vector2i(1, 2)] = true
+	for y in range(18, 22):
+		for x in range(8, 16):
+			if row.x < 0 and sim.settlement.preview("wall", Vector2i(x, y), false, [])["ok"] and sim.settlement.preview("gate", Vector2i(x + 1, y), false, [])["ok"] and sim.settlement.preview("wall", Vector2i(x + 2, y), false, [])["ok"]:
+				row = Vector2i(x, y)
+	var stood: bool = row.x >= 0
+	for part in [["wall", 0], ["gate", 1], ["wall", 2]]:
+		stood = stood and sim.settlement.place(part[0], row + Vector2i(part[1], 0), false)
+	check(stood, "fixture: wall, gate, wall in a row")
+	if not stood:
+		return
+	var gate: Rect2 = sim.settlement.buildings[-2]["rect"]
+	var c := gate.get_center()
+	var way: Array = sim.settlement.worker_path(Vector3(c.x, 0, c.y - 2.0), Vector3(c.x, 0, c.y + 2.0))
+	var length := 0.0
+	var at := Vector3(c.x, 0, c.y - 2.0)
+	for p in way:
+		length += gap(at, p)
+		at = p
+	check(not way.is_empty() and length < 6.0, "people walk straight through a gate between two walls (%.1f m)" % length)
+
+## Small storage: three people on their own never fill it with one good.
+func _even_gathering() -> void:
+	var sim := make()
+	for w in sim.workers:
+		sim.apply({"cmd": "faction", "action": "assign", "id": w.recruit_id, "value": "gatherer", "quantity": 1})
+	for i in 3000:
+		sim.step()
+	var all: int = sim.inventory.storage_capacity
+	var held := ["wood", "scrap", "food"].map(func(k): return sim.inventory.stock_of(k))
+	check(held.all(func(x): return x < all * 0.5) and sim.inventory.free_storage() > 0, "gatherers leave room and mix (%s of %d)" % [str(held), all])
+
+## A pile nobody can walk to must not keep its people standing there while other goods are open.
+func _bare_field() -> void:
+	var sim := make()
+	for id in sim.fields.order:
+		sim.fields.nodes[id]["units"] = 0
+	sim.add_resource_node("wood_open", "wood", Vector3(-6, 0, 8))
+	sim.add_resource_node("scrap_shut", "scrap", Vector3(6, 0, 8))
+	sim.inventory._take("scrap", 99)
+	var w = sim.workers[0]
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "gatherer", "quantity": 1})
+	for id in sim.fields.order: # someone has all of it but the path is what is missing: skipped like a boxed-in pile
+		if id == "scrap_shut":
+			sim.fields.nodes[id]["point"] = Vector3(sim.settlement.HQ.x, 0, sim.settlement.HQ.z)
+	var tasks := {}
+	for i in 600:
+		sim.step()
+		if w.state in ["outbound", "gathering"]:
+			tasks[w.task] = true
+	check(tasks.has("wood"), "a pile out of reach is skipped for another good (%s)" % str(tasks.keys()))
+
+## People drop their load in an attack; the building site gets its goods again afterwards.
+func _site_after_attack() -> void:
+	var sim := make()
+	rich(sim)
+	var cell: Vector2i = sim.settlement.nearest_valid_cell("depot", Vector3(-4, 0, 9))
+	check(sim.apply({"cmd": "strategy", "action": "place", "id": "depot", "cell": cell, "rotated": false})["ok"], "fixture: a building site")
+	var id: String = sim.site_ids()[0]
+	for i in 2:
+		sim.apply({"cmd": "faction", "action": "assign", "id": i, "value": ["hauler", "maker"][i], "quantity": 1})
+	until(sim, func(): return sim.workers.any(func(w): return w.job.get("type") == "transport" and w.cargo > 0), 1500)
+	var lost := 0
+	for w in sim.workers: # they run for cover: the load goes back into a store
+		if w.cargo > 0:
+			lost += w.cargo
+			sim.combat._drop_work(w)
+			sim.inventory.receive_worker(w.cargo_kind, w.cargo)
+			w.cargo = 0
+			sim.combat._back_to_work(w)
+	check(lost > 0, "fixture: a load for the site is dropped (%d)" % lost)
+	check(until(sim, func(): return not sim.sites.has(id), 6000), "a site that lost a load in an attack is still finished")
+
+## Everything by hand first; then the town takes over by itself, once, and stays off when switched off.
+func _own_jobs() -> void:
+	var sim := make()
+	sim.raids.enable()
+	var after := int(float(sim.config["jobs"]["auto_after_seconds"]) / sim.fixed_step)
+	for i in after - 20:
+		sim.step()
+	check(not sim.autostaff.enabled, "at first every job is given by hand")
+	for i in 60:
+		sim.step()
+	check(sim.autostaff.enabled, "after some minutes the town picks its own jobs")
+	sim.autostaff.set_enabled(false)
+	for i in 200:
+		sim.step()
+	check(not sim.autostaff.enabled, "switched off it stays off")

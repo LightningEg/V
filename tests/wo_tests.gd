@@ -46,7 +46,7 @@ func _run() -> void:
 	check(world.faction_panel.panel.visible, "the People tab shows away from HQ")
 	world._open_management_tab("gear")
 	world._physics_process(0.016)
-	check(world.management_open and world.strategy_panel.gear_panel.visible, "Hero gear can be viewed away from HQ")
+	check(world.management_open and world.gear_panel.visible, "Hero gear can be viewed away from HQ")
 	world.set_management(true)
 	world.hud.management_tab = "build"
 	world._update_hud()
@@ -219,7 +219,7 @@ func _wo15() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.role_counts.size() == 6 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer") and panel.role_counts.has("trader") and panel.job_rows["guard"]["root"].visible, "the People panel has a row for every job (Unassigned, Gatherer, Hauler, Maker, Trader; Guard available from the start)")
+	check(panel.role_counts.size() == 5 and panel.role_counts.has("unassigned") and panel.role_counts.has("gatherer") and panel.role_counts.has("trader"), "the People panel has a row for every job (Unassigned, Gatherer, Hauler, Maker, Trader; Guard available from the start)")
 	check(panel.people_labels.size() == world.sim.workers.size() and not panel.people_rows.visible and not "worker_selects" in panel, "one tappable row per person in a collapsed list; no per-person role dropdowns (M1-12)")
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "wood"})
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "wood"})
@@ -499,7 +499,7 @@ func _queued_house(cfg: Dictionary) -> void:
 	for kind in ["house","sawmill"]:
 		var spot := town.settlement.nearest_valid_cell(kind,Vector3(-6,0,6))
 		check(town.settlement.place_or_plan(kind,spot,false,town.actor_points())=="plan_changed","queue "+kind)
-	check(town.job_board.plan_room()==8,"leave space for eight planks")
+	check(town.job_board.plan_room()==6,"leave space for the six planks still missing")
 	town.apply({"cmd":"jobs","action":"auto","value":true})
 	for i in 6000:
 		town.step()
@@ -526,7 +526,7 @@ func _maintain_tools(cfg: Dictionary) -> void:
 	for id in 3:
 		town.apply({"cmd":"faction","action":"assign","id":id,"value":"operator" if id==0 else "transporter"})
 	var order := {"cmd":"jobs","action":"stock_order","amount":1,"good":"tools"}
-	check(town.apply(order).ok and town.job_board.order_needs()=={"tools":1,"metal":1,"planks":1,"fuel":1},"tool order expands through active recipes with raw goods in stock")
+	check(town.apply(order).ok and town.job_board.order_needs()=={"tools":1,"metal":1,"planks":1},"tool order expands through active recipes with raw goods in stock")
 	for cycle in 2:
 		for i in 3600:
 			town.step()

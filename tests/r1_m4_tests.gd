@@ -73,7 +73,6 @@ func _run() -> void:
 	_draft()
 	_friendship()
 	_orders()
-	_order_pay()
 	_order_trip()
 	_order_made()
 	_order_hero()
@@ -350,11 +349,11 @@ func _orders() -> void:
 	var r: Dictionary = sim.apply({"cmd": "order", "action": "swap", "id": "greenrow"})
 	check(not r["ok"] and r["reason"] == "Another one in 3 days.", "then it takes a few days (%s)" % r["reason"])
 	check(not sim.apply({"cmd": "order", "action": "pick", "id": "greenrow"})["ok"], "without the skill there is one order only")
-	# Skills: two offers to choose from, another order any day, one more gift.
-	sim.skills._owned = {"t_pick": true, "t_gift": true}
+	# Skills: two offers to choose from, another order any day.
+	sim.skills._owned = {"t_pick": true}
 	check(orders.swap_in("greenrow") == 1, "Two offers: another one tomorrow already")
 	orders.swap_day.erase("greenrow")
-	check(orders.swap("greenrow")["ok"] and orders.open["greenrow"]["gifts"] == 2, "Good friends: one more gift")
+	check(orders.swap("greenrow")["ok"], "and it can be taken again after that")
 	var first: Dictionary = orders.open["greenrow"].duplicate(true)
 	check(first.has("alt") and first["alt"]["lines"][0]["good"] != first["lines"][0]["good"], "the second offer wants another good (%s)" % str(first))
 	check(sim.apply({"cmd": "order", "action": "pick", "id": "greenrow"})["ok"] and orders.open["greenrow"]["lines"] == first["alt"]["lines"] and orders.open["greenrow"]["alt"]["lines"] == first["lines"], "a tap takes the other one")
@@ -370,14 +369,6 @@ func _orders() -> void:
 	nb.friendship["timberhold"] = 150
 	var cart := {"stops": [{"village": "", "load": [], "unload": []}, {"village": "timberhold", "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]}
 	check(nb.trader_pack(cart, 24) >= 24, "a bag of 24 stays 24 with the lumber cart (%d)" % nb.trader_pack(cart, 24))
-
-func _order_pay() -> void:
-	var sim := make()
-	var orders = sim.village_orders
-	orders.gifts = {"acorn": 2, "ember": 3}
-	check(orders.can_pay({}) and orders.can_pay({"any": 5}) and not orders.can_pay({"any": 6}) and not orders.can_pay({"acorn": 3}) and not orders.can_pay({"ember": 3, "any": 3}), "gifts pay for what is there")
-	check(not orders.pay({"acorn": 2, "ember": 4}) and orders.gifts == {"acorn": 2, "ember": 3}, "all or nothing")
-	check(orders.pay({"any": 2}) and orders.gifts == {"acorn": 1, "ember": 2}, "any kind: the one there is most of first (%s)" % str(orders.gifts))
 
 func _order_trip() -> void:
 	var sim := make()
@@ -403,6 +394,8 @@ func _order_trip() -> void:
 	give_order(busy, "greenrow", "planks", 16)
 	check(busy.job_board.effective_limit("planks") == plain + 16, "also with high measured use (%d -> %d)" % [plain, busy.job_board.effective_limit("planks")])
 	# With none in the town the row says what to build; with some it offers to bring them.
+	busy.inventory._take("planks", 9999)
+	sim.inventory._take("planks", 9999)
 	check(orders.view("greenrow")["status"]["kind"] == "build", "no planks and no Sawmill: build one (%s)" % str(orders.view("greenrow")["status"]))
 	var lent: int = sim.inventory.receive_worker("planks", 1)
 	# One tap makes a Trader and a route for orders; the goods are walked there in loads.
@@ -437,8 +430,8 @@ func _order_trip() -> void:
 		if not on_way and orders.view("greenrow")["status"]["kind"] == "on_way":
 			on_way = true
 	check(on_way, "the card shows the load on its way")
-	check(orders.gifts == {"sunflower": 1} and orders.finished == {"greenrow": 1}, "the last unit brings the gift (%s, spare was %d of %d)" % [str(orders.gifts), spare0, stock0])
-	check(sim.neighbors.coins == 16 * pay and sim.inventory.stock_of("planks") == total - 16, "16 planks paid %d coins each, and only those 16 left the town (%d coins, %d of %d left)" % [pay, sim.neighbors.coins, sim.inventory.stock_of("planks"), total])
+	check(orders.finished == {"greenrow": 1}, "the last unit finishes the order (spare was %d of %d)" % [spare0, stock0])
+	check(sim.neighbors.coins == 16 * pay + orders.bonus_coins(1) and sim.inventory.stock_of("planks") == total - 16, "16 planks paid %d coins each and a bonus, and only those 16 left the town (%d coins, %d of %d left)" % [pay, sim.neighbors.coins, sim.inventory.stock_of("planks"), total])
 	check(sim.neighbors.places["greenrow"]["stock"]["planks"] <= village0 and sim.neighbors.friend_points("greenrow") == 48, "their stall stock and price stay out of it; friendship comes at the end (%d)" % sim.neighbors.friend_points("greenrow"))
 
 ## The whole way without a hand: an accepted order, one Sawmill, one Maker, one Trader.
@@ -507,6 +500,7 @@ func _order_stuck() -> void:
 	build_post(sim)
 	Build.stand_by(sim, [2])
 	give_order(sim, "greenrow", "planks", 8)
+	sim.inventory._take("planks", 9999)
 	var orders = sim.village_orders
 	check(orders.view("greenrow")["status"]["kind"] == "build", "with no planks and no Sawmill the row says what to build (%s)" % str(orders.view("greenrow")["status"]))
 	sim.inventory.receive_worker("planks", 40)
@@ -544,7 +538,6 @@ func _order_save() -> void:
 	build_post(sim)
 	give_order(sim, "greenrow", "planks", 16)
 	sim.village_orders.open["timberhold"]["alt"] = {"lines": [{"good": "bread", "need": 13, "done": 0}], "gifts": 1}
-	sim.village_orders.gifts = {"acorn": 2}
 	sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
 	sim.inventory.receive_worker("planks", 30)
 	for i in range(3000):
@@ -558,7 +551,7 @@ func _order_save() -> void:
 	var back := make()
 	back.neighbors.restore(data["neighbors"])
 	back.village_orders.restore(data["village_orders"])
-	check(back.village_orders.snapshot() == sim.village_orders.snapshot() and str(back.village_orders.snapshot()) == str(sim.village_orders.snapshot()) and back.neighbors.routes == sim.neighbors.routes, "orders, both offers, gifts and the order route come back the same")
+	check(back.village_orders.snapshot() == sim.village_orders.snapshot() and str(back.village_orders.snapshot()) == str(sim.village_orders.snapshot()) and back.neighbors.routes == sim.neighbors.routes, "orders, both offers and the order route come back the same")
 	# The real thing: load the game, twice the same, no plank lost, and the order gets done.
 	var planks := func() -> int:
 		return int(goods_total(world.sim)["planks"])
@@ -578,7 +571,7 @@ func _order_save() -> void:
 	old["neighbors"]["requests"] = {"greenrow": {"good": "planks", "qty": 10}}
 	old["neighbors"]["request_n"] = {"greenrow": 3}
 	check(not Save.decode(old, world.config).is_empty(), "a save from before the orders loads; its small requests are ignored")
-	for bad in [{"open": {"ghost": data["village_orders"]["open"]["greenrow"]}}, {"gifts": {"gold": 1}}, {"gifts": {"acorn": -1}}, {"other": {}}, {"open": {"greenrow": {"lines": [{"good": "planks", "need": 5, "done": 5}], "accepted": true, "gifts": 1, "credit": 0}}}]:
+	for bad in [{"open": {"ghost": data["village_orders"]["open"]["greenrow"]}}, {"other": {}}, {"open": {"greenrow": {"lines": [{"good": "planks", "need": 5, "done": 5}], "accepted": true, "gifts": 1, "credit": 0}}}]:
 		var broken := data.duplicate(true)
 		broken["village_orders"] = bad
 		check(Save.decode(broken, world.config).is_empty(), "a broken order record is refused (%s)" % str(bad).left(60))

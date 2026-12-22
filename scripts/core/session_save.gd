@@ -95,7 +95,7 @@ static func capture(world) -> Dictionary:
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
-		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp},
+		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp,"facing":world.sim.hero.facing},
 		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
 	# Always there, also when empty: a save without it is from before skills and is converted (Skills.from_old).
 	data["skills"]=world.sim.skills.snapshot()
@@ -1092,7 +1092,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		moving[good]=int(moving.get(good,0))+int(on_carts[good])
 	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
-	if not position_ok(player.get("position")) or not integer(player.get("hp"),1,int(cfg["player"]["max_hp"])):
+	var looks: Variant=player.get("facing",Vector3.FORWARD) # older saves have none
+	if not looks is Vector3 or not looks.is_finite() or looks.length()<0.5 or looks.length()>1.5 or not position_ok(player.get("position")) or not integer(player.get("hp"),1,int(cfg["player"]["max_hp"])):
 		return {}
 	var risk:=Threats.new(cfg)
 	if legacy:

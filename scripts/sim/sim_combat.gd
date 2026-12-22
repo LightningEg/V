@@ -103,7 +103,7 @@ func fighting() -> bool:
 
 # --- one step -----------------------------------------------------------------------------------------
 func step(delta: float) -> void:
-	_tick += 1
+	_tick = sim.clock.ticks # the same in a loaded game
 	_collect()
 	hero_calm += delta
 	hero_rest += delta
@@ -877,3 +877,14 @@ func restore(record: Dictionary) -> void:
 	person_hp = record["people"].duplicate()
 	person_down = record["down"].duplicate(true)
 	sim.hero.hp = mini(record["hero"], sim.hero.max_hp)
+	# What only lasts moments starts fresh, however often the same save is loaded.
+	person_calm = {}
+	hiding = {}
+	_towers = {}
+	_free_shot = false
+	_hero_target = null
+	_enemies = []
+	_grid = null
+	hero_calm = 99.0
+	hero_heal = 0.0
+	hero_rest = 99.0

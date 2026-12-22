@@ -148,7 +148,7 @@ func endurance(w: World) -> void:
 			stable=stable and Save.write(path,snapshot,w.config) and Save.read_raw(path)==snapshot
 			last=snapshot
 	check(stable and not last.is_empty(),"20 simulated minutes with real worker/policy steps and repeated valid checkpoints")
-	check(w.risk.serial==0 and not w.sim.clearing.active() and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
+	check(w.risk.serial==0 and w.faction.healthy_count()==3,"long peaceful session cannot create threats")
 	check(invariant(w.inventory),"long simulation keeps every ledger invariant (no market left to exhaust)")
 	check(w.inventory.stock_snapshot()["wood"]==28 and w.inventory.stock_snapshot()["scrap"]==22 and w.inventory.stock_snapshot()["food"]==10,"worker targets stabilize after production reaches target")
 	var staged:=Save.read_best(path,w.config)
@@ -183,10 +183,10 @@ func _run() -> void:
 	saved.load_setting(path)
 	check(saved.mode=="detail" and not saved.choose("bad",w,path),"display profile persists and rejects unknown modes")
 	check(Save.capture(w)==original,"display profiles do not mutate simulation snapshot")
-	w.player.set_equipment("hauler","ranged",true)
-	check(w.player._large_pack.visible and w.player._ranged_visual.visible and w.player._armor_visual.visible and not w.player._melee_visual.visible,"loadout visually distinct")
-	w.player.set_equipment("standard","melee",false)
-	check(not w.player._large_pack.visible and not w.player._ranged_visual.visible and not w.player._armor_visual.visible and w.player._melee_visual.visible,"melee fallback changes actual tool visual")
+	w.player.set_equipment("hauler","rifle","vest","boots")
+	check(w.player._large_pack.visible and w.player._weapon=="rifle","loadout shows on the hero")
+	w.player.set_equipment("standard","machete","","")
+	check(not w.player._large_pack.visible and w.player._weapon=="machete","and comes off again")
 	check(Save.capture(w)==original,"presentation cannot grant equipment")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var town:=w.settlement

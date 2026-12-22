@@ -537,6 +537,7 @@ func _station_suite(cfg: Dictionary) -> void:
 	var full_bench = full.stations[full.station_ids()[0]]
 	full.strategy.magazine = int(cfg["combat"]["magazine"])
 	full.strategy.reserve = full.strategy.reserve_cap()
+	full.strategy.ammo_locker = full.strategy.locker_capacity()
 	full.hero.teleport(full_bench.point)
 	for i in range(400):
 		if full_bench.input_total() < 4:

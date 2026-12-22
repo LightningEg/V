@@ -27,7 +27,6 @@ var units: Array = []
 ## Still to walk in: kinds, first to last.
 var queue: Array = []
 var _gap := 0.0
-var _next_unit := ID_BASE
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -83,9 +82,11 @@ func _spawn_point(which: String) -> Vector3:
 	for s in sim.settlement.owned:
 		var c: Vector3 = Valley.section_center(s)
 		var d := c.dot(dir) + 8.0
-		if d > far:
-			far = d
-			lane = c.x if dir.x == 0.0 else c.z
+		var along := c.x if dir.x == 0.0 else c.z
+		# Of the sections furthest out the middle one, whatever order they were claimed or loaded in.
+		if d > far + 0.01 or (d > far - 0.01 and (absf(along) < absf(lane) - 0.01 or (absf(along) < absf(lane) + 0.01 and along < lane))):
+			far = maxf(far, d)
+			lane = along
 	for step in range(0, 12):
 		var out := far + float(rules()["distance"]) - float(step)
 		for shift in [0.0, 4.0, -4.0, 8.0, -8.0]:
@@ -154,15 +155,14 @@ func _arrive() -> void:
 func _enter(kind: String) -> void:
 	var u := Unit.new()
 	u.kind = kind
-	var k := _next_unit - ID_BASE
+	var k := queue.size() # by its place in the party, so a loaded game goes on the same
 	var at := spawn_point() + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
-	u.configure(_next_unit, cfg["enemies"][kind], at if not sim.combat.blocked(at) else spawn_point())
+	u.configure(ID_BASE + k, cfg["enemies"][kind], at if not sim.combat.blocked(at) else spawn_point())
 	u.max_hp = int(float(u.max_hp) * float(raid["scale"]))
 	u.hp = u.max_hp
 	u.damage_out = int(float(u.damage_out) * sqrt(float(raid["scale"])))
 	u.active = true
 	u.state = "chase"
-	_next_unit += 1
 	units.append(u)
 
 func _end(won: bool) -> void:
@@ -206,7 +206,7 @@ func view() -> Dictionary:
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "raid": raid.duplicate(), "queue": queue.duplicate(),
-		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position})}
+		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("enabled") is bool or not SIDES.has(record.get("side")) or not record.get("raid") is Dictionary or not record.get("queue") is Array or not record.get("units") is Array:
@@ -225,7 +225,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if r.is_empty() and record["queue"].size() + record["units"].size() > 0:
 		return false
 	for u in record["units"]:
-		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
+		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 200 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
 			return false
 	return true
 
@@ -238,12 +238,12 @@ func restore(record: Dictionary) -> void:
 	beaten = record["beaten"]
 	raid = record["raid"].duplicate()
 	queue = record["queue"].duplicate()
+	_gap = 0.0
 	units = []
 	for row in record["units"]:
 		var u := Unit.new()
 		u.kind = row["kind"]
-		u.configure(_next_unit, cfg["enemies"][u.kind], row["position"])
-		_next_unit += 1
+		u.configure(row["id"], cfg["enemies"][u.kind], row["position"])
 		u.max_hp = row["max"]
 		u.hp = row["hp"]
 		u.damage_out = row["out"]

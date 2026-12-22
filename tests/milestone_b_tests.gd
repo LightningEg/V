@@ -75,7 +75,7 @@ func _run() -> void:
 
 	# --- CC0-derived animated models load (runtime GLTF, importer "keep") with shared materials.
 	var look := new_world()
-	check(look.player.get_node_or_null("Figure") is ActorModel and look.recruits[0].get_node_or_null("Figure") is ActorModel and look.combat.nest_walkers[0].get_node_or_null("Figure") is ActorModel, "hero, workers and enemies use the animated rig models")
+	check(look.player.get_node_or_null("Figure") is ActorModel and look.recruits[0].get_node_or_null("Figure") is ActorModel and look.combat.nest_figures()[0].figure is ActorModel, "hero, workers and enemies use the animated rig models")
 	var figure: ActorModel = look.recruits[0].get_node("Figure")
 	check(figure.player != null and figure.player.has_animation("walk") and figure.player.has_animation("carry_walk") and figure.player.has_animation("gather_chop"), "model carries the shared clip set")
 	var shared_ok := false

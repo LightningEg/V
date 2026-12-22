@@ -456,6 +456,7 @@ func sync_sites() -> void:
 			var target_level: int = int(item.get("level_to", 1))
 			state.configure(item, settlement.cost(item["kind"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
+		sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
 	for id in sites.keys():
 		var found := false
 		for item in settlement.sites:
@@ -553,6 +554,7 @@ func finish_site(id: String) -> void:
 	var point: Vector3 = site.point
 	settlement.complete_site(id)
 	sites.erase(id)
+	sync_sites()
 	sync_stations()
 	housing.refresh()
 	daynight.sync_lamps()

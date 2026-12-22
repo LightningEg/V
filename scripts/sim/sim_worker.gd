@@ -171,6 +171,11 @@ func _head_out(kind: String) -> void:
 			gather_node = _fields().claim(kind, position, recruit_id, INF, skip, ring.get("center", Vector3.INF), ring.get("radius", INF))
 			if gather_node == "":
 				state = "target met"
+				# Nothing of it can be walked to: something else may be open.
+				if role in TASK_ROLES and barred == "":
+					barred = kind
+					_pick_task()
+					barred = ""
 				return
 			if settlement == null:
 				break
@@ -194,6 +199,7 @@ func _head_out(kind: String) -> void:
 		state = "outbound"
 
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
+var barred := "" # the raw good that could not be reached, while it picks another one
 func _pick_task() -> void:
 	if board == null:
 		task = ""
@@ -361,6 +367,8 @@ func step(delta: float, ledger: Ledger) -> void:
 			_start_role()
 		elif needs_production(ledger):
 			_start_role()
+		elif role in TASK_ROLES and board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 20 == 0:
+			_pick_task() # its field is bare: something else may be open
 	elif state == "outbound":
 		if work_kind() in ["wood","scrap","food"] and not needs_production(ledger):
 			_begin_return()

@@ -1113,7 +1113,7 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 	var crowded := raw_total >= raw_most("all")
 	for category in category_order:
 		var kind := str(category)
-		if not kind in ["food", "wood", "scrap"] or not distances.has(kind):
+		if not kind in ["food", "wood", "scrap"] or not distances.has(kind) or kind == worker.barred:
 			continue
 		# Stage 1 (G1): a raw good still short for what the town saves up for (the pending claim,
 		# the plans head) wins, the largest shortfall first; otherwise M1-05: the good with the

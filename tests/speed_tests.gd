@@ -37,14 +37,13 @@ func _hero_upgrades() -> void:
 	var gear: Strategy = sim.strategy
 	var walk := gear.movement_speed()
 	var swing := gear.gather_interval()
-	check(is_equal_approx(walk, 4.4) and is_equal_approx(swing, 1.0), "a new hero walks 4.4 m/s and swings once a second (%.2f, %.2f)" % [walk, swing])
+	check(is_equal_approx(walk, 4.4) and is_equal_approx(swing, 1.15), "a new hero walks 4.4 m/s and swings a little slower than once a second (%.2f, %.2f)" % [walk, swing])
 	check(walk > float(sim.config["workers"]["speed"]), "and is still faster than the people")
 	gear.unlocked["tool"] = true
-	check(is_equal_approx(gear.gather_interval(), 0.75), "the better tool brings back the old gathering speed")
+	check(is_equal_approx(gear.gather_interval(), 1.15 * 0.75), "the better tool gathers a quarter faster")
 	for good in ["planks", "medicine"]:
 		sim.inventory.receive_worker(good, 20)
-	sim.skills.add_xp("gather", 150)
-	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.63, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
+	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.8, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
 
 ## A machine next to a Drop point, HQ further off: Haulers take what lies at the Drop point first.
 func _nearest_pickup() -> void:

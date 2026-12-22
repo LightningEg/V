@@ -159,16 +159,19 @@ func remove_holder(id: String) -> bool:
 	return true
 
 ## A store falls in an attack: everything in it is gone (promises to building sites shrink with it). The holder
-## itself goes too with `whole`. Returns the goods lost.
+## itself goes too with `whole`. HQ keeps the protected reserve, so a town can always start again. Returns the goods lost.
 func lose_holder(id: String, whole: bool) -> Dictionary:
 	var lost := {}
+	var left := _zeros()
 	if not _holders.has(id) or (whole and id == HQ_ID):
 		return lost
 	for kind in KINDS:
 		var n := int(_holders[id]["stock"][kind])
-		if n > 0:
-			lost[kind] = n
-	_replace_holder_stock(id, _zeros())
+		var kept := mini(n, int(reserves.get(kind, 0))) if id == HQ_ID else 0
+		left[kind] = kept
+		if n > kept:
+			lost[kind] = n - kept
+	_replace_holder_stock(id, left)
 	if whole:
 		_holders.erase(id)
 		_order.erase(id)

@@ -136,6 +136,7 @@ func _run() -> void:
 
 	var world:=make_world()
 	check(opening(world,"none"),"opening for production and persistence")
+	world.sim.raids.enabled=false # the attacks have their own suite
 	world.faction_command("target",-1,"wood",32)
 	world.faction_command("target",-1,"scrap",24)
 	world.faction_command("target",-1,"food",10)
@@ -155,8 +156,7 @@ func _run() -> void:
 	# Use normal resource acquisition to fund territory and create a representative snapshot.
 	check(fund_cost(world,world.settlement.cost("claim")) and world.strategy_command("claim","claim",Vector2i(0,1)),"claim for save fixture")
 	check(fund_cost(world,world.settlement.cost("ammo_bench")) and Build.place(world,"ammo_bench",Vector2i(8,14),true),"ammo bench for save")
-	check(fund_cost(world,world.strategy.cost("ranged")) and world.strategy_command("upgrade","ranged"),"ranged unlocked from actual gathered stock")
-	check(world.strategy_command("equip","ranged") and fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
+	check(fund_cost(world,{"scrap":2}) and craft_at_bench(world),"crafted rounds at the bench")
 	world.strategy_command("store_ammo","ammo")
 	world.faction_command("target",-1,"wood",50)
 	run_workers(world,8)

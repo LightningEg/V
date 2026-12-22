@@ -38,22 +38,18 @@ func _run() -> void:
 	check(world.management_open and world.player.input_locked and not stick.enabled,"HQ management locks movement")
 	world.set_management(false)
 	check(not world.player.input_locked and stick.enabled,"close management restores thumb")
-	# Stage 2 (one combat): the hero leads a clearing at a nest; Auto and Retreat are the only fight buttons.
 	var nest: Dictionary = world.sim.nests.nests[0]
 	world.sim.settlement.revealed[nest["section"]] = true
 	world.place_hero(nest["center"] + Vector3(0,0.8,3))
 	world._mobile_command("manage")
-	check(world.management_open, "management opens away from HQ before a clearing")
+	check(world.management_open, "management opens away from HQ before a fight")
 	world.set_management(false)
 	check(not world.encounter_active,"walking up to a nest alone is safe")
-	world._mobile_command("clearing")
-	check(world.selection.get("type","")=="nest" and not world.encounter_active,"the nest button opens the nest card; nothing starts")
-	world.combat.lead(int(nest["id"]),0)
-	check(world.encounter_active and world.auto_melee,"Lead a clearing starts with Auto ON (the hero joins)")
-	world._mobile_command("auto")
-	check(not world.auto_melee and world.encounter_active,"manual toggle works")
-	world._mobile_command("retreat")
-	check(world.guided_return and not world.encounter_active,"touch retreat safe")
+	# Attacks (owner, 2026-12-22): the hero strikes by itself; stepping away is the thumbstick, no buttons.
+	world.sim.combat.hero_rest=0.0
+	world._update_hud()
+	check(world.encounter_active and stick.enabled,"in a fight the thumbstick keeps working")
+	world.sim.combat.hero_rest=99.0
 	world.toggle_pause()
 	check(world.paused_game and world.player.touch_intent==Vector2.ZERO and not stick.enabled,"pause clears thumb")
 	world.queue_free()

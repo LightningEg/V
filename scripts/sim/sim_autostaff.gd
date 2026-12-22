@@ -65,10 +65,13 @@ func on_day() -> void:
 		balance()
 
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "balances": balances, "offered": offered}
+	return {"enabled": enabled, "balances": balances, "offered": offered, "town": _signature.duplicate()}
 
 static func valid_data(record: Variant) -> bool:
-	return record is Dictionary and record.get("enabled") is bool and record.get("balances") is int and int(record["balances"]) >= 0 and (not record.has("offered") or record["offered"] is bool)
+	return record is Dictionary and record.get("enabled") is bool and record.get("balances") is int and int(record["balances"]) >= 0 and (not record.has("offered") or record["offered"] is bool) and _town_ok(record.get("town", []))
+
+static func _town_ok(town: Variant) -> bool:
+	return town is Array and town.size() in [0, 4] and town.all(func(n): return n is int and n >= 0)
 
 func restore(record: Dictionary) -> bool:
 	if not valid_data(record):
@@ -76,5 +79,5 @@ func restore(record: Dictionary) -> bool:
 	enabled = bool(record["enabled"])
 	offered = bool(record.get("offered", true)) # older games: as they were
 	balances = int(record["balances"])
-	_signature = []
+	_signature = record.get("town", []).duplicate()
 	return true

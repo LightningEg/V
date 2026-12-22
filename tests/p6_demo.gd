@@ -75,7 +75,7 @@ func _run() -> void:
 	await frames(5)
 	check(world.boot_ok and world.player.get_node_or_null("Figure")!=null and world.has_node("HQDetails") and world.has_node("TerrainDetails/GroundFlecks"),"original demo art loads")
 	var start:=world.inventory.stock_snapshot()
-	check(start["wood"]==12 and start["scrap"]==8 and start["food"]==6 and world.inventory.stock_total()==26,"unmodified starting economy")
+	check(start["wood"]==14 and start["scrap"]==10 and start["food"]==10 and world.inventory.stock_total()==38,"unmodified starting economy")
 	var original:=Save.capture(world)
 	check(world.open_guide(true) and world.paused_game and world.guide.visible,"first-session guide pauses world")
 	await frames(15)
@@ -85,9 +85,9 @@ func _run() -> void:
 	check(not world.has_method("guide_to") and not world.guided_return,"no walk-to-a-place command outside a fight")
 	await steer(world,target_of(world,"wood"),12)
 	check(not world.encounter_active and world.player.position.distance_to(original["player"]["position"])<2.0 and world.player.position.distance_to(original["player"]["position"])>0.3,"the thumbstick moves the hero physically, no teleport or combat")
-	var parked:=world.player.position
+	var parked:=world.sim.hero.position # the figure eases into place behind it
 	await frames(20)
-	check(not world.guided_return and world.player.position.distance_to(parked)<0.05,"releasing the thumbstick stops the hero: nothing walks it on")
+	check(not world.guided_return and world.sim.hero.position==parked and world.player.position.distance_to(parked)<0.05,"releasing the thumbstick stops the hero: nothing walks it on")
 	check(await walk(world,"hq"),"safe field return without combat")
 	check(await acquire(world,"wood",12),"actual walk / gather / walk / deposit wood")
 	check(await acquire(world,"scrap",8),"actual walk / gather / walk / deposit scrap")

@@ -60,9 +60,9 @@ func _run() -> void:
 func _data_and_mapping() -> void:
 	var cfg := Config.load_data()
 	var ids: Array = cfg["content"]["roles"]["roles"].map(func(r): return r["id"])
-	check(ids == ["unassigned", "gatherer", "hauler", "maker", "trader", "guard"], "M1-01: data/roles.json holds the six jobs (%s)" % str(ids))
+	check(ids == ["unassigned", "gatherer", "hauler", "maker", "trader"], "M1-01: data/roles.json holds the five jobs (%s)" % str(ids))
 	check(Config.validate(cfg).is_empty(), "balance and content still validate")
-	var table := {"idle": "unassigned", "generalist": "unassigned", "transporter": "hauler", "operator": "maker", "builder": "maker", "fighter": "guard", "gatherer": "gatherer", "maker": "maker", "guard": "guard", "wood": "wood"}
+	var table := {"idle": "unassigned", "generalist": "unassigned", "transporter": "hauler", "operator": "maker", "builder": "maker", "fighter": "unassigned", "gatherer": "gatherer", "maker": "maker", "guard": "unassigned", "wood": "wood"}
 	var all_ok := true
 	for old in table:
 		all_ok = all_ok and Roles.canonical(old) == table[old]
@@ -163,7 +163,7 @@ func _counts() -> void:
 	r = sim.apply({"cmd": "jobs", "action": "count", "job": "maker", "delta": 1})
 	check(r["ok"] and sim.workers[1].requested_role == "maker", "+1 Maker picks the Handy person")
 	var counts: Dictionary = sim.job_counts()
-	check(counts["hauler"] == 1 and counts["maker"] == 1 and counts["unassigned"] == 3 and counts["guard"] == 0, "the snapshot counts match (%s)" % str(counts))
+	check(counts["hauler"] == 1 and counts["maker"] == 1 and counts["unassigned"] == 3, "the snapshot counts match (%s)" % str(counts))
 	# With nobody Unassigned, + takes from the largest other job.
 	for i in range(3):
 		sim.apply({"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
@@ -220,6 +220,9 @@ func _limits() -> void:
 	sim.stations[saw].accept_input("wood", 10)
 	sim.stations[kiln].accept_input("wood", 10)
 	sim.inventory.take_from_holder("hq", "planks", 1)
+	sim.inventory._take("fuel", 99)
+	sim.inventory._take("planks", 99)
+	sim.inventory.receive_worker("planks", 29)
 	sim.inventory.receive_worker("fuel", 2)
 	# Stage 1: limits are automatic now; the fixture sets the two limits it tests explicitly (player overrides).
 	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 30})
@@ -633,8 +636,7 @@ func _people_sheet() -> void:
 	world.hud.management_tab = "faction"
 	world._update_hud()
 	var panel = world.faction_panel
-	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"] and panel.role_counts.size() == 6, "the sheet has the five rows: Unassigned, Gatherer, Hauler, Maker, Trader")
-	check(panel.job_rows["guard"]["root"].visible, "the Guards row is visible before scouting")
+	check(panel.JOB_ROWS == ["unassigned", "gatherer", "hauler", "maker", "trader"] and panel.role_counts.size() == 5, "the sheet has the five rows: Unassigned, Gatherer, Hauler, Maker, Trader")
 	var unassigned_before: int = world.sim.job_counts()["unassigned"]
 	panel.job_rows["hauler"]["plus"].pressed.emit()
 	world._update_hud()
@@ -675,7 +677,6 @@ func _people_sheet() -> void:
 		if section is Vector2i:
 			world.sim.settlement.revealed[section] = true
 	world._update_hud()
-	check((not world.sim.nests.nests.is_empty()) == panel.job_rows["guard"]["root"].visible, "the Guards row shows once a nest is revealed")
 	world.queue_free()
 	await process_frame
 
@@ -686,7 +687,7 @@ func _old_save() -> void:
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "schema 35 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(27) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(25) and Save.LEGACY_VERSIONS.has(24) and Save.LEGACY_VERSIONS.has(23) and Save.LEGACY_VERSIONS.has(22) and Save.LEGACY_VERSIONS.has(21) and Save.LEGACY_VERSIONS.has(20) and Save.LEGACY_VERSIONS.has(19) and Save.LEGACY_VERSIONS.has(15) and Save.LEGACY_VERSIONS.has(17) and Save.LEGACY_VERSIONS.has(18), "schema 36 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 15
 	var olds := ["transporter", "operator", "builder", "generalist", "idle", "wood", "guard"]

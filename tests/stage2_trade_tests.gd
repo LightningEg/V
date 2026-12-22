@@ -187,7 +187,7 @@ func _stall_in_trade_sheet() -> void:
 	check(give != null and not give.disabled, "carrying the goods enables Give")
 	if give != null:
 		give.pressed.emit()
-	check(not sim.village_orders.open.has("greenrow") and nb.coins == coins_before + 6 * each and nb.friend_points("greenrow") == pts_before + 18 and int(sim.village_orders.gifts.get("sunflower", 0)) == 1 and int(sim.inventory.cargo_snapshot().get("planks", 0)) == 0, "Give hands over 6 planks and pays %d coins each, 18 friendship and a gift" % each)
+	check(not sim.village_orders.open.has("greenrow") and nb.coins == coins_before + 6 * each + sim.village_orders.bonus_coins(1) and nb.friend_points("greenrow") == pts_before + 18 and int(sim.inventory.cargo_snapshot().get("planks", 0)) == 0, "Give hands over 6 planks and pays %d coins each and the bonus, 18 friendship" % each)
 	# Walking away hides the section; the sheet stays on the routes.
 	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
 	world.player.position = sim.hero.position

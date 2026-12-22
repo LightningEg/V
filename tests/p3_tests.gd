@@ -116,8 +116,12 @@ func _run() -> void:
 	check(Build.place(world,"depot",Vector2i(8,10),false),"scene builds physical depot: "+world.settlement.last_result)
 	check(world.building_root.get_child_count()>0,"building rendered with collider")
 	check(Build.place(world,"ammo_bench",Vector2i(8,14),true),"scene builds an ammo bench: "+world.settlement.last_result)
-	check(world.strategy_command("upgrade","ranged"),"scene unlocks ranged")
-	check(world.strategy_command("equip","ranged") and craft_at_bench(world),"scene equips and crafts ammo at the bench")
+	world.inventory.receive_worker("metal",20)
+	world.inventory.receive_worker("tools",10)
+	world.inventory.receive_worker("planks",10)
+	check(world._run_command({"cmd":"gear","action":"buy","kind":"rifle"})["ok"],"scene makes a rifle from goods")
+	var rifle: int = world.sim.gear.items.keys().filter(func(i): return world.sim.gear.items[i]["kind"]=="rifle")[0]
+	check(world._run_command({"cmd":"gear","action":"wear","id":rifle})["ok"] and craft_at_bench(world),"scene equips it and makes ammo at the bench")
 	world.player.reset_position()
 	world.set_management(true)
 	world.hud.management_tab="build"
@@ -125,7 +129,7 @@ func _run() -> void:
 	check(world.strategy_panel.build_panel.visible,"mobile build tab visible at HQ")
 	world.hud.management_tab="gear"
 	world._update_hud()
-	check(world.strategy_panel.gear_panel.visible and not world.strategy_panel.build_panel.visible,"mobile gear tab separates controls")
+	check(world.gear_panel.visible and not world.strategy_panel.build_panel.visible,"mobile gear tab separates controls")
 	world.set_management(false)
 	var before_wood: int=world.inventory.stock_snapshot()["wood"]
 	world.faction_command("target",-1,"wood",before_wood+8)

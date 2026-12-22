@@ -329,6 +329,7 @@ func _grows_with_the_town() -> void:
 	check(_nav_visible(world) == ["faction", "build"] and not hud.health_row.visible and not hud.bag_chip.visible and not hud.stock_chip.visible, "a fresh start shows only People, Build, the clock and the goal (nav %s)" % str(_nav_visible(world)))
 	check(hud.objective_line.visible and world.mobile.joystick != null and hud.clock_chip.visible and hud.mini_map.visible, "the goal row, the mini map, the joystick and the clock are there from the start")
 	# One test per trigger.
+	check(not hud.tab_buttons["skills"].visible, "Skills waits until one can be paid")
 	world.inventory.receive_worker("planks", 3)
 	world._progress_tick = -1000
 	world._update_hud()
@@ -346,8 +347,7 @@ func _grows_with_the_town() -> void:
 	world._progress_tick = -1000
 	world._update_hud()
 	check(hud.tab_buttons["routes"].visible and ui_has(world, "trade"), "Trade appears when the first village is found")
-	check(hud.toast.active.get("text", "") == "New: Trade", "a new button comes with a New: Trade toast (%s)" % str(hud.toast.active.get("text", "")))
-	check(not hud.tab_buttons["skills"].visible, "Skills still waits before the first star")
+	check(([hud.toast.active] + hud.toast.queued).any(func(t): return t.get("text", "") == "New: Trade"), "a new button comes with a New: Trade toast (%s)" % str(hud.toast.active.get("text", "")))
 	check(not hud.tab_buttons["facts"].visible, "Town waits until something waits")
 	world.sim.workers[0].wait_reason = "no input"
 	world._progress_tick = -1000
@@ -506,7 +506,7 @@ func _clean_rules() -> void:
 	var world: World = made[0]
 	world.paused_game = false
 	world.close_guide()
-	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "gear": world.strategy_panel.gear_panel}
+	var views := {"faction": world.faction_panel.panel, "build": world.strategy_panel.build_panel, "routes": world.routes_panel.panel, "facts": world.facts_panel.panel, "chains": world.chains_panel.panel, "gear": world.gear_panel}
 	for key in views:
 		world.set_management(true, key)
 		world.facts_panel.set_mode(2 if key == "facts" else 1)
@@ -555,5 +555,4 @@ func _clean_rules() -> void:
 	world.set_management(true, "faction")
 	world._update_hud()
 	await process_frame
-	check(world.faction_panel.job_rows["guard"]["root"].visible, "a squad can be prepared before scouting")
 	world.queue_free()

@@ -760,7 +760,7 @@ func _apply_sim_events() -> void:
 			"order_new":
 				rhythm.news.append("%s wants %s" % [sim.neighbors.def(str(event["id"]))["name"], str(event["good"]).replace("_", " ")])
 			"order_done":
-				hud.toast.push("%s +%d" % [sim.neighbors.def(str(event["id"]))["name"], int(event["count"])], "✦")
+				hud.toast.push("%s: order done" % sim.neighbors.def(str(event["id"]))["name"], "✦")
 				# The coins, over the hero: he is always on the screen, the village may be far away.
 				if int(event["coins"]) > 0:
 					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN)
@@ -3091,6 +3091,7 @@ func _restore_session(staged: Dictionary) -> void:
 	town_needs.clear()
 	player.reset_position()
 	player.place(data["player"]["position"])
+	sim.hero.facing=data["player"].get("facing",Vector3.FORWARD)
 	player.move_speed=strategy.movement_speed()
 	hp=data["player"]["hp"]
 	sound.enabled=data["sound"]
@@ -3254,7 +3255,7 @@ func visit_site(index: int) -> bool:
 
 ## Fast-forward is allowed wherever the hero is, except accepted combat, risk or a guided walk.
 func _can_accelerate() -> bool:
-	return boot_ok and not paused_game and not guided_return and not save_blocked
+	return boot_ok and not paused_game and not guided_return and not save_blocked and not encounter_active and not sim.raids.here()
 
 func _safe_observation() -> bool:
 	return boot_ok and in_safe_zone() and not paused_game and not guided_return and not save_blocked

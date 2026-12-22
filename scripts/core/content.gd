@@ -168,8 +168,8 @@ static func validate(content: Dictionary) -> String:
 		if not r is Dictionary or not r.get("id") is String or role_ids.has(r["id"]):
 			return "roles: bad or duplicate id"
 		role_ids[r["id"]] = true
-	if role_ids.size() < 6:
-		return "roles: expected the six mirror roles"
+	if role_ids.size() < 5:
+		return "roles: expected the five jobs"
 	var trait_ids := {}
 	for t in content["roles"].get("traits", []):
 		if not t is Dictionary or not t.get("id") is String or trait_ids.has(t["id"]) or not t.get("effect") is Dictionary or t["effect"].is_empty():
