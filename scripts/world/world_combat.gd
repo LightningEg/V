@@ -15,6 +15,10 @@ const NestCard = preload("res://scripts/ui/nest_card.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const NestLook = preload("res://scripts/view/look/nest_look.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const FoeFx = preload("res://scripts/view/foe_fx.gd")
+const FoeLook = preload("res://scripts/view/look/foe_look.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
+const LOST := Color("#ff9a86")
 const TAP_RADIUS := 3.0
 const SPLASH := Color("#8f6aa8")
 const DUST := Color("#b3a78c")
@@ -27,6 +31,8 @@ var nest_root: Node3D
 var fighters_root: Node3D
 var fx: StrikeFx
 var bars: Bars
+## Rings of warning, globs in the air, splashes (foe_fx.gd).
+var foe_fx: FoeFx
 ## Infected of an attack and guards: unit -> view.
 var _views: Dictionary = {}
 var _nest_views: Array = []
@@ -53,6 +59,9 @@ func setup(owner_world) -> void:
 	fx = StrikeFx.new()
 	fx.name = "StrikeFx"
 	add_child(fx)
+	foe_fx = FoeFx.new()
+	foe_fx.name = "FoeFx"
+	add_child(foe_fx)
 	bars = Bars.new()
 	add_child(bars)
 	_runs = MeshInstance3D.new()
@@ -61,6 +70,8 @@ func setup(owner_world) -> void:
 	add_child(_runs)
 
 func reset() -> void:
+	_boss = null
+	_boss_said = null
 	for unit in _views:
 		_views[unit].queue_free()
 	_views = {}
@@ -183,6 +194,8 @@ func frame(delta: float) -> void:
 	if step:
 		_sync_fighters()
 	var rows: Array = []
+	_boss = null
+	foe_fx.begin()
 	for unit in _views.keys():
 		var view: FighterView = _views[unit]
 		if unit.away:
@@ -198,11 +211,15 @@ func frame(delta: float) -> void:
 		else:
 			rule = sim.combat.cfg["enemies"][unit.kind]
 		view.frame(tick, part, delta, rule)
-		if view.fallen > FighterView.LIES:
+		if view.gone():
 			_views.erase(unit)
 			view.queue_free()
+		elif view.leaving >= 0.0:
+			pass
+		elif not view.guard and view.fallen < 0.0 and _frame_foe(view, rule):
+			pass # a boss: its bar is at the top of the screen
 		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.state == "down"):
-			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if unit.kind == "brute" else 34.0])
+			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if view.heavy else 34.0])
 	for view in _nest_views:
 		if not is_instance_valid(view) or not view.is_visible_in_tree():
 			continue
@@ -212,7 +229,9 @@ func frame(delta: float) -> void:
 			continue
 		var unit = view.unit
 		view.frame(tick, part, delta, sim.combat.cfg["enemies"][unit.kind])
-		if view.fallen > FighterView.LIES:
+		if view.fallen < 0.0:
+			_frame_foe(view, sim.combat.cfg["enemies"][unit.kind])
+		if view.gone():
 			view.hide()
 		elif view.fallen < 0.0 and unit.hp < unit.max_hp:
 			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.ENEMY, 34.0])
@@ -221,8 +240,76 @@ func frame(delta: float) -> void:
 		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
 	_frame_towers(delta)
 	_frame_buildings(delta, rows)
+	foe_fx.finish(delta)
+	bars.show_boss(_boss_row(), delta)
 	bars.show_rows(rows, world.camera)
 	_frame_arrow()
+
+var _boss = null      # the boss that is here now
+var _boss_said = null # the one whose sting was played
+const STEP_FELT := 9.0
+
+## What one infected warns of (ring and globs), its heavy steps, and whether it is a boss.
+func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
+	var unit = view.unit
+	if unit.state == "windup" and not unit.aims.is_empty():
+		var u := view.wound()
+		var i := 0
+		for at in unit.aims:
+			foe_fx.ring(at, float(rule["blast"]), u)
+			if str(rule["attack"]) == "lob" and u > FighterView.SPAT:
+				foe_fx.glob(view.mouth(i), at, (u - FighterView.SPAT) / (1.0 - FighterView.SPAT), 0.2 if unit.aims.size() == 1 else 0.27)
+			i += 1
+	if view.stepped and view.height > 2.4:
+		fx.chips(view.global_position + Vector3(0, 0.1, 0), DUST, 6, 0.12, 1.5, 0.6)
+		var near := 1.0 - _far(unit.position) / STEP_FELT
+		if near > 0.0:
+			world.camera_kick(0.015 + 0.03 * near)
+			world.sound.feedback("step")
+	if not bool(rule.get("boss", false)):
+		return false
+	_boss = unit
+	if _boss_said != unit:
+		_boss_said = unit
+		world.sound.feedback("boss")
+	return true
+
+func _far(p: Vector3) -> float:
+	return Vector2(p.x - world.player.global_position.x, p.z - world.player.global_position.z).length()
+
+func _boss_row() -> Dictionary:
+	if _boss == null or world.overview.active or world.build_mode.active:
+		return {}
+	var stack: Control = world.hud.right_stack
+	return {"name": str(sim.combat.cfg["enemies"][_boss.kind]["name"]), "left": float(_boss.hp) / float(_boss.max_hp),
+		"top": maxf(world.hud.hud_bottom(), stack.offset_top + stack.get_combined_minimum_size().y) + 12.0}
+
+## "10 Steel, 2 Planks": at the most two kinds in words.
+func _goods_text(goods: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for good in goods:
+		if parts.size() < 2:
+			parts.append("%d %s" % [int(goods[good]), ProductionMap.good_name(sim.config["content"], str(good))])
+	return ", ".join(parts) + (" and more" if goods.size() > 2 else "")
+
+func _show_goods(goods: Dictionary, sign: String, at: Vector3, color: Color) -> void:
+	for good in goods.keys().slice(0, 3):
+		world.field_feedback.show_picture("%s%d" % [sign, int(goods[good])], Kit.good_texture(str(good)), at, color)
+
+## A spit or a stomp came down.
+func _burst(event: Dictionary) -> void:
+	var at: Vector3 = event["at"]
+	var radius := float(event["radius"])
+	var near := clampf(1.3 - _far(at) / 12.0, 0.0, 1.0)
+	if str(event["look"]) == "slam":
+		foe_fx.stomp(at, radius)
+		world.camera_kick(0.16 * near)
+		if near > 0.0:
+			world.sound.feedback("boom")
+	else:
+		foe_fx.splash(at, radius)
+		if near > 0.0:
+			world.sound.feedback("splat")
 
 var _seen_tick := -1
 ## Fighters without a figure yet: each costs a few ms on a phone, so a big wave gets them over several frames.
@@ -243,10 +330,9 @@ func _sync_fighters() -> void:
 	_missing = _missing.slice(NEW_A_FRAME)
 	for unit in _views.keys():
 		var view: FighterView = _views[unit]
-		# Dismissed guards go, dead ones lie down first; an attack that ended takes the rest with it.
-		if view.fallen < 0.0 and unit.is_alive() and not there.has(unit):
-			_views.erase(unit)
-			view.queue_free()
+		# Dismissed guards go, dead ones lie down first; when an attack is over the rest walk off (view only).
+		if view.fallen < 0.0 and view.leaving < 0.0 and unit.is_alive() and not there.has(unit):
+			view.walk_off(unit.home - unit.position if not view.guard else unit.position - Settlement.HQ)
 
 func view_of_guard(id: int) -> FighterView:
 	for unit in _views:
@@ -443,6 +529,25 @@ func apply_event(event: Dictionary) -> bool:
 			world.sound.feedback("hit")
 			if event["killed"]:
 				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)
+				if _boss != null and _boss.id == int(event["enemy"]):
+					for i in 5:
+						fx.chips(Vector3(at.x + sin(i * 1.26) * 0.8, 0.9, at.z + cos(i * 1.26) * 0.8), SPLASH if i % 2 == 0 else DUST, 12, 0.18, 3.0, 0.9)
+					world.camera_kick(0.14)
+					world.sound.feedback("boom")
+		"burst":
+			_burst(event)
+		"looted":
+			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
+			_show_goods(event["goods"], "−", event["position"], LOST)
+			world.hud.toast.push("Looter took %s" % _goods_text(event["goods"]), "✕")
+			world.sound.feedback("hurt")
+		"loot_back":
+			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
+			_show_goods(event["goods"], "+", event["position"] + Vector3(0, 0.8, 0), Color("#b6e0a2"))
+			world.hud.toast.push("Got it back: %s" % _goods_text(event["goods"]), "✦")
+			world.sound.feedback("deposit")
+		"loot_gone":
+			world.hud.toast.push("A looter got away with %s" % _goods_text(event["goods"]), "✕")
 		"hero_hit":
 			world.player.hurt(event["from"])
 			world.sound.feedback("hurt")
