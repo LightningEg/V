@@ -213,7 +213,7 @@ func _static_use_per_day(good: String) -> float:
 		if not station.recipe_in.has(good):
 			continue
 		var running := float(mini(int(crew.get(sid, 0)), int(station.spots)))
-		if station.auto_rate > 0.0 and not limit_reached(station):
+		if station.own_rate() > 0.0 and not limit_reached(station):
 			running += station.own_rate()
 		if running > 0.0 and float(station.work_seconds) > 0.0:
 			total += float(station.recipe_in[good]) * day_seconds / float(station.batch_seconds()) * station.input_share() * running

@@ -48,6 +48,8 @@ const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const WorldSkills = preload("res://scripts/world/world_skills.gd")
+const LandEdge = preload("res://scripts/view/look/land_edge.gd")
+const WorldTrips = preload("res://scripts/world/world_trips.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
@@ -239,6 +241,9 @@ var world_trade: WorldTrade
 ## The Skills sheet (skills_panel.gd) and its glue (world_skills.gd).
 var skills_panel
 var world_skills
+## The Trips sheet (trips_panel.gd) and its glue (world_trips.gd).
+var trips_panel
+var world_trips
 ## A building in front of the hero is drawn see-through.
 var see_through := SeeThrough.new()
 var neighbor_root: Node3D:
@@ -468,6 +473,9 @@ func _ready() -> void:
 	world_trade.setup()
 	world_skills = WorldSkills.new(self)
 	world_skills.setup()
+	world_trips = WorldTrips.new(self)
+	world_trips.setup()
+	faction_panel.open_trips.connect(func(): set_management(true, "trips"))
 	army_panel = ArmyPanel.new()
 	explore_panel = ExplorePanel.new()
 	for sheet in [army_panel, explore_panel]:
@@ -750,6 +758,8 @@ func _apply_sim_events() -> void:
 		for t in rhythm.on_event(self,event):
 			hud.toast.push(str(t[0]),str(t[1]))
 		# Stage 2: clearing facts (nest card, toasts, knocked out) are world_combat's.
+		if world_trips.apply_event(event):
+			continue
 		if combat.apply_event(event):
 			continue
 		match event["type"]:
@@ -1003,7 +1013,7 @@ func _help_line(station) -> String:
 	for w in sim.workers:
 		if w.state == "operating" and str(w.job.get("station", "")) == station.id:
 			return " · you help %s" % w.person_name
-	return " · you speed it up" if station.auto_rate > 0.0 else ""
+	return " · you speed it up" if station.own_rate() > 0.0 else ""
 
 ## A frame on the ground around the one machine or site the hero works right now.
 var _work_mark: Node3D
@@ -1282,7 +1292,7 @@ func _apply_touch_sizes() -> void:
 		return
 	_touch_seen=seen
 	_touch_pass_tick=sim.clock.ticks
-	for ui_root in [hud,faction_panel,strategy_panel,facts_panel,_chains_panel,routes_panel,_autonomy_panel,selection_card,skills_panel,build_mode,mobile]:
+	for ui_root in [hud,faction_panel,strategy_panel,facts_panel,_chains_panel,routes_panel,_autonomy_panel,selection_card,skills_panel,trips_panel,build_mode,mobile]:
 		if ui_root!=null:
 			TouchSizes.apply(ui_root,text_scale(),not everything)
 
@@ -1359,6 +1369,7 @@ func _update_hud() -> void:
 		chains_panel.refresh(self,chains_open)
 	world_trade.update_view()
 	world_skills.update_view()
+	world_trips.update_view()
 	army_panel.refresh(self, management_open and hud.management_tab == "army")
 	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
 	var context := sim.context_snapshot()
@@ -1707,7 +1718,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "feast"] and not id.begins_with("dish_") and not id.begins_with("special_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "feast"] and not id.begins_with("dish_") and not id.begins_with("special_") and not id.begins_with("part_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		combat.card_action(id)
@@ -1734,6 +1745,10 @@ func _card_action(id: String) -> void:
 	if id.begins_with("special_") and sim.stations.has(sid):
 		var choice:=id.trim_prefix("special_")
 		result=_run_command({"cmd":"jobs","action":"special","station":sid,"value":"" if sim.stations[sid].special==choice else choice})
+	elif id.begins_with("part_") and sim.stations.has(sid):
+		world_trips.fit(sid,id.trim_prefix("part_"))
+		_refresh_selection()
+		return
 	elif id.begins_with("recipe:") and sim.stations.has(sid):
 		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
 	elif id.begins_with("dish_") and sim.feast.is_table(b):
@@ -2920,7 +2935,8 @@ func _refresh_see_through() -> void:
 
 func _spawn_section(section: Vector2i) -> void:
 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
-	_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
+	var land:=_box(territory_extra,"Section_%d_%d" % [section.x,section.y],Vector3(16,0.025,16),center+Vector3(0,0.0125,0),Pal.color("sage_dk"))
+	LookPass.own_land(self,land)
 	for i in range(9):
 		var p: float=-8.0+i*2
 		# Unique names: Backdrop.set_grid_visible finds the build-mode lines by their "Grid" prefix.
@@ -2976,13 +2992,7 @@ func _refresh_perimeter() -> void:
 	var border:=Node3D.new()
 	border.name="Perimeter"
 	territory_extra.add_child(border)
-	for section in settlement.owned:
-		var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)
-		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
-			if settlement.owned.has(section+d):
-				continue
-			var size:=Vector3(0.16,0.18,16) if d.x!=0 else Vector3(16,0.18,0.16)
-			_box(border,"Boundary",size,center+Vector3(d.x*8,0.09,d.y*8),Pal.color("cream_dk"))
+	LandEdge.build(border,settlement.owned)
 
 ## Advance workers only (no policies), e.g. for fixtures and unsafe-context frames.
 func _tick_workers(delta: float) -> void:
@@ -3185,6 +3195,9 @@ func _restore_session(staged: Dictionary) -> void:
 	# After everything that can touch navigation, so a saved cart route stays valid.
 	sim.carts.restore(data["carts"])
 	sim.feast.restore(data.get("feast",{}))
+	sim.trips.restore(data.get("trips",{}))
+	for recruit in recruits: # who is beyond the valley is not seen
+		recruit._sync()
 	cart_view.clear()
 	town_needs.clear()
 	player.reset_position()

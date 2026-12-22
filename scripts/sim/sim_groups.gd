@@ -48,11 +48,11 @@ func sync_members() -> void:
 	if now != members:
 		members = now
 
-## Healthy Guards by id.
+## Healthy Guards by id, without those on a trip.
 func guard_ids() -> Array:
 	var out: Array = []
 	for w in sim.workers:
-		if w.health_status == "healthy" and w.requested_role == "guard":
+		if w.health_status == "healthy" and w.requested_role == "guard" and not sim.trips.has(w.recruit_id):
 			out.append(w.recruit_id)
 	return out
 
@@ -69,6 +69,8 @@ func followers() -> Array:
 
 ## Is this worker walked by an order or a clearing (instead of gathering)?
 func drives(w) -> bool:
+	if sim.trips.has(w.recruit_id):
+		return true
 	if w.health_status != "healthy" or w.requested_role != "guard" or w.role != "guard":
 		return false
 	if sim.clearing != null and sim.clearing.drives(w):
@@ -150,6 +152,8 @@ func _slot(w) -> Vector3:
 
 ## Where this Guard wants to be now (INF = stay put).
 func goal(w) -> Vector3:
+	if sim.trips.has(w.recruit_id):
+		return sim.trips.goal(w)
 	if sim.clearing != null and sim.clearing.drives(w):
 		return sim.clearing.slot_for(w)
 	if followers().has(w.recruit_id):

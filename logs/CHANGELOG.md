@@ -903,3 +903,11 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Known misses:** `visual_smoke` 121/122 (Ambitions goal card, as before). With orders and skills one of two bot runs reached Engineers at 59.5 min (target 60–100). `m7_report` in its default mode was not run again.
 - **Not reviewed by a second reader:** the speed changes; the assistant read them itself.
 - **Not done:** no phone test, no human playtest, no frame rate on a device.
+
+## 2026-12-22 — Trips with Guards, machine parts, nests and land (branch `claude/gifted-faraday-dg318v`)
+- **Trips:** Guards leave the valley with provisions and bring back Motors, Solar roofs and Fine gauges for one machine each. Rules in logs/01, numbers in logs/02. New optional save field `trips`; older saves load without it.
+- **Looks:** four different nests, drawn scrap piles and bushes, claimed land without flat slabs or hard seams, a border of posts and stones, a camp at the edge during a trip, parts beside their machines.
+- **Found and fixed before the end:** somebody given a new job at the start of a trip stood still for good after it; people who were away showed for a moment after loading; a carrier could have been sent off with goods promised to a site (only Guards on duty can go).
+- **Drawing cost (desktop, software GL, start town at three places, trees differ from run to run):** draw calls 119–162 before, 113–171 after; triangles 54,000–57,000 before, 56,000–70,000 after.
+- **Evidence (Godot 4.4.1, desktop headless and xvfb software GL):** quick gate PASS, 61 suites, 3759 checks, on the final tree. New suite `trips_tests` (97). `econ_tests` 21/21, `r1_m1_run` 3/3, `visual_smoke` 121/122 (Ambitions goal card, as before); these three ran before the last trim of plant and stone meshes, which touches no rules.
+- **Not done:** no phone test, no human playtest. No bot uses trips or parts, so their pace and strength are unmeasured. No second reader.

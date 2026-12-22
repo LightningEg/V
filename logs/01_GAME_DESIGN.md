@@ -139,3 +139,10 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 **Screen.** Mini map top left (tap: Map). Beside it five chips: clock, bag, needs, storage, menu; details open as pop-ups. Health shows only when hurt or fighting, a gold Resume only when paused. Bottom bar: People, Build, Trade, Skills, Town. Cards start short, the rest is behind More.
 
 **Walking through.** The hero already passed through all placed buildings. The crate stack, starting trees, scrap piles and village walls no longer stop him either. What stands in front of him turns see-through. Workers still walk around buildings.
+
+## Trips and machine parts (2026-12-22)
+**Trips** (People › Guards, or ≡ once there is a Guard): up to six Guards leave the valley for one of five places and bring back **machine parts nobody can make**, plus coins. The sheet shows danger, time, provisions and find, and says before sending whether it is safe, how many get hurt, or that the group is too weak. Same rule as for a nest; nobody dies. A group that is too weak brings nothing but lowers the danger of the place for good. Provisions are goods the town makes; the protected reserve is never touched. One trip at a time. While they walk to the edge of the known land they can be called back with everything they took. A place rests for 3 days after a win and then can be visited again. The next place opens with each cleared nest. Nothing expires and nothing happens while the game is closed.
+
+**Parts:** Motor (1.5× speed), Solar roof (works like one more person, also alone), Fine gauge (every third batch makes one more). One per machine, free to fit, move or take out on the machine's card; a machine that is torn down gives it back. The part stands beside its machine.
+
+**Land.** Each of the four nests has its own ruined place (rotten trunks, burnt tents, a wrecked car, swollen pods). Scrap piles and berry bushes are drawn heaps, trees differ a little in colour, open land has ferns and stones, regions blend into each other, and your border is posts and field stones instead of a cream bar.

@@ -110,6 +110,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	_recipes(model, sim, st)
 	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
 	_specials(model, st)
+	_parts(model, sim, sid)
 	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": true})
 	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": true})
 	var names: PackedStringArray = []
@@ -120,7 +121,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	model["steppers"].append({"id": "staff", "label": "Makers", "text": "%d/%d" % [taken, st.spots], "can_minus": taken > 0, "can_plus": taken < st.spots})
 	if not names.is_empty():
 		model["more_lines"].append(", ".join(names))
-	if st.auto_rate > 0.0:
+	if st.own_rate() > 0.0:
 		model["more_lines"].append("Runs by itself" if st.own_rate() == 1.0 else "Runs by itself at %d%%" % roundi(st.own_rate() * 100.0))
 	# One line, and only when it does not work; a tap on it says why.
 	if str(st.state) != "working":
@@ -189,6 +190,21 @@ static func _specials(model: Dictionary, st) -> void:
 		model["tiles"].append({"id": "special_" + str(id), "icon": str(rule["icon"]), "title": str(rule["name"]), "text": str(rule["text"]), "picked": st.special == id, "more": st.special != ""})
 	if st.special != "":
 		model["badge"] = "%s · %s" % [model["badge"], st.special_rules[st.special]["name"]]
+
+## Parts from trips: what sits in this machine, and behind More what could.
+static func _parts(model: Dictionary, sim, sid: String) -> void:
+	var trips = sim.trips
+	var here := str(trips.fitted.get(sid, ""))
+	for id in trips.part_rules():
+		var free := int(trips.parts.get(id, 0))
+		if free <= 0 and here != id:
+			continue
+		var rule: Dictionary = trips.part_rules()[id]
+		model["tiles"].append({"id": "part_" + str(id), "icon": str(rule["icon"]), "title": "%s%s" % [rule["name"], " ×%d" % free if free > 0 else ""], "text": str(rule["text"]), "picked": here == id, "more": true})
+	if here != "":
+		model["facts"] = [{"icon": str(trips.part_rules()[here]["icon"]), "text": str(trips.part_rules()[here]["name"]), "tint": Color("#ffe4a8")}]
+	elif not trips.parts.is_empty():
+		model["buttons"].append({"id": "parts", "caption": "Fit a part"})
 
 ## Feast table: one picture for each dish, how much of it lies there, and what it adds.
 static func _table(sim, model: Dictionary, id: String) -> void:

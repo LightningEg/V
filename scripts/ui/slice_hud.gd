@@ -353,6 +353,8 @@ func _build_menu() -> void:
 		_menu_pages[key] = page
 	var home: VBoxContainer = _menu_pages["home"]
 	menu_buttons["hero"] = _button(home, "Gear", func(): close_menu(); panel_requested.emit("gear"), 48)
+	menu_buttons["trips"] = _button(home, "Trips", func(): close_menu(); panel_requested.emit("trips"), 48)
+	menu_buttons["trips"].hide()
 	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
 	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)

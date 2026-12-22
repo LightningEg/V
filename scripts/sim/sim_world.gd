@@ -27,6 +27,7 @@ const Carts = preload("res://scripts/sim/sim_carts.gd")
 const Feast = preload("res://scripts/sim/sim_feast.gd")
 const Orders = preload("res://scripts/sim/sim_orders.gd")
 const Skills = preload("res://scripts/sim/sim_skills.gd")
+const Trips = preload("res://scripts/sim/sim_trips.gd")
 const Clearing = preload("res://scripts/sim/sim_clearing.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
@@ -92,6 +93,8 @@ var feast: Feast = Feast.new()
 var village_orders := Orders.new()
 ## The skill tree: what the player did in four branches, and what he learned.
 var skills := Skills.new()
+## Guards beyond the valley, and the machine parts they bring home.
+var trips := Trips.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
 var frontier: Frontier = Frontier.new()
@@ -144,6 +147,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	feast.configure(self)
 	village_orders.configure(self)
 	skills.configure(self)
+	trips.configure(self)
 	housing.configure(self)
 	daynight.configure(self)
 	paths.configure(self)
@@ -383,6 +387,7 @@ func sync_stations() -> void:
 	for id in stations.keys():
 		if not wanted.has(id):
 			stations.erase(id)
+	trips.sync_machines()
 	if army.sim != null:
 		army.sync_buildings()
 
@@ -801,7 +806,7 @@ func guards_snapshot() -> Dictionary:
 	for gid in ids:
 		if clearing.chosen.has(gid) or groups.followers().has(gid):
 			with_you += 1
-	return {"total": ids.size(), "home": ids.size() - with_you, "with_you": with_you, "order": groups.guards_order()}
+	return {"total": ids.size(), "home": ids.size() - with_you, "with_you": with_you, "away": trips.trip.get("members", []).size(), "order": groups.guards_order()}
 
 ## A nest lies in a section the fog has lifted from.
 func nests_revealed() -> bool:
@@ -907,6 +912,7 @@ func _step() -> void:
 	carts.step(fixed_step)
 	nests.step(fixed_step)
 	clearing.step(fixed_step)
+	trips.step(fixed_step)
 	army.step(fixed_step)
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
@@ -968,7 +974,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "feast": feast.snapshot(), "village_orders": village_orders.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "feast": feast.snapshot(), "village_orders": village_orders.snapshot(), "skills": skills.snapshot()}
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

@@ -53,6 +53,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_order(sim, command, result)
 		"skills":
 			_skills(sim, command, result)
+		"trips":
+			_trips(sim, command, result)
 		"market":
 			_market(sim, command, result)
 		"army":
@@ -292,6 +294,19 @@ static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.skills.learn(str(c.get("id", "")))
 		"forget":
 			done = sim.skills.forget(str(c.get("id", "")))
+	result["ok"] = bool(done["ok"])
+	result["reason"] = str(done["reason"])
+
+## Trips: {action: "send", place, guards} | "back" | {action: "fit", station, part} ("" takes the part out).
+static func _trips(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown trip action."}
+	match str(c.get("action", "")):
+		"send":
+			done = sim.trips.send(str(c.get("place", "")), int(c.get("guards", 0)))
+		"back":
+			done = sim.trips.call_back()
+		"fit":
+			done = sim.trips.fit(str(c.get("station", "")), str(c.get("part", "")))
 	result["ok"] = bool(done["ok"])
 	result["reason"] = str(done["reason"])
 
@@ -722,7 +737,7 @@ static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 		if w.health_status != "healthy":
 			continue
 		if w.requested_role == "guard":
-			if job == "guard" and w.workplace == "":
+			if job == "guard" and w.workplace == "" and not sim.trips.has(w.recruit_id):
 				movable.append(w)
 			continue
 		var group: String = Roles.job_of(w.requested_role)

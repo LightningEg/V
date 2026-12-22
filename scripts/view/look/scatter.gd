@@ -8,6 +8,8 @@ const SEED := 7341
 ## Beauty pass (2026-12-20): wildflowers among the tufts, and grass that sways in a light wind (vertex shader,
 ## no extra draw calls). Flowers keep the town's muted palette: cream, butter, coral and dusty lilac.
 const FLOWERS := 420
+## Item 4 (2026-12-22): tall grass, ferns and field stones in loose groups on open land.
+const CLUMPS := 400
 const FLOWER_COLOURS := [Color("#efe6cf"), Color("#e9c96a"), Color("#e48f74"), Color("#b9a3c9"), Color("#f2d9a0")]
 const SWAY_SHADER := """
 shader_type spatial;
@@ -84,6 +86,28 @@ static func build(world: Node) -> void:
 		head_colours.append(drift_colour if rng.randf() < 0.85 else FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()])
 	root.add_child(_batch("FlowerStems", _tuft_mesh(), stems, stem_colours))
 	root.add_child(_batch("FlowerHeads", _stone_mesh(), heads, head_colours, false))
+	var clumps: Array[Transform3D] = []
+	var clump_colours: Array[Color] = []
+	var boulders: Array[Transform3D] = []
+	var boulder_colours: Array[Color] = []
+	var spot := Vector3.ZERO
+	for i in range(CLUMPS):
+		if i % 8 == 0:
+			spot = Vector3(centre.x + rng.randf_range(-half, half), 0.0, centre.z + rng.randf_range(-half, half))
+		var p3 := spot + Vector3(rng.randf_range(-1.5, 1.5), 0.0, rng.randf_range(-1.5, 1.5))
+		if absf(p3.x) < TOWN_HALF and absf(p3.z) < TOWN_HALF:
+			continue
+		var b3 := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		if i % 8 < 7:
+			var s3 := rng.randf_range(0.8, 1.35)
+			clumps.append(Transform3D(b3.scaled(Vector3(s3, s3, s3)), p3))
+			clump_colours.append([Color("#6f8a49"), Color("#7f9150"), Color("#a59a58")][rng.randi() % 3])
+		else:
+			var s4 := rng.randf_range(0.14, 0.3)
+			boulders.append(Transform3D(b3.scaled(Vector3(s4 * 1.3, s4 * 0.75, s4)), p3 + Vector3(0, s4 * 0.3, 0)))
+			boulder_colours.append(Color("#8f8b7e").darkened(rng.randf_range(0.0, 0.2)))
+	root.add_child(_batch("Clumps", _clump_mesh(), clumps, clump_colours))
+	root.add_child(_batch("Boulders", _boulder_mesh(), boulders, boulder_colours, false))
 
 static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color], sways: bool = true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -129,6 +153,31 @@ static func _tuft_mesh() -> Mesh:
 		st.set_normal(Vector3.UP)
 		st.add_vertex(tip)
 	return st.commit()
+
+static func _clump_mesh() -> Mesh:
+	# Seven broad leaves in two rings, bent outwards: a fern or a clump of long grass.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(7):
+		var a := float(i) * TAU / 5.0 + (0.6 if i > 4 else 0.0)
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x) * 0.055
+		var out := 0.3 if i < 5 else 0.12
+		var high := 0.3 if i < 5 else 0.52
+		var mid := dir * out * 0.55 + Vector3(0, high * 0.75, 0)
+		var tip := dir * out * 1.25 + Vector3(0, high, 0)
+		for v in [Vector3.ZERO, mid + side, mid - side, mid - side, mid + side, tip]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	return st.commit()
+
+static func _boulder_mesh() -> Mesh:
+	var m := SphereMesh.new()
+	m.radial_segments = 5
+	m.rings = 1
+	m.radius = 1.0
+	m.height = 2.0
+	return m
 
 static func _stone_mesh() -> Mesh:
 	var m := SphereMesh.new()

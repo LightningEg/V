@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "max_guards": 6,
+  "rest_days": 3,
+  "xp_per_point": 5,
+  "parts": {
+    "motor": {"name": "Motor", "icon": "fan", "text": "1.5× speed", "speed": 1.5},
+    "solar": {"name": "Solar roof", "icon": "sun", "text": "+1 person", "own": 1.0},
+    "gauge": {"name": "Fine gauge", "icon": "gauge", "text": "+1 every 3rd batch", "every": 3}
+  },
+  "places": [
+    {"id": "bus_yard", "name": "Bus yard", "icon": "bus", "points": 5, "seconds": 60, "nests": 0, "dir": [1, 0], "pack": {"food": 6}, "find": {"motor": 1}, "coins": 10},
+    {"id": "glass_farm", "name": "Glass farm", "icon": "sprout", "points": 8, "seconds": 90, "nests": 1, "dir": [0, 1], "pack": {"bread": 4, "medicine": 2}, "find": {"solar": 1}, "coins": 20},
+    {"id": "print_works", "name": "Print works", "icon": "printer", "points": 11, "seconds": 120, "nests": 2, "dir": [-1, 0], "pack": {"bread": 6, "medicine": 2, "fuel": 4}, "find": {"gauge": 1}, "coins": 30},
+    {"id": "rail_tunnel", "name": "Rail tunnel", "icon": "train", "points": 15, "seconds": 150, "nests": 3, "dir": [0, -1], "pack": {"bread": 8, "medicine": 4, "tools": 2}, "find": {"motor": 1, "gauge": 1}, "coins": 50},
+    {"id": "power_dam", "name": "Power dam", "icon": "tower", "points": 18, "seconds": 180, "nests": 4, "dir": [1, -1], "pack": {"bread": 10, "medicine": 5, "clothes": 3, "components": 2}, "find": {"solar": 2, "motor": 1}, "coins": 80}
+  ]
+}
