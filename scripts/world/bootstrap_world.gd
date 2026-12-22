@@ -2058,6 +2058,9 @@ func _run_command(command: Dictionary) -> Dictionary:
 			"section_claimed":
 				_spawn_section(event["cell"])
 				_spawn_region_resources(event["cell"])
+			"walls_moved":
+				_rebuild_sites()
+				combat.apply_event(event)
 	for recruit in recruits:
 		recruit._sync()
 	return result
