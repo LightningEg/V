@@ -112,6 +112,8 @@ func refresh(world,show_panel: bool) -> void:
 	if panel.visible and not show_panel:
 		say("") # an old answer is no news when the sheet opens again
 		_show_all=false
+	elif show_panel and not panel.visible:
+		scroll.set_deferred("scroll_vertical",0)
 	panel.visible=show_panel
 	if not show_panel:
 		stall_view.refresh({})

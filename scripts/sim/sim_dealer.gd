@@ -267,6 +267,26 @@ func post_ready() -> void:
 		pass
 	staff()
 
+## Why nobody walks now, the first thing that is true.
+func waits_for() -> String:
+	if not active():
+		return "Nothing chosen to sell or buy"
+	var nb = sim.neighbors
+	var open := villages()
+	for good in goods:
+		if goods[good]["side"] != "buy" or sim.inventory.stock_of(good) >= int(goods[good]["at"]):
+			continue
+		var sellers := open.filter(func(id): return nb.def(id)["sells"].has(good) and int(nb.places[id]["stock"].get(good, 0)) > 0)
+		if not sellers.is_empty() and sellers.all(func(id): return nb.affordable(id, good, 1) <= 0):
+			return "Too few coins for %s" % good.replace("_", " ")
+	for good in goods:
+		if goods[good]["side"] == "sell":
+			if sim.inventory.available(good) <= int(goods[good]["at"]) + 3:
+				return "Too little %s to sell" % good.replace("_", " ")
+			if open.all(func(id): return not nb.def(id)["wants"].has(good) or nb.room_for(id, good) < 4):
+				return "They have enough %s for now" % good.replace("_", " ")
+	return "Waiting for the order's goods" if not sim.village_orders.wanted_goods().is_empty() else "We have enough"
+
 # --- for the screen ---------------------------------------------------------------------------
 func view() -> Dictionary:
 	var nb = sim.neighbors
@@ -288,7 +308,8 @@ func view() -> Dictionary:
 			row["on"] = goods.has(good) and goods[good]["side"] == side
 			row["at"] = int(goods[good]["at"]) if row["on"] else -1
 			rows[side].append(row)
-	rows["sell"].sort_custom(func(a, b): return a["have"] > 0 and b["have"] == 0)
+	# The most valuable first; the order never jumps with the prices.
+	rows["sell"].sort_custom(func(a, b): return nb.base(a["good"]) > nb.base(b["good"]) or (nb.base(a["good"]) == nb.base(b["good"]) and str(a["good"]) < str(b["good"])))
 	return {"coins": int(nb.coins), "slots": nb.trade_slots(), "villages": open, "all": open.size() >= nb.order.filter(func(id): return nb.is_valley(id)).size(),
 		"traders": traders().size(), "crew": crew, "sell": rows["sell"], "buy": rows["buy"], "active": active()}
 
