@@ -239,12 +239,20 @@ func _being_fetched(good: String, except) -> int:
 	return total
 
 # --- finding villages -------------------------------------------------------------------------
-## The nearest village nobody trades with yet becomes known and open. "" when there is none left.
+## The nearest village nobody trades with yet becomes known and open, first of all one that buys something the
+## town has. "" when there is none left.
 func find_village() -> String:
 	var nb = sim.neighbors
 	var best := ""
+	var nearest := INF
 	for id in nb.order:
-		if nb.is_valley(id) and not nb.opened(id) and (best == "" or nb.post(id).distance_to(sim.settlement.HQ) < nb.post(best).distance_to(sim.settlement.HQ)):
+		if not nb.is_valley(id) or nb.opened(id):
+			continue
+		var far: float = nb.post(id).distance_to(sim.settlement.HQ)
+		if not nb.def(id)["wants"].keys().any(func(good): return sim.inventory.available(good) >= 5):
+			far += 1000.0
+		if far < nearest:
+			nearest = far
 			best = id
 	if best == "":
 		return ""

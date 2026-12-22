@@ -63,6 +63,12 @@ func _town(sim, buildings: int, people: int) -> void:
 		pass
 	# Back to the real room, so the town is one a player could have (and its save is accepted).
 	sim.inventory.storage_capacity -= 4000
+	# The main store only holds what fits: a town with more could not exist, nor be saved.
+	var hq: String = sim.inventory.HQ_ID
+	for good in sim.inventory.KINDS:
+		var over: int = sim.inventory.holder_total(hq) - sim.inventory.holder_capacity(hq)
+		if over > 0:
+			sim.inventory._change_holder_stock(hq, good, -mini(over, sim.inventory.held(hq, good)))
 	for good in sim.inventory.stock_snapshot():
 		sim.inventory._take(good, maxi(0, sim.inventory.stock_of(good) - 30))
 	sim.apply({"cmd": "jobs", "action": "balance"})
