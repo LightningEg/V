@@ -755,11 +755,15 @@ func _walk_guard(g, goal: Vector3, delta: float) -> void:
 
 # --- guard towers ------------------------------------------------------------------------------------------
 ## Each has its own shooter, who is nobody of the town and never gets hurt. The tower uses the town's ammo.
+var _tower_list: Array = []
+var _towers_at := -1
+
 func _step_towers(delta: float) -> void:
-	for b in sim.settlement.buildings:
+	if _towers_at != sim.settlement.revision: # the list changes only when the town does
+		_towers_at = sim.settlement.revision
+		_tower_list = sim.settlement.buildings.filter(func(b): return sim.settlement.level_spec(b["kind"], int(b.get("level", 1))).has("range"))
+	for b in _tower_list:
 		var level: Dictionary = sim.settlement.level_spec(b["kind"], int(b.get("level", 1)))
-		if not level.has("range"):
-			continue
 		var key: Vector2i = b["anchor"]
 		_towers[key] = float(_towers.get(key, 0.0)) - delta
 		if float(_towers[key]) > 0.0:
@@ -1087,6 +1091,7 @@ func restore(record: Dictionary) -> void:
 	person_calm = {}
 	hiding = {}
 	_towers = {}
+	_towers_at = -1
 	_free_shot = false
 	_hero_target = null
 	_enemies = []
