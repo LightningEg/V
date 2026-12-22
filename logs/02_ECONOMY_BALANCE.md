@@ -95,3 +95,39 @@ Review that led to these changes: `logs/10_GAMEPLAN.md` §3 (tool deadlock at Se
 - **E6** HQ storage `economy.hq_tier_bonus`: +40 at Settlers, +40 at Engineers (80 → 120 → 160). Never shrinks; applied on the tier event and before holder stock is restored from a save.
 - **Resource nodes** (`gather.nodes`): reach 2.6 m; wood start 20 / node 10 / a cut tree is gone and a new one sprouts in the forest after 3 days (`regrow_days`; the three starting trees regrow in place); scrap start 20 / node 8 / 3 new piles a day in the scrap regions, cap 34, never regrows; food start 15 / node 6 / refills after 2 days. Per-region counts are in `sim_fields.gd` `SECTION_MIX` (forest 30 trees, scrap regions 18 piles, farmland 10 on its outer half + woodland 2 bushes). Totals at a new game: about 60+300 wood, 60+144 scrap, 45+72 food.
 - E5 (caravan prices) and E8 (this table) only documented; no numbers changed. *[historical: superseded by "Current rule (2026-12-08)" above]*
+
+## Warehouse and Drop point (2026-12-22)
+| Building | Size | L1 | L2 | L3 |
+|---|---|---|---|---|
+| Warehouse | 2×3 | 30 wood + 16 scrap, holds 200 | 16 planks + 12 scrap, holds 350 | 20 planks + 8 metal, holds 500 |
+| Drop point | 1×1 | 8 wood + 4 scrap, holds 40 | 4 planks + 4 scrap, holds 50 | 6 planks + 2 metal, holds 60 |
+
+A Drop point's cart leaves 3 s after goods arrive (at once when full), carries everything there, walks at worker speed and prefers the nearest Warehouse with room, then the nearest Depot or HQ. Both kinds count towards the shared storage limit. The Depot is unchanged (40/80/140). Capacity per good spent is better than the Depot's; pacing was not measured with the long bot runs.
+
+## Self-running machines and a slower hero (2026-12-22)
+`auto` in `buildings.json` is the share of one Maker a machine works by itself: none at level 1, 0.5 at level 2, 1.0 at level 3 (16 machines). People and the hero add to it. The demand figures count a self-running machine's inputs. Balance for me gives a level 1 machine all its Makers, level 2 one, level 3 none, and about one Hauler per five places that need deliveries.
+
+Hero: `player.move_speed` 5 → 4.4 m/s, `gather.swing_seconds` 0.75 → 1.0 s. With the better tool 0.75 s; with tool and Fieldcraft II 0.625 s and 5.0 m/s. People still walk 3.5 m/s.
+
+Drop point times through the real Deposit button, bag of 20 (desktop, simulated seconds): Warehouse 6 m away 5.9 s, 28 m away 14.2 s; 3 s of it is the cart waiting for more goods.
+
+## Comforts (2026-12-22)
+`tiers.json` `house_comforts`: Bread 2 per House a day, +10% work; Clothes 1 per House every 3 days, +10% work. A House stores two helpings. One Maker at a level 1 Bakery makes about 6.7 Bread in a 120 s day (three Houses) from 6.7 food and 3.3 fuel; one Maker at a Tailor makes 2.5 Clothes a day (seven Houses).
+
+## Feast and machine choices (2026-12-22)
+`tiers.json` `feast`, 3 days. Units needed = living people / "people", rounded up.
+
+| Dish | People per unit | Bonus |
+|---|---|---|
+| Bread | 2 | 5% |
+| Fuel | 4 | 4% |
+| Cloth | 4 | 5% |
+| Medicine | 4 | 5% |
+| Clothes | 6 | 8% |
+| Components | 6 | 8% |
+
+`buildings.json` `specials`: Fast speed ×1.5; Thrifty every 3rd batch free (a third less input); Alone ×2 on the machine's own rate (level 2: 0.5 → 1.0, level 3: 1.0 → 2.0).
+
+Paper figures, not measured in play: a full feast gives back about 0.7 of the work it cost when people run every machine by hand, and about 2.4 times when level 3 machines make the goods. So it is meant to pay once production runs by itself.
+
+A feast and home comforts now also speed up a machine whose places are all taken (before, a level 1 machine with its one Maker gained nothing from comforts). Traits still only fill the places. `econ_tests` and the bots use neither feasts nor choices.

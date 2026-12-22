@@ -9,6 +9,7 @@ var count := 0
 
 func _init() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1) # every face keeps its own normal
 
 ## Shared material for kit meshes: vertex colour as albedo, matte.
 static var _material: StandardMaterial3D

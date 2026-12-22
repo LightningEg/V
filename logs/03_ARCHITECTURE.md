@@ -133,3 +133,28 @@ The sim records a first visit when the hero reaches a revealed village’s stall
 Starter construction uses the normal placement and material checks through Build, including when the opening checklist is incomplete. The checklist also tracks readiness to claim land. Warehouses use the same footprint checks as other buildings and each registers an independent inventory holder. Funded normal placement queues a plan when the active site limit is reached, so construction remains within the save format's site bound.
 
 The hero and NPCs use separate navigation grids. Manual hero movement and guided hero paths share the same obstacle geometry. The HQ building, constructed buildings and construction sites are passable to the hero. NPC routes and job checks use access points and preserve building clearance. The hero uses the footprint perimeter and entrance reach. Warehouse actions use the specific holder in reach, and stopping near a machine works its recipe and moves inputs and outputs through the hero's backpack. Overlapping machine areas select one station. The follow camera starts at 14.5 m.
+
+## Storage routes and plain-language UI (2026-12-22, save schema 35)
+- `data/buildings.json`: every building needs an `about` sentence (validated, 100 characters at most).
+- `sim_carts.gd` owns one cart per Drop point. Goods on a cart leave the ledger through `move_out`/`settle_move`, like a Hauler's load. `sim_job_board` counts carts as in transit. Saved as top-level `carts`; schema 34 saves migrate to an empty list.
+- `sim_hubs.gd`: hubs are HQ, Depots and Warehouses. A Drop point is no hub, but people put goods down there and Haulers fetch from it when it is the nearest store. `settlement.has_store()` replaces checks for a Depot.
+- `building_info.gd` (pure) turns content into words for the Build cards, the placing bar, building cards and the tapped-good card. `town_needs.gd` lists what is stuck, from WhyChain, the ledger, sites, plans, houses and the forecast; waiting rows show after 12 s. Neither changes the sim.
+- `cart_view.gd` draws the carts. The HUD's good counts include cart loads; the storage meter does not.
+
+### Automation and speed (2026-12-22)
+- `sim_autostore.gd` moves finished goods from machines and Camps into the nearest hub with room. `transport_jobs()` therefore lists no output trips.
+- **Figures of a step:** `SimWorld.step()` brackets each step with `job_board.begin_step()` / `end_step()`. Between them pending need, limits, use a day and house wants are worked out once each. Outside a step nothing is kept, so cards, commands and tests read the present state. Nothing of it is saved.
+- **One list for those who wait:** idle Haulers read one transport list; `tick_workers` drops it as soon as anybody's load, trip or state changed.
+- Houses, lamps, stations and building specs are looked up by id; the indexes follow `settlement.revision`.
+- **Autosave** still checks the whole save before writing. `Settlement.restore_layout` skips the route search for buildings this session already proved in the same place and order (`trust_repeat`, set only by `SessionSave.write`). Loading a file always checks everything.
+- `scripts/ui/kit.gd` holds the shared menu parts (rows, tiles, amounts, hearts, icon buttons).
+- Measure with `tests/audit/perf_probe.gd` (`-- --draw` for draw calls, needs a display).
+- `sim_comforts.gd`: comforts of Houses. Goods lie in the House's `supplies`; `enjoys` {good: last day} is an optional field of a House record, so older saves load unchanged and the schema stays. The bonus is one addend in `housing.work_bonus`.
+- `machine_life.gd`: one particle node per working machine within 24 m of the hero, switched on and off. `Recruit.seen_rects` holds where each model really stands on its plot; people at work are drawn there, while their authoritative spot stays the entrance.
+
+- `sim_feast.gd`: tables {id: dishes, goods}, running and waiting feasts, units eaten. Saved as the optional field `feast` (absent when unused), so the schema stays 35. Table deliveries are normal transport jobs with the end type `table`; machines leave what a table waits for (`job_board.held_for_feast`).
+- `sim_station.gd` `special`: the choice of a machine; rules come from `buildings.json` `specials`. `step(..., treats)` is the share of the work that comes from comforts and feasts.
+- `made_buildings.gd` + `look/buildings/<kind>.gd`: the 15 kinds without a model file, drawn in code. The contract is in the header; meshes are shared per kind, level and size. `building_model.gd` places them like GLBs; `spot("smoke"|"work")` tells `machine_life.gd` where things happen. Limits checked in `look_levels_tests`: inside the plot, 1100 triangles, 4.7 m.
+- `feast_look.gd`: dishes, bunting and lanterns on the tables. View only.
+- Look at buildings with `tests/audit/building_looks.gd` (needs a display; command in its header).
+- `settlement._site_slot_free()`: at most 16 open sites, upgrades and paving included, because a save holds no more.

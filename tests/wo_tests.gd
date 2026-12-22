@@ -246,7 +246,7 @@ func _wo15() -> void:
 	check(builders == 0, "(-) sends one back to Auto")
 	world.sim.faction.health[1] = "injured"
 	world._update_hud()
-	check(panel.injured_line.visible and panel.injured_line.text.contains("injured") and panel.unassigned_line.text.contains("unassigned"), "the injured list and the unassigned count show")
+	check(panel.injured_line.visible and panel.injured_line.text.contains("injured") and panel.role_counts["unassigned"].text.is_valid_int(), "the injured list and the unassigned count show")
 	world.set_management(true)
 	world.faction_command("look", 2, "", 1)
 	check(world.selection.get("type", "") == "worker" and int(world.selection.get("id", -1)) == 2 and not world.management_open, "tapping a person selects them and jumps the camera")

@@ -25,6 +25,12 @@ func setup() -> void:
 	world.add_child(panel)
 	panel.command.connect(routes_command)
 	panel.show_trader.connect(show_trader)
+	panel.open_post.connect(func():
+		world.set_management(true, "build")
+		world.strategy_panel.focus_building("trading_post"))
+	panel.open_map.connect(func():
+		world.set_management(false)
+		world.set_overview(true))
 	panel.stall_trade.connect(func(action: String, id: String, good: String, qty: int): neighbor_trade(action, id, good, qty))
 	var line := RouteLine.new()
 	world.route_line = line
@@ -71,7 +77,7 @@ func routes_command(command: Dictionary) -> void:
 	var reason := str(result.get("reason", ""))
 	if result.get("ok", false) and str(command.get("cmd", "")) == "market" and str(command.get("action", "")) == "rule":
 		reason = RoutesPanel.rule_message(command)
-	world.routes_panel.message.text = reason
+	world.routes_panel.say(reason)
 	if str(command.get("action", "")) == "route_save":
 		world.routes_panel.saved(bool(result["ok"]))
 	if result["ok"]:

@@ -3,13 +3,18 @@ extends VBoxContainer
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
 ## {title, badge, lines:[str], recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
-##  steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], buttons:[{id,caption,primary,disabled}]}
+##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_note (a line above them), buttons:[{id,caption,primary,disabled}]}
+## Rare things carry `more: true` (bars, steppers, buttons) or sit in `more_lines`: they are on a second page behind
+## one More button, so a card never grows over the thumb stick.
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 signal action(id: String)
 var model: Dictionary = {}
 var _key := ""
+## The title of the card whose More is open ("" = none): another card starts folded.
+var _open := ""
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -51,6 +56,59 @@ func _row(parent: Control = self) -> HBoxContainer:
 	parent.add_child(r)
 	return r
 
+func _shown(items: Array) -> Array:
+	return items.filter(func(i): return bool(i.get("more", false)) == _second_page())
+
+func _second_page() -> bool:
+	return _open != "" and _open == str(model.get("title", "")) and _has_more()
+
+func _has_more() -> bool:
+	if not model.get("more_lines", []).is_empty():
+		return true
+	for part in ["bars", "tiles", "steppers", "buttons"]:
+		for item in model.get(part, []):
+			if bool(item.get("more", false)):
+				return true
+	return false
+
+func _toggle_more() -> void:
+	_open = "" if _open == str(model.get("title", "")) else str(model.get("title", ""))
+	var data := model
+	_key = ""
+	show_model(data)
+
+## Pictures to tap: the picked ones are lit. Three in a row for goods, two for choices with a name.
+func _tiles(items: Array) -> void:
+	if items.is_empty():
+		return
+	var grid := GridContainer.new()
+	grid.name = "Tiles"
+	var named := items.any(func(i): return str(i.get("title", "")) != "")
+	grid.columns = 2 if named else 3
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	add_child(grid)
+	for item in items:
+		var id := str(item["id"])
+		var art: Texture2D = Kit.good_texture(str(item["good"])) if item.has("good") else Kit.texture(str(item["icon"]))
+		var picked := bool(item.get("picked", false))
+		var b: Button
+		var tapped := func():
+			b.set_pressed_no_signal(picked) # lit only once the game says so
+			action.emit(id)
+		if named:
+			b = Kit.choice(grid, art, str(item["title"]), str(item["text"]), picked, tapped)
+		else:
+			b = Kit.tile(grid, art, str(item["text"]), picked, tapped)
+			b.custom_minimum_size = Vector2(98, 66)
+		b.name = "Tile_" + id
+		b.set_meta("id", id)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if item.has("good"):
+			b.tooltip_text = Kit.words(str(item["good"]))
+			b.set_meta("caption", b.tooltip_text)
+
 func _build() -> void:
 	var head := _row()
 	var title := _label(str(model.get("title", "")), 19, head)
@@ -70,7 +128,8 @@ func _build() -> void:
 		badge.add_theme_stylebox_override("normal", skin)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		head.add_child(badge)
-	var recipe: Dictionary = model.get("recipe", {})
+	var second := _second_page()
+	var recipe: Dictionary = model.get("recipe", {}) if not second else {}
 	if not recipe.is_empty():
 		var r := _row()
 		r.name = "Recipe"
@@ -85,10 +144,11 @@ func _build() -> void:
 			chip.setup(str(pair[0]), str(pair[1]))
 			r.add_child(chip)
 		if float(recipe.get("seconds", 0.0)) > 0.0:
-			_label("%.0f s" % float(recipe["seconds"]), 15, r, false)
-	for line in model.get("lines", []):
+			_label("every %.0f s" % float(recipe["seconds"]), 15, r, false)
+	for line in model.get("more_lines" if second else "lines", []):
 		_label(str(line), 16)
-	for bar in model.get("bars", []):
+	_tiles(_shown(model.get("tiles", [])))
+	for bar in _shown(model.get("bars", [])):
 		var r := _row()
 		r.name = "Bar"
 		var name_label := _label(str(bar["label"]), 15, r, false)
@@ -111,7 +171,7 @@ func _build() -> void:
 		var t := _label(str(bar.get("text", "")), 15, r, false)
 		t.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var state: Dictionary = model.get("state", {})
-	if not state.is_empty():
+	if not state.is_empty() and second:
 		var r := _row()
 		r.name = "State"
 		var name_label := _label(str(state.get("label", "")), 15, r, false)
@@ -121,8 +181,10 @@ func _build() -> void:
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.set_shares(state.get("shares", {}))
 		r.add_child(bar)
-	var chips: Array = model.get("chips", [])
+	var chips: Array = model.get("chips", []) if not second else []
 	if not chips.is_empty():
+		if str(model.get("chips_note", "")) != "":
+			_label(str(model["chips_note"]), 15).add_theme_color_override("font_color", Color("#a5ebc3"))
 		var r := _row()
 		r.name = "Chips"
 		if str(model.get("chips_label", "")) != "":
@@ -133,7 +195,7 @@ func _build() -> void:
 			var chip := GoodsChip.new()
 			chip.setup(str(c["good"]), str(c["text"]))
 			r.add_child(chip)
-	for s in model.get("steppers", []):
+	for s in _shown(model.get("steppers", [])):
 		var r := _row()
 		r.name = "Stepper"
 		_label(str(s["label"]), 16, r, false)
@@ -142,7 +204,9 @@ func _build() -> void:
 		var id := str(s["id"])
 		st.stepped.connect(func(d: int): action.emit(id + ("_up" if d > 0 else "_down")))
 		r.add_child(st)
-	var buttons: Array = model.get("buttons", [])
+	var buttons: Array = _shown(model.get("buttons", []))
+	if _has_more():
+		buttons = buttons + [{"id": "", "caption": "◂ Back" if second else "More ▸"}]
 	if not buttons.is_empty():
 		var r := HFlowContainer.new()
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,7 +217,7 @@ func _build() -> void:
 			var b := Button.new()
 			b.text = str(item["caption"])
 			b.disabled = bool(item.get("disabled", false))
-			b.custom_minimum_size = Vector2(120, 48)
+			b.custom_minimum_size = Vector2(98, 48)
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_font_size_override("font_size", 16)
 			b.set_meta("primary", bool(item.get("primary", false)))
@@ -168,5 +232,9 @@ func _build() -> void:
 				b.add_theme_color_override("font_hover_color", Color("#16241c"))
 				b.add_theme_color_override("font_pressed_color", Color("#16241c"))
 			var id := str(item["id"])
-			b.pressed.connect(func(): action.emit(id))
+			if id == "":
+				b.name = "More"
+				b.pressed.connect(_toggle_more)
+			else:
+				b.pressed.connect(func(): action.emit(id))
 			r.add_child(b)

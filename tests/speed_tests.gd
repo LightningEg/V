@@ -1,0 +1,317 @@
+extends "res://tests/automation_tests.gd"
+## Owner, 2026-12-22: "code optimization, I want the game to be fast", "slow down my character a little ... I want
+## the upgrades to matter", "haulers can get material from nearest drop point or warehouse". The shortcuts give
+## the same answers as the long way round; a big town keeps up; saving again does not check the same town twice;
+## nobody arrives inside a building. Times are desktop headless with wide margins, not phone measurements.
+const Strategy = preload("res://scripts/systems/strategy.gd")
+const Layout = preload("res://scripts/core/world_layout.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+
+func _run() -> void:
+	root.size = Vector2i(540, 960)
+	_hero_upgrades()
+	_nearest_pickup()
+	_same_answers()
+	_arrivals()
+	_at_the_machine()
+	var world := MAIN.instantiate() as World
+	world.autosave_enabled = false
+	world.save_path = SAVE_PATH
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	for i in 3:
+		await process_frame
+	world.close_guide()
+	_at_the_wall(world)
+	_saving(world)
+	Save.clear(SAVE_PATH)
+	world.queue_free()
+	await process_frame
+	print("Speed: %d/%d" % [n - fail, n])
+	quit(0 if fail == 0 else 1)
+
+func _hero_upgrades() -> void:
+	var sim := town()
+	var gear: Strategy = sim.strategy
+	var walk := gear.movement_speed()
+	var swing := gear.gather_interval()
+	check(is_equal_approx(walk, 4.4) and is_equal_approx(swing, 1.0), "a new hero walks 4.4 m/s and swings once a second (%.2f, %.2f)" % [walk, swing])
+	check(walk > float(sim.config["workers"]["speed"]), "and is still faster than the people")
+	gear.unlocked["tool"] = true
+	check(is_equal_approx(gear.gather_interval(), 0.75), "the better tool brings back the old gathering speed")
+	for good in ["wood", "scrap", "planks", "tools"]:
+		sim.inventory.receive_worker(good, 20)
+	check(gear.train("fieldcraft") and gear.train("fieldcraft") and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.63, "with both ranks of fieldcraft the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
+
+## A machine next to a Drop point, HQ further off: Haulers take what lies at the Drop point first.
+func _nearest_pickup() -> void:
+	var sim := town()
+	var saw = sim.stations[sim.station_id("sawmill", put(sim, "sawmill", Vector2i(21, 12)))]
+	var drop_at := put(sim, "drop_point", sim.settlement.cell_at(saw.point))
+	var drop: String = sim.settlement.holder_id("drop_point", drop_at)
+	empty(sim)
+	check(Hubs.walk_seconds(sim, saw.point, drop) < Hubs.walk_seconds(sim, saw.point, Ledger.HQ_ID), "fixture: the Drop point is nearer to the Sawmill than HQ")
+	check(str(Hubs.pickup_order(sim, saw.point)[0]) == drop, "the nearest store comes first, a Drop point too")
+	sim.inventory.receive_worker("wood", 30, Ledger.HQ_ID)
+	sim.inventory.receive_worker("wood", 6, drop)
+	var trips: Array = sim.job_board.transport_jobs().filter(func(j): return j["to"]["id"] == saw.id)
+	check(trips.size() == 2 and trips[0]["from"]["id"] == drop and int(trips[0]["qty"]) == 6 and trips[1]["from"]["id"] == Ledger.HQ_ID, "a Hauler is asked to fetch the 6 wood there and only the rest from HQ")
+	sim.inventory._take("wood", 9999)
+	sim.inventory.receive_worker("wood", 6, drop)
+	var hauler = sim.workers[0]
+	hauler.recover_health()
+	hauler.position = sim.inventory.holder_position(drop)
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "hauler", "quantity": 1})
+	sim.hero.position = Vector3(-30, 0, -30)
+	var took := seconds(sim, 60.0, func(): return int(saw.input.get("wood", 0)) == 6)
+	check(int(saw.input.get("wood", 0)) == 6 and sim.carts.loaded("wood") == 0 and sim.inventory.stock_of("wood") == 0, "the wood goes straight from the Drop point into the machine in %.1f s; the cart leaves it to the Hauler" % took)
+
+## A busy town: every figure a step keeps for itself equals the one worked out from scratch.
+func _same_answers() -> void:
+	var sim := town()
+	sim.inventory.storage_capacity += 3000
+	for good in ["wood", "scrap", "food", "planks", "metal", "fuel", "water", "tools"]:
+		sim.inventory.receive_worker(good, 300)
+	for kind in ["house", "sawmill", "kiln", "well", "smelter", "workshop", "well", "camp", "drop_point", "warehouse", "sawmill", "house", "kiln", "well", "house", "sawmill"]:
+		machine(sim, kind, 2) if sim.settlement.spec(kind)["role"] == "station" else put(sim, kind)
+	while sim.workers.size() < 24:
+		sim.debug_admit_survivor()
+	for w in sim.workers:
+		w.recover_health()
+	sim.inventory._take("wood", 280)
+	sim.inventory._take("metal", 290)
+	sim.apply({"cmd": "jobs", "action": "balance"})
+	var board = sim.job_board
+	var wrong := 0
+	var asked := 0
+	for i in 400:
+		sim.step()
+		if i % 20 != 0:
+			continue
+		var counts: Dictionary = board.town_counts()
+		var live := {}
+		for sid in sim.station_ids():
+			live[sid] = [board.limit_reached(sim.stations[sid]), board.station_need(sim.stations[sid], board.pending_need())]
+		var list: Array = board.transport_jobs().duplicate(true)
+		board.begin_step()
+		board.share_list(true)
+		for turn in 2:
+			for sid in sim.station_ids():
+				asked += 1
+				if live[sid] != [board.limit_reached(sim.stations[sid], counts), board.station_need(sim.stations[sid], board.pending_need(), null, counts)]:
+					wrong += 1
+			if board.transport_jobs() != list:
+				wrong += 1
+		board.end_step()
+	check(asked > 200 and wrong == 0, "the figures kept for a step are the ones worked out from scratch (%d asked, %d wrong)" % [asked, wrong])
+	check(board._memo == null, "nothing is kept between steps")
+	var started := Time.get_ticks_usec()
+	for i in 300:
+		sim.step()
+		sim.drain_events()
+	var each := float(Time.get_ticks_usec() - started) / 300000.0
+	print("BENCH: %d people, %d buildings, %d machines: %.2f ms a step" % [sim.workers.size(), sim.settlement.buildings.size(), sim.stations.size(), each])
+	check(each < 15.0, "a step of a busy town takes under 15 ms of its 100 (%.2f)" % each)
+
+## Owner, 2026-12-22: "a worker would stand very far away from the station", "if I stand in between two machines
+## ... I should work the closest one ... speeding things up if a worker is already working on it".
+func _at_the_machine() -> void:
+	var sim := town()
+	var saw = sim.stations[sim.station_id("sawmill", put(sim, "sawmill", Vector2i(21, 12)))]
+	empty(sim)
+	saw.accept_input("wood", 4)
+	var maker = sim.workers[0]
+	maker.recover_health()
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "maker", "quantity": 1})
+	sim.hero.position = Vector3(-30, 0, -30)
+	seconds(sim, 40.0, func(): return maker.state == "operating")
+	check(maker.state == "operating" and saw.within_reach(maker.position), "a Maker works at the machine")
+	saw.progress = 0.0
+	sim.tick_stations(1.0)
+	var alone: float = saw.progress
+	sim.hero.teleport(Vector3(saw.point.x, 0.8, saw.point.z))
+	saw.progress = 0.0
+	sim.tick_stations(1.0)
+	check(is_equal_approx(saw.progress, alone + 1.0), "the hero's work comes on top of the Maker's (%.2f, alone %.2f)" % [saw.progress, alone])
+	sim.hero.teleport(Vector3(-30, 0.8, -30))
+	saw.progress = 5.0
+	sim.tick_stations(1.0)
+	check(is_equal_approx(saw.progress, 5.0 + alone), "when the hero leaves, the Maker goes on alone")
+	maker.position = Vector3(-10, 0, -10)
+	sim.tick_stations(1.0)
+	check(is_equal_approx(saw.progress, 5.0 + alone) and saw.state == "no_operator", "with nobody there the batch waits and keeps its progress")
+	sim.step()
+	check(maker.state != "operating", "nobody works a machine from across the town")
+	# The way is closed while the Maker walks: they give the job back instead of working from where they stand.
+	seconds(sim, 5.0, func(): return maker.state == "to_station")
+	check(maker.state == "to_station", "fixture: the Maker is on the way again")
+	sim.settlement._add_static(Rect2(saw.point.x - 1.0, saw.point.z - 1.0, 2.0, 2.0))
+	sim.settlement.rebuild_navigation()
+	sim.settlement.revision += 1
+	sim.step()
+	check(not maker.state in ["operating", "to_station"] and maker.job.is_empty(), "a closed way ends the job (%s)" % maker.state)
+	# Between two machines.
+	var two := town()
+	var a = machine(two, "sawmill", 1)
+	var b = two.stations[two.station_id("well", put(two, "well", two.settlement.cell_at(a.point)))]
+	var right := 0
+	var tried := 0
+	var overlap := 0
+	for x in range(-60, 61):
+		for z in range(-60, 61):
+			var p: Vector3 = (a.point + b.point) / 2.0 + Vector3(x, 0, z) * 0.1
+			two.hero.position = p
+			var near := [a, b].filter(func(s): return Layout.footprint_distance(p, s.footprint, s.point, s.reach) < INF)
+			if near.is_empty():
+				continue
+			tried += 1
+			overlap += 1 if near.size() == 2 else 0
+			near.sort_custom(func(s, t): return Layout.wall_distance(p, s.footprint, s.point) < Layout.wall_distance(p, t.footprint, t.point))
+			var got = HeroWork.work_target(two)
+			right += 1 if got == near[0] or is_equal_approx(Layout.wall_distance(p, got.footprint, got.point), Layout.wall_distance(p, near[0].footprint, near[0].point)) else 0
+	check(tried > 100 and right == tried, "the hero works the machine whose wall is closest (%d spots, %d between two)" % [tried, overlap])
+
+func _arrivals() -> void:
+	var sim := town()
+	var usual := Vector3(0.0, 0.0, 8.1) # where person 22 used to appear
+	var at: Vector2i = sim.settlement.cell_at(usual)
+	for good in ["wood", "scrap", "planks"]:
+		sim.inventory.receive_worker(good, 60)
+	sim.settlement.owned[Vector2i(1, 2)] = true
+	for good in ["well", "shelter"]:
+		if sim.settlement.place(good, at + Vector2i(0, 0 if good == "well" else 1), false, []):
+			break
+	var inside := func(p: Vector3) -> bool:
+		return sim.settlement.worker_nav.is_point_solid(sim.settlement.nav_id(p))
+	while sim.workers.size() < 30:
+		sim.debug_admit_survivor()
+	check(sim.workers.any(func(w): return inside.call(w.home)), "fixture: a building stands on somebody's usual spot")
+	check(sim.workers.all(func(w): return not sim.settlement.worker_path(w.position, sim.settlement.HQ).is_empty() and not inside.call(w.position)), "everybody arrives where they can walk, never inside a building")
+	# Hurt Guards are carried home; the home spot may be built over by now.
+	var covered: Array = sim.workers.filter(func(w): return inside.call(w.home))
+	covered[0].casualty("injured")
+	check(not inside.call(covered[0].position) and not sim.settlement.worker_path(covered[0].position, sim.settlement.HQ).is_empty(), "a hurt person is never put down inside a building")
+	# A newcomer when the road is closed as well: they used to stand inside the house for good, and no save was accepted.
+	var closed := town()
+	closed.settlement.owned[Vector2i(1, 2)] = true
+	for good in ["wood", "scrap", "planks", "food"]:
+		closed.inventory.receive_worker(good, 60)
+	for good in ["well", "shelter"]:
+		if closed.settlement.place(good, at + Vector2i(0, 0 if good == "well" else 1), false, []):
+			break
+	while closed.workers.size() < 20:
+		closed.debug_admit_survivor()
+	for i in 14:
+		put_clear(closed, "shelter")
+	closed.housing.refresh()
+	for id in closed.housing.house_ids():
+		for good in closed.housing.daily_need(closed.housing.building_of(id)):
+			closed.housing.accept(id, good, closed.housing.room_for(id, good))
+	closed.housing.refresh()
+	closed.settlement._add_static(Rect2(Growth.ROAD_ENTRY.x - 2.0, Growth.ROAD_ENTRY.z - 2.0, 4.0, 4.0))
+	closed.settlement.rebuild_navigation()
+	check(closed.settlement.worker_path(Growth.ROAD_ENTRY, closed.settlement.HQ).is_empty(), "fixture: the road is closed")
+	var before: int = closed.workers.size()
+	closed.inventory._take("wood", 9999)
+	closed.inventory.receive_worker("food", 40)
+	for day in range(1, 9):
+		Growth.arrive(closed, day, "wanderer")
+	check(closed.workers.size() > before and closed.workers.any(func(w): return closed.settlement.worker_nav.is_point_solid(closed.settlement.nav_id(w.home))), "fixture: newcomers join, one with a covered home spot (%d)" % (closed.workers.size() - before))
+	check(closed.workers.all(func(w): return not closed.settlement.worker_path(w.position, closed.settlement.HQ).is_empty()), "with the road closed a newcomer still arrives where they can walk")
+	# People keep out of nests, so a building may not close the last way between a nest and a wall.
+	var ring := town()
+	for good in ["wood", "scrap", "planks"]:
+		ring.inventory.receive_worker(good, 60)
+	ring.settlement.set_calm_nest_rings([Vector2(10, 7)] as Array[Vector2], 3.0)
+	var person := Vector3(7.5, 0, 3.5)
+	var spot: Vector2i = ring.settlement.cell_at(Vector3(5.5, 0, -0.5))
+	var refused := 0
+	for x in range(-3, 4):
+		for z in range(-3, 4):
+			var c := spot + Vector2i(x, z)
+			if not ring.settlement.preview("sawmill", c, false, [])["ok"]:
+				continue
+			if not ring.settlement.preview("sawmill", c, false, [person])["ok"]:
+				refused += 1
+				continue
+			var trial := town()
+			for good in ["wood", "scrap", "planks"]:
+				trial.inventory.receive_worker(good, 60)
+			trial.settlement.set_calm_nest_rings([Vector2(10, 7)] as Array[Vector2], 3.0)
+			trial.settlement.place("sawmill", c, false, [person])
+			check(not trial.settlement.worker_path(person, trial.settlement.HQ).is_empty(), "a Sawmill at %s leaves the person a way home" % c)
+	check(refused > 0, "a Sawmill that would shut a person in behind a nest is refused (%d spots)" % refused)
+
+## Like put, but clear of the people, as the game builds.
+func put_clear(sim, kind: String) -> void:
+	for good in sim.settlement.cost(kind):
+		sim.inventory.receive_worker(good, int(sim.settlement.cost(kind)[good]), Ledger.HQ_ID)
+	var spot: Vector2i = sim.settlement.nearest_valid_cell(kind, Vector3(12, 0, 0), sim.actor_points())
+	check(spot.x >= 0 and sim.settlement.place(kind, spot, false, sim.actor_points()), "fixture: a %s (%s)" % [kind, sim.settlement.last_result])
+	sim.sync_stations()
+	sim.housing.refresh()
+
+## The plot is wider than the machine on it: people are drawn at the machine the player sees.
+func _at_the_wall(world: World) -> void:
+	var sim = world.sim
+	empty(sim)
+	put_clear(sim, "sawmill")
+	world._rebuild_buildings()
+	var saw = sim.stations.values().filter(func(s): return s.kind == "sawmill")[0]
+	var view = world.recruits[0]
+	var worker = sim.workers[0]
+	worker.position = saw.point
+	worker.job = {"type": "operate", "station": saw.id}
+	worker.state = "operating"
+	var seen: Rect2 = view.seen_rects.get(saw.anchor, Rect2())
+	var spot: Vector3 = view._work_spot()
+	var flat := Vector2(spot.x, spot.z)
+	var gap := flat.distance_to(flat.clamp(seen.position, seen.end))
+	check(seen.has_area() and saw.footprint.grow(0.01).encloses(seen) and gap < 0.5, "a Maker is drawn next to the Sawmill itself (%.2f m)" % gap)
+	check(worker.position == saw.point, "and the real spot stays the entrance")
+	worker.job = {}
+	worker.state = "waiting"
+	check(view._work_spot() == worker.position, "off work they are drawn where they are")
+
+func _saving(world: World) -> void:
+	var sim = world.sim
+	empty(sim)
+	for kind in ["sawmill", "well", "depot", "kiln", "shelter", "drop_point"]:
+		put_clear(sim, kind)
+	empty(sim)
+	check(world.save_checkpoint(SAVE_PATH), "the town saves")
+	var data := Save.capture(world)
+	var full: Settlement = Save.decode(data, world.config)["settlement"]
+	var quick: Settlement = Save.decode(data, world.config, true)["settlement"]
+	var same: bool = full.buildings == quick.buildings and full.occupied == quick.occupied and full.owned == quick.owned and full.ledger.storage_capacity == quick.ledger.storage_capacity
+	for x in range(-20, 21):
+		for z in range(-20, 21):
+			var id := full.nav_id(Vector3(x, 0, z))
+			same = same and full.nav.is_point_solid(id) == quick.nav.is_point_solid(id) and full.worker_nav.is_point_solid(id) == quick.worker_nav.is_point_solid(id)
+	check(same, "a repeated check gives the same town as a full one: buildings, ground and ways")
+	# Whatever differs from the proven town is still checked in full.
+	var count: int = data["buildings"].size()
+	var moved := data.duplicate(true)
+	moved["buildings"][count - 1]["anchor"] = moved["buildings"][0]["anchor"]
+	check(Save.decode(moved, world.config, true).is_empty(), "a building moved onto another is refused")
+	Save.decode(data, world.config, true)
+	var door := data.duplicate(true)
+	door["buildings"][0]["access"] = Vector3(99, 0, 99)
+	check(Save.decode(door, world.config, true).is_empty(), "a door in the wilderness is refused")
+	Save.decode(data, world.config, true)
+	var level := data.duplicate(true)
+	level["buildings"][0]["level"] = 99
+	check(Save.decode(level, world.config, true).is_empty(), "an impossible level is refused")
+	check(world.save_checkpoint(SAVE_PATH) and FileAccess.file_exists(SAVE_PATH + ".bak"), "it saves again and keeps the last save as a backup")
+	put_clear(sim, "well")
+	empty(sim)
+	check(world.save_checkpoint(SAVE_PATH) and Save.read_best(SAVE_PATH, world.config)["settlement"].buildings.size() == sim.settlement.buildings.size(), "a new building is saved too")
+	# A damaged file is never taken for the good one this session wrote.
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ_WRITE)
+	f.seek(60)
+	f.store_8(255)
+	f.close()
+	check(world.save_checkpoint(SAVE_PATH) and not Save.read_raw(SAVE_PATH + ".bak").is_empty() and not Save.read_raw(SAVE_PATH).is_empty(), "a damaged save is replaced and the good backup stays")
+	check(world.load_checkpoint(SAVE_PATH), "and it loads")

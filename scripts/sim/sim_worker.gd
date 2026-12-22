@@ -11,6 +11,8 @@ const ALL_ROLES := Roles.ALL
 ## Stage 2 (M5-04): a Guard on Home gathers like Unassigned (an order or a clearing walks it instead, sim_groups).
 const TASK_ROLES := ["unassigned", "gatherer", "maker", "guard"]
 var settlement: Settlement
+## After a closed way: the tick to look for work again (not saved).
+var look_again := 0
 var position := Vector3.ZERO
 var route_revision := -1
 var production_target := -1
@@ -429,7 +431,7 @@ func step(delta: float, ledger: Ledger) -> void:
 			if cargo_kind == "ammo":
 				return # locker full: keep the rounds until there is room
 			if camp_id != "" and settlement != null and settlement.holder_id_at(position) == camp_id:
-				# M1-07: the Camp store is full; its Gatherer waits for a Hauler to empty it.
+				# M1-07: the Camp store is full (no room in storage either); its Gatherer waits.
 				wait_reason = "camp full"
 				return
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).
@@ -497,7 +499,8 @@ func casualty(status: String) -> void:
 	elapsed=0.0
 	state=status
 	# Wounded cargo stays attached to its owner. Dead candidates must have no cargo.
-	position=home
+	# A building may stand on the home spot by now: nobody is put down inside it.
+	position=home if settlement==null else settlement.open_point_near(home)
 
 func recover_health() -> void:
 	health_status="healthy"

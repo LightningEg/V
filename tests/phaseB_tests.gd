@@ -199,7 +199,7 @@ func _ui() -> void:
 	world._update_hud()
 	check(not world.management_open and not world.routes_panel.stall_view.visible, "arriving at Greenrow offers Trade instead of opening the sheet")
 	world._mobile_command("stall")
-	check(world.management_open and world.hud.management_tab == "routes" and world.routes_panel.stall_view.visible and world.routes_panel.stall_view.title.text.begins_with("AT GREENROW"), "Trade at Greenrow's post opens the Trade sheet with its stall section")
+	check(world.management_open and world.hud.management_tab == "routes" and world.routes_panel.stall_view.visible and world.routes_panel.stall_view.title.text == "Greenrow", "Trade at Greenrow's post opens the Trade sheet with its stall section")
 	check(world.neighbor_root.get_node("Village_greenrow").visible, "the found village is shown")
 	var res: Dictionary = world.neighbor_trade("sell", "greenrow", "planks", 4)
 	check(res["ok"] and sim.neighbors.coins > 0 and world.routes_panel.stall_view.message.text.begins_with("Sold"), "selling from the sheet pays coins (%s)" % res["reason"])

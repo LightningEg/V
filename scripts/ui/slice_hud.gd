@@ -34,6 +34,8 @@ signal menu_requested(action: String)
 signal storage_requested
 signal good_requested(kind: String)
 signal goal_requested
+## The needs line was tapped: open Facts → Needs.
+signal needs_requested
 var guide_button: Button
 var tab_buttons: Dictionary={}
 ## M2-11: what the screen has revealed so far; null until the world applies it (then only revealed elements show).
@@ -51,7 +53,8 @@ var _show_legacy := false
 var _menu_page := "home"
 ## Readable top bar (UI audit, GDD 21): every stored good as an icon chip, a storage meter that
 ## warns before it is full, the day/season clock and a goal bar under the objective.
-const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components"]
+const GOODS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "bricks", "flax", "cloth", "clothes", "bread"]
+const ProductionMap=preload("res://scripts/core/production_map.gd")
 const ALWAYS_SHOWN := ["wood", "scrap", "food", "water"]
 const MENU_WIDTH := 240.0
 var quiet_world := false
@@ -73,6 +76,8 @@ var storage_chip: Button
 var goal_bar: ProgressBar
 ## The goal row (objective line, bar, details button). Free play hides it unless a fight, walk or run uses it.
 var goal_row: HBoxContainer
+## One line naming the most urgent thing that is stuck (scripts/ui/town_needs.gd); hidden when nothing is.
+var needs_button: Button
 var free_play_button: Button
 var health_text: Label
 var cargo_text: Label
@@ -166,8 +171,10 @@ func _ready() -> void:
 	coin_chip.hide()
 	good_popup = PopupPanel.new()
 	add_child(good_popup)
+	good_popup.add_theme_stylebox_override("panel", _skin())
 	good_fact = Label.new()
 	good_fact.add_theme_font_size_override("font_size", 16)
+	good_fact.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	good_popup.add_child(good_fact)
 	var bars := HBoxContainer.new()
 	bars_row = bars
@@ -200,6 +207,13 @@ func _ready() -> void:
 	goal_bar.custom_minimum_size=Vector2(0,6)
 	goal_bar.max_value=1.0
 	goal_bar.hide()
+	needs_button = _button(column, "", func(): needs_requested.emit(), 34)
+	needs_button.flat = true
+	needs_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	needs_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	needs_button.add_theme_font_size_override("font_size", 15)
+	needs_button.add_theme_color_override("font_color", Color("#f0c776"))
+	needs_button.hide()
 
 	status_column = VBoxContainer.new()
 	add_child(status_column)
@@ -444,7 +458,7 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool) -> void:
 	if fighting:
 		inventory_detail.text = "Finish combat before deleting goods."
 	elif total == 0:
-		inventory_detail.text = "Deposit goods at HQ or a Warehouse." if stored else "Walk near resources to gather."
+		inventory_detail.text = "Deposit goods at HQ, a Drop point or a Warehouse." if stored else "Walk near resources to gather."
 	elif free == 0:
 		inventory_detail.text = "Reserved for the town or building plans." if stored else "Return supplies at HQ or a Warehouse."
 	inventory_amount.get_parent().visible = total > 0
@@ -645,9 +659,22 @@ func update_coins(coins: int, discovered: bool) -> void:
 	coin_chip.text = "◉ %d" % coins
 	coin_chip.tooltip_text = "Coins"
 
-func show_good_fact(row: Dictionary) -> void:
-	good_fact.text = "%s\nMade %.1f/day · Used %.1f/day" % [str(row["good"]).capitalize(), row["made_per_day"], row["used_per_day"]]
-	good_popup.popup_centered(Vector2i(290, 72))
+## What a tapped good is: `lines` come from BuildingInfo.good_lines.
+func show_good_fact(title: String, lines: Array) -> void:
+	good_fact.text = title.to_upper() + "\n" + "\n".join(PackedStringArray(lines))
+	var width := minf(440.0, get_viewport().get_visible_rect().size.x - 48.0)
+	good_fact.custom_minimum_size.x = width
+	good_fact.size = Vector2(width, 0)
+	good_popup.popup_centered(Vector2i(int(width), int(good_fact.get_minimum_size().y)) + Vector2i(26, 16))
+
+## The most urgent need and how many more there are; [] hides the line.
+func update_needs(rows: Array) -> void:
+	needs_button.visible = not rows.is_empty()
+	if rows.is_empty():
+		return
+	var more := " (+%d)" % (rows.size() - 1) if rows.size() > 1 else ""
+	needs_button.text = "!%s %s → %s" % [more, rows[0]["text"], rows[0]["fix"]]
+	needs_button.tooltip_text = "What your town needs"
 
 func _draw_clock() -> void:
 	var center := season_glyph.size * 0.5
@@ -776,7 +803,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 	if not assigned:
 		objective_line.text="Tip · People → Balance for me"
 	elif opening and not first_building:
-		objective_line.text="Tip · A Warehouse shortens supply trips"
+		objective_line.text="Tip · A Depot or Warehouse shortens supply trips"
 	elif lands==1:
 		objective_line.text="Next · Claim an adjacent section"
 	else:

@@ -566,7 +566,7 @@ func _world_goal_and_save() -> void:
 	# Save and load keep the board.
 	var cfg := Config.load_data()
 	var data := Save.capture(world)
-	check(int(data["schema"]) == Save.VERSION and Save.VERSION == 34 and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 34 retains previous save readers")
+	check(int(data["schema"]) == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 35 retains previous save readers")
 	var record: Dictionary = data["ambitions"]
 	world.sim.ambitions.restore(Ambitions.default_data())
 	var staged := Save.decode(data.duplicate(true), cfg)

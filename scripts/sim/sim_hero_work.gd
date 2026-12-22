@@ -4,6 +4,7 @@ extends RefCounted
 ## and effects. Uses the same shared ledger as workers.
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 var gather_elapsed := 0.0
 ## Swing charge built up while no node is in reach (transient, not saved: like an animation timer).
 var swing_charge := 0.0
@@ -73,13 +74,17 @@ static func work_target(sim):
 	var best := INF
 	for id in sim.station_ids():
 		var station = sim.stations[id]
-		var distance := Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach)
+		if Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach) == INF:
+			continue
+		var distance := Layout.wall_distance(sim.hero.position, station.footprint, station.point)
 		if distance < best:
 			closest = station
 			best = distance
 	for id in sim.site_ids():
 		var site = sim.sites[id]
-		var distance := Layout.footprint_distance(sim.hero.position, site.footprint, site.point, site.reach)
+		if Layout.footprint_distance(sim.hero.position, site.footprint, site.point, site.reach) == INF:
+			continue
+		var distance := Layout.wall_distance(sim.hero.position, site.footprint, site.point)
 		if distance < best:
 			closest = site
 			best = distance
@@ -104,16 +109,16 @@ static func storage_in_reach(sim) -> String:
 static func deposit(sim) -> Dictionary:
 	var holder := storage_in_reach(sim)
 	if holder.is_empty() or sim.combat_active:
-		return {"ok": false, "amount": 0, "reason": "Stand on the HQ pad or near a warehouse to deposit."}
+		return {"ok": false, "amount": 0, "reason": "Stand on the HQ pad, or near a Drop point or Warehouse, to deposit."}
 	if depositable(sim) <= 0:
 		return {"ok": false, "amount": 0, "reason": "Nothing to deposit." if sim.inventory.cargo_total() == 0 else "You carry only goods for your stations."}
 	_trim_fetch(sim)
 	var amount: int = sim.inventory.deposit(holder, sim.hero_fetch)
 	if amount <= 0:
-		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else "This depot is full; carry the rest to another store."}
+		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else ("This Drop point is full; its cart makes room soon." if Hubs.is_drop_point(holder) else "This store is full; carry the rest to another one.")}
 	var rest: int = depositable(sim)
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
-	return {"ok": true, "amount": amount, "holder": holder, "reason": "Deposited %d unit(s)." % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
+	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + ((" It is full until the cart is back; %d stay in your bag." if Hubs.is_drop_point(holder) else " Storage is full; %d stay in the backpack.") % rest if rest > 0 else "")}
 
 ## This reverses a fetch, so it must not credit fresh deposits or touch loose cargo.
 static func return_supplies(sim) -> Dictionary:
@@ -220,7 +225,7 @@ func serve_buildings(sim) -> void:
 		if Layout.footprint_distance(sim.hero.position, home["rect"], home["access"], 1.6) == INF:
 			continue
 		var delivered := false
-		for good in sim.housing.wanted_goods(home):
+		for good in sim.housing.wanted_goods(home) + sim.housing.Comforts.goods_for(sim.housing.content, home):
 			var held := free_cargo(sim, good)
 			if held > 0:
 				var given: int = sim.housing.accept(hid, good, held)
@@ -230,6 +235,15 @@ func serve_buildings(sim) -> void:
 					sim.emit_event({"type": "house_fed", "id": hid, "good": good, "amount": given})
 		if delivered:
 			return
+	for table in sim.feast.table_ids() if target == null else []:
+		var place: Dictionary = sim.feast.building_of(table)
+		if Layout.footprint_distance(sim.hero.position, place["rect"], place["access"], 1.6) == INF:
+			continue
+		for good in sim.feast.picked(table):
+			var laid: int = sim.feast.accept(table, good, free_cargo(sim, good))
+			if laid > 0:
+				sim.inventory.remove_cargo(good, laid)
+				sim.emit_event({"type": "house_fed", "id": table, "good": good, "amount": laid})
 	if not is_stationary(sim):
 		return
 	var station = target

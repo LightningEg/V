@@ -63,6 +63,9 @@ func totals_used() -> Dictionary:
 		for good in sim.housing.houses[hid]["consumed"]:
 			if used.has(good):
 				used[good] += int(sim.housing.houses[hid]["consumed"][good])
+	for good in sim.feast.eaten:
+		if used.has(good):
+			used[good] += int(sim.feast.eaten[good])
 	for lid in sim.daynight.lamps:
 		used["fuel"] += int(sim.daynight.lamps[lid]["burned"])
 	return used
@@ -220,7 +223,7 @@ func operate_problem(st) -> String:
 	for w in sim.workers:
 		if w.health_status == "healthy" and st.eligible(w.tier):
 			return ""
-	return "%s needs a healthy Maker. Stop nearby to operate it yourself." % str(st.kind).replace("_", " ").capitalize()
+	return "%s needs a healthy Maker, or stand here yourself." % str(st.kind).replace("_", " ").capitalize()
 
 ## Per role: working / walking / idle shares and head count.
 func role_rows() -> Array:

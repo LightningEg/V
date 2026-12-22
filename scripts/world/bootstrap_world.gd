@@ -32,6 +32,10 @@ const Save = preload("res://scripts/core/session_save.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const AutonomyPanel = preload("res://scripts/ui/autonomy_panel.gd")
+const CartView = preload("res://scripts/view/cart_view.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const TownNeeds = preload("res://scripts/ui/town_needs.gd")
+const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
 const ChainsPanel = preload("res://scripts/ui/chains_panel.gd")
 const RoutesPanel = preload("res://scripts/ui/routes_panel.gd")
@@ -64,6 +68,9 @@ var free_play:=true
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
+const Kit=preload("res://scripts/ui/kit.gd")
+const MachineLife=preload("res://scripts/view/look/machine_life.gd")
+const FeastLook = preload("res://scripts/view/look/feast_look.gd")
 ## Stage 2: camera/overview/Map glue and screen routing live in their own scripts.
 const WorldMap=preload("res://scripts/world/world_map.gd")
 const WorldScreens=preload("res://scripts/world/world_screens.gd")
@@ -356,7 +363,8 @@ func _ready() -> void:
 	add_child(hud)
 	hud.panel_requested.connect(_open_management_tab)
 	hud.menu_requested.connect(_menu_command)
-	hud.good_requested.connect(func(kind: String): hud.show_good_fact(sim.facts.good_row(kind)))
+	hud.good_requested.connect(func(kind: String): hud.show_good_fact(BuildingInfo.ProductionMap.good_name(config["content"], kind), BuildingInfo.good_lines(sim, kind, held_back_snapshot().get(kind, {}))))
+	hud.needs_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_needs(); _update_hud())
 	hud.storage_requested.connect(func(): set_management(true, "facts"); facts_panel.focus_storage())
 	hud.goal_requested.connect(_show_goal_card)
 	world_map.setup(self)
@@ -381,6 +389,8 @@ func _ready() -> void:
 		sound.enabled = not sound.enabled
 		hud.set_sound_state(sound.enabled)
 		_save_if_enabled())
+	cart_view.name = "Carts"
+	add_child(cart_view)
 	recruit_root = Node3D.new()
 	recruit_root.name = "Recruits"
 	add_child(recruit_root)
@@ -391,6 +401,10 @@ func _ready() -> void:
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
 	faction_panel.focus.connect(_facts_focus)
+	faction_panel.open_homes.connect(func():
+		set_management(true, "build")
+		strategy_panel._show_view("homes"))
+	faction_panel.open_food.connect(func(): _facts_focus(FactsPanel.FactsData.source_point(sim, "food")))
 	strategy_panel=StrategyPanel.new()
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
@@ -600,6 +614,8 @@ func _process(delta: float) -> void:
 			_show_worker_dropoffs()
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
+		cart_view.refresh(sim, delta)
+		_update_dropoff_arrow()
 		resource_view.refresh(sim)
 		if autosave_enabled and not encounter_active and not paused_game:
 			save_elapsed+=delta
@@ -779,6 +795,27 @@ func _apply_sim_events() -> void:
 				_gain_time = 0.7
 				_gain_label.visible = true
 				notice = "Gathered "+", ".join(changes)
+			"house_cosy":
+				var cosy_home: Dictionary=sim.housing.building_of(str(event["id"]))
+				if not cosy_home.is_empty() and Rules.planar_delta(sim.hero.position,cosy_home["access"]).length()<=AUTO_STORED_SEEN:
+					field_feedback.show_picture(str(event["good"]).capitalize(),Kit.texture("heart"),cosy_home["access"],Color("#ffd9cf"),Kit.HEART)
+			"feast_started":
+				var laid: Dictionary=sim.feast.building_of(str(event["id"]))
+				if not laid.is_empty():
+					field_feedback.show_picture("Feast! +%d%%" % int(event["percent"]),Kit.texture("heart"),laid["access"],Color("#ffd9cf"),Kit.HEART)
+				sound.feedback("complete")
+				var cheers:=0
+				for w in sim.workers:
+					if cheers<4 and w.health_status=="healthy" and Rules.planar_delta(sim.hero.position,w.position).length()<=AUTO_STORED_SEEN:
+						field_feedback.show_picture("",Kit.texture("heart"),w.position,Color("#ffd9cf"),Kit.HEART)
+						cheers+=1
+			"auto_stored":
+				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
+				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
+				if Rules.planar_delta(sim.hero.position,made_at).length()<=AUTO_STORED_SEEN:
+					field_feedback.show_picture("+%d" % int(event["amount"]),Kit.good_texture(str(event["good"])),made_at,Color("#b6e0a2"))
+			"cart_unloaded":
+				field_feedback.show_value("+%d" % int(event["amount"]),event["position"],Color("#b6e0a2"))
 			"hero_deposited":
 				if int(event["healed"])>0:
 					field_feedback.show_value("+%d HP" % int(event["healed"]),sim.hero.position,Color("#b6e0a2"))
@@ -788,7 +825,7 @@ func _apply_sim_events() -> void:
 					notice = "Deposited %d unit(s) into faction storage." % int(event["amount"])
 					_save_if_enabled()
 				elif event["full"]:
-					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else "This depot is full — carry the rest to another holder."
+					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else ("Drop point full — its cart is coming back." if str(event.get("holder","")).begins_with("drop_point") else "This store is full — carry the rest to another one.")
 	_apply_rhythm()
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
@@ -800,6 +837,7 @@ func _update_gather(delta: float) -> void:
 
 ## Interaction text and node highlights derived from sim state (no state changes).
 func _refresh_gather_view() -> void:
+	_mark_work(HeroWork.work_target(sim) if not guided_return and not sim.combat_active else null)
 	var stall := sim.neighbors.at_post()
 	if not stall.is_empty() and not guided_return:
 		_highlight([])
@@ -816,12 +854,12 @@ func _refresh_gather_view() -> void:
 		if not HeroWork.is_stationary(sim):
 			interaction = title + " · stop to operate"
 		else:
-			interaction = title + " · " + _station_status(station)
+			interaction = title + " · " + _station_status(station) + _help_line(station)
 		return
 	var holder := HeroWork.storage_in_reach(sim)
 	if not holder.is_empty() and inventory.holder_free(holder) == 0 and inventory.cargo_total() > 0:
 		_highlight([])
-		var store := "HQ" if holder == Inventory.HQ_ID else "Warehouse"
+		var store := _store_name(holder)
 		interaction = store + (" full · try another store" if inventory.free_storage() > 0 else " full · trade or open Menu → Inventory")
 		return
 	if _return_offered():
@@ -842,7 +880,7 @@ func _refresh_gather_view() -> void:
 		return
 	if inventory.cargo_total() >= inventory.cargo_capacity:
 		_highlight([])
-		interaction = "BACKPACK FULL · deposit at HQ or a Warehouse"
+		interaction = _full_bag_line()
 		return
 	var targets := sim.hero_work.selected(sim)
 	_highlight(targets)
@@ -850,6 +888,99 @@ func _refresh_gather_view() -> void:
 		interaction = "" if free_play else "Explore wood, scrap and food clusters."
 		return
 	interaction = _gather_preview(targets, inventory.cargo_capacity - inventory.cargo_total())
+
+## Stored goods plus what rolls between two stores on a cart, so the numbers do not dip on every trip.
+func town_stock() -> Dictionary:
+	var stock: Dictionary = inventory.stock_snapshot()
+	for id in sim.carts.carts:
+		var load: Dictionary = sim.carts.carts[id]["load"]
+		for good in load:
+			stock[good] = int(stock.get(good, 0)) + int(load[good])
+	return stock
+
+func _store_name(holder: String) -> String:
+	return "HQ" if holder == Inventory.HQ_ID else BuildingInfo.name_of(config["content"], Hubs.kind_of(holder))
+
+## The nearest place that still takes cargo: {id, point, metres}, {} when every store is full.
+func nearest_dropoff() -> Dictionary:
+	var best := {}
+	for id in inventory.holder_ids():
+		if inventory.holder_free(id) <= 0:
+			continue
+		var point := _deposit_center if id == Inventory.HQ_ID else inventory.holder_position(id)
+		var metres := Rules.planar_delta(sim.hero.position, point).length()
+		if best.is_empty() or metres < float(best["metres"]):
+			best = {"id": id, "point": point, "metres": metres}
+	return best
+
+## A full bag says where to go: the name and distance here, the way as an arrow on the ground.
+func _full_bag_line() -> String:
+	var spot := nearest_dropoff()
+	if spot.is_empty():
+		return "BAG FULL · every store is full: build a Warehouse"
+	return "BAG FULL · nearest drop-off: %s, %d m (follow the arrow)" % [_store_name(spot["id"]), roundi(float(spot["metres"]))]
+
+var _dropoff_arrow: MeshInstance3D
+func _update_dropoff_arrow() -> void:
+	var wanted := inventory.cargo_total() >= inventory.cargo_capacity and not encounter_active and not guided_return and not build_mode.active and not overview.active and HeroWork.storage_in_reach(sim).is_empty()
+	var spot := nearest_dropoff() if wanted else {}
+	if spot.is_empty():
+		if _dropoff_arrow != null:
+			_dropoff_arrow.hide()
+		return
+	if _dropoff_arrow == null:
+		_dropoff_arrow = _create_placement_arrow()
+		_dropoff_arrow.name = "DropoffArrow"
+		(_dropoff_arrow.material_override as StandardMaterial3D).albedo_color = Color("#f2ce85")
+	var way := Rules.planar_delta(player.global_position, spot["point"])
+	if way.length() < 0.5:
+		_dropoff_arrow.hide()
+		return
+	_dropoff_arrow.position = Vector3(player.global_position.x, 0.12, player.global_position.z) + way.normalized() * 1.5
+	_dropoff_arrow.rotation.y = atan2(way.x, way.z)
+	_dropoff_arrow.show()
+
+## The hero's work comes on top of the machine's own people, so say who they help.
+func _help_line(station) -> String:
+	if station.state != "working":
+		return ""
+	for w in sim.workers:
+		if w.state == "operating" and str(w.job.get("station", "")) == station.id:
+			return " · you help %s" % w.person_name
+	return " · you speed it up" if station.auto_rate > 0.0 else ""
+
+## A frame on the ground around the one machine or site the hero works right now.
+var _work_mark: Node3D
+var _work_mark_for := Rect2()
+func _mark_work(target) -> void:
+	if target == null or not target.footprint.has_area():
+		if _work_mark != null:
+			_work_mark.visible = false
+		return
+	if _work_mark == null:
+		_work_mark = Node3D.new()
+		add_child(_work_mark)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("#ffd75e")
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for i in 4:
+			var bar := MeshInstance3D.new()
+			bar.mesh = BoxMesh.new()
+			bar.material_override = paint
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_work_mark.add_child(bar)
+	_work_mark.visible = true
+	var plot: Rect2 = Recruit.seen_rects.get(target.anchor, target.footprint) if sim.stations.has(target.id) else target.footprint
+	if plot == _work_mark_for:
+		return
+	_work_mark_for = plot
+	var box := plot.grow(0.22)
+	var mid := box.get_center()
+	for i in 4:
+		var bar: MeshInstance3D = _work_mark.get_child(i)
+		var along := i < 2
+		bar.mesh.size = Vector3(box.size.x + 0.1, 0.05, 0.1) if along else Vector3(0.1, 0.05, box.size.y + 0.1)
+		bar.position = Vector3(mid.x, 0.09, box.position.y if i == 0 else box.end.y) if along else Vector3(box.position.x if i == 2 else box.end.x, 0.09, mid.y)
 
 func _station_status(station) -> String:
 	match station.state:
@@ -864,7 +995,7 @@ func _station_status(station) -> String:
 			if not missing.is_empty():
 				return "needs " + ", ".join(missing)
 		"output_full":
-			return "output full · make room in your backpack"
+			return "it is full · storage has no room"
 		"stock_reached":
 			return "stock target reached"
 	return "starting work"
@@ -913,6 +1044,7 @@ const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"o
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
+	FeastLook.update(sim.feast,building_root)
 	for sid in sim.station_ids():
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
@@ -921,6 +1053,7 @@ func _refresh_station_icons() -> void:
 		if icon==null:
 			continue
 		var station=sim.stations[sid]
+		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,station.state=="working",sim.hero.position)
 		var key: String=STATION_STATE_ICONS.get(station.state,"")
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
@@ -1052,6 +1185,8 @@ func celebrate_built(event: Dictionary) -> void:
 ## Presentation only: when a person's load goes into a store, "+N wood" rises from them (read from the
 ## sim, never written). Loads handed to sites, stations or houses are not shown.
 var _seen_cargo := {}
+var cart_view := CartView.new()
+var town_needs := TownNeeds.new()
 func _show_worker_dropoffs() -> void:
 	for worker in sim.workers:
 		var before: Array = _seen_cargo.get(worker.recruit_id, [0, ""])
@@ -1125,7 +1260,9 @@ func _update_hud() -> void:
 	elif encounter_active:
 		combat_text = "Combat: %s · %s" % [combat.goal_line(), "Auto ON" if auto_melee else "Auto OFF"]
 	hud.held_back = held_back_snapshot()
-	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
+	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
+	hud.update_needs(town_needs.rows(sim) if free_play and not (encounter_active or guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else [])
+	hud.update_view(hp, int(config["player"]["max_hp"]), inventory.cargo_total(), inventory.cargo_capacity, town_stock(), inventory.cargo_snapshot(), inventory.stock_total(), inventory.storage_capacity, inventory.deposited_snapshot(), config["objectives"]["first_deposit"], combat_text, interaction, notice)
 	if hud.inventory_open():
 		_refresh_inventory()
 	hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
@@ -1141,7 +1278,7 @@ func _update_hud() -> void:
 	strategy_panel.at_hq = in_safe_zone()
 	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	if not free_play:
-		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_building("depot"),settlement.owned.size(),faction.first_assigned)
+		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_store(),settlement.owned.size(),faction.first_assigned)
 	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
@@ -1411,7 +1548,7 @@ func _selection_text() -> String:
 			for good in site.needs:
 				needs.append("%s %d/%d" % [good,int(site.delivered[good]),int(site.needs[good])])
 			var sh: Dictionary=site.fact_shares()
-			return "%s construction · %d%% built\nMaterials: %s\nBuilders here: %.0f · %s\n%d%% building · %d%% waiting for materials · %d%% no builder" % [str(site.kind).replace("_"," ").capitalize(),site.percent(),", ".join(needs),sim.builders_at(site),str(site.state).replace("_"," "),int(round(float(sh["building"])*100.0)),int(round(float(sh["waiting_materials"])*100.0)),int(round(float(sh["no_builder"])*100.0))]
+			return "%s construction · %d%% built\nMaterials: %s\nBuilders here: %.0f · %s\n%d%% building · %d%% waiting for materials · %d%% no builder" % [BuildingInfo.name_of(config["content"],str(site.kind)),site.percent(),", ".join(needs),sim.builders_at(site),str(site.state).replace("_"," "),int(round(float(sh["building"])*100.0)),int(round(float(sh["waiting_materials"])*100.0)),int(round(float(sh["no_builder"])*100.0))]
 	return ""
 
 ## The model for the selected person, building or field, {} when none (M2-07/M2-08).
@@ -1445,6 +1582,8 @@ var _pin_person:=-1
 
 ## M5-07: the selection whose "Why?" chain is open ("" = none); read-only, so it works while paused too.
 var _why_for:=""
+## A machine's "+3 planks" shows only this near the hero (m), so a big town stays calm.
+const AUTO_STORED_SEEN := 14.0
 
 func why_open() -> bool:
 	return _why_for != "" and _why_for == var_to_str(selection)
@@ -1457,7 +1596,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none"]):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none", "feast"] and not id.begins_with("dish_") and not id.begins_with("special_")):
 		return
 	if str(selection.get("type",""))=="nest":
 		combat.card_action(id)
@@ -1481,7 +1620,16 @@ func _card_action(id: String) -> void:
 	if id!="demolish":
 		_demolish_armed=-1
 	var result:={"ok":false,"reason":""}
+	if id.begins_with("special_") and sim.stations.has(sid):
+		var choice:=id.trim_prefix("special_")
+		result=_run_command({"cmd":"jobs","action":"special","station":sid,"value":"" if sim.stations[sid].special==choice else choice})
+	elif id.begins_with("dish_") and sim.feast.is_table(b):
+		var good:=id.trim_prefix("dish_")
+		var table: String=sim.feast.id_of(b)
+		result=_run_command({"cmd":"feast","action":"dish","table":table,"good":good,"on":not sim.feast.picked(table).has(good)})
 	match id:
+		"feast":
+			result=_run_command({"cmd":"feast","action":"start","table":sim.feast.id_of(b)})
 		"upgrade":
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
 			if result["ok"]:
@@ -1963,7 +2111,8 @@ func begin_build_mode(kind: String) -> bool:
 	build_mode.kind=kind
 	build_mode.rotated=false
 	_placement.begin(sim, kind, false)
-	_auto_suggest_placement = kind != "camp"
+	# A Warehouse or Drop point belongs where the player wants it, not where trips are shortest today.
+	_auto_suggest_placement = kind not in ["camp", "warehouse", "drop_point"]
 	var suggestion := Placement.starting_spot(sim, kind, false, _actor_points())
 	var start: Vector2i = suggestion.get("cell", settlement.cell_at(sim.hero.position))
 	player.input_locked=true
@@ -2020,9 +2169,15 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
 	var size:=settlement.kind_size(kind)
-	build_mode.show_state(kind.replace("_"," ").capitalize(),_cost_line(settlement.cost(kind)),size.x!=size.y,funded)
+	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),_cost_line(settlement.cost(kind)),size.x!=size.y,funded,_purpose_line(kind))
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+
+## "Turns wood into planks... · About 12 planks a minute for each Maker".
+func _purpose_line(kind: String) -> String:
+	var content: Dictionary=config["content"]
+	var rate:=BuildingInfo.rate_line(content,kind)
+	return BuildingInfo.about(content,kind)+"\n"+(rate if rate!="" else BuildingInfo.gives_line(content,kind))
 
 func _create_camp_preview_ring() -> MeshInstance3D:
 	var mesh := ImmediateMesh.new()
@@ -2100,6 +2255,7 @@ func _update_placement_guidance() -> void:
 	else:
 		build_mode.show_trip(current, better, _placement.finished, camera.unproject_position(spot + Vector3.UP * 0.5), hud_bottom)
 	var improves := _placement.finished and current.has("total") and is_finite(current["total"]) and not better.is_empty() and float(current["total"]) - float(better["total"]) >= 4.0
+	improves = improves and build_mode.kind not in ["warehouse", "drop_point"]
 	_placement_arrow.visible = improves
 	if improves:
 		var center: Vector2 = better["rect"].get_center()
@@ -2335,9 +2491,10 @@ const BUILDING_LOOK:={
 	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
 	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},
 	"camp":{"height":1.4,"color":Color("#7a5a3a")},
+	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"feast_table":{"height":0.9,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -2351,9 +2508,11 @@ func _animate_buildings(delta: float) -> void:
 	if building_models.is_empty():
 		return
 	var working: Dictionary={}
+	var pace: Dictionary={}
 	for id in sim.station_ids():
 		var station=sim.stations[id]
 		working[station.anchor]=station.state=="working"
+		pace[station.anchor]=station.speed()
 	for model in building_models:
 		if not is_instance_valid(model):
 			continue
@@ -2362,7 +2521,7 @@ func _animate_buildings(delta: float) -> void:
 		if index>=0 and int(settlement.buildings[index].get("level",1))!=model.level:
 			_rebuild_buildings()
 			return
-		model.animate(delta,working.get(anchor,false))
+		model.animate(delta*float(pace.get(anchor,1.0)),working.get(anchor,false))
 
 ## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
 ## military olive, infrastructure cream).
@@ -2403,13 +2562,16 @@ func _spawn_building(item: Dictionary) -> void:
 		TownLook.decorate(model,kind,int(item.get("level",1)))
 		height=maxf(height,model.height)
 		building_models.append(model)
+		var seen: Rect2=model.seen_rect().intersection(rect)
+		if seen.has_area():
+			Recruit.seen_rects[item["anchor"]]=seen
 	var entry: Vector3=item["access"]
 	var entry_disc := _disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	# Stage 0: door discs are a placement aid, shown only while building.
 	entry_disc.add_to_group("building_entry_discs")
 	entry_disc.visible = build_mode != null and build_mode.active
 	var label:=Label3D.new()
-	label.text=kind.replace("_"," ").capitalize()
+	label.text=str(settlement.spec(kind).get("name",kind.capitalize()))
 	label.set_meta("name_anchor",item["anchor"])
 	label.add_to_group("world_name_labels")
 	label.position=Vector3(center.x,height+0.4,center.y)
@@ -2522,6 +2684,7 @@ func _update_sites_view() -> void:
 
 func _rebuild_buildings() -> void:
 	building_models.clear()
+	Recruit.seen_rects.clear()
 	for child in building_root.get_children():
 		building_root.remove_child(child)
 		child.queue_free()
@@ -2787,6 +2950,11 @@ func _restore_session(staged: Dictionary) -> void:
 	# Stage 3 (M5-01): the Ambitions board (Save already checked the record).
 	if not sim.ambitions.restore(data.get("ambitions", SimWorld.Ambitions.default_data())):
 		sim.ambitions.restore(SimWorld.Ambitions.default_data())
+	# After everything that can touch navigation, so a saved cart route stays valid.
+	sim.carts.restore(data["carts"])
+	sim.feast.restore(data.get("feast",{}))
+	cart_view.clear()
+	town_needs.clear()
 	player.reset_position()
 	player.place(data["player"]["position"])
 	# A valid old checkpoint may be too close to a collider after a version
@@ -2843,6 +3011,9 @@ func walking_seconds_to_storage(point: Vector3) -> float:
 		best=minf(best,length)
 	return best/float(config["workers"]["speed"]) if best<INF else -1.0
 
+var _ghost_spot: Array=[]
+var _ghost_walk:=-1.0
+
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null or (build_mode!=null and build_mode.active):
 		return
@@ -2859,7 +3030,12 @@ func _update_build_ghost() -> void:
 	var center:=rect.get_center()
 	build_ghost.position=Vector3(center.x,0.28,center.y)
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
-	var walk:=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	# The walk only changes with the spot or the town, not ten times a second.
+	var spot:=[center,settlement.revision]
+	if spot!=_ghost_spot:
+		_ghost_spot=spot
+		_ghost_walk=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	var walk:=_ghost_walk
 	if walk>=0.0 and strategy_panel.build_info.text.find("Walk to storage")<0:
 		strategy_panel.build_info.text+="\nWalk to storage: %.0f s (one way, empty-handed)" % walk
 	var mat: StandardMaterial3D=build_ghost.material_override

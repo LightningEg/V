@@ -289,7 +289,7 @@ func _hero_suite() -> void:
 	sim.hero.direction = Vector3(-1, 0, 0)
 	for i in range(20):
 		sim.step()
-	check(absf(sim.hero.position.x - (start.x - 10.0)) < 0.001 and absf(sim.hero.velocity.x + 5.0) < 0.01, "hero walks at move speed from intent (5 m/s over 2 sim-s)")
+	check(absf(sim.hero.position.x - (start.x - 2.0 * sim.hero.move_speed)) < 0.001 and absf(sim.hero.velocity.x + sim.hero.move_speed) < 0.01, "hero walks at move speed from intent (%.1f m/s over 2 sim-s)" % sim.hero.move_speed)
 	check(sim.hero.facing.is_equal_approx(Vector3(-1, 0, 0)), "hero faces its movement direction")
 	sim.hero.direction = Vector3.ZERO
 	sim.step()

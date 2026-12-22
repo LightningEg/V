@@ -107,12 +107,29 @@ static func on_dawn(sim, day: int) -> int:
 const HIRE_FOOD := 4
 
 static func hire_problem(sim) -> String:
+	return str(hire_blocker(sim).get("text", ""))
+
+## The one thing that stops hiring now, and where it is fixed ({} = nothing does):
+## {text, act: "wait" | "build" | "look" | "food", point? (the house that lacks supplies)}.
+static func hire_blocker(sim) -> Dictionary:
 	if sim.combat_active:
-		return "Finish the encounter first."
-	if sim.faction.living_count() >= sim.housing.population_cap() or free_home(sim.housing).is_empty():
-		return "Build a Shelter or House and stock a free bed."
+		return {"text": "Finish the fight first", "act": "wait"}
+	var housing = sim.housing
+	if free_home(housing).is_empty():
+		for id in housing.house_ids():
+			if housing.free_beds(id) <= 0:
+				continue
+			var house: Dictionary = housing.building_of(id)
+			var need: Dictionary = housing.daily_need(house)
+			for good in need:
+				var short: int = int(need[good]) - housing.supply_count(id, str(good))
+				if short > 0:
+					return {"text": "A free bed needs %d %s in its house" % [short, str(good).replace("_", " ")], "act": "look", "point": house["access"]}
+		return {"text": "Build a House: no free bed", "act": "build"}
+	if sim.faction.living_count() >= housing.population_cap():
+		return {"text": "Build a House: no free bed", "act": "build"}
 	var missing: int = HIRE_FOOD - sim.inventory.available("food")
-	return "Deposit %d more food above reserves." % missing if missing > 0 else ""
+	return {"text": "%d more food needed" % missing, "act": "food"} if missing > 0 else {}
 
 ## Paid hires use the same road and beds as dawn arrivals but no daily slot.
 ## One newcomer walks in. Automatic arrivals need room in the day's limit and a
@@ -146,7 +163,7 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	if sim.settlement.worker_path(entry, sim.settlement.HQ).is_empty():
 		entry = ROAD_ENTRY
 		if sim.settlement.worker_path(entry, sim.settlement.HQ).is_empty():
-			entry = worker.home
+			entry = sim.settlement.open_point_near(worker.home)
 	worker.position = entry
 	worker._start_role()
 	if source != "hire":

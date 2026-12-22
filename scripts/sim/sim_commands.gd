@@ -27,6 +27,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_jobs(sim, command, result)
 		"clearing":
 			_clearing(sim, command, result)
+		"feast":
+			_feast(sim, command, result)
 		"neighbor":
 			var id := str(command.get("id", ""))
 			var good := str(command.get("good", ""))
@@ -100,6 +102,20 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 	if success and str(c.get("action", "")) == "assign":
 		_event(result, "worker_changed", {"id": id})
 
+## Units kept in a building that go back to storage when it is removed (house supplies, lamp fuel, a laid table).
+static func _goods_inside(sim, building: Dictionary) -> int:
+	var goods := {}
+	if sim.housing.is_house(building):
+		goods = sim.housing.state_of(sim.housing.house_id(building))["supplies"]
+	elif sim.feast.is_table(building):
+		goods = sim.feast.tables.get(sim.feast.id_of(building), {}).get("goods", {})
+	elif sim.daynight.is_lamp(building):
+		return int(sim.daynight.lamp_fuel(sim.daynight.lamp_id(building)))
+	var total := 0
+	for good in goods:
+		total += int(goods[good])
+	return total
+
 static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var strategy = sim.strategy
 	var settlement = sim.settlement
@@ -146,6 +162,15 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = settlement.last_result
 				return
 			var house_index: int = settlement.building_at(cell)
+			# Everything must fit before anything is taken out of the building.
+			var plan: Dictionary = settlement.demolition_preview(cell)
+			var inside := _goods_inside(sim, settlement.buildings[house_index]) if house_index >= 0 else 0
+			for good in plan["refund"]:
+				inside += int(plan["refund"][good])
+			if not plan["ok"] or sim.inventory.stock_total() + inside > int(plan["cap"]):
+				settlement.last_result = plan["reason"] if not plan["ok"] else "Free storage for what is inside first."
+				result["reason"] = settlement.last_result
+				return
 			if house_index >= 0 and sim.housing.is_house(settlement.buildings[house_index]):
 				var hid: String = sim.housing.house_id(settlement.buildings[house_index])
 				if not sim.housing.release(hid):
@@ -157,6 +182,10 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					settlement.last_result = "Free storage for the lamp's fuel first."
 					result["reason"] = settlement.last_result
 					return
+			if house_index >= 0 and sim.feast.is_table(settlement.buildings[house_index]) and not sim.feast.release(sim.feast.id_of(settlement.buildings[house_index])):
+				settlement.last_result = "Free storage for the food on the table first."
+				result["reason"] = settlement.last_result
+				return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
 				settlement.last_result = "Empty the station before removing the building."
@@ -217,6 +246,21 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
+
+## Feast tables: {action: "dish", table, good, on} picks a dish; {action: "start", table} feasts.
+static func _feast(sim, c: Dictionary, result: Dictionary) -> void:
+	var table := str(c.get("table", ""))
+	if sim.feast.building_of(table).is_empty():
+		result["reason"] = "No such table."
+		return
+	match str(c.get("action", "")):
+		"dish":
+			result["ok"] = sim.feast.pick(table, str(c.get("good", "")), bool(c.get("on", true)))
+			result["reason"] = "" if result["ok"] else "That is no dish."
+		"start":
+			var percent: int = sim.feast.start(table)
+			result["ok"] = percent > 0
+			result["reason"] = "" if percent > 0 else "Nothing is ready yet."
 
 static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 	var autonomy: Autonomy = sim.autonomy
@@ -559,6 +603,19 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.neighbors.remove_route(int(owned["id"]))
 			result["ok"] = true
 			result["reason"] = "Route cleared: back to open requests."
+		"special":
+			var machine = sim.stations.get(str(c.get("station", "")))
+			if machine == null:
+				result["reason"] = "No such station."
+				return
+			if not machine.can_specialise():
+				result["reason"] = "Upgrade this machine to level 2 first." if not machine.specials.is_empty() else "This machine has no choice."
+				return
+			if not machine.set_special(str(c.get("value", ""))):
+				result["reason"] = "This machine cannot do that."
+				return
+			result["ok"] = true
+			result["reason"] = "%s: %s" % [Content.building(sim.config["content"], machine.kind).get("name", machine.kind), machine.special_rules[machine.special]["name"] if machine.special != "" else "no choice"]
 		"recipe":
 			var station_id := str(c.get("station", ""))
 			var recipe_id := str(c.get("recipe", ""))
@@ -699,9 +756,9 @@ static func _can_change_role(w) -> bool:
 ## 1. Gatherers for the raw goods the town uses (food for the houses, wood and scrap for staffed stations;
 ##    measured use includes construction), at the yield one Gatherer brings in a day (gather_yield); at least one.
 ## 2. One Hauler once there is anything to carry to (stations or houses).
-## 3. Makers for free spots at stations below their stock limit, plus up to two open sites.
+## 3. Makers for stations below their stock limit (one at a level 2 machine, none at one that runs itself), plus up to two open sites.
 ## 4. Gatherers for the pending need's shortfall (the claim or the next plan), spread over jobs.stock_days.
-## 5. Haulers up to about one per 3 stations and houses. Everyone else gathers.
+## 5. Haulers up to about one per 5 stations and houses (they carry inputs only). Everyone else gathers.
 static func _job_balance(sim, result: Dictionary) -> void:
 	var people: Array = []
 	for w in sim.workers:
@@ -725,7 +782,9 @@ static func _job_balance(sim, result: Dictionary) -> void:
 		for w in sim.workers:
 			if w.workplace == sid:
 				taken += 1
-		maker_spots += maxi(0, int(station.spots) - taken)
+		# A machine that runs itself keeps nobody busy: level 2 is worth one helper, level 3 none.
+		var wanted := int(station.spots) if station.auto_rate <= 0.0 else (1 if station.own_rate() < 1.0 else 0)
+		maker_spots += maxi(0, wanted - taken)
 	var open_sites: int = mini(sim.site_ids().size(), 2)
 	var carry_places: int = stations + sim.housing.house_ids().size()
 	var left_count: int = people.size()
@@ -737,7 +796,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	left_count -= makers
 	var savers: int = mini(gatherers_needed(sim, true), left_count)
 	left_count -= savers
-	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 3.0))) - haulers) if carry_places > 0 else 0
+	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 5.0))) - haulers) if carry_places > 0 else 0
 	haulers += mini(maxi(0, more_haulers), left_count)
 	var quota := {"maker": makers, "hauler": haulers}
 	var plan := {}

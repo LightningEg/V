@@ -50,10 +50,11 @@ func _ready() -> void:
 	progress=_label(col,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Steer through clusters to gather from every nearby node each swing. Deposit at HQ or a Warehouse. Tap your bag or open Hero in the menu to train with surplus resources at HQ.",16)
-	_label(col,"Menu → Inventory shows what you can use and what is protected. Select a machine and raise Maintain to have workers replace goods as you spend them.",16)
-	_label(col,"People → Hire costs 4 surplus food and needs a free bed in a supplied home. Use Balance for me once, or Auto jobs to keep staffing the town.",16)
-	_label(col,"Walk to a village stall to trade from your pack. For automatic deliveries, build a Trading post, visit a stall, assign a Trader and create a route in Trade.",16)
+	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Deposit at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. Tap your bag to train: you start slow, and tools and training make you faster.",16)
+	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. What it makes goes into storage by itself; Haulers bring what it needs.",16)
+	_label(col,"Menu → Inventory shows what you can use and what is protected. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
+	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
+	_label(col,"Walk to a village to trade from your bag. With a Trading post, Trade → New trade: pick what to sell or buy, and a Trader does the walking.",16)
 	_label(col,"People → Guards → + forms your squad. Choose Follow me. For a rifle, build a Workshop and unlock Ranged at HQ. Equip the rifle and operate an Ammo bench with scrap.",16)
 	_label(col,"Nests are optional. Nothing attacks while you wait or explore. Walk to a nest and lead a clearing with your Guards when you are ready; the card tells you the result before you start, and Retreat ends a fight at any time. Nobody dies: the hurt rest a night in bed. Protected stock and a minimum healthy population remain.",16,Color("#dfc18e"))
 	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income.",15)
@@ -90,7 +91,7 @@ func refresh(world) -> void:
 	var stock: Dictionary=world.inventory.deposited_snapshot()
 	var goals: Dictionary=world.config["objectives"]["first_deposit"]
 	var deposited: bool=int(stock["wood"])>=int(goals["wood"]) and int(stock["scrap"])>=int(goals["scrap"])
-	var build: bool=world.settlement.has_building("depot")
+	var build: bool=world.settlement.has_store()
 	# Stage 2: the checklist is the teaching steps (ui_teaching.STEPS), ticked as the teaching ticks them.
 	var teach=world.get("ui_teaching")
 	var lines: PackedStringArray=[]
@@ -119,7 +120,7 @@ func refresh(world) -> void:
 		next_action.text="TIP · People → Balance for me"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif not build:
-		next_action.text="TIP · A Warehouse shortens deliveries"
+		next_action.text="TIP · A Depot or Warehouse shortens deliveries"
 		recommended="" if world.in_safe_zone() else "hq"
 	elif world.settlement.owned.size()==1:
 		next_action.text="NEXT · Map → tap land next to yours and claim it"

@@ -4,6 +4,15 @@
 
 [Current control guide and proposed next steps](16_OUTPOST_GAMEPLAN.md). These implemented changes supersede older conflicting instructions.
 
+- **2026-12-22:** Build shows one full-width card per building with its purpose, inputs → output, rate per Maker, cost by name and a More fold (where inputs come from, what the output is for, what each level adds). **Warehouse** is the big store, **Depot** the small one, and a **Drop point** is a small landing whose own cart takes goods to the nearest Warehouse with room (else a Depot or HQ). Facts → **Needs** lists what is stuck with one way out; in free play the most urgent one is a tappable line on the top bar. Tapping a good on the top bar explains it. A full bag names the nearest drop-off and an arrow on the ground points there. People shows what each job does.
+- **2026-12-22 (second pass, supersedes older wording below):**
+  - **Machines run by themselves.** Level 1 needs a Maker or the hero; level 2 runs alone at half speed; level 3 alone at full speed. A Maker always adds on top.
+  - **Only inputs are carried.** What a machine or Camp makes goes into storage by itself (inside every stock limit; with storage full it waits). Haulers bring inputs, house supplies, lamp fuel and building materials, and fetch them from the nearest store that has them, Drop points included.
+  - **Drop points** hold 40 / 50 / 60, so a second full bag fits while the cart is away.
+  - **Hero:** 4.4 m/s and one swing a second at the start. The better tool brings the old gathering speed back (0.75 s); each rank of Fieldcraft adds 10% gathering and 7% walking.
+  - **Hire** always says the one thing that is missing and its button goes there.
+  - **Menus show pictures and amounts instead of sentences.** Trade: tap a village, tap what to sell or buy, tap Start. Rules, second village, trader choice and coin floor wait under More. Station cards keep their rare controls on a second page.
+
 - Manual movement allows one unit from every live node in 2 m per swing, nearest first up to capacity. Guided travel and combat suppress harvesting. Personal building work goes to one nearby target. Fetched station supplies stay reserved until used at a machine or explicitly returned to storage.
 - Inventory allows confirmed deletion of a chosen quantity from town stock or the backpack outside combat. Protected goods cannot be discarded. Build → Plans shows missing amounts and blocked placement reasons.
 - At HQ the hero can train Packing, Fieldcraft and Craftsmanship with surplus goods. The rank costs are 6 wood plus 4 scrap, then 4 planks plus 1 tool. Total bonuses at ranks I and II are 5 and 10 slots or 10% and 20% speed. Crafted packs stack separately.
@@ -111,3 +120,13 @@ Uncleared nests hold their section and block the short road for workers and Trad
 ### M4-03 village stall sheet
 
 At a village stall, Trade opens the existing half sheet with a village portrait icon, separate buy and sell columns, and a pack and coin summary. The pill shows the next unit’s coin quote and the stock-driven cheap, fair or high band. Bands use each side’s unrounded price relative to its usual rate, so normal stock reads fair before rounding and the spread. The sell actions only appear for goods the hero carries. Auto-gathering pauses at the stall.
+
+## Good life (2026-12-22)
+Houses (not Shelters) enjoy **Bread** (2 a day) and **Clothes** (1 every 3 days). While a House enjoys one, everybody who lives there works 10% faster at gathering, machines and building; both give 20%. It is only ever a bonus: a House without them stays supplied, nobody slows down, leaves or stops growing. Haulers bring them after everything a House needs, and the hero can hand them over. This gives Farm → Bakery and Flax → Loom → Tailor a use at home; before, both ends could only be sold. The House card, the person card and the People sheet show the bonus.
+
+Working machines show it: smoke, sawdust, sparks or drops, and the picture of a finished good pops up.
+
+## Production goals (2026-12-22)
+**Feast table** (Build › Homes, 6 planks + 4 wood). The player picks dishes: Bread, Fuel, Cloth, Medicine, Clothes, Components. Haulers bring enough of each for everybody, after everything the town itself needs, and only from what is spare; the hero can lay it too. Feast! eats every full dish: all people work and walk faster for 3 days, more with more dishes (4% to 35%). A feast started during another one follows it. Nothing starts by itself, expires or is taken away. A removed table gives its goods back.
+
+**A choice for each machine** from level 2, free and changeable at any time: machines with inputs are **Fast** (+50% speed) or **Thrifty** (every third batch costs nothing); wells, quarries and fields are Fast or work **Alone** (twice their own rate without people). A machine without a choice works as before.

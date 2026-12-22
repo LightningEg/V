@@ -318,7 +318,8 @@ func stall_snapshot() -> Dictionary:
 func _request_row(id: String) -> Dictionary:
 	if not requests.has(id):
 		return {}
-	return {"text": request_text(id), "problem": request_problem(id)}
+	var reward := request_reward(id)
+	return {"text": request_text(id), "problem": request_problem(id), "good": requests[id]["good"], "qty": requests[id]["qty"], "coins": reward["coins"], "friendship": reward["friendship"]}
 
 ## "●●○ Friendly · 210 pts (290 to Trusted)" for headers and rows.
 func friend_line(id: String) -> String:

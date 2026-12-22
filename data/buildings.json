@@ -1,9 +1,15 @@
 {
   "schema": 1,
+  "specials": {
+    "fast": {"name": "Fast", "icon": "zap", "text": "+50% speed", "speed": 1.5},
+    "thrifty": {"name": "Thrifty", "icon": "leaf", "text": "1/3 fewer goods", "every": 3},
+    "alone": {"name": "Alone", "icon": "cog", "text": "x2 by itself", "own": 2.0}
+  },
   "buildings": [
     {
       "id": "depot",
-      "name": "Warehouse",
+      "name": "Depot",
+      "about": "A small store. More room for goods, near where you work.",
       "size": [
         1,
         2
@@ -39,8 +45,85 @@
       ]
     },
     {
+      "id": "warehouse",
+      "name": "Warehouse",
+      "about": "The big store. Put it anywhere: Drop points send goods to it by cart.",
+      "size": [
+        2,
+        3
+      ],
+      "role": "holder",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 30,
+            "scrap": 16
+          },
+          "build_work": 12,
+          "capacity": 200
+        },
+        {
+          "cost": {
+            "planks": 16,
+            "scrap": 12
+          },
+          "build_work": 14,
+          "capacity": 350
+        },
+        {
+          "cost": {
+            "planks": 20,
+            "metal": 8
+          },
+          "build_work": 16,
+          "capacity": 500
+        }
+      ]
+    },
+    {
+      "id": "drop_point",
+      "name": "Drop point",
+      "about": "Drop goods here. Its cart takes them to your Warehouse by itself.",
+      "size": [
+        1,
+        1
+      ],
+      "role": "holder",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "wood": 8,
+            "scrap": 4
+          },
+          "build_work": 4,
+          "capacity": 40
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "scrap": 4
+          },
+          "build_work": 5,
+          "capacity": 50
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 2
+          },
+          "build_work": 6,
+          "capacity": 60
+        }
+      ]
+    },
+    {
       "id": "workshop",
       "name": "Workshop",
+      "about": "Makes tools, and packs that let you and your people carry more.",
       "size": [
         2,
         2
@@ -66,6 +149,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -76,11 +160,12 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "workshop",
+      "station": "workshop", "specials": ["fast", "thrifty"],
       "recipes": [
         "tools",
         "backpack_12",
@@ -98,6 +183,7 @@
     {
       "id": "shelter",
       "name": "Shelter",
+      "about": "A home for 2 people. More beds let more people join you.",
       "size": [
         1,
         2
@@ -118,6 +204,7 @@
     {
       "id": "house",
       "name": "House",
+      "about": "A better home for 4. Its people work faster when they also get bread and clothes.",
       "size": [
         2,
         2
@@ -158,8 +245,15 @@
       ]
     },
     {
+      "id": "feast_table", "name": "Feast table",
+      "about": "Lay it with what your town makes, then feast: all work and walk faster for 3 days.",
+      "size": [1, 2], "role": "table", "unlock": "start", "requires_blueprint": false,
+      "levels": [{"cost": {"planks": 6, "wood": 4}, "build_work": 6}]
+    },
+    {
       "id": "camp",
       "name": "Camp",
+      "about": "A workplace for Gatherers. They collect wood, scrap and food around it.",
       "size": [
         1,
         2
@@ -202,6 +296,7 @@
     {
       "id": "well",
       "name": "Well",
+      "about": "Gives water. Houses, farms, flax and herbs all need it.",
       "size": [
         1,
         1
@@ -229,6 +324,7 @@
           "build_work": 5,
           "slots": 2,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 6,
           "output_capacity": 10
         },
@@ -240,11 +336,12 @@
           "build_work": 6,
           "slots": 3,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 6,
           "output_capacity": 12
         }
       ],
-      "station": "well",
+      "station": "well", "specials": ["fast", "alone"],
       "recipes": [
         "water"
       ]
@@ -252,6 +349,7 @@
     {
       "id": "farm",
       "name": "Farm",
+      "about": "Grows food from water. Steadier than berry bushes, which run out.",
       "size": [
         3,
         3
@@ -277,6 +375,7 @@
           },
           "build_work": 14,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -288,11 +387,12 @@
           },
           "build_work": 16,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "farm",
+      "station": "farm", "specials": ["fast", "alone"],
       "recipes": [
         "food_farm"
       ],
@@ -307,6 +407,7 @@
     {
       "id": "sawmill",
       "name": "Sawmill",
+      "about": "Cuts wood into planks. Most bigger buildings cost planks.",
       "size": [
         2,
         2
@@ -332,6 +433,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -342,11 +444,12 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "sawmill",
+      "station": "sawmill", "specials": ["fast", "thrifty"],
       "recipes": [
         "planks"
       ]
@@ -354,6 +457,7 @@
     {
       "id": "kiln",
       "name": "Kiln",
+      "about": "Burns wood into fuel. Used to make metal and to heat houses in winter.",
       "size": [
         2,
         2
@@ -379,6 +483,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -389,11 +494,12 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "kiln",
+      "station": "kiln", "specials": ["fast", "thrifty"],
       "recipes": [
         "fuel"
       ]
@@ -401,6 +507,7 @@
     {
       "id": "smelter",
       "name": "Smelter",
+      "about": "Melts scrap into metal, used for tools and strong upgrades.",
       "size": [
         2,
         2
@@ -426,6 +533,7 @@
           },
           "build_work": 12,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -436,11 +544,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "smelter",
+      "station": "smelter", "specials": ["fast", "thrifty"],
       "recipes": [
         "metal"
       ],
@@ -452,6 +561,7 @@
     {
       "id": "herb_garden",
       "name": "Herb garden",
+      "about": "Grows medicine from water. Better houses need it.",
       "size": [
         2,
         2
@@ -477,6 +587,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -487,11 +598,12 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "herb_garden",
+      "station": "herb_garden", "specials": ["fast", "alone"],
       "recipes": [
         "medicine"
       ],
@@ -507,6 +619,7 @@
     {
       "id": "electronics_lab",
       "name": "Electronics lab",
+      "about": "Makes components, the parts the best houses need.",
       "size": [
         2,
         2
@@ -534,6 +647,7 @@
           },
           "build_work": 16,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 10
         },
@@ -545,11 +659,12 @@
           },
           "build_work": 18,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "electronics_lab",
+      "station": "electronics_lab", "specials": ["fast", "thrifty"],
       "recipes": [
         "components"
       ],
@@ -564,6 +679,7 @@
       "id": "lamp_post",
       "retired": true,
       "name": "Lamp post",
+      "about": "Lights up the ground around it at night.",
       "size": [
         1,
         1
@@ -601,6 +717,7 @@
     {
       "id": "ammo_bench",
       "name": "Ammo bench",
+      "about": "Turns scrap into bullets for your rifle.",
       "size": [
         1,
         1
@@ -608,7 +725,7 @@
       "role": "station",
       "unlock": "workshop",
       "requires_blueprint": false,
-      "station": "ammo_bench",
+      "station": "ammo_bench", "specials": ["fast", "thrifty"],
       "recipes": [
         "ammo"
       ],
@@ -630,6 +747,7 @@
           },
           "build_work": 5,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -640,6 +758,7 @@
           },
           "build_work": 6,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 10,
           "output_capacity": 12
         }
@@ -648,6 +767,7 @@
     {
       "id": "paving",
       "name": "Paving",
+      "about": "A road tile. People walk faster on it.",
       "size": [
         1,
         1
@@ -668,6 +788,7 @@
     {
       "id": "trading_post",
       "name": "Trading post",
+      "about": "Sends Traders to villages to sell what you have and buy what you lack.",
       "size": [
         2,
         2
@@ -709,6 +830,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
+      "about": "Digs stone for bricks and bigger buildings.",
       "size": [
         2,
         2
@@ -734,6 +856,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -744,11 +867,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "quarry",
+      "station": "quarry", "specials": ["fast", "alone"],
       "recipes": [
         "stone"
       ],
@@ -759,6 +883,7 @@
     {
       "id": "flax_field",
       "name": "Flax field",
+      "about": "Grows flax from water. The Loom turns flax into cloth.",
       "size": [
         3,
         2
@@ -784,6 +909,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -794,11 +920,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "flax_field",
+      "station": "flax_field", "specials": ["fast", "alone"],
       "recipes": [
         "flax"
       ],
@@ -809,6 +936,7 @@
     {
       "id": "loom",
       "name": "Loom",
+      "about": "Weaves flax into cloth. The Tailor turns cloth into clothes.",
       "size": [
         2,
         2
@@ -834,6 +962,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -845,11 +974,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "loom",
+      "station": "loom", "specials": ["fast", "thrifty"],
       "recipes": [
         "cloth"
       ],
@@ -861,6 +991,7 @@
     {
       "id": "bakery",
       "name": "Bakery",
+      "about": "Bakes food into bread. People in Houses with bread work 10% faster.",
       "size": [
         2,
         2
@@ -886,6 +1017,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -897,11 +1029,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "bakery",
+      "station": "bakery", "specials": ["fast", "thrifty"],
       "recipes": [
         "bread"
       ],
@@ -913,6 +1046,7 @@
     {
       "id": "gunsmith",
       "name": "Gunsmith",
+      "about": "Makes gun parts from metal and tools.",
       "size": [
         2,
         2
@@ -938,6 +1072,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -949,11 +1084,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "gunsmith",
+      "station": "gunsmith", "specials": ["fast", "thrifty"],
       "recipes": [
         "gun_parts"
       ],
@@ -965,6 +1101,7 @@
     {
       "id": "brickworks",
       "name": "Brickworks",
+      "about": "Fires stone into bricks for strong upgrades.",
       "size": [
         2,
         2
@@ -990,6 +1127,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1001,11 +1139,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "brickworks",
+      "station": "brickworks", "specials": ["fast", "thrifty"],
       "recipes": [
         "bricks"
       ],
@@ -1017,6 +1156,7 @@
     {
       "id": "tailor",
       "name": "Tailor",
+      "about": "Sews cloth into clothes. People in Houses with clothes work 10% faster.",
       "size": [
         2,
         2
@@ -1042,6 +1182,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1053,11 +1194,12 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
       ],
-      "station": "tailor",
+      "station": "tailor", "specials": ["fast", "thrifty"],
       "recipes": [
         "clothes"
       ]
@@ -1065,6 +1207,7 @@
     {
       "id": "barracks",
       "name": "Barracks",
+      "about": "Beds for fighters.",
       "size": [
         2,
         3
@@ -1094,6 +1237,7 @@
     {
       "id": "armoury",
       "name": "Armoury",
+      "about": "Repairs gear and holds ammo.",
       "size": [
         2,
         2

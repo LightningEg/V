@@ -481,38 +481,37 @@ func _cards_and_line() -> void:
 	world.hud.management_tab = "routes"
 	world._update_hud()
 	var panel = world.routes_panel
-	find_button(panel.panel, "+ New route").pressed.emit()
+	find_button(panel.panel, "New trade").pressed.emit()
 	world._update_hud()
-	# Invalid choice: nothing to load shows the sim's reason.
-	find_button(panel.editor_box, "Save route").pressed.emit()
-	check(panel.message.text == "Choose something to load." and sim.neighbors.routes.is_empty(), "an invalid draft shows the sim's reason line (%s)" % panel.message.text)
+	var pick := func(caption: String) -> void:
+		(panel.editor_box.find_child(caption, true, false) as Button).pressed.emit()
+		world._update_hud()
+	# The sim still refuses an empty trade, with its reason on the sheet.
+	panel._save()
+	check(panel.message.visible and panel.message.text == "Choose something to load." and sim.neighbors.routes.is_empty(), "an invalid draft shows the sim's reason line (%s)" % panel.message.text)
 	check(panel.draft != null, "and the editor stays open")
-	# Build a two-stop route through the cards.
-	find_button(panel.editor_box, "Second stop: none").pressed.emit()
+	# Build a two-village trade with taps.
+	pick.call("More")
+	check(panel.editor_box.find_child("Second", true, false) != null, "level 2 offers a second village under More")
+	(panel.editor_box.find_child("Second", true, false).get_child(0) as Button).pressed.emit()
 	world._update_hud()
-	check(panel.draft.villages.size() == 2, "level 2 offers a second stop")
-	var guard := 0
-	while find_button(panel.editor_box, "Load: scrap") == null and guard < 12:
-		find_button(panel.editor_box, "Load: ").pressed.emit()
-		world._update_hud()
-		guard += 1
-	guard = 0
-	while find_button(panel.editor_box, "Sell: scrap") == null and guard < 12:
-		panel.editor_box.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Sell: "))[0].pressed.emit()
-		world._update_hud()
-		guard += 1
-	find_button(panel.editor_box, "Trader: ").pressed.emit()
-	world._update_hud()
-	find_button(panel.editor_box, "Save route").pressed.emit()
+	check(panel.draft.villages.size() == 2, "one tap adds it")
+	pick.call("Sell_scrap")
+	check(panel.draft.home_good == "scrap" and str(panel.draft.slots[0]["sell"]) == "scrap", "picking what to sell also loads it at home")
+	pick.call("Sell_scrap")
+	check(str(panel.draft.slots[0]["sell"]) == "" and not panel.draft.trades_something(), "a second tap takes it back")
+	pick.call("Sell_scrap")
+	check((panel.footer.find_child("Save", true, false) as Button).is_visible_in_tree(), "Start trading is always on the screen")
+	(panel.footer.find_child("Save", true, false) as Button).pressed.emit()
 	var route: Dictionary = sim.neighbors.route_of(0)
 	check(not route.is_empty() and route["stops"].size() == 4, "the sim received the two-stop route (%s)" % str(route.get("stops", []).size()))
 	world._update_hud()
 	check(panel.draft == null and panel.routes_box.get_child_count() == 1, "the card list shows it and the editor closes")
-	var sentence_ok := false
-	for b in panel.routes_box.find_children("*", "Button", true, false):
-		if "Home →" in b.text:
-			sentence_ok = true
-	check(sentence_ok, "the card shows the route sentence")
+	var card: Node = panel.routes_box.get_child(0)
+	var said := ""
+	for l in card.find_children("*", "Label", true, false):
+		said += (l as Label).text + " "
+	check(card.find_child("Sells_scrap", true, false) != null and said.contains("Ashforge") and card.find_child("Net", true, false) != null, "the card shows what goes where and the coins a trip (%s)" % said)
 	# M4-06: the route line shows while the Trade sheet is open and follows the path around a nest.
 	check(world.route_line.visible and world.route_line.dot_positions.size() > 4, "the route line shows while the Trade sheet is open (%d dots)" % world.route_line.dot_positions.size())
 	var wps := RouteLine.waypoints(sim, route)

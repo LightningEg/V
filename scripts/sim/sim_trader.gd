@@ -86,7 +86,7 @@ static func _home_pick(w, sim, stop: Dictionary, cap: int) -> Dictionary:
 	var stock: Dictionary = ledger.stock_snapshot()
 	for e in stop["load"]:
 		var good := str(e["good"])
-		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)))
+		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)) - sim.feast.missing(good))
 		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
@@ -146,6 +146,11 @@ static func _room_home(sim, good: String) -> int:
 ## Estimate one valley trip at today's quotes. No reservations or speculative trades.
 ## A pack carries one good. A partial sale can block a different import.
 static func preview(sim, route: Dictionary, tid: int) -> String:
+	return str(estimate(sim, route, tid)["text"])
+
+## The same estimate in parts for the Trade sheet: {net, sold, bought, problem, text}. `problem` is the first
+## thing that holds the trip back, in a few words ("" when nothing does).
+static func estimate(sim, route: Dictionary, tid: int) -> Dictionary:
 	var nb = sim.neighbors
 	var worker = sim.workers[tid] if tid >= 0 and tid < sim.workers.size() else null
 	var cap: int = nb.trader_pack(route,worker.cap if worker!=null else sim.config.workers.cargo)
@@ -155,25 +160,32 @@ static func preview(sim, route: Dictionary, tid: int) -> String:
 	var held := int(pick.get("qty",0))
 	var net := 0
 	var notes: PackedStringArray = []
+	var sold_units := 0
+	var bought := 0
+	var problem := ""
 	if pick.is_empty() and not home.load.is_empty():
 		notes.append("No surplus above the home floor")
+		problem = "Not enough %s at home yet" % str(home.load[0].good).replace("_", " ") if problem == "" else problem
 	for stop in nb.village_stops(route):
 		var id := str(stop.village)
 		if not nb.is_valley(id):
-			return "Estimates cover valley routes only."
+			return {"net": 0, "sold": 0, "bought": 0, "problem": "", "text": "Estimates cover valley routes only."}
 		for sale in stop.unload:
 			if cargo!=sale.good or held<=0:
 				continue
 			if not sim.trade_post.trader_may_sell(id,cargo):
 				notes.append("Waiting for sell price")
+				problem = "Waits for a better price" if problem == "" else problem
 				continue
 			var sold := mini(held-int(sale.get("keep",0)),nb.room_for(id,cargo))
 			if sold<=0:
 				notes.append("No demand or cargo kept")
+				problem = "%s has enough %s" % [nb.def(id)["name"], cargo.replace("_", " ")] if problem == "" else problem
 				continue
 			var earned: int = nb.sale_proceeds(id,tid,cargo,sold)
 			notes.append("Sell %d %s +%d" % [sold,cargo,earned])
 			held -= sold
+			sold_units += sold
 			net += earned
 		for buy in stop.load:
 			var good := str(buy.good)
@@ -182,6 +194,7 @@ static func preview(sim, route: Dictionary, tid: int) -> String:
 				continue
 			if not sim.trade_post.trader_may_buy(id,good):
 				notes.append("Waiting for buy price")
+				problem = "Waits for a cheaper price" if problem == "" else problem
 				continue
 			var want := mini(int(buy.up_to),cap) - held
 			if buy.has("until"):
@@ -194,6 +207,7 @@ static func preview(sim, route: Dictionary, tid: int) -> String:
 				want = mini(want,int(buy.until)-home_stock-held)
 			if want<=0:
 				notes.append("Stock target met or pack full")
+				problem = "You have enough %s at home" % good.replace("_", " ") if problem == "" and sold_units == 0 else problem
 				continue
 			var room := _room_home(sim,good)
 			if not pick.is_empty() and sim.inventory.accepts(pick.holder,good):
@@ -203,22 +217,26 @@ static func preview(sim, route: Dictionary, tid: int) -> String:
 			if qty<=0:
 				if room<=0:
 					notes.append("No room for "+good)
+					problem = "Your storage is full" if problem == "" else problem
 				elif int(nb.places[id].stock.get(good,0))==0:
 					notes.append("Village out of "+good)
+					problem = "%s has no %s left" % [nb.def(id)["name"], good.replace("_", " ")] if problem == "" else problem
 				else:
 					notes.append("%s needs %d coins above floor" % [good.capitalize(),nb.buy_total(id,good,1)])
+					problem = "Not enough coins for %s" % good.replace("_", " ") if problem == "" else problem
 				continue
 			var cost: int = nb.purchase_cost(id,tid,good,qty)
 			notes.append("Buy %d %s −%d" % [qty,good,cost])
 			net -= cost
 			held += qty
+			bought += qty
 			cargo = good
 			break
 	if notes.is_empty():
-		return "Choose matching load and sale goods or an import."
+		return {"net": 0, "sold": 0, "bought": 0, "problem": "Pick something to sell or buy", "text": "Choose matching load and sale goods or an import."}
 	if worker==null:
 		notes.append("Assign a Trader")
-	return "Estimated net %+d coins · %s" % [net," · ".join(notes)]
+	return {"net": net, "sold": sold_units, "bought": bought, "problem": problem, "text": "Estimated net %+d coins · %s" % [net," · ".join(notes)]}
 
 static func _walk(w, sim, leg: Dictionary) -> void:
 	w.trade_leg = leg
@@ -273,7 +291,7 @@ static func arrive(w, sim) -> void:
 			for e in stops[0]["load"]:
 				if str(e["good"]) == str(leg["good"]):
 					floor_at = int(e.get("floor", 0))
-			var spare: int = mini(sim.inventory.available(str(leg["good"])), int(sim.inventory.stock_snapshot().get(str(leg["good"]), 0)) - floor_at)
+			var spare: int = mini(sim.inventory.available(str(leg["good"])), int(sim.inventory.stock_snapshot().get(str(leg["good"]), 0)) - floor_at - sim.feast.missing(str(leg["good"])))
 			var got: int = sim.inventory.take_from_holder(str(leg["holder"]), str(leg["good"]), mini(int(leg["qty"]), maxi(0, spare)))
 			if got > 0:
 				w.cargo = got

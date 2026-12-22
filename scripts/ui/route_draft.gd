@@ -7,13 +7,33 @@ var route_id := -1
 var trader := -1
 var villages: Array = []
 var home_good := ""
-var home_up_to := 8
+var home_up_to := FULL_PACK
 var home_floor := 0
 ## One per village: {sell, keep, buy, buy_up_to, until}
 var slots: Array = []
 
 static func opened_villages(nb) -> Array:
 	return nb.order.filter(func(id): return nb.opened(id))
+
+## A full pack: the Trader takes what fits, whatever pack they carry.
+const FULL_PACK := 99
+## A new sale leaves this much at home, so a first route never empties the town.
+const KEEP_HOME := 10
+
+## Pick what this stop sells ("" = nothing). Home loads the first stop's good.
+func pick_sell(index: int, good: String) -> void:
+	var before := str(slots[index]["sell"])
+	slots[index]["sell"] = "" if before == good else good
+	if index == 0 or home_good == "" or home_good == before:
+		home_good = str(slots[index]["sell"])
+		if home_good == "" and index == 0 and slots.size() > 1:
+			home_good = str(slots[1]["sell"])
+
+func pick_buy(index: int, good: String) -> void:
+	slots[index]["buy"] = "" if str(slots[index]["buy"]) == good else good
+
+func trades_something() -> bool:
+	return slots.any(func(slot): return str(slot["sell"]) != "" or str(slot["buy"]) != "")
 
 ## Goods a village will take that the game knows.
 static func sells_to(nb, village: String, kinds) -> Array:
@@ -41,12 +61,13 @@ static func fresh(nb, kinds) -> RefCounted:
 	var open := opened_villages(nb)
 	if not open.is_empty():
 		d.villages = [open[0]]
+		d.home_floor = KEEP_HOME
 		d.slots = [d._blank()]
 		d.normalise(nb, kinds)
 	return d
 
 func _blank() -> Dictionary:
-	return {"sell": "", "keep": 0, "buy": "", "buy_up_to": 8, "until": 20}
+	return {"sell": "", "keep": 0, "buy": "", "buy_up_to": FULL_PACK, "until": 20}
 
 static func from_route(route: Dictionary):
 	var d = load("res://scripts/ui/route_draft.gd").new()

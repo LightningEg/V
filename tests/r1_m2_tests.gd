@@ -104,6 +104,7 @@ func _building_card() -> void:
 	var before: int = world.sim.job_board.effective_limit("planks")
 	world._card_action("limit_up")
 	check(int(world.sim.job_board.max_stock.get("planks", -1)) == before + 2 and world.sim.job_board.effective_limit("planks") == before + 2, "the stock-limit stepper sends jobs/max_stock")
+	(world.selection_card.card.find_child("More", true, false) as Button).pressed.emit()
 	var step_buttons: Array = world.selection_card.card.find_children("*", "Button", true, false)
 	var stepper_plus: Button = null
 	for b in step_buttons:
@@ -133,7 +134,7 @@ func _building_card() -> void:
 	cw.selection = {"type": "building", "id": camp[1]}
 	var cm: Dictionary = CardData.building(cw, camp[1], false)
 	var reach: Dictionary = cw.sim.camp_reach_contents(cw.settlement.holder_id("camp", camp[2]))
-	check(str(cm["lines"][0]).begins_with("Slots 0/") and cm["lines"][1] == "In reach: %d trees, %d bushes" % [int(reach["trees"]), int(reach["bushes"])], "a Camp card shows its slots and In reach: N trees, M bushes")
+	check(str(cm["lines"][0]).begins_with("Gatherers 0/") and cm["more_lines"][1] == "In reach: %d trees, %d bushes" % [int(reach["trees"]), int(reach["bushes"])], "a Camp card shows its slots and In reach: N trees, M bushes")
 	cw.queue_free()
 
 func _person_house_field() -> void:
@@ -234,7 +235,7 @@ func _facts_sheet() -> void:
 	# The sheet's Numbers | Storage switch and the HUD storage meter shortcut (the job row above opened People).
 	world.set_management(true, "facts")
 	world._update_hud()
-	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 2 and panel.numbers_box.visible and not panel.storage_box.visible, "the sheet shows a Numbers | Storage switch on Numbers")
+	check(world.management_sheet.segments.visible and world.management_sheet.segments.get_child_count() == 3 and panel.numbers_box.visible and not panel.storage_box.visible, "the sheet shows a Numbers | Storage | Needs switch on Numbers")
 	world.management_sheet.segments.get_child(1).pressed.emit()
 	await process_frame
 	check(panel.mode == 1 and panel.storage_box.visible and not panel.numbers_box.visible, "choosing Storage on the switch shows the Storage view")

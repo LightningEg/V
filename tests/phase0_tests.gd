@@ -157,7 +157,7 @@ func _reasons() -> void:
 	sim.job_board.max_stock.erase("planks")
 	sim.inventory._take("planks", 1000)
 	text = ProductionMap.station_reason(sim, st)
-	check(text.contains("Hauler") or text.contains("warehouse"), "output full below the auto limit: haul it or add storage (%s)" % text)
+	check(text.contains("room in storage") and not text.contains("Hauler"), "output full below the auto limit: it waits for room, not for a Hauler (%s)" % text)
 	sim.inventory.receive_worker("planks", sim.job_board.effective_limit("planks"))
 	text = ProductionMap.station_reason(sim, st)
 	check(text.contains("auto limit of %d" % sim.job_board.effective_limit("planks")) and text.contains("Keep +"), "output full at the auto limit: the reason says auto and points at Keep + (%s)" % text)
@@ -170,7 +170,7 @@ func _reasons() -> void:
 	for w in sim.workers:
 		w.tier = "survivors"
 	var why: String = ProductionMap.station_reason(sim, st)
-	check(why.contains("assign a Maker") and not why.contains("tier"), "a machine asks for a Maker at any tier (%s)" % why)
+	check(why.contains("Needs a Maker") and not why.contains("tier"), "a machine asks for a Maker at any tier (%s)" % why)
 
 # --- UI ---------------------------------------------------------------------------------------------
 func _ui() -> void:

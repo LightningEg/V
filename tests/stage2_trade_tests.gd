@@ -3,6 +3,7 @@ extends SceneTree
 ## trade surface. The Trade sheet holds the stall section (hero at a village), the route cards with the
 ## goods' price rules, the coin floor and the villages' requests. There is no Market sheet and no stall
 ## sheet of its own; visiting traders do not walk in during R1. No save-format change.
+const Roles = preload("res://scripts/core/roles.gd")
 const Build = preload("res://tests/build_helper.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -78,7 +79,7 @@ func pill_button(box: Node, good: String, caption: String) -> Button:
 	for card in box.get_children():
 		if card.is_queued_for_deletion():
 			continue
-		var quote := card.find_child("Quote", true, false) as Label
+		var quote := card.find_child("Good", true, false) as Label
 		if quote != null and quote.text.begins_with(good.capitalize()):
 			for b in card.find_children("*", "Button", true, false):
 				if (b as Button).text == caption:
@@ -141,8 +142,8 @@ func _stall_in_trade_sheet() -> void:
 	var stall = panel.stall_view
 	check(world.management_open and world.hud.management_tab == "routes" and panel.panel.visible, "Trade at the stall opens the Trade sheet")
 	check(world.management_sheet.title.text == "Trade", "the sheet title stays Trade (%s)" % world.management_sheet.title.text)
-	check(stall.visible and stall.get_index() == 0 and stall.title.text.begins_with("AT GREENROW · Farmers · ") and "Friendly" not in stall.title.text and "Known (0/" in stall.title.text, "the stall section comes first: %s" % stall.title.text)
-	check(stall.summary.text.begins_with("Your pack: ") and stall.summary.text.ends_with("100 coins"), "the pack line shows the pack and coins (%s)" % stall.summary.text)
+	check(stall.visible and stall.title.text == "Greenrow" and stall.pips.get_child(0).get_child_count() == 3 and panel.scroll.is_ancestor_of(stall) and stall.get_index() < panel.routes_box.get_index(), "the stall comes before the trades: %s" % stall.title.text)
+	check(stall.bag.text == "%d/80" % sim.inventory.cargo_total() and panel.coins_label.text == "100", "the sheet shows the bag and your coins (%s, %s)" % [stall.bag.text, panel.coins_label.text])
 	# Buy one unit: goods and coins move together.
 	var buy_row: Dictionary = nb.stall_snapshot()["sells"][0]
 	var good: String = buy_row["good"]
@@ -176,10 +177,11 @@ func _stall_in_trade_sheet() -> void:
 	var req: Dictionary = nb.requests["greenrow"].duplicate()
 	var reward: Dictionary = nb.request_reward("greenrow")
 	world._update_hud()
-	var rows: String = ""
-	for label in panel.requests_box.find_children("*", "Label", true, false):
-		rows += (label as Label).text
-	check(rows.begins_with("Greenrow wants %d %s: +%d friendship, +%d coins · give them at the stall" % [req["qty"], req["good"], reward["friendship"], reward["coins"]]), "the Trade header lists the open request (%s)" % rows)
+	var said := ""
+	for label in stall.request_box.find_children("*", "Label", true, false):
+		said += (label as Label).text + " "
+	check(said == "Wants %d → +%d +%d " % [req["qty"], reward["coins"], reward["friendship"]], "the stall shows the request as amounts and rewards (%s)" % said)
+	check(panel.requests_box.find_child("Request_greenrow", true, false) == null, "and it is not listed twice")
 	var give := find_button(stall.request_box, "Give")
 	check(give != null and give.disabled, "without the goods the request's Give is off")
 	var pts_before: int = nb.friend_points("greenrow")
@@ -227,58 +229,60 @@ func _route_card_fields() -> void:
 	world.set_management(true, "routes")
 	world._update_hud()
 	var panel = world.routes_panel
-	check(panel.help_label.text.begins_with("TRADE · 37 coins · Trading post L1 (") and "route" in panel.help_label.text, "the header reads TRADE · coins · Trading post level (%s)" % panel.help_label.text.get_slice("\n", 0))
-	check(panel.villages_label.text.begins_with("VILLAGES ") and "Ashforge ●○○" in panel.villages_label.text and "? (not found)" in panel.villages_label.text, "the villages line shows pips and the villages not found yet (%s)" % panel.villages_label.text)
-	# Price rule on the stop: stored in trade_post.lists[good].rule, nothing else changes.
-	var sell_row: Node = panel.routes_box.find_child("Rule_sell_scrap", true, false)
-	var buy_row: Node = panel.routes_box.find_child("Rule_buy_metal", true, false)
-	check(sell_row != null and buy_row != null, "the stop shows a price-rule line for what it sells and buys")
-	var lines := ""
-	for label in panel.routes_box.find_children("*", "Label", true, false):
-		lines += (label as Label).text + "|"
-	check("Sell scrap only when the price is" in lines and "Buy metal only when the price is" in lines, "the lines read 'Sell scrap only when the price is …'")
+	check(panel.coins_label.text == "37" and panel.routes_label.text == "1/%d" % sim.neighbors.trade_slots(), "the header shows coins and how many trades run (%s, %s)" % [panel.coins_label.text, panel.routes_label.text])
+	# Price rules wait under Edit > More: stored in trade_post.lists[good].rule, nothing else changes.
+	check(panel.routes_box.find_child("Rule_sell_scrap", true, false) == null, "the trade card itself has no rules on it")
+	find_button(panel.routes_box, "Edit").pressed.emit()
+	world._update_hud()
+	(panel.editor_box.find_child("More", true, false) as Button).pressed.emit()
+	world._update_hud()
+	var sell_row: Node = panel.editor_box.find_child("Rule_sell_scrap", true, false)
+	var buy_row: Node = panel.editor_box.find_child("Rule_buy_metal", true, false)
+	check(sell_row != null and buy_row != null, "a price-rule line for what it sells and buys")
 	if sell_row != null:
-		var high := find_button(sell_row, "high")
-		var any := find_button(sell_row, "any")
-		check(high != null and any != null and any.button_pressed and find_button(sell_row, "fair or better") != null, "the sell line offers [any] [fair or better] [high], any chosen")
-		check(high != null and "every route" in high.tooltip_text, "the tooltip says the rule holds for every route")
-		if high != null:
-			high.pressed.emit()
+		check(find_button(sell_row, "Any price").button_pressed and find_button(sell_row, "Fair") != null, "the sell line offers Any price, Fair and High, any chosen")
+		find_button(sell_row, "High").pressed.emit()
 	var rule: Dictionary = sim.trade_post.rule_of("scrap")
 	check(sim.trade_post.lists.has("scrap") and str(rule["rule"]) == "high" and str(rule["mode"]) == "off" and int(rule["keep"]) == 0, "the rule is stored in trade_post.lists.scrap.rule (%s)" % str(rule))
-	check("every route" in panel.message.text, "the sheet says the rule holds for every route (%s)" % panel.message.text)
+	check("All trades" in panel.message.text, "the sheet says the rule holds for every route (%s)" % panel.message.text)
 	world._update_hud()
-	sell_row = panel.routes_box.find_child("Rule_sell_scrap", true, false)
-	check(sell_row != null and find_button(sell_row, "high") != null and find_button(sell_row, "high").button_pressed and not find_button(sell_row, "any").button_pressed, "the card shows high as chosen")
-	buy_row = panel.routes_box.find_child("Rule_buy_metal", true, false)
-	var cheap: Button = find_button(buy_row, "cheap") if buy_row != null else null
+	sell_row = panel.editor_box.find_child("Rule_sell_scrap", true, false)
+	check(sell_row != null and find_button(sell_row, "High").button_pressed and not find_button(sell_row, "Any price").button_pressed, "the card shows high as chosen")
+	buy_row = panel.editor_box.find_child("Rule_buy_metal", true, false)
+	var cheap: Button = find_button(buy_row, "Cheap") if buy_row != null else null
 	if cheap != null:
 		cheap.pressed.emit()
 	check(str(sim.trade_post.rule_of("metal")["rule"]) == "cheap" and str(sim.trade_post.rule_of("scrap")["rule"]) == "high", "a buy rule is per good too (metal cheap, scrap still high)")
 	# Coin floor stepper (step 5).
 	var floor_before: int = sim.trade_post.coin_floor
-	check(panel.floor_row.visible, "the header shows 'Traders keep at least [−] n [+] coins'")
+	world._update_hud()
+	check(panel.floor_stepper != null, "More also holds the coins to keep")
 	panel.floor_stepper.plus.pressed.emit()
+	world._update_hud()
 	panel.floor_stepper.plus.pressed.emit()
 	check(sim.trade_post.coin_floor == floor_before + 10, "two [+] raise the coin floor by 10 (%d)" % sim.trade_post.coin_floor)
 	world._update_hud()
 	check(panel.floor_stepper.value_label.text == str(floor_before + 10), "the stepper shows the floor")
 	panel.floor_stepper.minus.pressed.emit()
 	check(sim.trade_post.coin_floor == floor_before + 5, "[−] lowers it by 5")
+	panel._cancel()
 	sim.neighbors.set_trader(sim.neighbors.routes[0].id, -1)
-	sim.workers[0].requested_role = "gatherer"
+	for w in sim.workers:
+		w.requested_role = "maker"
 	world._update_hud()
-	var pick := find_button(panel.routes_box, "Trader: none")
-	check(pick != null and pick.disabled, "the assignment button explains when no Trader is available")
-	sim.workers[0].requested_role = "trader"
+	var pick := panel.routes_box.find_child("MakeTrader", true, false) as Button
+	check(pick != null and pick.disabled, "with everyone busy the card says so")
+	sim.apply({"cmd": "faction", "action": "assign", "id": 1, "value": "unassigned", "quantity": 1})
 	world._update_hud()
-	pick = find_button(panel.routes_box, "Trader: none")
-	check(pick != null and not pick.disabled, "a newly available Trader enables assignment")
-	panel.routes_box.get_child(0).get_child(0).pressed.emit()
+	pick = panel.routes_box.find_child("MakeTrader", true, false) as Button
+	check(pick != null and not pick.disabled, "somebody free can be made the Trader (%s)" % (pick.text if pick != null else ""))
+	if pick != null:
+		pick.pressed.emit()
+	check(int(sim.neighbors.routes[0]["trader_id"]) == 1 and Roles.job_of(sim.workers[1].requested_role) == "trader", "one tap makes them a Trader and sends them")
+	sim.neighbors.set_trader(sim.neighbors.routes[0].id, -1)
 	world._update_hud()
-	for i in 4:
-		await process_frame
-	check(panel.draft != null and panel.scroll.scroll_vertical > 0 and panel.scroll.get_global_rect().has_point(panel.editor_box.global_position + Vector2(4, 8)), "an unassigned route opens at the first editor row")
+	pick = panel.routes_box.find_child("SendTrader", true, false) as Button
+	check(pick != null, "a free Trader is offered by name (%s)" % (pick.text if pick != null else ""))
 	world.set_management(false)
 	Save.clear(world.save_path)
 	world.queue_free()

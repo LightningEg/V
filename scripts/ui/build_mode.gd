@@ -15,6 +15,8 @@ var reason := ""
 var panel: PanelContainer
 var title: Label
 var info: Label
+## What the building does (BuildingInfo), so the choice still makes sense while you place it.
+var purpose: Label
 var camp_reach: Label
 var trip_tag: Button
 var trip_dot: Label
@@ -40,6 +42,9 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 	title = _label(column, "", 19)
+	purpose = _label(column, "", 15)
+	purpose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	purpose.add_theme_color_override("font_color", Color("#c9d3c4"))
 	info = _label(column, "", 15)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	camp_reach = _label(column, "", 15)
@@ -97,9 +102,11 @@ func _button(parent: Control, text: String, action: String) -> Button:
 	parent.add_child(button)
 	return button
 
-func show_state(name_text: String, cost_text: String, can_rotate: bool, funded: bool = true) -> void:
+func show_state(name_text: String, cost_text: String, can_rotate: bool, funded: bool = true, purpose_text: String = "") -> void:
 	panel.visible = active
 	title.text = "Place: %s" % name_text
+	purpose.text = purpose_text
+	purpose.visible = purpose_text != ""
 	info.text = ("Cost %s · " % cost_text if cost_text != "" else "") + (("Good spot." if funded else "Waits for materials in Plans.") if valid else reason)
 	info.add_theme_color_override("font_color", Color("#bfe3a4") if valid else Color("#f0b49a"))
 	place_button.text = "✓ Place" if funded else "Plan build"

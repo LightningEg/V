@@ -15,8 +15,9 @@ const Content=preload("res://scripts/core/content.gd")
 ## v33 (Stage 3, M5-02): housing arrivals per day and village migrants. (v31 and v33 were built in parallel;
 ## v32 was never used.)
 ## v34 stores hero training and station cargo intent.
-const VERSION:=34
-const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33]
+## v35 stores the Drop point carts (top-level "carts"); older saves have no Drop points.
+const VERSION:=35
+const LEGACY_VERSIONS:=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,33,34]
 const Neighbors=preload("res://scripts/sim/sim_neighbors.gd")
 const Nests=preload("res://scripts/sim/sim_nests.gd")
 const Groups=preload("res://scripts/sim/sim_groups.gd")
@@ -26,6 +27,8 @@ const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
+const Carts=preload("res://scripts/sim/sim_carts.gd")
+const Feast=preload("res://scripts/sim/sim_feast.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -81,6 +84,8 @@ static func capture(world) -> Dictionary:
 		"groups":world.sim.groups.snapshot(),
 		"v2":world.sim.v2_snapshot(),
 		"ambitions":world.sim.ambitions.snapshot(),
+		"carts":world.sim.carts.snapshot(),
+		"feast":world.sim.feast.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -110,7 +115,7 @@ static func read_raw(path: String) -> Dictionary:
 	return data if data is Dictionary and data.get("schema") in LEGACY_VERSIONS+[VERSION] else {}
 
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
-	if decode(data,cfg).is_empty():
+	if decode(data,cfg,true).is_empty():
 		return false
 	var payload:=var_to_bytes(data)
 	var bytes:=MAGIC.to_ascii_buffer()
@@ -142,14 +147,23 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if error!=OK or read_raw(tmp)!=data:
 		return false
 	# Preserve the previous valid snapshot, not a corrupted primary.
+	# The file this session wrote and checked last time, byte for byte, needs no second full check.
+	var old_bytes:=FileAccess.get_file_as_bytes(path)
+	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
 	var old:=read_raw(path)
-	if not old.is_empty() and not decode(old,cfg).is_empty():
+	if not old.is_empty() and (checked or not decode(old,cfg,true).is_empty()):
 		var backup_tmp:=path+".bak.tmp"
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup_tmp))!=OK:
 			return false
 		if DirAccess.rename_absolute(ProjectSettings.globalize_path(backup_tmp),ProjectSettings.globalize_path(path+".bak"))!=OK:
 			return false
+	_checked_bytes=bytes
+	_checked_cfg=cfg
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+## The bytes of the last save that passed every check (see write).
+static var _checked_bytes:=PackedByteArray()
+static var _checked_cfg: Dictionary={}
 
 static func read_best(path: String,cfg: Dictionary) -> Dictionary:
 	for candidate in [path,path+".bak",path+".tmp",path+".bak.tmp",path+".recover.tmp"]:
@@ -194,6 +208,11 @@ static func valid_time_in(value: Variant) -> bool:
 			return false
 	return true
 
+## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
+## 4 more. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+const MAX_JOB_UNITS := 1000
+const MAX_CARGO := 32
+
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
 	if not job is Dictionary:
@@ -204,11 +223,11 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return job.get("station") in station_ids
 	if job.get("type")=="build":
 		return job.get("site") in site_ids
-	if job.get("type")!="transport" or not (job.get("good") in Ledger.KINDS or job.get("good")=="ammo" or job.get("good") in GEAR_ITEMS) or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])+8):
+	if job.get("type")!="transport" or not (job.get("good") in Ledger.KINDS or job.get("good")=="ammo" or job.get("good") in GEAR_ITEMS) or not integer(job.get("qty"),0,MAX_JOB_UNITS):
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear","village"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","table","lamp","gear","village"] or not e.get("id") is String:
 			return false
 		if e["type"]=="village":
 			var allowed:=false
@@ -555,7 +574,8 @@ static func _pad_goods(d: Dictionary) -> void:
 		if not d.has(kind):
 			d[kind]=0
 
-static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+## repeat: this session proved this layout a moment ago (autosave); see Settlement.restore_layout.
+static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
 	var legacy: bool=source_schema==1
 	var migrate: bool=data.get("schema") in LEGACY_VERSIONS
@@ -594,6 +614,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			_migrate_v31(data)
 		if source_schema<33:
 			_migrate_v33(data)
+		data["carts"]=[]
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -618,6 +639,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
+	town.trust_repeat=repeat
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
 	var fog: Variant=data.get("fog",[])
@@ -812,7 +834,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 		var worker: Variant=data["workers"][id]
 		if legacy and worker is Dictionary:
 			worker["health"]="healthy"
-		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String:
+		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,MAX_CARGO) or not worker.get("cargo_kind") is String:
 			return {}
 		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
@@ -872,6 +894,13 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
+	if not Feast.valid_data(data.get("feast",{}),town):
+		return {}
+	if not Carts.valid_data(data.get("carts"),stock):
+		return {}
+	var on_carts:=Carts.protected_in(data["carts"])
+	for good in on_carts:
+		moving[good]=int(moving.get(good,0))+int(on_carts[good])
 	stock.restore_moving(moving)
 	var player: Dictionary=data["player"]
 	if not position_ok(player.get("position")) or not integer(player.get("hp"),int(cfg["player"]["retreat_hp"]),int(cfg["player"]["max_hp"])):

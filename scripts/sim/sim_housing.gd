@@ -8,6 +8,7 @@ extends RefCounted
 const Content = preload("res://scripts/core/content.gd")
 ## Stage 3, M5-02: newcomers from three sources under one daily limit.
 const Growth = preload("res://scripts/sim/sim_growth.gd")
+const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const NAMES: Array = ["Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gala", "Hux", "Ines", "Jory", "Kit", "Lena", "Milo", "Nell", "Oren", "Pia", "Quin", "Rhea", "Sol", "Tove", "Ugo", "Vera", "Wren", "Xan", "Yara", "Zed", "Alma", "Bo", "Cass", "Dara", "Eli", "Faye"]
 const BUFFER_DAYS := 2
 ## Where wanderers appear: the end of the road (south), walking in to their home.
@@ -42,19 +43,32 @@ func is_house(building: Dictionary) -> bool:
 func house_id(building: Dictionary) -> String:
 	return "%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y]
 
+## Every house by id, kept until the layout changes (asked for thousands of times a second).
+var _index: Dictionary = {}
+var _index_ids: Array = []
+var _index_of: Array = []
+var _index_key := Vector2i(-1, -1)
+
+func _indexed() -> Dictionary:
+	var town = sim.settlement
+	var key := Vector2i(town.revision, town.buildings.size())
+	if key != _index_key or not is_same(_index_of, town.buildings):
+		_index_key = key
+		_index_of = town.buildings
+		_index = {}
+		for building in town.buildings:
+			if is_house(building):
+				_index[house_id(building)] = building
+		_index_ids = _index.keys()
+		_index_ids.sort()
+	return _index
+
 func house_ids() -> Array:
-	var ids: Array = []
-	for building in sim.settlement.buildings:
-		if is_house(building):
-			ids.append(house_id(building))
-	ids.sort()
-	return ids
+	_indexed()
+	return _index_ids
 
 func building_of(id: String) -> Dictionary:
-	for building in sim.settlement.buildings:
-		if is_house(building) and house_id(building) == id:
-			return building
-	return {}
+	return _indexed().get(id, {})
 
 func level_of(building: Dictionary) -> int:
 	return int(building.get("level", 1))
@@ -119,7 +133,7 @@ func buffer_cap(building: Dictionary, good: String) -> int:
 	per_day += int(table.get(good, 0))
 	if heating_soon():
 		per_day += int(heating_need().get(good, 0))
-	return per_day * BUFFER_DAYS
+	return per_day * BUFFER_DAYS + Comforts.cap(content, building, good)
 
 ## The tier a house grants its residents (shelter: Survivors, house L1..L3: Settlers..Pioneers).
 func house_tier(building: Dictionary) -> String:
@@ -171,6 +185,7 @@ func accept(id: String, good: String, amount: int) -> int:
 			# "Founders move in": a house that just became supplied takes shelter residents into its free
 			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
 			refresh()
+		Comforts.serve(self, id)
 	return moved
 
 func supply_total(id: String) -> int:
@@ -344,6 +359,7 @@ func on_day(day: int) -> void:
 			sim.emit_event({"type": "house_used_supplies", "id": id})
 		else:
 			state["missed_days"] = int(state["missed_days"]) + 1
+		Comforts.serve(self, id)
 	update_settlement_tier()
 	update_people()
 	Growth.on_dawn(sim, day)
@@ -391,7 +407,7 @@ func apply_traits(worker) -> void:
 func specialist(worker, role: String) -> bool:
 	return int(worker.actions.get(role, 0)) >= int(content["roles"]["specialist"]["actions"])
 
-## Multiplier for work in a role category ("gather", "operate", "build", "transport"):
+## Multiplier for work in a role category ("gather", "operate", "build", "transport"), comforts at home included:
 ## trait effect, specialist bonus and (farm/herb garden) green thumb, all additive on 1.0.
 func work_bonus(worker, role: String, station_kind: String = "") -> float:
 	var bonus := 0.0
@@ -401,14 +417,18 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 		bonus += trait_effect(worker, "farm")
 	if specialist(worker, role):
 		bonus += float(content["roles"]["specialist"]["bonus"])
-	return 1.0 + bonus
+	return 1.0 + bonus + treats(worker)
+
+## What good living adds to anybody's work: comforts in their House and a feast in town.
+func treats(worker) -> float:
+	return Comforts.bonus(self, worker.house_id) + float(sim.feast.percent()) / 100.0
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
 	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
-	return base
+	return base * (1.0 + float(sim.feast.percent()) / 100.0)
 
 func count_action(worker, role: String) -> void:
 	worker.actions[role] = int(worker.actions.get(role, 0)) + 1
@@ -464,7 +484,7 @@ static func valid_data(data: Variant, town, content: Dictionary) -> bool:
 		return false
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
+		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(content, record):
 			return false
 		for good in record["supplies"]:
 			if not record["supplies"][good] is int or int(record["supplies"][good]) < 0 or int(record["supplies"][good]) > 1000:
@@ -493,7 +513,7 @@ func restore(data: Dictionary) -> bool:
 	var restored := {}
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
+		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(content, record):
 			return false
 		var building := building_of(id)
 		for good in record["supplies"]:

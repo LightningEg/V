@@ -94,21 +94,16 @@ static func hq(parent: Node3D) -> void:
 	for side in [-1,1]:
 		box(decor,"LandingStripe",Vector3(0.65,0.018,0.14),Vector3(side*0.66,0.075,2.68),Color("#e4cf9c"))
 
-static func building(parent: Node3D,kind: String,rect: Rect2,height: float) -> void:
+## A plain workshop, for a kind that has neither a model file nor a script in look/buildings.
+static func building(parent: Node3D,_kind: String,rect: Rect2,height: float) -> void:
 	var center:=rect.get_center()
 	var pos:=Vector3(center.x,0,center.y)
 	var front:=rect.end.y+0.025
 	var width:=rect.size.x
-	if kind=="depot":
-		box(parent,"LoadingDoor",Vector3(width*0.65,height*0.66,0.09),Vector3(center.x,height*0.35,front),Color("#364a40"))
-		for i in range(3):
-			box(parent,"DoorRib",Vector3(width*0.57,0.065,0.11),Vector3(center.x,0.27+0.23*i,front+0.035),Color("#9aab8e"))
-		box(parent,"RoofMark",Vector3(width*0.7,0.025,0.21),pos+Vector3(0,height+0.19,0),Color("#d1b572"))
-	else:
-		box(parent,"WorkshopDoor",Vector3(width*0.42,1.45,0.08),Vector3(center.x,0.78,front),Color("#293c38"))
-		for side in [-1,1]:
-			box(parent,"WorkshopWindow",Vector3(width*0.18,0.38,0.08),Vector3(center.x+side*width*0.31,1.5,front),Color("#e0b870"))
-		taper(parent,"Exhaust",0.15,0.15,0.57,pos+Vector3(width*0.31,height+0.35,-rect.size.y*0.28),Color("#3e4b47"),8)
+	box(parent,"WorkshopDoor",Vector3(width*0.42,1.45,0.08),Vector3(center.x,0.78,front),Color("#293c38"))
+	for side in [-1,1]:
+		box(parent,"WorkshopWindow",Vector3(width*0.18,0.38,0.08),Vector3(center.x+side*width*0.31,1.5,front),Color("#e0b870"))
+	taper(parent,"Exhaust",0.15,0.15,0.57,pos+Vector3(width*0.31,height+0.35,-rect.size.y*0.28),Color("#3e4b47"),8)
 
 static func terrain(parent: Node3D) -> void:
 	var decor:=Node3D.new()

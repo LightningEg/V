@@ -3,6 +3,7 @@ extends SceneTree
 ## and warns when storage is full; the clock and the tier goal are always readable; stations
 ## show their fact state as an icon; workers show their role as an icon and carry the real good
 ## on their back; the facts tab explains storage and stock limits. View-only: no sim changes.
+const Kit = preload("res://scripts/ui/kit.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
@@ -112,7 +113,7 @@ func _run() -> void:
 	world._update_hud()
 	await process_frame
 	var people = world.faction_panel
-	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"].has("bar_box") and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and an activity bar per job; people, pins and targets wait behind More")
+	check(not people.more_box.visible and people.role_counts["gatherer"].text.is_valid_int() and people.job_rows["gatherer"]["help"].visible and not people.people_rows.is_visible_in_tree(), "the People tab shows a picture, a number and a short line per job; people, pins and targets wait behind More")
 	check(not people.injured_line.visible, "no hurt line while nobody is hurt")
 	world.set_management(false)
 
@@ -128,16 +129,17 @@ func _run() -> void:
 	world._update_hud()
 	var sp = world.strategy_panel
 	check(sp.buildings_box.visible and not sp.more_box.visible, "Build opens on the building cards; the hand-placed grid waits behind More")
-	var shelter_chips: HBoxContainer = sp.card_parts["shelter"]["chips"]
-	check(shelter_chips.get_child_count() >= 2 and shelter_chips.get_child(0) is TextureRect and (shelter_chips.get_child(0) as TextureRect).texture != null, "a card shows its cost as good icons with numbers")
+	var shelter_chips: Control = sp.card_parts["shelter"]["chips"]
+	check(shelter_chips.get_child_count() == 1 and (shelter_chips.get_child(0).get_child(0) as TextureRect).texture != null and (shelter_chips.get_child(0).get_child(1) as Label).text == "10 wood", "a card shows its cost as good icons with numbers and names")
 	# Owner (2026-12-20): a locked card names the blueprint's price, paid from storage (60 wood, 60 scrap here).
-	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "Buy blueprint" and str(sp.card_parts["farm"]["chips"].get_meta("key", "")).contains("20") and not sp.cards.farm.disabled, "a locked card offers its blueprint, its chips showing the price")
-	check(sp.card_parts.depot.title.text == "Warehouse" and sp.type_picker.get_item_text(sp.TYPES.find("depot")) == "Warehouse", "both Build views use the Warehouse name")
-	check(sp.card_parts.shelter.why.text == "Materials ready", "a funded plan shows that its materials are ready")
-	check(sp.card_parts.house.why.text == "Need 8 planks" and not sp.cards.house.disabled, "a shortage shows the exact gap and still allows planning")
+	check(sp.card_parts["farm"]["why"].visible and sp.card_parts["farm"]["why"].text == "Buy the blueprint first:" and str(sp.card_parts["farm"]["chips"].get_meta("key", "")).contains("20") and not sp.cards.farm.disabled, "a locked card offers its blueprint, its chips showing the price")
+	check(sp.card_parts.warehouse.title.text == "Warehouse" and sp.type_picker.get_item_text(sp.TYPES.find("warehouse")) == "Warehouse" and sp.card_parts.depot.title.text == "Depot", "both Build views use the content names (big Warehouse, small Depot)")
+	var price := func(kind: String) -> Array: return sp.card_parts[kind].chips.get_children().map(func(c): return (c.get_child(1) as Label).text)
+	check(not sp.card_parts.shelter.why.visible and price.call("shelter") == ["10 wood"], "a funded plan shows only its price")
+	check(price.call("house").has("0/8 planks") and sp.card_parts.house.chips.get_children().any(func(c): return (c.get_child(1) as Label).get_theme_color("font_color") == Kit.WARN) and not sp.cards.house.disabled, "a shortage shows the exact gap and still allows planning")
 	world.inventory.receive_worker("planks", 3)
 	world._update_hud()
-	check(sp.card_parts.house.why.text == "Need 5 planks", "Build updates the gap after a partial delivery")
+	check(price.call("house").has("3/8 planks"), "Build updates the gap after a partial delivery")
 	var grouped := 0
 	for g in sp.group_grids:
 		grouped += g.get_child_count()
@@ -150,9 +152,9 @@ func _run() -> void:
 	sp._show_view("homes")
 	var sheet = world.management_sheet
 	sheet.expand_button.pressed.emit()
-	check(sheet.expanded and sheet.shade.visible and sheet.expand_button.text == "Collapse", "Expand opens the full management sheet")
+	check(sheet.expanded and sheet.shade.visible and sheet.expand_button.tooltip_text == "Collapse", "Expand opens the full management sheet")
 	sheet.expand_button.pressed.emit()
-	check(not sheet.expanded and sheet.expand_button.text == "Expand", "Collapse restores the compact sheet")
+	check(not sheet.expanded and sheet.expand_button.tooltip_text == "Expand" and sheet.expand_button.icon != null, "Collapse restores the compact sheet")
 	sheet.close_button.pressed.emit()
 	check(not world.management_open, "Close returns to the world")
 

@@ -105,11 +105,17 @@ func _run() -> void:
 			if str(job["id"]).begins_with("out:%s:water" % well_id):
 				count += int(job["qty"])
 		return count
-	check(hauls.call(flood) > 0, "below the limit, the well's output is hauled to storage")
+	# Owner, 2026-12-22: outputs go into storage by themselves, Haulers carry inputs only.
+	var stores := func(sim: SimWorld) -> bool:
+		well.output["water"] = well.output_capacity
+		var held: int = sim.inventory.stock_of("water")
+		load("res://scripts/sim/sim_autostore.gd").bank_station(sim, well)
+		return sim.inventory.stock_of("water") > held
+	check(hauls.call(flood) == 0 and stores.call(flood), "below the limit, the well's output goes into storage by itself")
 	stock(flood, {"water": water_limit})
-	check(hauls.call(flood) == 0, "at the limit, nothing more is hauled: the well fills up and shows Output full")
-	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": 60})["ok"] and hauls.call(flood) > 0, "the player can raise the limit")
-	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": -1})["ok"] and not flood.job_board.max_stock.has("water") and flood.job_board.effective_limit("water") == water_limit and hauls.call(flood) == 0, "and reset it to auto (the well stops again)")
+	check(not stores.call(flood), "at the limit, nothing more is stored: the well fills up and shows Output full")
+	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": 60})["ok"] and stores.call(flood), "the player can raise the limit")
+	check(flood.apply({"cmd": "jobs", "action": "max_stock", "good": "water", "amount": -1})["ok"] and not flood.job_board.max_stock.has("water") and flood.job_board.effective_limit("water") == water_limit and not stores.call(flood), "and reset it to auto (the well stops again)")
 	check(not flood.apply({"cmd": "jobs", "action": "max_stock", "good": "gold", "amount": 5})["ok"], "unknown goods are rejected")
 	var room: int = flood.job_board.stock_room("planks")
 	var planks_limit: int = flood.job_board.effective_limit("planks")

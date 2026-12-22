@@ -164,7 +164,7 @@ func _draw() -> void:
 	var reach: float = Hubs.ring_seconds(world.config) * 0.5 * float(world.config["workers"]["speed"])
 	var stores: Array = [Layout.HQ_PAD]
 	for b in town.buildings:
-		if str(b["kind"]) == "depot":
+		if str(b["kind"]) in ["depot", "warehouse"]:
 			var rect: Rect2 = b["rect"]
 			stores.append(Vector3(rect.get_center().x, 0, rect.get_center().y))
 	for p in stores:

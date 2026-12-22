@@ -269,7 +269,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	# and sites; a station's own weight stays 1. M2-07: the card has no priority control any more, the command stays.
 	check(world.settlement.buildings[index]["priority"] == "high" and world.sim.job_board.building_weight(anchor) == before_weight * 2.0 and world.sim.job_board.station_weight(world.sim.stations[world.sim.station_ids()[0]]) == 1.0, "the building priority command doubles the building's weight but no longer steers stations")
 	var station_card: Dictionary = world._card_model()
-	check(str(station_card["title"]) == "Ammo Bench" and station_card.has("recipe") and not station_card.has("state"), "the building card shows the station's recipe and no empty yesterday bar before a day has passed")
+	check(str(station_card["title"]) == "Ammo bench" and station_card.has("recipe") and not station_card.has("state"), "the building card shows the station's recipe and no empty yesterday bar before a day has passed")
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
 		world._tick_workers(0.1)

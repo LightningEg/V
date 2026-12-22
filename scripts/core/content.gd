@@ -6,7 +6,7 @@ const MAX_RECIPE_SECONDS := 90.0
 const DIR := "res://data/"
 const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
-const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "table"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -55,10 +55,17 @@ static func tier_rank(id: String) -> int:
 	return TIER_IDS.find(id)
 
 static func building(content: Dictionary, id: String) -> Dictionary:
-	for b in content["buildings"]["buildings"]:
-		if b["id"] == id:
-			return b
-	return {}
+	var list: Array = content["buildings"]["buildings"]
+	if not is_same(list, _list) or _by_id.size() != list.size():
+		_list = list
+		_by_id = {}
+		for b in list:
+			_by_id[b["id"]] = b
+	return _by_id.get(id, {})
+
+## The building list by id (looked up for every building, many times a step).
+static var _list: Array = []
+static var _by_id: Dictionary = {}
 
 ## Returns "" when everything is consistent, otherwise the first problem found.
 static func validate(content: Dictionary) -> String:
@@ -128,6 +135,15 @@ static func validate(content: Dictionary) -> String:
 		for good in daily[house]:
 			if not goods.has(good) or not _pos_int(daily[house][good]):
 				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
+	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
+	if comfort_problem != "":
+		return comfort_problem
+	var feast_problem: String = load("res://scripts/sim/sim_feast.gd").problem(content, goods)
+	if feast_problem != "":
+		return feast_problem
+	var special_problem: String = load("res://scripts/sim/sim_station.gd").specials_problem(content)
+	if special_problem != "":
+		return special_problem
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"
@@ -380,6 +396,9 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		return "buildings.%s: invalid size" % id
 	if not b.get("role") in BUILDING_ROLES or not b.get("requires_blueprint") is bool:
 		return "buildings.%s: invalid role or requires_blueprint" % id
+	# Owner (2026-12-22): every building says in one plain sentence what it is for (Build tab, cards).
+	if not b.get("about") is String or str(b["about"]).strip_edges().is_empty() or str(b["about"]).length() > 100:
+		return "buildings.%s: needs an about sentence (100 characters at most)" % id
 	# Owner (2026-12-20): every blueprint can be bought at HQ with goods from storage.
 	var bp_cost: Variant = b.get("blueprint_cost")
 	if b["requires_blueprint"] != (bp_cost != null):
@@ -395,6 +414,7 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		return "buildings.%s: 1-3 levels" % id
 	var previous_capacity := 0
 	var previous_spots := 0
+	var previous_auto := 0.0
 	for level in levels:
 		if not level is Dictionary or not level.get("cost") is Dictionary or level["cost"].is_empty():
 			return "buildings.%s: level needs a cost" % id
@@ -413,6 +433,11 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			if not _is_int(spots) or int(spots) < 1 or int(spots) > 3 or int(spots) < previous_spots:
 				return "buildings.%s: 1-3 operator spots, not shrinking" % id
 			previous_spots = int(spots)
+			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
+			var auto: Variant = level.get("auto", 0.0)
+			if not (auto is float or auto is int) or float(auto) < previous_auto or float(auto) > 1.0:
+				return "buildings.%s: a machine runs itself at 0-1 Makers, not shrinking" % id
+			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
 				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 12:
 					return "buildings.%s: station buffers hold 6-12" % id

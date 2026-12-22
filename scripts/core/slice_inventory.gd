@@ -80,6 +80,10 @@ func holder_free(id: String) -> int:
 func holder_stock(id: String) -> Dictionary:
 	return (_holders[id]["stock"] as Dictionary).duplicate() if _holders.has(id) else {}
 
+## Units of one good in a holder (no copy of the whole stock).
+func held(id: String, good: String) -> int:
+	return int(_holders[id]["stock"].get(good, 0)) if _holders.has(id) else 0
+
 func holder_position(id: String) -> Vector3:
 	return _holders[id]["position"] if _holders.has(id) else Vector3.ZERO
 

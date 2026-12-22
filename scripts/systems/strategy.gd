@@ -184,8 +184,12 @@ func profile() -> Dictionary:
 		return {"kind":"ranged","reach":float(cfg["strategy"]["ranged_range"]),"arc":float(cfg["strategy"]["ranged_arc"]),"damage":int(cfg["strategy"]["ranged_damage"]),"cooldown":float(cfg["strategy"]["ranged_cooldown"])}
 	return {"kind":"melee","reach":float(c["melee_range"]),"arc":float(c["melee_arc_degrees"]),"damage":int(c["melee_damage"]),"cooldown":float(c["swing_seconds"])}
 
+## Owner, 2026-12-22: the hero starts slower, so the upgrades matter. The personal tool wins back the old
+## gathering speed and two ranks of fieldcraft the old walking speed.
+const FIELDCRAFT_WALK := 0.07
+
 func movement_speed() -> float:
-	return float(cfg["player"]["move_speed"]) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
+	return float(cfg["player"]["move_speed"]) * (1.0 + FIELDCRAFT_WALK * int(traits["fieldcraft"])) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
 
 func gather_interval() -> float:
 	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (1.0 + trait_bonus("fieldcraft"))

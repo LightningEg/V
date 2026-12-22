@@ -28,25 +28,25 @@ static func step(w, sim, delta: float) -> void:
 		"waiting":
 			_take_work(w, sim)
 		"to_source":
-			if w._travel(delta):
+			if w._travel(delta) and _arrived(w, sim):
 				_pickup(w, sim)
 		"to_dest":
-			if w._travel(delta):
+			if w._travel(delta) and _arrived(w, sim):
 				_deliver(w, sim)
 		"to_station":
-			if w._travel(delta):
+			if w._travel(delta) and _arrived(w, sim):
 				w.state = "operating"
 		"to_site":
-			if w._travel(delta):
+			if w._travel(delta) and _arrived(w, sim):
 				w.state = "building"
 		"building":
 			var site_id: String = w.job.get("site", "")
 			# Leave when the site is gone/finished or the next work step lacks materials: pick better work.
-			if not sim.sites.has(site_id) or not sim.sites[site_id].materials_allow_next_unit():
+			if not sim.sites.has(site_id) or not sim.sites[site_id].materials_allow_next_unit() or not sim.sites[site_id].within_reach(w.position):
 				w.job = {}
 				w.state = "waiting"
 		"operating":
-			if not sim.stations.has(w.job.get("station", "")):
+			if not sim.stations.has(w.job.get("station", "")) or not sim.stations[w.job["station"]].within_reach(w.position):
 				w.job = {}
 				w.state = "waiting"
 			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
@@ -60,6 +60,24 @@ static func step(w, sim, delta: float) -> void:
 					w.job = {}
 					w.task = ""
 					w._pick_task()
+
+## A route can also end because a new building closed it. Work and goods only change hands on the spot: without
+## this a Maker "worked" a machine from across the town, and a load could jump the rest of the way.
+static func _arrived(w, sim) -> bool:
+	var target := _target(w, sim)
+	if w.settlement == null or target == Vector3.INF or Vector3(w.position.x - target.x, 0.0, w.position.z - target.z).length() <= ARRIVED:
+		return true
+	_no_way(w, sim)
+	return false
+
+## No way there now: give the job back, take a load to storage, and look again in a second.
+static func _no_way(w, sim) -> void:
+	w.job = {}
+	w.route.clear()
+	w.look_again = int(sim.clock.ticks) + 10
+	w.state = "waiting"
+	if w.cargo > 0:
+		w._begin_return()
 
 static func _target(w, sim) -> Vector3:
 	match w.state:
@@ -83,6 +101,8 @@ static func _go(w, point: Vector3, state: String) -> void:
 	w.state = state
 
 static func _take_work(w, sim) -> void:
+	if int(sim.clock.ticks) < w.look_again:
+		return
 	var board = sim.job_board
 	if Roles.job_of(w.requested_role) == "trader":
 		Trader.start(w, sim)
@@ -101,7 +121,7 @@ static func _take_work(w, sim) -> void:
 		else:
 			_go(w, station.point, "to_station")
 			if w.route.is_empty():
-				w.state = "operating"
+				_no_way(w, sim)
 		return
 	if w.work_kind() == "builder":
 		var site_id: String = board.best_build_site(w)
@@ -117,7 +137,7 @@ static func _take_work(w, sim) -> void:
 		else:
 			_go(w, site.point, "to_site")
 			if w.route.is_empty():
-				w.state = "building"
+				_no_way(w, sim)
 		return
 	var job: Dictionary = board.best_transport_job(w)
 	if job.is_empty():
@@ -132,7 +152,7 @@ static func _take_work(w, sim) -> void:
 	else:
 		_go(w, source, "to_source")
 		if w.route.is_empty():
-			_pickup(w, sim)
+			_no_way(w, sim)
 
 static func _pickup(w, sim) -> void:
 	var job: Dictionary = w.job
@@ -166,7 +186,7 @@ static func _pickup(w, sim) -> void:
 	w.job["qty"] = got
 	var dest: Vector3 = sim.job_board.point_of(job["to"])
 	_go(w, dest, "to_dest")
-	if w.route.is_empty():
+	if w.route.is_empty() and _arrived(w, sim):
 		_deliver(w, sim)
 
 static func _deliver(w, sim) -> void:
@@ -186,6 +206,8 @@ static func _deliver(w, sim) -> void:
 					sim.inventory.release_partial(end["id"], good, accepted)
 		"house":
 			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
+		"table":
+			w.cargo -= sim.feast.accept(end["id"], good, w.cargo)
 		"lamp":
 			w.cargo -= sim.daynight.lamp_accept(end["id"], good, w.cargo)
 		"gear":
