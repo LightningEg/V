@@ -64,6 +64,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			result["reason"] = done["reason"]
 		"order":
 			_order(sim, command, result)
+		"deal":
+			_deal(sim, command, result)
 		"skills":
 			_skills(sim, command, result)
 		"trips":
@@ -278,6 +280,19 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.village_orders.route(id, trader)
 			if done["ok"]:
 				_event(result, "worker_changed", {"id": trader})
+	result["ok"] = done["ok"]
+	result["reason"] = done["reason"]
+
+## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", at} | {action: "order", id, on} | {action: "crew", value}.
+static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown trade action."}
+	match str(c.get("action", "")):
+		"good":
+			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)))
+		"order":
+			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
+		"crew":
+			done = sim.dealer.set_crew(int(c.get("value", 0)))
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
@@ -780,12 +795,13 @@ static func _can_change_role(w) -> bool:
 ## 6. Whoever is left takes the other places at the machines (they work faster with every pair of hands), and only
 ##    then gathers (owner, 2026-12-22: "gathering is way faster than production ... 17 gatherers versus 3 makers").
 static func _job_balance(sim, result: Dictionary) -> void:
+	sim.dealer.staff()
 	var people: Array = []
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
-		if Roles.job_of(w.requested_role) == "trader" and not sim.neighbors.route_of(w.recruit_id).is_empty():
+		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
 			continue
 		people.append(w)
 	if people.is_empty():

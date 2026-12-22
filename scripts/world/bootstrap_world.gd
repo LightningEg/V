@@ -3065,6 +3065,7 @@ func _restore_session(staged: Dictionary) -> void:
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
 	sim.village_orders.restore(data.get("village_orders",{}))
+	sim.dealer.restore(data.get("deal",{}))
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):

@@ -227,8 +227,10 @@ func opened(id: String) -> bool:
 
 func visit_stall() -> void:
 	var id := at_post()
-	if id.is_empty() or opened(id):
-		return
+	if not id.is_empty() and not opened(id):
+		open_stall(id)
+
+func open_stall(id: String) -> void:
 	_opened[id] = true
 	sim.emit_event({"type": "neighbor_opened", "id": id})
 	sim.village_orders.offer(id)

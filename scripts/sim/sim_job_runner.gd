@@ -106,6 +106,8 @@ static func _take_work(w, sim) -> void:
 		return
 	var board = sim.job_board
 	if Roles.job_of(w.requested_role) == "trader":
+		if sim.dealer.takes(w) and w.cargo == 0 and not sim.dealer.plan(w):
+			return
 		Trader.start(w, sim)
 		return
 	if w.work_kind() == "operator":

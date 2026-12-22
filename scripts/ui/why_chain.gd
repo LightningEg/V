@@ -271,7 +271,7 @@ static func person(sim, w) -> Dictionary:
 			levers.append("Build a %s nearby" % _bname(sim, "drop_point"))
 		"no route":
 			if Roles.job_of(w.requested_role) == "trader":
-				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "no trade route set")
+				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "nothing chosen on Trade")
 				levers.append("Make a route (Trade)")
 			else:
 				levers.append("Clear the way or claim the land (Map)")

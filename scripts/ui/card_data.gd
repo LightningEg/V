@@ -323,7 +323,7 @@ static func village(world, id: String) -> Dictionary:
 	if not wants.is_empty():
 		more.append("Wants " + ", ".join(wants))
 	var opened: bool = nb.opened(id)
-	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk to its stall to trade."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk there or build a Trading post."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}

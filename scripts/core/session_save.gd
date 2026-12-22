@@ -30,6 +30,7 @@ const Frontier=preload("res://scripts/sim/sim_frontier.gd")
 const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
+const Dealer=preload("res://scripts/sim/sim_dealer.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
@@ -103,6 +104,9 @@ static func capture(world) -> Dictionary:
 	var village_orders: Dictionary=world.sim.village_orders.snapshot()
 	if not village_orders.is_empty():
 		data["village_orders"]=village_orders
+	var deal: Dictionary=world.sim.dealer.snapshot()
+	if not deal.is_empty():
+		data["deal"]=deal
 	var trips: Dictionary=world.sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
@@ -1090,6 +1094,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
+		return {}
+	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}

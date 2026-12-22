@@ -833,7 +833,7 @@
     {
       "id": "trading_post",
       "name": "Trading post",
-      "about": "Sends Traders to villages to sell what you have and buy what you lack.",
+      "about": "Finds a village. Your people sell there what you have and buy what you lack.",
       "size": [
         2,
         2
