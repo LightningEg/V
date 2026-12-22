@@ -175,6 +175,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - **Movement is view only:** `actor_model.pose_body()` moves the whole body (lean, roll, step, squash) on top of a clip. `world_combat.raise()` / `take_ruin()` move buildings, `resource_field_view.hit()` / `animate()` shake and fell trees. Pictures: `tests/audit/motion_probe.gd` (needs a display). Timing: `tests/audit/raid_perf_probe.gd`.
 
 ### Attacks, gear and guards (2026-12-22, save schema 36)
+- `sim_borders.gd` moves the defence outward on a claim (all or nothing, event `walls_moved`). `sim_raids.gd` runs both the wave (`here()`, `alive()`) and the small bands (`unit.band`, `about()` = anybody there). `settlement.fallen` remembers what fell where for `price()`.
 - `sim_combat.gd` (all fighting, damage to people and buildings, towers), `sim_raids.gd` (calendar, side, party), `sim_guards.gd`, `sim_gear.gd`, `sim_unit.gd`; numbers in `data/combat.json`. Views: `world_combat.gd`, `fighter_view.gd`, `gear_panel.gd`. Bot: `scripts/tools/bot_defence.gd`; report: `tests/run_report.gd`.
 - Things that last moments (wind-ups, targets, tower timers) are not saved. Loading the same save twice always goes on the same; a save made in the middle of an attack may go on slightly differently from the game that was not reloaded.
 - When a building is gone `SimWorld._let_go()` frees every place, errand, route and cart that named it; else saving is refused.

@@ -154,6 +154,12 @@ The reference bot can now accept orders and learn skills: `tests/m7_report.gd --
 
 Fight experience is 5 per point of danger met. First values: no bot sends trips or fits parts, so their pace and strength in play are not measured.
 
+## After the owner's first run (2026-12-22, replaces the values below where they differ)
+- **Rhythm** (`data/combat.json` raids): wave first at 720 s, every 600 s give or take 90, warning 90 s. Points 5 + 0.9 per minute + 0.03 per minute squared after the first, luck 20% either way, at most 20 at once. Bands: first about 270 s, then every 100 to 230 s, 1 to 3 attackers, 1 coin each, building damage x0.35.
+- **Hands** (`Balance`): one Maker first, then one Hauler, at most four in ten gather while machines wait for people, spare people fill the second and third place at machines. Machine places 2/3/4 by level. Auto jobs share out again every minute.
+- **Stock:** raw goods share of storage wood 26%, scrap 18%, food 16%, together 55%; made goods stop at a share of storage (`jobs.stock_share`), so a bigger store keeps machines going longer. Recipes of 12 s and more take 28% less time.
+- **Bot runs (desktop, headless, 34 minutes):** defended seed 3 lost 2 buildings in three waves (6, 15 and 38 points). Living from trade: seed 2 paid off every wave for 364 coins and lost nothing, seed 1 spent 183 coins and lost 1 building. Nobody died. A bot is not a person: the pace in the hand is for the owner to judge.
+
 ## Scarce resources and attacks (2026-12-22)
 - HQ holds 90 (+30 per town tier), Depot 40/70/110, Warehouse 140/240/360. Start: wood 14, scrap 10, food 10, planks 2, fuel 1, metal 1. Reserves unchanged (10/6/4). A claim costs 24 wood, 14 scrap, 6 food and grows.
 - Raw goods have a share of storage (`jobs.raw_share`: wood 36%, scrap 24%, food 20%, together 80%; a quarter more when something needs it), so people never fill it with one good.
