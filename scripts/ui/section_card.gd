@@ -4,12 +4,11 @@ extends RefCounted
 ## changes the game.
 ##  - contents as pictures with a number (the words wait behind More), plus a find, the road toward a
 ##    village, or a nest in or next to it;
-##  - the claim cost, which grows with the land you own (Settlement.claim_cost_for) and, outside the home
+##  - the claim cost, which grows with the land you own (settlement.claim_cost_for) and, outside the home
 ##    valley, the coins (SimCommands.claim_coins);
 ##  - a checklist (U11): every step not met, the first blocker on top, then one ✓ line for the rest;
 ##  - "Far from storage (N s): goods will be slow" when the round trip to the nearest hub is past the ring
 ##    (sim_hubs.gd, from the workers' own walk times).
-const Settlement = preload("res://scripts/systems/settlement.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
@@ -65,6 +64,9 @@ static func facts(sim, s: Vector2i) -> Array:
 	for entry in [["wood", int(c["wood"])], ["scrap", int(c["piles"])], ["food", int(c["bushes"])]]:
 		if entry[1] > 0:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
+	var p: Dictionary = sim.land.place_at(s)
+	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
+		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#ffe4a8")})
 	return out
 
 ## A find, the road toward a village, or a nest in or next to the section (one line each, nearest first).
@@ -153,11 +155,14 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	var town = world.settlement
 	var sim = world.sim
 	var seen: bool = town.is_revealed(s)
-	var info: Array = Settlement.region_info(s) if seen else ["Unexplored land", "Walk there to lift the fog"]
+	var info: Array = town.region_info(s) if seen else ["Unexplored land", "Walk there to lift the fog"]
 	var lines: Array = []
 	var more: Array = []
 	if seen:
 		more.append(contents_line(sim, s))
+		var p: Dictionary = town.land.place_at(s)
+		if not p.is_empty() and town.land.on_map(town, p):
+			lines.append(str(town.land.rule(p)["text"]))
 		lines.append_array(nearby_lines(world, s))
 	if round_trip < 0.0 and seen:
 		round_trip = Hubs.round_trip(sim, Valley.section_center(s))

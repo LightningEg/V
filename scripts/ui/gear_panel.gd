@@ -363,7 +363,7 @@ func _hire(sim, kind: String) -> void:
 	if far:
 		Kit.label(c, "Lives in %s. Find that village." % sim.neighbors.def(str(rule["from"]))["name"], 15, Kit.QUIET, true)
 		return
-	var b := _price(c, sim, rule["cost"], int(rule.get("coins", 0)), "Hire", "Hire", "plus", true, {"cmd": "guards", "action": "hire", "kind": kind})
+	var b := _price(c, sim, sim.guards.hire_goods(kind), sim.guards.hire_coins(kind), "Hire", "Hire", "plus", true, {"cmd": "guards", "action": "hire", "kind": kind})
 	var problem: String = sim.guards.hire_problem(kind)
 	b.disabled = problem != ""
 	b.tooltip_text = problem

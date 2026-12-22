@@ -1,0 +1,549 @@
+extends RefCounted
+## THE LAND OF THIS RUN (owner, 2026-12-22: "luck of what I found", "every run has its own merits"). Which section is
+## forest, scrap, farmland or open, and the few special places that are only there this time. Nothing is chosen in a
+## menu: you find it and build around it. The settlement holds this object (`settlement.land`), everybody asks it.
+##
+## Land 0 is the land as it always was: tests, tools and saves from before use it. A new run of the real game gets a
+## number of its own (bootstrap_world). The sections and places are saved as they are, not only the number, so a later
+## change of the rules below never turns somebody's farmland into a scrapyard. Names, places, figures: data/land.json.
+const Valley = preload("res://scripts/core/valley.gd")
+const HQ := Vector2i(1, 1)
+const HQ_INFO := ["HQ", "Starting settlement"]
+const BESIDE_HQ := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]
+const CORNERS := [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 2), Vector2i(2, 2)]
+## No farmland at home here: the first trees and bushes, or the way south, leave a farm too little room.
+const NO_FIELDS := [Vector2i(0, 1), Vector2i(1, 2)]
+const TYPES := ["forest", "scrap", "farm", "open"]
+## Land 0, home: the same records as in data/land.json (the outer sections are Valley.OUTER).
+const FIRST := {
+	Vector2i(0, 0): {"name": "Timber reserve", "text": "New timber cluster", "type": "forest", "wood": 14},
+	Vector2i(1, 0): {"name": "Watch ridge", "text": "Open land", "type": "open"},
+	Vector2i(2, 0): {"name": "Old yard", "text": "Open land", "type": "open"},
+	Vector2i(0, 1): {"name": "Woodland", "text": "Wood workers 15% shorter interval", "type": "forest", "bonus": "wood", "wood": 16, "food": 2},
+	Vector2i(2, 1): {"name": "Scrapyard", "text": "Scrap workers 15% shorter interval", "type": "scrap", "bonus": "scrap", "scrap": 9},
+	Vector2i(0, 2): {"name": "Farmland", "text": "Food workers 15% shorter interval", "type": "farm", "bonus": "food", "food": 10},
+	Vector2i(1, 2): {"name": "Warehouse district", "text": "Southern depot +20 storage", "type": "open", "store": 20},
+	Vector2i(2, 2): {"name": "Salvage yard", "text": "New scrap cluster", "type": "scrap", "scrap": 9},
+}
+## A special place covers this many cells each way and keeps this far from the edge of its section, where walls stand.
+const PLACE := 2
+const PLACE_GAP := 1
+## Nothing special here: other things stand there (supply sites of threats.gd, the start's own goals).
+const KEEP_OFF := 3.2
+var data: Dictionary = {}
+var number := 0
+## Section -> region id of data/land.json (empty for land 0).
+var regions: Dictionary = {}
+## [{kind, cell (its first cell), seen, done, count}]: done = found, or its gift was given; count = what a vein still
+## owes, or the rounds a bunker had no room for.
+var places: Array = []
+## What this run started with ("" = nothing), and whether it was handed over.
+var arrival := ""
+var arrived := true
+var _defs: Dictionary = {}
+var _first_tags: Dictionary = {}
+
+func configure(content: Dictionary) -> void:
+	data = content["land"]
+	_first_tags = content["buildings"]["region_tags"]
+	_defs = {}
+	for r in data["regions"]:
+		_defs[r["id"]] = r
+
+func _rng(salt: String) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([number, "land", salt])
+	return rng
+
+static func _shuffled(list: Array, rng: RandomNumberGenerator) -> Array:
+	var out := list.duplicate()
+	for i in range(out.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var held: Variant = out[i]
+		out[i] = out[j]
+		out[j] = held
+	return out
+
+# --- making a land --------------------------------------------------------------------------------------
+## The sections of a new run. Beside HQ there is always a forest and a scrap section, farmland is always at home.
+func make(new_number: int) -> void:
+	number = new_number
+	regions = {}
+	places = []
+	arrival = ""
+	arrived = number == 0
+	if number == 0:
+		return
+	_make_home(_rng("home"))
+	_make_valley(_rng("valley"))
+	var rng := _rng("arrival")
+	arrival = str(data["arrivals"][rng.randi_range(0, data["arrivals"].size() - 1)]["id"])
+
+func _make_home(rng: RandomNumberGenerator) -> void:
+	var mixes: Array = data["home_mixes"]
+	var mix: Dictionary = mixes[rng.randi_range(0, mixes.size() - 1)]
+	var near := _shuffled(BESIDE_HQ, rng)
+	var pools := {}
+	for r in _shuffled(data["regions"].filter(func(r): return str(r["id"]).begins_with("h_")), rng):
+		var key := str(r["type"])
+		if key != "farm" and r.has("bonus"): # the good forest and the good scrapyard lie beside HQ
+			key += "+"
+		if not pools.has(key):
+			pools[key] = []
+		pools[key].append(r["id"])
+	regions[near[0]] = pools["forest+"][0]
+	regions[near[1]] = pools["scrap+"][0]
+	var rest := _shuffled([near[2], near[3]] + CORNERS, rng)
+	var fields := rest.filter(func(s): return not NO_FIELDS.has(s)).slice(0, int(mix["farm"]))
+	for s in fields:
+		regions[s] = pools["farm"].pop_back()
+		rest.erase(s)
+	for type in ["forest", "scrap"]:
+		for i in range(int(mix[type]) - 1):
+			regions[rest.pop_back()] = pools[type].pop_back()
+	# A stony one first: a quarry always has a place at home.
+	var open: Array = pools["open"].filter(func(id): return _defs[id].has("tags"))
+	open = [open[0]] + pools["open"].filter(func(id): return not _defs[id].has("tags"))
+	for i in range(rest.size()):
+		regions[rest[i]] = open[i]
+
+## Woods lie beside woods more often than not, and every run has more of one thing than of another.
+func _make_valley(rng: RandomNumberGenerator) -> void:
+	var limits: Dictionary = data["outer"]
+	var pools := {}
+	for r in _shuffled(data["regions"].filter(func(r): return str(r["id"]).begins_with("o_")), rng):
+		if not pools.has(r["type"]):
+			pools[r["type"]] = []
+		pools[r["type"]].append(r["id"])
+	# Two stony ones first among the open land.
+	var stony: Array = pools["open"].filter(func(id): return _defs[id].has("tags")).slice(0, 2)
+	pools["open"] = stony + pools["open"].filter(func(id): return not stony.has(id))
+	var luck := {}
+	for type in TYPES:
+		luck[type] = rng.randf_range(0.6, 1.6)
+	var outer: Array = _shuffled(Valley.all_sections().filter(func(s): return not Valley.is_home(s)), rng)
+	var chosen := {}
+	var count := {"forest": 0, "scrap": 0, "farm": 0, "open": 0}
+	for s in outer:
+		var left: int = outer.size() - chosen.size()
+		var owed := 0
+		for type in TYPES:
+			owed += maxi(0, int(limits[type][0]) - int(count[type]))
+		var weights := {}
+		for type in TYPES:
+			var short: bool = int(count[type]) < int(limits[type][0])
+			if int(count[type]) >= int(limits[type][1]) or (owed >= left and not short):
+				continue
+			var beside := 0
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if chosen.get(s + d, "") == type or (regions.has(s + d) and type_of(s + d) == type and Valley.is_home(s + d)):
+					beside += 1
+			weights[type] = float(luck[type]) * (1.0 + 0.8 * beside)
+		var roll := rng.randf() * float(weights.values().reduce(func(a, b): return a + b, 0.0))
+		var pick := str(weights.keys().back())
+		for type in weights:
+			roll -= float(weights[type])
+			if roll < 0.0:
+				pick = type
+				break
+		chosen[s] = pick
+		count[pick] += 1
+	for type in TYPES:
+		var ids: Array = pools[type].slice(0, int(count[type]))
+		ids = _shuffled(ids, rng)
+		for s in outer:
+			if chosen[s] == type:
+				regions[s] = ids.pop_back()
+
+## Where the special places lie: after the villages and nests have theirs. Called once for a new run.
+func place(sim) -> void:
+	places = []
+	if number == 0:
+		return
+	var rng := _rng("places")
+	var taken := {HQ: true}
+	for id in sim.neighbors.order:
+		taken[sim.neighbors.places[id]["section"]] = true
+	for nest in sim.nests.nests:
+		taken[nest["section"]] = true
+	var kinds := _shuffled(data["places"].keys(), rng)
+	var home := _shuffled(BESIDE_HQ + CORNERS, rng)
+	var outer := Valley.all_sections().filter(func(s): return not Valley.is_home(s))
+	var close := _shuffled(outer.filter(func(s): return s.x <= Valley.HOME_MAX + 1 and s.y <= Valley.HOME_MAX + 1), rng)
+	var span: Array = data["places_outer"]
+	# One worth owning at home, one of any sort beside it; then one to find, one to own and the rest further out.
+	_add_place(sim, rng, kinds, home, taken, "own")
+	for i in range(int(data["places_home"]) - 1):
+		_add_place(sim, rng, kinds, home, taken)
+	_add_place(sim, rng, kinds, close, taken, "find")
+	_add_place(sim, rng, kinds, close, taken, "own")
+	for i in range(rng.randi_range(int(span[0]), int(span[1])) - 2):
+		_add_place(sim, rng, kinds, _shuffled(outer, rng), taken)
+
+func _add_place(sim, rng: RandomNumberGenerator, kinds: Array, sections: Array, taken: Dictionary, sort: String = "") -> void:
+	for kind in kinds:
+		var rule: Dictionary = data["places"][kind]
+		if sort != "" and str(rule["when"]) != sort:
+			continue
+		for s in sections:
+			if taken.has(s) or not rule["types"].has(type_of(s)):
+				continue
+			var cell := _free_place(sim.settlement, s, rng)
+			if cell.x == 9999:
+				continue
+			taken[s] = true
+			kinds.erase(kind)
+			places.append({"kind": kind, "cell": cell, "seen": false, "done": false, "count": 0})
+			return
+
+## Four free cells near a corner of the section, away from everything the start needs. (9999, 0) = none.
+func _free_place(town, s: Vector2i, rng: RandomNumberGenerator) -> Vector2i:
+	var side: int = town.SECTION
+	var last: int = side - PLACE - PLACE_GAP
+	var tries := _shuffled([Vector2i(PLACE_GAP, PLACE_GAP), Vector2i(last, PLACE_GAP), Vector2i(PLACE_GAP, last), Vector2i(last, last)], rng)
+	if Valley.is_home(s) and type_of(s) == "farm":
+		# The side towards HQ is for the fields.
+		tries.sort_custom(func(a, b): return _from_hq(town, s * side + a) > _from_hq(town, s * side + b))
+	for x in range(PLACE_GAP, last + 1):
+		for y in range(PLACE_GAP, last + 1):
+			tries.append(Vector2i(x, y))
+	for t in tries:
+		var cell: Vector2i = s * side + t
+		if _place_fits(town, cell):
+			return cell
+	return Vector2i(9999, 0)
+
+static func _from_hq(town, cell: Vector2i) -> float:
+	return centre_of(town, cell).distance_to(Vector3.ZERO)
+
+func _place_fits(town, cell: Vector2i) -> bool:
+	for x in range(PLACE):
+		for y in range(PLACE):
+			var c := cell + Vector2i(x, y)
+			if not town.valid_cell(c) or town.reserved.has(c) or town.occupied.has(c) or town.nav.is_point_solid(town.nav_id(town.cell_center(c))):
+				return false
+	var at := centre_of(town, cell)
+	for p in town.all_goals() + load("res://scripts/systems/threats.gd").CANDIDATES:
+		if Vector2(p.x - at.x, p.z - at.z).length() < KEEP_OFF:
+			return false
+	return true
+
+static func centre_of(town, cell: Vector2i) -> Vector3:
+	var a: Vector3 = town.cell_center(cell)
+	var b: Vector3 = town.cell_center(cell + Vector2i(PLACE - 1, PLACE - 1))
+	return (a + b) * 0.5
+
+# --- what a section is ----------------------------------------------------------------------------------
+func region(s: Vector2i) -> Dictionary:
+	if number > 0:
+		return _defs.get(regions.get(s, ""), {})
+	if FIRST.has(s):
+		return FIRST[s]
+	return {"name": Valley.OUTER[s][0], "type": Valley.OUTER[s][1], "text": Valley.OUTER[s][2]} if Valley.OUTER.has(s) else {}
+
+## [name, what it offers].
+func info(s: Vector2i) -> Array:
+	if s == HQ:
+		return HQ_INFO
+	var r := region(s)
+	return [r["name"], r["text"]] if not r.is_empty() else ["Unknown", ""]
+
+## "forest", "scrap", "farm" or "open" ("open" for HQ, "" outside the valley).
+func type_of(s: Vector2i) -> String:
+	return "open" if s == HQ else str(region(s).get("type", ""))
+
+## Trees, scrap piles and bushes a section starts with.
+func mix(s: Vector2i) -> Dictionary:
+	if s == HQ:
+		return {}
+	if not Valley.is_home(s):
+		return Valley.MIX[type_of(s)]
+	var r := region(s)
+	return {"wood": int(r.get("wood", 0)), "scrap": int(r.get("scrap", 0)), "food": int(r.get("food", 0))}
+
+## The home sections of a type, in map order: new trees and scrap piles turn up there.
+func home_sections(type: String) -> Array:
+	var out: Array = (BESIDE_HQ + CORNERS).filter(func(s): return type_of(s) == type)
+	out.sort()
+	return out
+
+## Cells of a section where berry bushes may grow. On home farmland they keep to the half away from HQ: the half next
+## to town stays free for farms and herb gardens.
+func bush_area(s: Vector2i, side: int) -> Rect2i:
+	var area := Rect2i(0, 0, side, side)
+	if not Valley.is_home(s) or type_of(s) != "farm":
+		return area
+	var way := s - HQ
+	if way.x != 0:
+		return Rect2i(0 if way.x < 0 else side / 2, 0, side / 2, side)
+	return Rect2i(0, 0 if way.y < 0 else side / 2, side, side / 2)
+
+## The sections a building may need: "farmland", "meadow", "hills" (buildings.json "regions").
+func tagged(tag: String) -> Array:
+	var out: Array = []
+	if number == 0:
+		for pair in _first_tags.get(tag, []):
+			out.append(Vector2i(int(pair[0]), int(pair[1])))
+		return out
+	for s in regions:
+		if region(s).get("tags", []).has(tag):
+			out.append(s)
+	for p in places:
+		var s := section_of(p)
+		if data["places"][p["kind"]].get("tag", "") == tag and not out.has(s):
+			out.append(s)
+	return out
+
+## You own land where this good is gathered faster.
+func speeds_up(role: String, owned: Dictionary) -> bool:
+	for s in BESIDE_HQ + CORNERS:
+		if owned.has(s) and str(region(s).get("bonus", "")) == role:
+			return true
+	return false
+
+func extra_store(s: Vector2i) -> int:
+	return int(region(s).get("store", 0)) if s != HQ else 0
+
+# --- the special places ---------------------------------------------------------------------------------
+static func section_of(p: Dictionary) -> Vector2i:
+	return Vector2i(floori(float(p["cell"].x) / 8.0), floori(float(p["cell"].y) / 8.0))
+
+func rule(p: Dictionary) -> Dictionary:
+	return data["places"][p["kind"]]
+
+func place_at(s: Vector2i) -> Dictionary:
+	for p in places:
+		if section_of(p) == s:
+			return p
+	return {}
+
+func spot(town, p: Dictionary) -> Vector3:
+	return centre_of(town, p["cell"])
+
+## Does a special place stand on this cell? The old watchtower makes room for the real one.
+func covers(cell: Vector2i) -> bool:
+	for p in places:
+		if not _gone(p) and Rect2i(p["cell"], Vector2i(PLACE, PLACE)).has_point(cell):
+			return true
+	return false
+
+## A find is a mark on the map until it is taken; what works for you stays one.
+func on_map(town, p: Dictionary) -> bool:
+	return town.is_revealed(section_of(p)) and not _gone(p) and (str(rule(p)["when"]) == "own" or not p["done"] or int(p["count"]) > 0)
+
+func _gone(p: Dictionary) -> bool:
+	return rule(p).has("building") and bool(p["done"])
+
+## Cells nothing can be built on. Those of the watchtower stay free: its section is not yours before it is claimed,
+## and then the tower comes there.
+func blocked_cells() -> Array:
+	var out: Array = []
+	for p in places:
+		if rule(p).has("building"):
+			continue
+		for x in range(PLACE):
+			for y in range(PLACE):
+				out.append(p["cell"] + Vector2i(x, y))
+	return out
+
+func _owned(key: String, town) -> Dictionary:
+	for p in places:
+		if rule(p).has(key) and str(rule(p)["when"]) == "own" and town.owned.has(section_of(p)):
+			return p
+	return {}
+
+## A machine on its good ground: 1.3 = 30% faster.
+func work_factor(kind: String, anchor: Vector2i) -> float:
+	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
+	for p in places:
+		if section_of(p) == s and rule(p).get("kinds", []).has(kind):
+			return float(rule(p)["faster"])
+	return 1.0
+
+## Old foundations: what a building in this section costs, as a share.
+func building_share(s: Vector2i) -> float:
+	var p := place_at(s)
+	return float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0
+
+## The soldiers' camp: goods and coins of a Guard, as a share.
+func guard_share(town) -> float:
+	var p := _owned("guard", town)
+	return float(rule(p)["price"]) if not p.is_empty() else 1.0
+
+## Crossroads: what villages pay for their orders, as a share.
+func order_share(town) -> float:
+	var p := _owned("pays", town)
+	return float(rule(p)["pays"]) if not p.is_empty() else 1.0
+
+## Somebody gathered here: a metal vein pays for every so many units, as soon as a store has room for it.
+func gathered(sim, at: Vector3, units: int) -> void:
+	if places.is_empty() or units <= 0:
+		return
+	var p := place_at(Valley.section_at(at))
+	if p.is_empty() or not rule(p).has("every") or not sim.settlement.owned.has(section_of(p)):
+		return
+	var every := int(rule(p)["every"])
+	p["count"] = mini(int(p["count"]) + units, every * 20)
+	var good := str(rule(p)["good"])
+	var got: int = sim.inventory.receive_worker(good, int(p["count"]) / every)
+	if got > 0:
+		p["count"] = int(p["count"]) - got * every
+		sim.facts.count_found(good, got)
+		sim.emit_event({"type": "place_gave", "good": good, "amount": got, "position": at})
+
+# --- finding them ---------------------------------------------------------------------------------------
+func step(sim) -> void:
+	if number == 0:
+		return
+	if not arrived:
+		_arrive(sim)
+	if sim.clock.ticks % 5 != 0:
+		return
+	var town = sim.settlement
+	for p in places:
+		var s := section_of(p)
+		if (p["seen"] and p["done"] and int(p["count"]) == 0) or not town.is_revealed(s):
+			continue
+		var at := spot(town, p)
+		var d := Vector2(sim.hero.position.x - at.x, sim.hero.position.z - at.z).length()
+		if not p["seen"] and d <= float(data["seen_at"]):
+			p["seen"] = true
+			sim.emit_event({"type": "place_seen", "kind": p["kind"], "name": rule(p)["name"], "land": info(s)[0], "position": at})
+		if str(rule(p)["when"]) == "own":
+			if town.owned.has(s) and not p["done"]:
+				_hand_over(sim, p, at)
+		elif d <= float(data["found_at"]) and not sim.combat_active:
+			_open(sim, p, at)
+
+## What comes with the land once, when it is yours.
+func _hand_over(sim, p: Dictionary, at: Vector3) -> void:
+	var r := rule(p)
+	if r.has("building"):
+		var cell := _build_free(sim, str(r["building"]), p["cell"])
+		if cell.x == 9999:
+			return
+		p["done"] = true
+		sim.emit_event({"type": "place_paid", "kind": p["kind"], "name": r["name"], "building": r["building"], "position": at})
+	elif r.has("guard"):
+		if sim.guards.own().size() >= int(sim.guards.cfg["guard_cap"]) or sim.gear.items.size() >= sim.gear.MOST:
+			return # there is no room yet: he waits
+		p["done"] = true
+		var g = sim.guards.add(str(r["guard"]))
+		g.position = sim.settlement.open_point_near(at)
+		sim.emit_event({"type": "place_paid", "kind": p["kind"], "name": r["name"], "guard": g.title, "position": at})
+	else:
+		p["done"] = true
+		sim.emit_event({"type": "place_paid", "kind": p["kind"], "name": r["name"], "position": at})
+
+## The tower stands where it always stood, or on the nearest free cell of that land when something is in the way.
+func _build_free(sim, kind: String, cell: Vector2i) -> Vector2i:
+	var town = sim.settlement
+	var s := Vector2i(floori(float(cell.x) / 8.0), floori(float(cell.y) / 8.0))
+	var cells: Array = []
+	for x in range(8):
+		for y in range(8):
+			cells.append(s * 8 + Vector2i(x, y))
+	cells.sort_custom(func(a, b): return a.distance_squared_to(cell) < b.distance_squared_to(cell) if a.distance_squared_to(cell) != b.distance_squared_to(cell) else a < b)
+	for c in cells:
+		if town.give_building(kind, c, sim.actor_points()):
+			return c
+	return Vector2i(9999, 0)
+
+## A find is opened once. Goods that find no room wait in the cache (sim_nests.give); rounds that find none stay there.
+func _open(sim, p: Dictionary, at: Vector3) -> void:
+	var r := rule(p)
+	var out := {"type": "place_paid", "kind": p["kind"], "name": r["name"], "position": at, "goods": {}, "coins": 0, "item": "", "ammo": 0}
+	if not p["done"]:
+		if r.has("items") and sim.gear.items.size() >= sim.gear.MOST:
+			return
+		p["done"] = true
+		p["count"] = int(r.get("ammo", 0))
+		out["goods"] = _give(sim, r.get("goods", {}))
+		out["coins"] = int(r.get("coins", 0))
+		sim.neighbors.coins += out["coins"]
+		if r.has("items"):
+			var list: Array = r["items"]
+			out["item"] = _give_item(sim, str(list[posmod(number, list.size())]))
+	var rounds := _load_ammo(sim, int(p["count"]))
+	p["count"] = int(p["count"]) - rounds
+	out["ammo"] = rounds
+	if not out["goods"].is_empty() or out["coins"] > 0 or out["item"] != "" or rounds > 0:
+		sim.emit_event(out)
+
+static func _give(sim, goods: Dictionary) -> Dictionary:
+	var out := {}
+	for good in goods:
+		out[good] = int(goods[good])
+	if not out.is_empty():
+		sim.nests.give(out)
+	return out
+
+## A better thing than nothing goes on at once, like a bought one.
+static func _give_item(sim, kind: String) -> String:
+	var id: int = sim.gear.add(kind)
+	var slot: String = sim.gear.slot_of(sim.gear.cfg, kind)
+	if int(sim.gear.worn[slot]) == 0:
+		sim.gear.worn[slot] = id
+	return str(sim.gear.rule(kind)["name"])
+
+static func _load_ammo(sim, rounds: int) -> int:
+	var n := clampi(sim.strategy.locker_capacity() - int(sim.strategy.ammo_locker), 0, rounds)
+	sim.strategy.ammo_locker += n
+	return n
+
+## The little you bring along, in the first moment of a new run.
+func _arrive(sim) -> void:
+	arrived = true
+	for a in data["arrivals"]:
+		if a["id"] != arrival:
+			continue
+		_give(sim, a.get("goods", {}))
+		for kind in a.get("items", []):
+			_give_item(sim, str(kind))
+		_load_ammo(sim, int(a.get("ammo", 0)))
+		sim.neighbors.coins += int(a.get("coins", 0))
+		sim.emit_event({"type": "land_arrived", "text": a["text"]})
+
+# --- save -----------------------------------------------------------------------------------------------
+## {} for land 0: such a save has no record.
+func snapshot() -> Dictionary:
+	if number == 0:
+		return {}
+	return {"number": number, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
+
+static func valid_data(record: Variant, content: Dictionary) -> bool:
+	if not record is Dictionary:
+		return false
+	if record.is_empty():
+		return true
+	var rules: Dictionary = content["land"]
+	if not record.get("number") is int or int(record["number"]) < 1 or not record.get("regions") is Dictionary or not record.get("places") is Array or not record.get("arrived") is bool or not record.get("arrival") is String:
+		return false
+	var known := {}
+	for r in rules["regions"]:
+		known[r["id"]] = true
+	if record["regions"].size() != Valley.all_sections().size() - 1:
+		return false
+	for s in record["regions"]:
+		var id: Variant = record["regions"][s]
+		if not s is Vector2i or s == HQ or not Valley.valid_section(s) or not id is String or not known.has(id) or id.begins_with("h_") != Valley.is_home(s):
+			return false
+	if record["places"].size() > rules["places"].size():
+		return false
+	var used := {}
+	for p in record["places"]:
+		if not p is Dictionary or not rules["places"].has(p.get("kind")) or not p.get("cell") is Vector2i or not p.get("seen") is bool or not p.get("done") is bool or not p.get("count") is int or int(p["count"]) < 0 or int(p["count"]) > 1000:
+			return false
+		var s := section_of(p)
+		var at: Vector2i = p["cell"] - s * 8
+		if used.has(s) or s == HQ or not Valley.valid_section(s) or at.x < PLACE_GAP or at.y < PLACE_GAP or at.x > 8 - PLACE - PLACE_GAP or at.y > 8 - PLACE - PLACE_GAP:
+			return false
+		used[s] = true
+	return rules["arrivals"].any(func(a): return a["id"] == record["arrival"])
+
+func restore(record: Dictionary) -> void:
+	number = int(record.get("number", 0))
+	regions = record.get("regions", {}).duplicate()
+	places = record.get("places", []).duplicate(true)
+	arrival = str(record.get("arrival", ""))
+	arrived = bool(record.get("arrived", true))

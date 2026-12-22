@@ -13,8 +13,6 @@ extends RefCounted
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const TIERS := ["survivors", "settlers", "engineers", "pioneers"]
-## Home sections that hold trees (Timber reserve, Woodland); valley sections of type "forest" count too.
-const HOME_FOREST := [Vector2i(0, 0), Vector2i(0, 1)]
 ## Progress is checked this often (ticks); day goals are checked at dawn.
 const CHECK_EVERY := 10
 var _world_ref: WeakRef
@@ -93,10 +91,8 @@ func requirement_met(t: Dictionary) -> bool:
 			return autumn
 	return false
 
-static func is_forest(s: Vector2i) -> bool:
-	if HOME_FOREST.has(s):
-		return true
-	return Valley.OUTER.has(s) and str(Valley.OUTER[s][1]) == "forest"
+func is_forest(s: Vector2i) -> bool:
+	return sim.settlement.land.type_of(s) == "forest"
 
 func forest_owned() -> int:
 	var n := 0

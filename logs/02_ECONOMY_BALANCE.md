@@ -166,3 +166,6 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Machines work twice as fast as before; the hero swings every 1.15 s.
 - Attack strength in points: 3 + 0.8 per minute + 0.035 per minute squared after the first (`data/combat.json` raids). A win pays 1 coin per point.
 - **Bot runs, defended town (desktop, seeds 1-7 and 9, 20-30 min):** 8-14 people at the end, 0 to 9 buildings lost, nobody dead for good. A small shift in where attackers walk in changes one seed from 0 to 7 lost buildings. In several runs the bot stays at 8 people; no human has played it yet.
+
+## Lands of a run (2026-12-22)
+`data/land.json`: regions, special places and arrivals. Outer land: 6-12 forest, 4-9 scrap, 4-8 farm, 4-9 open sections. While owned: a metal vein gives 1 metal for 8 goods gathered there; farms, flax and herbs on black soil and quarries at a stone outcrop work 30% faster; village orders pay 25% more with the crossroads; Guards cost 25% less with the soldiers' camp (and one Shooter joins); building on old foundations costs 25% less. Found once: bunker (a gun, 12 ammo), truck (12 planks, 5 metal, 2 tools), purse (60 coins), clinic (6 medicine, 5 cloth). First values, no run has been played or simulated with them.

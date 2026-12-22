@@ -35,6 +35,7 @@ func _harvest(sim, targets: Array) -> int:
 		if units <= 0:
 			continue
 		sim.fields.take_node(str(target["id"]), units)
+		sim.land.gathered(sim, target["position"], units)
 		hit.append(target["id"])
 		changes[target["kind"]] = int(changes.get(target["kind"], 0)) + units
 		gained += units

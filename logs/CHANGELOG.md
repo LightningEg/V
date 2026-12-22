@@ -933,3 +933,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Tests changed:** "a dawn writes a save" now lets the three parts of the save run.
 - **Note:** the owner had asked for no gate runs until the work is finished (logs/05); the gate was run here before that note was read.
 - **Not done:** no phone test, so no real frame rate, heat or battery use; no human playtest; no second reader; no long bot runs.
+
+## 2026-12-22 — A different land in every run (branch `wip/land`, schema unchanged)
+- **New:** the kinds of the sections, 5-6 special places and a small extra at the start differ from run to run. Rules in logs/01, numbers in logs/02, structure in logs/03. New optional save field `run_land`; saves without it keep the old land.
+- **Drawing:** the colour of a section is now part of the ground shader (8 ground tiles fewer); a special place is one or two meshes, a ground patch and a mark, made once.
+- **Evidence (desktop headless and xvfb software GL):** throwaway scripts, not the suites. Land 0 gives the same step digest as before after 9,000 steps (two seeds). 300 lands generated: fair start, 3 villages, 4 nests, all special places and room for a farm on every home farmland. 48 lands: every place used, saved, loaded and visited again, nothing given twice. Pictures of 5 lands and all 11 landmarks looked at. New checks in `phaseA_tests` (`_lands`) ran alone.
+- **Not done:** no gate run (owner's wish), no phone test, no played run; how much each place is worth is a first guess.

@@ -104,3 +104,7 @@ Warehouse, Drop point, Camp, Trading post, Electronics lab, Gunsmith, Quarry, Br
 ### 2026-12-22 · Trips, nests and land
 
 The nests, the trip camp, the three machine parts, scrap piles, bushes, border stones, ferns and boulders are original low-poly meshes made in code (`scripts/view/look/`, `scripts/view/resource_field_view.gd`). New icons in `assets/ui/icons/ui/` (bus, clock, compass, fan, gauge, printer, sprout, sun, swords, tower, train) are from Lucide (lucide-static 1.89.0, ISC, license text in `assets/ui/icons/LICENSE-lucide.txt`).
+
+### 2026-12-22 · Special places of a run
+
+The eleven landmarks (`scripts/view/look/landmarks.gd`) are original low-poly meshes made in code. The icons gem, mountain, signpost and truck in `assets/ui/icons/ui/` are from Lucide (lucide-static 1.89.0, ISC, same license text).

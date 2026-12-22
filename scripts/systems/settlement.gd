@@ -3,6 +3,7 @@ const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Valley = preload("res://scripts/core/valley.gd")
+const Land = preload("res://scripts/sim/sim_land.gd")
 const MAX_SAVED_SITES := 16
 const GRID := 24
 const SECTION := 8
@@ -10,7 +11,7 @@ const LIMIT := 24.0
 const STEP := 2.0
 const HQ := Vector3(0,0,4)
 const GOALS := {"wood":Vector3(-9.65,0,3.5),"scrap":Vector3(11.35,0,0.5),"food":Vector3(-9.65,0,-4.5),"guard":Vector3(3.5,0,-5.5),"gate":Vector3(0,0,-7.5)}
-const REGIONS := {Vector2i(0,0):["Timber reserve","New timber cluster"],Vector2i(1,0):["Watch ridge","Open land"],Vector2i(2,0):["Old yard","Open land"],Vector2i(0,1):["Woodland","Wood workers 15% shorter interval"],Vector2i(1,1):["HQ","Starting settlement"],Vector2i(2,1):["Scrapyard","Scrap workers 15% shorter interval"],Vector2i(0,2):["Farmland","Food workers 15% shorter interval"],Vector2i(1,2):["Warehouse district","Southern depot +20 storage"],Vector2i(2,2):["Salvage yard","New scrap cluster"]}
+## Land 0 only: where the first gatherers of the two far home fields went.
 const EXTRA_GOALS := {Vector2i(0,0):{"wood":Vector3(-13,0,-14.5)},Vector2i(2,2):{"scrap":Vector3(13,0,13.5)}}
 ## Footprints of the three v0.20 buildings (kept exactly); every other building uses its content size.
 const TYPES := {"depot":Vector2i(1,2),"workshop":Vector2i(2,2)}
@@ -22,6 +23,9 @@ const STORE_KINDS := ["depot","warehouse"]
 const CAMP_GOODS := ["wood","scrap","food"]
 var ledger: Ledger
 var cfg: Dictionary
+## Which section is what in this run (sim_land.gd).
+var land: Land
+var extra_goals: Dictionary={}
 var owned := {Vector2i(1,1):true}
 ## Phase A fog: sections the hero has seen. The nine home sections always count as revealed.
 var revealed: Dictionary={}
@@ -58,9 +62,15 @@ var tier:="survivors"
 var paved: Dictionary={}
 var path_scale: Dictionary={}
 
-func _init(stock: Ledger, settings: Dictionary) -> void:
+func _init(stock: Ledger, settings: Dictionary, ground: Land=null) -> void:
 	ledger=stock
 	cfg=settings
+	land=ground
+	if land==null:
+		land=Land.new()
+		land.configure(cfg["content"])
+	if land.number==0:
+		extra_goals=EXTRA_GOALS
 	# Actual static collider bounds; padded navigation and reserved construction cells.
 	_add_static(Rect2(-2,-3.5,4,3))
 	_add_static(Rect2(3.5,3,3,2))
@@ -69,18 +79,25 @@ func _init(stock: Ledger, settings: Dictionary) -> void:
 		_add_static(Rect2(10+i*1.35-0.5,-1.4,1,0.8))
 		_reserve_rect(Rect2(-11+i*1.35-0.6,-6.6,1.2,1.2))
 	_reserve_rect(Rect2(-2.5,1.5,5,5))
-	_reserve_rect(Rect2(6,-14,8,6))
+	if land.number==0: # the old practice yard
+		_reserve_rect(Rect2(6,-14,8,6))
 	for point in GOALS.values():
 		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
 	_reserve_rect(Rect2(-1,-8,2,2))
 	# Protect all six recruit home positions and their approach.
 	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
-	for section in EXTRA_GOALS:
-		for point in EXTRA_GOALS[section].values():
+	for section in extra_goals:
+		for point in extra_goals[section].values():
 			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
+	reserve_places()
 	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
 		blueprints[id]=true
 	_rebuild_nav()
+
+## Nothing is built on a special place.
+func reserve_places() -> void:
+	for c in land.blocked_cells():
+		reserved[c]=true
 
 func _reserve_rect(rect: Rect2) -> void:
 	var low:=Vector2i(maxi(Valley.CELL_MIN,floori((rect.position.x+LIMIT)/STEP)-1),maxi(Valley.CELL_MIN,floori((rect.position.y+LIMIT)/STEP)-1))
@@ -153,13 +170,9 @@ func reveal_around(p: Vector3, radius: float) -> Array:
 		revision+=1
 	return fresh
 
-## A section's name and what it offers (home regions from REGIONS, the valley from Valley.OUTER).
-static func region_info(section: Vector2i) -> Array:
-	if REGIONS.has(section):
-		return REGIONS[section]
-	if Valley.OUTER.has(section):
-		return [Valley.OUTER[section][0],Valley.OUTER[section][2]]
-	return ["Unknown",""]
+## A section's name and what it offers in this run.
+func region_info(section: Vector2i) -> Array:
+	return land.info(section)
 
 ## Why a section cannot be claimed right now ("" when it can): the checklist the claim card shows.
 func claim_problems(section: Vector2i,assigned: bool) -> Array:
@@ -368,10 +381,7 @@ func grant_blueprint(kind: String) -> bool:
 
 ## Which map sections a region tag (farmland, shore) covers.
 func region_sections(tag: String) -> Array:
-	var out:Array=[]
-	for pair in cfg["content"]["buildings"]["region_tags"].get(tag,[]):
-		out.append(Vector2i(int(pair[0]),int(pair[1])))
-	return out
+	return land.tagged(tag)
 
 func building_rect(cells: Array) -> Rect2:
 	var first: Vector2i=cells[0]
@@ -390,15 +400,16 @@ func _goods_text(costs: Dictionary) -> String:
 ## Places where a building was destroyed: anchor -> kind. The same one costs half there, once (what can still be used
 ## lies around), so a town that lost something gets back on its feet.
 var fallen: Dictionary={}
-## What a building costs at this place.
+## What a building costs at this place (less on old foundations too, see sim_land).
 func price(kind: String,anchor: Vector2i,level: int=1) -> Dictionary:
 	var full:=cost(kind,level)
-	if level!=1 or fallen.get(anchor,"")!=kind:
+	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor))
+	if share==1.0:
 		return full
-	var half:={}
+	var less:={}
 	for good in full:
-		half[good]=ceili(float(full[good])*0.5)
-	return half
+		less[good]=ceili(float(full[good])*share)
+	return less
 
 func cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
@@ -1201,7 +1212,7 @@ func place_upgrade_site(cell: Vector2i) -> bool:
 	if not _site_slot_free():
 		return false
 	var id:=upgrade_site_id(kind,item["anchor"],target)
-	if not ledger.reserve_for_site(id,cost(kind,target)):
+	if not ledger.reserve_for_site(id,price(kind,item["anchor"],target)):
 		last_result="Insufficient surplus resources."
 		return false
 	sites.append({"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
@@ -1230,8 +1241,8 @@ func _register_holder(building: Dictionary) -> void:
 func holder_capacity_of(building: Dictionary) -> int:
 	var level:=int(building.get("level",1))
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
-	if building["kind"] in STORE_KINDS and section_of(building["anchor"])==Vector2i(1,2):
-		capacity+=20
+	if building["kind"] in STORE_KINDS:
+		capacity+=land.extra_store(section_of(building["anchor"]))
 	return capacity
 
 ## Remove a site's layout (cells and nav). Materials are handled by the caller.
@@ -1266,13 +1277,27 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	last_result=kind.replace("_"," ").capitalize()+" built."
 	return true
 
+## A building that costs nothing: it came with the land (sim_land).
+func give_building(kind: String,anchor: Vector2i,actors: Array=[]) -> bool:
+	var p:=preview(kind,anchor,false,actors)
+	if not p["ok"]:
+		return false
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":false,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
+	buildings.append(item)
+	for c in item["cells"]:
+		occupied[c]=kind
+	_rebuild_nav()
+	_register_holder(item)
+	revision+=1
+	return true
+
 func destination(role: String,from: Vector3) -> Vector3:
 	var best: Vector3=GOALS.get(role,HQ)
 	var best_path:=worker_path(from,best)
 	var distance:=route_length(from,best_path) if not best_path.is_empty() else INF
-	for section in EXTRA_GOALS:
-		if owned.has(section) and EXTRA_GOALS[section].has(role):
-			var point: Vector3=EXTRA_GOALS[section][role]
+	for section in extra_goals:
+		if owned.has(section) and extra_goals[section].has(role):
+			var point: Vector3=extra_goals[section][role]
 			var candidate:=worker_path(from,point)
 			if not candidate.is_empty() and route_length(from,candidate)<distance:
 				best=point
@@ -1508,8 +1533,8 @@ func is_dropoff(point: Vector3) -> bool:
 func all_goals() -> Array:
 	var result:=GOALS.values()
 	# Preserve access even before the new region is bought.
-	for section in EXTRA_GOALS:
-		result.append_array(EXTRA_GOALS[section].values())
+	for section in extra_goals:
+		result.append_array(extra_goals[section].values())
 	return result
 
 ## A Depot or a Warehouse stands (the town has storage besides HQ).
@@ -1580,7 +1605,7 @@ func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 func depot_capacity(anchor: Vector2i) -> int:
 	var index:=building_at_anchor(anchor)
 	var level:=int(buildings[index].get("level",1)) if index>=0 else 1
-	return int(level_spec("depot",level)["capacity"])+(20 if section_of(anchor)==Vector2i(1,2) else 0)
+	return int(level_spec("depot",level)["capacity"])+land.extra_store(section_of(anchor))
 
 func building_at_anchor(anchor: Vector2i) -> int:
 	for i in range(buildings.size()):
@@ -1589,7 +1614,7 @@ func building_at_anchor(anchor: Vector2i) -> int:
 	return -1
 
 func regional_factor(role: String) -> float:
-	if (role=="wood" and owned.has(Vector2i(0,1))) or (role=="scrap" and owned.has(Vector2i(2,1))) or (role=="food" and owned.has(Vector2i(0,2))):
+	if land.speeds_up(role,owned):
 		return float(cfg["strategy"]["regional_work_factor"])
 	return 1.0
 
@@ -1601,7 +1626,7 @@ static var _proven: Dictionary={}
 var trust_repeat:=false
 
 func _ground_key(sections: Array) -> Array:
-	return [sections,obstacles,calm_nest_centers,calm_nest_radius,nest_sections]
+	return [sections,obstacles,calm_nest_centers,calm_nest_radius,nest_sections,land.regions,land.blocked_cells()]
 
 static func _same_place(a: Dictionary,b: Dictionary) -> bool:
 	return a["kind"]==b["kind"] and a["anchor"]==b["anchor"] and a["rotated"]==b["rotated"] and a["access"]==b["access"]

@@ -76,12 +76,12 @@ static func _weighted(rng: RandomNumberGenerator, weights: Dictionary) -> String
 # --- generation (pure for a seed) --------------------------------------------------------------
 func section_type(s: Vector2i) -> String:
 	if Valley.valid_section(s):
-		return str(Valley.OUTER[s][1]) if Valley.OUTER.has(s) else "home"
+		return "home" if Valley.is_home(s) else sim.settlement.land.type_of(s)
 	return _weighted(_rng(s, "type"), data["types"])
 
 func section_name(s: Vector2i) -> String:
 	if Valley.OUTER.has(s):
-		return str(Valley.OUTER[s][0])
+		return str(sim.settlement.land.info(s)[0])
 	if Valley.is_home(s):
 		return "Home"
 	return str(data["names"].get(section_type(s), "Land"))

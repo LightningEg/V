@@ -12,7 +12,6 @@ const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
 const Bars = preload("res://scripts/world/combat_bars.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
-const Settlement = preload("res://scripts/systems/settlement.gd")
 const NestLook = preload("res://scripts/view/look/nest_look.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const TAP_RADIUS := 3.0
@@ -553,7 +552,7 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"nest_cleared":
 			var nest: Dictionary = sim.nests.nests[int(event["id"])]
-			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), Settlement.region_info(nest["section"])[0]], "✦")
+			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), world.settlement.region_info(nest["section"])[0]], "✦")
 			world.sound.feedback("complete")
 			refresh_nest_views()
 			world._save_soon()
