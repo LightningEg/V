@@ -306,6 +306,10 @@ func _autosave(world: World) -> void:
 	if world.paused_game:
 		world.toggle_pause()
 	_to_dawn(world)
+	# The dawn save is spread over the next frames (copy, check, write), see tests/smooth_tests.gd.
+	world.save_elapsed = world.SAVE_GAP
+	for i in 3:
+		world._save_step()
 	check(FileAccess.file_exists(path), "a dawn writes a save")
 	Save.clear(path)
 	world.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

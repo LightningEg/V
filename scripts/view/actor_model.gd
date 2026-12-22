@@ -141,10 +141,26 @@ func hand() -> Vector3:
 
 var _holder: Node3D
 
+var _skeleton: Skeleton3D
 func skeleton_of() -> Skeleton3D:
-	for node in find_children("*", "Skeleton3D", true, false):
-		return node
-	return null
+	if not is_instance_valid(_skeleton):
+		for node in find_children("*", "Skeleton3D", true, false):
+			_skeleton = node
+			break
+	return _skeleton
+
+## Asleep: nobody can see this figure, so it does not move its limbs (crowd_view.gd).
+var awake := true
+func set_awake(on: bool) -> void:
+	if player == null or awake == on:
+		return
+	awake = on
+	player.active = on
+	var runtime := get_node_or_null("LookRuntime")
+	if runtime != null:
+		runtime.set_process(on)
+	if on and not clip in LOOPING and player.is_playing():
+		player.seek(player.current_animation_length, true) # it fell while nobody looked: it lies there already
 
 ## A mesh fixed to a bone ("head", "chest", "foot.l"): gear, helmets. `slot` names it; null takes it off.
 func dress(slot: String, bone: String, mesh: Mesh, material: Material) -> void:
@@ -262,15 +278,37 @@ func play(name: String, speed: float = 1.0) -> void:
 			return
 	if clip != name:
 		var first := clip.is_empty()
+		var stride := -1.0
+		if STRIDES.has(name) and STRIDES.has(clip) and player.current_animation == clip:
+			stride = player.current_animation_position / player.current_animation_length
 		clip = name
 		PeopleLook.on_clip(self, name)
-		player.play(name, 0.18)
-		if first or name.begins_with("idle"):
-			# Start looping idles at a per-figure phase so crowds never move in lockstep (view-only).
-			var length := player.get_animation(name).length
-			if length > 0.0:
-				player.seek(fmod(float(get_instance_id() % 997) * 0.61, length), true)
+		player.play(name, float(BLENDS.get(name, 0.18)))
+		var length := player.get_animation(name).length
+		if stride >= 0.0:
+			player.seek(stride * length, true) # walk to run and back: the same foot stays in front
+		elif length > 0.0 and ((first and LOOPING.has(name)) or STRIDES.has(name) or name.begins_with("idle")):
+			# Start loops at a per-figure phase so crowds never move in lockstep (view-only).
+			player.seek(fmod(float(get_instance_id() % 997) * 0.61, length), true)
 	player.speed_scale = speed
+
+const STRIDES := ["walk", "run", "carry_walk", "carry_run"]
+## Seconds one clip takes to flow into the next (0.18 for all others).
+const BLENDS := {"idle": 0.25, "idle_shamble": 0.25, "carry_idle": 0.25, "knocked_out": 0.07, "get_up": 0.12, "cheer": 0.2}
+
+## The body's own movement on top of the clip: leaning into a run or a turn, a lunge, the jolt of a hit.
+## `lean` forward and `roll` to the left in radians, `ahead` in metres, `squash` 0..1 (pressed flat).
+var _body: Node3D
+func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0) -> void:
+	if _body == null:
+		if get_child_count() == 0:
+			return
+		_body = get_child(0) as Node3D
+	var size := Vector3.ONE * scale_factor
+	size.y *= 1.0 - squash
+	size.x *= 1.0 + squash * 0.5
+	size.z *= 1.0 + squash * 0.5
+	_body.transform = Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, 0.0, ahead))
 
 ## Attach a static prop (e.g. "res://assets/models/carry/wood.glb", "…/carry/backpack_16.glb") to a rig socket
 ## ("back", "hand_r", "head"). Replaces whatever was attached to that socket before; pass "" to clear it.

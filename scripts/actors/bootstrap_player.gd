@@ -70,6 +70,9 @@ func strike(look: String,windup: float,recover: float) -> bool:
 	_tool_time=0.0
 	_hold(_weapon)
 	_swings+=1
+	_blow_time=0.0
+	_blow_windup=maxf(0.04,windup)
+	_blow_push=0.2 if look=="slash" else (-0.16 if look=="spread" else -0.08)
 	var back:=look=="slash" and _swings%2==0
 	var view:=_model()
 	if view!=null and view.arms()!=null:
@@ -79,6 +82,7 @@ func strike(look: String,windup: float,recover: float) -> bool:
 
 func hurt(from: Vector3) -> void:
 	_flash=0.1
+	_jolt=1.0
 	var view:=_model()
 	if view!=null and view.arms()!=null:
 		view.arms().flinch((hero.position-from).rotated(Vector3.UP,-rotation.y-PI),1.0)
@@ -198,8 +202,42 @@ func sync_view(ahead_seconds: float = 0.0, delta: float = 0.0) -> void:
 		_offset = Vector3.ZERO
 	_seen_hero = hero.position
 	global_position = target
+	var before := _heading
 	_turn(delta)
 	_pose_figure()
+	if delta > 0.0:
+		_pose_whole(delta, angle_difference(before, _heading) / delta)
+
+## Leans into a run and its turns, steps into a blow and gives way to the kick of a gun or a hit.
+var _lean := 0.0
+var _roll := 0.0
+var _jolt := 0.0
+var _blow_time := -1.0
+var _blow_windup := 0.1
+var _blow_push := 0.0
+func _pose_whole(delta: float, turning: float) -> void:
+	var view := _model()
+	if view == null:
+		return
+	var pace := Vector2(hero.velocity.x, hero.velocity.z).length()
+	var ease_in := 1.0 - exp(-delta * 9.0)
+	_lean = lerpf(_lean, clampf(pace * 0.028, 0.0, 0.16) * (-0.6 if _back else 1.0), ease_in)
+	_roll = lerpf(_roll, clampf(-turning * pace * 0.008, -0.2, 0.2), ease_in)
+	_jolt = maxf(0.0, _jolt - delta * 5.0)
+	var ahead := 0.0
+	var bend := 0.0
+	if _blow_time >= 0.0:
+		_blow_time += delta
+		var u := _blow_time / _blow_windup
+		if u < 1.0:
+			ahead = -0.35 * _blow_push * u if _blow_push > 0.0 else 0.0
+		else:
+			var v := clampf((_blow_time - _blow_windup) / 0.28, 0.0, 1.0)
+			ahead = _blow_push * (1.0 - v) * (1.0 - v)
+			bend = ahead * 0.6
+			if v >= 1.0:
+				_blow_time = -1.0
+	view.pose_body(_lean + bend - _jolt * _jolt * 0.16, _roll, ahead - _jolt * _jolt * 0.08, _jolt * _jolt * 0.08)
 
 ## The legs go where the hero goes, the upper body looks at whoever is being hit; stepping back runs backward.
 func _turn(delta: float) -> void:

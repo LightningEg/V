@@ -11,6 +11,7 @@ extends Node
 ## fog_mesh()/fog_material() for the fog covers, set_grid_visible().
 const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Valley := preload("res://scripts/core/valley.gd")
+const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
 
 ## Sky and haze colours (day). The horizon colour is also the distance-fog colour, so far land
 ## melts into the sky. Derived from the palette: cream / concrete_light toward storage_bluegrey_lt.
@@ -49,11 +50,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 uniform float winter = 0.0;
 varying vec3 wpos;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
-}
+NOISE
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec3 c = COLOR.rgb;
@@ -77,12 +74,7 @@ uniform float height = 3.7;
 uniform float dim = 1.0;
 varying vec3 wpos;
 varying float edge;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
-}
-float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 3; i++){ v += a * noise(p); p *= 2.07; a *= 0.5; } return v; }
+NOISE
 void vertex(){
 	edge = UV.x;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -289,9 +281,7 @@ func _build_rim() -> MeshInstance3D:
 	inst.mesh = mesh
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rim_mat = ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = RIM_SHADER
-	_rim_mat.shader = sh
+	_rim_mat.shader = SoftNoise.shader(RIM_SHADER)
 	inst.material_override = _rim_mat
 	return inst
 
@@ -321,9 +311,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color
 static func fog_material() -> ShaderMaterial:
 	if _haze_mat == null:
 		_haze_mat = ShaderMaterial.new()
-		var sh := Shader.new()
-		sh.code = HAZE_SHADER
-		_haze_mat.shader = sh
+		_haze_mat.shader = SoftNoise.shader(HAZE_SHADER)
 		_haze_mat.set_shader_parameter("height", HAZE_HEIGHT)
 	return _haze_mat
 

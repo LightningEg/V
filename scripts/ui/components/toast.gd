@@ -102,7 +102,10 @@ func clear() -> void:
 func _render() -> void:
 	var caption := str(active["text"])
 	if int(active["count"]) > 0:
-		caption = caption % int(active["count"])
+		if caption.contains("%d"):
+			caption = caption % int(active["count"])
+		elif int(active["count"]) > 1:
+			caption += " (×%d)" % int(active["count"])
 	line.text = "%s  %s" % [active["icon"], caption]
 
 func _show_item(item: Dictionary) -> void:

@@ -178,7 +178,9 @@ func _sync() -> void:
 func _pose_figure(delta: float=0.0) -> void:
 	if _figure is ActorModel:
 		var view:=_figure as ActorModel
+		var was: float=view.rotation.y
 		var moved: float=view.face_movement(_shown)
+		_cheer=maxf(0.0,_cheer-delta)
 		var ground_speed: float=moved/delta if delta>0.0 else 0.0
 		var carrying: bool=cargo>0
 		var name:="idle_2" if recruit_id%3==1 else "idle"
@@ -199,14 +201,33 @@ func _pose_figure(delta: float=0.0) -> void:
 			name="build"
 		elif carrying:
 			name="carry_idle"
+		elif _cheer>0.0 and name.begins_with("idle"):
+			name="cheer"
 		if _at_wall != Vector3.INF and moved<=0.002:
 			view.face_direction(_at_wall)
+		if delta>0.0: # turns instead of snapping round, and leans a little into the way and the turn
+			var turn: float=angle_difference(was,view.rotation.y)*(1.0-exp(-delta*12.0))
+			view.rotation.y=was+turn
+			_lean=lerpf(_lean,clampf(ground_speed*0.03,0.0,0.12) if name.contains("walk") or name.contains("run") else 0.0,1.0-exp(-delta*8.0))
+			_roll=lerpf(_roll,clampf(-turn/delta*0.02,-0.14,0.14) if _lean>0.02 else 0.0,1.0-exp(-delta*8.0))
+			if view.awake:
+				view.pose_body(_lean,_roll)
 		view.play(name,speed)
 	else:
 		Art.pose(_figure, _shown)
 
+var _lean:=0.0
+var _roll:=0.0
+var _cheer:=0.0
+## Whoever has nothing in hand throws the arms up (a beaten attack).
+func cheer(seconds: float) -> void:
+	_cheer=seconds
+
 func _process(delta: float) -> void:
 	if _figure == null:
+		return
+	if not visible: # inside a house
+		_shown = sim.position
 		return
 	# Interpolate the figure toward the 10 Hz sim position; the node itself
 	# always sits at the authoritative position.
