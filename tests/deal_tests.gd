@@ -69,7 +69,7 @@ func _trips() -> void:
 	post(sim)
 	var selling := ""
 	for row in sim.dealer.view()["sell"]:
-		if row["have"] > 0 and int(row["price"]) > 4 and selling == "":
+		if row["good"] in ["planks", "scrap"] and selling == "": # a good they take plenty of
 			selling = row["good"]
 	var buying := str(sim.dealer.view()["buy"].filter(func(row): return row["good"] != selling)[0]["good"])
 	check(deal(sim, {"action": "good", "good": selling, "side": "sell"})["ok"] and sim.dealer.traders().size() == 1, "one tap sells %s and somebody becomes a Trader" % selling)
