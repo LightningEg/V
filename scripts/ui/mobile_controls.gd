@@ -17,6 +17,8 @@ var order_button: Button
 ## Owner, 2026-12-17: cargo goes into storage only on this tap (HQ pad or a depot).
 var deposit_button: Button
 var _buttons: VBoxContainer
+## Buttons of the HUD a second finger may press while the first one holds the stick: the quick strip, the attack chip.
+var others: Array[Button]=[]
 var _touches: Dictionary={}
 var _navigation_inset := 0.0
 var _context_action := "retreat"
@@ -125,11 +127,13 @@ func _apply_safe_area() -> void:
 # first controls the joystick. Mouse-emulated duplicates are swallowed only
 # over the gameplay action buttons; ordinary menu controls remain unaffected.
 func _button_at(point: Vector2) -> Button:
-	if not _buttons.visible:
-		return null
-	for child in _buttons.get_children():
-		var b:=child as Button
-		if b!=null and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
+	if _buttons.visible:
+		for child in _buttons.get_children():
+			var b:=child as Button
+			if b!=null and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(point):
+				return b
+	for b in others:
+		if b.is_visible_in_tree() and b.get_global_rect().has_point(point) and not joystick.over_ui(point):
 			return b
 	return null
 

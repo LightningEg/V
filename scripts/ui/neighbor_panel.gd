@@ -14,6 +14,8 @@ var order_steps: Callable = Callable()
 var title: Label
 var pips: HBoxContainer
 var bag: Label
+## What its friendship brings when a wave comes.
+var fighters: HBoxContainer
 var plus: Button
 var sells: VBoxContainer
 var buys: VBoxContainer
@@ -41,6 +43,8 @@ func _init() -> void:
 	plus.name = "NewTrade"
 	plus.tooltip_text = "New trade"
 	plus.hide()
+	fighters = Kit.row(self, 6)
+	fighters.name = "Fighters"
 	message = Kit.label(self, "", 16, Kit.WARN, true)
 	message.hide()
 	order_box = Kit.column(self, 8)
@@ -56,6 +60,16 @@ func _section(caption: String) -> VBoxContainer:
 func set_message(text: String) -> void:
 	message.text = text
 	message.visible = not text.is_empty()
+
+## Friends fight for you: {icon, text, on}, {} for a village that sends nobody. Also on the village's card.
+static func defence(sim, id: String) -> Dictionary:
+	if sim == null or not sim.raids.enabled or not sim.raids.rules()["friends"].has(id):
+		return {}
+	var rule: Dictionary = sim.guards.rule(str(sim.raids.rules()["friends"][id]))
+	var many: int = sim.neighbors.friend_level(id)
+	if many == 0:
+		return {"icon": str(rule["icon"]), "text": "Friendly: 1 %s in every attack" % rule["name"], "on": false}
+	return {"icon": str(rule["icon"]), "text": "Sends %d %s%s in every attack" % [many, rule["name"], "" if many == 1 else "s"], "on": true}
 
 ## One good: [picture] Food  4 [coin]  [Buy 1] [Buy 5]. The price is green when it is a good deal for you.
 func _line(parent: Control, art: Texture2D, caption: String, price: int, color: Color) -> HBoxContainer:
@@ -97,6 +111,12 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 	title.text = str(snapshot["name"])
 	Kit.clear(pips)
 	Kit.hearts(pips, str(snapshot["friend"]).count("●"))
+	var help := defence(_sim, id)
+	Kit.clear(fighters)
+	fighters.visible = not help.is_empty()
+	if not help.is_empty():
+		Kit.picture(fighters, Kit.texture(help["icon"]), 20, Kit.GOOD if help["on"] else Kit.QUIET)
+		Kit.label(fighters, help["text"], 15, Kit.TEXT if help["on"] else Kit.QUIET)
 	bag.text = "%d/%d" % [snapshot["pack"], snapshot["capacity"]]
 	for box in [sells, buys, blueprints, order_box]:
 		Kit.clear(box)

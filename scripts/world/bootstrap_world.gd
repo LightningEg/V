@@ -414,7 +414,9 @@ func _ready() -> void:
 		hud.close_menu()
 		world_map.toggle(self))
 	hud.goal_requested.connect(_show_goal_card)
-	hud.raid_requested.connect(func(): world_gear.run({"cmd":"raid","action":"bring"}))
+	hud.raid_requested.connect(func(action: String): world_gear.run({"cmd":"raid","action":action}))
+	hud.weapon_requested.connect(func(item: int): world_gear.run({"cmd":"gear","action":"wear","id":item,"guard":0}))
+	hud.gear_requested.connect(func(slot: String): set_management(true,"gear"); gear_panel.show_slot(slot); _update_hud())
 	world_map.setup(self)
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
@@ -530,6 +532,8 @@ func _ready() -> void:
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
+	mobile.others.append_array(hud.strip.tiles)
+	mobile.others.append(hud.attack_button)
 	mobile.moved.connect(func(value: Vector2):
 		player.touch_intent = value
 		# Steering puts a pop-up away.
@@ -1316,9 +1320,7 @@ func _update_hud() -> void:
 	player.set_equipment(strategy.bag,str(sim.gear.weapon()["kind"]),str(sim.gear.items[on["armour"]]["kind"]) if on["armour"]>0 else "",str(sim.gear.items[on["shoes"]]["kind"]) if on["shoes"]>0 else "")
 	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
 	var needs: int = town_needs.rows(sim).size() if free_play and not (guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
-	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "carry": inventory.cargo_total(), "cap": inventory.cargo_capacity,
-		"stored": inventory.stock_total(), "storage_cap": inventory.storage_capacity, "fighting": encounter_active, "building": build_mode.active, "needs": needs,
-		"ammo": "%d ammo" % strategy.ammo_total() if int(sim.gear.weapon().get("ammo",0))>0 or str(sim.gear.weapon()["kind"])=="club" else ""})
+	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "fighting": encounter_active, "building": build_mode.active, "needs": needs})
 	hud.update_attack(sim.raids.view())
 	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
 	# Closed pop-ups cost nothing; open ones are read twice a second.
@@ -1374,6 +1376,9 @@ func _update_hud() -> void:
 	_apply_touch_sizes()
 	_refresh_route_markers()
 	hud.tabs.visible = not guide_open and not build_mode.active
+	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	if hud.strip.visible:
+		hud.strip.refresh(sim, text_scale())
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")

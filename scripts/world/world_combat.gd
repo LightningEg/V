@@ -403,9 +403,8 @@ func _frame_arrow() -> void:
 var _arrow_tick := -1
 var _arrow_goal := Vector3.INF
 func _attack_goal() -> Vector3:
-	var view: Dictionary = sim.raids.view()
 	var goal := Vector3.INF
-	if view["here"]:
+	if sim.raids.here():
 		var best := INF
 		for unit in sim.raids.units:
 			var d: float = unit.position.distance_to(sim.hero.position)
@@ -416,7 +415,7 @@ func _attack_goal() -> Vector3:
 			goal = _raid_at
 		elif best < 9.0:
 			goal = Vector3.INF
-	elif view["on"] and view["wait"] < 25.0:
+	elif sim.raids.enabled and sim.raids.wait < 25.0:
 		goal = sim.raids.spawn_point()
 	return goal
 
@@ -523,23 +522,33 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push("Your wall moved out with the land", "✦")
 			world.sound.feedback("complete")
 		"raid_warning":
-			world.hud.toast.push("Attack from the %s soon" % side_text(event["side"]), "⚔")
+			var leader: String = sim.raids.view()["boss"]
+			world.hud.toast.push("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
 			world.sound.feedback("alarm")
 		"raid_started":
 			_raid_at = event["position"]
 			world.hud.toast.push("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
+			_friends_came()
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:
 				world._stop_observation("Attack.", false)
 			world._save_soon()
 		"raid_over":
 			_raid_at = Vector3.INF
+			var lost := int(event["lost"])
+			# What fell one by one is in the sum below; the result must not wait behind it.
+			world.hud.toast.dismiss_key("fell")
 			if event["won"]:
-				world.hud.toast.push("Beaten back · +%d coins" % int(event["coins"]), "✦")
+				var boss := str(event["boss"])
+				world.hud.toast.push("%s · +%d coins" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"])], "✦", "", 0, event["goods"])
 				world.sound.feedback("complete")
 				_cheer()
+			elif event["paid"]:
+				world.hud.toast.push("Paid. They stay away", "✦")
 			else:
-				world.hud.toast.push("They are gone. %d buildings lost" % int(event["lost"]), "⚔")
+				world.hud.toast.push("They are gone", "⚔")
+			if lost > 0:
+				world.hud.toast.push("%s lost. The next attack comes later" % ("1 building" if lost == 1 else "%d buildings" % lost), "⚔")
 			world._sync_buildings()
 			world._save_soon()
 		"nest_cleared":
@@ -554,6 +563,18 @@ func apply_event(event: Dictionary) -> bool:
 		_:
 			return false
 	return true
+
+## Villages that are Friendly send fighters when a wave comes: one line for all of them.
+func _friends_came() -> void:
+	var villages: PackedStringArray = []
+	var many := 0
+	for village in sim.raids.rules()["friends"]:
+		var sent: int = sim.guards.units.filter(func(g): return g.stay == "friend" and g.kind == sim.raids.rules()["friends"][village]).size()
+		if sent > 0:
+			many += sent
+			villages.append(str(sim.neighbors.def(village)["name"]))
+	if many > 0:
+		world.hud.toast.push("%s send%s %d fighter%s" % [" and ".join(villages), "s" if villages.size() == 1 else "", many, "" if many == 1 else "s"], "⚑")
 
 ## The attack is beaten: guards and whoever stands about throw their arms up.
 func _cheer() -> void:

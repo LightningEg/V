@@ -6,6 +6,7 @@ const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
 
 static func name_of(kind: String) -> String:
@@ -325,6 +326,9 @@ static func village(world, id: String) -> Dictionary:
 		more.append("Wants " + ", ".join(wants))
 	var opened: bool = nb.opened(id)
 	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk to its stall to trade."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var help: Dictionary = NeighborPanel.defence(world.sim, id)
+	if not help.is_empty():
+		model["facts"] = [{"icon": help["icon"], "text": help["text"], "tint": Kit.GOOD if help["on"] else Kit.QUIET}]
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}

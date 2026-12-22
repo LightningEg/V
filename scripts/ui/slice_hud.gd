@@ -8,11 +8,16 @@ const ReleaseGate=preload("res://scripts/core/release_gate.gd")
 const DawnCard=preload("res://scripts/ui/dawn_card.gd")
 const MiniMap=preload("res://scripts/ui/mini_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
+const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
+const AttackPage=preload("res://scripts/ui/attack_page.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
 var dawn_card: DawnCard
 var dawn_button: Button
-## "Bring them now" on the attack page.
-signal raid_requested
+## A button of the attack page: "bring", "pay", "help" or "ammo".
+signal raid_requested(action: String)
+## The quick strip: take this weapon in hand, or open Gear on a slot.
+signal weapon_requested(item: int)
+signal gear_requested(slot: String)
 signal dawn_command
 signal free_play_command
 signal map_requested
@@ -25,12 +30,10 @@ var mini_map: MiniMap
 var right_stack: VBoxContainer
 var resume_button: Button
 var clock_chip: Button
-var bag_chip: Button
 var needs_chip: Button
-var stock_chip: Button
-var stock_fill: ProgressBar
+## What the hero and the town have, above the bottom bar.
+var strip: QuickStrip
 var _clock_text: Label
-var _bag_text: Label
 var _needs_text: Label
 var _pause_picture: TextureRect
 var _paused := false
@@ -39,8 +42,9 @@ var _top: Dictionary = {}
 var attack_button: Button
 var _attack: Dictionary = {}
 var _attack_labels: Dictionary = {}
-var _attack_key := ""
-var _bring: Button
+var _attack_key: Array = []
+var attack_page: AttackPage
+var _text_percent := 100
 ## Close to the mini map's right edge.
 const STACK_LEFT := 132.0
 signal inventory_requested
@@ -120,7 +124,6 @@ var speed_button: Button
 var sound_button: Button
 var health: ProgressBar
 var health_row: HBoxContainer
-var ammo_line: Label
 var objective_line: Label
 var interaction_line: Label
 var toast: Toast
@@ -172,6 +175,18 @@ func _ready() -> void:
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
 		tab_buttons[key] = button
+	strip = QuickStrip.new()
+	strip.name = "QuickStrip"
+	add_child(strip)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	strip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	strip.weapon_picked.connect(func(item: int): close_menu(); weapon_requested.emit(item))
+	strip.gear_requested.connect(func(slot: String): close_menu(); gear_requested.emit(slot))
+	strip.store_requested.connect(func(source: String):
+		if inventory_open() and inventory_source == source:
+			close_menu()
+		else:
+			open_inventory(source))
 	skills_badge = Label.new()
 	skills_badge.add_theme_font_size_override("font_size", 15)
 	skills_badge.add_theme_color_override("font_color", Kit.INK)
@@ -253,29 +268,14 @@ func _build_chips() -> void:
 	_pause_picture = Kit.picture(clock, Kit.texture("pause"), 22, Kit.COIN)
 	_pause_picture.hide()
 	_clock_text = Kit.label(clock, "1", 17)
-	var bag := _chip(92, "Backpack", func(): open_inventory("cargo"))
-	bag_chip = bag.get_parent()
-	Kit.picture(bag, Kit.texture("backpack"), 22)
-	_bag_text = Kit.label(bag, "", 17)
 	var needs := _chip(64, "What your town needs", func(): needs_requested.emit())
 	needs_chip = needs.get_parent()
 	Kit.picture(needs, Kit.texture("triangle-alert"), 22, Kit.WARN)
 	_needs_text = Kit.label(needs, "", 17)
-	var stock := _chip(48, "Storage", func(): open_inventory("stock"))
-	stock_chip = stock.get_parent()
-	Kit.picture(stock, Kit.texture("package"), 24)
-	stock_fill = _bar(stock_chip, Kit.GOOD)
-	stock_fill.custom_minimum_size = Vector2(0, 4)
-	stock_fill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	stock_fill.offset_left = 7
-	stock_fill.offset_right = -7
-	stock_fill.offset_top = -9
-	stock_fill.offset_bottom = -5
 	var more := _chip(48, "Menu", toggle_menu)
 	menu_button = more.get_parent()
 	Kit.picture(more, Kit.texture("menu"), 24)
-	for chip in [bag_chip, needs_chip]:
-		chip.hide()
+	needs_chip.hide()
 
 func _build_stack() -> void:
 	right_stack = VBoxContainer.new()
@@ -291,10 +291,11 @@ func _build_stack() -> void:
 	threat.alignment = BoxContainer.ALIGNMENT_CENTER
 	_attack_labels["icon"] = Kit.picture(threat, Kit.texture("skull"), 22, Kit.WARN)
 	_attack_labels["when"] = Kit.label(threat, "", 18)
-	_attack_labels["side_icon"] = Kit.picture(threat, Kit.texture("navigation"), 18, Kit.QUIET)
+	_attack_labels["side_icon"] = Kit.arrow(threat, 18, Kit.QUIET)
 	_attack_labels["side"] = Kit.label(threat, "", 16, Kit.QUIET)
 	_attack_labels["power_icon"] = Kit.picture(threat, Kit.texture("swords"), 18, Kit.QUIET)
 	_attack_labels["power"] = Kit.label(threat, "", 17)
+	_attack_labels["boss"] = Kit.label(threat, "Boss", 17, AttackPage.BOSS)
 	threat.minimum_size_changed.connect(func(): attack_button.custom_minimum_size.x = ceilf(threat.get_combined_minimum_size().x) + 22.0)
 	attack_button.hide()
 	health_row = Kit.row(right_stack, 6)
@@ -304,10 +305,6 @@ func _build_stack() -> void:
 	health.custom_minimum_size = Vector2(200, 14)
 	health.size_flags_horizontal = Control.SIZE_SHRINK_END
 	health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ammo_line = _line(health_row, "", 16, Color("#f0cd6a"))
-	ammo_line.clip_text = false
-	ammo_line.add_theme_color_override("font_outline_color", Color("#0d201b"))
-	ammo_line.add_theme_constant_override("outline_size", 5)
 	health_row.hide()
 	# The whole goal row is the button.
 	goal_row = _button(right_stack, "", func(): goal_requested.emit(), 48)
@@ -369,7 +366,6 @@ func _build_menu() -> void:
 		pages.add_child(page)
 		_menu_pages[key] = page
 	var home: VBoxContainer = _menu_pages["home"]
-	menu_buttons["hero"] = _button(home, "Gear", func(): close_menu(); panel_requested.emit("gear"), 48)
 	menu_buttons["trips"] = _button(home, "Trips", func(): close_menu(); panel_requested.emit("trips"), 48)
 	menu_buttons["trips"].hide()
 	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
@@ -377,7 +373,11 @@ func _build_menu() -> void:
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
 	_build_inventory(_menu_pages.inventory)
 	_build_clock(_menu_pages.clock)
-	_build_attack(_menu_pages.attack)
+	attack_page = AttackPage.new()
+	_menu_pages.attack.add_child(attack_page)
+	attack_page.closed.connect(close_menu)
+	attack_page.asked.connect(func(action: String): raid_requested.emit(action))
+	attack_page.minimum_size_changed.connect(_fit_attack)
 	var settings: VBoxContainer = _menu_pages["settings"]
 	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
@@ -406,53 +406,49 @@ func _build_clock(page: VBoxContainer) -> void:
 	speed_button = Kit.button(row, "1×", func(): speed_command.emit())
 	speed_button.tooltip_text = "Speed"
 
-## The attack page: side, time, strength, and calling them early.
-func _build_attack(page: VBoxContainer) -> void:
-	_attack_labels["title"] = Kit.label(page, "Next attack", 20, Kit.TITLE)
-	for row in [["clock", "at"], ["navigation", "from"], ["swords", "how"], ["shield", "won"]]:
-		var line := Kit.row(page, 8)
-		Kit.picture(line, Kit.texture(row[0]), 22, Kit.QUIET)
-		_attack_labels[row[1]] = Kit.label(line, "", 17)
-	_bring = Kit.button(page, "Bring them now", func(): close_menu(); raid_requested.emit(), false, Kit.texture("fast-forward"))
-	_bring.name = "Bring"
-	var gain := Kit.row(page, 6)
-	Kit.label(gain, "Calling early pays", 15, Kit.QUIET)
-	_attack_labels["coins"] = Kit.coins(gain, "").get_child(1)
-
-const SIDE_TURN := {"north": 0.0, "east": 90.0, "south": 180.0, "west": 270.0}
+## The chip of the next attack; its page is attack_page.gd.
+const SIDE_TURN := AttackPage.SIDE_TURN
 func update_attack(view: Dictionary) -> void:
+	_attack = view
+	if attack_open():
+		attack_page.refresh(view)
+	var here: bool = view["here"]
+	var boss := str(view["boss"]) if view["party"].has(view["boss"]) else ""
 	var seconds := ceili(float(view["wait"]))
-	var key := var_to_str([view["on"], view["here"], seconds, view["side"], view["points"], view["left"], view["coins"], view["beaten"], menu.visible])
+	var key := [view["on"], here, seconds, view["side"], view["points"], view["left"], boss, view["soon"]]
 	if key == _attack_key:
 		return
 	_attack_key = key
 	attack_button.visible = view["on"]
-	var here: bool = view["here"]
-	var when := "%d:%02d" % [seconds / 60, seconds % 60]
 	var side := str(view["side"])
-	_attack_labels["when"].text = "%d left" % int(view["left"]) if here else when
+	_attack_labels["when"].text = "%d left" % int(view["left"]) if here else "%d:%02d" % [seconds / 60, seconds % 60]
 	_attack_labels["side"].text = side.left(1).to_upper()
-	_attack_labels["side_icon"].pivot_offset = Vector2(9, 9)
 	_attack_labels["side_icon"].rotation = deg_to_rad(SIDE_TURN[side] - 45.0)
 	_attack_labels["power"].text = str(int(view["points"]))
-	for part in ["side", "side_icon", "power", "power_icon"]:
-		_attack_labels[part].visible = not here
+	_attack_labels["side"].visible = not here
+	_attack_labels["side_icon"].get_parent().visible = not here
+	for part in ["power", "power_icon"]:
+		_attack_labels[part].visible = not here and boss == ""
+	_attack_labels["boss"].visible = boss != "" and not here
 	var state := 2 if here else (1 if view["soon"] else 0)
-	if int(attack_button.get_meta("state", -1)) != state:
-		attack_button.set_meta("state", state)
+	var look := "%d%s" % [state, boss]
+	if str(attack_button.get_meta("state", "")) != look:
+		attack_button.set_meta("state", look)
 		var fill: Color = [Color(0.09, 0.18, 0.14, 0.92), Color("#5a4420"), Color("#7a2f24")][state]
 		var edge: Color = [Color("#71856d"), Kit.WARN, Color("#ff9a80")][state]
-		for look in ["normal", "hover", "pressed"]:
-			attack_button.add_theme_stylebox_override(look, Kit.skin(fill, edge, 10, 1 if state == 0 else 2, 6))
-		_attack_labels["icon"].self_modulate = [Kit.QUIET, Kit.WARN, Color.WHITE][state]
-	_attack_labels["title"].text = "Attack!" if here else "Next attack"
-	_attack_labels["at"].text = "%d left" % int(view["left"]) if here else "in " + when
-	_attack_labels["from"].text = "from the " + side
-	_attack_labels["how"].text = "Strength %d" % int(view["points"])
-	_attack_labels["won"].text = "%d beaten" % int(view["beaten"])
-	_attack_labels["coins"].text = "+%d" % int(view["coins"])
-	_attack_labels["coins"].get_parent().get_parent().visible = not here and int(view["coins"]) > 0
-	_bring.visible = not here
+		for kind in ["normal", "hover", "pressed"]:
+			attack_button.add_theme_stylebox_override(kind, Kit.skin(fill, edge, 10, 1 if state == 0 else 2, 6))
+		_attack_labels["icon"].texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
+		_attack_labels["icon"].custom_minimum_size = Vector2(28, 28) if boss != "" else Vector2(22, 22)
+		_attack_labels["icon"].self_modulate = Color.WHITE if boss != "" else [Kit.QUIET, Kit.WARN, Color.WHITE][state]
+
+func attack_open() -> bool:
+	return menu.visible and _menu_page == "attack"
+
+func _fit_attack() -> void:
+	if attack_open():
+		menu.reset_size()
+		_place_menu_horizontally()
 
 ## Storage and backpack: pictures and numbers; one card below for the tapped good.
 func _build_inventory(page: VBoxContainer) -> void:
@@ -652,8 +648,12 @@ func toggle_menu() -> void:
 
 ## Every pop-up opens on top of everything else, with the closing shade right below it.
 func _open_page(page: String) -> void:
+	if page == "attack" and not _attack.is_empty():
+		attack_page.open(_attack)
 	_show_menu_page(page)
 	move_child(menu_shade, -1)
+	# The strip stays in reach: from the backpack to the storage is one tap too.
+	move_child(strip, -1)
 	move_child(menu, -1)
 	menu.show()
 
@@ -676,10 +676,16 @@ func _place_menu_horizontally() -> void:
 	var width := MENU_WIDTH
 	if _menu_page == "inventory":
 		width = minf(516.0, get_viewport().get_visible_rect().size.x - m.x - m.z)
+	elif _menu_page == "attack":
+		width = minf(420.0 if _text_percent <= 115 else 516.0, get_viewport().get_visible_rect().size.x - m.x - m.z)
 	menu.offset_left = -m.z - width
 
 func navigation_height() -> float:
-	return tabs.get_combined_minimum_size().y + 8.0 if tabs.visible else 0.0
+	if not tabs.visible:
+		return 0.0
+	return tabs.get_combined_minimum_size().y + 8.0 + (strip.get_combined_minimum_size().y + STRIP_GAP if strip.visible else 0.0)
+
+const STRIP_GAP := 6.0
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -705,11 +711,11 @@ func _button(parent: Control, caption: String, callback: Callable, h: int) -> Bu
 	parent.add_child(button)
 	return button
 
-## Show what the town has earned (M2-11): bottom-bar buttons and the stock chip.
+## Show what the town has earned (M2-11): bottom-bar buttons and the storage on the strip.
 ## A button that appears fades in over 200 ms.
 func apply_reveal(keys: Dictionary) -> void:
 	revealed = keys
-	_top = {}
+	strip.storage_shown = keys.has("storage")
 	for key in ["routes", "skills", "facts"]:
 		var wanted: bool = keys.has("trade" if key == "routes" else key)
 		var button: Button = tab_buttons.get(key)
@@ -743,8 +749,7 @@ func stop_pulse() -> void:
 			button.pressed.disconnect(stop_pulse)
 	pulse_key = ""
 
-## The chips and the health bar: {hp, max_hp, carry, cap, stored, storage_cap, fighting, ammo: String, needs: int,
-## building}. Nothing happens when nothing changed, so the HUD tick costs nothing.
+## The chips and the health bar: {hp, max_hp, fighting, needs: int, building}. Nothing happens when nothing changed, so the HUD tick costs nothing.
 func update_top(state: Dictionary) -> void:
 	if state == _top:
 		return
@@ -755,18 +760,8 @@ func update_top(state: Dictionary) -> void:
 	health.value = int(state["hp"])
 	health.tooltip_text = "Health %d/%d" % [state["hp"], state["max_hp"]]
 	(health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color("#dc927b") if int(state["hp"]) <= int(state["max_hp"]) * 0.35 else Color("#5fa37c")
-	ammo_line.text = str(state["ammo"])
-	ammo_line.visible = state["fighting"] and ammo_line.text != ""
-	bag_chip.visible = calm and int(state["carry"]) > 0
-	_bag_text.text = "%d/%d" % [state["carry"], state["cap"]]
-	_bag_text.add_theme_color_override("font_color", Color("#f2ce85") if int(state["carry"]) >= int(state["cap"]) else Kit.TEXT)
 	needs_chip.visible = calm and int(state["needs"]) > 0
 	_needs_text.text = str(state["needs"])
-	stock_chip.visible = (revealed == null or revealed.has("storage"))
-	stock_fill.max_value = maxi(1, int(state["storage_cap"]))
-	stock_fill.value = int(state["stored"])
-	stock_chip.tooltip_text = "Storage %d/%d" % [state["stored"], state["storage_cap"]]
-	(stock_fill.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = _fill_color(int(state["stored"]), int(state["storage_cap"]))
 
 ## A skill can be learned now.
 func update_skills_badge(on: bool) -> void:
@@ -897,6 +892,9 @@ func _apply_safe_area() -> void:
 	tabs.offset_bottom = -m.w
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	cache_panel.offset_bottom = -m.w
+	strip.offset_left = m.x
+	strip.offset_right = -m.z
+	strip.room = get_viewport().get_visible_rect().size.x - m.x - m.z
 	_place_menu_horizontally()
 	position_tabs()
 
@@ -922,6 +920,9 @@ func set_legacy_tabs(show_legacy: bool) -> void:
 func position_tabs() -> void:
 	menu.offset_top = top_panel.offset_top + 54.0
 	var m := SafeArea.margins(get_viewport())
+	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
+	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
+	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
 	interaction_pill.offset_left = m.x
 	interaction_pill.offset_right = -m.z - (128.0 if side_buttons else 0.0)
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
@@ -930,6 +931,7 @@ func position_tabs() -> void:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
 func set_text_size(percent: int) -> void:
+	_text_percent = percent
 	text_button.text = "Text size: %d%%" % percent
 
 func set_dawn_card(on: bool) -> void:

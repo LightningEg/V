@@ -21,6 +21,64 @@ func check(ok: bool, caption: String) -> void:
 		fail += 1
 		printerr("FAIL: ", caption)
 
+## The row above the bottom bar: every weapon, armour, shoes, backpack and storage, one tap each, never wider than the screen.
+func _quick_strip(world) -> void:
+	var strip = world.hud.strip
+	var sim = world.sim
+	var old: Dictionary = sim.gear.snapshot()
+	for kind in ["spear", "hammer", "rifle", "boots"]:
+		sim.gear.add(kind)
+	sim.inventory._cargo["wood"] = 5
+	strip.refresh(sim, 1.0)
+	check(strip.weapons.filter(func(b): return b.visible).size() == 4 and strip.weapons[0].get_meta("held") and strip.text_of(strip.weapons[3]) == str(sim.strategy.ammo_total()), "the strip has a tile for each weapon; the gun says how much ammo there is")
+	check(strip.text_of(strip.bag) == "5/%d" % sim.inventory.cargo_capacity and strip.text_of(strip.store) == str(sim.inventory.stock_total()), "and how full the backpack and the storage are")
+	var spear := int(strip.weapons[1].get_meta("item"))
+	strip.weapons[1].pressed.emit()
+	check(int(sim.gear.worn["weapon"]) == spear, "one tap takes another weapon in hand")
+	for good in sim.inventory.KINDS:
+		sim.inventory._cargo[good] = 12
+	var wide: float = strip.room
+	strip.room = 516.0
+	for scale in [1.0, 1.15, 1.3]:
+		strip.refresh(sim, scale)
+		await process_frame
+		strip.refresh(sim, scale)
+		await process_frame
+		check(strip.get_combined_minimum_size().x <= strip.room and strip._more.visible, "a full backpack still fits at %d%%" % roundi(scale * 100.0))
+	for good in sim.inventory.KINDS:
+		sim.inventory._cargo[good] = 0
+	strip.room = wide
+	sim.gear.restore(old)
+	strip.refresh(sim, 1.0)
+
+## The attack page: what coins can do. Paying asks once more on the same button; too few coins say how many are missing.
+func _attack_page(world) -> void:
+	var sim = world.sim
+	var page = world.hud.attack_page
+	sim.raids.enable()
+	sim.neighbors.coins = 0
+	world.hud.update_attack(sim.raids.view())
+	world.hud._open_page("attack")
+	check(page.offers["pay"]["button"].disabled and page.offers["pay"]["text"].text == "%d coins short" % sim.raids.pay_coins(), "a poor town sees how many coins are missing")
+	sim.neighbors.coins = 500
+	world.hud.update_attack(sim.raids.view())
+	var price: int = sim.raids.pay_coins()
+	page.offers["pay"]["button"].pressed.emit()
+	check(sim.neighbors.coins == 500 and page.offers["pay"]["button"].text == "Really pay %d?" % price, "the first tap only asks")
+	page.offers["pay"]["button"].pressed.emit()
+	check(sim.neighbors.coins == 500 - price and sim.raids.count == 1 and not world.hud.attack_open(), "the second one pays, and the attack stays away")
+	world.hud._open_page("attack")
+	page.offers["help"]["button"].pressed.emit()
+	world.gear_panel.show_guards()
+	world.gear_panel.refresh(sim, true)
+	check(sim.guards.units.size() == sim.raids.rules()["help"].size() and world.gear_panel.tabs["guards"].text == "Guards" and world.gear_panel.page.has_node("Lent"), "hired fighters have a row of their own and do not count as your guards")
+	world.gear_panel.refresh(sim, false)
+	sim.guards.send_home()
+	sim.raids.enabled = false
+	sim.neighbors.coins = 0
+	world.hud.close_menu()
+	world.hud.update_attack(sim.raids.view())
+
 func _run() -> void:
 	var world := MAIN.instantiate() as World
 	world.free_play = false  # these checks cover the guided start (free play off)
@@ -33,19 +91,19 @@ func _run() -> void:
 
 	# --- top bar: chips with a picture and a number, only for what matters now
 	world.set_process(false)
-	var state := {"hp": 100, "max_hp": 100, "carry": 0, "cap": 20, "stored": 26, "storage_cap": 80, "fighting": false, "building": false, "needs": 0, "ammo": ""}
+	var state := {"hp": 100, "max_hp": 100, "fighting": false, "building": false, "needs": 0}
 	hud.apply_reveal({"storage": true})
 	hud.update_top(state)
-	check(not hud.bag_chip.visible and not hud.needs_chip.visible and not hud.health_row.visible and hud.stock_chip.visible and hud.stock_fill.value == 26.0, "an empty bag, no trouble and full health show nothing; the storage shows how full it is")
-	hud.update_top(state.merged({"hp": 60, "carry": 12, "needs": 3}, true))
-	check(hud.bag_chip.visible and hud._bag_text.text == "12/20" and hud._needs_text.text == "3" and hud.health_row.visible and hud.health.value == 60.0, "the bag, the needs and the health show once there is something to see")
-	hud.update_top(state.merged({"hp": 60, "carry": 12, "needs": 3, "fighting": true, "ammo": "ammo 12+18"}, true))
-	check(hud.bag_chip.visible and hud.stock_chip.visible and hud.health_row.visible, "an attack comes to the town, so the bag and the storage stay in sight next to the health")
-	# The five chips beside the mini map, at the largest text.
-	hud.update_top(state.merged({"carry": 188, "cap": 200, "needs": 12}, true))
+	check(not hud.needs_chip.visible and not hud.health_row.visible, "no trouble and full health show nothing")
+	hud.update_top(state.merged({"hp": 60, "needs": 3}, true))
+	check(hud._needs_text.text == "3" and hud.health_row.visible and hud.health.value == 60.0, "the needs and the health show once there is something to see")
+	await _quick_strip(world)
+	_attack_page(world)
+	# The chips beside the mini map, at the largest text.
+	hud.update_top(state.merged({"needs": 12}, true))
 	hud.set_text_size(130)
 	await process_frame
-	check(hud.top_panel.get_combined_minimum_size().x <= 384.0, "the 5 chips fit 384 px at 130%% (%d px)" % int(hud.top_panel.get_combined_minimum_size().x))
+	check(hud.top_panel.get_combined_minimum_size().x <= 384.0, "the chips fit 384 px at 130%% (%d px)" % int(hud.top_panel.get_combined_minimum_size().x))
 	hud.set_text_size(100)
 	hud.set_paused_state(true)
 	check(hud.resume_button.visible and hud.resume_button.custom_minimum_size.y >= 48.0, "paused: a Resume button shows")
