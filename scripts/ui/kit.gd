@@ -26,6 +26,15 @@ static func clear(box: Node) -> void:
 static func texture(name: String) -> Texture2D:
 	return load("res://assets/ui/icons/ui/%s.svg" % name)
 
+## The picture of a weapon or other gear by the name in data/combat.json; one that is not drawn yet shows a sword.
+static func item_texture(name: String) -> Texture2D:
+	return texture(name if ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % name) else "sword")
+
+## The face of an enemy kind (assets/ui/icons/enemies, coloured already).
+static func enemy_texture(kind: String) -> Texture2D:
+	var path := "res://assets/ui/icons/enemies/%s.svg" % kind
+	return load(path) if ResourceLoader.exists(path) else texture("skull")
+
 static func good_texture(good: String) -> Texture2D:
 	var path := GoodsChip.icon_path(good)
 	return load(path) if ResourceLoader.exists(path) else texture("package")
@@ -40,6 +49,18 @@ static func picture(parent: Control, art: Texture2D, size: int = 24, tint: Color
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(icon)
+	return icon
+
+## A compass arrow that keeps its turn: a container sets a child of its own upright again whenever it lays it out.
+static func arrow(parent: Control, size: int, tint: Color = Color.WHITE) -> TextureRect:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(size, size)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(holder)
+	var icon := picture(holder, texture("navigation"), size, tint)
+	icon.size = Vector2(size, size)
+	icon.pivot_offset = icon.size * 0.5
 	return icon
 
 static func label(parent: Control, text: String, size: int = 16, color: Color = TEXT, wrap: bool = false) -> Label:

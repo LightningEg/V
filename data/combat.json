@@ -4,11 +4,11 @@
   "people": {"hp": 40, "down_seconds": 20, "keep_alive": 2, "fear": 9.0, "calm": 13.0},
   "weapons": {
     "machete": {"name": "Machete", "icon": "sword", "look": "slash", "damage": 16, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},
-    "spear": {"name": "Spear", "icon": "move-up-right", "look": "thrust", "damage": 22, "reach": 3.3, "arc": 40, "windup": 0.16, "recover": 0.5, "ammo": 0, "push": 1.3, "wear": 140, "cost": {"metal": 3, "planks": 5, "tools": 1}, "guard": false},
+    "spear": {"name": "Spear", "icon": "spear", "look": "thrust", "damage": 22, "reach": 3.3, "arc": 40, "windup": 0.16, "recover": 0.5, "ammo": 0, "push": 1.3, "wear": 140, "cost": {"metal": 3, "planks": 5, "tools": 1}, "guard": false},
     "hammer": {"name": "War hammer", "icon": "hammer", "look": "smash", "damage": 48, "reach": 2.2, "arc": 200, "windup": 0.36, "recover": 0.8, "ammo": 0, "push": 3.0, "wear": 180, "cost": {"steel": 3, "planks": 4, "tools": 2}, "guard": false},
-    "shotgun": {"name": "Shotgun", "icon": "flame", "look": "spread", "damage": 26, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
-    "rifle": {"name": "Rifle", "icon": "crosshair", "look": "shot", "damage": 34, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true},
-    "sniper": {"name": "Long rifle", "icon": "scan-eye", "look": "pierce", "damage": 95, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"gun_parts": 3, "steel": 2, "components": 1}, "guard": true}
+    "shotgun": {"name": "Shotgun", "icon": "shotgun", "look": "spread", "damage": 26, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
+    "rifle": {"name": "Rifle", "icon": "rifle", "look": "shot", "damage": 34, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true},
+    "sniper": {"name": "Long rifle", "icon": "long-rifle", "look": "pierce", "damage": 95, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"gun_parts": 3, "steel": 2, "components": 1}, "guard": true}
   },
   "armour": {
     "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 12, "metal": 1}},
@@ -20,9 +20,9 @@
   },
   "repair_share": 0.5,
   "enemies": {
-    "walker": {"name": "Walker", "hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "weight": 1.0},
-    "runner": {"name": "Runner", "hp": 26, "speed": 3.5, "damage": 6, "reach": 1.1, "windup": 0.4, "recover": 0.6, "radius": 0.3, "height": 1.3, "points": 1, "from": 6, "weight": 1.3},
-    "brute": {"name": "Brute", "hp": 190, "speed": 1.7, "damage": 24, "reach": 1.6, "windup": 0.8, "recover": 1.0, "radius": 0.55, "height": 2.2, "points": 5, "from": 15, "weight": 0.25},
+    "walker": {"name": "Walker", "text": "Slow, but never alone", "hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "weight": 1.0},
+    "runner": {"name": "Runner", "text": "Fast and weak", "hp": 26, "speed": 3.5, "damage": 6, "reach": 1.1, "windup": 0.4, "recover": 0.6, "radius": 0.3, "height": 1.3, "points": 1, "from": 6, "weight": 1.3},
+    "brute": {"name": "Brute", "text": "Slow and very tough. Its blow hurts", "hp": 190, "speed": 1.7, "damage": 24, "reach": 1.6, "windup": 0.8, "recover": 1.0, "radius": 0.55, "height": 2.2, "points": 5, "from": 15, "weight": 0.25},
     "spitter": {"name": "Spitter", "text": "Spits from far, over walls", "hp": 34, "speed": 2.0, "damage": 14, "reach": 6.0, "windup": 1.0, "recover": 1.7, "radius": 0.35, "height": 1.45, "points": 2, "from": 12, "weight": 0.45, "attack": "lob", "blast": 1.1},
     "looter": {"name": "Looter", "text": "Runs for your storage and off with your goods", "hp": 48, "speed": 3.0, "damage": 8, "reach": 1.2, "windup": 0.5, "recover": 0.6, "radius": 0.33, "height": 1.45, "points": 2, "from": 14, "weight": 0.4, "attack": "grab", "grabs": 10},
     "crusher": {"name": "Crusher", "text": "Flattens everything around it. Step out of the ring", "hp": 620, "speed": 1.5, "damage": 42, "reach": 1.9, "windup": 1.25, "recover": 1.4, "radius": 0.85, "height": 3.0, "points": 12, "from": 0, "weight": 0.01, "attack": "slam", "blast": 2.6, "boss": true},

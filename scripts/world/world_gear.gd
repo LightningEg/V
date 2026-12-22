@@ -25,8 +25,15 @@ func run(command: Dictionary) -> Dictionary:
 	var result: Dictionary = world._run_command(command)
 	if result.get("ok", false):
 		world.player.move_speed = world.strategy.movement_speed()
-		world.sound.feedback("complete" if str(command.get("action", "")) in ["buy", "repair", "hire"] else "deposit")
-		world._save_if_enabled()
+		var action := str(command.get("action", ""))
+		world.sound.feedback("complete" if action in ["buy", "repair", "hire", "pay", "help", "ammo"] else "deposit")
+		if action == "help":
+			world.hud.toast.push(str(result["reason"]), "⚔")
+		# Another weapon in hand, or help in the middle of a fight: the save waits for a quiet moment.
+		if action in ["wear", "help", "ammo"]:
+			world._save_soon()
+		else:
+			world._save_if_enabled()
 	elif str(result.get("reason", "")) != "":
 		world.hud.toast.push(str(result["reason"]))
 	panel._key = ""

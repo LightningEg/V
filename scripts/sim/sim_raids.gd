@@ -221,12 +221,17 @@ func _enter(kind: String) -> void:
 	var k := queue.size() + count % 7 # by its place in the party, so a loaded game goes on the same
 	var at := spawn_point() + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
 	var u = _make(ID_BASE + queue.size(), kind, at if not sim.combat.blocked(at) else spawn_point())
-	var tough := float(raid["scale"])
-	if bool(cfg["enemies"][kind].get("boss", false)):
-		tough = 1.0 + float(rules()["boss_growth"]) * _minutes_at(clock)
-	u.max_hp = int(float(u.max_hp) * tough)
+	var made := figures(kind, float(raid["scale"]), _minutes_at(clock))
+	u.max_hp = made[0]
 	u.hp = u.max_hp
-	u.damage_out = int(float(u.damage_out) * sqrt(float(raid["scale"])))
+	u.damage_out = made[1]
+
+## [health, damage] of one that comes in a wave of this scale at that time.
+func figures(kind: String, scale: float, minutes: float) -> Array:
+	var tough := scale
+	if bool(cfg["enemies"][kind].get("boss", false)):
+		tough = 1.0 + float(rules()["boss_growth"]) * minutes
+	return [int(float(cfg["enemies"][kind]["hp"]) * tough), int(float(cfg["enemies"][kind]["damage"]) * sqrt(scale))]
 
 func _make(id: int, kind: String, at: Vector3):
 	var u := Unit.new()
@@ -403,10 +408,22 @@ func bring() -> Dictionary:
 	_arrive()
 	return {"ok": true, "reason": "Here they come · +%d coins." % coins}
 
+## What the page tells about each kind that comes: kind -> {name, text, hp, damage, boss}.
+func faces(party_now: Dictionary) -> Dictionary:
+	var out := {}
+	var scale := float(raid["scale"]) if here() else _scale(next_points())
+	for kind in party_now:
+		var e: Dictionary = cfg["enemies"][kind]
+		var made := figures(kind, scale, _minutes_at(clock if here() else clock + wait))
+		out[kind] = {"name": str(e["name"]), "text": str(e.get("text", "")), "hp": made[0], "damage": made[1], "boss": bool(e.get("boss", false))}
+	return out
+
 ## For the screen: {on, here, wait, side, points, left, coins}
 func view() -> Dictionary:
+	var party_now := coming() if enabled else {}
 	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten, "soon": enabled and wait <= float(rules()["warn"]),
-		"party": coming() if enabled else {}, "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room()}
+		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
+		"help_size": rules()["help"].size(), "ammo_lot": int(rules()["ammo_lot"]), "ammo_price": int(rules()["ammo_coins"])}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

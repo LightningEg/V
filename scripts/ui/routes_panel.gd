@@ -252,6 +252,10 @@ func _build_orders(sim,orders: Dictionary) -> void:
 		Kit.label(top,"%s wants" % sim.neighbors.stop_name(id) if not orders[id].is_empty() else sim.neighbors.stop_name(id),18,Kit.TITLE).name="VillageName"
 		Kit.space(top)
 		Kit.hearts(top,sim.neighbors.friend_level(id)+1)
+		# Friends fight for you: the reason to trade when a wave is coming.
+		var help: Dictionary=StallView.defence(sim,id)
+		if not help.is_empty():
+			Kit.amount(card,Kit.texture(str(help["icon"])),str(help["text"]),Kit.GOOD if help["on"] else Kit.QUIET,15,18,Kit.GOOD if help["on"] else Kit.QUIET).name="Fighters"
 		if orders[id].is_empty():
 			continue
 		order_choice(card,sim,orders[id],func(): command.emit({"cmd":"order","action":"pick","id":id}))

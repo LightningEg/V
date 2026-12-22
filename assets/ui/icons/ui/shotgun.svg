@@ -1,0 +1,9 @@
+<!-- Original Project Outpost art. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(12 12) scale(.9) rotate(-38) translate(-11.2 -13)">
+  <path d="M9 9.500h14"/>
+  <path d="M9 13h14"/>
+  <path d="M9 8.500v5.500L6 15l-1.500 4H1l1-8 4-2.500z" fill="#ffffff" fill-opacity=".45"/>
+  <path d="M22.800 9v4.500"/>
+  </g>
+</svg>

@@ -75,7 +75,7 @@ func refresh(sim, shown: bool) -> void:
 		return
 	tabs["you"].set_pressed_no_signal(not guards_page)
 	tabs["guards"].set_pressed_no_signal(guards_page)
-	tabs["guards"].text = "Guards" if sim.guards.units.is_empty() else "Guards %d" % sim.guards.units.size()
+	tabs["guards"].text = "Guards" if sim.guards.own().is_empty() else "Guards %d" % sim.guards.own().size()
 	# Only what is drawn counts: wear and health in steps, so a fight does not rebuild the page every blow.
 	var items := {}
 	for id in sim.gear.items:
@@ -85,7 +85,7 @@ func refresh(sim, shown: bool) -> void:
 		for kind in sim.gear.cfg[table]:
 			for good in sim.gear.cfg[table][kind]["cost"]:
 				goods[good] = mini(sim.inventory.available(good), 30)
-	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away])
+	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay])
 	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
@@ -182,7 +182,7 @@ static func _bar(parent: Control, share: float, height: int = 8) -> ProgressBar:
 func _kind(sim, kind: String) -> void:
 	var gear = sim.gear
 	var rule: Dictionary = gear.rule(kind)
-	var own: Array = gear.items.keys().filter(func(id): return gear.items[id]["kind"] == kind)
+	var own: Array = gear.items.keys().filter(func(id): return gear.items[id]["kind"] == kind and not _lent(sim, id))
 	var c := Kit.card(page)
 	c.get_parent().name = "Kind_" + kind
 	var head := Kit.row(c, 10)
@@ -199,6 +199,11 @@ func _kind(sim, kind: String) -> void:
 	for id in own:
 		_item(c, sim, id)
 	_price(c, sim, rule["cost"], 0, "Make" if own.is_empty() else "Make one more", "Make_" + kind, "", own.is_empty(), {"cmd": "gear", "action": "buy", "kind": kind})
+
+## The gun of a fighter who is here for one attack is not yours.
+static func _lent(sim, id: int) -> bool:
+	var g = sim.guards.with_gun(id)
+	return g != null and g.stay != ""
 
 ## One thing you own: how worn, who has it, Use, Repair.
 func _item(parent: Control, sim, id: int) -> void:
@@ -247,6 +252,7 @@ func _price(parent: Control, sim, cost: Dictionary, coins: int, caption: String,
 # --- guards ---------------------------------------------------------------------------------------
 func _guards(sim) -> void:
 	var guards = sim.guards
+	var own: Array = guards.own()
 	if not guards.units.is_empty():
 		var orders := Kit.row(page)
 		orders.name = "Orders"
@@ -260,10 +266,28 @@ func _guards(sim) -> void:
 				b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3))
 				b.add_theme_color_override("font_%s_color" % state, Kit.TEXT)
 		Kit.button(orders, "Trips", func(): open_trips.emit(), false, Kit.texture("compass"))
-	for g in guards.units:
+	if own.size() < guards.units.size():
+		_lent_row(guards)
+	for g in own:
 		_guard(sim, g)
 	for kind in guards.cfg["guards"]:
 		_hire(sim, kind)
+
+## Hired help and friends: who they are, and that they leave again. Nothing to change on them.
+func _lent_row(guards) -> void:
+	var c := Kit.card(page, 6)
+	c.get_parent().name = "Lent"
+	Kit.label(c, "For this attack", 15, Kit.QUIET)
+	var line := Kit.flow(c, 16)
+	var many := {}
+	for g in guards.units:
+		if g.stay != "":
+			many[[g.stay, g.kind]] = many.get([g.stay, g.kind], 0) + 1
+	for who in many:
+		var rule: Dictionary = guards.rule(who[1])
+		var one := Kit.amount(line, Kit.texture(str(rule["icon"])), "%s ×%d" % [rule["name"], many[who]] if many[who] > 1 else str(rule["name"]), Kit.TEXT, 16, 24, GearLook.GUARD[who[1]].lightened(0.35))
+		# A friend from a village, or paid with coins.
+		Kit.picture(one, Kit.texture("handshake" if who[0] == "friend" else "coins"), 16, Kit.GOOD if who[0] == "friend" else Kit.COIN)
 
 func _guard(sim, g) -> void:
 	var gear = sim.gear

@@ -1,11 +1,14 @@
 extends PanelContainer
 
+const Kit = preload("res://scripts/ui/kit.gd")
 const DISPLAY_SECONDS := 4.0
 const FADE_SECONDS := 0.2
 const MAX_QUEUED := 3
 
 var line: Label
 var action_button: Button
+## Goods that came with the message: a picture and a number each.
+var goods_box: HBoxContainer
 var active: Dictionary = {}
 var queued: Array[Dictionary] = []
 var _motion: Tween
@@ -30,6 +33,11 @@ func _ready() -> void:
 	line.max_lines_visible = 2
 	line.add_theme_font_size_override("font_size", 16)
 	row.add_child(line)
+	goods_box = HBoxContainer.new()
+	goods_box.add_theme_constant_override("separation", 10)
+	goods_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(goods_box)
+	goods_box.hide()
 	action_button = Button.new()
 	action_button.custom_minimum_size = Vector2(60, 48)
 	action_button.focus_mode = Control.FOCUS_NONE
@@ -39,10 +47,10 @@ func _ready() -> void:
 	set_process(false)
 	hide()
 
-func push(text: String, icon: String = "•", key: String = "", count: int = 0) -> void:
+func push(text: String, icon: String = "•", key: String = "", count: int = 0, goods: Dictionary = {}) -> void:
 	if text.is_empty():
 		return
-	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": count}
+	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": count, "goods": goods}
 	if active.get("key") == item["key"]:
 		active["count"] += count
 		_render()
@@ -107,6 +115,12 @@ func _render() -> void:
 		elif int(active["count"]) > 1:
 			caption += " (×%d)" % int(active["count"])
 	line.text = "%s  %s" % [active["icon"], caption]
+	var goods: Dictionary = active.get("goods", {})
+	goods_box.visible = not goods.is_empty()
+	if not goods.is_empty():
+		Kit.clear(goods_box)
+		for good in goods:
+			Kit.amount(goods_box, Kit.good_texture(good), "+%d" % int(goods[good]), Kit.TEXT, 16, 24)
 
 func _show_item(item: Dictionary) -> void:
 	active = item

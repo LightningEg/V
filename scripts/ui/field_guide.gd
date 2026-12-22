@@ -1,5 +1,6 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const Kit=preload("res://scripts/ui/kit.gd")
 const Teaching=preload("res://scripts/ui/ui_teaching.gd")
 signal command(action: String,target: String)
 var panel: PanelContainer
@@ -11,6 +12,8 @@ var next_action: Label
 var recommended:=""
 var start_button: Button
 var first_launch:=false
+## Everyone who may come, with a face and one line each; filled at the first opening.
+var enemies: VBoxContainer
 func _ready() -> void:
 	layer=8
 	var shade:=ColorRect.new()
@@ -52,14 +55,22 @@ func _ready() -> void:
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
 	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Store goods at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. You start slow; tools and Skills make you faster.",16)
 	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. Tap a picture on its card to make something else. What it makes goes into storage by itself; Haulers bring what it needs.",16)
-	_label(col,"The box at the top right shows what is stored; the backpack shows what you carry. Tap a good to see what it is for. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
+	_label(col,"The row above the bottom bar is what you have: weapons, armour, shoes, backpack, storage. Tap one to use or open it. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
 	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
 	_label(col,"Build a Trading post: it finds a village. Then open Trade and tap what to sell and what to buy. Your people do the walking. At a village you can also trade from your bag.",16)
 	_label(col,"Villages ask for a big order. Accept it and your people bring it. You get coins and friendship. Orders never run out.",16)
 	_label(col,"Skills are bought with goods; coins pay for what is short. Deeper skills need goods from longer chains, and some open new things to make.",16)
-	_label(col,"Two or three attackers drop by now and then: one Guard or one tower is enough for them. A big wave comes about every ten minutes and grows with time; the chip at the top says when, from which side and how strong. When you claim land, the walls, gates and towers on that side move out with it. Walls hold them, gates let only your people through, and a Guard tower brings its own shooter; towers and guns use ammo.",16,Color("#dfc18e"))
-	_label(col,"You swing by yourself when something is in reach: step in, hit, step back before it hits you. Menu → Gear has your weapon, armour and shoes, and your guards. Things wear out; goods repair them.",16)
-	_label(col,"Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ.",16)
+	col.add_child(HSeparator.new())
+	_label(col,"ATTACKS",19,Color("#dec18a"))
+	_picture_line(col,"users","Now and then one to five drop by. One Guard or one tower is enough.")
+	_picture_line(col,"skull","The big wave comes about every ten minutes and grows. The skull at the top says when and from where. Every second one has a boss.")
+	_picture_line(col,"coins","No wish to fight? Tap the skull: pay them off, hire fighters or buy ammo.")
+	_picture_line(col,"handshake","A Friendly village sends a fighter to every wave, a Trusted one two.")
+	_picture_line(col,"brick-wall","Walls hold them, gates let only your people through, towers shoot. Claim land and that side moves out with it.")
+	_picture_line(col,"sword","You swing by yourself when something is in reach: step in, hit, step back. Tap another weapon above the bottom bar to change. Goods repair what is worn.")
+	_picture_line(col,"heart","Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ.")
+	enemies=Kit.column(col,8)
+	enemies.name="Enemies"
 	_label(col,"Progress is saved locally. Tap Resume after loading. No offline losses or income.",15)
 	_button(col,"Close guide",func():command.emit("close",""))
 	get_viewport().size_changed.connect(_safe)
@@ -73,6 +84,18 @@ func _label(parent: Control,value: String,sz: int,color: Color=Color("#e4e8d9"))
 	l.add_theme_color_override("font_color",color)
 	parent.add_child(l)
 	return l
+## A picture and one line beside it.
+func _picture_line(parent: Control,art: String,value: String) -> void:
+	var row:=Kit.row(parent,10)
+	Kit.picture(row,Kit.texture(art),24,Color("#dfc18e"))
+	Kit.label(row,value,16,Color("#e4e8d9"),true)
+func _fill_enemies(all: Dictionary) -> void:
+	for kind in all:
+		var row:=Kit.row(enemies,10)
+		Kit.picture(row,Kit.enemy_texture(kind),40)
+		var words:=Kit.column(row,0)
+		Kit.label(words,str(all[kind]["name"])+(" · boss" if all[kind].get("boss",false) else ""),17,Color("#f1e4c8"))
+		Kit.label(words,str(all[kind].get("text","")),15,Color("#b7c9ac"),true)
 func _button(parent: Control,value: String,cb: Callable) -> Button:
 	var b:=Button.new()
 	b.text=value
@@ -88,6 +111,8 @@ func open(world,intro: bool=false) -> void:
 	title.text="Build. Delegate. Expand." if intro else "Field guide and map"
 	subtitle.text="Build a self-sustaining outpost, at your own pace." if intro else "Plan your next move. The world is paused while this guide is open."
 	start_button.text="Enter outpost" if intro else "Back to outpost"
+	if enemies.get_child_count()==0:
+		_fill_enemies(world.config["content"]["combat"]["enemies"])
 	refresh(world)
 	show()
 func refresh(world) -> void:
