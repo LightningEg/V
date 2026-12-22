@@ -29,6 +29,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	var sid: String = sim.station_id(kind, b["anchor"])
 	var inv = sim.inventory
 	if sim.stations.has(sid):
+		# The recipe row already says what it does; these cards are the tallest and must leave the thumb stick free.
+		model["lines"].clear()
 		_station(world, model, sid, sim.stations[sid])
 	elif kind == "camp":
 		_camp(world, model, b)
@@ -52,7 +54,10 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		for g in cost:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
 		model["chips_label"] = "Cost"
-		model["chips_note"] = "Level %d: %s" % [next_level, BuildingInfo.gain_line(content, kind, next_level)]
+		if sim.stations.has(sid):
+			model["chips_label"] = "Cost (%d Makers)" % int(town.level_spec(kind, next_level)["spots"])
+		else:
+			model["chips_note"] = "Level %d: %s" % [next_level, BuildingInfo.gain_line(content, kind, next_level)]
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade to L%d" % next_level, "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish"})
 	return model
