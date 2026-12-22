@@ -27,7 +27,16 @@ static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height
 		life = _make(LOOKS[kind])
 		group.add_child(life)
 		var spot := rect.get_center()
-		if not bool(LOOKS[kind]["top"]):
+		var model := group.get_node_or_null("Model")
+		var exact: Vector3 = model.spot("smoke" if bool(LOOKS[kind]["top"]) else "work") if model != null else Vector3.INF
+		if exact.is_finite() and not bool(LOOKS[kind]["top"]):
+			var front: Vector3 = model.transform.basis.z.normalized()
+			var half := (rect.size.x if absf(front.x) > 0.5 else rect.size.y) * 0.5
+			if (door - model.position).dot(front) < half - 0.3:
+				exact = Vector3.INF # people came to another side: the work is where they stand
+		if exact.is_finite():
+			life.position = exact # drawn in code: it knows its chimney and its workbench
+		elif not bool(LOOKS[kind]["top"]):
 			# Work happens at the wall where the Maker stands.
 			var wall := Vector2(door.x, door.z).clamp(rect.position, rect.end)
 			life.position = Vector3(wall.x, 0.75, wall.y)

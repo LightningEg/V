@@ -289,8 +289,9 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
 	summary.text = "%d people" % economy.living_count()
 	var comfort: Dictionary=jobs.get("comfort",{})
-	comfort_label.text="+%d%% work" % roundi(float(comfort.get("bonus",0.0))*100.0)
-	comfort_label.visible=float(comfort.get("bonus",0.0))>=0.005
+	var extra:=roundi(float(comfort.get("bonus",0.0))*100.0)+int(jobs.get("feast",0))
+	comfort_label.text="+%d%% work" % extra
+	comfort_label.visible=extra>0
 	comfort_heart.visible=comfort_label.visible
 	_syncing = true
 	for worker in workers:

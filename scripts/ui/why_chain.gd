@@ -140,6 +140,11 @@ static func station(sim, st) -> Dictionary:
 				levers.append("Add a Hauler (People)")
 			else:
 				links.append("no " + _gname(sim, missing))
+				if board.held_for_feast(st, missing):
+					links.append("it goes to the feast")
+					levers.append("Make more " + _gname(sim, missing))
+					levers.append("Or leave it out at the Feast table")
+					return {"links": links, "levers": levers}
 				var need: Dictionary = board.pending_need()
 				var kept: bool = int(sim.inventory.stock_snapshot().get(missing, 0)) > 0 and board.saved_draw(st, missing, need) <= 0 and int(need.get(missing, 0)) > 0
 				var more := _good_links(sim, missing, kept)
@@ -150,7 +155,7 @@ static func station(sim, st) -> Dictionary:
 			links.append(bname + " resting")
 			links.append("%s at the stock limit" % _gname(sim, product))
 			links.append(ProductionMap.limit_words(sim, product))
-			levers.append("Keep + on this card")
+			levers.append("Keep + under More")
 			levers.append("Use %s: build or upgrade" % _gname(sim, product))
 		"output_full":
 			var out := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
@@ -158,7 +163,7 @@ static func station(sim, st) -> Dictionary:
 			if out != "" and board.has_limit(out) and board.stock_room(out) <= 0:
 				links.append("%s at the stock limit" % _gname(sim, out))
 				links.append(ProductionMap.limit_words(sim, out))
-				levers.append("Keep + on this card")
+				levers.append("Keep + under More")
 			else:
 				var free := 0
 				for hid in sim.inventory.holder_ids():

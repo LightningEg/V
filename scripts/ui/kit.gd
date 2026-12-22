@@ -154,6 +154,22 @@ static func button(parent: Control, caption: String, action: Callable, main: boo
 	return b
 
 ## A square to pick: a picture, a name and (optional) a price in coins. Picked ones light up.
+## A flat choice: picture left, name and what it does beside it.
+static func choice(parent: Control, art: Texture2D, title: String, text: String, picked: bool, action: Callable) -> Button:
+	var b := tile(parent, art, title, picked, action)
+	var old := b.get_child(0)
+	b.remove_child(old)
+	old.free()
+	b.custom_minimum_size = Vector2(148, 54)
+	var line := row(b, 8)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	picture(line, art, 26)
+	var words := column(line, 0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	label(words, title, 16)
+	label(words, text, 13, QUIET)
+	return b
+
 static func tile(parent: Control, art: Texture2D, caption: String, picked: bool, action: Callable, price: String = "", price_color: Color = COIN) -> Button:
 	var b := Button.new()
 	b.name = "Tile_" + caption.replace(" ", "_").to_lower()

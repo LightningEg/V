@@ -113,3 +113,21 @@ Drop point times through the real Deposit button, bag of 20 (desktop, simulated 
 
 ## Comforts (2026-12-22)
 `tiers.json` `house_comforts`: Bread 2 per House a day, +10% work; Clothes 1 per House every 3 days, +10% work. A House stores two helpings. One Maker at a level 1 Bakery makes about 6.7 Bread in a 120 s day (three Houses) from 6.7 food and 3.3 fuel; one Maker at a Tailor makes 2.5 Clothes a day (seven Houses).
+
+## Feast and machine choices (2026-12-22)
+`tiers.json` `feast`, 3 days. Units needed = living people / "people", rounded up.
+
+| Dish | People per unit | Bonus |
+|---|---|---|
+| Bread | 2 | 5% |
+| Fuel | 4 | 4% |
+| Cloth | 4 | 5% |
+| Medicine | 4 | 5% |
+| Clothes | 6 | 8% |
+| Components | 6 | 8% |
+
+`buildings.json` `specials`: Fast speed ×1.5; Thrifty every 3rd batch free (a third less input); Alone ×2 on the machine's own rate (level 2: 0.5 → 1.0, level 3: 1.0 → 2.0).
+
+Paper figures, not measured in play: a full feast gives back about 0.7 of the work it cost when people run every machine by hand, and about 2.4 times when level 3 machines make the goods. So it is meant to pay once production runs by itself.
+
+A feast and home comforts now also speed up a machine whose places are all taken (before, a level 1 machine with its one Maker gained nothing from comforts). Traits still only fill the places. `econ_tests` and the bots use neither feasts nor choices.

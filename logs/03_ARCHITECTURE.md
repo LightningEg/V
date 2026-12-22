@@ -151,3 +151,10 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - Measure with `tests/audit/perf_probe.gd` (`-- --draw` for draw calls, needs a display).
 - `sim_comforts.gd`: comforts of Houses. Goods lie in the House's `supplies`; `enjoys` {good: last day} is an optional field of a House record, so older saves load unchanged and the schema stays. The bonus is one addend in `housing.work_bonus`.
 - `machine_life.gd`: one particle node per working machine within 24 m of the hero, switched on and off. `Recruit.seen_rects` holds where each model really stands on its plot; people at work are drawn there, while their authoritative spot stays the entrance.
+
+- `sim_feast.gd`: tables {id: dishes, goods}, running and waiting feasts, units eaten. Saved as the optional field `feast` (absent when unused), so the schema stays 35. Table deliveries are normal transport jobs with the end type `table`; machines leave what a table waits for (`job_board.held_for_feast`).
+- `sim_station.gd` `special`: the choice of a machine; rules come from `buildings.json` `specials`. `step(..., treats)` is the share of the work that comes from comforts and feasts.
+- `made_buildings.gd` + `look/buildings/<kind>.gd`: the 15 kinds without a model file, drawn in code. The contract is in the header; meshes are shared per kind, level and size. `building_model.gd` places them like GLBs; `spot("smoke"|"work")` tells `machine_life.gd` where things happen. Limits checked in `look_levels_tests`: inside the plot, 1100 triangles, 4.7 m.
+- `feast_look.gd`: dishes, bunting and lanterns on the tables. View only.
+- Look at buildings with `tests/audit/building_looks.gd` (needs a display; command in its header).
+- `settlement._site_slot_free()`: at most 16 open sites, upgrades and paving included, because a save holds no more.

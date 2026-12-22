@@ -92,3 +92,7 @@ The transparent 128 px thumbnails in `assets/ui/thumbs/` render Outpost's existi
 ### 2026-12-22 · Warehouse, Drop point, cart and missing thumbnails
 
 The Warehouse hall, the Drop point landing, the cart and the signs on Loom, Bakery, Brickworks, Tailor, Quarry and Flax field are original procedural meshes in `scripts/view/field_art.gd` and `scripts/view/cart_view.gd`. Eight new thumbnails come from `tools/assets/render_build_thumbnails.gd`. No third-party source.
+
+### 2026-12-22 · Fifteen buildings drawn in code, three icons
+
+Warehouse, Drop point, Camp, Trading post, Electronics lab, Gunsmith, Quarry, Brickworks, Flax field, Loom, Tailor, Barracks, Armoury, Bakery and the Feast table are original low-poly meshes made in code (`scripts/view/look/buildings/`). They replace the plain boxes with signs in `field_art.gd`. The icons `zap`, `leaf` and `cog` in `assets/ui/icons/ui/` were drawn for this project. Thumbnails were rendered again with `tools/assets/render_build_thumbnails.gd`. No third-party source.

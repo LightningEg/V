@@ -6,7 +6,7 @@ const MAX_RECIPE_SECONDS := 90.0
 const DIR := "res://data/"
 const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
-const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "table"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -138,6 +138,12 @@ static func validate(content: Dictionary) -> String:
 	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
 	if comfort_problem != "":
 		return comfort_problem
+	var feast_problem: String = load("res://scripts/sim/sim_feast.gd").problem(content, goods)
+	if feast_problem != "":
+		return feast_problem
+	var special_problem: String = load("res://scripts/sim/sim_station.gd").specials_problem(content)
+	if special_problem != "":
+		return special_problem
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"

@@ -72,6 +72,13 @@ func _joystick_and_card(world: World) -> void:
 	for i in 3:
 		await process_frame
 	check(world.selection_card.visible, "the building card is open")
+	# The first page is short; the second one, with the limits, reaches down into the thumb zone.
+	for b in world.selection_card.find_children("*", "Button", true, false):
+		if b.text.begins_with("More"):
+			b.pressed.emit()
+			break
+	for i in 3:
+		await process_frame
 	# The lowest enabled button on the card that sits inside the joystick's thumb zone.
 	var vh: float = root.get_visible_rect().size.y
 	var vw: float = root.get_visible_rect().size.x

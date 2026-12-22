@@ -25,7 +25,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	var kind: String = b["kind"]
 	var level := int(b.get("level", 1))
 	var content: Dictionary = world.config["content"]
-	var model := {"title": BuildingInfo.name_of(content, kind), "badge": "L%d" % level, "lines": [], "more_lines": [BuildingInfo.about(content, kind)], "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": BuildingInfo.name_of(content, kind), "badge": "L%d" % level, "lines": [], "more_lines": [BuildingInfo.about(content, kind)], "bars": [], "tiles": [], "steppers": [], "chips": [], "buttons": []}
 	var sid: String = sim.station_id(kind, b["anchor"])
 	var inv = sim.inventory
 	if sim.stations.has(sid):
@@ -46,6 +46,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 			model["more_lines"].append(Hubs.users_line(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
+	elif sim.feast.is_table(b):
+		_table(sim, model, sim.feast.id_of(b))
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.cost(kind, next_level)
@@ -55,7 +57,9 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		model["chips_note"] = "Level %d %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
-		model["buttons"].append({"id": "upgrade", "caption": "Upgrade to L%d" % next_level, "primary": true})
+		if sim.stations.has(sid) and sim.stations[sid].special == "alone":
+			model["chips_note"] = "Level %d is twice as fast" % next_level
+		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
 	return model
 
@@ -102,7 +106,8 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		model["steppers"].append({"id":"recipe", "label":"Recipe", "text":name_of(st.recipe_id), "can_minus":empty, "can_plus":empty})
 		if not empty:
 			model["more_lines"].append("Empty the machine to switch what it makes")
-	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.work_seconds)}
+	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
+	var choosing := _specials(model, st)
 	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": st.recipe_in.is_empty()})
 	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": st.output_total() == 0})
 	var names: PackedStringArray = []
@@ -114,7 +119,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	if not names.is_empty():
 		model["more_lines"].append(", ".join(names))
 	if st.auto_rate > 0.0 and str(st.state) == "working":
-		model["lines"].append("Runs by itself" if st.auto_rate >= 1.0 else "Runs by itself at half speed")
+		model["more_lines" if choosing else "lines"].append("Runs by itself" if st.own_rate() >= 1.0 else "Runs by itself at half speed")
 	if str(st.state) != "working":
 		model["lines"].append(ProductionMap.station_reason(sim, st))
 	if not st.recipe_out.is_empty() and sim.inventory.KINDS.has(st.recipe_out.keys()[0]):
@@ -157,6 +162,32 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 			model["buttons"].append({"id": "limit_none", "caption": "Keep %s: no limit" % ProductionMap.good_name(content, product), "more": true})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
+
+## What this machine can be from level 2 on. On the first page until the player picked; then the title says it
+## and the choice waits behind More. Returns true while the first page asks.
+static func _specials(model: Dictionary, st) -> bool:
+	if not st.can_specialise():
+		return false
+	for id in st.specials:
+		var rule: Dictionary = st.special_rules[id]
+		model["tiles"].append({"id": "special_" + str(id), "icon": str(rule["icon"]), "title": str(rule["name"]), "text": str(rule["text"]), "picked": st.special == id, "more": st.special != ""})
+	if st.special != "":
+		model["badge"] = "%s · %s" % [model["badge"], st.special_rules[st.special]["name"]]
+	return st.special == ""
+
+## Feast table: one picture for each dish, how much of it lies there, and what it adds.
+static func _table(sim, model: Dictionary, id: String) -> void:
+	var feast = sim.feast
+	model["badge"] = ""
+	for good in feast.dishes():
+		var on: bool = feast.picked(id).has(good)
+		model["tiles"].append({"id": "dish_" + str(good), "good": str(good), "text": "%d/%d · +%d%%" % [mini(feast.held(id, good), feast.need(good)), feast.need(good), int(feast.dishes()[good]["percent"])], "picked": on})
+	if feast.percent() > 0:
+		model["lines"].append("♥ +%d%% work and walking · %d day%s" % [feast.percent(), feast.days_left(), "" if feast.days_left() == 1 else "s"] + (", then +%d%%" % int(feast.feasts[1]) if feast.feasts.size() > 1 else ""))
+	elif feast.picked(id).is_empty():
+		model["lines"].append("Pick what Haulers should bring")
+	var ready: int = feast.ready_percent(id)
+	model["buttons"].append({"id": "feast", "caption": "Feast +%d%%" % ready if ready > 0 else "Feast", "primary": ready > 0, "disabled": ready <= 0})
 
 static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var sim = world.sim
@@ -220,6 +251,8 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 	var cosy: float = Comforts.bonus(sim.housing, w.house_id)
 	if cosy > 0.0:
 		lines.append("♥ Good home: +%d%% work" % roundi(cosy * 100.0))
+	if sim.feast.percent() > 0:
+		lines.append("♥ Feast: +%d%%" % sim.feast.percent())
 	if w.workplace != "":
 		lines.append("Pinned to %s" % str(w.workplace).replace("_", " "))
 	if w.health_status != "healthy":

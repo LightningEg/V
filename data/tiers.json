@@ -91,6 +91,17 @@
       }
     }
   ],
+  "feast": {
+    "days": 3,
+    "dishes": {
+      "bread": {"people": 2, "percent": 5},
+      "fuel": {"people": 4, "percent": 4},
+      "cloth": {"people": 4, "percent": 5},
+      "medicine": {"people": 4, "percent": 5},
+      "clothes": {"people": 6, "percent": 8},
+      "components": {"people": 6, "percent": 8}
+    }
+  },
   "house_comforts": {
     "bread": {"amount": 2, "days": 1, "work": 0.1},
     "clothes": {"amount": 1, "days": 3, "work": 0.1}

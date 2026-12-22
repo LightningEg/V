@@ -417,14 +417,18 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 		bonus += trait_effect(worker, "farm")
 	if specialist(worker, role):
 		bonus += float(content["roles"]["specialist"]["bonus"])
-	return 1.0 + bonus + Comforts.bonus(self, worker.house_id)
+	return 1.0 + bonus + treats(worker)
+
+## What good living adds to anybody's work: comforts in their House and a feast in town.
+func treats(worker) -> float:
+	return Comforts.bonus(self, worker.house_id) + float(sim.feast.percent()) / 100.0
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
 	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
-	return base
+	return base * (1.0 + float(sim.feast.percent()) / 100.0)
 
 func count_action(worker, role: String) -> void:
 	worker.actions[role] = int(worker.actions.get(role, 0)) + 1

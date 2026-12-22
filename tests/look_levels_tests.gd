@@ -22,6 +22,53 @@ func _hq_mesh_visible(world) -> bool:
 			return (child as MeshInstance3D).visible
 	return false
 
+## Owner, 2026-12-22 "beautify the plain buildings": no building is a plain box any more. Every level fits its plot
+## both ways round, stays light enough for a phone, and smoke and work happen inside it.
+func _made_buildings(world) -> void:
+	var Models = load("res://scripts/view/building_model.gd")
+	var Made = load("res://scripts/view/look/made_buildings.gd")
+	var problems: Array = []
+	var seen := 0
+	var holder := Node3D.new()
+	world.add_child(holder)
+	for spec in world.config["content"]["buildings"]["buildings"]:
+		var kind: String = spec["id"]
+		if spec["role"] == "path" or Models.has_model(kind, 1):
+			continue
+		if not Made.has(kind):
+			problems.append(kind + " is still a plain box")
+			continue
+		var cells: Vector2i = world._building_cells(kind)
+		for level in range(0, 4):
+			for turned in [false, true]:
+				var plot := Rect2(3, 5, cells.x * 2.0, cells.y * 2.0) if not turned else Rect2(3, 5, cells.y * 2.0, cells.x * 2.0)
+				plot = plot.grow(-0.15)
+				var view = Models.create(holder, kind, level, plot, Vector3(plot.get_center().x, 0, plot.end.y + 0.5), cells)
+				var triangles := 0
+				var box := AABB()
+				for mi in view.get_child(0).get_children():
+					for surface in mi.mesh.get_surface_count():
+						triangles += mi.mesh.surface_get_array_len(surface) / 3
+					var part: AABB = (view.transform * mi.transform) * mi.mesh.get_aabb()
+					box = part if box.size == Vector3.ZERO else box.merge(part)
+				if not plot.grow(0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
+					problems.append("%s L%d%s leaves its plot" % [kind, level, " turned" if turned else ""])
+				if triangles > 1100 or box.end.y > 4.7 or box.position.y < -0.01:
+					problems.append("%s L%d: %d triangles, %.1f to %.1f m" % [kind, level, triangles, box.position.y, box.end.y])
+				for name in ["smoke", "work"]:
+					var at: Vector3 = view.spot(name)
+					if at.is_finite() and not plot.grow(0.3).has_point(Vector2(at.x, at.z)):
+						problems.append("%s L%d: %s outside" % [kind, level, name])
+				seen += 1
+				view.free()
+	holder.free()
+	check(problems.is_empty() and seen >= 15 * 8, "all buildings drawn in code fit their plots at every level (%d views) %s" % [seen, str(problems)])
+	var a: Node3D = Made.scene("tailor", 2, Vector2i(2, 2))
+	var b: Node3D = Made.scene("tailor", 2, Vector2i(2, 2))
+	check(a.get_node("Body").mesh == b.get_node("Body").mesh, "two buildings of a kind share one mesh")
+	a.free()
+	b.free()
+
 func _run() -> void:
 	root.size = Vector2i(540, 960)
 	var world := MAIN.instantiate() as World
@@ -49,6 +96,7 @@ func _run() -> void:
 		has_collider = has_collider or child is CollisionShape3D
 	check(body is StaticBody3D and has_collider, "the HQ keeps its collider at every level")
 
+	_made_buildings(world)
 	# Villages: each has its own merged mesh with many parts, Ashforge glows, and they differ.
 	var counts := {}
 	for village in world.world_trade.neighbor_root.get_children():

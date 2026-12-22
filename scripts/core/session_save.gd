@@ -28,6 +28,7 @@ const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
+const Feast=preload("res://scripts/sim/sim_feast.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -84,6 +85,7 @@ static func capture(world) -> Dictionary:
 		"v2":world.sim.v2_snapshot(),
 		"ambitions":world.sim.ambitions.snapshot(),
 		"carts":world.sim.carts.snapshot(),
+		"feast":world.sim.feast.snapshot(),
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
@@ -206,6 +208,11 @@ static func valid_time_in(value: Variant) -> bool:
 			return false
 	return true
 
+## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
+## 4 more. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+const MAX_JOB_UNITS := 1000
+const MAX_CARGO := 32
+
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
 	if not job is Dictionary:
@@ -216,11 +223,11 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		return job.get("station") in station_ids
 	if job.get("type")=="build":
 		return job.get("site") in site_ids
-	if job.get("type")!="transport" or not (job.get("good") in Ledger.KINDS or job.get("good")=="ammo" or job.get("good") in GEAR_ITEMS) or not integer(job.get("qty"),0,int(cfg["workers"]["cargo"])+8):
+	if job.get("type")!="transport" or not (job.get("good") in Ledger.KINDS or job.get("good")=="ammo" or job.get("good") in GEAR_ITEMS) or not integer(job.get("qty"),0,MAX_JOB_UNITS):
 		return false
 	for end in ["from","to"]:
 		var e: Variant=job.get(end)
-		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","lamp","gear","village"] or not e.get("id") is String:
+		if not e is Dictionary or not e.get("type") in ["holder","station","locker","site","house","table","lamp","gear","village"] or not e.get("id") is String:
 			return false
 		if e["type"]=="village":
 			var allowed:=false
@@ -827,7 +834,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		var worker: Variant=data["workers"][id]
 		if legacy and worker is Dictionary:
 			worker["health"]="healthy"
-		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,int(cfg["workers"]["cargo"])+8) or not worker.get("cargo_kind") is String:
+		if not worker is Dictionary or worker.get("id")!=id or not position_ok(worker.get("position")) or not worker.get("role") in ROLES or not worker.get("state") in STATES or worker.get("requested")!=faction.assignments[id] or not integer(worker.get("cargo"),0,MAX_CARGO) or not worker.get("cargo_kind") is String:
 			return {}
 		if worker.get("health")!=faction.health[id] or (worker["health"]!="healthy" and (worker["state"]!=worker["health"] or worker["role"]!="unassigned")) or (worker["health"]=="dead" and worker["cargo"]!=0) or (worker["health"]=="healthy" and worker["state"] in ["injured","dead"]):
 			return {}
@@ -887,6 +894,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			return {}
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
+	if not Feast.valid_data(data.get("feast",{}),town):
+		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}
 	var on_carts:=Carts.protected_in(data["carts"])

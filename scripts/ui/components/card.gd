@@ -3,12 +3,13 @@ extends VBoxContainer
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
 ## {title, badge, lines:[str], recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
-##  steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_note (a line above them), buttons:[{id,caption,primary,disabled}]}
+##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_note (a line above them), buttons:[{id,caption,primary,disabled}]}
 ## Rare things carry `more: true` (bars, steppers, buttons) or sit in `more_lines`: they are on a second page behind
 ## one More button, so a card never grows over the thumb stick.
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 signal action(id: String)
 var model: Dictionary = {}
 var _key := ""
@@ -64,7 +65,7 @@ func _second_page() -> bool:
 func _has_more() -> bool:
 	if not model.get("more_lines", []).is_empty():
 		return true
-	for part in ["bars", "steppers", "buttons"]:
+	for part in ["bars", "tiles", "steppers", "buttons"]:
 		for item in model.get(part, []):
 			if bool(item.get("more", false)):
 				return true
@@ -75,6 +76,38 @@ func _toggle_more() -> void:
 	var data := model
 	_key = ""
 	show_model(data)
+
+## Pictures to tap: the picked ones are lit. Three in a row for goods, two for choices with a name.
+func _tiles(items: Array) -> void:
+	if items.is_empty():
+		return
+	var grid := GridContainer.new()
+	grid.name = "Tiles"
+	var named := items.any(func(i): return str(i.get("title", "")) != "")
+	grid.columns = 2 if named else 3
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	add_child(grid)
+	for item in items:
+		var id := str(item["id"])
+		var art: Texture2D = Kit.good_texture(str(item["good"])) if item.has("good") else Kit.texture(str(item["icon"]))
+		var picked := bool(item.get("picked", false))
+		var b: Button
+		var tapped := func():
+			b.set_pressed_no_signal(picked) # lit only once the game says so
+			action.emit(id)
+		if named:
+			b = Kit.choice(grid, art, str(item["title"]), str(item["text"]), picked, tapped)
+		else:
+			b = Kit.tile(grid, art, str(item["text"]), picked, tapped)
+			b.custom_minimum_size = Vector2(98, 66)
+		b.name = "Tile_" + id
+		b.set_meta("id", id)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if item.has("good"):
+			b.tooltip_text = Kit.words(str(item["good"]))
+			b.set_meta("caption", b.tooltip_text)
 
 func _build() -> void:
 	var head := _row()
@@ -114,6 +147,7 @@ func _build() -> void:
 			_label("every %.0f s" % float(recipe["seconds"]), 15, r, false)
 	for line in model.get("more_lines" if second else "lines", []):
 		_label(str(line), 16)
+	_tiles(_shown(model.get("tiles", [])))
 	for bar in _shown(model.get("bars", [])):
 		var r := _row()
 		r.name = "Bar"
@@ -183,7 +217,7 @@ func _build() -> void:
 			var b := Button.new()
 			b.text = str(item["caption"])
 			b.disabled = bool(item.get("disabled", false))
-			b.custom_minimum_size = Vector2(104, 48)
+			b.custom_minimum_size = Vector2(98, 48)
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_font_size_override("font_size", 16)
 			b.set_meta("primary", bool(item.get("primary", false)))

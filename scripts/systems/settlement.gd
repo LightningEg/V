@@ -896,6 +896,13 @@ func complete_site(id: String) -> bool:
 			return true
 	return false
 
+## A save holds this many open sites; one more and the town could not be saved at all.
+func _site_slot_free() -> bool:
+	if sites.size()<MAX_SAVED_SITES:
+		return true
+	last_result="%d building sites are open: finish one first." % MAX_SAVED_SITES
+	return false
+
 ## Paving is a construction site on one cell: planks + scrap delivered, builder work, no timer.
 func place_paving_site(cell: Vector2i) -> bool:
 	if not valid_cell(cell) or not owned.has(section_of(cell)):
@@ -903,6 +910,8 @@ func place_paving_site(cell: Vector2i) -> bool:
 		return false
 	if paved.has(cell) or occupied.has(cell) or site_at(cell)>=0:
 		last_result="That cell is already paved, built on or planned."
+		return false
+	if not _site_slot_free():
 		return false
 	var id:="pave_%d_%d" % [cell.x,cell.y]
 	if not ledger.reserve_for_site(id,cost("paving")):
@@ -934,6 +943,8 @@ func place_upgrade_site(cell: Vector2i) -> bool:
 		if site["anchor"]==item["anchor"]:
 			last_result="An upgrade or site is already planned here."
 			return false
+	if not _site_slot_free():
+		return false
 	var id:=upgrade_site_id(kind,item["anchor"],target)
 	if not ledger.reserve_for_site(id,cost(kind,target)):
 		last_result="Insufficient surplus resources."

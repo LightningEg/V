@@ -235,6 +235,15 @@ func serve_buildings(sim) -> void:
 					sim.emit_event({"type": "house_fed", "id": hid, "good": good, "amount": given})
 		if delivered:
 			return
+	for table in sim.feast.table_ids() if target == null else []:
+		var place: Dictionary = sim.feast.building_of(table)
+		if Layout.footprint_distance(sim.hero.position, place["rect"], place["access"], 1.6) == INF:
+			continue
+		for good in sim.feast.picked(table):
+			var laid: int = sim.feast.accept(table, good, free_cargo(sim, good))
+			if laid > 0:
+				sim.inventory.remove_cargo(good, laid)
+				sim.emit_event({"type": "house_fed", "id": table, "good": good, "amount": laid})
 	if not is_stationary(sim):
 		return
 	var station = target

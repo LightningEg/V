@@ -125,3 +125,8 @@ At a village stall, Trade opens the existing half sheet with a village portrait 
 Houses (not Shelters) enjoy **Bread** (2 a day) and **Clothes** (1 every 3 days). While a House enjoys one, everybody who lives there works 10% faster at gathering, machines and building; both give 20%. It is only ever a bonus: a House without them stays supplied, nobody slows down, leaves or stops growing. Haulers bring them after everything a House needs, and the hero can hand them over. This gives Farm → Bakery and Flax → Loom → Tailor a use at home; before, both ends could only be sold. The House card, the person card and the People sheet show the bonus.
 
 Working machines show it: smoke, sawdust, sparks or drops, and the picture of a finished good pops up.
+
+## Production goals (2026-12-22)
+**Feast table** (Build › Homes, 6 planks + 4 wood). The player picks dishes: Bread, Fuel, Cloth, Medicine, Clothes, Components. Haulers bring enough of each for everybody, after everything the town itself needs, and only from what is spare; the hero can lay it too. Feast! eats every full dish: all people work and walk faster for 3 days, more with more dishes (4% to 35%). A feast started during another one follows it. Nothing starts by itself, expires or is taken away. A removed table gives its goods back.
+
+**A choice for each machine** from level 2, free and changeable at any time: machines with inputs are **Fast** (+50% speed) or **Thrifty** (every third batch costs nothing); wells, quarries and fields are Fast or work **Alone** (twice their own rate without people). A machine without a choice works as before.

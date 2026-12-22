@@ -86,7 +86,7 @@ static func _home_pick(w, sim, stop: Dictionary, cap: int) -> Dictionary:
 	var stock: Dictionary = ledger.stock_snapshot()
 	for e in stop["load"]:
 		var good := str(e["good"])
-		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)))
+		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)) - sim.feast.missing(good))
 		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
@@ -291,7 +291,7 @@ static func arrive(w, sim) -> void:
 			for e in stops[0]["load"]:
 				if str(e["good"]) == str(leg["good"]):
 					floor_at = int(e.get("floor", 0))
-			var spare: int = mini(sim.inventory.available(str(leg["good"])), int(sim.inventory.stock_snapshot().get(str(leg["good"]), 0)) - floor_at)
+			var spare: int = mini(sim.inventory.available(str(leg["good"])), int(sim.inventory.stock_snapshot().get(str(leg["good"]), 0)) - floor_at - sim.feast.missing(str(leg["good"])))
 			var got: int = sim.inventory.take_from_holder(str(leg["holder"]), str(leg["good"]), mini(int(leg["qty"]), maxi(0, spare)))
 			if got > 0:
 				w.cargo = got

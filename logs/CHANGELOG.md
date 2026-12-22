@@ -880,3 +880,15 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **View:** smoke, sawdust, sparks or drops at working machines; finished goods pop up as a picture. People at work are drawn at the visible machine, not at the edge of its wider plot; their icon follows them. The yellow frame hugs the machine.
 - **Evidence (desktop headless):** quick gate PASS, 57 suites (`comfort_tests` new; its last three checks, a full save and load, were added after that gate run and pass: 26/26). `econ_tests` 21/21, `r1_m1_run` 3/3 (median 18.1 min). Looked at in rendered 540×960 pictures.
 - **Not done:** no phone test of the particles' cost, no human playtest, `m7_report` and `visual_smoke` not repeated for this step. The bots do not build a Bakery for comfort, so the long runs say nothing about how strong 10% feels.
+
+## 2026-12-22 — Production goals (feast, machine choice) and fifteen drawn buildings (branch `claude/gifted-faraday-dg318v`)
+- **Feast table:** pick dishes, Haulers bring them from what is spare, Feast! gives +4% to +35% work and walking for 3 days. **Machine choice** from level 2: Fast, Thrifty or Alone. Details in logs/01, numbers in logs/02.
+- **Looks:** the 14 plain-box kinds and the Feast table have their own building in code, with three levels (the table looks the same at each). The table shows its dishes, and bunting and lanterns during a feast.
+- **Fixed, saving stopped:** (1) with more than 16 open sites (road tiles and upgrades count); now the 17th is refused with a message. (2) while a Hauler worked on an order of more than 16 units (a Warehouse site) or carried a full 24 pack. Both are older than this work.
+- **Fixed:** home comforts gave nothing to a machine whose places were all taken. A refused removal of a House, lamp or table no longer empties it.
+- **Smaller cards:** shorter "resting" sentence, one-word Upgrade button; a level 2 card no longer covers the thumb stick at normal text size.
+- **Evidence (Godot 4.4.1, desktop headless and xvfb software GL):** quick gate PASS, 58 suites (`goals_tests` new, 64 checks; `look_levels_tests` now checks size, plot and triangles of every drawn building). `econ_tests` 21/21, `r1_m1_run` 3/3. An independent review of the change found 13 points; 11 are fixed.
+- **Test change:** `stage1_tests` opens the card's second page for its thumb-zone check, because the first page no longer reaches that far.
+- **Known misses, as before:** `m7_report` 0/1 (10.0 min, target 15–25); `visual_smoke` 118/119 (Ambitions goal card).
+- **Left as is:** long buildings (Warehouse, Barracks, Camp, table) can stand so that people arrive at a closed side. At 130% text a two-input level 2 card may still touch the thumb stick (not measured again after the smaller tiles).
+- **Not done:** no phone test, no human playtest. The bots hold no feast and make no choice, so their strength in play is unmeasured.

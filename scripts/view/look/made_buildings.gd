@@ -1,0 +1,109 @@
+extends RefCounted
+## Buildings drawn in code (2026-12-22, owner: "beautify the plain buildings"): every kind without a model file has
+## its own small script in scripts/view/look/buildings/<kind>.gd. Original low-poly work, view only.
+##
+## CONTRACT of a building script (see buildings/bakery.gd):
+##   static func build(k: MeshKit, glow: MeshKit, panes: MeshKit, level: int, size: Vector2) -> Dictionary
+## Space: metres, origin on the ground at the middle of the plot, FRONT (door, where people arrive) toward +Z,
+## `size` = plot width (x) and depth (z). Stay inside it (roofs may overhang 0.15).
+##   k      the building: vertex colours, one mesh however many parts
+##   glow   always bright: embers, lamps, screens (small and few)
+##   panes  windows: dark by day, all lit together at dusk (colour is ignored)
+## Returns {"height": top of the roof,
+##   "smoke": Vector3 where smoke leaves (optional), "work": Vector3 where people work, chips and sparks fly (optional),
+##   "spin": {"kit": MeshKit, "at": Vector3 pivot, "axis": Vector3, "speed": radians a second} (optional; the kit is
+##   built around its own origin and turns only while the machine works)}.
+const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
+const TownLook := preload("res://scripts/view/look/town_look.gd")
+const Pal := preload("res://scripts/view/outpost_palette.gd")
+## Loaded with the game: reading a script takes 5-20 ms, too long for a building that appears during play.
+const SCRIPTS := {
+	"bakery": preload("res://scripts/view/look/buildings/bakery.gd"),
+	"warehouse": preload("res://scripts/view/look/buildings/warehouse.gd"),
+	"drop_point": preload("res://scripts/view/look/buildings/drop_point.gd"),
+	"camp": preload("res://scripts/view/look/buildings/camp.gd"),
+	"trading_post": preload("res://scripts/view/look/buildings/trading_post.gd"),
+	"electronics_lab": preload("res://scripts/view/look/buildings/electronics_lab.gd"),
+	"gunsmith": preload("res://scripts/view/look/buildings/gunsmith.gd"),
+	"quarry": preload("res://scripts/view/look/buildings/quarry.gd"),
+	"brickworks": preload("res://scripts/view/look/buildings/brickworks.gd"),
+	"flax_field": preload("res://scripts/view/look/buildings/flax_field.gd"),
+	"loom": preload("res://scripts/view/look/buildings/loom.gd"),
+	"tailor": preload("res://scripts/view/look/buildings/tailor.gd"),
+	"barracks": preload("res://scripts/view/look/buildings/barracks.gd"),
+	"armoury": preload("res://scripts/view/look/buildings/armoury.gd"),
+	"feast_table": preload("res://scripts/view/look/buildings/feast_table.gd"),
+}
+## The plot of n cells is a little smaller than n * 2 m (settlement footprints leave a gap).
+const CELL := 2.0
+const GAP := 0.3
+## kind:level:size -> {body, glow, panes, spin (meshes), info}. Buildings of a kind share their meshes.
+static var _made: Dictionary = {}
+
+static func has(kind: String) -> bool:
+	return SCRIPTS.has(kind)
+
+static func plot(cells: Vector2i) -> Vector2:
+	return Vector2(cells) * CELL - Vector2(GAP, GAP)
+
+static func made(kind: String, level: int, cells: Vector2i) -> Dictionary:
+	var key := "%s:%d:%s" % [kind, level, cells]
+	if _made.has(key):
+		return _made[key]
+	var k := MeshKit.new()
+	var glow := MeshKit.new()
+	var panes := MeshKit.new()
+	var info: Dictionary = SCRIPTS[kind].build(k, glow, panes, clampi(level, 1, 3), plot(cells)) if level > 0 else _frame(k, plot(cells))
+	var out := {"info": info, "body": k.commit(), "parts": k.count}
+	if glow.count > 0:
+		out["glow"] = glow.commit()
+	if panes.count > 0:
+		out["panes"] = panes.commit()
+	if info.has("spin"):
+		out["spin"] = info["spin"]["kit"].commit()
+	_made[key] = out
+	return out
+
+## The whole building as one node (front +Z), or null when the kind is not drawn in code.
+static func scene(kind: String, level: int, cells: Vector2i) -> Node3D:
+	if not has(kind):
+		return null
+	var parts := made(kind, level, cells)
+	var node := Node3D.new()
+	node.name = "Made"
+	node.set_meta("info", parts["info"])
+	node.set_meta("parts", parts["parts"])
+	_add(node, "Body", parts["body"], MeshKit.material(), true)
+	if parts.has("glow"):
+		_add(node, "Glow", parts["glow"], MeshKit.glow_material(), false)
+	if parts.has("panes"):
+		_add(node, "Panes", parts["panes"], TownLook.window_material(), false)
+	if parts.has("spin"):
+		_add(node, "Spin", parts["spin"], MeshKit.material(), true).position = parts["info"]["spin"]["at"]
+	return node
+
+static func _add(node: Node3D, name: String, mesh: Mesh, material: Material, shadow: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	mi.mesh = mesh
+	mi.material_override = material
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(mi)
+	return mi
+
+## A building site: posts, beams and a stack of planks.
+static func _frame(k: MeshKit, size: Vector2) -> Dictionary:
+	var wood: Color = Pal.color("wood_light")
+	var x := size.x * 0.5 - 0.25
+	var z := size.y * 0.5 - 0.25
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			k.post(Vector3(sx * x, 0, sz * z), 0.08, 1.7, wood)
+	for sz in [-1.0, 1.0]:
+		k.block(Vector3(0, 1.62, sz * z), Vector3(size.x - 0.3, 0.12, 0.12), wood)
+	k.block(Vector3(-x, 1.62, 0), Vector3(0.12, 0.12, size.y - 0.4), wood)
+	k.block(Vector3(0, 0.45, -z), Vector3(size.x - 0.5, 0.7, 0.08), Pal.color("wood"))
+	for i in 3:
+		k.block(Vector3(x - 0.55, 0.08 + 0.13 * i, z - 0.35), Vector3(0.95, 0.11, 0.42), wood.darkened(0.08 * i), 0.1 * i)
+	return {"height": 1.8}

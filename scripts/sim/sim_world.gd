@@ -24,6 +24,7 @@ const Neighbors = preload("res://scripts/sim/sim_neighbors.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
 const Groups = preload("res://scripts/sim/sim_groups.gd")
 const Carts = preload("res://scripts/sim/sim_carts.gd")
+const Feast = preload("res://scripts/sim/sim_feast.gd")
 const Clearing = preload("res://scripts/sim/sim_clearing.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
@@ -81,6 +82,8 @@ var clearing: Clearing = Clearing.new()
 var job_board: JobBoard = JobBoard.new()
 ## The carts that empty Drop points into the Warehouse (owner, 2026-12-22).
 var carts: Carts = Carts.new()
+## Feast tables and the feast that is on.
+var feast: Feast = Feast.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
 var frontier: Frontier = Frontier.new()
@@ -130,6 +133,7 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	risk = Threats.new(config)
 	job_board.configure(self, config)
 	carts.configure(self)
+	feast.configure(self)
 	housing.configure(self)
 	daynight.configure(self)
 	paths.configure(self)
@@ -536,6 +540,14 @@ func operators_at(station, hero_present: Variant = null) -> float:
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
 	return count
 
+## The part of operators_at() that comforts and a feast add (see Station.step).
+func treats_at(station) -> float:
+	var sum := 0.0
+	for worker in workers:
+		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
+			sum += housing.treats(worker)
+	return sum * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) if sum > 0.0 else 0.0
+
 func tick_stations(delta: float) -> void:
 	var hero_station = null
 	if not combat_active and HeroWork.is_stationary(self):
@@ -545,7 +557,7 @@ func tick_stations(delta: float) -> void:
 		var station = stations[id]
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false), 1.0 + strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind))
+		station.step(delta, operators_at(station, false), 1.0 + strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind), treats_at(station))
 		if station.cycles > cycles_before:
 			Autostore.bank_station(self, station)
 			for worker in workers:
@@ -702,7 +714,7 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "comfort": housing.Comforts.summary(housing), "guards_visible": true, "guards": guards_snapshot()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "comfort": housing.Comforts.summary(housing), "feast": feast.percent(), "guards_visible": true, "guards": guards_snapshot()}
 
 ## The one Guards set (Stage 2): how many are home and how many are with the hero (Follow me or
 ## walking to / fighting at a clearing), and the set's order ("guard" = Home, "follow" = Follow me).
@@ -785,6 +797,7 @@ func step() -> void:
 func _step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
+	feast.tick()
 	if clock.ticks % clock.ticks_per_day == 0:
 		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
 			emit_event({"type": "winter_coming"})
@@ -877,7 +890,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "feast": feast.snapshot()}
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

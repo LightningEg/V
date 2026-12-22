@@ -70,6 +70,7 @@ const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const MachineLife=preload("res://scripts/view/look/machine_life.gd")
+const FeastLook = preload("res://scripts/view/look/feast_look.gd")
 ## Stage 2: camera/overview/Map glue and screen routing live in their own scripts.
 const WorldMap=preload("res://scripts/world/world_map.gd")
 const WorldScreens=preload("res://scripts/world/world_screens.gd")
@@ -798,6 +799,16 @@ func _apply_sim_events() -> void:
 				var cosy_home: Dictionary=sim.housing.building_of(str(event["id"]))
 				if not cosy_home.is_empty() and Rules.planar_delta(sim.hero.position,cosy_home["access"]).length()<=AUTO_STORED_SEEN:
 					field_feedback.show_picture(str(event["good"]).capitalize(),Kit.texture("heart"),cosy_home["access"],Color("#ffd9cf"),Kit.HEART)
+			"feast_started":
+				var laid: Dictionary=sim.feast.building_of(str(event["id"]))
+				if not laid.is_empty():
+					field_feedback.show_picture("Feast! +%d%%" % int(event["percent"]),Kit.texture("heart"),laid["access"],Color("#ffd9cf"),Kit.HEART)
+				sound.feedback("complete")
+				var cheers:=0
+				for w in sim.workers:
+					if cheers<4 and w.health_status=="healthy" and Rules.planar_delta(sim.hero.position,w.position).length()<=AUTO_STORED_SEEN:
+						field_feedback.show_picture("",Kit.texture("heart"),w.position,Color("#ffd9cf"),Kit.HEART)
+						cheers+=1
 			"auto_stored":
 				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
@@ -1033,6 +1044,7 @@ const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"o
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
+	FeastLook.update(sim.feast,building_root)
 	for sid in sim.station_ids():
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
@@ -1584,7 +1596,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none"]):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "recipe_up", "recipe_down", "limit_auto", "limit_none", "feast"] and not id.begins_with("dish_") and not id.begins_with("special_")):
 		return
 	if str(selection.get("type",""))=="nest":
 		combat.card_action(id)
@@ -1608,7 +1620,16 @@ func _card_action(id: String) -> void:
 	if id!="demolish":
 		_demolish_armed=-1
 	var result:={"ok":false,"reason":""}
+	if id.begins_with("special_") and sim.stations.has(sid):
+		var choice:=id.trim_prefix("special_")
+		result=_run_command({"cmd":"jobs","action":"special","station":sid,"value":"" if sim.stations[sid].special==choice else choice})
+	elif id.begins_with("dish_") and sim.feast.is_table(b):
+		var good:=id.trim_prefix("dish_")
+		var table: String=sim.feast.id_of(b)
+		result=_run_command({"cmd":"feast","action":"dish","table":table,"good":good,"on":not sim.feast.picked(table).has(good)})
 	match id:
+		"feast":
+			result=_run_command({"cmd":"feast","action":"start","table":sim.feast.id_of(b)})
 		"upgrade":
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
 			if result["ok"]:
@@ -2473,7 +2494,7 @@ const BUILDING_LOOK:={
 	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"feast_table":{"height":0.9,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -2487,9 +2508,11 @@ func _animate_buildings(delta: float) -> void:
 	if building_models.is_empty():
 		return
 	var working: Dictionary={}
+	var pace: Dictionary={}
 	for id in sim.station_ids():
 		var station=sim.stations[id]
 		working[station.anchor]=station.state=="working"
+		pace[station.anchor]=station.speed()
 	for model in building_models:
 		if not is_instance_valid(model):
 			continue
@@ -2498,7 +2521,7 @@ func _animate_buildings(delta: float) -> void:
 		if index>=0 and int(settlement.buildings[index].get("level",1))!=model.level:
 			_rebuild_buildings()
 			return
-		model.animate(delta,working.get(anchor,false))
+		model.animate(delta*float(pace.get(anchor,1.0)),working.get(anchor,false))
 
 ## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
 ## military olive, infrastructure cream).
@@ -2929,6 +2952,7 @@ func _restore_session(staged: Dictionary) -> void:
 		sim.ambitions.restore(SimWorld.Ambitions.default_data())
 	# After everything that can touch navigation, so a saved cart route stays valid.
 	sim.carts.restore(data["carts"])
+	sim.feast.restore(data.get("feast",{}))
 	cart_view.clear()
 	town_needs.clear()
 	player.reset_position()

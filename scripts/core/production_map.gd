@@ -100,6 +100,8 @@ static func users(content: Dictionary, good: String) -> Array:
 		out.append({"type": "house", "homes": homes, "label": "Daily supplies: " + ", ".join(homes)})
 	if Comforts.table(content).has(good):
 		out.append({"type": "comfort", "label": "Houses enjoy it: the people living there work %d%% faster" % roundi(float(Comforts.table(content)[good]["work"]) * 100.0)})
+	if content["tiers"].get("feast", {}).get("dishes", {}).has(good):
+		out.append({"type": "feast", "label": "Feasts: +%d%% work" % int(content["tiers"]["feast"]["dishes"][good]["percent"])})
 	if (daily.get("winter_heating", {}) as Dictionary).has(good):
 		out.append({"type": "heating", "label": "Winter heating for houses"})
 	if good == "fuel":
@@ -205,6 +207,8 @@ static func station_reason(sim, st) -> String:
 				var have := int(stock.get(good, 0))
 				if have > 0 and sim.job_board.saved_draw(st, str(good), sim.job_board.pending_need()) <= 0 and int(sim.job_board.pending_need().get(good, 0)) > 0:
 					return "Needs %s: the %d stored are kept for %s" % [gname, have, saving_words(sim, content)]
+				if sim.job_board.held_for_feast(st, str(good)):
+					return "Needs %s: the %d stored go to the feast" % [gname, have]
 				if have > 0:
 					return "Needs %s: storage has %d but nobody brings it — add a Hauler" % [gname, have]
 				var sources: Array = []
@@ -217,11 +221,11 @@ static func station_reason(sim, st) -> String:
 			return "Waiting for inputs"
 		"stock_reached":
 			var limit_product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
-			return "Stock reached: storage holds %s, so it rests (Keep + on this card)" % limit_words(sim, limit_product, content)
+			return "Resting: %d %s stored. For more: Keep + under More" % [sim.inventory.stock_of(limit_product), good_name(content, limit_product).to_lower()]
 		"output_full":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			if product != "" and sim.job_board.has_limit(product) and sim.job_board.stock_room(product) <= 0:
-				return "Paused: storage reached %s (Keep + on this card)" % limit_words(sim, product, content)
+				return "Paused: storage reached %s (Keep + under More)" % limit_words(sim, product, content)
 			var free := 0
 			for hid in sim.inventory.holder_ids():
 				if sim.inventory.accepts(hid, product):

@@ -46,7 +46,7 @@ All findings from this round, in one place. The sections below are already updat
 
 **New decisions**
 - **Trade routes drawn on the map** (Anno style), in R1: tap stops, a stop card with load/unload slots, multi-stop from Trading post L2 (3d, 4.9, 6.5, U6).
-- **No decorations, festivals or celebrations** (owner): ambition rewards are coins or friendship; scenic finds become lookouts that reveal nearby land.
+- **No decorations, festivals or celebrations** (owner): ambition rewards are coins or friendship; scenic finds become lookouts that reveal nearby land. *Exception (owner, 2026-12-22): the Feast table, a production goal that changes work speed.*
 - **Sandbox placement, no fishery** (owner): any building on any owned land; the fishery is removed.
 - **Hub flow rule** (4.6): every building uses its nearest hub; each hub keeps 2 days of what its neighbourhood uses; extra drifts to HQ; short hubs get topped up; nothing to set.
 - **First 10 minutes and a cleaner UI** (3.1, 6.14, 2m): no tutorial walls; the goal row teaches one step at a time; bottom-bar buttons and HUD items appear only when first needed; 10 clean-UI rules.
@@ -136,7 +136,7 @@ All findings from this round, in one place. The sections below are already updat
 | Hero | Explorer and leader after Settlers; explorer gear: **boots and big pack only** (lantern, ledger and the auto-gather toggle removed 2026-12-08) |
 | Trader trait | Yes (+5% prices on that person's routes) |
 | Ambitions | The 20 in 4.13; rewards are coins or friendship only |
-| Decorations, festivals, celebrations | **Removed** (owner, 2026-12-08): no decorations, no festivals, no tier celebration. Only things that affect play |
+| Decorations, festivals, celebrations | **Removed** (owner, 2026-12-08): no decorations, no festivals, no tier celebration. Only things that affect play. The Feast table (owner, 2026-12-22) does |
 | Valley type | The player picks at new game, or Random |
 | Frontier | A fixed 20×20-section ring, streamed |
 | Navigation | Bottom bar of 5 + sheets |
