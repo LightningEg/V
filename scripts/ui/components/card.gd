@@ -78,6 +78,9 @@ func _has_more() -> bool:
 func _press(id: String) -> void:
 	if id == "why":
 		_open = ""
+	if id == "parts": # they lie on the second page
+		_toggle_more()
+		return
 	action.emit(id)
 
 func _toggle_more() -> void:

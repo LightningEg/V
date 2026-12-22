@@ -27,6 +27,8 @@ var hire_hint: Label
 var guards_order_row: HBoxContainer
 var guards_home_button: Button
 var guards_follow_button: Button
+var trips_button: Button
+signal open_trips()
 ## M1-12: one row per job. Legacy roles (wood, scrap, food, operator, builder) still exist in old saves and
 ## fixtures; the panel folds them into these jobs. Guards appear only once a nest has been revealed.
 const Roles = preload("res://scripts/core/roles.gd")
@@ -98,6 +100,7 @@ func _ready() -> void:
 			guards_follow_button=Kit.button(guards_order_row,"Follow me",func():command.emit("guards_order",-1,"follow",1))
 			for b in [guards_home_button,guards_follow_button]:
 				b.toggle_mode=true
+			trips_button=Kit.button(guards_order_row,"Trips",func():open_trips.emit(),false,Kit.texture("compass"))
 			guards_order_row.visible=false
 	more_toggle=Kit.button(content,"More ▾",func():
 		more_box.visible=not more_box.visible
@@ -275,7 +278,7 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		row["help"].visible=status=="" and role=="guard" and n>0
 		if role=="guard" and n>0:
 			var guards: Dictionary=jobs.get("guards",{})
-			row["help"].text="%d home · %d with you" % [int(guards.get("home",n)),int(guards.get("with_you",0))]
+			row["help"].text="%d home · %d with you%s" % [int(guards.get("home",n)),int(guards.get("with_you",0))," · %d away" % int(guards["away"]) if int(guards.get("away",0))>0 else ""]
 	balance_button.disabled=false
 
 	var hurt: PackedStringArray=[]

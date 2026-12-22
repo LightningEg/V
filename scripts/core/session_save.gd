@@ -31,6 +31,7 @@ const Carts=preload("res://scripts/sim/sim_carts.gd")
 const Feast=preload("res://scripts/sim/sim_feast.gd")
 const Orders=preload("res://scripts/sim/sim_orders.gd")
 const Skills=preload("res://scripts/sim/sim_skills.gd")
+const Trips=preload("res://scripts/sim/sim_trips.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -98,6 +99,9 @@ static func capture(world) -> Dictionary:
 	var village_orders: Dictionary=world.sim.village_orders.snapshot()
 	if not village_orders.is_empty():
 		data["village_orders"]=village_orders
+	var trips: Dictionary=world.sim.trips.snapshot()
+	if not trips.is_empty():
+		data["trips"]=trips
 	return data
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -952,6 +956,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Feast.valid_data(data.get("feast",{}),town):
 		return {}
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
+		return {}
+	if not Trips.valid_data(data.get("trips",{}),data["workers"],cfg["content"]):
 		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}

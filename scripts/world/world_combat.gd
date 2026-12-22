@@ -7,7 +7,7 @@ extends Node
 const Walker = preload("res://scripts/actors/walker.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
-const Pal = preload("res://scripts/view/outpost_palette.gd")
+const NestLook = preload("res://scripts/view/look/nest_look.gd")
 ## The road line shows only when clearing a nest makes a route at least this much shorter.
 const ROAD_SECONDS := 5.0
 ## A nest is tapped within this distance of its centre.
@@ -36,7 +36,7 @@ var sim:
 	get: return world.sim
 
 # --- nest views ----------------------------------------------------------------------------
-## Each valley nest is a ring of debris with its infected (walker views bound to the sim's nest
+## Each valley nest is its own ruined place (nest_look.gd) with its infected (walker views bound to the sim's nest
 ## enemies). Hidden under the fog; the nest marks go when it is cleared.
 func build_nest_views() -> void:
 	if nest_root != null:
@@ -57,10 +57,7 @@ func build_nest_views() -> void:
 		marks.name = "Marks"
 		root.add_child(marks)
 		var c: Vector3 = nest["center"]
-		world._box(marks, "NestGround", Vector3(5.0, 0.03, 5.0), c + Vector3(0, 0.02, 0), Pal.color("concrete_dark_dk"))
-		for k in range(6):
-			var a := TAU * float(k) / 6.0
-			world._box(marks, "Debris", Vector3(0.7, 0.5 + 0.2 * float(k % 3), 0.6), c + Vector3(cos(a) * 2.6, 0.3, sin(a) * 2.6), Color("#5b4636"))
+		NestLook.build(marks, int(nest["id"]), c)
 		var sign := Label3D.new()
 		sign.text = str(nest["name"]).to_upper() + "\nINFECTED · tap to see the nest"
 		sign.position = c + Vector3(0, 2.6, 0)

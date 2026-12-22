@@ -140,3 +140,16 @@ A feast and home comforts now also speed up a machine whose places are all taken
 New recipes: Steel (2 metal + 1 fuel), Steel components (1 steel + 2 scrap → 2), Furniture (3 planks + 1 cloth), Slow burn (3 wood → 2 fuel), Scrap melt (4 scrap → 1 metal), Herb broth (2 water + 2 food → 2 medicine).
 
 The reference bot can now accept orders and learn skills: `tests/m7_report.gd -- --seed=1 --minutes=180 --orders`. It is off by default, so older numbers stay comparable. Two seeds (1 and 3), 180 game minutes: level 2 at 31–54 min in every tree, level 3 at 71–87 min for Make, Gather and Trade, level 4 at 149–165 min for Trade and 177 min for Make in one run (Gather stays at 3). 23 and 27 orders, 13 and 15 skills. Gifts pile up (49 and 63 unspent), furniture was made in one run, steel in none. This is a bot, not a player.
+
+## Trips (2026-12-22)
+`data/trips.json`. Strength is 3 per Guard (4 with Drill); 1.25 × the danger is safe, equal or more wins with half the group hurt.
+
+| Place | Nests cleared | Danger | Away | Provisions | Find |
+|---|---|---|---|---|---|
+| Bus yard | 0 | 5 | 60 s | 6 food | 1 Motor, 10 coins |
+| Glass farm | 1 | 8 | 90 s | 4 bread, 2 medicine | 1 Solar roof, 20 coins |
+| Print works | 2 | 11 | 120 s | 6 bread, 2 medicine, 4 fuel | 1 Fine gauge, 30 coins |
+| Rail tunnel | 3 | 15 | 150 s | 8 bread, 4 medicine, 2 tools | 1 Motor, 1 Fine gauge, 50 coins |
+| Power dam | 4 | 18 | 180 s | 10 bread, 5 medicine, 3 clothes, 2 components | 2 Solar roofs, 1 Motor, 80 coins |
+
+Fight experience is 5 per point of danger met. First values: no bot sends trips or fits parts, so their pace and strength in play are not measured.

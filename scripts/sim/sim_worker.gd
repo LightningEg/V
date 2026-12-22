@@ -50,6 +50,8 @@ var interval := 1.0
 var elapsed := 0.0
 var home := Vector3.ZERO
 var guard := Vector3.ZERO
+## Beyond the valley on a trip (sim_trips): nobody sees them until they are back.
+var away := false
 var routes := {}
 var route: Array[Vector3] = []
 ## Cumulative units gathered by this worker; used for conservation audits.

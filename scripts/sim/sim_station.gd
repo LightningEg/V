@@ -33,6 +33,11 @@ const MASS_RATE := 0.5
 ## Goods Fine works makes more of.
 const FINE_GOODS := ["tools", "components", "clothes", "steel", "furniture"]
 var work_seconds := 2.0
+## A part Guards brought home (sim_trips; not saved here): faster, an extra person's work, or more from every n-th batch.
+var part := ""
+var part_speed := 1.0
+var part_own := 0.0
+var part_every := 0
 ## The player's choice for this machine from level 2 on (buildings.json `specials`): "fast" works quicker,
 ## "thrifty" needs no goods for every third batch, "alone" does twice as much by itself. "" = none.
 ## `work_seconds` and `auto_rate` stay the plain figures; use batch_seconds() and own_rate().
@@ -123,15 +128,21 @@ func _refresh_auto() -> void:
 	if can_run_alone:
 		auto_rate += (EARLY_RATE if early and base_auto <= 0.0 else 0.0) + (MASS_RATE if mass else 0.0)
 
+func set_part(id: String, rule: Dictionary) -> void:
+	part = id
+	part_speed = float(rule.get("speed", 1.0))
+	part_own = float(rule.get("own", 0.0))
+	part_every = int(rule.get("every", 0))
+
 func speed() -> float:
-	return _rule("speed", 1.0)
+	return _rule("speed", 1.0) * part_speed
 
 func batch_seconds() -> float:
 	return work_seconds / speed()
 
 ## How many Makers it is worth with nobody there, the choice counted.
 func own_rate() -> float:
-	return auto_rate * _rule("own", 1.0)
+	return auto_rate * _rule("own", 1.0) + part_own
 
 ## The share of its goods it really uses (thrifty: two batches of three are paid for).
 func input_share() -> float:
@@ -273,9 +284,11 @@ func has_inputs() -> bool:
 			return false
 	return true
 
-## One more of a fine good from every second batch (Fine works); `batch` counts from 0.
+## One more of a fine good from every second batch (Fine works), and one more of anything from every n-th batch
+## with a Fine gauge; `batch` counts from 0.
 func _bonus(good: String, batch: int) -> int:
-	return 1 if extra and batch % 2 == 1 and FINE_GOODS.has(good) else 0
+	var fine := 1 if extra and batch % 2 == 1 and FINE_GOODS.has(good) else 0
+	return fine + (1 if part_every > 0 and batch % part_every == part_every - 1 else 0)
 
 ## Units of a good made by the batches from number `from` on.
 func made_since(from: int, good: String) -> int:

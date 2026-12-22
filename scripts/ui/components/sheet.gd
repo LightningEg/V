@@ -8,7 +8,7 @@ const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
 ## Stage 2: the Map is the overview (no sheet); Army and Explore stay hosted behind ReleaseGate. The
 ## village stall is a section of the Trade sheet (routes_panel.stall_view).
-const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "skills": "Skills", "facts": "Town", "army": "Army", "explore": "Explore"}
+const TITLE := {"faction": "People", "build": "Build", "routes": "Trade", "skills": "Skills", "facts": "Town", "trips": "Trips", "army": "Army", "explore": "Explore"}
 ## These need the whole height: a half sheet cannot show a skill tree.
 const TALL := ["skills"]
 

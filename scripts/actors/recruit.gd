@@ -278,7 +278,7 @@ func _activity_icon() -> String:
 func _refresh() -> void:
 	if _label == null:
 		return
-	visible=health_status!="dead"
+	visible=health_status!="dead" and not sim.away
 	_label.visible = _selected or health_status == "injured"
 	var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
 	_label.text = "%s · injured" % display_name if health_status == "injured" else display_name
