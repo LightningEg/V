@@ -66,3 +66,8 @@ The [valley blueprint](12_VALLEY_BLUEPRINT.md) maps these gaps to implementation
 - V2 migrants are not ported; M5-02 owns migration (it reads `neighbors.migrant_days`).
 - The Market, Army and Explore sheets have not been looked at on a phone.
 - M4-11 overlaps V2's outer-valley claim cost (30 coins, +20 per section owned); reconcile when M4-11 is picked up.
+
+## Open after the run-based game (2026-12-22)
+- Before the gate runs again: write `stage2_trade_tests`, `phaseC_tests` and `r1_m4_tests` anew for the new Trade page, then delete `scripts/ui/route_draft.gd`; correct the suites that pin old numbers.
+- Measure a big wave and a fire tower on a real phone; listen to the new sounds.
+- The Crusher can stand in front of the hero and hide them.

@@ -160,3 +160,6 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Guards** are hired, never made from people, and do not use a bed: Shooter, Tank, and from friendly villages Ranger, Breaker and Medic. They carry only a gun. Order: stay home or follow the hero. Trips take Guards, who then cannot defend.
 - **Skills** (Make, Gather, Fight, Trade) are paid with goods, or with coins for what is missing. No levels or stars. Deeper ones need goods of deeper chains.
 - **Removed:** feasts, village gifts, home comforts, the Fast or Thrifty choice, the Guard job, hero training. Bread, clothes and furniture are trade goods and prices.
+- **Trade** (replaces the trade pages described above): with a Trading post, tap a good to sell it or to buy it. "Keep" and "until" say how much stays or comes. Traders pick the village and walk by themselves. A new post opens the nearest village, first one that buys what the town has; each level opens one more.
+- **Trade as a defence:** pay a wave off, hire fighters for one wave, buy ammo; friendly villages send fighters.
+- **Quick strip:** weapon, armour, shoes, backpack and storage sit above the bottom bar, one tap each.
