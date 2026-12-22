@@ -371,6 +371,12 @@ func _build_menu() -> void:
 	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
 	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
+	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"]]:
+		pair[0].icon = Kit.texture(pair[1])
+		pair[0].expand_icon = false
+		pair[0].add_theme_constant_override("icon_max_width", 22)
+		pair[0].add_theme_constant_override("h_separation", 10)
+		pair[0].alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_build_inventory(_menu_pages.inventory)
 	_build_clock(_menu_pages.clock)
 	attack_page = AttackPage.new()

@@ -184,7 +184,11 @@ func _build_needs(rows: Array,with_goals: bool=false) -> void:
 
 ## The town in six pictures under what is stuck: people and beds, food, storage, machines at work, coins, guards.
 func _build_glance(world,rows: Array) -> void:
-	var tiles:=Kit.flow(needs_box,8)
+	var tiles:=GridContainer.new()
+	tiles.columns=3
+	for side in ["h_separation","v_separation"]:
+		tiles.add_theme_constant_override(side,8)
+	needs_box.add_child(tiles)
 	tiles.name="Glance"
 	for row in rows:
 		var t:=Kit.tile(tiles,row["art"],str(row["title"]),false,func():
@@ -194,7 +198,8 @@ func _build_glance(world,rows: Array) -> void:
 				open_tab.emit(str(row["open"])))
 		t.toggle_mode=false
 		t.name=str(row["title"])
-		t.custom_minimum_size=Vector2(150,96)
+		t.custom_minimum_size=Vector2(120,96)
+		t.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var amount:=Kit.label(t.get_child(0),str(row["text"]),19,Kit.WARN if row["bad"] else Kit.TITLE)
 		amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 

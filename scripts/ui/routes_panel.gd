@@ -179,11 +179,11 @@ func _build_side(box: VBoxContainer,side: String,ready: bool) -> void:
 			continue
 		_tile(tiles,side,row)
 	if hidden>0:
-		var more:=Kit.button(box,"%d more" % hidden,func():
+		var more:=Kit.tile(tiles,Kit.texture("plus"),"%d more" % hidden,false,func():
 			_show_all=true
 			_key="")
 		more.name="MoreGoods"
-		more.flat=true
+		more.custom_minimum_size=Vector2(100,90)
 	for row in _view[side]:
 		if row["on"]:
 			_amount_row(box,side,row)
