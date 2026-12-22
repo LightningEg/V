@@ -52,7 +52,7 @@ func _ready() -> void:
 	camp_reach.hide()
 	trip_details = _label(column, "", 15)
 	trip_details.hide()
-	_label(column, "Drag the outline or tap the ground to move it.", 15).modulate = Color(1, 1, 1, 0.75)
+	_label(column, "Tap the ground or drag to move it", 15).modulate = Color(1, 1, 1, 0.75)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)

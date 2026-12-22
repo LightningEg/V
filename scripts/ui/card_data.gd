@@ -2,6 +2,7 @@ extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
 ## First page: what you would tap for. The rest waits behind More.
+const WhyChain = preload("res://scripts/ui/why_chain.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
@@ -246,13 +247,11 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 		if str(t.get("id", "")) == str(w.survivor_trait):
 			trait_name = str(t.get("name", ""))
 	var job: String = Roles.job_of(w.requested_role)
-	var doing := str(w.state).capitalize()
+	var doing := WhyChain.doing(w)
 	if str(w.wait_reason) != "":
-		doing = "Waiting: %s" % str(w.wait_reason)
+		doing = WhyChain.reason_words(str(w.wait_reason))
 	elif w.task == "operator" and sim.stations.has(str(w.job.get("station", ""))):
 		doing = name_of(sim.stations[str(w.job["station"])].kind)
-	elif w.task != "":
-		doing = "%s · %s" % [doing, str(w.task)]
 	var lines: Array = [{"text": "%s · %s" % [name_of(job), doing], "id": "why"}]
 	var more: Array = []
 	if w.workplace != "":

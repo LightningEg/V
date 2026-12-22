@@ -27,7 +27,7 @@ func assign(id: int, role: String) -> bool:
 	assignments[id] = role
 	if KINDS.has(role) or role == "gatherer":
 		first_assigned = true
-	last_result = "Recruit %d assigned to %s." % [id+1,role]
+	last_result = "" # the counts beside the job show it
 	return true
 
 ## Recruit a survivor for goods (until wanderers arrive in M3). Rescues cost food only.

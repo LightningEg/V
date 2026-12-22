@@ -2176,7 +2176,7 @@ func begin_build_mode(kind: String) -> bool:
 	build_grid.show()
 	Backdrop.set_grid_visible(self,true)
 	move_build_ghost(start, suggestion.get("preview", {}))
-	notice="Build mode · drag the outline or tap the ground, then Place."
+	notice=""
 	if overview_unlocked() and not overview.active:
 		overview.enter(build_ghost.position)
 	if overview.active:

@@ -1,4 +1,5 @@
 extends CanvasLayer
+const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal command(action: String, id: int, value: String, quantity: int)
 signal focus(point: Vector3)
@@ -245,7 +246,7 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		var cap: Dictionary=capacity.get(role,{})
 		var status:=""
 		if n>0 and waiting>=WAIT_SHARE and str(info.get("top_reason",""))!="":
-			status="Waits: "+str(info["top_reason"])
+			status=_first_up(WhyChain.reason_words(str(info["top_reason"])))
 		elif int(cap.get("waiting",0))>0 and role in ["maker","trader"]:
 			status="%d with nothing to do" % int(cap["waiting"])
 		row["status"].text=status
@@ -261,7 +262,7 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	for w in workers:
 		if people_labels.has(w.recruit_id):
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
-			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
+			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",WhyChain.doing(w.sim)]
 	summary.text = "%d people" % economy.living_count()
 	_syncing = true
 	for worker in workers:
@@ -320,3 +321,6 @@ static func _affordable(ledger,cost: Dictionary) -> bool:
 
 func show_auto_jobs(enabled: bool) -> void:
 	auto_jobs_button.text="Auto jobs: on" if enabled else "Auto jobs: off"
+
+static func _first_up(words: String) -> String:
+	return words.left(1).to_upper()+words.substr(1)
