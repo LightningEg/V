@@ -39,7 +39,10 @@ func apply(world) -> void:
 		for figure in world.get_tree().get_nodes_in_group(ActorModel.CROWD):
 			figure.shade(figure)
 	if DisplayServer.get_name()!="headless":
-		Engine.max_fps=60 if mode=="detail" else 30
+		Engine.max_fps=30 if mode=="battery" else 60
+	var pacer: Node=world.get_node_or_null("FramePacer")
+	if pacer!=null:
+		pacer.start(mode=="balanced")
 	for root_name in ["TerrainDetails/GroundFlecks","TerrainDetails/RegionGroundPatches"]:
 		var batch:=world.get_node_or_null(root_name) as MultiMeshInstance3D
 		if batch!=null:

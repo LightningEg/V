@@ -7,12 +7,23 @@ const Valley = preload("res://scripts/core/valley.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 var _parts: Dictionary = {}
+const Fx = preload("res://scripts/view/look/fx.gd")
+## Node id -> [[part, instance, transform], ...]: what a blow shakes.
+var _where: Dictionary = {}
+var _shaking: Dictionary = {} # node id -> seconds left
+var _falling: Array = []      # {node, time, way}: trees on their way down
+var _alive: Dictionary = {}   # wood nodes that stood at the last drawing
+const SHAKE := 0.32
+const FALL := 0.75
+const LIE := 0.5
+const MOST_FALLING := 4
 var _shown_revision := -1
 var _shown_fog := -1
 var _shown_count := -1
 
 func _ready() -> void:
 	name = "ResourceNodes"
+	add_to_group("resource_view")
 	_part("trunk", _cylinder(0.17, 0.22, 1.2, 6), Color("#765039"))
 	_part("crown", _cylinder(0.02, 0.86, 1.7, 7), Color("#48694d"))
 	_part("crown_top", _cylinder(0.02, 0.62, 1.15, 7), Color("#6d8d59"))
@@ -93,6 +104,9 @@ func refresh(sim) -> void:
 	_shown_revision = sim.fields.revision
 	_shown_count = sim.fields.order.size()
 	_shown_fog = fog_key
+	var stood := _alive
+	_alive = {}
+	_where = {}
 	var per_part: Dictionary = {}
 	for id in _parts:
 		per_part[id] = []
@@ -111,16 +125,22 @@ func refresh(sim) -> void:
 		match str(node["kind"]):
 			"wood":
 				if live:
+					_alive[id] = true
+					_where[id] = [["trunk", per_part["trunk"].size()], ["crown", per_part["crown"].size()], ["crown_top", per_part["crown_top"].size()]]
 					per_part["trunk"].append(Transform3D(basis, p + Vector3(0, 0.6 * size, 0)))
 					per_part["crown"].append(Transform3D(basis, p + Vector3(0, 1.85 * size, 0)))
 					per_part["crown_top"].append(Transform3D(basis, p + Vector3(0, 2.6 * size, 0)))
 				else:
+					if stood.has(id):
+						_fell(p, size, turn.get_euler().y)
 					per_part["stump"].append(Transform3D(basis, p + Vector3(0, 0.16, 0)))
 			"scrap":
 				if live:
+					_where[id] = [["scrap_plate", per_part["scrap_plate"].size()], ["scrap_pipe", per_part["scrap_pipe"].size()]]
 					per_part["scrap_plate"].append(Transform3D(basis, p + Vector3(0, 0.15, 0)))
 					per_part["scrap_pipe"].append(Transform3D(basis * Basis(Vector3.FORWARD, PI / 2.0), p + Vector3(0, 0.42, 0)))
 			"food":
+				_where[id] = [["bush", per_part["bush"].size()]] + ([["berries", per_part["berries"].size()]] if live else [])
 				per_part["bush"].append(Transform3D(basis, p + Vector3(0, 0.31, 0)))
 				if live:
 					per_part["berries"].append(Transform3D(basis, p + Vector3(0, 0.66 * size, 0)))
@@ -137,6 +157,69 @@ func refresh(sim) -> void:
 			var h := absi(hash(Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0))))
 			var light := 0.86 + float(h % 29) / 100.0
 			multi.set_instance_color(i, Color(light * (1.0 + float(h / 31 % 14) / 100.0), light, light * 0.97))
+
+	for id in _where:
+		for row in _where[id]:
+			row.append(per_part[row[0]][row[1]])
+
+## A blow with an axe, a pick or a hand: the whole thing shakes for a moment.
+func hit(id: String) -> void:
+	if _where.has(id):
+		_shaking[id] = SHAKE
+
+## Where a part stands `left` seconds before the shaking ends; it sways about its foot.
+static func shaken(still: Transform3D, left: float) -> Transform3D:
+	if left <= 0.0:
+		return still
+	var foot := Vector3(still.origin.x, 0.0, still.origin.z)
+	var bend := sin(left * 42.0) * 0.075 * clampf(left / SHAKE, 0.0, 1.0)
+	return Transform3D(Basis(Vector3(0.6, 0.0, 0.8), bend), foot) * Transform3D(Basis(), -foot) * still
+
+## Moves what was hit or is falling (every frame, next to nothing when all is still).
+func animate(delta: float) -> void:
+	for id in _shaking.keys():
+		var left: float = _shaking[id] - delta
+		_shaking[id] = left
+		if left <= 0.0:
+			_shaking.erase(id)
+		if not _where.has(id):
+			continue
+		for row in _where[id]:
+			(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], shaken(row[2], left))
+	for row in _falling.duplicate():
+		row["time"] += delta
+		var node: Node3D = row["node"]
+		var u := clampf(float(row["time"]) / FALL, 0.0, 1.0)
+		# Slow at first, then fast, and a small bounce on the ground.
+		node.basis = Basis(row["way"], u * u * u * (PI * 0.5 - 0.06) - (0.05 * sin((float(row["time"]) - FALL) * 22.0) * exp(-(float(row["time"]) - FALL) * 9.0) if u >= 1.0 else 0.0))
+		if u >= 1.0 and not row["down"]:
+			row["down"] = true
+			var top: Vector3 = node.position + (row["way"] as Vector3).cross(Vector3.UP) * 1.8
+			Fx.puff(self, top + Vector3(0, 0.2, 0), Fx.DUST, 12, 0.08, 1.4, 0.7)
+			Fx.puff(self, top + Vector3(0, 0.3, 0), Color("#6d8d59"), 10, 0.07, 1.6, 0.8)
+		if float(row["time"]) > FALL + LIE:
+			node.position.y -= delta * 1.6
+		if float(row["time"]) > FALL + LIE + 0.6:
+			_falling.erase(row)
+			node.queue_free()
+
+## The last piece of a tree was taken: it tips over and goes into the ground, the stump stays.
+func _fell(at: Vector3, size: float, turn: float) -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or _falling.size() >= MOST_FALLING or not camera.is_position_in_frustum(at + Vector3(0, 1, 0)):
+		return
+	var tree := Node3D.new()
+	tree.position = at
+	add_child(tree)
+	for part in [["trunk", 0.6], ["crown", 1.85], ["crown_top", 2.6]]:
+		var piece := MeshInstance3D.new()
+		piece.mesh = _parts[part[0]].multimesh.mesh
+		piece.material_override = _parts[part[0]].material_override
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.position.y = float(part[1]) * size
+		piece.scale = Vector3.ONE * size
+		tree.add_child(piece)
+	_falling.append({"node": tree, "time": 0.0, "way": Vector3(cos(turn), 0, sin(turn)), "down": false})
 
 ## Instances drawn per part (tests and the facts screen).
 func counts() -> Dictionary:

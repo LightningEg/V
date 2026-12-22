@@ -10,7 +10,7 @@ var _last_pos := 0.0
 func clip_changed(name: String) -> void:
 	_clip = name
 	_idle_timer = randf_range(5.0, 11.0)
-	if name == "hit":
+	if name == "hit" and is_processing():
 		Fx.puff(_world(), _figure().global_position + Vector3(0, 0.9 * _figure().scale_factor, 0), Fx.HIT, 7, 0.06, 1.0, 0.35)
 
 func _process(delta: float) -> void:
@@ -36,6 +36,9 @@ func _process(delta: float) -> void:
 			var colour := Fx.CHIPS_WOOD if _clip == "gather_chop" else (Fx.CHIPS_STONE if _clip == "gather_pick" else Fx.DUST)
 			var forward: Vector3 = -view.global_transform.basis.z * 0.35 * float(view.scale_factor)
 			Fx.puff(_world(), view.global_position + forward + Vector3(0, 0.25 * float(view.scale_factor), 0), colour, 5, 0.04, 0.9, 0.4)
+			var person = view.get_parent().get("sim")
+			if person != null and str(person.get("gather_node")) != "":
+				get_tree().call_group("resource_view", "hit", str(person.gather_node))
 		_last_pos = pos
 
 func _figure():

@@ -59,7 +59,7 @@ func apply_event(event: Dictionary) -> bool:
 				world.sound.feedback("complete")
 			else:
 				world.hud.toast.push("%s was too strong. Danger now %d" % [name, int(event["points"])], "⚔")
-			world._save_if_enabled()
+			world._save_soon()
 		"nest_cleared":
 			# The world's combat glue tells about the nest itself.
 			for place in world.config["content"]["trips"]["places"]:

@@ -62,6 +62,8 @@ const TownLook=preload("res://scripts/view/look/town_look.gd")
 const HqLook=preload("res://scripts/view/look/hq_look.gd")
 const WorldProps=preload("res://scripts/view/look/world_props.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
+const FramePacer=preload("res://scripts/view/frame_pacer.gd")
+const CrowdView=preload("res://scripts/view/crowd_view.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
@@ -541,6 +543,12 @@ func _ready() -> void:
 		display_profile.mode="detail"
 		# Headless runs and tests keep the mode set on the node before it entered the tree.
 		display_profile.free_play=free_play
+	var pacer:=FramePacer.new()
+	pacer.name="FramePacer"
+	add_child(pacer)
+	var crowd:=CrowdView.new()
+	crowd.name="CrowdView"
+	add_child(crowd)
 	display_profile.apply(self)
 	LookPass.install(self)
 	Backdrop.install(self)
@@ -630,8 +638,15 @@ func _physics_process(delta: float) -> void:
 	if paused_game:
 		return
 	_update_risk_visuals()
-	_refresh_gather_view()
+	# What the hero stands at changes with the town's steps, or when a walk or a visit begins.
+	var now:=[sim.clock.ticks,guided_return,sim.combat_active]
+	if now!=_gather_seen:
+		_gather_seen=now
+		_refresh_gather_view()
 
+var _gather_seen: Array=[]
+var _seen_tick:=-1
+var _busy_frames:=0
 func _process(delta: float) -> void:
 	if boot_ok:
 		if not paused_game:
@@ -650,12 +665,20 @@ func _process(delta: float) -> void:
 		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
+		if not paused_game:
+			resource_view.animate(delta)
 		if autosave_enabled and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
-				_save_if_enabled()
+				_save_soon()
+		# Saving and the HUD keep out of the frames in which the town takes a step, unless every frame has one.
+		var quiet:=_seen_tick==sim.clock.ticks
+		_seen_tick=sim.clock.ticks
+		_busy_frames=0 if quiet else _busy_frames+1
+		if quiet or _busy_frames>4:
+			_save_step()
 		_hud_elapsed += delta
-		if _hud_elapsed >= 0.1:
+		if _hud_elapsed >= 0.1 and (quiet or _hud_elapsed >= 0.2):
 			_hud_elapsed = 0.0
 			_update_hud()
 			_update_region_labels()
@@ -765,14 +788,14 @@ func _apply_sim_events() -> void:
 				if int(event["coins"]) > 0:
 					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN)
 				sound.feedback("complete")
-				_save_if_enabled()
+				_save_soon()
 			"friendship_level":
 				var friend: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("%s: %s" % [friend["name"],sim.neighbors.level_name(int(event["level"]))],"●","friend:%s:%d" % [event["id"],int(event["level"])])
-				_save_if_enabled()
+				_save_soon()
 			"neighbor_opened":
 				notice = "%s is open for trade." % sim.neighbors.def(event["id"])["name"]
-				_save_if_enabled()
+				_save_soon()
 			"wanderer_arrived":
 				_admit_recruit(int(event["id"]))
 				# With automatic jobs off a newcomer waits unassigned: say where to give them work.
@@ -795,14 +818,14 @@ func _apply_sim_events() -> void:
 			"ambition_done":
 				hud.toast.push("Ambition done: %s · %s" % [str(event["text"]), str(event["reward"])], "✦", "ambition:%d" % int(event["id"]))
 				sound.feedback("complete")
-				_save_if_enabled()
+				_save_soon()
 			"winter_coming":
 				# Stage 3: the calm warning comes two days ahead (day_rhythm); this is a line in the dawn card.
 				rhythm.news.append("Winter starts tomorrow")
 			"plan_started":
 				_rebuild_sites()
 				notice = "%s site started." % str(event["kind"]).replace("_", " ").capitalize()
-				_save_if_enabled()
+				_save_soon()
 			"auto_staff":
 				if bool(event["enabled"]):
 					hud.toast.push("Your people pick their own jobs now", "✦")
@@ -812,12 +835,13 @@ func _apply_sim_events() -> void:
 				sound.feedback("complete")
 				notice=str(event["kind"]).replace("_"," ").capitalize()+" built."
 				celebrate_built(event)
-				_save_if_enabled()
+				_save_soon()
 			"hero_gathered":
 				_resource_flash = 0.16
 				_hit_ids.clear()
 				for id in event["targets"]:
 					_hit_ids[id] = true
+					resource_view.hit(str(id))
 				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "")
 				sound.feedback("gather")
 				var changes: PackedStringArray=[]
@@ -1204,6 +1228,9 @@ func celebrate_built(event: Dictionary) -> void:
 	if not at is Vector3 or str(event.get("kind","")) == "paving":
 		return
 	Fx.puff(self, at + Vector3(0, 0.3, 0), Fx.DUST, 14, 0.07, 1.3, 0.8)
+	for b in settlement.buildings:
+		if b["kind"] == str(event.get("kind","")) and (b["access"] as Vector3).is_equal_approx(at):
+			combat.raise(b["anchor"])
 	field_feedback.show_value(str(event["kind"]).replace("_", " ").capitalize() + " built", at, Color("#f2ce85"))
 
 ## Presentation only: when a person's load goes into a store, "+N wood" rises from them (read from the
@@ -1884,7 +1911,7 @@ func _ask_restart() -> void:
 	dialog.dialog_text = "Erase this saved session and start a new game? This cannot be undone."
 	add_child(dialog)
 	dialog.confirmed.connect(func():
-		if Save.clear(save_path):
+		if _erase_save():
 			get_tree().reload_current_scene()
 		else:
 			notice="Could not erase saved session."
@@ -2783,7 +2810,8 @@ func _sync_buildings() -> void:
 				_lamp_pools[name_id].queue_free()
 			_lamp_pools.erase(name_id)
 		building_root.remove_child(view["group"])
-		view["group"].queue_free()
+		if not combat.take_ruin(view["item"],view["group"]):
+			view["group"].queue_free()
 	for key in wanted:
 		if not _building_views.has(key):
 			_building_views[key]=_spawn_building(wanted[key])
@@ -2941,10 +2969,54 @@ func _save_if_enabled() -> void:
 func save_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	if not boot_ok:
 		return false
-	save_elapsed=0.0
-	var ok:=Save.write(path,Save.capture(self),config)
+	_drop_save()
+	return _saved(Save.write(path,Save.capture(self),config))
+
+func _saved(ok: bool) -> bool:
 	save_status="Saved locally" if ok else "Save failed · previous file retained"
 	return ok
+
+## What happens by itself (a building falls, someone arrives, the timer) asks for a save here. Requests close
+## together become one, and its three parts (copy the game, check the copy, write it) run in frames of their own,
+## so a battle does not stutter. Pausing, leaving the app and the player's own choices save at once.
+const SAVE_GAP:=3.0
+var _save_due:=false
+var _save_copy:={}
+var _save_checked:=false
+func _save_soon() -> void:
+	if boot_ok and autosave_enabled and not save_blocked:
+		_save_due=true
+
+## Erases the game for a new start. Nothing of the old one may be written after that, also not a save on its way.
+func _erase_save() -> bool:
+	if not Save.clear(save_path):
+		return false
+	_drop_save()
+	autosave_enabled=false
+	return true
+
+func _drop_save() -> void:
+	save_elapsed=0.0
+	_save_due=false
+	_save_copy={}
+	_save_checked=false
+
+func _save_step() -> void:
+	if not _save_copy.is_empty():
+		if save_blocked:
+			_drop_save()
+		elif not _save_checked:
+			_save_checked=Save.check(_save_copy,config)
+			if not _save_checked:
+				_save_copy={}
+				_saved(false)
+		else:
+			var copy:=_save_copy
+			_save_copy={}
+			_saved(Save.store(save_path,copy,config))
+	elif _save_due and (save_elapsed>=SAVE_GAP or paused_game):
+		_drop_save()
+		_save_copy=Save.capture(self).duplicate(true)
 
 func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	var staged:=Save.read_best(path,config)
@@ -2954,6 +3026,7 @@ func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	return true
 
 func _restore_session(staged: Dictionary) -> void:
+	_drop_save()
 	var data: Dictionary=staged["data"]
 	hud.toast.clear()
 	ui_progress.restore(data.get("ui",{}))
@@ -3311,7 +3384,7 @@ func _tick_autonomy(delta: float) -> void:
 			recruit._sync()
 	if sim.policy_acted:
 		notice=autonomy.last_result
-		_save_if_enabled()
+		_save_soon()
 	if not sim.halt_reason.is_empty():
 		_stop_observation(sim.halt_reason,true)
 
@@ -3484,7 +3557,7 @@ func _apply_rhythm() -> void:
 	if not (out["card"] as Dictionary).is_empty() and display_profile.dawn_card:
 		hud.dawn_card.show_card(out["card"])
 	if out["dawn"]:
-		_save_if_enabled()
+		_save_soon()
 
 func _cycle_display() -> void:
 	display_profile.cycle(self,DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave"))

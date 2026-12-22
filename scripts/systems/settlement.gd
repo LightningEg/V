@@ -455,11 +455,26 @@ func claim(section: Vector2i,_assigned: bool) -> bool:
 	last_result=region_info(section)[0]+" claimed · "+region_info(section)[1]
 	return true
 
+## The maps of the last town a save was checked with. Saving the same town again (every few seconds) needs no new
+## ones: such a town is only asked whether people can reach a place, never which way they go, and is thrown away.
+static var _checked_navs:={}
 func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true) -> AStarGrid2D:
-	var grid:=AStarGrid2D.new()
-	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
-	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
-	grid.update()
+	if not trust_repeat or not extra.is_empty():
+		return _new_nav(extra,avoid_nests,block_buildings)
+	var gates: Array=[]
+	var walls: Array=[]
+	for b in buildings:
+		if b["kind"]=="gate":
+			gates.append(b["rect"])
+		elif b["kind"]=="wall":
+			walls.append(b["rect"])
+	var made_of:=[_nav_blocks(block_buildings),gates,walls,calm_nest_centers if avoid_nests else [],calm_nest_radius]
+	var which:=int(avoid_nests)+2*int(block_buildings)
+	if not _checked_navs.has(which) or _checked_navs[which][0]!=made_of:
+		_checked_navs[which]=[made_of.duplicate(true),_new_nav(extra,avoid_nests,block_buildings)]
+	return _checked_navs[which][1]
+
+func _nav_blocks(block_buildings: bool) -> Array:
 	var blocks:=(obstacles if block_buildings else hero_obstacles).duplicate()
 	if block_buildings:
 		for b in buildings:
@@ -468,23 +483,40 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 		for site in sites:
 			if not site.get("walkable",false) and site["kind"]!="gate":
 				blocks.append(site["rect"])
+	return blocks
+
+func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGrid2D:
+	var grid:=AStarGrid2D.new()
+	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
+	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	var blocks:=_nav_blocks(block_buildings)
 	blocks.append_array(extra)
 	grid.set_meta("blocks",blocks)
-	for i in range(Valley.NAV_MIN,Valley.NAV_MAX+1):
-		for c in [Vector2i(i,Valley.NAV_MIN),Vector2i(i,Valley.NAV_MAX),Vector2i(Valley.NAV_MIN,i),Vector2i(Valley.NAV_MAX,i)]:
-			grid.set_point_solid(c,true)
+	# The same solid cells once more as plain bytes (1 = solid): the flood in _reach reads these.
+	var solid:=PackedByteArray()
+	solid.resize(NAV_WIDTH*NAV_WIDTH)
+	for edge in [Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MAX,NAV_WIDTH,1),Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,1,NAV_WIDTH),Rect2i(Valley.NAV_MAX,Valley.NAV_MIN,1,NAV_WIDTH)]:
+		grid.fill_solid_region(edge,true)
+	for i in NAV_WIDTH:
+		solid[i]=1
+		solid[i*NAV_WIDTH]=1
+		solid[i*NAV_WIDTH+NAV_WIDTH-1]=1
+		solid[(NAV_WIDTH-1)*NAV_WIDTH+i]=1
 	for rect in blocks:
 		var padded: Rect2=rect.grow(0.7)
-		# Cell centres are x-23.5,y-23.5. Extra candidate cell protects
-		# floating-point edges; exact has_point preserves former semantics.
-		var low:=Vector2i(floori(padded.position.x+23.5),floori(padded.position.y+23.5))
-		var high:=Vector2i(ceili(padded.end.x+23.5),ceili(padded.end.y+23.5))
-		for x in range(maxi(Valley.NAV_MIN+1,low.x),mini(Valley.NAV_MAX-1,high.x)+1):
-			for y in range(maxi(Valley.NAV_MIN+1,low.y),mini(Valley.NAV_MAX-1,high.y)+1):
-				if padded.has_point(Vector2(x-23.5,y-23.5)):
-					grid.set_point_solid(Vector2i(x,y),true)
+		# Cell centres are x-23.5,y-23.5: exactly the cells whose centre Rect2.has_point accepts.
+		var low:=Vector2i(maxi(Valley.NAV_MIN+1,ceili(padded.position.x+23.5)),maxi(Valley.NAV_MIN+1,ceili(padded.position.y+23.5)))
+		var high:=Vector2i(mini(Valley.NAV_MAX,ceili(padded.end.x+23.5)),mini(Valley.NAV_MAX,ceili(padded.end.y+23.5)))
+		if high.x<=low.x or high.y<=low.y:
+			continue
+		grid.fill_solid_region(Rect2i(low,high-low),true)
+		for y in range(low.y,high.y):
+			var row: int=(y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
+			for x in range(low.x,high.x):
+				solid[row+x]=1
 	if block_buildings:
-		_open_gates(grid,blocks)
+		_open_gates(grid,blocks,solid)
 	if avoid_nests and not calm_nest_centers.is_empty():
 		grid.set_meta("calm_nests", calm_nest_centers)
 		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
@@ -500,6 +532,8 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 					var point := nav_point(id)
 					if center.distance_squared_to(Vector2(point.x, point.z)) <= radius * radius:
 						grid.set_point_solid(id, true)
+						solid[_nav_index(id)] = 1
+	grid.set_meta("solid",solid)
 	for point in path_scale:
 		if not grid.is_point_solid(point):
 			grid.set_point_weight_scale(point,float(path_scale[point]))
@@ -507,8 +541,11 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 	return grid
 
 ## A gate is as wide as one wall, so the elbow room kept beside its two walls would close it for your own people.
-func _open_gates(grid: AStarGrid2D,blocks: Array) -> void:
-	var walls:=buildings.filter(func(b): return b["kind"]=="wall").map(func(b): return b["rect"])
+func _open_gates(grid: AStarGrid2D,blocks: Array,solid: PackedByteArray) -> void:
+	var walls:={}
+	for b in buildings:
+		if b["kind"]=="wall":
+			walls[b["rect"]]=true
 	for b in buildings:
 		if b["kind"]!="gate":
 			continue
@@ -517,8 +554,15 @@ func _open_gates(grid: AStarGrid2D,blocks: Array) -> void:
 		for x in range(floori(near.position.x),ceili(near.end.x)):
 			for z in range(floori(near.position.y),ceili(near.end.y)):
 				var at:=Vector2(x+0.5,z+0.5)
+				if not Valley.inside(Vector3(at.x,0,at.y),1.0): # the edge of the map stays shut
+					continue
 				if not others.any(func(rect): return (rect if walls.has(rect) else rect.grow(0.7)).has_point(at)):
-					grid.set_point_solid(nav_id(Vector3(at.x,0,at.y)),false)
+					var id:=nav_id(Vector3(at.x,0,at.y))
+					grid.set_point_solid(id,false)
+					solid[_nav_index(id)]=0
+
+static func _nav_index(id: Vector2i) -> int:
+	return (id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN
 
 func nav_id(p: Vector3) -> Vector2i:
 	return Vector2i(clampi(floori(p.x+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX),clampi(floori(p.z+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX))
@@ -587,7 +631,8 @@ func route_length(from: Vector3,route: Array) -> float:
 		previous=p
 	return total
 
-func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
+## `any`: the first side that works will do (only asked whether there is one).
+func _access(rect: Rect2,g: AStarGrid2D,any: bool=false) -> Vector3:
 	var center:=rect.get_center()
 	var candidates: Array[Vector3]=[]
 	# Sample the closest navigable point outside each face. The nearest 1m
@@ -602,12 +647,16 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 			if g.is_point_solid(id):
 				continue
 			var point:=nav_point(id)
-			if not path(HQ,point,g).is_empty():
+			if joined(point,g):
+				if any:
+					return point
 				candidates.append(point)
 				break
 	if candidates.is_empty():
 		return Vector3.INF
 	var best:=candidates[0]
+	if candidates.size()==1:
+		return best
 	var distance:=INF
 	for point in candidates:
 		var d:=route_length(HQ,path(HQ,point,g))
@@ -619,7 +668,7 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 ## This point when people can walk from it to HQ, else the nearest one where they can.
 func open_point_near(p: Vector3) -> Vector3:
 	var g:=worker_nav
-	if g==null or not worker_path(p,HQ).is_empty() and not g.is_point_solid(nav_id(p)):
+	if g==null or not g.is_point_solid(nav_id(p)) and gets_home(p):
 		return p
 	var centre:=nav_id(p)
 	for r in range(1,24):
@@ -632,7 +681,7 @@ func open_point_near(p: Vector3) -> Vector3:
 					continue
 				var point:=nav_point(id)
 				var distance:=point.distance_to(Vector3(p.x,point.y,p.z))
-				if distance<best_distance and not worker_path(point,HQ).is_empty():
+				if distance<best_distance and gets_home(point):
 					best=point
 					best_distance=distance
 		if best_distance<INF:
@@ -705,14 +754,14 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
 	var open:=_ways_kept(rect,nav,proposed)
 	for goal in all_goals()+opportunity_points:
-		if not _still_open(goal,rect,open) and (proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty()):
+		if not _still_open(goal,rect,open) and not joined(goal,proposed):
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
 	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
 	for b in entries:
 		# A wall or gate has no door: it only needs some side people can reach it from (see _move_doors).
-		if is_defence(b["kind"]) and _access(b["rect"],proposed)!=Vector3.INF:
+		if is_defence(b["kind"]) and _access(b["rect"],proposed,true)!=Vector3.INF:
 			continue
-		if proposed.is_point_solid(nav_id(b["access"])) or path(HQ,b["access"],proposed).is_empty():
+		if not joined(b["access"],proposed):
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
@@ -779,26 +828,94 @@ const NAV_WIDTH:=Valley.NAV_MAX-Valley.NAV_MIN+1
 func _reach(g: AStarGrid2D) -> Dictionary:
 	if g.has_meta("reach"):
 		return g.get_meta("reach")
-	var cells:=PackedByteArray()
-	cells.resize(NAV_WIDTH*NAV_WIDTH)
-	var start:=nav_id(HQ)
 	var out:={}
+	var start:=nav_id(HQ)
 	if _nearest(HQ,g)==start:
-		var line:=PackedInt32Array([(start.y-Valley.NAV_MIN)*NAV_WIDTH+start.x-Valley.NAV_MIN])
-		cells[line[0]]=1
-		var head:=0
-		while head<line.size():
-			var i:=line[head]
-			head+=1
-			# The edge of the map is solid, so a step never leaves it.
-			for step in [-1,1,-NAV_WIDTH,NAV_WIDTH]:
-				var next: int=i+step
-				if cells[next]==0 and not g.is_point_solid(Vector2i(next%NAV_WIDTH+Valley.NAV_MIN,next/NAV_WIDTH+Valley.NAV_MIN)):
-					cells[next]=1
-					line.append(next)
+		var cells:=PackedByteArray()
+		cells.resize(NAV_WIDTH*NAV_WIDTH)
+		cells[_nav_index(start)]=1
+		_flood(cells,g.get_meta("solid"),PackedInt32Array([_nav_index(start)]))
 		out={"grid":weakref(g),"cells":cells,"points":{}}
 	g.set_meta("reach",out)
 	return out
+
+## Spreads from the cells in `line` over everything free. The edge of the map is solid, so a step never leaves it.
+static func _flood(cells: PackedByteArray,solid: PackedByteArray,line: PackedInt32Array) -> void:
+	while not line.is_empty():
+		var next:=PackedInt32Array()
+		for i in line:
+			if cells[i+1]==0 and solid[i+1]==0:
+				cells[i+1]=1
+				next.append(i+1)
+			if cells[i-1]==0 and solid[i-1]==0:
+				cells[i-1]=1
+				next.append(i-1)
+			if cells[i+NAV_WIDTH]==0 and solid[i+NAV_WIDTH]==0:
+				cells[i+NAV_WIDTH]=1
+				next.append(i+NAV_WIDTH)
+			if cells[i-NAV_WIDTH]==0 and solid[i-NAV_WIDTH]==0:
+				cells[i-NAV_WIDTH]=1
+				next.append(i-NAV_WIDTH)
+		line=next
+
+## Can people walk from HQ to this point? The same answer as "path(HQ,to,g) is not empty". A few questions are
+## searched one by one; whoever asks many about one grid gets the flood, which answers all of them.
+const ASK_ONE_BY_ONE:=8
+func joined(to: Vector3,g: AStarGrid2D) -> bool:
+	if not g.has_meta("solid"):
+		return not path(HQ,to,g).is_empty()
+	if not Valley.inside(to):
+		return false
+	var id:=nav_id(to)
+	if g.is_point_solid(id):
+		return false
+	if not g.has_meta("reach"):
+		var asked: int=g.get_meta("asked",0)
+		if asked<ASK_ONE_BY_ONE:
+			g.set_meta("asked",asked+1)
+			return not path(HQ,to,g).is_empty()
+	var reach:=_reach(g)
+	if reach.is_empty():
+		return not path(HQ,to,g).is_empty()
+	return reach["cells"][_nav_index(id)]==1 and segment_clear(nav_point(id),to,g)
+
+## Can someone who stands here walk home? The same answer as "worker_path(from,HQ) is not empty".
+func gets_home(from: Vector3) -> bool:
+	var reach:=_reach(worker_nav) if worker_nav.has_meta("solid") else {}
+	if reach.is_empty():
+		return not worker_path(from,HQ).is_empty()
+	var id:=_nearest(from,worker_nav)
+	return worker_nav.region.has_point(id) and reach["cells"][_nav_index(id)]==1
+
+## A changed layout makes a new grid. When nothing was closed (a building fell or was taken down) the flood of
+## the grid before still holds and only has to run on into what opened.
+func _carry_reach(before: AStarGrid2D,after: AStarGrid2D) -> void:
+	if before==null or after.has_meta("reach") or not before.has_meta("reach") or not before.has_meta("solid"):
+		return
+	var known: Dictionary=before.get_meta("reach")
+	if known.is_empty():
+		return
+	var old: PackedByteArray=before.get_meta("solid")
+	var now: PackedByteArray=after.get_meta("solid")
+	var opened:=PackedInt32Array()
+	if old!=now:
+		for y in NAV_WIDTH:
+			var row:=y*NAV_WIDTH
+			if old.slice(row,row+NAV_WIDTH)==now.slice(row,row+NAV_WIDTH):
+				continue
+			for i in range(row,row+NAV_WIDTH):
+				if now[i]!=old[i]:
+					if now[i]==1:
+						return
+					opened.append(i)
+	var cells: PackedByteArray=known["cells"].duplicate()
+	var line:=PackedInt32Array()
+	for i in opened:
+		if cells[i-1]==1 or cells[i+1]==1 or cells[i-NAV_WIDTH]==1 or cells[i+NAV_WIDTH]==1:
+			cells[i]=1
+			line.append(i)
+	_flood(cells,now,line)
+	after.set_meta("reach",{"grid":weakref(after),"cells":cells,"points":{}})
 
 ## Hand the flood on to the grid a new building made, when it cut no way: only its own cells are gone. A save
 ## puts every building back one by one, and each would need a flood of its own.
@@ -1178,7 +1295,7 @@ func is_defence(kind: String) -> bool:
 
 func _move_doors() -> void:
 	for item in buildings+sites:
-		if is_defence(item["kind"]) and (nav.is_point_solid(nav_id(item["access"])) or path(HQ,item["access"],nav).is_empty()):
+		if is_defence(item["kind"]) and not joined(item["access"],nav):
 			var door:=_access(item["rect"],nav)
 			if door!=Vector3.INF:
 				item["access"]=door
@@ -1186,8 +1303,10 @@ func _move_doors() -> void:
 func _rebuild_nav() -> void:
 	if hero_nav==null:
 		hero_nav=_make_nav([],true,false)
+	var before:=nav
 	nav=_make_nav([])
 	worker_nav=_make_nav([],true)
+	_carry_reach(before,nav)
 	if not restoring_layout:
 		_move_doors()
 
@@ -1208,6 +1327,22 @@ func clearing_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 ## Guided hero walks can cross building footprints and still route around calm nests.
 func hero_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,hero_nav)
+
+## After the layout changed: does the way somebody is walking still lead to `to`, with nothing new in it?
+func way_holds(from: Vector3,route: Array,to: Vector3) -> bool:
+	if route.is_empty() or worker_nav==null or not to.is_finite() or route.back()!=Vector3(to.x,0,to.z):
+		return false
+	var before:=from
+	var last:=route.size()-1
+	for i in route.size():
+		var point: Vector3=route[i]
+		if i<last and worker_nav.is_point_solid(nav_id(point)):
+			return false
+		# Between two neighbouring free cells nothing can stand.
+		if (i==0 or i==last or absf(point.x-before.x)+absf(point.z-before.z)>1.01) and not segment_clear(before,point,worker_nav):
+			return false
+		before=point
+	return true
 
 func worker_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,worker_nav)
@@ -1399,6 +1534,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 	var known: Array=[]
 	if trust_repeat and is_same(_proven.get("cfg"),cfg) and _proven["ground"]==_ground_key(sections):
 		known=_proven["records"]
+	var at_known:=0
 	var repeat:=true
 	var stale_nav:=false
 	var places: Array=[]
@@ -1415,7 +1551,13 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		var kind: String=record["kind"]
 		var anchor: Vector2i=record["anchor"]
 		var rotated: bool=record["rotated"]
-		repeat=repeat and places.size()<known.size() and _same_place(known[places.size()],record)
+		# A building that is gone since (fallen, taken down) only made more room and more ways, so what was
+		# checked about the ones after it still holds. A gate is the one exception: it holds a way open.
+		while repeat and at_known<known.size() and not _same_place(known[at_known],record):
+			repeat=known[at_known]["kind"]!="gate"
+			at_known+=1
+		repeat=repeat and at_known<known.size()
+		at_known+=1
 		if not repeat and stale_nav:
 			_rebuild_nav()
 			stale_nav=false
@@ -1509,6 +1651,26 @@ func building_count(kind: String) -> int:
 			count+=1
 	return count
 
+## The blocks of a grid that can lie in this box, from an index over 8 m squares (made on the first question).
+const BLOCK_SQUARE:=8.0
+static func _blocks_near(box: Rect2,g: AStarGrid2D) -> Array:
+	var low:=Vector2i((box.position/BLOCK_SQUARE).floor())
+	if low!=Vector2i((box.end/BLOCK_SQUARE).floor()):
+		return g.get_meta("blocks",[])
+	if not g.has_meta("squares"):
+		var made:={}
+		for block in g.get_meta("blocks",[]):
+			var from:=Vector2i((block.position/BLOCK_SQUARE).floor())
+			var to:=Vector2i((block.end/BLOCK_SQUARE).floor())
+			for x in range(from.x,to.x+1):
+				for y in range(from.y,to.y+1):
+					var square:=Vector2i(x,y)
+					if not made.has(square):
+						made[square]=[]
+					made[square].append(block)
+		g.set_meta("squares",made)
+	return g.get_meta("squares").get(low,[])
+
 func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = Vector2.INF) -> bool:
 	var from:=Vector2(a.x,a.z)
 	var to:=Vector2(b.x,b.z)
@@ -1520,7 +1682,7 @@ func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = 
 			return false
 	# Nearly every block lies far away: one look at the box around the line settles those.
 	var box:=Rect2(from,Vector2.ZERO).expand(to).grow(0.35)
-	for block in g.get_meta("blocks",[]):
+	for block in _blocks_near(box,g):
 		if not box.intersects(block):
 			continue
 		var rect: Rect2=block.grow(0.33)
