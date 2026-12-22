@@ -113,7 +113,7 @@ static func read_raw(path: String) -> Dictionary:
 	return data if data is Dictionary and data.get("schema") in LEGACY_VERSIONS+[VERSION] else {}
 
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
-	if decode(data,cfg).is_empty():
+	if decode(data,cfg,true).is_empty():
 		return false
 	var payload:=var_to_bytes(data)
 	var bytes:=MAGIC.to_ascii_buffer()
@@ -145,14 +145,23 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if error!=OK or read_raw(tmp)!=data:
 		return false
 	# Preserve the previous valid snapshot, not a corrupted primary.
+	# The file this session wrote and checked last time, byte for byte, needs no second full check.
+	var old_bytes:=FileAccess.get_file_as_bytes(path)
+	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
 	var old:=read_raw(path)
-	if not old.is_empty() and not decode(old,cfg).is_empty():
+	if not old.is_empty() and (checked or not decode(old,cfg,true).is_empty()):
 		var backup_tmp:=path+".bak.tmp"
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup_tmp))!=OK:
 			return false
 		if DirAccess.rename_absolute(ProjectSettings.globalize_path(backup_tmp),ProjectSettings.globalize_path(path+".bak"))!=OK:
 			return false
+	_checked_bytes=bytes
+	_checked_cfg=cfg
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+## The bytes of the last save that passed every check (see write).
+static var _checked_bytes:=PackedByteArray()
+static var _checked_cfg: Dictionary={}
 
 static func read_best(path: String,cfg: Dictionary) -> Dictionary:
 	for candidate in [path,path+".bak",path+".tmp",path+".bak.tmp",path+".recover.tmp"]:
@@ -558,7 +567,8 @@ static func _pad_goods(d: Dictionary) -> void:
 		if not d.has(kind):
 			d[kind]=0
 
-static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
+## repeat: this session proved this layout a moment ago (autosave); see Settlement.restore_layout.
+static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
 	var legacy: bool=source_schema==1
 	var migrate: bool=data.get("schema") in LEGACY_VERSIONS
@@ -622,6 +632,7 @@ static func decode(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
 	var town:=Settlement.new(stock,cfg)
+	town.trust_repeat=repeat
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
 	var fog: Variant=data.get("fog",[])

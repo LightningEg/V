@@ -42,19 +42,32 @@ func is_house(building: Dictionary) -> bool:
 func house_id(building: Dictionary) -> String:
 	return "%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y]
 
+## Every house by id, kept until the layout changes (asked for thousands of times a second).
+var _index: Dictionary = {}
+var _index_ids: Array = []
+var _index_of: Array = []
+var _index_key := Vector2i(-1, -1)
+
+func _indexed() -> Dictionary:
+	var town = sim.settlement
+	var key := Vector2i(town.revision, town.buildings.size())
+	if key != _index_key or not is_same(_index_of, town.buildings):
+		_index_key = key
+		_index_of = town.buildings
+		_index = {}
+		for building in town.buildings:
+			if is_house(building):
+				_index[house_id(building)] = building
+		_index_ids = _index.keys()
+		_index_ids.sort()
+	return _index
+
 func house_ids() -> Array:
-	var ids: Array = []
-	for building in sim.settlement.buildings:
-		if is_house(building):
-			ids.append(house_id(building))
-	ids.sort()
-	return ids
+	_indexed()
+	return _index_ids
 
 func building_of(id: String) -> Dictionary:
-	for building in sim.settlement.buildings:
-		if is_house(building) and house_id(building) == id:
-			return building
-	return {}
+	return _indexed().get(id, {})
 
 func level_of(building: Dictionary) -> int:
 	return int(building.get("level", 1))

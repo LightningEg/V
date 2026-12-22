@@ -598,6 +598,29 @@ func _access(rect: Rect2,g: AStarGrid2D) -> Vector3:
 			distance=d
 	return best
 
+## This point when people can walk from it to HQ, else the nearest one where they can.
+func open_point_near(p: Vector3) -> Vector3:
+	var g:=worker_nav
+	if g==null or not worker_path(p,HQ).is_empty() and not g.is_point_solid(nav_id(p)):
+		return p
+	var centre:=nav_id(p)
+	for r in range(1,24):
+		var best:=p
+		var best_distance:=INF
+		for x in range(centre.x-r,centre.x+r+1):
+			for y in range(centre.y-r,centre.y+r+1):
+				var id:=Vector2i(x,y)
+				if maxi(absi(x-centre.x),absi(y-centre.y))!=r or not g.region.has_point(id) or g.is_point_solid(id):
+					continue
+				var point:=nav_point(id)
+				var distance:=point.distance_to(Vector3(p.x,point.y,p.z))
+				if distance<best_distance and not worker_path(point,HQ).is_empty():
+					best=point
+					best_distance=distance
+		if best_distance<INF:
+			return Vector3(best.x,p.y,best.z)
+	return p
+
 ## The free spot nearest to a point inside owned land (Vector2i(-1,-1) when none): the one-tap build card.
 func nearest_valid_cell(kind: String,near: Vector3,actors: Array=[]) -> Vector2i:
 	var cells: Array=[]
@@ -671,6 +694,12 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	for actor in actors:
 		if path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
+	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
+	if not calm_nest_centers.is_empty() and not actors.is_empty():
+		var walks:=_make_nav([rect],true)
+		for actor in actors:
+			if path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
+				return {"ok":false,"reason":"Would trap an actor."}
 	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
 		result["routes"] = proposed
@@ -1199,8 +1228,27 @@ func regional_factor(role: String) -> float:
 		return float(cfg["strategy"]["regional_work_factor"])
 	return 1.0
 
+## The last layout that passed every check below in this session (same land and ground): its buildings, in
+## order. Autosave sets trust_repeat: a building that stands exactly as it was proven, after the same
+## buildings, is put back without searching all its routes again, so a save in a big town does not stop the
+## game. Anything new, moved or changed is checked in full, and loading a file always checks everything.
+static var _proven: Dictionary={}
+var trust_repeat:=false
+
+func _ground_key(sections: Array) -> Array:
+	return [sections,obstacles,calm_nest_centers,calm_nest_radius,nest_sections]
+
+static func _same_place(a: Dictionary,b: Dictionary) -> bool:
+	return a["kind"]==b["kind"] and a["anchor"]==b["anchor"] and a["rotated"]==b["rotated"] and a["access"]==b["access"]
+
 func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bool:
 	restoring_layout=true
+	var known: Array=[]
+	if trust_repeat and is_same(_proven.get("cfg"),cfg) and _proven["ground"]==_ground_key(sections):
+		known=_proven["records"]
+	var repeat:=true
+	var stale_nav:=false
+	var places: Array=[]
 	# Called only on a fresh staged settlement, never the live session.
 	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>36 or records.size()>576:
 		return false
@@ -1214,10 +1262,15 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		var kind: String=record["kind"]
 		var anchor: Vector2i=record["anchor"]
 		var rotated: bool=record["rotated"]
-		var p:=preview(kind,anchor,rotated)
+		repeat=repeat and places.size()<known.size() and _same_place(known[places.size()],record)
+		if not repeat and stale_nav:
+			_rebuild_nav()
+			stale_nav=false
+		var p:=_footprint_preview(kind,anchor,rotated) if repeat else preview(kind,anchor,rotated)
 		if not p["ok"]:
 			return false
 		var access: Vector3=record["access"]
+		places.append({"kind":kind,"anchor":anchor,"rotated":rotated,"access":access})
 		var rect: Rect2=p["rect"]
 		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)):
 			return false
@@ -1232,9 +1285,15 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		for cell in item["cells"]:
 			occupied[cell]=kind
 		_register_holder(item)
+		if repeat:
+			stale_nav=true
+			continue
 		_rebuild_nav()
 		if worker_path(HQ,access).is_empty():
 			return false
+	if stale_nav:
+		_rebuild_nav()
+	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
 	if site_records.size()>MAX_SAVED_SITES:
 		return false
 	for record in site_records:

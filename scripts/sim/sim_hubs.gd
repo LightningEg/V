@@ -183,27 +183,28 @@ static func round_trip(sim, from: Vector3) -> float:
 static func section_far(sim, section: Vector2i) -> bool:
 	return round_trip(sim, Valley.section_center(section)) > ring_seconds(sim.config)
 
-## Pick-up order for a destination: hubs nearest first, then any other holder (Camps) nearest first.
+## Pick-up order for a destination: hubs and Drop points nearest first (owner, 2026-12-22: "Haulers can get
+## material from nearest drop point or warehouse"), then any other holder (Camps) nearest first.
 ## The order only depends on the layout and the holders, so it is kept with the distance fields (dropped
 ## when navigation is rebuilt) per destination point and holder list: the job board asks every pass.
 static func pickup_order(sim, to: Vector3) -> Array:
-	return _order(sim, to, false)
+	return _order(sim, to)
 
-## Put-away order near a point: like pickup_order, but Drop points stand in line with the hubs by walk time.
+## Put-away order near a point: the same line, nearest first.
 static func drop_order(sim, near: Vector3) -> Array:
-	return _order(sim, near, true)
+	return _order(sim, near)
 
-static func _order(sim, to: Vector3, with_drops: bool) -> Array:
+static func _order(sim, to: Vector3) -> Array:
 	var holders: Array = sim.inventory.holder_ids()
 	var grid: AStarGrid2D = sim.settlement.worker_nav
 	var cache: Dictionary = grid.get_meta("hub_orders", {})
-	var key := "%.2f,%.2f|%s|%s" % [to.x, to.z, with_drops, ",".join(PackedStringArray(holders))]
+	var key := "%.2f,%.2f|%s" % [to.x, to.z, ",".join(PackedStringArray(holders))]
 	if cache.has(key):
 		return cache[key]
 	var hubs: Array = []
 	var others: Array = []
 	for id in holders:
-		if is_hub(str(id)) or (with_drops and is_drop_point(str(id))):
+		if is_hub(str(id)) or is_drop_point(str(id)):
 			hubs.append(id)
 		else:
 			others.append(id)

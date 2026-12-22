@@ -28,9 +28,9 @@ func _run() -> void:
 		quit(1)
 		return
 	var origin := world.player.global_position
-	await move("move_left",116)
+	await move("move_left",roundi(116*5.0/world.sim.hero.move_speed))
 	check(world.player.global_position.x < origin.x-8.5,"action input drives real physics movement")
-	await move("move_up",10)
+	await move("move_up",roundi(12*5.0/world.sim.hero.move_speed))
 	check(world.selected_resources().size() == 3,"real walking reaches triple gathering position")
 	await frames(95)
 	check(world.inventory.cargo_total() >= 3,"real stationary physics automatically gathers")

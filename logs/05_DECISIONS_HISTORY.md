@@ -80,3 +80,11 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - **Explain everything:** "when I open the build tab, I have no idea what things does ... what is the input, what is the output", "I have no idea what things does or what's needed from me, and I cannot plan it because I don't have information". Every building carries one `about` sentence, and the Build cards show inputs, output, rate and cost by name.
 - **Warehouse and drop points:** "a bigger holding item, and then ... distribution points where I can just deposit there ... it routes things to the warehouse automatically. So I can plan my warehouse somewhere far away". Implementation choice (not stated by the owner): each Drop point has its own cart that walks real routes, so a far Warehouse costs time but no Hauler, and nothing teleports. The old store is now called Depot.
 - The needs line is shown in free play. It states what is stuck and one way out; it is not a goal and nothing is gated by it (2026-12-20 rule kept).
+- **Machines run themselves (approved):** "machines can be automated at like a certain level ... That would free up the population to do other stuff." Chosen: level 2 half speed, level 3 full speed.
+- **Input-only hauling:** "I want hauling to be input only, output is auto deposited."
+- **Simple menus:** "menus are not simple at all especially trading / Too much text that explains nothing."
+- **Drop points keep their short delay:** "it takes some seconds to deposit in shared warehouse is a good system for me."
+- **Slower hero:** "Slow down my character a little in terms of speed and gathering, I want the upgrades to matter." Fieldcraft now also adds walking speed (implementation choice).
+- **Nearest store:** "Haulers can get material from nearest drop point or warehouse."
+- **Speed matters:** "look for code optimization, I want the game to be fast." This replaces the "no FPS work" note of 2026-12-08.
+- **At the machine (2026-12-22):** "I should work the closest one, and if I am there, I am speeding things up if a worker is already working on it." The hero always adds one person's work on top; leaving only takes that away, and the batch keeps its progress.

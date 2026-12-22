@@ -171,6 +171,8 @@ func add_worker(id: int) -> Worker:
 	var worker := Worker.new()
 	worker.configure(id, config["workers"])
 	worker.settlement = settlement
+	# A building may stand on this person's usual spot by now: they arrive beside it, never inside.
+	worker.position = settlement.open_point_near(worker.home)
 	worker.interval = strategy.work_interval()
 	worker.board = job_board
 	worker.strategy = strategy
@@ -221,7 +223,7 @@ func debug_admit_survivor() -> int:
 func admit_worker(id: int) -> Worker:
 	if id < workers.size():
 		var worker: Worker = workers[id]
-		worker.position = worker.home
+		worker.position = settlement.open_point_near(worker.home)
 		# Only a dead slot is reused, and the dead carry nothing (no protected goods either).
 		worker.cargo = 0
 		worker.cargo_kind = ""
@@ -241,6 +243,7 @@ func tick_workers(delta: float) -> void:
 	for worker in workers:
 		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
+	job_board.drop_list()
 	for worker in workers:
 		if worker.health_status != "healthy":
 			continue
@@ -272,12 +275,18 @@ func tick_workers(delta: float) -> void:
 			continue
 		# Quick and the transport specialist move faster; the base speed is the trait-adjusted one.
 		worker.speed = housing.speed_for(worker) * paths.speed_factor(worker.position)
+		var idle: bool = worker.job.is_empty() and worker.cargo == 0 and worker.state == "waiting"
+		job_board.share_list(idle)
+		var before_job: Dictionary = worker.job
+		var before_state: String = worker.state
 		if groups.drives(worker):
 			groups.step(worker, delta)
 		elif JobRunner.active(worker):
 			JobRunner.step(worker, self, delta)
 		else:
 			worker.step(delta, inventory)
+		if worker.cargo != before_cargo or worker.state != before_state or not is_same(worker.job, before_job) or worker.requested_role == "trader" or groups.drives(worker):
+			job_board.drop_list()
 		paths.count_step(worker.recruit_id, worker.position)
 		if worker.produced > before_produced:
 			housing.count_action(worker, "gather")
@@ -509,9 +518,12 @@ func station_id(kind: String, anchor: Vector2i) -> String:
 	return "%s_%d_%d" % [kind, anchor.x, anchor.y]
 
 func station_ids() -> Array:
-	var ids: Array = stations.keys()
-	ids.sort()
-	return ids
+	if _station_ids.size() != stations.size() or not stations.has_all(_station_ids):
+		_station_ids = stations.keys()
+		_station_ids.sort()
+	return _station_ids
+
+var _station_ids: Array = []
 
 ## Effective number of people operating a station this tick: the hero standing at it plus
 ## eligible NPC operators (each scaled by their Handy / Green thumb / specialist bonus).
@@ -528,11 +540,12 @@ func tick_stations(delta: float) -> void:
 	var hero_station = null
 	if not combat_active and HeroWork.is_stationary(self):
 		hero_station = HeroWork.nearby_station(self)
+	var counts: Dictionary = job_board.town_counts() # nobody picks a new job while the machines run
 	for id in station_ids():
 		var station = stations[id]
 		var cycles_before: int = station.cycles
-		station.at_limit = job_board.limit_reached(station)
-		station.step(delta, operators_at(station, station == hero_station), strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind))
+		station.at_limit = job_board.limit_reached(station, counts)
+		station.step(delta, operators_at(station, false), 1.0 + strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind))
 		if station.cycles > cycles_before:
 			Autostore.bank_station(self, station)
 			for worker in workers:
@@ -765,6 +778,11 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 
 ## One deterministic fixed step: clock, workers, then policies and objectives.
 func step() -> void:
+	job_board.begin_step()
+	_step()
+	job_board.end_step()
+
+func _step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
 	if clock.ticks % clock.ticks_per_day == 0:
@@ -830,6 +848,7 @@ func _start_planned_build() -> void:
 	var id := settlement.start_next_plan(actor_points())
 	if not id.is_empty():
 		sync_sites()
+		job_board.begin_step() # the plans head changed: what the town saves up for did too
 		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
 
 func reset_accumulator() -> void:

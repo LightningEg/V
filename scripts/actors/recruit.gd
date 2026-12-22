@@ -92,6 +92,7 @@ const ROLE_ICONS := {
 	"unassigned": "roles/generalist",
 	"guard": "roles/fighter",
 }
+const WALL_GAP := 0.4
 var _selected := false
 var _shown := Vector3.ZERO
 
@@ -200,6 +201,8 @@ func _pose_figure(delta: float=0.0) -> void:
 			name="build"
 		elif carrying:
 			name="carry_idle"
+		if _at_wall != Vector3.INF and moved<=0.002:
+			view.face_direction(_at_wall)
 		view.play(name,speed)
 	else:
 		Art.pose(_figure, _shown)
@@ -209,13 +212,44 @@ func _process(delta: float) -> void:
 		return
 	# Interpolate the figure toward the 10 Hz sim position; the node itself
 	# always sits at the authoritative position.
-	if _shown.distance_to(sim.position) > 2.0:
-		_shown = sim.position
+	var spot := _work_spot()
+	if _shown.distance_to(spot) > 4.0:
+		_shown = spot
 	else:
-		_shown = _shown.lerp(sim.position, 1.0 - exp(-delta * 14.0))
+		_shown = _shown.lerp(spot, 1.0 - exp(-delta * (14.0 if spot == sim.position else 6.0)))
 	_figure.position.x = _shown.x - position.x
 	_figure.position.z = _shown.z - position.z
 	_pose_figure(delta)
+
+## Someone at work stands right at the wall and faces it. Picture only: the authoritative spot stays the
+## entrance, which can be two metres off. People at the same machine stand side by side.
+var _at_wall := Vector3.INF
+var _wall_key: Array = []
+var _wall_spot := Vector3.ZERO
+func _work_spot() -> Vector3:
+	if not sim.state in ["operating", "building"] or sim.settlement == null:
+		_at_wall = Vector3.INF
+		return sim.position
+	var key: Array = [sim.position, sim.settlement.revision, sim.state]
+	if key != _wall_key:
+		_wall_key = key
+		_wall_spot = sim.position
+		_at_wall = Vector3.INF
+		for b in sim.settlement.buildings + sim.settlement.sites:
+			if Vector2(b["access"].x - sim.position.x, b["access"].z - sim.position.z).length() > 0.4:
+				continue
+			var rect: Rect2 = b["rect"]
+			var here := Vector2(sim.position.x, sim.position.z)
+			var out := here - here.clamp(rect.position, rect.end)
+			if out.length() < 0.05:
+				continue
+			out = out.normalized()
+			var side := Vector2(-out.y, out.x) * (float(recruit_id % 3) - 1.0) * 0.55
+			var wall := (here + side).clamp(rect.position, rect.end) + out * WALL_GAP
+			_wall_spot = Vector3(wall.x, sim.position.y, wall.y)
+			_at_wall = Vector3(-out.x, 0.0, -out.y)
+			break
+	return _wall_spot
 
 func set_selected(selected: bool) -> void:
 	if _selected != selected:

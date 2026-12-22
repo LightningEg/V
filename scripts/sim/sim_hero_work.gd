@@ -74,13 +74,17 @@ static func work_target(sim):
 	var best := INF
 	for id in sim.station_ids():
 		var station = sim.stations[id]
-		var distance := Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach)
+		if Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach) == INF:
+			continue
+		var distance := Layout.wall_distance(sim.hero.position, station.footprint, station.point)
 		if distance < best:
 			closest = station
 			best = distance
 	for id in sim.site_ids():
 		var site = sim.sites[id]
-		var distance := Layout.footprint_distance(sim.hero.position, site.footprint, site.point, site.reach)
+		if Layout.footprint_distance(sim.hero.position, site.footprint, site.point, site.reach) == INF:
+			continue
+		var distance := Layout.wall_distance(sim.hero.position, site.footprint, site.point)
 		if distance < best:
 			closest = site
 			best = distance

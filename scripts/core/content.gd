@@ -55,10 +55,17 @@ static func tier_rank(id: String) -> int:
 	return TIER_IDS.find(id)
 
 static func building(content: Dictionary, id: String) -> Dictionary:
-	for b in content["buildings"]["buildings"]:
-		if b["id"] == id:
-			return b
-	return {}
+	var list: Array = content["buildings"]["buildings"]
+	if not is_same(list, _list) or _by_id.size() != list.size():
+		_list = list
+		_by_id = {}
+		for b in list:
+			_by_id[b["id"]] = b
+	return _by_id.get(id, {})
+
+## The building list by id (looked up for every building, many times a step).
+static var _list: Array = []
+static var _by_id: Dictionary = {}
 
 ## Returns "" when everything is consistent, otherwise the first problem found.
 static func validate(content: Dictionary) -> String:

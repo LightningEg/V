@@ -35,9 +35,23 @@ var min_stock: Dictionary = {}
 var stock_days := 2.0
 const RAW := ["wood", "scrap", "food"]
 const USE_DAYS := 3
+const HOUSE_HURRY := 3.0
+
+## Demand figures of this simulation step (what the town saves up for, use a day). Every machine and worker
+## asks for them many times a step, so each is worked out once, at its first use, and dropped when the step
+## ends. Outside a step nothing is kept: cards, commands and tests always read the present state. A loaded
+## game starts between two steps, so it works out the same figures (nothing here is saved).
+var _memo: Variant = null
+
+func begin_step() -> void:
+	_memo = {}
+
+func end_step() -> void:
+	_memo = null
 
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
+	_memo = null
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	max_stock = {}
 	orders = {}
@@ -67,6 +81,14 @@ func is_auto(good: String) -> bool:
 ## The limit in force: the player's override, else max(min_stock, days x use a day + pending need);
 ## -1 for a good without a limit.
 func effective_limit(good: String) -> int:
+	if _memo == null:
+		return _effective_limit(good)
+	var key := "limit:" + good
+	if not _memo.has(key):
+		_memo[key] = _effective_limit(good)
+	return _memo[key]
+
+func _effective_limit(good: String) -> int:
 	var cap := base_limit(good)
 	if not orders.has(good):
 		return cap
@@ -99,25 +121,78 @@ func measured_use_per_day(good: String) -> float:
 	return total / float(count)
 
 func static_use_per_day(good: String) -> float:
+	if _memo == null:
+		return _static_use_per_day(good)
+	var key := "use:" + good
+	if not _memo.has(key):
+		_memo[key] = _static_use_per_day(good)
+	return _memo[key]
+
+## Who runs what and what is on its way, counted in one pass over the people and machines instead of one
+## pass per machine: {crew: station -> people, coming: good -> units on their way to storage, made: good ->
+## units waiting in machines}.
+func town_counts() -> Dictionary:
+	var world = sim()
+	var crew := {}
+	var coming := {}
+	var made := {}
+	for worker in world.workers:
+		var job: Dictionary = worker.job
+		if job.is_empty():
+			continue
+		if job.get("type") == "operate":
+			crew[job["station"]] = int(crew.get(job["station"], 0)) + 1
+		elif job.get("type") == "transport" and job["to"]["type"] == "holder":
+			coming[job["good"]] = int(coming.get(job["good"], 0)) + int(job["qty"])
+	for id in world.carts.carts:
+		var load: Dictionary = world.carts.carts[id]["load"]
+		for good in load:
+			coming[good] = int(coming.get(good, 0)) + int(load[good])
+	for sid in world.stations:
+		var output: Dictionary = world.stations[sid].output
+		for good in output:
+			made[good] = int(made.get(good, 0)) + int(output[good])
+	return {"crew": crew, "coming": coming, "made": made}
+
+## The houses somebody lives in (kept for the step like the other demand figures).
+func _lived_in() -> Array:
+	if _memo != null and _memo.has("lived_in"):
+		return _memo["lived_in"]
+	var home := {}
+	for worker in sim().workers:
+		if worker.health_status != "dead":
+			home[worker.house_id] = true
+	var out: Array = sim().housing.house_ids().filter(func(hid): return home.has(hid))
+	if _memo != null:
+		_memo["lived_in"] = out
+	return out
+
+func _step_crew() -> Dictionary:
+	if _memo == null:
+		return town_counts()["crew"]
+	if not _memo.has("crew"):
+		_memo["crew"] = town_counts()["crew"]
+	return _memo["crew"]
+
+func _static_use_per_day(good: String) -> float:
 	var world = sim()
 	var total := 0.0
 	var housing = world.housing
 	var every: Dictionary = housing.content["tiers"].get("house_supply_every_days", {})
-	for hid in housing.house_ids():
-		if housing.residents_of(hid).is_empty():
-			continue
+	for hid in _lived_in():
 		var need: Dictionary = housing.daily_need(housing.building_of(hid))
 		if need.has(good):
 			total += float(need[good]) / float(maxi(1, int(every.get(good, 1))))
 		elif housing.heating_soon():
 			total += float(housing.heating_need().get(good, 0))
 	var day_seconds: float = float(world.config["clock"]["day_seconds"])
+	var crew := _step_crew()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
 		if not station.recipe_in.has(good):
 			continue
-		var running := float(mini(spots_taken(sid), int(station.spots)))
-		if not limit_reached(station):
+		var running := float(mini(int(crew.get(sid, 0)), int(station.spots)))
+		if station.auto_rate > 0.0 and not limit_reached(station):
 			running += station.auto_rate
 		if running > 0.0 and float(station.work_seconds) > 0.0:
 			total += float(station.recipe_in[good]) * day_seconds / float(station.work_seconds) * running
@@ -129,6 +204,13 @@ func static_use_per_day(good: String) -> float:
 ## A claim the town cannot pay its coins for (outer valley land) is not pending. "Houses first" (owner):
 ## nor is it while a built house waits on goods (houses_stocked).
 func pending_need() -> Dictionary:
+	if _memo == null:
+		return _pending_need()
+	if not _memo.has("pending"):
+		_memo["pending"] = _pending_need()
+	return _memo["pending"]
+
+func _pending_need() -> Dictionary:
 	var world = sim()
 	return world.settlement.pending_need(bool(world.faction.first_assigned), claim_affordable, houses_stocked())
 
@@ -191,11 +273,11 @@ func in_transit_to_storage(kind: String) -> int:
 
 ## How many more units of a station's output may go into storage under the stock limit
 ## (a large number when the good has no limit).
-func stock_room(kind: String) -> int:
+func stock_room(kind: String, counts: Dictionary = {}) -> int:
 	var limit := effective_limit(kind)
 	if limit < 0:
 		return 1 << 30
-	var stored: int = sim().inventory.stock_of(kind) + in_transit_to_storage(kind)
+	var stored: int = sim().inventory.stock_of(kind) + (in_transit_to_storage(kind) if counts.is_empty() else int(counts["coming"].get(kind, 0)))
 	return maxi(0, limit - stored)
 
 func sim():
@@ -323,6 +405,24 @@ func station_weight(station) -> float:
 
 ## Every currently open transport request, net of goods already in transit.
 func transport_jobs() -> Array:
+	if _memo == null or not _memo.get("standing", false):
+		return _transport_jobs()
+	if not _memo.has("jobs"):
+		_memo["jobs"] = _transport_jobs()
+	return _memo["jobs"]
+
+## People who stand and wait for a load only look, so they can all read one list. Anybody else reads the
+## present state (they may have just put something down), and sim_world.tick_workers drops the list as soon
+## as somebody's load, trip or doing changed.
+func share_list(standing: bool) -> void:
+	if _memo != null:
+		_memo["standing"] = standing
+
+func drop_list() -> void:
+	if _memo != null:
+		_memo.erase("jobs")
+
+func _transport_jobs() -> Array:
 	var world = sim()
 	var jobs: Array = []
 	var fraction := float(world.config["jobs"]["request_fraction"])
@@ -350,7 +450,10 @@ func transport_jobs() -> Array:
 			var spare := saved_draw(station, good, saving)
 			# M4-12: from the nearest hub first; the next nearest only for what it cannot give.
 			for holder in Hubs.pickup_order(world, station.point):
-				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var have: int = ledger.held(holder, good)
+				if have <= 0:
+					continue
+				have -= in_transit_from(good, "holder", holder)
 				var qty := mini(want, mini(have, spare))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
@@ -363,21 +466,30 @@ func transport_jobs() -> Array:
 	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction.
 	for hid in world.housing.house_ids():
 		var building: Dictionary = world.housing.building_of(hid)
+		# "Houses first" (owner): a house that misses something for today comes before topping up buffers.
+		var hurry := 1.0 if world.housing.supplied(hid) else HOUSE_HURRY
 		for good in world.housing.wanted_goods(building):
 			var cap: int = world.housing.buffer_cap(building, good)
-			if float(world.housing.supply_count(hid, good)) >= float(cap) * fraction + 0.001:
+			# Half a buffer is one full day. A part of a day on top (3 water at 2 a day) would leave the house short
+			# tomorrow morning, so that is topped up as well.
+			var holds: int = world.housing.supply_count(hid, good)
+			var a_day: int = maxi(1, cap / world.housing.BUFFER_DAYS)
+			if float(holds) >= float(cap) * fraction + 0.001 and holds % a_day == 0:
 				continue
 			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
 			if want <= 0:
 				continue
 			var door := Vector3(building["access"].x, 0.0, building["access"].z)
 			for holder in Hubs.pickup_order(world, door):
-				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var have: int = ledger.held(holder, good)
+				if have <= 0:
+					continue
+				have -= in_transit_from(good, "holder", holder)
 				var qty := mini(want, mini(have, ledger.available(good)))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
-						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"])})
+						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"]) * hurry})
 					want -= qty
 					if want <= 0:
 						break
@@ -389,8 +501,11 @@ func transport_jobs() -> Array:
 		if lamp_want <= 0:
 			continue
 		var lamp: Dictionary = world.daynight.lamp_building(lid)
-		for holder in ledger.holder_ids():
-			var fuel_have: int = int(ledger.holder_stock(holder).get("fuel", 0)) - in_transit_from("fuel", "holder", holder)
+		for holder in Hubs.pickup_order(world, Vector3(lamp["access"].x, 0.0, lamp["access"].z)):
+			var fuel_have: int = ledger.held(holder, "fuel")
+			if fuel_have <= 0:
+				continue
+			fuel_have -= in_transit_from("fuel", "holder", holder)
 			var fuel_qty := mini(lamp_want, mini(fuel_have, ledger.available("fuel")))
 			if fuel_qty > 0:
 				jobs.append({"type": "transport", "id": "lamp:%s:fuel:%s" % [lid, holder], "good": "fuel", "qty": fuel_qty,
@@ -405,7 +520,10 @@ func transport_jobs() -> Array:
 			if need <= 0:
 				continue
 			for holder in Hubs.pickup_order(world, site.point):
-				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder)
+				var have: int = ledger.held(holder, good)
+				if have <= 0:
+					continue
+				have -= in_transit_from(good, "holder", holder)
 				var qty := mini(need, have)
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "site:%s:%s:%s" % [site_id, good, holder], "good": good, "qty": qty,
@@ -430,7 +548,10 @@ func transport_jobs() -> Array:
 					continue
 				# Never strip another holder of its own keep level.
 				var floor_amount: int = int(rules.get(holder, {}).get(good, 0))
-				var have: int = int(ledger.holder_stock(holder).get(good, 0)) - in_transit_from(good, "holder", holder) - floor_amount
+				var have: int = ledger.held(holder, good)
+				if have <= 0:
+					continue
+				have -= in_transit_from(good, "holder", holder) - floor_amount
 				var qty := mini(short, mini(have, ledger.available(good)))
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "keep:%s:%s:%s" % [target, good, holder], "good": good, "qty": qty,
@@ -597,14 +718,16 @@ func best_operator_station(worker) -> String:
 	var best_workable := false
 	var best_idle := false
 	var demand := order_needs()
+	var counts := town_counts()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if spots_taken(sid) >= station.spots or not station.eligible(worker.tier) or limit_reached(station):
+		var taken := int(counts["crew"].get(sid, 0))
+		if taken >= station.spots or not station.eligible(worker.tier) or limit_reached(station, counts):
 			continue
 		var workable: bool = station.has_inputs() and station.output_fits()
-		var need := station_need(station, saving, demand)
+		var need := station_need(station, saving, demand, counts)
 		# A machine that stands still without a person comes before one that runs by itself.
-		var idle: bool = station.auto_rate <= 0.0 and spots_taken(sid) == 0
+		var idle: bool = station.auto_rate <= 0.0 and taken == 0
 		var dist: float = Rules.planar_delta(worker.position, station.point).length()
 		var better := false
 		if best == "" or workable != best_workable:
@@ -629,13 +752,13 @@ func best_operator_station(worker) -> String:
 ## heating, measured construction): value = minus its days of cover beyond the pending need, so the fewest
 ## days first. Rank 1: nothing uses it and nothing waits for it: value = the share below its limit. Stock
 ## counts what is stored, on its way to storage and waiting in station buffers.
-func station_need(station, saving: Dictionary = {}, demand: Variant = null) -> Array:
+func station_need(station, saving: Dictionary = {}, demand: Variant = null, counts: Dictionary = {}) -> Array:
 	var product := _product_of(station)
 	if product == "":
 		return [0, 0.0]
-	var have := float(sim().inventory.stock_of(product)) + float(in_transit_to_storage(product))
-	for sid in sim().station_ids():
-		have += float(sim().stations[sid].output.get(product, 0))
+	if counts.is_empty():
+		counts = town_counts()
+	var have := float(sim().inventory.stock_of(product)) + float(counts["coming"].get(product, 0)) + float(counts["made"].get(product, 0))
 	var pending := float(saving.get(product, 0)) + float(house_wants(product))
 	var ordered := int((order_needs() if demand == null else demand).get(product,0))
 	if ordered > 0 and have < float(sim().inventory.stock_of(product)) + ordered:
@@ -650,6 +773,14 @@ func station_need(station, saving: Dictionary = {}, demand: Variant = null) -> A
 ## Units of a good the houses and lamp posts ask for right now: the room in their supply buffers, less what is
 ## on its way. An empty house still asks (it must hold a day of supplies before a wanderer moves in).
 func house_wants(good: String) -> int:
+	if _memo == null:
+		return _house_wants(good)
+	var key := "wants:" + good
+	if not _memo.has(key):
+		_memo[key] = _house_wants(good)
+	return _memo[key]
+
+func _house_wants(good: String) -> int:
 	var world = sim()
 	var total := 0
 	for hid in world.housing.house_ids():
@@ -748,11 +879,11 @@ func order_shortfall(product: String) -> int:
 		missing -= maxi(0,int(st.output.get(product,0)) - in_transit_from(product,"station",sid))
 	return maxi(0,missing)
 
-func limit_reached(station) -> bool:
+func limit_reached(station, counts: Dictionary = {}) -> bool:
 	var product := _product_of(station)
 	if orders.has(product):
 		return order_shortfall(product)<=0
-	return product != "" and has_limit(product) and stock_room(product) <= 0
+	return product != "" and has_limit(product) and stock_room(product, counts) <= 0
 
 func _product_of(station) -> String:
 	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""

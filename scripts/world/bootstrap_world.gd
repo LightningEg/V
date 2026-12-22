@@ -820,6 +820,7 @@ func _update_gather(delta: float) -> void:
 
 ## Interaction text and node highlights derived from sim state (no state changes).
 func _refresh_gather_view() -> void:
+	_mark_work(HeroWork.work_target(sim) if not guided_return and not sim.combat_active else null)
 	var stall := sim.neighbors.at_post()
 	if not stall.is_empty() and not guided_return:
 		_highlight([])
@@ -836,7 +837,7 @@ func _refresh_gather_view() -> void:
 		if not HeroWork.is_stationary(sim):
 			interaction = title + " · stop to operate"
 		else:
-			interaction = title + " · " + _station_status(station)
+			interaction = title + " · " + _station_status(station) + _help_line(station)
 		return
 	var holder := HeroWork.storage_in_reach(sim)
 	if not holder.is_empty() and inventory.holder_free(holder) == 0 and inventory.cargo_total() > 0:
@@ -922,6 +923,47 @@ func _update_dropoff_arrow() -> void:
 	_dropoff_arrow.rotation.y = atan2(way.x, way.z)
 	_dropoff_arrow.show()
 
+## The hero's work comes on top of the machine's own people, so say who they help.
+func _help_line(station) -> String:
+	if station.state != "working":
+		return ""
+	for w in sim.workers:
+		if w.state == "operating" and str(w.job.get("station", "")) == station.id:
+			return " · you help %s" % w.person_name
+	return " · you speed it up" if station.auto_rate > 0.0 else ""
+
+## A frame on the ground around the one machine or site the hero works right now.
+var _work_mark: Node3D
+var _work_mark_for := Rect2()
+func _mark_work(target) -> void:
+	if target == null or not target.footprint.has_area():
+		if _work_mark != null:
+			_work_mark.visible = false
+		return
+	if _work_mark == null:
+		_work_mark = Node3D.new()
+		add_child(_work_mark)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("#ffd75e")
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for i in 4:
+			var bar := MeshInstance3D.new()
+			bar.mesh = BoxMesh.new()
+			bar.material_override = paint
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_work_mark.add_child(bar)
+	_work_mark.visible = true
+	if target.footprint == _work_mark_for:
+		return
+	_work_mark_for = target.footprint
+	var box: Rect2 = target.footprint.grow(0.22)
+	var mid := box.get_center()
+	for i in 4:
+		var bar: MeshInstance3D = _work_mark.get_child(i)
+		var along := i < 2
+		bar.mesh.size = Vector3(box.size.x + 0.1, 0.05, 0.1) if along else Vector3(0.1, 0.05, box.size.y + 0.1)
+		bar.position = Vector3(mid.x, 0.09, box.position.y if i == 0 else box.end.y) if along else Vector3(box.position.x if i == 2 else box.end.x, 0.09, mid.y)
+
 func _station_status(station) -> String:
 	match station.state:
 		"working":
@@ -935,7 +977,7 @@ func _station_status(station) -> String:
 			if not missing.is_empty():
 				return "needs " + ", ".join(missing)
 		"output_full":
-			return "output full · make room in your backpack"
+			return "it is full · storage has no room"
 		"stock_reached":
 			return "stock target reached"
 	return "starting work"
@@ -2933,6 +2975,9 @@ func walking_seconds_to_storage(point: Vector3) -> float:
 		best=minf(best,length)
 	return best/float(config["workers"]["speed"]) if best<INF else -1.0
 
+var _ghost_spot: Array=[]
+var _ghost_walk:=-1.0
+
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null or (build_mode!=null and build_mode.active):
 		return
@@ -2949,7 +2994,12 @@ func _update_build_ghost() -> void:
 	var center:=rect.get_center()
 	build_ghost.position=Vector3(center.x,0.28,center.y)
 	build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
-	var walk:=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	# The walk only changes with the spot or the town, not ten times a second.
+	var spot:=[center,settlement.revision]
+	if spot!=_ghost_spot:
+		_ghost_spot=spot
+		_ghost_walk=walking_seconds_to_storage(Vector3(center.x,0.0,center.y))
+	var walk:=_ghost_walk
 	if walk>=0.0 and strategy_panel.build_info.text.find("Walk to storage")<0:
 		strategy_panel.build_info.text+="\nWalk to storage: %.0f s (one way, empty-handed)" % walk
 	var mat: StandardMaterial3D=build_ghost.material_override

@@ -55,7 +55,7 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Personal tool · 25% shorter swing interval","logistics":"Faction training · 25% shorter work interval","hauler":"Hauler · +12 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
+const TITLES={"tool":"Better tool · you gather a third faster","logistics":"Training · your people gather a third faster","hauler":"Hauler · +12 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
 const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
@@ -414,7 +414,7 @@ func refresh(model, town: Settlement, tab: String, can_manage: bool, actors: Arr
 		for branch in trait_buttons:
 			var rank := int(model.traits[branch])
 			var button: Button = trait_buttons[branch]
-			var effect: String = {"packing":"+5 → +10 bag slots", "fieldcraft":"+10% → +20% gathering speed", "craftsmanship":"+10% → +20% machine speed"}[branch]
+			var effect: String = {"packing":"+5 bag slots a rank", "fieldcraft":"+10% gathering, +7% walking a rank", "craftsmanship":"+10% at machines a rank"}[branch]
 			trait_labels[branch].text = "%s   %s   %s" % [branch.capitalize(), ["○ ○","● ○","● ●"][rank], effect]
 			var cost: Dictionary = model.TRAIT_COSTS[rank] if rank < 2 else {}
 			button.text = "Fully trained" if rank == 2 else "Rank %d · %s" % [rank + 1, _cost(cost)]

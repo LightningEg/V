@@ -100,6 +100,13 @@ Review that led to these changes: `logs/10_GAMEPLAN.md` §3 (tool deadlock at Se
 | Building | Size | L1 | L2 | L3 |
 |---|---|---|---|---|
 | Warehouse | 2×3 | 30 wood + 16 scrap, holds 200 | 16 planks + 12 scrap, holds 350 | 20 planks + 8 metal, holds 500 |
-| Drop point | 1×1 | 8 wood + 4 scrap, holds 24 | 4 planks + 4 scrap, holds 36 | 6 planks + 2 metal, holds 48 |
+| Drop point | 1×1 | 8 wood + 4 scrap, holds 40 | 4 planks + 4 scrap, holds 50 | 6 planks + 2 metal, holds 60 |
 
 A Drop point's cart leaves 3 s after goods arrive (at once when full), carries everything there, walks at worker speed and prefers the nearest Warehouse with room, then the nearest Depot or HQ. Both kinds count towards the shared storage limit. The Depot is unchanged (40/80/140). Capacity per good spent is better than the Depot's; pacing was not measured with the long bot runs.
+
+## Self-running machines and a slower hero (2026-12-22)
+`auto` in `buildings.json` is the share of one Maker a machine works by itself: none at level 1, 0.5 at level 2, 1.0 at level 3 (16 machines). People and the hero add to it. The demand figures count a self-running machine's inputs. Balance for me gives a level 1 machine all its Makers, level 2 one, level 3 none, and about one Hauler per five places that need deliveries.
+
+Hero: `player.move_speed` 5 → 4.4 m/s, `gather.swing_seconds` 0.75 → 1.0 s. With the better tool 0.75 s; with tool and Fieldcraft II 0.625 s and 5.0 m/s. People still walk 3.5 m/s.
+
+Drop point times through the real Deposit button, bag of 20 (desktop, simulated seconds): Warehouse 6 m away 5.9 s, 28 m away 14.2 s; 3 s of it is the cart waiting for more goods.

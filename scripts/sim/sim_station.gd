@@ -164,8 +164,8 @@ func output_fits() -> bool:
 
 ## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
 ## work (`season` slows a self-running farm the way it slows its people).
-func step(dt: float, operators: float, hero_bonus: float = 0.0, season: float = 1.0) -> void:
-	var active := minf(operators, float(spots)) + auto_rate * season
+func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -> void:
+	var active := minf(operators, float(spots)) + auto_rate * season + hero
 	if active <= 0.0:
 		state = "no_operator"
 	elif at_limit:
@@ -176,7 +176,7 @@ func step(dt: float, operators: float, hero_bonus: float = 0.0, season: float = 
 		state = "output_full"
 	else:
 		state = "working"
-		progress += dt * (active + hero_bonus)
+		progress += dt * active
 		while progress >= work_seconds and has_inputs() and output_fits():
 			progress -= work_seconds
 			for good in recipe_in:
@@ -186,8 +186,6 @@ func step(dt: float, operators: float, hero_bonus: float = 0.0, season: float = 
 				output[good] = int(output[good]) + int(recipe_out[good])
 				produced[good] = int(produced.get(good, 0)) + int(recipe_out[good])
 			cycles += 1
-	if state != "working":
-		progress = 0.0
 	facts[state] = float(facts[state]) + dt
 
 ## Share of observed time in each fact state (0..1).

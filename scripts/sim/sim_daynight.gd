@@ -63,13 +63,23 @@ func is_lamp(building: Dictionary) -> bool:
 func lamp_id(building: Dictionary) -> String:
 	return "%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y]
 
+## Kept until the layout changes, like the house list (sim_housing.gd).
+var _lamps: Array = []
+var _lamps_of: Array = []
+var _lamps_key := Vector2i(-1, -1)
+
 func lamp_ids() -> Array:
-	var ids: Array = []
-	for building in sim.settlement.buildings:
-		if is_lamp(building):
-			ids.append(lamp_id(building))
-	ids.sort()
-	return ids
+	var town = sim.settlement
+	var key := Vector2i(town.revision, town.buildings.size())
+	if key != _lamps_key or not is_same(_lamps_of, town.buildings):
+		_lamps_key = key
+		_lamps_of = town.buildings
+		_lamps = []
+		for building in town.buildings:
+			if is_lamp(building):
+				_lamps.append(lamp_id(building))
+		_lamps.sort()
+	return _lamps
 
 func lamp_building(id: String) -> Dictionary:
 	for building in sim.settlement.buildings:

@@ -220,7 +220,7 @@ func operate_problem(st) -> String:
 	for w in sim.workers:
 		if w.health_status == "healthy" and st.eligible(w.tier):
 			return ""
-	return "%s needs a healthy Maker. Stop nearby to operate it yourself." % str(st.kind).replace("_", " ").capitalize()
+	return "%s needs a healthy Maker, or stand here yourself." % str(st.kind).replace("_", " ").capitalize()
 
 ## Per role: working / walking / idle shares and head count.
 func role_rows() -> Array:

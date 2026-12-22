@@ -8,7 +8,7 @@
     "deposit_radius": 2.1
   },
   "player": {
-    "move_speed": 5,
+    "move_speed": 4.4,
     "spawn": [
       0,
       0.8,
@@ -40,7 +40,7 @@
   "gather": {
     "radius": 2,
     "units_per_target": 1,
-    "swing_seconds": 0.75,
+    "swing_seconds": 1.0,
     "stationary_speed": 0.15,
     "nodes": {
       "reach": 2.6,

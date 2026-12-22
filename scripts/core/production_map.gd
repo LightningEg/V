@@ -192,7 +192,7 @@ static func station_reason(sim, st) -> String:
 		"working":
 			return "Working: " + recipe_text(content, m)
 		"no_operator":
-			return "Stop nearby to operate, or assign a Maker."
+			return "Needs a Maker, or stand here yourself."
 		"waiting_input":
 			var stock: Dictionary = sim.inventory.stock_snapshot()
 			for good in st.recipe_in:

@@ -40,7 +40,7 @@ func _run() -> void:
 	var gear:=Strategy.new(ledger,cfg)
 	var initial:=ledger.stock_total()
 	check(not gear.buy("ranged",false,false) and ledger.stock_total()==initial,"workshop required before ranged; no debit")
-	check(gear.buy("tool",false,false) and gear.gather_interval()<0.75 and gear.work_interval()==6.0,"personal upgrade benefits player not faction")
+	check(gear.buy("tool",false,false) and gear.gather_interval()<float(cfg["gather"]["swing_seconds"]) and gear.work_interval()==6.0,"personal upgrade benefits player not faction")
 	check(gear.buy("logistics",false,false) and gear.work_interval()==4.5,"faction investment improves work cadence")
 	check(not gear.buy("tool",false,false),"upgrade cannot repeat")
 	check(gear.buy("hauler",false,false) and gear.equip_bag("hauler") and ledger.cargo_capacity==32 and gear.movement_speed()<5,"hauler trades speed and ammo for cargo")

@@ -163,7 +163,7 @@ static func arrive(sim, day: int, source: String, village: String = "") -> bool:
 	if sim.settlement.worker_path(entry, sim.settlement.HQ).is_empty():
 		entry = ROAD_ENTRY
 		if sim.settlement.worker_path(entry, sim.settlement.HQ).is_empty():
-			entry = worker.home
+			entry = sim.settlement.open_point_near(worker.home)
 	worker.position = entry
 	worker._start_role()
 	if source != "hire":

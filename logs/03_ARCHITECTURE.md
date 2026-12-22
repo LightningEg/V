@@ -137,6 +137,15 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 ## Storage routes and plain-language UI (2026-12-22, save schema 35)
 - `data/buildings.json`: every building needs an `about` sentence (validated, 100 characters at most).
 - `sim_carts.gd` owns one cart per Drop point. Goods on a cart leave the ledger through `move_out`/`settle_move`, like a Hauler's load. `sim_job_board` counts carts as in transit. Saved as top-level `carts`; schema 34 saves migrate to an empty list.
-- `sim_hubs.gd`: hubs are HQ, Depots and Warehouses. A Drop point is a place to put goods down, never a pickup hub. `settlement.has_store()` replaces checks for a Depot.
+- `sim_hubs.gd`: hubs are HQ, Depots and Warehouses. A Drop point is no hub, but people put goods down there and Haulers fetch from it when it is the nearest store. `settlement.has_store()` replaces checks for a Depot.
 - `building_info.gd` (pure) turns content into words for the Build cards, the placing bar, building cards and the tapped-good card. `town_needs.gd` lists what is stuck, from WhyChain, the ledger, sites, plans, houses and the forecast; waiting rows show after 12 s. Neither changes the sim.
 - `cart_view.gd` draws the carts. The HUD's good counts include cart loads; the storage meter does not.
+
+### Automation and speed (2026-12-22)
+- `sim_autostore.gd` moves finished goods from machines and Camps into the nearest hub with room. `transport_jobs()` therefore lists no output trips.
+- **Figures of a step:** `SimWorld.step()` brackets each step with `job_board.begin_step()` / `end_step()`. Between them pending need, limits, use a day and house wants are worked out once each. Outside a step nothing is kept, so cards, commands and tests read the present state. Nothing of it is saved.
+- **One list for those who wait:** idle Haulers read one transport list; `tick_workers` drops it as soon as anybody's load, trip or state changed.
+- Houses, lamps, stations and building specs are looked up by id; the indexes follow `settlement.revision`.
+- **Autosave** still checks the whole save before writing. `Settlement.restore_layout` skips the route search for buildings this session already proved in the same place and order (`trust_repeat`, set only by `SessionSave.write`). Loading a file always checks everything.
+- `scripts/ui/kit.gd` holds the shared menu parts (rows, tiles, amounts, hearts, icon buttons).
+- Measure with `tests/audit/perf_probe.gd` (`-- --draw` for draw calls, needs a display).
