@@ -42,6 +42,7 @@ func _run() -> void:
 	_save_in_parts(sim)
 	await _fighters(sim)
 	await _in_sight(sim)
+	await _foes(sim)
 	await _movements(sim)
 	_puffs()
 	_pacer()
@@ -261,6 +262,45 @@ func _in_sight(_sim) -> void:
 	check(person._figure.awake, "and does again outside")
 	for u in sim.raids.units:
 		u.hp = 0
+
+## Fair warning: the ring is there while a spit is drawn, and gone the moment its infected falls. When an attack is
+## over, whoever is left walks off instead of vanishing.
+func _foes(_sim) -> void:
+	var sim = world.sim
+	var combat = world.combat
+	var on: bool = sim.raids.enabled
+	sim.raids.enabled = false
+	sim.raids.units.clear()
+	var at: Vector3 = world.player.global_position
+	var spitter = sim.raids._make(1201, "spitter", at + Vector3(5, 0, 0))
+	var looter = sim.raids._make(1202, "looter", at + Vector3(6, 0, 1))
+	spitter.state = "windup"
+	spitter.remaining = 0.7
+	spitter.aims = [at]
+	sim.clock.ticks += 1
+	for i in 6:
+		await process_frame
+	spitter.remaining = 0.4
+	await process_frame
+	check(combat.foe_fx._mark_count == 1 and combat._views[spitter].wound() > 0.0, "a spit that is drawn shows its ring on the ground")
+	spitter.damage(9999)
+	await process_frame
+	await process_frame
+	check(combat.foe_fx._mark_count == 0, "and the ring goes with the one that falls")
+	looter.loot = {"steel": 3}
+	sim.clock.ticks += 1
+	await process_frame
+	await process_frame
+	var view = combat._views[looter]
+	check(view._laden, "a looter with goods carries a full sack")
+	sim.raids.units.clear()
+	sim.clock.ticks += 1
+	await process_frame
+	await process_frame
+	check(is_instance_valid(view) and view.leaving >= 0.0, "when the attack is over it walks off")
+	await _play(view.LEAVES + 0.3)
+	check(not is_instance_valid(view) and not combat._views.has(looter), "and is gone after that")
+	sim.raids.enabled = on
 
 func _movements(_sim) -> void:
 	var sim = world.sim
