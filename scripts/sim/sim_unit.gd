@@ -39,6 +39,9 @@ var bounds := Rect2()
 var aims: Array = []
 ## Goods a looter carries off: good -> units.
 var loot: Dictionary = {}
+## One of a band (a few that come by now and then), and the seconds until it has enough and walks off.
+var band := false
+var left := 0.0
 ## Guards that only stay for one attack: "" or "hired" (paid with coins) or "friend" (sent by a village).
 var stay := ""
 ## Guards: the item id of the gun, beyond the valley, and the name shown.

@@ -403,8 +403,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			previous_capacity = int(level["capacity"])
 		if b["role"] == "station":
 			var spots: Variant = level.get("spots")
-			if not _is_int(spots) or int(spots) < 1 or int(spots) > 3 or int(spots) < previous_spots:
-				return "buildings.%s: 1-3 operator spots, not shrinking" % id
+			if not _is_int(spots) or int(spots) < 1 or int(spots) > 4 or int(spots) < previous_spots:
+				return "buildings.%s: 1-4 operator spots, not shrinking" % id
 			previous_spots = int(spots)
 			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
 			var auto: Variant = level.get("auto", 0.0)

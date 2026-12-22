@@ -62,9 +62,19 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = _figures(data["structures"], {"default": [1, 100000], "hq": [1, 100000], "level": [0, 5], "mend": [0.001, 1]})
 	if bad != "":
 		return "combat.structures: " + bad
-	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
+	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
 	if bad != "":
 		return "combat.raids: " + bad
+	var bands: Variant = data["raids"].get("bands")
+	if not bands is Dictionary:
+		return "combat.raids: bands"
+	bad = _figures(bands, {"first": [30, 36000], "least": [20, 36000], "most": [20, 36000], "rest": [0, 3600], "stay": [10, 3600], "breaks": [0, 5], "coins": [0, 100]})
+	if bad != "" or float(bands["most"]) < float(bands["least"]):
+		return "combat.raids.bands: " + bad
+	if not bands.get("sizes") is Array or bands["sizes"].is_empty() or not bands["sizes"].all(func(row): return row is Array and row.size() in [1, 2] and row.all(func(n): return _num(n, 1, 4))):
+		return "combat.raids.bands: sizes"
+	if not bands.get("kinds") is Array or bands["kinds"].is_empty() or not bands["kinds"].all(func(k): return data["enemies"].has(k)) or not bands["kinds"].any(func(k): return float(data["enemies"][k]["from"]) == 0.0):
+		return "combat.raids.bands: kinds"
 	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
 		return "combat.raids: help, friends and boss_reward"
 	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1]})

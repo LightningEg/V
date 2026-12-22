@@ -78,6 +78,7 @@ static func capture(world) -> Dictionary:
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
 		"plans":world.settlement.plans_snapshot().map(func(plan):
 			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
+		"fallen":world.settlement.fallen.duplicate(),
 		"blueprints":world.settlement.blueprints.keys(),
 		"housing":world.sim.housing.snapshot(),
 		"daynight":world.sim.daynight.snapshot(),
@@ -891,6 +892,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		return {}
 	data["housing"]=housing_data
 	town.tier = housing_data["tier"]
+	if not town.restore_fallen(data.get("fallen",{})):
+		return {}
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
@@ -1124,7 +1127,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	for item in town.sites:
 		var site_state:=Site.new()
 		var site_level:=int(item.get("level_to",1))
-		site_state.configure(item,town.cost(item["kind"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
+		site_state.configure(item,town.price(item["kind"],item["anchor"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
 		if source_schema>=7:
 			var saved_site: Variant=site_records[site_index]
 			if not saved_site is Dictionary or not site_state.restore(saved_site.get("state",{})):

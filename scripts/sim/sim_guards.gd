@@ -6,6 +6,7 @@ extends RefCounted
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const NAMES := ["Ash", "Bryn", "Cole", "Dara", "Eli", "Fenn", "Gale", "Hart", "Iris", "Jory", "Kit", "Lark", "Moss", "Nell", "Oren", "Pike", "Quill", "Reed", "Sage", "Tarn"]
 const SPOT := Vector3(3.5, 0, -5.5)
 var _world_ref: WeakRef
@@ -137,7 +138,29 @@ func post(g) -> Vector3:
 	if order == "follow":
 		var angle := 2.4 + float(k) * 1.1
 		return sim.hero.position + Vector3(cos(angle), 0.0, sin(angle)) * (1.7 + 0.5 * float(k / 6))
+	var gates := _gates()
+	if not gates.is_empty():
+		return gates[k % gates.size()] + Vector3(float(k / gates.size()) * 0.9, 0.0, 0.0)
 	return SPOT + Vector3(float(k % 4) * 0.9 - 1.3, 0.0, -float(k / 4) * 0.9)
+
+## Just inside each gate: Guards at home stand there, so they move out with the wall (sim_borders).
+var _gate_spots: Array = []
+var _gates_of: Array = []
+func _gates() -> Array:
+	var town = sim.settlement
+	var now := [town.get_instance_id(), town.revision]
+	if now != _gates_of:
+		_gates_of = now
+		_gate_spots = []
+		for b in town.buildings:
+			if b["kind"] != "gate":
+				continue
+			var c: Vector2 = b["rect"].get_center()
+			var home: Vector3 = Valley.section_center(town.section_of(b["anchor"]))
+			var inward := Vector3(home.x - c.x, 0, home.z - c.y)
+			inward = Vector3(signf(inward.x), 0, 0) if absf(inward.x) > absf(inward.z) else Vector3(0, 0, signf(inward.z))
+			_gate_spots.append(town.open_point_near(Vector3(c.x, 0, c.y) + inward * 2.4))
+	return _gate_spots
 
 func snapshot_view() -> Dictionary:
 	var here := ready().size()

@@ -270,7 +270,7 @@ func pending_need(assigned: bool, can_pay: Callable = Callable(), houses_stocked
 	if claim_pending(assigned, can_pay, houses_stocked):
 		need=cost("claim")
 	if not plans.is_empty():
-		var head:=cost(str(plans[0]["kind"]))
+		var head:=price(str(plans[0]["kind"]),plans[0]["anchor"])
 		for kind in head:
 			need[kind]=int(need.get(kind,0))+int(head[kind])
 	return need
@@ -386,6 +386,19 @@ func _goods_text(costs: Dictionary) -> String:
 	for good in costs:
 		parts.append("%d %s" % [int(costs[good]),good])
 	return ", ".join(parts)
+
+## Places where a building was destroyed: anchor -> kind. The same one costs half there, once (what can still be used
+## lies around), so a town that lost something gets back on its feet.
+var fallen: Dictionary={}
+## What a building costs at this place.
+func price(kind: String,anchor: Vector2i,level: int=1) -> Dictionary:
+	var full:=cost(kind,level)
+	if level!=1 or fallen.get(anchor,"")!=kind:
+		return full
+	var half:={}
+	for good in full:
+		half[good]=ceili(float(full[good])*0.5)
+	return half
 
 func cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
@@ -966,7 +979,9 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 
 func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> bool:
 	var id:=site_id(kind,anchor)
-	if not ledger.reserve_for_site(id,cost(kind)):
+	if fallen.get(anchor,kind)!=kind:
+		fallen.erase(anchor)
+	if not ledger.reserve_for_site(id,price(kind,anchor)):
 		last_result="Insufficient surplus resources."
 		return false
 	var item: Dictionary={"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
@@ -984,7 +999,7 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 	if not check["ok"]:
 		last_result = check["reason"]
 		return ""
-	if sites.size() < MAX_SAVED_SITES and can_fund(kind):
+	if sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
 		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
 	for cell in check["cells"]:
 		if site_at(cell) >= 0:
@@ -994,8 +1009,8 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 	last_result = "%s queued in Plans." % kind.replace("_", " ").capitalize()
 	return "plan_changed"
 
-func can_fund(kind: String) -> bool:
-	var needs := cost(kind)
+func can_fund(kind: String,anchor: Vector2i=Vector2i(-99,-99)) -> bool:
+	var needs := price(kind,anchor)
 	for good in needs:
 		if ledger.available(good) < int(needs[good]):
 			return false
@@ -1026,7 +1041,7 @@ func cancel_plan(id: String) -> bool:
 	if index < 0:
 		last_result = "That plan is no longer waiting."
 		return false
-	_take_plan(index)
+	fallen.erase(_take_plan(index)["anchor"])
 	revision += 1
 	last_result = "Plan cancelled."
 	return true
@@ -1052,7 +1067,7 @@ func start_next_plan(actors: Array) -> String:
 	if sites.size() >= MAX_SAVED_SITES:
 		return ""
 	for index in range(plans.size()):
-		if not can_fund(plans[index]["kind"]):
+		if not can_fund(plans[index]["kind"],plans[index]["anchor"]):
 			continue
 		var plan := _take_plan(index)
 		if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
@@ -1065,7 +1080,7 @@ func start_next_plan(actors: Array) -> String:
 
 func plan_status(plan: Dictionary) -> String:
 	var missing: PackedStringArray = []
-	var needs := cost(plan.kind)
+	var needs := price(plan.kind,plan.anchor)
 	for good in needs:
 		var shortfall := int(needs[good]) - ledger.available(good)
 		if shortfall > 0:
@@ -1078,6 +1093,15 @@ func plan_status(plan: Dictionary) -> String:
 
 func plans_snapshot() -> Array[Dictionary]:
 	return plans.duplicate(true)
+
+func restore_fallen(record: Variant) -> bool:
+	if not record is Dictionary or record.size()>576:
+		return false
+	for anchor in record:
+		if not anchor is Vector2i or not valid_cell(anchor) or not record[anchor] is String or spec(record[anchor]).is_empty():
+			return false
+	fallen=record.duplicate()
+	return true
 
 func restore_plans(records: Array) -> bool:
 	if records.size() > owned.size() * SECTION * SECTION:
@@ -1115,6 +1139,7 @@ func complete_site(id: String) -> bool:
 				revision+=1
 				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
 				return true
+			fallen.erase(item["anchor"])
 			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":1}
 			buildings.append(building)
 			for c in item["cells"]:
@@ -1409,6 +1434,57 @@ func demolish(cell: Vector2i) -> bool:
 	last_result="Building removed. Materials refunded."
 	return true
 
+# --- pieces that move (sim_borders) ------------------------------------------------------------------
+func lift(item: Dictionary) -> void:
+	for c in item["cells"]:
+		occupied.erase(c)
+	buildings.erase(item)
+
+func relaid() -> void:
+	_rebuild_nav()
+	revision+=1
+
+## Puts a lifted piece down at another place, with everything it had. False where it may not stand.
+func set_down(item: Dictionary,anchor: Vector2i) -> bool:
+	var check:=preview(item["kind"],anchor,item["rotated"])
+	if not check["ok"]:
+		return false
+	var piece:=item.duplicate()
+	for key in ["cells","rect","access"]:
+		piece[key]=check[key]
+	piece["anchor"]=anchor
+	buildings.append(piece)
+	for c in piece["cells"]:
+		occupied[c]=piece["kind"]
+	relaid()
+	return true
+
+func put_back(before: Array) -> void:
+	for b in buildings.duplicate():
+		lift(b)
+	for b in before:
+		buildings.append(b)
+		for c in b["cells"]:
+			occupied[c]=b["kind"]
+	relaid()
+
+func move_plan(id: String,anchor: Vector2i) -> bool:
+	var index:=_plan_index(id)
+	if index<0:
+		return false
+	var plan:=_take_plan(index)
+	var to:=anchor
+	var check:=_footprint_preview(plan["kind"],to,plan["rotated"])
+	if not check["ok"]:
+		to=plan["anchor"]
+		check={"ok":true,"cells":plan["cells"],"rect":plan["rect"]}
+	if fallen.has(plan["anchor"]) and to!=plan["anchor"]:
+		fallen[to]=fallen[plan["anchor"]]
+		fallen.erase(plan["anchor"])
+	_add_plan(plan["kind"],to,plan["rotated"],check)
+	plans.insert(index,plans.pop_back())
+	return to==anchor
+
 ## A building is gone (sim_world.ruin_building emptied it). The same one stays as a plan where it still fits.
 func ruin(anchor: Vector2i) -> void:
 	var index:=building_at_anchor(anchor)
@@ -1422,6 +1498,7 @@ func ruin(anchor: Vector2i) -> void:
 	revision+=1
 	var check:=preview(item["kind"],anchor,item["rotated"])
 	if check["ok"]:
+		fallen[anchor]=item["kind"]
 		_add_plan(item["kind"],anchor,item["rotated"],check)
 		plans.push_front(plans.pop_back())
 

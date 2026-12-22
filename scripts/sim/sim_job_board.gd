@@ -103,8 +103,10 @@ func base_limit(good: String) -> int:
 	if not min_stock.has(good):
 		return -1
 	var pending: int = int(pending_need().get(good, 0))
-	# A village order comes on top: hidden in the use a day, a busy town would never make it.
-	return maxi(int(min_stock[good]), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
+	# A share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way faster
+	# than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
+	var share := int(float(sim().inventory.storage_capacity) * float(sim().config["jobs"].get("stock_share", {}).get(good, 0.0)))
+	return maxi(maxi(int(min_stock[good]), share), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
 
 ## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
 ## heating) and the measured average of the last days (which also counts construction).
@@ -1005,7 +1007,7 @@ func plan_room() -> int:
 	var total := 0
 	var left := {}
 	for plan in world.settlement.plans:
-		var cost: Dictionary = world.settlement.cost(plan.kind)
+		var cost: Dictionary = world.settlement.price(plan.kind, plan.anchor)
 		for good in cost:
 			if good in RAW:
 				continue
@@ -1096,7 +1098,7 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 			need[input] = maxi(need.get(input,0),world.inventory.available(input)+int(required[input]))
 	# A House waiting on planks must not starve the Sawmill behind it of scrap.
 	for plan in world.settlement.plans:
-		var cost: Dictionary = world.settlement.cost(plan.kind)
+		var cost: Dictionary = world.settlement.price(plan.kind, plan.anchor)
 		var ready := true
 		for good in cost:
 			if good not in RAW and world.inventory.available(good) < cost[good]:

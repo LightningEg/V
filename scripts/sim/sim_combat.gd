@@ -8,6 +8,7 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const HQ_RECT := Rect2(-2, -3.5, 4, 3)
+const BAND_FEAR := 0.2
 const NO_GOAL := ["paving", "wall", "gate", "lamp_post"]
 ## A way through something solid counts as this many extra metres.
 const THROUGH := 9.0
@@ -91,8 +92,9 @@ static func _gap(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 func enemy_near(p: Vector3, radius: float) -> bool:
-	var most := radius * radius
 	for e in _enemies:
+		# A band is no reason to stop the work: people make way for it only when it is really close.
+		var most: float = radius * radius * (BAND_FEAR if e.band else 1.0)
 		var at: Vector3 = e.position
 		if (at.x - p.x) * (at.x - p.x) + (at.z - p.z) * (at.z - p.z) <= most:
 			return true
@@ -418,6 +420,8 @@ func _wind_up(u, point: Vector3) -> void:
 
 ## Hero, guards and people in sight, a tank before all others; else the nearest building.
 func _choose(u, nest_unit: bool) -> Dictionary:
+	if u.band and u.left <= 0.0:
+		return _exit(u)
 	if str(_rule(u).get("attack", "")) == "grab":
 		var store := _exit(u) if not u.loot.is_empty() else _nearest_store(u.position)
 		if not store.is_empty():
@@ -521,7 +525,8 @@ func _loot_back(u) -> void:
 	u.loot = {}
 
 func _got_away(u) -> void:
-	sim.emit_event({"type": "loot_gone", "goods": u.loot.duplicate(), "position": u.position})
+	if not u.loot.is_empty():
+		sim.emit_event({"type": "loot_gone", "goods": u.loot.duplicate(), "position": u.position})
 	u.loot = {}
 	u.active = false
 	sim.raids.units.erase(u)
@@ -573,9 +578,13 @@ func _blow(u) -> void:
 				_:
 					hurt_person(sim.workers[int(u.focus["id"])], u.damage_out)
 		"hq":
-			hurt_hq(float(u.damage_out))
+			hurt_hq(_breaks(u))
 		_:
-			hurt_building(u.focus["anchor"], float(u.damage_out))
+			hurt_building(u.focus["anchor"], _breaks(u))
+
+## What a blow does to a building: a band only scratches.
+func _breaks(u) -> float:
+	return float(u.damage_out) * (float(cfg["raids"]["bands"]["breaks"]) if u.band else 1.0)
 
 ## A spit or a stomp comes down where it was aimed: everybody still standing there is hit.
 func _burst(u, attack: String) -> void:
@@ -589,7 +598,7 @@ func _burst(u, attack: String) -> void:
 		for g in sim.guards.units.duplicate():
 			if g.hp > 0 and g.state != "down" and not g.away and _gap(g.position, at) <= blast:
 				hurt_guard(g, u.damage_out)
-		if sim.raids.here():
+		if sim.raids.about():
 			for w in sim.workers:
 				if w.health_status == "healthy" and not w.away and not w.sheltered and _gap(w.position, at) <= blast:
 					hurt_person(w, u.damage_out)
@@ -605,9 +614,9 @@ func _burst(u, attack: String) -> void:
 					return # HQ fell: they are gone
 	elif not u.focus.is_empty() and str(u.focus["type"]) in ["hq", "building"] and _focus_point(u).is_finite():
 		if str(u.focus["type"]) == "hq":
-			hurt_hq(float(u.damage_out))
+			hurt_hq(_breaks(u))
 		else:
-			hurt_building(u.focus["anchor"], float(u.damage_out))
+			hurt_building(u.focus["anchor"], _breaks(u))
 
 # --- guards --------------------------------------------------------------------------------------------
 func gun_of(g) -> Dictionary:
@@ -670,7 +679,7 @@ func _step_guards(delta: float) -> void:
 			continue
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
 		var home: Vector3 = sim.guards.post(g)
-		if foe == null and sim.raids.here() and sim.guards.order == "home":
+		if foe == null and sim.raids.about() and sim.guards.order == "home":
 			foe = _nearest_enemy(g.position, 200.0)
 		# At home they go no further than the land; with the hero no further than the fight around the hero.
 		if foe != null and (inside(foe.position) or _gap(foe.position, home) <= float(cfg["guard_sight"])):
@@ -860,7 +869,7 @@ func _step_people(delta: float) -> void:
 	for i in _enemies.size():
 		var at := Vector2(_enemies[i].position.x, _enemies[i].position.z)
 		pack = Rect2(at, Vector2.ZERO) if i == 0 else pack.expand(at)
-	var here: bool = sim.raids.here()
+	var here: bool = sim.raids.about()
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.away:
 			continue
@@ -981,6 +990,16 @@ func _ruin(b: Dictionary) -> void:
 	_count_lost(sim.ruin_building(b))
 	sim.emit_event({"type": "building_fell", "kind": b["kind"], "anchor": anchor, "rect": b["rect"]})
 
+## Pieces stand at another place now (sim_borders): {old anchor: new anchor}.
+func moved(places: Dictionary) -> void:
+	for table in [hurt, charge, _towers]:
+		var kept := {}
+		for from in places:
+			if table.has(from):
+				kept[places[from]] = table[from]
+				table.erase(from)
+		table.merge(kept, true)
+
 ## Between attacks everything mends by itself.
 func _mend(delta: float) -> void:
 	if (hurt.is_empty() and hq_hurt <= 0.0) or sim.raids.here():
@@ -1031,7 +1050,7 @@ func _heal(delta: float) -> void:
 			person_calm.erase(id)
 
 func raid_over() -> void:
-	_enemies = _enemies.filter(func(e): return e.id < sim.raids.ID_BASE)
+	_enemies = _enemies.filter(func(e): return e.id < sim.raids.ID_BASE or e.band)
 
 # --- save -------------------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

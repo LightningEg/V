@@ -1,9 +1,14 @@
 extends RefCounted
 ## ATTACKS (owner, 2026-12-22: danger = "Real attacks", strength = "Time", "Break things kill people so i want
-## guardtowers and gates"). The first one comes about six minutes in, then one every few minutes, stronger with the
-## time played. Side, strength and time are known long before. They come from one side of the player's land, go for
-## the nearest building and break what is in their way (sim_combat). "Bring them now" calls the next one early for
-## coins. A bare SimWorld has attacks off; the game turns them on. Nothing happens while the game is closed.
+## guardtowers and gates"; after playing: "I want it to be random in smaller chunks. It does not have to be
+## progressive, like 3 enemies comes from one side, 2 enemies comes from another, and then like one big wave that
+## comes every like big interval of time").
+## BANDS: one to three (sometimes on two sides at once), now and then, from anywhere, never more with time. One guard
+## or one tower deals with them, they scratch buildings only lightly and walk off again after a while.
+## THE WAVE: rare, stronger with the time played; side, strength and time are known long before. They come from one
+## side of the player's land, go for the nearest building and break what is in their way (sim_combat). "Bring them
+## now" calls it early for coins.
+## A bare SimWorld has attacks off; the game turns them on. Nothing happens while the game is closed.
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Valley = preload("res://scripts/core/valley.gd")
@@ -28,6 +33,9 @@ var units: Array = []
 ## Still to walk in: kinds, first to last.
 var queue: Array = []
 var _gap := 0.0
+## Seconds until the next band, and how many came so far. Their units stand in `units` with `band` set.
+var band_wait := 0.0
+var bands := 0
 ## Attacks paid off in a row: each makes the next one dearer, each one beaten takes one off.
 var paid := 0
 ## Hired help called for the next (or this) attack.
@@ -47,19 +55,26 @@ func enable() -> void:
 		return
 	enabled = true
 	wait = float(rules()["first"])
+	band_wait = float(rules()["bands"]["first"])
 	side = _pick_side()
 	sim.strategy.ammo_locker = maxi(sim.strategy.ammo_locker, mini(int(rules()["start_ammo"]), sim.strategy.locker_capacity()))
 
 func here() -> bool:
 	return not raid.is_empty()
 
+## Somebody of a band or a wave is about.
+func about() -> bool:
+	return here() or not units.is_empty()
+
+## What is left of the wave.
 func alive() -> int:
-	return queue.size() + units.filter(func(u): return u.is_alive()).size()
+	return queue.size() + units.filter(func(u): return u.is_alive() and not u.band).size()
 
 ## Strength of an attack that comes when the clock stands at `seconds`.
 func points_at(seconds: float) -> int:
 	var m := maxf(0.0, seconds - float(rules()["first"])) / 60.0
-	return maxi(1, int(float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_minute_2"]) * m * m))
+	var most := float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_minute_2"]) * m * m
+	return maxi(1, roundi(most * (1.0 + float(rules()["luck"]) * (_roll("size") * 2.0 - 1.0))))
 
 func next_points() -> int:
 	return points_at(clock + wait)
@@ -83,6 +98,14 @@ func _pick_side() -> String:
 
 ## Out there on that side: past the last owned section, free of walls and water. INF when there is no such place.
 func _spawn_point(which: String) -> Vector3:
+	if _spawn_seen.get("land") != [sim.settlement.get_instance_id(), sim.settlement.revision]:
+		_spawn_seen = {"land": [sim.settlement.get_instance_id(), sim.settlement.revision]}
+	if not _spawn_seen.has(which):
+		_spawn_seen[which] = _find_spawn(which)
+	return _spawn_seen[which]
+
+var _spawn_seen := {}
+func _find_spawn(which: String) -> Vector3:
 	var dir: Vector3 = SIDES[which]
 	var far := -INF
 	var lane := 0.0
@@ -140,13 +163,13 @@ func boss_of(index: int) -> String:
 	return all[(int(sim.seed_value) + (index + 1) / int(rules()["boss_every"])) % all.size()]
 
 func _minutes_at(seconds: float) -> float:
-	return maxf(0.0, seconds - float(rules()["first"])) / 60.0
+	return seconds / 60.0
 
 ## Who comes next (or who is still here): kind -> how many.
 func coming() -> Dictionary:
 	var list: Array = []
 	if here():
-		list = queue + units.filter(func(u): return u.is_alive()).map(func(u): return u.kind)
+		list = queue + units.filter(func(u): return u.is_alive() and not u.band).map(func(u): return u.kind)
 	else:
 		var key := [count, next_points(), int(_minutes_at(clock + wait) * 60.0)]
 		if key != _seen_key:
@@ -163,6 +186,7 @@ func step(delta: float) -> void:
 	if not enabled:
 		return
 	clock += delta
+	_step_bands(delta)
 	if not here():
 		var before := wait
 		wait -= delta
@@ -185,7 +209,7 @@ func _arrive() -> void:
 	var points := points_at(clock)
 	raid = {"points": points, "time": 0.0, "lost": 0, "scale": _scale(points), "boss": boss_of(count)}
 	queue = party(points, _minutes_at(clock))
-	units = []
+	units = units.filter(func(u): return u.band)
 	_gap = 0.0
 	for village in rules()["friends"]:
 		if sim.neighbors.found(village):
@@ -194,20 +218,24 @@ func _arrive() -> void:
 	sim.emit_event({"type": "raid_started", "side": side, "points": points, "count": queue.size(), "position": spawn_point()})
 
 func _enter(kind: String) -> void:
-	var u := Unit.new()
-	u.kind = kind
 	var k := queue.size() + count % 7 # by its place in the party, so a loaded game goes on the same
 	var at := spawn_point() + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.8
-	u.configure(ID_BASE + queue.size(), cfg["enemies"][kind], at if not sim.combat.blocked(at) else spawn_point())
+	var u = _make(ID_BASE + queue.size(), kind, at if not sim.combat.blocked(at) else spawn_point())
 	var tough := float(raid["scale"])
 	if bool(cfg["enemies"][kind].get("boss", false)):
 		tough = 1.0 + float(rules()["boss_growth"]) * _minutes_at(clock)
 	u.max_hp = int(float(u.max_hp) * tough)
 	u.hp = u.max_hp
 	u.damage_out = int(float(u.damage_out) * sqrt(float(raid["scale"])))
+
+func _make(id: int, kind: String, at: Vector3):
+	var u := Unit.new()
+	u.kind = kind
+	u.configure(id, cfg["enemies"][kind], at)
 	u.active = true
 	u.state = "chase"
 	units.append(u)
+	return u
 
 func _end(won: bool, bought: bool = false) -> void:
 	var points := int(raid["points"])
@@ -221,7 +249,7 @@ func _end(won: bool, bought: bool = false) -> void:
 			found[good] = int(rules()["boss_reward"][good])
 		sim.nests.give(found)
 	raid = {}
-	units = []
+	units = units.filter(func(u): return u.band)
 	queue = []
 	beaten += 1 if won else 0
 	paid = paid + 1 if bought else maxi(0, paid - 1)
@@ -235,10 +263,70 @@ func _next(more: float) -> void:
 	count += 1
 	helped = 0
 	side = _pick_side()
-	wait = float(rules()["every"]) + more
+	wait = float(rules()["every"]) + float(rules()["every_luck"]) * (_roll("every") * 2.0 - 1.0) + more
+	band_wait = maxf(band_wait, float(rules()["bands"]["rest"]))
+
+# --- bands ----------------------------------------------------------------------------------------
+func _step_bands(delta: float) -> void:
+	for u in units.duplicate():
+		if not u.band:
+			continue
+		if not u.is_alive():
+			units.erase(u)
+			sim.neighbors.coins += int(rules()["bands"]["coins"])
+			sim.emit_event({"type": "band_beaten", "coins": int(rules()["bands"]["coins"]), "position": u.position})
+			continue
+		u.left -= delta
+	# Not on top of a wave, nor right before one: then the town gets ready.
+	if here() or wait < float(rules()["bands"]["rest"]):
+		return
+	band_wait -= delta
+	if band_wait <= 0.0:
+		_send_band()
+
+## Who comes now: [[side, kinds], …]. Same seed, same bands.
+func _band_party() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([sim.seed_value, bands, "band"])
+	var open: Array = SIDES.keys().filter(func(s): return _spawn_point(s).is_finite())
+	var sizes: Array = rules()["bands"]["sizes"]
+	var out: Array = []
+	for size in sizes[rng.randi() % sizes.size()]:
+		if open.is_empty():
+			break
+		var from: String = open[rng.randi() % open.size()]
+		open.erase(from)
+		var kinds: Array = []
+		for i in int(size):
+			var known: Array = rules()["bands"]["kinds"].filter(func(k): return _minutes_at(clock) >= float(cfg["enemies"][k]["from"]))
+			kinds.append(known[rng.randi() % known.size()])
+		out.append([from, kinds])
+	return out
+
+func _send_band() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([sim.seed_value, bands, "gap"])
+	band_wait = rng.randf_range(float(rules()["bands"]["least"]), float(rules()["bands"]["most"]))
+	var k := 0
+	var sent := {}
+	for group in _band_party():
+		for kind in group[1]:
+			var from := _spawn_point(group[0])
+			var at := from + Vector3(float((k * 5) % 7) - 3.0, 0, float((k * 3) % 5) - 2.0) * 0.5
+			var u = _make(ID_BASE + 100 + (bands % 12) * 8 + k, kind, at if not sim.combat.blocked(at) else from)
+			u.band = true
+			u.left = float(rules()["bands"]["stay"])
+			k += 1
+		sent[group[0]] = group[1].size()
+	bands += 1
+	if not sent.is_empty():
+		sim.emit_event({"type": "band_came", "sides": sent})
 
 ## They have what they came for (HQ fell): the rest walks off.
 func leave() -> void:
+	for u in units:
+		if u.band:
+			u.left = 0.0
 	if here():
 		_end(false)
 
@@ -322,8 +410,8 @@ func view() -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "raid": raid.duplicate(), "queue": queue.duplicate(),
-		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate()})}
+	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "raid": raid.duplicate(), "queue": queue.duplicate(),
+		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("enabled") is bool or not SIDES.has(record.get("side")) or not record.get("raid") is Dictionary or not record.get("queue") is Array or not record.get("units") is Array:
@@ -334,7 +422,9 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for key in ["count", "beaten"]:
 		if not record.get(key) is int or record[key] < 0:
 			return false
-	for key in ["paid", "helped"]:
+	if not record.get("band_wait", 0.0) is float or not is_finite(record.get("band_wait", 0.0)) or absf(record.get("band_wait", 0.0)) > 1.0e6:
+		return false
+	for key in ["paid", "helped", "bands"]:
 		if not record.get(key, 0) is int or record.get(key, 0) < 0 or record.get(key, 0) > 100000:
 			return false
 	if record["queue"].size() + record["units"].size() > 200 or not record["queue"].all(func(k): return content["enemies"].has(k)):
@@ -342,10 +432,12 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	var r: Dictionary = record["raid"]
 	if not r.is_empty() and (not r.get("points") is int or not r.get("time") is float or not is_finite(r["time"]) or not r.get("lost") is int or not r.get("scale") is float or not is_finite(r["scale"]) or not (r.get("boss", "") == "" or content["enemies"].has(r.get("boss", "")))):
 		return false
-	if r.is_empty() and record["queue"].size() + record["units"].size() > 0:
+	if r.is_empty() and (record["queue"].size() > 0 or record["units"].any(func(u): return not u is Dictionary or not u.get("band", false))):
 		return false
 	for u in record["units"]:
-		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 200 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
+		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 300 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
+			return false
+		if not u.get("band", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)):
 			return false
 		if not u.get("home", Vector3.ZERO) is Vector3 or not u.get("home", Vector3.ZERO).is_finite() or not u.get("loot", {}) is Dictionary or not u.get("loot", {}).keys().all(func(good): return Ledger.KINDS.has(good) and u["loot"][good] is int and u["loot"][good] > 0 and u["loot"][good] <= 1000):
 			return false
@@ -360,19 +452,18 @@ func restore(record: Dictionary) -> void:
 	beaten = record["beaten"]
 	paid = record.get("paid", 0)
 	helped = record.get("helped", 0)
+	bands = record.get("bands", 0)
+	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
 	raid = record["raid"].duplicate()
 	queue = record["queue"].duplicate()
 	_gap = 0.0
 	units = []
 	for row in record["units"]:
-		var u := Unit.new()
-		u.kind = row["kind"]
-		u.configure(row["id"], cfg["enemies"][u.kind], row["position"])
+		var u = _make(row["id"], row["kind"], row["position"])
 		u.max_hp = row["max"]
 		u.hp = row["hp"]
 		u.damage_out = row["out"]
 		u.home = row.get("home", row["position"])
 		u.loot = row.get("loot", {}).duplicate()
-		u.active = true
-		u.state = "chase"
-		units.append(u)
+		u.band = row.get("band", false)
+		u.left = row.get("left", 0.0)

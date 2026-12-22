@@ -31,7 +31,7 @@ func act(sim) -> bool:
 		_send(sim, {"cmd": "faction", "action": "recruit"})
 	if spends and sim.clock.ticks % 50 == 0:
 		_spend(sim)
-	if not fights or not sim.raids.here():
+	if not fights or not sim.raids.about():
 		return false
 	if sim.clock.ticks % 5 == 0:
 		_fight(sim)
@@ -54,9 +54,9 @@ func _spend(sim) -> void:
 		if float(sim.gear.left(id)) < 0.35:
 			_send(sim, {"cmd": "gear", "action": "repair", "id": id})
 	# Homes first: a town that cannot grow cannot defend itself either.
-	if town.building_count("house") < 2 and minutes < 13.0:
-		return
 	var towers: int = town.planned_count("guard_tower")
+	if town.building_count("house") < 2 and minutes < 13.0 and (towers > 0 or minutes < 8.0):
+		return
 	if sim.site_ids().size() < 3 and towers < int((minutes - 3.0) / MINUTES_PER_TOWER):
 		_place(sim, "guard_tower", Layout.HQ_PAD + WAYS[sim.raids.side] * 9.0)
 	if towers > 0 and minutes > 7.0:
@@ -64,8 +64,8 @@ func _spend(sim) -> void:
 			if town.planned_count(kind) == 0 and sim.site_ids().size() < 3:
 				_place(sim, kind, Layout.HQ_PAD)
 				break
-	if sim.guards.units.size() < int(minutes / MINUTES_PER_GUARD):
-		for kind in ["tank", "shooter"] if sim.guards.units.size() % 2 == 0 else ["shooter", "tank"]:
+	if sim.guards.own().size() < int(minutes / MINUTES_PER_GUARD):
+		for kind in ["tank", "shooter"] if sim.guards.own().size() % 2 == 0 else ["shooter", "tank"]:
 			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind}):
 				break
 

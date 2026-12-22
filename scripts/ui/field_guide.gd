@@ -57,7 +57,7 @@ func _ready() -> void:
 	_label(col,"Walk to a village to trade from your bag. With a Trading post, open Trade and tap + on a village: pick what to sell or buy, and a Trader does the walking.",16)
 	_label(col,"Villages ask for a big order. Accept it, then bring the goods yourself or send a Trader. You get coins and friendship. Orders never run out.",16)
 	_label(col,"Skills are bought with goods; coins pay for what is short. Deeper skills need goods from longer chains, and some open new things to make.",16)
-	_label(col,"Attacks come every few minutes and grow with time. The chip at the top says when, from which side and how strong. Walls hold them, gates let only your people through, and a Guard tower brings its own shooter; towers and guns use ammo.",16,Color("#dfc18e"))
+	_label(col,"Two or three attackers drop by now and then: one Guard or one tower is enough for them. A big wave comes about every ten minutes and grows with time; the chip at the top says when, from which side and how strong. When you claim land, the walls, gates and towers on that side move out with it. Walls hold them, gates let only your people through, and a Guard tower brings its own shooter; towers and guns use ammo.",16,Color("#dfc18e"))
 	_label(col,"You swing by yourself when something is in reach: step in, hit, step back before it hits you. Menu → Gear has your weapon, armour and shoes, and your guards. Things wear out; goods repair them.",16)
 	_label(col,"Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ.",16)
 	_label(col,"Progress is saved locally. Tap Resume after loading. No offline losses or income.",15)

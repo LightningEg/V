@@ -477,7 +477,7 @@ func sync_sites() -> void:
 		if not sites.has(item["id"]):
 			var state := Site.new()
 			var target_level: int = int(item.get("level_to", 1))
-			state.configure(item, settlement.cost(item["kind"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
+			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
 		sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
 	for id in sites.keys():

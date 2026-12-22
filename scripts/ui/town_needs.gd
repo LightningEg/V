@@ -141,7 +141,7 @@ static func _plans(sim, out: Array) -> void:
 		var status: String = sim.settlement.plan_status(plan)
 		if status == "Funded":
 			continue
-		var needs: Dictionary = sim.settlement.cost(plan["kind"])
+		var needs: Dictionary = sim.settlement.price(plan["kind"], plan["anchor"])
 		var fix := "It starts by itself when this is ready"
 		var first := ""
 		for good in needs:

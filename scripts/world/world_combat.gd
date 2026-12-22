@@ -508,6 +508,20 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"item_broken":
 			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
+		"band_came":
+			var parts: PackedStringArray = []
+			for side in event["sides"]:
+				parts.append("%d from the %s" % [int(event["sides"][side]), side_text(side)])
+			world.hud.toast.push(" · ".join(parts), "⚔")
+		"band_beaten":
+			if int(event["coins"]) > 0:
+				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.COIN, Kit.COIN)
+		"walls_moved":
+			world._sync_buildings()
+			for m in event["moves"]:
+				raise(m["to"])
+			world.hud.toast.push("Your wall moved out with the land", "✦")
+			world.sound.feedback("complete")
 		"raid_warning":
 			world.hud.toast.push("Attack from the %s soon" % side_text(event["side"]), "⚔")
 			world.sound.feedback("alarm")

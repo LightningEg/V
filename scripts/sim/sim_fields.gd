@@ -401,6 +401,38 @@ func _sprout_trees(town) -> void:
 		sim.add_resource_node(id, "wood", point)
 	replant = waiting
 
+## Something moves onto this cell: the tree, pile or bush there goes to the nearest free cell of its section, with all
+## it holds. Without one it is left where it is.
+func step_aside(cell: Vector2i, wanted: Array = []) -> void:
+	var town = sim.settlement
+	var used := {}
+	for id in order:
+		used[town.cell_at(nodes[id]["point"])] = true
+	for id in order:
+		if town.cell_at(nodes[id]["point"]) != cell:
+			continue
+		var section: Vector2i = town.section_of(cell)
+		var best := cell
+		var best_d := 1.0e9
+		# Two cells from the edge: the next piece of the wall needs its place too.
+		for x in range(2, town.SECTION - 2):
+			for y in range(2, town.SECTION - 2):
+				var c := Vector2i(section.x * town.SECTION + x, section.y * town.SECTION + y)
+				var d := Vector2(c - cell).length()
+				if d < best_d and not used.has(c) and not wanted.has(c) and not town.reserved.has(c) and not town.occupied.has(c) and not _site_cell(c) and not town.nav.is_point_solid(town.nav_id(town.cell_center(c))):
+					best = c
+					best_d = d
+		if best == cell:
+			continue
+		used[best] = true
+		var point: Vector3 = town.cell_center(best)
+		nodes[id]["point"] = point
+		for row in sim.resource_nodes:
+			if row["id"] == id:
+				row["position"] = point
+	revision += 1
+	_sync_blocking()
+
 func _remove(id: String) -> void:
 	nodes.erase(id)
 	order.erase(id)
