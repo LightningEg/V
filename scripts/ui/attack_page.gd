@@ -142,7 +142,7 @@ func _fill() -> void:
 		_put(offers["pay"]["button"], "Really pay %d?" % pay)
 	var calls := int(_view["help_left"])
 	_show_offer("help", "Hire %d fighters" % int(_view["help_size"]), int(_view["help"]), "No more for this attack" if calls <= 0 else "", "For this attack" if calls > 1 else "One last time")
-	_show_offer("ammo", "%d ammo" % int(_view["ammo_lot"]), int(_view["ammo_price"]), "No room for %d" % int(_view["ammo_lot"]) if int(_view["ammo_room"]) < int(_view["ammo_lot"]) else "", "You have %d" % int(_view["ammo"]))
+	_show_offer("ammo", "%d ammo" % int(_view["ammo_lot"]), int(_view["ammo_price"]), "No room for more" if int(_view["ammo_room"]) < 1 else "", "You have %d" % int(_view["ammo"]))
 	bring.visible = not here
 	_put(bring, "Bring them now  +%d" % int(_view["coins"]) if int(_view["coins"]) > 0 else "Bring them now")
 

@@ -2246,7 +2246,11 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
 	var size:=settlement.kind_size(kind)
-	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),_cost_line(settlement.price(kind,build_mode.anchor)),size.x!=size.y,funded,_purpose_line(kind))
+	var price:=settlement.price(kind,build_mode.anchor)
+	var have:={}
+	for good in price:
+		have[good]=inventory.available(good)
+	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),price,have,size.x!=size.y,funded,_purpose_line(kind))
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
@@ -2254,7 +2258,8 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 func _purpose_line(kind: String) -> String:
 	var content: Dictionary=config["content"]
 	var rate:=BuildingInfo.rate_line(content,kind)
-	return BuildingInfo.about(content,kind)+"\n"+(rate if rate!="" else BuildingInfo.gives_line(content,kind))
+	var gives:=rate if rate!="" else BuildingInfo.gives_line(content,kind)
+	return gives if gives!="" else BuildingInfo.about(content,kind)
 
 func _create_camp_preview_ring() -> MeshInstance3D:
 	var mesh := ImmediateMesh.new()

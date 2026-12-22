@@ -5,6 +5,7 @@ extends CanvasLayer
 ## Place. The world owns the 3D ghost and grid and runs every placement through the normal
 ## preview and place commands, so nothing is paid until Place.
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 signal command(action: String)
 var active := false
 var kind := ""
@@ -24,6 +25,8 @@ var trip_details: Label
 var _details_open := false
 var place_button: Button
 var rotate_button: Button
+var cost_row: HBoxContainer
+var _cost_key := ""
 
 func _ready() -> void:
 	layer = 4
@@ -41,7 +44,11 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
-	title = _label(column, "", 19)
+	var head := Kit.row(column, 10)
+	title = _label(head, "", 19)
+	Kit.space(head)
+	cost_row = Kit.row(head, 8)
+	cost_row.name = "Cost"
 	purpose = _label(column, "", 15)
 	purpose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	purpose.add_theme_color_override("font_color", Color("#c9d3c4"))
@@ -52,17 +59,20 @@ func _ready() -> void:
 	camp_reach.hide()
 	trip_details = _label(column, "", 15)
 	trip_details.hide()
-	_label(column, "Tap the ground or drag to move it", 15).modulate = Color(1, 1, 1, 0.75)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
-	rotate_button = _button(row, "↻ Rotate", "rotate")
-	_button(row, "Suggested spot", "nearest")
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 8)
-	column.add_child(row2)
-	_button(row2, "✕ Cancel", "cancel")
-	place_button = _button(row2, "✓ Place", "place")
+	for one in [["close", "cancel", "Cancel"], ["refresh-cw", "rotate", "Rotate"], ["target", "nearest", "Best spot"]]:
+		var b := Kit.button(row, "" if one[1] != "nearest" else str(one[2]), func(): command.emit(one[1]), false, Kit.texture(one[0]), 56)
+		b.name = str(one[1]).capitalize()
+		b.tooltip_text = one[2]
+		b.custom_minimum_size.y = 52
+		if one[1] == "rotate":
+			rotate_button = b
+	place_button = Kit.button(row, "Place", func(): command.emit("place"), true, Kit.texture("check"))
+	place_button.name = "Place"
+	place_button.custom_minimum_size.y = 52
+	place_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	trip_tag = Button.new()
 	trip_tag.custom_minimum_size = Vector2(160, 48)
 	trip_tag.focus_mode = Control.FOCUS_NONE
@@ -91,27 +101,25 @@ func _label(parent: Control, text: String, size: int) -> Label:
 	parent.add_child(label)
 	return label
 
-func _button(parent: Control, text: String, action: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(0, 52)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 18)
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(func(): command.emit(action))
-	parent.add_child(button)
-	return button
-
-func show_state(name_text: String, cost_text: String, can_rotate: bool, funded: bool = true, purpose_text: String = "") -> void:
+## `cost` and `have`: good -> units; what is short is red.
+func show_state(name_text: String, cost: Dictionary, have: Dictionary, can_rotate: bool, funded: bool = true, purpose_text: String = "") -> void:
 	panel.visible = active
-	title.text = "Place: %s" % name_text
+	title.text = name_text
+	var key := str([cost, have])
+	if key != _cost_key:
+		_cost_key = key
+		Kit.clear(cost_row)
+		for good in cost:
+			var enough: bool = int(have.get(good, 0)) >= int(cost[good])
+			Kit.amount(cost_row, Kit.good_texture(good), "%d %s" % [int(cost[good]), str(good).replace("_", " ")], Kit.TEXT if enough else Kit.WARN, 15, 20)
 	purpose.text = purpose_text
 	purpose.visible = purpose_text != ""
-	info.text = ("Cost %s · " % cost_text if cost_text != "" else "") + (("Good spot." if funded else "Waits for materials in Plans.") if valid else reason)
-	info.add_theme_color_override("font_color", Color("#bfe3a4") if valid else Color("#f0b49a"))
-	place_button.text = "✓ Place" if funded else "Plan build"
+	info.text = ("" if funded else "Goods are missing: it waits in line until they are here") if valid else reason
+	info.visible = info.text != ""
+	info.add_theme_color_override("font_color", Kit.COIN if valid else Color("#f0b49a"))
+	place_button.text = "Place" if funded else "Build later"
 	place_button.disabled = not valid
-	rotate_button.disabled = not can_rotate
+	rotate_button.visible = can_rotate
 
 func show_camp_reach(counts: Dictionary) -> void:
 	camp_reach.visible = not counts.is_empty()
@@ -168,5 +176,5 @@ func _apply_safe_area() -> void:
 	var m := SafeArea.margins(get_viewport())
 	panel.offset_left = 10 + m.x
 	panel.offset_right = -10 - m.z
-	panel.offset_top = -250 - m.w
+	panel.offset_top = -10 - m.w # as tall as what is in it
 	panel.offset_bottom = -10 - m.w

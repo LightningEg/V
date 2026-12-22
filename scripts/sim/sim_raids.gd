@@ -385,14 +385,24 @@ func hire_help() -> Dictionary:
 func ammo_room() -> int:
 	return maxi(0, sim.strategy.locker_capacity() - int(sim.strategy.ammo_locker))
 
+## A lot of ammo, or what still fits, for its share of the price.
+func ammo_lot() -> int:
+	var lot := int(rules()["ammo_lot"])
+	return clampi(ammo_room(), 1, lot)
+
+func ammo_price() -> int:
+	return ceili(float(rules()["ammo_coins"]) * float(ammo_lot()) / float(rules()["ammo_lot"]))
+
 func buy_ammo() -> Dictionary:
-	if ammo_room() < int(rules()["ammo_lot"]):
+	var lot := ammo_lot()
+	var price := ammo_price()
+	if ammo_room() < 1:
 		return {"ok": false, "reason": "No room for more ammo."}
-	if int(sim.neighbors.coins) < int(rules()["ammo_coins"]):
-		return {"ok": false, "reason": "%d coins needed." % int(rules()["ammo_coins"])}
-	sim.neighbors.coins -= int(rules()["ammo_coins"])
-	sim.strategy.ammo_locker += int(rules()["ammo_lot"])
-	return {"ok": true, "reason": "+%d ammo." % int(rules()["ammo_lot"])}
+	if int(sim.neighbors.coins) < price:
+		return {"ok": false, "reason": "%d coins needed." % price}
+	sim.neighbors.coins -= price
+	sim.strategy.ammo_locker += lot
+	return {"ok": true, "reason": "+%d ammo." % lot}
 
 func early_coins() -> int:
 	return maxi(1, int(maxf(0.0, wait) * float(rules()["early_coins_per_second"])))
@@ -423,7 +433,7 @@ func view() -> Dictionary:
 	var party_now := coming() if enabled else {}
 	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten, "soon": enabled and wait <= float(rules()["warn"]),
 		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
-		"help_size": rules()["help"].size(), "ammo_lot": int(rules()["ammo_lot"]), "ammo_price": int(rules()["ammo_coins"])}
+		"help_size": rules()["help"].size(), "ammo_lot": ammo_lot(), "ammo_price": ammo_price()}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
