@@ -228,5 +228,5 @@ static func station_reason(sim, st) -> String:
 			# Stage 1: processed goods may not take the storage room the pending claim or plan still needs.
 			if not sim.job_board.RAW.has(product) and sim.job_board.processed_room(sim.job_board.pending_need()) <= 0:
 				return "%s wait at the %s: storage room is kept for %s" % [good_name(content, product), bname.to_lower(), saving_words(sim, content)]
-			return "Output full: nobody carries %s away — add a Hauler" % good_name(content, product)
+			return "%s wait for room in storage" % good_name(content, product)
 	return bname

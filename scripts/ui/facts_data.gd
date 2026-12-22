@@ -3,7 +3,7 @@ extends RefCounted
 ## the field it came from and where tapping it leads: a point to look at, or the tab that owns it.
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 
-static func _source_point(sim, good: String) -> Vector3:
+static func source_point(sim, good: String) -> Vector3:
 	for id in sim.station_ids():
 		var st = sim.stations[id]
 		if st.recipe_out.has(good):
@@ -23,7 +23,7 @@ static func numbers(sim) -> Dictionary:
 		# Stage 2 (owner Q3): a V2 good waits for its tier unless the town already holds some.
 		if not ReleaseGate.good_shown(sim, good):
 			continue
-		goods.append({"good": good, "stock": int(r["stock"]), "made": float(r["made_per_day"]), "used": float(r["used_per_day"]), "cover_days": float(r["cover_days"]), "trip_seconds": float(r["trip_seconds"]), "point": _source_point(sim, good), "open": ""})
+		goods.append({"good": good, "stock": int(r["stock"]), "made": float(r["made_per_day"]), "used": float(r["used_per_day"]), "cover_days": float(r["cover_days"]), "trip_seconds": float(r["trip_seconds"]), "point": source_point(sim, good), "open": ""})
 	var split: Dictionary = sim.facts.wood_split()
 	var jobs: Array = []
 	var activity: Dictionary = sim.jobs_activity()
@@ -53,22 +53,23 @@ static func storage(sim) -> Dictionary:
 	limit_goods.sort()
 	for g in limit_goods:
 		var limit: int = board.effective_limit(str(g))
-		limits.append({"good": str(g), "limit": limit, "auto": board.is_auto(str(g)), "stock": int(stock.get(g, 0)), "reached": limit >= 0 and int(stock.get(g, 0)) >= limit, "point": _source_point(sim, str(g))})
+		limits.append({"good": str(g), "limit": limit, "auto": board.is_auto(str(g)), "stock": int(stock.get(g, 0)), "reached": limit >= 0 and int(stock.get(g, 0)) >= limit, "point": source_point(sim, str(g))})
 	var used: int = ledger.stock_total()
 	var cap: int = ledger.storage_capacity
 	return {"used": used, "capacity": cap, "full": used >= cap, "top": top, "limits": limits}
 
-static func good_line(row: Dictionary) -> String:
-	if float(row["made"]) <= 0.0 and float(row["used"]) <= 0.0 and float(row["trip_seconds"]) < 0.0:
-		return "nothing made or used yet"
-	var lasts := "—" if float(row["used"]) <= 0.0 else ("%.1f days" % float(row["cover_days"]))
-	var text := "+%.0f −%.0f a day · lasts %s" % [float(row["made"]), float(row["used"]), lasts]
-	if float(row["trip_seconds"]) >= 0.0:
-		text += " · trip %.0f s" % float(row["trip_seconds"])
-	return text
+## "3 days left" when a good is running out (less than this many days stored), else "".
+const LOW_DAYS := 3.0
 
+static func short_line(row: Dictionary) -> String:
+	if float(row["used"]) <= float(row["made"]) or float(row["cover_days"]) >= LOW_DAYS or float(row["cover_days"]) < 0.0:
+		return ""
+	var days := float(row["cover_days"])
+	return "gone today" if days < 1.0 else "%d day%s left" % [int(days), "" if int(days) == 1 else "s"]
+
+## A job's day in a few words: "72% working", and the reason when it mostly waits.
 static func job_line(row: Dictionary) -> String:
-	var text := "%d%% work · %d%% walk · %d%% wait" % [roundi(float(row["working"]) * 100.0), roundi(float(row["walking"]) * 100.0), roundi(float(row["waiting"]) * 100.0)]
-	if str(row["reason"]) != "":
-		text += " (%s)" % str(row["reason"])
+	var text := "%d%% working" % roundi(float(row["working"]) * 100.0)
+	if str(row["reason"]) != "" and float(row["waiting"]) >= 0.2:
+		text += " · waits: %s" % str(row["reason"])
 	return text

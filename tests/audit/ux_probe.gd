@@ -2,7 +2,7 @@ extends "res://tests/audit/human_play.gd"
 ## Probe: renders the everyday screens of a small free-play town (Build tabs, cards, storage, goods)
 ## at 540x960. Not a gate suite. Run like the other audit probes (needs xvfb); --tag=NAME prefixes the shots.
 var tag := "ux"
-## --only=storage skips the sheets and cards (half a minute less).
+## --only=storage or --only=trade renders just that part (half a minute less).
 var only := ""
 
 func _town() -> void:
@@ -52,6 +52,61 @@ func _storage_shots() -> void:
 	await frames(12)
 	await shot(tag + "-warehouse")
 
+## The Trade sheet: nothing yet, a running route, the editor, and the stall of a village.
+func _trade_shots() -> void:
+	var sim = world.sim
+	var nb = sim.neighbors
+	sim.inventory.storage_capacity = 600
+	world.set_management(true, "routes")
+	await frames(12)
+	await shot(tag + "-trade-none")
+	for id in ["ashforge", "greenrow"]:
+		var start: Vector3 = sim.hero.position
+		sim.settlement.revealed[nb.places[id]["section"]] = true
+		sim.hero.teleport(nb.post(id) + Vector3.UP * start.y)
+		nb.visit_stall()
+		sim.hero.teleport(start)
+	sim.inventory.receive_worker("wood", 40)
+	sim.inventory.receive_worker("scrap", 60)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if not sim.settlement.buildings.any(func(b): return b["kind"] == "trading_post") and sim.settlement.preview("trading_post", Vector2i(x, y), false, [])["ok"]:
+				sim.settlement.place("trading_post", Vector2i(x, y), false, [])
+	for b in sim.settlement.buildings:
+		if b["kind"] == "trading_post":
+			b["level"] = 2
+	nb.coins = 137
+	for id in [0, 1]:
+		sim.apply({"cmd": "faction", "action": "assign", "id": id, "value": "trader", "quantity": 1})
+	sim.apply({"cmd": "jobs", "action": "route_save", "trader": 0, "stops": [
+		{"village": "", "load": [{"good": "scrap", "up_to": 8, "floor": 10}], "unload": []},
+		{"village": "ashforge", "load": [{"good": "metal", "up_to": 8, "until": 30}], "unload": [{"good": "scrap", "keep": 0}]},
+		{"village": "", "load": [], "unload": []}]})
+	for i in range(1500):
+		sim.step()
+	nb.add_friendship("greenrow", 180)
+	nb.on_day()
+	world._update_hud()
+	await frames(12)
+	await shot(tag + "-trade-routes")
+	world.routes_panel._new_route()
+	await frames(14)
+	await shot(tag + "-trade-new")
+	if world.management_sheet != null:
+		world.management_sheet.expand_button.pressed.emit()
+	await frames(14)
+	await shot(tag + "-trade-new-tall")
+	world.routes_panel._cancel()
+	world.management_sheet.expand_button.pressed.emit()
+	world.set_management(false)
+	sim.inventory.accept_cargo({"planks": 6})
+	world.place_hero(nb.post("greenrow"))
+	await frames(12)
+	world.set_management(true, "routes")
+	await frames(14)
+	await shot(tag + "-trade-stall")
+	world.set_management(false)
+
 func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--tag="):
@@ -71,6 +126,10 @@ func _run() -> void:
 	_town()
 	await frames(20)
 	await shot(tag + "-town")
+	if only == "trade":
+		await _trade_shots()
+		quit(0)
+		return
 	if only == "storage":
 		await _storage_shots()
 		quit(0)

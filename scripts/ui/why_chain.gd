@@ -179,8 +179,8 @@ static func station(sim, st) -> Dictionary:
 					levers.append("More Gatherers to finish the saving (People)")
 				else:
 					links.append("output full")
-					links.append("nobody carries %s away" % _gname(sim, out))
-					levers.append("Add a Hauler (People)")
+					links.append("%s waits for room in storage" % _gname(sim, out))
+					levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 		_:
 			links.append(bname + " waiting")
 			links.append(ProductionMap.station_reason(sim, st).to_lower())

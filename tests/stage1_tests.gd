@@ -11,6 +11,7 @@ const HQ_PAD := Vector3(0, 0.8, 4)
 const Save = preload("res://scripts/core/session_save.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const FactsData = preload("res://scripts/ui/facts_data.gd")
+const Autostore = preload("res://scripts/sim/sim_autostore.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
@@ -283,10 +284,10 @@ func _jobs_default_and_balance(world: World) -> void:
 	check(people.auto_jobs_button.is_visible_in_tree() and not people.more_box.is_ancestor_of(people.auto_jobs_button), "automatic staffing is visible beside Balance")
 	people.more_toggle.pressed.emit()
 	await process_frame
-	check(people.auto_jobs_button.is_visible_in_tree() and people.auto_jobs_button.text.contains("OFF"), "opening More shows the switch, reading OFF (%s)" % people.auto_jobs_button.text)
+	check(people.auto_jobs_button.is_visible_in_tree() and people.auto_jobs_button.text.ends_with(": off"), "opening More shows the switch, reading OFF (%s)" % people.auto_jobs_button.text)
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()
-	check(world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("ON"), "the switch turns automatic jobs on (%s)" % people.auto_jobs_button.text)
+	check(world.sim.autostaff.enabled and people.auto_jobs_button.text.ends_with(": on"), "the switch turns automatic jobs on (%s)" % people.auto_jobs_button.text)
 	check(people.balance_button.is_visible_in_tree(), "Balance for me stays visible while jobs are automatic")
 	# Balance while automatic jobs are on runs one balance and leaves automatic jobs on.
 	world.sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "unassigned"})
@@ -297,7 +298,7 @@ func _jobs_default_and_balance(world: World) -> void:
 	check(world.sim.autostaff.enabled and world.sim.job_counts()["unassigned"] == 0, "Balance for me while automatic: one balance, automatic jobs stay on")
 	people.auto_jobs_button.pressed.emit()
 	world._update_hud()
-	check(not world.sim.autostaff.enabled and people.auto_jobs_button.text.contains("OFF"), "the switch turns automatic jobs off again")
+	check(not world.sim.autostaff.enabled and people.auto_jobs_button.text.ends_with(": off"), "the switch turns automatic jobs off again")
 	people.balance_button.pressed.emit()
 	world._update_hud()
 	check(not world.sim.autostaff.enabled, "Balance for me while manual leaves automatic jobs off")
@@ -438,15 +439,14 @@ func _storage_lock() -> void:
 	sim.stations[saw].output["planks"] = 8
 	sim.inventory.receive_worker("water", sim.inventory.free_storage() - 20)
 	sim.inventory.receive_worker("wood", 10)
-	var outs := func(s) -> Array:
-		return s.job_board.transport_jobs().filter(func(j): return str(j["id"]).begins_with("out:%s:planks" % saw))
+	check(sim.job_board.transport_jobs().all(func(j): return j["from"]["type"] != "station"), "nobody is sent to carry planks out of the sawmill")
 	check(sim.inventory.free_storage() == 10 and board.raw_shortfall_total() > sim.inventory.free_storage(), "fixture: storage has 10 free, less than the claim still needs (%d)" % board.raw_shortfall_total())
-	check(outs.call(sim).is_empty(), "while the claim is short and storage is tight, planks are not hauled into storage")
+	check(Autostore.bank_station(sim, sim.stations[saw]) == 0 and int(sim.stations[saw].output["planks"]) == 8, "while the claim is short and storage is tight, planks wait in the machine")
 	sim.inventory._take("water", 9999)
 	var free_now: int = sim.inventory.free_storage()
 	var short_now: int = board.raw_shortfall_total()
-	var planks_out: Array = outs.call(sim)
-	check(planks_out.size() == 1 and int(planks_out[0]["qty"]) <= free_now - short_now, "with room to spare, planks are hauled but only into space the claim does not need (%s)" % str(planks_out))
+	var planks_out: int = Autostore.bank_station(sim, sim.stations[saw])
+	check(planks_out > 0 and planks_out <= free_now - short_now and int(sim.stations[saw].output["planks"]) == 8 - planks_out, "with room to spare, planks go into storage but only into space the claim does not need (%d)" % planks_out)
 	clear_stock(sim)
 	sim.stations[saw].output["planks"] = 0
 	sim.inventory.receive_worker("planks", board.effective_limit("planks"))
@@ -661,10 +661,12 @@ func _economy_followups() -> void:
 	for sid in saws:
 		sim.stations[sid].output["planks"] = 8
 	var moved := 0
-	for j in board.transport_jobs():
-		if str(j["id"]).begins_with("out:") and str(j["good"]) == "planks":
-			moved += int(j["qty"])
-	check(moved > 0 and moved <= room, "two sawmills' planks together get only the 6 spare (%d offered)" % moved)
+	for sid in saws:
+		moved += Autostore.bank_station(sim, sim.stations[sid])
+	check(moved > 0 and moved <= room, "two sawmills' planks together get only the 6 spare (%d stored)" % moved)
+	sim.inventory._take("planks", moved)
+	for sid in saws:
+		sim.stations[sid].output["planks"] = 8
 	# A1) The card names the blocker when the room is kept for the claim.
 	sim.inventory.receive_worker("water", 6)
 	saw.state = "output_full"

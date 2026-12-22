@@ -78,7 +78,7 @@ func _info() -> void:
 		paced = paced and absf(Info.per_minute(recipe) * float(recipe["work_seconds"]) / 60.0 - made) < 0.001 and Info.rate_line(content, kind) != ""
 	check(told, "every building says what it is for")
 	check(paced, "the rate on a card is the recipe's own output and work time")
-	check(Info.gives_line(content, "warehouse") == "Holds 200 goods" and Info.gives_line(content, "shelter").begins_with("Beds for 2"), "stores and homes say what they give")
+	check(Info.gives_line(content, "warehouse") == "Holds 200 goods" and Info.gives_line(content, "shelter").begins_with("2 beds"), "stores and homes say what they give")
 	var gains := true
 	for kind in ["depot", "warehouse", "drop_point", "sawmill", "house", "camp", "trading_post"]:
 		for at in range(2, Info.spec(content, kind)["levels"].size() + 1):
@@ -97,7 +97,7 @@ func _build_cards() -> void:
 	for kind in panel.card_parts:
 		if not world.settlement.spec(kind).is_empty():
 			var parts: Dictionary = panel.card_parts[kind]
-			said = said and parts["about"].text == Info.about(content, kind) and parts["gives"].text != ""
+			said = said and parts["details"].text.begins_with(Info.about(content, kind)) and (parts["gives"].text != "" or parts["recipe"].get_child_count() > 0)
 			named = named and parts["title"].text.to_lower().begins_with(Info.name_of(content, kind).to_lower())
 			thumbs = thumbs and ResourceLoader.exists("res://assets/ui/thumbs/%s.png" % kind)
 	check(panel.card_parts.has("warehouse") and panel.card_parts.has("drop_point"), "Warehouse and Drop point can be built")
@@ -105,9 +105,8 @@ func _build_cards() -> void:
 	check(named, "cards use the building's own name")
 	check(thumbs, "every card has a picture")
 	var words := ""
-	for child in panel.card_parts["sawmill"]["recipe"].get_children():
-		if child is Label:
-			words += child.text + " "
+	for child in panel.card_parts["sawmill"]["recipe"].find_children("*", "Label", true, false):
+		words += child.text + " "
 	check(words == "2 wood → 1 planks ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
 	var sawmill: Dictionary = panel.card_parts["sawmill"]
 	check(not sawmill["details"].visible, "details stay folded")
@@ -123,7 +122,7 @@ func _build_cards() -> void:
 		var card: Control = parts["more"]
 		while not (card is Button and card != parts["more"]):
 			card = card.get_parent()
-		inside = inside and card.get_global_rect().grow(1.0).encloses(parts["why"].get_global_rect()) and card.get_global_rect().size.x <= 540.0
+		inside = inside and card.get_global_rect().grow(1.0).encloses(parts["chips"].get_global_rect()) and card.get_global_rect().size.x <= 540.0
 	check(inside, "a card is as tall as what it says and fits a 540 px screen")
 	world.set_management(false)
 
@@ -182,6 +181,7 @@ func _full_bag() -> void:
 	var card: Dictionary = CardData.building(world, at, false)
 	sim.carts.step(0.1)
 	card = CardData.building(world, at, false)
+	sim.carts.step(0.0)
 	check(card["title"] == "Drop point" and str(card["lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
 	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})

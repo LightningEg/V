@@ -3,6 +3,7 @@ extends Control
 signal dismissed
 signal segment_selected(index: int)
 
+const Kit = preload("res://scripts/ui/kit.gd")
 const ANIMATION_SECONDS := 0.15
 const DRAG_THRESHOLD := 48.0
 ## Stage 2: the Map is the overview (no sheet); Army and Explore stay hosted behind ReleaseGate. The
@@ -29,7 +30,7 @@ var _bottom_inset := 0.0
 const EMPTY_HINTS := {
 	"faction": "No one to manage yet.",
 	"build": "Nothing to build here yet.",
-	"routes": "No trade yet. Visit a village stall, then build a Trading post.",
+	"routes": "No trade yet.",
 	"facts": "Nothing to report yet.",
 }
 const PAUSED_HINT := "Paused. Tap Resume at the top to manage your town."
@@ -70,11 +71,11 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 21)
 	title.add_theme_color_override("font_color", Color("#ffe1a0"))
 	header.add_child(title)
-	expand_button = _header_button(header, "Expand")
+	expand_button = _header_button(header, "Expand", "taller")
 	expand_button.pressed.connect(func():
 		expanded = not expanded
 		_layout(true))
-	close_button = _header_button(header, "Close")
+	close_button = _header_button(header, "Close", "close")
 	close_button.pressed.connect(func(): dismissed.emit())
 	segments = HBoxContainer.new()
 	column.add_child(segments)
@@ -91,12 +92,14 @@ func _ready() -> void:
 	content.add_child(empty_hint)
 	frame.hide()
 
-func _header_button(header: Control, caption: String) -> Button:
+func _header_button(header: Control, caption: String, picture: String) -> Button:
 	var button := Button.new()
-	button.text = caption
-	button.custom_minimum_size = Vector2(108,48)
+	button.tooltip_text = caption
+	button.icon = Kit.texture(picture)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", 24)
+	button.custom_minimum_size = Vector2(56,48)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 16)
 	header.add_child(button)
 	return button
 
@@ -153,7 +156,8 @@ func layout_changed() -> void:
 func _layout(animated: bool) -> void:
 	if _motion != null:
 		_motion.kill()
-	expand_button.text = "Collapse" if expanded else "Expand"
+	expand_button.tooltip_text = "Collapse" if expanded else "Expand"
+	expand_button.icon = Kit.texture("shorter" if expanded else "taller")
 	var top := _margins.y
 	var bottom := size.y - _margins.w - _bottom_inset
 	var height := bottom - top if expanded else minf(size.y * 0.5, bottom - top)

@@ -48,13 +48,13 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 	var l := level(content, kind, at)
 	match str(spec(content, kind).get("role", "")):
 		"holder":
-			return "Holds %d goods" % int(l["capacity"]) + (" until its cart takes them" if kind == "drop_point" else "")
+			return "A cart takes your goods to the Warehouse" if kind == "drop_point" else "Holds %d goods" % int(l["capacity"])
 		"house":
-			return "Beds for %d · uses %s" % [int(l["beds"]), _daily_words(content, kind, at)]
+			return "%d beds · %s" % [int(l["beds"]), _daily_words(content, kind, at)]
 		"camp":
-			return "Work for %d Gatherer%s · holds %d goods" % [int(l["slots"]), "" if int(l["slots"]) == 1 else "s", int(l["capacity"])]
+			return "%d Gatherer%s work%s around it" % [int(l["slots"]), "" if int(l["slots"]) == 1 else "s", "s" if int(l["slots"]) == 1 else ""]
 		"market":
-			return "%d trade route%s" % [int(l["routes"]), "" if int(l["routes"]) == 1 else "s"]
+			return "%d Trader%s to the villages" % [int(l["routes"]), "" if int(l["routes"]) == 1 else "s"]
 		"station":
 			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
 	return ""
@@ -82,7 +82,7 @@ static func _daily_words(content: Dictionary, kind: String, at: int) -> String:
 static func worker_line(content: Dictionary, kind: String) -> String:
 	match str(spec(content, kind).get("role", "")):
 		"station":
-			return "Needs a Maker to run it, or stand there yourself"
+			return "Level 1 needs a Maker, or you, to run it"
 		"camp":
 			return "Needs a Gatherer (People)"
 		"market":
@@ -128,6 +128,8 @@ static func details(content: Dictionary, kind: String) -> Array:
 		out.append("%s is for: %s" % [ProductionMap.good_name(content, str(good)), use_words(content, str(good))])
 	if spec(content, kind).get("recipes", []).size() > 1:
 		out.append("Can also make packs: pick the recipe on its card")
+	if not record.is_empty():
+		out.append(rate_line(content, kind))
 	var who := worker_line(content, kind)
 	if who != "":
 		out.append(who)
@@ -149,6 +151,8 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d trade routes (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
 		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
+	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
+		parts.insert(0, "runs by itself" if float(l["auto"]) >= 1.0 else "runs by itself at half speed")
 	if str(spec(content, kind).get("role", "")) == "house":
 		var more: PackedStringArray = []
 		var had := supplies(content, kind, at - 1)

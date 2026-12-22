@@ -266,9 +266,11 @@ func _warehouse_and_station() -> void:
 		sim.apply({"cmd":"hero","action":"fetch"})
 		world.place_hero(_far_edge(mill.footprint, mill.point))
 		check(not mill.within_reach(sim.hero.position), "the hero is outside the sawmill's old entrance radius")
+		var planks_before: int = sim.inventory.stock_of("planks")
+		mill.cycles = 0
 		for i in ceili(mill.work_seconds / sim.fixed_step) + 3:
 			sim.step()
-		check(mill.cycles >= 1 and sim.inventory.cargo_snapshot()["planks"] > 0, "the hero feeds, operates and collects from the sawmill without an assigned Maker")
+		check(mill.cycles >= 1 and sim.inventory.stock_of("planks") == planks_before + mill.cycles and mill.output_total() == 0, "the hero feeds and operates the sawmill without an assigned Maker; its planks go into storage by themselves")
 		world._refresh_gather_view()
 		check(world.interaction.begins_with("Sawmill"), "the play HUD identifies the machine in reach")
 
@@ -422,7 +424,11 @@ func _hero_sheet() -> void:
 	else:
 		check(false,"Workshop fixture")
 	w.set_management(true,"faction")
-	check(w.faction_panel.hire_button.disabled,"People explains missing housing")
+	w._update_hud()
+	check(w.faction_panel.hire_button.text=="Build a House" and w.faction_panel.hire_hint.visible,"People says a bed is missing (%s)" % w.faction_panel.hire_hint.text)
+	w.faction_panel.hire_button.pressed.emit()
+	check(w.hud.management_tab=="build" and w.strategy_panel.build_view=="homes","and the Hire button goes to the homes")
+	w.set_management(true,"faction")
 	for good in ["wood","planks","food"]:
 		w.inventory.receive_worker(good,15)
 	var home := w.settlement.nearest_valid_cell("house",Vector3(6,0,6))
@@ -435,7 +441,7 @@ func _hero_sheet() -> void:
 	housing.refresh()
 	w._update_hud()
 	var people := w.sim.workers.size()
-	check(not w.faction_panel.hire_button.disabled,"People enables hiring for a supplied bed")
+	check(w.faction_panel.hire_button.text=="Hire · 4 food" and not w.faction_panel.hire_button.disabled,"People enables hiring for a supplied bed")
 	w.faction_panel.hire_button.pressed.emit()
 	check(w.sim.workers.size()==people+1 and w.recruits.size()==people+1,"People adds a visible recruit")
 	w.queue_free()
@@ -621,8 +627,8 @@ func _blueprints_at_hq() -> void:
 	world.set_management(true, "build")
 	world._update_hud()
 	var sp = world.strategy_panel
-	check(not world.settlement.has_blueprint("smelter") and sp.card_parts.smelter.why.text == "Buy blueprint" and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 12") and not sp.cards.smelter.disabled, "the Smelter card shows its blueprint price (%s)" % sp.card_parts.smelter.why.text)
-	check(sp.card_parts.loom.why.text.begins_with("Blueprint · need") and sp.cards.loom.disabled, "an unaffordable blueprint says what is missing")
+	check(not world.settlement.has_blueprint("smelter") and sp.card_parts.smelter.why.text == "Buy the blueprint first:" and str(sp.card_parts.smelter.chips.get_meta("key", "")).contains("\"planks\": 12") and not sp.cards.smelter.disabled, "the Smelter card shows its blueprint price (%s)" % sp.card_parts.smelter.why.text)
+	check(sp.card_parts.loom.why.text.begins_with("Buy the blueprint") and sp.card_parts.loom.chips.get_children().any(func(c): return (c.get_child(1) as Label).text.contains("/")) and sp.cards.loom.disabled, "an unaffordable blueprint says what is missing")
 	sp.cards.smelter.pressed.emit()
 	world._update_hud()
 	check(world.settlement.has_blueprint("smelter") and world.inventory.stock_snapshot().get("planks", 0) == 8, "tapping the card buys the blueprint")

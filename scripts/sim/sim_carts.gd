@@ -14,7 +14,7 @@ const LOAD_WAIT := 3.0
 const RETRY := 1.0
 const STATES := ["home", "out", "back", "holding"]
 const ARRIVED := 0.3
-const MAX_LOAD := 48
+const MAX_LOAD := 60
 var _sim: WeakRef
 ## Drop point id -> cart record (see _new_cart).
 var carts: Dictionary = {}

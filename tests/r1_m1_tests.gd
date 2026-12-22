@@ -1,4 +1,5 @@
 extends SceneTree
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const Build = preload("res://tests/build_helper.gd")
 const Bot = preload("res://scripts/tools/reference_bot.gd")
 ## R1 milestone M1 (people and gathering): the six jobs of M1-01. Later cards append here.
@@ -392,8 +393,7 @@ func _camps() -> void:
 		if w.camp_id == camp_id:
 			slotted += 1
 	check(slotted == 1, "a Camp with 1 slot takes exactly 1 Gatherer (%d)" % slotted)
-	var camp_stock: Dictionary = sim.inventory.holder_stock(camp_id)
-	check(int(camp_stock.get("scrap", 0)) > 0 and int(camp_stock.get("wood", 0)) == 0, "the Camp's Gatherer brings scrap to the Camp's own store (%s)" % str(camp_stock))
+	check(int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]) and int(sim.inventory.holder_stock(camp_id).get("wood", 0)) == 0, "the Camp's Gatherer brings scrap to the Camp, which stores it by itself (%d)" % int(sim.inventory.stock_snapshot()["scrap"]))
 	var wood_taken: int = int(sim.facts.gathered["wood"])
 	check(wood_taken > 0, "the second Gatherer, with no slot, gathers as in M1-05 (wood %d)" % wood_taken)
 	var slotted_worker = null
@@ -402,19 +402,24 @@ func _camps() -> void:
 			slotted_worker = w
 	var steps_total := 0
 	check(slotted_worker != null and slotted_worker.produced > 0, "the slotted Gatherer produced units")
-	# The Camp fills up: its Gatherer waits with the reason "camp full".
+	# With every store full the Camp fills up: its Gatherer waits with the reason "camp full".
+	for hub in Hubs.hub_ids(sim):
+		sim.inventory.receive_worker("water", sim.inventory.holder_free(hub), hub)
+	sim.job_board.max_stock["scrap"] = sim.job_board.NO_LIMIT
+	sim.faction.set_target("scrap", 9999)
 	for i in range(4000):
 		sim.step()
 	check(sim.inventory.holder_free(camp_id) == 0 and slotted_worker.wait_reason == "camp full", "when the Camp store is full its Gatherer waits: %s" % slotted_worker.wait_reason)
-	# Haulers empty the Camp.
-	assign(sim, 2, "hauler")
+	# Room in storage again: the Camp empties itself, nobody carries it.
+	var full_scrap: int = int(sim.inventory.stock_snapshot()["scrap"])
+	sim.inventory._take("water", 9999)
 	var emptied := false
 	for i in range(3000):
 		sim.step()
 		if sim.inventory.holder_free(camp_id) > 0 and slotted_worker.wait_reason == "":
 			emptied = true
 			break
-	check(emptied and int(sim.inventory.stock_snapshot()["scrap"]) > int(before["scrap"]), "a Hauler empties the Camp into storage and the Gatherer carries on")
+	check(emptied and int(sim.inventory.stock_snapshot()["scrap"]) >= full_scrap, "with room again the Camp empties itself and the Gatherer carries on")
 	# Slotted Gatherers never walk outside the ring: wood in the far field stays untouched by them.
 	var outside := false
 	for w in sim.workers:
@@ -526,9 +531,12 @@ func _activity() -> void:
 	var f := camp_fixture(864)
 	var fs: SimWorld = f["sim"]
 	assign(fs, 0, "gatherer")
+	fs.faction.set_target("scrap", 9999)
+	for hub in Hubs.hub_ids(fs):
+		fs.inventory.receive_worker("water", fs.inventory.holder_free(hub), hub)
 	for i in range(7000):
 		fs.step()
-	check(top_reason(fs, "gatherer") == "camp full", "a Gatherer whose Camp is full waits for 'camp full' (%s)" % top_reason(fs, "gatherer"))
+	check(top_reason(fs, "gatherer") in ["camp full", "storage full"], "a Camp fills up only when storage is full, and its Gatherer says so (%s)" % top_reason(fs, "gatherer"))
 	# no route: every field empty
 	var g := fixture(865)
 	for kind in ["wood", "scrap", "food"]:

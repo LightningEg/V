@@ -429,7 +429,7 @@ func step(delta: float, ledger: Ledger) -> void:
 			if cargo_kind == "ammo":
 				return # locker full: keep the rounds until there is room
 			if camp_id != "" and settlement != null and settlement.holder_id_at(position) == camp_id:
-				# M1-07: the Camp store is full; its Gatherer waits for a Hauler to empty it.
+				# M1-07: the Camp store is full (no room in storage either); its Gatherer waits.
 				wait_reason = "camp full"
 				return
 			# This holder is full: walk to the nearest one with room, else wait (cargo is never dropped).

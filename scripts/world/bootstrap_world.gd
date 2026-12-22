@@ -398,6 +398,10 @@ func _ready() -> void:
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
 	faction_panel.focus.connect(_facts_focus)
+	faction_panel.open_homes.connect(func():
+		set_management(true, "build")
+		strategy_panel._show_view("homes"))
+	faction_panel.open_food.connect(func(): _facts_focus(FactsPanel.FactsData.source_point(sim, "food")))
 	strategy_panel=StrategyPanel.new()
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
@@ -788,6 +792,11 @@ func _apply_sim_events() -> void:
 				_gain_time = 0.7
 				_gain_label.visible = true
 				notice = "Gathered "+", ".join(changes)
+			"auto_stored":
+				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
+				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
+				if Rules.planar_delta(sim.hero.position,made_at).length()<=AUTO_STORED_SEEN:
+					field_feedback.show_value("+%d %s" % [int(event["amount"]),str(event["good"]).replace("_"," ")],made_at,Color("#b6e0a2"))
 			"cart_unloaded":
 				field_feedback.show_value("+%d" % int(event["amount"]),event["position"],Color("#b6e0a2"))
 			"hero_deposited":
@@ -799,7 +808,7 @@ func _apply_sim_events() -> void:
 					notice = "Deposited %d unit(s) into faction storage." % int(event["amount"])
 					_save_if_enabled()
 				elif event["full"]:
-					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else "This store is full — carry the rest to another one."
+					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else ("Drop point full — its cart is coming back." if str(event.get("holder","")).begins_with("drop_point") else "This store is full — carry the rest to another one.")
 	_apply_rhythm()
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
@@ -1511,6 +1520,8 @@ var _pin_person:=-1
 
 ## M5-07: the selection whose "Why?" chain is open ("" = none); read-only, so it works while paused too.
 var _why_for:=""
+## A machine's "+3 planks" shows only this near the hero (m), so a big town stays calm.
+const AUTO_STORED_SEEN := 14.0
 
 func why_open() -> bool:
 	return _why_for != "" and _why_for == var_to_str(selection)

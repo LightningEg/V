@@ -398,6 +398,7 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 		return "buildings.%s: 1-3 levels" % id
 	var previous_capacity := 0
 	var previous_spots := 0
+	var previous_auto := 0.0
 	for level in levels:
 		if not level is Dictionary or not level.get("cost") is Dictionary or level["cost"].is_empty():
 			return "buildings.%s: level needs a cost" % id
@@ -416,6 +417,11 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			if not _is_int(spots) or int(spots) < 1 or int(spots) > 3 or int(spots) < previous_spots:
 				return "buildings.%s: 1-3 operator spots, not shrinking" % id
 			previous_spots = int(spots)
+			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
+			var auto: Variant = level.get("auto", 0.0)
+			if not (auto is float or auto is int) or float(auto) < previous_auto or float(auto) > 1.0:
+				return "buildings.%s: a machine runs itself at 0-1 Makers, not shrinking" % id
+			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
 				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 12:
 					return "buildings.%s: station buffers hold 6-12" % id

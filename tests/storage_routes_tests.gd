@@ -9,6 +9,7 @@ const Config = preload("res://scripts/core/balance_config.gd")
 const Save = preload("res://scripts/core/session_save.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const Autostore = preload("res://scripts/sim/sim_autostore.gd")
 const Carts = preload("res://scripts/sim/sim_carts.gd")
 const SAVE_PATH := "user://storage-routes-test.dat"
 var n := 0
@@ -115,7 +116,7 @@ func _content() -> void:
 	var sim := town()
 	var t = sim.settlement
 	var cap := func(kind: String) -> int: return int(t.level_spec(kind, 1)["capacity"])
-	check(cap.call("warehouse") >= cap.call("depot") * 4 and cap.call("drop_point") < cap.call("depot"), "the Warehouse is much bigger than a Depot and a Drop point is smaller (%d / %d / %d)" % [cap.call("warehouse"), cap.call("depot"), cap.call("drop_point")])
+	check(cap.call("warehouse") >= cap.call("depot") * 4 and cap.call("drop_point") <= cap.call("depot") and cap.call("drop_point") >= 2 * int(sim.config["player"]["backpack_capacity"]), "the Warehouse is much bigger than a Depot; a Drop point holds two full bags, no more than a Depot (%d / %d / %d)" % [cap.call("warehouse"), cap.call("depot"), cap.call("drop_point")])
 	check(str(t.spec("warehouse")["name"]) == "Warehouse" and str(t.spec("depot")["name"]) == "Depot", "names: the big store is the Warehouse, the small one the Depot")
 	check(int(t.level_spec("drop_point", t.max_level("drop_point"))["capacity"]) <= Carts.MAX_LOAD, "one cart load empties a Drop point at any level")
 	var total := 0
@@ -256,11 +257,9 @@ func _workers_use_it() -> void:
 	var ledger = sim.inventory
 	ledger._take("wood", 9999)
 	ledger.receive_worker("wood", 8, camp)
-	var to: Array = []
-	for job in sim.job_board.transport_jobs():
-		if job["from"].get("id", "") == camp:
-			to.append(job["to"]["id"])
-	check(to == [drop], "a Camp's goods go to the Drop point beside it (%s)" % str(to))
+	check(sim.job_board.transport_jobs().all(func(job): return job["from"].get("id", "") != camp), "nobody is sent to empty a Camp")
+	check(Autostore.bank_camp(sim, camp) == 8 and ledger.holder_stock(Ledger.HQ_ID)["wood"] == 8 and ledger.holder_stock(camp)["wood"] == 0, "a Camp's goods go straight into a store")
+	ledger._take("wood", 9999)
 	check(Hubs.drop_target(sim, "planks", ledger.holder_position(camp), 1) == drop, "so do other goods made nearby")
 	ledger.receive_worker("scrap", ledger.holder_free(drop) - 3, drop)
 	check(Hubs.drop_target(sim, "planks", ledger.holder_position(camp), 1) == Ledger.HQ_ID, "with no room for a full load people walk on to a store instead")

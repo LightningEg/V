@@ -62,6 +62,9 @@ func find_button(root: Node, prefix: String) -> Button:
 			return b
 	return null
 
+func tile(panel, caption: String) -> Button:
+	return panel.editor_box.find_child(caption, true, false) as Button
+
 func visit_stall(sim: SimWorld, id: String) -> void:
 	var start := sim.hero.position
 	sim.settlement.revealed[sim.neighbors.places[id]["section"]] = true
@@ -247,8 +250,13 @@ func _ui() -> void:
 	world.hud.management_tab = "routes"
 	world._update_hud()
 	check(world.routes_panel.panel.visible, "the Trade tab shows the trade routes panel")
-	check("Trading post" in world.routes_panel.help_label.text, "with no post it says to build a Trading post (%s)" % world.routes_panel.help_label.text)
+	check(find_button(world.routes_panel.start_box, "Open map") != null, "before any village is found the sheet has one step: the map")
 	visit_stall(world.sim, "ashforge")
+	world._update_hud()
+	check(find_button(world.routes_panel.start_box, "Build a Trading post") != null and not world.routes_panel.new_button.visible, "with a village but no post the one step is to build it")
+	find_button(world.routes_panel.start_box, "Build a Trading post").pressed.emit()
+	check(world.hud.management_tab == "build" and world.strategy_panel.build_view == "trade", "and its button goes to that card")
+	world.set_management(true, "routes")
 	build_post(world.sim)
 	hauler(world.sim, 0)
 	world._update_hud()
@@ -256,26 +264,17 @@ func _ui() -> void:
 	var valley_nest: Dictionary = world.sim.nests.nests[0]
 	valley_nest["center"] = world.sim.neighbors.post("ashforge")
 	panel._danger_cache.clear()
-	find_button(panel.panel, "+ New route").pressed.emit()
+	find_button(panel.panel, "New trade").pressed.emit()
 	world._update_hud()
-	check(panel.draft != null and find_button(panel.editor_box, "First stop: Ashforge") != null, "[+ New route] opens the stop picker on the first opened village")
-	# M4-05 (U25): the editor steps through what the village buys.
-	find_button(panel.editor_box, "Sell: nothing").pressed.emit()
+	check(panel.draft != null and tile(panel, "Village_ashforge").button_pressed, "New trade opens on the first opened village")
+	check((panel.footer.find_child("Save", true, false) as Button).disabled, "nothing can start before something is picked")
+	# Tap what to sell, tap Start: a free Trader is picked, a full pack is loaded, some stays at home.
+	tile(panel, "Sell_scrap").pressed.emit()
 	world._update_hud()
-	check(find_button(panel.editor_box, "Sell: scrap") != null or find_button(panel.editor_box, "Sell: ") != null, "the Sell slot steps through what the village buys")
-	while find_button(panel.editor_box, "Sell: scrap") == null:
-		find_button(panel.editor_box, "Sell: ").pressed.emit()
-		world._update_hud()
-	find_button(panel.editor_box, "Load: ").pressed.emit()
-	world._update_hud()
-	while find_button(panel.editor_box, "Load: scrap") == null:
-		find_button(panel.editor_box, "Load: ").pressed.emit()
-		world._update_hud()
-	find_button(panel.editor_box, "Trader: ").pressed.emit()
-	world._update_hud()
-	find_button(panel.editor_box, "Save route").pressed.emit()
+	check(tile(panel, "Sell_scrap").button_pressed and panel.draft.home_good == "scrap" and panel.draft.trader == 0, "one tap picks the good, its load at home and the free Trader")
+	(panel.footer.find_child("Save", true, false) as Button).pressed.emit()
 	var made: Dictionary = world.sim.neighbors.route_of(0)
-	check(not made.is_empty() and made["stops"][1]["village"] == "ashforge" and made["stops"][0]["load"][0]["good"] == "scrap", "Save route gives the Trader the route")
+	check(not made.is_empty() and made["stops"][1]["village"] == "ashforge" and made["stops"][0]["load"][0]["good"] == "scrap" and int(made["stops"][0]["load"][0]["floor"]) == 10, "Start trading gives the Trader the route")
 	world._update_hud()
 	check("Ashforge" in panel.message.text or panel.message.text == "Route saved." or not made.is_empty(), "the panel confirms it")
 	check(panel.routes_box.get_child_count() == 1 and panel.draft == null, "and lists one route card with the editor closed")

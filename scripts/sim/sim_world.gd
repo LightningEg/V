@@ -1,6 +1,7 @@
 extends RefCounted
 ## Headless simulation root. Owns the authoritative models and the fixed-step
 ## clock. Must not touch Node, Engine.time_scale, physics bodies or wall time.
+const Autostore = preload("res://scripts/sim/sim_autostore.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const Roles = preload("res://scripts/core/roles.gd")
@@ -531,8 +532,9 @@ func tick_stations(delta: float) -> void:
 		var station = stations[id]
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station)
-		station.step(delta, operators_at(station, station == hero_station), strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0)
+		station.step(delta, operators_at(station, station == hero_station), strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind))
 		if station.cycles > cycles_before:
+			Autostore.bank_station(self, station)
 			for worker in workers:
 				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
@@ -687,7 +689,7 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_problem": Growth.hire_problem(self), "guards_visible": true, "guards": guards_snapshot()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "guards_visible": true, "guards": guards_snapshot()}
 
 ## The one Guards set (Stage 2): how many are home and how many are with the hero (Follow me or
 ## walking to / fighting at a clearing), and the set's order ("guard" = Home, "follow" = Follow me).
@@ -789,6 +791,7 @@ func step() -> void:
 	hero_work.tick(self, fixed_step)
 	HeroCombat.tick(self, fixed_step)
 	tick_stations(fixed_step)
+	Autostore.tick(self)
 	tick_sites(fixed_step)
 	_start_planned_build()
 	tick_workers(fixed_step)

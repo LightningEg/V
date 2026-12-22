@@ -114,7 +114,7 @@ static func deposit(sim) -> Dictionary:
 		return {"ok": false, "amount": 0, "reason": "HQ storage is full; your cargo stays in the backpack." if holder == sim.inventory.HQ_ID else ("This Drop point is full; its cart makes room soon." if Hubs.is_drop_point(holder) else "This store is full; carry the rest to another one.")}
 	var rest: int = depositable(sim)
 	sim.emit_event({"type": "hero_deposited", "amount": amount, "healed": 0, "full": rest > 0, "holder": holder})
-	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + (" Storage is full; %d stay in the backpack." % rest if rest > 0 else "")}
+	return {"ok": true, "amount": amount, "holder": holder, "reason": ("Left %d here. The cart takes them to your store." if Hubs.is_drop_point(holder) else "Deposited %d unit(s).") % amount + ((" It is full until the cart is back; %d stay in your bag." if Hubs.is_drop_point(holder) else " Storage is full; %d stay in the backpack.") % rest if rest > 0 else "")}
 
 ## This reverses a fetch, so it must not credit fresh deposits or touch loose cargo.
 static func return_supplies(sim) -> Dictionary:

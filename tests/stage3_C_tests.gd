@@ -8,6 +8,7 @@ extends SceneTree
 ##  - M5-02 growth from three sources (daily limit 1, 2 at Engineers; migrants only at Friendly or above,
 ##    every 4 / 2 days; no arrival without a bed except a rescue waiting at HQ; the goal card lines);
 ##  - save v33 (growth counters) with its migration.
+const Autostore = preload("res://scripts/sim/sim_autostore.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -253,13 +254,9 @@ func _nearest_hub() -> void:
 	check(Hubs.walk_seconds(sim, door, depot_id) < Hubs.walk_seconds(sim, door, Ledger.HQ_ID) and Hubs.nearest_hub(sim, door) == depot_id, "the Warehouse is the Camp's nearest hub by walk time (%.1f s vs %.1f s)" % [Hubs.walk_seconds(sim, door, depot_id), Hubs.walk_seconds(sim, door, Ledger.HQ_ID)])
 	clear_stock(sim)
 	check(ledger.receive_worker("scrap", 6, camp_id) == 6, "fixture: 6 scrap wait in the Camp")
-	var to: Array = []
-	for job in board.transport_jobs():
-		if str(job["from"].get("id", "")) == camp_id:
-			to.append(str(job["to"]["id"]))
-	check(to == [depot_id], "the Camp's load goes to the far Warehouse, not to HQ (%s)" % str(to))
+	check(board.transport_jobs().all(func(job): return str(job["from"].get("id", "")) != camp_id), "nobody is sent to empty the Camp")
 	check(Hubs.users_of(sim, depot_id)["camps"] == 1 and Hubs.users_line(sim, depot_id).contains("1 Camp"), "the hub card names the buildings that use it (%s)" % Hubs.users_line(sim, depot_id))
-	# Haulers carry it there along real routes; nothing is created or lost on the way.
+	# The Camp stores it by itself, in its nearest hub; nothing is created or lost on the way.
 	for i in range(sim.workers.size()):
 		sim.apply({"cmd": "faction", "action": "assign", "id": i, "value": "hauler"})
 	sim.hero.position = Vector3(-23.4, 0, -23.4)
@@ -276,11 +273,8 @@ func _nearest_hub() -> void:
 	ledger.receive_worker("wood", ledger.holder_free(depot_id), depot_id)
 	check(ledger.holder_free(depot_id) == 0, "fixture: the Warehouse is full")
 	ledger.receive_worker("scrap", 6, camp_id)
-	to = []
-	for job in board.transport_jobs():
-		if str(job["from"].get("id", "")) == camp_id:
-			to.append(str(job["to"]["id"]))
-	check(to == [Ledger.HQ_ID], "with the Warehouse full the Camp's load goes to HQ (%s)" % str(to))
+	var at_hq: int = int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0))
+	check(Autostore.bank_camp(sim, camp_id) == 6 and int(ledger.holder_stock(Ledger.HQ_ID).get("scrap", 0)) == at_hq + 6, "with the Warehouse full the Camp's load goes to HQ")
 	check(Hubs.drop_target(sim, "planks", door, 1) == Ledger.HQ_ID and board.holder_with_room("planks", door, 1) == Ledger.HQ_ID, "drop-offs fall back the same way")
 	ledger._take("wood", 9999)
 	check(board.holder_with_room("planks", door, 1) == depot_id, "and return to the nearest hub once it has room")

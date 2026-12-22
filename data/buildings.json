@@ -95,7 +95,7 @@
             "scrap": 4
           },
           "build_work": 4,
-          "capacity": 24
+          "capacity": 40
         },
         {
           "cost": {
@@ -103,7 +103,7 @@
             "scrap": 4
           },
           "build_work": 5,
-          "capacity": 36
+          "capacity": 50
         },
         {
           "cost": {
@@ -111,7 +111,7 @@
             "metal": 2
           },
           "build_work": 6,
-          "capacity": 48
+          "capacity": 60
         }
       ]
     },
@@ -144,6 +144,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -154,6 +155,7 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -311,6 +313,7 @@
           "build_work": 5,
           "slots": 2,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 6,
           "output_capacity": 10
         },
@@ -322,6 +325,7 @@
           "build_work": 6,
           "slots": 3,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 6,
           "output_capacity": 12
         }
@@ -360,6 +364,7 @@
           },
           "build_work": 14,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -371,6 +376,7 @@
           },
           "build_work": 16,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -416,6 +422,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -426,6 +433,7 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -464,6 +472,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -474,6 +483,7 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -512,6 +522,7 @@
           },
           "build_work": 12,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -522,6 +533,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -564,6 +576,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -574,6 +587,7 @@
           },
           "build_work": 12,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -622,6 +636,7 @@
           },
           "build_work": 16,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 10
         },
@@ -633,6 +648,7 @@
           },
           "build_work": 18,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -720,6 +736,7 @@
           },
           "build_work": 5,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -730,6 +747,7 @@
           },
           "build_work": 6,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 10,
           "output_capacity": 12
         }
@@ -827,6 +845,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -837,6 +856,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -878,6 +898,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -888,6 +909,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -929,6 +951,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -940,6 +963,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -982,6 +1006,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -993,6 +1018,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -1035,6 +1061,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1046,6 +1073,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -1088,6 +1116,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1099,6 +1128,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }
@@ -1141,6 +1171,7 @@
           },
           "build_work": 10,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1152,6 +1183,7 @@
           },
           "build_work": 14,
           "spots": 3,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         }

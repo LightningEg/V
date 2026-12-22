@@ -1,8 +1,9 @@
 extends RefCounted
 ## A production station: input buffer, output buffer, 1-3 operator spots, a recipe.
-## It works ONLY while operated (an NPC operator or the hero standing at it) and while
-## inputs are present and the output has room. No fixed production rates exist: output
-## is the number of work cycles performed. States are facts, never auto-fixed.
+## Level 1 works only while operated (an NPC operator or the hero standing at it). From level 2 the machine
+## also runs by itself (owner, 2026-12-22): `auto_rate` counts as that many Makers, and people add to it.
+## It always needs its inputs present and room for the output. Output is the number of work cycles
+## performed. States are facts, never auto-fixed.
 const Content = preload("res://scripts/core/content.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const STATES := ["working", "waiting_input", "output_full", "no_operator", "stock_reached"]
@@ -16,6 +17,8 @@ var anchor := Vector2i.ZERO
 var point := Vector3.ZERO
 var footprint := Rect2()
 var spots := 1
+## How many Makers this machine is worth with nobody there (0, 0.5, 1). From the building's level.
+var auto_rate := 0.0
 var work_seconds := 2.0
 var reach := 1.3
 var input_capacity := 10
@@ -83,7 +86,7 @@ func configure(station_id: String, building_kind: String, building_anchor: Vecto
 func change_recipe(recipe: Dictionary) -> bool:
 	if input_total() > 0 or output_total() > 0 or progress > 0.0:
 		return false
-	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity}
+	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity, "auto": auto_rate}
 	var keep_facts := facts.duplicate()
 	var keep_cycles := cycles
 	configure(id, kind, anchor, point, level, recipe, reach)
@@ -96,6 +99,7 @@ func apply_level(level: Dictionary) -> void:
 	spots = int(level["spots"])
 	input_capacity = int(level["input_capacity"])
 	output_capacity = int(level["output_capacity"])
+	auto_rate = float(level.get("auto", 0.0))
 
 ## Share of the input buffer one good may fill, so a multi-input recipe can never be
 ## starved by one good filling the whole buffer.
@@ -158,9 +162,10 @@ func output_fits() -> bool:
 		add += int(recipe_out[good])
 	return output_total() + add <= output_capacity
 
-## Advance by dt with `operators` people present (each spot works its own cycle).
-func step(dt: float, operators: float, hero_bonus: float = 0.0) -> void:
-	var active := minf(operators, float(spots))
+## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
+## work (`season` slows a self-running farm the way it slows its people).
+func step(dt: float, operators: float, hero_bonus: float = 0.0, season: float = 1.0) -> void:
+	var active := minf(operators, float(spots)) + auto_rate * season
 	if active <= 0.0:
 		state = "no_operator"
 	elif at_limit:
