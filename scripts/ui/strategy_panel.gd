@@ -289,7 +289,13 @@ func _fill_card_facts(kind: String) -> void:
 		for good in record["outputs"]:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]))
 		parts.recipe.show()
-	parts.gives.text="" if not record.is_empty() else Info.gives_line(content,kind)
+	var tower:=Info.tower_facts(content,kind)
+	for fact in tower: # how far, how hard, whom, and what it uses
+		Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,20)
+	if not tower.is_empty():
+		parts.recipe.show()
+		parts.recipe.add_theme_constant_override("h_separation",10)
+	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
 	parts.gives.visible=parts.gives.text!=""
 	parts.details.text="\n".join(PackedStringArray(([Info.about(content,kind)]+Info.details(content,kind)).map(func(line): return str(line))))
 

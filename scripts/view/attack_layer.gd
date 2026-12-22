@@ -45,6 +45,14 @@ const STANCES := {
 		"after": [-0.14, 0.02, 0.06, 0.0, 22.0, 0.32, -0.6, -0.12]},
 }
 const REACH_EASE := 8.0
+## Standing for a picture (the Gear sheet): the weapon upright beside the hero, all of it to be seen.
+const UPRIGHT := {
+	"spear": [-0.36, -0.3, 0.2, 0.0, 86.0, 0.12, 0.0, 0.0],
+	"sniper": [-0.24, -0.42, 0.24, 35.0, 74.0, 0.42, 0.0, 0.0],
+	"rifle": [-0.2, -0.36, 0.24, 42.0, 62.0, 0.36, 0.0, 0.0],
+	"shotgun": [-0.18, -0.34, 0.24, 48.0, 48.0, 0.32, 0.0, 0.0],
+}
+var for_picture := false
 ## The shooting clip aims 28 degrees to the side of where the feet point; half of what puts it straight.
 const SQUARE_UP := 0.25
 var player: AnimationPlayer
@@ -174,6 +182,9 @@ func _process_modification() -> void:
 ## Where the weapon is now: drawn back, brought down exactly at the end of the wind-up, then slowly home.
 func _moment() -> PackedFloat32Array:
 	var way: Dictionary = STANCES[stance]
+	if for_picture:
+		_grip = 1.0
+		return PackedFloat32Array(UPRIGHT.get(stance, way["carry"]))
 	if not striking():
 		return PackedFloat32Array(way["carry"])
 	if _time < _windup:

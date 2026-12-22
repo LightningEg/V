@@ -195,12 +195,19 @@ static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> vo
 	var most := roundi(sim.combat.building_most(b))
 	var left := ceili(sim.combat.building_left(b) * most)
 	model["bars"].append({"label": "Strength", "value": left, "max": most, "text": "%d/%d" % [left, most]})
-	if str(b["kind"]) == "guard_tower":
-		var spec: Dictionary = world.settlement.level_spec("guard_tower", int(b.get("level", 1)))
-		var ammo: int = sim.strategy.ammo_total()
-		model["facts"] = [{"icon": "crosshair", "text": "%d m" % int(spec["range"])}, {"icon": "swords", "text": str(int(spec["damage"]))}, {"good": "ammo", "text": str(ammo)}]
-		if ammo == 0:
-			model["lines"].append("No ammo: it cannot shoot")
+	var facts: Array = BuildingInfo.tower_facts(sim.config["content"], str(b["kind"]), int(b.get("level", 1)))
+	if facts.is_empty():
+		return
+	# Here the last one says what there is, not what a shot takes.
+	var spec: Dictionary = world.settlement.level_spec(b["kind"], int(b.get("level", 1)))
+	var burns: bool = spec.has("bursts")
+	var have: int = sim.inventory.available("fuel") if burns else sim.strategy.ammo_total()
+	facts[-1] = {"good": "fuel" if burns else "ammo", "text": str(have)}
+	model["facts"] = facts
+	if burns and have < 1 and int(sim.combat.charge.get(b["anchor"], 0)) <= 0:
+		model["lines"].append("No fuel to spare: it cannot burn")
+	elif not burns and have < int(spec.get("rounds", 1)):
+		model["lines"].append("No ammo: it cannot shoot" if have == 0 else "Needs %d ammo for a shot" % int(spec["rounds"]))
 
 static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var sim = world.sim
