@@ -1,6 +1,6 @@
 extends RefCounted
 ## Big orders of the villages (owner, 2026-12-22): every opened village wants some goods, and the last unit
-## brings friendship and gifts (acorns, embers, sunflowers) that pay for skills. Coins are paid for each unit
+## brings friendship and a bonus in coins. Coins are paid for each unit
 ## at once, so a part delivery is never lost. An order never runs out. The town works for it only after the
 ## player tapped Accept. Orders come from the seed and the town as it is, never from a clock.
 ## Gifts are no goods: they need no storage and cannot be bought or sold. Data: data/trade.json orders.
@@ -12,7 +12,6 @@ const RAW := ["wood", "scrap", "food"]
 const MAX_STEPS := 6
 ## A good the town cannot make at all now (its recipe is a skill nobody learned).
 const FAR := 1000
-const GIFT_XP := 20
 const MAX_CREDIT := 100000
 const MAX_COUNT := 1000000
 var _world_ref: WeakRef
@@ -28,7 +27,6 @@ var swap_day: Dictionary = {}
 ## Village -> main good of its last order: the next one asks for something else.
 var last: Dictionary = {}
 ## Gift kind -> how many the town owns.
-var gifts: Dictionary = {}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -42,11 +40,9 @@ func _type_row(id: String) -> Dictionary:
 func _value(good: String) -> int:
 	return maxi(1, int(sim.neighbors.goods_value.get(good, 1)))
 
-func gift_of(id: String) -> String:
-	return str(_type_row(id).get("gift", ""))
-
-func gift_def(kind: String) -> Dictionary:
-	return _cfg()["gifts_def"].get(kind, {})
+## The coins on top when an order is complete. The record keeps the size of it (1-4) under its old name "gifts".
+func bonus_coins(size: int) -> int:
+	return size * int(_cfg()["bonus_coins"]) * (2 if sim.skills.has("t_bonus") else 1)
 
 # --- a new order ------------------------------------------------------------------------------
 func allowed(id: String) -> bool:
@@ -168,7 +164,7 @@ func _draw(id: String, n: int, salt: String, credit: int, except: String) -> Dic
 		var share := 1.0 if goods.size() == 1 else (float(cfg["main_share"]) if i == 0 else 1.0 - float(cfg["main_share"]))
 		lines.append({"good": goods[i], "need": clampi(roundi(worth * share / float(_value(goods[i]))), int(cfg["min_units"]), int(cfg["max_units"])), "done": 0})
 	# Fixed now: a level reached on the way never changes an open order.
-	return {"lines": lines, "gifts": int(cfg["gifts"][level]) + (1 if sim.skills.has("t_gift") else 0)}
+	return {"lines": lines, "gifts": int(cfg["gifts"][level])}
 
 static func _any(rng: RandomNumberGenerator, goods: Array) -> String:
 	return str(goods[rng.randi_range(0, goods.size() - 1)])
@@ -232,9 +228,9 @@ func wanted_goods() -> Array:
 					out.append(row["good"])
 	return out
 
-## What the town can give away now: feasts, houses, plans, claims and reserves come first.
+## What the town can give away now: houses, plans, claims and reserves come first.
 func spare(good: String) -> int:
-	return maxi(0, sim.inventory.available(good) - sim.feast.missing(good) - int(sim.job_board.pending_need().get(good, 0)) - sim.job_board.house_wants(good) - sim.job_board.being_fetched(good))
+	return maxi(0, sim.inventory.available(good) - int(sim.job_board.pending_need().get(good, 0)) - sim.job_board.house_wants(good) - sim.job_board.being_fetched(good))
 
 # --- delivering -------------------------------------------------------------------------------
 ## Coins for one unit: a little above the usual stall price, and it does not fall with their stock.
@@ -253,7 +249,6 @@ func deliver(id: String, good: String, amount: int, worker: int = -1) -> int:
 	sim.neighbors.coins += paid
 	sim.neighbors.trades += 1
 	sim.neighbors.add_growth(id, paid)
-	sim.skills.add_xp("trade", paid)
 	var event := {"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid}
 	if worker >= 0:
 		event["worker"] = worker
@@ -270,14 +265,13 @@ func _worth_done(order: Dictionary) -> int:
 
 func _finish(id: String) -> void:
 	var order: Dictionary = open[id]
-	var kind := gift_of(id)
 	var points := roundi(float(_worth_done(order)) * float(_cfg()["friendship"]))
-	gifts[kind] = int(gifts.get(kind, 0)) + int(order["gifts"])
+	var bonus := bonus_coins(int(order["gifts"]))
+	sim.neighbors.coins += bonus
 	finished[id] = int(finished.get(id, 0)) + 1
 	last[id] = order["lines"][0]["good"]
 	open.erase(id)
-	sim.skills.add_xp("trade", GIFT_XP * int(order["gifts"]))
-	sim.emit_event({"type": "order_done", "id": id, "gift": kind, "count": int(order["gifts"]), "friendship": points})
+	sim.emit_event({"type": "order_done", "id": id, "coins": bonus, "friendship": points})
 	sim.neighbors.add_friendship(id, points)
 
 ## The hero hands over everything he carries that the order still wants.
@@ -396,46 +390,11 @@ func route(id: String, trader: int) -> Dictionary:
 		if not sim.faction.assign(trader, "trader"):
 			return {"ok": false, "reason": sim.faction.last_result}
 		worker.request_role("trader")
-		sim.clearing.forget(trader)
 	if not idle.is_empty():
 		problem = nb.set_trader(int(idle["id"]), trader)
 	else:
 		problem = nb.save_route(made)["reason"]
 	return {"ok": problem == "", "reason": problem}
-
-# --- gifts ------------------------------------------------------------------------------------
-func _gift_total() -> int:
-	var total := 0
-	for kind in gifts:
-		total += int(gifts[kind])
-	return total
-
-## {"ember": 2}, {"any": 5} or both; {} costs nothing.
-func can_pay(cost: Dictionary) -> bool:
-	var total := 0
-	for kind in cost:
-		var n := int(cost[kind])
-		if n < 0 or (kind != "any" and n > int(gifts.get(kind, 0))):
-			return false
-		total += n
-	return total <= _gift_total()
-
-## All or nothing. "any" takes the kind there is most of, so the rare ones stay.
-func pay(cost: Dictionary) -> bool:
-	if not can_pay(cost):
-		return false
-	for kind in cost:
-		if kind != "any":
-			gifts[kind] = int(gifts.get(kind, 0)) - int(cost[kind])
-	for i in int(cost.get("any", 0)):
-		var kinds: Array = gifts.keys()
-		kinds.sort()
-		var most: String = kinds[0]
-		for kind in kinds:
-			if int(gifts[kind]) > int(gifts[most]):
-				most = kind
-		gifts[most] -= 1
-	return true
 
 # --- for the screens --------------------------------------------------------------------------
 func view(id: String) -> Dictionary:
@@ -444,8 +403,8 @@ func view(id: String) -> Dictionary:
 	var order: Dictionary = open[id]
 	var shown := _shown(id, order)
 	var there: bool = sim.neighbors.at_post() == id
-	return {"id": id, "name": str(sim.neighbors.def(id)["name"]), "friend": sim.neighbors.friend_level(id), "gift": gift_of(id),
-		"gifts": shown["gifts"], "coins": shown["coins"], "accepted": bool(order["accepted"]), "swap_in": swap_in(id), "lines": shown["lines"],
+	return {"id": id, "name": str(sim.neighbors.def(id)["name"]), "friend": sim.neighbors.friend_level(id),
+		"coins": shown["coins"], "accepted": bool(order["accepted"]), "swap_in": swap_in(id), "lines": shown["lines"],
 		"can_give": there and shown["lines"].any(func(row): return int(row["carried"]) > 0 and int(row["done"]) < int(row["need"])),
 		"alt": _shown(id, order["alt"]) if order.has("alt") else {}, "status": _status(id)}
 
@@ -458,7 +417,7 @@ func _shown(id: String, offered: Dictionary) -> Dictionary:
 		one["carried"] = int(bag.get(row["good"], 0))
 		lines.append(one)
 		coins += (int(row["need"]) - int(row["done"])) * unit_pay(id, row["good"])
-	return {"lines": lines, "gifts": int(offered["gifts"]), "coins": coins}
+	return {"lines": lines, "coins": coins + bonus_coins(int(offered["gifts"]))}
 
 ## What happens for this order now: the first thing that is true.
 func _status(id: String) -> Dictionary:
@@ -524,7 +483,7 @@ func _held_up(id: String, lines: Array) -> Dictionary:
 	return {}
 
 # --- save (optional field, so older saves stay as they are) -----------------------------------
-const FIELDS := ["open", "drawn", "finished", "swap_day", "last", "gifts"]
+const FIELDS := ["open", "drawn", "finished", "swap_day", "last"]
 
 func snapshot() -> Dictionary:
 	var out := {}
@@ -564,7 +523,7 @@ static func valid_data(data: Variant, neighbors_record: Variant, content: Dictio
 		if not FIELDS.has(field) or not data[field] is Dictionary:
 			return false
 		for key in data[field]:
-			if not key is String or not (content["trade"]["orders"]["gifts_def"] if field == "gifts" else places).has(key):
+			if not key is String or not places.has(key):
 				return false
 			var v: Variant = data[field][key]
 			match field:

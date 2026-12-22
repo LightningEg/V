@@ -5,6 +5,8 @@ extends RefCounted
 ## Off by default: in the bare sim, and in a new game (owner Q1, 2026-12-17: balance.json
 ## jobs.auto_staff_new_games is false). The player presses "Balance for me" at the top of the People
 ## sheet; Auto jobs is alongside it.
+## In a run (attacks on) they switch on by themselves once, after jobs.auto_after_seconds: everything by hand first,
+## then the town looks after itself (owner, 2026-12-22). Who switches them off again keeps them off.
 const CHECK_EVERY := 20
 var _world_ref: WeakRef
 var sim:
@@ -14,12 +16,15 @@ var enabled := false
 ## True while the balance runs (its own assignments must not count as "by hand").
 var running := false
 var balances := 0
+## The one time they switch on by themselves is over (done, or the player chose before).
+var offered := false
 var _signature := []
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
 
 func set_enabled(value: bool) -> void:
+	offered = offered or value
 	enabled = value
 	_signature = []
 
@@ -45,7 +50,12 @@ func balance() -> void:
 	_signature = _current_signature()
 
 func tick() -> void:
-	if not enabled or sim.clock.ticks % CHECK_EVERY != 0:
+	if sim.clock.ticks % CHECK_EVERY != 0:
+		return
+	if not offered and sim.raids.enabled and sim.clock.ticks * sim.fixed_step >= float(sim.config["jobs"].get("auto_after_seconds", INF)):
+		set_enabled(true)
+		sim.emit_event({"type": "auto_staff", "enabled": true})
+	if not enabled:
 		return
 	if _current_signature() != _signature:
 		balance()
@@ -55,15 +65,16 @@ func on_day() -> void:
 		balance()
 
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "balances": balances}
+	return {"enabled": enabled, "balances": balances, "offered": offered}
 
 static func valid_data(record: Variant) -> bool:
-	return record is Dictionary and record.get("enabled") is bool and record.get("balances") is int and int(record["balances"]) >= 0
+	return record is Dictionary and record.get("enabled") is bool and record.get("balances") is int and int(record["balances"]) >= 0 and (not record.has("offered") or record["offered"] is bool)
 
 func restore(record: Dictionary) -> bool:
 	if not valid_data(record):
 		return false
 	enabled = bool(record["enabled"])
+	offered = bool(record.get("offered", true)) # older games: as they were
 	balances = int(record["balances"])
 	_signature = []
 	return true

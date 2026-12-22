@@ -3,7 +3,6 @@ extends RefCounted
 ## content files (recipes, buildings, tiers). Pure functions: no sim state, so the Chains screen,
 ## building cards and tests all read the same answer. Live rates come from SimFlow.
 const Content = preload("res://scripts/core/content.gd")
-const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 ## Raw goods people and the hero gather from the map.
 ## Owner decision "Houses first": the claim card's line while a built house still waits on goods.
 const HOUSES_FIRST_LINE := "Saving after houses are stocked"
@@ -104,10 +103,6 @@ static func users(content: Dictionary, good: String, sim = null) -> Array:
 			homes.append(str(key).replace("_", " L").replace("shelter", "Shelter").replace("house", "House"))
 	if not homes.is_empty():
 		out.append({"type": "house", "homes": homes, "label": "Daily supplies: " + ", ".join(homes)})
-	if Comforts.table(content).has(good):
-		out.append({"type": "comfort", "label": "Houses enjoy it: the people living there work %d%% faster" % roundi(float(Comforts.table(content)[good]["work"]) * 100.0)})
-	if content["tiers"].get("feast", {}).get("dishes", {}).has(good):
-		out.append({"type": "feast", "label": "Feasts: +%d%% work" % int(content["tiers"]["feast"]["dishes"][good]["percent"])})
 	if (daily.get("winter_heating", {}) as Dictionary).has(good):
 		out.append({"type": "heating", "label": "Winter heating for houses"})
 	if good == "fuel":
@@ -215,7 +210,7 @@ static func station_reason(sim, st) -> String:
 					return "Needs %s: the %d stored are kept for %s" % [gname, have, saving_words(sim, content)]
 				var kept: String = sim.job_board.held_back(st, str(good))
 				if kept != "":
-					return "Needs %s: the %d stored go to %s" % [gname, have, "the feast" if kept == "feast" else str(sim.neighbors.def(kept)["name"])]
+					return "Needs %s: the %d stored go to %s" % [gname, have, str(sim.neighbors.def(kept)["name"])]
 				if have > 0:
 					return "Needs %s: storage has %d but nobody brings it — add a Hauler" % [gname, have]
 				var sources: Array = []

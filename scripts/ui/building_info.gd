@@ -55,17 +55,13 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 			return "%d Gatherer%s work%s around it" % [int(l["slots"]), "" if int(l["slots"]) == 1 else "s", "s" if int(l["slots"]) == 1 else ""]
 		"market":
 			return "%d Trader%s to the villages" % [int(l["routes"]), "" if int(l["routes"]) == 1 else "s"]
-		"table":
-			return "Up to +%d%% work for %d days" % [_feast_most(content), int(content["tiers"]["feast"]["days"])]
+		"defence":
+			if kind == "guard_tower":
+				return "Shoots %d m far · uses ammo" % int(l["range"])
+			return "Blocks attackers" if kind == "wall" else "Opens for your people only"
 		"station":
 			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
 	return ""
-
-static func _feast_most(content: Dictionary) -> int:
-	var total := 0
-	for good in content["tiers"]["feast"]["dishes"]:
-		total += int(content["tiers"]["feast"]["dishes"][good]["percent"])
-	return total
 
 ## What a house uses each day at a level.
 static func supplies(content: Dictionary, kind: String, at: int = 1) -> Dictionary:
@@ -95,8 +91,8 @@ static func worker_line(content: Dictionary, kind: String) -> String:
 			return "Needs a Gatherer (People)"
 		"market":
 			return "Needs a Trader (People)"
-		"table":
-			return "Haulers lay it"
+		"defence":
+			return "Its shooter comes with it" if kind == "guard_tower" else ""
 	return "Runs by itself" if kind == "drop_point" else ""
 
 ## Where a good comes from: "trees", "Sawmill", "berry bushes or Farm".
@@ -129,10 +125,6 @@ static func use_words(content: Dictionary, good: String, most: int = 3, sim = nu
 				parts.append("building")
 			"house":
 				parts.append("houses, every day")
-			"comfort":
-				parts.append("Houses (+%d%% work)" % roundi(float(content["tiers"]["house_comforts"][good]["work"]) * 100.0))
-			"feast":
-				parts.append("feasts")
 			"heating":
 				parts.append("winter heating")
 			"trade":
@@ -185,11 +177,10 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
 	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
 		parts.insert(0, "runs by itself" if float(l["auto"]) >= 1.0 else "runs by itself at half speed")
-	if at == 2 and spec(content, kind).has("specials"):
-		var names: PackedStringArray = []
-		for id in spec(content, kind)["specials"]:
-			names.append(str(content["buildings"]["specials"][id]["name"]))
-		parts.append("choose " + " or ".join(names))
+	if str(spec(content, kind).get("role", "")) == "defence":
+		if float(l.get("range", 0)) > float(before.get("range", 0)):
+			parts.append("shoots %d m far, harder and faster" % int(l["range"]))
+		parts.append("much stronger")
 	if str(spec(content, kind).get("role", "")) == "house":
 		var more: PackedStringArray = []
 		var had := supplies(content, kind, at - 1)

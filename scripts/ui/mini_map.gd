@@ -29,9 +29,10 @@ const VILLAGE := Color("#d9b36b")
 const SITE := Color("#ffffff")
 const MACHINE := Color("#c9a06a")
 const FIELD := {"wood": Color("#2c4a2b"), "scrap": Color("#a9b0b2"), "food": Color("#d0715a")}
-const BUILDING := {"house": Color("#e0835f"), "shelter": Color("#e0835f"), "feast_table": Color("#e0835f"),
+const BUILDING := {"house": Color("#e0835f"), "shelter": Color("#e0835f"), 
 	"warehouse": Color("#e8cf7a"), "depot": Color("#e8cf7a"), "drop_point": Color("#e8cf7a"), "camp": Color("#e8cf7a"),
-	"trading_post": Color("#8fd3ff"), "guard_post": Color("#9aa7b8"), "barracks": Color("#9aa7b8")}
+	"trading_post": Color("#8fd3ff"), "guard_post": Color("#9aa7b8"), "barracks": Color("#9aa7b8"),
+	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff")}
 const PERSON := Color("#fff6dc")
 const TRADER := Color("#f0cd6a")
 const GUARD := Color("#8fd3ff")
@@ -232,7 +233,24 @@ func _collect(world) -> void:
 		if w.health_status == "dead" or not _near(p, 2.0):
 			continue
 		var job: String = Roles.job_of(w.requested_role)
-		_dots.append([p, 4.0, HURT if w.health_status != "healthy" else (TRADER if job == "trader" else (GUARD if job == "guard" else PERSON))])
+		_dots.append([p, 4.0, HURT if w.health_status != "healthy" else (TRADER if job == "trader" else PERSON)])
+	for g in sim.guards.units:
+		if g.is_alive() and not g.away and _near(_flat(g.position), 2.0):
+			_dots.append([_flat(g.position), 4.5, GUARD])
+	# Attackers here, and the side the next ones come from.
+	var far := {}
+	for u in sim.raids.units:
+		if not u.is_alive():
+			continue
+		if _near(_flat(u.position)):
+			_dots.append([_flat(u.position), 5.0, ENEMY])
+		elif far.is_empty():
+			far = {"at": _flat(u.position)}
+	if sim.raids.enabled and (sim.raids.here() or bool(sim.raids.view()["soon"])):
+		if far.is_empty() and not sim.raids.here():
+			far = {"at": _flat(sim.raids.spawn_point())}
+		if not far.is_empty() and not _near(far["at"]):
+			_edges.append([far["at"], "biohazard", ENEMY])
 	for nest in sim.nests.nests:
 		if nest["cleared"] or not town.is_revealed(nest["section"]):
 			continue
@@ -256,7 +274,7 @@ func _collect(world) -> void:
 				_icon(_flat(risk.sites[i]), "search", TROUBLE)
 	if not _near(Vector2(0, -2)):
 		_edges.append([Vector2(0, -2), "house", HQ_COLOR])
-	if world.free_play and not world.encounter_active:
+	if world.free_play:
 		var shown := 0
 		for row in world.town_needs.rows(sim):
 			if not row.has("point") or shown >= MAX_TROUBLES:
@@ -272,11 +290,9 @@ func _icon(p: Vector2, art: String, tint: Color, dot = null) -> void:
 	if _near(p, 4.0):
 		_icons.append([p, art, tint, dot])
 
-## A village wears the colour of its gift while you work on its order.
 static func _village_color(sim, id: String) -> Color:
 	if sim.village_orders.accepted(id):
-		var color = sim.village_orders.gift_def(sim.village_orders.gift_of(id)).get("color", VILLAGE)
-		return color if color is Color else Color(str(color))
+		return Kit.COIN
 	return VILLAGE
 
 ## Everything the village still wants lies in your storage.

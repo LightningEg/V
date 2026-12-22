@@ -99,7 +99,6 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 	for line in bot.log:
 		print("  ", line)
 	if orders != "":
-		print("levels reached (min): %s" % str(bot.orders.levels))
 		print("skills learned: %s" % str(bot.orders.learned))
 		print("orders finished: %s (given by the hero %d times)" % [str(bot.orders.orders), bot.orders.hero_given])
 		print("waiting for a skill (5 s each): %s" % str(bot.orders.waits))

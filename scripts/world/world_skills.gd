@@ -25,13 +25,13 @@ func setup() -> void:
 		else:
 			world.set_management(true, "gear"))
 
-## Per HUD pass. Closed, it only counts the free stars for the badge on the tab.
+## Per HUD pass. Closed, it only looks whether something can be learned, for the badge on the tab.
 func update_view() -> void:
 	world.skills_panel.refresh(world, world.management_open and world.hud.management_tab == "skills")
 
 func skills_command(command: Dictionary) -> Dictionary:
-	if world.encounter_active or world.guide_open:
-		return {"ok": false, "reason": "After the fight."}
+	if world.guide_open:
+		return {"ok": false, "reason": "Close the guide first."}
 	var result: Dictionary = world._run_command(command)
 	if result.get("ok", false):
 		# Light feet changes how fast the hero walks.

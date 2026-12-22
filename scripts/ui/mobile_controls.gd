@@ -5,8 +5,7 @@ const Joystick = preload("res://scripts/ui/thumb_joystick.gd")
 signal moved(value: Vector2)
 signal command(action: String)
 var joystick: Joystick
-## Stage 2 (one combat): during a clearing the only buttons are Auto ON/OFF and Retreat.
-var auto_button: Button
+## Stop a walk, or what the place offers (Trade).
 var return_button: Button
 var manage_button: Button
 var site_button: Button
@@ -35,8 +34,7 @@ func _ready() -> void:
 	_buttons.offset_top = -302
 	_buttons.offset_bottom = -18
 	_buttons.add_theme_constant_override("separation",8)
-	auto_button = _button("Auto ON", "auto")
-	return_button = _button("Retreat", "")
+	return_button = _button("Stop walk", "")
 	return_button.pressed.connect(func(): command.emit(_context_action))
 	manage_button = _button("Manage","manage")
 	site_button=_button("Explore site","site")
@@ -74,27 +72,23 @@ func _button(caption: String, action: String, art: String="") -> Button:
 		button.pressed.connect(func(): command.emit(action))
 	return button
 
-## clearing: a clearing runs (Auto ON/OFF + Retreat); auto: the hero joins it.
-func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false, order: bool=false) -> void:
+func refresh(safe: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false, order: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
 		_touches.clear()
-	auto_button.visible = clearing
-	auto_button.text = "Auto ON" if auto else "Auto OFF"
-	# Retreat only in a clearing: no button walks the hero to a place (owner, 2026-12-17).
-	# While a walk home runs, the same button stops it (stopping is not piloting).
-	return_button.visible = clearing or walking
-	return_button.text = "Retreat" if clearing else "Stop walk"
+	# No button walks the hero to a place (owner, 2026-12-17); a walk that runs can be stopped.
+	return_button.visible = walking
+	return_button.text = "Stop walk"
 	return_button.disabled = false
 	_context_action = "retreat"
-	manage_button.visible = safe and not clearing and not walking
-	site_button.visible=not site.is_empty() and not clearing
-	fetch_button.visible=fetch and not clearing and not walking
-	order_button.visible=order and not clearing and not walking
+	manage_button.visible = safe and not walking
+	site_button.visible=not site.is_empty()
+	fetch_button.visible=fetch and not walking
+	order_button.visible=order and not walking
 	# The world offers Deposit exactly when the sim command would accept it.
 	deposit_button.visible=deposit
-	supplies_button.visible=supplies and not clearing and not walking
+	supplies_button.visible=supplies and not walking
 	# Stage 0: the button names the site, since Relaxed shows no caption over it.
 	site_button.text={"Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
 

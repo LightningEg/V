@@ -3,7 +3,7 @@ extends RefCounted
 ## Hooks (actor_model.gd):
 ##   in create(), after view.play("idle"):   PeopleLook.setup(view, kind)
 ##   in play(), right after `clip = name`:   PeopleLook.on_clip(self, name)
-## A caller can choose a figure's melee weapon with view.set_meta("melee_tool", "spear").
+## A fighter carries its weapon in the hand all the time: view.set_meta("weapon", "machete") and refresh(view).
 const Tools := preload("res://scripts/view/look/hand_tools.gd")
 const Runtime := preload("res://scripts/view/look/people_runtime.gd")
 const CLIP_TOOL := {
@@ -22,14 +22,17 @@ static func setup(view: Node3D, kind: String) -> void:
 
 static func on_clip(view: Node3D, name: String) -> void:
 	var tool: String = CLIP_TOOL.get(name, "")
-	if name == "attack_melee" and view.has_meta("melee_tool"):
-		tool = str(view.get_meta("melee_tool"))
+	if view.has_meta("weapon") and (not CLIP_TOOL.has(name) or name.begins_with("attack")) and not name in ["knocked_out", "sleep"]:
+		tool = str(view.get_meta("weapon"))
 	var rt := view.get_node_or_null("LookRuntime")
 	if rt and rt.infected:
 		tool = ""
 	_hold(view, tool)
 	if rt:
 		rt.clip_changed(name)
+
+static func refresh(view: Node3D) -> void:
+	on_clip(view, str(view.get("clip")))
 
 static func _hold(view: Node3D, tool: String) -> void:
 	var skeleton: Skeleton3D = null
@@ -53,7 +56,7 @@ static func _hold(view: Node3D, tool: String) -> void:
 	if tool.is_empty():
 		return
 	var t := Tools.make(tool)
-	t.rotation_degrees = Tools.GRIP
+	t.rotation_degrees = Tools.GUN_GRIP if Tools.GUNS.has(tool) else Tools.GRIP
 	t.position = Tools.GRIP_OFFSET
 	holder.add_child(t)
 	if view.has_method("shade"):

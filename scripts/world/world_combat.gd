@@ -1,50 +1,85 @@
 extends Node
-## Stage 2 (one combat): the view glue for nest clearings, moved out of bootstrap_world.gd.
-## Owns the valley nest views (debris ring, sign, infected bound to sim enemies), the nest card
-## (scripts/ui/nest_card.gd), the goal row and toasts of a clearing, and the Auto / Retreat /
-## knocked-out glue. The rule itself lives in scripts/sim/sim_clearing.gd; nothing here changes
-## sim state except through sim commands.
-const Walker = preload("res://scripts/actors/walker.gd")
+## Everything a fight shows (owner, 2026-12-22: "Focus on making combat smooth animation wise"): the figures of
+## infected, guards and tower shooters, blades and shots, hits, bars over the hurt, walls that shake and fall, the
+## arrow to where an attack comes from. The rules live in scripts/sim/sim_combat.gd; nothing here changes sim state.
+const FighterView = preload("res://scripts/actors/fighter_view.gd")
+const ActorModel = preload("res://scripts/view/actor_model.gd")
+const GearLook = preload("res://scripts/view/look/gear_look.gd")
+const PeopleLook = preload("res://scripts/view/look/people_look.gd")
+const StrikeFx = preload("res://scripts/view/strike_fx.gd")
+const WallRuns = preload("res://scripts/view/look/wall_runs.gd")
+const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
+const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
+const Bars = preload("res://scripts/world/combat_bars.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const NestLook = preload("res://scripts/view/look/nest_look.gd")
-## The road line shows only when clearing a nest makes a route at least this much shorter.
-const ROAD_SECONDS := 5.0
-## A nest is tapped within this distance of its centre.
+const Kit = preload("res://scripts/ui/kit.gd")
 const TAP_RADIUS := 3.0
+const SPLASH := Color("#8f6aa8")
+const DUST := Color("#b3a78c")
+## Nobody further from the camera's middle than this is animated every frame.
+const NEAR := 34.0
+const SIDE_NAMES := {"north": "north", "east": "east", "south": "south", "west": "west"}
 
 var world
 var nest_root: Node3D
-## The infected views. Each costs 4 ms to make, so they are made one per frame after the start, or at once when
-## their nest comes out of the fog; asking for the list makes the rest.
-var _walkers: Array = []
-var _to_make: Array = [] # [nest root, enemy]
-var nest_walkers: Array:
-	get:
-		while make_next_walker():
-			pass
-		return _walkers
-## Guards the nest card would take (-1 = as many as can go).
-var card_guards := -1
-var _road_cache := {}
-
-func setup(owner_world) -> void:
-	world = owner_world
-	name = "WorldCombat"
+var fighters_root: Node3D
+var fx: StrikeFx
+var bars: Bars
+## Infected of an attack and guards: unit -> view.
+var _views: Dictionary = {}
+var _nest_views: Array = []
+var _to_make: Array = [] # [nest root, enemy]: each costs a few ms, so one per frame
+var _spare: Dictionary = {}
+var _towers: Dictionary = {} # anchor -> {node, figure, level, look, blow}
+var _runs: MeshInstance3D
+var _runs_key := "-"
+var _shakes: Dictionary = {} # building anchor -> seconds left
+var _hurt_seen: Dictionary = {} # building anchor -> seconds its bar still shows
+var _arrow: MeshInstance3D
+var _raid_at := Vector3.INF
 
 var sim:
 	get: return world.sim
 
-# --- nest views ----------------------------------------------------------------------------
-## Each valley nest is its own ruined place (nest_look.gd) with its infected (walker views bound to the sim's nest
-## enemies). Hidden under the fog; the nest marks go when it is cleared.
+func setup(owner_world) -> void:
+	world = owner_world
+	name = "WorldCombat"
+	fighters_root = Node3D.new()
+	fighters_root.name = "Fighters"
+	add_child(fighters_root)
+	fx = StrikeFx.new()
+	fx.name = "StrikeFx"
+	add_child(fx)
+	bars = Bars.new()
+	add_child(bars)
+	_runs = MeshInstance3D.new()
+	_runs.name = "WallRuns"
+	_runs.material_override = MeshKit.material()
+	add_child(_runs)
+
+func reset() -> void:
+	for unit in _views:
+		_views[unit].queue_free()
+	_views = {}
+	for anchor in _towers:
+		_towers[anchor]["node"].queue_free()
+	_towers = {}
+	_shakes = {}
+	_hurt_seen = {}
+	_raid_at = Vector3.INF
+	build_nest_views()
+
+# --- nests ----------------------------------------------------------------------------------
+## Each valley nest is its own ruined place (nest_look.gd) with its infected. Hidden under the fog; the marks go when
+## it is cleared.
 func build_nest_views() -> void:
 	if nest_root != null:
 		remove_child(nest_root)
 		nest_root.queue_free()
-	_walkers = []
+	_nest_views = []
 	_to_make = []
-	_road_cache = {}
 	nest_root = Node3D.new()
 	nest_root.name = "ValleyNests"
 	add_child(nest_root)
@@ -59,7 +94,7 @@ func build_nest_views() -> void:
 		var c: Vector3 = nest["center"]
 		NestLook.build(marks, int(nest["id"]), c)
 		var sign := Label3D.new()
-		sign.text = str(nest["name"]).to_upper() + "\nINFECTED · tap to see the nest"
+		sign.text = str(nest["name"]).to_upper() + "\nINFECTED"
 		sign.position = c + Vector3(0, 2.6, 0)
 		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sign.no_depth_test = true
@@ -67,24 +102,36 @@ func build_nest_views() -> void:
 		sign.outline_size = 8
 		sign.pixel_size = 0.012
 		sign.modulate = Color("#ffb59a")
-		# Stage 0: on Relaxed the nest reads as a danger icon bubble (label_bubbles.gd).
+		# The nest reads as a danger icon bubble (label_bubbles.gd).
 		sign.add_to_group("look_bubble_labels")
 		marks.add_child(sign)
 		for e in nest["enemies"]:
-			_to_make.append([root, e])
+			if e.is_alive():
+				_to_make.append([root, e])
 	refresh_nest_views()
 
 func make_next_walker(only: Node = null) -> bool:
 	for i in _to_make.size():
 		if only == null or _to_make[i][0] == only:
 			var row: Array = _to_make.pop_at(i)
-			var walker := Walker.new()
-			walker.name = "NestWalker%d" % row[1].id
-			walker.bind(row[1])
-			row[0].add_child(walker)
-			_walkers.append(walker)
+			var view := _figure(row[1], false)
+			row[0].add_child(view)
+			_nest_views.append(view)
 			return true
 	return false
+
+## Every figure of the nests, made now if need be (fixtures).
+func nest_figures() -> Array:
+	while make_next_walker():
+		pass
+	return _nest_views
+
+func _figure(unit, guard: bool) -> FighterView:
+	var view := FighterView.new()
+	var tall := float(FighterView.GUARD_HEIGHT.get(unit.kind, 1.45)) if guard else float(sim.combat.cfg["enemies"][unit.kind]["height"])
+	view.bind(unit, guard, tall)
+	view.name = ("Guard%d" if guard else "Infected%d") % unit.id
+	return view
 
 func refresh_nest_views() -> void:
 	if nest_root == null:
@@ -96,16 +143,9 @@ func refresh_nest_views() -> void:
 		if root.visible:
 			while make_next_walker(root):
 				pass
-		# Nobody sees them: their animations stand still.
-		root.process_mode = Node.PROCESS_MODE_INHERIT if root.visible and not nest["cleared"] else Node.PROCESS_MODE_DISABLED
 		if root.has_node("Marks"):
 			root.get_node("Marks").visible = not nest.is_empty() and not nest["cleared"]
 
-func sync_walkers() -> void:
-	for walker in _walkers:
-		walker._sync()
-
-# --- selection and the nest card ------------------------------------------------------------
 ## A revealed nest under the tapped point ({} when none).
 func select_at(point: Vector3) -> Dictionary:
 	for nest in sim.nests.nests:
@@ -116,156 +156,341 @@ func select_at(point: Vector3) -> Dictionary:
 			return {"type": "nest", "id": int(nest["id"])}
 	return {}
 
-func _default_guards() -> int:
-	return mini(int(sim.clearing.cfg["max_guards"]), int(sim.guards_snapshot()["total"]))
-
-func guards_for_card() -> int:
-	return _default_guards() if card_guards < 0 else mini(card_guards, _default_guards())
-
 func card_model(id: int) -> Dictionary:
-	return NestCard.model(world, id, guards_for_card(), road_line(id))
+	return NestCard.model(world, id)
 
-## "The road to Timberhold gets 12 s shorter." when clearing this nest shortens a worker's route
-## from HQ to a found village by at least ROAD_SECONDS (real routes; cached per layout revision).
-func road_line(id: int) -> String:
-	var key := "%d:%d" % [id, world.settlement.revision]
-	if _road_cache.has(key):
-		return _road_cache[key]
-	var line := ""
-	var nest: Dictionary = sim.nests.nests[id] if id >= 0 and id < sim.nests.nests.size() else {}
-	if not nest.is_empty() and not nest["cleared"]:
-		var speed := float(sim.config["workers"].get("speed", 3.5))
-		var best := 0.0
-		var best_name := ""
-		for vid in sim.neighbors.order:
-			if not sim.neighbors.found(vid):
-				continue
-			var goal: Vector3 = sim.neighbors.post(vid)
-			var around: Array = world.settlement.worker_path(Settlement.HQ, goal)
-			var straight: Array = world.settlement.clearing_path(Settlement.HQ, goal)
-			if around.is_empty() or straight.is_empty():
-				continue
-			var saved := (_length(Settlement.HQ, around) - _length(Settlement.HQ, straight)) / speed
-			if saved > best:
-				best = saved
-				best_name = str(sim.neighbors.def(vid)["name"])
-		if best >= ROAD_SECONDS:
-			line = "The road to %s gets %d s shorter." % [best_name, int(round(best))]
-	_road_cache[key] = line
-	return line
+# --- every frame ----------------------------------------------------------------------------
+func frame(delta: float) -> void:
+	var tick: int = sim.clock.ticks
+	var part: float = sim.step_progress_seconds() / sim.fixed_step
+	var middle: Vector3 = world.player.global_position
+	_sync_fighters()
+	var rows: Array = []
+	for unit in _views.keys():
+		var view: FighterView = _views[unit]
+		if unit.away:
+			view.hide()
+			continue
+		view.show()
+		var rule: Dictionary = {}
+		if view.guard:
+			var weapon: Dictionary = sim.gear.weapon_of(unit.gun)
+			view.hold(str(weapon["kind"]))
+			rule = weapon
+		else:
+			rule = sim.combat.cfg["enemies"][unit.kind]
+		view.frame(tick, part, delta, rule)
+		if view.fallen > FighterView.LIES:
+			_views.erase(unit)
+			view.queue_free()
+		elif view.fallen < 0.0 and (unit.hp < unit.max_hp or unit.state == "down"):
+			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.FRIEND if view.guard else Bars.ENEMY, 46.0 if unit.kind == "brute" else 34.0])
+	for view in _nest_views:
+		if not is_instance_valid(view) or not view.is_visible_in_tree():
+			continue
+		var far: bool = view.global_position.distance_to(middle) > NEAR
+		view.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+		if far:
+			continue
+		var unit = view.unit
+		view.frame(tick, part, delta, sim.combat.cfg["enemies"][unit.kind])
+		if view.fallen > FighterView.LIES:
+			view.hide()
+		elif view.fallen < 0.0 and unit.hp < unit.max_hp:
+			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.ENEMY, 34.0])
+	var hero = sim.hero
+	if hero.hp < hero.max_hp:
+		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
+	_frame_towers(delta)
+	_frame_buildings(delta, rows)
+	bars.show_rows(rows, world.camera)
+	_frame_arrow()
 
-static func _length(from: Vector3, route: Array) -> float:
-	var total := 0.0
-	var at := from
-	for p in route:
-		total += Vector2(p.x - at.x, p.z - at.z).length()
-		at = p
-	return total
+func _sync_fighters() -> void:
+	for unit in sim.raids.units:
+		if unit.is_alive() and not _views.has(unit):
+			_views[unit] = _figure(unit, false)
+			fighters_root.add_child(_views[unit])
+	for unit in sim.guards.units:
+		if not _views.has(unit):
+			_views[unit] = _figure(unit, true)
+			fighters_root.add_child(_views[unit])
+	for unit in _views.keys():
+		var view: FighterView = _views[unit]
+		# Dismissed guards go, dead ones lie down first; an attack that ended takes the rest with it.
+		if view.fallen < 0.0 and unit.is_alive() and not (sim.guards.units.has(unit) if view.guard else sim.raids.units.has(unit)):
+			_views.erase(unit)
+			view.queue_free()
 
-## Card buttons: [Lead a clearing] / [Leave it], the Guards stepper, and Auto / Retreat mid-fight.
-func card_action(action: String) -> void:
-	var id := int(world.selection.get("id", -1))
-	match action:
-		"nest_guards_up":
-			card_guards = mini(guards_for_card() + 1, _default_guards())
-		"nest_guards_down":
-			card_guards = maxi(0, guards_for_card() - 1)
-		"nest_lead":
-			lead(id, guards_for_card())
-		"nest_leave":
-			world.selection = {}
-		"nest_auto":
-			toggle_auto()
-		"nest_retreat":
-			retreat()
-	world._refresh_selection()
-	world._update_hud()
+func view_of_guard(id: int) -> FighterView:
+	for unit in _views:
+		if _views[unit].guard and unit.id == id:
+			return _views[unit]
+	return null
 
-func lead(id: int, guards: int) -> bool:
-	if world.paused_game:
-		return false
-	var result: Dictionary = world._run_command({"cmd": "clearing", "action": "lead", "nest": id, "guards": guards})
-	world.notice = str(result.get("reason", ""))
-	if result.get("ok", false):
-		if world.management_open:
-			world.set_management(false)
-		world.gather_elapsed = 0.0
-	return bool(result.get("ok", false))
+# --- towers and walls -------------------------------------------------------------------------
+func _frame_towers(delta: float) -> void:
+	var key := WallRuns.key_of(world.settlement.buildings)
+	if key != _runs_key:
+		_runs_key = key
+		_runs.mesh = WallRuns.build(world.settlement.buildings)
+		var wanted := {}
+		for b in world.settlement.buildings:
+			if b["kind"] == "guard_tower":
+				wanted[b["anchor"]] = b
+		for anchor in _towers.keys():
+			if not wanted.has(anchor) or int(wanted[anchor].get("level", 1)) != _towers[anchor]["level"]:
+				_towers[anchor]["node"].queue_free()
+				_towers.erase(anchor)
+		for anchor in wanted:
+			if not _towers.has(anchor):
+				_towers[anchor] = _shooter(wanted[anchor])
+	for anchor in _towers:
+		var row: Dictionary = _towers[anchor]
+		row["node"].rotation.y = lerp_angle(row["node"].rotation.y, row["look"], 1.0 - exp(-delta * 9.0))
 
-func toggle_auto() -> bool:
-	var result: Dictionary = world._run_command({"cmd": "clearing", "action": "auto"})
-	world.notice = str(result.get("reason", ""))
-	return bool(result.get("ok", false))
+## The tower's own shooter ("comes with a person inside that does not count").
+func _shooter(b: Dictionary) -> Dictionary:
+	var level := int(b.get("level", 1))
+	var c: Vector2 = b["rect"].get_center()
+	var stand: Vector3 = MadeBuildings.made("guard_tower", level, Vector2i.ONE)["info"]["stand"]
+	var node := Node3D.new()
+	node.position = Vector3(c.x, stand.y, c.y)
+	fighters_root.add_child(node)
+	var figure := ActorModel.create(node, "survivor_b", 1.4, 0.0) as ActorModel
+	if figure != null:
+		GearLook.guard(figure, "tower")
+		figure.set_meta("weapon", "rifle")
+		PeopleLook.refresh(figure)
+	var out: Vector2 = c - Vector2(0, -2)
+	return {"node": node, "figure": figure, "level": level, "look": atan2(out.x, out.y)}
 
-## Retreat ends the fight now and keeps its walk home (the hero is walked along a real route).
-func retreat() -> bool:
-	if not sim.clearing.active():
-		return false
-	var result: Dictionary = world._run_command({"cmd": "clearing", "action": "retreat"})
-	world.notice = str(result.get("reason", ""))
-	if result.get("ok", false):
-		world._guide_home()
-	return bool(result.get("ok", false))
+func _frame_buildings(delta: float, rows: Array) -> void:
+	for anchor in _hurt_seen.keys():
+		_hurt_seen[anchor] -= delta
+		if _hurt_seen[anchor] <= 0.0:
+			_hurt_seen.erase(anchor)
+			continue
+		if anchor == Vector2i(-1, -1):
+			rows.append([Vector3(0, 3.4, -2), 1.0 - sim.combat.hq_hurt / sim.combat.hq_most(), Bars.WALL, 90.0])
+			continue
+		var index: int = world.settlement.building_at_anchor(anchor)
+		if index >= 0:
+			var b: Dictionary = world.settlement.buildings[index]
+			var c: Vector2 = b["rect"].get_center()
+			rows.append([Vector3(c.x, 2.3, c.y), sim.combat.building_left(b), Bars.WALL, 56.0])
+	for anchor in _shakes.keys():
+		_shakes[anchor] -= delta
+		var group := _building_group(anchor)
+		var left: float = _shakes[anchor]
+		if group != null:
+			group.position = Vector3(sin(left * 90.0), 0, cos(left * 70.0)) * 0.05 * clampf(left / 0.2, 0.0, 1.0)
+		if left <= 0.0:
+			_shakes.erase(anchor)
+			if group != null:
+				group.position = Vector3.ZERO
 
-# --- goal row, toasts ------------------------------------------------------------------------
-## The goal row while a clearing runs ("" when none).
-func goal_line() -> String:
-	var c = sim.clearing
-	if not c.active():
-		return ""
-	var nest: Dictionary = sim.nests.nests[c.nest_id]
-	if c.state == "gathering":
-		var walking := 0
-		for gid in c.chosen:
-			if not c._guard_here(gid):
-				walking += 1
-		return "Guards on the way · %d" % walking
-	return "Clearing %s · %d infected left" % [str(nest["name"]), sim.nests.alive(nest)]
+func _building_group(anchor: Vector2i) -> Node3D:
+	for key in world._building_views:
+		if world._building_views[key]["item"]["anchor"] == anchor:
+			return world._building_views[key]["group"]
+	return null
 
-## Turn clearing facts into text, sound and effects. Returns true when the event was handled.
+## Where they come from, at the hero's feet: from the warning on until they are close.
+func _frame_arrow() -> void:
+	if _arrow == null:
+		_arrow = world._create_placement_arrow()
+		_arrow.name = "AttackArrow"
+		(_arrow.material_override as StandardMaterial3D).albedo_color = Color("#ef6a52")
+		_arrow.scale = Vector3.ONE * 1.5
+	var view: Dictionary = sim.raids.view()
+	var goal := Vector3.INF
+	if view["here"]:
+		var best := INF
+		for unit in sim.raids.units:
+			var d: float = unit.position.distance_to(sim.hero.position)
+			if unit.is_alive() and d < best:
+				best = d
+				goal = unit.position
+		if goal == Vector3.INF:
+			goal = _raid_at
+		elif best < 9.0:
+			goal = Vector3.INF
+	elif view["on"] and view["wait"] < 25.0:
+		goal = sim.raids.spawn_point()
+	_arrow.visible = goal.is_finite() and not world.overview.active and not world.build_mode.active
+	if _arrow.visible:
+		var way := Vector3(goal.x - world.player.global_position.x, 0, goal.z - world.player.global_position.z).normalized()
+		_arrow.position = Vector3(world.player.global_position.x, 0.13, world.player.global_position.z) + way * 1.9
+		_arrow.rotation.y = atan2(way.x, way.z)
+
+# --- events ---------------------------------------------------------------------------------------
+static func side_text(side: String) -> String:
+	return str(SIDE_NAMES.get(side, side))
+
+func _chest(p: Vector3) -> Vector3:
+	return Vector3(p.x, 0.85, p.z)
+
+## Turn fight facts into figures, sound and a few words. True when the event was handled.
 func apply_event(event: Dictionary) -> bool:
 	match str(event["type"]):
-		"clearing_started":
-			world.sound.feedback("deposit")
-			world.notice = goal_line()
-			if world.world_map.map_open(world):
-				world.world_map.set_overview(world, false, true)
-		"clearing_fight":
-			world.notice = goal_line()
-		"infected_hit":
-			world.field_feedback.show_value("-%d" % int(event["damage"]), event["position"], Color("#f2ce8a"))
-			world.sound.feedback("hit")
 		"hero_swing":
-			world.player.swing_tool()
-		"nest_cleared":
-			var nest: Dictionary = sim.nests.nests[int(event["id"])]
-			world.hud.toast.push("%s cleared. %s can be claimed." % [str(event["name"]), Settlement.region_info(nest["section"])[0]], "✦")
-			world.notice = "%s cleared." % str(event["name"])
-			world.sound.feedback("complete")
-			refresh_nest_views()
-		"nest_damaged":
-			world.hud.toast.push("%s lost %d points. It never grows back." % [str(event["name"]), int(event["lost"])], "⚔")
-		"clearing_done":
-			if bool(event.get("retreat", false)):
-				world.notice = "Retreat · everyone heads home."
-			card_guards = -1
-			world._save_if_enabled()
-		"clearing_reward":
-			var parts: PackedStringArray = []
-			for good in event["goods"]:
-				var g: Dictionary = event["goods"][good]
-				parts.append("+%d %s" % [int(g["stored"]) + int(g["carried"]) + int(g["cached"]), str(good)])
-			world.notice = "Found " + ", ".join(parts) + "."
-		"worker_injured":
-			if bool(event.get("clearing", false)):
-				world.hud.toast.push("%s is hurt and walks home. Back to work after a night in bed." % sim.workers[int(event["id"])].person_name, "✚")
+			var look := str(event["look"])
+			var back: bool = world.player.strike(look, float(event["windup"]), float(event["recover"]))
+			event["back"] = back
+			_swing = {"back": back, "reach": float(event["reach"]), "arc": float(event["arc"])}
+		"hero_impact":
+			_hero_impact(event)
+		"infected_hit":
+			var at: Vector3 = event["position"]
+			fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
+			world.sound.feedback("hit")
+			if event["killed"]:
+				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)
+		"hero_hit":
+			world.player.hurt(event["from"])
+			world.sound.feedback("hurt")
 		"hero_retreat":
-			world.hud.toast.push("You are knocked out and wake up at HQ.", "✚")
+			world.hud.toast.push("Knocked out. You wake at HQ", "✚")
 			world.guided_return = false
 			world.player.reset_position()
 			world.player.place(sim.hero.position)
 			world._update_camera()
-			world.notice = "You are knocked out and wake up at HQ."
+		"guard_hit", "person_hit":
+			fx.chips(_chest(event["position"]), Color("#c9584a"), 4, 0.06, 1.4)
+		"guard_shot":
+			_guard_shot(event)
+		"tower_shot":
+			var row: Dictionary = _towers.get(event["anchor"], {})
+			if not row.is_empty():
+				var way: Vector3 = event["to"] - event["from"]
+				row["look"] = atan2(way.x, way.z)
+				if row["figure"] != null:
+					row["figure"].arms().strike("attack_ranged", 0.05, 0.5)
+				var muzzle: Vector3 = row["node"].global_position + Vector3(way.x, 0, way.z).normalized() * 0.7 + Vector3(0, 0.85, 0)
+				fx.shot(muzzle, _chest(event["to"]))
+				world.sound.feedback("shot")
+		"guard_died":
+			world.hud.toast.push("%s died" % str(event["name"]), "✚")
+			world.sound.feedback("hurt")
+			world._save_if_enabled()
+		"person_died":
+			world.hud.toast.push("%s died out there" % str(event["name"]), "✚")
+			world.sound.feedback("hurt")
+			world._save_if_enabled()
+		"worker_injured":
+			world.hud.toast.push("%s is down for a moment" % sim.workers[int(event["id"])].person_name, "✚", "down", 1)
+		"guard_joined":
+			world.sound.feedback("complete")
+		"person_hid", "guard_left", "nest_awake":
+			pass
+		"building_hit":
+			_shakes[event["anchor"]] = 0.2
+			_hurt_seen[event["anchor"]] = 4.0
+			var where := _middle_of(event["anchor"])
+			if where.is_finite():
+				fx.chips(where + Vector3(0, 0.6, 0), DUST, 4, 0.08, 1.6)
+			world.sound.feedback("hit")
+		"building_fell":
+			var c: Vector2 = event["rect"].get_center()
+			for i in 4:
+				fx.chips(Vector3(c.x + sin(i * 1.6) * 0.6, 0.5, c.y + cos(i * 1.6) * 0.6), DUST, 12, 0.16, 2.6, 0.9)
+			world.hud.toast.push("%s destroyed" % str(world.settlement.spec(event["kind"]).get("name", event["kind"])), "✕", "fell", 1)
+			world.sound.feedback("boom")
+			world._demolish_armed = -1
+			if str(world.selection.get("type", "")) == "building":
+				world.selection = {}
+			world._sync_buildings()
+			world._save_if_enabled()
+		"hq_fell":
+			world.hud.toast.push("HQ was overrun. What it held is gone", "✕")
+			world.sound.feedback("boom")
+			for i in 6:
+				fx.chips(Vector3(sin(i) * 1.8, 1.2, -2 + cos(i) * 1.4), DUST, 14, 0.2, 2.8, 1.0)
+			world._save_if_enabled()
+		"item_broken":
+			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
+		"raid_warning":
+			world.hud.toast.push("Attack from the %s soon" % side_text(event["side"]), "⚔")
+			world.sound.feedback("alarm")
+		"raid_started":
+			_raid_at = event["position"]
+			world.hud.toast.push("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
+			world.sound.feedback("alarm")
+			if world.autonomy.speed > 1:
+				world._stop_observation("Attack.", false)
+			world._save_if_enabled()
+		"raid_over":
+			_raid_at = Vector3.INF
+			if event["won"]:
+				world.hud.toast.push("Beaten back · +%d coins" % int(event["coins"]), "✦")
+				world.sound.feedback("complete")
+			else:
+				world.hud.toast.push("They are gone. %d buildings lost" % int(event["lost"]), "⚔")
+			world._sync_buildings()
+			world._save_if_enabled()
+		"nest_cleared":
+			var nest: Dictionary = sim.nests.nests[int(event["id"])]
+			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), Settlement.region_info(nest["section"])[0]], "✦")
+			world.sound.feedback("complete")
+			refresh_nest_views()
+			world._save_if_enabled()
+		"nest_reward":
+			for good in event["goods"]:
+				world.field_feedback.show_picture("+%d" % int(event["goods"][good]), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
 		_:
 			return false
 	return true
+
+var _swing := {"back": false, "reach": 2.3, "arc": 150.0}
+
+func _hero_impact(event: Dictionary) -> void:
+	var from: Vector3 = event["from"]
+	var to: Vector3 = event["to"]
+	var way := Vector3(to.x - from.x, 0, to.z - from.z)
+	way = way.normalized() if way.length() > 0.05 else sim.hero.facing
+	match str(event["look"]):
+		"slash":
+			var steel: bool = str(sim.gear.weapon()["kind"]) == "machete"
+			fx.slash(world.player.global_position + Vector3(0, 0.12, 0), way, float(_swing["reach"]) + 0.1, float(_swing["arc"]), _swing["back"], Color(0.92, 0.97, 1.0, 0.95) if steel else Color(1.0, 0.85, 0.6, 0.5))
+			world.sound.feedback("slash")
+		"spread":
+			_blast(world.player.muzzle(), way, float(_swing["reach"]), float(_swing["arc"]))
+		_:
+			fx.shot(world.player.muzzle(), _chest(to))
+			world.sound.feedback("shot")
+	if int(event["hits"]) > 0:
+		world.camera_kick(0.05 if str(event["look"]) == "slash" else 0.09)
+
+func _blast(from: Vector3, way: Vector3, reach: float, arc: float) -> void:
+	fx.spread(Vector3(from.x, 0.8, from.z) - way * 0.4, way, reach, arc)
+	fx.muzzle(from)
+	for i in 5:
+		var turned := way.rotated(Vector3.UP, deg_to_rad(arc) * (float(i) / 4.0 - 0.5) * 0.85)
+		fx.shot(from, from + turned * reach * (0.8 + 0.05 * float((i * 3) % 4)), false)
+	world.sound.feedback("shot")
+
+func _guard_shot(event: Dictionary) -> void:
+	var view := view_of_guard(int(event["id"]))
+	if view == null:
+		return
+	var to: Vector3 = event["to"]
+	var way := Vector3(to.x - event["from"].x, 0, to.z - event["from"].z).normalized()
+	match str(event["look"]):
+		"spread":
+			var gun: Dictionary = sim.combat.gun_of(view.unit)
+			_blast(view.muzzle(), way, float(gun["reach"]), float(gun["weapon"]["arc"]))
+		"slash":
+			fx.slash(view.global_position + Vector3(0, 0.8, 0), way, 1.7, 110.0, false, Color(1.0, 0.85, 0.6, 0.5))
+		_:
+			fx.shot(view.muzzle(), _chest(to))
+			world.sound.feedback("shot")
+
+func _middle_of(anchor: Vector2i) -> Vector3:
+	if anchor == Vector2i(-1, -1):
+		return Vector3(0, 0.5, -0.3)
+	var index: int = world.settlement.building_at_anchor(anchor)
+	if index < 0:
+		return Vector3.INF
+	var c: Vector2 = world.settlement.buildings[index]["rect"].get_center()
+	return Vector3(c.x, 0, c.y)

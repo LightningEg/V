@@ -7,7 +7,7 @@ extends RefCounted
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 ## Sheets that stay open while the game is paused for planning.
-const PLANNING_TABS := ["build", "faction", "routes", "skills", "facts", "trips", "army", "explore"]
+const PLANNING_TABS := ["build", "faction", "routes", "skills", "facts", "trips", "gear", "army", "explore"]
 ## Player-facing screen names (the targets on Relaxed). "Town" is also the sheet with the internal key "facts".
 const TARGETS := ["Town", "Map", "People", "Build", "Trade", "Skills", "Card", "Hero", "Menu"]
 const TAB_NAMES := {"faction": "People", "build": "Build", "routes": "Trade", "skills": "Skills", "facts": "Town"}
@@ -15,7 +15,7 @@ const MORE_NAMES := {"army": "Army", "explore": "Explore", "chains": "Chains", "
 
 ## Host the town views in the one management sheet (Army/Explore stay hosted behind the gate).
 func host_sheets(world) -> void:
-	for view in [["faction", world.faction_panel.panel], ["build", world.strategy_panel.build_panel], ["routes", world.routes_panel.panel], ["skills", world.skills_panel], ["trips", world.trips_panel], ["facts", world.facts_panel.panel], ["army", world.army_panel.panel], ["explore", world.explore_panel.panel]]:
+	for view in [["faction", world.faction_panel.panel], ["build", world.strategy_panel.build_panel], ["routes", world.routes_panel.panel], ["skills", world.skills_panel], ["trips", world.trips_panel], ["gear", world.gear_panel], ["facts", world.facts_panel.panel], ["army", world.army_panel.panel], ["explore", world.explore_panel.panel]]:
 		world.management_sheet.host(view[0], view[1])
 	world.strategy_panel.building_shown = func(kind: String) -> bool: return ReleaseGate.building_shown(world.sim, kind)
 
@@ -98,7 +98,7 @@ func show_goal_card(world) -> void:
 
 ## Per HUD tick: side panels sit under the top bar and above the bottom bar; the sheet shows its view.
 func layout_panels(world, margins: Vector4, panel_top: float) -> void:
-	var side_panels := [world.hud.cache_panel, world.strategy_panel.gear_panel]
+	var side_panels := [world.hud.cache_panel]
 	for late in [world._autonomy_panel, world._chains_panel]: # built when first opened
 		if late != null:
 			side_panels.append(late.panel)

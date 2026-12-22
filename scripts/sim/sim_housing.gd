@@ -8,7 +8,6 @@ extends RefCounted
 const Content = preload("res://scripts/core/content.gd")
 ## Stage 3, M5-02: newcomers from three sources under one daily limit.
 const Growth = preload("res://scripts/sim/sim_growth.gd")
-const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const NAMES: Array = ["Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gala", "Hux", "Ines", "Jory", "Kit", "Lena", "Milo", "Nell", "Oren", "Pia", "Quin", "Rhea", "Sol", "Tove", "Ugo", "Vera", "Wren", "Xan", "Yara", "Zed", "Alma", "Bo", "Cass", "Dara", "Eli", "Faye"]
 const BUFFER_DAYS := 2
@@ -135,7 +134,7 @@ func buffer_cap(building: Dictionary, good: String) -> int:
 	per_day += int(table.get(good, 0))
 	if heating_soon():
 		per_day += int(heating_need().get(good, 0))
-	return per_day * BUFFER_DAYS + Comforts.cap(content, building, good)
+	return per_day * BUFFER_DAYS
 
 ## The tier a house grants its residents (shelter: Survivors, house L1..L3: Settlers..Pioneers).
 func house_tier(building: Dictionary) -> String:
@@ -187,7 +186,6 @@ func accept(id: String, good: String, amount: int) -> int:
 			# "Founders move in": a house that just became supplied takes shelter residents into its free
 			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
 			refresh()
-		Comforts.serve(self, id)
 	return moved
 
 func supply_total(id: String) -> int:
@@ -361,7 +359,6 @@ func on_day(day: int) -> void:
 			sim.emit_event({"type": "house_used_supplies", "id": id})
 		else:
 			state["missed_days"] = int(state["missed_days"]) + 1
-		Comforts.serve(self, id)
 	update_settlement_tier()
 	update_people()
 	Growth.on_dawn(sim, day)
@@ -403,16 +400,13 @@ func give_identity(worker, with_trait: bool = true) -> void:
 	worker.survivor_trait = ids[absi(salt / 7) % ids.size()] if with_trait and worker.recruit_id >= int(sim.config["workers"]["initial"]) else ""
 	apply_traits(worker)
 
-## What a person carries: the pack, a strong back, and a skill for the job (Strong crew, Fit Guards).
+## What a person carries: the pack, a strong back, and a skill for the job (Strong crew).
 const CREW_LOAD := 4
-const GUARD_LOAD := 6
 
 func load_of(worker) -> int:
 	var total: int = worker.pack + int(trait_effect(worker, "carry"))
 	if sim.skills.has("g_crew") and Roles.job_of(worker.requested_role) == "gatherer":
 		total += CREW_LOAD
-	elif sim.skills.has("f_fit") and worker.requested_role == "guard":
-		total += GUARD_LOAD
 	return total
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
@@ -424,7 +418,7 @@ func apply_traits(worker) -> void:
 func specialist(worker, role: String) -> bool:
 	return int(worker.actions.get(role, 0)) >= int(content["roles"]["specialist"]["actions"])
 
-## Multiplier for work in a role category ("gather", "operate", "build", "transport"), comforts at home included:
+## Multiplier for work in a role category ("gather", "operate", "build", "transport"):
 ## trait effect, specialist bonus and (farm/herb garden) green thumb, all additive on 1.0.
 func work_bonus(worker, role: String, station_kind: String = "") -> float:
 	var bonus := 0.0
@@ -434,18 +428,14 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 		bonus += trait_effect(worker, "farm")
 	if specialist(worker, role):
 		bonus += float(content["roles"]["specialist"]["bonus"])
-	return 1.0 + bonus + treats(worker)
-
-## What good living adds to anybody's work: comforts in their House and a feast in town.
-func treats(worker) -> float:
-	return Comforts.bonus(self, worker.house_id) + float(sim.feast.percent()) / 100.0
+	return 1.0 + bonus
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
 	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
-	return base * (1.0 + float(sim.feast.percent()) / 100.0)
+	return base
 
 func count_action(worker, role: String) -> void:
 	worker.actions[role] = int(worker.actions.get(role, 0)) + 1
@@ -501,7 +491,7 @@ static func valid_data(data: Variant, town, content: Dictionary) -> bool:
 		return false
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(content, record):
+		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
 			return false
 		for good in record["supplies"]:
 			if not record["supplies"][good] is int or int(record["supplies"][good]) < 0 or int(record["supplies"][good]) > 1000:
@@ -530,7 +520,7 @@ func restore(data: Dictionary) -> bool:
 	var restored := {}
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(content, record):
+		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
 			return false
 		var building := building_of(id)
 		for good in record["supplies"]:

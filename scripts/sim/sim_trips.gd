@@ -2,7 +2,7 @@ extends RefCounted
 ## TRIPS (owner, 2026-12-22: "Combat: expeditions that bring back things you can't make"). Guards leave the valley
 ## for a place beyond it, with provisions the town makes, and bring home machine parts nobody can craft. A part
 ## goes into one machine of the player's choice and can be moved any time.
-## Same rules as a clearing (sim_clearing): the result is known before they go, nobody dies, a group that is too
+## The result is known before they go, nobody dies, a group that is too
 ## weak wears the place down for good. Guards walk the town's real routes to the edge of the known land and back;
 ## between the two they are away. One trip at a time. Nothing starts by itself, expires or gets worse.
 ## Figures: data/trips.json.
@@ -63,7 +63,7 @@ func active() -> bool:
 func has(worker_id: int) -> bool:
 	return not trip.is_empty() and trip["members"].has(worker_id)
 
-## Where a member goes now (INF: stays put). Walked by sim_groups.step.
+## Where a member goes now (INF: stays put). Walked by sim_combat.
 func goal(w) -> Vector3:
 	match str(trip["state"]):
 		"out":
@@ -79,9 +79,17 @@ func _near(w, point: Vector3) -> bool:
 func points(id: String) -> int:
 	return maxi(1, int(_places[id]["points"]) - int(worn.get(id, 0)))
 
-## Who can go: healthy Guards on duty. Someone still finishing another job (a carrier with goods) is not one yet.
+## Who can go: guards on their feet, the strongest first.
 func _ready() -> Array:
-	return sim.clearing.healthy_guards().filter(func(gid): return sim.workers[gid].role == "guard" and sim.workers[gid].job.is_empty())
+	var list: Array = sim.guards.ready()
+	list.sort_custom(func(a, b):
+		var sa: int = sim.guards.strength(a)
+		var sb: int = sim.guards.strength(b)
+		return sa > sb or (sa == sb and a.id < b.id))
+	return list.map(func(g): return g.id)
+
+func _strength(ids: Array) -> int:
+	return ids.reduce(func(sum, gid): return sum + sim.guards.strength(sim.guards.by_id(gid)), 0)
 
 func most() -> int:
 	return mini(int(_rules()["max_guards"]), _ready().size())
@@ -93,10 +101,14 @@ func nests_missing(id: String) -> int:
 func days_left(id: String) -> int:
 	return maxi(0, int(rests.get(id, 0)) - int(sim.clock.day_index()))
 
-## {group, points, won, hurt}: the rule the trip follows, the same as for a nest.
+## {group, points, won, hurt}: the rule the trip follows.
 func predict(id: String, guards: int) -> Dictionary:
-	var cfg: Dictionary = sim.clearing.cfg
-	var group: int = maxi(0, guards) * sim.clearing.guard_strength()
+	return _judge(id, _ready().slice(0, maxi(0, guards)))
+
+func _judge(id: String, crew: Array) -> Dictionary:
+	var cfg := _rules()
+	var guards := crew.size()
+	var group := _strength(crew)
 	var need := points(id)
 	var safe := float(group) >= float(cfg["safe_ratio"]) * float(need)
 	return {"group": group, "points": need, "won": group >= need, "hurt": 0 if safe or guards <= 0 else ceili(float(guards) / float(cfg["members_per_hurt"]))}
@@ -110,8 +122,8 @@ func problem(id: String, guards: int) -> String:
 		return "Clear %d more nest%s." % [nests_missing(id), "" if nests_missing(id) == 1 else "s"]
 	if days_left(id) > 0:
 		return "Again in %d day%s." % [days_left(id), "" if days_left(id) == 1 else "s"]
-	if sim.clearing.active():
-		return "After the fight."
+	if sim.raids.here():
+		return "After the attack."
 	if guards < 1 or guards > most():
 		return "Needs a Guard."
 	for good in _places[id]["pack"]:
@@ -163,14 +175,10 @@ func send(id: String, guards: int) -> Dictionary:
 		return {"ok": false, "reason": "No way out of the valley."}
 	if not sim.inventory.transact(_places[id]["pack"], {}):
 		return {"ok": false, "reason": "Not enough goods."}
-	# Those at home first; the ones who follow the hero only when they are needed.
-	var with_hero: Array = sim.groups.followers()
-	var on_duty := _ready()
-	var ids: Array = on_duty.filter(func(g): return not with_hero.has(g)) + on_duty.filter(func(g): return with_hero.has(g))
-	var crew: Array = ids.slice(0, guards)
+	var crew: Array = _ready().slice(0, guards)
 	trip = {"place": id, "members": crew, "crew": crew.size(), "state": "out", "time": 0.0, "exit": exit, "won": false, "hurt": 0, "paid": false}
 	for gid in crew:
-		sim.workers[gid].route.clear()
+		sim.guards.by_id(gid).route.clear()
 	sim.emit_event({"type": "trip_started", "place": id, "guards": crew.size()})
 	return {"ok": true, "reason": "%s · %d Guard%s on the way." % [_places[id]["name"], crew.size(), "" if crew.size() == 1 else "s"]}
 
@@ -187,24 +195,17 @@ func call_back() -> Dictionary:
 	return {"ok": true, "reason": "Called back."}
 
 func _let_go(gid: int) -> void:
-	var w = sim.workers[gid]
-	w.away = false
-	sim.groups.release(gid)
-	if w.health_status == "healthy" and w.role != "guard" and w.state == "guarding":
-		# Got a new job meanwhile: it starts now (a load is put away first).
-		w.route.clear()
-		if w.cargo > 0:
-			w.state = "waiting"
-			w._begin_return()
-		else:
-			w._start_role()
+	var g = sim.guards.by_id(gid)
+	if g != null:
+		g.away = false
+		g.route.clear()
 
 # --- on the way -----------------------------------------------------------------------------------
 func step(delta: float) -> void:
 	if trip.is_empty():
 		return
 	trip["time"] = float(trip["time"]) + delta
-	_leave_out_the_ill()
+	_leave_out_the_lost()
 	if trip.is_empty():
 		return
 	match str(trip["state"]):
@@ -217,10 +218,11 @@ func step(delta: float) -> void:
 		"home":
 			_step_home()
 
-## Whoever falls ill on the way (another system's doing) is off the trip. What was won is never lost with them.
-func _leave_out_the_ill() -> void:
+## Whoever falls on the way (an attack) is off the trip. What was won is never lost with them.
+func _leave_out_the_lost() -> void:
 	for gid in trip["members"].duplicate():
-		if sim.workers[gid].health_status != "healthy":
+		var g = sim.guards.by_id(gid)
+		if g == null or g.hp <= 0:
 			trip["members"].erase(gid)
 			_let_go(gid)
 	if trip["members"].is_empty():
@@ -231,7 +233,7 @@ func _leave_out_the_ill() -> void:
 func _step_out() -> void:
 	var there: Array = []
 	for gid in trip["members"]:
-		var w = sim.workers[gid]
+		var w = sim.guards.by_id(gid)
 		w.away = w.away or _near(w, trip["exit"])
 		if w.away:
 			there.append(gid)
@@ -243,7 +245,7 @@ func _step_out() -> void:
 	for gid in late:
 		_let_go(gid)
 	var id := str(trip["place"])
-	var result := predict(id, there.size())
+	var result := _judge(id, there)
 	trip["state"] = "away"
 	trip["time"] = 0.0
 	trip["won"] = result["won"]
@@ -253,13 +255,12 @@ func _step_out() -> void:
 		rests[id] = int(sim.clock.day_index()) + int(_rules()["rest_days"])
 	else:
 		worn[id] = int(worn.get(id, 0)) + int(result["group"])
-	sim.skills.add_xp("fight", mini(int(result["group"]), int(result["points"])) * int(_rules()["xp_per_point"]))
 
 func _step_home() -> void:
 	var out: Array = trip["members"].duplicate()
 	var slot := int(trip["crew"]) - out.size()
 	for gid in out:
-		var w = sim.workers[gid]
+		var w = sim.guards.by_id(gid)
 		if w.away and float(trip["time"]) >= GAP * float(slot):
 			w.away = false
 		slot += 1
@@ -277,15 +278,8 @@ func _arrive(gid: int) -> void:
 	_let_go(gid)
 	if int(trip["hurt"]) > 0:
 		trip["hurt"] = int(trip["hurt"]) - 1
-		var w = sim.workers[gid]
-		# The healthy floor may refuse: then nobody is hurt for this one.
-		if w.health_status == "healthy" and sim.faction.set_casualty(gid, "injured"):
-			if w.gather_node != "":
-				sim.fields.release(gid)
-				w.gather_node = ""
-			w.job = {}
-			w.casualty("injured")
-			sim.emit_event({"type": "worker_injured", "id": gid, "nest": -1, "clearing": true})
+		var g = sim.guards.by_id(gid)
+		g.hp = maxi(1, g.max_hp / 5)
 
 func _pay() -> void:
 	var id := str(trip["place"])
@@ -340,7 +334,7 @@ func snapshot() -> Dictionary:
 		return {}
 	var now := trip.duplicate(true)
 	if active():
-		now["away"] = trip["members"].filter(func(gid): return sim.workers[gid].away)
+		now["away"] = trip["members"].filter(func(gid): return sim.guards.by_id(gid).away)
 	return {"trip": now, "parts": parts.duplicate(), "fitted": fitted.duplicate(), "worn": worn.duplicate(), "rests": rests.duplicate(), "won": won.duplicate()}
 
 static func _counts(table: Variant, known: Array) -> bool:
@@ -351,7 +345,7 @@ static func _counts(table: Variant, known: Array) -> bool:
 			return false
 	return true
 
-static func valid_data(record: Variant, workers: Array, content: Dictionary) -> bool:
+static func valid_data(record: Variant, guard_ids: Array, content: Dictionary) -> bool:
 	if not record is Dictionary:
 		return false
 	if record.is_empty():
@@ -378,12 +372,12 @@ static func valid_data(record: Variant, workers: Array, content: Dictionary) -> 
 		return false
 	var seen := {}
 	for id in t["members"]:
-		if not id is int or id < 0 or id >= workers.size() or seen.has(id):
+		if not id is int or not guard_ids.has(id) or seen.has(id):
 			return false
 		seen[id] = true
 	return int(t["crew"]) >= t["members"].size()
 
-## After the people and the machines.
+## After the guards and the machines.
 func restore(record: Dictionary) -> void:
 	trip = record.get("trip", {}).duplicate(true)
 	parts = record.get("parts", {}).duplicate()
@@ -393,14 +387,14 @@ func restore(record: Dictionary) -> void:
 	won = record.get("won", {}).duplicate()
 	var gone: Array = trip.get("away", [])
 	trip.erase("away") # the people know it themselves
-	for w in sim.workers:
-		w.away = gone.has(w.recruit_id)
+	for g in sim.guards.units:
+		g.away = gone.has(g.id)
 	sync_machines()
 
 # --- data check -----------------------------------------------------------------------------------
 static func problem_in(content: Dictionary, goods: Dictionary) -> String:
 	var data: Dictionary = content["trips"]
-	for key in ["max_guards", "rest_days", "xp_per_point"]:
+	for key in ["max_guards", "rest_days", "members_per_hurt"]:
 		if not (data.get(key) is float or data.get(key) is int) or int(data[key]) < 1 or int(data[key]) > 100:
 			return "trips: bad " + key
 	if not data.get("parts") is Dictionary or not data.get("places") is Array or data["parts"].is_empty() or data["places"].is_empty():

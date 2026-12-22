@@ -155,7 +155,7 @@ func _draw() -> void:
 	# Nests you have seen and not cleared: ☠ and their strength word.
 	for nest in sim.nests.nests:
 		if not nest["cleared"] and town.is_revealed(nest["section"]):
-			_text(_screen(nest["center"]), "☠ " + CardData.strength_word(CardData.nest_points(world, nest)), 16, Color("#f8d4a9"))
+			_text(_screen(nest["center"]), "☠ %d" % sim.nests.alive(nest), 16, Color("#f8d4a9"))
 	# Villages: ⚑ + friendship pips once found; ? on the one the wanderer told you about.
 	var nb = sim.neighbors
 	for id in nb.order:
@@ -184,19 +184,16 @@ func _draw() -> void:
 		var edge := _screen(p + Vector3(reach, 0, 0))
 		draw_arc(c, c.distance_to(edge), 0.0, TAU, 64, Color(0.9, 0.85, 0.6, 0.22), 2.0, true)
 		_text(c, "⌂", 18)
-	# Guards that follow the hero: one dot at their middle.
-	var groups = sim.get("groups")
-	if groups != null and groups.has_method("order_of"):
-		var sum := Vector3.ZERO
-		var count := 0
-		for w in sim.workers:
-			if groups.members.has(w.recruit_id) and groups.order_of(int(groups.members[w.recruit_id])) == "follow" and w.health_status != "dead":
-				sum += w.position
-				count += 1
-		if count > 0:
-			var g := _screen(sum / float(count))
-			draw_circle(g, 7.0, Color("#101f1b"))
-			draw_circle(g, 5.0, Color("#8fd3ff"))
+	# Your guards, and attackers wherever they are.
+	for g in sim.guards.ready():
+		var c := _screen(g.position)
+		draw_circle(c, 6.0, Color("#101f1b"))
+		draw_circle(c, 4.5, Color("#8fd3ff"))
+	for u in sim.raids.units:
+		if u.is_alive():
+			var c := _screen(u.position)
+			draw_circle(c, 7.0, Color("#101f1b"))
+			draw_circle(c, 5.0, Color("#ff6b5e"))
 	# The hero.
 	var hero := _screen(sim.hero.position)
 	draw_circle(hero, 9.0, Color("#101f1b"))

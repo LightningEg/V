@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Trade (owner, 2026-12-22: "the menus are not simple at all, especially trading"). One sheet, pictures first:
 ##  * your coins and how many trades are running;
 ##  * the stall, while the hero stands at a village (neighbor_panel.gd);
-##  * one card per village: hearts, its big order (goods, gifts, coins) with the one next step, and the trades
+##  * one card per village: hearts, its big order (goods, coins) with the one next step, and the trades
 ##    that go there; "+" makes a new trade with it: tap what to sell and what to buy, start.
 ## The finer settings (second village, price, coins to keep, which Trader) sit behind More in the editor.
 ## Everything about an order comes from sim.village_orders.view(id).
@@ -37,7 +37,6 @@ var _sim
 var header: HBoxContainer
 var coins_label: Label
 var routes_label: Label
-var gifts_box: HBoxContainer
 var start_box: VBoxContainer
 ## One card per opened village: its order and its trades.
 var routes_box: VBoxContainer
@@ -70,9 +69,6 @@ func _ready() -> void:
 	header=Kit.row(col,6)
 	header.name="TradeHeader"
 	coins_label=Kit.coins(header,"0",Kit.COIN,22).get_child(1)
-	Kit.space(header)
-	gifts_box=Kit.row(header,14)
-	gifts_box.name="Gifts"
 	Kit.space(header)
 	routes_label=Kit.amount(header,load("res://assets/ui/icons/tabs/trade.svg"),"",Kit.QUIET,16).get_child(1)
 	message=Kit.label(col,"",16,Kit.WARN,true)
@@ -215,7 +211,7 @@ func refresh(world,show_panel: bool) -> void:
 	var orders:={}
 	for id in Draft.opened_villages(nb):
 		orders[id]=sim.village_orders.view(id)
-	var key:=str([orders,sim.village_orders.gifts,stall_view.visible,crew,nb.routes,estimates,status,preview,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,more_open,sim.settlement.revision,nb.friendship,sim.trade_post.lists,_floor,slots,prices,nb.routes.map(func(r): return nb.route_report(int(r["id"]))),Draft.opened_villages(nb)])
+	var key:=str([orders,stall_view.visible,crew,nb.routes,estimates,status,preview,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,more_open,sim.settlement.revision,nb.friendship,sim.trade_post.lists,_floor,slots,prices,nb.routes.map(func(r): return nb.route_report(int(r["id"]))),Draft.opened_villages(nb)])
 	if key==_key:
 		return
 	_key=key
@@ -224,7 +220,6 @@ func refresh(world,show_panel: bool) -> void:
 	routes_box.visible=listing
 	editor_box.visible=not listing
 	header.visible=listing
-	_build_gifts(sim)
 	_build_start(nb,slots)
 	_build_villages(sim,nb,orders,estimates,status,nb.trade_routes_used()<slots)
 	_build_editor(sim,nb,preview)
@@ -244,25 +239,6 @@ func _build_start(nb,slots: int) -> void:
 		Kit.button(card,"Open map",func(): open_map.emit(),true)
 	else:
 		Kit.button(card,"Build a Trading post",func(): open_post.emit(),true)
-
-## The gifts you own, and those a village you know can give.
-func _build_gifts(sim) -> void:
-	Kit.clear(gifts_box)
-	var orders=sim.village_orders
-	var kinds: Array=orders.gifts.keys()
-	for id in Draft.opened_villages(sim.neighbors):
-		var kind: String=orders.gift_of(id)
-		if kind!="" and not kinds.has(kind):
-			kinds.append(kind)
-	kinds.sort()
-	for kind in kinds:
-		Kit.amount(gifts_box,gift_art(kind),str(int(orders.gifts.get(kind,0))),Kit.TEXT,18,24,gift_color(sim,kind)).name="Gift_"+str(kind)
-
-static func gift_art(kind: String) -> Texture2D:
-	return load("res://assets/ui/icons/gifts/%s.svg" % kind)
-
-static func gift_color(sim,kind: String) -> Color:
-	return Color(str(sim.village_orders.gift_def(kind).get("color","#ffffff")))
 
 ## One card per opened village: its order on top, then the trades that go there first.
 func _build_villages(sim,nb,orders: Dictionary,estimates: Dictionary,status: Dictionary,slot_free: bool) -> void:
@@ -338,7 +314,7 @@ func _order_steps(card: Control,sim,id: String,view: Dictionary) -> void:
 static func order_choice(parent: Control,sim,view: Dictionary,pick: Callable) -> void:
 	var other: Dictionary=view.get("alt",{})
 	if other.is_empty():
-		order_row(parent,sim,view,str(view["gift"]))
+		order_row(parent,view)
 		return
 	for offered in [view,other]:
 		var chosen: bool=offered==view
@@ -353,14 +329,14 @@ static func order_choice(parent: Control,sim,view: Dictionary,pick: Callable) ->
 		if not chosen:
 			b.pressed.connect(pick)
 		parent.add_child(b)
-		var inside:=order_row(b,sim,offered,str(view["gift"]))
+		var inside:=order_row(b,offered)
 		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,8)
 		var fit:=func(): b.custom_minimum_size.y=maxf(54,inside.get_combined_minimum_size().y+16)
 		inside.minimum_size_changed.connect(fit)
 		fit.call()
 
-## metal 4/10  tools 0/3  →  3 gifts  315 coins, as pictures; a thin bar under each good.
-static func order_row(parent: Control,sim,offered: Dictionary,gift: String) -> HBoxContainer:
+## metal 4/10  tools 0/3  →  315 coins, as pictures; a thin bar under each good.
+static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 	var line:=Kit.row(parent,14)
 	line.name="Order"
 	for row in offered["lines"]:
@@ -382,7 +358,6 @@ static func order_row(parent: Control,sim,offered: Dictionary,gift: String) -> H
 		box.add_child(bar)
 		Kit.label(box,Kit.words(str(row["good"])),15,Kit.QUIET).name="Name"
 	Kit.label(line,"→",20,Kit.QUIET)
-	Kit.amount(line,gift_art(gift),str(int(offered["gifts"])),Kit.TEXT,19,28,gift_color(sim,gift)).name="OrderGifts"
 	Kit.coins(line,str(int(offered["coins"])),Kit.COIN,18).name="OrderCoins"
 	return line
 

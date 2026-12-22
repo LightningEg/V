@@ -81,7 +81,7 @@ func neighbor_trade(action: String, id: String, good: String, qty: int) -> Dicti
 
 ## Trade sheet commands: village orders (order), routes (jobs), the coin floor and a good's price rule (market).
 func routes_command(command: Dictionary) -> void:
-	if world.encounter_active or world.guide_open or (world.paused_game and not world._planning_available()):
+	if world.guide_open or (world.paused_game and not world._planning_available()):
 		return
 	var result: Dictionary = world._run_command(command)
 	var reason := str(result.get("reason", ""))

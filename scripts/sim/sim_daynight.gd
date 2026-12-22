@@ -223,7 +223,7 @@ func early_bird_awake(worker) -> bool:
 	return worker.survivor_trait == "early_bird" and sim.clock.night_progress() < sim.housing.trait_effect(worker, "night_fraction")
 
 func may_work(worker) -> bool:
-	if not night_sleep or not is_night() or worker.requested_role == "guard":
+	if not night_sleep or not is_night():
 		return true
 	if early_bird_awake(worker):
 		return true

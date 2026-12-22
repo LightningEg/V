@@ -32,7 +32,9 @@ const SCRIPTS := {
 	"tailor": preload("res://scripts/view/look/buildings/tailor.gd"),
 	"barracks": preload("res://scripts/view/look/buildings/barracks.gd"),
 	"armoury": preload("res://scripts/view/look/buildings/armoury.gd"),
-	"feast_table": preload("res://scripts/view/look/buildings/feast_table.gd"),
+	"wall": preload("res://scripts/view/look/buildings/wall.gd"),
+	"gate": preload("res://scripts/view/look/buildings/gate.gd"),
+	"guard_tower": preload("res://scripts/view/look/buildings/guard_tower.gd"),
 }
 ## The plot of n cells is a little smaller than n * 2 m (settlement footprints leave a gap).
 const CELL := 2.0

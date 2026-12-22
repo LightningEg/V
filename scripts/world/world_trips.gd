@@ -17,18 +17,18 @@ func setup() -> void:
 	world.add_child(panel)
 	panel.command.connect(run)
 	panel.most_now = func(): return world.sim.trips.most()
-	panel.open_people.connect(func(): world.set_management(true, "faction"))
+	panel.open_people.connect(func(): world.set_management(true, "gear"); world.gear_panel.show_guards())
 
 func update_view() -> void:
 	panel.refresh(world.sim, world.management_open and world.hud.management_tab == "trips")
 	# In the menu once there is somebody to send.
-	world.hud.menu_buttons["trips"].visible = world.sim.trips.active() or not world.sim.trips.parts.is_empty() or not world.sim.groups.guard_ids().is_empty()
+	world.hud.menu_buttons["trips"].visible = world.sim.trips.active() or not world.sim.trips.parts.is_empty() or not world.sim.guards.units.is_empty()
 	TripLook.camp(world, world.sim.trips.trip)
 	TripLook.parts(world.sim, world.building_root)
 
 func run(command: Dictionary) -> Dictionary:
-	if world.encounter_active or world.guide_open:
-		return {"ok": false, "reason": "After the fight."}
+	if world.guide_open:
+		return {"ok": false, "reason": "Close the guide first."}
 	var result: Dictionary = world._run_command(command)
 	if result.get("ok", false):
 		world.sound.feedback("complete" if str(command.get("action", "")) == "fit" else "deposit")

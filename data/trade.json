@@ -272,7 +272,6 @@
     "credit_floor": 0.33,
     "types": {
       "lumber": {
-        "gift": "acorn",
         "goods": [
           "medicine",
           "bread",
@@ -288,7 +287,6 @@
         ]
       },
       "forge": {
-        "gift": "ember",
         "goods": [
           "planks",
           "fuel",
@@ -308,7 +306,6 @@
         ]
       },
       "farm": {
-        "gift": "sunflower",
         "goods": [
           "planks",
           "fuel",
@@ -324,20 +321,7 @@
         ]
       }
     },
-    "gifts_def": {
-      "acorn": {
-        "name": "Acorn",
-        "color": "#c99a5b"
-      },
-      "ember": {
-        "name": "Ember",
-        "color": "#f08a4b"
-      },
-      "sunflower": {
-        "name": "Sunflower",
-        "color": "#f2cf4a"
-      }
-    }
+    "bonus_coins": 12
   },
   "_note": "V2 Frontier & Trade on main (2026-12-10): Traders (people) run every route; no carts. Friendship stays in neighbors.json (M4-07). Price words use the stall bands (0.85 / 1.15)."
 }

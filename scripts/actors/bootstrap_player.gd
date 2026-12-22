@@ -19,13 +19,24 @@ var manual_intent := Vector2.ZERO
 var touch_intent := Vector2.ZERO
 var input_locked := false
 var guided_direction := Vector3.ZERO
-var _tool: Node3D
-var _tool_time := 0.0
-var _ranged_visual: Node3D
-var _armor_visual: Node3D
+const PeopleLook=preload("res://scripts/view/look/people_look.gd")
+const GearLook=preload("res://scripts/view/look/gear_look.gd")
 var _large_pack: Node3D
-var _melee_visual: Node3D
 var _equipment_key:=""
+var _weapon:="machete"
+## "" or what the hero does with both hands where they stand: "operate", "build".
+var task:=""
+## Seconds the tool of the last bit of gathering stays in the hand.
+var _tool_time:=0.0
+var _shown_tool:=""
+var _swings:=0
+var _heading:=0.0
+var _aim:=0.0
+var _flash:=0.0
+var _back:=false
+## The view runs a little ahead of the ten steps a second; what a new step corrects fades out in a blink.
+var _seen_hero:=Vector3.INF
+var _offset:=Vector3.ZERO
 
 static func install_actions() -> void:
 	for spec in [["move_left", [KEY_A, KEY_LEFT]], ["move_right", [KEY_D, KEY_RIGHT]], ["move_up", [KEY_W, KEY_UP]], ["move_down", [KEY_S, KEY_DOWN]], ["attack", [KEY_SPACE]]]:
@@ -44,9 +55,49 @@ func face(direction: Vector3) -> void:
 		hero.face(flat)
 		rotation.y = atan2(-facing.x, -facing.z)
 
-func swing_tool() -> void:
-	_tool_time = 0.22
+## One bit of gathering: the arms swing the right tool, the legs go on.
+func gather(kind: String) -> void:
+	var view:=_model()
+	if view==null or view.arms()==null or view.arms().striking():
+		return
+	_tool_time=0.9
+	_hold({"wood":"axe","scrap":"pick"}.get(kind,"none"))
+	view.arms().lean=0.0
+	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",0.08,0.45)
 
+## A blow or a shot that lands in `windup` seconds. True when it comes from the other side (blades alternate).
+func strike(look: String,windup: float,recover: float) -> bool:
+	_tool_time=0.0
+	_hold(_weapon)
+	_swings+=1
+	var back:=look=="slash" and _swings%2==0
+	var view:=_model()
+	if view!=null and view.arms()!=null:
+		view.arms().lean=8.0 if look=="slash" else 0.0
+		view.arms().strike("attack_melee" if look=="slash" else "attack_ranged",windup,recover,back,(-1.0 if back else 1.0) if look=="slash" else 0.0)
+	return back
+
+func hurt(from: Vector3) -> void:
+	_flash=0.1
+	var view:=_model()
+	if view!=null and view.arms()!=null:
+		view.arms().flinch((hero.position-from).rotated(Vector3.UP,-rotation.y-PI),1.0)
+		view.flash(true)
+
+## Where a gun's barrel ends.
+func muzzle() -> Vector3:
+	return (_model().hand() if _model()!=null else global_position)+hero.facing*0.55+Vector3(0,0.06,0)
+
+func _model() -> ActorModel:
+	return _figure as ActorModel
+
+func _hold(tool: String) -> void:
+	var view:=_model()
+	if view==null or tool==_shown_tool:
+		return
+	_shown_tool=tool
+	view.set_meta("weapon",tool)
+	PeopleLook.refresh(view)
 
 func _ready() -> void:
 	install_actions()
@@ -106,29 +157,6 @@ func _ready() -> void:
 	nose.material_override = dark
 	add_child(nose)
 	nose.hide()
-	_tool = Node3D.new()
-	_tool.position = Vector3(0.45, 0.05, 0)
-	add_child(_tool)
-	var handle := MeshInstance3D.new()
-	var shaft := BoxMesh.new()
-	shaft.size = Vector3(0.075, 0.65, 0.075)
-	handle.mesh = shaft
-	handle.position.y = 0.15
-	handle.material_override = dark
-	_tool.add_child(handle)
-	var blade := MeshInstance3D.new()
-	var head := BoxMesh.new()
-	head.size = Vector3(0.33, 0.18, 0.11)
-	blade.mesh = head
-	blade.position.y = 0.46
-	blade.material_override = material
-	_tool.add_child(blade)
-	_melee_visual=Node3D.new()
-	_tool.add_child(_melee_visual)
-	_tool.remove_child(handle)
-	_tool.remove_child(blade)
-	_melee_visual.add_child(handle)
-	_melee_visual.add_child(blade)
 	_create_equipment()
 
 static func planar_direction(input: Vector2) -> Vector3:
@@ -154,69 +182,98 @@ func place(point: Vector3) -> void:
 	velocity = Vector3.ZERO
 	global_position = point
 
-## Show the hero at its authoritative sim position, extrapolated by the partial step.
-func sync_view(ahead_seconds: float = 0.0) -> void:
+## Show the hero at its authoritative sim position, extrapolated by the partial step. With `delta` the small
+## correction every new step brings (a turn, a wall, a push) is spread over a few frames instead of a jump.
+func sync_view(ahead_seconds: float = 0.0, delta: float = 0.0) -> void:
 	velocity = hero.velocity
-	global_position = hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
-	if hero.facing.length_squared() > 0.0001:
-		rotation.y = atan2(-facing.x, -facing.z)
+	var target := hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
+	if delta > 0.0:
+		if _seen_hero.is_finite() and hero.position != _seen_hero:
+			_offset = global_position - target
+			if _offset.length() > 1.2:
+				_offset = Vector3.ZERO
+		_offset *= exp(-delta * 16.0)
+		target += _offset
+	else:
+		_offset = Vector3.ZERO
+	_seen_hero = hero.position
+	global_position = target
+	_turn(delta)
 	_pose_figure()
 
-func _physics_process(delta: float) -> void:
+## The legs go where the hero goes, the upper body looks at whoever is being hit; stepping back runs backward.
+func _turn(delta: float) -> void:
+	if hero.facing.length_squared() <= 0.0001:
+		return
+	var look := atan2(-facing.x, -facing.z)
+	var legs := look
+	_back = false
+	if hero.attacking() and Vector2(hero.velocity.x, hero.velocity.z).length() > 0.4:
+		legs = atan2(-hero.velocity.x, -hero.velocity.z)
+		if absf(angle_difference(legs, look)) > PI * 0.5:
+			legs += PI
+			_back = true
+	var ease_in := 1.0 - exp(-delta * 16.0) if delta > 0.0 else 1.0
+	_heading = lerp_angle(_heading, legs, ease_in)
+	_aim = lerpf(_aim, clampf(angle_difference(_heading, look), -1.5, 1.5) if hero.attacking() else 0.0, ease_in)
+	rotation.y = _heading
+	var view := _model()
+	if view != null and (absf(_aim) > 0.01 or view._layer != null):
+		view.arms().aim = _aim
+
+func _process(delta: float) -> void:
+	if _flash > 0.0:
+		_flash -= delta
+		if _flash <= 0.0 and _model() != null:
+			_model().flash(false)
+	if _tool_time > 0.0:
+		_tool_time -= delta
+		if _tool_time <= 0.0:
+			_hold(_weapon)
+
+func _physics_process(_delta: float) -> void:
 	manual_intent = Vector2.ZERO if input_locked else (Input.get_vector("move_left", "move_right", "move_up", "move_down") + touch_intent).limit_length(1.0)
 	var direction := planar_direction(manual_intent)
 	if direction.length_squared() < 0.001 and not input_locked:
 		direction = guided_direction.limit_length(1.0)
 	else:
 		guided_direction = Vector3.ZERO
-	_tool_time = maxf(0.0, _tool_time - delta)
-	if _tool != null:
-		_tool.rotation.x = -sin(_tool_time / 0.22 * PI) * 1.5
 	# Intent only: the sim moves the hero on its next fixed step.
 	hero.direction = direction
 
 func _create_equipment() -> void:
-	_ranged_visual=Node3D.new()
-	_tool.add_child(_ranged_visual)
-	Art.box(_ranged_visual,"Receiver",Vector3(0.12,0.16,0.37),Vector3(0,0.13,-0.16),Color("#354843"))
-	Art.box(_ranged_visual,"Barrel",Vector3(0.065,0.07,0.35),Vector3(0,0.15,-0.48),Color("#727f77"))
-	Art.box(_ranged_visual,"Stock",Vector3(0.11,0.14,0.21),Vector3(0,0.12,0.12),Color("#91784f"))
-	_armor_visual=Node3D.new()
-	# Gear hangs on the node (not the model) so it never inherits the rig's flip/scale.
 	var model_rig:=_figure is ActorModel
-	(self if model_rig else _figure).add_child(_armor_visual)
-	if model_rig:
-		_armor_visual.position.y=-0.75
-	Art.box(_armor_visual,"ChestPlate",Vector3(0.40,0.34,0.06),Vector3(0,0.83,-0.19),Color("#647c7a"))
-	Art.box(_armor_visual,"PlateStripe",Vector3(0.32,0.055,0.065),Vector3(0,0.90,-0.22),Color("#d1b87d"))
 	_large_pack=Node3D.new()
 	(self if model_rig else _figure).add_child(_large_pack)
 	if model_rig:
 		_large_pack.position.y=-0.75
 	Art.box(_large_pack,"HaulerFrame",Vector3(0.46,0.53,0.24),Vector3(0,0.85,0.31),Color("#5c6d52"))
 	Art.box(_large_pack,"HaulerRoll",Vector3(0.48,0.15,0.22),Vector3(0,1.16,0.31),Color("#c2aa74"))
-	set_equipment("standard","melee",false)
+	set_equipment("standard","machete","","")
 
-func set_equipment(bag: String,weapon: String,armored: bool) -> void:
-	var key: String="%s/%s/%s" % [bag,weapon,armored]
-	if _equipment_key==key or _ranged_visual==null:
+## What is worn shows: the bag, the weapon in the hand, armour and shoes (kinds of data/combat.json, "" = none).
+func set_equipment(bag: String,weapon: String,armour: String,shoes: String) -> void:
+	var key: String="%s/%s/%s/%s" % [bag,weapon,armour,shoes]
+	if _equipment_key==key or _large_pack==null:
 		return
 	_equipment_key=key
-	_melee_visual.visible=weapon!="ranged"
-	_ranged_visual.visible=weapon=="ranged"
-	_armor_visual.visible=armored
 	_large_pack.visible=bag=="hauler"
+	_weapon=weapon
+	if _model()!=null:
+		GearLook.hero(_figure,armour,shoes)
+		if _tool_time<=0.0:
+			_hold(weapon)
 
 func _pose_figure() -> void:
 	if _figure is ActorModel:
 		var view:=_figure as ActorModel
 		view.rotation.y=PI  # the node already turns toward facing; the rig faces +Z
-		var moving: bool=Vector2(hero.velocity.x,hero.velocity.z).length()>0.4
-		if hero.attack_phase=="windup" or hero.attack_phase=="recovery":
-			view.play("attack_ranged" if _equipment_key.contains("ranged") else "attack_melee",1.4)
-		elif moving:
-			var loco: Array=view.locomotion(Vector2(hero.velocity.x,hero.velocity.z).length(),false)
-			view.play(loco[0],loco[1])
+		var pace:=Vector2(hero.velocity.x,hero.velocity.z).length()
+		if pace>0.4:
+			var loco: Array=view.locomotion(pace,false)
+			view.play(loco[0],-loco[1] if _back else loco[1])
+		elif task!="" and not hero.attacking() and _tool_time<=0.0:
+			view.play(task)
 		else:
 			view.play("idle")
 	else:

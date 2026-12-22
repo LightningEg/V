@@ -23,14 +23,16 @@ var base_auto := 0.0
 var auto_rate := 0.0
 ## Some level of this building runs by itself (only those get the skill rates).
 var can_run_alone := false
-## Skills (set by sim_skills, not saved here): Self-starters, Big works, Both ways, Fine works.
+## Skills (set by sim_skills, not saved here): Self-starters, Big works, Careful work, Fine works.
 var early := false
 var mass := false
-var both := false
+var careful := false
 var extra := false
 const EARLY_RATE := 0.25
 const MASS_RATE := 0.5
 ## Goods Fine works makes more of.
+## Careful work: every fourth batch uses no goods.
+const CAREFUL_EVERY := 4
 const FINE_GOODS := ["tools", "components", "clothes", "steel", "furniture"]
 var work_seconds := 2.0
 ## A part Guards brought home (sim_trips; not saved here): faster, an extra person's work, or more from every n-th batch.
@@ -38,13 +40,7 @@ var part := ""
 var part_speed := 1.0
 var part_own := 0.0
 var part_every := 0
-## The player's choice for this machine from level 2 on (buildings.json `specials`): "fast" works quicker,
-## "thrifty" needs no goods for every third batch, "alone" does twice as much by itself. "" = none.
-## `work_seconds` and `auto_rate` stay the plain figures; use batch_seconds() and own_rate().
-var special := ""
-var specials: Array = []
-var special_rules: Dictionary = {}
-## Batches paid for since the last free one (thrifty).
+## Batches paid for since the last free one (Careful work).
 var spared := 0
 var reach := 1.3
 var input_capacity := 10
@@ -82,44 +78,14 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 	var station = load("res://scripts/sim/sim_station.gd").new()
 	station.configure("%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y], building["kind"], building["anchor"], building["access"], level, recipe, float(config["stations"]["reach"]))
 	station.footprint = building["rect"]
-	station.specials = spec.get("specials", [])
-	station.special_rules = config["content"]["buildings"].get("specials", {})
 	station.can_run_alone = spec["levels"].any(func(row): return float(row.get("auto", 0.0)) > 0.0)
 	return station
 
-static func specials_problem(content: Dictionary) -> String:
-	var rules: Variant = content["buildings"].get("specials", {})
-	if not rules is Dictionary:
-		return "buildings: bad specials"
-	for id in rules:
-		var rule: Variant = rules[id]
-		if not rule is Dictionary or not rule.get("name") is String or not rule.get("icon") is String or not rule.get("text") is String:
-			return "buildings.specials.%s: name, icon and text" % id
-		if float(rule.get("speed", 1.0)) < 1.0 or float(rule.get("speed", 1.0)) > 3.0 or float(rule.get("own", 1.0)) < 1.0 or float(rule.get("own", 1.0)) > 3.0 or (rule.has("every") and int(rule["every"]) < 2):
-			return "buildings.specials.%s: bad figures" % id
-	for b in content["buildings"]["buildings"]:
-		if not b.has("specials"):
-			continue
-		var offers: Variant = b["specials"]
-		if not offers is Array or offers.size() != 2 or offers[0] == offers[1] or not rules.has(offers[0]) or not rules.has(offers[1]) or not b.has("station"):
-			return "buildings.%s: a machine offers two different specials" % b["id"]
-		if b["levels"].size() < 2 or float(b["levels"][1].get("auto", 0.0)) <= 0.0:
-			return "buildings.%s: specials need a level 2 that runs by itself" % b["id"]
-	return ""
-
-func _rule(key: String, usual: float) -> float:
-	if both and can_specialise():
-		for choice in specials:
-			if special_rules[choice].has(key):
-				return float(special_rules[choice][key])
-		return usual
-	return float(special_rules[special].get(key, usual)) if special != "" else usual
-
 ## The skills that change how a machine runs. What lies in it and the batch in work stay as they are.
-func set_skills(self_starters: bool, big_works: bool, both_ways: bool, fine_works: bool) -> void:
+func set_skills(self_starters: bool, big_works: bool, careful_work: bool, fine_works: bool) -> void:
 	early = self_starters
 	mass = big_works
-	both = both_ways
+	careful = careful_work
 	extra = fine_works
 	_refresh_auto()
 
@@ -135,32 +101,18 @@ func set_part(id: String, rule: Dictionary) -> void:
 	part_every = int(rule.get("every", 0))
 
 func speed() -> float:
-	return _rule("speed", 1.0) * part_speed
+	return part_speed
 
 func batch_seconds() -> float:
 	return work_seconds / speed()
 
-## How many Makers it is worth with nobody there, the choice counted.
+## How many Makers it is worth with nobody there, its part counted.
 func own_rate() -> float:
-	return auto_rate * _rule("own", 1.0) + part_own
+	return auto_rate + part_own
 
-## The share of its goods it really uses (thrifty: two batches of three are paid for).
+## The share of its goods it really uses.
 func input_share() -> float:
-	var every := _rule("every", 0.0)
-	return (every - 1.0) / every if every > 0.0 else 1.0
-
-func can_specialise() -> bool:
-	return not specials.is_empty() and base_auto > 0.0
-
-## Free and any time. What lies in the machine and the batch in work stay as they are.
-func set_special(choice: String) -> bool:
-	if choice != "" and not (can_specialise() and specials.has(choice)):
-		return false
-	if choice != special:
-		special = choice
-		if not both:
-			spared = 0
-	return true
+	return float(CAREFUL_EVERY - 1) / float(CAREFUL_EVERY) if careful else 1.0
 
 func configure(station_id: String, building_kind: String, building_anchor: Vector2i, access: Vector3, level: Dictionary, recipe: Dictionary, reach_distance: float) -> void:
 	id = station_id
@@ -225,9 +177,6 @@ func apply_level(level: Dictionary) -> void:
 	output_capacity = int(level["output_capacity"])
 	base_auto = float(level.get("auto", 0.0))
 	_refresh_auto()
-	if base_auto <= 0.0:
-		special = ""
-		spared = 0
 
 ## Share of the input buffer one good may fill, so a multi-input recipe can never be
 ## starved by one good filling the whole buffer.
@@ -305,9 +254,8 @@ func output_fits() -> bool:
 
 ## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
 ## work (`season` slows a self-running farm the way it slows its people).
-## `treats`: the part of `operators` that comforts at home and a feast add. It counts even when every spot is taken.
-func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, treats: float = 0.0) -> void:
-	var active := minf(operators - treats, float(spots)) + treats + own_rate() * season + hero
+func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -> void:
+	var active := minf(operators, float(spots)) + own_rate() * season + hero
 	if active <= 0.0:
 		state = "no_operator"
 	elif at_limit:
@@ -319,7 +267,7 @@ func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, t
 	else:
 		state = "working"
 		progress += dt * active * speed()
-		var free_at := int(_rule("every", 0.0)) - 1
+		var free_at := CAREFUL_EVERY - 1 if careful else 0
 		while progress >= work_seconds and has_inputs() and output_fits():
 			progress -= work_seconds
 			if free_at > 0 and spared >= free_at:
@@ -356,8 +304,7 @@ func fact_shares() -> Dictionary:
 
 func snapshot() -> Dictionary:
 	var out := {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate(), "recipe": recipe_id}
-	if special != "" or spared > 0:
-		out["special"] = special
+	if spared > 0:
 		out["spared"] = spared
 	return out
 
@@ -391,17 +338,10 @@ func restore(data: Dictionary) -> bool:
 		return false
 	if not STATES.has(str(data.get("state"))):
 		return false
-	var choice: Variant = data.get("special", "")
 	var paid: Variant = data.get("spared", 0)
-	if not choice is String or not paid is int or int(paid) < 0 or int(paid) > 100:
+	if not paid is int or int(paid) < 0 or int(paid) > 100:
 		return false
-	if not set_special(choice):
-		set_special("") # this machine no longer offers it: the town still loads
-	# With Both ways a machine counts towards a free batch without a choice.
-	var every := 0
-	for offer in specials if can_specialise() else []:
-		every = maxi(every, int(special_rules[offer].get("every", 0)))
-	spared = mini(int(paid), maxi(0, every - 1))
+	spared = mini(int(paid), CAREFUL_EVERY - 1)
 	for key in ["consumed", "produced"]:
 		var totals: Variant = data.get(key, {})
 		if not totals is Dictionary:

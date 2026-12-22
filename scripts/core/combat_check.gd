@@ -1,0 +1,73 @@
+extends RefCounted
+## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
+const LOOKS := ["slash", "spread", "shot"]
+const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0], "ammo_room": [1.0, 500.0]}
+
+static func _num(v: Variant, lo: float, hi: float) -> bool:
+	return (v is int or v is float) and is_finite(float(v)) and float(v) >= lo and float(v) <= hi
+
+static func _cost(v: Variant, goods: Dictionary) -> bool:
+	return v is Dictionary and not v.is_empty() and v.keys().all(func(good): return goods.has(good) and goods[good]["ledger"] and _num(v[good], 1, 200) and fmod(float(v[good]), 1.0) == 0.0)
+
+static func _figures(row: Variant, ranges: Dictionary) -> String:
+	if not row is Dictionary:
+		return "a record"
+	for key in ranges:
+		if not _num(row.get(key), ranges[key][0], ranges[key][1]):
+			return key
+	return ""
+
+static func problem(content: Dictionary, goods: Dictionary) -> String:
+	var data: Dictionary = content["combat"]
+	var bad := ""
+	for part in ["hero", "people", "weapons", "armour", "shoes", "enemies", "guards", "structures", "raids"]:
+		if not data.get(part) is Dictionary:
+			return "combat: missing " + part
+	for id in data["weapons"]:
+		var w: Dictionary = data["weapons"][id]
+		bad = _figures(w, {"damage": [1, 500], "reach": [0.5, 20], "arc": [0, 360], "windup": [0.02, 2], "recover": [0.05, 5], "ammo": [0, 5], "push": [0, 6], "wear": [1, 5000]})
+		if bad != "" or not LOOKS.has(w.get("look")) or not w.get("name") is String or not w.get("icon") is String or not w.get("guard") is bool or not _cost(w.get("cost"), goods):
+			return "combat.weapons.%s: %s" % [id, bad if bad != "" else "look, name, icon, guard and cost"]
+	for part in ["armour", "shoes"]:
+		for id in data[part]:
+			var item: Dictionary = data[part][id]
+			bad = _figures(item, {"wear": [1, 5000], "block" if part == "armour" else "speed": [0.01, 0.9] if part == "armour" else [1.0, 1.6]})
+			if bad != "" or not item.get("name") is String or not item.get("icon") is String or not _cost(item.get("cost"), goods):
+				return "combat.%s.%s: %s" % [part, id, bad if bad != "" else "name, icon and cost"]
+	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
+		return "combat.enemies: walkers come from the start"
+	for id in data["enemies"]:
+		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 5], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600], "weight": [0.01, 10]})
+		if bad != "":
+			return "combat.enemies.%s: %s" % [id, bad]
+	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
+	for id in data["guards"]:
+		var g: Dictionary = data["guards"][id]
+		bad = _figures(g, {"hp": [1, 5000], "speed": [0.5, 8], "reach": [0.1, 4], "damage": [0.05, 5], "strength": [1, 50]})
+		if bad != "" or not g.get("name") is String or not g.get("text") is String or not g.get("icon") is String or not _cost(g.get("cost"), goods) or not _num(g.get("coins", 0), 0, 10000):
+			return "combat.guards.%s: %s" % [id, bad if bad != "" else "name, text, icon, cost and coins"]
+		if not bool(data["weapons"].get(g.get("gun"), {}).get("guard", false)) or (g.has("from") and not villages.has(g["from"])):
+			return "combat.guards.%s: a gun guards may carry, from a known village" % id
+	for id in data["structures"]:
+		if not _num(data["structures"][id], 0, 100000):
+			return "combat.structures.%s" % id
+	bad = _figures(data["structures"], {"default": [1, 100000], "hq": [1, 100000], "level": [0, 5], "mend": [0.001, 1]})
+	if bad != "":
+		return "combat.structures: " + bad
+	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500]})
+	if bad != "":
+		return "combat.raids: " + bad
+	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1]})
+	if bad == "":
+		bad = _figures(data["people"], {"hp": [1, 1000], "down_seconds": [1, 600], "keep_alive": [0, 50], "fear": [1, 50], "calm": [1, 60]})
+	if bad == "":
+		bad = _figures(data, {"repair_share": [0.05, 1], "guard_cap": [1, 40], "guard_sight": [1, 40]})
+	if bad != "":
+		return "combat: " + bad
+	for b in content["buildings"]["buildings"]:
+		if b["id"] == "guard_tower":
+			for level in b["levels"]:
+				bad = _figures(level, TOWER)
+				if bad != "":
+					return "buildings.guard_tower: " + bad
+	return ""

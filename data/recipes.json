@@ -10,7 +10,7 @@
       "outputs": {
         "planks": 1
       },
-      "work_seconds": 24.0,
+      "work_seconds": 12.0,
       "min_tier": "survivors"
     },
     {
@@ -22,7 +22,7 @@
       "outputs": {
         "fuel": 1
       },
-      "work_seconds": 24.0,
+      "work_seconds": 12.0,
       "min_tier": "survivors"
     },
     {
@@ -35,7 +35,7 @@
       "outputs": {
         "metal": 1
       },
-      "work_seconds": 40.0,
+      "work_seconds": 20.0,
       "min_tier": "settlers"
     },
     {
@@ -48,7 +48,7 @@
       "outputs": {
         "tools": 1
       },
-      "work_seconds": 48.0,
+      "work_seconds": 24.0,
       "min_tier": "settlers"
     },
     {
@@ -60,7 +60,7 @@
       "outputs": {
         "medicine": 1
       },
-      "work_seconds": 40.0,
+      "work_seconds": 20.0,
       "min_tier": "settlers"
     },
     {
@@ -72,7 +72,7 @@
       "outputs": {
         "food": 2
       },
-      "work_seconds": 32.0,
+      "work_seconds": 16.0,
       "min_tier": "settlers"
     },
     {
@@ -85,7 +85,7 @@
       "outputs": {
         "components": 1
       },
-      "work_seconds": 64.0,
+      "work_seconds": 32.0,
       "min_tier": "engineers"
     },
     {
@@ -107,7 +107,7 @@
       "outputs": {
         "water": 1
       },
-      "work_seconds": 24.0,
+      "work_seconds": 12.0,
       "min_tier": "survivors",
       "source": true
     },
@@ -198,7 +198,7 @@
       "outputs": {
         "stone": 1
       },
-      "work_seconds": 30.0,
+      "work_seconds": 15.0,
       "min_tier": "settlers",
       "source": true
     },
@@ -211,7 +211,7 @@
       "outputs": {
         "flax": 2
       },
-      "work_seconds": 32.0,
+      "work_seconds": 16.0,
       "min_tier": "settlers"
     },
     {
@@ -223,7 +223,7 @@
       "outputs": {
         "cloth": 1
       },
-      "work_seconds": 36.0,
+      "work_seconds": 18.0,
       "min_tier": "settlers"
     },
     {
@@ -236,7 +236,7 @@
       "outputs": {
         "bread": 2
       },
-      "work_seconds": 36.0,
+      "work_seconds": 18.0,
       "min_tier": "settlers"
     },
     {
@@ -249,7 +249,7 @@
       "outputs": {
         "gun_parts": 1
       },
-      "work_seconds": 56.0,
+      "work_seconds": 28.0,
       "min_tier": "settlers"
     },
     {
@@ -262,7 +262,7 @@
       "outputs": {
         "bricks": 2
       },
-      "work_seconds": 40.0,
+      "work_seconds": 20.0,
       "min_tier": "engineers"
     },
     {
@@ -274,7 +274,7 @@
       "outputs": {
         "clothes": 1
       },
-      "work_seconds": 48.0,
+      "work_seconds": 24.0,
       "min_tier": "engineers"
     },
     {
@@ -286,7 +286,7 @@
       "outputs": {
         "fuel": 2
       },
-      "work_seconds": 36.0,
+      "work_seconds": 18.0,
       "min_tier": "survivors",
       "skill": [
         "m_slow"
@@ -302,7 +302,7 @@
       "outputs": {
         "metal": 1
       },
-      "work_seconds": 40.0,
+      "work_seconds": 20.0,
       "min_tier": "settlers",
       "skill": [
         "g_melt"
@@ -318,7 +318,7 @@
       "outputs": {
         "medicine": 2
       },
-      "work_seconds": 56.0,
+      "work_seconds": 28.0,
       "min_tier": "settlers",
       "skill": [
         "g_broth",
@@ -335,7 +335,7 @@
       "outputs": {
         "steel": 1
       },
-      "work_seconds": 56.0,
+      "work_seconds": 28.0,
       "min_tier": "settlers",
       "skill": [
         "m_steel",
@@ -352,7 +352,7 @@
       "outputs": {
         "components": 2
       },
-      "work_seconds": 80.0,
+      "work_seconds": 40.0,
       "min_tier": "engineers",
       "skill": [
         "m_steel",
@@ -369,7 +369,7 @@
       "outputs": {
         "furniture": 1
       },
-      "work_seconds": 56.0,
+      "work_seconds": 28.0,
       "min_tier": "settlers",
       "skill": [
         "m_furn",

@@ -13,13 +13,11 @@ const MOST_HOUSES := 8
 const PEOPLE_PER_MACHINE := 15
 ## Never more Traders than one in this many people.
 const PEOPLE_PER_TRADER := 5
-## What a gift counts for when the prices of two skills are compared.
-const GIFT_WORTH := 60
 var bot
 ## false: always the cheapest open skill. true: the cheapest of the highest open row, so the town reaches the upper rows.
 var climb := false
-## What happened, in minutes: "make" -> [level 1, level 2, ..], skills [[minute, id]], orders [[minute, village, gifts]].
-var levels := {"make": [], "gather": [], "fight": [], "trade": []}
+const BRANCHES := ["make", "gather", "fight", "trade"]
+## What happened, in minutes: skills [[minute, id]], orders [[minute, village]].
 var learned: Array = []
 var orders: Array = []
 var hero_given := 0
@@ -47,7 +45,7 @@ func _minute(sim) -> float:
 ## Every decision of the bot.
 func act(sim) -> void:
 	_watch(sim)
-	if sim.clock.ticks % 50 != 0 or not sim.settlement.opening_complete(sim.faction.first_assigned):
+	if sim.clock.ticks % 50 != 0 or not bot.get_ref()._opened(sim):
 		return
 	_learn(sim)
 	_orders(sim)
@@ -59,9 +57,6 @@ func act(sim) -> void:
 		bot.get_ref().clearing_state = ""
 
 func _watch(sim) -> void:
-	for branch in levels:
-		while levels[branch].size() < sim.skills.level(branch):
-			levels[branch].append(_minute(sim))
 	for id in sim.village_orders.finished:
 		var n := int(sim.village_orders.finished[id])
 		if n > int(_finished.get(id, 0)):
@@ -75,8 +70,6 @@ func _price(sim, perk: Dictionary) -> int:
 	var total := 0
 	for good in perk["cost"]:
 		total += int(perk["cost"][good]) * int(sim.neighbors.goods_value.get(good, 1))
-	for kind in perk["gifts"]:
-		total += int(perk["gifts"][kind]) * GIFT_WORTH
 	return total
 
 func _before(sim, perk: Dictionary, other: Dictionary) -> bool:
@@ -89,27 +82,26 @@ func _before(sim, perk: Dictionary, other: Dictionary) -> bool:
 func _learn(sim) -> void:
 	_wants_goods = []
 	_skill_cost = {}
-	if sim.skills.points() <= 0:
-		_count("no star")
-		return
 	var best := {}
 	var target := {}
-	for branch in levels:
+	for branch in BRANCHES:
 		for perk in sim.skills.view(branch)["perks"]:
 			if perk["learned"] or perk["twin"]:
 				continue
 			if perk["block"] == "" and _before(sim, perk, best):
 				best = perk
-			if perk["block"] in ["goods", "gifts"] and _before(sim, perk, target):
+			if perk["block"] == "goods" and _before(sim, perk, target):
 				target = perk
-	if climb and not best.is_empty() and not target.is_empty() and int(target["tier"]) >= 3 and int(best["tier"]) < 3 and sim.skills.points() < 2:
-		best = {} # the last star waits for the upper rows
+	# Goods that stand ready are worth more than coins: a skill is bought with at most a third of the purse.
+	if not best.is_empty() and int(best["coins"]) * 3 > int(sim.neighbors.coins):
+		target = best if target.is_empty() else target
+		best = {}
 	if not best.is_empty():
 		if _send(sim, {"cmd": "skills", "action": "learn", "id": best["id"]}):
 			learned.append([_minute(sim), best["id"]])
 	elif not target.is_empty():
 		var short: Array = target["cost"].keys().filter(func(good): return int(target["have"][good]) < int(target["cost"][good]))
-		_count("%s: %s" % [target["id"], "gifts" if short.is_empty() else "goods " + ", ".join(PackedStringArray(short))])
+		_count("%s: %s" % [target["id"], "goods " + ", ".join(PackedStringArray(short))])
 		_wants_goods = short
 		_skill_cost = target["cost"]
 	else:
@@ -128,7 +120,7 @@ func _orders(sim) -> void:
 			if int(view["swap_in"]) == 0 and view["lines"].any(func(row): return town.steps(row["good"]) > 2) and _send(sim, {"cmd": "order", "action": "swap", "id": id}):
 				continue
 			if _send(sim, {"cmd": "order", "action": "accept", "id": id, "on": true}):
-				bot.get_ref().log.append("%.1f min: took the order of %s: %s for %d gifts" % [_minute(sim), id, ", ".join(PackedStringArray(view["lines"].map(func(row): return "%d %s" % [int(row["need"]), row["good"]]))), int(view["gifts"])])
+				bot.get_ref().log.append("%.1f min: took the order of %s: %s" % [_minute(sim), id, ", ".join(PackedStringArray(view["lines"].map(func(row): return "%d %s" % [int(row["need"]), row["good"]])))])
 			continue
 		var status: Dictionary = view["status"]
 		if status["kind"] in ["send", "make_trader"] and int(sim.job_counts()["trader"]) < maxi(1, sim.workers.size() / PEOPLE_PER_TRADER) + (1 if status["kind"] == "send" else 0):
@@ -323,11 +315,8 @@ func _upgrade(sim) -> void:
 
 # --- report ---------------------------------------------------------------------------------------
 func text(sim) -> String:
-	var gifts := 0
-	for kind in sim.village_orders.gifts:
-		gifts += int(sim.village_orders.gifts[kind])
 	var made := {"steel": 0, "furniture": 0}
 	for station in sim.stations.values():
 		for good in made:
 			made[good] += int(station.produced.get(good, 0))
-	return "t=%d orders %d, gifts owned %d %s, skills %d, stars free %d, xp %s, levels %s, made %s, people %d, tier %s, Traders %d, coins %d" % [roundi(_minute(sim)), orders.size(), gifts, str(sim.village_orders.gifts), learned.size(), sim.skills.points(), str(sim.skills.xp), str(sim.skills._levels), str(made), sim.workers.size(), sim.housing.settlement_tier, int(sim.job_counts()["trader"]), int(sim.neighbors.coins)]
+	return "t=%d orders %d, skills %d, made %s, people %d, tier %s, Traders %d, coins %d" % [roundi(_minute(sim)), orders.size(), learned.size(), str(made), sim.workers.size(), sim.housing.settlement_tier, int(sim.job_counts()["trader"]), int(sim.neighbors.coins)]

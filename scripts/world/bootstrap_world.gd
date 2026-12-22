@@ -50,6 +50,7 @@ const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
+const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
@@ -74,7 +75,6 @@ const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const MachineLife=preload("res://scripts/view/look/machine_life.gd")
-const FeastLook = preload("res://scripts/view/look/feast_look.gd")
 ## Stage 2: camera/overview/Map glue and screen routing live in their own scripts.
 const WorldMap=preload("res://scripts/world/world_map.gd")
 const WorldScreens=preload("res://scripts/world/world_screens.gd")
@@ -108,12 +108,9 @@ var hud: Hud
 var hp: int:
 	get: return sim.hero.hp
 	set(value): sim.hero.hp = value
-## Stage 2: a nest clearing runs (compat name; the rule lives in sim.clearing).
+## The hero is in a fight now. Nothing locks because of it: the town can be run during an attack.
 var encounter_active: bool:
-	get: return sim.clearing.active()
-## Auto attack = the hero joins the running clearing.
-var auto_melee: bool:
-	get: return sim.clearing.active() and sim.clearing.hero_joins
+	get: return sim.combat.fighting()
 var gather_elapsed: float:
 	get: return sim.hero_work.gather_elapsed
 	set(value): sim.hero_work.gather_elapsed = value
@@ -122,8 +119,6 @@ var attack_cooldown: float:
 	set(value): sim.hero.attack_cooldown = value
 var notice := "Walk near resources to gather."
 var interaction := ""
-var _swing: MeshInstance3D
-var _swing_time := 0.0
 var _resource_flash := 0.0
 var _hit_ids := {}
 var _deposit_center := Vector3.ZERO
@@ -184,7 +179,6 @@ var building_models: Array = []
 var _moving_models: Array = []
 ## What stands in the world now: _building_key(item) -> {group, item, model or null}.
 var _building_views: Dictionary = {}
-var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
 var _camp_preview_ring: MeshInstance3D
@@ -244,11 +238,14 @@ var world_skills
 ## The Trips sheet (trips_panel.gd) and its glue (world_trips.gd).
 var trips_panel
 var world_trips
+## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
+var gear_panel
+var world_gear
 ## A building in front of the hero is drawn see-through.
 var see_through := SeeThrough.new()
 var neighbor_root: Node3D:
 	get: return world_trade.neighbor_root if world_trade != null else null
-## Stage 2: nest views, the nest card and clearing glue (world_combat.gd).
+## Fighters, blows, shots, towers, walls and nests (world_combat.gd).
 var combat: WorldCombat
 var risk: Threats:
 	get: return sim.risk
@@ -371,7 +368,6 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_update_camera()
-	_create_swing()
 	_create_paths()
 	building_root=Node3D.new()
 	building_root.name="Buildings"
@@ -416,6 +412,7 @@ func _ready() -> void:
 		hud.close_menu()
 		world_map.toggle(self))
 	hud.goal_requested.connect(_show_goal_card)
+	hud.raid_requested.connect(func(): world_gear.run({"cmd":"raid","action":"bring"}))
 	world_map.setup(self)
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
@@ -458,7 +455,6 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
-	strategy_panel.close_hero.connect(func():set_management(false))
 	facts_panel=FactsPanel.new()
 	facts_panel.name="FactsPanel"
 	add_child(facts_panel)
@@ -475,7 +471,8 @@ func _ready() -> void:
 	world_skills.setup()
 	world_trips = WorldTrips.new(self)
 	world_trips.setup()
-	faction_panel.open_trips.connect(func(): set_management(true, "trips"))
+	world_gear = WorldGear.new(self)
+	world_gear.setup()
 	army_panel = ArmyPanel.new()
 	explore_panel = ExplorePanel.new()
 	for sheet in [army_panel, explore_panel]:
@@ -599,16 +596,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match code:
 		KEY_O:
 			set_overview(not overview.active,true)
-		KEY_E:
-			var here: int=sim.clearing.nest_here()
-			if here>=0 and not encounter_active:
-				combat.lead(here,combat.guards_for_card())
-		KEY_F:
-			if encounter_active:
-				combat.toggle_auto()
-		KEY_R:
-			if encounter_active:
-				start_guided_return()
+		KEY_G:
+			world_screens.open_tab(self,"gear")
 		KEY_Q:
 			if _deposit_offered():
 				deposit()
@@ -636,26 +625,18 @@ func _physics_process(delta: float) -> void:
 		_gain_label.modulate.a = smoothstep(0.0, 0.24, _gain_time)
 		_gain_label.outline_modulate.a = _gain_label.modulate.a
 	_resource_flash = maxf(0.0, _resource_flash - delta)
-	_swing_time = maxf(0.0, _swing_time - delta)
-	_swing.visible = _swing_time > 0.0 and not _ranged_swing.visible
-	if _swing_time<=0.0:
-		_ranged_swing.visible=false
 	_tick_autonomy(delta)
 	_apply_sim_events()
 	if paused_game:
 		return
 	_update_risk_visuals()
-	if encounter_active:
-		# The clearing runs in the sim tick (sim_clearing); this is view text only.
-		_highlight([])
-		interaction = combat.goal_line()
-	else:
-		_refresh_gather_view()
+	_refresh_gather_view()
 
 func _process(delta: float) -> void:
 	if boot_ok:
 		if not paused_game:
-			player.sync_view(sim.step_progress_seconds())
+			player.sync_view(sim.step_progress_seconds(), delta)
+			combat.frame(delta)
 			see_through.follow(player.global_position, overview.active)
 		_update_camera(delta)
 		hud.mini_map.follow(player.global_position, player.facing)
@@ -669,7 +650,7 @@ func _process(delta: float) -> void:
 		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
-		if autosave_enabled and not encounter_active and not paused_game:
+		if autosave_enabled and not paused_game:
 			save_elapsed+=delta
 			if save_elapsed>=10.0:
 				_save_if_enabled()
@@ -708,10 +689,10 @@ const PLANNING_TABS := WorldScreens.PLANNING_TABS
 const PLANNING_STRATEGY := ["build_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
 
 func _planning_available() -> bool:
-	return paused_game and boot_ok and not guide_open and not encounter_active
+	return paused_game and boot_ok and not guide_open
 
 func manage_available() -> bool:
-	return boot_ok and not encounter_active and (not guided_return or _planning_available())
+	return boot_ok and (not guided_return or _planning_available())
 
 func in_safe_zone() -> bool:
 	return sim.in_safe_zone()
@@ -757,7 +738,6 @@ func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		for t in rhythm.on_event(self,event):
 			hud.toast.push(str(t[0]),str(t[1]))
-		# Stage 2: clearing facts (nest card, toasts, knocked out) are world_combat's.
 		if world_trips.apply_event(event):
 			continue
 		if combat.apply_event(event):
@@ -781,13 +761,11 @@ func _apply_sim_events() -> void:
 				rhythm.news.append("%s wants %s" % [sim.neighbors.def(str(event["id"]))["name"], str(event["good"]).replace("_", " ")])
 			"order_done":
 				hud.toast.push("%s +%d" % [sim.neighbors.def(str(event["id"]))["name"], int(event["count"])], "✦")
-				# The gift itself, over the hero: he is always on the screen, the village may be far away.
-				var gift_color := Color(str(sim.village_orders.gift_def(str(event["gift"]))["color"]))
-				field_feedback.show_picture("+%d" % int(event["count"]), load("res://assets/ui/icons/gifts/%s.svg" % event["gift"]), sim.hero.position, gift_color, gift_color)
+				# The coins, over the hero: he is always on the screen, the village may be far away.
+				if int(event["coins"]) > 0:
+					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN)
 				sound.feedback("complete")
 				_save_if_enabled()
-			"skill_level":
-				hud.toast.push("%s %d" % [str(event["branch"]).capitalize(), int(event["level"])], "★")
 			"friendship_level":
 				var friend: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("%s: %s" % [friend["name"],sim.neighbors.level_name(int(event["level"]))],"●","friend:%s:%d" % [event["id"],int(event["level"])])
@@ -821,20 +799,13 @@ func _apply_sim_events() -> void:
 			"winter_coming":
 				# Stage 3: the calm warning comes two days ahead (day_rhythm); this is a line in the dawn card.
 				rhythm.news.append("Winter starts tomorrow")
-			"hero_impact":
-				var fired: bool=event["fired"]
-				player.swing_tool()
-				var effect:=_ranged_swing if fired else _swing
-				_swing.visible=not fired
-				_ranged_swing.visible=fired
-				effect.global_position=Vector3(sim.hero.position.x,0.09,sim.hero.position.z)
-				effect.rotation.y=atan2(-player.facing.x,-player.facing.z)
-				# Stage 2: a cosmetic swing while the hero joins a clearing (hits come as infected_hit).
-				_swing_time=0.18
 			"plan_started":
 				_rebuild_sites()
 				notice = "%s site started." % str(event["kind"]).replace("_", " ").capitalize()
 				_save_if_enabled()
+			"auto_staff":
+				if bool(event["enabled"]):
+					hud.toast.push("Your people pick their own jobs now", "✦")
 			"site_completed":
 				_rebuild_sites()
 				_sync_buildings()
@@ -847,7 +818,7 @@ func _apply_sim_events() -> void:
 				_hit_ids.clear()
 				for id in event["targets"]:
 					_hit_ids[id] = true
-				player.swing_tool()
+				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "")
 				sound.feedback("gather")
 				var changes: PackedStringArray=[]
 				for kind in Inventory.KINDS:
@@ -861,20 +832,6 @@ func _apply_sim_events() -> void:
 				_gain_time = 0.7
 				_gain_label.visible = true
 				notice = "Gathered "+", ".join(changes)
-			"house_cosy":
-				var cosy_home: Dictionary=sim.housing.building_of(str(event["id"]))
-				if not cosy_home.is_empty() and Rules.planar_delta(sim.hero.position,cosy_home["access"]).length()<=AUTO_STORED_SEEN:
-					field_feedback.show_picture(str(event["good"]).capitalize(),Kit.texture("heart"),cosy_home["access"],Color("#ffd9cf"),Kit.HEART)
-			"feast_started":
-				var laid: Dictionary=sim.feast.building_of(str(event["id"]))
-				if not laid.is_empty():
-					field_feedback.show_picture("Feast! +%d%%" % int(event["percent"]),Kit.texture("heart"),laid["access"],Color("#ffd9cf"),Kit.HEART)
-				sound.feedback("complete")
-				var cheers:=0
-				for w in sim.workers:
-					if cheers<4 and w.health_status=="healthy" and Rules.planar_delta(sim.hero.position,w.position).length()<=AUTO_STORED_SEEN:
-						field_feedback.show_picture("",Kit.texture("heart"),w.position,Color("#ffd9cf"),Kit.HEART)
-						cheers+=1
 			"auto_stored":
 				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
@@ -988,7 +945,7 @@ func _full_bag_line() -> String:
 
 var _dropoff_arrow: MeshInstance3D
 func _update_dropoff_arrow() -> void:
-	var wanted := inventory.cargo_total() >= inventory.cargo_capacity and not encounter_active and not guided_return and not build_mode.active and not overview.active and HeroWork.storage_in_reach(sim).is_empty()
+	var wanted := inventory.cargo_total() >= inventory.cargo_capacity and not guided_return and not build_mode.active and not overview.active and HeroWork.storage_in_reach(sim).is_empty()
 	var spot := nearest_dropoff() if wanted else {}
 	if spot.is_empty():
 		if _dropoff_arrow != null:
@@ -1112,7 +1069,6 @@ const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"o
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
-	FeastLook.update(sim.feast,building_root)
 	for sid in sim.station_ids():
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
@@ -1292,7 +1248,7 @@ func _apply_touch_sizes() -> void:
 		return
 	_touch_seen=seen
 	_touch_pass_tick=sim.clock.ticks
-	for ui_root in [hud,faction_panel,strategy_panel,facts_panel,_chains_panel,routes_panel,_autonomy_panel,selection_card,skills_panel,trips_panel,build_mode,mobile]:
+	for ui_root in [hud,faction_panel,strategy_panel,facts_panel,_chains_panel,routes_panel,_autonomy_panel,selection_card,skills_panel,trips_panel,gear_panel,build_mode,mobile]:
 		if ui_root!=null:
 			TouchSizes.apply(ui_root,text_scale(),not everything)
 
@@ -1329,14 +1285,15 @@ func _update_hud() -> void:
 	_refresh_lamp_pools()
 	_refresh_house_icons()
 	_refresh_station_icons()
-	player.set_equipment(strategy.bag,strategy.effective_weapon(),strategy.armored)
-	var fighting := encounter_active
+	var on: Dictionary=sim.gear.worn
+	player.set_equipment(strategy.bag,str(sim.gear.weapon()["kind"]),str(sim.gear.items[on["armour"]]["kind"]) if on["armour"]>0 else "",str(sim.gear.items[on["shoes"]]["kind"]) if on["shoes"]>0 else "")
 	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
-	var needs: int = town_needs.rows(sim).size() if free_play and not (fighting or guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
+	var needs: int = town_needs.rows(sim).size() if free_play and not (guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
 	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "carry": inventory.cargo_total(), "cap": inventory.cargo_capacity,
-		"stored": inventory.stock_total(), "storage_cap": inventory.storage_capacity, "fighting": fighting, "building": build_mode.active, "needs": needs,
-		"ammo": "ammo %d+%d" % [strategy.magazine, strategy.reserve] if strategy.weapon == "ranged" else ""})
-	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), "" if encounter_active and notice == combat.goal_line() else notice)
+		"stored": inventory.stock_total(), "storage_cap": inventory.storage_capacity, "fighting": encounter_active, "building": build_mode.active, "needs": needs,
+		"ammo": "%d ammo" % strategy.ammo_total() if int(sim.gear.weapon().get("ammo",0))>0 or str(sim.gear.weapon()["kind"])=="club" else ""})
+	hud.update_attack(sim.raids.view())
+	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
 	# Closed pop-ups cost nothing; open ones are read twice a second.
 	_popup_tick += 1
 	if _popup_tick % 5 == 0:
@@ -1345,14 +1302,13 @@ func _update_hud() -> void:
 		elif hud.clock_open():
 			hud.forecast_label.text = FactsPanel.forecast_text(sim.facts.forecast())
 	if management_open and hud.management_tab == "cache":
-		hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not encounter_active and not paused_game)
+		hud.update_cache(inventory.cache_snapshot(), inventory.cache_total(), inventory.cache_capacity, in_safe_zone() and not paused_game)
 	if management_sheet != null:
 		management_sheet.paused_hint = paused_game
 	faction_panel.show_auto_jobs(sim.autostaff.enabled)
 	var people_open: bool = management_open and hud.management_tab=="faction"
 	faction_panel.refresh(faction,recruits,people_open,settlement,false,sim.job_board,sim.role_facts() if people_open else {},_housing_text() if people_open else "",sim.jobs_snapshot() if people_open else {})
-	strategy_panel.at_hq = in_safe_zone()
-	strategy_panel.refresh(strategy,settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
+	strategy_panel.refresh(settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	if not free_play:
 		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_store(),settlement.owned.size(),faction.first_assigned)
 	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
@@ -1370,31 +1326,28 @@ func _update_hud() -> void:
 	world_trade.update_view()
 	world_skills.update_view()
 	world_trips.update_view()
+	world_gear.update_view()
 	army_panel.refresh(self, management_open and hud.management_tab == "army")
 	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
 	var context := sim.context_snapshot()
 	var stall_available: bool = world_trade.stall_available(context)
-	if encounter_active:
-		hud.objective_line.text=combat.goal_line()
-	elif guided_return:
+	if guided_return:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
 	# M2-12: the first-10-minutes steps own the goal row unless a raid, a walk or a recovery does.
-	if ui_teaching.active(self) and not (encounter_active or guided_return) and hud.deposits_complete:
+	if ui_teaching.active(self) and not (guided_return) and hud.deposits_complete:
 		hud.objective_line.text=ui_teaching.line(self)
 		hud.update_goal_progress(ui_teaching.fraction())
 	hud.update_observation(autonomy.speed,autonomy.goal,autonomy.run_elapsed,_can_accelerate())
 	# Free play: the goal row only carries a fight, a walk or a timed run.
-	hud.goal_row.visible=not free_play or encounter_active or guided_return or not str(autonomy.goal).is_empty()
-	hud.guide_button.disabled=encounter_active
+	hud.goal_row.visible=not free_play or guided_return or not str(autonomy.goal).is_empty()
 	if guide_open:
 		guide.refresh(self)
-	hud.update_activity(encounter_active,attack_cooldown)
 	_update_sites_view()
 	_refresh_selection()
 	_apply_touch_sizes()
 	_refresh_route_markers()
-	hud.tabs.visible = not guide_open and not encounter_active and not build_mode.active
-	hud.menu_button.disabled = guide_open or encounter_active
+	hud.tabs.visible = not guide_open and not build_mode.active
+	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	_sync_entry_discs()
@@ -1411,26 +1364,21 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_near(sim.hero.position) if not encounter_active else -1
-	mobile.refresh(in_safe_zone(),encounter_active,auto_melee,paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_offers()[0],_deposit_offered(),_return_offered(),_offers()[1])
+	mobile.refresh(in_safe_zone(),paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_offers()[0],_deposit_offered(),_return_offered(),_offers()[1])
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if stall_available:
 			mobile.show_context("stall", "Trade")
-		elif context["near_nest"]:
-			# Stage 2: at a nest the context button opens the nest card (the result before you start).
-			mobile.show_context("clearing", "Clear", int(context["nest_here"])>=0)
 	if hud.side_buttons != mobile.any_button():
 		hud.side_buttons = mobile.any_button()
 		hud.position_tabs()
 	world_map.refresh(self)
 	hud.mini_map.refresh(self)
-	hud.update_skills_badge(skills_panel.free_points if skills_panel != null else 0)
+	hud.update_skills_badge(skills_panel != null and skills_panel.can_learn)
 
 ## The line over the joystick only says what a picture cannot: the world already floats +3 and the
 ## Store button speaks for itself. `interaction` keeps the whole text.
 func _pill_text() -> String:
-	if encounter_active and interaction == combat.goal_line():
-		return "" # the goal row says it
 	if build_mode != null and build_mode.active:
 		return ""
 	# A new free-play town: one line that says how it starts, until something was carried or stored.
@@ -1556,36 +1504,17 @@ func _highlight(targets: Array) -> void:
 		if mat.albedo_color!=tint:
 			mat.albedo_color=tint
 
-func _create_swing() -> void:
-	_swing=_arc_mesh("MeleeArc",float(config["combat"]["melee_range"]),float(config["combat"]["melee_arc_degrees"]),Color(1.0,0.84,0.43,0.48))
-	_ranged_swing=_arc_mesh("RangedArc",float(config["strategy"]["ranged_range"]),float(config["strategy"]["ranged_arc"]),Color(0.92,0.57,0.22,0.33))
-
-func _arc_mesh(id: String,reach: float,degrees: float,color: Color) -> MeshInstance3D:
-	var result:=MeshInstance3D.new()
-	result.name=id
-	var mesh:=ImmediateMesh.new()
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=color
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	var half:=deg_to_rad(degrees*0.5)
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
-	for i in range(20):
-		var a:=lerpf(-half,half,float(i)/20.0)
-		var b:=lerpf(-half,half,float(i+1)/20.0)
-		mesh.surface_add_vertex(Vector3.ZERO)
-		mesh.surface_add_vertex(Vector3(sin(a)*reach,0,-cos(a)*reach))
-		mesh.surface_add_vertex(Vector3(sin(b)*reach,0,-cos(b)*reach))
-	mesh.surface_end()
-	result.mesh=mesh
-	result.visible=false
-	add_child(result)
-	return result
-
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
 	world_map.update_camera(self, delta)
+	if _kick > 0.0:
+		_kick = maxf(0.0, _kick - maxf(delta, 0.0) * 0.6)
+		camera.position += camera.global_transform.basis.x * sin(_kick * 160.0) * _kick + camera.global_transform.basis.y * cos(_kick * 130.0) * _kick
+
+var _kick := 0.0
+## A blow that lands is felt in the picture, a little.
+func camera_kick(amount: float) -> void:
+	_kick = maxf(_kick, amount)
 
 ## Free overview map (optional). The follow-cam on the hero is always the default.
 func overview_unlocked() -> bool:
@@ -1718,10 +1647,9 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "feast"] and not id.begins_with("dish_") and not id.begins_with("special_") and not id.begins_with("part_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none"] and not id.begins_with("part_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
-		combat.card_action(id)
 		return
 	if str(selection.get("type",""))=="worker":
 		match id:
@@ -1742,22 +1670,13 @@ func _card_action(id: String) -> void:
 	if id!="demolish":
 		_demolish_armed=-1
 	var result:={"ok":false,"reason":""}
-	if id.begins_with("special_") and sim.stations.has(sid):
-		var choice:=id.trim_prefix("special_")
-		result=_run_command({"cmd":"jobs","action":"special","station":sid,"value":"" if sim.stations[sid].special==choice else choice})
-	elif id.begins_with("part_") and sim.stations.has(sid):
+	if id.begins_with("part_") and sim.stations.has(sid):
 		world_trips.fit(sid,id.trim_prefix("part_"))
 		_refresh_selection()
 		return
 	elif id.begins_with("recipe:") and sim.stations.has(sid):
 		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
-	elif id.begins_with("dish_") and sim.feast.is_table(b):
-		var good:=id.trim_prefix("dish_")
-		var table: String=sim.feast.id_of(b)
-		result=_run_command({"cmd":"feast","action":"dish","table":table,"good":good,"on":not sim.feast.picked(table).has(good)})
 	match id:
-		"feast":
-			result=_run_command({"cmd":"feast","action":"start","table":sim.feast.id_of(b)})
 		"upgrade":
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
 			if result["ok"]:
@@ -1816,14 +1735,14 @@ func _card_action(id: String) -> void:
 var _armed_site = null
 
 func _can_undo_site(site) -> bool:
-	return not encounter_active and not guide_open and sim.sites.get(site.id) == site and sim.site_removal_preview(site.id)["undo"]
+	return not guide_open and sim.sites.get(site.id) == site and sim.site_removal_preview(site.id)["undo"]
 
 func _undo_site(site) -> void:
 	if _can_undo_site(site):
 		_remove_selected_site(site, "cancel_site")
 
 func _remove_selected_site(site, action: String) -> void:
-	if encounter_active or guide_open:
+	if guide_open:
 		return
 	var result := _run_command({"cmd": "strategy", "action": action, "cell": site.anchor})
 	notice = result["reason"]
@@ -1918,12 +1837,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_dragged=true
 			build_tap_world(drag_ground)
 
-## Retreat (Stage 2): the clearing ends now and the hero walks home along a real route.
-func start_guided_return() -> bool:
-	if not encounter_active or paused_game:
-		return false
-	return combat.retreat()
-
 func _guide_home() -> bool:
 	var route:=settlement.hero_path(sim.hero.position,_deposit_center)
 	if route.is_empty():
@@ -1984,7 +1897,7 @@ func _refresh_inventory() -> void:
 	hud.refresh_inventory(inventory,sim.hero_fetch,encounter_active,town_stock(),held_back_snapshot(),sim.neighbors.coins)
 
 func _confirm_discard(kind: String, source: String, amount: int) -> void:
-	if encounter_active or amount<=0 or kind.is_empty():
+	if amount<=0 or kind.is_empty():
 		return
 	var dialog := ConfirmationDialog.new()
 	dialog.name="ConfirmDiscard"
@@ -2007,7 +1920,7 @@ func _confirm_discard(kind: String, source: String, amount: int) -> void:
 	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
 func _cache_command(action: String, kind: String, source: String) -> void:
-	if not in_safe_zone() or encounter_active or paused_game:
+	if not in_safe_zone() or paused_game:
 		notice = "Manage inventory at the safe HQ pad."
 		return
 	var amount := 0
@@ -2094,7 +2007,6 @@ func _housing_text() -> String:
 		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "missing supplies · no newcomers or promotions here until supplied",", ".join(parts)])
 	return "\n".join(lines)
 
-## Stage 2: the sim reads no frame inputs for combat any more (the clearing decides by preparation).
 func _sync_sim_inputs() -> void:
 	pass
 
@@ -2124,8 +2036,8 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit", "guards_order"]
-	if encounter_active or (paused_game and (not _planning_available() or not planning_action)):
+	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit"]
+	if (paused_game and (not _planning_available() or not planning_action)):
 		faction.last_result = "That action is unavailable right now."
 		return false
 	var success := false
@@ -2160,16 +2072,10 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if pinned["ok"]:
 			_save_if_enabled()
 		return pinned["ok"]
-	if action=="guards_order":
-		# Stage 2 (M5-04): the one Guards set: Home (they gather) or Follow me.
-		var ordered:=_run_command({"cmd":"jobs","action":"guards_order","value":value})
-		faction.last_result=str(ordered["reason"])
-		success=ordered["ok"]
-	else:
-		var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
-		success=result["ok"]
-		if action=="recruit" and success:
-			_apply_sim_events()
+	var result:=_run_command({"cmd":"faction","action":action,"id":id,"value":value,"quantity":quantity})
+	success=result["ok"]
+	if action=="recruit" and success:
+		_apply_sim_events()
 	notice = faction.last_result
 	if success:
 		_save_if_enabled()
@@ -2555,7 +2461,7 @@ func _hint_order_store(holder: String) -> void:
 	if holder.is_empty():
 		_order_hint=[]
 		return
-	if _offers_now[1] or encounter_active or paused_game or hud.toast.queued.size()>=hud.toast.MAX_QUEUED:
+	if _offers_now[1] or paused_game or hud.toast.queued.size()>=hud.toast.MAX_QUEUED:
 		return
 	var hint:=order_store_hint(holder)
 	if hint.is_empty() or _order_hint==[holder,hint["good"]]:
@@ -2597,20 +2503,8 @@ func _mobile_command(action: String) -> void:
 			var index:=risk.site_near(sim.hero.position)
 			if index>=0:
 				visit_site(index)
-		"clearing":
-			# Stage 2: the nest card shows the group, the result and [Lead a clearing].
-			var here: int=int(sim.context_snapshot().get("nest_here",-1))
-			if here>=0:
-				selection={"type":"nest","id":here}
-				_refresh_selection()
-		"auto":
-			if encounter_active:
-				combat.toggle_auto()
 		"retreat":
-			# Retreat exists only in a clearing; outside it nothing walks the hero.
-			if encounter_active:
-				start_guided_return()
-			elif guided_return:
+			if guided_return:
 				_cancel_walk("Walk stopped. Move with the thumbstick.")
 		"manage":
 			set_management(true)
@@ -2636,7 +2530,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 		action="place"
 		cell=found
 	var hq_only: bool=action in ["upgrade","equip","craft","store_ammo","retrieve_ammo","hero_pack"]
-	if (hq_only and not in_safe_zone()) or encounter_active:
+	if (hq_only and not in_safe_zone()):
 		notice="Manage gear at HQ." if hq_only else "Unavailable while fighting."
 		return false
 	var result:=_run_command({"cmd":"strategy","action":action,"id":id,"cell":cell,"rotated":rotated})
@@ -2662,7 +2556,7 @@ const BUILDING_LOOK:={
 	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"feast_table":{"height":0.9,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -2695,7 +2589,7 @@ func _roof_color(kind: String) -> Color:
 		"station": return Pal.color("rust")
 		"holder", "camp": return Pal.color("storage_bluegrey")
 		"house": return Pal.color("housing_red")
-		"post", "barracks", "armoury": return Pal.color("military_olive")
+		"post", "barracks", "armoury", "defence": return Pal.color("military_olive")
 		"lamp": return Pal.color("cream")
 		"market": return Pal.color("rust")
 	return Pal.color("concrete_dark")
@@ -3039,7 +2933,6 @@ func _create_world_signs() -> void:
 		marker.modulate=Color("#e5d9b7")
 		add_child(marker)
 
-## Stage 2: saving mid-clearing is allowed; a clearing is not saved (it loads as a Retreat).
 func _save_if_enabled() -> void:
 	if not boot_ok or not autosave_enabled or save_blocked:
 		return
@@ -3087,15 +2980,11 @@ func _restore_session(staged: Dictionary) -> void:
 		sim.nests.restore(data["nests"])
 	else:
 		sim.nests.place(1)
-	# A save never holds a clearing: one taken mid-fight loads as a Retreat at that instant.
-	sim.clearing.reset()
 	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
 	sim.village_orders.restore(data.get("village_orders",{}))
-	if staged.get("skills_new",false) and sim.skills.points()>0:
-		hud.toast.push("Skills are new. %d star%s." % [sim.skills.points(),"" if sim.skills.points()==1 else "s"],"★")
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):
@@ -3127,7 +3016,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_refresh_perimeter()
 	_refresh_fog()
 	_build_neighbor_views()
-	combat.build_nest_views()
+	combat.reset()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
 		child.queue_free()
@@ -3179,12 +3068,13 @@ func _restore_session(staged: Dictionary) -> void:
 			route_fresh = sim.nests.route_danger(saved_route, record["position"]).is_empty()
 		recruit.route_revision=settlement.revision if route_fresh else -1
 		recruit._sync()
-	# Phase D: groups need the workers back first.
-	if data.get("groups") is Dictionary:
-		sim.groups.restore(data["groups"])
-	else:
-		sim.groups.members={}
-		sim.groups.configure(sim)
+	# Items before whoever carries them, guards before the attack that goes for them.
+	sim.gear.restore(data["items"])
+	sim.guards.restore(data["guards"])
+	sim.raids.restore(data["raids"])
+	sim.combat.restore(data["combat"])
+	if free_play:
+		sim.raids.enable()
 	# V2: fighters, expeditions, frontier, Market and auto jobs (Save already checked the block).
 	sim.army.sync_buildings()
 	if not sim.restore_v2(data.get("v2", SimWorld.v2_defaults(config))):
@@ -3194,7 +3084,6 @@ func _restore_session(staged: Dictionary) -> void:
 		sim.ambitions.restore(SimWorld.Ambitions.default_data())
 	# After everything that can touch navigation, so a saved cart route stays valid.
 	sim.carts.restore(data["carts"])
-	sim.feast.restore(data.get("feast",{}))
 	sim.trips.restore(data.get("trips",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()
@@ -3345,7 +3234,7 @@ func _update_risk_visuals() -> void:
 ## Walk to a site and tap its button: the cache goes into the backpack; a stranded survivor or a
 ## traveling trader is found, then helped right there with a second tap (Stage 2: no Risk tab).
 func visit_site(index: int) -> bool:
-	if encounter_active or guided_return or paused_game or risk.site_near(sim.hero.position)!=index:
+	if guided_return or paused_game or risk.site_near(sim.hero.position)!=index:
 		return false
 	if risk.site_state[index]=="open":
 		if not risk.visit(index,inventory):
@@ -3365,10 +3254,10 @@ func visit_site(index: int) -> bool:
 
 ## Fast-forward is allowed wherever the hero is, except accepted combat, risk or a guided walk.
 func _can_accelerate() -> bool:
-	return boot_ok and not paused_game and not encounter_active and not guided_return and not save_blocked
+	return boot_ok and not paused_game and not guided_return and not save_blocked
 
 func _safe_observation() -> bool:
-	return boot_ok and in_safe_zone() and not paused_game and not encounter_active and not guided_return and not save_blocked
+	return boot_ok and in_safe_zone() and not paused_game and not guided_return and not save_blocked
 
 func _has_move_intent() -> bool:
 	return player.touch_intent.length_squared()>0.001 or Input.get_vector("move_left","move_right","move_up","move_down").length_squared()>0.001
@@ -3419,8 +3308,6 @@ func _tick_autonomy(delta: float) -> void:
 		_synced_tick=sim.clock.ticks
 		for recruit in recruits:
 			recruit._sync()
-		combat.sync_walkers()
-	player.sync_view(sim.step_progress_seconds())
 	if sim.policy_acted:
 		notice=autonomy.last_result
 		_save_if_enabled()
@@ -3436,7 +3323,7 @@ func _facts_focus(point: Vector3) -> void:
 
 ## V2: an Army or Explore sheet command; the sheet shows the reason.
 func _v2_command(command: Dictionary, sheet) -> void:
-	if encounter_active or guide_open or (paused_game and not _planning_available()):
+	if guide_open or (paused_game and not _planning_available()):
 		return
 	var result := _run_command(command)
 	sheet.message.text = str(result.get("reason", ""))
@@ -3479,7 +3366,7 @@ func autonomy_command(action: String,kind: String,value: int) -> bool:
 	return true
 
 func open_guide(intro: bool=false) -> bool:
-	if not boot_ok or guide_open or encounter_active:
+	if not boot_ok or guide_open:
 		return false
 	guide_was_paused=paused_game
 	if not paused_game:
@@ -3524,7 +3411,7 @@ func _cancel_walk(reason: String) -> void:
 func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
-			child.visible=sim.difficulty!="relaxed" and not encounter_active and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
+			child.visible=sim.difficulty!="relaxed" and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
 
 var _entry_discs_shown := false
 func _sync_entry_discs() -> void:
@@ -3570,6 +3457,9 @@ func set_free_play(on: bool) -> void:
 	if hud!=null:
 		hud.set_free_play(on)
 	_grant_free_blueprints()
+	# The game has attacks; the guided start and a bare test world do not.
+	if on and sim!=null:
+		sim.raids.enable()
 	_progress_tick=-1000
 	if hud!=null and sim!=null:
 		_update_ui_progress(true)

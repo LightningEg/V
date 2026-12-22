@@ -25,10 +25,14 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_hero(sim, command, result)
 		"jobs":
 			_jobs(sim, command, result)
-		"clearing":
-			_clearing(sim, command, result)
-		"feast":
-			_feast(sim, command, result)
+		"raid":
+			var called: Dictionary = sim.raids.bring() if command.get("action") == "bring" else {"ok": false, "reason": "Unknown raid action."}
+			result["ok"] = called["ok"]
+			result["reason"] = called["reason"]
+		"gear":
+			_gear(sim, command, result)
+		"guards":
+			_guards(sim, command, result)
 		"neighbor":
 			var id := str(command.get("id", ""))
 			var good := str(command.get("good", ""))
@@ -93,11 +97,9 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 		sim.autostaff.manual_change()
 	match str(c.get("action", "")):
 		"assign":
-			# Stage 2: Guard is an ordinary job (no posts); leaving it releases a clearing or order slot.
 			success = faction.assign(id, value)
 			if success:
 				sim.workers[id].request_role(value)
-				sim.clearing.forget(id)
 		"target":
 			success = faction.set_target(value, int(c.get("quantity", 0)))
 		"recruit":
@@ -110,13 +112,11 @@ static func _faction(sim, c: Dictionary, result: Dictionary) -> void:
 	if success and str(c.get("action", "")) == "assign":
 		_event(result, "worker_changed", {"id": id})
 
-## Units kept in a building that go back to storage when it is removed (house supplies, lamp fuel, a laid table).
+## Units kept in a building that go back to storage when it is removed (house supplies, lamp fuel).
 static func _goods_inside(sim, building: Dictionary) -> int:
 	var goods := {}
 	if sim.housing.is_house(building):
 		goods = sim.housing.state_of(sim.housing.house_id(building))["supplies"]
-	elif sim.feast.is_table(building):
-		goods = sim.feast.tables.get(sim.feast.id_of(building), {}).get("goods", {})
 	elif sim.daynight.is_lamp(building):
 		return int(sim.daynight.lamp_fuel(sim.daynight.lamp_id(building)))
 	var total := 0
@@ -134,6 +134,9 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var success := false
 	match action:
 		"upgrade":
+			if id in ["ranged", "armor"]: # v36: weapons and armour are items (see _gear)
+				result["reason"] = "Make weapons and armour in Gear."
+				return
 			success = strategy.buy(id, settlement.has_workbench())
 		"equip":
 			if id in ["standard", "hauler"]:
@@ -185,10 +188,6 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 					settlement.last_result = "Free storage for the lamp's fuel first."
 					result["reason"] = settlement.last_result
 					return
-			if house_index >= 0 and sim.feast.is_table(settlement.buildings[house_index]) and not sim.feast.release(sim.feast.id_of(settlement.buildings[house_index])):
-				settlement.last_result = "Free storage for the food on the table first."
-				result["reason"] = settlement.last_result
-				return
 			var bench = sim.station_blocking_demolition(cell)
 			if bench != null:
 				settlement.last_result = "Empty the station before removing the building."
@@ -250,21 +249,6 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
 
-## Feast tables: {action: "dish", table, good, on} picks a dish; {action: "start", table} feasts.
-static func _feast(sim, c: Dictionary, result: Dictionary) -> void:
-	var table := str(c.get("table", ""))
-	if sim.feast.building_of(table).is_empty():
-		result["reason"] = "No such table."
-		return
-	match str(c.get("action", "")):
-		"dish":
-			result["ok"] = sim.feast.pick(table, str(c.get("good", "")), bool(c.get("on", true)))
-			result["reason"] = "" if result["ok"] else "That is no dish."
-		"start":
-			var percent: int = sim.feast.start(table)
-			result["ok"] = percent > 0
-			result["reason"] = "" if percent > 0 else "Nothing is ready yet."
-
 ## Village orders: {action: "accept", id, on} | "pick" | "swap" | "give" | {action: "route", id, trader}.
 static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 	var id := str(c.get("id", ""))
@@ -286,14 +270,12 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Skills: {action: "learn" | "forget", id}.
+## Skills: {action: "learn", id}.
 static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown skills action."}
 	match str(c.get("action", "")):
 		"learn":
 			done = sim.skills.learn(str(c.get("id", "")))
-		"forget":
-			done = sim.skills.forget(str(c.get("id", "")))
 	result["ok"] = bool(done["ok"])
 	result["reason"] = str(done["reason"])
 
@@ -358,20 +340,31 @@ static func _risk(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = success
 	result["reason"] = risk.last_result
 
-## Stage 2 (one combat): {cmd:"clearing", action:"lead"|"retreat"|"auto", nest:id, guards:n}.
-static func _clearing(sim, c: Dictionary, result: Dictionary) -> void:
-	var done: Dictionary
+## Items: {action: "buy", kind} | "repair", id | {action: "wear", id, guard} (guard 0 = the hero) | {action: "off", slot}.
+static func _gear(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown item action."}
 	match str(c.get("action", "")):
-		"lead":
-			done = sim.clearing.lead(int(c.get("nest", -1)), int(c.get("guards", 0)))
-		"retreat":
-			done = sim.clearing.retreat()
-		"auto":
-			done = sim.clearing.toggle_auto()
-		_:
-			done = {"ok": false, "reason": "Unknown clearing action."}
-	result["ok"] = bool(done.get("ok", false))
-	result["reason"] = str(done.get("reason", ""))
+		"buy":
+			done = sim.gear.buy(str(c.get("kind", "")))
+		"repair":
+			done = sim.gear.repair(int(c.get("id", 0)))
+		"wear":
+			done = sim.gear.wear_item(int(c.get("id", 0)), int(c.get("guard", 0)))
+		"off":
+			done = sim.gear.take_off(str(c.get("slot", "")))
+	result.merge(done, true)
+
+## Guards: {action: "hire", kind} | "dismiss", id | {action: "order", value: "home" | "follow"}.
+static func _guards(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown guard action."}
+	match str(c.get("action", "")):
+		"hire":
+			done = sim.guards.hire(str(c.get("kind", "")))
+		"dismiss":
+			done = sim.guards.dismiss(int(c.get("id", 0)))
+		"order":
+			done = sim.guards.set_order(str(c.get("value", "")))
+	result.merge(done, true)
 
 static func _cache(sim, c: Dictionary, result: Dictionary) -> void:
 	var kind := str(c.get("kind", ""))
@@ -459,9 +452,6 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["ok"] = true
 				result["reason"] = "Pinned to %s." % wtarget.replace("_", " ")
 				return
-			if wtarget != "" and pinned.requested_role == "guard":
-				result["reason"] = "Guards gather at home or follow you; they do not work at stations."
-				return
 			pinned.workplace = wtarget
 			if wtarget != "" and pinned.requested_role != "maker":
 				sim.faction.assign(pinned.recruit_id, "maker")
@@ -505,7 +495,7 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var pick = null
 			var pick_score := INF
 			for w in sim.workers:
-				if w.health_status != "healthy" or w.workplace != "" or w.requested_role == "guard":
+				if w.health_status != "healthy" or w.workplace != "":
 					continue
 				if not station.eligible(w.tier):
 					continue
@@ -639,11 +629,6 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			var why: String = sim.neighbors.set_trader(int(c.get("route", -1)), int(c.get("trader", -1)))
 			result["ok"] = why == ""
 			result["reason"] = why if why != "" else "Trader set."
-		"guards_order":
-			# Stage 2 (M5-04): one Guards set; Home (they gather) or Follow me (up to 6 walk with the hero).
-			var go: Dictionary = sim.groups.set_guards_order(str(c.get("value", "")))
-			result["ok"] = go["ok"]
-			result["reason"] = go["reason"]
 		"route_clear":
 			var rid := int(c.get("id", -1))
 			if rid < 0 or rid >= sim.workers.size():
@@ -655,19 +640,6 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.neighbors.remove_route(int(owned["id"]))
 			result["ok"] = true
 			result["reason"] = "Route cleared: back to open requests."
-		"special":
-			var machine = sim.stations.get(str(c.get("station", "")))
-			if machine == null:
-				result["reason"] = "No such station."
-				return
-			if not machine.can_specialise():
-				result["reason"] = "Upgrade this machine to level 2 first." if not machine.specials.is_empty() else "This machine has no choice."
-				return
-			if not machine.set_special(str(c.get("value", ""))):
-				result["reason"] = "This machine cannot do that."
-				return
-			result["ok"] = true
-			result["reason"] = "%s: %s" % [Content.building(sim.config["content"], machine.kind).get("name", machine.kind), machine.special_rules[machine.special]["name"] if machine.special != "" else "no choice"]
 		"recipe":
 			var switched: Dictionary = sim.switch_recipe(str(c.get("station", "")), str(c.get("recipe", "")))
 			result["ok"] = switched["ok"]
@@ -727,18 +699,13 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	var job := Roles.canonical(str(c.get("job", "")))
 	var delta := int(c.get("delta", 0))
-	# Stage 2: the Guards row counts too (Guards are never taken for other jobs by +).
-	if not (Roles.COUNTED.has(job) or job == "guard") or not (delta == 1 or delta == -1):
+	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
 		result["reason"] = "Pick a job and + or -."
 		return
 	var movable: Array = []
 	var tally := {}
 	for w in sim.workers:
 		if w.health_status != "healthy":
-			continue
-		if w.requested_role == "guard":
-			if job == "guard" and w.workplace == "" and not sim.trips.has(w.recruit_id):
-				movable.append(w)
 			continue
 		var group: String = Roles.job_of(w.requested_role)
 		tally[group] = int(tally.get(group, 0)) + 1
@@ -802,7 +769,7 @@ static func _can_change_role(w) -> bool:
 static func _job_balance(sim, result: Dictionary) -> void:
 	var people: Array = []
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.requested_role == "guard" or w.workplace != "" or w.route_def.has("trade"):
+		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
 		if Roles.job_of(w.requested_role) == "trader" and not sim.neighbors.route_of(w.recruit_id).is_empty():
