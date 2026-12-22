@@ -158,6 +158,34 @@ func remove_holder(id: String) -> bool:
 		return false
 	return true
 
+## A store falls in an attack: everything in it is gone (promises to building sites shrink with it). The holder
+## itself goes too with `whole`. HQ keeps the protected reserve, so a town can always start again. Returns the goods lost.
+func lose_holder(id: String, whole: bool) -> Dictionary:
+	var lost := {}
+	var left := _zeros()
+	if not _holders.has(id) or (whole and id == HQ_ID):
+		return lost
+	for kind in KINDS:
+		var n := int(_holders[id]["stock"][kind])
+		var kept := mini(n, int(reserves.get(kind, 0))) if id == HQ_ID else 0
+		left[kind] = kept
+		if n > kept:
+			lost[kind] = n - kept
+	_replace_holder_stock(id, left)
+	if whole:
+		_holders.erase(id)
+		_order.erase(id)
+		_stock_by_kind.clear()
+		_free_slots = -1
+	for kind in lost:
+		var over := site_reserved_total(kind) - stock_of(kind) - int(_moving[kind])
+		for site in _site_reserved:
+			var cut := mini(maxi(0, over), int(_site_reserved[site].get(kind, 0)))
+			if cut > 0:
+				_site_reserved[site][kind] = int(_site_reserved[site][kind]) - cut
+				over -= cut
+	return lost
+
 ## A transporter picks goods up from one holder (never below the protected reserve).
 func take_from_holder(id: String, kind: String, amount: int) -> int:
 	if not _holders.has(id) or not KINDS.has(kind) or amount <= 0:
@@ -256,6 +284,17 @@ func take_reserved(holder_id: String, kind: String, amount: int, site_id: String
 func release_partial(site_id: String, kind: String, amount: int) -> void:
 	if _site_reserved.has(site_id):
 		_site_reserved[site_id][kind] = maxi(0, int(_site_reserved[site_id].get(kind, 0)) - amount)
+
+## Set more goods aside for a site whose promise was lost (a load brought back to a store, a store that fell).
+## Never more than what is free to spend. Returns the units set aside.
+func promise_more(site_id: String, kind: String, amount: int) -> int:
+	if not _site_reserved.has(site_id):
+		return 0
+	var more := mini(amount, available(kind))
+	if more <= 0:
+		return 0
+	_site_reserved[site_id][kind] = int(_site_reserved[site_id].get(kind, 0)) + more
+	return more
 
 func site_reservations_snapshot() -> Dictionary:
 	return _site_reserved.duplicate(true)

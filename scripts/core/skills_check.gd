@@ -2,7 +2,6 @@ extends RefCounted
 ## Checks data/skills.json when the game loads.
 const Content = preload("res://scripts/core/content.gd")
 const BRANCHES := ["make", "gather", "fight", "trade"]
-const GIFT_KINDS := ["ember", "acorn", "sunflower", "any"]
 const ROWS := 4
 
 static func _count(v: Variant, lo: int, hi: int) -> bool:
@@ -10,17 +9,8 @@ static func _count(v: Variant, lo: int, hi: int) -> bool:
 
 static func problem(content: Dictionary) -> String:
 	var data: Dictionary = content["skills"]
-	if not data.get("levels") is Dictionary or not data.get("gift") is Dictionary or not data.get("perks") is Array or not _count(data.get("coin_rate"), 1, 20):
-		return "skills: needs levels, gift, coin_rate and perks"
-	for branch in BRANCHES:
-		var steps: Variant = data["levels"].get(branch)
-		if not steps is Array or steps.size() != ROWS or not data["gift"].get(branch) in GIFT_KINDS:
-			return "skills.%s: needs %d levels and a gift" % [branch, ROWS]
-		var last := 0
-		for step in steps:
-			if not _count(step, last + 1, 100000000):
-				return "skills.%s: levels must rise" % branch
-			last = int(step)
+	if not data.get("perks") is Array or not _count(data.get("coin_rate"), 1, 20) or not _count(data.get("coin_rate_better"), 1, 20):
+		return "skills: needs coin_rate, coin_rate_better and perks"
 	var goods := {}
 	for g in content["goods"]["goods"]:
 		if g["ledger"]:
@@ -33,8 +23,8 @@ static func problem(content: Dictionary) -> String:
 	var row_four := {}
 	for id in perks:
 		var p: Dictionary = perks[id]
-		if not p.get("branch") in BRANCHES or not _count(p.get("tier"), 1, ROWS) or not (p.get("col") is float or p.get("col") is int) or not p.get("needs") is Array or not p.get("cost") is Dictionary or not _count(p.get("gifts"), 0, 9) or not p.get("icon") is String:
-			return "skills.%s: branch, tier, col, icon, needs, cost and gifts" % id
+		if not p.get("branch") in BRANCHES or not _count(p.get("tier"), 1, ROWS) or not (p.get("col") is float or p.get("col") is int) or not p.get("needs") is Array or not p.get("cost") is Dictionary or not p.get("icon") is String:
+			return "skills.%s: branch, tier, col, icon, needs and cost" % id
 		if not p.get("name") is String or p["name"].is_empty() or p["name"].length() > 14 or not p.get("text") is String or p["text"].is_empty() or p["text"].split(" ", false).size() > 8:
 			return "skills.%s: a name of 14 letters and a text of 8 words at most" % id
 		if p["needs"].is_empty() != (int(p["tier"]) == 1):
@@ -54,7 +44,7 @@ static func problem(content: Dictionary) -> String:
 			row_four[p["branch"]] = int(row_four.get(p["branch"], 0)) + 1
 	for branch in BRANCHES:
 		if int(row_four.get(branch, 0)) != 2:
-			return "skills.%s: the last row is a choice of two" % branch
+			return "skills.%s: the last row holds two" % branch
 	return _recipe_problem(content, perks)
 
 ## Recipes and perks must name each other, and every machine must be able to start without any skill.

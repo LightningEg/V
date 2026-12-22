@@ -44,19 +44,9 @@ func guarded(count: int) -> SimWorld:
 	return sim
 
 func guards(sim, count: int) -> void:
-	while sim.workers.size() < count + 2:
-		sim.debug_admit_survivor()
-	for w in sim.workers: # the shared town rests its first three
-		if w.health_status == "injured":
-			w.health_status = "healthy"
-			w._start_role()
 	for i in count:
-		sim.apply({"cmd": "faction", "action": "assign", "id": i, "value": "guard", "quantity": 1})
-	for i in 1200:
-		if sim.trips._ready().size() == count:
-			break
-		sim.step()
-	check(sim.trips._ready().size() == count, "fixture: %d Guards on duty" % count)
+		sim.guards.add("shooter")
+	check(sim.trips._ready().size() == count, "fixture: %d guards at home" % count)
 
 ## Steps until the trip is in `state` ("" = over). False when it takes too long.
 func until(sim, state: String, most := 6000) -> bool:
@@ -79,25 +69,22 @@ func _send_and_return() -> void:
 	check(guess == {"group": 9, "points": 5, "won": true, "hurt": 0}, "three Guards at the Bus yard: safe, and it says so before (%s)" % str(guess))
 	var sent := send(sim, 3)
 	check(sent["ok"] and sim.inventory.stock_of("food") == food - 6 and sim.trips.trip["members"] == crew, "they take 6 food along (%s)" % sent["reason"])
-	check(sim.groups.guard_ids().is_empty() and int(sim.guards_snapshot()["away"]) == 3, "and are not at home")
-	var start: Vector3 = sim.workers[crew[0]].position
+	check(sim.guards.ready().is_empty(), "and are not at home")
+	var start: Vector3 = sim.guards.by_id(crew[0]).position
 	sim.step()
-	var pace: float = sim.workers[crew[0]].position.distance_to(start)
-	check(pace < 1.0 and not sim.workers[crew[0]].away, "they walk, nobody jumps")
-	check(until(sim, "away") and crew.all(func(g): return sim.workers[g].away), "all reach the edge of the known land and are gone")
+	var pace: float = sim.guards.by_id(crew[0]).position.distance_to(start)
+	check(pace < 1.0 and not sim.guards.by_id(crew[0]).away, "they walk, nobody jumps")
+	check(until(sim, "away") and crew.all(func(g): return sim.guards.by_id(g).away), "all reach the edge of the known land and are gone")
 	var edge: Vector3 = sim.trips.trip["exit"]
-	check(crew.all(func(g): return sim.workers[g].position.distance_to(edge) < 2.5) and sim.settlement.is_revealed(Valley.section_at(edge)), "at the exit, on land that is known")
+	check(crew.all(func(g): return sim.guards.by_id(g).position.distance_to(edge) < 2.5) and sim.settlement.is_revealed(Valley.section_at(edge)), "at the exit, on land that is known")
 	var ticks: int = sim.clock.ticks
 	check(until(sim, "home") and absf((sim.clock.ticks - ticks) * 0.1 - 60.0) < 1.0, "away for one minute (%.1f s)" % ((sim.clock.ticks - ticks) * 0.1))
 	check(sim.trips.parts.is_empty() and sim.neighbors.coins == coins, "nothing arrives before they do")
 	check(until(sim, "") and sim.trips.parts == {"motor": 1} and sim.neighbors.coins == coins + 10, "home: one Motor and 10 coins, once")
 	var told := events(sim, "trip_home")
 	check(told.size() == 1 and told[0]["won"] and told[0]["parts"] == {"motor": 1}, "the town hears of it once")
-	check(crew.all(func(g): return sim.workers[g].health_status == "healthy" and not sim.workers[g].away and sim.workers[g].requested_role == "guard"), "nobody is hurt")
+	check(crew.all(func(g): return sim.guards.by_id(g).hp == sim.guards.by_id(g).max_hp and not sim.guards.by_id(g).away), "nobody is hurt")
 	check(send(sim, 3)["reason"] == "Again in 3 days.", "the place rests for three days")
-	for i in 60:
-		sim.step()
-	check(crew.any(func(g): return sim.workers[g].state != "guarding"), "and they go back to work")
 	sim.trips.rests["bus_yard"] = sim.clock.day_index()
 	check(send(sim, 1)["ok"], "after that it is worth a trip again")
 
@@ -109,8 +96,8 @@ func _hurt_and_weak() -> void:
 	sim.drain_events()
 	send(sim, 3)
 	check(until(sim, "") and sim.trips.parts == {"motor": 1}, "they bring the Motor")
-	var hurt: int = sim.workers.filter(func(w): return w.health_status == "injured").size()
-	check(hurt == events(sim, "worker_injured").size() and hurt <= 2 and sim.workers.all(func(w): return w.health_status != "dead"), "%d hurt at home, nobody died" % hurt)
+	var hurt: int = sim.guards.units.filter(func(g): return g.hp < g.max_hp).size()
+	check(hurt == 2 and sim.guards.units.size() == 3, "%d hurt at home, nobody died" % hurt)
 	sim = guarded(2)
 	sim.trips._places["bus_yard"]["points"] = 10
 	var guess: Dictionary = sim.trips.predict("bus_yard", 2)
@@ -145,21 +132,16 @@ func _blocks_and_people() -> void:
 	check(send(sim, 2)["reason"] == "Not enough goods." and sim.inventory.available("food") == 5 and sim.inventory.stock_of("food") == reserve + 5, "the protected food is never taken")
 	rich(sim)
 	sim.trips._places["bus_yard"]["points"] = 2
-	sim.apply({"cmd": "jobs", "action": "guards_order", "value": "follow"})
+	sim.guards.set_order("follow")
 	check(send(sim, 2)["ok"] and not send(sim, 1)["ok"], "one trip at a time")
 	var crew: Array = sim.trips.trip["members"].duplicate()
-	check(sim.trips.most() == 1 and sim.clearing.healthy_guards().size() == 1, "whoever is on it cannot be sent elsewhere")
-	# A new job for someone who is away, and an illness on the way.
-	sim.apply({"cmd": "faction", "action": "assign", "id": crew[0], "value": "gatherer", "quantity": 1})
+	check(sim.trips.most() == 1 and sim.guards.ready().size() == 1, "whoever is on it cannot be sent elsewhere")
 	until(sim, "away")
-	check(sim.workers[crew[0]].away, "a new job waits until they are back")
-	sim.workers[crew[1]].casualty("infected")
+	sim.guards.dismiss(crew[1])
+	sim.guards.units = sim.guards.units.filter(func(g): return g.id != crew[1])
 	sim.step()
-	check(not sim.trips.has(crew[1]) and not sim.workers[crew[1]].away, "whoever falls ill is off the trip")
+	check(not sim.trips.has(crew[1]), "whoever is lost is off the trip")
 	check(until(sim, "") and sim.trips.parts == {"motor": 1}, "the others still bring the find")
-	for i in 100:
-		sim.step()
-	check(sim.workers[crew[0]].role == "gatherer" and sim.workers[crew[0]].state != "guarding", "and the new job starts at home (%s)" % sim.workers[crew[0]].state)
 
 func _parts() -> void:
 	var sim := town()
@@ -199,24 +181,17 @@ func _all_places() -> void:
 		check(send(sim, mini(6, sim.trips.most()), id)["ok"] and until(sim, ""), "%s: there and back" % id)
 		if guess["hurt"] == 0:
 			check(sim.trips.parts != before, "%s: something came home" % id)
-		for w in sim.workers:
-			if w.health_status != "healthy":
-				sim.faction.set_casualty(w.recruit_id, "healthy")
-				w.health_status = "healthy"
-				w.request_role("guard")
-		for i in 1500:
-			if sim.trips._ready().size() == 6:
-				break
-			sim.step()
+		for g in sim.guards.units:
+			g.hp = g.max_hp
 
 ## Save, load and compare everything the sim knows, then go on to the end.
 func again(world: World, tag: String) -> void:
 	var before: Dictionary = world.sim.state_parts()
-	var gone: Array = world.sim.workers.map(func(w): return w.away)
+	var gone: Array = world.sim.guards.units.map(func(g): return g.away)
 	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH), "%s: saves and loads" % tag)
 	var after: Dictionary = world.sim.state_parts()
 	var differ: Array = before.keys().filter(func(k): return var_to_str(before[k]) != var_to_str(after[k]))
-	check(differ.is_empty() and world.sim.workers.map(func(w): return w.away) == gone, "%s: exactly as it was %s" % [tag, str(differ)])
+	check(differ.is_empty() and world.sim.guards.units.map(func(g): return g.away) == gone, "%s: exactly as it was %s" % [tag, str(differ)])
 
 func _saves(world: World) -> void:
 	var sim = world.sim
@@ -235,7 +210,9 @@ func _saves(world: World) -> void:
 	check(world.sim.stations[mill].part == "solar", "the fitted part is still in its machine")
 	check(until(world.sim, "away"), "after loading they reach the edge")
 	again(world, "beyond the valley")
-	check(world.recruits.size() == world.sim.workers.size() and not world.recruits[world.sim.trips.trip["members"][0]].visible, "and stay out of sight")
+	world.combat.frame(0.016)
+	var gone_view = world.combat.view_of_guard(world.sim.trips.trip["members"][0])
+	check(gone_view == null or not gone_view.visible, "and stay out of sight")
 	check(until(world.sim, "home"), "they turn back")
 	world.sim.step()
 	again(world, "on the way home")

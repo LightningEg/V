@@ -153,3 +153,10 @@ The reference bot can now accept orders and learn skills: `tests/m7_report.gd --
 | Power dam | 4 | 18 | 180 s | 10 bread, 5 medicine, 3 clothes, 2 components | 2 Solar roofs, 1 Motor, 80 coins |
 
 Fight experience is 5 per point of danger met. First values: no bot sends trips or fits parts, so their pace and strength in play are not measured.
+
+## Scarce resources and attacks (2026-12-22)
+- HQ holds 90 (+30 per town tier), Depot 40/70/110, Warehouse 140/240/360. Start: wood 14, scrap 10, food 10, planks 2, fuel 1, metal 1. Reserves unchanged (10/6/4). A claim costs 24 wood, 14 scrap, 6 food and grows.
+- Raw goods have a share of storage (`jobs.raw_share`: wood 36%, scrap 24%, food 20%, together 80%; a quarter more when something needs it), so people never fill it with one good.
+- Machines work twice as fast as before; the hero swings every 1.15 s.
+- Attack strength in points: 3 + 0.8 per minute + 0.035 per minute squared after the first (`data/combat.json` raids). A win pays 1 coin per point.
+- **Bot runs, defended town (desktop, seeds 1-7 and 9, 20-30 min):** 8-14 people at the end, 0 to 9 buildings lost, nobody dead for good. A small shift in where attackers walk in changes one seed from 0 to 7 lost buildings. In several runs the bot stays at 8 people; no human has played it yet.

@@ -246,12 +246,12 @@ func _roles() -> void:
 func _economy() -> void:
 	var cfg := Config.load_data()
 	check(Content.recipe(cfg["content"], "metal")["min_tier"] == "settlers" and Content.recipe(cfg["content"], "tools")["min_tier"] == "settlers" and Content.recipe(cfg["content"], "components")["min_tier"] == "engineers", "E1: Settlers make metal and tools (components stay Engineers work)")
-	check(Housing.hq_capacity(cfg, "survivors") == 80 and Housing.hq_capacity(cfg, "settlers") == 120 and Housing.hq_capacity(cfg, "engineers") == 160, "E6: HQ storage 80 -> 120 at Settlers -> 160 at Engineers")
+	check(Housing.hq_capacity(cfg, "survivors") == 90 and Housing.hq_capacity(cfg, "settlers") == 120 and Housing.hq_capacity(cfg, "engineers") == 150, "E6: HQ storage 90 -> 120 at Settlers -> 150 at Engineers")
 	var sim := make(31)
 	var before: int = sim.inventory.storage_capacity
 	sim.housing.settlement_tier = "settlers"
 	sim.housing.apply_hq_storage()
-	check(sim.inventory.storage_capacity == before + 40, "reaching Settlers adds 40 HQ storage")
+	check(sim.inventory.storage_capacity == before + 30, "reaching Settlers adds 30 HQ storage")
 	# E4: the hero takes what a station is short of out of storage, carries it and hands it over.
 	var hw := make(32)
 	hw.inventory.storage_capacity = 400

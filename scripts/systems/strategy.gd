@@ -163,6 +163,19 @@ func add_ammo(rounds: int) -> int:
 	reserve+=moved-loaded
 	return moved
 
+## Every round of the town, wherever it lies.
+func ammo_total() -> int:
+	return magazine + reserve + ammo_locker
+
+## Guns and guard towers shoot from the town's rounds: what is carried first, then the locker. Returns the rounds taken.
+func take_ammo(rounds: int) -> int:
+	var left := rounds
+	for pile in ["magazine", "reserve", "ammo_locker"]:
+		var n: int = mini(left, get(pile))
+		set(pile, int(get(pile)) - n)
+		left -= n
+	return rounds - left
+
 func effective_weapon() -> String:
 	return "ranged" if weapon=="ranged" and magazine+reserve>0 else "melee"
 

@@ -1,0 +1,166 @@
+extends RefCounted
+## GUARDS (owner, 2026-12-22: "guards are completely different than people. People cannot be guards. Guards come in
+## different varieties"). Hired fighters: no bed, no food, no job. Each kind has its own body (toughness, pace, reach)
+## and carries one gun from the item pool (sim_gear). Two kinds are hired at home, one in each valley village.
+## One order for all: home (they meet attackers on your land) or follow (they go with the hero).
+const Unit = preload("res://scripts/sim/sim_unit.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const NAMES := ["Ash", "Bryn", "Cole", "Dara", "Eli", "Fenn", "Gale", "Hart", "Iris", "Jory", "Kit", "Lark", "Moss", "Nell", "Oren", "Pike", "Quill", "Reed", "Sage", "Tarn"]
+const SPOT := Vector3(3.5, 0, -5.5)
+var _world_ref: WeakRef
+var sim:
+	get:
+		return _world_ref.get_ref() if _world_ref != null else null
+var cfg: Dictionary = {}
+var units: Array = []
+var order := "home"
+var next_id := 1
+
+func configure(world) -> void:
+	_world_ref = weakref(world)
+	cfg = world.config["content"]["combat"]
+	units = []
+
+func rule(kind: String) -> Dictionary:
+	return cfg["guards"].get(kind, {})
+
+func by_id(id: int):
+	for g in units:
+		if g.id == id:
+			return g
+	return null
+
+func with_gun(item: int):
+	for g in units:
+		if g.gun == item:
+			return g
+	return null
+
+## Those who can fight or leave now.
+func ready() -> Array:
+	return units.filter(func(g): return g.hp > 0 and g.state != "down" and not g.away and not sim.trips.has(g.id))
+
+func strength(g) -> int:
+	return int(rule(g.kind)["strength"]) + (1 if sim.skills.has("f_drill") else 0)
+
+func title_of(g) -> String:
+	return "%s · %s" % [g.title, rule(g.kind)["name"]]
+
+func _shape(g) -> void:
+	var r := rule(g.kind)
+	g.max_hp = int(round(float(r["hp"]) * (1.25 if sim.skills.has("f_fit") else 1.0)))
+	g.hp = mini(g.hp, g.max_hp)
+	g.speed = float(r["speed"])
+
+func reshape() -> void:
+	for g in units:
+		_shape(g)
+
+# --- hiring ----------------------------------------------------------------------------------------
+func hire_problem(kind: String) -> String:
+	var r := rule(kind)
+	if r.is_empty():
+		return "Unknown guard."
+	if r.has("from") and not sim.neighbors.found(str(r["from"])):
+		return "Find %s first." % sim.neighbors.def(str(r["from"]))["name"]
+	if units.size() >= int(cfg["guard_cap"]):
+		return "No more than %d guards." % int(cfg["guard_cap"])
+	if sim.gear.items.size() >= sim.gear.MOST:
+		return "No room for more items."
+	if not sim.gear.price(r["cost"], int(r.get("coins", 0)))["ok"]:
+		return "Not enough goods or coins."
+	return ""
+
+func hire(kind: String) -> Dictionary:
+	var reason := hire_problem(kind)
+	if reason == "" and not sim.gear.pay(rule(kind)["cost"], int(rule(kind).get("coins", 0))):
+		reason = "Not enough goods or coins."
+	if reason != "":
+		return {"ok": false, "reason": reason}
+	var g = add(kind)
+	return {"ok": true, "reason": "%s joined." % title_of(g), "guard": g.id}
+
+func add(kind: String):
+	var g := Unit.new()
+	g.id = next_id
+	next_id += 1
+	g.kind = kind
+	g.title = NAMES[(g.id * 7 + int(sim.seed_value)) % NAMES.size()]
+	g.configure(g.id, {"hp": rule(kind)["hp"], "speed": rule(kind)["speed"]}, Settlement.HQ)
+	g.position = sim.settlement.open_point_near(Settlement.HQ + Vector3(1.5, 0, 0.5))
+	units.append(g)
+	_shape(g)
+	g.hp = g.max_hp
+	g.gun = sim.gear.add(str(rule(kind)["gun"]))
+	sim.emit_event({"type": "guard_joined", "id": g.id})
+	return g
+
+## Let one go. The gun stays.
+func dismiss(id: int) -> Dictionary:
+	var g = by_id(id)
+	if g == null or sim.trips.has(id):
+		return {"ok": false, "reason": "Not now."}
+	units.erase(g)
+	sim.emit_event({"type": "guard_left", "id": id})
+	return {"ok": true, "reason": "%s left." % g.title}
+
+func set_order(value: String) -> Dictionary:
+	if not value in ["home", "follow"]:
+		return {"ok": false, "reason": "Guards: Home or Follow me."}
+	order = value
+	for g in units:
+		g.focus = {}
+		g.route.clear()
+	return {"ok": true, "reason": "Guards: %s." % ("Follow me" if value == "follow" else "Stay home")}
+
+## Where one stands when there is nobody to fight.
+func post(g) -> Vector3:
+	var k := units.find(g)
+	if order == "follow":
+		var angle := 2.4 + float(k) * 1.1
+		return sim.hero.position + Vector3(cos(angle), 0.0, sin(angle)) * (1.7 + 0.5 * float(k / 6))
+	return SPOT + Vector3(float(k % 4) * 0.9 - 1.3, 0.0, -float(k / 4) * 0.9)
+
+func snapshot_view() -> Dictionary:
+	var here := ready().size()
+	return {"total": units.size(), "ready": here, "away": sim.trips.trip.get("members", []).size(), "order": order}
+
+# --- save -------------------------------------------------------------------------------------------
+func snapshot() -> Dictionary:
+	return {"order": order, "next": next_id, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "down": g.remaining if g.state == "down" else 0.0})}
+
+static func valid_data(record: Variant, content: Dictionary, items: Dictionary) -> bool:
+	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > int(content["guard_cap"]):
+		return false
+	var seen := {}
+	var guns := {}
+	for row in record["units"]:
+		if not row is Dictionary or not row.get("id") is int or seen.has(row["id"]) or row["id"] < 1 or row["id"] >= record["next"] or not content["guards"].has(row.get("kind")) or not row.get("title") is String or not row.get("hp") is int or row["hp"] < 0 or not row.get("position") is Vector3 or not row["position"].is_finite() or not row.get("away") is bool or not row.get("down") is float or not is_finite(row["down"]):
+			return false
+		var gun: Variant = row.get("gun")
+		if not gun is int or guns.has(gun) or (gun != 0 and (not items.has(gun) or not bool(content["weapons"].get(items[gun]["kind"], {}).get("guard", false)))):
+			return false
+		seen[row["id"]] = true
+		if gun != 0:
+			guns[gun] = true
+	return true
+
+func restore(record: Dictionary) -> void:
+	units = []
+	order = str(record["order"])
+	next_id = int(record["next"])
+	for row in record["units"]:
+		var g := Unit.new()
+		g.kind = row["kind"]
+		g.configure(int(row["id"]), {"hp": rule(g.kind)["hp"], "speed": rule(g.kind)["speed"]}, row["position"])
+		g.title = row["title"]
+		g.gun = row["gun"]
+		g.away = row["away"]
+		units.append(g)
+		_shape(g)
+		g.hp = clampi(int(row["hp"]), 0, g.max_hp)
+		if float(row["down"]) > 0.0 or g.hp == 0:
+			g.hp = 0
+			g.state = "down"
+			g.remaining = maxf(1.0, float(row["down"]))

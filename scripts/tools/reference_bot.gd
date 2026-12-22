@@ -40,13 +40,15 @@ const PLAN_TRADE_EXTRA := ["trading_post", "claim_farm", "herb_garden"]
 ##   at the tools village, or the smelter blueprint and a smelter, kiln and workshop), sets its route from
 ##   what the town needs (sell the surplus that piles up, buy tools until the L2 house is supplied), opens a
 ##   second selling route to another village for a surplus the tools village does not buy, upgrades a house,
-##   and leads one clearing when the nest card predicts "cleared, nobody hurt".
+##   and clears a nest by hand.
 const MODES := ["legacy", "counts", "balance", "trade"]
 var mode := "legacy"
 ## Which counts build order (COUNTS_PLANS) the counts, balance and trade modes use.
 var counts_plan := "house_first"
 ## Trade mode with village orders and skills (bot_orders.gd). null = off, as all earlier numbers were measured.
 var orders: Orders = null
+## Towers, guards, ammo and the hero in an attack (bot_defence.gd). null = off.
+var defence = null
 ## Every command the bot sent, "cmd/action" -> count (bot_tests checks what each mode may send).
 var sent: Dictionary = {}
 ## Tests only: a build order to use instead of the mode's plan.
@@ -82,9 +84,8 @@ var _route_day := {}
 var road := ""
 var road_changes := 0
 var _wants_blueprint := false
-## Stage 3: one clearing led when the result is predicted "cleared, nobody hurt".
+## Stage 3: the nest the hero goes to clear.
 var clearing_nest := -1
-var clearing_guards := 0
 var clearing_state := ""
 var _clearing_since := 0
 ## Routes the sim refused (each one's Trader was counted back to Unassigned; the next try waits for dawn).
@@ -121,6 +122,8 @@ var _activity_day := -1
 func act(sim) -> void:
 	_track(sim)
 	_deposit(sim)
+	if defence != null and defence.act(sim):
+		return
 	if sim.clock.ticks % DECIDE_EVERY != 0:
 		return
 	if mode == "counts":
@@ -160,7 +163,7 @@ func _track(sim) -> void:
 	hero_bought += bought
 	if cargo - bought > _last_cargo and not sim.in_safe_zone():
 		hero_gathered += cargo - bought - _last_cargo
-		if sim.settlement.opening_complete(sim.faction.first_assigned):
+		if _opened(sim):
 			hero_gathered_after_opening += cargo - bought - _last_cargo
 	_last_cargo = cargo
 	var minute: float = sim.clock.seconds() / 60.0
@@ -223,13 +226,17 @@ func _send(sim, command: Dictionary) -> Dictionary:
 		_pending_bought += int(command.get("qty", 1))
 	return result
 
+## The first goods are delivered. In a run (bot.defence) nothing waits for that.
+func _opened(sim) -> bool:
+	return defence != null or sim.settlement.opening_complete(sim.faction.first_assigned)
+
 # --- staffing -------------------------------------------------------------------------
 func _staff(sim) -> void:
 	# Until the opening deposit is done, keep the crew's targets low so the HQ keeps room for the
 	# hero's own deliveries (Phase 3: the starting trees deplete, so the hero's trips take longer).
-	var opening: bool = sim.settlement.opening_complete(sim.faction.first_assigned)
+	var opening: bool = _opened(sim)
 	for kind in WANT:
-		var want: int = int(WANT[kind]) if opening else int(OPENING_WANT[kind])
+		var want: int = _want(sim, kind) if opening else int(OPENING_WANT[kind])
 		if int(sim.faction.targets[kind]) != want:
 			_send(sim, {"cmd": "faction", "action": "target", "value": kind, "quantity": want})
 	# Stations: pin one operator where the product is short, release them where it is stored enough
@@ -252,7 +259,7 @@ func _staff(sim) -> void:
 			_send(sim, {"cmd": "jobs", "action": "staff", "target": sid, "delta": -1})
 	var healthy: Array = []
 	for w in sim.workers:
-		if w.health_status == "healthy" and w.requested_role != "guard" and w.workplace == "":
+		if w.health_status == "healthy" and w.workplace == "":
 			healthy.append(w)
 	# Priority: one builder, one hauler (two once the crew is large), then gatherers in turn.
 	# M1-01: a Maker also runs any station with inputs, so the builder slot is a Maker only while a
@@ -306,7 +313,7 @@ func _legacy_gather_job(sim, worker) -> String:
 func _free_crew(sim) -> int:
 	var n := 0
 	for w in sim.workers:
-		if w.health_status == "healthy" and w.requested_role != "guard" and w.workplace == "":
+		if w.health_status == "healthy" and w.workplace == "":
 			n += 1
 	return n
 
@@ -330,7 +337,7 @@ func _plan() -> Array:
 func _build(sim) -> void:
 	var plan: Array = _plan()
 	var counts_base: Array = PLAN_COUNTS_LEGACY_ORDER if counts_plan == "legacy_order" else PLAN_COUNTS
-	if plan_index >= plan.size() or not sim.settlement.opening_complete(sim.faction.first_assigned):
+	if plan_index >= plan.size() or not _opened(sim):
 		return
 	if sim.site_ids().size() >= 2:
 		return
@@ -452,6 +459,10 @@ func _steer_hero(sim) -> void:
 	var target := _hero_station_target(sim)
 	if target == Vector3.INF:
 		var full: bool = sim.inventory.cargo_total() >= sim.inventory.cargo_capacity
+		if defence != null and sim.inventory.cargo_total() > 0:
+			# Home once this load fills the good's share of the storage.
+			var bag: Dictionary = sim.inventory.cargo_snapshot()
+			full = full or WANT.keys().any(func(kind): return int(bag[kind]) > 0 and int(bag[kind]) + sim.inventory.stock_of(kind) >= _want(sim, kind))
 		if full or (sim.inventory.cargo_total() > 0 and _want_kind(sim) == ""):
 			target = Layout.HQ_PAD
 		else:
@@ -484,19 +495,23 @@ func _hero_station_target(sim) -> Vector3:
 				return sim.stations[sid].point
 	return Vector3.INF
 
+## How much of a raw good the bot likes to have. In a run it never fills the small storage with one good.
+func _want(sim, kind: String) -> int:
+	return int(WANT[kind]) if defence == null else sim.job_board.raw_most(kind)
+
 func _want_kind(sim) -> String:
 	var best := ""
 	var ratio := INF
 	var stock: Dictionary = sim.inventory.stock_snapshot()
 	# The opening asks for scrap and wood in storage: bring what is still missing first.
-	if not sim.settlement.opening_complete(sim.faction.first_assigned):
+	if not _opened(sim):
 		var deposited: Dictionary = sim.inventory.deposited_snapshot()
 		var goal: Dictionary = sim.config["objectives"]["first_deposit"]
 		for kind in ["scrap", "wood"]:
 			if int(deposited[kind]) < int(goal[kind]):
 				return kind
 	for kind in WANT:
-		var r := float(stock[kind]) / float(WANT[kind])
+		var r := float(stock[kind]) / float(_want(sim, kind))
 		if r < ratio:
 			ratio = r
 			best = kind
@@ -574,7 +589,7 @@ func _counts(sim) -> void:
 
 ## The hero finishes the opening deposit like a player, then stays at the HQ pad: no gathering.
 func _steer_hero_counts(sim) -> void:
-	if not sim.settlement.opening_complete(sim.faction.first_assigned):
+	if not _opened(sim):
 		_steer_hero(sim)
 		return
 	var hero = sim.hero
@@ -823,13 +838,12 @@ func _build_road(sim) -> void:
 			log.append("%.1f min: placed %s (smelter road)" % [sim.clock.seconds() / 60.0, kind])
 		return
 
-## Stage 3: one clearing, led only when the nest card predicts "cleared, nobody hurt". The bot takes the
-## nearest revealed nest, counts the fewest Guards that make it safe (the hero joins), walks the hero there
-## and taps Lead; afterwards the Guards go back to Unassigned. Only once the tools route runs.
+## The hero walks into the nearest revealed nest and fights there (it strikes by itself). Only once the tools route
+## runs and with a full bar of health; two in-game days at most.
 func _clearing(sim) -> void:
 	match clearing_state:
 		"":
-			if trade_route_id < 0 or (report["clearing"] >= 0 and orders == null) or sim.clock.ticks % 100 != 0:
+			if trade_route_id < 0 or (report["clearing"] >= 0 and orders == null) or sim.clock.ticks % 100 != 0 or sim.raids.here() or sim.hero.hp < sim.hero.max_hp:
 				return
 			var best := -1
 			var best_d := INF
@@ -842,45 +856,19 @@ func _clearing(sim) -> void:
 					best = int(nest["id"])
 			if best < 0:
 				return
-			# Never more than a third of the town as Guards (at least one).
-			var most: int = mini(int(sim.clearing.cfg["max_guards"]), maxi(1, sim.workers.size() / 3))
-			for g in range(0, most + 1):
-				if str(sim.clearing.predict(best, g, true)["outcome"]) == "clear_safe":
-					clearing_nest = best
-					clearing_guards = g
-					clearing_state = "guards"
-					log.append("%.1f min: clearing %s with %d Guards (%s)" % [sim.clock.seconds() / 60.0, sim.nests.nests[best]["name"], g, sim.clearing.predict(best, g, true)["text"]])
-					return
-		"guards":
-			if sim.groups.guard_ids().size() < clearing_guards:
-				if not bool(_send(sim, {"cmd": "jobs", "action": "count", "job": "guard", "delta": 1}).get("ok", false)):
-					_end_clearing(sim, "no Guards free")
-				return
+			clearing_nest = best
 			clearing_state = "walk"
 			_clearing_since = sim.clock.ticks
+			log.append("%.1f min: going to clear %s" % [sim.clock.seconds() / 60.0, sim.nests.nests[best]["name"]])
 		"walk":
-			# A player who cannot reach the nest gives up after two in-game days.
-			if sim.clock.ticks - _clearing_since > 2 * sim.clock.ticks_per_day:
+			if bool(sim.nests.nests[clearing_nest]["cleared"]):
+				report["clearing"] = sim.clock.seconds() / 60.0
+				_end_clearing(sim, "cleared")
+			elif sim.clock.ticks - _clearing_since > 2 * sim.clock.ticks_per_day:
 				_end_clearing(sim, "could not reach the nest")
-				return
-			if sim.clearing.nest_here() == clearing_nest:
-				var n: int = mini(clearing_guards, sim.groups.guard_ids().size())
-				if str(sim.clearing.predict(clearing_nest, n, true)["outcome"]) != "clear_safe":
-					_end_clearing(sim, "no longer a safe result")
-					return
-				if bool(_send(sim, {"cmd": "clearing", "action": "lead", "nest": clearing_nest, "guards": n}).get("ok", false)):
-					clearing_state = "fight"
-		"fight":
-			if not sim.clearing.active():
-				var cleared: bool = bool(sim.nests.nests[clearing_nest]["cleared"])
-				if cleared:
-					report["clearing"] = sim.clock.seconds() / 60.0
-				_end_clearing(sim, "cleared" if cleared else "not cleared")
 
 func _end_clearing(sim, why: String) -> void:
 	log.append("%.1f min: clearing over: %s" % [sim.clock.seconds() / 60.0, why])
-	for i in range(sim.groups.guard_ids().size()):
-		_send(sim, {"cmd": "jobs", "action": "count", "job": "guard", "delta": -1})
 	clearing_state = "done"
 
 func _is_trader(sim, id: int) -> bool:
@@ -899,10 +887,8 @@ func _trader_ids(sim) -> Array:
 func _hero_goal(sim) -> Vector3:
 	if not _settled(sim):
 		return Vector3.INF
-	if clearing_state in ["walk", "fight"] and clearing_nest >= 0:
-		var center: Vector3 = sim.nests.nests[clearing_nest]["center"]
-		var away: Vector3 = Rules.planar_delta(center, Layout.HQ_PAD)
-		return center + (away.normalized() * 3.0 if away.length() > 0.01 else Vector3.ZERO)
+	if clearing_state == "walk" and clearing_nest >= 0:
+		return sim.nests.nests[clearing_nest]["center"]
 	for village in [trade_village, sell_village]:
 		if village != "" and sim.neighbors.found(village) and not sim.neighbors.opened(village):
 			return sim.neighbors.post(village)
@@ -922,7 +908,7 @@ func _steer_hero_trade(sim) -> void:
 	if from_nest:
 		goal = Layout.HQ_PAD
 	if goal == Vector3.INF:
-		if orders != null and (sim.inventory.free_storage() >= 40 or sim.inventory.cargo_total() > 0):
+		if orders != null and (sim.inventory.free_storage() >= (40 if defence == null else maxi(8, sim.inventory.storage_capacity / 5)) or sim.inventory.cargo_total() > 0):
 			_steer_hero(sim) # a player who keeps gathering while there is room
 		else:
 			_steer_hero_counts(sim)
@@ -940,7 +926,7 @@ func _steer_hero_trade(sim) -> void:
 		_stuck = 0
 	if Rules.planar_delta(hero.position, goal).length() > 0.6:
 		# A player's thumbstick may walk into a calm nest's ring (the town's routes keep out of it).
-		hero.route = sim.settlement.clearing_path(hero.position, goal) if clearing_state in ["walk", "fight"] or from_nest else sim.settlement.worker_path(hero.position, goal)
+		hero.route = sim.settlement.clearing_path(hero.position, goal) if clearing_state == "walk" or from_nest else sim.settlement.worker_path(hero.position, goal)
 
 # --- Stage 1 report ------------------------------------------------------------------------------
 ## The numbers m7_report and stage1_run print: milestones (minutes, -1 = not yet), who carried the goods

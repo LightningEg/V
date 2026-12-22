@@ -137,7 +137,7 @@ func _route_command() -> void:
 	var id: String = bot.tools_village(sim)
 	check(id == "ashforge" and sim.neighbors.def(id)["sells"].has("tools"), "the tools village is Ashforge (%s)" % id)
 	var floor_scrap: int = int(sim.config["economy"]["reserve"]["scrap"]) + int(sim.settlement.cost("claim")["scrap"])
-	check(bot.scrap_floor(sim) == floor_scrap and floor_scrap == 26, "scrap kept at home = reserve + claim scrap (%d)" % bot.scrap_floor(sim))
+	check(bot.scrap_floor(sim) == floor_scrap and floor_scrap == 20, "scrap kept at home = reserve + claim scrap (%d)" % bot.scrap_floor(sim))
 	bot.trade_village = id
 	# Stage 3: the route is a Trade-sheet route (route_save) set from what the town needs.
 	var cmd: Dictionary = bot.route_command(sim, 2)

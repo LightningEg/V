@@ -15,6 +15,9 @@
 
 # PART A · CURRENT DESIGN
 
+> **Run-based game (owner, 2026-12-22, save schema 36).** This replaces every older line here that says nobody dies, no enemy enters your land, danger is only by choice, or that feasts, village gifts, home comforts, training levels or Guard jobs exist. Rules: logs/01 "Runs, attacks, gear and guards"; quotes: logs/05.
+
+
 
 *Compiled 2026-12-08 from the Valley Blueprint, the gameplay and UI design, the master plan and the art/animation/UI spec, plus a final review pass. **This single file replaces `logs/12`, `15`, `16` and `17` and the PD work-order cards.** Where older repo docs (GDD, briefs) disagree with this file, this file wins.*
 

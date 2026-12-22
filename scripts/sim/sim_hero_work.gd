@@ -39,7 +39,6 @@ func _harvest(sim, targets: Array) -> int:
 		changes[target["kind"]] = int(changes.get(target["kind"], 0)) + units
 		gained += units
 	if gained > 0:
-		sim.skills.add_xp("gather", gained)
 		sim.emit_event({"type": "hero_gathered", "targets": hit, "changes": changes})
 	return gained
 
@@ -259,7 +258,7 @@ func serve_buildings(sim) -> void:
 		if Layout.footprint_distance(sim.hero.position, home["rect"], home["access"], 1.6) == INF:
 			continue
 		var delivered := false
-		for good in sim.housing.wanted_goods(home) + sim.housing.Comforts.goods_for(sim.housing.content, home):
+		for good in sim.housing.wanted_goods(home):
 			var held := free_cargo(sim, good)
 			if held > 0:
 				var given: int = sim.housing.accept(hid, good, held)
@@ -269,15 +268,6 @@ func serve_buildings(sim) -> void:
 					sim.emit_event({"type": "house_fed", "id": hid, "good": good, "amount": given})
 		if delivered:
 			return
-	for table in sim.feast.table_ids() if target == null else []:
-		var place: Dictionary = sim.feast.building_of(table)
-		if Layout.footprint_distance(sim.hero.position, place["rect"], place["access"], 1.6) == INF:
-			continue
-		for good in sim.feast.picked(table):
-			var laid: int = sim.feast.accept(table, good, free_cargo(sim, good))
-			if laid > 0:
-				sim.inventory.remove_cargo(good, laid)
-				sim.emit_event({"type": "house_fed", "id": table, "good": good, "amount": laid})
 	if not is_stationary(sim):
 		return
 	var station = target

@@ -463,9 +463,10 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 	var blocks:=(obstacles if block_buildings else hero_obstacles).duplicate()
 	if block_buildings:
 		for b in buildings:
-			blocks.append(b["rect"])
+			if b["kind"]!="gate":
+				blocks.append(b["rect"])
 		for site in sites:
-			if not site.get("walkable",false):
+			if not site.get("walkable",false) and site["kind"]!="gate":
 				blocks.append(site["rect"])
 	blocks.append_array(extra)
 	grid.set_meta("blocks",blocks)
@@ -482,6 +483,8 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 			for y in range(maxi(Valley.NAV_MIN+1,low.y),mini(Valley.NAV_MAX-1,high.y)+1):
 				if padded.has_point(Vector2(x-23.5,y-23.5)):
 					grid.set_point_solid(Vector2i(x,y),true)
+	if block_buildings:
+		_open_gates(grid,blocks)
 	if avoid_nests and not calm_nest_centers.is_empty():
 		grid.set_meta("calm_nests", calm_nest_centers)
 		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
@@ -502,6 +505,20 @@ func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true
 			grid.set_point_weight_scale(point,float(path_scale[point]))
 	grid.set_meta("routes",{})
 	return grid
+
+## A gate is as wide as one wall, so the elbow room kept beside its two walls would close it for your own people.
+func _open_gates(grid: AStarGrid2D,blocks: Array) -> void:
+	var walls:=buildings.filter(func(b): return b["kind"]=="wall").map(func(b): return b["rect"])
+	for b in buildings:
+		if b["kind"]!="gate":
+			continue
+		var near: Rect2=b["rect"].grow(1.0)
+		var others:=blocks.filter(func(rect): return rect.grow(0.7).intersects(near))
+		for x in range(floori(near.position.x),ceili(near.end.x)):
+			for z in range(floori(near.position.y),ceili(near.end.y)):
+				var at:=Vector2(x+0.5,z+0.5)
+				if not others.any(func(rect): return (rect if walls.has(rect) else rect.grow(0.7)).has_point(at)):
+					grid.set_point_solid(nav_id(Vector3(at.x,0,at.y)),false)
 
 func nav_id(p: Vector3) -> Vector2i:
 	return Vector2i(clampi(floori(p.x+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX),clampi(floori(p.z+LIMIT),Valley.NAV_MIN,Valley.NAV_MAX))
@@ -692,10 +709,10 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
 	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
 	for b in entries:
-		if proposed.is_point_solid(nav_id(b["access"])):
-			return {"ok":false,"reason":"Would obstruct an existing entrance."}
-	for b in entries:
-		if path(HQ,b["access"],proposed).is_empty():
+		# A wall or gate has no door: it only needs some side people can reach it from (see _move_doors).
+		if is_defence(b["kind"]) and _access(b["rect"],proposed)!=Vector3.INF:
+			continue
+		if proposed.is_point_solid(nav_id(b["access"])) or path(HQ,b["access"],proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
@@ -1155,11 +1172,24 @@ func add_static_block(rect: Rect2) -> void:
 func rebuild_navigation() -> void:
 	_rebuild_nav()
 
+## Walls, gates and towers stand in rows: where people come to build, repair or raise one moves when that side is built over.
+func is_defence(kind: String) -> bool:
+	return str(spec(kind).get("role",""))=="defence"
+
+func _move_doors() -> void:
+	for item in buildings+sites:
+		if is_defence(item["kind"]) and (nav.is_point_solid(nav_id(item["access"])) or path(HQ,item["access"],nav).is_empty()):
+			var door:=_access(item["rect"],nav)
+			if door!=Vector3.INF:
+				item["access"]=door
+
 func _rebuild_nav() -> void:
 	if hero_nav==null:
 		hero_nav=_make_nav([],true,false)
 	nav=_make_nav([])
 	worker_nav=_make_nav([],true)
+	if not restoring_layout:
+		_move_doors()
 
 func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
 	if calm_nest_centers == centers and calm_nest_radius == radius:
@@ -1243,6 +1273,22 @@ func demolish(cell: Vector2i) -> bool:
 	revision+=1
 	last_result="Building removed. Materials refunded."
 	return true
+
+## A building is gone (sim_world.ruin_building emptied it). The same one stays as a plan where it still fits.
+func ruin(anchor: Vector2i) -> void:
+	var index:=building_at_anchor(anchor)
+	if index<0:
+		return
+	var item: Dictionary=buildings[index]
+	for c in item["cells"]:
+		occupied.erase(c)
+	buildings.remove_at(index)
+	_rebuild_nav()
+	revision+=1
+	var check:=preview(item["kind"],anchor,item["rotated"])
+	if check["ok"]:
+		_add_plan(item["kind"],anchor,item["rotated"],check)
+		plans.push_front(plans.pop_back())
 
 func is_dropoff(point: Vector3) -> bool:
 	return Vector3(point.x,0,point.z).distance_to(HQ)<=0.2 or at_depot(point)
@@ -1433,9 +1479,9 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if not site_preview["ok"]:
 			return false
 		var site_level: Variant=record.get("priority","normal")
-		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not record["access"].is_equal_approx(site_preview["access"]):
+		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not _site_door_ok(record["access"],site_preview):
 			return false
-		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":site_preview["access"],"priority":site_level}
+		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":record["access"],"priority":site_level}
 		sites.append(site_item)
 		for cell in site_item["cells"]:
 			occupied[cell]="site"
@@ -1445,6 +1491,16 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		_rebuild_nav()
 	revision+=1
 	return true
+
+## A site keeps the side it was given, also when something built since would make another side nearer.
+func _site_door_ok(access: Vector3,check: Dictionary) -> bool:
+	if access.is_equal_approx(check["access"]):
+		return true
+	var rect: Rect2=check["rect"]
+	var at:=Vector2(access.x,access.z)
+	if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(at) or rect.grow(0.6).has_point(at):
+		return false
+	return access.is_equal_approx(nav_point(nav_id(access))) and not worker_path(HQ,access).is_empty()
 
 func building_count(kind: String) -> int:
 	var count:=0

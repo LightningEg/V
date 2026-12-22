@@ -71,7 +71,6 @@ func _release_gate() -> void:
 	for key in ["army", "barracks", "armoury", "gunsmith", "expeditions", "chains", "frontier"]:
 		check(not ReleaseGate.open(key), "%s waits for a later release" % key)
 	check(ReleaseGate.open("quarry") and ReleaseGate.open("sawmill"), "R1 and tier-gated buildings are open to their tier")
-	check(CardData.strength_word(5) == "small" and CardData.strength_word(6) == "medium" and CardData.strength_word(10) == "medium" and CardData.strength_word(11) == "large", "strength words: small ≤ 5 · medium 6–10 · large 11+")
 
 # --- the nine screens -------------------------------------------------------------------------------
 func _all_menu_buttons(world: World) -> Array:
@@ -152,8 +151,7 @@ func _screens() -> void:
 	# The Hero screen: the HP/bag row opens the "You" sheet.
 	world.hud.panel_requested.emit("gear")
 	world._update_hud()
-	check(world.management_open and world.hud.management_tab == "gear" and world.strategy_panel.gear_panel.visible, "the hero row opens the Hero sheet")
-	check((world.strategy_panel.gear_panel.find_children("*", "Label", true, false)[0] as Label).text == "Hero", "the Hero sheet is titled Hero")
+	check(world.management_open and world.hud.management_tab == "gear" and world.gear_panel.visible, "the hero row opens the Hero sheet")
 	world.set_management(false)
 	# A minute-60-like town: everything revealed, Settlers, villages found, goods made.
 	world.sim.clock.ticks = 36000
@@ -231,9 +229,8 @@ func _map() -> void:
 	world.select_at_screen(world.camera.unproject_position(nest["center"]))
 	check(world.selection.get("type") == "nest" and int(world.selection["id"]) == 0, "tapping a nest on the Map selects it (%s)" % str(world.selection))
 	var nest_card: Dictionary = world._card_model()
-	# The Stage 2 P1 nest card (nest_card.gd) carries the strength word in its title.
 	var nest_title := str(nest_card.get("title", ""))
-	check(nest_title.begins_with(str(nest["name"]).to_upper()) and nest_title.to_lower().contains(CardData.strength_word(CardData.nest_points(world, nest))), "the nest card names the nest and its strength (%s)" % nest_title)
+	check(nest_title.to_upper().begins_with(str(nest["name"]).to_upper()), "the nest card names the nest (%s)" % nest_title)
 	# A village tap opens the read-only village card.
 	var id: String = world.sim.neighbors.order[0]
 	world.settlement.revealed[world.sim.neighbors.places[id]["section"]] = true

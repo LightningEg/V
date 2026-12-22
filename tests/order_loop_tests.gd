@@ -1,8 +1,8 @@
 extends "res://tests/automation_tests.gd"
 ## The whole loop of 2026-12-22 in one town, with the commands the screens send: a village asks, the player accepts,
-## the town makes the goods, a Trader and then the hero bring them, gifts and a star arrive, a skill opens a recipe,
-## a machine changes to it and works, the game is saved, loaded and goes on the same, and the skill is taken back.
-## Fixtures: land, machines and raw goods are given. Experience, gifts, coins and stars are all earned here.
+## the town makes the goods, a Trader and then the hero bring them, coins arrive, a skill opens a recipe,
+## a machine changes to it and works, the game is saved, loaded and goes on the same.
+## Fixtures: land, machines and raw goods are given. Coins and everything the skills cost are earned here.
 const TEACH := {"make": ["m_hands", "m_furn"]}
 
 func _run() -> void:
@@ -18,6 +18,7 @@ func _run() -> void:
 		await process_frame
 	world.close_guide()
 	world.set_free_play(true)
+	world.sim.raids.enabled = false # a town without defences; attacks have their own suite
 	_play(world)
 	Save.clear(SAVE_PATH)
 	world.queue_free()
@@ -95,9 +96,7 @@ func _play(world: World) -> void:
 	check(order(world, "route", id, {"trader": status["trader"]})["ok"], "he gets the route")
 	var took := days(world, 20, func(): return finished(sim, id) == 1)
 	check(took >= 0, "goods are made and the Trader delivers in %d days (%s)" % [took, str(shown(world, id))])
-	check(sim.village_orders.gifts == {first["gift"]: first["gifts"]}, "the gift arrives (%s)" % str(sim.village_orders.gifts))
 	check(sim.neighbors.coins >= coins + int(first["coins"]), "all promised coins are paid (%d -> %d, promised %d)" % [coins, sim.neighbors.coins, first["coins"]])
-	check(sim.skills.xp["trade"] >= int(first["coins"]) + 20 * int(first["gifts"]) and sim.skills.level("trade") >= 1 and sim.skills.points() >= 1, "Trade grew and a star came (%s)" % str(sim.skills.xp))
 
 	# 3. The next order comes at dawn; this time the hero carries it.
 	check(days(world, 2, func(): return sim.village_orders.open.has(id)) >= 0, "the next order comes at dawn: %s" % str(shown(world, id)))
@@ -121,17 +120,15 @@ func _play(world: World) -> void:
 			var given := order(world, "give", id)
 			check(given["ok"] and sim.inventory.cargo_total() < bag, "the hero gives (%s)" % given["reason"])
 			sim.hero.teleport(home)
-	check(finished(sim, id) == 2 and sim.village_orders.gifts[first["gift"]] >= 2, "the hero finishes an order in %d trips" % trips)
+	check(finished(sim, id) == 2, "the hero finishes an order in %d trips" % trips)
 	world._apply_sim_events()
 
-	# 4. Work in the machines brings Make to level 2; two skills are learned, the second opens Furniture.
+	# 4. Two skills are paid with what the town made; the second opens Furniture.
 	var shop = null
 	for st in sim.stations.values():
 		if st.kind == "workshop":
 			shop = st
 	check(not sim.switch_recipe(shop.id, "furniture")["ok"], "Furniture is still locked")
-	took = days(world, 40, func(): return sim.skills.level("make") >= 2)
-	check(took >= 0, "Make reaches level 2 in %d more days of work (day %d, %s)" % [took, sim.clock.day_index(), str(sim.skills.xp)])
 	for perk in TEACH["make"]:
 		var waited := days(world, 20, func(): return sim.skills.problem(perk) == "")
 		var done: Dictionary = world.world_skills.skills_command({"cmd": "skills", "action": "learn", "id": perk})
@@ -150,7 +147,7 @@ func _play(world: World) -> void:
 	var before: Dictionary = sim.state_parts()
 	check(world.load_checkpoint(SAVE_PATH), "loaded")
 	var after: Dictionary = world.sim.state_parts()
-	check(before["village_orders"] == after["village_orders"] and before["skills"] == after["skills"] and before["ledger"] == after["ledger"], "orders, gifts, skills and goods are the same")
+	check(before["village_orders"] == after["village_orders"] and before["skills"] == after["skills"] and before["ledger"] == after["ledger"], "orders, skills and goods are the same")
 	var digests: Array = []
 	for i in 2:
 		check(world.load_checkpoint(SAVE_PATH), "loaded again")
@@ -159,13 +156,3 @@ func _play(world: World) -> void:
 		digests.append(world.sim.state_digest())
 	check(digests[0] == digests[1], "both go on the same for 1500 steps")
 	check(sim == world.sim and world.save_checkpoint(SAVE_PATH), "and the town saves again")
-
-	# 7. Take the skill back: the machine returns to its first recipe, the goods stay, the star comes back.
-	for st in sim.stations.values():
-		if st.kind == "workshop":
-			shop = st
-	had = owned(sim)
-	var stars: int = sim.skills.points()
-	var back: Dictionary = world.world_skills.skills_command({"cmd": "skills", "action": "forget", "id": "m_furn"})
-	check(back["ok"] and shop.recipe_id == "tools" and sim.skills.points() == stars + 1 and owned(sim) == had, "taken back: tools again, one star more, no good lost (%s)" % back["reason"])
-	check(days(world, 2, func(): return false) == -1 and world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH), "the town goes on, saves and loads")

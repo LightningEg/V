@@ -44,7 +44,7 @@ func _run() -> void:
 	var before:=ledger.stock_snapshot()
 	check(town.demolish(Vector2i(8,11)),"demolition accepts any footprint cell")
 	check(ledger.storage_capacity==cap-40 and town.buildings.is_empty() and town.occupied.is_empty(),"demolition removes occupancy and capacity")
-	check(ledger.stock_snapshot()["wood"]==before["wood"]+6 and ledger.stock_snapshot()["scrap"]==before["scrap"]+3,"50% refund exact")
+	check(ledger.stock_snapshot()["wood"]==before["wood"]+5 and ledger.stock_snapshot()["scrap"]==before["scrap"]+2,"50% refund exact")
 	check(not town.demolish(Vector2i(11,10)),"HQ cannot be demolished")
 	check(not town.demolish(Vector2i(8,11)),"no repeated refund")
 	check(town.place("depot",Vector2i(8,10),false),"rebuild on same cells")

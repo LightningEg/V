@@ -268,12 +268,10 @@ func _no_pilots_and_deposit_button(world: World) -> void:
 	world.inventory.accept_cargo({"wood": 2})
 	world._update_hud()
 	check(world.mobile.deposit_button.visible == (not world.sim.combat_active), "Deposit shows on the pad exactly when the command would accept it")
-	# Stage 2: in combat = a clearing fight the hero joins (fixture state, not stepped).
-	world.sim.clearing.state = "fighting"
-	world.sim.clearing.hero_joins = true
+	world.sim.combat.hero_rest = 0.0
 	var refused: Dictionary = world.sim.apply({"cmd": "hero", "action": "deposit"})
 	check(not world._deposit_offered() and not refused["ok"] and world.inventory.cargo_total() == 2, "in combat neither the button nor the command deposits")
-	world.sim.clearing.state = ""
+	world.sim.combat.hero_rest = 99.0
 	world.sim.apply({"cmd": "hero", "action": "deposit"})
 ## Stage 1 (owner, 2026-12-17): Automatic jobs are OFF for new games; "Balance for me" is the first,
 ## always-visible, primary control on the People sheet; the Automatic jobs switch is an Advanced
@@ -473,7 +471,7 @@ func _storage_lock() -> void:
 				q += int(j["qty"])
 		return q
 	check(wood_in.call(sim) == 0, "with planks at their limit, storage wood the claim needs is not sent to the sawmill (30 stored, claim + reserve %d)" % (int(claim_cost["wood"]) + int(reserve["wood"])))
-	sim.inventory.receive_worker("wood", 15)
+	sim.inventory.receive_worker("wood", int(claim_cost["wood"]) + int(reserve["wood"]) + 5 - sim.inventory.stock_of("wood"))
 	check(wood_in.call(sim) == 5, "only the wood above the claim and the reserve goes to the sawmill (%d)" % wood_in.call(sim))
 	sim.inventory._take("planks", 3)
 	check(wood_in.call(sim) == 6, "3 planks below the limit, the sawmill may draw the 6 wood that makes them, even from the claim's wood (%d)" % wood_in.call(sim))
@@ -507,10 +505,10 @@ func _storage_lock() -> void:
 			target = Vector2i(1, 1) + d
 	var problems: Array = town.claim_problems(target, true)
 	var text := "\n".join(problems)
-	check(text.contains("Wood 14/30 spendable (24 stored, 10 kept as reserve)"), "the claim card gives the wood facts (%s)" % text)
+	check(text.contains("Wood 14/24 spendable (24 stored, 10 kept as reserve)"), "the claim card gives the wood facts (%s)" % text)
 	check(not text.contains("Scrap ") and not text.contains("Food "), "goods the claim can already pay (scrap, food) get no line")
 	check(text.contains("Storage full 120/120") and text.contains("scrap") and text.contains("planks 30") and text.contains("water 20"), "with no room for the missing wood, the card names what fills storage (%s)" % text)
-	check(not town.claim(target, true) and town.last_result.contains("Wood 14/30 spendable"), "a refused claim says the same (%s)" % town.last_result)
+	check(not town.claim(target, true) and town.last_result.contains("Wood 14/24 spendable"), "a refused claim says the same (%s)" % town.last_result)
 
 ## The station card: "Keep planks: auto (N)", +/- set an override from the auto limit, and a way back.
 func _keep_stepper(world: World) -> void:
@@ -578,7 +576,7 @@ func _keep_stepper(world: World) -> void:
 func _save_migration(world: World) -> void:
 	var cfg := Config.load_data()
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "schema 35 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30) and Save.LEGACY_VERSIONS.has(29) and Save.LEGACY_VERSIONS.has(28) and Save.LEGACY_VERSIONS.has(26) and Save.LEGACY_VERSIONS.has(27), "schema 36 retains previous save readers")
 	var old := base.duplicate(true)
 	old["schema"] = 26
 	old["jobs"]["max_stock"] = {"planks": 44, "water": 20, "fuel": 30, "metal": 20, "tools": 10, "medicine": 10, "components": 10}

@@ -384,7 +384,6 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
-	sim.skills.add_xp("trade", paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -qty, "coins": paid})
 	return {"ok": true, "reason": "Sold %d %s for %d coins." % [qty, good, paid]}
 
@@ -862,7 +861,6 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
-	sim.skills.add_xp("trade", paid)
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "worker": worker_id})
 	return n
 

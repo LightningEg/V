@@ -102,7 +102,7 @@ func _run() -> void:
 		world.hud.management_tab="gear"
 		world._update_hud()
 		await wait_layout()
-		check(inside(world.strategy_panel.gear_panel),"gear panel within portrait "+tag)
+		check(inside(world.gear_panel),"gear panel within portrait "+tag)
 		world.set_management(false)
 		world.hud.map_requested.emit()
 		world._update_hud()
@@ -142,9 +142,9 @@ func _run() -> void:
 	world._update_gather(0.3)
 	world._update_hud()
 	await wait_layout()
-	check(not world.hud.interaction_pill.visible and not world.hud.activity_bar.visible,"gathering needs no line and no bar: the world shows what you get")
+	check(not world.hud.interaction_pill.visible,"gathering needs no line and no bar: the world shows what you get")
 	capture("forest-540x960")
-	# Stage 2 (one combat): the nest card, then a clearing the hero leads (no raids, no Risk tab).
+	# The nest card, then a fight next to the nest.
 	var nest: Dictionary = world.sim.nests.nests[0]
 	world.sim.settlement.revealed[nest["section"]] = true
 	# The fixture reveals the section directly (no "revealed" event), so lift its mist cover too.
@@ -157,19 +157,18 @@ func _run() -> void:
 	world._update_hud()
 	await wait_layout()
 	capture("nest-540x960")
-	var led: bool = world.combat.lead(int(nest["id"]), 0)
-	check(led,"visual fixture leads a clearing")
+	world.sim.combat.hero_rest = 0.0
+	check(world.encounter_active,"visual fixture: a fight")
 	world.selection = {}
 	world._refresh_selection()
 	world._update_hud()
 	await wait_layout()
-	check(inside(world.mobile.return_button) and inside(world.mobile.auto_button),"clearing controls fit portrait")
-	check(world.hud.objective_line.visible and world.hud.objective_line.size.y>=16.0 and world.hud.objective_line.text.begins_with("Clearing"),"clearing goal rendered with readable height")
-	capture("active-clearing-540x960")
+	check(world.hud.health_row.visible and world.hud.health.size.y>=6.0,"the health is on the screen in a fight")
+	capture("fight-540x960")
 	world.display_profile.choose("battery",world,"",false)
 	await wait_layout()
 	check(not world.get_node("Sun").shadow_enabled,"battery display shadow setting rendered")
-	capture("battery-clearing-540x960")
+	capture("battery-fight-540x960")
 	world.display_profile.choose("detail",world,"",false)
 	await wait_layout()
 	check(world.get_node("Sun").shadow_enabled,"detail setting restores shadows")

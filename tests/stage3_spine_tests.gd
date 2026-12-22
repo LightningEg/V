@@ -1,7 +1,7 @@
 extends SceneTree
 ## Stage 3 package A, "the spine" (logs/14 §5 Stage 3): the Ambitions board (M5-01), two roads to Engineers
 ## (engineers_road.gd, the goal row and the goal card), the trade bot's route from what the town needs (the
-## idle defect of the final Stage 2 test pass) and the trade bot's roads, second route and clearing (M5-09).
+## idle defect of the final Stage 2 test pass) and the trade bot's roads, second route (M5-09).
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
@@ -105,7 +105,6 @@ func _run() -> void:
 	_route_reset_daily()
 	_second_route()
 	_bot_road()
-	_bot_clearing()
 	await _world_goal_and_save()
 	print("Stage 3 spine: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
@@ -290,6 +289,7 @@ func _winter_without_fuel() -> void:
 	board.done = R1_IDS.filter(func(x): return x != 10)
 	board.open = [board._new_card(10)]
 	sim.clock.ticks = _first_day_of(sim, "winter") * sim.clock.ticks_per_day
+	sim.inventory._take("fuel", 999)
 	board.on_day()
 	check(int(board.open[0]["winter"]) == -1, "#10: a winter dawn with no fuel spoils this winter")
 	sim.clock.ticks = (_first_day_of(sim, "winter") + _season_length(sim, "winter")) * sim.clock.ticks_per_day
@@ -487,46 +487,6 @@ func _bot_road() -> void:
 	bot2._follow_road(sim2)
 	check(bot2.road == "buy", "from scratch the bot takes the buy road (%s)" % bot2.road)
 
-func _bot_clearing() -> void:
-	var sim := make()
-	sim.housing.settlement_tier = "settlers"
-	var nest: Dictionary = sim.nests.nests[0]
-	sim.settlement.revealed[nest["section"]] = true
-	# One infected left at full strength: the hero alone is not safe, the hero and one Guard are.
-	for i in range(nest["enemies"].size()):
-		if i > 0:
-			nest["enemies"][i].hp = 0
-	var bot = Bot.new()
-	bot.mode = "trade"
-	bot.trade_route_id = 1
-	sim.clock.ticks = 100 * (sim.clock.ticks / 100 + 1)
-	bot._clearing(sim)
-	var g: int = bot.clearing_guards
-	check(bot.clearing_state == "guards" and bot.clearing_nest == int(nest["id"]), "a revealed nest the town can clear safely is chosen (%s)" % bot.clearing_state)
-	check(str(sim.clearing.predict(bot.clearing_nest, g, true)["outcome"]) == "clear_safe" and (g == 0 or str(sim.clearing.predict(bot.clearing_nest, g - 1, true)["outcome"]) != "clear_safe"), "the fewest Guards whose predicted result is cleared, nobody hurt (%d)" % g)
-	for i in range(g + 2):
-		bot._clearing(sim)
-	check(bot.clearing_state == "walk" and sim.groups.guard_ids().size() >= g, "the Guards are counted (%d), then the hero walks to the nest" % sim.groups.guard_ids().size())
-	var goal: Vector3 = bot._hero_goal(sim)
-	check(goal != Vector3.INF and Rules.planar_delta(goal, nest["center"]).length() <= 3.1, "the hero's goal is beside the nest")
-	bot._end_clearing(sim, "test")
-	check(sim.groups.guard_ids().is_empty() and bot.clearing_state == "done", "afterwards the Guards go back")
-	# No safe result: no clearing.
-	var sim2 := make()
-	sim2.housing.settlement_tier = "settlers"
-	var nest2: Dictionary = sim2.nests.nests[0]
-	sim2.settlement.revealed[nest2["section"]] = true
-	var bot2 = Bot.new()
-	bot2.mode = "trade"
-	bot2.trade_route_id = 1
-	sim2.clock.ticks = 100 * (sim2.clock.ticks / 100 + 1)
-	var most: int = mini(int(sim2.clearing.cfg["max_guards"]), maxi(1, sim2.workers.size() / 3))
-	var safe := false
-	for k in range(most + 1):
-		safe = safe or str(sim2.clearing.predict(int(nest2["id"]), k, true)["outcome"]) == "clear_safe"
-	bot2._clearing(sim2)
-	check((bot2.clearing_state == "guards") == safe, "the bot leads only when some group it may send is predicted cleared (safe %s, state %s)" % [str(safe), bot2.clearing_state])
-
 # --- the world: goal row, goal card, swap, save ----------------------------------------------------------
 func _world_goal_and_save() -> void:
 	root.size = Vector2i(540, 960)
@@ -566,7 +526,7 @@ func _world_goal_and_save() -> void:
 	# Save and load keep the board.
 	var cfg := Config.load_data()
 	var data := Save.capture(world)
-	check(int(data["schema"]) == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 35 retains previous save readers")
+	check(int(data["schema"]) == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 36 retains previous save readers")
 	var record: Dictionary = data["ambitions"]
 	world.sim.ambitions.restore(Ambitions.default_data())
 	var staged := Save.decode(data.duplicate(true), cfg)

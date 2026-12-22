@@ -13,28 +13,20 @@ var people_labels: Dictionary={}
 var unassigned_line: Label
 var injured_line: Label
 var summary: Label
-var comfort_heart: TextureRect
-var comfort_label: Label
 var feedback: Label
 var housing_line: Label
 var _syncing := false
 var _last_count := -1
 var _workers_seen: Array=[]
 var target_labels: Dictionary={}
-## Stage 2: the Guards order line under the Guard row ([Home] [Follow me]).
 var hire_button: Button
 var hire_hint: Label
-var guards_order_row: HBoxContainer
-var guards_home_button: Button
-var guards_follow_button: Button
-var trips_button: Button
-signal open_trips()
 ## M1-12: one row per job. Legacy roles (wood, scrap, food, operator, builder) still exist in old saves and
-## fixtures; the panel folds them into these jobs. Guards appear only once a nest has been revealed.
+## fixtures; the panel folds them into these jobs. Guards are no people: they live on the Gear sheet.
 const Roles = preload("res://scripts/core/roles.gd")
 const JOB_ROWS := ["unassigned","gatherer","hauler","maker","trader"]
-const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker","guard":"Guard"}
-const JOB_HELP := {"unassigned":"Help where needed","gatherer":"Wood, scrap, food","hauler":"Bring goods where they are used","maker":"Build and run machines","trader":"Trade with villages","guard":"Fight with you"}
+const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker"}
+const JOB_HELP := {"unassigned":"Help where needed","gatherer":"Wood, scrap, food","hauler":"Bring goods where they are used","maker":"Build and run machines","trader":"Trade with villages"}
 const Kit = preload("res://scripts/ui/kit.gd")
 ## What the Hire button does while something is missing.
 const HIRE_FIX := {"build":"Build a House","look":"Show the house","food":"Find food","wait":"Hire"}
@@ -50,7 +42,7 @@ var more_toggle: Button
 var more_box: VBoxContainer
 var content: VBoxContainer
 ## Job pictures (owner, 2026-12-09: icons instead of words).
-const JOB_ICONS := {"unassigned":"res://assets/ui/icons/roles/generalist.svg","gatherer":"res://assets/ui/icons/roles/gatherer.svg","hauler":"res://assets/ui/icons/roles/transporter.svg","maker":"res://assets/ui/icons/roles/builder.svg","trader":"res://assets/ui/icons/tabs/trade.svg","guard":"res://assets/ui/icons/roles/fighter.svg"}
+const JOB_ICONS := {"unassigned":"res://assets/ui/icons/roles/generalist.svg","gatherer":"res://assets/ui/icons/roles/gatherer.svg","hauler":"res://assets/ui/icons/roles/transporter.svg","maker":"res://assets/ui/icons/roles/builder.svg","trader":"res://assets/ui/icons/tabs/trade.svg"}
 
 ## The job group a sim role belongs to.
 static func group_of(role: String) -> String:
@@ -84,24 +76,13 @@ func _ready() -> void:
 	Kit.picture(header,Kit.texture("users"),24)
 	summary=Kit.label(header,"",18,Kit.TITLE)
 	unassigned_line=summary
-	comfort_heart=Kit.picture(header,Kit.texture("heart"),18,Kit.HEART)
-	comfort_label=Kit.label(header,"",16,Kit.HEART)
 	Kit.space(header)
 	hire_button=Kit.button(header,"Hire",_hire,false,Kit.texture("plus"),190)
 	hire_hint=Kit.label(content,"",15,Kit.WARN,true)
 	injured_line=Kit.label(content,"",15,Kit.HEART,true)
 	feedback=Kit.label(content,"",15,Kit.QUIET,true)
-	for role in JOB_ROWS+["guard"]:
+	for role in JOB_ROWS:
 		_build_job_row(content,role)
-		if role=="guard":
-			# Stage 2 (M5-04): one Guards set with one order. Home: they gather. Follow me: up to 6 walk with you.
-			guards_order_row=Kit.row(content)
-			guards_home_button=Kit.button(guards_order_row,"Stay home",func():command.emit("guards_order",-1,"home",1))
-			guards_follow_button=Kit.button(guards_order_row,"Follow me",func():command.emit("guards_order",-1,"follow",1))
-			for b in [guards_home_button,guards_follow_button]:
-				b.toggle_mode=true
-			trips_button=Kit.button(guards_order_row,"Trips",func():open_trips.emit(),false,Kit.texture("compass"))
-			guards_order_row.visible=false
 	more_toggle=Kit.button(content,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -253,12 +234,6 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	hire_button.disabled=str(_blocker.get("act",""))=="wait"
 	hire_hint.text="To hire: "+str(_blocker["text"]).left(1).to_lower()+str(_blocker["text"]).substr(1) if not _blocker.is_empty() else ""
 	hire_hint.visible=not _blocker.is_empty()
-	var guards_row: bool=bool(jobs.get("guards_visible",true))
-	job_rows["guard"]["root"].visible=guards_row
-	guards_order_row.visible=guards_row and int(counts.get("guard",0))>0
-	var following: bool=str(jobs.get("guards",{}).get("order","home"))=="follow"
-	guards_home_button.set_pressed_no_signal(not following)
-	guards_follow_button.set_pressed_no_signal(following)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]
 		var n:=int(counts.get(role,tally.get(role,0)))
@@ -275,10 +250,6 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			status="%d with nothing to do" % int(cap["waiting"])
 		row["status"].text=status
 		row["status"].visible=status!=""
-		row["help"].visible=status=="" and role=="guard" and n>0
-		if role=="guard" and n>0:
-			var guards: Dictionary=jobs.get("guards",{})
-			row["help"].text="%d home · %d with you%s" % [int(guards.get("home",n)),int(guards.get("with_you",0))," · %d away" % int(guards["away"]) if int(guards.get("away",0))>0 else ""]
 	balance_button.disabled=false
 
 	var hurt: PackedStringArray=[]
@@ -292,11 +263,6 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
 			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
 	summary.text = "%d people" % economy.living_count()
-	var comfort: Dictionary=jobs.get("comfort",{})
-	var extra:=roundi(float(comfort.get("bonus",0.0))*100.0)+int(jobs.get("feast",0))
-	comfort_label.text="+%d%% work" % extra
-	comfort_label.visible=extra>0
-	comfort_heart.visible=comfort_label.visible
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id

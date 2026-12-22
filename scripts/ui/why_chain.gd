@@ -142,9 +142,9 @@ static func station(sim, st) -> Dictionary:
 				links.append("no " + _gname(sim, missing))
 				var held: String = board.held_back(st, missing)
 				if held != "":
-					links.append("it goes to " + ("the feast" if held == "feast" else str(sim.neighbors.def(held)["name"])))
+					links.append("it goes to " + str(sim.neighbors.def(held)["name"]))
 					levers.append("Make more " + _gname(sim, missing))
-					levers.append("Or leave it out at the Feast table" if held == "feast" else "Or pause the order (Trade)")
+					levers.append("Or pause the order (Trade)")
 					return {"links": links, "levers": levers}
 				var need: Dictionary = board.pending_need()
 				var kept: bool = int(sim.inventory.stock_snapshot().get(missing, 0)) > 0 and board.saved_draw(st, missing, need) <= 0 and int(need.get(missing, 0)) > 0

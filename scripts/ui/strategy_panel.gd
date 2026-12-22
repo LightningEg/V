@@ -8,7 +8,6 @@ const ProductionMap=preload("res://scripts/core/production_map.gd")
 const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const CARD_HEIGHT := 96.0
-signal close_hero
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 class PlanDrag extends Button:
 	var plan_id: String
@@ -28,13 +27,7 @@ class PlanDrag extends Button:
 	func _drop_data(_point: Vector2, data: Variant) -> void:
 		reorder.call(data["plan"], destination)
 
-var gear_panel: PanelContainer
 var build_panel: PanelContainer
-var at_hq := false
-var info: Label
-var message: Label
-var buy_buttons: Dictionary={}
-var equip_buttons: Dictionary={}
 var build_info: Label
 var place_button: Button
 var demolish_button: Button
@@ -52,9 +45,8 @@ var last_key:=""
 var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
-const TITLES={"tool":"Better tool · you gather a third faster","logistics":"Training · your people gather a third faster","hauler":"Hauler · +12 cargo, slower, 9 reserve ammo","ranged":"Ranged · long reach, finite ammo","armor":"Armor · 25% less damage"}
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","feast_table"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -62,7 +54,8 @@ var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
-	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well", "feast_table"]},
+	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
+	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "wall", "gate"]},
 	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
 	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
@@ -82,31 +75,8 @@ var shown_plans: Array[Dictionary] = []
 var plan_labels := {}
 func _ready() -> void:
 	layer=2
-	gear_panel=_panel()
 	build_panel=_panel()
 	Kit.bare(build_panel)
-	var gear:=_scroll(gear_panel)
-	var hero_header:=HBoxContainer.new()
-	gear.add_child(hero_header)
-	var title:=_label(hero_header,"Hero",22)
-	title.custom_minimum_size.x=100
-	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var done:=_button(hero_header,"Done",func():close_hero.emit())
-	done.custom_minimum_size.x=96
-	done.size_flags_horizontal=Control.SIZE_SHRINK_END
-	info=_label(gear,"",16)
-	gear.add_child(HSeparator.new())
-	_label(gear,"Equipment",20)
-	equip_buttons["hero_pack"]=_button(gear,"Equip crafted pack",func(): command.emit("hero_pack","",Vector2i.ZERO,false))
-	for id in TITLES:
-		_label(gear,TITLES[id],16)
-		buy_buttons[id]=_button(gear,"Unlock",func(): command.emit("upgrade",id,Vector2i.ZERO,false))
-	gear.add_child(HSeparator.new())
-	for id in ["standard","hauler","melee","ranged","armor","no_armor"]:
-		equip_buttons[id]=_button(gear,"Equip "+id,func(): command.emit("equip",id,Vector2i.ZERO,false))
-	equip_buttons["store"]=_button(gear,"Store ammo at HQ",func(): command.emit("store_ammo","ammo",Vector2i.ZERO,false))
-	equip_buttons["retrieve"]=_button(gear,"Retrieve ammo",func(): command.emit("retrieve_ammo","ammo",Vector2i.ZERO,false))
-	message=_label(gear,"",15)
 	var build:=_scroll(build_panel)
 	build_column=build
 	var strip := ScrollContainer.new()
@@ -202,7 +172,6 @@ func _ready() -> void:
 	place_button=_button(more_box,"Build selected",func(): command.emit("place",TYPES[type_picker.selected],anchor,rotate_button.button_pressed))
 	demolish_button=_button(more_box,"Remove selected building…",_confirm_demolition)
 	_show_view("homes")
-	gear_panel.hide()
 	build_panel.hide()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -393,43 +362,10 @@ func _cost(costs: Dictionary) -> String:
 		parts.append("%d %s" % [costs[kind],"tool" if kind=="tools" and costs[kind]==1 else kind])
 	return " + ".join(parts)
 
-func refresh(model, town: Settlement, tab: String, can_manage: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
+func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
 	actor_points=actors
-	gear_panel.visible=can_manage and tab=="gear"
 	build_panel.visible=can_manage and tab=="build"
-	if gear_panel.visible:
-		info.text="%s bag · %d slots · %s · %d/%d + %d/%d ammo" % [str(model.bag).capitalize(),model.bag_capacity(model.bag),"Rifle" if model.weapon=="ranged" else "Crowbar",model.magazine,model.cfg["combat"]["magazine"],model.reserve,model.reserve_cap()]
-		var pack := int(model.hero_pack)+1
-		var ready: bool = model.gear_count("hero_pack_%d" % pack)>0
-		equip_buttons["hero_pack"].text = "Best crafted pack equipped" if pack>3 else ("Equip hero pack %d" % pack if ready else "Requires crafted hero pack %d" % pack)
-		equip_buttons["hero_pack"].disabled = not ready
-		for id in buy_buttons:
-			var b: Button=buy_buttons[id]
-			b.disabled=not at_hq or model.unlocked[id] or not _affordable(model.cost(id)) or (id in ["ranged","armor"] and not town.has_workbench())
-			b.text="Unlocked ✓" if model.unlocked[id] else "Unlock · "+_cost(model.cost(id))
-			if not model.unlocked[id] and id in ["ranged","armor"] and not town.has_workbench():
-				b.text+=" · Workshop required"
-		equip_buttons["standard"].text="Standard · %d cargo / 18 ammo" % model.bag_capacity("standard")+(" ✓" if model.bag=="standard" else "")
-		equip_buttons["hauler"].text="Hauler · %d cargo / 9 ammo" % model.bag_capacity("hauler")+(" ✓" if model.bag=="hauler" else "")
-		equip_buttons["melee"].text="Equip crowbar"+(" ✓" if model.weapon=="melee" else "")
-		equip_buttons["ranged"].text="Equip rifle"+(" ✓" if model.weapon=="ranged" else "")
-		equip_buttons["hauler"].disabled=not model.unlocked["hauler"]
-		equip_buttons["ranged"].disabled=not model.unlocked["ranged"]
-		equip_buttons["armor"].disabled=not model.unlocked["armor"]
-		equip_buttons["armor"].text="Equip armor"+(" ✓" if model.armored else "")
-		equip_buttons["no_armor"].text="Remove armor"
-		equip_buttons["standard"].disabled=false
-		equip_buttons["melee"].disabled=false
-		equip_buttons["no_armor"].disabled=false
-		equip_buttons["store"].disabled=model.magazine+model.reserve==0 or model.ammo_locker>=model.locker_capacity()
-		equip_buttons["retrieve"].disabled=model.ammo_locker==0 or model.magazine+model.reserve>=int(model.cfg["combat"]["magazine"])+model.reserve_cap()
-		info.text+="\nHQ ammo locker %d/%d" % [model.ammo_locker,model.locker_capacity()]
-		if not at_hq:
-			info.text+="\nWalk to HQ to change gear."
-			for b in equip_buttons.values():
-				b.disabled=true
-		message.text=model.last_result
 	if build_panel.visible:
 		_refresh_plans(plans)
 		if plans_rows.visible:
@@ -606,14 +542,6 @@ static func claim_text(town: Settlement, section: Vector2i, assigned: bool, savi
 		lines.append(saving)
 	return text+"\nTo claim it:\n"+"\n".join(lines)
 
-func _affordable(costs: Dictionary) -> bool:
-	if settlement==null:
-		return false
-	for kind in costs:
-		if settlement.ledger.available(kind)<int(costs[kind]):
-			return false
-	return true
-
 func _confirm_demolition() -> void:
 	var chosen:=anchor
 	var p:=settlement.demolition_preview(chosen)
@@ -630,8 +558,7 @@ func _confirm_demolition() -> void:
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
-	for panel in [gear_panel,build_panel]:
-		panel.offset_left=m.x
-		panel.offset_right=-m.z
-		panel.offset_top=382+m.y
-		panel.offset_bottom=-m.w
+	build_panel.offset_left=m.x
+	build_panel.offset_right=-m.z
+	build_panel.offset_top=382+m.y
+	build_panel.offset_bottom=-m.w

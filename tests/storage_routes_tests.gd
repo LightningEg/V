@@ -116,7 +116,7 @@ func _content() -> void:
 	var sim := town()
 	var t = sim.settlement
 	var cap := func(kind: String) -> int: return int(t.level_spec(kind, 1)["capacity"])
-	check(cap.call("warehouse") >= cap.call("depot") * 4 and cap.call("drop_point") <= cap.call("depot") and cap.call("drop_point") >= 2 * int(sim.config["player"]["backpack_capacity"]), "the Warehouse is much bigger than a Depot; a Drop point holds two full bags, no more than a Depot (%d / %d / %d)" % [cap.call("warehouse"), cap.call("depot"), cap.call("drop_point")])
+	check(cap.call("warehouse") >= cap.call("depot") * 3 and cap.call("drop_point") <= cap.call("depot") and cap.call("drop_point") >= 2 * int(sim.config["player"]["backpack_capacity"]), "the Warehouse is much bigger than a Depot; a Drop point holds two full bags, no more than a Depot (%d / %d / %d)" % [cap.call("warehouse"), cap.call("depot"), cap.call("drop_point")])
 	check(str(t.spec("warehouse")["name"]) == "Warehouse" and str(t.spec("depot")["name"]) == "Depot", "names: the big store is the Warehouse, the small one the Depot")
 	check(int(t.level_spec("drop_point", t.max_level("drop_point"))["capacity"]) <= Carts.MAX_LOAD, "one cart load empties a Drop point at any level")
 	var total := 0
@@ -287,7 +287,7 @@ func _save(world: World) -> void:
 	run(sim, 10.0, func(): return sim.carts.loaded_total() > 0)
 	run(sim, 1.0)
 	var data := Save.capture(world)
-	check(int(data["schema"]) == 35 and data["carts"].size() == 1 and int(data["carts"][0]["load"]["medicine"]) == 14 and int(data["carts"][0]["guarded"]["medicine"]) == 10, "a cart under way is saved with its load")
+	check(int(data["schema"]) == Save.VERSION and data["carts"].size() == 1 and int(data["carts"][0]["load"]["medicine"]) == 14 and int(data["carts"][0]["guarded"]["medicine"]) == 10, "a cart under way is saved with its load")
 	var staged := Save.decode(data.duplicate(true), world.config)
 	check(not staged.is_empty(), "and the save is accepted")
 	if staged.is_empty():

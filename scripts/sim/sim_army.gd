@@ -11,6 +11,7 @@ extends RefCounted
 ## * Fights happen only where you send fighters. They are resolved in rounds with a small seeded
 ##   spread; the same resolver run over many seeds gives the prediction shown before you confirm.
 ##   Auto-retreat is always on. Fighters can die; their gear is lost with them.
+const LOCKER := 36
 const STATES := ["training", "ready", "away", "escort"]
 var _world_ref: WeakRef
 var sim:
@@ -53,12 +54,18 @@ func repair_per_day() -> int:
 		total += int(level.get("repair_per_day", 0))
 	return total
 
-## Keep the ammo locker sized to the Armouries (call after buildings change and on restore).
+## Room for ammo at HQ beside the hero's own, and what every guard tower and Armoury adds
+## (call after buildings change and on restore).
 func sync_buildings() -> void:
-	var room := 0
-	for level in _role_levels("armoury"):
-		room += int(level.get("ammo_room", 0))
-	sim.strategy.extra_locker = room
+	sim.strategy.extra_locker = locker_room(sim.settlement)
+	sim.strategy.ammo_locker = mini(sim.strategy.ammo_locker, sim.strategy.locker_capacity())
+
+static func locker_room(town) -> int:
+	var room := LOCKER
+	for b in town.buildings:
+		if str(town.spec(str(b["kind"])).get("role", "")) in ["defence", "armoury"]:
+			room += int(town.level_spec(str(b["kind"]), int(b.get("level", 1))).get("ammo_room", 0))
+	return room
 
 # --- training -----------------------------------------------------------------------------------
 func train_cost(type: String, armour: String) -> Dictionary:

@@ -77,7 +77,7 @@ func _run() -> void:
 		return
 	for path in ["Ground", "HQ", "Obstacle", "NorthWall", "SouthWall", "WestWall", "EastWall"]:
 		check(world.get_node_or_null(path) is StaticBody3D, path + " solid")
-	for path in ["Territory/OwnedSection", "Resources/Wood0", "Resources/Scrap0", "Resources/Food0", "HUD", "DepositPad", "MeleeArc"]:
+	for path in ["Territory/OwnedSection", "Resources/Wood0", "Resources/Scrap0", "Resources/Food0", "HUD", "DepositPad"]:
 		check(world.has_node(path), path + " generated")
 	check(world.player.get_child(0) is CollisionShape3D, "player collider present")
 	world.place_hero(Vector3(3, 1, 3))
@@ -91,8 +91,7 @@ func _run() -> void:
 	check(world.camera.current and world.camera.global_position.distance_to(world.player.global_position + world.camera_offset) < 0.15, "camera follows player")
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	# Stage 2: the only fight is a nest clearing led at the nest; HQ cannot start one.
-	check(not world.sim.apply({"cmd": "clearing", "action": "lead", "nest": 0, "guards": 0})["ok"] and not world.encounter_active, "HQ cannot activate fight")
+	check(not world.encounter_active, "a new game starts in peace")
 	world.place_hero(Vector3(-12.7, 0.8, 2))
 	check(world.selected_resources().size() == 1 and world.gather_once() == 1, "world single target swing")
 	world.place_hero(Vector3(-9.65, 0.8, 3.2))
@@ -113,7 +112,7 @@ func _run() -> void:
 	check(world.deposit_and_recover() == 0, "cannot deposit outside HQ")
 	world.player.reset_position()
 	check(world.deposit_and_recover() == 20 and world.inventory.cargo_total() == 0, "HQ deposit")
-	check(world.inventory.stock_snapshot()["wood"] == 32, "starting stock plus deposit conserved")
+	check(world.inventory.stock_snapshot()["wood"] == 34, "starting stock plus deposit conserved")
 	check(world.inventory.deposited_snapshot()["wood"] == 20, "scene objective uses actual deposits")
 	world.queue_free()
 	await process_frame

@@ -63,9 +63,6 @@ func totals_used() -> Dictionary:
 		for good in sim.housing.houses[hid]["consumed"]:
 			if used.has(good):
 				used[good] += int(sim.housing.houses[hid]["consumed"][good])
-	for good in sim.feast.eaten:
-		if used.has(good):
-			used[good] += int(sim.feast.eaten[good])
 	for lid in sim.daynight.lamps:
 		used["fuel"] += int(sim.daynight.lamps[lid]["burned"])
 	return used

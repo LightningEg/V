@@ -53,7 +53,8 @@ func _made_buildings(world) -> void:
 					box = part if box.size == Vector3.ZERO else box.merge(part)
 				if not plot.grow(0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
 					problems.append("%s L%d%s leaves its plot" % [kind, level, " turned" if turned else ""])
-				if triangles > 1100 or box.end.y > 4.7 or box.position.y < -0.01:
+				# A guard tower is the tallest thing in the town; a wall stands a little in the ground.
+				if triangles > 1100 or box.end.y > (5.4 if kind == "guard_tower" else 4.7) or box.position.y < (-0.12 if kind in ["wall", "gate"] else -0.01):
 					problems.append("%s L%d: %d triangles, %.1f to %.1f m" % [kind, level, triangles, box.position.y, box.end.y])
 				for name in ["smoke", "work"]:
 					var at: Vector3 = view.spot(name)

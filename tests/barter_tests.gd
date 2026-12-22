@@ -54,7 +54,7 @@ func _run() -> void:
 	check(not migrated.is_empty() and migrated["data"]["schema"]==Save.VERSION,"a v7 save with gold, offers and a contract migrates")
 	if not migrated.is_empty():
 		var inv: Ledger=migrated["inventory"]
-		check(inv.stock_snapshot()==snap["ledger"]["stock"] and inv.stock_total()==world.inventory.stock_total(),"migration preserves every unit of stock; the new goods start at zero")
+		check(old_kinds.all(func(kind): return inv.stock_of(kind)==int(snap["ledger"]["stock"][kind])) and inv.stock_total()==old_kinds.reduce(func(sum,kind): return sum+int(snap["ledger"]["stock"][kind]),0),"migration preserves every unit of stock; the new goods start at zero")
 		check(not migrated["data"]["ledger"].has("gold") and not migrated["data"]["faction"].has("buy") and not migrated["data"]["faction"].has("sell") and not migrated["data"]["faction"].has("contract"),"leftover gold, offers and the contract are dropped")
 	var tampered:=v7.duplicate(true)
 	tampered["ledger"]["stock"]["wood"]=-5

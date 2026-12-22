@@ -106,6 +106,7 @@ func _run() -> void:
 	var cast: Dictionary = plenty.facts.forecast()
 	check(cast["season"] == "spring" and cast["days_left_in_season"] == 3 and cast["next_season"] == "summer" and cast["days_until_winter"] == 8 and not cast["winter_now"], "the forecast names the season, the days left and the days until winter")
 	var winter := make()
+	winter.inventory._take("fuel", 99)
 	stock(winter, {"wood": 40, "fuel": 6})
 	place_near(winter, "shelter", Vector3(0, 0, 8), 8.0)
 	winter.clock.ticks = 8 * DAY

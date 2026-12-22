@@ -147,15 +147,15 @@ func _claim_cost_formula() -> void:
 	var town = sim.settlement
 	var cfg: Dictionary = sim.config["expansion"]
 	check(int(cfg["step_sections"]) == 4 and int(cfg["step"]["wood"]) == 5 and int(cfg["step"]["scrap"]) == 3 and not cfg["step"].has("food"), "data: +5 wood and +3 scrap for every 4 sections owned (%s)" % str(cfg))
-	check(town.claim_cost_for(1) == {"wood": 30, "scrap": 20, "food": 6}, "owning 1 section, a claim costs 30 wood, 20 scrap, 6 food (%s)" % str(town.claim_cost_for(1)))
-	check(town.claim_cost_for(4) == {"wood": 35, "scrap": 23, "food": 6}, "owning 4: 35 wood, 23 scrap, 6 food (%s)" % str(town.claim_cost_for(4)))
-	check(town.claim_cost_for(8) == {"wood": 40, "scrap": 26, "food": 6}, "owning 8: 40 wood, 26 scrap, 6 food (%s)" % str(town.claim_cost_for(8)))
-	check(town.claim_cost_for(12) == {"wood": 45, "scrap": 29, "food": 6}, "the 13th claim (owning 12) costs 45 wood, 29 scrap, 6 food (%s)" % str(town.claim_cost_for(12)))
-	check(town.claim_cost_for(13) == {"wood": 45, "scrap": 29, "food": 6}, "owning 13: still 45 wood, 29 scrap, 6 food (%s)" % str(town.claim_cost_for(13)))
+	check(town.claim_cost_for(1) == {"wood": 24, "scrap": 14, "food": 6}, "owning 1 section, a claim costs 24 wood, 14 scrap, 6 food (%s)" % str(town.claim_cost_for(1)))
+	check(town.claim_cost_for(4) == {"wood": 29, "scrap": 17, "food": 6}, "owning 4: 29 wood, 17 scrap, 6 food (%s)" % str(town.claim_cost_for(4)))
+	check(town.claim_cost_for(8) == {"wood": 34, "scrap": 20, "food": 6}, "owning 8: 34 wood, 20 scrap, 6 food (%s)" % str(town.claim_cost_for(8)))
+	check(town.claim_cost_for(12) == {"wood": 39, "scrap": 23, "food": 6}, "the 13th claim (owning 12) costs 39 wood, 23 scrap, 6 food (%s)" % str(town.claim_cost_for(12)))
+	check(town.claim_cost_for(13) == {"wood": 39, "scrap": 23, "food": 6}, "owning 13: still 39 wood, 23 scrap, 6 food (%s)" % str(town.claim_cost_for(13)))
 	check(town.cost("claim") == town.claim_cost_for(town.owned.size()) and town.owned.size() == 1, "cost(\"claim\") follows the land owned")
 	for s in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(2, 1)]:
 		town.owned[s] = true
-	check(town.cost("claim") == {"wood": 35, "scrap": 23, "food": 6}, "with 4 sections owned the next claim costs more (%s)" % str(town.cost("claim")))
+	check(town.cost("claim") == {"wood": 29, "scrap": 17, "food": 6}, "with 4 sections owned the next claim costs more (%s)" % str(town.cost("claim")))
 
 func _claim_cost_paid_and_saved() -> void:
 	var sim := lock_town()
@@ -165,9 +165,9 @@ func _claim_cost_paid_and_saved() -> void:
 	for s in [Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]:
 		town.owned[s] = true
 	var payment: Dictionary = town.cost("claim")
-	check(payment == {"wood": 35, "scrap": 23, "food": 6}, "fixture: 4 sections owned (%s)" % str(payment))
+	check(payment == {"wood": 29, "scrap": 17, "food": 6}, "fixture: 4 sections owned (%s)" % str(payment))
 	# The derived pending claim saves the grown cost ("houses first": no house, so nothing waits).
-	check(board.claim_pending() and int(board.pending_need().get("wood", 0)) == 35 and int(board.pending_need().get("scrap", 0)) == 23, "the pending claim saves the grown cost (%s)" % str(board.pending_need()))
+	check(board.claim_pending() and int(board.pending_need().get("wood", 0)) == 29 and int(board.pending_need().get("scrap", 0)) == 17, "the pending claim saves the grown cost (%s)" % str(board.pending_need()))
 	check(ProductionMap.claim_saving_line(sim).begins_with("Saving for the land claim"), "the saving line still names the claim (%s)" % ProductionMap.claim_saving_line(sim))
 	var section := gates_clear_section(sim)
 	check(Valley.is_home(section), "fixture: a home section waits only for goods (%s)" % str(section))
@@ -178,7 +178,7 @@ func _claim_cost_paid_and_saved() -> void:
 	var result: Dictionary = sim.apply({"cmd": "strategy", "action": "claim", "cell": section})
 	var after: Dictionary = sim.inventory.stock_snapshot()
 	check(bool(result["ok"]) and town.owned.has(section), "the claim goes through (%s)" % str(result["reason"]))
-	check(int(before["wood"]) - int(after["wood"]) == 35 and int(before["scrap"]) - int(after["scrap"]) == 23 and int(before["food"]) - int(after["food"]) == 6, "it spends exactly the grown cost, nothing else (%s -> %s)" % [str(before), str(after)])
+	check(int(before["wood"]) - int(after["wood"]) == 29 and int(before["scrap"]) - int(after["scrap"]) == 17 and int(before["food"]) - int(after["food"]) == 6, "it spends exactly the grown cost, nothing else (%s -> %s)" % [str(before), str(after)])
 
 ## The checklist: steps in a fixed order, the first blocker on top, one ✓ line for the rest.
 func _section_checklist() -> void:
@@ -203,7 +203,7 @@ func _section_checklist() -> void:
 	check(outer == ["explored", "no_nest", "touches", "coins", "goods"] and SectionCard.first_blocker(shim, Vector2i(3, 1)) == "coins", "outer land adds the coins row, before the goods (%s)" % str(outer))
 	var model: Dictionary = SectionCard.model(shim, Vector2i(3, 1), 10.0)
 	var text := str(model["lines"] + model["more_lines"])
-	check(text.contains("Claim cost: 30 wood 20 scrap 6 food %d coins" % Commands.claim_coins(sim, Vector2i(3, 1))), "the card shows the claim cost with the coins (%s)" % text)
+	check(text.contains("Claim cost: 24 wood 14 scrap 6 food %d coins" % Commands.claim_coins(sim, Vector2i(3, 1))), "the card shows the claim cost with the coins (%s)" % text)
 	check(not model["buttons"].is_empty() and bool(model["buttons"][0]["disabled"]), "the claim button waits for the blockers")
 	check(str(model["more_lines"][0]) != "" and not text.contains("Far from storage"), "rounded contents first; land inside a ring is not far")
 	# Contents are counted from the field nodes and rounded.
@@ -394,7 +394,7 @@ func _save_v33(world: World) -> void:
 	world.sim.housing.arrivals_on_day = 1
 	world.sim.housing.last_arrival_day = 2
 	var base := Save.capture(world)
-	check(base["schema"] == Save.VERSION and Save.VERSION == 35 and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 35 retains previous save readers")
+	check(base["schema"] == Save.VERSION and Save.VERSION == 36 and Save.LEGACY_VERSIONS.has(35) and Save.LEGACY_VERSIONS.has(34) and Save.LEGACY_VERSIONS.has(33) and Save.LEGACY_VERSIONS.has(30), "schema 36 retains previous save readers")
 	check(base["housing"]["arrivals"] == 1 and base["housing"]["migrants"] == {"fixture_village": 3}, "the growth counters are saved (%s)" % str(base["housing"]))
 	var back := Save.decode(base.duplicate(true), cfg)
 	check(not back.is_empty() and back["data"]["housing"]["migrants"] == {"fixture_village": 3} and back["data"]["housing"]["arrivals"] == 1, "and load back")

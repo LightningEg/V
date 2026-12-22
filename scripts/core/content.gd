@@ -4,9 +4,9 @@ const MAX_RECIPE_SECONDS := 90.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
-const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "table"]
+const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
 const SPECIAL_PREFIXES := ["blueprint", "survivor", "backpack"]
 
@@ -135,15 +135,6 @@ static func validate(content: Dictionary) -> String:
 		for good in daily[house]:
 			if not goods.has(good) or not _pos_int(daily[house][good]):
 				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
-	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
-	if comfort_problem != "":
-		return comfort_problem
-	var feast_problem: String = load("res://scripts/sim/sim_feast.gd").problem(content, goods)
-	if feast_problem != "":
-		return feast_problem
-	var special_problem: String = load("res://scripts/sim/sim_station.gd").specials_problem(content)
-	if special_problem != "":
-		return special_problem
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"
@@ -177,8 +168,8 @@ static func validate(content: Dictionary) -> String:
 		if not r is Dictionary or not r.get("id") is String or role_ids.has(r["id"]):
 			return "roles: bad or duplicate id"
 		role_ids[r["id"]] = true
-	if role_ids.size() < 6:
-		return "roles: expected the six mirror roles"
+	if role_ids.size() < 5:
+		return "roles: expected the five jobs"
 	var trait_ids := {}
 	for t in content["roles"].get("traits", []):
 		if not t is Dictionary or not t.get("id") is String or trait_ids.has(t["id"]) or not t.get("effect") is Dictionary or t["effect"].is_empty():
@@ -216,6 +207,9 @@ static func validate(content: Dictionary) -> String:
 	var trips_problem: String = load("res://scripts/sim/sim_trips.gd").problem_in(content, goods)
 	if trips_problem != "":
 		return trips_problem
+	var combat_problem: String = load("res://scripts/core/combat_check.gd").problem(content, goods)
+	if combat_problem != "":
+		return combat_problem
 	return load("res://scripts/core/skills_check.gd").problem(content)
 
 static func _num(v: Variant) -> bool:
@@ -321,46 +315,16 @@ static func _validate_nests(data: Dictionary) -> String:
 	var hi: Variant = data.get("infected_max")
 	if not _pos_int(lo) or not _pos_int(hi) or int(lo) > int(hi) or int(hi) > 8:
 		return "nests: infected 1-8, min <= max"
-	for key in ["aggro", "leash", "area", "guard_reach"]:
+	for key in ["aggro", "leash", "area"]:
 		var v: Variant = data.get(key)
 		if not (v is float or v is int) or float(v) <= 0.0 or float(v) > 16.0:
 			return "nests: %s must be in (0, 16]" % key
 	if float(data["aggro"]) > float(data["leash"]) or float(data["area"]) > float(data["leash"]):
 		return "nests: aggro and area must fit inside the leash"
-	if not _pos_int(data.get("guard_hits")) or not _pos_int(data.get("hauler_hits")) or not _pos_int(data.get("min_distance")):
-		return "nests: hits and min_distance must be positive"
-	return _validate_clearing(data.get("clearing"))
-
-## Stage 2 (one combat, master 4.10): a clearing is decided by preparation. Strength words, the safe
-## ratio (> 1), one hurt per `members_per_hurt` people, a short fight, at most `max_guards`, and a finite
-## reward in ledger raw goods.
-static func _validate_clearing(c: Variant) -> String:
-	if not c is Dictionary:
-		return "nests: clearing block missing"
-	for key in ["strength_per_infected", "guard_strength", "members_per_hurt", "max_guards", "friendship"]:
-		if not _pos_int(c.get(key)):
-			return "nests: clearing.%s must be a positive integer" % key
-	if int(c["max_guards"]) > 12 or int(c["members_per_hurt"]) > 6:
-		return "nests: clearing max_guards <= 12, members_per_hurt <= 6"
-	for key in ["fight_seconds", "guard_arrive_seconds"]:
-		var v: Variant = c.get(key)
-		if not (v is float or v is int) or float(v) <= 0.0 or float(v) > 600.0:
-			return "nests: clearing.%s must be in (0, 600]" % key
-	var ratio: Variant = c.get("safe_ratio")
-	if not (ratio is float or ratio is int) or float(ratio) <= 1.0 or float(ratio) > 4.0:
-		return "nests: clearing.safe_ratio must be in (1, 4]"
-	var hero: Variant = c.get("hero_strength")
-	if not hero is Dictionary or not _pos_int(hero.get("melee")) or not _pos_int(hero.get("ranged")):
-		return "nests: clearing.hero_strength needs melee and ranged"
-	var words: Variant = c.get("words")
-	if not words is Dictionary or not _pos_int(words.get("small")) or not _pos_int(words.get("medium")) or int(words["small"]) >= int(words["medium"]):
-		return "nests: clearing.words small < medium"
-	var reward: Variant = c.get("reward")
-	if not reward is Dictionary or reward.is_empty():
-		return "nests: clearing.reward must be goods"
-	for good in reward:
-		if not good in ["wood", "scrap", "food"] or not _pos_int(reward[good]):
-			return "nests: clearing.reward must be raw goods"
+	if not _pos_int(data.get("min_distance")) or not _pos_int(data.get("friendship")):
+		return "nests: min_distance and friendship must be positive"
+	if not data.get("reward") is Dictionary or data["reward"].is_empty() or not data["reward"].values().all(func(n): return _pos_int(n)):
+		return "nests: reward must be goods"
 	return ""
 
 ## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,

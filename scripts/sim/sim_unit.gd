@@ -1,0 +1,131 @@
+extends RefCounted
+## One fighter that is not the hero: an infected of a nest or an attack, or a hired guard. Plain state plus the
+## few things every fighter does the same way. Who it goes for and what a hit does: sim_combat.gd.
+const STEADY := 1.3
+var id := 0
+## Key in data/combat.json: enemies or guards.
+var kind := "walker"
+var position := Vector3.ZERO
+var home := Vector3.ZERO
+var facing := Vector3(0, 0, 1)
+var hp := 40
+var max_hp := 40
+var speed := 2.2
+var reach := 1.25
+var radius := 0.35
+var damage_out := 9
+## idle, chase (walking or about to), windup, recover, down, dead
+var state := "idle"
+## Seconds left in windup, recover or down.
+var remaining := 0.0
+var active := false
+var flash := 0.0
+## Seconds without moving or hitting after being hit.
+var stagger := 0.0
+## Just staggered: the next hits hurt but do not stop it again, so a crowd still reaches whoever stands still.
+var steady := 0.0
+var push := Vector3.ZERO
+## Seconds since the last hit taken.
+var calm := 99.0
+var route: Array[Vector3] = []
+## What it goes for: {} or {type: hero|guard|person|building|hq, id/anchor}
+var focus: Dictionary = {}
+var think := 0.0
+var walk_timer := 0.0
+var walk_goal := Vector3.INF
+## The nest's area (its infected never leave it).
+var bounds := Rect2()
+## Guards: the item id of the gun, beyond the valley, and the name shown.
+var gun := 0
+var away := false
+var title := ""
+
+func configure(index: int, values: Dictionary, start: Vector3) -> void:
+	id = index
+	home = start
+	position = start
+	max_hp = int(values.get("walker_hp", values.get("hp", 40)))
+	hp = max_hp
+	speed = float(values.get("speed", 2.3))
+	reach = float(values.get("reach", 1.25))
+	radius = float(values.get("radius", 0.35))
+	damage_out = int(values.get("damage", 9))
+
+func is_alive() -> bool:
+	return hp > 0
+
+func busy() -> bool:
+	return state == "windup" or state == "recover"
+
+func damage(amount: int) -> bool:
+	if not is_alive() or amount <= 0:
+		return false
+	hp = maxi(0, hp - amount)
+	flash = 0.16
+	calm = 0.0
+	if hp == 0:
+		active = false
+		state = "dead"
+		route.clear()
+	return true
+
+## A hit pushes it back and stops it for a moment. A blow that has begun still lands (step back!), unless the
+## hit is a heavy one.
+func shove(direction: Vector3, strength: float, seconds: float, heavy: bool) -> void:
+	push = Vector3(direction.x, 0, direction.z).normalized() * strength * (0.4 if state == "windup" and not heavy else 1.0)
+	if state == "windup":
+		if not heavy:
+			return
+		state = "chase"
+		remaining = 0.0
+	if steady <= 0.0 or heavy:
+		stagger = maxf(stagger, seconds)
+		steady = STEADY
+	else:
+		push *= 0.35
+
+func face(direction: Vector3) -> void:
+	var flat := Vector3(direction.x, 0, direction.z)
+	if flat.length_squared() > 0.0001:
+		facing = flat.normalized()
+
+## Timers and the slide after a hit. True while it can act.
+func tick(delta: float) -> bool:
+	flash = maxf(0.0, flash - delta)
+	calm = minf(calm + delta, 99.0)
+	think -= delta
+	steady = maxf(0.0, steady - delta)
+	walk_timer -= delta
+	if push.length_squared() > 0.0001:
+		position += push * minf(1.0, delta * 9.0)
+		push *= maxf(0.0, 1.0 - delta * 9.0)
+	if stagger > 0.0:
+		stagger = maxf(0.0, stagger - delta)
+		return false
+	return is_alive()
+
+func walk(delta: float, factor: float = 1.0) -> void:
+	var travel := speed * factor * delta
+	while not route.is_empty() and travel > 0.00001:
+		var offset := Vector3(route[0].x - position.x, 0, route[0].z - position.z)
+		var distance := offset.length()
+		if distance <= 0.12:
+			route.pop_front()
+			continue
+		face(offset)
+		var move := minf(travel, distance)
+		position += offset / distance * move
+		travel -= move
+
+func step_to(point: Vector3, delta: float, factor: float = 1.0) -> void:
+	var offset := Vector3(point.x - position.x, 0, point.z - position.z)
+	var distance := offset.length()
+	if distance > 0.01:
+		face(offset)
+		position += offset / distance * minf(distance, speed * factor * delta)
+
+func restore_health(value: int) -> void:
+	hp = clampi(value, 0, max_hp)
+	if hp == 0:
+		state = "dead"
+		active = false

@@ -1,17 +1,16 @@
 extends RefCounted
-const Roles = preload("res://scripts/core/roles.gd")
 ## Phase D (owner approved 2026-12-08): infected nests in the valley. A few nests are placed once
 ## from the seed in valley sections (never the town, never a settlement's section). Each holds a
 ## handful of infected with finite hp. Their section cannot be claimed until every infected there
 ## is dead; then the nest is cleared for good.
 ##
-## Stage 2 (one combat, owner Q1): nests are calm on every difficulty. They never attack; they only
-## block claims and roads (workers' routes keep out of a ring around each uncleared nest). The only
-## fight is a clearing the hero leads (sim_clearing), decided by preparation; damage it does stays
-## for good (the per-infected hp array below). Nothing happens while the game is closed.
+## Nests never attack the town: their infected wake when the hero or a guard comes close, fight within their leash
+## and go back (sim_combat, in real time). Damage stays for good (the per-infected hp array below). Uncleared nests
+## block claims, and workers' routes keep out of a ring around them. Nothing happens while the game is closed.
 const Valley = preload("res://scripts/core/valley.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
-const Enemy = preload("res://scripts/sim/sim_enemy.gd")
+const Unit = preload("res://scripts/sim/sim_unit.gd")
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
 ## Enemy ids start here (kept from when the practice arena used 0..2).
 const ID_BASE := 100
 const ROUTE_MARGIN := 1.0
@@ -22,7 +21,7 @@ var sim:
 var data: Dictionary = {}
 ## [{id, name, section: Vector2i, center: Vector3, cleared: bool, enemies: [Enemy], engaged: bool}]
 var nests: Array = []
-## Goods lost to the infected (facts; kept in the save for format compatibility, never grows now).
+## Goods lost to attackers (facts).
 var lost: Dictionary = {}
 
 func configure(world) -> void:
@@ -74,6 +73,12 @@ func place(seed_value: int) -> void:
 		sizes.append(count_for(data, seed_value, i))
 	_build(sections, sizes)
 
+## A nest infected is a walker with the health of the nests' own figure.
+func _body() -> Dictionary:
+	var out: Dictionary = sim.config["content"]["combat"]["enemies"]["walker"].duplicate()
+	out["hp"] = int(sim.config["combat"]["walker_hp"])
+	return out
+
 func _build(sections: Array, sizes: Array) -> void:
 	nests = []
 	var next := ID_BASE
@@ -83,10 +88,10 @@ func _build(sections: Array, sizes: Array) -> void:
 		var nest := {"id": i, "name": str(data["names"][i]), "section": s, "center": center, "cleared": false, "enemies": [], "engaged": false}
 		var area := float(data["area"])
 		for k in range(int(sizes[i])):
-			var e := Enemy.new()
+			var e := Unit.new()
 			var angle := TAU * float(k) / float(sizes[i])
-			e.configure(next, sim.config["combat"], center + Vector3(cos(angle), 0.0, sin(angle)) * 1.6)
-			e.stagger = k * 0.16
+			e.configure(next, _body(), center + Vector3(cos(angle), 0.0, sin(angle)) * 1.6)
+			e.think = k * 0.1
 			e.bounds = Rect2(center.x - float(data["leash"]), center.z - float(data["leash"]), 2.0 * float(data["leash"]), 2.0 * float(data["leash"]))
 			nest["enemies"].append(e)
 			next += 1
@@ -161,17 +166,67 @@ func route_danger(route: Array, origin: Vector3 = Vector3.INF) -> String:
 		previous = to
 	return ""
 
-## Calm nests: nothing moves or strikes; a nest is cleared once a clearing leaves no infected.
+## A nest is cleared once no infected is left; it pays its reward once.
 func step(_delta: float) -> void:
 	for nest in nests:
 		if not nest["cleared"] and alive(nest) == 0:
 			_clear(nest)
+			_reward(nest)
 
 func _clear(nest: Dictionary) -> void:
 	nest["cleared"] = true
 	nest["engaged"] = false
 	_sync_settlement()
 	sim.emit_event({"type": "nest_cleared", "id": nest["id"], "name": nest["name"]})
+
+## The cleared nest's finite reward: HQ storage first, then the backpack, then the cache (its limit
+## grows if it must: nothing is ever dropped). Counted in facts as found. Plus friendship with the
+## nearest valley village.
+func _reward(nest: Dictionary) -> void:
+	var given := give(data["reward"])
+	given.merge(sim.skills.pay_loot())
+	var village := _nearest_village(nest["center"])
+	if village != "":
+		sim.neighbors.add_friendship(village, int(data["friendship"]))
+	sim.emit_event({"type": "nest_reward", "nest": int(nest["id"]), "goods": given, "village": village, "friendship": int(data["friendship"]) if village != "" else 0})
+
+## Found goods: {good: {stored, carried, cached}}.
+func give(goods: Dictionary) -> Dictionary:
+	var inv = sim.inventory
+	var given := {}
+	for good in goods:
+		var left := int(goods[good])
+		var stored: int = inv.receive_worker(str(good), left, Ledger.HQ_ID)
+		left -= stored
+		var carried := 0
+		if left > 0:
+			carried = mini(left, inv.cargo_capacity - inv.cargo_total())
+			if carried > 0 and inv.accept_cargo({str(good): carried}):
+				left -= carried
+			else:
+				carried = 0
+		var cached := 0
+		if left > 0:
+			var cache: Dictionary = inv._cache
+			cache[str(good)] = int(cache.get(str(good), 0)) + left
+			inv.cache_capacity = maxi(inv.cache_capacity, inv.cache_total())
+			cached = left
+			left = 0
+		sim.facts.count_found(str(good), int(goods[good]))
+		given[str(good)] = {"stored": stored, "carried": carried, "cached": cached}
+	return given
+
+func _nearest_village(center: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for vid in sim.neighbors.order:
+		if not sim.neighbors.is_valley(vid) or not sim.neighbors.places.has(vid):
+			continue
+		var d: float = Rules.planar_delta(sim.neighbors.post(vid), center).length()
+		if d < best_d:
+			best = str(vid)
+			best_d = d
+	return best
 
 ## Dawn changes nothing in a nest: damage a clearing did stays for good, and the dead never respawn.
 ## With the skill Old nests every cleared one brings some metal at dawn, as far as storage has room.

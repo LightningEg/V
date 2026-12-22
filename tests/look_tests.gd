@@ -67,11 +67,10 @@ func _run() -> void:
 	check(absf(a.player.current_animation_position - b.player.current_animation_position) > 0.01, "idle phases differ between figures")
 
 	# --- infected flinch when struck
-	var walker = world.combat.nest_walkers[0]
-	var wf: ActorModel = walker.get_node("Figure")
-	walker.sim.flash = 0.2
-	walker._pose_figure()
-	check(wf.clip == "hit", "struck infected plays the hit flinch (got %s)" % wf.clip)
+	var walker = world.combat.nest_figures()[0]
+	walker.unit.damage(5)
+	walker.frame(walker._tick + 1, 0.0, 0.016, {})
+	check(walker._flash > 0.0, "struck infected flash and flinch")
 
 	# --- world colours stay on the asset palette (palette.json is the art pipeline's source of truth)
 	var json := JSON.new()
@@ -292,9 +291,9 @@ func _run() -> void:
 	if hero_fig != null:
 		for m in hero_fig.find_children("*", "MeshInstance3D", true, false):
 			hero_mesh_names.append(String(m.name))
-	check(hero_mesh_names.has("hero_scavenger_scarf"), "hero uses the Scavenger preset with its scarf (%s)" % str(hero_mesh_names.slice(0, 3)))
+	check(hero_mesh_names.has("hero_scavenger_figure"), "hero uses the Scavenger preset (%s)" % str(hero_mesh_names.slice(0, 3)))
 	var infected_rim := false
-	var walker_fig: ActorModel = world.combat.nest_walkers[0].get_node("Figure")
+	var walker_fig: ActorModel = world.combat.nest_figures()[0].figure
 	for m in walker_fig.find_children("*", "MeshInstance3D", true, false):
 		var mat := (m as MeshInstance3D).get_surface_override_material(0)
 		infected_rim = infected_rim or (mat != null and mat.resource_name == "palette_character")

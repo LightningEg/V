@@ -50,8 +50,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 			model["more_lines"].append(Hubs.users_line(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
-	elif sim.feast.is_table(b):
-		_table(sim, model, sim.feast.id_of(b))
+	elif str(BuildingInfo.spec(content, kind).get("role", "")) == "defence":
+		_defence(world, model, b, index)
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.cost(kind, next_level)
@@ -60,13 +60,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
-		if sim.stations.has(sid) and sim.stations[sid].special == "alone":
-			note = "Level %d is twice as fast" % next_level
 		model["more_lines"].append(note)
-		# While the card asks for a choice, the next level waits behind More.
-		var asking: bool = model["tiles"].any(func(t): return str(t["id"]).begins_with("special_") and not bool(t.get("more", false)))
-		model["chips_more"] = asking
-		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true, "more": asking})
+		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
 	return model
 
@@ -109,7 +104,6 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var content: Dictionary = world.config["content"]
 	_recipes(model, sim, st)
 	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
-	_specials(model, st)
 	_parts(model, sim, sid)
 	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": true})
 	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": true})
@@ -180,17 +174,6 @@ static func _recipes(model: Dictionary, sim, st) -> void:
 		model["recipes"].append({"id": ("recipe:" + str(chip["id"])) if chip["open"] else ("open_perk:" + str(chip["perk"])), "good": good, "from": chip["from"],
 			"picked": chip["chosen"], "locked": not chip["open"], "pack": pack, "name": name_of(str(chip["id"]) if pack else good)})
 
-## What this machine can be from level 2 on. On the first page until the player picked; then the title says it
-## and the choice waits behind More.
-static func _specials(model: Dictionary, st) -> void:
-	if not st.can_specialise():
-		return
-	for id in st.specials:
-		var rule: Dictionary = st.special_rules[id]
-		model["tiles"].append({"id": "special_" + str(id), "icon": str(rule["icon"]), "title": str(rule["name"]), "text": str(rule["text"]), "picked": st.special == id, "more": st.special != ""})
-	if st.special != "":
-		model["badge"] = "%s · %s" % [model["badge"], st.special_rules[st.special]["name"]]
-
 ## Parts from trips: what sits in this machine, and behind More what could.
 static func _parts(model: Dictionary, sim, sid: String) -> void:
 	var trips = sim.trips
@@ -206,19 +189,18 @@ static func _parts(model: Dictionary, sim, sid: String) -> void:
 	elif not trips.parts.is_empty():
 		model["buttons"].append({"id": "parts", "caption": "Fit a part"})
 
-## Feast table: one picture for each dish, how much of it lies there, and what it adds.
-static func _table(sim, model: Dictionary, id: String) -> void:
-	var feast = sim.feast
-	model["badge"] = ""
-	for good in feast.dishes():
-		var on: bool = feast.picked(id).has(good)
-		model["tiles"].append({"id": "dish_" + str(good), "good": str(good), "text": "%d/%d · +%d%%" % [mini(feast.held(id, good), feast.need(good)), feast.need(good), int(feast.dishes()[good]["percent"])], "picked": on})
-	if feast.percent() > 0:
-		model["lines"].append("♥ +%d%% work and walking · %d day%s" % [feast.percent(), feast.days_left(), "" if feast.days_left() == 1 else "s"] + (", then +%d%%" % int(feast.feasts[1]) if feast.feasts.size() > 1 else ""))
-	elif feast.picked(id).is_empty():
-		model["lines"].append("Pick what Haulers should bring")
-	var ready: int = feast.ready_percent(id)
-	model["buttons"].append({"id": "feast", "caption": "Feast +%d%%" % ready if ready > 0 else "Feast", "primary": ready > 0, "disabled": ready <= 0})
+## Wall, gate, tower: what is left of it, and what the tower shoots with.
+static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> void:
+	var sim = world.sim
+	var most := roundi(sim.combat.building_most(b))
+	var left := ceili(sim.combat.building_left(b) * most)
+	model["bars"].append({"label": "Strength", "value": left, "max": most, "text": "%d/%d" % [left, most]})
+	if str(b["kind"]) == "guard_tower":
+		var spec: Dictionary = world.settlement.level_spec("guard_tower", int(b.get("level", 1)))
+		var ammo: int = sim.strategy.ammo_total()
+		model["facts"] = [{"icon": "crosshair", "text": "%d m" % int(spec["range"])}, {"icon": "swords", "text": str(int(spec["damage"]))}, {"good": "ammo", "text": str(ammo)}]
+		if ammo == 0:
+			model["lines"].append("No ammo: it cannot shoot")
 
 static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var sim = world.sim
@@ -252,18 +234,6 @@ static func _house(world, model: Dictionary, b: Dictionary) -> void:
 	model["facts"] = [{"icon": "bed", "text": "%d/%d" % [residents, housing.beds_of(b)]}]
 	if not missing.is_empty():
 		model["lines"].append({"text": "Missing: " + ", ".join(missing), "id": "why"})
-	# What makes life good here, and what would.
-	var extra: float = Comforts.bonus(housing, id)
-	var open: PackedStringArray = []
-	for good in Comforts.goods_for(housing.content, b):
-		if Comforts.enjoys(housing, id, good):
-			continue
-		open.append("%s (%s)" % [str(good).capitalize(), BuildingInfo.source_words(housing.content, good, world.sim)])
-	if extra > 0.0:
-		model["facts"].append({"icon": "heart", "text": "+%d%% work" % roundi(extra * 100.0), "tint": Kit.HEART})
-		model["more_lines"].append("Enjoys: " + ", ".join(PackedStringArray(Comforts.enjoyed(housing, id))))
-	if not open.is_empty():
-		model["more_lines"].append("Would enjoy: " + ", ".join(open))
 
 ## Person card: name, trait, tier, job, what they are doing, and a pin.
 static func person(world, id: int, pin_pending: bool) -> Dictionary:
@@ -285,11 +255,6 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 		doing = "%s · %s" % [doing, str(w.task)]
 	var lines: Array = [{"text": "%s · %s" % [name_of(job), doing], "id": "why"}]
 	var more: Array = []
-	var cosy: float = Comforts.bonus(sim.housing, w.house_id)
-	if cosy > 0.0:
-		more.append("Good home: +%d%% work" % roundi(cosy * 100.0))
-	if sim.feast.percent() > 0:
-		more.append("Feast: +%d%%" % sim.feast.percent())
 	if w.workplace != "":
 		more.append("Pinned to %s" % str(w.workplace).replace("_", " "))
 	if w.health_status != "healthy":
@@ -317,7 +282,6 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
 const SectionCard = preload("res://scripts/ui/section_card.gd")
-const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const EngineersRoad = preload("res://scripts/core/engineers_road.gd")
@@ -363,36 +327,10 @@ static func village(world, id: String) -> Dictionary:
 	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk to its stall to trade."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
-		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "gift": str(order["gift"]), "gift_color": str(world.sim.village_orders.gift_def(order["gift"]).get("color", "#ffffff")), "gifts": int(order["gifts"]), "coins": int(order["coins"])}
+		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}
 	if opened:
 		model["buttons"].append({"id": "trade", "caption": "Trade", "primary": true})
 	return model
-
-## Nest strength (master 4.10 / M5-03): points = Σ ceil(2·hp / walker hp) over the living infected.
-static func nest_points(world, nest: Dictionary) -> int:
-	var clearing = world.sim.get("clearing")
-	if clearing != null and clearing.has_method("nest_points"):
-		return int(clearing.nest_points(nest))
-	var walker_hp := float(world.config["combat"]["walker_hp"])
-	var points := 0
-	for e in nest["enemies"]:
-		if e.is_alive():
-			points += ceili(2.0 * float(e.hp) / maxf(1.0, walker_hp))
-	return points
-
-## Strength words (same scale for nest and group): small ≤ 5 · medium 6–10 · large 11+.
-static func strength_word(points: int) -> String:
-	return "small" if points <= 5 else ("medium" if points <= 10 else "large")
-
-## Until the Stage 2 nest card lands (P1), a tapped nest shows its name, its infected and its strength.
-static func nest(world, id: int) -> Dictionary:
-	var nests: Array = world.sim.nests.nests
-	if id < 0 or id >= nests.size():
-		return {}
-	var n: Dictionary = nests[id]
-	var points := nest_points(world, n)
-	return {"title": str(n["name"]).to_upper(), "lines": ["%d infected · %s (%d)" % [world.sim.nests.alive(n), strength_word(points), points]] if not n["cleared"] else ["Cleared"],
-		"bars": [], "steppers": [], "chips": [], "buttons": []}
 
 ## Goal card (Stage 2: a Card, no dialog): the next tier and one ✓/✗ line per step; the first-steps list
 ## while the goal row still teaches.

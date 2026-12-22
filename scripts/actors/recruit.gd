@@ -65,9 +65,6 @@ var elapsed: float:
 var home: Vector3:
 	get: return sim.home
 	set(value): sim.home = value
-var guard: Vector3:
-	get: return sim.guard
-	set(value): sim.guard = value
 var routes: Dictionary:
 	get: return sim.routes
 	set(value): sim.routes = value
@@ -90,7 +87,6 @@ const ROLE_ICONS := {
 	"maker": "roles/builder",
 	"gatherer": "roles/gatherer",
 	"unassigned": "roles/generalist",
-	"guard": "roles/fighter",
 }
 const WALL_GAP := 0.4
 ## Building anchor -> where its model really stands (filled by the world view).
@@ -278,7 +274,8 @@ func _activity_icon() -> String:
 func _refresh() -> void:
 	if _label == null:
 		return
-	visible=health_status!="dead" and not sim.away
+	# In a fight people run into the nearest house or the HQ: nobody sees them there.
+	visible=health_status!="dead" and not sim.away and not sim.sheltered
 	_label.visible = _selected or health_status == "injured"
 	var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
 	_label.text = "%s · injured" % display_name if health_status == "injured" else display_name
@@ -298,6 +295,6 @@ func _refresh() -> void:
 			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
 	else:
 		_cargo_mesh.visible = cargo > 0
-	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"guard":Color("#d8bc78"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
+	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
 	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
 

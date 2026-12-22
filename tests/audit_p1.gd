@@ -42,14 +42,11 @@ func _run() -> void:
 		return
 	world.set_physics_process(false)
 	world.player.set_physics_process(false)
-	# Stage 2: a retreat is from a clearing the hero leads at a nest.
-	var nest: Dictionary = world.sim.nests.nests[0]
-	world.sim.settlement.revealed[nest["section"]] = true
-	world.place_hero(nest["center"] + Vector3(0,0.8,3))
-	world.combat.lead(int(nest["id"]), 0)
 	var origin := world.player.global_position
-	check(world.encounter_active and world.start_guided_return() and world.player.global_position == origin and not world.encounter_active, "voluntary retreat does not teleport")
-	check(world.guided_return, "retreat walks home on a guided route")
+	var way: Array[Vector3] = [origin + Vector3(4, 0, 0)]
+	world._begin_walk(way, "HQ")
+	check(world.player.global_position == origin, "a guided walk does not teleport")
+	check(world.guided_return, "the hero walks on a guided route")
 	world.player.manual_intent = Vector2(1,0)
 	world._tick_return()
 	check(not world.guided_return and world.player.guided_direction == Vector3.ZERO, "manual input cancels guided return")

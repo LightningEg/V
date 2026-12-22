@@ -17,6 +17,10 @@ func _ready() -> void:
 	clips["hurt"] = _tone(105.0,55.0,0.18)
 	clips["complete"] = _tone(392.0,784.0,0.32)
 	clips["guide"]=_tone(510.0,640.0,0.12)
+	clips["slash"]=_noise(0.14,0.55,0.12,7000.0)
+	clips["shot"]=_noise(0.2,0.9,0.18,15000.0)
+	clips["boom"]=_noise(0.4,0.35,0.05,17000.0)
+	clips["alarm"]=_tone(185.0,175.0,0.85)
 	for kind in clips:
 		var voice:=AudioStreamPlayer.new()
 		voice.stream=clips[kind]
@@ -31,6 +35,24 @@ func feedback(kind: String) -> void:
 			return
 		played_at[kind]=now
 		voices[kind].play()
+## Air and blasts: noise that gets duller (`open` to `close`, 1 = bright).
+func _noise(duration: float, open: float, close: float, loud: float) -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(duration * rate)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var held := 0.0
+	for i in range(count):
+		var progress := float(i) / float(count)
+		held = lerpf(held, rng.randf_range(-1.0, 1.0), lerpf(open, close, progress))
+		bytes.encode_s16(i * 2, clampi(int(held * minf(1.0, progress * 25.0) * pow(1.0 - progress, 2.0) * loud), -32768, 32767))
+	var clip := AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = rate
+	clip.data = bytes
+	return clip
 func _tone(start: float, finish: float, duration: float) -> AudioStreamWAV:
 	var rate := 22050
 	var count := int(duration * rate)

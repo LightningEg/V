@@ -3,7 +3,7 @@ extends VBoxContainer
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
 ## {title, badge, hearts:int, facts:[{icon,text,tint}] (a row of pictures with a number), lines:[str or {text,id}] (a line with an id can be tapped),
-##  recipes:[{id,good,from,picked,locked,pack,name}] (tap to switch), order:{lines:[{good,text}],gift,gifts,coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
+##  recipes:[{id,good,from,picked,locked,pack,name}] (tap to switch), order:{lines:[{good,text}],coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
 ##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_more, buttons:[{id,caption,primary,disabled}]}
 ## Rare things carry `more: true` (bars, steppers, buttons) or sit in `more_lines`: they are on a second page behind
 ## one More button, so a card never grows over the thumb stick.
@@ -156,8 +156,6 @@ func _order(order: Dictionary) -> void:
 	for l in order["lines"]:
 		Kit.good_amount(r, str(l["good"]), str(l["text"]))
 	Kit.label(r, "→", 17)
-	var path := "res://assets/ui/icons/gifts/%s.svg" % order["gift"]
-	Kit.amount(r, load(path) if ResourceLoader.exists(path) else Kit.texture("heart"), str(order["gifts"]), Kit.TEXT, 18, 24, Color(str(order["gift_color"])))
 	Kit.coins(r, str(order["coins"]))
 
 ## What a machine can make. A second small picture says from what, when two ways lead to the same good.

@@ -5,6 +5,7 @@ extends Node3D
 ## procedural figure (`field_art.gd`).
 const ROOT := "res://assets/models/characters/presets/"
 const PeopleLook := preload("res://scripts/view/look/people_look.gd")
+const AttackLayer := preload("res://scripts/view/attack_layer.gd")
 const MATERIALS := {
 	"palette": "res://assets/look/materials/palette_people.tres",
 	"palette_emissive": "res://assets/materials/palette_emissive.tres",
@@ -16,6 +17,8 @@ const INFECTED_MATERIALS := {
 	"palette_emissive": "res://assets/look/materials/palette_infected.tres",
 	"shadow": "res://assets/materials/shadow.tres",
 }
+## Each kind of infected has its own skin, so one glance tells the fast from the heavy.
+const INFECTED_TINT := {"walker": Color(1.15, 0.95, 1.5), "runner": Color(1.9, 0.9, 0.8), "brute": Color(1.05, 1.4, 0.75)}
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
 const RIG_HEIGHT := 1.75
@@ -73,6 +76,109 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 		view.shade(view)
 	return view
 
+## The six body parts of a preset become one skinned mesh: 3 draw calls a figure instead of 13.
+static func _one_mesh(scene: Node3D, kind: String) -> void:
+	var parts: Array = scene.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.skin != null and m.mesh != null)
+	if parts.size() < 2:
+		return
+	var by_material := {}
+	for part in parts:
+		for i in part.mesh.get_surface_count():
+			var material: Material = part.mesh.surface_get_material(i)
+			var key := material.resource_name if material != null else ""
+			if not by_material.has(key):
+				by_material[key] = {"material": material, "arrays": []}
+			by_material[key]["arrays"].append(part.mesh.surface_get_arrays(i))
+	var mesh := ArrayMesh.new()
+	for key in by_material:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _join(by_material[key]["arrays"]))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, by_material[key]["material"])
+	parts[0].mesh = mesh
+	parts[0].name = kind + "_figure"
+	for part in parts.slice(1):
+		part.get_parent().remove_child(part)
+		part.free()
+
+static func _join(list: Array) -> Array:
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	var offset := 0
+	for arrays in list:
+		for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+			if arrays[channel] == null:
+				continue
+			if out[channel] == null:
+				out[channel] = arrays[channel].duplicate()
+			else:
+				out[channel].append_array(arrays[channel])
+		var indices := PackedInt32Array()
+		if out[Mesh.ARRAY_INDEX] != null:
+			indices = out[Mesh.ARRAY_INDEX]
+		for i in arrays[Mesh.ARRAY_INDEX]:
+			indices.append(i + offset)
+		out[Mesh.ARRAY_INDEX] = indices
+		offset += arrays[Mesh.ARRAY_VERTEX].size()
+	return out
+
+var _layer: AttackLayer
+## The upper-body layer (made on first use).
+func arms() -> AttackLayer:
+	if _layer == null:
+		var skeleton := skeleton_of()
+		if skeleton == null or player == null:
+			return null
+		_layer = AttackLayer.new()
+		_layer.name = "Arms"
+		skeleton.add_child(_layer)
+		_layer.setup(player)
+	return _layer
+
+## Where the tool or gun is held (the middle of the figure without one).
+func hand() -> Vector3:
+	if not is_instance_valid(_holder):
+		_holder = find_child("LookHand", true, false) as Node3D
+	return _holder.global_position if _holder != null else global_position + Vector3(0, 0.8, 0)
+
+var _holder: Node3D
+
+func skeleton_of() -> Skeleton3D:
+	for node in find_children("*", "Skeleton3D", true, false):
+		return node
+	return null
+
+## A mesh fixed to a bone ("head", "chest", "foot.l"): gear, helmets. `slot` names it; null takes it off.
+func dress(slot: String, bone: String, mesh: Mesh, material: Material) -> void:
+	var skeleton := skeleton_of()
+	if skeleton == null or skeleton.find_bone(bone) < 0:
+		return
+	var holder := skeleton.get_node_or_null("Dress_" + slot) as BoneAttachment3D
+	if mesh == null:
+		if holder != null:
+			skeleton.remove_child(holder)
+			holder.queue_free()
+		return
+	if holder == null:
+		holder = BoneAttachment3D.new()
+		holder.name = "Dress_" + slot
+		holder.bone_name = bone
+		skeleton.add_child(holder)
+		holder.add_child(MeshInstance3D.new())
+	var shown := holder.get_child(0) as MeshInstance3D
+	shown.mesh = mesh
+	shown.material_override = material
+	shade(holder)
+
+## A short white flash over the whole figure.
+static var _white: StandardMaterial3D
+func flash(on: bool) -> void:
+	if _white == null:
+		_white = StandardMaterial3D.new()
+		_white.albedo_color = Color(1.0, 0.95, 0.85, 0.75)
+		_white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for mesh in find_children("*_figure", "MeshInstance3D", true, false):
+		mesh.material_overlay = _white if on else null
+
 ## The sun shadow of the figure, or of a prop just put in its hand or on its back.
 func shade(part: Node) -> void:
 	if not is_in_group(CROWD):
@@ -95,6 +201,8 @@ static func _spot_material() -> StandardMaterial3D:
 		_spot.albedo_color.a = 0.42
 	return _spot
 
+## A file is read once and kept as a packed scene: every copy has the same bone names (a second generate_scene()
+## renames them, so only the first figure of each kind found its hands) and shares its animations.
 static func _instance(path: String) -> Node3D:
 	if not _parsed.has(path):
 		_parsed[path] = null
@@ -102,17 +210,35 @@ static func _instance(path: String) -> Node3D:
 			var document := GLTFDocument.new()
 			var state := GLTFState.new()
 			if document.append_from_file(path, state) == OK:
-				_parsed[path] = [document, state]
-	var pair: Variant = _parsed[path]
-	if pair == null:
-		return null
-	return (pair[0] as GLTFDocument).generate_scene(pair[1]) as Node3D
+				var made := document.generate_scene(state) as Node3D
+				_one_mesh(made, path.get_file().get_basename())
+				var packed := PackedScene.new()
+				if packed.pack(made) == OK:
+					_parsed[path] = packed
+				made.free()
+	var kept: Variant = _parsed[path]
+	return (kept as PackedScene).instantiate() as Node3D if kept != null else null
 
 static func _material(name: String, table: Dictionary = MATERIALS) -> Material:
 	var path: String = table.get(name, "")
 	if not _materials.has(path):
 		_materials[path] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 	return _materials[path]
+
+static var _skins: Dictionary = {}
+func skin(kind: String) -> void:
+	if not INFECTED_TINT.has(kind):
+		return
+	if not _skins.has(kind):
+		var made := (load(INFECTED_MATERIALS["palette"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		made.albedo_color = INFECTED_TINT[kind]
+		var growth := made.duplicate() as StandardMaterial3D # the lumps on it, a little lighter
+		growth.albedo_color = (INFECTED_TINT[kind] as Color) * 1.4
+		_skins[kind] = [made, growth]
+	for mesh in find_children("*_figure", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var source: Material = mesh.mesh.surface_get_material(i)
+			mesh.set_surface_override_material(i, _skins[kind][1 if source != null and source.resource_name == "palette_emissive" else 0])
 
 static func _apply_materials(node: Node, table: Dictionary = MATERIALS) -> void:
 	if node is MeshInstance3D:

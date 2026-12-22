@@ -206,8 +206,6 @@ static func _deliver(w, sim) -> void:
 					sim.inventory.release_partial(end["id"], good, accepted)
 		"house":
 			w.cargo -= sim.housing.accept(end["id"], good, w.cargo)
-		"table":
-			w.cargo -= sim.feast.accept(end["id"], good, w.cargo)
 		"lamp":
 			w.cargo -= sim.daynight.lamp_accept(end["id"], good, w.cargo)
 		"gear":

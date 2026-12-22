@@ -9,7 +9,7 @@ const JOB_ROLES := ["hauler", "trader"]
 const ALL_ROLES := Roles.ALL
 ## Jobs that choose a task by need: Unassigned (gather, carry or build by need), Gatherer (any raw good) and Maker (build + operate).
 ## Stage 2 (M5-04): a Guard on Home gathers like Unassigned (an order or a clearing walks it instead, sim_groups).
-const TASK_ROLES := ["unassigned", "gatherer", "maker", "guard"]
+const TASK_ROLES := ["unassigned", "gatherer", "maker"]
 var settlement: Settlement
 ## After a closed way: the tick to look for work again (not saved).
 var look_again := 0
@@ -52,6 +52,8 @@ var home := Vector3.ZERO
 var guard := Vector3.ZERO
 ## Beyond the valley on a trip (sim_trips): nobody sees them until they are back.
 var away := false
+## In a house or HQ while attackers are near (sim_combat).
+var sheltered := false
 var routes := {}
 var route: Array[Vector3] = []
 ## Cumulative units gathered by this worker; used for conservation audits.
@@ -169,6 +171,11 @@ func _head_out(kind: String) -> void:
 			gather_node = _fields().claim(kind, position, recruit_id, INF, skip, ring.get("center", Vector3.INF), ring.get("radius", INF))
 			if gather_node == "":
 				state = "target met"
+				# Nothing of it can be walked to: something else may be open.
+				if role in TASK_ROLES and barred == "":
+					barred = kind
+					_pick_task()
+					barred = ""
 				return
 			if settlement == null:
 				break
@@ -192,6 +199,7 @@ func _head_out(kind: String) -> void:
 		state = "outbound"
 
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
+var barred := "" # the raw good that could not be reached, while it picks another one
 func _pick_task() -> void:
 	if board == null:
 		task = ""
@@ -205,7 +213,7 @@ func _pick_task() -> void:
 	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
 		# Unassigned with nothing to gather walks home and waits there.
-		if task == "" and role in ["unassigned", "guard"] and settlement != null and position.distance_to(home) > 0.2:
+		if task == "" and role == "unassigned" and settlement != null and position.distance_to(home) > 0.2:
 			route = settlement.worker_path(position, home)
 			if not route.is_empty():
 				state = "going_home"
@@ -359,6 +367,8 @@ func step(delta: float, ledger: Ledger) -> void:
 			_start_role()
 		elif needs_production(ledger):
 			_start_role()
+		elif role in TASK_ROLES and board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 20 == 0:
+			_pick_task() # its field is bare: something else may be open
 	elif state == "outbound":
 		if work_kind() in ["wood","scrap","food"] and not needs_production(ledger):
 			_begin_return()
@@ -399,7 +409,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					gather_node = ""
 					_start_role()
 	elif state=="going_home":
-		if role in ["unassigned", "guard"] and task == "":
+		if role == "unassigned" and task == "":
 			if _travel(delta):
 				state = "waiting"
 		else:
@@ -488,7 +498,7 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 	# An empty field is "target met" until it regrows (WO-06).
 	if board!=null and board.sim()!=null and not board.sim().fields.has_any(chosen):
 		return false
-	if role in ["gatherer", "unassigned", "guard"]:
+	if role in ["gatherer", "unassigned"]:
 		return board == null or settlement == null or settlement.plans.is_empty() or board.gather_room() > 0
 	var target:=int(target_policy.get(chosen,production_target))
 	var other:=int(in_flight_by_kind.get(chosen,in_flight_other))

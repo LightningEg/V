@@ -25,11 +25,6 @@
       "id": "trader",
       "automates": "transport+trade",
       "min_tier": "survivors"
-    },
-    {
-      "id": "guard",
-      "automates": "fight",
-      "min_tier": "survivors"
     }
   ],
   "traits": [

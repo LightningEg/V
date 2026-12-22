@@ -1,7 +1,7 @@
 extends SceneTree
 ## Phase 2 M7: runs the reference bot headless and prints the baseline report. Targets are
 ## measurements, not gates; this script only fails on engine errors or when the bot does not
-## reach Settlers within the acceptance window (15-25 simulated minutes).
+## reach Settlers within the acceptance window (5-15 simulated minutes).
 ## Report mode: --seed=1,2,3 [--minutes=N] [--mode=legacy|counts|balance|trade]
 ##   [--counts-plan=house_first|legacy_order] (default house_first; legacy_order is the M1-13 build order,
 ##   claim before the first house, so the old plan can be measured on the current sim).
@@ -44,16 +44,16 @@ func _run() -> void:
 		quit(1)
 		return
 	if seed_value < 0:
-		# Gate mode: Settlers must land in 15-25 min for the median of three seeds.
+		# Gate mode: Settlers must land in 5-15 (since 2026-12-22 a whole run is 20-40 min) min for the median of three seeds.
 		var times: Array = []
 		for sd in [1, 2, 3]:
 			times.append(_settlers_time(sd, 30))
 		times.sort()
 		var median: float = times[1]
 		print("Settlers minutes for seeds 1-3 (sorted): %s, median %.1f" % [str(times), median])
-		var good: bool = times[0] >= 0.0 and median >= 15.0 and median <= 25.0
+		var good: bool = times[0] >= 0.0 and median >= 5.0 and median <= 15.0
 		if not good:
-			printerr("FAIL: reference bot Settlers median outside 15-25 min")
+			printerr("FAIL: reference bot Settlers median outside 5-15 min")
 		print("M7 reference bot: %d/1 checks passed" % (1 if good else 0))
 		quit(0 if good else 1)
 		return
@@ -99,7 +99,6 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 	for line in bot.log:
 		print("  ", line)
 	if orders != "":
-		print("levels reached (min): %s" % str(bot.orders.levels))
 		print("skills learned: %s" % str(bot.orders.learned))
 		print("orders finished: %s (given by the hero %d times)" % [str(bot.orders.orders), bot.orders.hero_given])
 		print("waiting for a skill (5 s each): %s" % str(bot.orders.waits))
@@ -144,10 +143,10 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 				parts.append("%s %d%%" % [k, roundi(float(r["shares"][k]) * 100.0)])
 		print("  %s %s: %s" % [r["kind"], r["recipe"], ", ".join(parts)])
 	_engineers_summary(seed_value, sim, bot, last)
-	var ok: bool = bot.report["settlers"] >= 0.0 and bot.report["settlers"] <= 25.0 and bot.report["settlers"] >= 15.0
-	print("settlers window 15-25 min: %s" % ("OK" if ok else "OUTSIDE"))
+	var ok: bool = bot.report["settlers"] >= 0.0 and bot.report["settlers"] <= 15.0 and bot.report["settlers"] >= 5.0
+	print("settlers window 5-15 min: %s" % ("OK" if ok else "OUTSIDE"))
 	if not ok:
-		printerr("FAIL: reference bot Settlers time outside 15-25 min")
+		printerr("FAIL: reference bot Settlers time outside 5-15 min")
 	print("M7 reference bot: %d/1 checks passed" % (1 if ok else 0))
 	return ok
 ## Stage 3 (M5-09): the numbers the 120-minute report must print, together, with the targets beside them.

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "hero": {"push": 0.55, "stagger": 0.28, "heal_inside": 5.0, "heal_calm": 16.0, "calm_seconds": 3.0, "wake_hp": 50, "wake_wear": 0.1},
+  "people": {"hp": 40, "down_seconds": 20, "keep_alive": 2, "fear": 9.0, "calm": 13.0},
+  "weapons": {
+    "machete": {"name": "Machete", "icon": "sword", "look": "slash", "damage": 16, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},
+    "shotgun": {"name": "Shotgun", "icon": "flame", "look": "spread", "damage": 26, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
+    "rifle": {"name": "Rifle", "icon": "crosshair", "look": "shot", "damage": 34, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true}
+  },
+  "armour": {
+    "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 12, "metal": 1}},
+    "plates": {"name": "Steel plates", "icon": "shield-plus", "block": 0.5, "wear": 70, "cost": {"steel": 4, "cloth": 4}}
+  },
+  "shoes": {
+    "boots": {"name": "Boots", "icon": "footprints", "speed": 1.1, "wear": 300, "cost": {"cloth": 3}},
+    "runners": {"name": "Runners", "icon": "wind", "speed": 1.2, "wear": 400, "cost": {"clothes": 3, "components": 1}}
+  },
+  "repair_share": 0.5,
+  "enemies": {
+    "walker": {"hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "weight": 1.0},
+    "runner": {"hp": 26, "speed": 3.5, "damage": 6, "reach": 1.1, "windup": 0.4, "recover": 0.6, "radius": 0.3, "height": 1.3, "points": 1, "from": 3, "weight": 1.3},
+    "brute": {"hp": 190, "speed": 1.7, "damage": 24, "reach": 1.6, "windup": 0.8, "recover": 1.0, "radius": 0.55, "height": 2.2, "points": 5, "from": 6, "weight": 0.25}
+  },
+  "guards": {
+    "shooter": {"name": "Shooter", "icon": "crosshair", "text": "Hits from far away", "hp": 60, "speed": 3.6, "gun": "rifle", "reach": 1.0, "damage": 0.6, "strength": 3, "cost": {"food": 8, "metal": 3, "tools": 1}},
+    "tank": {"name": "Tank", "icon": "shield", "text": "Very tough, stands in front, short range", "hp": 180, "speed": 3.1, "gun": "shotgun", "reach": 0.8, "damage": 0.6, "strength": 4, "draws": true, "cost": {"food": 12, "metal": 6, "tools": 1}},
+    "ranger": {"name": "Ranger", "icon": "tent", "text": "Longest range of all", "from": "timberhold", "hp": 50, "speed": 3.8, "gun": "rifle", "reach": 1.35, "damage": 0.75, "strength": 4, "coins": 90, "cost": {"food": 6}},
+    "breaker": {"name": "Breaker", "icon": "flame", "text": "Strongest shots, slow on foot", "from": "ashforge", "hp": 130, "speed": 2.9, "gun": "shotgun", "reach": 1.0, "damage": 1.1, "strength": 5, "coins": 120, "cost": {"food": 8}},
+    "medic": {"name": "Medic", "icon": "heart", "text": "Heals everyone nearby", "from": "greenrow", "hp": 70, "speed": 3.6, "gun": "rifle", "reach": 0.8, "damage": 0.4, "heals": 4.0, "strength": 3, "coins": 80, "cost": {"medicine": 3}}
+  },
+  "guard_cap": 12,
+  "guard_sight": 13.0,
+  "structures": {
+    "default": 120, "hq": 800, "warehouse": 220, "depot": 140, "house": 160, "shelter": 140,
+    "wall": 160, "gate": 160, "guard_tower": 220, "level": 0.9, "mend": 0.03, "loot_share": 1.0
+  },
+  "raids": {
+    "first": 360, "every": 240, "warn": 90, "base": 3, "per_minute": 0.8, "per_minute_2": 0.035,
+    "most_units": 36, "spawn_gap": 0.45, "sight": 5.5, "distance": 12.0, "patience": 240,
+    "coins_per_point": 1, "early_coins_per_second": 0.25, "start_ammo": 12
+  }
+}

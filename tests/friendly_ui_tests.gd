@@ -79,7 +79,7 @@ func _info() -> void:
 		paced = paced and absf(Info.per_minute(recipe) * float(recipe["work_seconds"]) / 60.0 - made) < 0.001 and Info.rate_line(content, kind) != ""
 	check(told, "every building says what it is for")
 	check(paced, "the rate on a card is the recipe's own output and work time")
-	check(Info.gives_line(content, "warehouse") == "Holds 200 goods" and Info.gives_line(content, "shelter").begins_with("2 beds"), "stores and homes say what they give")
+	check(Info.gives_line(content, "warehouse") == "Holds 140 goods" and Info.gives_line(content, "shelter").begins_with("2 beds"), "stores and homes say what they give")
 	var gains := true
 	for kind in ["depot", "warehouse", "drop_point", "sawmill", "house", "camp", "trading_post"]:
 		for at in range(2, Info.spec(content, kind)["levels"].size() + 1):
@@ -215,7 +215,7 @@ func _order_store() -> void:
 	sim.village_orders.open = open_before
 
 func _placing() -> void:
-	check(world.begin_build_mode("warehouse") and world.build_mode.purpose.visible and world.build_mode.purpose.text.contains("Holds 200 goods"), "placing a building still says what it does")
+	check(world.begin_build_mode("warehouse") and world.build_mode.purpose.visible and world.build_mode.purpose.text.contains("Holds 140 goods"), "placing a building still says what it does")
 	check(not world._auto_suggest_placement, "nothing drags a Warehouse away from where you want it")
 	world.cancel_build_mode()
 

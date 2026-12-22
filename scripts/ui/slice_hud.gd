@@ -11,6 +11,8 @@ const Kit=preload("res://scripts/ui/kit.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
 var dawn_card: DawnCard
 var dawn_button: Button
+## "Bring them now" on the attack page.
+signal raid_requested
 signal dawn_command
 signal free_play_command
 signal map_requested
@@ -33,6 +35,12 @@ var _needs_text: Label
 var _pause_picture: TextureRect
 var _paused := false
 var _top: Dictionary = {}
+## The next attack: when, from where, how strong; a tap opens its page.
+var attack_button: Button
+var _attack: Dictionary = {}
+var _attack_labels: Dictionary = {}
+var _attack_key := ""
+var _bring: Button
 ## Close to the mini map's right edge.
 const STACK_LEFT := 132.0
 signal inventory_requested
@@ -71,7 +79,7 @@ signal goal_requested
 signal needs_requested
 var guide_button: Button
 var tab_buttons: Dictionary={}
-## Free skill points, on the Skills tab.
+## A dot on the Skills tab while one can be learned.
 var skills_badge: Label
 ## M2-11: what the screen has revealed so far; null until the world applies it (then only revealed elements show).
 var revealed: Variant = null
@@ -121,7 +129,6 @@ var interaction_pill: PanelContainer
 var side_buttons := false
 var _last_notice := ""
 var save_line: Label
-var activity_bar: ProgressBar
 var deposits_complete:=false
 var management_open := false
 var management_tab := "faction"
@@ -146,10 +153,6 @@ func _ready() -> void:
 	interaction_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	interaction_pill.add_child(interaction_content)
 	interaction_line = _line(interaction_content, "", 16, Color("#e9e0bb"))
-	activity_bar = _bar(interaction_content, Color("#df9478"))
-	activity_bar.custom_minimum_size=Vector2(0,5)
-	activity_bar.max_value=1.0
-	activity_bar.hide()
 
 	tabs = PanelContainer.new()
 	add_child(tabs)
@@ -280,6 +283,20 @@ func _build_stack() -> void:
 	right_stack.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	right_stack.add_theme_constant_override("separation", 6)
 	right_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	attack_button = Kit.button(right_stack, "", func(): _open_page("attack"), false, null, 60)
+	attack_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	attack_button.name = "Attack"
+	var threat := Kit.row(attack_button, 6)
+	threat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	threat.alignment = BoxContainer.ALIGNMENT_CENTER
+	_attack_labels["icon"] = Kit.picture(threat, Kit.texture("skull"), 22, Kit.WARN)
+	_attack_labels["when"] = Kit.label(threat, "", 18)
+	_attack_labels["side_icon"] = Kit.picture(threat, Kit.texture("navigation"), 18, Kit.QUIET)
+	_attack_labels["side"] = Kit.label(threat, "", 16, Kit.QUIET)
+	_attack_labels["power_icon"] = Kit.picture(threat, Kit.texture("swords"), 18, Kit.QUIET)
+	_attack_labels["power"] = Kit.label(threat, "", 17)
+	threat.minimum_size_changed.connect(func(): attack_button.custom_minimum_size.x = ceilf(threat.get_combined_minimum_size().x) + 22.0)
+	attack_button.hide()
 	health_row = Kit.row(right_stack, 6)
 	health_row.alignment = BoxContainer.ALIGNMENT_END
 	Kit.picture(health_row, Kit.texture("heart"), 16, Kit.HEART)
@@ -347,7 +364,7 @@ func _build_menu() -> void:
 	menu.add_theme_stylebox_override("panel", skin)
 	var pages := VBoxContainer.new()
 	menu.add_child(pages)
-	for key in ["home", "settings", "more", "inventory", "clock"]:
+	for key in ["home", "settings", "more", "inventory", "clock", "attack"]:
 		var page := VBoxContainer.new()
 		pages.add_child(page)
 		_menu_pages[key] = page
@@ -360,6 +377,7 @@ func _build_menu() -> void:
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
 	_build_inventory(_menu_pages.inventory)
 	_build_clock(_menu_pages.clock)
+	_build_attack(_menu_pages.attack)
 	var settings: VBoxContainer = _menu_pages["settings"]
 	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
@@ -387,6 +405,54 @@ func _build_clock(page: VBoxContainer) -> void:
 	pause_button.tooltip_text = "Pause"
 	speed_button = Kit.button(row, "1×", func(): speed_command.emit())
 	speed_button.tooltip_text = "Speed"
+
+## The attack page: side, time, strength, and calling them early.
+func _build_attack(page: VBoxContainer) -> void:
+	_attack_labels["title"] = Kit.label(page, "Next attack", 20, Kit.TITLE)
+	for row in [["clock", "at"], ["navigation", "from"], ["swords", "how"], ["shield", "won"]]:
+		var line := Kit.row(page, 8)
+		Kit.picture(line, Kit.texture(row[0]), 22, Kit.QUIET)
+		_attack_labels[row[1]] = Kit.label(line, "", 17)
+	_bring = Kit.button(page, "Bring them now", func(): close_menu(); raid_requested.emit(), false, Kit.texture("fast-forward"))
+	_bring.name = "Bring"
+	var gain := Kit.row(page, 6)
+	Kit.label(gain, "Calling early pays", 15, Kit.QUIET)
+	_attack_labels["coins"] = Kit.coins(gain, "").get_child(1)
+
+const SIDE_TURN := {"north": 0.0, "east": 90.0, "south": 180.0, "west": 270.0}
+func update_attack(view: Dictionary) -> void:
+	var seconds := ceili(float(view["wait"]))
+	var key := var_to_str([view["on"], view["here"], seconds, view["side"], view["points"], view["left"], view["coins"], view["beaten"], menu.visible])
+	if key == _attack_key:
+		return
+	_attack_key = key
+	attack_button.visible = view["on"]
+	var here: bool = view["here"]
+	var when := "%d:%02d" % [seconds / 60, seconds % 60]
+	var side := str(view["side"])
+	_attack_labels["when"].text = "%d left" % int(view["left"]) if here else when
+	_attack_labels["side"].text = side.left(1).to_upper()
+	_attack_labels["side_icon"].pivot_offset = Vector2(9, 9)
+	_attack_labels["side_icon"].rotation = deg_to_rad(SIDE_TURN[side] - 45.0)
+	_attack_labels["power"].text = str(int(view["points"]))
+	for part in ["side", "side_icon", "power", "power_icon"]:
+		_attack_labels[part].visible = not here
+	var state := 2 if here else (1 if view["soon"] else 0)
+	if int(attack_button.get_meta("state", -1)) != state:
+		attack_button.set_meta("state", state)
+		var fill: Color = [Color(0.09, 0.18, 0.14, 0.92), Color("#5a4420"), Color("#7a2f24")][state]
+		var edge: Color = [Color("#71856d"), Kit.WARN, Color("#ff9a80")][state]
+		for look in ["normal", "hover", "pressed"]:
+			attack_button.add_theme_stylebox_override(look, Kit.skin(fill, edge, 10, 1 if state == 0 else 2, 6))
+		_attack_labels["icon"].self_modulate = [Kit.QUIET, Kit.WARN, Color.WHITE][state]
+	_attack_labels["title"].text = "Attack!" if here else "Next attack"
+	_attack_labels["at"].text = "%d left" % int(view["left"]) if here else "in " + when
+	_attack_labels["from"].text = "from the " + side
+	_attack_labels["how"].text = "Strength %d" % int(view["points"])
+	_attack_labels["won"].text = "%d beaten" % int(view["beaten"])
+	_attack_labels["coins"].text = "+%d" % int(view["coins"])
+	_attack_labels["coins"].get_parent().get_parent().visible = not here and int(view["coins"]) > 0
+	_bring.visible = not here
 
 ## Storage and backpack: pictures and numbers; one card below for the tapped good.
 func _build_inventory(page: VBoxContainer) -> void:
@@ -683,7 +749,7 @@ func update_top(state: Dictionary) -> void:
 	if state == _top:
 		return
 	_top = state.duplicate()
-	var calm: bool = not state["fighting"] and not state["building"]
+	var calm: bool = not state["building"]
 	health_row.visible = state["fighting"] or int(state["hp"]) < int(state["max_hp"])
 	health.max_value = int(state["max_hp"])
 	health.value = int(state["hp"])
@@ -696,16 +762,16 @@ func update_top(state: Dictionary) -> void:
 	_bag_text.add_theme_color_override("font_color", Color("#f2ce85") if int(state["carry"]) >= int(state["cap"]) else Kit.TEXT)
 	needs_chip.visible = calm and int(state["needs"]) > 0
 	_needs_text.text = str(state["needs"])
-	stock_chip.visible = not state["fighting"] and (revealed == null or revealed.has("storage"))
+	stock_chip.visible = (revealed == null or revealed.has("storage"))
 	stock_fill.max_value = maxi(1, int(state["storage_cap"]))
 	stock_fill.value = int(state["stored"])
 	stock_chip.tooltip_text = "Storage %d/%d" % [state["stored"], state["storage_cap"]]
 	(stock_fill.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = _fill_color(int(state["stored"]), int(state["storage_cap"]))
 
-## Free points on the Skills tab; 0 = nothing to learn now.
-func update_skills_badge(points: int) -> void:
-	skills_badge.visible = points > 0
-	skills_badge.text = str(points)
+## A skill can be learned now.
+func update_skills_badge(on: bool) -> void:
+	skills_badge.visible = on
+	skills_badge.text = "!"
 
 func _draw_clock() -> void:
 	var center := season_glyph.size * 0.5
@@ -777,7 +843,6 @@ func set_paused_state(value: bool) -> void:
 	_pause_picture.visible = value
 	pause_button.icon = Kit.texture("play" if value else "pause")
 	pause_button.tooltip_text = "Resume" if value else "Pause"
-	menu_buttons["hero"].disabled=value
 
 func set_sound_state(value: bool) -> void:
 	sound_button.text="Sound" if value else "Muted"
@@ -863,11 +928,6 @@ func position_tabs() -> void:
 	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
-
-## The cooldown of a swing in a fight. Gathering needs no bar: the world shows +3 and the bag chip counts.
-func update_activity(fighting: bool,cooldown: float) -> void:
-	activity_bar.visible=fighting and not management_open and cooldown>0.0
-	activity_bar.value=clampf(1.0-cooldown/0.8,0.0,1.0)
 
 func set_text_size(percent: int) -> void:
 	text_button.text = "Text size: %d%%" % percent
