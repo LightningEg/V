@@ -12,7 +12,9 @@ extends RefCounted
 ## Returns {"height": top of the roof,
 ##   "smoke": Vector3 where smoke leaves (optional), "work": Vector3 where people work, chips and sparks fly (optional),
 ##   "spin": {"kit": MeshKit, "at": Vector3 pivot, "axis": Vector3, "speed": radians a second} (optional; the kit is
-##   built around its own origin and turns only while the machine works)}.
+##   built around its own origin and turns only while the machine works),
+##   "gun": {"kit": MeshKit, "at": Vector3 pivot, "long": metres to the muzzle} (optional; shoots toward its +Z and is
+##   turned by world_combat.gd), "nozzle": height where flames start, "stand": where a shooter stands (optional)}.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const TownLook := preload("res://scripts/view/look/town_look.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
@@ -35,6 +37,8 @@ const SCRIPTS := {
 	"wall": preload("res://scripts/view/look/buildings/wall.gd"),
 	"gate": preload("res://scripts/view/look/buildings/gate.gd"),
 	"guard_tower": preload("res://scripts/view/look/buildings/guard_tower.gd"),
+	"fire_tower": preload("res://scripts/view/look/buildings/fire_tower.gd"),
+	"cannon_tower": preload("res://scripts/view/look/buildings/cannon_tower.gd"),
 }
 ## The plot of n cells is a little smaller than n * 2 m (settlement footprints leave a gap).
 const CELL := 2.0
@@ -63,6 +67,8 @@ static func made(kind: String, level: int, cells: Vector2i) -> Dictionary:
 		out["panes"] = panes.commit()
 	if info.has("spin"):
 		out["spin"] = info["spin"]["kit"].commit()
+	if info.has("gun"):
+		out["gun"] = info["gun"]["kit"].commit()
 	_made[key] = out
 	return out
 
@@ -82,6 +88,8 @@ static func scene(kind: String, level: int, cells: Vector2i) -> Node3D:
 		_add(node, "Panes", parts["panes"], TownLook.window_material(), false)
 	if parts.has("spin"):
 		_add(node, "Spin", parts["spin"], MeshKit.material(), true).position = parts["info"]["spin"]["at"]
+	if parts.has("gun"):
+		_add(node, "Gun", parts["gun"], MeshKit.material(), true).position = parts["info"]["gun"]["at"]
 	return node
 
 static func _add(node: Node3D, name: String, mesh: Mesh, material: Material, shadow: bool) -> MeshInstance3D:

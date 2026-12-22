@@ -1,10 +1,12 @@
 extends RefCounted
-## The stretches between neighbouring walls, gates and guard towers, and the gates themselves, drawn as ONE mesh for
+## The stretches between neighbouring walls, gates and towers, and the gates themselves, drawn as ONE mesh for
 ## the whole town: made anew only when one of them changes. View only.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Wall := preload("res://scripts/view/look/buildings/wall.gd")
-const KINDS := ["wall", "gate", "guard_tower"]
+const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower"]
+## How far a stretch stays from the middle of the cell it leaves: the thing standing there is that wide.
+const EDGE := {"wall": 0.32, "fire_tower": 0.6, "cannon_tower": 0.62}
 const CELL := 2.0
 
 ## What the picture depends on.
@@ -12,31 +14,36 @@ static func key_of(buildings: Array) -> String:
 	var parts: PackedStringArray = []
 	for b in buildings:
 		if KINDS.has(b["kind"]):
-			parts.append("%s%s%d" % [b["kind"][0], b["anchor"], int(b.get("level", 1))])
+			parts.append("%s%s%d" % [str(b["kind"]).left(3), b["anchor"], int(b.get("level", 1))])
 	return "".join(parts)
 
 static func build(buildings: Array) -> Mesh:
 	var at := {}
 	for b in buildings:
 		if KINDS.has(b["kind"]):
-			at[b["anchor"]] = b
+			var cells := Vector2i(((b["rect"] as Rect2).size / CELL).ceil())
+			for x in cells.x: # a cannon tower fills four cells
+				for y in cells.y:
+					at[b["anchor"] + Vector2i(x, y)] = b
 	if at.is_empty():
 		return null
 	var k := MeshKit.new()
 	for cell in at:
 		var b: Dictionary = at[cell]
 		var c: Vector2 = b["rect"].get_center()
+		if b["kind"] == "cannon_tower":
+			c += Vector2(cell - b["anchor"]) * CELL - Vector2(CELL, CELL) * 0.5
 		var level := clampi(int(b.get("level", 1)), 1, 3)
 		if b["kind"] == "gate":
 			var along_x: bool = at.has(cell + Vector2i(1, 0)) or at.has(cell - Vector2i(1, 0)) or not (at.has(cell + Vector2i(0, 1)) or at.has(cell - Vector2i(0, 1)))
 			_gate(k, Vector3(c.x, 0, c.y), 0.0 if along_x else PI * 0.5, level)
 		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var next: Dictionary = at.get(cell + step, {})
-			if next.is_empty() or (b["kind"] == "guard_tower" and next["kind"] == "guard_tower"):
+			if next.is_empty() or (b["kind"].ends_with("tower") and next["kind"].ends_with("tower")):
 				continue
 			var way := Vector3(step.x, 0, step.y)
-			var from := 0.32 if b["kind"] == "wall" else 0.72
-			var to := CELL - (0.32 if next["kind"] == "wall" else 0.72)
+			var from := float(EDGE.get(b["kind"], 0.72))
+			var to := CELL - float(EDGE.get(next["kind"], 0.72))
 			var low := mini(level if b["kind"] == "wall" else 3, clampi(int(next.get("level", 1)), 1, 3) if next["kind"] == "wall" else 3)
 			_run(k, Vector3(c.x, 0, c.y) + way * from, Vector3(c.x, 0, c.y) + way * to, low if b["kind"] == "wall" or next["kind"] == "wall" else mini(level, int(next.get("level", 1))))
 	return k.commit() if k.count > 0 else null

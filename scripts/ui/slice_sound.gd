@@ -20,6 +20,10 @@ func _ready() -> void:
 	clips["slash"]=_noise(0.14,0.55,0.12,7000.0)
 	clips["shot"]=_noise(0.2,0.9,0.18,15000.0)
 	clips["boom"]=_noise(0.4,0.35,0.05,17000.0)
+	clips["smash"]=_noise(0.3,0.22,0.03,21000.0)
+	clips["sniper"]=_noise(0.42,1.0,0.06,16000.0)
+	clips["cannon"]=_noise(0.5,0.4,0.03,20000.0)
+	clips["fire"]=_noise(0.6,0.12,0.05,9000.0)
 	clips["alarm"]=_tone(185.0,175.0,0.85)
 	for kind in clips:
 		var voice:=AudioStreamPlayer.new()

@@ -65,6 +65,8 @@ func gather(kind: String) -> void:
 	view.arms().lean=0.0
 	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",0.08,0.45)
 
+## How far the whole body goes with a blow (metres; below 0 = the kick of a gun).
+const PUSH:={"slash":0.2,"thrust":0.34,"smash":0.3,"spread":-0.16,"shot":-0.08,"pierce":-0.26}
 ## A blow or a shot that lands in `windup` seconds. True when it comes from the other side (blades alternate).
 func strike(look: String,windup: float,recover: float) -> bool:
 	_tool_time=0.0
@@ -72,7 +74,7 @@ func strike(look: String,windup: float,recover: float) -> bool:
 	_swings+=1
 	_blow_time=0.0
 	_blow_windup=maxf(0.04,windup)
-	_blow_push=0.2 if look=="slash" else (-0.16 if look=="spread" else -0.08)
+	_blow_push=float(PUSH.get(look,-0.08))
 	var back:=look=="slash" and _swings%2==0
 	var view:=_model()
 	if view!=null and view.arms()!=null:
@@ -90,6 +92,9 @@ func hurt(from: Vector3) -> void:
 
 ## Where a gun's barrel ends.
 func muzzle() -> Vector3:
+	var view:=_model()
+	if view!=null and view.arms()!=null and view.arms().stance!="":
+		return view.barrel(view.arms().stance)
 	return (_model().hand() if _model()!=null else global_position)+hero.facing*0.55+Vector3(0,0.06,0)
 
 func _model() -> ActorModel:

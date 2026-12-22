@@ -9,6 +9,7 @@ const Unit := preload("res://scripts/sim/sim_unit.gd")
 ## Seconds a fallen one stays on the ground.
 const LIES := 1.6
 const GUARD_HEIGHT := {"shooter": 1.45, "tank": 1.8, "ranger": 1.45, "breaker": 1.65, "medic": 1.42}
+const GUNS := ["rifle", "shotgun", "sniper"]
 var unit: Unit
 var guard := false
 ## The weapon in hand (kept by world_combat.gd, looked up once a step).
@@ -132,7 +133,7 @@ func _pose_whole(delta: float, turning: float) -> void:
 	var ahead := 0.0
 	if _blow_time >= 0.0:
 		_blow_time += delta
-		var shooting := guard and _weapon in ["rifle", "shotgun"]
+		var shooting := guard and _weapon in GUNS
 		if _blow_time < _blow_windup:
 			var u := _blow_time / _blow_windup
 			ahead = -0.16 * sin(u * PI * 0.5) if not shooting else 0.0
@@ -187,7 +188,7 @@ func _blow(rule: Dictionary) -> void:
 	_blow_recover = maxf(0.12, float(rule.get("recover", 0.8)))
 	_busy_left = 0.0
 	var arms = figure.arms()
-	var clip := "attack_ranged" if guard and _weapon in ["rifle", "shotgun"] else "attack_melee"
+	var clip := "attack_ranged" if guard and _weapon in GUNS else "attack_melee"
 	var back := clip == "attack_melee" and _blows % 2 == 0 and unit.kind != "brute"
 	arms.lean = {"brute": 32.0, "walker": 16.0}.get(unit.kind, 0.0) if not guard else 0.0
 	arms.strike(clip, unit.remaining, float(rule.get("recover", 0.8)), back, 0.0 if clip == "attack_ranged" else (-0.7 if back else 0.7))
@@ -205,4 +206,4 @@ func _play_idle() -> void:
 ## Where a gun's barrel ends.
 func muzzle() -> Vector3:
 	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	return (figure.hand() if figure != null else global_position + Vector3(0.0, 0.62 * height, 0.0)) + ahead * 0.55 + Vector3(0, 0.06, 0)
+	return (figure.hand() if figure != null else global_position + Vector3(0.0, 0.62 * height, 0.0)) + ahead * (1.15 if _weapon == "sniper" else 0.55) + Vector3(0, 0.06, 0)
