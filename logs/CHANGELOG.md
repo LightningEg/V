@@ -919,4 +919,5 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (Godot 4.4.1, desktop headless):** quick gate PASS, 60 suites, 3615 checks. 12 of 12 older saves load. Saving after every loss and every 30 s in 8 bot runs (24-30 min, 927 saves): none refused. `econ_tests` 21/21 and `r1_m1_run` 3/3 ran before the last fixes (old saves, freed places of fallen buildings, spread of the attackers).
 - **Tests:** feast, comfort, gift, star and Guard-party checks deleted with their features; about 40 suites have new numbers. New: `attack_tests`, `many_sites_tests`.
 - **Not finished:** `visual_smoke` last gave 115/117 with a defending bot (Ambitions goal card, as before; no House at minute 60); it was edited after that and not run again. The `m7_report` window was changed from 15-25 to 5-15 minutes (Settlers median was 8.0) and not run again. The owner asked to stop testing until the work is finished.
+- **After the last test run:** the skill tree no longer draws "or" between the two top skills (both can be bought). Drawing only, not run since.
 - **Not done:** no phone test, no human playtest, no frame rate on a device, no second reader.

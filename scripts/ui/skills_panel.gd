@@ -382,22 +382,12 @@ func _draw_tree() -> void:
 			tree.draw_polyline(line["points"], color if line["live"] else color.darkened(0.45), 4.0, true)
 		else:
 			tree.draw_polyline(line["points"], Color("#2c4035"), 3.0, true)
-	var top: Array = _view["perks"].filter(func(p): return int(p["tier"]) == ROWS)
-	if top.size() == 2:
-		_draw_or(_at[top[0]["id"]], _at[top[1]["id"]], color)
 	for p in _view["perks"]:
 		# A dark plate keeps the name readable where a link passes behind it.
 		var l: Label = _names[p["id"]]
 		var wide := minf(l.size.x, l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x + 16.0)
 		tree.draw_style_box(Kit.skin(Color(GROUND, 0.86), GROUND, 9, 0, 0), Rect2(_at[p["id"]].x - wide / 2.0, l.position.y, wide, l.size.y))
 		_draw_node(p, _at[p["id"]], color)
-
-## The big choice: one of the two.
-func _draw_or(a: Vector2, b: Vector2, color: Color) -> void:
-	var c := (a + b) / 2.0
-	tree.draw_dashed_line(Vector2(minf(a.x, b.x) + NODE + 10, c.y), Vector2(maxf(a.x, b.x) - NODE - 10, c.y), Color(color, 0.5), 2.0, 6.0)
-	tree.draw_style_box(Kit.skin(DARK, Color(color, 0.7), 13, 1, 0), Rect2(c - Vector2(21, 13), Vector2(42, 26)))
-	tree.draw_string(get_theme_default_font(), c + Vector2(-21, 5), "or", HORIZONTAL_ALIGNMENT_CENTER, 42, 16, CREAM)
 
 func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 	var owned: bool = p["learned"] or p["twin"]
@@ -411,8 +401,6 @@ func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 	elif open:
 		fill = DARK.lerp(color, 0.26)
 		edge = Color(color, 0.3)
-	elif p["block"] == "choice":
-		fill = GROUND
 	if int(p["tier"]) == ROWS:
 		# The big ones wear a second ring.
 		tree.draw_circle(c, NODE + 5.0, Color(color, 0.8 if owned or open else 0.22), false, 1.5, true)
@@ -430,8 +418,6 @@ func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 		if part > 0.0:
 			tree.draw_arc(c, NODE - 1.5, -PI / 2.0, -PI / 2.0 + TAU * part, 48, color, 4.0, true)
 	var ink := Kit.INK if owned else (Color.WHITE if open else Color(1, 1, 1, 0.34))
-	if p["block"] == "choice" and not owned:
-		ink.a = 0.2
 	tree.draw_texture_rect(art(p["icon"]), Rect2(c - Vector2(18, 18), Vector2(36, 36)), false, ink)
 	if p["id"] == picked.get(branch, ""):
 		tree.draw_circle(c, NODE + 6.0, CREAM, false, 3.0, true)
