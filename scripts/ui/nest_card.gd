@@ -47,7 +47,6 @@ static func model(world, id: int, guards: int, road_line: String = "") -> Dictio
 		lines.append(road_line)
 	if clearing.active() and clearing.nest_id == id:
 		# A clearing runs here: the card shows the fight, not the plan.
-		lines.append(world.combat.goal_line())
 		var running: Dictionary = clearing.plan if not clearing.plan.is_empty() else clearing.predict(id, clearing.chosen.size(), clearing.hero_joins)
 		lines.append(group_line(clearing, clearing.chosen.size(), clearing.hero_joins, int(running["group"])))
 		lines.append(str(running["text"]))

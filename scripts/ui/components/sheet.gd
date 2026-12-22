@@ -37,7 +37,7 @@ const EMPTY_HINTS := {
 	"routes": "No trade yet.",
 	"facts": "Nothing to report yet.",
 }
-const PAUSED_HINT := "Paused. Tap ▶."
+const PAUSED_HINT := "Paused. Tap Resume."
 var paused_hint := false
 var empty_hint: Label
 

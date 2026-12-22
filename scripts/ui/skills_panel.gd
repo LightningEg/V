@@ -56,6 +56,7 @@ var _at: Dictionary = {}          # perk id -> centre in the tree
 var _lines: Array = []            # {points, lit, live}
 var _pulse: Control
 var _clock := 0.0
+var _glows := false
 var _bursts: Dictionary = {}      # perk id -> clock when it was learned
 var _nodes_of := ""
 static var _halo_art: GradientTexture2D
@@ -129,6 +130,7 @@ func _init() -> void:
 	card.name = "PerkCard"
 	card.custom_minimum_size.y = 200
 	hide()
+	set_process(false)
 
 ## The free stars stand in the header of the sheet, which empties that corner whenever the view changes.
 func _show_stars(sheet) -> void:
@@ -209,15 +211,22 @@ func perk(id: String) -> Dictionary:
 			return p
 	return {}
 
+## The light moves 24 times a second at most, and only while the sheet is open and something glows.
+const GLOW_SECONDS := 1.0 / 24.0
+var _glow_wait := 0.0
 func _process(delta: float) -> void:
-	if is_visible_in_tree():
-		_clock += delta
-		_pulse.queue_redraw()
+	_clock += delta
+	_glow_wait -= delta
+	if _glow_wait <= 0.0:
+		_glow_wait = maxf(_glow_wait + GLOW_SECONDS, 0.0)
+		if _glows and is_visible_in_tree():
+			_pulse.queue_redraw()
 
 # --- refresh -------------------------------------------------------------------------------------
 func refresh(world, shown: bool) -> void:
 	_world = world
 	visible = shown
+	set_process(shown)
 	if is_instance_valid(stars):
 		stars.visible = shown
 	var skills = world.sim.skills
@@ -312,6 +321,8 @@ func _make_nodes() -> void:
 		l.add_theme_font_size_override("font_size", 15)
 		tree.add_child(l)
 		_names[id] = l
+	if _world != null and _world.has_method("text_scale"):
+		preload("res://scripts/ui/touch_sizes.gd").apply(tree, _world.text_scale())
 
 func _place_nodes() -> void:
 	if _view.is_empty():
@@ -348,6 +359,7 @@ func _place_nodes() -> void:
 			var parent := perk(need)
 			var lit: bool = parent["learned"] or parent["twin"]
 			_lines.append({"points": points, "lit": lit, "live": lit and (p["learned"] or p["twin"] or _open(p))})
+	_glows = not _bursts.is_empty() or _view["perks"].any(func(p): return p["learned"] or p["twin"] or p["block"] == "")
 	tree.queue_redraw()
 	_pulse.queue_redraw()
 
@@ -576,6 +588,7 @@ func _build_card() -> void:
 	if not p["recipes"].is_empty():
 		var line := Kit.flow(card, 18)
 		line.name = "Recipes"
+		line.add_theme_constant_override("v_separation", 2)
 		for r in p["recipes"]:
 			_recipe(line, r)
 	Kit.space(card).size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -618,10 +631,10 @@ func _recipe(parent: Control, r: Dictionary) -> void:
 		if not first:
 			Kit.label(line, "+", 16, Kit.QUIET)
 		first = false
-		Kit.amount(line, Kit.good_texture(g), str(int(r["in"][g])), Kit.TEXT, 16, 24)
+		Kit.good_amount(line, g, str(int(r["in"][g])), Kit.TEXT, 16, 24)
 	Kit.label(line, "→", 17, Kit.QUIET)
 	for g in r["out"]:
-		Kit.amount(line, Kit.good_texture(g), str(int(r["out"][g])), Kit.GOOD, 17, 26)
+		Kit.good_amount(line, g, str(int(r["out"][g])), Kit.GOOD, 17, 26)
 
 ## What it costs; have / need for what is short. A short good can be tapped: it opens the stock on it. With "Coins will do" a coin chip
 ## pays for what is short.
@@ -633,9 +646,9 @@ func _price(p: Dictionary) -> void:
 		var have := int(p["have"].get(g, 0))
 		var text := "%d/%d" % [have, need] if have < need else str(need)
 		if have >= need or int(p["coins"]) > 0:
-			_chip(line, Kit.good_texture(g), text, Kit.TEXT if have >= need else Kit.QUIET)
+			Kit.good_amount(line, g, text, Kit.TEXT if have >= need else Kit.QUIET, 17, 26).custom_minimum_size.y = 48
 			continue
-		var b := Kit.button(line, text, func(): open_stock.emit(g), false, Kit.good_texture(g), 78)
+		var b := Kit.button(line, "%s %s" % [text, Kit.words(g)], func(): open_stock.emit(g), false, Kit.good_texture(g), 78)
 		b.name = "Short_" + str(g)
 		b.tooltip_text = Kit.words(g)
 		b.add_theme_color_override("font_color", Kit.WARN)

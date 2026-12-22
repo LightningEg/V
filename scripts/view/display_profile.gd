@@ -1,5 +1,6 @@
 extends RefCounted
 const PATH="user://outpost-display.cfg"
+const ActorModel=preload("res://scripts/view/actor_model.gd")
 const MODES=["battery","balanced","detail"]
 const TEXT_SCALES=[100,115,130]
 var mode:="balanced"
@@ -30,6 +31,13 @@ func apply(world) -> void:
 	if sun!=null:
 		sun.shadow_enabled=mode!="battery"
 		sun.directional_shadow_max_distance=26.0 if mode=="balanced" else 46.0
+		# One shadow picture instead of Godot's four: near enough at this camera, and everything is drawn once for it.
+		# "detail" keeps the four: with two the ground got stripes.
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if mode=="detail" else DirectionalLight3D.SHADOW_ORTHOGONAL
+	ActorModel.crowd_shadows=mode=="detail"
+	if world.is_inside_tree():
+		for figure in world.get_tree().get_nodes_in_group(ActorModel.CROWD):
+			figure.shade(figure)
 	if DisplayServer.get_name()!="headless":
 		Engine.max_fps=60 if mode=="detail" else 30
 	for root_name in ["TerrainDetails/GroundFlecks","TerrainDetails/RegionGroundPatches"]:

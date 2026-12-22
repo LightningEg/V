@@ -122,6 +122,8 @@ static func read_raw(path: String) -> Dictionary:
 	var data: Variant=bytes_to_var(payload)
 	return data if data is Dictionary and data.get("schema") in LEGACY_VERSIONS+[VERSION] else {}
 
+## Main thread only. In Godot 4.4.1 two threads that read the same constant Array (Ledger.KINDS) get each other's
+## elements, so checking a save on a worker thread breaks the check and could also break the running game (tried 2026-12-22).
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg,true).is_empty():
 		return false
@@ -129,12 +131,17 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	var bytes:=MAGIC.to_ascii_buffer()
 	bytes.append_array(_digest(payload))
 	bytes.append_array(payload)
-	if bytes.size()>MAX_BYTES:
+	# What the file will give back is what was checked.
+	if bytes.size()>MAX_BYTES or bytes_to_var(payload)!=data:
 		return false
+	# The file this session wrote and checked last time, byte for byte, needs no second check.
+	var old_bytes:=FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
+	var old: Dictionary={} if checked else read_raw(path)
 	# If the only valid copy is an interrupted staging file, protect it
 	# before opening the next staging file for writing.
 	var best: Dictionary={}
-	if not FileAccess.file_exists(path) or read_raw(path).is_empty():
+	if not checked and old.is_empty():
 		best=read_best(path,cfg)
 	if best.get("recovered_temp",false):
 		var orphan: String=best.get("source_path","")
@@ -152,14 +159,10 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	f.flush()
 	var error:=f.get_error()
 	f.close()
-	if error!=OK or read_raw(tmp)!=data:
+	if error!=OK or FileAccess.get_file_as_bytes(tmp)!=bytes:
 		return false
 	# Preserve the previous valid snapshot, not a corrupted primary.
-	# The file this session wrote and checked last time, byte for byte, needs no second full check.
-	var old_bytes:=FileAccess.get_file_as_bytes(path)
-	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
-	var old:=read_raw(path)
-	if not old.is_empty() and (checked or not decode(old,cfg,true).is_empty()):
+	if checked or (not old.is_empty() and not decode(old,cfg,true).is_empty()):
 		var backup_tmp:=path+".bak.tmp"
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup_tmp))!=OK:
 			return false
@@ -813,6 +816,14 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		for good in ld["cache"]:
 			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
 		stock.cache_capacity=maxi(stock.cache_capacity,cached)
+	elif ld.get("cache") is Dictionary:
+		# Nest rewards that found no room may lift the cache over its limit (SimClearing.give), but never by more
+		# than all nests pay together.
+		var nests_cleared: int=nest_record["nests"].filter(func(row): return row["cleared"]).size() if nest_record!=null else 0
+		var in_cache:=0
+		for good in ld["cache"]:
+			in_cache+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+		stock.cache_capacity+=clampi(in_cache-stock.cache_capacity,0,Skills.most_from_nests(cfg["content"],nests_cleared))
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
 	for good in gd["fetch"]:

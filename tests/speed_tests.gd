@@ -108,6 +108,7 @@ func _same_answers() -> void:
 		board.end_step()
 	check(asked > 200 and wrong == 0, "the figures kept for a step are the ones worked out from scratch (%d asked, %d wrong)" % [asked, wrong])
 	check(board._memo == null, "nothing is kept between steps")
+	_same_spots(sim)
 	var started := Time.get_ticks_usec()
 	for i in 300:
 		sim.step()
@@ -115,6 +116,32 @@ func _same_answers() -> void:
 	var each := float(Time.get_ticks_usec() - started) / 300000.0
 	print("BENCH: %d people, %d buildings, %d machines: %.2f ms a step" % [sim.workers.size(), sim.settlement.buildings.size(), sim.stations.size(), each])
 	check(each < 15.0, "a step of a busy town takes under 15 ms of its 100 (%.2f)" % each)
+
+## Build mode judges a spot without searching every way in town; without the kept flood it searches them all.
+func _same_spots(sim) -> void:
+	var town = sim.settlement
+	var people: Array = sim.actor_points()
+	var spots := 0
+	var good := 0
+	var wrong := 0
+	for more in [Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(0, 2), Vector2i(2, 2)]:
+		town.owned[more] = true
+	for section in town.owned:
+		for i in 64:
+			var cell: Vector2i = section * 8 + Vector2i(i % 8, i / 8)
+			if not town._footprint_preview("house", cell, false)["ok"]:
+				continue
+			for grid in [town.nav, town.worker_nav]:
+				grid.remove_meta("reach")
+			var quick: Dictionary = town.preview("house", cell, false, people)
+			for grid in [town.nav, town.worker_nav]:
+				grid.set_meta("reach", {})
+			spots += 1
+			good += 1 if quick["ok"] else 0
+			wrong += 1 if quick != town.preview("house", cell, false, people) else 0
+	for grid in [town.nav, town.worker_nav]:
+		grid.remove_meta("reach")
+	check(good > 40 and good < spots and wrong == 0, "a spot gets the same answer the short and the long way (%d spots, %d good, %d wrong)" % [spots, good, wrong])
 
 ## Owner, 2026-12-22: "a worker would stand very far away from the station", "if I stand in between two machines
 ## ... I should work the closest one ... speeding things up if a worker is already working on it".

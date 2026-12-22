@@ -175,6 +175,7 @@ func _stall_in_trade_sheet() -> void:
 	world._update_hud()
 	var give := find_button(stall, "Give")
 	check(give != null and give.disabled, "without the goods the order's Give is off")
+	check(find_button(stall, "Pause") != null and stall.order_box.find_child("Swap", true, false) != null, "at the stall an accepted order can be paused or changed too")
 	var pts_before: int = nb.friend_points("greenrow")
 	coins_before = nb.coins
 	var refused: Dictionary = world._run_command({"cmd": "order", "action": "give", "id": "greenrow"})

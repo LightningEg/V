@@ -41,6 +41,10 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					done = sim.neighbors.sell(id, good, qty)
 				"blueprint":
 					done = sim.neighbors.buy_blueprint(id, str(command.get("building", "")))
+				"hint":
+					# Open map on the Trade sheet: the way to the nearest village shows on both maps.
+					sim.neighbors.hinted = true
+					done = {"ok": true, "reason": ""}
 				_:
 					done = {"ok": false, "reason": "Unknown trade action."}
 			result["ok"] = done["ok"]

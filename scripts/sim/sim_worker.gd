@@ -135,6 +135,7 @@ func request_role(value: String) -> void:
 
 func _start_role() -> void:
 	trip_active = false
+	trade_leg = {}
 	if _fields() != null:
 		_fields().release(recruit_id)
 	gather_node = ""
@@ -255,6 +256,7 @@ func _carry_to_site() -> bool:
 	return true
 
 func _begin_return() -> void:
+	trade_leg = {} # another job ends a Trader's trip; an order must not wait for its load
 	if gather_node != "" and _fields() != null:
 		_fields().release(recruit_id)
 	gather_node = ""
@@ -496,6 +498,7 @@ func casualty(status: String) -> void:
 	role="unassigned"
 	requested_role="unassigned"
 	route.clear()
+	trade_leg={}
 	elapsed=0.0
 	state=status
 	# Wounded cargo stays attached to its owner. Dead candidates must have no cargo.

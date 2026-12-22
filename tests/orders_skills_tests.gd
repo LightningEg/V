@@ -14,8 +14,9 @@ func _run() -> void:
 	_machines()
 	_people()
 	_loot()
+	_order_bag()
 	_same_twice()
-	for test in [_old_save, _save_again]:
+	for test in [_old_save, _save_again, _full_cache]:
 		var world := MAIN.instantiate() as World
 		world.autosave_enabled = false
 		world.save_path = SAVE_PATH
@@ -294,6 +295,43 @@ func _old_save(world: World) -> void:
 	world._restore_session(staged)
 	check(world.sim.skills.has("g_bag") and world.sim.skills.points() >= 1 and world.sim.inventory.cargo_capacity == 30 and world.sim.inventory.stock_snapshot()["wood"] == raw["ledger"]["stock"]["wood"], "training became skills and spare stars, storage is the same")
 	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH) and world.sim.strategy.traits == {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}, "and it saves in the new way")
+
+## Goods the hero took for an order pass a machine that would like them.
+func _order_bag() -> void:
+	var sim := town()
+	var shop = machine(sim, "workshop", 1)
+	empty(sim)
+	sim.neighbors._opened["ashforge"] = true
+	sim.village_orders.open["ashforge"] = {"lines": [{"good": "metal", "need": 8, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
+	sim.inventory.accept_cargo({"metal": 10})
+	sim.hero_fetch = {"metal": 10}
+	sim.hero_order = {"metal": 8}
+	var y: float = sim.hero.position.y
+	sim.hero.teleport(sim.job_board.station_point(shop.id) + Vector3.UP * y)
+	for i in 10:
+		sim.step()
+	check(int(sim.inventory.cargo_snapshot()["metal"]) == 8, "the machine takes only what is not for the order (%d left)" % int(sim.inventory.cargo_snapshot()["metal"]))
+	sim.village_orders.accept("ashforge", false)
+	for i in 10:
+		sim.step()
+	check(int(sim.inventory.cargo_snapshot()["metal"]) < 8, "a paused order keeps nothing back")
+
+func _full_cache(world: World) -> void:
+	var sim = world.sim
+	for nest in sim.nests.nests:
+		for e in nest["enemies"]:
+			e.damage(999)
+	sim.nests.step(0.1)
+	var inv = sim.inventory
+	for good in inv._cache:
+		inv._cache[good] = 0
+	var most: int = int(sim.config["economy"]["cache_capacity"]) + sim.skills.most_from_nests(sim.config["content"], sim.nests.nests.size())
+	inv._cache["scrap"] = most
+	inv.cache_capacity = most
+	check(world.save_checkpoint(SAVE_PATH) and world.load_checkpoint(SAVE_PATH) and world.sim.inventory.cache_total() == most, "all nest rewards in a full town still save (%d in the cache)" % most)
+	var raw: Dictionary = Save.read_raw(SAVE_PATH)
+	raw["ledger"]["cache"]["scrap"] += 1
+	check(Save.decode(raw, sim.config).is_empty(), "more than the nests can pay is refused")
 
 func _save_again(world: World) -> void:
 	var sim = world.sim

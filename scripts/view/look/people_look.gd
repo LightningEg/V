@@ -56,3 +56,5 @@ static func _hold(view: Node3D, tool: String) -> void:
 	t.rotation_degrees = Tools.GRIP
 	t.position = Tools.GRIP_OFFSET
 	holder.add_child(t)
+	if view.has_method("shade"):
+		view.shade(t)

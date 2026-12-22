@@ -19,7 +19,11 @@ func setup() -> void:
 	panel.open_stock.connect(func(good: String):
 		world.set_management(false)
 		world.hud.open_inventory("stock", good))
-	panel.open_gear.connect(func(): world.set_management(true, "gear"))
+	panel.open_gear.connect(func():
+		if world.paused_game:
+			world.hud.toast.push("Gear opens after Resume.")
+		else:
+			world.set_management(true, "gear"))
 
 ## Per HUD pass. Closed, it only counts the free stars for the badge on the tab.
 func update_view() -> void:
@@ -42,7 +46,10 @@ func skills_command(command: Dictionary) -> Dictionary:
 
 ## "Show" on a skill that opened a recipe: a machine that can use it, else the Build tab on that machine.
 func show_recipe(perk_id: String) -> void:
-	var kind := machine_for(perk_id)
+	show_machine(machine_for(perk_id))
+
+## Select a machine of this kind, or open Build on it when none stands.
+func show_machine(kind: String) -> void:
 	if kind == "":
 		return
 	for i in range(world.settlement.buildings.size()):

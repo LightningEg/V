@@ -77,6 +77,7 @@ func _run() -> void:
 	_order_trip()
 	_order_made()
 	_order_hero()
+	_order_stuck()
 	_order_save()
 	_hint()
 	_value_tune()
@@ -401,8 +402,12 @@ func _order_trip() -> void:
 	var plain: int = busy.job_board.effective_limit("planks")
 	give_order(busy, "greenrow", "planks", 16)
 	check(busy.job_board.effective_limit("planks") == plain + 16, "also with high measured use (%d -> %d)" % [plain, busy.job_board.effective_limit("planks")])
+	# With none in the town the row says what to build; with some it offers to bring them.
+	check(orders.view("greenrow")["status"]["kind"] == "build", "no planks and no Sawmill: build one (%s)" % str(orders.view("greenrow")["status"]))
+	var lent: int = sim.inventory.receive_worker("planks", 1)
 	# One tap makes a Trader and a route for orders; the goods are walked there in loads.
 	check(orders.view("greenrow")["status"]["kind"] == "make_trader", "the card offers a Trader (%s)" % str(orders.view("greenrow")["status"]))
+	sim.inventory.transact({"planks": lent}, {})
 	var r: Dictionary = sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
 	check(r["ok"] and sim.neighbors.is_order_route(sim.neighbors.route_of(0)), "the order route is made (%s)" % r["reason"])
 	check(orders.view("greenrow")["status"]["kind"] in ["build", "making"], "then the card tells what the goods wait for (%s)" % str(orders.view("greenrow")["status"]))
@@ -494,6 +499,36 @@ func _order_hero() -> void:
 	check(sim.drain_events().filter(func(e): return e.get("type") == "order_done").size() == 1, "and is finished once")
 	sim.village_orders.on_day()
 	check(orders.open.has("greenrow"), "the next one comes at dawn")
+
+## Orders that got stuck (review, 2026-12-22).
+func _order_stuck() -> void:
+	var sim := make()
+	visit(sim, "greenrow")
+	build_post(sim)
+	Build.stand_by(sim, [2])
+	give_order(sim, "greenrow", "planks", 8)
+	var orders = sim.village_orders
+	check(orders.view("greenrow")["status"]["kind"] == "build", "with no planks and no Sawmill the row says what to build (%s)" % str(orders.view("greenrow")["status"]))
+	sim.inventory.receive_worker("planks", 40)
+	trader(sim, 0)
+	sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 0})
+	for i in 600:
+		if str(sim.workers[0].trade_leg.get("phase", "")) == "load_home":
+			break
+		sim.step()
+	check(orders.on_way("greenrow", "planks") > 0, "a Trader walks to the store for the order")
+	sim.apply({"cmd": "faction", "action": "assign", "id": 0, "value": "hauler", "quantity": 1})
+	check(orders.on_way("greenrow", "planks") == 0, "with another job his trip is over")
+	var status: Dictionary = orders.view("greenrow")["status"]
+	check(status["kind"] in ["send", "make_trader"], "the row offers the next Trader (%s)" % str(status))
+	trader(sim, 1)
+	var again: Dictionary = sim.apply({"cmd": "order", "action": "route", "id": "greenrow", "trader": 1})
+	check(again["ok"] and sim.neighbors.routes.size() == 1, "who takes over the same route (%s)" % again["reason"])
+	for i in 6000:
+		if int(orders.finished.get("greenrow", 0)) > 0:
+			break
+		sim.step()
+	check(int(orders.finished.get("greenrow", 0)) == 1, "and finishes the order")
 
 func _order_save() -> void:
 	var world := MAIN.instantiate() as World

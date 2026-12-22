@@ -190,8 +190,8 @@ func refresh(world,show_panel: bool) -> void:
 	if not _was_shown:
 		_was_shown=true
 		# The bar opens it on what is stuck, or on the goods when all is well.
-		set_mode(GOODS_MODE if world.town_needs.rows(world.sim).is_empty() and world.free_play else NEEDS_MODE)
-	var needs: Array=world.town_needs.rows(world.sim) if mode==NEEDS_MODE else []
+		set_mode(GOODS_MODE if world.town_needs.rows(world.sim,1).is_empty() and world.free_play else NEEDS_MODE)
+	var needs: Array=world.town_needs.rows(world.sim,5) if mode==NEEDS_MODE else []
 	if mode==GOODS_MODE and _key=="":
 		_goods_seen+=1
 	var key:=var_to_str([mode,needs]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])

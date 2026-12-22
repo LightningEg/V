@@ -141,6 +141,19 @@ func animate(delta: float, working: bool) -> void:
 	if blade != null and working:
 		blade.rotate_object_local(Vector3.FORWARD, BLADE_SPIN * delta)
 
+## Reads one model ahead: [kind, level, cells] or [path]. False when that cost nothing (known already, or no file).
+static func warm(row: Array) -> bool:
+	var path: String = row[0] if row.size() == 1 else path_for(row[0], row[1])
+	if _parsed.has(path):
+		return false
+	var scene := _instance(path)
+	if scene == null and row.size() == 3 and MadeBuildings.has(row[0]):
+		scene = MadeBuildings.scene(row[0], row[1], row[2])
+	if scene == null:
+		return false
+	scene.free()
+	return true
+
 static func _instance(path: String) -> Node3D:
 	if not _parsed.has(path):
 		_parsed[path] = null

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "levels": {"make": [100, 800, 4500, 20000], "gather": [150, 800, 4000, 12000], "fight": [30, 110, 200, 340], "trade": [60, 600, 3000, 12000]},
+  "levels": {"make": [100, 600, 3500, 16000], "gather": [150, 800, 2600, 6500], "fight": [30, 110, 200, 340], "trade": [60, 600, 2400, 9000]},
   "gift": {"make": "ember", "gather": "acorn", "fight": "any", "trade": "sunflower"},
   "coin_rate": 3,
   "perks": [

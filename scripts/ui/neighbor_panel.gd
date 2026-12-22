@@ -7,10 +7,14 @@ const Kit = preload("res://scripts/ui/kit.gd")
 
 signal trade(action: String, id: String, good: String, qty: int)
 signal order_command(command: Dictionary)
+signal new_trade(id: String)
+## Draws the order's last row, the same as on the village card: (card, id, view). Set by the Trade sheet.
+var order_steps: Callable = Callable()
 
 var title: Label
 var pips: HBoxContainer
 var bag: Label
+var plus: Button
 var sells: VBoxContainer
 var buys: VBoxContainer
 var blueprints: VBoxContainer
@@ -33,6 +37,10 @@ func _init() -> void:
 	Kit.space(head)
 	bag = Kit.amount(head, Kit.texture("package"), "", Kit.TEXT, 16).get_child(1)
 	bag.name = "StallPack"
+	plus = Kit.button(head, "", func(): new_trade.emit(shown_id), false, Kit.texture("plus"), 48)
+	plus.name = "NewTrade"
+	plus.tooltip_text = "New trade"
+	plus.hide()
 	message = Kit.label(self, "", 16, Kit.WARN, true)
 	message.hide()
 	order_box = Kit.column(self, 8)
@@ -133,6 +141,6 @@ func _build_order(id: String, view: Dictionary) -> void:
 	var give := Kit.button(line, "Give", func(): send.call("give"), true)
 	give.name = "Give"
 	give.disabled = not view["can_give"]
-	if not view["accepted"]:
-		# Accept lets the town make and bring the rest.
-		Kit.button(line, "Accept", func(): send.call("accept", {"on": true}), give.disabled).name = "Accept"
+	# Accept lets the town make and bring the rest; after that the row tells what happens now.
+	if order_steps.is_valid():
+		order_steps.call(card, id, view)

@@ -28,14 +28,17 @@ var _speed := 1.0
 
 static func nearby_cells(sim, origin: Vector3, radius: float = INF) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
+	var rows: Array = []
 	for section in sim.settlement.owned:
 		for x in range(8):
 			for y in range(8):
 				var cell: Vector2i = section * 8 + Vector2i(x, y)
-				if Rules.planar_delta(origin, sim.settlement.cell_center(cell)).length_squared() <= radius * radius:
-					cells.append(cell)
-	cells.sort_custom(func(a: Vector2i, b: Vector2i):
-		return Rules.planar_delta(origin, sim.settlement.cell_center(a)).length_squared() < Rules.planar_delta(origin, sim.settlement.cell_center(b)).length_squared())
+				var away: float = Rules.planar_delta(origin, sim.settlement.cell_center(cell)).length_squared()
+				if away <= radius * radius:
+					rows.append([away, cell])
+	rows.sort_custom(func(a: Array, b: Array): return a[0] < b[0])
+	for row in rows:
+		cells.append(row[1])
 	return cells
 
 static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Dictionary:

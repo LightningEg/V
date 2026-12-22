@@ -111,6 +111,11 @@ func _tiles(items: Array) -> void:
 		else:
 			b = Kit.tile(grid, art, str(item["text"]), picked, tapped)
 			b.custom_minimum_size = Vector2(98, 66)
+			if item.has("good"):
+				var words: VBoxContainer = b.get_child(0)
+				words.add_theme_constant_override("separation", 0)
+				Kit.label(words, Kit.words(str(item["good"])), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				_fit(b, words, Vector2(98, 78))
 		b.name = "Tile_" + id
 		b.set_meta("id", id)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,14 +123,22 @@ func _tiles(items: Array) -> void:
 			b.tooltip_text = Kit.words(str(item["good"]))
 			b.set_meta("caption", b.tooltip_text)
 
+## The button is as large as what is in it, at every text size.
+func _fit(b: Button, inside: Control, least: Vector2) -> void:
+	var fit := func(): b.custom_minimum_size = least.max(inside.get_combined_minimum_size() + Vector2(12, 10))
+	inside.minimum_size_changed.connect(fit)
+	fit.call()
+
 ## Beds 2/4, a heart +10%: a picture and a number each.
 func _facts(items: Array) -> void:
 	if items.is_empty():
 		return
 	var r := _flow("Facts", 14)
 	for f in items:
-		var art: Texture2D = Kit.good_texture(str(f["good"])) if f.has("good") else Kit.texture(str(f["icon"]))
-		Kit.amount(r, art, str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
+		if f.has("good"):
+			Kit.good_amount(r, str(f["good"]), str(f["text"]))
+		else:
+			Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
 
 func _flow(id: String, gap: int) -> HFlowContainer:
 	var r := Kit.flow(self, gap)
@@ -138,7 +151,7 @@ func _order(order: Dictionary) -> void:
 		return
 	var r := _flow("Order", 12)
 	for l in order["lines"]:
-		Kit.amount(r, Kit.good_texture(str(l["good"])), str(l["text"]))
+		Kit.good_amount(r, str(l["good"]), str(l["text"]))
 	Kit.label(r, "→", 17)
 	var path := "res://assets/ui/icons/gifts/%s.svg" % order["gift"]
 	Kit.amount(r, load(path) if ResourceLoader.exists(path) else Kit.texture("heart"), str(order["gifts"]), Kit.TEXT, 18, 24, Color(str(order["gift_color"])))
@@ -165,10 +178,12 @@ func _recipe_tiles(items: Array) -> void:
 			b.set_pressed_no_signal(bool(item["picked"])) # lit only once the game says so
 			if not bool(item["picked"]):
 				action.emit(id))
-		var row := Kit.row(b, 2)
+		var words := Kit.column(b, 0)
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		words.modulate.a = 0.45 if locked else 1.0
+		var row := Kit.row(words, 2)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.modulate.a = 0.45 if locked else 1.0
 		if bool(item["pack"]):
 			# Packs all look alike: their name is the picture.
 			b.custom_minimum_size.x = 112
@@ -178,8 +193,8 @@ func _recipe_tiles(items: Array) -> void:
 			Kit.picture(row, Kit.good_texture(str(item["good"])), 30)
 			for good in item["from"]:
 				Kit.picture(row, Kit.good_texture(str(good)), 16).size_flags_vertical = Control.SIZE_SHRINK_END
-			if item["from"].size() > 1:
-				b.custom_minimum_size.x = 80
+			Kit.label(words, Kit.words(str(item["good"])), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_fit(b, words, Vector2(80 if item["from"].size() > 1 else 64, 64))
 		if locked:
 			var star := Kit.picture(b, Kit.texture("star"), 16, Kit.COIN)
 			star.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -254,8 +269,7 @@ func _build() -> void:
 		_recipe_tiles(model.get("recipes", []))
 	var recipe: Dictionary = model.get("recipe", {}) if not second else {}
 	if not recipe.is_empty():
-		var r := _row()
-		r.name = "Recipe"
+		var r := _flow("Recipe", 7)
 		for pair in recipe.get("in", []):
 			var chip := GoodsChip.new()
 			chip.setup(str(pair[0]), str(pair[1]))
@@ -319,8 +333,7 @@ func _build() -> void:
 	# The price stands right over the Upgrade button.
 	var chips: Array = model.get("chips", []) if second == bool(model.get("chips_more", false)) else []
 	if not chips.is_empty():
-		var r := _row()
-		r.name = "Chips"
+		var r := _flow("Chips", 10)
 		if str(model.get("chips_label", "")) != "":
 			var cl := _label(str(model["chips_label"]), 15, r, false)
 			cl.custom_minimum_size.x = 84

@@ -141,6 +141,14 @@ static func _trim_fetch(sim) -> void:
 		sim.hero_fetch[good] = mini(int(sim.hero_fetch[good]), int(held.get(good, 0)))
 		if int(sim.hero_fetch[good]) <= 0:
 			sim.hero_fetch.erase(good)
+	for good in sim.hero_order.keys():
+		sim.hero_order[good] = mini(int(sim.hero_order[good]), int(sim.hero_fetch.get(good, 0)))
+		if int(sim.hero_order[good]) <= 0:
+			sim.hero_order.erase(good)
+
+## Units in the bag that were taken for a village order which still wants them.
+static func for_orders(sim, good: String) -> int:
+	return mini(int(sim.hero_order.get(good, 0)), mini(int(sim.hero_fetch.get(good, 0)), sim.village_orders.missing(good))) if sim.hero_order.has(good) else 0
 
 ## The remaining input space at stations, in units per good. Used by the
 ## hero's "take for stations" at storage (Phase 3): the hero then carries them on foot.
@@ -202,9 +210,12 @@ static func order_goods(sim, holder: String) -> Dictionary:
 	return goods
 
 ## Take goods for village orders. They are kept like station goods: Deposit leaves them in the bag, houses and
-## tables on the way get none of them, and Return supplies gives them back.
+## tables and machines on the way get none of them, and Return supplies gives them back.
 static func fetch_for_orders(sim) -> Dictionary:
-	return _take(sim, storage_in_reach(sim), order_goods(sim, storage_in_reach(sim)), "for the orders.", "Nothing here for the orders (or your bag is full).")
+	var done := _take(sim, storage_in_reach(sim), order_goods(sim, storage_in_reach(sim)), "for the orders.", "Nothing here for the orders (or your bag is full).")
+	for good in done.get("taken", {}):
+		sim.hero_order[good] = int(sim.hero_order.get(good, 0)) + int(done["taken"][good])
+	return done
 
 static func _take(sim, holder: String, goods: Dictionary, purpose: String, nothing: String) -> Dictionary:
 	if holder.is_empty() or sim.combat_active:
@@ -274,7 +285,7 @@ func serve_buildings(sim) -> void:
 		return
 	var id: String = station.id
 	for good in station.recipe_in:
-		var carried: int = sim.inventory.cargo_snapshot().get(good, 0)
+		var carried: int = int(sim.inventory.cargo_snapshot().get(good, 0)) - for_orders(sim, good)
 		var room: int = station.input_room_for(good)
 		if carried > 0 and room > 0:
 			var accepted: int = station.accept_input(good, mini(carried, room))

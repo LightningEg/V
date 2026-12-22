@@ -30,6 +30,10 @@ func map_open(world) -> bool:
 
 ## The mini map button: open the map as wide as it goes (closing any sheet), or leave it.
 func toggle(world) -> void:
+	if world.build_mode != null and world.build_mode.active:
+		return # placing already uses the wide view
+	if world.encounter_active and not map_open(world):
+		return # in a fight the hero stays in sight
 	if map_open(world):
 		set_overview(world, false, true)
 	else:

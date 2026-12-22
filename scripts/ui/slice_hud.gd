@@ -454,7 +454,10 @@ func _inventory_item(good: String) -> Button:
 		_deleting = false
 		inventory_requested.emit())
 	item.name = "Good_" + good
-	item.custom_minimum_size = Vector2(94, 64)
+	var words: VBoxContainer = item.get_child(0)
+	words.add_theme_constant_override("separation", 0)
+	Kit.label(words, Kit.words(good), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	words.minimum_size_changed.connect(_fit_inventory)
 	item.tooltip_text = Kit.words(good)
 	inventory_items[good] = item
 	return item
@@ -548,12 +551,26 @@ func _fit_inventory() -> void:
 	var lower := get_viewport().get_visible_rect().size.y - SafeArea.margins(get_viewport()).w - navigation_height() - 228.0
 	var height := menu.get_combined_minimum_size().y
 	if inventory_scroll.visible:
+		_fit_tiles()
 		var fixed := height - inventory_scroll.custom_minimum_size.y
 		var room := maxf(52, lower - menu.offset_top - fixed)
 		var list_height := minf(inventory_grid.get_combined_minimum_size().y, room)
 		inventory_scroll.custom_minimum_size.y = list_height
 		height = fixed + list_height
 	menu.offset_bottom = menu.offset_top + height
+
+## As many tiles in a row as the longest name leaves room for; at a larger text size they are fewer and taller.
+func _fit_tiles() -> void:
+	var need := Vector2(94, 76)
+	for good in inventory_items:
+		if inventory_items[good].visible:
+			need = need.max((inventory_items[good].get_child(0) as Control).get_combined_minimum_size() + Vector2(4, 12))
+	var room := menu.offset_right - menu.offset_left - 24.0
+	inventory_grid.columns = clampi(int((room + 5.0) / (need.x + 5.0)), 2, 5)
+	var side := Vector2(floorf((room + 5.0) / inventory_grid.columns) - 5.0, need.y)
+	for good in inventory_items:
+		if inventory_items[good].custom_minimum_size != side:
+			inventory_items[good].custom_minimum_size = side
 
 func _menu_action(action: String) -> void:
 	close_menu()
@@ -591,7 +608,6 @@ func _place_menu_horizontally() -> void:
 	var width := MENU_WIDTH
 	if _menu_page == "inventory":
 		width = minf(516.0, get_viewport().get_visible_rect().size.x - m.x - m.z)
-		inventory_grid.columns = 5 if width >= 440.0 else 4
 	menu.offset_left = -m.z - width
 
 func navigation_height() -> float:

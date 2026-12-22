@@ -27,9 +27,13 @@ signal stall_trade(action: String, id: String, good: String, qty: int)
 signal open_post
 signal open_building(kind: String)
 signal open_map
+signal open_skill(id: String)
+## Select a machine of this kind that stands.
+signal show_machine(kind: String)
 var panel: PanelContainer
 var scroll: ScrollContainer
 var stall_view: StallView
+var _sim
 var header: HBoxContainer
 var coins_label: Label
 var routes_label: Label
@@ -77,6 +81,8 @@ func _ready() -> void:
 	col.add_child(stall_view)
 	stall_view.trade.connect(func(action: String,id: String,good: String,qty: int): stall_trade.emit(action,id,good,qty))
 	stall_view.order_command.connect(func(cmd: Dictionary): command.emit(cmd))
+	stall_view.order_steps=func(card: Control,id: String,view: Dictionary): _order_steps(card,_sim,id,view)
+	stall_view.new_trade.connect(func(id: String): _new_route(id))
 	routes_box=Kit.column(col,8)
 	start_box=Kit.column(col)
 	editor_box=Kit.column(col,10)
@@ -182,9 +188,11 @@ func refresh(world,show_panel: bool) -> void:
 	var sim=world.sim
 	var nb=sim.neighbors
 	_nb=nb
+	_sim=sim
 	_kinds=sim.inventory.KINDS
 	stall_view.refresh(nb.stall_snapshot(),sim)
 	stall_view.visible=stall_view.visible and draft==null
+	stall_view.plus.visible=nb.trade_routes_used()<nb.trade_slots()
 	_floor=int(sim.trade_post.coin_floor)
 	var slots: int=nb.trade_slots()
 	coins_label.text=str(int(nb.coins))
@@ -304,6 +312,14 @@ func _build_order(card: Control,sim,id: String,view: Dictionary) -> void:
 		cmd.merge(more)
 		command.emit(cmd)
 	order_choice(card,sim,view,func(): send.call("pick"))
+	_order_steps(card,sim,id,view)
+
+## Accept or pause, what happens now, and another order. Also the last row of the stall's order.
+func _order_steps(card: Control,sim,id: String,view: Dictionary) -> void:
+	var send:=func(action: String,more: Dictionary={}):
+		var cmd:={"cmd":"order","action":action,"id":id}
+		cmd.merge(more)
+		command.emit(cmd)
 	var line:=Kit.row(card,8)
 	line.name="OrderAction"
 	if view["accepted"]:
@@ -337,7 +353,11 @@ static func order_choice(parent: Control,sim,view: Dictionary,pick: Callable) ->
 		if not chosen:
 			b.pressed.connect(pick)
 		parent.add_child(b)
-		order_row(b,sim,offered,str(view["gift"])).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,8)
+		var inside:=order_row(b,sim,offered,str(view["gift"]))
+		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,8)
+		var fit:=func(): b.custom_minimum_size.y=maxf(54,inside.get_combined_minimum_size().y+16)
+		inside.minimum_size_changed.connect(fit)
+		fit.call()
 
 ## metal 4/10  tools 0/3  →  3 gifts  315 coins, as pictures; a thin bar under each good.
 static func order_row(parent: Control,sim,offered: Dictionary,gift: String) -> HBoxContainer:
@@ -360,6 +380,7 @@ static func order_row(parent: Control,sim,offered: Dictionary,gift: String) -> H
 		bar.add_theme_stylebox_override("background",Kit.skin(Kit.INK,Kit.INK,2,0,0))
 		bar.add_theme_stylebox_override("fill",Kit.skin(Kit.GOOD if done>=need else Kit.COIN,Kit.COIN,2,0,0))
 		box.add_child(bar)
+		Kit.label(box,Kit.words(str(row["good"])),15,Kit.QUIET).name="Name"
 	Kit.label(line,"→",20,Kit.QUIET)
 	Kit.amount(line,gift_art(gift),str(int(offered["gifts"])),Kit.TEXT,19,28,gift_color(sim,gift)).name="OrderGifts"
 	Kit.coins(line,str(int(offered["coins"])),Kit.COIN,18).name="OrderCoins"
@@ -389,8 +410,14 @@ func _order_status(line: Control,sim,view: Dictionary,send: Callable) -> void:
 			words="Bring it"
 			art=Kit.texture("package")
 		"limit":
-			words="Limit %d" % int(state["n"])
+			words="%s limit %d" % [Kit.words(str(state["good"])),int(state["n"])]
 			art=Kit.good_texture(str(state["good"]))
+		"skill":
+			fix.call("Learn %s" % sim.skills._name(str(state["skill"])),func(): open_skill.emit(str(state["skill"])),Kit.good_texture(str(state["good"])))
+			return
+		"recipe":
+			fix.call("Set %s to %s" % [Kit.words(str(state["building"])),Kit.words(str(state["good"])).to_lower()],func(): show_machine.emit(str(state["building"])),Kit.good_texture(str(state["good"])))
+			return
 		"build":
 			fix.call("Build a %s" % Kit.words(str(state["building"])),func(): open_building.emit(str(state["building"])),Kit.good_texture(str(state["good"])))
 			return
@@ -432,11 +459,11 @@ func _trade_row(card: Control,sim,nb,route: Dictionary,estimate: Dictionary,doin
 			Kit.label(path,"→",18,Kit.QUIET)
 			Kit.label(path,nb.stop_name(str(stops[i]["village"])),16,Kit.TITLE)
 		for e in stops[i]["unload"]:
-			Kit.picture(path,Kit.good_texture(str(e["good"])),26).name="Sells_"+str(e["good"])
+			_good_picture(path,str(e["good"])).name="Sells_"+str(e["good"])
 		if not (stops[i]["load"] as Array).is_empty():
 			Kit.label(path,"→",18,Kit.QUIET)
 		for e in stops[i]["load"]:
-			Kit.picture(path,Kit.good_texture(str(e["good"])),26).name="Buys_"+str(e["good"])
+			_good_picture(path,str(e["good"])).name="Buys_"+str(e["good"])
 	var shown: Dictionary=nb.route_report(rid)
 	var net:=int(shown["coins"]) if int(shown["trips"])>0 else int(estimate["net"])
 	Kit.coins(line,"%+d" % net,Kit.COIN if net>=0 else Kit.WARN,18).name="Net"
@@ -450,6 +477,14 @@ func _trade_row(card: Control,sim,nb,route: Dictionary,estimate: Dictionary,doin
 		if danger!="":
 			Kit.amount(box,Kit.texture("triangle-alert"),"Danger on the road: %s" % danger,Kit.WARN,15,18,Kit.WARN).name="Danger"
 			break
+
+## The good and its name under it.
+static func _good_picture(parent: Control,good: String) -> VBoxContainer:
+	var box:=Kit.column(parent,0)
+	box.size_flags_horizontal=Control.SIZE_FILL
+	Kit.picture(box,Kit.good_texture(good),24).size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	Kit.label(box,Kit.words(good),15,Kit.QUIET).name="Name"
+	return box
 
 ## No Trader yet: one button that fixes it, whoever is free.
 func _trader_line(parent: Control,sim,choose: Callable) -> void:

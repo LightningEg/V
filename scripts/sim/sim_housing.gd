@@ -35,6 +35,7 @@ var last_day := 0
 func configure(world) -> void:
 	_world_ref = weakref(world)
 	content = world.config["content"]
+	_effects = {}
 
 # --- houses ----------------------------------------------------------------
 func is_house(building: Dictionary) -> bool:
@@ -383,11 +384,14 @@ func trait_ids() -> Array:
 		ids.append(str(t["id"]))
 	return ids
 
+## Trait id -> its effects (asked for several times a person and step).
+var _effects: Dictionary = {}
+
 func trait_effect(worker, key: String) -> float:
-	for t in content["roles"]["traits"]:
-		if t["id"] == worker.survivor_trait:
-			return float(t["effect"].get(key, 0.0))
-	return 0.0
+	if _effects.is_empty():
+		for t in content["roles"]["traits"]:
+			_effects[t["id"]] = t["effect"]
+	return float(_effects.get(worker.survivor_trait, {}).get(key, 0.0))
 
 ## Name for everyone; one trait for every survivor who arrives later. The three founders
 ## start without a trait so the opening economy and its tests stay exactly as tuned

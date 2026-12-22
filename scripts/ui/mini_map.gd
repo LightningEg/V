@@ -50,6 +50,8 @@ var _texture: ImageTexture
 var _key: Array = []
 var _baked_at := -BAKE_MS
 var _marked_at := -MARKS_MS
+var _marks_drawn := 0
+var _edges_drawn := 0
 var _open := false
 var _pressed_at := Vector2.INF
 var _at := Vector2.ZERO
@@ -152,8 +154,15 @@ func refresh(world) -> void:
 	if now - _marked_at >= MARKS_MS:
 		_marked_at = now
 		_collect(world)
-		marks.queue_redraw()
-		edge_marks.queue_redraw()
+		# In a quiet moment (paused, everybody at work) the drawn ones still stand.
+		var drawn := hash([_dots, _icons])
+		if drawn != _marks_drawn:
+			_marks_drawn = drawn
+			marks.queue_redraw()
+		drawn = hash([_edges, _at if not _edges.is_empty() else null])
+		if drawn != _edges_drawn:
+			_edges_drawn = drawn
+			edge_marks.queue_redraw()
 
 static func land_key(world) -> Array:
 	var town = world.settlement

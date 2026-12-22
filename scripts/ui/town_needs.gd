@@ -16,10 +16,11 @@ var _since: Dictionary = {}
 var _rows: Array = []
 var _tick := -1000
 
-## The rows to show now. Re-read about twice a second; the result is kept in between.
-func rows(sim) -> Array:
+## The rows to show now. Reading every machine and house takes over a millisecond, so the chip and the mini map look
+## every 2 seconds (`max_age` in ticks); the open list twice a second.
+func rows(sim, max_age := 20) -> Array:
 	var now: int = sim.clock.ticks
-	if now >= _tick and now - _tick < 5:
+	if now >= _tick and now - _tick < max_age:
 		return _rows
 	if now < _tick:
 		_since.clear()

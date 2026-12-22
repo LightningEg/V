@@ -44,6 +44,7 @@ func _run() -> void:
 	_full_bag()
 	_placing()
 	_people()
+	_order_store()
 	world.queue_free()
 	await process_frame
 	print("Friendly UI: %d/%d" % [n - fail, n])
@@ -170,6 +171,8 @@ func _good() -> void:
 	world.sim.inventory.receive_worker("fuel", 2)
 	world.hud.open_inventory("stock", "fuel")
 	check(world.hud.inventory_title.text.begins_with("Fuel") and world.hud.inventory_fact.text.contains("Kiln (not built yet)") and world.hud.inventory_build.visible, "and names the building you still need, with a button to build it")
+	var tile: Button = world.hud.inventory_items["fuel"]
+	check(tile.get_child(0).get_children().any(func(c): return c is Label and c.text == "Fuel") and tile.custom_minimum_size.y >= tile.get_child(0).get_combined_minimum_size().y, "a goods tile shows the name under the number and is tall enough for it")
 	world.hud.close_menu()
 
 func _full_bag() -> void:
@@ -195,6 +198,21 @@ func _full_bag() -> void:
 	world._update_dropoff_arrow()
 	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
 	check(world.deposit() and sim.inventory.holder_total(drop) > 0 and world.notice.contains("cart"), "dropping there says the cart takes it on")
+
+func _order_store() -> void:
+	# The order's goods lie in another store than the one the hero stands at.
+	var sim = world.sim
+	var store := put("warehouse")
+	check(store >= 0, "fixture: a second store")
+	var there: String = sim.inventory.holder_ids().filter(func(h): return h != "hq")[-1]
+	var open_before: Dictionary = sim.village_orders.open.duplicate(true)
+	sim.village_orders.open["ashforge"] = {"lines": [{"good": "clothes", "need": 6, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
+	check(world.order_store_hint("hq").is_empty(), "no hint while no store has the goods")
+	check(sim.inventory.receive_worker("clothes", 3, there) == 3, "fixture: clothes in the second store")
+	var hint: Dictionary = world.order_store_hint("hq")
+	check(hint.get("id", "") == there and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
+	check(world.order_store_hint(there).is_empty(), "and says nothing at that store")
+	sim.village_orders.open = open_before
 
 func _placing() -> void:
 	check(world.begin_build_mode("warehouse") and world.build_mode.purpose.visible and world.build_mode.purpose.text.contains("Holds 200 goods"), "placing a building still says what it does")

@@ -685,26 +685,121 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
+	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
+	var open:=_ways_kept(rect,nav,proposed)
 	for goal in all_goals()+opportunity_points:
-		if proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty():
+		if not _still_open(goal,rect,open) and (proposed.is_point_solid(nav_id(goal)) or path(HQ,goal,proposed).is_empty()):
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
-	for b in buildings+sites:
-		var entry: Vector3=b["access"]
-		if proposed.is_point_solid(nav_id(entry)) or path(HQ,entry,proposed).is_empty():
+	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
+	for b in entries:
+		if proposed.is_point_solid(nav_id(b["access"])):
+			return {"ok":false,"reason":"Would obstruct an existing entrance."}
+	for b in entries:
+		if path(HQ,b["access"],proposed).is_empty():
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
-		if path(actor,HQ,proposed).is_empty():
+		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Would trap an actor."}
 	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
 	if not calm_nest_centers.is_empty() and not actors.is_empty():
 		var walks:=_make_nav([rect],true)
+		var calm:=_ways_kept(rect,worker_nav,walks)
 		for actor in actors:
-			if path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
+			if not _still_open(actor,rect,calm,false) and path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
 				return {"ok":false,"reason":"Would trap an actor."}
 	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
 		result["routes"] = proposed
 	return result
+
+## The points people can reach from HQ now, when the new footprint cannot cut any way ({} when it may).
+## Every way over the footprint passes the free cells around its edge; when those hang together in one run,
+## the rest of the map stays as joined as it was. `now` is today's grid, `proposed` the same with the footprint.
+func _ways_kept(rect: Rect2,now: AStarGrid2D,proposed: AStarGrid2D) -> Dictionary:
+	if rect.grow(WAY_MARGIN).has_point(Vector2(HQ.x,HQ.z)) or proposed.get_meta("blocks").size()!=now.get_meta("blocks").size()+1:
+		return {}
+	var pad:=rect.grow(0.7)
+	var low:=Vector2i(ceili(pad.position.x+23.5),ceili(pad.position.y+23.5))-Vector2i.ONE
+	var high:=Vector2i(floori(pad.end.x+23.5),floori(pad.end.y+23.5))+Vector2i.ONE
+	var ring: Array[Vector2i]=[]
+	for x in range(low.x,high.x):
+		ring.append(Vector2i(x,low.y))
+	for y in range(low.y,high.y):
+		ring.append(Vector2i(high.x,y))
+	for x in range(high.x,low.x,-1):
+		ring.append(Vector2i(x,high.y))
+	for y in range(high.y,low.y,-1):
+		ring.append(Vector2i(low.x,y))
+	var runs:=0
+	var before:=_free(now,ring.back())
+	for cell in ring:
+		var free:=_free(now,cell)
+		if free and not before:
+			runs+=1
+		before=free
+	return _reach(now) if runs<=1 else {}
+
+const WAY_MARGIN:=2.5
+func _free(g: AStarGrid2D,cell: Vector2i) -> bool:
+	return g.region.has_point(cell) and not g.is_point_solid(cell)
+
+## Can this point still be reached, without searching for the way? False only means "search for it".
+func _still_open(p: Vector3,rect: Rect2,reach: Dictionary,fixed: bool=true) -> bool:
+	if reach.is_empty() or rect.grow(WAY_MARGIN).has_point(Vector2(p.x,p.z)):
+		return false
+	# Goals and entrances stay where they are, so their answer is kept with the grid.
+	if fixed and reach["points"].has(p):
+		return reach["points"][p]
+	var g: AStarGrid2D=reach["grid"].get_ref()
+	var id:=nav_id(p)
+	var open: bool=Valley.inside(p) and reach["cells"][(id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN]==1 and segment_clear(p,nav_point(id),g)
+	if fixed:
+		reach["points"][p]=open
+	return open
+
+const NAV_WIDTH:=Valley.NAV_MAX-Valley.NAV_MIN+1
+## Every cell joined to HQ (1 per cell), worked out once per grid. A changed layout makes a new grid.
+func _reach(g: AStarGrid2D) -> Dictionary:
+	if g.has_meta("reach"):
+		return g.get_meta("reach")
+	var cells:=PackedByteArray()
+	cells.resize(NAV_WIDTH*NAV_WIDTH)
+	var start:=nav_id(HQ)
+	var out:={}
+	if _nearest(HQ,g)==start:
+		var line:=PackedInt32Array([(start.y-Valley.NAV_MIN)*NAV_WIDTH+start.x-Valley.NAV_MIN])
+		cells[line[0]]=1
+		var head:=0
+		while head<line.size():
+			var i:=line[head]
+			head+=1
+			# The edge of the map is solid, so a step never leaves it.
+			for step in [-1,1,-NAV_WIDTH,NAV_WIDTH]:
+				var next: int=i+step
+				if cells[next]==0 and not g.is_point_solid(Vector2i(next%NAV_WIDTH+Valley.NAV_MIN,next/NAV_WIDTH+Valley.NAV_MIN)):
+					cells[next]=1
+					line.append(next)
+		out={"grid":weakref(g),"cells":cells,"points":{}}
+	g.set_meta("reach",out)
+	return out
+
+## Hand the flood on to the grid a new building made, when it cut no way: only its own cells are gone. A save
+## puts every building back one by one, and each would need a flood of its own.
+func _keep_reach(rect: Rect2,before: AStarGrid2D) -> void:
+	var reach:=_ways_kept(rect,before,nav)
+	if reach.is_empty():
+		return
+	var cells: PackedByteArray=reach["cells"].duplicate()
+	var pad:=rect.grow(0.7)
+	for x in range(floori(pad.position.x+23.5),ceili(pad.end.x+23.5)+1):
+		for y in range(floori(pad.position.y+23.5),ceili(pad.end.y+23.5)+1):
+			if nav.is_in_bounds(x,y) and nav.is_point_solid(Vector2i(x,y)):
+				cells[(y-Valley.NAV_MIN)*NAV_WIDTH+x-Valley.NAV_MIN]=0
+	var points:={}
+	for p in reach["points"]:
+		if not rect.grow(WAY_MARGIN).has_point(Vector2(p.x,p.z)):
+			points[p]=reach["points"][p]
+	nav.set_meta("reach",{"grid":weakref(nav),"cells":cells,"points":points})
 
 ## Finished buildings, active sites and plans count toward placement limits.
 func planned_count(kind: String) -> int:
@@ -1300,11 +1395,11 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if repeat:
 			stale_nav=true
 			continue
+		var before:=nav
 		_rebuild_nav()
+		_keep_reach(rect,before)
 		if worker_path(HQ,access).is_empty():
 			return false
-	if stale_nav:
-		_rebuild_nav()
 	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
 	if site_records.size()>MAX_SAVED_SITES:
 		return false
@@ -1317,6 +1412,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			if not valid_cell(pcell) or not owned.has(section_of(pcell)) or paved.has(pcell) or occupied.has(pcell):
 				return false
 			sites.append(_paving_item(pcell))
+			stale_nav=true
 			continue
 		if record.get("upgrade",false)==true:
 			var host:=building_at_anchor(record["anchor"])
@@ -1328,7 +1424,11 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 				return false
 			var host_item: Dictionary=buildings[host]
 			sites.append({"id":upgrade_site_id(site_kind,record["anchor"],target),"kind":site_kind,"anchor":host_item["anchor"],"rotated":host_item["rotated"],"cells":host_item["cells"],"rect":host_item["rect"],"access":host_item["access"],"priority":upgrade_level,"upgrade":true,"level_to":target})
+			stale_nav=true
 			continue
+		if stale_nav:
+			_rebuild_nav()
+			stale_nav=false
 		var site_preview:=preview(site_kind,record["anchor"],record["rotated"])
 		if not site_preview["ok"]:
 			return false
@@ -1341,7 +1441,8 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			occupied[cell]="site"
 		_rebuild_nav()
 	restoring_layout=false
-	_rebuild_nav()
+	if stale_nav:
+		_rebuild_nav()
 	revision+=1
 	return true
 
@@ -1361,7 +1462,11 @@ func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = 
 		var closest := Geometry2D.get_closest_point_to_segment(center, from, to)
 		if closest.distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
 			return false
+	# Nearly every block lies far away: one look at the box around the line settles those.
+	var box:=Rect2(from,Vector2.ZERO).expand(to).grow(0.35)
 	for block in g.get_meta("blocks",[]):
+		if not box.intersects(block):
+			continue
 		var rect: Rect2=block.grow(0.33)
 		if rect.has_point(from) or rect.has_point(to):
 			return false

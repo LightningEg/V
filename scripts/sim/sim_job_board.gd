@@ -171,6 +171,26 @@ func _lived_in() -> Array:
 		_memo["lived_in"] = out
 	return out
 
+## What all lived-in houses use a day, by good (kept for the step until the layout changes).
+func _home_use() -> Dictionary:
+	var housing = sim().housing
+	var key := "home_use:%d" % sim().settlement.revision
+	if _memo != null and _memo.has(key):
+		return _memo[key]
+	var every: Dictionary = housing.content["tiers"].get("house_supply_every_days", {})
+	var heat: Dictionary = housing.heating_need() if housing.heating_soon() else {}
+	var out := {}
+	for hid in _lived_in():
+		var need: Dictionary = housing.daily_need(housing.building_of(hid))
+		for good in need:
+			out[good] = float(out.get(good, 0.0)) + float(need[good]) / float(maxi(1, int(every.get(good, 1))))
+		for good in heat:
+			if not need.has(good):
+				out[good] = float(out.get(good, 0.0)) + float(heat[good])
+	if _memo != null:
+		_memo[key] = out
+	return out
+
 func _step_crew() -> Dictionary:
 	if _memo == null:
 		return town_counts()["crew"]
@@ -182,13 +202,7 @@ func _static_use_per_day(good: String) -> float:
 	var world = sim()
 	var total := 0.0
 	var housing = world.housing
-	var every: Dictionary = housing.content["tiers"].get("house_supply_every_days", {})
-	for hid in _lived_in():
-		var need: Dictionary = housing.daily_need(housing.building_of(hid))
-		if need.has(good):
-			total += float(need[good]) / float(maxi(1, int(every.get(good, 1))))
-		elif housing.heating_soon():
-			total += float(housing.heating_need().get(good, 0))
+	total += float(_home_use().get(good, 0.0))
 	total += Comforts.use_per_day(housing, _lived_in(), good) + float(world.feast.missing(good))
 	# A machine that makes an ordered good counts as used. The amount itself is in base_limit.
 	total += 1.0 if world.village_orders.missing(good) > 0 else 0.0
@@ -305,6 +319,8 @@ func building_weight(anchor: Vector2i, include_sites: bool = false) -> float:
 # --- reservations (derived from workers' current jobs) -------------------------
 func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
 	var total: int = sim().carts.incoming(kind, to_id) if to_type == "holder" else 0
+	if _loads != null:
+		return total + int(_loads.get([kind, to_type, to_id], 0))
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == to_type and job["to"]["id"] == to_id:
@@ -321,6 +337,8 @@ func being_fetched(good: String) -> int:
 	return total
 
 func in_transit_from(kind: String, from_type: String, from_id: String) -> int:
+	if _loads != null:
+		return int(_loads.get([kind, from_type, from_id, "from"], 0))
 	var total := 0
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
@@ -438,7 +456,30 @@ func drop_list() -> void:
 	if _memo != null:
 		_memo.erase("jobs")
 
+## The loads people have as their job, counted once while the list below is made (it asks for them for every
+## machine, good and store): [good, type, id] -> units on the way there, with "from" units still to fetch there.
+var _loads: Variant = null
+
+func _count_loads() -> Dictionary:
+	var out := {}
+	for worker in sim().workers:
+		var job: Dictionary = worker.job
+		if job.get("type") != "transport":
+			continue
+		var key := [job["good"], job["to"]["type"], job["to"]["id"]]
+		out[key] = int(out.get(key, 0)) + int(job["qty"])
+		if worker.state == "to_source":
+			key = [job["good"], job["from"]["type"], job["from"]["id"], "from"]
+			out[key] = int(out.get(key, 0)) + int(job["qty"])
+	return out
+
 func _transport_jobs() -> Array:
+	_loads = _count_loads()
+	var jobs := _open_requests()
+	_loads = null
+	return jobs
+
+func _open_requests() -> Array:
 	var world = sim()
 	var jobs: Array = []
 	var fraction := float(world.config["jobs"]["request_fraction"])

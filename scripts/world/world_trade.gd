@@ -32,8 +32,15 @@ func setup() -> void:
 		world.set_management(true, "build")
 		world.strategy_panel.focus_building(kind))
 	panel.open_map.connect(func():
+		# The button says walk to a village, so the Map has to show one.
+		world._run_command({"cmd": "neighbor", "action": "hint"})
 		world.set_management(false)
-		world.set_overview(true))
+		world.world_map.toggle(world))
+	panel.open_skill.connect(func(id: String):
+		world.set_management(true, "skills")
+		world.skills_panel.open_perk(id)
+		world._update_hud())
+	panel.show_machine.connect(func(kind: String): world.world_skills.show_machine(kind))
 	panel.stall_trade.connect(func(action: String, id: String, good: String, qty: int): neighbor_trade(action, id, good, qty))
 	var line := RouteLine.new()
 	world.route_line = line

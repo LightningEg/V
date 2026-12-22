@@ -77,7 +77,8 @@ func _open_order(id: String, credit: int) -> void:
 			order["alt"] = other
 	open[id] = order
 
-## How many buildings, blueprints and new lands lie between the town and making this good (0 = it is made here).
+## How many buildings, blueprints and new lands lie between the town and making this good (0 = it is made here,
+## 1 = also when a machine only has to change).
 func steps(good: String, depth: int = 0) -> int:
 	if RAW.has(good):
 		return 0
@@ -93,7 +94,10 @@ func steps(good: String, depth: int = 0) -> int:
 		if kind == "":
 			continue
 		if town.has_building(kind):
-			return 0
+			if sim.stations.values().any(func(st): return st.recipe_out.has(good)):
+				return 0
+			best = 1 # the machine stands but makes something else now
+			continue
 		var count := 1 + (0 if town.has_blueprint(kind) else 1) + (0 if _land_for(kind) else 1)
 		for input in r.get("inputs", {}):
 			count += steps(str(input), depth + 1)
@@ -211,8 +215,9 @@ func missing(good: String) -> int:
 		return memo[key]
 	var total := 0
 	for id in open:
-		if accepted(id):
-			total += maxi(0, left(id, good) - in_hand(id, good))
+		var wanted := left(id, good) if accepted(id) else 0
+		if wanted > 0:
+			total += maxi(0, wanted - in_hand(id, good))
 	if memo != null:
 		memo[key] = total
 	return total
@@ -332,11 +337,16 @@ func swap(id: String) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 # --- bringing it ------------------------------------------------------------------------------
+## Is the person of this route still a Trader? With another job the route keeps the name but nobody walks it.
+func _has_trader(route_def: Dictionary) -> bool:
+	var who := int(route_def["trader_id"])
+	return who >= 0 and who < sim.workers.size() and sim.workers[who].health_status != "dead" and Roles.job_of(sim.workers[who].requested_role) == "trader"
+
 ## The route that may run now, has a Trader and stops at this village ({} = none).
 func _running_route(id: String) -> Dictionary:
 	var nb = sim.neighbors
 	for i in range(mini(nb.trade_slots(), nb.routes.size())):
-		if int(nb.routes[i]["trader_id"]) >= 0 and nb.village_stops(nb.routes[i]).any(func(st): return str(st["village"]) == id):
+		if _has_trader(nb.routes[i]) and nb.village_stops(nb.routes[i]).any(func(st): return str(st["village"]) == id):
 			return nb.routes[i]
 	return {}
 
@@ -344,7 +354,7 @@ func _running_route(id: String) -> Dictionary:
 func _idle_route(id: String) -> Dictionary:
 	var nb = sim.neighbors
 	for i in range(mini(nb.trade_slots(), nb.routes.size())):
-		if int(nb.routes[i]["trader_id"]) < 0 and nb.village_stops(nb.routes[i]).any(func(st): return str(st["village"]) == id):
+		if not _has_trader(nb.routes[i]) and nb.village_stops(nb.routes[i]).any(func(st): return str(st["village"]) == id):
 			return nb.routes[i]
 	return {}
 
@@ -376,7 +386,7 @@ func route(id: String, trader: int) -> Dictionary:
 	var made := {"trader_id": trader, "orders": true, "stops": [
 		{"village": "", "load": [], "unload": []}, {"village": id, "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]}
 	var problem: String = nb.route_problem(made) if idle.is_empty() else ""
-	if problem == "" and not nb.route_of(trader).is_empty():
+	if problem == "" and not nb.route_of(trader).is_empty() and nb.route_of(trader).get("id") != idle.get("id"):
 		problem = "That Trader already runs another route."
 	if problem != "":
 		return {"ok": false, "reason": problem}
@@ -462,6 +472,12 @@ func _status(id: String) -> Dictionary:
 	if int(out["n"]) > 0:
 		out["kind"] = "on_way"
 		return out
+	# With none of it here to carry, first what stops the town from making it.
+	var bag: Dictionary = sim.inventory.cargo_snapshot()
+	var held_up := _held_up(id, lines)
+	if not held_up.is_empty() and not lines.any(func(row): return spare(row["good"]) > 0 or int(bag.get(row["good"], 0)) > 0):
+		out.merge(held_up, true)
+		return out
 	if _running_route(id).is_empty():
 		var nb = sim.neighbors
 		out["kind"] = "bring"
@@ -472,28 +488,40 @@ func _status(id: String) -> Dictionary:
 				out["kind"] = "send" if free >= 0 else "make_trader"
 				out["trader"] = pick_one
 		return out
+	out["good"] = str(lines[0]["good"]) if not lines.is_empty() else ""
+	out.merge(held_up, true)
+	return out
+
+## Why the town does not make the rest by itself ({} = nothing in the way): "limit" (the player's own), "recipe"
+## (the machine stands but makes something else), "build", or "skill" (no open recipe makes it).
+func _held_up(id: String, lines: Array) -> Dictionary:
 	var board = sim.job_board
 	for row in lines:
 		var good := str(row["good"])
 		var limit: int = board.effective_limit(good)
 		if not board.is_auto(good) and limit >= 0 and limit < left(id, good):
-			out["kind"] = "limit"
-			out["n"] = limit
-			out["good"] = good
-			return out
+			return {"kind": "limit", "n": limit, "good": good}
 	for row in lines:
 		var good := str(row["good"])
-		if spare(good) >= left(id, good) or steps(good) == 0:
+		if RAW.has(good) or spare(good) >= left(id, good) or sim.stations.values().any(func(st): return st.recipe_out.has(good)):
 			continue
+		var locked := {}
+		var missing_one := {}
 		for r in sim.config["content"]["recipes"]["recipes"]:
 			var kind := _maker_of(str(r["station"]))
-			if (r["outputs"] as Dictionary).has(good) and sim.skills.recipe_open(str(r["id"])) and kind != "":
-				out["kind"] = "build"
-				out["good"] = good
-				out["building"] = kind
-				return out
-	out["good"] = str(lines[0]["good"]) if not lines.is_empty() else ""
-	return out
+			if not (r["outputs"] as Dictionary).has(good) or kind == "":
+				continue
+			var found := {"good": good, "building": kind}
+			if not sim.skills.recipe_open(str(r["id"])):
+				if locked.is_empty() and not sim.skills.recipe_perks(str(r["id"])).is_empty():
+					locked = found.merged({"kind": "skill", "skill": str(sim.skills.recipe_perks(str(r["id"]))[0])})
+			elif sim.settlement.has_building(kind):
+				return found.merged({"kind": "recipe"})
+			elif missing_one.is_empty():
+				missing_one = found.merged({"kind": "build"})
+		if not missing_one.is_empty() or not locked.is_empty():
+			return missing_one if not missing_one.is_empty() else locked
+	return {}
 
 # --- save (optional field, so older saves stay as they are) -----------------------------------
 const FIELDS := ["open", "drawn", "finished", "swap_day", "last", "gifts"]

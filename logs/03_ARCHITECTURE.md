@@ -158,3 +158,10 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `feast_look.gd`: dishes, bunting and lanterns on the tables. View only.
 - Look at buildings with `tests/audit/building_looks.gd` (needs a display; command in its header).
 - `settlement._site_slot_free()`: at most 16 open sites, upgrades and paving included, because a save holds no more.
+
+- `sim_orders.gd` (`sim.village_orders`): the only place an order moves (`deliver`). Orders are drawn from the seed and the town, never a clock. Optional save field `village_orders`; rules in `core/orders_check.gd`. `_held_up()` names what stops the town; `routes_panel._order_status` has a button for each kind. `job_board` raises automatic limits by `missing()`.
+- `sim_skills.gd` (`sim.skills`): levels, prices, links, learn and forget. Optional save field `skills`; a save without it is converted (old training becomes skills and spare stars, new goods are padded with 0). Schema stays 35. Recipes are opened by `recipes.json` `skill`.
+- A Trader's trip (`worker.trade_leg`) ends with every change of job, or an order would wait for a load nobody brings.
+- `hero_order` (runtime only) marks the bag's goods for orders, so machines leave them alone. After a load that mark is gone and a machine may take them.
+- **Speed.** `settlement.preview` floods the ground once per grid (`_reach`) and searches a route only near the footprint; answers equal the full search. `bootstrap_world._sync_buildings()` replaces only what changed; `_rebuild_buildings()` stays for loads. Guide, Auto and Chains are built when first opened: ask for `_guide` etc. to look without building. Models are read one per frame after the start. People other than the hero cast no sun shadow except in "detail".
+- **No worker threads for game rules.** In Godot 4.4.1 two threads reading the same constant Array got each other's elements. Saving on a thread was tried and removed for that reason.

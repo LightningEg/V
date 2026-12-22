@@ -127,7 +127,16 @@ var _hit_ids := {}
 var _deposit_center := Vector3.ZERO
 var guided_return := false
 var guide_destination:="HQ"
-var guide: Guide
+## Built when first opened (S14): the guide, Auto and Chains take about 50 ms together and most games never open them.
+var _guide: Guide
+var guide: Guide:
+	get:
+		if _guide==null:
+			_guide=Guide.new()
+			_guide.name="FieldGuide"
+			add_child(_guide)
+			_guide.command.connect(_guide_command)
+		return _guide
 var field_feedback: Feedback
 var route_markers: Array[MeshInstance3D]=[]
 var guide_open:=false
@@ -168,8 +177,11 @@ var building_root: Node3D
 var site_root: Node3D
 var _site_views: Dictionary = {}
 var territory_extra: Node3D
-## Art-pipeline building views (BuildingModel) currently in the world, for per-frame animation.
+## Art-pipeline building views (BuildingModel) currently in the world; `_moving_models` have a part that turns.
 var building_models: Array = []
+var _moving_models: Array = []
+## What stands in the world now: _building_key(item) -> {group, item, model or null}.
+var _building_views: Dictionary = {}
 var _ranged_swing: MeshInstance3D
 var region_root: Node3D
 var build_ghost: MeshInstance3D
@@ -194,9 +206,29 @@ var save_status:="Not saved"
 var autonomy: Autonomy:
 	get: return sim.autonomy
 	set(value): sim.autonomy=value
-var autonomy_panel: AutonomyPanel
+var _autonomy_panel: AutonomyPanel
+var autonomy_panel: AutonomyPanel:
+	get:
+		if _autonomy_panel==null:
+			_autonomy_panel=AutonomyPanel.new()
+			_autonomy_panel.name="AutonomyPanel"
+			add_child(_autonomy_panel)
+			_autonomy_panel.command.connect(autonomy_command)
+			move_child(_autonomy_panel,strategy_panel.get_index()+1)
+			TouchSizes.apply(_autonomy_panel,text_scale())
+		return _autonomy_panel
 var facts_panel: FactsPanel
-var chains_panel: ChainsPanel
+var _chains_panel: ChainsPanel
+var chains_panel: ChainsPanel:
+	get:
+		if _chains_panel==null:
+			_chains_panel=ChainsPanel.new()
+			_chains_panel.name="ChainsPanel"
+			add_child(_chains_panel)
+			_chains_panel.focus.connect(_facts_focus)
+			move_child(_chains_panel,strategy_panel.get_index()+1)
+			TouchSizes.apply(_chains_panel,text_scale())
+		return _chains_panel
 var routes_panel: RoutesPanel
 ## V2 sheets (≡ → More): Army, Explore (Stage 2: the Market sheet is gone; trading is the Trade sheet).
 var army_panel
@@ -422,10 +454,6 @@ func _ready() -> void:
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
 	strategy_panel.close_hero.connect(func():set_management(false))
-	autonomy_panel=AutonomyPanel.new()
-	autonomy_panel.name="AutonomyPanel"
-	add_child(autonomy_panel)
-	autonomy_panel.command.connect(autonomy_command)
 	facts_panel=FactsPanel.new()
 	facts_panel.name="FactsPanel"
 	add_child(facts_panel)
@@ -436,10 +464,6 @@ func _ready() -> void:
 	facts_panel.mode_changed.connect(func(index: int):
 		if _segments_for=="facts":
 			management_sheet.set_segments(FactsPanel.MODES,index))
-	chains_panel=ChainsPanel.new()
-	chains_panel.name="ChainsPanel"
-	add_child(chains_panel)
-	chains_panel.focus.connect(_facts_focus)
 	world_trade = WorldTrade.new(self)
 	world_trade.setup()
 	world_skills = WorldSkills.new(self)
@@ -468,10 +492,6 @@ func _ready() -> void:
 	hud.text_command.connect(_cycle_text)
 	hud.dawn_command.connect(_toggle_dawn_card)
 	hud.free_play_command.connect(_toggle_free_play)
-	guide=Guide.new()
-	guide.name="FieldGuide"
-	add_child(guide)
-	guide.command.connect(_guide_command)
 	build_ghost=_box(self,"BuildGhost",Vector3.ONE,Vector3.ZERO,Color(0.4,0.9,0.55,0.32)).get_child(0) as MeshInstance3D
 	var ghost_mat: StandardMaterial3D=build_ghost.material_override
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -638,6 +658,7 @@ func _process(delta: float) -> void:
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
 		cart_view.refresh(sim, delta)
+		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
 		if autosave_enabled and not encounter_active and not paused_game:
@@ -776,6 +797,7 @@ func _apply_sim_events() -> void:
 				notice="%s is now a %s." % [sim.workers[int(event["id"])].person_name,str(event["tier"]).capitalize().trim_suffix("s")]
 			"tier_reached":
 				hud.toast.push("Reached %s" % str(event["tier"]).capitalize(), "✦")
+				_fill_warm_up() # new buildings to choose from
 				# A moment, not just a line: the chime and the name over the HQ.
 				sound.feedback("complete")
 				field_feedback.show_value(str(event["tier"]).to_upper()+"!", settlement.HQ+Vector3(0,1.2,0), Color("#f2ce85"))
@@ -805,7 +827,7 @@ func _apply_sim_events() -> void:
 				_save_if_enabled()
 			"site_completed":
 				_rebuild_sites()
-				_rebuild_buildings()
+				_sync_buildings()
 				sound.feedback("complete")
 				notice=str(event["kind"]).replace("_"," ").capitalize()+" built."
 				celebrate_built(event)
@@ -1052,13 +1074,15 @@ func _gather_preview(targets: Array, room: int) -> String:
 func _refresh_house_icons() -> void:
 	if building_root==null:
 		return
-	for building in settlement.buildings:
-		if not sim.housing.is_house(building):
+	for key in _building_views:
+		var view: Dictionary=_building_views[key]
+		if not view.has("house"):
+			view["house"]=sim.housing.house_id(view["item"]) if sim.housing.is_house(view["item"]) else ""
+		var hid: String=view["house"]
+		if hid=="":
 			continue
-		var group: Node=building_root.get_node_or_null("%s_%d_%d" % [building["kind"],building["anchor"].x,building["anchor"].y])
-		if group==null:
-			continue
-		var hid: String=sim.housing.house_id(building)
+		var building: Dictionary=view["item"]
+		var group: Node=view["group"]
 		var supplied: bool = sim.housing.supplied(hid)
 		var supply: Sprite3D=group.get_node_or_null("SupplyIcon")
 		var badge: Sprite3D=group.get_node_or_null("TierIcon")
@@ -1248,6 +1272,20 @@ func _refresh_world_labels() -> void:
 				sign.visible=sim.difficulty!="relaxed" or overview.active
 
 var _touch_pass_tick:=-1000
+var _touch_seen: Array=[]
+## Phone sizes (WO-22). Everything after a start or a new text size (tick -1000); later only what is on screen:
+## at once when a sheet or pop-up opens, else once a second, because rows and cards appear at runtime.
+func _apply_touch_sizes() -> void:
+	var everything:=_touch_pass_tick<0
+	var seen:=[management_open,hud.management_tab,hud.menu.visible,hud._menu_page]
+	if not everything and seen==_touch_seen and sim.clock.ticks>=_touch_pass_tick and sim.clock.ticks-_touch_pass_tick<10:
+		return
+	_touch_seen=seen
+	_touch_pass_tick=sim.clock.ticks
+	for ui_root in [hud,faction_panel,strategy_panel,facts_panel,_chains_panel,routes_panel,_autonomy_panel,selection_card,skills_panel,build_mode,mobile]:
+		if ui_root!=null:
+			TouchSizes.apply(ui_root,text_scale(),not everything)
+
 ## M2-11: what the screen has revealed so far (saved), and the tick it was last evaluated.
 var ui_progress:=UiProgress.new()
 var ui_teaching:=UiTeaching.new()
@@ -1275,12 +1313,6 @@ func _update_ui_progress(quiet: bool=false) -> void:
 			if UiProgress.NAV_NAMES.has(key):
 				hud.toast.push("New: %s" % UiProgress.NAV_NAMES[key],"✦","new:%s" % key)
 func _update_hud() -> void:
-	# Phone sizes (WO-22): re-check about once a second; rows and cards appear at runtime.
-	if sim.clock.ticks-_touch_pass_tick>=10 or sim.clock.ticks<_touch_pass_tick:
-		_touch_pass_tick=sim.clock.ticks
-		for ui_root in [hud,faction_panel,strategy_panel,facts_panel,chains_panel,routes_panel,autonomy_panel,selection_card]:
-			if ui_root!=null:
-				TouchSizes.apply(ui_root,text_scale())
 	_update_ui_progress()
 	_refresh_world_labels()
 	_update_daylight()
@@ -1294,7 +1326,7 @@ func _update_hud() -> void:
 	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "carry": inventory.cargo_total(), "cap": inventory.cargo_capacity,
 		"stored": inventory.stock_total(), "storage_cap": inventory.storage_capacity, "fighting": fighting, "building": build_mode.active, "needs": needs,
 		"ammo": "ammo %d+%d" % [strategy.magazine, strategy.reserve] if strategy.weapon == "ranged" else ""})
-	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
+	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), "" if encounter_active and notice == combat.goal_line() else notice)
 	# Closed pop-ups cost nothing; open ones are read twice a second.
 	_popup_tick += 1
 	if _popup_tick % 5 == 0:
@@ -1318,9 +1350,13 @@ func _update_hud() -> void:
 	_update_goal_ribbon()
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]))
 	hud.update_save_status(save_status)
-	autonomy_panel.refresh(self,management_open and hud.management_tab=="auto")
+	var auto_open: bool=management_open and hud.management_tab=="auto"
+	if auto_open or _autonomy_panel!=null:
+		autonomy_panel.refresh(self,auto_open)
 	facts_panel.refresh(self,management_open and hud.management_tab=="facts")
-	chains_panel.refresh(self,management_open and hud.management_tab=="chains")
+	var chains_open: bool=management_open and hud.management_tab=="chains"
+	if chains_open or _chains_panel!=null:
+		chains_panel.refresh(self,chains_open)
 	world_trade.update_view()
 	world_skills.update_view()
 	army_panel.refresh(self, management_open and hud.management_tab == "army")
@@ -1344,6 +1380,7 @@ func _update_hud() -> void:
 	hud.update_activity(encounter_active,attack_cooldown)
 	_update_sites_view()
 	_refresh_selection()
+	_apply_touch_sizes()
 	_refresh_route_markers()
 	hud.tabs.visible = not guide_open and not encounter_active and not build_mode.active
 	hud.menu_button.disabled = guide_open or encounter_active
@@ -1363,7 +1400,7 @@ func _update_hud() -> void:
 	_update_build_ghost()
 	_refresh_camp_preview()
 	var site:=risk.site_near(sim.hero.position) if not encounter_active else -1
-	mobile.refresh(in_safe_zone(),encounter_active,auto_melee,paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_fetch_offered(),_deposit_offered(),_return_offered(),_order_offered())
+	mobile.refresh(in_safe_zone(),encounter_active,auto_melee,paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_offers()[0],_deposit_offered(),_return_offered(),_offers()[1])
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
 		if stall_available:
@@ -1383,6 +1420,11 @@ func _update_hud() -> void:
 func _pill_text() -> String:
 	if encounter_active and interaction == combat.goal_line():
 		return "" # the goal row says it
+	if build_mode != null and build_mode.active:
+		return ""
+	# A new free-play town: one line that says how it starts, until something was carried or stored.
+	if free_play and interaction.begins_with("SAFE HQ") and inventory.cargo_total() == 0 and inventory.deposited_snapshot().values().all(func(n): return int(n) == 0):
+		return "Walk to trees or scrap: you gather by yourself"
 	if interaction.begins_with("AUTO-GATHER") or interaction.begins_with("Trade at ") or interaction.begins_with("Return supplies") or interaction == "Storage · nothing to deposit":
 		return ""
 	if free_play and (interaction.begins_with("SAFE HQ") or interaction.begins_with("Storage · tap")):
@@ -1749,7 +1791,7 @@ func _card_action(id: String) -> void:
 			result=_run_command({"cmd":"strategy","action":"demolish","id":"","cell":b["anchor"]})
 			if result["ok"]:
 				selection={}
-				_rebuild_buildings()
+				_sync_buildings()
 	notice=result["reason"] if result["reason"]!="" else notice
 	if result["ok"]:
 		_save_if_enabled()
@@ -1885,7 +1927,7 @@ func _tick_return() -> void:
 	if return_route.is_empty():
 		_cancel_walk("Arrived at "+guide_destination+".")
 
-const RESTORE_PROMPT := "Welcome back. Tap ▶."
+const RESTORE_PROMPT := "Welcome back. Tap Resume."
 
 func toggle_pause() -> void:
 	if guide_open:
@@ -2049,10 +2091,8 @@ func _run_command(command: Dictionary) -> Dictionary:
 		match event["type"]:
 			"worker_admitted":
 				_admit_recruit(int(event["id"]))
-			"buildings_changed":
-				_rebuild_buildings()
-			"building_placed":
-				_spawn_building(settlement.buildings[int(event["index"])])
+			"buildings_changed", "building_placed":
+				_sync_buildings()
 			"site_placed":
 				_rebuild_sites()
 				var site = sim.sites.get(event["id"])
@@ -2481,6 +2521,48 @@ func _order_offered() -> bool:
 	var holder := HeroWork.storage_in_reach(sim)
 	return not holder.is_empty() and not HeroWork.order_goods(sim, holder).is_empty()
 
+## Both answers ask every machine or village what it lacks: read twice a second, and at once when the hero comes to
+## another store, his bag changes or a fight begins.
+var _offers_key: Array=[]
+var _offers_now: Array=[false,false]
+func _offers() -> Array:
+	var holder:=HeroWork.storage_in_reach(sim)
+	var key:=[holder,inventory.cargo_total(),sim.hero_fetch.size(),sim.combat_active,sim.clock.ticks/5]
+	if key!=_offers_key:
+		_offers_key=key
+		_offers_now=[_fetch_offered(),_order_offered()]
+		_hint_order_store(holder)
+	return _offers_now
+
+## At a store without the goods of an accepted order: say once which store has them.
+var _order_hint: Array=[]
+func _hint_order_store(holder: String) -> void:
+	if holder.is_empty():
+		_order_hint=[]
+		return
+	if _offers_now[1] or encounter_active or paused_game or hud.toast.queued.size()>=hud.toast.MAX_QUEUED:
+		return
+	var hint:=order_store_hint(holder)
+	if hint.is_empty() or _order_hint==[holder,hint["good"]]:
+		return
+	_order_hint=[holder,hint["good"]]
+	hud.toast.push("%s for the order: %s, %d m" % [Kit.words(hint["good"]),_store_name(hint["id"]),roundi(hint["metres"])],"➤","order_store")
+
+## The nearest other store that holds goods for an accepted order: {id, good, metres}, {} when there is none.
+func order_store_hint(here: String) -> Dictionary:
+	var best:={}
+	for id in inventory.holder_ids():
+		if id==here:
+			continue
+		var goods: Dictionary=HeroWork.order_goods(sim,id)
+		if goods.is_empty():
+			continue
+		var point:=_deposit_center if id==Inventory.HQ_ID else inventory.holder_position(id)
+		var metres:=Rules.planar_delta(sim.hero.position,point).length()
+		if best.is_empty() or metres<float(best["metres"]):
+			best={"id":id,"good":str(goods.keys()[0]),"metres":metres}
+	return best
+
 func _return_offered() -> bool:
 	return not sim.hero_fetch.is_empty() and not HeroWork.storage_in_reach(sim).is_empty() and inventory.cargo_total() > HeroWork.depositable(sim)
 
@@ -2576,23 +2658,19 @@ func _building_cells(kind: String) -> Vector2i:
 
 ## Spin station parts while they work; re-spawn a building view when its level changed (upgrade finished).
 func _animate_buildings(delta: float) -> void:
+	for model in _moving_models:
+		var station=sim.stations.get(model.get_meta("station"))
+		if station!=null and station.state=="working":
+			model.animate(delta*station.speed(),true)
+	# A finished upgrade already syncs with its event; this catches any other change, one building a frame.
 	if building_models.is_empty():
 		return
-	var working: Dictionary={}
-	var pace: Dictionary={}
-	for id in sim.station_ids():
-		var station=sim.stations[id]
-		working[station.anchor]=station.state=="working"
-		pace[station.anchor]=station.speed()
-	for model in building_models:
-		if not is_instance_valid(model):
-			continue
-		var anchor: Vector2i=model.get_meta("anchor",Vector2i(-999,-999))
-		var index:=settlement.building_at_anchor(anchor)
-		if index>=0 and int(settlement.buildings[index].get("level",1))!=model.level:
-			_rebuild_buildings()
-			return
-		model.animate(delta*float(pace.get(anchor,1.0)),working.get(anchor,false))
+	_level_check=(_level_check+1)%building_models.size()
+	var looked=building_models[_level_check]
+	if int(looked.get_meta("item").get("level",1))!=looked.level:
+		_sync_buildings()
+
+var _level_check:=0
 
 ## Roof/accent colour by building role, per ASSET_BRIEF §2.2 (production rust, storage blue-grey, housing red,
 ## military olive, infrastructure cream).
@@ -2607,7 +2685,7 @@ func _roof_color(kind: String) -> Color:
 		"market": return Pal.color("rust")
 	return Pal.color("concrete_dark")
 
-func _spawn_building(item: Dictionary) -> void:
+func _spawn_building(item: Dictionary) -> Dictionary:
 	var rect: Rect2=item["rect"]
 	var center:=rect.get_center()
 	var kind: String=item["kind"]
@@ -2618,21 +2696,22 @@ func _spawn_building(item: Dictionary) -> void:
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	var body:=_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color,true)
 	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind))
 	if model==null:
+		# No model for this kind: a plain box. Nothing collides with buildings, the sim knows where one can walk.
+		_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color)
 		_box(group,name_id+"Roof",Vector3(rect.size.x+0.1,0.17,rect.size.y+0.1),Vector3(center.x,height+0.085,center.y),_roof_color(kind))
 		Art.building(group,kind,rect,height)
 	else:
-		# The model replaces the placeholder look; the box keeps collision and stays invisible.
-		for child in body.get_children():
-			if child is MeshInstance3D:
-				(child as MeshInstance3D).visible=false
 		model.set_meta("anchor",item["anchor"])
+		model.set_meta("item",item)
+		model.set_meta("station",name_id)
 		# Stage 3: L2/L3 houses show their level (windows lit at dusk, shutters, flower box; L3 pennant and bench).
 		TownLook.decorate(model,kind,int(item.get("level",1)))
 		height=maxf(height,model.height)
 		building_models.append(model)
+		if model.spin!=null or model.blade!=null:
+			_moving_models.append(model)
 		var seen: Rect2=model.seen_rect().intersection(rect)
 		if seen.has_area():
 			Recruit.seen_rects[item["anchor"]]=seen
@@ -2676,6 +2755,7 @@ func _spawn_building(item: Dictionary) -> void:
 		state_icon.position=Vector3(center.x,height+1.25,center.y)
 		state_icon.visible=false
 		group.add_child(state_icon)
+	return {"group":group,"item":item,"model":model}
 
 ## Ghost footprints for construction sites: a translucent box that rises with build progress.
 func _rebuild_sites() -> void:
@@ -2755,15 +2835,75 @@ func _update_sites_view() -> void:
 		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
 		(view["label"] as Label3D).visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
 
+## Everything anew: after a load, and for fixtures that change the town behind the sim's back.
 func _rebuild_buildings() -> void:
+	see_through.reset()
 	building_models.clear()
+	_moving_models.clear()
+	_building_views.clear()
 	Recruit.seen_rects.clear()
 	for child in building_root.get_children():
 		building_root.remove_child(child)
 		child.queue_free()
+	_sync_buildings()
+
+static func _building_key(item: Dictionary) -> String:
+	return "%s %s %d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),item["rect"],item["access"]]
+
+## Only what changed: a building that is gone or has another level goes, a new one is made, the rest stays.
+func _sync_buildings() -> void:
+	# First of all the see-through materials go back, or a building would keep them for good.
+	see_through.reset()
+	var wanted:={}
 	for item in settlement.buildings:
-		_spawn_building(item)
+		wanted[_building_key(item)]=item
+	for key in _building_views.keys():
+		var view: Dictionary=_building_views[key]
+		if wanted.has(key):
+			view["item"]=wanted[key]
+			if view["model"]!=null:
+				view["model"].set_meta("item",wanted[key])
+			continue
+		_building_views.erase(key)
+		building_models.erase(view["model"])
+		_moving_models.erase(view["model"])
+		Recruit.seen_rects.erase(view["item"]["anchor"])
+		var name_id:=str(view["group"].name)
+		if _lamp_pools.has(name_id): # the light on the ground may be larger on the next level
+			if is_instance_valid(_lamp_pools[name_id]):
+				_lamp_pools[name_id].queue_free()
+			_lamp_pools.erase(name_id)
+		building_root.remove_child(view["group"])
+		view["group"].queue_free()
+	for key in wanted:
+		if not _building_views.has(key):
+			_building_views[key]=_spawn_building(wanted[key])
 	_refresh_see_through()
+
+## S4: reading a model file takes 1-2 ms (a person 20): after the first pictures the ones the town can need soon are
+## read one per frame, so that building, carrying and a nest coming out of the fog never stop the game.
+var _warm_wait:=4
+var _to_warm: Array=[]
+func _warm_next() -> void:
+	if _warm_wait>0:
+		_warm_wait-=1
+		if _warm_wait==0:
+			_fill_warm_up()
+		return
+	if combat.make_next_walker():
+		return
+	while not _to_warm.is_empty():
+		if BuildingModel.warm(_to_warm.pop_front()):
+			return
+
+func _fill_warm_up() -> void:
+	_to_warm.clear()
+	for level in [0,1,2]:
+		for spec in config["content"]["buildings"]["buildings"]:
+			if strategy_panel.building_shown.call(str(spec["id"])):
+				_to_warm.append([str(spec["id"]),level,_building_cells(str(spec["id"]))])
+	for good in Inventory.KINDS:
+		_to_warm.append(["res://assets/models/carry/%s.glb" % good])
 
 ## Everything that can stand in front of the hero, made anew with the buildings or the villages.
 func _refresh_see_through() -> void:
@@ -3245,6 +3385,7 @@ func _stop_observation(reason: String,pause_after: bool) -> void:
 		_save_if_enabled()
 	_update_hud()
 
+var _synced_tick:=-1
 func _tick_autonomy(delta: float) -> void:
 	if paused_game:
 		return
@@ -3260,9 +3401,12 @@ func _tick_autonomy(delta: float) -> void:
 	# The sim runs whole fixed steps; speed multiplies sim time, never movement
 	# size or global time scale. Player movement, animation and enemies stay 1×.
 	sim.advance(delta,autonomy.speed if accelerate else 1)
-	for recruit in recruits:
-		recruit._sync()
-	combat.sync_walkers()
+	# The simulation moves 10 times a second, so the people are only brought in line after a step.
+	if sim.clock.ticks!=_synced_tick:
+		_synced_tick=sim.clock.ticks
+		for recruit in recruits:
+			recruit._sync()
+		combat.sync_walkers()
 	player.sync_view(sim.step_progress_seconds())
 	if sim.policy_acted:
 		notice=autonomy.last_result
@@ -3335,7 +3479,8 @@ func close_guide() -> void:
 	if not guide_open:
 		return
 	guide_open=false
-	guide.hide()
+	if _guide!=null:
+		_guide.hide()
 	if paused_game and not guide_was_paused:
 		toggle_pause()
 	_update_hud()

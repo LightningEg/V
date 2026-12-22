@@ -344,6 +344,14 @@ func pay_loot() -> Dictionary:
 			goods[good] = int(goods.get(good, 0)) + int(LOOT[good])
 	return sim.clearing.give(goods) if not goods.is_empty() else {}
 
+## The most goods all nests together can pay, with Salvage (a full town keeps them in the cache).
+static func most_from_nests(content: Dictionary, count: int) -> int:
+	var each := 0
+	for part in [content["nests"]["clearing"]["reward"], LOOT]:
+		for good in part:
+			each += int(part[good])
+	return each * count
+
 ## Side finds: a person gathered up to `after` units in total. No room in storage, no find.
 func find(kind: String, before: int, after: int) -> void:
 	if not FINDS.has(kind):

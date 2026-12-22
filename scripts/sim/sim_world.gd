@@ -58,6 +58,8 @@ var hero: Hero = Hero.new()
 var hero_work: HeroWork = HeroWork.new()
 ## Goods the hero took from storage for stations (good -> units); not deposited back at the pad (Phase 3).
 var hero_fetch: Dictionary = {}
+## The part of hero_fetch taken for village orders (runtime only): machines on the way get none of it.
+var hero_order: Dictionary = {}
 ## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
 var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
@@ -599,19 +601,20 @@ var _station_ids: Array = []
 
 ## Effective number of people operating a station this tick: the hero standing at it plus
 ## eligible NPC operators (each scaled by their Handy / Green thumb / specialist bonus).
-func operators_at(station, hero_present: Variant = null) -> float:
+## `crew`: only these people are looked at (tick_stations sorts them by machine once).
+func operators_at(station, hero_present: Variant = null, crew: Array = workers) -> float:
 	if hero_present == null:
 		hero_present = not combat_active and HeroWork.is_stationary(self) and HeroWork.nearby_station(self) == station
 	var count := 1.0 if hero_present else 0.0
-	for worker in workers:
+	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
 	return count
 
 ## The part of operators_at() that comforts and a feast add (see Station.step).
-func treats_at(station) -> float:
+func treats_at(station, crew: Array = workers) -> float:
 	var sum := 0.0
-	for worker in workers:
+	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 			sum += housing.treats(worker)
 	return sum * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) if sum > 0.0 else 0.0
@@ -621,16 +624,23 @@ func tick_stations(delta: float) -> void:
 	if not combat_active and HeroWork.is_stationary(self):
 		hero_station = HeroWork.nearby_station(self)
 	var counts: Dictionary = job_board.town_counts() # nobody picks a new job while the machines run
+	var crews := {}
+	for worker in workers:
+		if worker.state == "operating" and worker.job.has("station"):
+			if not crews.has(worker.job["station"]):
+				crews[worker.job["station"]] = []
+			crews[worker.job["station"]].append(worker)
 	for id in station_ids():
 		var station = stations[id]
+		var crew: Array = crews.get(id, [])
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind), treats_at(station))
+		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind), treats_at(station, crew))
 		if station.cycles > cycles_before:
 			for good in station.recipe_out:
 				skills.made(good, station.made_since(cycles_before, good))
 			Autostore.bank_station(self, station)
-			for worker in workers:
+			for worker in crew:
 				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")

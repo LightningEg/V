@@ -43,7 +43,7 @@ func _ready() -> void:
 	site_button.add_theme_font_size_override("font_size",16)
 	fetch_button=_button("Take","fetch","hand")
 	order_button=_button("Order","fetch_order","package")
-	supplies_button=_button("Put back","return_supplies","undo-2")
+	supplies_button=_button("Return","return_supplies","undo-2")
 	deposit_button=_button("Store","deposit","download")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
