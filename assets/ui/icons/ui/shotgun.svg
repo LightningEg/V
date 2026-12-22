@@ -1,9 +1,1 @@
-<!-- Original Project Outpost art. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <g transform="translate(12 12) scale(.9) rotate(-38) translate(-11.2 -13)">
-  <path d="M9 9.500h14"/>
-  <path d="M9 13h14"/>
-  <path d="M9 8.500v5.500L6 15l-1.500 4H1l1-8 4-2.500z" fill="#ffffff" fill-opacity=".45"/>
-  <path d="M22.800 9v4.500"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-32 12 12)"><path d="M.8 15.4 6 11.6h3.6v3.6H7L3 18.6H.8z" fill="#ffffff" fill-opacity=".45"/><path d="M9.6 11h13.2M9.6 13.6h13.2M13 16.4h5"/></g></svg>

@@ -46,7 +46,7 @@ var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower","fire_tower","cannon_tower"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -55,7 +55,7 @@ var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
-	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "wall", "gate"]},
+	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
 	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
 	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
@@ -289,7 +289,13 @@ func _fill_card_facts(kind: String) -> void:
 		for good in record["outputs"]:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]))
 		parts.recipe.show()
-	parts.gives.text="" if not record.is_empty() else Info.gives_line(content,kind)
+	var tower:=Info.tower_facts(content,kind)
+	for fact in tower: # how far, how hard, whom, and what it uses
+		Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,20)
+	if not tower.is_empty():
+		parts.recipe.show()
+		parts.recipe.add_theme_constant_override("h_separation",10)
+	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
 	parts.gives.visible=parts.gives.text!=""
 	parts.details.text="\n".join(PackedStringArray(([Info.about(content,kind)]+Info.details(content,kind)).map(func(line): return str(line))))
 

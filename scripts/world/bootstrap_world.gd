@@ -2608,7 +2608,7 @@ const BUILDING_LOOK:={
 	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"fire_tower":{"height":2.6,"color":Color("#9c5440")},"cannon_tower":{"height":2.1,"color":Color("#9c5440")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 

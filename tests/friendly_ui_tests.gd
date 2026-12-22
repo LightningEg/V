@@ -4,6 +4,7 @@ extends SceneTree
 ## list names what is stuck and one way out; a tapped good explains itself; a full bag points to a drop-off.
 const MAIN = preload("res://scenes/main.tscn")
 const World = preload("res://scripts/world/bootstrap_world.gd")
+const GearPanel := preload("res://scripts/ui/gear_panel.gd")
 const Info = preload("res://scripts/ui/building_info.gd")
 const Needs = preload("res://scripts/ui/town_needs.gd")
 const FactsPanel = preload("res://scripts/ui/facts_panel.gd")
@@ -38,6 +39,7 @@ func _run() -> void:
 	world.close_guide()
 	world.set_free_play(true)
 	_info()
+	_arms()
 	await _build_cards()
 	await _needs()
 	_good()
@@ -85,6 +87,23 @@ func _info() -> void:
 		for at in range(2, Info.spec(content, kind)["levels"].size() + 1):
 			gains = gains and Info.gain_line(content, kind, at) not in ["", "works better"]
 	check(gains, "every level of the common buildings says what it adds")
+
+## Weapons and towers: every picture the data names exists, and a tower says how far, whom and what a shot takes.
+func _arms() -> void:
+	var content: Dictionary = world.config["content"]
+	var weapons: Dictionary = content["combat"]["weapons"]
+	var drawn := true
+	for kind in weapons:
+		drawn = drawn and ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % str(weapons[kind]["icon"])) and GearPanel.HITS.has(str(weapons[kind]["look"]))
+	for look in GearPanel.HITS:
+		drawn = drawn and ResourceLoader.exists("res://assets/ui/icons/ui/%s.svg" % GearPanel.HITS[look][0])
+	check(drawn, "every weapon has a picture and says whom it hits")
+	var takes := {"guard_tower": "1 ammo a shot", "cannon_tower": "3 ammo a shot", "fire_tower": "fuel"}
+	var told := true
+	for kind in takes:
+		var facts: Array = Info.tower_facts(content, kind)
+		told = told and facts.size() == 4 and str(facts[-1]["text"]).contains(takes[kind])
+	check(told and Info.tower_facts(content, "wall").is_empty(), "every tower says what it uses, a wall says nothing of the kind")
 
 func _build_cards() -> void:
 	world.set_management(true, "build")

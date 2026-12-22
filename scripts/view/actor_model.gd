@@ -158,6 +158,13 @@ func hand() -> Vector3:
 
 var _holder: Node3D
 
+## The end of the barrel of the gun in the hand.
+func barrel(gun: String) -> Vector3:
+	hand()
+	if _holder == null or _holder.get_child_count() == 0:
+		return hand()
+	return (_holder.get_child(0) as Node3D).global_transform * Vector3(0, float(PeopleLook.Tools.MUZZLE.get(gun, 0.9)), 0.03)
+
 var _skeleton: Skeleton3D
 func skeleton_of() -> Skeleton3D:
 	if not is_instance_valid(_skeleton):

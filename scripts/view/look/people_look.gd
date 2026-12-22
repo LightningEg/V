@@ -6,6 +6,7 @@ extends RefCounted
 ## A fighter carries its weapon in the hand all the time: view.set_meta("weapon", "machete") and refresh(view).
 const Tools := preload("res://scripts/view/look/hand_tools.gd")
 const Runtime := preload("res://scripts/view/look/people_runtime.gd")
+const AttackLayer := preload("res://scripts/view/attack_layer.gd")
 const CLIP_TOOL := {
 	"gather_chop": "axe", "gather_pick": "pick", "build": "hammer", "operate": "wrench",
 	"attack_melee": "crowbar", "attack_ranged": "rifle",
@@ -23,11 +24,14 @@ static func setup(view: Node3D, kind: String) -> void:
 static func on_clip(view: Node3D, name: String) -> void:
 	var tool: String = CLIP_TOOL.get(name, "")
 	if view.has_meta("weapon") and (not CLIP_TOOL.has(name) or name.begins_with("attack")) and not name in ["knocked_out", "sleep"]:
-		tool = str(view.get_meta("weapon"))
+		tool = str(Tools.WEAPON.get(str(view.get_meta("weapon")), view.get_meta("weapon")))
 	var rt := view.get_node_or_null("LookRuntime")
 	if rt and rt.infected:
 		tool = ""
 	_hold(view, tool)
+	# The hero takes long weapons in both hands (a guard's gun stays in one: there are many of them).
+	if (AttackLayer.STANCES.has(tool) or view._layer != null) and not view.is_in_group("crowd_figures") and view.arms() != null:
+		view.arms().stand(tool)
 	if rt:
 		rt.clip_changed(name)
 

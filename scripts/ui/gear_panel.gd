@@ -13,6 +13,9 @@ const PeopleLook = preload("res://scripts/view/look/people_look.gd")
 const SLOTS := {"weapon": "sword", "armour": "shield", "shoes": "footprints"}
 const NAMES := {"weapon": "Weapon", "armour": "Armour", "shoes": "Shoes"}
 const EMPTY := {"weapon": "Fists", "armour": "No armour", "shoes": "Barefoot"}
+## What a blow or shot does besides its damage: picture and two words, by the "look" of the weapon.
+const HITS := {"slash": ["hit-arc", "Wide"], "thrust": ["hit-line", "In a line"], "smash": ["hit-around", "All around"],
+	"spread": ["hit-fan", "Fan"], "shot": ["crosshair", "One"], "pierce": ["hit-through", "Goes through"]}
 const DOLL := Vector2i(300, 460)
 var tabs: Dictionary = {}
 var page: VBoxContainer
@@ -186,13 +189,26 @@ func _kind(sim, kind: String) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Kind_" + kind
 	var head := Kit.row(c, 10)
-	Kit.picture(head, Kit.texture(str(rule["icon"])), 30, Kit.TITLE)
-	Kit.label(head, str(rule["name"]), 18, Kit.TITLE)
-	Kit.space(head)
+	Kit.picture(head, Kit.texture(str(rule["icon"])), 42 if rule.has("damage") else 30, Kit.TITLE)
 	if rule.has("damage"):
-		Kit.amount(head, Kit.texture("swords"), str(int(rule["damage"]))).tooltip_text = "Damage"
-		Kit.amount(head, Kit.texture("target"), "%.1f m" % float(rule["reach"])).tooltip_text = "Reach"
-	elif rule.has("block"):
+		# Two short lines: the name and whom it hits, then the numbers, always in the same order.
+		var words := Kit.column(head, 2)
+		var line := Kit.row(words, 8)
+		Kit.label(line, str(rule["name"]), 18, Kit.TITLE)
+		Kit.space(line)
+		var hits: Array = HITS[str(rule["look"])]
+		Kit.amount(line, Kit.texture(hits[0]), hits[1], Kit.GOOD, 15, 22, Kit.GOOD).name = "Hits"
+		var numbers := Kit.flow(words, 14)
+		Kit.amount(numbers, Kit.texture("swords"), str(int(rule["damage"])), Kit.TEXT, 17, 20).tooltip_text = "Damage"
+		Kit.amount(numbers, Kit.texture("target"), "%.1f m" % float(rule["reach"]), Kit.TEXT, 17, 20).tooltip_text = "Reach"
+		Kit.amount(numbers, Kit.texture("clock"), "%.1f s" % (float(rule["windup"]) + float(rule["recover"])), Kit.TEXT, 17, 20).tooltip_text = "Seconds a blow"
+		if int(rule["ammo"]) > 0:
+			var short: bool = sim.strategy.ammo_total() < int(rule["ammo"])
+			Kit.good_amount(numbers, "ammo", str(int(rule["ammo"])), Kit.WARN if short else Kit.TEXT, 17, 20).tooltip_text = "Ammo a shot"
+	else:
+		Kit.label(head, str(rule["name"]), 18, Kit.TITLE)
+		Kit.space(head)
+	if rule.has("block"):
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
 	elif rule.has("speed"):
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
@@ -380,6 +396,7 @@ func _dress_doll(sim) -> void:
 	if _figure == null:
 		return
 	_figure.set_meta("weapon", kinds[0])
+	_figure.arms().for_picture = true
 	PeopleLook.refresh(_figure)
 	GearLook.hero(_figure, kinds[1], kinds[2])
 	doll.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -394,9 +411,9 @@ func _make_doll() -> void:
 	_figure.play("idle")
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.35
+	camera.size = 2.5
 	stage.add_child(camera)
-	camera.position = Vector3(0, 1.25, 4.0)
+	camera.position = Vector3(-0.06, 1.3, 4.0)
 	camera.rotation.x = -0.08
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.5, 0)

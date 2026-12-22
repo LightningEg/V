@@ -56,12 +56,36 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 		"market":
 			return "%d Trader%s to the villages" % [int(l["routes"]), "" if int(l["routes"]) == 1 else "s"]
 		"defence":
-			if kind == "guard_tower":
-				return "Shoots %d m far · uses ammo" % int(l["range"])
+			if l.has("range"):
+				var far := _number(float(l["range"]))
+				match str(l.get("look", "shot")):
+					"fire":
+						return "Burns all within %s m · uses fuel" % far
+					"shell":
+						return "Hits a group %s m away · %d ammo a shot" % [far, int(l["rounds"])]
+				return "Shoots %s m far · uses ammo" % far
 			return "Blocks attackers" if kind == "wall" else "Opens for your people only"
 		"station":
 			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
 	return ""
+
+## A tower in pictures and numbers: how far, how hard, whom it hits and what one shot takes. [] for a wall.
+static func tower_facts(content: Dictionary, kind: String, at: int = 1) -> Array:
+	var l := level(content, kind, at)
+	if not l.has("range"):
+		return []
+	var out: Array = [{"icon": "target", "text": "%s m" % _number(float(l["range"]))}, {"icon": "swords", "text": str(int(l["damage"]))}]
+	match str(l.get("look", "shot")):
+		"fire":
+			out.append({"icon": "hit-around", "text": "everybody"})
+			out.append({"good": "fuel", "text": "1 fuel / %s s" % _number(float(l["bursts"]) * float(l["every"]))})
+		"shell":
+			out.append({"icon": "hit-around", "text": "a group"})
+			out.append({"good": "ammo", "text": "%d ammo a shot" % int(l["rounds"])})
+		_:
+			out.append({"icon": "crosshair", "text": "one"})
+			out.append({"good": "ammo", "text": "%d ammo a shot" % int(l.get("rounds", 1))})
+	return out
 
 ## What a house uses each day at a level.
 static func supplies(content: Dictionary, kind: String, at: int = 1) -> Dictionary:
@@ -92,7 +116,9 @@ static func worker_line(content: Dictionary, kind: String) -> String:
 		"market":
 			return "Needs a Trader (People)"
 		"defence":
-			return "Its shooter comes with it" if kind == "guard_tower" else ""
+			if not level(content, kind, 1).has("range"):
+				return ""
+			return "Its shooter comes with it" if kind == "guard_tower" else "Works by itself"
 	return "Runs by itself" if kind == "drop_point" else ""
 
 ## Where a good comes from: "trees", "Sawmill", "berry bushes or Farm".
@@ -179,7 +205,7 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 		parts.insert(0, "runs by itself" if float(l["auto"]) >= 1.0 else "runs by itself at half speed")
 	if str(spec(content, kind).get("role", "")) == "defence":
 		if float(l.get("range", 0)) > float(before.get("range", 0)):
-			parts.append("shoots %d m far, harder and faster" % int(l["range"]))
+			parts.append(("burns %s m around, hotter" if str(l.get("look", "")) == "fire" else "shoots %s m far, harder and faster") % _number(float(l["range"])))
 		parts.append("much stronger")
 	if str(spec(content, kind).get("role", "")) == "house":
 		var more: PackedStringArray = []

@@ -32,7 +32,8 @@ const FIELD := {"wood": Color("#2c4a2b"), "scrap": Color("#a9b0b2"), "food": Col
 const BUILDING := {"house": Color("#e0835f"), "shelter": Color("#e0835f"), 
 	"warehouse": Color("#e8cf7a"), "depot": Color("#e8cf7a"), "drop_point": Color("#e8cf7a"), "camp": Color("#e8cf7a"),
 	"trading_post": Color("#8fd3ff"), "guard_post": Color("#9aa7b8"), "barracks": Color("#9aa7b8"),
-	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff")}
+	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff"),
+	"fire_tower": Color("#ff9a4a"), "cannon_tower": Color("#c9d4e0")}
 const PERSON := Color("#fff6dc")
 const TRADER := Color("#f0cd6a")
 const GUARD := Color("#8fd3ff")

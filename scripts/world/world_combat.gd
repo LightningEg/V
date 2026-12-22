@@ -7,6 +7,7 @@ const ActorModel = preload("res://scripts/view/actor_model.gd")
 const GearLook = preload("res://scripts/view/look/gear_look.gd")
 const PeopleLook = preload("res://scripts/view/look/people_look.gd")
 const StrikeFx = preload("res://scripts/view/strike_fx.gd")
+const ArmsFx = preload("res://scripts/view/arms_fx.gd")
 const WallRuns = preload("res://scripts/view/look/wall_runs.gd")
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
@@ -15,6 +16,7 @@ const NestCard = preload("res://scripts/ui/nest_card.gd")
 const NestLook = preload("res://scripts/view/look/nest_look.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const FoeFx = preload("res://scripts/view/foe_fx.gd")
+const Settlement = preload("res://scripts/systems/settlement.gd")
 const FoeLook = preload("res://scripts/view/look/foe_look.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const LOST := Color("#ff9a86")
@@ -29,6 +31,7 @@ var world
 var nest_root: Node3D
 var fighters_root: Node3D
 var fx: StrikeFx
+var arms_fx: ArmsFx
 var bars: Bars
 ## Rings of warning, globs in the air, splashes (foe_fx.gd).
 var foe_fx: FoeFx
@@ -61,6 +64,8 @@ func setup(owner_world) -> void:
 	foe_fx = FoeFx.new()
 	foe_fx.name = "FoeFx"
 	add_child(foe_fx)
+	arms_fx = ArmsFx.new()
+	add_child(arms_fx)
 	bars = Bars.new()
 	add_child(bars)
 	_runs = MeshInstance3D.new()
@@ -75,7 +80,7 @@ func reset() -> void:
 		_views[unit].queue_free()
 	_views = {}
 	for anchor in _towers:
-		_towers[anchor]["node"].queue_free()
+		_drop_tower(anchor)
 	_towers = {}
 	_shakes = {}
 	_hurt_seen = {}
@@ -351,34 +356,116 @@ func _frame_towers(delta: float) -> void:
 		_runs.mesh = WallRuns.build(world.settlement.buildings)
 		var wanted := {}
 		for b in world.settlement.buildings:
-			if b["kind"] == "guard_tower":
+			if TOWERS.has(b["kind"]) and int(b.get("level", 1)) > 0:
 				wanted[b["anchor"]] = b
 		for anchor in _towers.keys():
-			if not wanted.has(anchor) or int(wanted[anchor].get("level", 1)) != _towers[anchor]["level"]:
-				_towers[anchor]["node"].queue_free()
+			if not wanted.has(anchor) or int(wanted[anchor].get("level", 1)) != _towers[anchor]["level"] or str(wanted[anchor]["kind"]) != _towers[anchor]["kind"]:
+				_drop_tower(anchor)
 				_towers.erase(anchor)
 		for anchor in wanted:
 			if not _towers.has(anchor):
 				_towers[anchor] = _shooter(wanted[anchor])
+	# Barrels follow whoever comes, so the shot only has to be fired. Each tower looks round three times a second.
+	_look_round = (_look_round + 1) % 20
+	var turn := 0
 	for anchor in _towers:
 		var row: Dictionary = _towers[anchor]
-		row["node"].rotation.y = lerp_angle(row["node"].rotation.y, row["look"], 1.0 - exp(-delta * 9.0))
+		turn += 1
+		if row["kind"] == "fire_tower":
+			continue
+		if turn % 20 == _look_round and not sim.combat.enemies().is_empty():
+			_watch(row)
+		row["face"] = lerp_angle(row["face"], row["look"], 1.0 - exp(-delta * 7.0))
+		if row["kind"] == "guard_tower":
+			row["node"].rotation.y = row["face"]
+			continue
+		row["kick"] = maxf(0.0, row["kick"] - delta * 2.6)
+		if not is_instance_valid(row["gun"]) or not (row["gun"] as Node3D).is_inside_tree():
+			row["gun"] = _gun_of(anchor)
+			if row["gun"] == null:
+				continue
+		var gun: Node3D = row["gun"]
+		gun.rotation.y = row["face"] - gun.get_parent().global_rotation.y
+		gun.position = row["at"] - gun.basis.z * row["kick"] * row["kick"] * 0.42
 
-## The tower's own shooter ("comes with a person inside that does not count").
+const TOWERS := ["guard_tower", "fire_tower", "cannon_tower"]
+var _look_round := 0
+
+func _drop_tower(anchor: Vector2i) -> void:
+	if _towers[anchor].has("node"):
+		_towers[anchor]["node"].queue_free()
+	arms_fx.put_out(anchor)
+
+## Turns to the nearest one a little before it is in reach.
+func _watch(row: Dictionary) -> void:
+	var foe = sim.combat._nearest_enemy(row["middle"], float(row["range"]) + 2.5)
+	if foe != null:
+		row["look"] = atan2(foe.position.x - row["middle"].x, foe.position.z - row["middle"].z)
+
+## The part of a cannon tower that turns (it belongs to the building's own picture).
+func _gun_of(anchor: Vector2i) -> Node3D:
+	var group := _building_group(anchor)
+	return group.find_child("Gun", true, false) as Node3D if group != null else null
+
+## What a tower needs to be shown at work. A guard tower has its own shooter ("comes with a person inside that does
+## not count").
 func _shooter(b: Dictionary) -> Dictionary:
+	var kind := str(b["kind"])
 	var level := int(b.get("level", 1))
 	var c: Vector2 = b["rect"].get_center()
-	var stand: Vector3 = MadeBuildings.made("guard_tower", level, Vector2i.ONE)["info"]["stand"]
-	var node := Node3D.new()
-	node.position = Vector3(c.x, stand.y, c.y)
-	fighters_root.add_child(node)
-	var figure := ActorModel.create(node, "survivor_b", 1.4, 0.0) as ActorModel
-	if figure != null:
-		GearLook.guard(figure, "tower")
-		figure.set_meta("weapon", "rifle")
-		PeopleLook.refresh(figure)
+	var info: Dictionary = MadeBuildings.made(kind, level, world._building_cells(kind))["info"]
 	var out: Vector2 = c - Vector2(0, -2)
-	return {"node": node, "figure": figure, "level": level, "look": atan2(out.x, out.y)}
+	var look := atan2(out.x, out.y)
+	var row := {"kind": kind, "level": level, "look": look, "face": look, "middle": Vector3(c.x, 0, c.y), "range": float(world.settlement.level_spec(kind, level)["range"])}
+	match kind:
+		"fire_tower":
+			row["nozzle"] = float(info["nozzle"])
+		"cannon_tower":
+			row.merge({"gun": null, "at": info["gun"]["at"], "long": float(info["gun"]["long"]), "kick": 0.0})
+		_:
+			var stand: Vector3 = info["stand"]
+			var node := Node3D.new()
+			node.position = Vector3(c.x, stand.y, c.y)
+			node.rotation.y = look
+			fighters_root.add_child(node)
+			var figure := ActorModel.create(node, "survivor_b", 1.4, 0.0) as ActorModel
+			if figure != null:
+				GearLook.guard(figure, "tower")
+				figure.set_meta("weapon", "rifle")
+				PeopleLook.refresh(figure)
+			row.merge({"node": node, "figure": figure})
+	return row
+
+## A tower fires: flames that flow on, a shell, or the shot of the one who stands on it.
+func _tower_shot(event: Dictionary) -> void:
+	var row: Dictionary = _towers.get(event["anchor"], {})
+	if row.is_empty():
+		return
+	var way: Vector3 = event["to"] - event["from"]
+	var ahead := Vector3(way.x, 0, way.z).normalized()
+	match str(event["look"]):
+		"fire":
+			arms_fx.burn(event["anchor"], event["from"], row["nozzle"], row["range"])
+			world.sound.feedback("fire")
+		"shell":
+			row["look"] = atan2(way.x, way.z)
+			row["face"] = row["look"]
+			row["kick"] = 1.0
+			arms_fx.shell(row["middle"] + row["at"] + ahead * float(row["long"]), event["to"], float(event["radius"]), _shell_landed)
+			world.sound.feedback("cannon")
+		_:
+			row["look"] = atan2(way.x, way.z)
+			if row["figure"] != null:
+				row["figure"].arms().strike("attack_ranged", 0.05, 0.5)
+			fx.shot(row["node"].global_position + ahead * 0.7 + Vector3(0, 0.85, 0), _chest(event["to"]))
+			world.sound.feedback("shot")
+
+## Felt when it comes down close by.
+func _shell_landed(at: Vector3) -> void:
+	var gap: float = at.distance_to(world.player.global_position)
+	if gap < 9.0:
+		world.camera_kick(0.14 * (1.0 - gap / 9.0) + 0.02)
+	world.sound.feedback("boom")
 
 func _frame_buildings(delta: float, rows: Array) -> void:
 	for anchor in _hurt_seen.keys():
@@ -516,7 +603,9 @@ func apply_event(event: Dictionary) -> bool:
 	match str(event["type"]):
 		"hero_swing":
 			var look := str(event["look"])
-			var back: bool = world.player.strike(look, float(event["windup"]), float(event["recover"]))
+			# The sim counts in whole steps: the arms take as long, so they arrive with the hit.
+			var windup: float = ceilf(float(event["windup"]) / sim.fixed_step - 0.001) * sim.fixed_step
+			var back: bool = world.player.strike(look, windup, float(event["recover"]))
 			event["back"] = back
 			_swing = {"back": back, "reach": float(event["reach"]), "arc": float(event["arc"])}
 		"hero_impact":
@@ -560,15 +649,7 @@ func apply_event(event: Dictionary) -> bool:
 		"guard_shot":
 			_guard_shot(event)
 		"tower_shot":
-			var row: Dictionary = _towers.get(event["anchor"], {})
-			if not row.is_empty():
-				var way: Vector3 = event["to"] - event["from"]
-				row["look"] = atan2(way.x, way.z)
-				if row["figure"] != null:
-					row["figure"].arms().strike("attack_ranged", 0.05, 0.5)
-				var muzzle: Vector3 = row["node"].global_position + Vector3(way.x, 0, way.z).normalized() * 0.7 + Vector3(0, 0.85, 0)
-				fx.shot(muzzle, _chest(event["to"]))
-				world.sound.feedback("shot")
+			_tower_shot(event)
 		"guard_died":
 			world.hud.toast.push("%s died" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
@@ -700,13 +781,27 @@ func _hero_impact(event: Dictionary) -> void:
 			var steel: bool = str(sim.gear.weapon()["kind"]) == "machete"
 			fx.slash(world.player.global_position + Vector3(0, 0.12, 0), way, float(_swing["reach"]) + 0.1, float(_swing["arc"]), _swing["back"], Color(0.92, 0.97, 1.0, 0.95) if steel else Color(1.0, 0.85, 0.6, 0.5))
 			world.sound.feedback("slash")
+		"thrust":
+			arms_fx.thrust(world.player.global_position + Vector3(0, 0.1, 0), way, float(_swing["reach"]) + 0.2)
+			world.sound.feedback("slash")
+		"smash":
+			# Where the head comes down; everything within reach of the hero feels it.
+			var ground := Vector3(world.player.global_position.x, 0, world.player.global_position.z)
+			arms_fx.smash(ground + way * 1.15, float(_swing["reach"]))
+			world.sound.feedback("smash")
+			world.camera_kick(0.15)
+		"pierce":
+			var barrel: Vector3 = world.player.muzzle()
+			arms_fx.pierce(barrel, Vector3(from.x, barrel.y, from.z) + way * (float(_swing["reach"]) + 0.5))
+			world.sound.feedback("sniper")
+			world.camera_kick(0.13)
 		"spread":
 			_blast(world.player.muzzle(), way, float(_swing["reach"]), float(_swing["arc"]))
 		_:
 			fx.shot(world.player.muzzle(), _chest(to))
 			world.sound.feedback("shot")
 	if int(event["hits"]) > 0:
-		world.camera_kick(0.05 if str(event["look"]) == "slash" else 0.09)
+		world.camera_kick(0.05 if str(event["look"]) in ["slash", "thrust"] else 0.09)
 
 func _blast(from: Vector3, way: Vector3, reach: float, arc: float) -> void:
 	fx.spread(Vector3(from.x, 0.8, from.z) - way * 0.4, way, reach, arc)
@@ -728,6 +823,9 @@ func _guard_shot(event: Dictionary) -> void:
 			_blast(view.muzzle(), way, float(gun["reach"]), float(gun["weapon"]["arc"]))
 		"slash":
 			fx.slash(view.global_position + Vector3(0, 0.8, 0), way, 1.7, 110.0, false, Color(1.0, 0.85, 0.6, 0.5))
+		"pierce":
+			arms_fx.pierce(view.muzzle(), _chest(event["from"] + way * (float(sim.combat.gun_of(view.unit)["reach"]) + 0.5)))
+			world.sound.feedback("sniper")
 		_:
 			fx.shot(view.muzzle(), _chest(to))
 			world.sound.feedback("shot")
