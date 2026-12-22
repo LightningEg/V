@@ -110,3 +110,6 @@ A Drop point's cart leaves 3 s after goods arrive (at once when full), carries e
 Hero: `player.move_speed` 5 → 4.4 m/s, `gather.swing_seconds` 0.75 → 1.0 s. With the better tool 0.75 s; with tool and Fieldcraft II 0.625 s and 5.0 m/s. People still walk 3.5 m/s.
 
 Drop point times through the real Deposit button, bag of 20 (desktop, simulated seconds): Warehouse 6 m away 5.9 s, 28 m away 14.2 s; 3 s of it is the cart waiting for more goods.
+
+## Comforts (2026-12-22)
+`tiers.json` `house_comforts`: Bread 2 per House a day, +10% work; Clothes 1 per House every 3 days, +10% work. A House stores two helpings. One Maker at a level 1 Bakery makes about 6.7 Bread in a 120 s day (three Houses) from 6.7 food and 3.3 fuel; one Maker at a Tailor makes 2.5 Clothes a day (seven Houses).

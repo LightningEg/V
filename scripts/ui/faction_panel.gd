@@ -13,6 +13,8 @@ var people_labels: Dictionary={}
 var unassigned_line: Label
 var injured_line: Label
 var summary: Label
+var comfort_heart: TextureRect
+var comfort_label: Label
 var feedback: Label
 var housing_line: Label
 var _syncing := false
@@ -80,6 +82,8 @@ func _ready() -> void:
 	Kit.picture(header,Kit.texture("users"),24)
 	summary=Kit.label(header,"",18,Kit.TITLE)
 	unassigned_line=summary
+	comfort_heart=Kit.picture(header,Kit.texture("heart"),18,Kit.HEART)
+	comfort_label=Kit.label(header,"",16,Kit.HEART)
 	Kit.space(header)
 	hire_button=Kit.button(header,"Hire",_hire,false,Kit.texture("plus"),190)
 	hire_hint=Kit.label(content,"",15,Kit.WARN,true)
@@ -284,6 +288,10 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 			var trait_text:=str(w.sim.survivor_trait).replace("_"," ")
 			people_labels[w.recruit_id].text="%s · %s%s · %s" % [w.sim.person_name if w.sim.person_name!="" else "R%d" % (w.recruit_id+1),job_name(w.requested_role),(" · "+trait_text) if trait_text!="" else "",str(w.state).replace("_"," ")]
 	summary.text = "%d people" % economy.living_count()
+	var comfort: Dictionary=jobs.get("comfort",{})
+	comfort_label.text="+%d%% work" % roundi(float(comfort.get("bonus",0.0))*100.0)
+	comfort_label.visible=float(comfort.get("bonus",0.0))>=0.005
+	comfort_heart.visible=comfort_label.visible
 	_syncing = true
 	for worker in workers:
 		var id: int = worker.recruit_id

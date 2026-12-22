@@ -188,6 +188,17 @@ static func _house(world, model: Dictionary, b: Dictionary) -> void:
 	model["lines"].append("%d of %d beds" % [residents, housing.beds_of(b)])
 	if not missing.is_empty():
 		model["lines"].append("Missing: " + ", ".join(missing))
+	# What makes life good here, and what would.
+	var extra: float = Comforts.bonus(housing, id)
+	var open: PackedStringArray = []
+	for good in Comforts.goods_for(housing.content, b):
+		if Comforts.enjoys(housing, id, good):
+			continue
+		open.append("%s (%s)" % [str(good).capitalize(), BuildingInfo.source_words(housing.content, good)])
+	if extra > 0.0:
+		model["lines"].append("♥ %s: +%d%% work" % [", ".join(PackedStringArray(Comforts.enjoyed(housing, id))).capitalize(), roundi(extra * 100.0)])
+	if not open.is_empty():
+		model["more_lines"].append("Would enjoy: " + ", ".join(open))
 
 ## Person card: name, trait, tier, job, what they are doing, and a pin.
 static func person(world, id: int, pin_pending: bool) -> Dictionary:
@@ -206,6 +217,9 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 	elif w.task != "":
 		doing = "%s · %s" % [doing, str(w.task)]
 	var lines: Array = ["%s · %s" % [name_of(job), doing]]
+	var cosy: float = Comforts.bonus(sim.housing, w.house_id)
+	if cosy > 0.0:
+		lines.append("♥ Good home: +%d%% work" % roundi(cosy * 100.0))
 	if w.workplace != "":
 		lines.append("Pinned to %s" % str(w.workplace).replace("_", " "))
 	if w.health_status != "healthy":
@@ -233,6 +247,7 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const UiTeaching = preload("res://scripts/ui/ui_teaching.gd")
 const SectionCard = preload("res://scripts/ui/section_card.gd")
+const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const EngineersRoad = preload("res://scripts/core/engineers_road.gd")

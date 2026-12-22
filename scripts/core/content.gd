@@ -135,6 +135,9 @@ static func validate(content: Dictionary) -> String:
 		for good in daily[house]:
 			if not goods.has(good) or not _pos_int(daily[house][good]):
 				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
+	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
+	if comfort_problem != "":
+		return comfort_problem
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"

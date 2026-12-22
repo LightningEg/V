@@ -110,6 +110,8 @@ static func use_words(content: Dictionary, good: String, most: int = 3) -> Strin
 				parts.append("building")
 			"house":
 				parts.append("houses, every day")
+			"comfort":
+				parts.append("Houses (+%d%% work)" % roundi(float(content["tiers"]["house_comforts"][good]["work"]) * 100.0))
 			"heating":
 				parts.append("winter heating")
 			"trade":

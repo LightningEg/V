@@ -702,7 +702,7 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "guards_visible": true, "guards": guards_snapshot()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "comfort": housing.Comforts.summary(housing), "guards_visible": true, "guards": guards_snapshot()}
 
 ## The one Guards set (Stage 2): how many are home and how many are with the hero (Follow me or
 ## walking to / fighting at a clearing), and the set's order ("guard" = Home, "follow" = Follow me).

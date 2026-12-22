@@ -120,3 +120,8 @@ Uncleared nests hold their section and block the short road for workers and Trad
 ### M4-03 village stall sheet
 
 At a village stall, Trade opens the existing half sheet with a village portrait icon, separate buy and sell columns, and a pack and coin summary. The pill shows the next unit’s coin quote and the stock-driven cheap, fair or high band. Bands use each side’s unrounded price relative to its usual rate, so normal stock reads fair before rounding and the spread. The sell actions only appear for goods the hero carries. Auto-gathering pauses at the stall.
+
+## Good life (2026-12-22)
+Houses (not Shelters) enjoy **Bread** (2 a day) and **Clothes** (1 every 3 days). While a House enjoys one, everybody who lives there works 10% faster at gathering, machines and building; both give 20%. It is only ever a bonus: a House without them stays supplied, nobody slows down, leaves or stops growing. Haulers bring them after everything a House needs, and the hero can hand them over. This gives Farm → Bakery and Flax → Loom → Tailor a use at home; before, both ends could only be sold. The House card, the person card and the People sheet show the bonus.
+
+Working machines show it: smoke, sawdust, sparks or drops, and the picture of a finished good pops up.

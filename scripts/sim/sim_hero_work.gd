@@ -225,7 +225,7 @@ func serve_buildings(sim) -> void:
 		if Layout.footprint_distance(sim.hero.position, home["rect"], home["access"], 1.6) == INF:
 			continue
 		var delivered := false
-		for good in sim.housing.wanted_goods(home):
+		for good in sim.housing.wanted_goods(home) + sim.housing.Comforts.goods_for(sim.housing.content, home):
 			var held := free_cargo(sim, good)
 			if held > 0:
 				var given: int = sim.housing.accept(hid, good, held)

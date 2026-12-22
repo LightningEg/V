@@ -88,3 +88,4 @@ Exact tuning (prices, intervals, thresholds, role efficiency, refunds, risk rewa
 - **Nearest store:** "Haulers can get material from nearest drop point or warehouse."
 - **Speed matters:** "look for code optimization, I want the game to be fast." This replaces the "no FPS work" note of 2026-12-08.
 - **At the machine (2026-12-22):** "I should work the closest one, and if I am there, I am speeding things up if a worker is already working on it." The hero always adds one person's work on top; leaving only takes that away, and the batch keeps its progress.
+- **Next big step (2026-12-22):** "look at the biggest next improvement ... trade or combat or making things more beautiful or gameplay itself, like production chains and stuff, and just start working on it." Chosen by the assistant: comforts for Houses ("Good life"), because Bread and Clothes had no use in the town. Amounts and the 10% are first values, open for the owner's play.

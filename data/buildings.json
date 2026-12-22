@@ -199,7 +199,7 @@
     {
       "id": "house",
       "name": "House",
-      "about": "A better home for 4. Bring its daily supplies and its people get more skilled.",
+      "about": "A better home for 4. Its people work faster when they also get bread and clothes.",
       "size": [
         2,
         2
@@ -980,7 +980,7 @@
     {
       "id": "bakery",
       "name": "Bakery",
-      "about": "Bakes food into bread, which villages buy for good coins.",
+      "about": "Bakes food into bread. People in Houses with bread work 10% faster.",
       "size": [
         2,
         2
@@ -1145,7 +1145,7 @@
     {
       "id": "tailor",
       "name": "Tailor",
-      "about": "Sews cloth into clothes, which villages buy for good coins.",
+      "about": "Sews cloth into clothes. People in Houses with clothes work 10% faster.",
       "size": [
         2,
         2

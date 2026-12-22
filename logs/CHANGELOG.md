@@ -874,3 +874,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence:** quick gate PASS, 56 suites; `speed_tests` (new) 60/60, its two arrival checks fail on the old code. The two random maps that failed at minute 60 (1159211562, 670621851) save and load. `econ_tests` 21/21, `r1_m1_run` 3/3 (Settlers median 18.2 min).
 - **Known misses:** `m7_report` 0/1 (reference bot reaches Settlers in 10.0 min, target 15–25; it missed before too). `visual_smoke` 118/119: the Ambitions goal card check, which also fails on b4a2773. No phone test and no human playtest.
 - **Test changes:** econ_tests' three checks on hauled outputs now check storing; live_playtest, sim_tests and p3_tests read the hero's speed from the config instead of 5 m/s and 0.75 s.
+
+## 2026-12-22 — Good life: Houses enjoy Bread and Clothes; machines look alive (branch `claude/gifted-faraday-dg318v`)
+- **Comforts:** Bread (2 a day) and Clothes (1 every 3 days) each make the people of a House work 10% faster. Bonus only. Haulers bring them after all supplies; the hero can too. Shown on the House card, person card, People sheet and Build texts. Optional save field, no schema change.
+- **View:** smoke, sawdust, sparks or drops at working machines; finished goods pop up as a picture. People at work are drawn at the visible machine, not at the edge of its wider plot; their icon follows them. The yellow frame hugs the machine.
+- **Evidence (desktop headless):** quick gate PASS, 57 suites (`comfort_tests` new; its last three checks, a full save and load, were added after that gate run and pass: 26/26). `econ_tests` 21/21, `r1_m1_run` 3/3 (median 18.1 min). Looked at in rendered 540×960 pictures.
+- **Not done:** no phone test of the particles' cost, no human playtest, `m7_report` and `visual_smoke` not repeated for this step. The bots do not build a Bakery for comfort, so the long runs say nothing about how strong 10% feels.

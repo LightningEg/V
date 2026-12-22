@@ -39,10 +39,32 @@ func show_value(value: String,at: Vector3,color: Color) -> void:
 	colors[slot]=color
 	remaining[slot]=LIFE
 	label.text=value
+	if label.get_child_count()>0:
+		(label.get_child(0) as TextureRect).hide()
 	label.add_theme_color_override("font_color",color)
 	label.modulate=Color.WHITE
 	label.show()
 	_place(slot)
+## The same with a picture of the good (or a heart) instead of its name.
+func show_picture(value: String,art: Texture2D,at: Vector3,color: Color,tint: Color=Color.WHITE) -> void:
+	show_value(value,at,color)
+	for i in range(labels.size()):
+		if remaining[i]==LIFE and bases[i].x==at.x and bases[i].z==at.z and labels[i].text==value:
+			var icon:=_icon(i)
+			icon.texture=art
+			icon.self_modulate=tint
+			icon.show()
+func _icon(slot: int) -> TextureRect:
+	if labels[slot].get_child_count()>0:
+		return labels[slot].get_child(0)
+	var icon:=TextureRect.new()
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size=Vector2(30,30)
+	icon.position=Vector2(-33,0)
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	labels[slot].add_child(icon)
+	return icon
 func _place(i: int) -> void:
 	var label:=labels[i]
 	var camera:=get_viewport().get_camera_3d() if is_inside_tree() else null

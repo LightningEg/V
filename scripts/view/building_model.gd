@@ -90,6 +90,27 @@ static func _bounds(scene: Node3D) -> AABB:
 		first = false
 	return out
 
+## The ground the visible machine takes up, in world space (flat ground pieces left out); no area when unknown.
+func seen_rect() -> Rect2:
+	var out := Rect2()
+	for mesh in find_children("*", "MeshInstance3D", true, false):
+		var mi := mesh as MeshInstance3D
+		if mi.name.ends_with("-colonly") or mi.mesh == null:
+			continue
+		var xf := Transform3D.IDENTITY
+		var node: Node = mi
+		while node is Node3D:
+			xf = (node as Node3D).transform * xf
+			if node == self:
+				break
+			node = node.get_parent()
+		var box := xf * mi.mesh.get_aabb()
+		if box.end.y < 0.35:
+			continue
+		var flat := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+		out = flat if not out.has_area() else out.merge(flat)
+	return out
+
 ## Spin moving parts while the station works (view only; call every frame).
 func animate(delta: float, working: bool) -> void:
 	if blade != null and working:

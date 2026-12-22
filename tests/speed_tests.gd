@@ -24,6 +24,7 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	world.close_guide()
+	_at_the_wall(world)
 	_saving(world)
 	Save.clear(SAVE_PATH)
 	world.queue_free()
@@ -251,6 +252,28 @@ func put_clear(sim, kind: String) -> void:
 	check(spot.x >= 0 and sim.settlement.place(kind, spot, false, sim.actor_points()), "fixture: a %s (%s)" % [kind, sim.settlement.last_result])
 	sim.sync_stations()
 	sim.housing.refresh()
+
+## The plot is wider than the machine on it: people are drawn at the machine the player sees.
+func _at_the_wall(world: World) -> void:
+	var sim = world.sim
+	empty(sim)
+	put_clear(sim, "sawmill")
+	world._rebuild_buildings()
+	var saw = sim.stations.values().filter(func(s): return s.kind == "sawmill")[0]
+	var view = world.recruits[0]
+	var worker = sim.workers[0]
+	worker.position = saw.point
+	worker.job = {"type": "operate", "station": saw.id}
+	worker.state = "operating"
+	var seen: Rect2 = view.seen_rects.get(saw.anchor, Rect2())
+	var spot: Vector3 = view._work_spot()
+	var flat := Vector2(spot.x, spot.z)
+	var gap := flat.distance_to(flat.clamp(seen.position, seen.end))
+	check(seen.has_area() and saw.footprint.grow(0.01).encloses(seen) and gap < 0.5, "a Maker is drawn next to the Sawmill itself (%.2f m)" % gap)
+	check(worker.position == saw.point, "and the real spot stays the entrance")
+	worker.job = {}
+	worker.state = "waiting"
+	check(view._work_spot() == worker.position, "off work they are drawn where they are")
 
 func _saving(world: World) -> void:
 	var sim = world.sim

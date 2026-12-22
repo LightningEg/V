@@ -68,6 +68,8 @@ var free_play:=true
 var baked_draw_reduction:=0
 const Guide=preload("res://scripts/ui/field_guide.gd")
 const Feedback=preload("res://scripts/view/field_feedback.gd")
+const Kit=preload("res://scripts/ui/kit.gd")
+const MachineLife=preload("res://scripts/view/look/machine_life.gd")
 ## Stage 2: camera/overview/Map glue and screen routing live in their own scripts.
 const WorldMap=preload("res://scripts/world/world_map.gd")
 const WorldScreens=preload("res://scripts/world/world_screens.gd")
@@ -792,11 +794,15 @@ func _apply_sim_events() -> void:
 				_gain_time = 0.7
 				_gain_label.visible = true
 				notice = "Gathered "+", ".join(changes)
+			"house_cosy":
+				var cosy_home: Dictionary=sim.housing.building_of(str(event["id"]))
+				if not cosy_home.is_empty() and Rules.planar_delta(sim.hero.position,cosy_home["access"]).length()<=AUTO_STORED_SEEN:
+					field_feedback.show_picture(str(event["good"]).capitalize(),Kit.texture("heart"),cosy_home["access"],Color("#ffd9cf"),Kit.HEART)
 			"auto_stored":
 				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
 				if Rules.planar_delta(sim.hero.position,made_at).length()<=AUTO_STORED_SEEN:
-					field_feedback.show_value("+%d %s" % [int(event["amount"]),str(event["good"]).replace("_"," ")],made_at,Color("#b6e0a2"))
+					field_feedback.show_picture("+%d" % int(event["amount"]),Kit.good_texture(str(event["good"])),made_at,Color("#b6e0a2"))
 			"cart_unloaded":
 				field_feedback.show_value("+%d" % int(event["amount"]),event["position"],Color("#b6e0a2"))
 			"hero_deposited":
@@ -953,10 +959,11 @@ func _mark_work(target) -> void:
 			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_work_mark.add_child(bar)
 	_work_mark.visible = true
-	if target.footprint == _work_mark_for:
+	var plot: Rect2 = Recruit.seen_rects.get(target.anchor, target.footprint) if sim.stations.has(target.id) else target.footprint
+	if plot == _work_mark_for:
 		return
-	_work_mark_for = target.footprint
-	var box: Rect2 = target.footprint.grow(0.22)
+	_work_mark_for = plot
+	var box := plot.grow(0.22)
 	var mid := box.get_center()
 	for i in 4:
 		var bar: MeshInstance3D = _work_mark.get_child(i)
@@ -1034,6 +1041,7 @@ func _refresh_station_icons() -> void:
 		if icon==null:
 			continue
 		var station=sim.stations[sid]
+		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,station.state=="working",sim.hero.position)
 		var key: String=STATION_STATE_ICONS.get(station.state,"")
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
@@ -2531,6 +2539,9 @@ func _spawn_building(item: Dictionary) -> void:
 		TownLook.decorate(model,kind,int(item.get("level",1)))
 		height=maxf(height,model.height)
 		building_models.append(model)
+		var seen: Rect2=model.seen_rect().intersection(rect)
+		if seen.has_area():
+			Recruit.seen_rects[item["anchor"]]=seen
 	var entry: Vector3=item["access"]
 	var entry_disc := _disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
 	# Stage 0: door discs are a placement aid, shown only while building.
@@ -2650,6 +2661,7 @@ func _update_sites_view() -> void:
 
 func _rebuild_buildings() -> void:
 	building_models.clear()
+	Recruit.seen_rects.clear()
 	for child in building_root.get_children():
 		building_root.remove_child(child)
 		child.queue_free()

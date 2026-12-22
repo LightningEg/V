@@ -93,6 +93,8 @@ const ROLE_ICONS := {
 	"guard": "roles/fighter",
 }
 const WALL_GAP := 0.4
+## Building anchor -> where its model really stands (filled by the world view).
+static var seen_rects: Dictionary = {}
 var _selected := false
 var _shown := Vector3.ZERO
 
@@ -219,6 +221,11 @@ func _process(delta: float) -> void:
 		_shown = _shown.lerp(spot, 1.0 - exp(-delta * (14.0 if spot == sim.position else 6.0)))
 	_figure.position.x = _shown.x - position.x
 	_figure.position.z = _shown.z - position.z
+	# The icon and the name stay over the head.
+	for sign in [_role_icon, _label]:
+		if sign != null:
+			sign.position.x = _figure.position.x
+			sign.position.z = _figure.position.z
 	_pose_figure(delta)
 
 ## Someone at work stands right at the wall and faces it. Picture only: the authoritative spot stays the
@@ -238,7 +245,8 @@ func _work_spot() -> Vector3:
 		for b in sim.settlement.buildings + sim.settlement.sites:
 			if Vector2(b["access"].x - sim.position.x, b["access"].z - sim.position.z).length() > 0.4:
 				continue
-			var rect: Rect2 = b["rect"]
+			# The plot can be much wider than the machine on it: stand at what the player sees.
+			var rect: Rect2 = seen_rects.get(b["anchor"], b["rect"])
 			var here := Vector2(sim.position.x, sim.position.z)
 			var out := here - here.clamp(rect.position, rect.end)
 			if out.length() < 0.05:

@@ -149,3 +149,5 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - **Autosave** still checks the whole save before writing. `Settlement.restore_layout` skips the route search for buildings this session already proved in the same place and order (`trust_repeat`, set only by `SessionSave.write`). Loading a file always checks everything.
 - `scripts/ui/kit.gd` holds the shared menu parts (rows, tiles, amounts, hearts, icon buttons).
 - Measure with `tests/audit/perf_probe.gd` (`-- --draw` for draw calls, needs a display).
+- `sim_comforts.gd`: comforts of Houses. Goods lie in the House's `supplies`; `enjoys` {good: last day} is an optional field of a House record, so older saves load unchanged and the schema stays. The bonus is one addend in `housing.work_bonus`.
+- `machine_life.gd`: one particle node per working machine within 24 m of the hero, switched on and off. `Recruit.seen_rects` holds where each model really stands on its plot; people at work are drawn there, while their authoritative spot stays the entrance.
