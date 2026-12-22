@@ -408,6 +408,7 @@ func _build_clock(page: VBoxContainer) -> void:
 
 ## The chip of the next attack; its page is attack_page.gd.
 const SIDE_TURN := AttackPage.SIDE_TURN
+const ATTACK_NEAR := 240
 func update_attack(view: Dictionary) -> void:
 	_attack = view
 	if attack_open():
@@ -425,11 +426,14 @@ func update_attack(view: Dictionary) -> void:
 	_attack_labels["side"].text = side.left(1).to_upper()
 	_attack_labels["side_icon"].rotation = deg_to_rad(SIDE_TURN[side] - 45.0)
 	_attack_labels["power"].text = str(int(view["points"]))
-	_attack_labels["side"].visible = not here
-	_attack_labels["side_icon"].get_parent().visible = not here
+	# Far off it is only a small clock; where it comes from and how strong shows when that matters.
+	var near: bool = not here and seconds <= ATTACK_NEAR
+	_attack_labels["side"].visible = near
+	_attack_labels["side_icon"].get_parent().visible = near
 	for part in ["power", "power_icon"]:
-		_attack_labels[part].visible = not here and boss == ""
-	_attack_labels["boss"].visible = boss != "" and not here
+		_attack_labels[part].visible = near and boss == ""
+	_attack_labels["boss"].visible = boss != "" and near
+	attack_button.modulate.a = 1.0 if near or here else 0.75
 	var state := 2 if here else (1 if view["soon"] else 0)
 	var look := "%d%s" % [state, boss]
 	if str(attack_button.get_meta("state", "")) != look:
