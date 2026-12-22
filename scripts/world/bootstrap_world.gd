@@ -148,8 +148,6 @@ var return_route: Array[Vector3]:
 var paused_game := false
 var _gather_ids: Array = []
 var _confirm: ConfirmationDialog
-var _gain_label: Label3D
-var _gain_time := 0.0
 var _hud_elapsed := 0.0
 var faction: Economy:
 	get: return sim.faction
@@ -392,14 +390,6 @@ func _ready() -> void:
 	field_feedback=Feedback.new()
 	field_feedback.name="FieldFeedback"
 	add_child(field_feedback)
-	_gain_label = Label3D.new()
-	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_gain_label.no_depth_test=true
-	_gain_label.pixel_size = 0.012
-	_gain_label.font_size = 44
-	_gain_label.modulate = Color("#ffdc8b")
-	_gain_label.visible = false
-	add_child(_gain_label)
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -626,12 +616,6 @@ func _physics_process(delta: float) -> void:
 			guide_stuck_elapsed+=delta
 			if guide_stuck_elapsed>2.0:
 				_cancel_walk("Path interrupted. Move manually or choose another route.")
-	_gain_time = maxf(0.0, _gain_time - delta)
-	_gain_label.visible = _gain_time > 0.0
-	if _gain_label.visible:
-		_gain_label.position.y += delta * (0.45 + _gain_time)
-		_gain_label.modulate.a = smoothstep(0.0, 0.24, _gain_time)
-		_gain_label.outline_modulate.a = _gain_label.modulate.a
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_tick_autonomy(delta)
 	_apply_sim_events()
@@ -842,20 +826,12 @@ func _apply_sim_events() -> void:
 				for id in event["targets"]:
 					_hit_ids[id] = true
 					resource_view.hit(str(id))
-				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "")
+				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "", 0.06)
 				sound.feedback("gather")
-				var changes: PackedStringArray=[]
-				for kind in Inventory.KINDS:
-					if event["changes"].has(kind):
-						changes.append("+%d %s" % [int(event["changes"][kind]),kind.to_upper()])
-				_gain_label.text = " · ".join(changes)
-				_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
-				_gain_label.outline_size=9
-				_gain_label.modulate.a = 1.0
-				_gain_label.outline_modulate.a = 1.0
-				_gain_time = 0.7
-				_gain_label.visible = true
-				notice = "Gathered "+", ".join(changes)
+				var column:=0
+				for kind in event["changes"]:
+					field_feedback.show_picture("+%d" % int(event["changes"][kind]),Kit.good_texture(str(kind)),sim.hero.position+Vector3(0.9*column,0.0,0),Color("#ffdc8b"))
+					column+=1
 			"auto_stored":
 				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
@@ -931,6 +907,11 @@ func _refresh_gather_view() -> void:
 		return
 	var targets := sim.hero_work.selected(sim)
 	_highlight(targets)
+	if not targets.is_empty():
+		# The swing starts early enough to land just when the goods come.
+		var left:=sim.strategy.gather_interval()-gather_elapsed
+		if left<=0.38 and left>0.05:
+			player.gather(str(targets[0]["kind"]), left)
 	if targets.is_empty():
 		interaction = "" if free_play else "Explore wood, scrap and food clusters."
 		return
@@ -1510,10 +1491,32 @@ func _engineers_steps() -> String:
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
-	var marker := _disk(parent, "Marker_" + id, 0.75, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
+	var marker := _ring(parent, "Marker_" + id, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
 	marker.visible = false
 	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
 	sim.add_resource_node(id, kind, pos)
+
+## A thin ring round what the hero is working on (one mesh for all).
+var _ring_mesh: TorusMesh
+func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> MeshInstance3D:
+	if _ring_mesh==null:
+		_ring_mesh=TorusMesh.new()
+		_ring_mesh.inner_radius=0.72
+		_ring_mesh.outer_radius=0.8
+		_ring_mesh.rings=28
+		_ring_mesh.ring_segments=3
+	var ring:=MeshInstance3D.new()
+	ring.name=node_name
+	ring.mesh=_ring_mesh
+	ring.scale.y=0.3
+	ring.position=at
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var paint:=StandardMaterial3D.new()
+	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color=color
+	ring.material_override=paint
+	parent.add_child(ring)
+	return ring
 
 func _highlight(targets: Array) -> void:
 	var selected := {}
@@ -2015,6 +2018,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	add_child(label)
 
 func _spawn_recruit(id: int) -> void:
+	Recruit.nodes = sim.resource_nodes
 	var recruit := Recruit.new()
 	recruit.name = "Recruit%d" % id
 	recruit.bind(sim.workers[id] if id<sim.workers.size() else sim.add_worker(id))
@@ -3070,8 +3074,6 @@ func _restore_session(staged: Dictionary) -> void:
 	overview.leave()
 	selection={}
 	field_feedback.clear()
-	_gain_time=0.0
-	_gain_label.hide()
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
 		territory_extra.remove_child(child)

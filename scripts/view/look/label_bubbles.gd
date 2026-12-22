@@ -26,12 +26,11 @@ func _process(delta: float) -> void:
 	if _refresh <= 0.0:
 		_refresh = 1.5
 		# Only the world's own fixed words (WOOD, SCRAP, FOOD, DEPOSIT, INFECTED...): building names,
-		# construction labels, region names and the +gain pop keep working as before.
+		# construction labels and region names keep working as before.
 		_labels = []
 		var world := get_parent()
-		var gain = world.get("_gain_label")
 		for child in world.get_children():
-			if child is Label3D and child != gain:
+			if child is Label3D:
 				_labels.append(child)
 		# Nested signs that opt in (Stage 0: the valley nest signs), on Relaxed only; elsewhere
 		# they keep their words.

@@ -56,14 +56,19 @@ func face(direction: Vector3) -> void:
 		rotation.y = atan2(-facing.x, -facing.z)
 
 ## One bit of gathering: the arms swing the right tool, the legs go on.
-func gather(kind: String) -> void:
+func gather(kind: String, windup: float=0.08) -> void:
 	var view:=_model()
-	if view==null or view.arms()==null or view.arms().striking():
+	if view==null or view.arms()==null:
 		return
-	_tool_time=0.9
+	_tool_time=1.7 # it stays in the hand between two swings
+	if view.arms().striking():
+		return
+	_blow_time=0.0
+	_blow_windup=maxf(0.06,windup)
+	_blow_push=0.1
 	_hold({"wood":"axe","scrap":"pick"}.get(kind,"none"))
-	view.arms().lean=0.0
-	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",0.08,0.45)
+	view.arms().lean=16.0
+	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",windup,0.42)
 
 ## A blow or a shot that lands in `windup` seconds. True when it comes from the other side (blades alternate).
 func strike(look: String,windup: float,recover: float) -> bool:
