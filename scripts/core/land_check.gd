@@ -1,0 +1,69 @@
+extends RefCounted
+## Checks data/land.json (the lands of a run, their special places, what you arrive with) when the game loads.
+const Combat = preload("res://scripts/core/combat_check.gd")
+const TYPES := ["forest", "scrap", "farm", "open"]
+const TAGS := ["farmland", "meadow", "hills"]
+const WHOLE := {"wood": 40, "scrap": 40, "food": 40, "store": 200}
+const PLACE := {"every": [1, 100], "faster": [1.0, 3.0], "pays": [1.0, 2.0], "price": [0.3, 1.0], "ammo": [0, 200], "coins": [0, 1000]}
+
+static func _words(row: Dictionary, keys: Array) -> bool:
+	return keys.all(func(key): return row.get(key) is String and row[key] != "")
+
+static func _gift(row: Dictionary, content: Dictionary, goods: Dictionary) -> bool:
+	if row.has("goods") and not Combat._cost(row["goods"], goods):
+		return false
+	var gear: Dictionary = content["combat"]
+	return row.get("items", []) is Array and row.get("items", []).all(func(kind): return gear["weapons"].has(kind) or gear["armour"].has(kind) or gear["shoes"].has(kind))
+
+static func problem(content: Dictionary, goods: Dictionary) -> String:
+	var data: Dictionary = content["land"]
+	if not data.get("regions") is Array or not data.get("places") is Dictionary or not data.get("arrivals") is Array or data["arrivals"].is_empty() or not data.get("home_mixes") is Array or data["home_mixes"].is_empty() or not data.get("outer") is Dictionary:
+		return "land: regions, places, arrivals, home_mixes and outer"
+	var seen := {}
+	var pool := {}
+	for r in data["regions"]:
+		if not r is Dictionary or not _words(r, ["id", "name", "text"]) or seen.has(r["id"]) or not r.get("type") in TYPES or not str(r["id"]).left(2) in ["h_", "o_"]:
+			return "land.regions: id (h_ at home, o_ further out), name, type and text"
+		seen[r["id"]] = true
+		if not r.get("tags", []).all(func(tag): return TAGS.has(tag)) or not r.get("bonus", "wood") in ["wood", "scrap", "food"]:
+			return "land.regions.%s: tags and bonus" % r["id"]
+		for key in WHOLE:
+			if not Combat._num(r.get(key, 0), 0, WHOLE[key]):
+				return "land.regions.%s: %s" % [r["id"], key]
+		var key := "%s%s%s" % [str(r["id"]).left(2), r["type"], "+" if r.has("bonus") and r["type"] != "farm" else ""]
+		pool[key] = int(pool.get(key, 0)) + 1
+		if r["type"] == "open" and r.has("tags"):
+			pool[key + " stony"] = int(pool.get(key + " stony", 0)) + 1
+	for mix in data["home_mixes"]:
+		if not mix is Dictionary or not ["forest", "scrap", "farm"].all(func(type): return Combat._num(mix.get(type), 1, 4)) or mix["forest"] + mix["scrap"] + mix["farm"] > 7:
+			return "land.home_mixes: forest, scrap and farm of the 8 sections round HQ, one open at least"
+		if pool.get("h_forest+", 0) < 1 or pool.get("h_scrap+", 0) < 1 or pool.get("h_forest", 0) < mix["forest"] - 1 or pool.get("h_scrap", 0) < mix["scrap"] - 1 or pool.get("h_farm", 0) < mix["farm"] or pool.get("h_open stony", 0) < 1 or pool.get("h_open", 0) - pool.get("h_open stony", 0) < 7 - mix["forest"] - mix["scrap"] - mix["farm"]:
+			return "land.regions: too few home sections"
+	var least := 0
+	var most := 0
+	for type in TYPES:
+		var span: Variant = data["outer"].get(type)
+		if not span is Array or span.size() != 2 or not Combat._num(span[0], 1, 27) or not Combat._num(span[1], span[0], 27) or pool.get("o_" + type, 0) < span[1]:
+			return "land.outer.%s: least and most, with a region for each" % type
+		least += int(span[0])
+		most += int(span[1])
+	if least > 27 or most < 27 or pool.get("o_open stony", 0) < 2:
+		return "land.outer: 27 sections, two stony open ones at least"
+	for id in data["places"]:
+		var p: Variant = data["places"][id]
+		if not p is Dictionary or not _words(p, ["name", "icon", "text"]) or not p.get("when") in ["own", "find"] or not p.get("types") is Array or p["types"].is_empty() or not p["types"].all(func(type): return TYPES.has(type)):
+			return "land.places.%s: name, icon, text, when and types" % id
+		for key in PLACE:
+			if p.has(key) and not Combat._num(p[key], PLACE[key][0], PLACE[key][1]):
+				return "land.places.%s: %s" % [id, key]
+		if not _gift(p, content, goods) or (p.has("good") and not goods.has(p["good"])) or (p.has("every") and not p.has("good")) or (p.has("faster") and not p.get("kinds") is Array) or not TAGS.has(p.get("tag", "hills")):
+			return "land.places.%s: what it gives" % id
+		if (p.has("guard") and (not content["combat"]["guards"].has(p["guard"]) or not p.has("price"))) or (p.has("building") and not content["buildings"]["buildings"].any(func(b): return b["id"] == p["building"])):
+			return "land.places.%s: guard with price, or building" % id
+	var count: Variant = data.get("places_outer")
+	if not count is Array or count.size() != 2 or not Combat._num(count[0], 2, 20) or not Combat._num(count[1], count[0], 20) or not Combat._num(data.get("places_home"), 1, 8) or not Combat._num(data.get("seen_at"), 3, 40) or not Combat._num(data.get("found_at"), 1, 6):
+		return "land: places_home, places_outer, seen_at and found_at"
+	for a in data["arrivals"]:
+		if not a is Dictionary or not _words(a, ["id", "text"]) or not _gift(a, content, goods) or not Combat._num(a.get("coins", 0), 0, 1000) or not Combat._num(a.get("ammo", 0), 0, 30):
+			return "land.arrivals: id, text and what it gives"
+	return ""

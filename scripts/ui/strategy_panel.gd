@@ -133,7 +133,7 @@ func _ready() -> void:
 	# Phase A: the land picker covers the whole valley (6 x 6); unexplored land shows "?".
 	var all_sections: Array=Valley.all_sections()
 	for section in all_sections:
-		section_picker.add_item(str(Settlement.region_info(section)[0]))
+		section_picker.add_item(str(section))
 	section_picker.select(all_sections.find(Vector2i(1,1)))
 	section_picker.item_selected.connect(func(i: int):
 		selected=all_sections[i]
@@ -362,6 +362,12 @@ func _cost(costs: Dictionary) -> String:
 		parts.append("%d %s" % [costs[kind],"tool" if kind=="tools" and costs[kind]==1 else kind])
 	return " + ".join(parts)
 
+## The names of this run's land in the picker (after a start and a load).
+func name_land(town: Settlement) -> void:
+	var sections: Array=Valley.all_sections()
+	for i in range(sections.size()):
+		section_picker.set_item_text(i,str(town.region_info(sections[i])[0]))
+
 func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
 	actor_points=actors
@@ -515,7 +521,7 @@ func _refresh_grid() -> void:
 				b.modulate=Color("#c0aa70")
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
-		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
+		preview_reason=preview["reason"]+" · "+_cost(settlement.price(kind,anchor))
 	var funded := settlement.can_fund(kind)
 	place_button.disabled=not valid_preview
 	place_button.text="Build selected" if funded else "Plan selected"
@@ -528,7 +534,7 @@ func _refresh_grid() -> void:
 ## "ready" or every step missing. `saving` (ProductionMap.claim_saving_line, derived) is shown when only goods are
 ## missing: what the town saves for, or "Saving after houses are stocked" while a built house waits on goods.
 static func claim_text(town: Settlement, section: Vector2i, assigned: bool, saving: String = "") -> String:
-	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
+	var info: Array=town.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
 	var text:="%s · %s" % [info[0],info[1]]
 	if town.owned.has(section):
 		return text+"\n✓ You own this land: build here."

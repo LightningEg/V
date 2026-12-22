@@ -54,7 +54,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		_defence(world, model, b, index)
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
-		var cost: Dictionary = town.cost(kind, next_level)
+		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
 		for g in cost:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
 		var gain := BuildingInfo.gain_line(content, kind, next_level)

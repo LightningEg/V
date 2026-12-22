@@ -4,7 +4,7 @@ const MAX_RECIPE_SECONDS := 90.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -210,6 +210,9 @@ static func validate(content: Dictionary) -> String:
 	var combat_problem: String = load("res://scripts/core/combat_check.gd").problem(content, goods)
 	if combat_problem != "":
 		return combat_problem
+	var land_problem: String = load("res://scripts/core/land_check.gd").problem(content, goods)
+	if land_problem != "":
+		return land_problem
 	return load("res://scripts/core/skills_check.gd").problem(content)
 
 static func _num(v: Variant) -> bool:

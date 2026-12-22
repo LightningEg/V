@@ -361,7 +361,7 @@ func _build(sim) -> void:
 		if _fail_until.get(i, -1) > sim.clock.ticks:
 			return
 		if kind == "claim" or kind == "claim_farm":
-			var sections: Array = [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)] if kind == "claim" else [Vector2i(0, 2)]
+			var sections: Array = [Vector2i(1, 2), Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 0)] if kind == "claim" else sim.settlement.region_sections("farmland")
 			for section in sections:
 				if _send(sim, {"cmd": "strategy", "action": "claim", "cell": section})["ok"]:
 					done[i] = true

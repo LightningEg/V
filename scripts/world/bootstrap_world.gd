@@ -50,6 +50,7 @@ const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
+const WorldLand = preload("res://scripts/world/world_land.gd")
 const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
 const Art=preload("res://scripts/view/field_art.gd")
@@ -240,6 +241,10 @@ var world_skills
 ## The Trips sheet (trips_panel.gd) and its glue (world_trips.gd).
 var trips_panel
 var world_trips
+## The land of this run: colours, names, special places (world_land.gd).
+var world_land
+## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
+var start_land := -1
 ## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
 var gear_panel
 var world_gear
@@ -264,7 +269,9 @@ func _ready() -> void:
 	var camera_config: Dictionary = config["camera"]
 	var size := float(world["size"])
 	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
-	if not sim.setup(config,headless_seed):
+	if start_land<0:
+		start_land=0 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi_range(1,999999)
+	if not sim.setup(config,headless_seed,start_land):
 		push_error("Unable to place finite opportunities.")
 		return
 	# New games use the configured default. Saves keep the player's staffing choice.
@@ -473,6 +480,7 @@ func _ready() -> void:
 	world_skills.setup()
 	world_trips = WorldTrips.new(self)
 	world_trips.setup()
+	world_land = WorldLand.new(self)
 	world_gear = WorldGear.new(self)
 	world_gear.setup()
 	army_panel = ArmyPanel.new()
@@ -552,6 +560,7 @@ func _ready() -> void:
 	display_profile.apply(self)
 	LookPass.install(self)
 	Backdrop.install(self)
+	world_land.show_land()
 	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
@@ -763,19 +772,20 @@ func _apply_sim_events() -> void:
 			hud.toast.push(str(t[0]),str(t[1]))
 		if world_trips.apply_event(event):
 			continue
-		if combat.apply_event(event):
+		if combat.apply_event(event) or world_land.apply_event(event):
 			continue
 		match event["type"]:
 			"paths_changed":
 				_refresh_path_tiles()
 			"revealed":
-				var info: Array=Settlement.region_info(event["section"])
+				var info: Array=settlement.region_info(event["section"])
 				notice="Discovered %s · %s" % [info[0],info[1]]
 				var nest_here: Dictionary=sim.nests.nest_at(event["section"])
 				if not nest_here.is_empty() and not nest_here["cleared"]:
 					notice="Discovered %s · an infected nest (%s, %d infected). Clear it to claim this land." % [info[0],nest_here["name"],sim.nests.alive(nest_here)]
 				_refresh_fog()
 				combat.refresh_nest_views()
+				world_land.refresh()
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
@@ -1581,6 +1591,9 @@ func select_at_point(point: Vector3) -> Dictionary:
 	var nest_pick: Dictionary=combat.select_at(point)
 	if not nest_pick.is_empty():
 		return nest_pick
+	var special: Dictionary=world_land.select_at(point)
+	if not special.is_empty():
+		return special
 	for node in sim.resource_nodes:
 		if Rules.planar_delta(point,node["position"]).length()<=1.0:
 			return {"type":"node","id":node["id"]}
@@ -2224,7 +2237,7 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
 	var size:=settlement.kind_size(kind)
-	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),_cost_line(settlement.cost(kind)),size.x!=size.y,funded,_purpose_line(kind))
+	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),_cost_line(settlement.price(kind,build_mode.anchor)),size.x!=size.y,funded,_purpose_line(kind))
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
@@ -2928,14 +2941,14 @@ func _tick_workers(delta: float) -> void:
 	_apply_sim_events()
 
 func _spawn_region_resources(section: Vector2i) -> void:
-	if not Settlement.EXTRA_GOALS.has(section):
+	if not settlement.extra_goals.has(section):
 		return
-	for kind in Settlement.EXTRA_GOALS[section]:
-		var approach: Vector3=Settlement.EXTRA_GOALS[section][kind]
+	for kind in settlement.extra_goals[section]:
+		var approach: Vector3=settlement.extra_goals[section][kind]
 		# Phase 3: the region's trees and scrap piles are scattered resource nodes (sim.fields);
 		# claiming the section only adds its name sign here.
 		var label:=Label3D.new()
-		label.text=Settlement.REGIONS[section][0].to_upper()
+		label.text=str(settlement.region_info(section)[0]).to_upper()
 		label.add_to_group("world_overview_labels")
 		label.position=approach+Vector3(0,1.6,-1.2)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -2950,7 +2963,7 @@ func _create_world_signs() -> void:
 			continue
 		var center:=Valley.section_center(section)
 		var marker:=Label3D.new()
-		marker.text=Settlement.region_info(section)[0]
+		marker.set_meta("section",section)
 		if not Valley.is_home(section):
 			marker.set_meta("fog_section",section)
 		marker.add_to_group("world_overview_labels")
@@ -3091,6 +3104,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_rebuild_sites()
 	_refresh_perimeter()
 	_refresh_fog()
+	world_land.show_land()
 	_build_neighbor_views()
 	combat.reset()
 	for child in recruit_root.get_children():

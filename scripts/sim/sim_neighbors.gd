@@ -115,7 +115,8 @@ func stop_name(id: String) -> String:
 
 ## Pick one section per settlement from the seed: its region type, at least min_distance from
 ## the town and from each other. Pure: the same seed always gives the same valley.
-static func choose_sections(neighbor_data: Dictionary, seed_value: int) -> Dictionary:
+## `land`: the land of the run (null = land 0).
+static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = null) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "neighbors"])
 	var out := {}
@@ -124,7 +125,7 @@ static func choose_sections(neighbor_data: Dictionary, seed_value: int) -> Dicti
 	for n in neighbor_data["neighbors"]:
 		var pool: Array = []
 		for s in Valley.all_sections():
-			if Valley.is_home(s) or str(Valley.OUTER[s][1]) != str(n["region"]):
+			if Valley.is_home(s) or (str(Valley.OUTER[s][1]) if land == null else land.type_of(s)) != str(n["region"]):
 				continue
 			if Valley.section_center(s).distance_to(hq) < far:
 				continue
@@ -177,7 +178,7 @@ func distance(id: String) -> float:
 
 ## Place the three settlements (new game) and block their ground for building and walking.
 func place(seed_value: int) -> void:
-	setup_places(choose_sections(data, seed_value))
+	setup_places(choose_sections(data, seed_value, sim.settlement.land))
 
 func setup_places(sections: Dictionary) -> void:
 	_opened.clear()

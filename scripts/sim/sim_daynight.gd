@@ -201,9 +201,9 @@ func work_points(worker) -> Array:
 		var kinds: Array = [role] if role in ["wood", "scrap", "food"] else ["wood", "scrap", "food"]
 		for kind in kinds:
 			points.append(sim.settlement.GOALS[kind])
-			for section in sim.settlement.EXTRA_GOALS:
-				if sim.settlement.owned.has(section) and sim.settlement.EXTRA_GOALS[section].has(kind):
-					points.append(sim.settlement.EXTRA_GOALS[section][kind])
+			for section in sim.settlement.extra_goals:
+				if sim.settlement.owned.has(section) and sim.settlement.extra_goals[section].has(kind):
+					points.append(sim.settlement.extra_goals[section][kind])
 	if role == "maker":
 		for sid in sim.station_ids():
 			if sim.stations[sid].eligible(worker.tier):

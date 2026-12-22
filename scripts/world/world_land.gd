@@ -1,0 +1,100 @@
+extends RefCounted
+## The land of this run on the screen: the colour of the ground, the names of the sections, the special places and
+## what is said when you find one. No rule lives here (scripts/sim/sim_land.gd).
+const Landmarks = preload("res://scripts/view/look/landmarks.gd")
+const LookPass = preload("res://scripts/view/look/look_pass.gd")
+const Art = preload("res://scripts/view/field_art.gd")
+const Valley = preload("res://scripts/core/valley.gd")
+const Pal = preload("res://scripts/view/outpost_palette.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const TINTS := {"forest": Color(0.20, 0.33, 0.19, 0.46), "scrap": Color(0.41, 0.36, 0.32, 0.52), "farm": Color(0.52, 0.45, 0.20, 0.44), "open": Color(0.47, 0.50, 0.32, 0.22)}
+const GOLD := Color("#ffe4a8")
+const TAP := 1.9
+var world
+var root: Node3D
+## One per special place, in their order.
+var views: Array = []
+
+func _init(owner_world) -> void:
+	world = owner_world
+
+## Everything anew: at the start and after a load.
+func show_land() -> void:
+	LookPass.paint_land(world, colours(world.settlement.land))
+	world.strategy_panel.name_land(world.settlement)
+	for child in world.get_children():
+		if child is Label3D and child.has_meta("region_marker"):
+			child.text = str(world.settlement.region_info(child.get_meta("section"))[0])
+	if root != null:
+		root.free()
+	root = Node3D.new()
+	root.name = "SpecialPlaces"
+	world.add_child(root)
+	views = []
+	for p in world.settlement.land.places:
+		var view := Landmarks.make(str(p["kind"]), str(world.settlement.land.rule(p)["icon"]))
+		view.position = world.settlement.land.spot(world.settlement, p)
+		root.add_child(view)
+		views.append(view)
+	refresh()
+
+static func colours(land) -> Image:
+	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.5, 0.5, 0.5, 0.0))
+	for s in Valley.all_sections():
+		var c: Color = TINTS[land.type_of(s)]
+		if land.number == 0 and Valley.is_home(s):
+			c = Color(Pal.color(Art.REGION_COLORS[s.y * 3 + s.x]), 0.35)
+		if s != land.HQ:
+			img.set_pixel(s.x - Valley.MIN_SECTION, s.y - Valley.MIN_SECTION, c)
+	return img
+
+## Under fog nothing shows; a find that was taken has no mark over it any more.
+func refresh() -> void:
+	var town = world.settlement
+	for i in views.size():
+		var p: Dictionary = town.land.places[i]
+		views[i].visible = town.is_revealed(town.land.section_of(p)) and not town.land._gone(p)
+		views[i].get_node("Mark").visible = not p["done"]
+
+func select_at(point: Vector3) -> Dictionary:
+	for i in views.size():
+		if views[i].visible and Rules.planar_delta(point, views[i].position).length() <= TAP:
+			return {"type": "section", "id": world.settlement.land.section_of(world.settlement.land.places[i])}
+	return {}
+
+func apply_event(event: Dictionary) -> bool:
+	match str(event["type"]):
+		"land_arrived":
+			world.hud.toast.push("You arrive with %s" % event["text"], "★")
+		"place_seen":
+			world.hud.toast.push("%s in the %s" % [event["name"], event["land"]], "★")
+			world.sound.feedback("complete")
+		"place_gave":
+			world.field_feedback.show_picture("+%d" % event["amount"], Kit.good_texture(str(event["good"])), event["position"] + Vector3(0, 1.6, 0), GOLD)
+			return true
+		"place_paid":
+			_paid(event)
+		_:
+			return false
+	refresh()
+	return true
+
+func _paid(event: Dictionary) -> void:
+	var parts: PackedStringArray = []
+	if event.has("building"):
+		world._sync_buildings()
+		parts.append("the tower is yours")
+	if event.has("guard"):
+		parts.append("%s joins you" % event["guard"])
+	if str(event.get("item", "")) != "":
+		parts.append(str(event["item"]))
+	if int(event.get("coins", 0)) > 0:
+		parts.append("%d coins" % event["coins"])
+	for good in event.get("goods", {}):
+		parts.append("%d %s" % [event["goods"][good], str(good).replace("_", " ")])
+	if int(event.get("ammo", 0)) > 0:
+		parts.append("%d ammo" % event["ammo"])
+	world.hud.toast.push("%s: %s" % [event["name"], ", ".join(parts) if not parts.is_empty() else "yours now"], "★")
+	world.sound.feedback("complete")

@@ -103,6 +103,9 @@ static func capture(world) -> Dictionary:
 	var village_orders: Dictionary=world.sim.village_orders.snapshot()
 	if not village_orders.is_empty():
 		data["village_orders"]=village_orders
+	var run_land: Dictionary=world.sim.land.snapshot()
+	if not run_land.is_empty():
+		data["run_land"]=run_land
 	var trips: Dictionary=world.sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
@@ -811,7 +814,13 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{})
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
-	var town:=Settlement.new(stock,cfg)
+	# The land of this run (optional: a save without it has the land as it always was). What may stand where depends on it.
+	if not Settlement.Land.valid_data(data.get("run_land",{}),cfg["content"]):
+		return {}
+	var ground:=Settlement.Land.new()
+	ground.configure(cfg["content"])
+	ground.restore(data.get("run_land",{}))
+	var town:=Settlement.new(stock,cfg,ground)
 	town.trust_repeat=repeat
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).

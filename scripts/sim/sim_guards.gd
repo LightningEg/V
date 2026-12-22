@@ -63,6 +63,17 @@ func reshape() -> void:
 		_shape(g)
 
 # --- hiring ----------------------------------------------------------------------------------------
+## Goods and coins one costs now: less with a soldiers' camp on your land.
+func hire_goods(kind: String) -> Dictionary:
+	var out := {}
+	var full: Dictionary = rule(kind).get("cost", {})
+	for good in full:
+		out[good] = maxi(1, roundi(float(full[good]) * sim.land.guard_share(sim.settlement)))
+	return out
+
+func hire_coins(kind: String) -> int:
+	return ceili(float(rule(kind).get("coins", 0)) * sim.land.guard_share(sim.settlement))
+
 func hire_problem(kind: String) -> String:
 	var r := rule(kind)
 	if r.is_empty():
@@ -73,13 +84,13 @@ func hire_problem(kind: String) -> String:
 		return "No more than %d guards." % int(cfg["guard_cap"])
 	if sim.gear.items.size() >= sim.gear.MOST:
 		return "No room for more items."
-	if not sim.gear.price(r["cost"], int(r.get("coins", 0)))["ok"]:
+	if not sim.gear.price(hire_goods(kind), hire_coins(kind))["ok"]:
 		return "Not enough goods or coins."
 	return ""
 
 func hire(kind: String) -> Dictionary:
 	var reason := hire_problem(kind)
-	if reason == "" and not sim.gear.pay(rule(kind)["cost"], int(rule(kind).get("coins", 0))):
+	if reason == "" and not sim.gear.pay(hire_goods(kind), hire_coins(kind)):
 		reason = "Not enough goods or coins."
 	if reason != "":
 		return {"ok": false, "reason": reason}

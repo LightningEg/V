@@ -21,13 +21,13 @@ uniform vec3 dry : source_color = vec3(0.56, 0.52, 0.33);
 uniform vec3 dark : source_color = vec3(0.27, 0.39, 0.26);
 uniform vec3 dirt : source_color = vec3(0.50, 0.42, 0.30);
 uniform float worn = 0.0;
-uniform vec3 tint : source_color = vec3(0.5);
-uniform float tint_mix = 0.0;
+// One point per section of the valley: what kind of land it is (alpha = how strong).
+uniform sampler2D land : source_color, filter_nearest, repeat_disable;
+uniform float land_mix = 0.0;
 uniform float winter = 0.0;
 varying vec3 wpos;
-varying vec2 local;
 NOISE
-void vertex(){ local = VERTEX.xz; wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wpos.xz;
 	float big = fbm(p * 0.06);
@@ -38,8 +38,13 @@ void fragment(){
 	float bare = smoothstep(0.74, 0.86, fbm(p * 0.12 + 19.0));
 	c = mix(c, dirt, clamp(bare * 0.6 + worn * (0.55 + 0.45 * mid), 0.0, 1.0));
 	// A region's colour fades out in a ragged band towards the edge of its 16 m tile: no ruler-straight seams.
-	float inside = 8.0 - max(abs(local.x), abs(local.y));
-	c = mix(c, tint * (0.72 + 0.56 * mid), tint_mix * smoothstep(0.3, 3.4, inside + 3.0 * (big - 0.5) + 1.6 * (mid - 0.5)));
+	if (land_mix > 0.0) {
+		vec2 tile = (p + 40.0) / 16.0;
+		vec2 local = abs(fract(tile) - 0.5) * 16.0;
+		float inside = 8.0 - max(local.x, local.y);
+		vec4 tint = textureLod(land, tile / 6.0, 0.0);
+		c = mix(c, tint.rgb * (0.72 + 0.56 * mid), tint.a * land_mix * smoothstep(0.3, 3.4, inside + 3.0 * (big - 0.5) + 1.6 * (mid - 0.5)));
+	}
 	// Meadow patches: clover and long grass, so open land is never one flat colour.
 	float meadow = smoothstep(0.52, 0.66, fbm(p * 0.34 + 41.0));
 	c = mix(c, mix(dark, grass, fine) * 1.08, meadow * 0.38);
@@ -72,16 +77,22 @@ static func set_winter(world: Node, amount: float) -> void:
 	for mat in world.get_meta("ground_materials", []):
 		mat.set_shader_parameter("winter", amount)
 
-static func _ground_material(world: Node, worn: float = 0.0, tint: Color = Color(0.5, 0.5, 0.5), tint_mix: float = 0.0) -> ShaderMaterial:
+static func _ground_material(world: Node, worn: float = 0.0) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	if _ground_shader == null:
 		_ground_shader = SoftNoise.shader(GROUND_SHADER)
 	mat.shader = _ground_shader
 	mat.set_shader_parameter("worn", worn)
-	mat.set_shader_parameter("tint", tint)
-	mat.set_shader_parameter("tint_mix", tint_mix)
 	world.get_meta("ground_materials").append(mat)
 	return mat
+
+## The colours of the land, a picture of 6 x 6 points: the ground is drawn once, with no tile per section on top.
+static func paint_land(world: Node, colours: Image) -> void:
+	if not world.has_meta("valley_ground"):
+		return
+	var mat: ShaderMaterial = world.get_meta("valley_ground")
+	mat.set_shader_parameter("land", ImageTexture.create_from_image(colours))
+	mat.set_shader_parameter("land_mix", 1.0)
 
 ## Claimed land gets the same trodden grass as the first section (it was a flat green slab).
 static func own_land(world: Node, land: Node) -> void:
@@ -121,20 +132,12 @@ static func apply(world: Node) -> void:
 	var ground := world.get_node_or_null("Ground")
 	if ground:
 		var mat := _ground_material(world)
+		world.set_meta("valley_ground", mat)
 		for m in ground.find_children("*", "MeshInstance3D", true, false):
 			(m as MeshInstance3D).material_override = mat
-	# Region tiles keep their identity as a soft tint over the textured ground (no flat slabs).
-	var regions := world.find_child("RegionTerrain", true, false)
-	if regions:
-		for tile in regions.find_children("*", "MeshInstance3D", true, false):
-			var mi := tile as MeshInstance3D
-			var src := mi.material_override as StandardMaterial3D
-			if src == null and mi.mesh and mi.mesh.get_surface_count() > 0:
-				src = mi.get_active_material(0) as StandardMaterial3D
-			var tint := src.albedo_color if src else Color(0.5, 0.5, 0.5)
-			(tile as MeshInstance3D).material_override = _ground_material(world, 0.0, tint, 0.35)
-	# The hex flecks are replaced by the shader's own variation.
-	for name in ["RegionGroundPatches", "GroundFlecks"]:
+	# What kind of land a section is shows as a soft tint in the ground itself (paint_land, world_land.gd). The hex
+	# flecks are replaced by the shader's own variation.
+	for name in ["RegionTerrain", "RegionGroundPatches", "GroundFlecks"]:
 		var n := world.find_child(name, true, false)
 		if n is Node3D:
 			(n as Node3D).visible = false

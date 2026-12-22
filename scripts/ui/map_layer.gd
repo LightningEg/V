@@ -7,7 +7,6 @@ extends Control
 ## follow you. A legend strip sits at the bottom. A view only: taps go through to the world (world_map.gd).
 const Valley = preload("res://scripts/core/valley.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
-const Settlement = preload("res://scripts/systems/settlement.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
@@ -15,7 +14,7 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
-const LEGEND := "■ Yours · ＋ Can claim · ⚑ Village · ☠ Nest · ? Find · ⌂ Storage"
+const LEGEND := "■ Yours · ＋ Can claim · ⚑ Village · ☠ Nest · ? Find · ⌂ Storage · ★ Special"
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
@@ -28,6 +27,8 @@ var legend_label: Label
 ## The legend shows by itself on the first Map; later this button opens it.
 var legend_folded := false
 var help_button: Button
+## Held here: a picture nobody keeps is freed before the frame is drawn.
+var _art := {}
 
 func _ready() -> void:
 	name = "MapLayer"
@@ -109,16 +110,22 @@ func _text(at: Vector2, value: String, size: int = 15, color: Color = TEXT) -> v
 	draw_string_outline(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.05, 0.08, 0.06, 0.85))
 	draw_string(font, at - Vector2(width * 0.5, -size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
-## What a section holds, as one small icon (from its region line).
-static func holds_icon(section: Vector2i) -> String:
-	var line := str(Settlement.region_info(section)[1]).to_lower()
-	if "scrap" in line or "wreck" in line or "pylon" in line:
-		return "⚙"
-	if "bush" in line or "meadow" in line or "orchard" in line or "food" in line or "farm" in line:
-		return "✿"
-	if "tree" in line or "forest" in line or "timber" in line or "wood" in line:
-		return "♣"
-	return ""
+## What a section holds, as one small icon.
+static func holds_icon(town, section: Vector2i) -> String:
+	return {"scrap": "⚙", "farm": "✿", "forest": "♣"}.get(town.land.type_of(section), "")
+
+## A special place of this run: its picture, with the name under it while there is room for words.
+func _draw_place(town, p: Dictionary) -> void:
+	var rule: Dictionary = town.land.rule(p)
+	var at := _screen(town.land.spot(town, p))
+	var side := absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x)
+	if not _art.has(rule["icon"]):
+		_art[rule["icon"]] = Kit.texture(rule["icon"])
+	draw_circle(at, 13.0, Color("#ffe4a8"))
+	draw_circle(at, 11.5, Color("#101f1b"))
+	draw_texture_rect(_art[rule["icon"]], Rect2(at - Vector2(8, 8), Vector2(16, 16)), false, Color("#ffe4a8"))
+	if side >= 76.0:
+		_text(at + Vector2(0, 21), str(rule["name"]), 13, Color("#ffe4a8"))
 
 func _draw() -> void:
 	if world == null or world.camera == null:
@@ -149,9 +156,12 @@ func _draw() -> void:
 				var far_edge := quad.duplicate()
 				far_edge.append(quad[0])
 				draw_polyline(far_edge, FAR_EDGE, 2.0)
-		var icon := holds_icon(s)
+		var icon := holds_icon(town, s)
 		if icon != "":
 			_text(centre + Vector2(0, 22), icon, 14, Color(0.9, 0.92, 0.82, 0.75))
+	for p in town.land.places:
+		if town.land.on_map(town, p):
+			_draw_place(town, p)
 	# Nests you have seen and not cleared: ☠ and their strength word.
 	for nest in sim.nests.nests:
 		if not nest["cleared"] and town.is_revealed(nest["section"]):
