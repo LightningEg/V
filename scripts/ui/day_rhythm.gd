@@ -251,7 +251,7 @@ static func dawn_card(sim, people_delta: int, trips: Dictionary, coins: Dictiona
 ## nothing happened while the game was closed.
 static func welcome_card(sim) -> Dictionary:
 	var made := day_goods(sim, "made")
-	var line := "Welcome back · Day %d · %s · tap Resume" % [int(sim.clock.day_index()) + 1, str(sim.clock.season()).capitalize()]
+	var line := "Welcome back · tap Resume"
 	var details: Array = []
 	if not made.is_empty():
 		details.append("Last full day made: " + _goods_words(sim, made))

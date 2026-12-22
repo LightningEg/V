@@ -173,9 +173,13 @@ func _clear(nest: Dictionary) -> void:
 	_sync_settlement()
 	sim.emit_event({"type": "nest_cleared", "id": nest["id"], "name": nest["name"]})
 
-## Dawn changes nothing: damage a clearing did stays for good, and the dead never respawn.
+## Dawn changes nothing in a nest: damage a clearing did stays for good, and the dead never respawn.
+## With the skill Old nests every cleared one brings some metal at dawn, as far as storage has room.
+const DAILY_METAL := 2
+
 func on_day() -> void:
-	pass
+	if sim.skills.has("f_spoils"):
+		sim.facts.count_found("metal", sim.inventory.receive_worker("metal", DAILY_METAL * sim.skills.cleared_nests()))
 
 # --- save ---------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

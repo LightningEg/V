@@ -2,7 +2,7 @@ extends RefCounted
 ## Stage 3, M4-11 (master 3i, 4.8, U11): the section card on the Map. A view model only (the Card renders
 ## it, world_map.gd routes the [Claim this land] button through the strategy command); nothing here
 ## changes the game.
-##  - rounded contents: "~120 wood · 6 scrap piles · 3 bushes · regrows", plus a find, the road toward a
+##  - contents as pictures with a number (the words wait behind More), plus a find, the road toward a
 ##    village, or a nest in or next to it;
 ##  - the claim cost, which grows with the land you own (Settlement.claim_cost_for) and, outside the home
 ##    valley, the coins (SimCommands.claim_coins);
@@ -57,6 +57,15 @@ static func contents_line(sim, s: Vector2i) -> String:
 	if int(c["trees"]) > 0 or int(c["bushes"]) > 0:
 		parts.append("regrows")
 	return " · ".join(parts)
+
+## The same as pictures with a number for the first page of the card.
+static func facts(sim, s: Vector2i) -> Array:
+	var c := contents(sim, s)
+	var out: Array = []
+	for entry in [["wood", int(c["wood"])], ["scrap", int(c["piles"])], ["food", int(c["bushes"])]]:
+		if entry[1] > 0:
+			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
+	return out
 
 ## A find, the road toward a village, or a nest in or next to the section (one line each, nearest first).
 static func nearby_lines(world, s: Vector2i) -> Array:
@@ -146,13 +155,14 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	var seen: bool = town.is_revealed(s)
 	var info: Array = Settlement.region_info(s) if seen else ["Unexplored land", "Walk there to lift the fog"]
 	var lines: Array = []
+	var more: Array = []
 	if seen:
-		lines.append(contents_line(sim, s))
+		more.append(contents_line(sim, s))
 		lines.append_array(nearby_lines(world, s))
 	if round_trip < 0.0 and seen:
 		round_trip = Hubs.round_trip(sim, Valley.section_center(s))
 	var far: bool = round_trip > Hubs.ring_seconds(world.config)
-	var model := {"title": "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else [], "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if town.owned.has(s):
 		model["badge"] = "Yours"
 		if far:
@@ -160,17 +170,28 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 		return model
 	if not Valley.valid_section(s):
 		return model
-	lines.append(cost_line(world, s))
-	var steps := checklist_lines(world, s)
+	more.append(cost_line(world, s))
 	if first_blocker(world, s) == "":
-		lines.append("✓ Ready: tap Claim this land.")
+		more.append("✓ Ready: tap Claim this land.")
 	else:
-		lines.append_array(steps)
+		# The first page names the next step only.
+		var steps := checklist_lines(world, s)
+		if first_blocker(world, s) == "goods":
+			# What is short as pictures; the reserves behind it are explained on the second page.
+			var price: Dictionary = town.cost("claim")
+			for good in price:
+				var have: int = sim.inventory.available(good)
+				if have < int(price[good]):
+					model["chips"].append({"good": good, "text": "%d/%d" % [have, int(price[good])]})
+			more.append(steps[0])
+		else:
+			lines.append(steps[0])
+		more.append_array(steps.slice(1))
 		# Only goods (or coins) are missing: what the town saves for, or "Saving after houses are stocked".
 		if town.claim_gates_clear(s, world.faction.first_assigned):
 			var saving: String = ProductionMap.claim_saving_line(sim)
 			if saving != "":
-				lines.append(saving)
+				more.append(saving)
 	if far:
 		lines.append("Far from storage (%d s): goods will be slow" % roundi(round_trip))
 	if seen and town.adjacent(s):

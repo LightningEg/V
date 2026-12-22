@@ -1,9 +1,8 @@
 extends RefCounted
 ## Stage 2 (one map): camera, overview and map glue moved out of bootstrap_world.gd. The master 6.11
-## overview is the town map: the bottom-bar Map button (internal key "valley", kept for saved reveal
-## sets and the teaching step) opens it, a map layer (scripts/ui/map_layer.gd) draws sections, nests,
+## overview is the town map: a tap on the mini map opens it (internal key "valley"), a map layer (scripts/ui/map_layer.gd) draws sections, nests,
 ## villages, finds and storage with a legend, and a tap opens the Card for what is there: a section
-## (with [Claim this land]), a village (read-only) or a nest. Tapping Map again, pinching in, moving the
+## (with [Claim this land]), a village (read-only) or a nest. Tapping the small map button again, pinching in, moving the
 ## hero or tapping the hero leaves it. View and input glue only: every change is a sim command.
 const MapLayer = preload("res://scripts/ui/map_layer.gd")
 const CardData = preload("res://scripts/ui/card_data.gd")
@@ -29,8 +28,12 @@ func setup(world) -> void:
 func map_open(world) -> bool:
 	return world.overview.active and not (world.build_mode != null and world.build_mode.active)
 
-## The Map button: open the map (closing any sheet), or leave it.
+## The mini map button: open the map as wide as it goes (closing any sheet), or leave it.
 func toggle(world) -> void:
+	if world.build_mode != null and world.build_mode.active:
+		return # placing already uses the wide view
+	if world.encounter_active and not map_open(world):
+		return # in a fight the hero stays in sight
 	if map_open(world):
 		set_overview(world, false, true)
 	else:
@@ -40,6 +43,8 @@ func toggle(world) -> void:
 			world.hud.close_menu()
 		if world.management_open:
 			world.set_management(false)
+		# The mini map already shows 48 m, so the Map opens at its widest.
+		world.overview.size = world.overview.max_size()
 		set_overview(world, true, true)
 	world._update_hud()
 
@@ -61,10 +66,8 @@ func set_overview(world, on: bool, smooth: bool = false) -> bool:
 		if not overview_unlocked(world) or world.overview.active:
 			return world.overview.active
 		world.overview.enter(world.sim.hero.position)
-		world.notice = "Map · tap land, a village or a nest · pinch in or tap Map to return."
 	elif world.overview.active:
 		world.overview.leave()
-		world.notice = "Following your hero."
 		if str(world.selection.get("type", "")) in MAP_CARDS and str(world.selection.get("type", "")) != "goal":
 			world.selection = {}
 			world._refresh_selection()
@@ -86,7 +89,6 @@ func camera_zoom(world, factor: float) -> void:
 	if not world.overview.active:
 		# The map left by itself (pinched in past its minimum): ease back down to the hero.
 		world.camera_rig.distance = world.camera_rig.distance_max
-		world.notice = "Following your hero."
 
 ## Two-finger pinch: fingers together zoom out (enters the Map), apart zoom in.
 func input(world, event: InputEvent) -> void:
@@ -183,6 +185,8 @@ func card_action(world, id: String) -> bool:
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()
+	if str(sel["type"]) == "village" and id == "trade":
+		world.set_management(true, "routes")
 	# Stage 3 (M5-01): the goal card's Swap buttons (any ambition, any time).
 	if str(sel["type"]) == "goal" and id.begins_with("ambition_swap_"):
 		var swapped: Dictionary = world._run_command({"cmd": "ambitions", "action": "swap", "slot": int(id.trim_prefix("ambition_swap_"))})
@@ -192,12 +196,24 @@ func card_action(world, id: String) -> bool:
 		world._refresh_selection()
 	return true
 
-## Per HUD tick: the map layer, the Map button state, trader routes, and the bottom third kept clear
+var _legend_seen := false
+
+## Per HUD tick: the map layer, the mini map button, trader routes, and the bottom third kept clear
 ## (joystick, context buttons and the interaction pill hide while the Map is open).
 func refresh(world) -> void:
 	var open := map_open(world)
 	world.hud.map_open = open
+	world.hud.mini_map.set_open(open)
 	world.map_layer.refresh(world, open, world.hud.navigation_height())
+	if open:
+		_legend_seen = true
+	elif _legend_seen:
+		# The signs are explained the first time; after that they wait behind "?".
+		_legend_seen = false
+		world.ui_progress.revealed["map_legend"] = true
+		world.map_layer.legend_folded = true
+	if not open and not _legend_seen and world.ui_progress.has("map_legend"):
+		world.map_layer.legend_folded = true
 	world.mobile.joystick.visible = not open
 	if open:
 		world.mobile.joystick.set_enabled(false)

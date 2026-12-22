@@ -1,7 +1,7 @@
 extends RefCounted
 ## "What's needed from me" (owner, 2026-12-22): everything in the town that is stuck right now, each with one
 ## plain way out. Facts only and pull-based (free play stays the default): nothing here sets a goal, changes the
-## game or fixes itself. Shown as Facts → Needs, with the top line on the HUD.
+## game or fixes itself. Shown as Town → Needs, with their number on the HUD chip and marks on the mini map.
 ## A row: {key, text, fix, rank, good?, open? (a tab), act? ("store"), point?}. Lower rank = more urgent.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
@@ -16,10 +16,11 @@ var _since: Dictionary = {}
 var _rows: Array = []
 var _tick := -1000
 
-## The rows to show now. Re-read about twice a second; the result is kept in between.
-func rows(sim) -> Array:
+## The rows to show now. Reading every machine and house takes over a millisecond, so the chip and the mini map look
+## every 2 seconds (`max_age` in ticks); the open list twice a second.
+func rows(sim, max_age := 20) -> Array:
 	var now: int = sim.clock.ticks
-	if now >= _tick and now - _tick < 5:
+	if now >= _tick and now - _tick < max_age:
 		return _rows
 	if now < _tick:
 		_since.clear()

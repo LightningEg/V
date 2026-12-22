@@ -42,23 +42,21 @@ const HERO_PACK_BONUS := [0, 8, 16, 28]
 var gear_store: Dictionary = {}
 var hero_pack := 0
 
-const TRAIT_COSTS := [{"wood": 6, "scrap": 4}, {"planks": 4, "tools": 1}]
+## Hero training became skills (owner, 2026-12-22). The save keeps these three keys, always 0 now.
 var traits := {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}
+## Set by sim_skills: Big bag, Light feet, Long arms.
+var extra_slots := 0
+var swift := false
+var long_arms := false
+const SWIFT_WALK := 1.14
+const SWIFT_GATHER := 1.2
+const LONG_REACH := 1.5
 
-func trait_bonus(id: String) -> float:
-	return 0.1 * int(traits[id])
-
-func train(id: String) -> bool:
-	if not traits.has(id) or int(traits[id]) >= TRAIT_COSTS.size():
-		last_result = "No further rank available."
-		return false
-	if not ledger.transact(TRAIT_COSTS[traits[id]], {}):
-		last_result = "Insufficient surplus resources."
-		return false
-	traits[id] += 1
+func set_skills(slots: int, light_feet: bool, arms: bool) -> void:
+	extra_slots = slots
+	swift = light_feet
+	long_arms = arms
 	ledger.cargo_capacity = bag_capacity(bag)
-	last_result = "%s · rank %d learned" % [id.capitalize(), traits[id]]
-	return true
 
 func gear_count(item: String) -> int:
 	return int(gear_store.get(item, 0))
@@ -91,7 +89,7 @@ func equip_hero_pack() -> bool:
 
 func bag_capacity(profile: String) -> int:
 	var base := int(cfg["player"]["backpack_capacity"]) if profile=="standard" else int(cfg["strategy"]["hauler_capacity"])
-	return base + int(HERO_PACK_BONUS[hero_pack]) + 5 * int(traits["packing"])
+	return base + int(HERO_PACK_BONUS[hero_pack]) + extra_slots
 
 func reserve_cap(profile: String = "") -> int:
 	var selected := bag if profile.is_empty() else profile
@@ -185,14 +183,19 @@ func profile() -> Dictionary:
 	return {"kind":"melee","reach":float(c["melee_range"]),"arc":float(c["melee_arc_degrees"]),"damage":int(c["melee_damage"]),"cooldown":float(c["swing_seconds"])}
 
 ## Owner, 2026-12-22: the hero starts slower, so the upgrades matter. The personal tool wins back the old
-## gathering speed and two ranks of fieldcraft the old walking speed.
-const FIELDCRAFT_WALK := 0.07
-
+## gathering speed and Light feet the old walking speed.
 func movement_speed() -> float:
-	return float(cfg["player"]["move_speed"]) * (1.0 + FIELDCRAFT_WALK * int(traits["fieldcraft"])) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
+	return float(cfg["player"]["move_speed"]) * (SWIFT_WALK if swift else 1.0) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
 
 func gather_interval() -> float:
-	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (1.0 + trait_bonus("fieldcraft"))
+	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (SWIFT_GATHER if swift else 1.0)
+
+## Units the hero takes from each tree, pile or bush with one swing, and how much further he reaches.
+func swing_units() -> int:
+	return int(cfg["gather"]["units_per_target"]) * (2 if long_arms else 1)
+
+func swing_reach() -> float:
+	return float(cfg["gather"]["radius"]) * (LONG_REACH if long_arms else 1.0)
 
 func work_interval() -> float:
 	return float(cfg["workers"]["work_seconds"])*(float(cfg["strategy"]["logistics_factor"]) if unlocked["logistics"] else 1.0)

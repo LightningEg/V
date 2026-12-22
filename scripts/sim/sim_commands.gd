@@ -39,14 +39,20 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					done = sim.neighbors.buy(id, good, qty)
 				"sell":
 					done = sim.neighbors.sell(id, good, qty)
-				"request":
-					done = sim.neighbors.fulfil_request(id)
 				"blueprint":
 					done = sim.neighbors.buy_blueprint(id, str(command.get("building", "")))
+				"hint":
+					# Open map on the Trade sheet: the way to the nearest village shows on both maps.
+					sim.neighbors.hinted = true
+					done = {"ok": true, "reason": ""}
 				_:
 					done = {"ok": false, "reason": "Unknown trade action."}
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"order":
+			_order(sim, command, result)
+		"skills":
+			_skills(sim, command, result)
 		"market":
 			_market(sim, command, result)
 		"army":
@@ -125,11 +131,6 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 	var cell: Vector2i = c.get("cell", Vector2i.ZERO)
 	var success := false
 	match action:
-		"train":
-			if not sim.in_safe_zone() or sim.combat_active:
-				strategy.last_result = "Return to HQ to train."
-			else:
-				success = strategy.train(id)
 		"upgrade":
 			success = strategy.buy(id, settlement.has_workbench())
 		"equip":
@@ -262,6 +263,38 @@ static func _feast(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = percent > 0
 			result["reason"] = "" if percent > 0 else "Nothing is ready yet."
 
+## Village orders: {action: "accept", id, on} | "pick" | "swap" | "give" | {action: "route", id, trader}.
+static func _order(sim, c: Dictionary, result: Dictionary) -> void:
+	var id := str(c.get("id", ""))
+	var done := {"ok": false, "reason": "Unknown order action."}
+	match str(c.get("action", "")):
+		"accept":
+			done = sim.village_orders.accept(id, bool(c.get("on", true)))
+		"pick":
+			done = sim.village_orders.pick(id)
+		"swap":
+			done = sim.village_orders.swap(id)
+		"give":
+			done = sim.village_orders.give(id)
+		"route":
+			var trader := int(c.get("trader", -1))
+			done = sim.village_orders.route(id, trader)
+			if done["ok"]:
+				_event(result, "worker_changed", {"id": trader})
+	result["ok"] = done["ok"]
+	result["reason"] = done["reason"]
+
+## Skills: {action: "learn" | "forget", id}.
+static func _skills(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown skills action."}
+	match str(c.get("action", "")):
+		"learn":
+			done = sim.skills.learn(str(c.get("id", "")))
+		"forget":
+			done = sim.skills.forget(str(c.get("id", "")))
+	result["ok"] = bool(done["ok"])
+	result["reason"] = str(done["reason"])
+
 static func _autonomy(sim, c: Dictionary, result: Dictionary) -> void:
 	var autonomy: Autonomy = sim.autonomy
 	var kind := str(c.get("kind", ""))
@@ -350,6 +383,10 @@ static func _hero(sim, c: Dictionary, result: Dictionary) -> void:
 			var done: Dictionary = HeroWork.fetch_for_stations(sim)
 			result["ok"] = done["ok"]
 			result["reason"] = done["reason"]
+		"fetch_order":
+			var packed: Dictionary = HeroWork.fetch_for_orders(sim)
+			result["ok"] = packed["ok"]
+			result["reason"] = packed["reason"]
 		"deposit", "return_supplies":
 			var stored: Dictionary = HeroWork.deposit(sim) if c.action == "deposit" else HeroWork.return_supplies(sim)
 			result["ok"] = stored["ok"]
@@ -617,21 +654,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			result["ok"] = true
 			result["reason"] = "%s: %s" % [Content.building(sim.config["content"], machine.kind).get("name", machine.kind), machine.special_rules[machine.special]["name"] if machine.special != "" else "no choice"]
 		"recipe":
-			var station_id := str(c.get("station", ""))
-			var recipe_id := str(c.get("recipe", ""))
-			if not sim.stations.has(station_id):
-				result["reason"] = "No such station."
-				return
-			var station = sim.stations[station_id]
-			var recipes: Array = sim.settlement.spec(station.kind).get("recipes", [])
-			if not recipes.has(recipe_id):
-				result["reason"] = "This station cannot make that."
-				return
-			if not station.change_recipe(Content.recipe(sim.config["content"], recipe_id)):
-				result["reason"] = "Empty the station and let it finish before changing its recipe."
-				return
-			result["ok"] = true
-			result["reason"] = "%s now makes %s." % [station.kind.capitalize(), recipe_id.replace("_", " ")]
+			var switched: Dictionary = sim.switch_recipe(str(c.get("station", "")), str(c.get("recipe", "")))
+			result["ok"] = switched["ok"]
+			result["reason"] = switched["reason"]
 		"pack":
 			var pid := int(c.get("id", -1))
 			var size := int(c.get("size", 8))
@@ -783,7 +808,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 			if w.workplace == sid:
 				taken += 1
 		# A machine that runs itself keeps nobody busy: level 2 is worth one helper, level 3 none.
-		var wanted := int(station.spots) if station.auto_rate <= 0.0 else (1 if station.own_rate() < 1.0 else 0)
+		var wanted := int(station.spots) if station.base_auto <= 0.0 else (1 if station.own_rate() < 1.0 else 0)
 		maker_spots += maxi(0, wanted - taken)
 	var open_sites: int = mini(sim.site_ids().size(), 2)
 	var carry_places: int = stations + sim.housing.house_ids().size()

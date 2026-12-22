@@ -170,31 +170,24 @@ func _stall_in_trade_sheet() -> void:
 	if sell != null:
 		sell.pressed.emit()
 	check(nb.coins == coins_before + paid and int(sim.inventory.cargo_snapshot().get("planks", 0)) == 0 and int(nb.places["greenrow"]["stock"]["planks"]) == planks_stock + 4, "selling all 4 planks pays %d coins and moves the 4 planks (conserved)" % paid)
-	# A request given from the section pays coins and friendship together.
-	nb.add_friendship("greenrow", 150)
-	nb.on_day()
-	check(nb.requests.has("greenrow"), "fixture: Greenrow asks for something")
-	var req: Dictionary = nb.requests["greenrow"].duplicate()
-	var reward: Dictionary = nb.request_reward("greenrow")
+	# An order given from the section pays coins at once, and friendship and the gift with the last unit.
+	sim.village_orders.open["greenrow"] = {"lines": [{"good": "planks", "need": 6, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
 	world._update_hud()
-	var said := ""
-	for label in stall.request_box.find_children("*", "Label", true, false):
-		said += (label as Label).text + " "
-	check(said == "Wants %d → +%d +%d " % [req["qty"], reward["coins"], reward["friendship"]], "the stall shows the request as amounts and rewards (%s)" % said)
-	check(panel.requests_box.find_child("Request_greenrow", true, false) == null, "and it is not listed twice")
-	var give := find_button(stall.request_box, "Give")
-	check(give != null and give.disabled, "without the goods the request's Give is off")
+	var give := find_button(stall, "Give")
+	check(give != null and give.disabled, "without the goods the order's Give is off")
+	check(find_button(stall, "Pause") != null and stall.order_box.find_child("Swap", true, false) != null, "at the stall an accepted order can be paused or changed too")
 	var pts_before: int = nb.friend_points("greenrow")
 	coins_before = nb.coins
-	var refused: Dictionary = world.neighbor_trade("request", "greenrow", "", 1)
-	check(not refused["ok"] and nb.coins == coins_before and nb.friend_points("greenrow") == pts_before and nb.requests.has("greenrow"), "a refused request changes nothing")
-	sim.inventory.accept_cargo({str(req["good"]): int(req["qty"])})
+	var refused: Dictionary = world._run_command({"cmd": "order", "action": "give", "id": "greenrow"})
+	check(not refused["ok"] and nb.coins == coins_before and nb.friend_points("greenrow") == pts_before and sim.village_orders.open.has("greenrow"), "a refused Give changes nothing")
+	sim.inventory.accept_cargo({"planks": 6})
+	var each: int = sim.village_orders.unit_pay("greenrow", "planks")
 	world._update_hud()
-	give = find_button(stall.request_box, "Give")
+	give = find_button(stall, "Give")
 	check(give != null and not give.disabled, "carrying the goods enables Give")
 	if give != null:
 		give.pressed.emit()
-	check(not nb.requests.has("greenrow") and nb.coins == coins_before + int(reward["coins"]) and nb.friend_points("greenrow") == pts_before + int(reward["friendship"]) and int(sim.inventory.cargo_snapshot().get(str(req["good"]), 0)) == 0, "Give hands over %d %s and pays %d coins and %d friendship at once" % [req["qty"], req["good"], reward["coins"], reward["friendship"]])
+	check(not sim.village_orders.open.has("greenrow") and nb.coins == coins_before + 6 * each and nb.friend_points("greenrow") == pts_before + 18 and int(sim.village_orders.gifts.get("sunflower", 0)) == 1 and int(sim.inventory.cargo_snapshot().get("planks", 0)) == 0, "Give hands over 6 planks and pays %d coins each, 18 friendship and a gift" % each)
 	# Walking away hides the section; the sheet stays on the routes.
 	sim.hero.teleport(Vector3(0, sim.hero.position.y, 4))
 	world.player.position = sim.hero.position

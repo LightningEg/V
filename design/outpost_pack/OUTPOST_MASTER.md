@@ -378,7 +378,7 @@ Each system lists its purpose, the rules the player sees, numbers, feedback and 
 | 2 Friendly | **150** | Timberhold: **lumber cart blueprint** (Hauler pack +50% on its routes). Greenrow: **farm blueprint** (moved here from coins) + **seed stock** (farms +20%). Ashforge: **smelter blueprint** at half price + **tools on sale**. Migrants start (1 every **4** days). |
 | 3 Trusted | **500** | Prices one band better; migrants every **2** days |
 
-- **Requests (from Friendly, optional, no expiry):** "Greenrow would love 10 planks: +40 friendship, +30 coins." One open request per village. Ignore freely. (Daily wishes merged into this, 2026-12-08.)
+- *Replaced by big village orders (owner, 2026-12-22, see logs/01).* **Requests (from Friendly, optional, no expiry):** "Greenrow would love 10 planks: +40 friendship, +30 coins." One open request per village. Ignore freely. (Daily wishes merged into this, 2026-12-08.)
 - **Three ways to trade:** the hero at a stall, Traders on routes, village requests. Caravans removed.
 - **Direction hint:** before a village is found, a wanderer arriving at HQ says where one lies ("I came from the east. Farmers live there.") as a toast and a soft arrow on the Valley map.
 

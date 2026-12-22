@@ -1,9 +1,11 @@
 extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
+## First page: what you would tap for. The rest waits behind More.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
 
 static func name_of(kind: String) -> String:
@@ -37,12 +39,14 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
 		var filter: Array = inv.holder_filter(hid)
 		if not filter.is_empty():
-			model["lines"].append("Only " + ", ".join(filter))
+			model["more_lines"].append("Only " + ", ".join(filter))
 		if kind == "drop_point":
-			model["lines"].append(cart_line(sim, hid))
+			# Only a cart that cannot unload is news.
+			var stuck: bool = sim.carts.carts.has(hid) and bool(sim.carts.carts[hid]["blocked"])
+			model["lines" if stuck else "more_lines"].append(cart_line(sim, hid))
 		else:
 			# M4-12 hub card: what the hub holds and which buildings use it (it is their nearest hub).
-			model["lines"].append(hub_holds_line(world, hid))
+			model["more_lines"].append(hub_holds_line(world, hid))
 			model["more_lines"].append(Hubs.users_line(sim, hid))
 	elif sim.housing.is_house(b):
 		_house(world, model, b)
@@ -53,13 +57,16 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		var cost: Dictionary = town.cost(kind, next_level)
 		for g in cost:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
-		model["chips_label"] = "Cost"
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
-		model["chips_note"] = "Level %d %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
+		var note := "Level %d %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		if sim.stations.has(sid) and sim.stations[sid].special == "alone":
-			model["chips_note"] = "Level %d is twice as fast" % next_level
-		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true})
+			note = "Level %d is twice as fast" % next_level
+		model["more_lines"].append(note)
+		# While the card asks for a choice, the next level waits behind More.
+		var asking: bool = model["tiles"].any(func(t): return str(t["id"]).begins_with("special_") and not bool(t.get("more", false)))
+		model["chips_more"] = asking
+		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true, "more": asking})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
 	return model
 
@@ -100,16 +107,11 @@ static func hub_holds_line(world, hid: String) -> String:
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim
 	var content: Dictionary = world.config["content"]
-	var recipes: Array = world.settlement.spec(st.kind).get("recipes", [])
-	if recipes.size() > 1:
-		var empty: bool = st.input_total() == 0 and st.output_total() == 0 and st.progress == 0.0
-		model["steppers"].append({"id":"recipe", "label":"Recipe", "text":name_of(st.recipe_id), "can_minus":empty, "can_plus":empty})
-		if not empty:
-			model["more_lines"].append("Empty the machine to switch what it makes")
+	_recipes(model, sim, st)
 	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
-	var choosing := _specials(model, st)
-	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": st.recipe_in.is_empty()})
-	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": st.output_total() == 0})
+	_specials(model, st)
+	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": true})
+	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": true})
 	var names: PackedStringArray = []
 	for w in sim.workers:
 		if (w.job.get("type") == "operate" and w.job.get("station") == sid) or w.workplace == sid:
@@ -118,24 +120,25 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	model["steppers"].append({"id": "staff", "label": "Makers", "text": "%d/%d" % [taken, st.spots], "can_minus": taken > 0, "can_plus": taken < st.spots})
 	if not names.is_empty():
 		model["more_lines"].append(", ".join(names))
-	if st.auto_rate > 0.0 and str(st.state) == "working":
-		model["more_lines" if choosing else "lines"].append("Runs by itself" if st.own_rate() >= 1.0 else "Runs by itself at half speed")
+	if st.auto_rate > 0.0:
+		model["more_lines"].append("Runs by itself" if st.own_rate() == 1.0 else "Runs by itself at %d%%" % roundi(st.own_rate() * 100.0))
+	# One line, and only when it does not work; a tap on it says why.
 	if str(st.state) != "working":
-		model["lines"].append(ProductionMap.station_reason(sim, st))
+		model["lines"].append({"text": ProductionMap.station_reason(sim, st), "id": "why"})
 	if not st.recipe_out.is_empty() and sim.inventory.KINDS.has(st.recipe_out.keys()[0]):
 		var product := str(st.recipe_out.keys()[0])
 		var board = sim.job_board
 		var limit: int = board.base_limit(product)
 		var order := int(board.orders.get(product,0))
-		model.steppers.append({"id":"order","label":"Refill up to","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999,"more":order==0})
+		model.steppers.append({"id":"order","label":"Refill up to","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999,"more":true})
 		if order>0:
 			var target: int = board.effective_limit(product)
 			var stored: int = sim.inventory.stock_of(product)
-			model.lines.append("%s · %d stored · target %d" % [name_of(product),stored,target])
+			model.more_lines.append("%s · %d stored · target %d" % [name_of(product),stored,target])
 			if target<order:
-				model.lines.append("Raise the base limit for a larger order.")
+				model.more_lines.append("Raise the base limit for a larger order.")
 			elif target>order:
-				model.lines.append("A building plan needs more.")
+				model.more_lines.append("A building plan needs more.")
 			var missing: PackedStringArray = []
 			var needs: Dictionary = board.order_needs()
 			for good in needs:
@@ -143,15 +146,15 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 					continue
 				var source := ""
 				if good not in board.RAW and not sim.station_ids().any(func(id): return sim.stations[id].recipe_out.has(good)):
-					var makers := ProductionMap.makers(content,good)
+					var makers := ProductionMap.makers(content,good,sim)
 					if not makers.is_empty():
 						source = " (%s or trade)" % name_of(makers[0].building)
 				missing.append("%d %s%s" % [needs[good],good,source])
 			if not missing.is_empty():
-				model.lines.append("All orders need · " + ", ".join(missing))
+				model.more_lines.append("All orders need · " + ", ".join(missing))
 			elif stored<target and sim.inventory.free_storage()==0:
-				model.lines.append("Storage full · free space in Inventory")
-			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order"})
+				model.more_lines.append("Storage is full")
+			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order","more":true})
 		var auto: bool = board.is_auto(product)
 		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
 		# Stage 1: + past the top (the town's storage) is "no limit", the player's choice to store all of it.
@@ -163,17 +166,29 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 
+## Pictures of what this machine can make: a tap switches at once, a locked one opens its skill.
+## One that cannot be anything else shows none.
+static func _recipes(model: Dictionary, sim, st) -> void:
+	var chips: Array = sim.skills.recipe_chips(st)
+	if chips.size() < 2:
+		return
+	model["recipes"] = []
+	for chip in chips:
+		var good := str(chip["good"])
+		var pack: bool = not sim.inventory.KINDS.has(good)
+		model["recipes"].append({"id": ("recipe:" + str(chip["id"])) if chip["open"] else ("open_perk:" + str(chip["perk"])), "good": good, "from": chip["from"],
+			"picked": chip["chosen"], "locked": not chip["open"], "pack": pack, "name": name_of(str(chip["id"]) if pack else good)})
+
 ## What this machine can be from level 2 on. On the first page until the player picked; then the title says it
-## and the choice waits behind More. Returns true while the first page asks.
-static func _specials(model: Dictionary, st) -> bool:
+## and the choice waits behind More.
+static func _specials(model: Dictionary, st) -> void:
 	if not st.can_specialise():
-		return false
+		return
 	for id in st.specials:
 		var rule: Dictionary = st.special_rules[id]
 		model["tiles"].append({"id": "special_" + str(id), "icon": str(rule["icon"]), "title": str(rule["name"]), "text": str(rule["text"]), "picked": st.special == id, "more": st.special != ""})
 	if st.special != "":
 		model["badge"] = "%s · %s" % [model["badge"], st.special_rules[st.special]["name"]]
-	return st.special == ""
 
 ## Feast table: one picture for each dish, how much of it lies there, and what it adds.
 static func _table(sim, model: Dictionary, id: String) -> void:
@@ -212,22 +227,25 @@ static func _house(world, model: Dictionary, b: Dictionary) -> void:
 	for good in need:
 		var have: int = housing.supply_count(id, str(good))
 		var cap: int = maxi(int(need[good]), housing.buffer_cap(b, str(good)))
-		model["bars"].append({"label": str(good).capitalize(), "value": have, "max": cap, "text": "%d/%d" % [have, cap]})
-		if have < int(need[good]):
+		var short: bool = have < int(need[good])
+		# The first page only shows what it lacks.
+		model["bars"].append({"label": str(good).capitalize(), "value": have, "max": cap, "text": "%d/%d" % [have, cap], "more": not short})
+		if short:
 			missing.append(str(good))
 	var residents: int = housing.residents_of(id).size()
-	model["lines"].append("%d of %d beds" % [residents, housing.beds_of(b)])
+	model["facts"] = [{"icon": "bed", "text": "%d/%d" % [residents, housing.beds_of(b)]}]
 	if not missing.is_empty():
-		model["lines"].append("Missing: " + ", ".join(missing))
+		model["lines"].append({"text": "Missing: " + ", ".join(missing), "id": "why"})
 	# What makes life good here, and what would.
 	var extra: float = Comforts.bonus(housing, id)
 	var open: PackedStringArray = []
 	for good in Comforts.goods_for(housing.content, b):
 		if Comforts.enjoys(housing, id, good):
 			continue
-		open.append("%s (%s)" % [str(good).capitalize(), BuildingInfo.source_words(housing.content, good)])
+		open.append("%s (%s)" % [str(good).capitalize(), BuildingInfo.source_words(housing.content, good, world.sim)])
 	if extra > 0.0:
-		model["lines"].append("♥ %s: +%d%% work" % [", ".join(PackedStringArray(Comforts.enjoyed(housing, id))).capitalize(), roundi(extra * 100.0)])
+		model["facts"].append({"icon": "heart", "text": "+%d%% work" % roundi(extra * 100.0), "tint": Kit.HEART})
+		model["more_lines"].append("Enjoys: " + ", ".join(PackedStringArray(Comforts.enjoyed(housing, id))))
 	if not open.is_empty():
 		model["more_lines"].append("Would enjoy: " + ", ".join(open))
 
@@ -245,22 +263,25 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 	var doing := str(w.state).capitalize()
 	if str(w.wait_reason) != "":
 		doing = "Waiting: %s" % str(w.wait_reason)
+	elif w.task == "operator" and sim.stations.has(str(w.job.get("station", ""))):
+		doing = name_of(sim.stations[str(w.job["station"])].kind)
 	elif w.task != "":
 		doing = "%s · %s" % [doing, str(w.task)]
-	var lines: Array = ["%s · %s" % [name_of(job), doing]]
+	var lines: Array = [{"text": "%s · %s" % [name_of(job), doing], "id": "why"}]
+	var more: Array = []
 	var cosy: float = Comforts.bonus(sim.housing, w.house_id)
 	if cosy > 0.0:
-		lines.append("♥ Good home: +%d%% work" % roundi(cosy * 100.0))
+		more.append("Good home: +%d%% work" % roundi(cosy * 100.0))
 	if sim.feast.percent() > 0:
-		lines.append("♥ Feast: +%d%%" % sim.feast.percent())
+		more.append("Feast: +%d%%" % sim.feast.percent())
 	if w.workplace != "":
-		lines.append("Pinned to %s" % str(w.workplace).replace("_", " "))
+		more.append("Pinned to %s" % str(w.workplace).replace("_", " "))
 	if w.health_status != "healthy":
 		lines.append(name_of(str(w.health_status)))
-	var model := {"title": w.person_name if w.person_name != "" else "Worker R%d" % (id + 1), "badge": str(w.tier).capitalize(), "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": w.person_name if w.person_name != "" else "Worker R%d" % (id + 1), "badge": str(w.tier).capitalize(), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if trait_name != "":
-		model["lines"].insert(0, trait_name)
-	model["buttons"].append({"id": "pin_cancel" if pin_pending else "pin_person", "caption": "Tap a building…" if pin_pending else "Pin to building", "primary": false})
+		more.insert(0, trait_name)
+	model["buttons"].append({"id": "pin_cancel" if pin_pending else "pin_person", "caption": "Tap a building…" if pin_pending else "Pin to building", "primary": false, "more": not pin_pending})
 	return model
 
 ## Field card: "Wood field · 64/120 · full again in ~2 days".
@@ -299,7 +320,7 @@ static func cost_words(cost: Dictionary) -> String:
 static func section(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	return SectionCard.model(world, s, round_trip)
 
-## Village card (read-only): name, type, friendship, what is cheap there, what they want, the open request.
+## Village card: name, hearts and what it asks for; what it sells and wants waits behind More.
 static func village(world, id: String) -> Dictionary:
 	var nb = world.sim.neighbors
 	if not nb.places.has(id):
@@ -307,9 +328,6 @@ static func village(world, id: String) -> Dictionary:
 	if not nb.found(id):
 		return {"title": "SOMEONE LIVES HERE", "lines": ["Walk there to meet them."], "bars": [], "steppers": [], "chips": [], "buttons": []}
 	var d: Dictionary = nb.def(id)
-	var level: int = nb.friend_level(id)
-	var next: String = ("%d/%d" % [nb.friend_points(id), nb.friend_points(id) + nb.friend_next(id)]) if level < 2 else str(nb.friend_points(id))
-	var title := "%s · %s · %s %s (%s)" % [str(d["name"]).to_upper(), str(d.get("trait", "")), nb.friend_pips(id), nb.level_name(level), next]
 	var stock: Dictionary = nb.places[id].get("stock", {})
 	var sells: PackedStringArray = []
 	for good in d.get("sells", {}):
@@ -320,15 +338,19 @@ static func village(world, id: String) -> Dictionary:
 	for good in d.get("wants", {}):
 		if ReleaseGate.good_shown(world.sim, str(good)):
 			wants.append(str(good))
-	var lines: Array = []
+	var more: Array = [str(d.get("trait", ""))]
 	if not sells.is_empty():
-		lines.append("Sells " + " · ".join(sells))
+		more.append("Sells " + " · ".join(sells))
 	if not wants.is_empty():
-		lines.append("Wants " + ", ".join(wants))
-	var request: String = nb.request_text(id)
-	if request != "":
-		lines.append(request)
-	return {"title": title, "lines": lines, "bars": [], "steppers": [], "chips": [], "buttons": []}
+		more.append("Wants " + ", ".join(wants))
+	var opened: bool = nb.opened(id)
+	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk to its stall to trade."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var order: Dictionary = world.sim.village_orders.view(id)
+	if not order.is_empty():
+		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "gift": str(order["gift"]), "gift_color": str(world.sim.village_orders.gift_def(order["gift"]).get("color", "#ffffff")), "gifts": int(order["gifts"]), "coins": int(order["coins"])}
+	if opened:
+		model["buttons"].append({"id": "trade", "caption": "Trade", "primary": true})
+	return model
 
 ## Nest strength (master 4.10 / M5-03): points = Σ ceil(2·hp / walker hp) over the living infected.
 static func nest_points(world, nest: Dictionary) -> int:

@@ -276,6 +276,105 @@
       },
       "work_seconds": 48.0,
       "min_tier": "engineers"
+    },
+    {
+      "id": "fuel_slow",
+      "station": "kiln",
+      "inputs": {
+        "wood": 3
+      },
+      "outputs": {
+        "fuel": 2
+      },
+      "work_seconds": 36.0,
+      "min_tier": "survivors",
+      "skill": [
+        "m_slow"
+      ],
+      "replaces": "fuel"
+    },
+    {
+      "id": "metal_scrap",
+      "station": "smelter",
+      "inputs": {
+        "scrap": 4
+      },
+      "outputs": {
+        "metal": 1
+      },
+      "work_seconds": 40.0,
+      "min_tier": "settlers",
+      "skill": [
+        "g_melt"
+      ]
+    },
+    {
+      "id": "medicine_broth",
+      "station": "herb_garden",
+      "inputs": {
+        "water": 2,
+        "food": 2
+      },
+      "outputs": {
+        "medicine": 2
+      },
+      "work_seconds": 56.0,
+      "min_tier": "settlers",
+      "skill": [
+        "g_broth",
+        "f_broth"
+      ]
+    },
+    {
+      "id": "steel",
+      "station": "smelter",
+      "inputs": {
+        "metal": 2,
+        "fuel": 1
+      },
+      "outputs": {
+        "steel": 1
+      },
+      "work_seconds": 56.0,
+      "min_tier": "settlers",
+      "skill": [
+        "m_steel",
+        "f_steel"
+      ]
+    },
+    {
+      "id": "components_steel",
+      "station": "electronics_lab",
+      "inputs": {
+        "steel": 1,
+        "scrap": 2
+      },
+      "outputs": {
+        "components": 2
+      },
+      "work_seconds": 80.0,
+      "min_tier": "engineers",
+      "skill": [
+        "m_steel",
+        "f_steel"
+      ]
+    },
+    {
+      "id": "furniture",
+      "station": "workshop",
+      "inputs": {
+        "planks": 3,
+        "cloth": 1
+      },
+      "outputs": {
+        "furniture": 1
+      },
+      "work_seconds": 56.0,
+      "min_tier": "settlers",
+      "skill": [
+        "m_furn",
+        "t_furn"
+      ]
     }
   ]
 }

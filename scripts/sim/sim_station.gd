@@ -18,7 +18,20 @@ var point := Vector3.ZERO
 var footprint := Rect2()
 var spots := 1
 ## How many Makers this machine is worth with nobody there (0, 0.5, 1). From the building's level.
+var base_auto := 0.0
+## The same with the skills Self-starters and Big works. Ask base_auto for "is it a level 2 machine".
 var auto_rate := 0.0
+## Some level of this building runs by itself (only those get the skill rates).
+var can_run_alone := false
+## Skills (set by sim_skills, not saved here): Self-starters, Big works, Both ways, Fine works.
+var early := false
+var mass := false
+var both := false
+var extra := false
+const EARLY_RATE := 0.25
+const MASS_RATE := 0.5
+## Goods Fine works makes more of.
+const FINE_GOODS := ["tools", "components", "clothes", "steel", "furniture"]
 var work_seconds := 2.0
 ## The player's choice for this machine from level 2 on (buildings.json `specials`): "fast" works quicker,
 ## "thrifty" needs no goods for every third batch, "alone" does twice as much by itself. "" = none.
@@ -46,7 +59,7 @@ var cycles := 0
 ## empty until the first midnight after load, so the bar shows nothing until a whole day has been seen.
 var day_base: Dictionary = {}
 var yesterday: Dictionary = {}
-## Units made per output good (audit: equals cycles x recipe output).
+## Units made per output good, over every recipe this machine ever ran.
 var produced: Dictionary = {}
 ## Scrap-like goods turned into products (audit: inputs consumed by recipes).
 var consumed: Dictionary = {}
@@ -66,6 +79,7 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 	station.footprint = building["rect"]
 	station.specials = spec.get("specials", [])
 	station.special_rules = config["content"]["buildings"].get("specials", {})
+	station.can_run_alone = spec["levels"].any(func(row): return float(row.get("auto", 0.0)) > 0.0)
 	return station
 
 static func specials_problem(content: Dictionary) -> String:
@@ -89,7 +103,25 @@ static func specials_problem(content: Dictionary) -> String:
 	return ""
 
 func _rule(key: String, usual: float) -> float:
+	if both and can_specialise():
+		for choice in specials:
+			if special_rules[choice].has(key):
+				return float(special_rules[choice][key])
+		return usual
 	return float(special_rules[special].get(key, usual)) if special != "" else usual
+
+## The skills that change how a machine runs. What lies in it and the batch in work stay as they are.
+func set_skills(self_starters: bool, big_works: bool, both_ways: bool, fine_works: bool) -> void:
+	early = self_starters
+	mass = big_works
+	both = both_ways
+	extra = fine_works
+	_refresh_auto()
+
+func _refresh_auto() -> void:
+	auto_rate = base_auto
+	if can_run_alone:
+		auto_rate += (EARLY_RATE if early and base_auto <= 0.0 else 0.0) + (MASS_RATE if mass else 0.0)
 
 func speed() -> float:
 	return _rule("speed", 1.0)
@@ -107,7 +139,7 @@ func input_share() -> float:
 	return (every - 1.0) / every if every > 0.0 else 1.0
 
 func can_specialise() -> bool:
-	return not specials.is_empty() and auto_rate > 0.0
+	return not specials.is_empty() and base_auto > 0.0
 
 ## Free and any time. What lies in the machine and the batch in work stay as they are.
 func set_special(choice: String) -> bool:
@@ -115,7 +147,8 @@ func set_special(choice: String) -> bool:
 		return false
 	if choice != special:
 		special = choice
-		spared = 0
+		if not both:
+			spared = 0
 	return true
 
 func configure(station_id: String, building_kind: String, building_anchor: Vector2i, access: Vector3, level: Dictionary, recipe: Dictionary, reach_distance: float) -> void:
@@ -131,22 +164,28 @@ func configure(station_id: String, building_kind: String, building_anchor: Vecto
 	recipe_out = {}
 	input = {}
 	output = {}
-	consumed = {}
 	for good in recipe["inputs"]:
 		recipe_in[good] = int(recipe["inputs"][good])
 		input[good] = 0
-		consumed[good] = 0
+		consumed[good] = int(consumed.get(good, 0)) # what it used and made before stays counted
 	for good in recipe["outputs"]:
 		recipe_out[good] = int(recipe["outputs"][good])
 		output[good] = 0
 	apply_level(level)
+
+## Everything was taken out (sim_world.switch_machines put it away); the batch in work is given up.
+func empty() -> void:
+	for pile in [input, output]:
+		for good in pile:
+			pile[good] = 0
+	progress = 0.0
 
 ## Switch to another recipe of the same station. Only allowed while the station is completely
 ## empty and idle, so no good is ever stranded or converted by the switch.
 func change_recipe(recipe: Dictionary) -> bool:
 	if input_total() > 0 or output_total() > 0 or progress > 0.0:
 		return false
-	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity, "auto": auto_rate}
+	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity, "auto": base_auto}
 	var keep_facts := facts.duplicate()
 	var keep_cycles := cycles
 	configure(id, kind, anchor, point, level, recipe, reach)
@@ -155,13 +194,27 @@ func change_recipe(recipe: Dictionary) -> bool:
 	cycles = keep_cycles
 	return true
 
+## The same machine with a better recipe for the same goods (Slow burn): nothing leaves it, and the batch in
+## work keeps its share.
+func replace_recipe(recipe: Dictionary) -> void:
+	var share := progress / work_seconds
+	recipe_id = str(recipe["id"])
+	min_tier = str(recipe.get("min_tier", "survivors"))
+	work_seconds = float(recipe["work_seconds"])
+	progress = share * work_seconds
+	for good in recipe["inputs"]:
+		recipe_in[good] = int(recipe["inputs"][good])
+	for good in recipe["outputs"]:
+		recipe_out[good] = int(recipe["outputs"][good])
+
 ## Upgrade (or initial) level data. Buffers and spots only ever grow, contents are kept.
 func apply_level(level: Dictionary) -> void:
 	spots = int(level["spots"])
 	input_capacity = int(level["input_capacity"])
 	output_capacity = int(level["output_capacity"])
-	auto_rate = float(level.get("auto", 0.0))
-	if auto_rate <= 0.0:
+	base_auto = float(level.get("auto", 0.0))
+	_refresh_auto()
+	if base_auto <= 0.0:
 		special = ""
 		spared = 0
 
@@ -220,10 +273,21 @@ func has_inputs() -> bool:
 			return false
 	return true
 
+## One more of a fine good from every second batch (Fine works); `batch` counts from 0.
+func _bonus(good: String, batch: int) -> int:
+	return 1 if extra and batch % 2 == 1 and FINE_GOODS.has(good) else 0
+
+## Units of a good made by the batches from number `from` on.
+func made_since(from: int, good: String) -> int:
+	var total := (cycles - from) * int(recipe_out.get(good, 0))
+	for batch in range(from, cycles):
+		total += _bonus(good, batch)
+	return total
+
 func output_fits() -> bool:
 	var add := 0
 	for good in recipe_out:
-		add += int(recipe_out[good])
+		add += int(recipe_out[good]) + _bonus(good, cycles)
 	return output_total() + add <= output_capacity
 
 ## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
@@ -253,8 +317,9 @@ func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, t
 					input[good] = int(input[good]) - int(recipe_in[good])
 					consumed[good] = int(consumed.get(good, 0)) + int(recipe_in[good])
 			for good in recipe_out:
-				output[good] = int(output[good]) + int(recipe_out[good])
-				produced[good] = int(produced.get(good, 0)) + int(recipe_out[good])
+				var made: int = int(recipe_out[good]) + _bonus(good, cycles)
+				output[good] = int(output[good]) + made
+				produced[good] = int(produced.get(good, 0)) + made
 			cycles += 1
 	facts[state] = float(facts[state]) + dt
 
@@ -278,7 +343,7 @@ func fact_shares() -> Dictionary:
 
 func snapshot() -> Dictionary:
 	var out := {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate(), "recipe": recipe_id}
-	if special != "":
+	if special != "" or spared > 0:
 		out["special"] = special
 		out["spared"] = spared
 	return out
@@ -319,10 +384,21 @@ func restore(data: Dictionary) -> bool:
 		return false
 	if not set_special(choice):
 		set_special("") # this machine no longer offers it: the town still loads
-	spared = mini(int(paid), maxi(0, int(_rule("every", 0.0)) - 1))
+	# With Both ways a machine counts towards a free batch without a choice.
+	var every := 0
+	for offer in specials if can_specialise() else []:
+		every = maxi(every, int(special_rules[offer].get("every", 0)))
+	spared = mini(int(paid), maxi(0, every - 1))
+	for key in ["consumed", "produced"]:
+		var totals: Variant = data.get(key, {})
+		if not totals is Dictionary:
+			return false
+		for good in totals:
+			if not good is String or not totals[good] is int or int(totals[good]) < 0:
+				return false
 	for good in recipe_in:
 		input[good] = int(data["input"][good])
-		consumed[good] = int(data["consumed"][good])
+	consumed = data["consumed"].duplicate()
 	for good in recipe_out:
 		output[good] = int(data["output"][good])
 	progress = float(progress_value)
@@ -330,6 +406,9 @@ func restore(data: Dictionary) -> bool:
 	for key in STATES:
 		facts[key] = float(data["facts"].get(key, 0.0))
 	cycles = int(cycle_count)
-	for good in recipe_out:
-		produced[good] = cycles * int(recipe_out[good])
+	if data.has("produced"):
+		produced = data["produced"].duplicate()
+	else:
+		for good in recipe_out:
+			produced[good] = cycles * int(recipe_out[good])
 	return true

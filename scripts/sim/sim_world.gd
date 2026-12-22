@@ -25,6 +25,8 @@ const Nests = preload("res://scripts/sim/sim_nests.gd")
 const Groups = preload("res://scripts/sim/sim_groups.gd")
 const Carts = preload("res://scripts/sim/sim_carts.gd")
 const Feast = preload("res://scripts/sim/sim_feast.gd")
+const Orders = preload("res://scripts/sim/sim_orders.gd")
+const Skills = preload("res://scripts/sim/sim_skills.gd")
 const Clearing = preload("res://scripts/sim/sim_clearing.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
@@ -56,6 +58,8 @@ var hero: Hero = Hero.new()
 var hero_work: HeroWork = HeroWork.new()
 ## Goods the hero took from storage for stations (good -> units); not deposited back at the pad (Phase 3).
 var hero_fetch: Dictionary = {}
+## The part of hero_fetch taken for village orders (runtime only): machines on the way get none of it.
+var hero_order: Dictionary = {}
 ## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
 var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
@@ -84,6 +88,10 @@ var job_board: JobBoard = JobBoard.new()
 var carts: Carts = Carts.new()
 ## Feast tables and the feast that is on.
 var feast: Feast = Feast.new()
+## What the villages ask for, and the gifts they gave (owner, 2026-12-22).
+var village_orders := Orders.new()
+## The skill tree: what the player did in four branches, and what he learned.
+var skills := Skills.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
 var frontier: Frontier = Frontier.new()
@@ -134,6 +142,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	job_board.configure(self, config)
 	carts.configure(self)
 	feast.configure(self)
+	village_orders.configure(self)
+	skills.configure(self)
 	housing.configure(self)
 	daynight.configure(self)
 	paths.configure(self)
@@ -239,6 +249,11 @@ func admit_worker(id: int) -> Worker:
 	housing.refresh()
 	return added
 
+## Strong crew and Veterans gather this much faster.
+const SKILLED_GATHERING := 1.5
+## Good hands: the hero at a machine counts as this many Makers.
+const GOOD_HANDS := 2.0
+
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
 func tick_workers(delta: float) -> void:
 	# Units each kind currently carried by healthy workers; every worker sees the
@@ -248,9 +263,15 @@ func tick_workers(delta: float) -> void:
 		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
 	job_board.drop_list()
+	var crew := skills.has("g_crew")
+	var fit := skills.has("f_fit")
+	var veterans := skills.has("f_vets")
+	var finds := skills.has("g_finds")
 	for worker in workers:
 		if worker.health_status != "healthy":
 			continue
+		if crew or fit: # the load depends on the job, and jobs change any time
+			worker.cap = housing.load_of(worker)
 		var kind: String = worker.work_kind() if worker.work_kind() in ["wood", "scrap", "food"] else worker.requested_role
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
@@ -263,6 +284,8 @@ func tick_workers(delta: float) -> void:
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
 		if Rules.planar_delta(hero.position, worker.position).length() <= float(config["hero"]["aura_radius"]):
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
+		if (crew and Roles.job_of(worker.requested_role) == "gatherer") or (veterans and worker.requested_role == "guard"):
+			worker.work_factor /= SKILLED_GATHERING
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
 			others[worker.cargo_kind] -= worker.cargo
@@ -295,6 +318,9 @@ func tick_workers(delta: float) -> void:
 		if worker.produced > before_produced:
 			housing.count_action(worker, "gather")
 			facts.count_gathered(worker.cargo_kind)
+			skills.add_xp("gather", worker.produced - before_produced)
+			if finds:
+				skills.find(worker.cargo_kind, before_produced, worker.produced)
 		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
@@ -353,11 +379,55 @@ func sync_stations() -> void:
 			stations[id].apply_level(level)
 			continue
 		stations[id] = Station.for_building(config, settlement, building)
+		skills.fit(stations[id])
 	for id in stations.keys():
 		if not wanted.has(id):
 			stations.erase(id)
 	if army.sim != null:
 		army.sync_buildings()
+
+## Another recipe for a machine, any time. What lies in it goes back to storage first; no room, no change.
+func switch_recipe(sid: String, recipe_id: String) -> Dictionary:
+	if not stations.has(sid) or not settlement.spec(stations[sid].kind).get("recipes", []).has(recipe_id):
+		return {"ok": false, "reason": "This machine cannot make that."}
+	if not skills.recipe_open(recipe_id):
+		return {"ok": false, "reason": "Learn it first."}
+	if skills.recipe_replaced(recipe_id):
+		return {"ok": false, "reason": "The better way is in use."}
+	if stations[sid].recipe_id == recipe_id:
+		return {"ok": true, "reason": ""}
+	var reason := switch_machines({sid: recipe_id})
+	return {"ok": reason == "", "reason": reason}
+
+## Several machines at once (station id -> recipe id), all or none. Returns why not.
+func switch_machines(wanted: Dictionary) -> String:
+	var goods := {}
+	var gear := {}
+	var rounds := 0
+	for sid in wanted:
+		for pile in [stations[sid].input, stations[sid].output]:
+			for good in pile:
+				var amount := int(pile[good])
+				if amount <= 0:
+					continue
+				if good == "ammo":
+					rounds += amount
+				elif Inventory.KINDS.has(good):
+					goods[good] = int(goods.get(good, 0)) + amount
+				else:
+					gear[good] = int(gear.get(good, 0)) + amount
+	if rounds > strategy.locker_capacity() - strategy.ammo_locker:
+		return "The ammo locker is full."
+	if not goods.is_empty() and not inventory.transact({}, goods):
+		return "No room in storage."
+	for item in gear:
+		strategy.add_gear(item, gear[item])
+	strategy.ammo_locker += rounds
+	for sid in wanted:
+		stations[sid].empty()
+		stations[sid].change_recipe(Content.recipe(config["content"], wanted[sid]))
+	job_board.drop_list()
+	return ""
 
 ## A station with goods inside must be emptied before its building can be removed.
 func station_blocking_demolition(cell: Vector2i):
@@ -531,19 +601,20 @@ var _station_ids: Array = []
 
 ## Effective number of people operating a station this tick: the hero standing at it plus
 ## eligible NPC operators (each scaled by their Handy / Green thumb / specialist bonus).
-func operators_at(station, hero_present: Variant = null) -> float:
+## `crew`: only these people are looked at (tick_stations sorts them by machine once).
+func operators_at(station, hero_present: Variant = null, crew: Array = workers) -> float:
 	if hero_present == null:
 		hero_present = not combat_active and HeroWork.is_stationary(self) and HeroWork.nearby_station(self) == station
 	var count := 1.0 if hero_present else 0.0
-	for worker in workers:
+	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
 	return count
 
 ## The part of operators_at() that comforts and a feast add (see Station.step).
-func treats_at(station) -> float:
+func treats_at(station, crew: Array = workers) -> float:
 	var sum := 0.0
-	for worker in workers:
+	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 			sum += housing.treats(worker)
 	return sum * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) if sum > 0.0 else 0.0
@@ -553,14 +624,23 @@ func tick_stations(delta: float) -> void:
 	if not combat_active and HeroWork.is_stationary(self):
 		hero_station = HeroWork.nearby_station(self)
 	var counts: Dictionary = job_board.town_counts() # nobody picks a new job while the machines run
+	var crews := {}
+	for worker in workers:
+		if worker.state == "operating" and worker.job.has("station"):
+			if not crews.has(worker.job["station"]):
+				crews[worker.job["station"]] = []
+			crews[worker.job["station"]].append(worker)
 	for id in station_ids():
 		var station = stations[id]
+		var crew: Array = crews.get(id, [])
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false), 1.0 + strategy.trait_bonus("craftsmanship") if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind), treats_at(station))
+		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind), treats_at(station, crew))
 		if station.cycles > cycles_before:
+			for good in station.recipe_out:
+				skills.made(good, station.made_since(cycles_before, good))
 			Autostore.bank_station(self, station)
-			for worker in workers:
+			for worker in crew:
 				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
@@ -688,10 +768,7 @@ func job_capacity() -> Dictionary:
 	for worker in workers:
 		if worker.health_status == "healthy" and worker.requested_role == "gatherer" and worker.camp_id != "" and camp_info.has(worker.camp_id):
 			slotted += 1
-	var route_slots := 0
-	for b in settlement.buildings:
-		if str(b["kind"]) == "trading_post":
-			route_slots += int(settlement.level_spec("trading_post", int(b.get("level", 1))).get("routes", 0))
+	var route_slots: int = neighbors.trade_slots()
 	var traders := 0
 	for worker in workers:
 		if worker.health_status == "healthy" and not neighbors.route_of(worker.recruit_id).is_empty():
@@ -803,6 +880,7 @@ func _step() -> void:
 			emit_event({"type": "winter_coming"})
 		housing.on_day(clock.day_index())
 		neighbors.on_day()
+		village_orders.on_day()
 		nests.on_day()
 		fields.on_day()
 		facts.on_day()
@@ -890,7 +968,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "clearing": [clearing.state, clearing.nest_id, clearing.chosen, clearing.hero_joins, snappedf(clearing.fight_time, 0.0001), clearing.dealt_int], "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "feast": feast.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "groups": groups.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "feast": feast.snapshot(), "village_orders": village_orders.snapshot(), "skills": skills.snapshot()}
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

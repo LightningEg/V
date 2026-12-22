@@ -117,6 +117,12 @@ static func amount(parent: Control, art: Texture2D, text: String, color: Color =
 	label(r, text, size, color)
 	return r
 
+## A good is never only a picture: the amount and, small beside it, the name.
+static func good_amount(parent: Control, good: String, text: String, color: Color = TEXT, size: int = 17, picture_size: int = 22) -> HBoxContainer:
+	var r := amount(parent, good_texture(good), text, color, size, picture_size)
+	label(r, words(good), 15, QUIET).name = "Name"
+	return r
+
 static func coins(parent: Control, text: String, color: Color = COIN, size: int = 17) -> HBoxContainer:
 	return amount(parent, texture("coins"), text, color, size, 20, COIN)
 

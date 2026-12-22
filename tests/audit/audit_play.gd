@@ -112,7 +112,7 @@ func _run() -> void:
 			await shot("m%03d-overview" % m)
 			world.set_overview(false)
 		if m in [20,60,120]:
-			await sheet("valley","m%03d-valley" % m)
+			await sheet("skills","m%03d-skills" % m)
 			await sheet("army","m%03d-army" % m)
 			await sheet("explore","m%03d-explore" % m)
 			await sheet("faction","m%03d-people" % m)

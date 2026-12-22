@@ -121,12 +121,14 @@ func _run() -> void:
 	if saw_model != null:
 		var group: Node3D = saw_model.get_parent()
 		var bodies := group.find_children("*", "StaticBody3D", true, false)
-		var placeholder_visible := false
-		for body_node in bodies:
-			for c in body_node.get_children():
-				if c is MeshInstance3D and (c as MeshInstance3D).visible:
-					placeholder_visible = true
-		check(bodies.size() >= 1 and not placeholder_visible, "placeholder box is hidden but its collision body stays")
+		check(bodies.is_empty() and group.get_node_or_null(str(group.name)) == null, "a building with a model has no placeholder box and no unused collision body")
+		# One change redraws one building: the others keep their view, and see-through materials go back first.
+		var mesh: MeshInstance3D = saw_model.find_children("*", "MeshInstance3D", true, false)[0]
+		var own: Material = mesh.get_active_material(0)
+		world.see_through._show([group])
+		check(mesh.get_active_material(0) != own, "the building before the hero is see-through")
+		world._sync_buildings()
+		check(is_instance_valid(saw_model) and group.get_parent() == world.building_root and mesh.get_active_material(0) == own, "an unchanged building keeps its view and gets its own look back")
 		var r0q := saw_model.blade.quaternion
 		var station = world.sim.stations[world.sim.station_id("sawmill", where[0])]
 		station.state = "no_operator"
@@ -142,6 +144,23 @@ func _run() -> void:
 		for m in world.building_models:
 			upgraded = upgraded or (is_instance_valid(m) and m.kind == "sawmill" and m.level == 3)
 		check(upgraded, "finishing an upgrade swaps in the level-3 model")
+		check(world.building_root.get_child_count() == world.settlement.buildings.size() and world.building_models.size() == world._building_views.size() and World.Recruit.seen_rects.has(where[0]), "the old view is gone and the new one is known")
+	# --- who throws a sun shadow
+	var person: ActorModel = world.recruits[0].get_node("Figure")
+	var throws := func(view: Node) -> bool:
+		return view.find_children("*", "MeshInstance3D", true, false).any(func(m): return m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	world.display_profile.choose("balanced", world, "", false)
+	person.attach("res://assets/models/carry/wood.glb")
+	check(not throws.call(person) and throws.call(world.player.get_node("Figure")), "balanced: people and what they carry throw no sun shadow, the hero does")
+	check(world.get_node("Sun").directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "balanced: one shadow picture")
+	world.display_profile.choose("detail", world, "", false)
+	check(throws.call(person), "detail: people throw one again")
+	person.attach("")
+	# --- models are read ahead, one a frame
+	world._fill_warm_up()
+	while not world._to_warm.is_empty() or world.combat.make_next_walker():
+		world._warm_next()
+	check(BuildingModel._parsed.has(BuildingModel.path_for("warehouse", 2)), "the models of buildings you can build are read ahead")
 	check(BuildingModel.create(Node3D.new(), "no_such_building", 1, Rect2(0, 0, 2, 2), Vector3.ZERO, Vector2i.ONE) == null, "kinds without models keep the procedural look")
 
 	# --- every building kind that has an art-pipeline model shows it in-game and stays inside its plot

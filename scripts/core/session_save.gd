@@ -29,6 +29,8 @@ const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
 const Feast=preload("res://scripts/sim/sim_feast.gd")
+const Orders=preload("res://scripts/sim/sim_orders.gd")
+const Skills=preload("res://scripts/sim/sim_skills.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -60,7 +62,7 @@ static func capture(world) -> Dictionary:
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
 			workers[workers.size()-1]["route"]=[]
 			workers[workers.size()-1]["job"]={}
-	return {"schema":VERSION,
+	var data:={"schema":VERSION,
 		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"deposited":world.inventory.deposited_snapshot()},
 		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
 		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack,"traits":world.strategy.traits.duplicate(),"fetch":world.sim.hero_fetch.duplicate()},
@@ -91,6 +93,12 @@ static func capture(world) -> Dictionary:
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
 		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp},
 		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
+	# Always there, also when empty: a save without it is from before skills and is converted (Skills.from_old).
+	data["skills"]=world.sim.skills.snapshot()
+	var village_orders: Dictionary=world.sim.village_orders.snapshot()
+	if not village_orders.is_empty():
+		data["village_orders"]=village_orders
+	return data
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
 	var hash:=HashingContext.new()
@@ -114,6 +122,8 @@ static func read_raw(path: String) -> Dictionary:
 	var data: Variant=bytes_to_var(payload)
 	return data if data is Dictionary and data.get("schema") in LEGACY_VERSIONS+[VERSION] else {}
 
+## Main thread only. In Godot 4.4.1 two threads that read the same constant Array (Ledger.KINDS) get each other's
+## elements, so checking a save on a worker thread breaks the check and could also break the running game (tried 2026-12-22).
 static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	if decode(data,cfg,true).is_empty():
 		return false
@@ -121,12 +131,17 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	var bytes:=MAGIC.to_ascii_buffer()
 	bytes.append_array(_digest(payload))
 	bytes.append_array(payload)
-	if bytes.size()>MAX_BYTES:
+	# What the file will give back is what was checked.
+	if bytes.size()>MAX_BYTES or bytes_to_var(payload)!=data:
 		return false
+	# The file this session wrote and checked last time, byte for byte, needs no second check.
+	var old_bytes:=FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
+	var old: Dictionary={} if checked else read_raw(path)
 	# If the only valid copy is an interrupted staging file, protect it
 	# before opening the next staging file for writing.
 	var best: Dictionary={}
-	if not FileAccess.file_exists(path) or read_raw(path).is_empty():
+	if not checked and old.is_empty():
 		best=read_best(path,cfg)
 	if best.get("recovered_temp",false):
 		var orphan: String=best.get("source_path","")
@@ -144,14 +159,10 @@ static func write(path: String,data: Dictionary,cfg: Dictionary) -> bool:
 	f.flush()
 	var error:=f.get_error()
 	f.close()
-	if error!=OK or read_raw(tmp)!=data:
+	if error!=OK or FileAccess.get_file_as_bytes(tmp)!=bytes:
 		return false
 	# Preserve the previous valid snapshot, not a corrupted primary.
-	# The file this session wrote and checked last time, byte for byte, needs no second full check.
-	var old_bytes:=FileAccess.get_file_as_bytes(path)
-	var checked: bool=not old_bytes.is_empty() and old_bytes==_checked_bytes and is_same(cfg,_checked_cfg)
-	var old:=read_raw(path)
-	if not old.is_empty() and (checked or not decode(old,cfg,true).is_empty()):
+	if checked or (not old.is_empty() and not decode(old,cfg,true).is_empty()):
 		var backup_tmp:=path+".bak.tmp"
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup_tmp))!=OK:
 			return false
@@ -209,9 +220,9 @@ static func valid_time_in(value: Variant) -> bool:
 	return true
 
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
-## 4 more. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+## 4 more, and a Trader with Great packs up to 64. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
 const MAX_JOB_UNITS := 1000
-const MAX_CARGO := 32
+const MAX_CARGO := 64
 
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
@@ -574,6 +585,31 @@ static func _pad_goods(d: Dictionary) -> void:
 		if not d.has(kind):
 			d[kind]=0
 
+## Steel and furniture came without a new save version: older saves simply hold none of them.
+const NEW_GOODS:=["steel","furniture"]
+static func _needs_new_goods(data: Dictionary) -> bool:
+	return data.get("ledger") is Dictionary and data["ledger"].get("stock") is Dictionary and not data["ledger"]["stock"].has_all(NEW_GOODS)
+
+static func _pad_new_goods(data: Dictionary) -> void:
+	var tables: Array=[]
+	for key in ["stock","cargo","cache","deposited"]:
+		tables.append(data["ledger"].get(key))
+	var holders: Variant=data["ledger"].get("holders")
+	for id in holders if holders is Dictionary else {}:
+		if holders[id] is Dictionary:
+			tables.append(holders[id].get("stock"))
+	var facts: Variant=data.get("facts")
+	if facts is Dictionary:
+		tables.append_array([facts.get("base_made"),facts.get("base_used")])
+		for day in facts["days"] if facts.get("days") is Array else []:
+			if day is Dictionary:
+				tables.append_array([day.get("made"),day.get("used")])
+	for table in tables:
+		if table is Dictionary:
+			for good in NEW_GOODS:
+				if not table.has(good):
+					table[good]=0
+
 ## repeat: this session proved this layout a moment ago (autosave); see Settlement.restore_layout.
 static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dictionary:
 	var source_schema: Variant=data.get("schema")
@@ -615,6 +651,11 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if source_schema<33:
 			_migrate_v33(data)
 		data["carts"]=[]
+	var before_skills: bool=not data.has("skills")
+	if not migrate and (before_skills or _needs_new_goods(data)):
+		data=data.duplicate(true)
+	if _needs_new_goods(data):
+		_pad_new_goods(data)
 	var sim_state: Variant=data.get("sim")
 	if not sim_state is Dictionary or not integer(sim_state.get("ticks"),0,2000000000) or not sim_state.get("difficulty") in DIFFICULTIES:
 		return {}
@@ -746,14 +787,20 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	gear.gear_store=store_data.duplicate()
 	gear.hero_pack=int(gd.get("hero_pack",0))
 	if source_schema < 34:
-		gd["traits"]=gear.traits.duplicate()
+		gd["traits"]={"packing":0,"fieldcraft":0,"craftsmanship":0}
 		gd["fetch"]={}
 	if not gd.get("traits") is Dictionary or gd["traits"].size()!=gear.traits.size() or not gd.get("fetch") is Dictionary:
 		return {}
 	for branch in gear.traits:
-		if not integer(gd["traits"].get(branch),0,gear.TRAIT_COSTS.size()):
+		if not integer(gd["traits"].get(branch),0,2):
 			return {}
-		gear.traits[branch]=gd["traits"][branch]
+	# The hero's old training lives on as skills. The bag is checked below, so its size must be known here.
+	if before_skills:
+		data["skills"]=Skills.from_old(data,cfg["content"])
+	if not Skills.valid_data(data["skills"],cfg["content"]):
+		return {}
+	gd["traits"]=gear.traits.duplicate()
+	gear.extra_slots=Skills.saved_slots(data["skills"])
 	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
 		return {}
 	if not integer(gd.get("magazine"),0,int(cfg["combat"]["magazine"])) or not integer(gd.get("reserve"),0,gear.reserve_cap()) or not integer(gd.get("locker"),0,gear.locker_capacity()):
@@ -769,6 +816,14 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		for good in ld["cache"]:
 			cached+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
 		stock.cache_capacity=maxi(stock.cache_capacity,cached)
+	elif ld.get("cache") is Dictionary:
+		# Nest rewards that found no room may lift the cache over its limit (SimClearing.give), but never by more
+		# than all nests pay together.
+		var nests_cleared: int=nest_record["nests"].filter(func(row): return row["cleared"]).size() if nest_record!=null else 0
+		var in_cache:=0
+		for good in ld["cache"]:
+			in_cache+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+		stock.cache_capacity+=clampi(in_cache-stock.cache_capacity,0,Skills.most_from_nests(cfg["content"],nests_cleared))
 	if not quantities(ld.get("stock"),stock.storage_capacity) or not quantities(ld.get("cargo"),stock.cargo_capacity) or not quantities(ld.get("cache"),stock.cache_capacity) or not quantities(ld.get("deposited"),1000000000,false):
 		return {}
 	for good in gd["fetch"]:
@@ -895,6 +950,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if not Feast.valid_data(data.get("feast",{}),town):
+		return {}
+	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
 		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}
@@ -1028,7 +1085,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}
 	data["schema"]=VERSION
-	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"data":data}
+	return {"inventory":stock,"settlement":town,"stations":station_map,"sites":site_map,"strategy":gear,"faction":faction,"risk":risk,"autonomy":autonomy,"skills_new":before_skills,"data":data}
 
 static func has_checkpoint_files(path: String) -> bool:
 	for suffix in ["",".bak",".tmp",".bak.tmp",".recover.tmp"]:

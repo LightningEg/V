@@ -129,7 +129,7 @@ func _close_trips_and_wood() -> void:
 		var st = sim.stations[id]
 		if st.recipe_id == "planks":
 			now["planks"] += int(st.consumed.get("wood", 0))
-		elif st.recipe_id == "fuel":
+		elif st.recipe_id in ["fuel", "fuel_slow"]:
 			now["fuel"] += int(st.consumed.get("wood", 0))
 	var day_wood := {}
 	for key in now:

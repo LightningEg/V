@@ -50,7 +50,7 @@ static func _good_links(sim, good: String, kept_for_saving: bool) -> Dictionary:
 		levers.append("Add a Hauler (People)")
 		return {"links": links, "levers": levers}
 	links.append("storage has no %s" % name)
-	for src in ProductionMap.makers(_content(sim), good):
+	for src in ProductionMap.makers(_content(sim), good, sim):
 		if src["type"] == "gather":
 			var trip: float = sim.facts.trip_seconds(good)
 			var thin := false
@@ -140,10 +140,11 @@ static func station(sim, st) -> Dictionary:
 				levers.append("Add a Hauler (People)")
 			else:
 				links.append("no " + _gname(sim, missing))
-				if board.held_for_feast(st, missing):
-					links.append("it goes to the feast")
+				var held: String = board.held_back(st, missing)
+				if held != "":
+					links.append("it goes to " + ("the feast" if held == "feast" else str(sim.neighbors.def(held)["name"])))
 					levers.append("Make more " + _gname(sim, missing))
-					levers.append("Or leave it out at the Feast table")
+					levers.append("Or leave it out at the Feast table" if held == "feast" else "Or pause the order (Trade)")
 					return {"links": links, "levers": levers}
 				var need: Dictionary = board.pending_need()
 				var kept: bool = int(sim.inventory.stock_snapshot().get(missing, 0)) > 0 and board.saved_draw(st, missing, need) <= 0 and int(need.get(missing, 0)) > 0
@@ -225,7 +226,7 @@ static func person(sim, w) -> Dictionary:
 		return {}
 	var who: String = w.person_name if str(w.person_name) != "" else "R%d" % (int(w.recruit_id) + 1)
 	var reason: String = sim._wait_reason(w)
-	if str(w.wait_reason) in ["no route", "nothing to sell or buy"]:
+	if str(w.wait_reason) in ["no route", "nothing to sell or buy", "goods for the order", "the next order"]:
 		reason = "no route" if str(w.wait_reason) == "no route" else "no input"
 	var links: Array = [who + " waiting", str(REASON_WORDS.get(reason, reason))]
 	var levers: Array = []
@@ -291,15 +292,19 @@ static func for_selection(world, selection: Dictionary) -> Dictionary:
 static func chain_text(chain: Dictionary) -> String:
 	return ARROW.join(PackedStringArray(chain.get("links", [])))
 
-## Adds the Why? button to a card model when the selection waits, and the chain lines while it is open.
+## The reason line of a waiting card can be tapped, and Why? stands behind More, and the chain lines while it is open.
 static func decorate(world, selection: Dictionary, model: Dictionary, open: bool) -> void:
 	if model.is_empty():
 		return
 	var chain := for_selection(world, selection)
 	if chain.is_empty():
+		# Nothing waits: its lines are plain text.
+		for i in model["lines"].size():
+			if model["lines"][i] is Dictionary:
+				model["lines"][i] = model["lines"][i]["text"]
 		return
 	if open:
 		model["lines"].append("Why: " + chain_text(chain))
 		if not chain["levers"].is_empty():
 			model["lines"].append("You could: " + " · ".join(PackedStringArray(chain["levers"])))
-	model["buttons"].insert(0, {"id": "why", "caption": "Hide why" if open else "Why?", "primary": false})
+	model["buttons"].insert(0, {"id": "why", "caption": "Hide why" if open else "Why?", "primary": false, "more": not open})

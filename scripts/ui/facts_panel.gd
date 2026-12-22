@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Facts sheet (M2-09, U28): Numbers and Storage, facts only. Every row is one line, maps to a snapshot field
+## The Town sheet (M2-09, U28; internal key "facts"): what is needed, the goods and the storage, facts only. Every row is one line, maps to a snapshot field
 ## (scripts/ui/facts_data.gd) and can be tapped: a row about a good looks at where it is made, a job row opens People.
 ## Nothing here changes the game.
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
@@ -8,13 +8,17 @@ const FactsData=preload("res://scripts/ui/facts_data.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const JOB_ICONS=preload("res://scripts/ui/faction_panel.gd").JOB_ICONS
 const TownNeeds=preload("res://scripts/ui/town_needs.gd")
-const MODES := ["Numbers","Storage","Needs"]
-const NEEDS_MODE := 2
+const MODES := ["Needs","Goods","Storage"]
+const NEEDS_MODE := 0
+const GOODS_MODE := 1
+const STORAGE_MODE := 2
 signal focus(point: Vector3)
 signal open_tab(tab: String)
 signal mode_changed(index: int)
 ## "Build more storage" on a full Storage view: the world opens Build on its Store buildings.
 signal build_store
+## Guided start only: the goal card.
+signal open_goals
 var panel: PanelContainer
 var mode := 0
 var numbers_box: VBoxContainer
@@ -22,6 +26,9 @@ var storage_box: VBoxContainer
 var needs_box: VBoxContainer
 var forecast_label: Label
 var _key := ""
+var _was_shown := false
+## The "+ made − used" line is read once; later openings leave it out.
+var _goods_seen := 0
 
 func _ready() -> void:
 	layer=2
@@ -37,25 +44,27 @@ func _ready() -> void:
 	storage_box=Kit.column(col)
 	needs_box=Kit.column(col)
 	panel.hide()
-	set_mode(0)
+	set_mode(GOODS_MODE)
 
 func set_mode(index: int) -> void:
 	mode=clampi(index,0,MODES.size()-1)
-	numbers_box.visible=mode==0
-	storage_box.visible=mode==1
+	numbers_box.visible=mode==GOODS_MODE
+	storage_box.visible=mode==STORAGE_MODE
 	needs_box.visible=mode==NEEDS_MODE
 	_key=""
 	mode_changed.emit(mode)
 
-## The storage meter on the HUD opens this sheet on its Storage view.
+## A row about storage opens this sheet on its Storage view.
 func focus_storage() -> void:
-	_focus_mode(1)
+	_focus_mode(STORAGE_MODE)
 
-## The needs line on the HUD opens this sheet on its Needs view.
+## The needs chip on the HUD opens this sheet on its Needs view.
 func focus_needs() -> void:
 	_focus_mode(NEEDS_MODE)
 
 func _focus_mode(index: int) -> void:
+	# Asked for by name: the opening rule below must not change it.
+	_was_shown=true
 	set_mode(index)
 	var scroll := panel.get_child(0) as ScrollContainer
 	if scroll != null:
@@ -95,6 +104,8 @@ func _row(parent: Control,art: Texture2D,title: String,amount: String,source: Di
 func _tapped(source: Dictionary) -> void:
 	if str(source.get("act","")) == "store":
 		build_store.emit()
+	elif str(source.get("act",""))=="goals":
+		open_goals.emit()
 	elif str(source.get("open","")) != "":
 		open_tab.emit(str(source["open"]))
 	elif source.has("point"):
@@ -113,7 +124,7 @@ func _build_numbers(world) -> void:
 			Kit.label(line,"+%.0f" % float(g["made"]),16,Kit.GOOD).name="Made"
 		if float(g["used"])>=0.5:
 			Kit.label(line,"−%.0f" % float(g["used"]),16,Kit.WARN).name="Used"
-	if not data["goods"].is_empty():
+	if not data["goods"].is_empty() and _goods_seen<=1:
 		Kit.label(numbers_box,"+ made  − used, each day",15,Kit.QUIET)
 	for j in data["jobs"]:
 		var text:=FactsData.job_line(j)
@@ -153,8 +164,11 @@ func _build_storage(world) -> void:
 			_row(storage_box,Kit.good_texture(str(t["good"])),Kit.words(str(t["good"])),str(int(t["amount"])),t)
 
 ## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
-func _build_needs(rows: Array) -> void:
+## The guided start keeps its goal card one tap away as the first row.
+func _build_needs(rows: Array,with_goals: bool=false) -> void:
 	Kit.clear(needs_box)
+	if with_goals:
+		_row(needs_box,Kit.texture("flag"),"Goals","",{"act":"goals"}).name="Goals"
 	if rows.is_empty():
 		Kit.label(needs_box,TownNeeds.ALL_WELL,17,Kit.GOOD,true)
 		return
@@ -171,15 +185,22 @@ func _build_needs(rows: Array) -> void:
 func refresh(world,show_panel: bool) -> void:
 	panel.visible=show_panel
 	if not show_panel:
+		_was_shown=false
 		return
-	var needs: Array=world.town_needs.rows(world.sim) if mode==NEEDS_MODE else []
+	if not _was_shown:
+		_was_shown=true
+		# The bar opens it on what is stuck, or on the goods when all is well.
+		set_mode(GOODS_MODE if world.town_needs.rows(world.sim,1).is_empty() and world.free_play else NEEDS_MODE)
+	var needs: Array=world.town_needs.rows(world.sim,5) if mode==NEEDS_MODE else []
+	if mode==GOODS_MODE and _key=="":
+		_goods_seen+=1
 	var key:=var_to_str([mode,needs]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
 	if key==_key:
 		return
 	_key=key
 	if mode==NEEDS_MODE:
-		_build_needs(needs)
-	elif mode==0:
+		_build_needs(needs,not world.free_play)
+	elif mode==GOODS_MODE:
 		_build_numbers(world)
 	else:
 		_build_storage(world)

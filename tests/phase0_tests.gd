@@ -90,6 +90,8 @@ func _map() -> void:
 		if s.is_empty() or s.size() > ids.size() + 2:
 			ends = false
 		for r in content["recipes"]["recipes"]:
+			if r.has("skill"):
+				continue # these may use what another skill makes
 			for input in r.get("inputs", {}):
 				if ProductionMap.makers(content, str(input)).is_empty() and not orphans.has(input):
 					orphans.append(input)

@@ -5,6 +5,8 @@ extends SceneTree
 ## Report mode: --seed=1,2,3 [--minutes=N] [--mode=legacy|counts|balance|trade]
 ##   [--counts-plan=house_first|legacy_order] (default house_first; legacy_order is the M1-13 build order,
 ##   claim before the first house, so the old plan can be measured on the current sim).
+##   [--orders | --orders=climb] trade mode that also accepts village orders and learns skills: levels, gifts and skills over time.
+##   Plain: always the cheapest open skill; climb: the highest open row first, so steel and furniture get used.
 ## Stage 3 (M5-09): every report ends with an "Engineers summary" block: the Engineers minute, the first
 ## route minute, idle per job and coins (the targets: route by minute 40, Engineers in 60-100 min; a miss is
 ## reported for the owner, not retuned). Example: --seed=1,2,3 --minutes=120 --mode=trade
@@ -19,6 +21,7 @@ func _run() -> void:
 	var seeds: Array = []
 	var mode := "legacy"
 	var counts_plan := "house_first"
+	var orders := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = int(a.substr(10))
@@ -30,6 +33,8 @@ func _run() -> void:
 			mode = a.substr(7)
 		if a.begins_with("--counts-plan="):
 			counts_plan = a.substr(14)
+		if a in ["--orders", "--orders=climb"]:
+			orders = a.trim_prefix("--")
 	if not Bot.MODES.has(mode):
 		printerr("FAIL: unknown --mode=%s (legacy|counts|balance|trade)" % mode)
 		quit(1)
@@ -54,11 +59,11 @@ func _run() -> void:
 		return
 	var all_ok := true
 	for sd in seeds:
-		all_ok = _report(int(sd), minutes, mode, counts_plan) and all_ok
+		all_ok = _report(int(sd), minutes, mode, counts_plan, orders) and all_ok
 	quit(0 if all_ok else 1)
 
 ## Stage 1: one seed, one mode; checkpoints every 30 simulated minutes (bot.snapshot).
-func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = "house_first") -> bool:
+func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = "house_first", orders: String = "") -> bool:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
 	# The three fixed resource clusters of the default map (mirrors bootstrap_world.gd).
@@ -69,6 +74,10 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 	var bot = Bot.new()
 	bot.mode = mode
 	bot.counts_plan = counts_plan
+	if orders != "":
+		bot.mode = "trade"
+		bot.orders = Bot.Orders.new(bot)
+		bot.orders.climb = orders == "orders=climb"
 	var steps := int(minutes * 60.0 / sim.fixed_step)
 	var samples: Array = []
 	var checkpoints: Array = []
@@ -80,6 +89,8 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 			samples.append(_sample(sim, bot))
 		if (i + 1) % roundi(1800.0 / sim.fixed_step) == 0:
 			checkpoints.append(Bot.snapshot_text(bot.snapshot(sim)))
+			if orders != "":
+				print("seed %d orders and skills: %s" % [seed_value, bot.orders.text(sim)])
 	print("=== Reference bot report: seed %d, mode %s, counts plan %s, %d simulated minutes ===" % [seed_value, mode, counts_plan, minutes])
 	for key in ["first_station", "first_claim", "settlers", "first_route", "engineers"]:
 		var v = bot.report[key]
@@ -87,6 +98,11 @@ func _report(seed_value: int, minutes: int, mode: String, counts_plan: String = 
 	print("people: %d, houses: %d, stations: %d, tier: %s" % [sim.workers.size(), sim.housing.house_ids().size(), sim.station_ids().size(), sim.housing.settlement_tier])
 	for line in bot.log:
 		print("  ", line)
+	if orders != "":
+		print("levels reached (min): %s" % str(bot.orders.levels))
+		print("skills learned: %s" % str(bot.orders.learned))
+		print("orders finished: %s (given by the hero %d times)" % [str(bot.orders.orders), bot.orders.hero_given])
+		print("waiting for a skill (5 s each): %s" % str(bot.orders.waits))
 	var worker_gathered := 0
 	for k in sim.facts.gathered:
 		worker_gathered += int(sim.facts.gathered[k])

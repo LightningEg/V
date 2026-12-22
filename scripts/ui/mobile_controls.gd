@@ -1,5 +1,6 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
+const Kit=preload("res://scripts/ui/kit.gd")
 const Joystick = preload("res://scripts/ui/thumb_joystick.gd")
 signal moved(value: Vector2)
 signal command(action: String)
@@ -12,6 +13,8 @@ var site_button: Button
 ## Phase 3: at HQ or a warehouse, take what your stations are short of into the backpack.
 var fetch_button: Button
 var supplies_button: Button
+## At a store: take what an accepted village order still needs.
+var order_button: Button
 ## Owner, 2026-12-17: cargo goes into storage only on this tap (HQ pad or a depot).
 var deposit_button: Button
 var _buttons: VBoxContainer
@@ -27,7 +30,7 @@ func _ready() -> void:
 	_buttons = VBoxContainer.new()
 	add_child(_buttons)
 	_buttons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_buttons.offset_left = -184
+	_buttons.offset_left = -134
 	_buttons.offset_right = -14
 	_buttons.offset_top = -302
 	_buttons.offset_bottom = -18
@@ -37,25 +40,31 @@ func _ready() -> void:
 	return_button.pressed.connect(func(): command.emit(_context_action))
 	manage_button = _button("Manage","manage")
 	site_button=_button("Explore site","site")
-	fetch_button=_button("Take for stations","fetch")
-	supplies_button=_button("Return supplies","return_supplies")
-	supplies_button.add_theme_font_size_override("font_size",18)
-	deposit_button=_button("Deposit","deposit")
+	site_button.add_theme_font_size_override("font_size",16)
+	fetch_button=_button("Take","fetch","hand")
+	order_button=_button("Order","fetch_order","package")
+	supplies_button=_button("Return","return_supplies","undo-2")
+	deposit_button=_button("Store","deposit","download")
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
-func _button(caption: String, action: String) -> Button:
+func _button(caption: String, action: String, art: String="") -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(165,54)
+	button.custom_minimum_size = Vector2(120,54)
+	if art!="":
+		button.icon=Kit.texture(art)
+		button.add_theme_constant_override("icon_max_width",22)
 	button.clip_text=true
-	button.add_theme_font_size_override("font_size",20)
+	button.add_theme_font_size_override("font_size",18)
 	button.focus_mode = Control.FOCUS_NONE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13,0.22,0.17,0.94)
 	style.border_color = Color("#a9b895")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(14)
+	style.content_margin_left=12
+	style.content_margin_right=12
 	button.add_theme_stylebox_override("normal",style)
 	var pressed := style.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color("#687d4d")
@@ -66,7 +75,7 @@ func _button(caption: String, action: String) -> Button:
 	return button
 
 ## clearing: a clearing runs (Auto ON/OFF + Retreat); auto: the hero joins it.
-func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false) -> void:
+func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String="", walking: bool=false, fetch: bool=false, deposit: bool=false, supplies: bool=false, order: bool=false) -> void:
 	joystick.set_enabled(not blocked)
 	_buttons.visible = not blocked
 	if blocked:
@@ -82,11 +91,16 @@ func refresh(safe: bool, clearing: bool, auto: bool, blocked: bool, site: String
 	manage_button.visible = safe and not clearing and not walking
 	site_button.visible=not site.is_empty() and not clearing
 	fetch_button.visible=fetch and not clearing and not walking
+	order_button.visible=order and not clearing and not walking
 	# The world offers Deposit exactly when the sim command would accept it.
 	deposit_button.visible=deposit
 	supplies_button.visible=supplies and not clearing and not walking
 	# Stage 0: the button names the site, since Relaxed shows no caption over it.
 	site_button.text={"Supply cache":"Collect cache","Stranded survivor":"Help survivor","Traveling trader":"Meet trader"}.get(site,"Inspect site")
+
+## Is a button of the right-hand column on the screen?
+func any_button() -> bool:
+	return _buttons.is_visible_in_tree() and _buttons.get_children().any(func(b): return b.visible)
 
 func show_context(action: String, caption: String, available: bool = true) -> void:
 	return_button.show()
@@ -108,9 +122,9 @@ func set_navigation_inset(value: float) -> void:
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
-	_buttons.offset_left=-170-m.z
+	_buttons.offset_left=-120-m.z
 	_buttons.offset_right=-m.z
-	_buttons.offset_top=-220-m.w-_navigation_inset
+	_buttons.offset_top=-240-m.w-_navigation_inset
 	_buttons.offset_bottom=-m.w-_navigation_inset
 
 # Explicit touch dispatch lets a second finger press a button while the

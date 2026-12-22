@@ -48,26 +48,32 @@ static func building_name(content: Dictionary, id: String) -> String:
 	var b: Dictionary = Content.building(content, id)
 	return str(b.get("name", id.replace("_", " ").capitalize())) if not b.is_empty() else id.replace("_", " ").capitalize()
 
+## Recipes a skill opens count only once it is learned (needs `sim`), and one it replaced no longer counts.
+static func in_use(r: Dictionary, sim = null) -> bool:
+	if sim == null:
+		return not r.has("skill")
+	return sim.skills.recipe_open(str(r["id"])) and not sim.skills.recipe_replaced(str(r["id"]))
+
 ## Who makes a good: [{type:"gather", from} | {type:"recipe", building, recipe, inputs, outputs, min_tier, seconds}].
-static func makers(content: Dictionary, good: String) -> Array:
+static func makers(content: Dictionary, good: String, sim = null) -> Array:
 	var out: Array = []
 	if GATHERED.has(good):
 		out.append({"type": "gather", "from": GATHERED[good]})
 	for r in content["recipes"]["recipes"]:
-		if (r.get("outputs", {}) as Dictionary).has(good):
+		if (r.get("outputs", {}) as Dictionary).has(good) and in_use(r, sim):
 			out.append({"type": "recipe", "building": building_for_station(content, str(r["station"])), "recipe": str(r["id"]), "inputs": r.get("inputs", {}), "outputs": r["outputs"], "min_tier": str(r.get("min_tier", "survivors")), "seconds": float(r.get("work_seconds", 2.0))})
 	return out
 
 ## What uses a good: recipes that consume it, buildings that cost it, houses that need it daily,
 ## lamps and winter heating (fuel). [{type, label, ...}] with a short label for each.
-static func users(content: Dictionary, good: String) -> Array:
+static func users(content: Dictionary, good: String, sim = null) -> Array:
 	var out: Array = []
 	var ledger := {}
 	for g in goods(content):
 		ledger[g["id"]] = true
 	var gear := {}
 	for r in content["recipes"]["recipes"]:
-		if (r.get("inputs", {}) as Dictionary).has(good):
+		if (r.get("inputs", {}) as Dictionary).has(good) and in_use(r, sim):
 			var made: Array = (r["outputs"] as Dictionary).keys()
 			var product := str(made[0]) if not made.is_empty() else ""
 			var where := building_for_station(content, str(r["station"]))
@@ -129,22 +135,22 @@ static func users(content: Dictionary, good: String) -> Array:
 
 ## The whole chain behind a good, raw goods first: one line per step, e.g.
 ## ["Wood: gathered from trees", "Planks: Sawmill turns 2 Wood into 1 Planks", ...].
-static func chain_steps(content: Dictionary, good: String) -> Array:
+static func chain_steps(content: Dictionary, good: String, sim = null) -> Array:
 	var steps: Array = []
-	_walk(content, good, {}, steps)
+	_walk(content, good, {}, steps, sim)
 	return steps
 
-static func _walk(content: Dictionary, good: String, seen: Dictionary, steps: Array) -> void:
+static func _walk(content: Dictionary, good: String, seen: Dictionary, steps: Array, sim = null) -> void:
 	if seen.has(good):
 		return
 	seen[good] = true
 	var parts: Array = []
-	for m in makers(content, good):
+	for m in makers(content, good, sim):
 		if m["type"] == "gather":
 			parts.append("gathered from " + str(m["from"]))
 			continue
 		for input in m["inputs"]:
-			_walk(content, str(input), seen, steps)
+			_walk(content, str(input), seen, steps, sim)
 		parts.append(recipe_text(content, m))
 	steps.append("%s: %s" % [good_name(content, good), " or ".join(parts) if not parts.is_empty() else "found or traded only"])
 
@@ -207,12 +213,13 @@ static func station_reason(sim, st) -> String:
 				var have := int(stock.get(good, 0))
 				if have > 0 and sim.job_board.saved_draw(st, str(good), sim.job_board.pending_need()) <= 0 and int(sim.job_board.pending_need().get(good, 0)) > 0:
 					return "Needs %s: the %d stored are kept for %s" % [gname, have, saving_words(sim, content)]
-				if sim.job_board.held_for_feast(st, str(good)):
-					return "Needs %s: the %d stored go to the feast" % [gname, have]
+				var kept: String = sim.job_board.held_back(st, str(good))
+				if kept != "":
+					return "Needs %s: the %d stored go to %s" % [gname, have, "the feast" if kept == "feast" else str(sim.neighbors.def(kept)["name"])]
 				if have > 0:
 					return "Needs %s: storage has %d but nobody brings it — add a Hauler" % [gname, have]
 				var sources: Array = []
-				for src in makers(content, str(good)):
+				for src in makers(content, str(good), sim):
 					if src["type"] == "gather":
 						sources.append("a Gatherer (%s)" % src["from"])
 					else:

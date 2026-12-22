@@ -217,8 +217,8 @@ func _dawn_card_view(world: World) -> void:
 	check(card.visible and not card.details_box.visible, "the card opens as one line")
 	# Regression (Stage 3 test pass): the tap button must not make the one-line card 48 px+ tall.
 	check(card.get_combined_minimum_size().y < 48.0, "the one-line card is one line tall (%d px)" % int(card.get_combined_minimum_size().y))
-	check(card.offset_top >= world.hud.top_panel.offset_top + world.hud.top_panel.size.y, "the card sits under the top bar")
-	check(world.hud.toast.offset_top > card.offset_top, "toasts move below the card while it shows")
+	check(card.get_global_rect().position.y >= world.hud.top_panel.get_global_rect().end.y, "the card sits under the chips")
+	check(world.hud.toast.get_index() > card.get_index() and world.hud.toast.get_parent() == card.get_parent(), "toasts stack below the card")
 	card.tick(5.0)
 	check(card.visible, "still there after 5 s")
 	card.tick(1.1)
@@ -226,9 +226,11 @@ func _dawn_card_view(world: World) -> void:
 	card.show_card({"line": "Yesterday: a quiet day", "details": ["People: 5"]})
 	card.toggle()
 	check(card.expanded and card.details_box.visible and card.details_box.get_child_count() == 1, "a tap opens the details")
+	await process_frame
+	await process_frame
 	# Regression (Stage 3 test pass): opening kept the card's width and its first line (reset_size() had
 	# shrunk the top-wide card and the trimmed label to nothing).
-	check(card.line.get_combined_minimum_size().y >= 16.0 and card.offset_right == -24.0 and card.offset_left == 24.0, "the opened card keeps its first line and its width (line %d px)" % int(card.line.get_combined_minimum_size().y))
+	check(card.line.size.y >= 16.0 and card.line.size.y < 60.0 and is_equal_approx(card.size.x, world.hud.right_stack.size.x), "the opened card keeps its first line and its width (line %d px)" % int(card.line.size.y))
 	card.tick(30.0)
 	check(card.visible, "the open card stays until tapped")
 	card.toggle()

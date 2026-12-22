@@ -267,7 +267,9 @@
       "metal": 6,
       "tools": 4,
       "medicine": 4,
-      "components": 4
+      "components": 4,
+      "steel": 2,
+      "furniture": 2
     }
   },
   "construction": {

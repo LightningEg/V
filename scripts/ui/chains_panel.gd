@@ -76,11 +76,11 @@ static func rate_text(rate: Dictionary, ready: bool) -> String:
 	return "+%.1f / −%.1f" % [float(rate.get("made",0.0)),float(rate.get("used",0.0))]
 
 ## The detail text for one good (pure: content and numbers in, text out; tests read it).
-static func detail_text(content: Dictionary, good: String, stock: int, rate: Dictionary, ready: bool) -> String:
+static func detail_text(content: Dictionary, good: String, stock: int, rate: Dictionary, ready: bool, sim = null) -> String:
 	var lines: Array=[]
 	lines.append("%s · in storage %d · per min %s" % [ProductionMap.good_name(content,good).capitalize(),stock,rate_text(rate,ready)])
 	var made: Array=[]
-	for m in ProductionMap.makers(content,good):
+	for m in ProductionMap.makers(content,good,sim):
 		if m["type"]=="gather":
 			made.append("• Gathered from %s (Gatherer job, or the hero)" % m["from"])
 		else:
@@ -88,10 +88,10 @@ static func detail_text(content: Dictionary, good: String, stock: int, rate: Dic
 			made.append("• %s%s" % [ProductionMap.recipe_text(content,m)," · needs %s operator" % tier.capitalize() if tier!="survivors" else ""])
 	lines.append("MADE BY\n"+("\n".join(made) if not made.is_empty() else "• Not made here (found or traded)"))
 	var used: Array=[]
-	for u in ProductionMap.users(content,good):
+	for u in ProductionMap.users(content,good,sim):
 		used.append("• "+str(u["label"]))
 	lines.append("USED FOR\n"+("\n".join(used) if not used.is_empty() else "• Nothing yet (sell it at a village stall)"))
-	var steps: Array=ProductionMap.chain_steps(content,good)
+	var steps: Array=ProductionMap.chain_steps(content,good,sim)
 	if steps.size()>1:
 		var numbered: Array=[]
 		for i in range(steps.size()):
@@ -137,7 +137,7 @@ func refresh(world,show_panel: bool) -> void:
 		# Clean UI rule 1 (M2-13): a good with nothing stored and nothing made or used gets no row.
 		var rate: Dictionary=rates.get(id,{})
 		b.visible=id==selected or int(stock.get(id,0))>0 or float(rate.get("made",0.0))>0.0 or float(rate.get("used",0.0))>0.0
-	detail_label.text=detail_text(content,selected,int(stock.get(selected,0)),rates.get(selected,{}),ready)
+	detail_label.text=detail_text(content,selected,int(stock.get(selected,0)),rates.get(selected,{}),ready,sim)
 	var making: Array=[]
 	for sid in sim.station_ids():
 		var st=sim.stations[sid]

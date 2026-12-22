@@ -157,7 +157,7 @@ static func _take_work(w, sim) -> void:
 static func _pickup(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
-	var room: int = w.cap - w.cargo
+	var room: int = maxi(0, w.cap - w.cargo) # a load skill taken back mid-trip
 	var amount := mini(int(job["qty"]), room)
 	var got := 0
 	var guarded := 0

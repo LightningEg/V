@@ -131,3 +131,12 @@ Drop point times through the real Deposit button, bag of 20 (desktop, simulated 
 Paper figures, not measured in play: a full feast gives back about 0.7 of the work it cost when people run every machine by hand, and about 2.4 times when level 3 machines make the goods. So it is meant to pay once production runs by itself.
 
 A feast and home comforts now also speed up a machine whose places are all taken (before, a level 1 machine with its one Maker gained nothing from comforts). Traits still only fill the places. `econ_tests` and the bots use neither feasts nor choices.
+
+## Orders and skills (2026-12-22)
+`trade.json` `orders`: goods worth 80 / 140 / 200 and 1 / 2 / 3 gifts for Known / Friendly / Trusted, +10 worth per finished order up to +200; 2–30 units a line; pay 1.5 × value; friendship 0.6 × worth; another order every 3 days.
+
+`skills.json` xp for levels 1–4: Make 100 / 600 / 3,500 / 16,000 · Gather 150 / 800 / 2,600 / 6,500 · Fight 30 / 110 / 200 / 340 (all nests cleared is level 4) · Trade 60 / 600 / 2,400 / 9,000. Prices are in the same file.
+
+New recipes: Steel (2 metal + 1 fuel), Steel components (1 steel + 2 scrap → 2), Furniture (3 planks + 1 cloth), Slow burn (3 wood → 2 fuel), Scrap melt (4 scrap → 1 metal), Herb broth (2 water + 2 food → 2 medicine).
+
+The reference bot can now accept orders and learn skills: `tests/m7_report.gd -- --seed=1 --minutes=180 --orders`. It is off by default, so older numbers stay comparable. Two seeds (1 and 3), 180 game minutes: level 2 at 31–54 min in every tree, level 3 at 71–87 min for Make, Gather and Trade, level 4 at 149–165 min for Trade and 177 min for Make in one run (Gather stays at 3). 23 and 27 orders, 13 and 15 skills. Gifts pile up (49 and 63 unspent), furniture was made in one run, steel in none. This is a bot, not a player.

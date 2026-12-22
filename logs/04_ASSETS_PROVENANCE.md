@@ -96,3 +96,7 @@ The Warehouse hall, the Drop point landing, the cart and the signs on Loom, Bake
 ### 2026-12-22 · Fifteen buildings drawn in code, three icons
 
 Warehouse, Drop point, Camp, Trading post, Electronics lab, Gunsmith, Quarry, Brickworks, Flax field, Loom, Tailor, Barracks, Armoury, Bakery and the Feast table are original low-poly meshes made in code (`scripts/view/look/buildings/`). They replace the plain boxes with signs in `field_art.gd`. The icons `zap`, `leaf` and `cog` in `assets/ui/icons/ui/` were drawn for this project. Thumbnails were rendered again with `tools/assets/render_build_thumbnails.gd`. No third-party source.
+
+### 2026-12-22 · Gift, goods, skill and screen icons
+
+`assets/ui/icons/gifts/`, `goods/steel.svg` and `goods/furniture.svg` were drawn for this project. The icons in `assets/ui/icons/skills/` and the new ones in `assets/ui/icons/ui/` are from Lucide (lucide-static 1.89.0, ISC, license text in `assets/ui/icons/LICENSE-lucide.txt`), as the earlier interface icons.

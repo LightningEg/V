@@ -1,21 +1,21 @@
 extends RefCounted
 ## Stage 2 (screen registry): screen routing moved out of bootstrap_world.gd. On Relaxed (R1) the player
-## reaches nine screens: Town (the world), Map, People, Build, Trade, Facts, the Card, the Hero sheet
+## reaches ten screens: Town (the world and its sheet), Map, People, Build, Trade, Skills, the Card, the Hero sheet
 ## ("You") and the Menu (with Settings and Help pages). The More page lists only sheets this release
 ## shows (ReleaseGate: Army, Explore, Chains wait for later releases) and, on Standard/Challenge, Cache
 ## and Auto; with nothing to list, Home carries "Start over…" instead. The goal card is a Card.
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 ## Sheets that stay open while the game is paused for planning.
-const PLANNING_TABS := ["build", "faction", "routes", "facts", "army", "explore"]
-## Player-facing screen names (the nine targets on Relaxed).
-const TARGETS := ["Town", "Map", "People", "Build", "Trade", "Facts", "Card", "Hero", "Menu"]
-const TAB_NAMES := {"faction": "People", "build": "Build", "routes": "Trade", "valley": "Map", "facts": "Facts"}
+const PLANNING_TABS := ["build", "faction", "routes", "skills", "facts", "army", "explore"]
+## Player-facing screen names (the targets on Relaxed). "Town" is also the sheet with the internal key "facts".
+const TARGETS := ["Town", "Map", "People", "Build", "Trade", "Skills", "Card", "Hero", "Menu"]
+const TAB_NAMES := {"faction": "People", "build": "Build", "routes": "Trade", "skills": "Skills", "facts": "Town"}
 const MORE_NAMES := {"army": "Army", "explore": "Explore", "chains": "Chains", "cache": "Cache", "auto": "Auto"}
 
 ## Host the town views in the one management sheet (Army/Explore stay hosted behind the gate).
 func host_sheets(world) -> void:
-	for view in [["faction", world.faction_panel.panel], ["build", world.strategy_panel.build_panel], ["routes", world.routes_panel.panel], ["facts", world.facts_panel.panel], ["army", world.army_panel.panel], ["explore", world.explore_panel.panel]]:
+	for view in [["faction", world.faction_panel.panel], ["build", world.strategy_panel.build_panel], ["routes", world.routes_panel.panel], ["skills", world.skills_panel], ["facts", world.facts_panel.panel], ["army", world.army_panel.panel], ["explore", world.explore_panel.panel]]:
 		world.management_sheet.host(view[0], view[1])
 	world.strategy_panel.building_shown = func(kind: String) -> bool: return ReleaseGate.building_shown(world.sim, kind)
 
@@ -35,9 +35,11 @@ static func sheet_open(key: String) -> bool:
 ## Every screen the player can reach now: the world, the bottom bar, the visible More entries, the
 ## Card, the Hero sheet and the Menu. Used by the Stage 2 screen budget test.
 func reachable_screens(world) -> Array:
-	var out: Array = ["Town", "Card", "Hero", "Menu"]
+	# The mini map is the way to the Map.
+	var out: Array = ["Town", "Map", "Card", "Hero", "Menu"]
 	for key in world.hud.tab_buttons:
-		out.append(TAB_NAMES.get(key, key))
+		if not out.has(TAB_NAMES.get(key, key)):
+			out.append(TAB_NAMES.get(key, key))
 	for key in world.hud.more_buttons:
 		if world.hud.more_buttons[key].visible:
 			out.append(MORE_NAMES.get(key, key))
@@ -63,11 +65,6 @@ func open_tab(world, key: String) -> void:
 
 func menu_command(world, action: String) -> void:
 	match action:
-		"resume":
-			if world.paused_game:
-				world.toggle_pause()
-			elif world.management_open:
-				set_management(world, false)
 		"save":
 			if not world.save_blocked:
 				world.save_checkpoint(world.save_path)
@@ -101,7 +98,11 @@ func show_goal_card(world) -> void:
 
 ## Per HUD tick: side panels sit under the top bar and above the bottom bar; the sheet shows its view.
 func layout_panels(world, margins: Vector4, panel_top: float) -> void:
-	for p in [world.hud.cache_panel, world.strategy_panel.gear_panel, world.autonomy_panel.panel, world.chains_panel.panel]:
+	var side_panels := [world.hud.cache_panel, world.strategy_panel.gear_panel]
+	for late in [world._autonomy_panel, world._chains_panel]: # built when first opened
+		if late != null:
+			side_panels.append(late.panel)
+	for p in side_panels:
 		p.offset_top = panel_top
 		p.offset_bottom = -margins.w - world.hud.navigation_height()
 	world.management_sheet.world_hit_area.position.y = panel_top
@@ -122,10 +123,10 @@ func place_card(world, margins: Vector4, panel_top: float) -> void:
 	if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
 		hero_y = world.camera.unproject_position(world.player.global_position).y
 	var screen_h: float = world.get_viewport().get_visible_rect().size.y
-	world.selection_card.place_clear_of(hero_y, panel_top + 40.0, screen_h, screen_h - margins.w - world.hud.navigation_height() - 8.0)
+	world.selection_card.place_clear_of(hero_y, panel_top, screen_h, screen_h - margins.w - world.hud.navigation_height() - 8.0)
 
 ## The same placement from the world's current HUD (for the card's size-changed signal).
 func place_card_now(world) -> void:
-	if world.hud == null or world.hud.top_panel == null:
+	if world.hud == null:
 		return
-	place_card(world, SafeArea.margins(world.get_viewport()), world.hud.top_panel.offset_top + world.hud.top_panel.size.y + 8.0)
+	place_card(world, SafeArea.margins(world.get_viewport()), world.hud.hud_bottom() + 8.0)

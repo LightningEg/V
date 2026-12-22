@@ -31,7 +31,7 @@ func _run() -> void:
 	check(not hud.goal_row.visible, "no goal row at the start")
 	check(not world.ui_teaching.active(world), "no teaching steps run")
 	var tabs_ok := true
-	for key in ["faction", "build", "routes", "valley", "facts"]:
+	for key in ["faction", "build", "routes", "skills", "facts"]:
 		tabs_ok = tabs_ok and hud.tab_buttons.has(key) and hud.tab_buttons[key].visible
 	check(tabs_ok, "every bottom tab is there from the start")
 	var all_bp := true

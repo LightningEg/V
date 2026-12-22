@@ -33,6 +33,10 @@ func locomotion(ground_speed: float, carrying: bool) -> Array:
 		return [run, clampf(ground_speed / (RUN_SPEED * scale_factor), 0.6, 1.6)]
 	var walk := "carry_walk" if carrying else "walk"
 	return [walk, clampf(ground_speed / (WALK_SPEED * scale_factor), 0.6, 1.6) if ground_speed > 0.05 else 1.0]
+## Everybody but the hero stands in this group. Outside "detail" they throw no sun shadow (six skinned meshes each);
+## the round one under the feet stays. Set by the display profile.
+const CROWD := "crowd_figures"
+static var crowd_shadows := true
 static var _parsed: Dictionary = {}
 static var _materials: Dictionary = {}
 var player: AnimationPlayer
@@ -64,7 +68,32 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 				view.player.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 	view.play("idle")
 	PeopleLook.setup(view, kind)
+	if not kind.begins_with("hero"):
+		view.add_to_group(CROWD)
+		view.shade(view)
 	return view
+
+## The sun shadow of the figure, or of a prop just put in its hand or on its back.
+func shade(part: Node) -> void:
+	if not is_in_group(CROWD):
+		return
+	var how := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if crowd_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if part is GeometryInstance3D:
+		part.cast_shadow = how
+	for mesh in part.find_children("*", "GeometryInstance3D", true, false):
+		mesh.cast_shadow = how
+	if part == self:
+		# The round spot under the feet lies above the ground decor, and darker when it is the only shadow.
+		for spot in find_children("*_shadow", "MeshInstance3D", true, false):
+			spot.position.y = 0.05
+			spot.material_override = null if crowd_shadows else _spot_material()
+
+static var _spot: StandardMaterial3D
+static func _spot_material() -> StandardMaterial3D:
+	if _spot == null:
+		_spot = (load(MATERIALS["shadow"]) as StandardMaterial3D).duplicate()
+		_spot.albedo_color.a = 0.42
+	return _spot
 
 static func _instance(path: String) -> Node3D:
 	if not _parsed.has(path):
@@ -144,6 +173,7 @@ func attach(path: String, bone: String = "back") -> Node3D:
 		return null
 	holder.add_child(prop)
 	_apply_materials(prop)
+	shade(prop)
 	return prop
 
 ## Face the way the figure moves between calls (like the procedural rig).

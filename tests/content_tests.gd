@@ -30,7 +30,7 @@ func _run() -> void:
 	for g in content["goods"]["goods"]:
 		if g["kind"] != "gear":
 			ledger_goods += 1
-	check(ledger_goods == 18 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 17 ledger goods of V2 plus ammo exist (gear items aside) and there is no currency")
+	check(ledger_goods == 20 and Content.good_ids(content).has("planks") and not Content.good_ids(content).has("gold") and Content.good_ids(content).has("backpack_12"), "the 17 ledger goods of V2, steel, furniture and ammo exist (gear items aside) and there is no currency")
 	var cfg := Config.load_data()
 	check(not cfg.is_empty() and cfg["content"].has("neighbors") and not cfg["content"].has("caravans") and cfg["buildings"]["depot"]["build_work"] == 6 and cfg["buildings"]["depot"]["extra_storage"] == 40, "balance loading merges content and keeps the classic building numbers")
 	# Buildings.

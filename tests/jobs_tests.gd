@@ -273,7 +273,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	world.selection = {"type": "worker", "id": 1}
 	for i in range(80):
 		world._tick_workers(0.1)
-	check(world._card_model()["lines"][0].contains(" · "), "the person card reports the job and what they are doing (M2-08)")
+	check(str(world._card_model()["lines"][0]["text"]).contains(" · "), "the person card reports the job and what they are doing (M2-08)")
 	# Save while a transporter is carrying; continuation must equal an uninterrupted run.
 	var guard := 0
 	while world.sim.workers[1].job.get("type") != "transport" or world.sim.workers[1].state != "to_dest":

@@ -1,8 +1,7 @@
 extends PanelContainer
-## U31 dawn card (M5-06): one calm line at the top of the screen, "Yesterday: +2 people · 34 planks made".
+## U31 dawn card (M5-06): one calm line in the right stack under the chips, "Yesterday: +2 people · 34 planks made".
 ## It hides itself after SHOW_SECONDS; a tap opens the details (made, used, people, coins, what's new, the
 ## season), and a second tap closes it. A view only: the lines come from scripts/ui/day_rhythm.gd.
-signal layout_changed
 const SHOW_SECONDS := 6.0
 var line: Label
 var details_box: VBoxContainer
@@ -65,7 +64,6 @@ func show_card(data: Dictionary) -> void:
 	details_box.visible = false
 	show()
 	set_process(true)
-	layout_changed.emit()
 
 func _fill_details() -> void:
 	for child in details_box.get_children():
@@ -92,8 +90,6 @@ func toggle() -> void:
 	# A trimmed label has no height of its own; the open card shows the whole line, wrapped.
 	line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_fit_height()
-	layout_changed.emit()
 
 func dismiss() -> void:
 	expanded = false
@@ -103,13 +99,6 @@ func dismiss() -> void:
 	line.autowrap_mode = TextServer.AUTOWRAP_OFF
 	hide()
 	set_process(false)
-	_fit_height()
-	layout_changed.emit()
-
-## Shrink to the content's height only. (reset_size() would also shrink the width of this top-wide card
-## to its minimum, and the wrapped lines then collapse: the opened card lost its first line.)
-func _fit_height() -> void:
-	offset_bottom = offset_top
 
 ## Real (wall) time on screen; the collapsed line goes after SHOW_SECONDS, the open card stays until tapped.
 func tick(delta: float) -> void:

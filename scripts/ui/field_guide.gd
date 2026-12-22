@@ -43,21 +43,23 @@ func _ready() -> void:
 	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
 	next_action=_label(col,"",18,Color("#e9ce98"))
-	# Stage 2 (one map): the valley map is the Map button's overview; the guide has no second map.
+	# Stage 2 (one map): the valley map opens from the mini map; the guide has no second map.
 	context=_label(col,"",15,Color("#b7c9ac"))
 	col.add_child(HSeparator.new())
 	_label(col,"OPTIONAL PROJECTS",19,Color("#dec18a"))
 	progress=_label(col,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
-	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Deposit at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. Tap your bag to train: you start slow, and tools and training make you faster.",16)
-	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. What it makes goes into storage by itself; Haulers bring what it needs.",16)
-	_label(col,"Menu → Inventory shows what you can use and what is protected. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
+	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Store goods at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. You start slow; tools and Skills make you faster.",16)
+	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. Tap a picture on its card to make something else. What it makes goes into storage by itself; Haulers bring what it needs.",16)
+	_label(col,"The box at the top right shows what is stored; the backpack shows what you carry. Tap a good to see what it is for. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
 	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
-	_label(col,"Walk to a village to trade from your bag. With a Trading post, Trade → New trade: pick what to sell or buy, and a Trader does the walking.",16)
+	_label(col,"Walk to a village to trade from your bag. With a Trading post, open Trade and tap + on a village: pick what to sell or buy, and a Trader does the walking.",16)
+	_label(col,"Villages ask for a big order. Accept it, then bring the goods yourself or send a Trader. You get coins, friendship and gifts. Orders never run out.",16)
+	_label(col,"Skills: making, gathering, fighting and trading each earn stars. A star, some goods and gifts teach a skill; some open new things to make. You can take a skill back.",16)
 	_label(col,"People → Guards → + forms your squad. Choose Follow me. For a rifle, build a Workshop and unlock Ranged at HQ. Equip the rifle and operate an Ammo bench with scrap.",16)
 	_label(col,"Nests are optional. Nothing attacks while you wait or explore. Walk to a nest and lead a clearing with your Guards when you are ready; the card tells you the result before you start, and Retreat ends a fight at any time. Nobody dies: the hurt rest a night in bed. Protected stock and a minimum healthy population remain.",16,Color("#dfc18e"))
-	_label(col,"Progress is saved locally. Resume after loading. No offline losses or income.",15)
+	_label(col,"Progress is saved locally. Tap Resume after loading. No offline losses or income.",15)
 	_button(col,"Close guide",func():command.emit("close",""))
 	get_viewport().size_changed.connect(_safe)
 	_safe()
@@ -106,10 +108,10 @@ func refresh(world) -> void:
 		var scrap_need:=maxi(0,int(goals["scrap"])-int(stock["scrap"])-int(bag["scrap"]))
 		if world.inventory.free_storage()==0:
 			recommended="" if world.in_safe_zone() else "hq"
-			next_action.text="TIP · Trade surplus or open Menu → Inventory"
+			next_action.text="TIP · Trade surplus or build a Warehouse"
 		elif world.inventory.cargo_total()>=world.inventory.cargo_capacity or (wood_need==0 and scrap_need==0):
 			recommended="" if world.in_safe_zone() else "hq"
-			next_action.text="NEXT · Walk to the HQ pad and tap Deposit"
+			next_action.text="NEXT · Walk to the HQ pad and tap Store"
 		elif wood_need>0:
 			recommended="wood"
 			next_action.text="NEXT · Gather %d more wood" % wood_need
@@ -127,7 +129,7 @@ func refresh(world) -> void:
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"
-	context.text="Tap Map at the bottom to see the valley: your land, what you can claim, villages and nests. Walk with the thumbstick; nothing walks you there."
+	context.text="Tap the small map to see the valley: your land, what you can claim, villages and nests. Walk with the thumbstick; nothing walks you there."
 func _safe() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

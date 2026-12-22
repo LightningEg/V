@@ -7,6 +7,7 @@ const Layout = preload("res://scripts/core/world_layout.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const EngineersRoad = preload("res://scripts/core/engineers_road.gd")
+const Orders = preload("res://scripts/tools/bot_orders.gd")
 ## One decision every N steps (the bot reacts about twice a second, like a player).
 const DECIDE_EVERY := 5
 ## Build order; an entry is skipped while unaffordable and retried. "claim" takes a section.
@@ -44,6 +45,8 @@ const MODES := ["legacy", "counts", "balance", "trade"]
 var mode := "legacy"
 ## Which counts build order (COUNTS_PLANS) the counts, balance and trade modes use.
 var counts_plan := "house_first"
+## Trade mode with village orders and skills (bot_orders.gd). null = off, as all earlier numbers were measured.
+var orders: Orders = null
 ## Every command the bot sent, "cmd/action" -> count (bot_tests checks what each mode may send).
 var sent: Dictionary = {}
 ## Tests only: a build order to use instead of the mode's plan.
@@ -129,7 +132,10 @@ func act(sim) -> void:
 		if mode == "trade":
 			_follow_road(sim)
 			_trade(sim)
-			_trade_sell(sim)
+			if orders != null:
+				orders.act(sim) # its Traders use the other trades
+			else:
+				_trade_sell(sim)
 			_clearing(sim)
 		_balance_staff(sim)
 		_build(sim)
@@ -376,6 +382,13 @@ func _build(sim) -> void:
 func _advance() -> void:
 	while done.has(plan_index):
 		plan_index += 1
+
+## Something else placed this building already: the build order leaves it out.
+func skip_planned(kind: String) -> void:
+	var at := _plan().find(kind)
+	if at >= 0:
+		done[at] = true
+		_advance()
 
 func _find_cell(sim, kind: String, near: Vector3 = Layout.HQ_PAD) -> Vector2i:
 	var cells: Array = []
@@ -660,6 +673,11 @@ func route_stops(sim, village: String, cap: int, buy_tools: bool) -> Array:
 	var village_load: Array = []
 	if buy_tools and sim.neighbors.def(village)["sells"].has("tools"):
 		village_load.append({"good": "tools", "up_to": cap, "until": tools_until(sim)})
+	if orders != null and buy_tools:
+		var short := orders.to_buy()
+		for good in short:
+			if good != "tools" and sim.neighbors.def(village)["sells"].has(good):
+				village_load.append({"good": good, "up_to": cap, "until": int(short[good])})
 	return [{"village": "", "load": home_load, "unload": []}, {"village": village, "load": village_load, "unload": unload}, {"village": "", "load": [], "unload": []}]
 
 ## The route command for a Trader (a new route, or route_id's stops replaced): the Trade sheet's Save.
@@ -811,7 +829,7 @@ func _build_road(sim) -> void:
 func _clearing(sim) -> void:
 	match clearing_state:
 		"":
-			if trade_route_id < 0 or report["clearing"] >= 0 or sim.clock.ticks % 100 != 0:
+			if trade_route_id < 0 or (report["clearing"] >= 0 and orders == null) or sim.clock.ticks % 100 != 0:
 				return
 			var best := -1
 			var best_d := INF
@@ -894,6 +912,8 @@ func _hero_goal(sim) -> Vector3:
 
 func _steer_hero_trade(sim) -> void:
 	var goal := _hero_goal(sim)
+	if goal == Vector3.INF and orders != null:
+		goal = orders.hero_goal(sim)
 	# The tools village is walked to even before it is found (its stall is where the hero opens it).
 	if goal == Vector3.INF and trade_village != "" and _settled(sim) and not sim.neighbors.opened(trade_village):
 		goal = sim.neighbors.post(trade_village)
@@ -902,7 +922,10 @@ func _steer_hero_trade(sim) -> void:
 	if from_nest:
 		goal = Layout.HQ_PAD
 	if goal == Vector3.INF:
-		_steer_hero_counts(sim)
+		if orders != null and (sim.inventory.free_storage() >= 40 or sim.inventory.cargo_total() > 0):
+			_steer_hero(sim) # a player who keeps gathering while there is room
+		else:
+			_steer_hero_counts(sim)
 		return
 	var hero = sim.hero
 	if not hero.route.is_empty():

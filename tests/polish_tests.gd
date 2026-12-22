@@ -45,7 +45,7 @@ func _run() -> void:
 	w.place_hero(Vector3(-9.65,0.8,3.2))
 	w._update_gather(0.3)
 	w._update_hud()
-	check(w.hud.activity_bar.visible and w.hud.activity_bar.value>0.0,"gather progress reflects cadence")
+	check(not w.hud.activity_bar.visible and w.gather_elapsed>0.0,"gathering needs no bar: the world shows what you get")
 	var before:=w.inventory.cargo_total()
 	check(w.gather_once()>0 and w.inventory.cargo_total()>before and w._gain_label.text.contains("WOOD"),"gain text reports real acquired kind")
 	for i in range(3):

@@ -6,7 +6,10 @@ const MIN_FONT := 15
 
 ## `text_scale` (M2-10: 1.0, 1.15 or 1.3) scales every UI text once from its own base size (kept in the node's
 ## "base_font" meta, so applying again never compounds); nothing falls below MIN_FONT.
-static func apply(node: Node, text_scale: float = 1.0) -> void:
+## `seen_only` leaves out what is hidden now.
+static func apply(node: Node, text_scale: float = 1.0, seen_only: bool = false) -> void:
+	if seen_only and (node is CanvasItem or node is CanvasLayer) and not node.visible:
+		return
 	if node is Button:
 		var b := node as Button
 		if b.custom_minimum_size.y < MIN_BUTTON_HEIGHT:
@@ -15,7 +18,7 @@ static func apply(node: Node, text_scale: float = 1.0) -> void:
 	elif node is Label:
 		_scale_font(node as Label, text_scale)
 	for child in node.get_children():
-		apply(child, text_scale)
+		apply(child, text_scale, seen_only)
 
 static func _scale_font(control: Control, text_scale: float) -> void:
 	if not control.has_meta("base_font"):

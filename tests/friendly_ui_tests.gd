@@ -44,6 +44,7 @@ func _run() -> void:
 	_full_bag()
 	_placing()
 	_people()
+	_order_store()
 	world.queue_free()
 	await process_frame
 	print("Friendly UI: %d/%d" % [n - fail, n])
@@ -154,11 +155,11 @@ func _needs() -> void:
 	world._update_hud()
 	await process_frame
 	await process_frame
-	check(world.hud.needs_button.visible and world.hud.needs_button.text.contains("Storage is full"), "the top bar names the most urgent need")
-	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 190.0, "free play still has no goal row, and the top bar stays under 190 px (%d)" % int(world.hud.top_panel.size.y))
+	check(world.hud.needs_chip.visible and world.hud._needs_text.text == str(world.town_needs.rows(sim).size()), "the top bar counts what is stuck")
+	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 60.0, "free play still has no goal row, and the top bar is one row (%d)" % int(world.hud.top_panel.size.y))
 	world.hud.needs_requested.emit()
 	await process_frame
-	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Facts → Needs with a row for each")
+	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Town → Needs with a row for each")
 	(world.facts_panel.needs_box.get_child(0) as Button).pressed.emit()
 	check(world.hud.management_tab == "build", "tapping the full-storage row opens Build on its stores")
 	world.set_management(false)
@@ -167,9 +168,12 @@ func _needs() -> void:
 func _good() -> void:
 	var text := "\n".join(PackedStringArray(Info.good_lines(world.sim, "planks", {"reserve": 3})))
 	check(text.contains("in storage") and text.contains("Sawmill (you have 1)") and text.contains("Used for:") and text.contains("3 kept"), "a tapped good says how much, where from and what for")
-	world.hud.good_requested.emit("fuel")
-	check(world.hud.good_fact.text.begins_with("FUEL") and world.hud.good_fact.text.contains("Kiln (not built yet)"), "and names the building you still need")
-	world.hud.good_popup.hide()
+	world.sim.inventory.receive_worker("fuel", 2)
+	world.hud.open_inventory("stock", "fuel")
+	check(world.hud.inventory_title.text.begins_with("Fuel") and world.hud.inventory_fact.text.contains("Kiln (not built yet)") and world.hud.inventory_build.visible, "and names the building you still need, with a button to build it")
+	var tile: Button = world.hud.inventory_items["fuel"]
+	check(tile.get_child(0).get_children().any(func(c): return c is Label and c.text == "Fuel") and tile.custom_minimum_size.y >= tile.get_child(0).get_combined_minimum_size().y, "a goods tile shows the name under the number and is tall enough for it")
+	world.hud.close_menu()
 
 func _full_bag() -> void:
 	var sim = world.sim
@@ -182,7 +186,7 @@ func _full_bag() -> void:
 	sim.carts.step(0.1)
 	card = CardData.building(world, at, false)
 	sim.carts.step(0.0)
-	check(card["title"] == "Drop point" and str(card["lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
+	check(card["title"] == "Drop point" and str(card["more_lines"]).contains("Goes to HQ"), "a Drop point's card says where its goods go")
 	world.place_hero(sim.inventory.holder_position(drop) + Vector3(5, 0, 0))
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total()})
 	var spot: Dictionary = world.nearest_dropoff()
@@ -195,6 +199,21 @@ func _full_bag() -> void:
 	check(not world._dropoff_arrow.visible, "the arrow goes once you are there")
 	check(world.deposit() and sim.inventory.holder_total(drop) > 0 and world.notice.contains("cart"), "dropping there says the cart takes it on")
 
+func _order_store() -> void:
+	# The order's goods lie in another store than the one the hero stands at.
+	var sim = world.sim
+	var store := put("warehouse")
+	check(store >= 0, "fixture: a second store")
+	var there: String = sim.inventory.holder_ids().filter(func(h): return h != "hq")[-1]
+	var open_before: Dictionary = sim.village_orders.open.duplicate(true)
+	sim.village_orders.open["ashforge"] = {"lines": [{"good": "clothes", "need": 6, "done": 0}], "accepted": true, "gifts": 1, "credit": 0}
+	check(world.order_store_hint("hq").is_empty(), "no hint while no store has the goods")
+	check(sim.inventory.receive_worker("clothes", 3, there) == 3, "fixture: clothes in the second store")
+	var hint: Dictionary = world.order_store_hint("hq")
+	check(hint.get("id", "") == there and hint.get("good", "") == "clothes", "the hint names the store that has the order's goods (%s)" % str(hint))
+	check(world.order_store_hint(there).is_empty(), "and says nothing at that store")
+	sim.village_orders.open = open_before
+
 func _placing() -> void:
 	check(world.begin_build_mode("warehouse") and world.build_mode.purpose.visible and world.build_mode.purpose.text.contains("Holds 200 goods"), "placing a building still says what it does")
 	check(not world._auto_suggest_placement, "nothing drags a Warehouse away from where you want it")
@@ -205,7 +224,6 @@ func _people() -> void:
 	world._update_hud()
 	var shown := true
 	for role in world.faction_panel.job_rows:
-		var help := (world.faction_panel.job_rows[role]["root"] as Node).find_child("Help", true, false) as Label
-		shown = shown and help != null and help.visible and help.text.length() > 5
-	check(shown, "every job says what it does on the screen")
+		shown = shown and (world.faction_panel.job_rows[role]["root"] as Control).tooltip_text.length() > 5
+	check(shown, "every job says what it does on a long press")
 	world.set_management(false)

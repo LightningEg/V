@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- furniture: wooden chair with a cloth seat -->
+  <g stroke="#2B2B28" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 8 H21 V56 H16 Z" fill="#8A5A34"/>
+    <path d="M43 8 H48 V56 H43 Z" fill="#8A5A34"/>
+    <path d="M21 11 H43 V17 H21 Z" fill="#B47C4B"/>
+    <path d="M21 21 H43 V27 H21 Z" fill="#B47C4B"/>
+    <path d="M12 34 H52 V41 H12 Z" fill="#D9A441"/>
+    <path d="M12 41 H52 V45 H12 Z" fill="#8A5A34"/>
+    <path d="M12 45 H17 V58 H12 Z M47 45 H52 V58 H47 Z" fill="#A46C3F"/>
+  </g>
+</svg>

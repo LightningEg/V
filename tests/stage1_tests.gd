@@ -72,13 +72,18 @@ func _joystick_and_card(world: World) -> void:
 	for i in 3:
 		await process_frame
 	check(world.selection_card.visible, "the building card is open")
-	# The first page is short; the second one, with the limits, reaches down into the thumb zone.
+	# The second page has buttons over the whole width.
 	for b in world.selection_card.find_children("*", "Button", true, false):
 		if b.text.begins_with("More"):
 			b.pressed.emit()
 			break
+	# Cards end above the hero now, so this one is held lower by hand.
+	world.set_process(false)
 	for i in 3:
 		await process_frame
+	var lower: float = 620.0 - world.selection_card.get_global_rect().end.y
+	world.selection_card.offset_top += lower
+	world.selection_card.offset_bottom += lower
 	# The lowest enabled button on the card that sits inside the joystick's thumb zone.
 	var vh: float = root.get_visible_rect().size.y
 	var vw: float = root.get_visible_rect().size.x
@@ -108,6 +113,9 @@ func _joystick_and_card(world: World) -> void:
 		root.push_input(ev)
 		await process_frame
 	check(pressed[0] and world.mobile.joystick.finger == -1, "a click on \"%s\" presses the card button, not the joystick" % caption)
+	world.set_process(true)
+	world._update_hud()
+	await process_frame
 	# Elsewhere in the thumb zone the joystick still takes the touch.
 	var free_point := Vector2(84.0, vh - 160.0)
 	# Regression (Stage 3 test pass): a card that grows after an action (Upgrade adds a site and a Why?

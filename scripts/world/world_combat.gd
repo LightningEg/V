@@ -15,7 +15,15 @@ const TAP_RADIUS := 3.0
 
 var world
 var nest_root: Node3D
-var nest_walkers: Array = []
+## The infected views. Each costs 4 ms to make, so they are made one per frame after the start, or at once when
+## their nest comes out of the fog; asking for the list makes the rest.
+var _walkers: Array = []
+var _to_make: Array = [] # [nest root, enemy]
+var nest_walkers: Array:
+	get:
+		while make_next_walker():
+			pass
+		return _walkers
 ## Guards the nest card would take (-1 = as many as can go).
 var card_guards := -1
 var _road_cache := {}
@@ -34,7 +42,8 @@ func build_nest_views() -> void:
 	if nest_root != null:
 		remove_child(nest_root)
 		nest_root.queue_free()
-	nest_walkers = []
+	_walkers = []
+	_to_make = []
 	_road_cache = {}
 	nest_root = Node3D.new()
 	nest_root.name = "ValleyNests"
@@ -65,12 +74,20 @@ func build_nest_views() -> void:
 		sign.add_to_group("look_bubble_labels")
 		marks.add_child(sign)
 		for e in nest["enemies"]:
-			var walker := Walker.new()
-			walker.name = "NestWalker%d" % e.id
-			walker.bind(e)
-			root.add_child(walker)
-			nest_walkers.append(walker)
+			_to_make.append([root, e])
 	refresh_nest_views()
+
+func make_next_walker(only: Node = null) -> bool:
+	for i in _to_make.size():
+		if only == null or _to_make[i][0] == only:
+			var row: Array = _to_make.pop_at(i)
+			var walker := Walker.new()
+			walker.name = "NestWalker%d" % row[1].id
+			walker.bind(row[1])
+			row[0].add_child(walker)
+			_walkers.append(walker)
+			return true
+	return false
 
 func refresh_nest_views() -> void:
 	if nest_root == null:
@@ -79,11 +96,16 @@ func refresh_nest_views() -> void:
 		var index := int(root.get_meta("nest"))
 		var nest: Dictionary = sim.nests.nests[index] if index < sim.nests.nests.size() else {}
 		root.visible = not nest.is_empty() and world.settlement.is_revealed(nest["section"])
+		if root.visible:
+			while make_next_walker(root):
+				pass
+		# Nobody sees them: their animations stand still.
+		root.process_mode = Node.PROCESS_MODE_INHERIT if root.visible and not nest["cleared"] else Node.PROCESS_MODE_DISABLED
 		if root.has_node("Marks"):
 			root.get_node("Marks").visible = not nest.is_empty() and not nest["cleared"]
 
 func sync_walkers() -> void:
-	for walker in nest_walkers:
+	for walker in _walkers:
 		walker._sync()
 
 # --- selection and the nest card ------------------------------------------------------------
@@ -209,6 +231,8 @@ func apply_event(event: Dictionary) -> bool:
 		"clearing_started":
 			world.sound.feedback("deposit")
 			world.notice = goal_line()
+			if world.world_map.map_open(world):
+				world.world_map.set_overview(world, false, true)
 		"clearing_fight":
 			world.notice = goal_line()
 		"infected_hit":

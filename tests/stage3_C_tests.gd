@@ -202,10 +202,10 @@ func _section_checklist() -> void:
 	var outer: Array = SectionCard.checklist(shim, Vector2i(3, 1)).map(func(r): return r["id"])
 	check(outer == ["explored", "no_nest", "touches", "coins", "goods"] and SectionCard.first_blocker(shim, Vector2i(3, 1)) == "coins", "outer land adds the coins row, before the goods (%s)" % str(outer))
 	var model: Dictionary = SectionCard.model(shim, Vector2i(3, 1), 10.0)
-	var text := str(model["lines"])
+	var text := str(model["lines"] + model["more_lines"])
 	check(text.contains("Claim cost: 30 wood 20 scrap 6 food %d coins" % Commands.claim_coins(sim, Vector2i(3, 1))), "the card shows the claim cost with the coins (%s)" % text)
 	check(not model["buttons"].is_empty() and bool(model["buttons"][0]["disabled"]), "the claim button waits for the blockers")
-	check(str(model["lines"][0]) != "" and not text.contains("Far from storage"), "rounded contents first; land inside a ring is not far")
+	check(str(model["more_lines"][0]) != "" and not text.contains("Far from storage"), "rounded contents first; land inside a ring is not far")
 	# Contents are counted from the field nodes and rounded.
 	check(SectionCard.rounded(124) == "~120" and SectionCard.rounded(12) == "12", "contents are rounded (~120 wood, 12 exact)")
 	var home_line: String = SectionCard.contents_line(sim, Vector2i(0, 1))

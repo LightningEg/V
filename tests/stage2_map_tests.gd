@@ -87,13 +87,13 @@ func _screen_budget(world: World, label: String) -> void:
 	world._progress_tick = -1000
 	world._update_hud()
 	var screens: Array = world.world_screens.reachable_screens(world)
-	check(sorted(screens) == sorted(WorldScreens.TARGETS), "%s: the reachable screens are the nine targets (%s)" % [label, ", ".join(screens)])
+	check(sorted(screens) == sorted(WorldScreens.TARGETS), "%s: the reachable screens are the targets (%s)" % [label, ", ".join(screens)])
 	world.hud.toggle_menu()
 	world.hud._show_menu_page("home")
 	var home: Array = []
 	visible_texts(world.hud.menu, home)
 	world.hud.close_menu()
-	check(home == ["Resume", "Hero · Traits & weapons", "Inventory", "Settings", "Save", "Help", "Start over…"], "%s: Home is Resume · Hero · Inventory · Settings · Save · Help · Start over… (%s)" % [label, " · ".join(home)])
+	check(home == ["Gear", "Settings", "Help"], "%s: Home is Gear · Settings · Help (%s)" % [label, " · ".join(home)])
 	var everywhere: Array = _all_menu_buttons(world)
 	visible_texts(world.hud.tabs, everywhere)
 	var banned := everywhere.filter(func(t): return t in ["Market", "Army", "Explore", "Chains", "Guards", "Risk", "Valley"])
@@ -111,7 +111,7 @@ func _screens() -> void:
 	# opened paused showed "Stranded survivor" over the world and the Map on Relaxed.
 	var captions := world.risk_markers.map(func(m): return m.get_node_or_null("Caption")).filter(func(c): return c != null and c.visible)
 	check(world.risk_markers.size() > 0 and captions.is_empty(), "Relaxed: no find caption shows over the world before the first tick (%d shown)" % captions.size())
-	check(world.hud.tab_buttons["valley"].text == "Map", "the bottom-bar Valley button is now Map (key kept for saves)")
+	check(not world.hud.tab_buttons.has("valley") and world.hud.tab_buttons["skills"].text == "Skills" and world.hud.tab_buttons["facts"].text == "Town", "the mini map opens the Map; the bar has Skills and Town")
 	await _screen_budget(world, "fresh Relaxed")
 	# Every selection kind renders as the one Card screen.
 	world.inventory.receive_worker("wood", 20)
@@ -137,7 +137,7 @@ func _screens() -> void:
 	world._update_hud()
 	var feet: Vector2 = world.camera.unproject_position(world.player.global_position)
 	var card_rect: Rect2 = world.selection_card.get_global_rect()
-	var hud_end: float = world.hud.top_panel.get_global_rect().end.y
+	var hud_end: float = world.hud.hud_bottom()
 	var clear_end: float = feet.y - world.selection_card.HERO_CLEAR
 	check(card_rect.position.y >= hud_end and card_rect.end.y < feet.y - 30.0 and card_rect.end.y <= maxf(clear_end, card_rect.position.y + card_rect.size.y) + 0.5 and card_rect.end.y < world.get_viewport().get_visible_rect().size.y - world.selection_card.BOTTOM_GAP, "the nest Card sits below the HUD and ends above the hero's feet, as high as it fits (card %s, hero feet y %.0f)" % [card_rect, feet.y])
 	world.selection = {"type": "worker", "id": 0}
@@ -146,7 +146,7 @@ func _screens() -> void:
 	await process_frame
 	world._update_hud()
 	card_rect = world.selection_card.get_global_rect()
-	check(card_rect.size.y <= clear_end - hud_end - 40.0 and card_rect.end.y <= clear_end + 0.5, "a worker Card that fits ends clear of the whole hero (card %s, clear above y %.0f)" % [card_rect, clear_end])
+	check(card_rect.size.y <= clear_end - hud_end and card_rect.end.y <= clear_end + 0.5, "a worker Card that fits ends clear of the whole hero (card %s, clear above y %.0f)" % [card_rect, clear_end])
 	world.selection = {}
 	world._refresh_selection()
 	# The Hero screen: the HP/bag row opens the "You" sheet.
@@ -165,11 +165,11 @@ func _screens() -> void:
 	world.sim.workers[0].wait_reason = "no input"
 	await _screen_budget(world, "minute-60 Relaxed")
 	world.sim.workers[0].wait_reason = ""
-	check(world.hud.tab_buttons["valley"].visible and world.hud.tab_buttons["routes"].visible and world.hud.tab_buttons["facts"].visible, "minute 60: Map, Trade and Facts are revealed")
+	check(world.hud.mini_map.visible and world.hud.tab_buttons["routes"].visible and world.hud.tab_buttons["facts"].visible, "minute 60: Map, Trade and Facts are revealed")
 	# Standard keeps Cache and Auto under More (and then Home carries More, not Start over).
 	world.sim.set_difficulty("standard")
 	world._update_hud()
-	check(world.hud.menu_buttons["more"].visible and not world.hud.menu_buttons["start_over"].visible and world.hud.more_buttons["cache"].visible and world.hud.more_buttons["auto"].visible, "Standard: More holds Cache and Auto")
+	check(world.hud.menu_buttons["more"].visible and world.hud.more_buttons["cache"].visible and world.hud.more_buttons["auto"].visible, "Standard: More holds Cache and Auto")
 	world.queue_free()
 	await process_frame
 
@@ -180,7 +180,7 @@ func _map() -> void:
 	world.set_management(true, "build")
 	check(world.management_open, "fixture: a sheet is open")
 	# Sample the same early transition even on a slow frame under CI load.
-	world.hud.tab_buttons["valley"].pressed.emit()
+	world.hud.map_requested.emit()
 	world._update_hud()
 	world._update_camera(1.0 / 60.0)
 	check(world.overview.active and not world.management_open, "Map enters the overview and closes the sheet")
@@ -207,16 +207,16 @@ func _map() -> void:
 	var legend_rect: Rect2 = world.map_layer.legend.get_global_rect()
 	check(root.get_visible_rect().grow(1.0).encloses(legend_rect) and legend_rect.end.y <= world.hud.tabs.get_global_rect().position.y + 1.0, "the legend sits on screen above the bottom bar (%s)" % legend_rect)
 	check(not world.mobile.joystick.visible and not world.mobile._buttons.visible and not world.hud.interaction_pill.visible, "the joystick, the context buttons and the pill hide on the Map")
-	check(world.hud.tab_buttons["valley"].button_pressed, "the Map button shows pressed")
+	check(world.hud.mini_map.close_icon.visible and world.hud.mini_map.size.x < 60.0, "the mini map turns into a small close button")
 	check(world.route_line.visible == (not world.sim.neighbors.routes.is_empty()), "trader routes show on the Map when there are any")
-	world.hud.tab_buttons["valley"].pressed.emit()
+	world.hud.map_requested.emit()
 	world._update_hud()
-	check(not world.overview.active and not world.map_layer.visible and world.mobile.joystick.visible, "tapping Map again returns to the hero and the joystick")
-	world.hud.tab_buttons["valley"].pressed.emit()
+	check(not world.overview.active and not world.map_layer.visible and world.mobile.joystick.visible, "tapping it again returns to the hero and the joystick")
+	world.hud.map_requested.emit()
 	world._update_camera()
 	var hero_screen: Vector2 = world.camera.unproject_position(world.sim.hero.position)
 	check(world.select_at_screen(hero_screen) and not world.overview.active, "tapping the hero leaves the Map")
-	world.hud.tab_buttons["valley"].pressed.emit()
+	world.hud.map_requested.emit()
 	for i in 40:
 		world.camera_zoom(1.12)
 		if not world.overview.active:
@@ -242,8 +242,8 @@ func _map() -> void:
 	world._update_camera()
 	world.select_at_screen(world.camera.unproject_position(post))
 	var village: Dictionary = world._card_model()
-	check(world.selection.get("type") == "village" and str(village.get("title", "")).begins_with(str(world.sim.neighbors.def(id)["name"]).to_upper()) and str(village["title"]).contains(world.sim.neighbors.friend_pips(id)), "tapping a village opens its card with friendship (%s)" % str(village.get("title", "")))
-	check(village["buttons"].is_empty() and str(village["lines"]).contains("Wants"), "the village card is read-only and says what they want")
+	check(world.selection.get("type") == "village" and str(village.get("title", "")).begins_with(str(world.sim.neighbors.def(id)["name"])) and int(village["hearts"]) == world.sim.neighbors.friend_level(id) + 1, "tapping a village opens its card with friendship (%s)" % str(village.get("title", "")))
+	check(village["buttons"].is_empty() and str(village["more_lines"]).contains("Wants"), "before you met them the village card has no Trade button; More says what they want")
 	world.set_overview(false)
 	check(world.selection.is_empty(), "leaving the Map closes its card")
 	world.queue_free()
@@ -268,7 +268,7 @@ func _claim_from_map() -> void:
 	_claim_fixture(by_map)
 	_claim_fixture(by_command)
 	check(by_map.settlement.claim_problems(section, true).is_empty(), "fixture: %s can be claimed (%s)" % [section, str(by_map.settlement.claim_problems(section, true))])
-	by_map.hud.tab_buttons["valley"].pressed.emit()
+	by_map.hud.map_requested.emit()
 	var centre: Vector3 = Valley.section_center(section)
 	by_map.overview.focus = Vector3(centre.x, 0, centre.z)
 	by_map._update_camera()
@@ -278,7 +278,7 @@ func _claim_from_map() -> void:
 	check(by_map.selection.get("type") == "section" and by_map.selection.get("id") == section, "tapping land on the Map selects its section (%s)" % str(by_map.selection))
 	var model: Dictionary = by_map._card_model()
 	check(str(model.get("title", "")).begins_with("WOODLAND"), "the section card is titled with the land's name (%s)" % str(model.get("title", "")))
-	check(str(model["lines"]).contains("Ready: tap Claim this land"), "the section card carries the claim lines")
+	check(str(model["more_lines"]).contains("Ready: tap Claim this land"), "the section card carries the claim lines")
 	await process_frame
 	var claim: Button = null
 	for b in by_map.selection_card.find_children("*", "Button", true, false):
@@ -358,7 +358,7 @@ func _goal_card() -> void:
 	world._update_hud()
 	await process_frame
 	await process_frame
-	check(world.hud.top_panel.size.y <= 190.0, "the HUD is at most 190 px tall at 540x960 (%d px)" % int(world.hud.top_panel.size.y))
+	check(world.hud.hud_bottom() <= 140.0, "the HUD is at most 140 px tall at 540x960 (%d px)" % int(world.hud.hud_bottom()))
 	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame
