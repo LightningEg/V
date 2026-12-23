@@ -195,7 +195,7 @@ func _enough() -> void:
 		for i in 9000:
 			long.step()
 			top = maxi(top, long.inventory.stock_total())
-		check(top <= cap * 0.85, "land %d: fifteen minutes of gathering leave room in the store (%d of %d at most)" % [land, top, cap])
+		check(top <= cap * 0.9, "land %d: fifteen minutes of gathering leave room in the store (%d of %d at most)" % [land, top, cap])
 		check(top >= cap * 0.6, "but do not stop early either (%d of %d)" % [top, cap])
 		var idle: Array = long.workers.filter(func(w): return w.state in ["waiting", "going_home"])
 		check(idle.size() == long.workers.size() and idle.all(func(w): return long._wait_reason(w) == "enough stored" and WhyChain.doing(w) == ("enough stored" if w.state == "waiting" else "going home")), "then they wait because enough is stored, and say so (%s)" % str(long.workers.map(func(w): return WhyChain.doing(w))))

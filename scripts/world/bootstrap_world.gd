@@ -110,7 +110,6 @@ var camera_offset := Vector3(0, 14, 14)
 var inventory: Inventory:
 	get: return sim.inventory
 	set(value): sim.inventory=value
-var resource_nodes: Array = []
 ## Phase 3: every tree, scrap pile and bush, drawn from sim.fields.
 var resource_view: Node3D
 var hud: Hud
@@ -336,22 +335,10 @@ func _ready() -> void:
 	var resources := Node3D.new()
 	resources.name = "Resources"
 	add_child(resources)
-	for i in range(3):
-		var pos := Vector3(-11 + i * 1.35, 0, 2)
-		# The trunk stays solid; every tree (these included) is drawn by ResourceFieldView.
-		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true).get_child(1).visible = false
-		_add_resource(resources, "wood", i, pos)
-	_label("WOOD", Vector3(-9.5, 3, 2), Color("#f4ead5"))
-	for i in range(3):
-		var pos := Vector3(10 + i * 1.35, 0, -1)
-		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true).get_child(1).visible = false
-		_add_resource(resources, "scrap", i, pos)
-	_label("SCRAP", Vector3(11.5, 1.6, -1), Color("#f4ead5"))
-	for i in range(3):
-		var pos := Vector3(-11 + i * 1.35, 0, -6)
-		_box(resources, "Food%d" % i, Vector3(0.8, 0.14, 0.8), pos + Vector3(0, 0.07, 0), Color("#8d754d"))
-		_add_resource(resources, "food", i, pos)
-	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
+	for i in range(RINGS):
+		var marker := _ring(resources, "Marker%d" % i, Vector3(0, 0.06, 0), Color("#dfc26e"))
+		marker.visible = false
+		_rings.append(marker)
 	resource_view = ResourceFieldView.new()
 	add_child(resource_view)
 	resource_view.refresh(sim)
@@ -1100,10 +1087,10 @@ func _station_status(station) -> String:
 ## The nearby list already has harvest order. Preview only the units that fit.
 func _gather_preview(targets: Array, room: int) -> String:
 	var amounts := {}
-	for target in targets:
+	for target in targets.slice(0, strategy.swing_targets()):
 		if room <= 0:
 			break
-		var units := mini(room, mini(strategy.swing_units(), sim.fields.units_of(str(target["id"]))))
+		var units := mini(room, sim.fields.units_of(str(target["id"])))
 		amounts[target.kind] = int(amounts.get(target.kind, 0)) + units
 		room -= units
 	var goods: PackedStringArray = []
@@ -1443,7 +1430,9 @@ func _update_hud() -> void:
 	_refresh_route_markers()
 	hud.tabs.visible = not guide_open and not build_mode.active
 	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	hud.goods.visible = hud.strip.visible
 	if hud.strip.visible:
+		hud.goods.refresh(sim, text_scale())
 		hud.strip.refresh(sim, text_scale())
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
@@ -1582,13 +1571,6 @@ func _engineers_steps() -> String:
 		steps.append("3 Medicine: build a herb garden on farmland")
 	return "\n".join(steps) if not steps.is_empty() else "Keep the L2 house supplied with tools and medicine each day."
 
-func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
-	var id := "%s_%d" % [kind, index]
-	var marker := _ring(parent, "Marker_" + id, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
-	marker.visible = false
-	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
-	sim.add_resource_node(id, kind, pos)
-
 ## A thin ring round what the hero is working on (one mesh for all).
 var _ring_mesh: TorusMesh
 func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> MeshInstance3D:
@@ -1611,21 +1593,23 @@ func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> Mesh
 	parent.add_child(ring)
 	return ring
 
+## Rings under what the hero is working on.
+const RINGS := 3
+var _rings: Array[MeshInstance3D] = []
 func _highlight(targets: Array) -> void:
-	var selected := {}
-	for target in targets:
-		selected[target["id"]] = true
-	for resource in resource_nodes:
-		var marker: MeshInstance3D = resource["marker"]
-		var on:=selected.has(resource["id"])
-		if marker.visible!=on:
-			marker.visible=on
+	for i in _rings.size():
+		var ring := _rings[i]
+		var on: bool = i < targets.size() and sim.fields.nodes.has(targets[i]["id"])
+		if ring.visible != on:
+			ring.visible = on
 		if not on:
 			continue
-		var mat := marker.material_override as StandardMaterial3D
-		var tint:=Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
-		if mat.albedo_color!=tint:
-			mat.albedo_color=tint
+		var at: Vector3 = sim.fields.nodes[targets[i]["id"]]["point"]
+		ring.position = Vector3(at.x, 0.06, at.z)
+		var mat := ring.material_override as StandardMaterial3D
+		var tint := Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(targets[i]["id"]) else Color("#dfc26e")
+		if mat.albedo_color != tint:
+			mat.albedo_color = tint
 
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
@@ -2475,9 +2459,7 @@ func _affordable_now(cost: Dictionary) -> bool:
 	return true
 
 ## Where the hero stands to gather a kind (tests, guide): beside the nearest live node to HQ.
-## The starting clusters keep their v0.20 standing spots.
 func gather_spot(kind: String) -> Vector3:
-	var legacy:={"wood":Vector3(-9.65,0.8,3.2),"scrap":Vector3(11.35,0.8,0.2),"food":Vector3(-9.65,0.8,-4.8)}
 	var ranked:=[]
 	for id in sim.fields.order:
 		var node: Dictionary=sim.fields.nodes[id]
@@ -2492,7 +2474,7 @@ func gather_spot(kind: String) -> Vector3:
 	for entry in ranked:
 		var at: Vector3=sim.fields.nodes[entry[1]]["point"]
 		var stand: Vector3=sim.fields.stand_point(entry[1])
-		for candidate in [legacy[kind] if stand==settlement.GOALS[kind] else Vector3(stand.x+0.55,0.8,stand.z),Vector3(at.x+1.0,0.8,at.z),Vector3(at.x-1.0,0.8,at.z),Vector3(at.x,0.8,at.z+1.0),Vector3(at.x,0.8,at.z-1.0)]:
+		for candidate in [Vector3(stand.x+0.55,0.8,stand.z),Vector3(at.x+1.0,0.8,at.z),Vector3(at.x-1.0,0.8,at.z),Vector3(at.x,0.8,at.z+1.0),Vector3(at.x,0.8,at.z-1.0)]:
 			sim.hero.teleport(candidate)
 			if not sim.hero_work.gather_blocked(sim) and sim.hero_work.selected(sim).any(func(t): return t["kind"]==kind):
 				found=candidate
@@ -2500,7 +2482,7 @@ func gather_spot(kind: String) -> Vector3:
 		if found!=Vector3.INF:
 			break
 	sim.hero.teleport(saved)
-	return found if found!=Vector3.INF else legacy[kind]
+	return found if found!=Vector3.INF else saved
 
 ## The "Take for stations" button shows at HQ or a warehouse while a station is short of a good
 ## that storage can spare (Phase 3, economy fix E4).
@@ -3125,8 +3107,6 @@ func _restore_session(staged: Dictionary) -> void:
 	for child in region_root.get_children():
 		region_root.remove_child(child)
 		child.queue_free()
-	# Only the nine starting clusters have view markers; every node lives in sim.fields (saved).
-	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
 	for section in settlement.owned:

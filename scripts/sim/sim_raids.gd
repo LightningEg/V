@@ -56,7 +56,7 @@ func enable() -> void:
 	if enabled:
 		return
 	enabled = true
-	wait = float(rules()["first"])
+	wait = float(rules()["first"]) + _luck_seconds()
 	band_wait = float(rules()["bands"]["first"])
 	side = _pick_side()
 	sim.strategy.ammo_locker = maxi(sim.strategy.ammo_locker, mini(int(rules()["start_ammo"]), sim.strategy.locker_capacity()))
@@ -190,10 +190,7 @@ func step(delta: float) -> void:
 	clock += delta
 	_step_bands(delta)
 	if not here():
-		var before := wait
 		wait -= delta
-		if before > float(rules()["warn"]) and wait <= float(rules()["warn"]):
-			sim.emit_event({"type": "raid_warning", "side": side, "points": next_points()})
 		if wait <= 0.0:
 			_arrive()
 		return
@@ -321,8 +318,12 @@ func _next(more: float) -> void:
 	count += 1
 	helped = 0
 	side = _pick_side()
-	wait = float(rules()["every"]) + float(rules()["every_luck"]) * (_roll("every") * 2.0 - 1.0) + more
+	wait = minf(float(rules()["every"]) + _luck_seconds() + more, float(rules()["every"]) + float(rules()["every_luck"]))
 	band_wait = maxf(band_wait, float(rules()["bands"]["rest"]))
+
+## Nobody is told when the next one comes (owner, 2026-12-23: "I want it to happen randomly in an interval").
+func _luck_seconds() -> float:
+	return float(rules()["every_luck"]) * (_roll("every") * 2.0 - 1.0)
 
 # --- bands ----------------------------------------------------------------------------------------
 func _step_bands(delta: float) -> void:
@@ -458,7 +459,7 @@ func buy_ammo() -> Dictionary:
 	return {"ok": true, "reason": "+%d ammo." % lot}
 
 func early_coins() -> int:
-	return maxi(1, int(maxf(0.0, wait) * float(rules()["early_coins_per_second"])))
+	return int(rules()["early_coins"])
 
 func bring() -> Dictionary:
 	if not enabled or here():
@@ -484,7 +485,7 @@ func faces(party_now: Dictionary) -> Dictionary:
 ## For the screen: {on, here, wait, side, points, left, coins}
 func view() -> Dictionary:
 	var party_now := coming() if enabled else {}
-	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten, "soon": enabled and wait <= float(rules()["warn"]),
+	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten,
 		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
 		"help_size": rules()["help"].size(), "ammo_lot": ammo_lot(), "ammo_price": ammo_price()}
 

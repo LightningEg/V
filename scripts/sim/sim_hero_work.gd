@@ -29,9 +29,9 @@ func _harvest(sim, targets: Array) -> int:
 	var gained := 0
 	var hit: Array = []
 	var changes := {}
-	for target in targets:
-		# Each node gives exactly what the backpack receives: never more than it holds.
-		var units: int = sim.inventory.gather([target], mini(sim.strategy.swing_units(), sim.fields.units_of(str(target["id"]))), 1)
+	for target in targets.slice(0, sim.strategy.swing_targets()):
+		# All it holds at once; what the backpack has no room for stays where it is.
+		var units: int = sim.inventory.gather([target], sim.fields.units_of(str(target["id"])), 1)
 		if units <= 0:
 			continue
 		sim.fields.take_node(str(target["id"]), units)

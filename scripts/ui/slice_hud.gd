@@ -9,6 +9,7 @@ const DawnCard=preload("res://scripts/ui/dawn_card.gd")
 const MiniMap=preload("res://scripts/ui/mini_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
+const GoodsStrip=preload("res://scripts/ui/goods_strip.gd")
 const AttackPage=preload("res://scripts/ui/attack_page.gd")
 const WonMoment=preload("res://scripts/ui/won_moment.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
@@ -34,6 +35,7 @@ var clock_chip: Button
 var needs_chip: Button
 ## What the hero and the town have, above the bottom bar.
 var strip: QuickStrip
+var goods: GoodsStrip
 ## A big wave is beaten: picture and coins, under everything that can be tapped.
 var won: WonMoment
 var _clock_text: Label
@@ -197,6 +199,16 @@ func _ready() -> void:
 			close_menu()
 		else:
 			open_inventory(source))
+	goods = GoodsStrip.new()
+	goods.name = "GoodsStrip"
+	add_child(goods)
+	goods.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	goods.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	goods.tapped.connect(func():
+		if inventory_open():
+			close_menu()
+		else:
+			open_inventory("stock" if strip.storage_shown else "cargo"))
 	skills_badge = Label.new()
 	skills_badge.add_theme_font_size_override("font_size", 15)
 	skills_badge.add_theme_color_override("font_color", Kit.INK)
@@ -301,11 +313,6 @@ func _build_stack() -> void:
 	threat.alignment = BoxContainer.ALIGNMENT_CENTER
 	_attack_labels["icon"] = Kit.picture(threat, Kit.texture("skull"), 22, Kit.WARN)
 	_attack_labels["when"] = Kit.label(threat, "", 18)
-	_attack_labels["side_icon"] = Kit.arrow(threat, 18, Kit.QUIET)
-	_attack_labels["side"] = Kit.label(threat, "", 16, Kit.QUIET)
-	_attack_labels["power_icon"] = Kit.picture(threat, Kit.texture("swords"), 18, Kit.QUIET)
-	_attack_labels["power"] = Kit.label(threat, "", 17)
-	_attack_labels["boss"] = Kit.label(threat, "Boss", 17, AttackPage.BOSS)
 	threat.minimum_size_changed.connect(func(): attack_button.custom_minimum_size.x = ceilf(threat.get_combined_minimum_size().x) + 22.0)
 	attack_button.hide()
 	health_row = Kit.row(right_stack, 6)
@@ -426,45 +433,31 @@ func _build_clock(page: VBoxContainer) -> void:
 	speed_button = Kit.button(row, "1×", func(): speed_command.emit())
 	speed_button.tooltip_text = "Speed"
 
-## The chip of the next attack; its page is attack_page.gd.
-const SIDE_TURN := AttackPage.SIDE_TURN
-const ATTACK_NEAR := 240
+## The skull chip: how many are left while they are here, else only a quiet skull. Its page is attack_page.gd.
 func update_attack(view: Dictionary) -> void:
 	_attack = view
 	if attack_open():
 		attack_page.refresh(view)
 	var here: bool = view["here"]
-	var boss := str(view["boss"]) if view["party"].has(view["boss"]) else ""
-	var seconds := ceili(float(view["wait"]))
-	var key := [view["on"], here, seconds, view["side"], view["points"], view["left"], boss, view["soon"]]
+	var boss := str(view["boss"]) if here and view["party"].has(view["boss"]) else ""
+	var key := [view["on"], here, view["left"], boss]
 	if key == _attack_key:
 		return
 	_attack_key = key
 	attack_button.visible = view["on"]
-	var side := str(view["side"])
-	_attack_labels["when"].text = "%d left" % int(view["left"]) if here else "%d:%02d" % [seconds / 60, seconds % 60]
-	_attack_labels["side"].text = side.left(1).to_upper()
-	_attack_labels["side_icon"].rotation = deg_to_rad(SIDE_TURN[side] - 45.0)
-	_attack_labels["power"].text = str(int(view["points"]))
-	# Far off it is only a small clock; where it comes from and how strong shows when that matters.
-	var near: bool = not here and seconds <= ATTACK_NEAR
-	_attack_labels["side"].visible = near
-	_attack_labels["side_icon"].get_parent().visible = near
-	for part in ["power", "power_icon"]:
-		_attack_labels[part].visible = near and boss == ""
-	_attack_labels["boss"].visible = boss != "" and near
-	attack_button.modulate.a = 1.0 if near or here else 0.75
-	var state := 2 if here else (1 if view["soon"] else 0)
-	var look := "%d%s" % [state, boss]
+	_attack_labels["when"].visible = here
+	_attack_labels["when"].text = "%d left" % int(view["left"])
+	attack_button.modulate.a = 1.0 if here else 0.75
+	var look := "%s%s" % [here, boss]
 	if str(attack_button.get_meta("state", "")) != look:
 		attack_button.set_meta("state", look)
-		var fill: Color = [Color(0.09, 0.18, 0.14, 0.92), Color("#5a4420"), Color("#7a2f24")][state]
-		var edge: Color = [Color("#71856d"), Kit.WARN, Color("#ff9a80")][state]
+		var fill := Color("#7a2f24") if here else Color(0.09, 0.18, 0.14, 0.92)
+		var edge := Color("#ff9a80") if here else Color("#71856d")
 		for kind in ["normal", "hover", "pressed"]:
-			attack_button.add_theme_stylebox_override(kind, Kit.skin(fill, edge, 10, 1 if state == 0 else 2, 6))
+			attack_button.add_theme_stylebox_override(kind, Kit.skin(fill, edge, 10, 2 if here else 1, 6))
 		_attack_labels["icon"].texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
 		_attack_labels["icon"].custom_minimum_size = Vector2(28, 28) if boss != "" else Vector2(22, 22)
-		_attack_labels["icon"].self_modulate = Color.WHITE if boss != "" else [Kit.QUIET, Kit.WARN, Color.WHITE][state]
+		_attack_labels["icon"].self_modulate = Color.WHITE if here else Kit.QUIET
 
 ## Where the coins are: behind the storage tile (the backpack while there is none yet).
 func _purse() -> Button:
@@ -718,9 +711,10 @@ func _place_menu_horizontally() -> void:
 func navigation_height() -> float:
 	if not tabs.visible:
 		return 0.0
-	return tabs.get_combined_minimum_size().y + 8.0 + (strip.get_combined_minimum_size().y + STRIP_GAP if strip.visible else 0.0)
+	return tabs.get_combined_minimum_size().y + 8.0 + (strip.get_combined_minimum_size().y + goods.get_combined_minimum_size().y + STRIP_GAP + GOODS_GAP if strip.visible else 0.0)
 
 const STRIP_GAP := 6.0
+const GOODS_GAP := 4.0
 
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -929,6 +923,8 @@ func _apply_safe_area() -> void:
 	tabs.offset_bottom = -m.w
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	cache_panel.offset_bottom = -m.w
+	goods.offset_left = m.x
+	goods.offset_right = -m.z
 	strip.offset_left = m.x
 	strip.offset_right = -m.z
 	strip.room = get_viewport().get_visible_rect().size.x - m.x - m.z
@@ -960,6 +956,8 @@ func position_tabs() -> void:
 	tabs.offset_top = -m.w - tabs.get_combined_minimum_size().y
 	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
 	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
+	goods.offset_bottom = strip.offset_top - GOODS_GAP
+	goods.offset_top = goods.offset_bottom - goods.get_combined_minimum_size().y
 	interaction_pill.offset_left = m.x
 	_fit_pill()
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0

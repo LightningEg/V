@@ -761,21 +761,19 @@ func _frame_arrow() -> void:
 
 var _arrow_tick := -1
 var _arrow_goal := Vector3.INF
+const LAST_FEW := 2
 func _attack_goal() -> Vector3:
 	var goal := Vector3.INF
-	if sim.raids.here():
+	# Only for the last few, so that nobody has to be searched for: a wave itself is found on the Map.
+	if sim.raids.here() and sim.raids.queue.is_empty() and sim.raids.alive() <= LAST_FEW:
 		var best := INF
 		for unit in sim.raids.units:
 			var d: float = unit.position.distance_to(sim.hero.position)
 			if unit.is_alive() and d < best:
 				best = d
 				goal = unit.position
-		if goal == Vector3.INF: # between two pushes: where the next one comes in
-			goal = sim.raids.spawn_point()
-		elif best < 9.0:
+		if best < 9.0:
 			goal = Vector3.INF
-	elif sim.raids.enabled and sim.raids.wait < 25.0:
-		goal = sim.raids.spawn_point()
 	return goal
 
 # --- events ---------------------------------------------------------------------------------------
@@ -904,12 +902,8 @@ func apply_event(event: Dictionary) -> bool:
 				raise(m["to"])
 			world.news.tell("Your wall moved out with the land", "✦")
 			world.sound.feedback("complete")
-		"raid_warning":
-			var leader: String = sim.raids.view()["boss"]
-			world.hud.toast.push_urgent("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
-			world.sound.feedback("alarm")
 		"raid_started":
-			world.hud.toast.push_urgent("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
+			world.hud.toast.push_urgent("Something is happening", "⚔")
 			_friends_came()
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:

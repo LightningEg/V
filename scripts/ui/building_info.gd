@@ -202,7 +202,7 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
 	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
-		parts.insert(0, "runs by itself" if float(l["auto"]) >= 1.0 else "runs by itself at half speed")
+		parts.insert(0, "runs by itself" if float(before.get("auto", 0.0)) <= 0.0 else "runs %s× as fast by itself" % _number(float(l["auto"])))
 	if str(spec(content, kind).get("role", "")) == "defence":
 		if float(l.get("range", 0)) > float(before.get("range", 0)):
 			parts.append(("burns %s m around, hotter" if str(l.get("look", "")) == "fire" else "shoots %s m far, harder and faster") % _number(float(l["range"])))

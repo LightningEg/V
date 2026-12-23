@@ -2,11 +2,11 @@ extends RefCounted
 const Valley = preload("res://scripts/core/valley.gd")
 ## Resource nodes (Phase 3, replaces the WO-06 cluster pools): every tree, scrap pile and berry
 ## bush on the map is its own node with a few units. Gatherers (people and the hero) walk to a
-## node, take its units and move on to the next one. A cut tree is gone, and a new tree sprouts
-## at a random free spot in the forest regions a few in-game days later (the three starting trees
-## grow back in place); a picked bush refills; an empty scrap pile is gone, and new scrap piles
-## turn up in random places in the scrap regions each day (capped). Everything changes on the sim tick and the
-## day tick only (no offline growth). Live nodes block building on their cell until gathered.
+## node, take its units and move on to the next one. What is used up is gone (owner, 2026-12-23: "let things grow
+## randomly if the block is empty"): some days later a new one grows on a random empty cell of the same land; where
+## everything is built over nothing grows. Home scrap turns up each day in the scrap regions (capped). Everything
+## changes on the sim tick and the day tick only (no offline growth). A building may stand where something grows:
+## it goes, and grows again elsewhere (clear_built).
 ## The node list is generated from the sim seed (same seed, same map) and saved.
 ## Data: balance.json `gather.nodes`.
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -19,10 +19,11 @@ const KINDS := ["wood", "scrap", "food"]
 ## Where new trees sprout and new scrap piles turn up (the forest and the scrap regions).
 ## Of land 0; other lands: sim_land.home_sections.
 const REGIONS_OF := {"wood": [Vector2i(0, 0), Vector2i(0, 1)], "scrap": [Vector2i(2, 1), Vector2i(2, 2)], "food": [Vector2i(0, 2)]}
-## The three starting trees have solid trunks in the world: they stay put and grow back in place.
-const FIXED_TREES := ["wood_0", "wood_1", "wood_2"]
-## Phase A: valley nodes (ids "<kind>_v<n>") grow back where they stand; scrap there after this many days.
-const VALLEY_SCRAP_DAYS := 4
+## The nine starting spots of older runs, which grew back in place: gone (owner, 2026-12-23), also from a loaded game.
+const OLD_STARTS := ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"]
+## Phase A: valley nodes have ids "<kind>_v<n>"; scrap grows back there after this many days.
+const VALLEY_SCRAP_DAYS := 2
+const QUARTERS := 4
 ## The hero's parking corner in tests and the old town corner: no valley node within this distance.
 const PARKING := Vector3(-23.4, 0, -23.4)
 var _world_ref: WeakRef
@@ -38,9 +39,10 @@ var order: Array = []
 var claims: Dictionary = {}
 ## Counter for ids of scrap piles that turned up later.
 var spawned := 0
-## Trees waiting to sprout somewhere in the forest: days left for each (owner: a cut tree is
-## gone, and a new one appears elsewhere in the forest a few days later).
+## Trees of an older save waiting to sprout somewhere in the home forests: days left for each.
 var replant: Array = []
+## What was used up and grows again on an empty cell of its land: [kind, section x, section y, quarters of a day left].
+var wild: Array = []
 ## Counter for ids of trees that sprouted later.
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
@@ -50,11 +52,10 @@ func configure(world) -> void:
 	_world_ref = weakref(world)
 	cfg = world.config["gather"]["nodes"]
 
-## Register a node (starting clusters and generated ones). Starting nodes hold more.
-func register(id: String, kind: String, point: Vector3, start: bool = false) -> void:
+func register(id: String, kind: String, point: Vector3) -> void:
 	if nodes.has(id) or not kind in KINDS:
 		return
-	var amount := int(cfg[kind]["start_units"] if start else cfg[kind]["units"])
+	var amount := int(cfg[kind]["units"])
 	nodes[id] = {"kind": kind, "point": point, "units": amount, "max": amount, "regrow": -1}
 	order.append(id)
 	_sync_blocking()
@@ -78,6 +79,13 @@ func generate(seed_value: int) -> void:
 				var point := _point_in(cell, rng)
 				register(id, kind, point)
 				sim.add_resource_node(id, kind, point)
+	# A few of each beside HQ, wherever they fell: something is in reach whatever land lies there.
+	for kind in KINDS:
+		for i in range(int(cfg[kind].get("beside", 0))):
+			var cell := _free_cell(rng, land.BESIDE_HQ, kind)
+			if cell.x >= 0:
+				_grow("%s_n%d" % [kind, index], kind, _point_in(cell, rng))
+				index += 1
 	revision += 1
 	generate_valley(seed_value)
 
@@ -103,6 +111,10 @@ func generate_valley(seed_value: int) -> void:
 				sim.add_resource_node(id, kind, point)
 	revision += 1
 
+func _grow(id: String, kind: String, point: Vector3) -> void:
+	register(id, kind, point)
+	sim.add_resource_node(id, kind, point)
+
 static func is_valley_node(id: String) -> bool:
 	return id.contains("_v")
 ## A random buildable-looking, walkable, unused cell in one of the sections (or (-1,-1)).
@@ -125,7 +137,7 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 			continue
 		if not Valley.is_home(section) and Rules.planar_delta(town.cell_center(cell), PARKING).length() < 6.0:
 			continue
-		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell) or town.land.covers(cell):
+		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell) or town.paved.has(cell) or town.land.covers(cell):
 			continue
 		var center: Vector3 = town.cell_center(cell)
 		if (center - town.HQ).length() < 6.0:
@@ -228,14 +240,9 @@ func live_count(kind: String, home_only: bool = false) -> int:
 			count += 1
 	return count
 
-## Where a gatherer stands to work a node: the starting clusters keep their v0.20 approach
-## points (the trunks and piles there are solid); every other node is walked to directly.
+## Where a gatherer stands to work a node.
 func stand_point(id: String) -> Vector3:
-	var node: Dictionary = nodes[id]
-	var goal: Vector3 = sim.settlement.GOALS[node["kind"]]
-	if Rules.planar_delta(node["point"], goal).length() <= 2.6:
-		return goal
-	return node["point"]
+	return nodes[id]["point"]
 
 ## Pick (and claim) the best node of a kind for a worker: nearest live node nobody else has
 ## claimed, within `max_distance` if given; a node someone else claims is used only when it is
@@ -303,71 +310,84 @@ func take(kind: String, point: Vector3, want: int) -> int:
 	return take_node(best, want) if best != "" else 0
 
 func _emptied(id: String) -> void:
+	_grow_again(id)
+	_remove(id)
+	revision += 1
+	_sync_blocking()
+
+## It comes back on an empty cell of its land in a few days. Home scrap does not: new piles turn up by themselves.
+func _grow_again(id: String) -> void:
 	var node: Dictionary = nodes[id]
-	var days := int(cfg[node["kind"]].get("regrow_days", -1))
-	if is_valley_node(id) and node["kind"] == "scrap":
-		days = VALLEY_SCRAP_DAYS
-	if node["kind"] == "wood" and not id in FIXED_TREES and not is_valley_node(id):
-		# The tree is gone (its cell is free to build on); a new one will sprout in the forest.
-		replant.append(days)
-		_remove(id)
-		revision += 1
-		_sync_blocking()
+	var kind: String = node["kind"]
+	var away := is_valley_node(id)
+	if kind == "scrap" and not away:
 		return
-	node["regrow"] = days
-	for wid in claims.keys():
-		if claims[wid] == id:
-			claims.erase(wid)
+	var section := Valley.section_at(node["point"])
+	# Counted in quarters of a day; no two that went together come back together.
+	planted += 1
+	var days := VALLEY_SCRAP_DAYS if kind == "scrap" else int(cfg[kind].get("regrow_days", 3))
+	wild.append([kind, section.x, section.y, days * QUARTERS - 2 + absi(hash([sim.seed_value, planted])) % 5])
+
+## A site or a building now stands where these grew: they are gone from there and grow again elsewhere. Nothing is
+## gained by it, so placing and cancelling is no way to gather.
+func clear_built() -> void:
+	if sim.settlement.node_cells.is_empty():
+		return
+	var built := {}
+	for b in sim.settlement.buildings + sim.settlement.sites:
+		for cell in b["cells"]:
+			built[cell] = true
+	var gone: Array = order.filter(func(id): return built.has(sim.settlement.cell_at(nodes[id]["point"])))
+	if gone.is_empty():
+		return
+	for id in gone:
+		_grow_again(id)
+		_remove(id)
 	revision += 1
 	_sync_blocking()
 
 # --- day tick -------------------------------------------------------------------------
-## Stumps and bushes count down and grow back (unless something was built on them); empty scrap
-## piles are cleared; new scrap piles turn up at random free spots (seeded by day).
+## What was used up grows again on random empty cells (seeded by day); new scrap piles turn up.
 func on_day() -> void:
 	var town = sim.settlement
-	var gone: Array = []
-	for id in order:
-		var node: Dictionary = nodes[id]
-		if int(node["units"]) > 0:
-			continue
-		if node["kind"] == "wood" and not id in FIXED_TREES and not is_valley_node(id):
-			# A stump from a save made before trees moved: it becomes a pending sprout.
-			replant.append(maxi(1, int(node["regrow"])))
-			gone.append(id)
-			continue
-		if int(node["regrow"]) < 0:
-			gone.append(id)
-			continue
-		node["regrow"] = int(node["regrow"]) - 1
-		if int(node["regrow"]) <= 0:
-			var cell: Vector2i = town.cell_at(node["point"])
-			if town.occupied.has(cell) or _site_cell(cell):
-				gone.append(id)
-			else:
-				node["units"] = int(node["max"])
-				node["regrow"] = -1
-	for id in gone:
-		_remove(id)
+	for id in order.duplicate():
+		if int(nodes[id]["units"]) <= 0: # an empty spot of an older save
+			_grow_again(id)
+			_remove(id)
 	_sprout_trees(town)
-	var spawn := int(cfg["scrap"].get("spawn_per_day", 0))
+	revision += 1
+	_sync_blocking()
+
+## Things turn up all through the day, a few at a time (called every tick).
+func step() -> void:
+	var part := maxi(1, sim.clock.ticks_per_day / QUARTERS)
+	if sim.clock.ticks % part != 0:
+		return
+	var town = sim.settlement
+	var before := order.size()
+	_grow_wild(town)
+	_new_scrap(town)
+	if order.size() != before:
+		revision += 1
+		_sync_blocking()
+
+func _new_scrap(town) -> void:
+	var quarter: int = sim.clock.ticks / maxi(1, sim.clock.ticks_per_day / QUARTERS) % QUARTERS
+	# The day's piles, spread over its quarters.
+	var per_day := int(cfg["scrap"].get("spawn_per_day", 0))
+	var spawn := per_day * (quarter + 1) / QUARTERS - per_day * quarter / QUARTERS
 	var cap := int(cfg["scrap"].get("max_live", 0))
 	if spawn > 0:
 		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([sim.seed_value, "scrap", sim.clock.day_index()])
+		rng.seed = hash([sim.seed_value, "scrap", sim.clock.ticks])
 		for i in range(spawn):
 			if live_count("scrap", true) >= cap:
 				break
 			var cell := _free_cell(rng, town.land.home_sections("scrap"))
 			if cell.x < 0:
 				continue
-			var id := "scrap_s%d" % spawned
+			_grow("scrap_s%d" % spawned, "scrap", _point_in(cell, rng))
 			spawned += 1
-			var point := _point_in(cell, rng)
-			register(id, "scrap", point)
-			sim.add_resource_node(id, "scrap", point)
-	revision += 1
-	_sync_blocking()
 
 ## Count down the pending sprouts; each one that is due becomes a full tree at a random free cell
 ## in the forest regions (seeded by day). With no free cell it waits for the next day.
@@ -386,12 +406,24 @@ func _sprout_trees(town) -> void:
 		if cell.x < 0:
 			waiting.append(1)
 			continue
-		var id := "wood_r%d" % planted
+		_grow("wood_r%d" % planted, "wood", _point_in(cell, rng))
 		planted += 1
-		var point := _point_in(cell, rng)
-		register(id, "wood", point)
-		sim.add_resource_node(id, "wood", point)
 	replant = waiting
+
+func _grow_wild(town) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([sim.seed_value, "wild", sim.clock.ticks])
+	var waiting: Array = []
+	for row in wild:
+		var left := int(row[3]) - 1
+		var section := Vector2i(int(row[1]), int(row[2]))
+		var cell := _free_cell(rng, [section], str(row[0])) if left <= 0 else Vector2i(-99, -99)
+		if cell.x < Valley.CELL_MIN or cell == Vector2i(-1, -1):
+			waiting.append([row[0], row[1], row[2], maxi(1, left)])
+			continue
+		_grow("%s_%s%d" % [row[0], "r" if Valley.is_home(section) else "vr", planted], str(row[0]), _point_in(cell, rng))
+		planted += 1
+	wild = waiting
 
 ## Something moves onto this cell: the tree, pile or bush there goes to the nearest free cell of its section, with all
 ## it holds. Without one it is left where it is.
@@ -481,7 +513,7 @@ func snapshot() -> Dictionary:
 	for id in order:
 		var node: Dictionary = nodes[id]
 		list.append([id, node["kind"], snappedf(node["point"].x, 0.01), snappedf(node["point"].z, 0.01), int(node["units"]), int(node["max"]), int(node["regrow"])])
-	return {"nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted}
+	return {"nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true)}
 
 ## Saves before Phase 3 hold the WO-06 field amounts (a dictionary of ints): accepted, and the
 ## map is generated fresh for them.
@@ -495,13 +527,16 @@ func valid_data(data: Variant) -> bool:
 			if not id is String or not data[id] is int or int(data[id]) < 0:
 				return false
 		return true
-	if not data["nodes"] is Array or data["nodes"].size() > 400 or not data.get("spawned", 0) is int or int(data.get("spawned", 0)) < 0:
+	if not data["nodes"] is Array or data["nodes"].size() > 700 or not data.get("spawned", 0) is int or int(data.get("spawned", 0)) < 0:
 		return false
 	# Optional (trees move): pending sprouts and the sprout id counter; older saves have neither.
 	var sprouts: Variant = data.get("replant", [])
 	if not sprouts is Array or sprouts.size() > 200 or not sprouts.all(func(d): return d is int and int(d) >= 0 and int(d) <= 30):
 		return false
 	if not data.get("planted", 0) is int or int(data.get("planted", 0)) < 0:
+		return false
+	var again: Variant = data.get("wild", [])
+	if not again is Array or again.size() > 700 or not again.all(func(r): return r is Array and r.size() == 4 and r[0] in KINDS and r[1] is int and r[2] is int and r[3] is int and r[3] >= 0 and r[3] <= 200 and Valley.all_sections().has(Vector2i(r[1], r[2]))):
 		return false
 	var seen := {}
 	for row in data["nodes"]:
@@ -526,6 +561,8 @@ func restore(data: Dictionary) -> bool:
 	order = []
 	var list: Array = []
 	for row in data["nodes"]:
+		if row[0] in OLD_STARTS:
+			continue
 		var point := Vector3(float(row[2]), 0.0, float(row[3]))
 		nodes[row[0]] = {"kind": row[1], "point": point, "units": int(row[4]), "max": int(row[5]), "regrow": int(row[6])}
 		order.append(row[0])
@@ -534,6 +571,7 @@ func restore(data: Dictionary) -> bool:
 	spawned = int(data.get("spawned", 0))
 	replant = (data.get("replant", []) as Array).map(func(d): return int(d))
 	planted = int(data.get("planted", 0))
+	wild = data.get("wild", []).duplicate(true)
 	revision += 1
 	_sync_blocking()
 	# A save from before the valley has no valley nodes: grow them now (seeded, so the same each load).

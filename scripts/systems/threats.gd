@@ -49,8 +49,9 @@ func initialize_sites(town: Settlement,seed_input: int) -> bool:
 				clear=false
 		if clear:
 			sites.append(point)
-	town.opportunity_points.assign(sites)
 	site_state[RETIRED_SITE]="done"
+	_town=weakref(town)
+	_tell_town()
 	return sites.size()==4
 
 ## The open site within reach of a point (-1 = none). The retired slot is never offered.
@@ -68,6 +69,19 @@ func site_near(point: Vector3) -> int:
 			return i
 	return -1
 
+var _town: WeakRef
+## The town keeps only finds free that are still there.
+func _tell_town() -> void:
+	var town=_town.get_ref() if _town!=null else null
+	if town==null:
+		return
+	town.opportunity_points.clear()
+	town.opportunity_names.clear()
+	for i in range(sites.size()):
+		if shown(i):
+			town.opportunity_points.append(sites[i])
+			town.opportunity_names.append(str(SITE_NAMES[i]))
+
 func shown(index: int) -> bool:
 	return index>=0 and index<sites.size() and index!=RETIRED_SITE and site_state[index] in ["open","earned"]
 
@@ -82,9 +96,11 @@ func visit(index: int,ledger: Ledger) -> bool:
 			last_result="Free backpack space for the whole cache."
 			return false
 		site_state[index]="spent"
+		_tell_town()
 		last_result="Cache collected. Carry it back to HQ."
 	else:
 		site_state[index]="earned"
+		_tell_town()
 		last_result="Opportunity found."
 	serial+=1
 	return true
@@ -98,6 +114,7 @@ func claim_site(index: int,ledger: Ledger,faction) -> int:
 			last_result=faction.last_result
 			return -2
 		site_state[index]="spent"
+		_tell_town()
 		last_result="Rescued recruit joined."
 		return id
 	var costs: Dictionary={}
@@ -110,6 +127,7 @@ func claim_site(index: int,ledger: Ledger,faction) -> int:
 		last_result="Offer cannot fit or needs surplus stock."
 		return -2
 	site_state[index]="spent"
+	_tell_town()
 	last_result="Opportunity completed."
 	return -1
 
@@ -125,7 +143,7 @@ func restore(data: Dictionary,town: Settlement,_faction=null) -> bool:
 		return false
 	for i in range(4):
 		var p: Variant=data["sites"][i]
-		if not p is Vector3 or not p.is_finite() or absf(p.y)>0.001 or town.worker_path(Settlement.HQ,p).is_empty():
+		if not p is Vector3 or not p.is_finite() or absf(p.y)>0.001 or (data["site_state"][i] in ["open","earned"] and town.worker_path(Settlement.HQ,p).is_empty()):
 			return false
 		if i==RETIRED_SITE:
 			if data["site_state"][i]!="done":
@@ -134,8 +152,9 @@ func restore(data: Dictionary,town: Settlement,_faction=null) -> bool:
 			return false
 	seed_value=data["seed"]
 	sites.assign(data["sites"])
-	town.opportunity_points.assign(sites)
 	site_state=data["site_state"].duplicate()
+	_town=weakref(town)
+	_tell_town()
 	serial=data["serial"]
 	last_result=data["result"]
 	return true

@@ -50,7 +50,9 @@ var calm_nest_centers: Array[Vector2] = []
 var calm_nest_radius := 0.0
 var last_result := ""
 var revision := 0
+## Finds in the world that are still there, and what they are called (threats.gd keeps both).
 var opportunity_points: Array[Vector3]=[]
+var opportunity_names: Array[String]=[]
 var restoring_layout:=false
 ## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
 var allow_retired:=false
@@ -74,21 +76,8 @@ func _init(stock: Ledger, settings: Dictionary, ground: Land=null) -> void:
 	# Actual static collider bounds; padded navigation and reserved construction cells.
 	_add_static(Rect2(-2,-3.5,4,3))
 	_add_static(Rect2(3.5,3,3,2))
-	for i in range(3):
-		_add_static(Rect2(-11+i*1.35-0.35,1.65,0.7,0.7))
-		_add_static(Rect2(10+i*1.35-0.5,-1.4,1,0.8))
-		_reserve_rect(Rect2(-11+i*1.35-0.6,-6.6,1.2,1.2))
+	# The yard before HQ, where everything is handed in. Nothing else is kept free: what blocks a cell can be seen.
 	_reserve_rect(Rect2(-2.5,1.5,5,5))
-	if land.number==0: # the old practice yard
-		_reserve_rect(Rect2(6,-14,8,6))
-	for point in GOALS.values():
-		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
-	_reserve_rect(Rect2(-1,-8,2,2))
-	# Protect all six recruit home positions and their approach.
-	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
-	for section in extra_goals:
-		for point in extra_goals[section].values():
-			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
 	reserve_places()
 	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
 		blueprints[id]=true
@@ -754,22 +743,28 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
 	for c in cells:
 		if not valid_cell(c) or not owned.has(section_of(c)):
-			return {"ok":false,"reason":"Footprint must be inside owned territory."}
+			return {"ok":false,"reason":"Not your land."}
 		if not restoring_layout and section_of(c)!=section_of(anchor):
-			return {"ok":false,"reason":"Keep each building within one section."}
-		if reserved.has(c) or occupied.has(c):
-			return {"ok":false,"reason":"Occupied or protected cell."}
-		if not restoring_layout and node_cells.has(c):
-			var what: String={"wood":"A tree","scrap":"A scrap pile","food":"A berry bush"}.get(str(node_cells[c]),"A resource")
-			return {"ok":false,"reason":"%s is in the way. Gather it first." % what}
+			return {"ok":false,"reason":"Too close to the edge of this land."}
+		if occupied.has(c):
+			return {"ok":false,"reason":"%s stands here." % _name_at(c)}
+		if reserved.has(c):
+			return {"ok":false,"reason":"%s stands here." % ("HQ" if cell_center(c).length()<9.0 else "Something special")}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
 		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
 	var rect:=building_rect(cells)
-	for point in opportunity_points:
-		var clearance:=3.5 if point==opportunity_points.back() else 1.5
-		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
-			return {"ok":false,"reason":"Keep opportunity site accessible."}
+	if not restoring_layout:
+		for i in range(opportunity_points.size()):
+			if rect.grow(0.8).has_point(Vector2(opportunity_points[i].x,opportunity_points[i].z)):
+				return {"ok":false,"reason":"%s is here. Visit it first." % (opportunity_names[i] if i<opportunity_names.size() else "A find")}
 	return {"ok":true,"cells":cells,"rect":rect}
+
+## What stands on a cell, by its name.
+func _name_at(c: Vector2i) -> String:
+	for b in buildings+sites+plans:
+		if b["cells"].has(c):
+			return str(b["kind"]).replace("_"," ").capitalize()
+	return "Something"
 
 func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
 	var footprint_check:=_footprint_preview(kind,anchor,rotated)
@@ -783,20 +778,20 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var proposed:=_make_nav(extra,false,true,kind=="wall")
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
-		return {"ok":false,"reason":"Building has no safe entrance."}
+		return {"ok":false,"reason":"No room for a door."}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
 	var elbow:=0.0 if kind=="wall" else ELBOW
 	var open:=_ways_kept(rect,nav,proposed,elbow)
-	for goal in all_goals()+opportunity_points:
-		if not _still_open(goal,rect,open) and not joined(goal,proposed):
-			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
+	for i in range(opportunity_points.size()):
+		if not _still_open(opportunity_points[i],rect,open) and not joined(opportunity_points[i],proposed) and joined(opportunity_points[i],nav):
+			return {"ok":false,"reason":"Closes the way to: %s." % (opportunity_names[i] if i<opportunity_names.size() else "a find")}
 	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
 	for b in entries:
 		# A wall or gate has no door: it only needs some side people can reach it from (see _move_doors).
 		if is_defence(b["kind"]) and _access(b["rect"],proposed,true)!=Vector3.INF:
 			continue
 		if not joined(b["access"],proposed):
-			return {"ok":false,"reason":"Would obstruct an existing entrance."}
+			return {"ok":false,"reason":"Blocks the door of: %s." % str(b["kind"]).replace("_"," ").capitalize()}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Somebody would be shut in"}
@@ -1024,7 +1019,7 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
 	for cell in check["cells"]:
 		if site_at(cell) >= 0:
-			last_result = "Occupied or protected cell."
+			last_result = "%s stands here." % _name_at(cell)
 			return ""
 	_add_plan(kind, anchor, rotated, check)
 	last_result = "%s waits for goods" % kind.replace("_", " ").capitalize()
@@ -1625,8 +1620,8 @@ func building_at_anchor(anchor: Vector2i) -> int:
 
 func regional_factor(role: String) -> float:
 	if land.speeds_up(role,owned):
-		return float(cfg["strategy"]["regional_work_factor"])
-	return 1.0
+		return float(cfg["strategy"]["regional_work_factor"])/land.gather_bonus(role,owned)
+	return 1.0/land.gather_bonus(role,owned)
 
 ## The last layout that passed every check below in this session (same land and ground): its buildings, in
 ## order. Autosave sets trust_repeat: a building that stands exactly as it was proven, after the same

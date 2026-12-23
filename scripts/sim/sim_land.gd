@@ -352,13 +352,33 @@ func _owned(key: String, town) -> Dictionary:
 			return p
 	return {}
 
+## Which machines like which land (owner, 2026-12-23: a wood land makes more wood, farmland feeds, open land is for
+## building): there they work a quarter faster.
+const HOME_OF := {"forest": ["sawmill", "kiln"], "scrap": ["smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field", "bakery"]}
+const HOME_WORK := 1.25
+## Every land of its kind you own speeds up gathering of its good, up to a limit.
+const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}
+const LAND_STEP := 0.1
+const LAND_MOST := 0.6
+
+func at_home(kind: String, s: Vector2i) -> bool:
+	return s != HQ and HOME_OF.get(type_of(s), []).has(kind)
+
+## 1.0 and more: how much faster a good is gathered for the lands owned.
+func gather_bonus(role: String, owned: Dictionary) -> float:
+	var many := 0
+	for s in owned:
+		if s != HQ and str(LAND_GOOD.get(type_of(s), "")) == role:
+			many += 1
+	return 1.0 + minf(LAND_MOST, LAND_STEP * many)
+
 ## A machine on its good ground: 1.3 = 30% faster.
 func work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
 	for p in places:
 		if section_of(p) == s and rule(p).get("kinds", []).has(kind):
-			return float(rule(p)["faster"])
-	return 1.0
+			return float(rule(p)["faster"]) * (HOME_WORK if at_home(kind, s) else 1.0)
+	return HOME_WORK if at_home(kind, s) else 1.0
 
 ## Old foundations: what a building in this section costs, as a share.
 func building_share(s: Vector2i) -> float:

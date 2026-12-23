@@ -492,7 +492,7 @@ func _every_screen() -> void:
 	world.hud.toast.clear()
 	world.hud.dawn_card.dismiss()
 	world.hud._open_page("attack")
-	tell({"type": "raid_warning", "side": "east"})
+	tell({"type": "raid_started", "side": "east", "count": 3, "points": 5, "position": Vector3.ZERO})
 	for k in 6:
 		world.hud.position_tabs()
 		await process_frame

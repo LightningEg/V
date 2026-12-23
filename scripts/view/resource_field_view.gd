@@ -175,6 +175,18 @@ func refresh(sim) -> void:
 	_shown_count = sim.fields.order.size()
 	_shown_fog = fog_key
 	var stood := _alive
+	# What was there at the last drawing and is used up now: a tree falls, a pile or bush bursts.
+	for id in _where:
+		if sim.fields.nodes.has(id) or _where[id][0].size() < 3:
+			continue
+		var was: Transform3D = _where[id][0][2]
+		var foot := Vector3(was.origin.x, 0, was.origin.z)
+		if stood.has(id):
+			_fell(foot, was.basis.get_scale().x, was.basis.get_euler().y)
+		elif is_inside_tree() and str(id).begins_with("scrap"):
+			Fx.puff(self, foot + Vector3(0, 0.4, 0), Color("#8d9a9c"), 9, 0.1, 1.9, 0.5)
+		elif is_inside_tree():
+			Fx.puff(self, foot + Vector3(0, 0.4, 0), Color("#d4526b"), 9, 0.09, 1.8, 0.5)
 	_alive = {}
 	_where = {}
 	var per_part: Dictionary = {}

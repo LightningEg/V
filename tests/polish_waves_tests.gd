@@ -378,7 +378,7 @@ func _in_the_game() -> void:
 	check(shown.size() == 2 and world.field_feedback.bases[shown[0]].distance_to(world.field_feedback.bases[shown[1]]) > 1.0, "a nest's goods stand side by side")
 	world.field_feedback.tick(1.0)
 	check(shown.all(func(i): return world.field_feedback.labels[i].visible or world.field_feedback.remaining[i] > 0.0), "and stay for more than a second")
-	# Between two pushes the way to the next one shows.
+	# A wave is found on the Map (owner, 2026-12-23); only for the last few an arrow shows the way.
 	sim.raids.enable()
 	sim.raids.band_wait = 99999.0
 	sim.raids.bring()
@@ -388,7 +388,7 @@ func _in_the_game() -> void:
 		u.damage(100000)
 	for i in 20:
 		sim.step()
-	check(sim.raids.here() and sim.raids.alive() > 0 and sim.combat.enemies().is_empty() and world.combat._attack_goal() == sim.raids.spawn_point(), "between two pushes the arrow points to where the next one comes from")
+	check(sim.raids.here() and sim.raids.alive() > 0 and sim.combat.enemies().is_empty() and world.combat._attack_goal() == Vector3.INF, "no arrow gives away where a wave comes from")
 	check(not Save.decode(Save.capture(world).duplicate(true), world.config).is_empty(), "and the game saves")
 	Save.clear(PATH)
 	world.queue_free()
