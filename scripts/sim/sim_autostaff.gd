@@ -8,6 +8,8 @@ extends RefCounted
 ## In a run (attacks on) they switch on by themselves once, after jobs.auto_after_seconds: everything by hand first,
 ## then the town looks after itself (owner, 2026-12-22). Who switches them off again keeps them off.
 const CHECK_EVERY := 20
+## And once a minute: what the machines need changes while nothing is built.
+const AGAIN_EVERY := 600
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -57,7 +59,7 @@ func tick() -> void:
 		sim.emit_event({"type": "auto_staff", "enabled": true})
 	if not enabled:
 		return
-	if _current_signature() != _signature:
+	if _current_signature() != _signature or sim.clock.ticks % AGAIN_EVERY == 0:
 		balance()
 
 func on_day() -> void:

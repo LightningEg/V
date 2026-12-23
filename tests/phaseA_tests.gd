@@ -51,9 +51,57 @@ func _run() -> void:
 	_nodes()
 	_claim()
 	await _save()
+	await _lands()
 	await _ui()
 	print("Phase A: %d/%d checks passed" % [n - fail, n])
 	quit(0 if fail == 0 else 1)
+
+## A different land in every run (owner, 2026-12-22, sim_land.gd): fair starts, everything finds its place, nothing twice.
+func _lands() -> void:
+	var cfg := Config.load_data()
+	var first := make()
+	check(first.land.number == 0 and first.land.places.is_empty() and first.land.home_sections("forest") == [Vector2i(0, 0), Vector2i(0, 1)] and not first.state_parts().has("run_land"), "without asking, the land is the one it always was")
+	var fair := true
+	var placed := true
+	var same := true
+	for number in range(1, 13):
+		var sim := SimWorld.new()
+		sim.setup(cfg, 500 + number, number)
+		var again := SimWorld.new()
+		again.setup(cfg, 500 + number, number)
+		same = same and sim.land.snapshot() == again.land.snapshot() and sim.state_digest() == again.state_digest()
+		var near: Array = sim.land.BESIDE_HQ.map(func(s): return sim.land.type_of(s))
+		fair = fair and near.has("forest") and near.has("scrap") and not sim.land.home_sections("farm").is_empty()
+		placed = placed and sim.nests.nests.size() == 4 and sim.land.places.size() >= 5 and sim.neighbors.order.all(func(id): return sim.land.type_of(sim.neighbors.places[id]["section"]) == str(sim.neighbors.def(id)["region"]))
+	check(fair, "beside HQ there is always a forest and a scrapyard, and farmland at home")
+	check(placed, "every village, nest and special place finds its land")
+	check(same, "the same land number gives the same land")
+	var world := MAIN.instantiate() as World
+	world.start_land = 7
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.sim.step()
+	check(world.sim.land.arrived, "a new run starts with a little something")
+	for p in world.sim.land.places:
+		if p["kind"] in ["purse", "truck", "clinic", "bunker"]:
+			world.sim.settlement.revealed[world.sim.land.section_of(p)] = true
+			world.sim.hero.teleport(world.sim.land.spot(world.sim.settlement, p) + Vector3(0, 0.8, 1))
+			run(world.sim, 7)
+			check(p["seen"] and p["done"], "walking to a find opens it (%s)" % p["kind"])
+	world.sim.settlement.revealed = world.sim.settlement.revealed.duplicate()
+	for s in world.sim.settlement.revealed.keys():
+		if Valley.is_home(s):
+			world.sim.settlement.revealed.erase(s)
+	var kept := var_to_str(world.sim.land.snapshot())
+	var coins: int = world.sim.neighbors.coins
+	var staged := Save.decode(Save.capture(world), world.config)
+	check(not staged.is_empty(), "a run with its own land can be saved")
+	if not staged.is_empty():
+		world._restore_session(staged)
+		run(world.sim, 7)
+		check(var_to_str(world.sim.land.snapshot()) == kept and world.sim.neighbors.coins == coins, "loading brings back the same land and gives nothing twice")
+	world.queue_free()
+	await process_frame
 
 func _layout() -> void:
 	check(Valley.all_sections().size() == 36 and Valley.OUTER.size() == 27, "the valley has 36 sections: the 9 of the town and 27 new ones")

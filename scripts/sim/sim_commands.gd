@@ -26,7 +26,16 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 		"jobs":
 			_jobs(sim, command, result)
 		"raid":
-			var called: Dictionary = sim.raids.bring() if command.get("action") == "bring" else {"ok": false, "reason": "Unknown raid action."}
+			var called := {"ok": false, "reason": "Unknown raid action."}
+			match str(command.get("action", "")):
+				"bring":
+					called = sim.raids.bring()
+				"pay":
+					called = sim.raids.pay()
+				"help":
+					called = sim.raids.hire_help()
+				"ammo":
+					called = sim.raids.buy_ammo()
 			result["ok"] = called["ok"]
 			result["reason"] = called["reason"]
 		"gear":
@@ -55,6 +64,8 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			result["reason"] = done["reason"]
 		"order":
 			_order(sim, command, result)
+		"deal":
+			_deal(sim, command, result)
 		"skills":
 			_skills(sim, command, result)
 		"trips":
@@ -241,8 +252,10 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = settlement.claim(cell, faction.first_assigned)
 			if success:
 				sim.neighbors.coins -= coin_cost
-			if success:
 				_event(result, "section_claimed", {"cell": cell})
+				var moves := Borders.push(sim, cell)
+				if not moves.is_empty():
+					_event(result, "walls_moved", {"cell": cell, "moves": moves})
 	result["ok"] = success
 	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
 	if success:
@@ -267,6 +280,19 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.village_orders.route(id, trader)
 			if done["ok"]:
 				_event(result, "worker_changed", {"id": trader})
+	result["ok"] = done["ok"]
+	result["reason"] = done["reason"]
+
+## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", at} | {action: "order", id, on} | {action: "crew", value}.
+static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
+	var done := {"ok": false, "reason": "Unknown trade action."}
+	match str(c.get("action", "")):
+		"good":
+			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)))
+		"order":
+			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
+		"crew":
+			done = sim.dealer.set_crew(int(c.get("value", 0)))
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
@@ -762,23 +788,27 @@ static func _can_change_role(w) -> bool:
 ## trade route) and pinned people are left alone. Stage 1 order, each capped by the people left:
 ## 1. Gatherers for the raw goods the town uses (food for the houses, wood and scrap for staffed stations;
 ##    measured use includes construction), at the yield one Gatherer brings in a day (gather_yield); at least one.
-## 2. One Hauler once there is anything to carry to (stations or houses).
+## 2. One Maker, then one Hauler once there is anything to carry to (stations or houses).
 ## 3. Makers for stations below their stock limit (one at a level 2 machine, none at one that runs itself), plus up to two open sites.
 ## 4. Gatherers for the pending need's shortfall (the claim or the next plan), spread over jobs.stock_days.
-## 5. Haulers up to about one per 5 stations and houses (they carry inputs only). Everyone else gathers.
+## 5. Haulers up to about one per 4 stations and houses (they carry inputs only).
+## 6. Whoever is left takes the other places at the machines (they work faster with every pair of hands), and only
+##    then gathers (owner, 2026-12-22: "gathering is way faster than production ... 17 gatherers versus 3 makers").
 static func _job_balance(sim, result: Dictionary) -> void:
+	sim.dealer.staff()
 	var people: Array = []
 	for w in sim.workers:
 		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
-		if Roles.job_of(w.requested_role) == "trader" and not sim.neighbors.route_of(w.recruit_id).is_empty():
+		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
 			continue
 		people.append(w)
 	if people.is_empty():
 		result["reason"] = "Nobody to balance."
 		return
 	var maker_spots := 0
+	var more_spots := 0
 	var stations := 0
 	for sid in sim.station_ids():
 		var station = sim.stations[sid]
@@ -791,20 +821,32 @@ static func _job_balance(sim, result: Dictionary) -> void:
 				taken += 1
 		# A machine that runs itself keeps nobody busy: level 2 is worth one helper, level 3 none.
 		var wanted := int(station.spots) if station.base_auto <= 0.0 else (1 if station.own_rate() < 1.0 else 0)
+		wanted = mini(wanted, 1)
 		maker_spots += maxi(0, wanted - taken)
+		more_spots += maxi(0, int(station.spots) - maxi(wanted, taken))
 	var open_sites: int = mini(sim.site_ids().size(), 2)
 	var carry_places: int = stations + sim.housing.house_ids().size()
 	var left_count: int = people.size()
+	# While machines wait for hands no more than four in ten gather, however much one of them could swallow.
 	var gatherers: int = mini(maxi(1, gatherers_needed(sim, false)), left_count)
+	if maker_spots + open_sites > 0:
+		gatherers = mini(gatherers, ceili(float(left_count) * 0.4))
 	left_count -= gatherers
+	# The first Maker comes before the Hauler: Makers fetch for themselves when nobody else does.
+	var makers: int = mini(mini(1, maker_spots + open_sites), left_count)
+	left_count -= makers
 	var haulers: int = 1 if carry_places > 0 and left_count > 0 else 0
 	left_count -= haulers
-	var makers: int = mini(maker_spots + open_sites, left_count)
-	left_count -= makers
+	var next_makers: int = mini(maker_spots + open_sites - makers, left_count)
+	makers += next_makers
+	left_count -= next_makers
 	var savers: int = mini(gatherers_needed(sim, true), left_count)
 	left_count -= savers
-	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 5.0))) - haulers) if carry_places > 0 else 0
-	haulers += mini(maxi(0, more_haulers), left_count)
+	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 4.0))) - haulers) if carry_places > 0 else 0
+	more_haulers = mini(maxi(0, more_haulers), left_count)
+	haulers += more_haulers
+	left_count -= more_haulers
+	makers += mini(more_spots, left_count - left_count / 4)
 	var quota := {"maker": makers, "hauler": haulers}
 	var plan := {}
 	var left: Array = people.duplicate()
@@ -864,6 +906,7 @@ static func gather_yield(sim, kind: String) -> float:
 # --- V2 commands --------------------------------------------------------------------------------
 const Valley = preload("res://scripts/core/valley.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
+const Borders = preload("res://scripts/sim/sim_borders.gd")
 
 ## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
 ## valley_coins + valley_step per outer section already owned (data/trade.json "claims").

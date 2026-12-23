@@ -26,7 +26,8 @@ func update(world) -> Array:
 			_reveal(good_key(kind), fresh)
 	if inv.stock_total() * 2 > inv.storage_capacity:
 		_reveal("storage", fresh)
-	if sim.neighbors.order.any(func(id): return sim.neighbors.found(id)):
+	# A Trading post finds a village by itself, so the page helps before one is found.
+	if sim.clock.seconds() >= 120.0 or sim.neighbors.trade_slots() > 0 or sim.neighbors.order.any(func(id): return sim.neighbors.found(id)):
 		_reveal("trade", fresh)
 	# Skills an old save brought along, or enough goods for the first one.
 	if ["make", "gather", "fight", "trade"].any(func(b): return sim.skills.can_learn_any(b)) or not sim.skills.snapshot().get("perks", []).is_empty():

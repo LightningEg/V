@@ -3,9 +3,12 @@
   "hero": {"push": 0.55, "stagger": 0.28, "heal_inside": 5.0, "heal_calm": 16.0, "calm_seconds": 3.0, "wake_hp": 50, "wake_wear": 0.1},
   "people": {"hp": 40, "down_seconds": 20, "keep_alive": 2, "fear": 9.0, "calm": 13.0},
   "weapons": {
-    "machete": {"name": "Machete", "icon": "sword", "look": "slash", "damage": 16, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},
-    "shotgun": {"name": "Shotgun", "icon": "flame", "look": "spread", "damage": 26, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
-    "rifle": {"name": "Rifle", "icon": "crosshair", "look": "shot", "damage": 34, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true}
+    "machete": {"name": "Machete", "icon": "machete", "look": "slash", "damage": 16, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},
+    "spear": {"name": "Spear", "icon": "spear", "look": "thrust", "damage": 22, "reach": 3.3, "arc": 40, "windup": 0.16, "recover": 0.5, "ammo": 0, "push": 1.3, "wear": 140, "cost": {"metal": 3, "planks": 5, "tools": 1}, "guard": false},
+    "hammer": {"name": "War hammer", "icon": "war-hammer", "look": "smash", "damage": 48, "reach": 2.2, "arc": 200, "windup": 0.36, "recover": 0.8, "ammo": 0, "push": 3.0, "wear": 180, "cost": {"steel": 3, "planks": 4, "tools": 2}, "guard": false},
+    "shotgun": {"name": "Shotgun", "icon": "shotgun", "look": "spread", "damage": 26, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
+    "rifle": {"name": "Rifle", "icon": "rifle", "look": "shot", "damage": 34, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true},
+    "sniper": {"name": "Long rifle", "icon": "long-rifle", "look": "pierce", "damage": 95, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"gun_parts": 3, "steel": 2, "components": 1}, "guard": true}
   },
   "armour": {
     "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 12, "metal": 1}},
@@ -17,9 +20,13 @@
   },
   "repair_share": 0.5,
   "enemies": {
-    "walker": {"hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "weight": 1.0},
-    "runner": {"hp": 26, "speed": 3.5, "damage": 6, "reach": 1.1, "windup": 0.4, "recover": 0.6, "radius": 0.3, "height": 1.3, "points": 1, "from": 3, "weight": 1.3},
-    "brute": {"hp": 190, "speed": 1.7, "damage": 24, "reach": 1.6, "windup": 0.8, "recover": 1.0, "radius": 0.55, "height": 2.2, "points": 5, "from": 6, "weight": 0.25}
+    "walker": {"name": "Walker", "text": "Slow, but never alone", "hp": 40, "speed": 2.3, "damage": 9, "reach": 1.25, "windup": 0.55, "recover": 0.8, "radius": 0.35, "height": 1.5, "points": 1, "from": 0, "weight": 1.0},
+    "runner": {"name": "Runner", "text": "Fast and weak", "hp": 26, "speed": 3.5, "damage": 6, "reach": 1.1, "windup": 0.4, "recover": 0.6, "radius": 0.3, "height": 1.3, "points": 1, "from": 6, "weight": 1.3},
+    "brute": {"name": "Brute", "text": "Slow and very tough. Its blow hurts", "hp": 190, "speed": 1.7, "damage": 24, "reach": 1.6, "windup": 0.8, "recover": 1.0, "radius": 0.55, "height": 2.2, "points": 5, "from": 15, "weight": 0.25},
+    "spitter": {"name": "Spitter", "text": "Spits from far, over walls", "hp": 34, "speed": 2.0, "damage": 14, "reach": 6.0, "windup": 1.0, "recover": 1.7, "radius": 0.35, "height": 1.45, "points": 2, "from": 12, "weight": 0.45, "attack": "lob", "blast": 1.1},
+    "looter": {"name": "Looter", "text": "Runs for your storage and off with your goods", "hp": 48, "speed": 3.0, "damage": 8, "reach": 1.2, "windup": 0.5, "recover": 0.6, "radius": 0.33, "height": 1.45, "points": 2, "from": 14, "weight": 0.4, "attack": "grab", "grabs": 10},
+    "crusher": {"name": "Crusher", "text": "Flattens everything around it. Step out of the ring", "hp": 620, "speed": 1.5, "damage": 42, "reach": 1.9, "windup": 1.25, "recover": 1.4, "radius": 0.85, "height": 3.0, "points": 12, "from": 0, "weight": 0.01, "attack": "slam", "blast": 2.6, "boss": true},
+    "spewer": {"name": "Spewer", "text": "Three spits at once, over walls", "hp": 460, "speed": 1.35, "damage": 20, "reach": 7.0, "windup": 1.3, "recover": 2.0, "radius": 0.75, "height": 2.6, "points": 12, "from": 0, "weight": 0.01, "attack": "lob", "blast": 1.4, "shots": 3, "boss": true}
   },
   "guards": {
     "shooter": {"name": "Shooter", "icon": "crosshair", "text": "Hits from far away", "hp": 60, "speed": 3.6, "gun": "rifle", "reach": 1.0, "damage": 0.6, "strength": 3, "cost": {"food": 8, "metal": 3, "tools": 1}},
@@ -30,13 +37,7 @@
   },
   "guard_cap": 12,
   "guard_sight": 13.0,
-  "structures": {
-    "default": 120, "hq": 800, "warehouse": 220, "depot": 140, "house": 160, "shelter": 140,
-    "wall": 160, "gate": 160, "guard_tower": 220, "level": 0.9, "mend": 0.03, "loot_share": 1.0
-  },
-  "raids": {
-    "first": 360, "every": 240, "warn": 90, "base": 3, "per_minute": 0.8, "per_minute_2": 0.035,
-    "most_units": 36, "spawn_gap": 0.45, "sight": 5.5, "distance": 12.0, "patience": 240,
-    "coins_per_point": 1, "early_coins_per_second": 0.25, "start_ammo": 12
-  }
+  "structures": {"default": 220, "hq": 1200, "warehouse": 380, "depot": 260, "house": 280, "shelter": 240, "wall": 240, "gate": 240, "guard_tower": 340, "fire_tower": 360, "cannon_tower": 460, "level": 0.9, "mend": 0.03, "loot_share": 1.0},
+  "raids": {"first": 720, "every": 600, "every_luck": 90, "luck": 0.2, "warn": 90, "base": 5, "per_minute": 0.9, "per_minute_2": 0.03, "most_units": 20, "spawn_gap": 0.45, "sight": 5.5, "distance": 12.0, "patience": 240, "coins_per_point": 1, "early_coins_per_second": 0.1, "start_ammo": 12, "boss_every": 2, "boss_escort": 0.45, "boss_growth": 0.015, "boss_reward": {"tools": 3, "components": 2}, "breather": 30, "breather_most": 150, "pay_per_point": 4.0, "pay_boss": 1.5, "pay_again": 0.25, "pay_here": 1.5, "help": ["tank", "shooter", "shooter"], "help_coins": 30, "help_per_point": 1.0, "help_most": 2, "ammo_lot": 15, "ammo_coins": 20, "bands": {"first": 270, "least": 100, "most": 230, "rest": 60, "stay": 60, "breaks": 0.35, "coins": 1, "sizes": [[1], [2], [2], [3], [3], [2, 1], [3, 2]], "kinds": ["walker", "walker", "runner", "spitter", "looter"]},
+    "friends": {"timberhold": "ranger", "ashforge": "breaker", "greenrow": "medic"}}
 }

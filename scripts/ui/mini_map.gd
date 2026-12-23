@@ -32,7 +32,8 @@ const FIELD := {"wood": Color("#2c4a2b"), "scrap": Color("#a9b0b2"), "food": Col
 const BUILDING := {"house": Color("#e0835f"), "shelter": Color("#e0835f"), 
 	"warehouse": Color("#e8cf7a"), "depot": Color("#e8cf7a"), "drop_point": Color("#e8cf7a"), "camp": Color("#e8cf7a"),
 	"trading_post": Color("#8fd3ff"), "guard_post": Color("#9aa7b8"), "barracks": Color("#9aa7b8"),
-	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff")}
+	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff"),
+	"fire_tower": Color("#ff9a4a"), "cannon_tower": Color("#c9d4e0")}
 const PERSON := Color("#fff6dc")
 const TRADER := Color("#f0cd6a")
 const GUARD := Color("#8fd3ff")
@@ -186,7 +187,7 @@ static func bake(world, img: Image) -> void:
 			continue
 		var color := OWN_LAND
 		if not town.owned.has(s):
-			color = HOME_LAND if not Valley.OUTER.has(s) else (MapLayer.FRONTIER_COLOURS[Valley.OUTER[s][1]] as Color).darkened(0.25)
+			color = HOME_LAND if s == town.land.HQ else (MapLayer.FRONTIER_COLOURS[town.land.type_of(s)] as Color).darkened(0.25)
 		img.fill_rect(_pixels(Valley.section_rect(s)), color)
 	for cell in town.paved:
 		img.fill_rect(_pixels(town.cell_rect(cell)), PAVED)
@@ -272,6 +273,9 @@ func _collect(world) -> void:
 		for i in range(risk.sites.size()):
 			if risk.shown(i) and town.is_revealed(Valley.section_at(risk.sites[i])) and _near(_flat(risk.sites[i])):
 				_icon(_flat(risk.sites[i]), "search", TROUBLE)
+	for p in town.land.places:
+		if town.land.on_map(town, p):
+			_icon(_flat(town.land.spot(town, p)), town.land.rule(p)["icon"], Color("#ffe4a8"))
 	if not _near(Vector2(0, -2)):
 		_edges.append([Vector2(0, -2), "house", HQ_COLOR])
 	if world.free_play:

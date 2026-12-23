@@ -1,0 +1,15 @@
+<!-- Original Project Outpost art. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 64 64">
+  <polygon points="2,20 16,18 16,21 2,23" fill="#f3b49c"/>
+  <polygon points="0,32 13,30 13,33 0,35" fill="#f3b49c"/>
+  <polygon points="4,44 18,42 18,45 4,47" fill="#f3b49c"/>
+  <polygon points="16,62 24,46 38,46 46,54 42,62" fill="#9c4634"/>
+  <polygon points="22,16 38,6 54,14 60,28 54,40 40,46 26,42 20,30" fill="#ef8a68"/>
+  <polygon points="38,6 54,14 60,28 54,40 44,28" fill="#d26a4a"/>
+  <polygon points="22,16 38,6 44,28 26,24" fill="#ffab8a"/>
+  <polygon points="38,23 48,21 47,28 40,30" fill="#3a1812"/>
+  <polygon points="51,21 57,23 56,29 51,28" fill="#3a1812"/>
+  <circle cx="44" cy="25.4" r="2" fill="#fff2b8"/>
+  <circle cx="53.6" cy="25.4" r="1.7" fill="#fff2b8"/>
+  <polygon points="38,36 55,33 52,38 42,41" fill="#3a1812"/>
+</svg>

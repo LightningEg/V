@@ -2,10 +2,12 @@ extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
 ## First page: what you would tap for. The rest waits behind More.
+const WhyChain = preload("res://scripts/ui/why_chain.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
 
 static func name_of(kind: String) -> String:
@@ -54,7 +56,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		_defence(world, model, b, index)
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
-		var cost: Dictionary = town.cost(kind, next_level)
+		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
 		for g in cost:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
@@ -195,12 +197,19 @@ static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> vo
 	var most := roundi(sim.combat.building_most(b))
 	var left := ceili(sim.combat.building_left(b) * most)
 	model["bars"].append({"label": "Strength", "value": left, "max": most, "text": "%d/%d" % [left, most]})
-	if str(b["kind"]) == "guard_tower":
-		var spec: Dictionary = world.settlement.level_spec("guard_tower", int(b.get("level", 1)))
-		var ammo: int = sim.strategy.ammo_total()
-		model["facts"] = [{"icon": "crosshair", "text": "%d m" % int(spec["range"])}, {"icon": "swords", "text": str(int(spec["damage"]))}, {"good": "ammo", "text": str(ammo)}]
-		if ammo == 0:
-			model["lines"].append("No ammo: it cannot shoot")
+	var facts: Array = BuildingInfo.tower_facts(sim.config["content"], str(b["kind"]), int(b.get("level", 1)))
+	if facts.is_empty():
+		return
+	# Here the last one says what there is, not what a shot takes.
+	var spec: Dictionary = world.settlement.level_spec(b["kind"], int(b.get("level", 1)))
+	var burns: bool = spec.has("bursts")
+	var have: int = sim.inventory.available("fuel") if burns else sim.strategy.ammo_total()
+	facts[-1] = {"good": "fuel" if burns else "ammo", "text": str(have)}
+	model["facts"] = facts
+	if burns and have < 1 and int(sim.combat.charge.get(b["anchor"], 0)) <= 0:
+		model["lines"].append("No fuel to spare: it cannot burn")
+	elif not burns and have < int(spec.get("rounds", 1)):
+		model["lines"].append("No ammo: it cannot shoot" if have == 0 else "Needs %d ammo for a shot" % int(spec["rounds"]))
 
 static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var sim = world.sim
@@ -246,13 +255,11 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 		if str(t.get("id", "")) == str(w.survivor_trait):
 			trait_name = str(t.get("name", ""))
 	var job: String = Roles.job_of(w.requested_role)
-	var doing := str(w.state).capitalize()
+	var doing := WhyChain.doing(w)
 	if str(w.wait_reason) != "":
-		doing = "Waiting: %s" % str(w.wait_reason)
+		doing = WhyChain.reason_words(str(w.wait_reason))
 	elif w.task == "operator" and sim.stations.has(str(w.job.get("station", ""))):
 		doing = name_of(sim.stations[str(w.job["station"])].kind)
-	elif w.task != "":
-		doing = "%s · %s" % [doing, str(w.task)]
 	var lines: Array = [{"text": "%s · %s" % [name_of(job), doing], "id": "why"}]
 	var more: Array = []
 	if w.workplace != "":
@@ -324,7 +331,10 @@ static func village(world, id: String) -> Dictionary:
 	if not wants.is_empty():
 		more.append("Wants " + ", ".join(wants))
 	var opened: bool = nb.opened(id)
-	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk to its stall to trade."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": str(d["name"]), "hearts": nb.friend_level(id) + 1, "lines": [] if opened else ["Walk there or build a Trading post."], "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var help: Dictionary = NeighborPanel.defence(world.sim, id)
+	if not help.is_empty():
+		model["facts"] = [{"icon": help["icon"], "text": help["text"], "tint": Kit.GOOD if help["on"] else Kit.QUIET}]
 	var order: Dictionary = world.sim.village_orders.view(id)
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}

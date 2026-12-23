@@ -4,7 +4,7 @@ const MAX_RECIPE_SECONDS := 90.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -210,6 +210,9 @@ static func validate(content: Dictionary) -> String:
 	var combat_problem: String = load("res://scripts/core/combat_check.gd").problem(content, goods)
 	if combat_problem != "":
 		return combat_problem
+	var land_problem: String = load("res://scripts/core/land_check.gd").problem(content, goods)
+	if land_problem != "":
+		return land_problem
 	return load("res://scripts/core/skills_check.gd").problem(content)
 
 static func _num(v: Variant) -> bool:
@@ -403,8 +406,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			previous_capacity = int(level["capacity"])
 		if b["role"] == "station":
 			var spots: Variant = level.get("spots")
-			if not _is_int(spots) or int(spots) < 1 or int(spots) > 3 or int(spots) < previous_spots:
-				return "buildings.%s: 1-3 operator spots, not shrinking" % id
+			if not _is_int(spots) or int(spots) < 1 or int(spots) > 4 or int(spots) < previous_spots:
+				return "buildings.%s: 1-4 operator spots, not shrinking" % id
 			previous_spots = int(spots)
 			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
 			var auto: Variant = level.get("auto", 0.0)

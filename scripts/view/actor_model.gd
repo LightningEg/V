@@ -6,6 +6,7 @@ extends Node3D
 const ROOT := "res://assets/models/characters/presets/"
 const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const AttackLayer := preload("res://scripts/view/attack_layer.gd")
+const FoePose := preload("res://scripts/view/foe_pose.gd")
 const MATERIALS := {
 	"palette": "res://assets/look/materials/palette_people.tres",
 	"palette_emissive": "res://assets/materials/palette_emissive.tres",
@@ -18,7 +19,8 @@ const INFECTED_MATERIALS := {
 	"shadow": "res://assets/materials/shadow.tres",
 }
 ## Each kind of infected has its own skin, so one glance tells the fast from the heavy.
-const INFECTED_TINT := {"walker": Color(1.15, 0.95, 1.5), "runner": Color(1.9, 0.9, 0.8), "brute": Color(1.05, 1.4, 0.75)}
+const INFECTED_TINT := {"walker": Color(1.15, 0.95, 1.5), "runner": Color(1.9, 0.9, 0.8), "brute": Color(0.8, 1.12, 0.6),
+	"spitter": Color(0.95, 1.15, 0.5), "looter": Color(1.55, 1.2, 0.95), "crusher": Color(1.0, 0.86, 0.74), "spewer": Color(1.05, 0.5, 0.75)}
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
 const RIG_HEIGHT := 1.75
@@ -133,6 +135,21 @@ func arms() -> AttackLayer:
 		_layer.setup(player)
 	return _layer
 
+var _foe: FoePose
+## The special moves of infected (made on first use, runs after the arms).
+func foe_pose() -> FoePose:
+	if _foe == null and skeleton_of() != null:
+		_foe = FoePose.new()
+		_foe.name = "FoePose"
+		_foe.active = false
+		skeleton_of().add_child(_foe)
+	return _foe
+
+## The holder of something worn (see dress), null without it.
+func worn(slot: String) -> Node3D:
+	var skeleton := skeleton_of()
+	return skeleton.get_node_or_null("Dress_" + slot) as Node3D if skeleton != null else null
+
 ## Where the tool or gun is held (the middle of the figure without one).
 func hand() -> Vector3:
 	if not is_instance_valid(_holder):
@@ -140,6 +157,13 @@ func hand() -> Vector3:
 	return _holder.global_position if _holder != null else global_position + Vector3(0, 0.8, 0)
 
 var _holder: Node3D
+
+## The end of the barrel of the gun in the hand.
+func barrel(gun: String) -> Vector3:
+	hand()
+	if _holder == null or _holder.get_child_count() == 0:
+		return hand()
+	return (_holder.get_child(0) as Node3D).global_transform * Vector3(0, float(PeopleLook.Tools.MUZZLE.get(gun, 0.9)), 0.03)
 
 var _skeleton: Skeleton3D
 func skeleton_of() -> Skeleton3D:
@@ -179,6 +203,7 @@ func dress(slot: String, bone: String, mesh: Mesh, material: Material) -> void:
 		holder.bone_name = bone
 		skeleton.add_child(holder)
 		holder.add_child(MeshInstance3D.new())
+	_flashing = []
 	var shown := holder.get_child(0) as MeshInstance3D
 	shown.mesh = mesh
 	shown.material_override = material
@@ -186,14 +211,23 @@ func dress(slot: String, bone: String, mesh: Mesh, material: Material) -> void:
 
 ## A short white flash over the whole figure.
 static var _white: StandardMaterial3D
-func flash(on: bool) -> void:
+static var _pale: StandardMaterial3D # the same, weaker: big ones are hit all the time
+var _flashing: Array = [] # the body and what is fixed to it, looked up once
+func flash(on: bool, weak: bool = false) -> void:
 	if _white == null:
 		_white = StandardMaterial3D.new()
 		_white.albedo_color = Color(1.0, 0.95, 0.85, 0.75)
 		_white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for mesh in find_children("*_figure", "MeshInstance3D", true, false):
-		mesh.material_overlay = _white if on else null
+		_pale = _white.duplicate()
+		_pale.albedo_color.a = 0.3
+	if _flashing.is_empty() or not _flashing.all(func(m): return is_instance_valid(m)):
+		_flashing = find_children("*_figure", "MeshInstance3D", true, false)
+		for holder in skeleton_of().get_children():
+			if holder.name.begins_with("Dress_"):
+				_flashing.append(holder.get_child(0))
+	for mesh in _flashing:
+		mesh.material_overlay = (_pale if weak else _white) if on else null
 
 ## The sun shadow of the figure, or of a prop just put in its hand or on its back.
 func shade(part: Node) -> void:
@@ -297,9 +331,9 @@ const STRIDES := ["walk", "run", "carry_walk", "carry_run"]
 const BLENDS := {"idle": 0.25, "idle_shamble": 0.25, "carry_idle": 0.25, "knocked_out": 0.07, "get_up": 0.12, "cheer": 0.2}
 
 ## The body's own movement on top of the clip: leaning into a run or a turn, a lunge, the jolt of a hit.
-## `lean` forward and `roll` to the left in radians, `ahead` in metres, `squash` 0..1 (pressed flat).
+## `lean` forward and `roll` to the left in radians, `ahead` and `up` in metres, `squash` 0..1 (pressed flat).
 var _body: Node3D
-func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0) -> void:
+func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0, up: float = 0.0) -> void:
 	if _body == null:
 		if get_child_count() == 0:
 			return
@@ -308,7 +342,7 @@ func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0
 	size.y *= 1.0 - squash
 	size.x *= 1.0 + squash * 0.5
 	size.z *= 1.0 + squash * 0.5
-	_body.transform = Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, 0.0, ahead))
+	_body.transform = Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, up, ahead))
 
 ## Attach a static prop (e.g. "res://assets/models/carry/wood.glb", "…/carry/backpack_16.glb") to a rig socket
 ## ("back", "hand_r", "head"). Replaces whatever was attached to that socket before; pass "" to clear it.

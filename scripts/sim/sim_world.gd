@@ -9,6 +9,7 @@ const Inventory = preload("res://scripts/core/slice_inventory.gd")
 const Economy = preload("res://scripts/systems/faction_economy.gd")
 const Strategy = preload("res://scripts/systems/strategy.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
+const Land = preload("res://scripts/sim/sim_land.gd")
 const Threats = preload("res://scripts/systems/threats.gd")
 const Autonomy = preload("res://scripts/systems/autonomy.gd")
 const Worker = preload("res://scripts/sim/sim_worker.gd")
@@ -43,6 +44,7 @@ const Frontier = preload("res://scripts/sim/sim_frontier.gd")
 const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
 const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
+const Dealer = preload("res://scripts/sim/sim_dealer.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions = preload("res://scripts/sim/sim_ambitions.gd")
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -51,6 +53,9 @@ var inventory: Inventory
 var faction: Economy
 var strategy: Strategy
 var settlement: Settlement
+## The land of this run (kept by the settlement).
+var land: Land:
+	get: return settlement.land if settlement != null else null
 var risk: Threats
 var autonomy: Autonomy = Autonomy.new()
 var clock: Clock = Clock.new()
@@ -91,6 +96,8 @@ var job_board: JobBoard = JobBoard.new()
 var carts: Carts = Carts.new()
 ## What the villages ask for, and the gifts they gave (owner, 2026-12-22).
 var village_orders := Orders.new()
+## Trade in two taps: what to sell and buy, the Traders work out the trips (owner, 2026-12-22).
+var dealer := Dealer.new()
 ## The skill tree: what the player did in four branches, and what he learned.
 var skills := Skills.new()
 ## Guards beyond the valley, and the machine parts they bring home.
@@ -127,7 +134,8 @@ var halt_reason := ""
 var policy_acted := false
 var _accumulator_us := 0 # integer microseconds: no float drift in step counts
 
-func setup(settings: Dictionary, seed_input: int) -> bool:
+## `land_number`: 0 = the land as it always was; the real game draws one for every new run (sim_land).
+func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
 	config = settings
 	var player_config: Dictionary = config["player"]
 	var economy: Dictionary = config["economy"]
@@ -140,11 +148,15 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	inventory.reserves = economy["reserve"].duplicate()
 	faction = Economy.new(inventory, config)
 	strategy = Strategy.new(inventory, config)
-	settlement = Settlement.new(inventory, config)
+	var ground := Land.new()
+	ground.configure(config["content"])
+	ground.make(land_number)
+	settlement = Settlement.new(inventory, config, ground)
 	risk = Threats.new(config)
 	job_board.configure(self, config)
 	carts.configure(self)
 	village_orders.configure(self)
+	dealer.configure(self)
 	skills.configure(self)
 	trips.configure(self)
 	housing.configure(self)
@@ -179,6 +191,8 @@ func setup(settings: Dictionary, seed_input: int) -> bool:
 	# Phase B: the neighbors' ground is blocked before nodes are scattered around it.
 	neighbors.place(seed_value)
 	nests.place(seed_value)
+	land.place(self)
+	settlement.reserve_places()
 	# Phase 3: trees, scrap piles and bushes scattered over the rest of the map (seeded).
 	fields.generate(seed_value)
 	for i in range(faction.recruited):
@@ -323,6 +337,7 @@ func tick_workers(delta: float) -> void:
 			facts.count_gathered(worker.cargo_kind)
 			if finds:
 				skills.find(worker.cargo_kind, before_produced, worker.produced)
+			land.gathered(self, worker.position, worker.produced - before_produced)
 		_account_time(worker, delta, before_position)
 		# Keep totals live so later workers see this worker's updated cargo, exactly
 		# as the per-worker recount did.
@@ -477,7 +492,7 @@ func sync_sites() -> void:
 		if not sites.has(item["id"]):
 			var state := Site.new()
 			var target_level: int = int(item.get("level_to", 1))
-			state.configure(item, settlement.cost(item["kind"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
+			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
 		sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
 	for id in sites.keys():
@@ -577,13 +592,29 @@ func finish_site(id: String) -> void:
 	var point: Vector3 = site.point
 	settlement.complete_site(id)
 	sites.erase(id)
+	_leave_site(id)
 	sync_sites()
 	sync_stations()
 	housing.refresh()
 	daynight.sync_lamps()
 	if kind == "paving":
 		paths.mark_dirty()
+	if kind == "trading_post":
+		dealer.post_ready()
 	emit_event({"type": "site_completed", "id": id, "kind": kind, "point": point})
+
+## Nobody keeps a job at a site that is no more: its id can be used again at once, and a save with such a job is
+## refused. Cargo follows the ordinary return route.
+func _leave_site(id: String) -> void:
+	for worker in workers:
+		var destination: Dictionary = worker.job.get("to", {})
+		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
+			if worker.cargo > 0:
+				worker._begin_return()
+			else:
+				worker.job = {}
+				worker.route.clear()
+				worker.state = "waiting"
 
 ## Undo releases a reservation. A started site follows the same salvage rule as a building.
 func site_removal_preview(id: String) -> Dictionary:
@@ -623,17 +654,7 @@ func _remove_site(id: String, refund: Dictionary, undo: bool) -> bool:
 	inventory.release_site(id)
 	settlement.remove_site(id)
 	sites.erase(id)
-	# Site IDs are reused if the player immediately places the same footprint.
-	# Detach workers from this site first. Cargo follows the ordinary return route.
-	for worker in workers:
-		var destination: Dictionary = worker.job.get("to", {})
-		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
-			if worker.cargo > 0:
-				worker._begin_return()
-			else:
-				worker.job = {}
-				worker.route.clear()
-				worker.state = "waiting"
+	_leave_site(id)
 	settlement.last_result = "Placement undone." if undo else "Site demolished."
 	emit_event({"type": "site_cancelled", "id": id})
 	return true
@@ -658,7 +679,7 @@ func operators_at(station, hero_present: Variant = null, crew: Array = workers) 
 	var count := 1.0 if hero_present else 0.0
 	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind)
+			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
 	return count
 
 func tick_stations(delta: float) -> void:
@@ -677,7 +698,7 @@ func tick_stations(delta: float) -> void:
 		var crew: Array = crews.get(id, [])
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind))
+		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor))
 		if station.cycles > cycles_before:
 			Autostore.bank_station(self, station)
 			for worker in crew:
@@ -965,6 +986,7 @@ func _step() -> void:
 	tick_workers(fixed_step)
 	carts.step(fixed_step)
 	nests.step(fixed_step)
+	land.step(self)
 	raids.step(fixed_step)
 	combat.step(fixed_step)
 	trips.step(fixed_step)
@@ -1029,7 +1051,9 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "skills": skills.snapshot()}
+	if land.number > 0:
+		state["run_land"] = land.snapshot()
 	return state
 
 ## V2 state in one record (saved under "v2"; the neighbors record carries village growth).

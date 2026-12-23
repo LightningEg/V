@@ -56,15 +56,22 @@ func face(direction: Vector3) -> void:
 		rotation.y = atan2(-facing.x, -facing.z)
 
 ## One bit of gathering: the arms swing the right tool, the legs go on.
-func gather(kind: String) -> void:
+func gather(kind: String, windup: float=0.08) -> void:
 	var view:=_model()
-	if view==null or view.arms()==null or view.arms().striking():
+	if view==null or view.arms()==null:
 		return
-	_tool_time=0.9
+	_tool_time=1.7 # it stays in the hand between two swings
+	if view.arms().striking():
+		return
+	_blow_time=0.0
+	_blow_windup=maxf(0.06,windup)
+	_blow_push=0.1
 	_hold({"wood":"axe","scrap":"pick"}.get(kind,"none"))
-	view.arms().lean=0.0
-	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",0.08,0.45)
+	view.arms().lean=16.0
+	view.arms().strike("gather_pick" if kind=="scrap" else "gather_chop",windup,0.42)
 
+## How far the whole body goes with a blow (metres; below 0 = the kick of a gun).
+const PUSH:={"slash":0.2,"thrust":0.34,"smash":0.3,"spread":-0.16,"shot":-0.08,"pierce":-0.2}
 ## A blow or a shot that lands in `windup` seconds. True when it comes from the other side (blades alternate).
 func strike(look: String,windup: float,recover: float) -> bool:
 	_tool_time=0.0
@@ -72,7 +79,7 @@ func strike(look: String,windup: float,recover: float) -> bool:
 	_swings+=1
 	_blow_time=0.0
 	_blow_windup=maxf(0.04,windup)
-	_blow_push=0.2 if look=="slash" else (-0.16 if look=="spread" else -0.08)
+	_blow_push=float(PUSH.get(look,-0.08))
 	var back:=look=="slash" and _swings%2==0
 	var view:=_model()
 	if view!=null and view.arms()!=null:
@@ -90,6 +97,9 @@ func hurt(from: Vector3) -> void:
 
 ## Where a gun's barrel ends.
 func muzzle() -> Vector3:
+	var view:=_model()
+	if view!=null and view.arms()!=null and view.arms().stance!="":
+		return view.barrel(view.arms().stance)
 	return (_model().hand() if _model()!=null else global_position)+hero.facing*0.55+Vector3(0,0.06,0)
 
 func _model() -> ActorModel:
@@ -234,6 +244,8 @@ func _pose_whole(delta: float, turning: float) -> void:
 		else:
 			var v := clampf((_blow_time - _blow_windup) / 0.28, 0.0, 1.0)
 			ahead = _blow_push * (1.0 - v) * (1.0 - v)
+			if _blow_push < 0.0: # a kick swells, or the gun would jump away from its own flash
+				ahead *= smoothstep(0.0, 0.3, v)
 			bend = ahead * 0.6
 			if v >= 1.0:
 				_blow_time = -1.0

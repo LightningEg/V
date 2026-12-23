@@ -13,6 +13,9 @@ var bot
 var spends := true
 ## false: the hero never fights.
 var fights := true
+## true: coins instead of towers. A wave is paid off when the purse allows, else fighters are hired for it.
+var pays := false
+var spent := {"pay": 0, "help": 0, "ammo": 0}
 ## [[minute, side, points, won, buildings lost, people dead]]
 var raids: Array = []
 var _open := {}
@@ -29,13 +32,25 @@ func act(sim) -> bool:
 	_watch(sim)
 	if sim.clock.ticks % 50 == 0 and not sim.raids.here() and Growth.hire_blocker(sim).is_empty():
 		_send(sim, {"cmd": "faction", "action": "recruit"})
-	if spends and sim.clock.ticks % 50 == 0:
+	if (spends or pays) and sim.clock.ticks % 50 == 0:
 		_spend(sim)
-	if not fights or not sim.raids.here():
+	if pays and sim.clock.ticks % 50 == 0:
+		_pay(sim)
+	if not fights or not sim.raids.about():
 		return false
 	if sim.clock.ticks % 5 == 0:
 		_fight(sim)
 	return true
+
+func _pay(sim) -> void:
+	var view: Dictionary = sim.raids.view()
+	if not view["here"] and view["wait"] > 45.0:
+		return
+	for way in ["pay", "help"]:
+		if int(view["purse"]) >= int(view[way]) and (way == "pay" or int(view["help_left"]) > 0):
+			if _send(sim, {"cmd": "raid", "action": way}):
+				spent[way] = int(spent[way]) + int(view[way])
+			return
 
 func _watch(sim) -> void:
 	var view: Dictionary = sim.raids.view()
@@ -54,18 +69,20 @@ func _spend(sim) -> void:
 		if float(sim.gear.left(id)) < 0.35:
 			_send(sim, {"cmd": "gear", "action": "repair", "id": id})
 	# Homes first: a town that cannot grow cannot defend itself either.
-	if town.building_count("house") < 2 and minutes < 13.0:
-		return
 	var towers: int = town.planned_count("guard_tower")
-	if sim.site_ids().size() < 3 and towers < int((minutes - 3.0) / MINUTES_PER_TOWER):
+	if town.building_count("house") < 2 and minutes < 13.0 and (towers > 0 or minutes < 8.0):
+		return
+	if sim.site_ids().size() < 3 and towers < (1 if pays else int((minutes - 3.0) / MINUTES_PER_TOWER)):
 		_place(sim, "guard_tower", Layout.HQ_PAD + WAYS[sim.raids.side] * 9.0)
+	if pays: # one tower for the small groups is enough
+		return
 	if towers > 0 and minutes > 7.0:
 		for kind in ["workshop", "ammo_bench"]:
 			if town.planned_count(kind) == 0 and sim.site_ids().size() < 3:
 				_place(sim, kind, Layout.HQ_PAD)
 				break
-	if sim.guards.units.size() < int(minutes / MINUTES_PER_GUARD):
-		for kind in ["tank", "shooter"] if sim.guards.units.size() % 2 == 0 else ["shooter", "tank"]:
+	if sim.guards.own().size() < int(minutes / MINUTES_PER_GUARD):
+		for kind in ["tank", "shooter"] if sim.guards.own().size() % 2 == 0 else ["shooter", "tank"]:
 			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind}):
 				break
 

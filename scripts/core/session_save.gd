@@ -30,6 +30,7 @@ const Frontier=preload("res://scripts/sim/sim_frontier.gd")
 const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
+const Dealer=preload("res://scripts/sim/sim_dealer.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
@@ -78,6 +79,7 @@ static func capture(world) -> Dictionary:
 			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
 		"plans":world.settlement.plans_snapshot().map(func(plan):
 			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
+		"fallen":world.settlement.fallen.duplicate(),
 		"blueprints":world.settlement.blueprints.keys(),
 		"housing":world.sim.housing.snapshot(),
 		"daynight":world.sim.daynight.snapshot(),
@@ -102,6 +104,12 @@ static func capture(world) -> Dictionary:
 	var village_orders: Dictionary=world.sim.village_orders.snapshot()
 	if not village_orders.is_empty():
 		data["village_orders"]=village_orders
+	var deal: Dictionary=world.sim.dealer.snapshot()
+	if not deal.is_empty():
+		data["deal"]=deal
+	var run_land: Dictionary=world.sim.land.snapshot()
+	if not run_land.is_empty():
+		data["run_land"]=run_land
 	var trips: Dictionary=world.sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
@@ -810,7 +818,13 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	var stock:=Ledger.new(int(cfg["player"]["backpack_capacity"]),int(ec["storage_capacity"]),{})
 	stock.cache_capacity=int(ec["cache_capacity"])
 	stock.reserves=ec["reserve"].duplicate()
-	var town:=Settlement.new(stock,cfg)
+	# The land of this run (optional: a save without it has the land as it always was). What may stand where depends on it.
+	if not Settlement.Land.valid_data(data.get("run_land",{}),cfg["content"]):
+		return {}
+	var ground:=Settlement.Land.new()
+	ground.configure(cfg["content"])
+	ground.restore(data.get("run_land",{}))
+	var town:=Settlement.new(stock,cfg,ground)
 	town.trust_repeat=repeat
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
@@ -891,6 +905,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		return {}
 	data["housing"]=housing_data
 	town.tier = housing_data["tier"]
+	if not town.restore_fallen(data.get("fallen",{})):
+		return {}
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
@@ -1088,6 +1104,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			return {}
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
 		return {}
+	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
+		return {}
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
@@ -1124,7 +1142,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	for item in town.sites:
 		var site_state:=Site.new()
 		var site_level:=int(item.get("level_to",1))
-		site_state.configure(item,town.cost(item["kind"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
+		site_state.configure(item,town.price(item["kind"],item["anchor"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
 		if source_schema>=7:
 			var saved_site: Variant=site_records[site_index]
 			if not saved_site is Dictionary or not site_state.restore(saved_site.get("state",{})):

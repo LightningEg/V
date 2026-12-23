@@ -50,6 +50,7 @@ const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
+const WorldLand = preload("res://scripts/world/world_land.gd")
 const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
 const Art=preload("res://scripts/view/field_art.gd")
@@ -148,8 +149,6 @@ var return_route: Array[Vector3]:
 var paused_game := false
 var _gather_ids: Array = []
 var _confirm: ConfirmationDialog
-var _gain_label: Label3D
-var _gain_time := 0.0
 var _hud_elapsed := 0.0
 var faction: Economy:
 	get: return sim.faction
@@ -240,6 +239,10 @@ var world_skills
 ## The Trips sheet (trips_panel.gd) and its glue (world_trips.gd).
 var trips_panel
 var world_trips
+## The land of this run: colours, names, special places (world_land.gd).
+var world_land
+## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
+var start_land := -1
 ## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
 var gear_panel
 var world_gear
@@ -264,7 +267,9 @@ func _ready() -> void:
 	var camera_config: Dictionary = config["camera"]
 	var size := float(world["size"])
 	var headless_seed:=20261207 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi()
-	if not sim.setup(config,headless_seed):
+	if start_land<0:
+		start_land=0 if DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-autosave") else randi_range(1,999999)
+	if not sim.setup(config,headless_seed,start_land):
 		push_error("Unable to place finite opportunities.")
 		return
 	# New games use the configured default. Saves keep the player's staffing choice.
@@ -392,14 +397,6 @@ func _ready() -> void:
 	field_feedback=Feedback.new()
 	field_feedback.name="FieldFeedback"
 	add_child(field_feedback)
-	_gain_label = Label3D.new()
-	_gain_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_gain_label.no_depth_test=true
-	_gain_label.pixel_size = 0.012
-	_gain_label.font_size = 44
-	_gain_label.modulate = Color("#ffdc8b")
-	_gain_label.visible = false
-	add_child(_gain_label)
 	hud = Hud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -414,7 +411,9 @@ func _ready() -> void:
 		hud.close_menu()
 		world_map.toggle(self))
 	hud.goal_requested.connect(_show_goal_card)
-	hud.raid_requested.connect(func(): world_gear.run({"cmd":"raid","action":"bring"}))
+	hud.raid_requested.connect(func(action: String): world_gear.run({"cmd":"raid","action":action}))
+	hud.weapon_requested.connect(func(item: int): world_gear.run({"cmd":"gear","action":"wear","id":item,"guard":0}))
+	hud.gear_requested.connect(func(slot: String): set_management(true,"gear"); gear_panel.show_slot(slot); _update_hud())
 	world_map.setup(self)
 	selection_card=SelectionCard.new()
 	selection_card.name="SelectionCard"
@@ -473,6 +472,7 @@ func _ready() -> void:
 	world_skills.setup()
 	world_trips = WorldTrips.new(self)
 	world_trips.setup()
+	world_land = WorldLand.new(self)
 	world_gear = WorldGear.new(self)
 	world_gear.setup()
 	army_panel = ArmyPanel.new()
@@ -530,6 +530,8 @@ func _ready() -> void:
 	mobile = Mobile.new()
 	mobile.name = "MobileControls"
 	add_child(mobile)
+	mobile.others.append_array(hud.strip.tiles)
+	mobile.others.append(hud.attack_button)
 	mobile.moved.connect(func(value: Vector2):
 		player.touch_intent = value
 		# Steering puts a pop-up away.
@@ -552,6 +554,7 @@ func _ready() -> void:
 	display_profile.apply(self)
 	LookPass.install(self)
 	Backdrop.install(self)
+	world_land.show_land()
 	get_tree().root.theme = UiTheme.build()
 	hud.set_display_mode(display_profile.mode)
 	hud.set_text_size(display_profile.text_scale)
@@ -626,12 +629,6 @@ func _physics_process(delta: float) -> void:
 			guide_stuck_elapsed+=delta
 			if guide_stuck_elapsed>2.0:
 				_cancel_walk("Path interrupted. Move manually or choose another route.")
-	_gain_time = maxf(0.0, _gain_time - delta)
-	_gain_label.visible = _gain_time > 0.0
-	if _gain_label.visible:
-		_gain_label.position.y += delta * (0.45 + _gain_time)
-		_gain_label.modulate.a = smoothstep(0.0, 0.24, _gain_time)
-		_gain_label.outline_modulate.a = _gain_label.modulate.a
 	_resource_flash = maxf(0.0, _resource_flash - delta)
 	_tick_autonomy(delta)
 	_apply_sim_events()
@@ -763,19 +760,20 @@ func _apply_sim_events() -> void:
 			hud.toast.push(str(t[0]),str(t[1]))
 		if world_trips.apply_event(event):
 			continue
-		if combat.apply_event(event):
+		if combat.apply_event(event) or world_land.apply_event(event):
 			continue
 		match event["type"]:
 			"paths_changed":
 				_refresh_path_tiles()
 			"revealed":
-				var info: Array=Settlement.region_info(event["section"])
+				var info: Array=settlement.region_info(event["section"])
 				notice="Discovered %s · %s" % [info[0],info[1]]
 				var nest_here: Dictionary=sim.nests.nest_at(event["section"])
 				if not nest_here.is_empty() and not nest_here["cleared"]:
 					notice="Discovered %s · an infected nest (%s, %d infected). Clear it to claim this land." % [info[0],nest_here["name"],sim.nests.alive(nest_here)]
 				_refresh_fog()
 				combat.refresh_nest_views()
+				world_land.refresh()
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
 				hud.toast.push("Found %s" % d["name"], "⚑", "village:%s" % event["id"])
@@ -842,20 +840,12 @@ func _apply_sim_events() -> void:
 				for id in event["targets"]:
 					_hit_ids[id] = true
 					resource_view.hit(str(id))
-				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "")
+				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "", 0.06)
 				sound.feedback("gather")
-				var changes: PackedStringArray=[]
-				for kind in Inventory.KINDS:
-					if event["changes"].has(kind):
-						changes.append("+%d %s" % [int(event["changes"][kind]),kind.to_upper()])
-				_gain_label.text = " · ".join(changes)
-				_gain_label.global_position = sim.hero.position + Vector3(0, 1.25, 0)
-				_gain_label.outline_size=9
-				_gain_label.modulate.a = 1.0
-				_gain_label.outline_modulate.a = 1.0
-				_gain_time = 0.7
-				_gain_label.visible = true
-				notice = "Gathered "+", ".join(changes)
+				var column:=0
+				for kind in event["changes"]:
+					field_feedback.show_picture("+%d" % int(event["changes"][kind]),Kit.good_texture(str(kind)),sim.hero.position+Vector3(0.9*column,0.0,0),Color("#ffdc8b"))
+					column+=1
 			"auto_stored":
 				# What a machine or a Camp near you made, on its way into storage (nobody carries it).
 				var made_at: Vector3=sim.stations[event["id"]].point if sim.stations.has(event["id"]) else inventory.holder_position(str(event["id"]))
@@ -931,6 +921,11 @@ func _refresh_gather_view() -> void:
 		return
 	var targets := sim.hero_work.selected(sim)
 	_highlight(targets)
+	if not targets.is_empty():
+		# The swing starts early enough to land just when the goods come.
+		var left:=sim.strategy.gather_interval()-gather_elapsed
+		if left<=0.38 and left>0.05:
+			player.gather(str(targets[0]["kind"]), left)
 	if targets.is_empty():
 		interaction = "" if free_play else "Explore wood, scrap and food clusters."
 		return
@@ -1316,9 +1311,7 @@ func _update_hud() -> void:
 	player.set_equipment(strategy.bag,str(sim.gear.weapon()["kind"]),str(sim.gear.items[on["armour"]]["kind"]) if on["armour"]>0 else "",str(sim.gear.items[on["shoes"]]["kind"]) if on["shoes"]>0 else "")
 	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
 	var needs: int = town_needs.rows(sim).size() if free_play and not (guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
-	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "carry": inventory.cargo_total(), "cap": inventory.cargo_capacity,
-		"stored": inventory.stock_total(), "storage_cap": inventory.storage_capacity, "fighting": encounter_active, "building": build_mode.active, "needs": needs,
-		"ammo": "%d ammo" % strategy.ammo_total() if int(sim.gear.weapon().get("ammo",0))>0 or str(sim.gear.weapon()["kind"])=="club" else ""})
+	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "fighting": encounter_active, "building": build_mode.active, "needs": needs})
 	hud.update_attack(sim.raids.view())
 	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
 	# Closed pop-ups cost nothing; open ones are read twice a second.
@@ -1374,6 +1367,9 @@ func _update_hud() -> void:
 	_apply_touch_sizes()
 	_refresh_route_markers()
 	hud.tabs.visible = not guide_open and not build_mode.active
+	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	if hud.strip.visible:
+		hud.strip.refresh(sim, text_scale())
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
@@ -1510,10 +1506,32 @@ func _engineers_steps() -> String:
 
 func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
 	var id := "%s_%d" % [kind, index]
-	var marker := _disk(parent, "Marker_" + id, 0.75, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
+	var marker := _ring(parent, "Marker_" + id, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
 	marker.visible = false
 	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
 	sim.add_resource_node(id, kind, pos)
+
+## A thin ring round what the hero is working on (one mesh for all).
+var _ring_mesh: TorusMesh
+func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> MeshInstance3D:
+	if _ring_mesh==null:
+		_ring_mesh=TorusMesh.new()
+		_ring_mesh.inner_radius=0.72
+		_ring_mesh.outer_radius=0.8
+		_ring_mesh.rings=28
+		_ring_mesh.ring_segments=3
+	var ring:=MeshInstance3D.new()
+	ring.name=node_name
+	ring.mesh=_ring_mesh
+	ring.scale.y=0.3
+	ring.position=at
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var paint:=StandardMaterial3D.new()
+	paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color=color
+	ring.material_override=paint
+	parent.add_child(ring)
+	return ring
 
 func _highlight(targets: Array) -> void:
 	var selected := {}
@@ -1581,6 +1599,9 @@ func select_at_point(point: Vector3) -> Dictionary:
 	var nest_pick: Dictionary=combat.select_at(point)
 	if not nest_pick.is_empty():
 		return nest_pick
+	var special: Dictionary=world_land.select_at(point)
+	if not special.is_empty():
+		return special
 	for node in sim.resource_nodes:
 		if Rules.planar_delta(point,node["position"]).length()<=1.0:
 			return {"type":"node","id":node["id"]}
@@ -2015,6 +2036,7 @@ func _label(caption: String, pos: Vector3, color: Color) -> void:
 	add_child(label)
 
 func _spawn_recruit(id: int) -> void:
+	Recruit.nodes = sim.resource_nodes
 	var recruit := Recruit.new()
 	recruit.name = "Recruit%d" % id
 	recruit.bind(sim.workers[id] if id<sim.workers.size() else sim.add_worker(id))
@@ -2058,6 +2080,9 @@ func _run_command(command: Dictionary) -> Dictionary:
 			"section_claimed":
 				_spawn_section(event["cell"])
 				_spawn_region_resources(event["cell"])
+			"walls_moved":
+				_rebuild_sites()
+				combat.apply_event(event)
 	for recruit in recruits:
 		recruit._sync()
 	return result
@@ -2173,7 +2198,7 @@ func begin_build_mode(kind: String) -> bool:
 	build_grid.show()
 	Backdrop.set_grid_visible(self,true)
 	move_build_ghost(start, suggestion.get("preview", {}))
-	notice="Build mode · drag the outline or tap the ground, then Place."
+	notice=""
 	if overview_unlocked() and not overview.active:
 		overview.enter(build_ghost.position)
 	if overview.active:
@@ -2221,7 +2246,11 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
 	var size:=settlement.kind_size(kind)
-	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),_cost_line(settlement.cost(kind)),size.x!=size.y,funded,_purpose_line(kind))
+	var price:=settlement.price(kind,build_mode.anchor)
+	var have:={}
+	for good in price:
+		have[good]=inventory.available(good)
+	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),price,have,size.x!=size.y,funded,_purpose_line(kind))
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
@@ -2229,7 +2258,8 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 func _purpose_line(kind: String) -> String:
 	var content: Dictionary=config["content"]
 	var rate:=BuildingInfo.rate_line(content,kind)
-	return BuildingInfo.about(content,kind)+"\n"+(rate if rate!="" else BuildingInfo.gives_line(content,kind))
+	var gives:=rate if rate!="" else BuildingInfo.gives_line(content,kind)
+	return gives if gives!="" else BuildingInfo.about(content,kind)
 
 func _create_camp_preview_ring() -> MeshInstance3D:
 	var mesh := ImmediateMesh.new()
@@ -2583,7 +2613,7 @@ const BUILDING_LOOK:={
 	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"fire_tower":{"height":2.6,"color":Color("#9c5440")},"cannon_tower":{"height":2.1,"color":Color("#9c5440")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -2925,14 +2955,14 @@ func _tick_workers(delta: float) -> void:
 	_apply_sim_events()
 
 func _spawn_region_resources(section: Vector2i) -> void:
-	if not Settlement.EXTRA_GOALS.has(section):
+	if not settlement.extra_goals.has(section):
 		return
-	for kind in Settlement.EXTRA_GOALS[section]:
-		var approach: Vector3=Settlement.EXTRA_GOALS[section][kind]
+	for kind in settlement.extra_goals[section]:
+		var approach: Vector3=settlement.extra_goals[section][kind]
 		# Phase 3: the region's trees and scrap piles are scattered resource nodes (sim.fields);
 		# claiming the section only adds its name sign here.
 		var label:=Label3D.new()
-		label.text=Settlement.REGIONS[section][0].to_upper()
+		label.text=str(settlement.region_info(section)[0]).to_upper()
 		label.add_to_group("world_overview_labels")
 		label.position=approach+Vector3(0,1.6,-1.2)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -2947,7 +2977,7 @@ func _create_world_signs() -> void:
 			continue
 		var center:=Valley.section_center(section)
 		var marker:=Label3D.new()
-		marker.text=Settlement.region_info(section)[0]
+		marker.set_meta("section",section)
 		if not Valley.is_home(section):
 			marker.set_meta("fog_section",section)
 		marker.add_to_group("world_overview_labels")
@@ -3058,6 +3088,7 @@ func _restore_session(staged: Dictionary) -> void:
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
 	sim.village_orders.restore(data.get("village_orders",{}))
+	sim.dealer.restore(data.get("deal",{}))
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):
@@ -3067,8 +3098,6 @@ func _restore_session(staged: Dictionary) -> void:
 	overview.leave()
 	selection={}
 	field_feedback.clear()
-	_gain_time=0.0
-	_gain_label.hide()
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
 		territory_extra.remove_child(child)
@@ -3088,6 +3117,7 @@ func _restore_session(staged: Dictionary) -> void:
 	_rebuild_sites()
 	_refresh_perimeter()
 	_refresh_fog()
+	world_land.show_land()
 	_build_neighbor_views()
 	combat.reset()
 	for child in recruit_root.get_children():

@@ -91,6 +91,8 @@ const ROLE_ICONS := {
 const WALL_GAP := 0.4
 ## Building anchor -> where its model really stands (filled by the world view).
 static var seen_rects: Dictionary = {}
+## All trees, heaps and bushes (the simulation's own list), so a gatherer can stand beside one.
+static var nodes: Array = []
 var _selected := false
 var _shown := Vector3.ZERO
 
@@ -183,11 +185,11 @@ func _pose_figure(delta: float=0.0) -> void:
 		_cheer=maxf(0.0,_cheer-delta)
 		var ground_speed: float=moved/delta if delta>0.0 else 0.0
 		var carrying: bool=cargo>0
-		var name:="idle_2" if recruit_id%3==1 else "idle"
+		var name:="idle"
 		var speed:=1.0
 		if health_status!="healthy":
 			name="knocked_out"
-		elif moved>0.0001 or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
+		elif (moved>0.0001 and (_at_wall==Vector3.INF or ground_speed>0.35)) or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
 			var loco: Array=view.locomotion(ground_speed,carrying)
 			name=loco[0]
 			speed=loco[1]
@@ -203,6 +205,10 @@ func _pose_figure(delta: float=0.0) -> void:
 			name="carry_idle"
 		elif _cheer>0.0 and name.begins_with("idle"):
 			name="cheer"
+		elif name=="idle":
+			name=_idle(delta)
+			if _idle_way!=Vector3.INF and moved<=0.002 and _at_wall==Vector3.INF:
+				view.face_direction(_idle_way)
 		if _at_wall != Vector3.INF and moved<=0.002:
 			view.face_direction(_at_wall)
 		if delta>0.0: # turns instead of snapping round, and leans a little into the way and the turn
@@ -251,6 +257,8 @@ var _at_wall := Vector3.INF
 var _wall_key: Array = []
 var _wall_spot := Vector3.ZERO
 func _work_spot() -> Vector3:
+	if sim.state == "gathering":
+		return _gather_spot()
 	if not sim.state in ["operating", "building"] or sim.settlement == null:
 		_at_wall = Vector3.INF
 		return sim.position
@@ -275,6 +283,43 @@ func _work_spot() -> Vector3:
 			_at_wall = Vector3(-out.x, 0.0, -out.y)
 			break
 	return _wall_spot
+
+## Beside the tree or the heap, not in the middle of it, and everyone on a side of their own.
+const BESIDE := {"wood": 0.75, "scrap": 1.15, "food": 0.85}
+func _gather_spot() -> Vector3:
+	var key: Array = [sim.position, "gathering"]
+	if key != _wall_key:
+		_wall_key = key
+		_wall_spot = sim.position
+		_at_wall = Vector3.INF
+		var best := 1.5
+		var node: Dictionary = {}
+		for n in nodes:
+			var far := Vector2(n["position"].x - sim.position.x, n["position"].z - sim.position.z).length()
+			if far < best:
+				best = far
+				node = n
+		if not node.is_empty():
+			var middle: Vector3 = node["position"]
+			var out := Vector3(_shown.x - middle.x, 0.0, _shown.z - middle.z)
+			if out.length() < 0.15:
+				out = Vector3.BACK
+			out = out.normalized().rotated(Vector3.UP, (float(recruit_id % 3) - 1.0) * 0.7)
+			_wall_spot = Vector3(middle.x, sim.position.y, middle.z) + out * float(BESIDE.get(str(node["kind"]), 0.8))
+			_at_wall = -out
+	return _wall_spot
+
+## Whoever stands about looks round now and then and shifts to another side.
+var _idle_left := 0.0
+var _idle_clip := "idle"
+var _idle_way := Vector3.INF
+func _idle(delta: float) -> String:
+	_idle_left -= delta
+	if _idle_left <= 0.0:
+		_idle_left = randf_range(3.5, 8.0)
+		_idle_clip = "idle_2" if randf() < 0.45 else "idle"
+		_idle_way = Vector3.INF if randf() < 0.4 else Vector3.BACK.rotated(Vector3.UP, _figure.rotation.y - (_figure as ActorModel).yaw_offset + PI + randf_range(-1.1, 1.1))
+	return _idle_clip
 
 func set_selected(selected: bool) -> void:
 	if _selected != selected:

@@ -4,7 +4,9 @@ extends RefCounted
 ## (+20%); paving is a construction site that gives +30%. The A* cost of path cells drops with
 ## the bonus, so routes bend toward roads. Nothing here reads a clock: tiers are a pure
 ## function of counted steps, so 1x and 16x runs stay identical.
+const Valley = preload("res://scripts/core/valley.gd")
 const MAX_WALKS := 100000
+const MAX_PEOPLE := 100000
 var _world_ref: WeakRef
 var sim:
 	get:
@@ -92,7 +94,7 @@ func snapshot() -> Dictionary:
 static func valid_data(data: Variant, town) -> bool:
 	if not data is Dictionary or not data.get("walks") is Dictionary or not data.get("paved") is Array:
 		return false
-	if data["walks"].size() > 576 or data["paved"].size() > 576:
+	if data["walks"].size() > Valley.CELLS or data["paved"].size() > Valley.CELLS:
 		return false
 	for cell in data["walks"]:
 		# People walk outside owned land too (resource clusters), so walks only need a real cell.
@@ -100,10 +102,10 @@ static func valid_data(data: Variant, town) -> bool:
 			return false
 	# Where each person last stood (so a loaded game does not recount the cell they are on).
 	var last: Variant = data.get("last", {})
-	if not last is Dictionary or last.size() > 64:
+	if not last is Dictionary or last.size() > MAX_PEOPLE:
 		return false
 	for who in last:
-		if not who is int or int(who) < -1 or int(who) > 64 or not last[who] is Vector2i or not town.valid_cell(last[who]):
+		if not who is int or int(who) < -1 or int(who) >= MAX_PEOPLE or not last[who] is Vector2i or not town.valid_cell(last[who]):
 			return false
 	var seen := {}
 	for cell in data["paved"]:

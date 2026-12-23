@@ -411,6 +411,9 @@ static func validate_stations_and_jobs(data: Dictionary) -> String:
 	for good in floors:
 		if not good in ["water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes", "steel", "furniture"] or not (floors[good] is int or floors[good] is float) or float(floors[good]) < 0.0 or float(floors[good]) != floor(float(floors[good])):
 			return "Invalid jobs.min_stock." + str(good)
+	for good in jobs.get("stock_share", {}):
+		if not floors.has(good) or not _positive(jobs["stock_share"][good]) or float(jobs["stock_share"][good]) > 0.5:
+			return "Invalid jobs.stock_share." + str(good)
 	return ""
 
 static func validate_construction(data: Dictionary) -> String:

@@ -1,7 +1,9 @@
 extends RefCounted
 ## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
-const LOOKS := ["slash", "spread", "shot"]
-const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0], "ammo_room": [1.0, 500.0]}
+const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce"]
+const ATTACKS := ["", "lob", "slam", "grab"]
+const TOWER_LOOKS := ["shot", "shell", "fire"]
+const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0]}
 
 static func _num(v: Variant, lo: float, hi: float) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v) >= lo and float(v) <= hi
@@ -37,9 +39,15 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
 		return "combat.enemies: walkers come from the start"
 	for id in data["enemies"]:
-		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 5], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600], "weight": [0.01, 10]})
+		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 12], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600], "weight": [0.01, 10]})
 		if bad != "":
 			return "combat.enemies.%s: %s" % [id, bad]
+		var e: Dictionary = data["enemies"][id]
+		var attack: Variant = e.get("attack", "")
+		if not e.get("name") is String or not attack is String or not ATTACKS.has(attack) or (attack in ["lob", "slam"] and not _num(e.get("blast"), 0.3, 6)) or (attack == "grab" and not _num(e.get("grabs"), 1, 100)) or not _num(e.get("shots", 1), 1, 3):
+			return "combat.enemies.%s: name, attack, blast, grabs and shots" % id
+	if not data["enemies"].values().any(func(e): return bool(e.get("boss", false))):
+		return "combat.enemies: at least one boss"
 	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
 	for id in data["guards"]:
 		var g: Dictionary = data["guards"][id]
@@ -54,9 +62,21 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = _figures(data["structures"], {"default": [1, 100000], "hq": [1, 100000], "level": [0, 5], "mend": [0.001, 1]})
 	if bad != "":
 		return "combat.structures: " + bad
-	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500]})
+	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
 	if bad != "":
 		return "combat.raids: " + bad
+	var bands: Variant = data["raids"].get("bands")
+	if not bands is Dictionary:
+		return "combat.raids: bands"
+	bad = _figures(bands, {"first": [30, 36000], "least": [20, 36000], "most": [20, 36000], "rest": [0, 3600], "stay": [10, 3600], "breaks": [0, 5], "coins": [0, 100]})
+	if bad != "" or float(bands["most"]) < float(bands["least"]):
+		return "combat.raids.bands: " + bad
+	if not bands.get("sizes") is Array or bands["sizes"].is_empty() or not bands["sizes"].all(func(row): return row is Array and row.size() in [1, 2] and row.all(func(n): return _num(n, 1, 4))):
+		return "combat.raids.bands: sizes"
+	if not bands.get("kinds") is Array or bands["kinds"].is_empty() or not bands["kinds"].all(func(k): return data["enemies"].has(k)) or not bands["kinds"].any(func(k): return float(data["enemies"][k]["from"]) == 0.0):
+		return "combat.raids.bands: kinds"
+	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
+		return "combat.raids: help, friends and boss_reward"
 	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1]})
 	if bad == "":
 		bad = _figures(data["people"], {"hp": [1, 1000], "down_seconds": [1, 600], "keep_alive": [0, 50], "fear": [1, 50], "calm": [1, 60]})
@@ -65,9 +85,13 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	if bad != "":
 		return "combat: " + bad
 	for b in content["buildings"]["buildings"]:
-		if b["id"] == "guard_tower":
-			for level in b["levels"]:
-				bad = _figures(level, TOWER)
-				if bad != "":
-					return "buildings.guard_tower: " + bad
+		if not str(b["id"]).ends_with("_tower"):
+			continue
+		for level in b["levels"]:
+			bad = _figures(level, TOWER)
+			var look := str(level.get("look", "shot"))
+			if bad == "" and (not TOWER_LOOKS.has(look) or (look == "shell" and not _num(level.get("splash"), 0.3, 6)) or (look == "fire" and not _num(level.get("bursts"), 1, 1000))):
+				bad = "look, splash and bursts"
+			if bad != "":
+				return "buildings.%s: %s" % [b["id"], bad]
 	return ""

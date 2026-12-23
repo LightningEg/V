@@ -13,6 +13,9 @@ const PeopleLook = preload("res://scripts/view/look/people_look.gd")
 const SLOTS := {"weapon": "sword", "armour": "shield", "shoes": "footprints"}
 const NAMES := {"weapon": "Weapon", "armour": "Armour", "shoes": "Shoes"}
 const EMPTY := {"weapon": "Fists", "armour": "No armour", "shoes": "Barefoot"}
+## What a blow or shot does besides its damage: picture and two words, by the "look" of the weapon.
+const HITS := {"slash": ["hit-arc", "Wide"], "thrust": ["hit-line", "In a line"], "smash": ["hit-around", "All around"],
+	"spread": ["hit-fan", "Fan"], "shot": ["crosshair", "One"], "pierce": ["hit-through", "Goes through"]}
 const DOLL := Vector2i(300, 460)
 var tabs: Dictionary = {}
 var page: VBoxContainer
@@ -75,7 +78,7 @@ func refresh(sim, shown: bool) -> void:
 		return
 	tabs["you"].set_pressed_no_signal(not guards_page)
 	tabs["guards"].set_pressed_no_signal(guards_page)
-	tabs["guards"].text = "Guards" if sim.guards.units.is_empty() else "Guards %d" % sim.guards.units.size()
+	tabs["guards"].text = "Guards" if sim.guards.own().is_empty() else "Guards %d" % sim.guards.own().size()
 	# Only what is drawn counts: wear and health in steps, so a fight does not rebuild the page every blow.
 	var items := {}
 	for id in sim.gear.items:
@@ -85,7 +88,7 @@ func refresh(sim, shown: bool) -> void:
 		for kind in sim.gear.cfg[table]:
 			for good in sim.gear.cfg[table][kind]["cost"]:
 				goods[good] = mini(sim.inventory.available(good), 30)
-	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away])
+	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay])
 	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
@@ -182,23 +185,41 @@ static func _bar(parent: Control, share: float, height: int = 8) -> ProgressBar:
 func _kind(sim, kind: String) -> void:
 	var gear = sim.gear
 	var rule: Dictionary = gear.rule(kind)
-	var own: Array = gear.items.keys().filter(func(id): return gear.items[id]["kind"] == kind)
+	var own: Array = gear.items.keys().filter(func(id): return gear.items[id]["kind"] == kind and not _lent(sim, id))
 	var c := Kit.card(page)
 	c.get_parent().name = "Kind_" + kind
 	var head := Kit.row(c, 10)
-	Kit.picture(head, Kit.texture(str(rule["icon"])), 30, Kit.TITLE)
-	Kit.label(head, str(rule["name"]), 18, Kit.TITLE)
-	Kit.space(head)
+	Kit.picture(head, Kit.texture(str(rule["icon"])), 42 if rule.has("damage") else 30, Kit.TITLE)
 	if rule.has("damage"):
-		Kit.amount(head, Kit.texture("swords"), str(int(rule["damage"]))).tooltip_text = "Damage"
-		Kit.amount(head, Kit.texture("target"), "%.1f m" % float(rule["reach"])).tooltip_text = "Reach"
-	elif rule.has("block"):
+		# Two short lines: the name and whom it hits, then the numbers, always in the same order.
+		var words := Kit.column(head, 2)
+		var line := Kit.row(words, 8)
+		Kit.label(line, str(rule["name"]), 18, Kit.TITLE)
+		Kit.space(line)
+		var hits: Array = HITS[str(rule["look"])]
+		Kit.amount(line, Kit.texture(hits[0]), hits[1], Kit.GOOD, 15, 22, Kit.GOOD).name = "Hits"
+		var numbers := Kit.flow(words, 14)
+		Kit.amount(numbers, Kit.texture("swords"), str(int(rule["damage"])), Kit.TEXT, 17, 20).tooltip_text = "Damage"
+		Kit.amount(numbers, Kit.texture("target"), "%.1f m" % float(rule["reach"]), Kit.TEXT, 17, 20).tooltip_text = "Reach"
+		Kit.amount(numbers, Kit.texture("clock"), "%.1f s" % (float(rule["windup"]) + float(rule["recover"])), Kit.TEXT, 17, 20).tooltip_text = "Seconds a blow"
+		if int(rule["ammo"]) > 0:
+			var short: bool = sim.strategy.ammo_total() < int(rule["ammo"])
+			Kit.good_amount(numbers, "ammo", str(int(rule["ammo"])), Kit.WARN if short else Kit.TEXT, 17, 20).tooltip_text = "Ammo a shot"
+	else:
+		Kit.label(head, str(rule["name"]), 18, Kit.TITLE)
+		Kit.space(head)
+	if rule.has("block"):
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
 	elif rule.has("speed"):
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
 	for id in own:
 		_item(c, sim, id)
 	_price(c, sim, rule["cost"], 0, "Make" if own.is_empty() else "Make one more", "Make_" + kind, "", own.is_empty(), {"cmd": "gear", "action": "buy", "kind": kind})
+
+## The gun of a fighter who is here for one attack is not yours.
+static func _lent(sim, id: int) -> bool:
+	var g = sim.guards.with_gun(id)
+	return g != null and g.stay != ""
 
 ## One thing you own: how worn, who has it, Use, Repair.
 func _item(parent: Control, sim, id: int) -> void:
@@ -247,10 +268,11 @@ func _price(parent: Control, sim, cost: Dictionary, coins: int, caption: String,
 # --- guards ---------------------------------------------------------------------------------------
 func _guards(sim) -> void:
 	var guards = sim.guards
+	var own: Array = guards.own()
 	if not guards.units.is_empty():
 		var orders := Kit.row(page)
 		orders.name = "Orders"
-		for row in [["home", "Stay home", "house"], ["follow", "Follow me", "footprints"]]:
+		for row in [["home", "Defend", "shield"], ["follow", "Follow me", "footprints"]]:
 			var id: String = row[0]
 			var b := Kit.button(orders, row[1], func(): command.emit({"cmd": "guards", "action": "order", "value": id}), false, Kit.texture(row[2]))
 			b.name = "Order_" + id
@@ -260,10 +282,28 @@ func _guards(sim) -> void:
 				b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3))
 				b.add_theme_color_override("font_%s_color" % state, Kit.TEXT)
 		Kit.button(orders, "Trips", func(): open_trips.emit(), false, Kit.texture("compass"))
-	for g in guards.units:
+	if own.size() < guards.units.size():
+		_lent_row(guards)
+	for g in own:
 		_guard(sim, g)
 	for kind in guards.cfg["guards"]:
 		_hire(sim, kind)
+
+## Hired help and friends: who they are, and that they leave again. Nothing to change on them.
+func _lent_row(guards) -> void:
+	var c := Kit.card(page, 6)
+	c.get_parent().name = "Lent"
+	Kit.label(c, "For this attack", 15, Kit.QUIET)
+	var line := Kit.flow(c, 16)
+	var many := {}
+	for g in guards.units:
+		if g.stay != "":
+			many[[g.stay, g.kind]] = many.get([g.stay, g.kind], 0) + 1
+	for who in many:
+		var rule: Dictionary = guards.rule(who[1])
+		var one := Kit.amount(line, Kit.texture(str(rule["icon"])), "%s ×%d" % [rule["name"], many[who]] if many[who] > 1 else str(rule["name"]), Kit.TEXT, 16, 24, GearLook.GUARD[who[1]].lightened(0.35))
+		# A friend from a village, or paid with coins.
+		Kit.picture(one, Kit.texture("handshake" if who[0] == "friend" else "coins"), 16, Kit.GOOD if who[0] == "friend" else Kit.COIN)
 
 func _guard(sim, g) -> void:
 	var gear = sim.gear
@@ -339,7 +379,7 @@ func _hire(sim, kind: String) -> void:
 	if far:
 		Kit.label(c, "Lives in %s. Find that village." % sim.neighbors.def(str(rule["from"]))["name"], 15, Kit.QUIET, true)
 		return
-	var b := _price(c, sim, rule["cost"], int(rule.get("coins", 0)), "Hire", "Hire", "plus", true, {"cmd": "guards", "action": "hire", "kind": kind})
+	var b := _price(c, sim, sim.guards.hire_goods(kind), sim.guards.hire_coins(kind), "Hire", "Hire", "plus", true, {"cmd": "guards", "action": "hire", "kind": kind})
 	var problem: String = sim.guards.hire_problem(kind)
 	b.disabled = problem != ""
 	b.tooltip_text = problem
@@ -356,6 +396,7 @@ func _dress_doll(sim) -> void:
 	if _figure == null:
 		return
 	_figure.set_meta("weapon", kinds[0])
+	_figure.arms().for_picture = true
 	PeopleLook.refresh(_figure)
 	GearLook.hero(_figure, kinds[1], kinds[2])
 	doll.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -370,9 +411,9 @@ func _make_doll() -> void:
 	_figure.play("idle")
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.35
+	camera.size = 2.5
 	stage.add_child(camera)
-	camera.position = Vector3(0, 1.25, 4.0)
+	camera.position = Vector3(-0.06, 1.3, 4.0)
 	camera.rotation.x = -0.08
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.5, 0)

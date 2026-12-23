@@ -154,9 +154,18 @@ The reference bot can now accept orders and learn skills: `tests/m7_report.gd --
 
 Fight experience is 5 per point of danger met. First values: no bot sends trips or fits parts, so their pace and strength in play are not measured.
 
+## After the owner's first run (2026-12-22, replaces the values below where they differ)
+- **Rhythm** (`data/combat.json` raids): wave first at 720 s, every 600 s give or take 90, warning 90 s. Points 5 + 0.9 per minute + 0.03 per minute squared after the first, luck 20% either way, at most 20 at once. Bands: first about 270 s, then every 100 to 230 s, 1 to 3 attackers, 1 coin each, building damage x0.35.
+- **Hands** (`Balance`): one Maker first, then one Hauler, at most four in ten gather while machines wait for people, spare people fill the second and third place at machines. Machine places 2/3/4 by level. Auto jobs share out again every minute.
+- **Stock:** raw goods share of storage wood 26%, scrap 18%, food 16%, together 55%; made goods stop at a share of storage (`jobs.stock_share`), so a bigger store keeps machines going longer. Recipes of 12 s and more take 28% less time.
+- **Bot runs (desktop, headless, 34 minutes):** defended seed 3 lost 2 buildings in three waves (6, 15 and 38 points). Living from trade: seed 2 paid off every wave for 364 coins and lost nothing, seed 1 spent 183 coins and lost 1 building. Nobody died. A bot is not a person: the pace in the hand is for the owner to judge.
+
 ## Scarce resources and attacks (2026-12-22)
 - HQ holds 90 (+30 per town tier), Depot 40/70/110, Warehouse 140/240/360. Start: wood 14, scrap 10, food 10, planks 2, fuel 1, metal 1. Reserves unchanged (10/6/4). A claim costs 24 wood, 14 scrap, 6 food and grows.
 - Raw goods have a share of storage (`jobs.raw_share`: wood 36%, scrap 24%, food 20%, together 80%; a quarter more when something needs it), so people never fill it with one good.
 - Machines work twice as fast as before; the hero swings every 1.15 s.
 - Attack strength in points: 3 + 0.8 per minute + 0.035 per minute squared after the first (`data/combat.json` raids). A win pays 1 coin per point.
 - **Bot runs, defended town (desktop, seeds 1-7 and 9, 20-30 min):** 8-14 people at the end, 0 to 9 buildings lost, nobody dead for good. A small shift in where attackers walk in changes one seed from 0 to 7 lost buildings. In several runs the bot stays at 8 people; no human has played it yet.
+
+## Lands of a run (2026-12-22)
+`data/land.json`: regions, special places and arrivals. Outer land: 6-12 forest, 4-9 scrap, 4-8 farm, 4-9 open sections. While owned: a metal vein gives 1 metal for 8 goods gathered there; farms, flax and herbs on black soil and quarries at a stone outcrop work 30% faster; village orders pay 25% more with the crossroads; Guards cost 25% less with the soldiers' camp (and one Shooter joins); building on old foundations costs 25% less. Found once: bunker (a gun, 12 ammo), truck (12 planks, 5 metal, 2 tools), purse (60 coins), clinic (6 medicine, 5 cloth). First values, no run has been played or simulated with them.

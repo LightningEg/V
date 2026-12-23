@@ -1,24 +1,23 @@
 extends CanvasLayer
-## Trade (owner, 2026-12-22: "the menus are not simple at all, especially trading"). One sheet, pictures first:
-##  * your coins and how many trades are running;
+## Trade in two taps (owner, 2026-12-22: "Trading is not easy to do at all"). One page:
+##  * your coins, and how many people trade for you (- 1 +);
 ##  * the stall, while the hero stands at a village (neighbor_panel.gd);
-##  * one card per village: hearts, its big order (goods, coins) with the one next step, and the trades
-##    that go there; "+" makes a new trade with it: tap what to sell and what to buy, start.
-## The finer settings (second village, price, coins to keep, which Trader) sit behind More in the editor.
-## Everything about an order comes from sim.village_orders.view(id).
-## A view only: every change is one sim command (`order`, `route_save`, `route_remove`, `route_trader`, market).
+##  * Sell: a picture for every good some village buys, with how much you have and the best price. Tap it and it is
+##    sold from now on; one row under the pictures says how much to keep. Tap again to stop;
+##  * Buy: the same, with how much you want to have;
+##  * one card per village with its big order: Accept, and the town makes and brings it.
+## Who goes where with what is worked out by the town (sim_dealer.gd). Before any trade: the one next step.
+## A view only: every change is one sim command (`deal`, `order`, market floor).
 const Roles = preload("res://scripts/core/roles.gd")
 const Trader = preload("res://scripts/sim/sim_trader.gd")
-const Draft = preload("res://scripts/ui/route_draft.gd")
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
-const SELL_WORDS := {"any": "Any price", "fair": "Fair", "high": "High"}
-const BUY_WORDS := {"any": "Any price", "fair": "Fair", "cheap": "Cheap"}
 const FLOOR_STEP := 5
-const BAND_COLORS := {"cheap": Color("#a5ebc3"), "fair": Color("#f0cd6a"), "high": Color("#ffb08a")}
+const TRADER_ICON := "res://assets/ui/icons/roles/trader.svg"
 signal command(cmd: Dictionary)
 signal show_trader(worker_id: int)
 ## The stall's buttons (buy / sell / blueprint); the world runs the sim command.
@@ -33,24 +32,22 @@ signal show_machine(kind: String)
 var panel: PanelContainer
 var scroll: ScrollContainer
 var stall_view: StallView
-var _sim
 var header: HBoxContainer
 var coins_label: Label
-var routes_label: Label
+var crew_box: HBoxContainer
+var crew_stepper
 var start_box: VBoxContainer
-## One card per opened village: its order and its trades.
-var routes_box: VBoxContainer
-var editor_box: VBoxContainer
-## What the draft trade brings and its Start button: always on screen under the choices.
-var footer: VBoxContainer
+var sell_box: VBoxContainer
+var buy_box: VBoxContainer
+## The people on the road, and one card per village with its order.
+var people_box: VBoxContainer
+var orders_box: VBoxContainer
 var message: Label
-var floor_stepper
-var draft = null
-var more_open := false
+var _sim
+var _view: Dictionary = {}
 var _key := ""
-var _nb=null
-var _kinds: Array = []
-var _floor := 0
+## Goods the town has none of wait behind one button.
+var _show_all := false
 
 func _ready() -> void:
 	layer=2
@@ -60,17 +57,18 @@ func _ready() -> void:
 	Kit.bare(panel)
 	scroll=ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var page:=Kit.column(panel,8)
-	page.add_child(scroll)
-	footer=Kit.column(page,8)
-	footer.name="TradeFooter"
+	panel.add_child(scroll)
 	var col:=Kit.column(scroll,10)
-	header=Kit.row(col,6)
+	header=Kit.row(col,8)
 	header.name="TradeHeader"
 	coins_label=Kit.coins(header,"0",Kit.COIN,22).get_child(1)
 	Kit.space(header)
-	routes_label=Kit.amount(header,load("res://assets/ui/icons/tabs/trade.svg"),"",Kit.QUIET,16).get_child(1)
+	crew_box=Kit.row(header,6)
+	crew_box.name="Crew"
+	Kit.amount(crew_box,load(TRADER_ICON),"Traders",Kit.TEXT,16)
+	crew_stepper=Stepper.new()
+	crew_box.add_child(crew_stepper)
+	crew_stepper.stepped.connect(func(d): _deal({"action":"crew","value":maxi(0,int(_view.get("traders",0))+d)}))
 	message=Kit.label(col,"",16,Kit.WARN,true)
 	message.hide()
 	stall_view=StallView.new()
@@ -78,11 +76,15 @@ func _ready() -> void:
 	stall_view.trade.connect(func(action: String,id: String,good: String,qty: int): stall_trade.emit(action,id,good,qty))
 	stall_view.order_command.connect(func(cmd: Dictionary): command.emit(cmd))
 	stall_view.order_steps=func(card: Control,id: String,view: Dictionary): _order_steps(card,_sim,id,view)
-	stall_view.new_trade.connect(func(id: String): _new_route(id))
-	routes_box=Kit.column(col,8)
 	start_box=Kit.column(col)
-	editor_box=Kit.column(col,10)
-	editor_box.name="TradeEditor"
+	sell_box=Kit.column(col,6)
+	sell_box.name="Sell"
+	buy_box=Kit.column(col,6)
+	buy_box.name="Buy"
+	people_box=Kit.column(col,4)
+	people_box.name="People"
+	orders_box=Kit.column(col,8)
+	orders_box.name="Orders"
 	panel.hide()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -94,9 +96,6 @@ func _apply_safe_area() -> void:
 	panel.offset_top=382+m.y
 	panel.offset_bottom=-m.w
 
-static func _good(g: String) -> String:
-	return g.replace("_"," ")
-
 func _who(sim,id: int) -> String:
 	var w=sim.workers[id]
 	return w.person_name if w.person_name!="" else "Trader %d" % (id+1)
@@ -105,206 +104,176 @@ func say(text: String) -> void:
 	message.text=text
 	message.visible=text!=""
 
-# --- editor actions (draft edits rebuild the panel on the next refresh) -----------------------
-func _open_editor(fresh) -> void:
-	draft=fresh
-	more_open=false
-	say("")
-	_key=""
-	scroll.scroll_vertical=0
-
-func _new_route(village: String="") -> void:
-	var fresh=Draft.fresh(_nb,_kinds)
-	if fresh.villages.is_empty():
-		say("Visit a village first.")
-		return
-	if village!="":
-		fresh.set_village(0,village,_nb,_kinds)
-	fresh.trader=_free_trader(_nb.sim,-1)
-	_open_editor(fresh)
-
-func _edit(route: Dictionary) -> void:
-	_open_editor(Draft.from_route(route))
-
-func _cancel() -> void:
-	_open_editor(null)
-
-func _save() -> void:
-	command.emit(draft.command())
-	# Keep the editor open until the sim accepts; the world clears it through `saved()`.
-
-## The world calls this with the command result.
-func saved(ok: bool) -> void:
-	if ok:
-		_open_editor(null)
-	_key=""
-
-## Phase D: the nest a village's road passes (cached until a nest is cleared).
-var _danger_cache: Dictionary = {}
-func route_danger(sim,village: String) -> String:
-	var key:="%d:%d:%s:%d" % [sim.get_instance_id(),sim.settlement.revision,village,sim.nests.cleared_count()]
-	if not _danger_cache.has(key):
-		_danger_cache[key]=sim.nests.route_danger(sim.settlement.worker_path(Vector3(0,0,8),sim.neighbors.post(village)))
-	return _danger_cache[key]
-
-func _step_floor(d: int) -> void:
-	command.emit({"cmd":"market","action":"floor","value":maxi(0,_floor+d*FLOOR_STEP)})
-
-## The command a price button sends: only the rule changes; a list of the other kind becomes a plain rule line.
-static func rule_command(post,side: String,good: String,rule: String) -> Dictionary:
-	var r: Dictionary=post.rule_of(good)
-	var mode:=str(r["mode"])
-	if (side=="sell" and mode=="buy") or (side=="buy" and mode=="sell"):
-		mode="off"
-	return {"cmd":"market","action":"rule","good":good,"mode":mode,"keep":int(r["keep"]),"below":int(r["below"]),"upto":int(r["upto"]),"rule":rule}
-
-## The rule a line shows as chosen ("any" when the good's rule is about the other side).
-static func current_rule(post,side: String,good: String) -> String:
-	var r: Dictionary=post.rule_of(good)
-	var words: Dictionary=SELL_WORDS if side=="sell" else BUY_WORDS
-	var other:="buy" if side=="sell" else "sell"
-	if str(r["mode"])!=other and words.has(str(r["rule"])):
-		return str(r["rule"])
-	return "any"
-
-## What a price button changed, in one line (the rule is per good: every trade).
-static func rule_message(command: Dictionary) -> String:
-	var good:=_good(str(command.get("good","")))
-	var words:={"any":"any price","fair":"a fair price or better","high":"high prices only","cheap":"cheap prices only"}
-	return "All trades with %s: %s." % [good,words.get(str(command.get("rule","any")),"any price")]
+func _deal(more: Dictionary) -> void:
+	command.emit({"cmd":"deal"}.merged(more))
 
 # --- drawing -------------------------------------------------------------------------------------
 func refresh(world,show_panel: bool) -> void:
 	if panel.visible and not show_panel:
 		say("") # an old answer is no news when the sheet opens again
+		_show_all=false
+	elif show_panel and not panel.visible:
+		scroll.set_deferred("scroll_vertical",0)
 	panel.visible=show_panel
 	if not show_panel:
 		stall_view.refresh({})
 		return
 	var sim=world.sim
 	var nb=sim.neighbors
-	_nb=nb
 	_sim=sim
-	_kinds=sim.inventory.KINDS
 	stall_view.refresh(nb.stall_snapshot(),sim)
-	stall_view.visible=stall_view.visible and draft==null
-	stall_view.plus.visible=nb.trade_routes_used()<nb.trade_slots()
-	_floor=int(sim.trade_post.coin_floor)
-	var slots: int=nb.trade_slots()
-	coins_label.text=str(int(nb.coins))
-	routes_label.text="%d/%d" % [nb.trade_routes_used(),slots]
-	routes_label.get_parent().visible=slots>0
-	var estimates:={}
-	var status:={}
-	for r in nb.routes:
-		var tid:=int(r["trader_id"])
-		estimates[int(r["id"])]=Trader.estimate(sim,r,tid)
-		status[int(r["id"])]=sim.job_board.trade_status(sim.workers[tid]) if tid>=0 else ""
-	var preview: Dictionary=Trader.estimate(sim,draft.to_route(),draft.trader) if draft!=null else {}
-	var crew:=[]
-	for worker in sim.workers:
-		crew.append([worker.requested_role,worker.health_status])
-	var prices:=[]
-	if draft!=null:
-		for v in draft.villages:
-			prices.append(nb.places.get(v,{}).get("stock",{}).duplicate())
+	_view=sim.dealer.view()
+	for side in ["sell","buy"]:
+		_view[side]=_view[side].filter(func(row): return row["on"] or ReleaseGate.good_shown(sim,row["good"]))
 	var orders:={}
-	for id in Draft.opened_villages(nb):
+	for id in _view["villages"]:
 		orders[id]=sim.village_orders.view(id)
-	var key:=str([orders,stall_view.visible,crew,nb.routes,estimates,status,preview,draft.to_route() if draft!=null else null,draft.trader if draft!=null else -1,more_open,sim.settlement.revision,nb.friendship,sim.trade_post.lists,_floor,slots,prices,nb.routes.map(func(r): return nb.route_report(int(r["id"]))),Draft.opened_villages(nb)])
+	var road:=[]
+	for w in sim.dealer.traders():
+		road.append([w.recruit_id,Trader.status(w,sim),w.cargo_kind if w.cargo>0 else "",w.cargo])
+	var building: bool=sim.settlement.sites.any(func(site): return site["kind"]=="trading_post")
+	var key:=str([_view,orders,road,building,stall_view.visible,stall_view.shown_id,_show_all,sim.trade_post.coin_floor,nb.friendship])
 	if key==_key:
 		return
 	_key=key
-	var listing: bool=draft==null
-	start_box.visible=listing
-	routes_box.visible=listing
-	editor_box.visible=not listing
-	header.visible=listing
-	_build_start(nb,slots)
-	_build_villages(sim,nb,orders,estimates,status,nb.trade_routes_used()<slots)
-	_build_editor(sim,nb,preview)
+	coins_label.text=str(int(_view["coins"]))
+	var slots:=int(_view["slots"])
+	var ready: bool=slots>0 and not (_view["villages"] as Array).is_empty()
+	crew_box.visible=ready
+	crew_stepper.set_value(str(int(_view["traders"])),int(_view["traders"])>0,int(_view["traders"])<slots)
+	_build_start(slots,building)
+	_build_side(sell_box,"sell",ready)
+	_build_side(buy_box,"buy",ready)
+	_build_people(sim,road if ready else [])
+	_build_orders(sim,orders)
 	TouchSizes.apply(panel,world.text_scale())
 
-## Before the first trade: the one next step, with a button that goes there.
-func _build_start(nb,slots: int) -> void:
+## Before the first trade: the one next step, with a button that does it.
+func _build_start(slots: int,building: bool) -> void:
 	Kit.clear(start_box)
-	var no_village:=Draft.opened_villages(nb).is_empty()
-	if not no_village and slots>0:
+	if slots>0:
 		return
 	var card:=Kit.card(start_box)
 	var line:=Kit.row(card)
-	Kit.picture(line,Kit.texture("house") if no_village else load("res://assets/ui/thumbs/trading_post.png"),44)
-	Kit.label(line,"Walk to a village to start trading" if no_village else "A Trading post sends people to trade for you",16,Kit.TEXT,true)
-	if no_village:
-		Kit.button(card,"Open map",func(): open_map.emit(),true)
-	else:
+	Kit.picture(line,load("res://assets/ui/thumbs/trading_post.png"),44)
+	Kit.label(line,"The Trading post is being built" if building else "A Trading post finds a village and sends people there to sell and buy for you",16,Kit.TEXT,true)
+	if not building:
 		Kit.button(card,"Build a Trading post",func(): open_post.emit(),true)
+		if (_view["villages"] as Array).is_empty():
+			Kit.button(card,"Or walk to a village",func(): open_map.emit()).flat=true
 
-## One card per opened village: its order on top, then the trades that go there first.
-func _build_villages(sim,nb,orders: Dictionary,estimates: Dictionary,status: Dictionary,slot_free: bool) -> void:
-	Kit.clear(routes_box)
-	var trades:={}
-	for route in nb.routes:
-		var stops: Array=nb.village_stops(route)
-		var first:=str(stops[0]["village"]) if not stops.is_empty() else ""
-		trades[first]=trades.get(first,[])+[route]
-	for id in Draft.opened_villages(nb):
-		var here: Array=trades.get(id,[])
-		trades.erase(id)
-		# The stall section above already stands for the village the hero is at.
-		if stall_view.visible and stall_view.shown_id==id and here.is_empty():
+## The pictures of one side, and a row for each chosen good.
+func _build_side(box: VBoxContainer,side: String,ready: bool) -> void:
+	Kit.clear(box)
+	box.visible=ready
+	if not ready:
+		return
+	var selling:=side=="sell"
+	Kit.label(box,"Tap to sell" if selling else "Tap to buy",17,Kit.QUIET)
+	var tiles:=Kit.flow(box)
+	tiles.name="Tiles"
+	var hidden:=0
+	for row in _view[side]:
+		if selling and int(row["have"])==0 and not row["on"] and not _show_all:
+			hidden+=1
 			continue
-		var card:=Kit.card(routes_box,6)
+		_tile(tiles,side,row)
+	if hidden>0:
+		var more:=Kit.tile(tiles,Kit.texture("plus"),"%d more" % hidden,false,func():
+			_show_all=true
+			_key="")
+		more.name="MoreGoods"
+		more.custom_minimum_size=Vector2(100,90)
+	for row in _view[side]:
+		if row["on"]:
+			_amount_row(box,side,row)
+
+## [picture] Planks / 12 at home, 8 coins. Gold frame: chosen.
+func _tile(tiles: Control,side: String,row: Dictionary) -> void:
+	var good:=str(row["good"])
+	var t:=Kit.tile(tiles,Kit.good_texture(good),Kit.words(good),row["on"],func():
+		_deal({"action":"good","good":good,"side":"" if row["on"] else side}))
+	t.name=good
+	t.custom_minimum_size=Vector2(100,90)
+	var line:=Kit.row(t.get_child(0),8)
+	line.alignment=BoxContainer.ALIGNMENT_CENTER
+	Kit.amount(line,Kit.texture("package"),str(int(row["have"])),Kit.TEXT if int(row["have"])>0 else Kit.QUIET,15,16,Kit.QUIET).name="Have"
+	Kit.coins(line,str(int(row["price"])),StallView.deal(str(row["deal"]),side=="sell"),15).name="Price"
+
+## [planks] Keep 5 / [metal] Until we have 10, with - and +.
+func _amount_row(box: Control,side: String,row: Dictionary) -> void:
+	var good:=str(row["good"])
+	var line:=Kit.row(box,6)
+	line.name="Amount_"+good
+	Kit.picture(line,Kit.good_texture(good),24)
+	Kit.label(line,"Sell %s, keep" % good.replace("_"," ") if side=="sell" else "Buy %s until we have" % good.replace("_"," "),16)
+	Kit.space(line)
+	var stepper=Stepper.new()
+	line.add_child(stepper)
+	var at:=int(row["at"])
+	stepper.set_value(str(at),at>(0 if side=="sell" else 5))
+	stepper.stepped.connect(func(d): _deal({"action":"good","good":good,"side":side,"at":maxi(0,at+d*5)}))
+
+## Who is on the road with what; a tap shows them in the world. And the coins never spent.
+func _build_people(sim,road: Array) -> void:
+	Kit.clear(people_box)
+	people_box.visible=not road.is_empty()
+	for row in road:
+		var id:=int(row[0])
+		var line:=Kit.row(people_box,8)
+		var b:=Kit.button(line,"%s · %s" % [_who(sim,id),row[1]],func(): show_trader.emit(id),false,load(TRADER_ICON))
+		b.name="Trader_%d" % id
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		b.flat=true
+		b.clip_text=true
+		if int(row[3])>0:
+			Kit.good_amount(line,str(row[2]),str(int(row[3])),Kit.TEXT,16)
+	if (_view["buy"] as Array).any(func(row): return row["on"]) and not road.is_empty():
+		var line:=Kit.row(people_box,6)
+		line.name="Floor"
+		Kit.picture(line,Kit.texture("coins"),22,Kit.COIN)
+		Kit.label(line,"Always keep",16)
+		Kit.space(line)
+		var stepper=Stepper.new()
+		line.add_child(stepper)
+		var at:=int(sim.trade_post.coin_floor)
+		stepper.set_value(str(at),at>0)
+		stepper.stepped.connect(func(d): command.emit({"cmd":"market","action":"floor","value":maxi(0,at+d*FLOOR_STEP)}))
+
+## One card per village: its order. The stall section above already stands for the village the hero is at.
+func _build_orders(sim,orders: Dictionary) -> void:
+	Kit.clear(orders_box)
+	for id in orders:
+		if stall_view.visible and stall_view.shown_id==id:
+			continue
+		var card:=Kit.card(orders_box,6)
 		card.name="Card_"+str(id)
 		var top:=Kit.row(card,8)
-		top.custom_minimum_size.y=40
-		Kit.label(top,nb.stop_name(id),19,Kit.TITLE).name="VillageName"
-		if nb.is_valley(id):
-			Kit.hearts(top,nb.friend_level(id)+1)
+		Kit.label(top,"%s wants" % sim.neighbors.stop_name(id) if not orders[id].is_empty() else sim.neighbors.stop_name(id),18,Kit.TITLE).name="VillageName"
 		Kit.space(top)
-		if slot_free:
-			var plus:=Kit.button(top,"",func(): _new_route(id),false,Kit.texture("plus"),48)
-			plus.name="NewTrade"
-			plus.tooltip_text="New trade"
-		if not (stall_view.visible and stall_view.shown_id==id):
-			_build_order(card,sim,id,orders.get(id,{}))
-		for route in here:
-			_trade_row(card,sim,nb,route,estimates[int(route["id"])],str(status[int(route["id"])]))
-	if trades.is_empty():
-		return
-	var far:=Kit.card(routes_box,6)
-	far.name="FarAway"
-	Kit.label(far,"Far away",19,Kit.TITLE)
-	for first in trades:
-		for route in trades[first]:
-			_trade_row(far,sim,nb,route,estimates[int(route["id"])],str(status[int(route["id"])]))
-
-## The order of a village: what it wants, what it gives, and the one next step.
-func _build_order(card: Control,sim,id: String,view: Dictionary) -> void:
-	if view.is_empty():
-		return
-	var send:=func(action: String,more: Dictionary={}):
-		var cmd:={"cmd":"order","action":action,"id":id}
-		cmd.merge(more)
-		command.emit(cmd)
-	order_choice(card,sim,view,func(): send.call("pick"))
-	_order_steps(card,sim,id,view)
+		Kit.hearts(top,sim.neighbors.friend_level(id)+1)
+		# Friends fight for you: the reason to trade when a wave is coming.
+		var help: Dictionary=StallView.defence(sim,id)
+		if not help.is_empty():
+			Kit.amount(card,Kit.texture(str(help["icon"])),str(help["text"]),Kit.GOOD if help["on"] else Kit.QUIET,15,18,Kit.GOOD if help["on"] else Kit.QUIET).name="Fighters"
+		if orders[id].is_empty():
+			continue
+		order_choice(card,sim,orders[id],func(): command.emit({"cmd":"order","action":"pick","id":id}))
+		_order_steps(card,sim,id,orders[id])
+	if not _view["all"] and int(_view["slots"])>0:
+		Kit.label(orders_box,"A bigger Trading post finds another village",15,Kit.QUIET,true).name="MoreVillages"
 
 ## Accept or pause, what happens now, and another order. Also the last row of the stall's order.
 func _order_steps(card: Control,sim,id: String,view: Dictionary) -> void:
-	var send:=func(action: String,more: Dictionary={}):
-		var cmd:={"cmd":"order","action":action,"id":id}
-		cmd.merge(more)
-		command.emit(cmd)
 	var line:=Kit.row(card,8)
 	line.name="OrderAction"
 	if view["accepted"]:
-		Kit.button(line,"Pause",func(): send.call("accept",{"on":false}),false,null,84).name="Pause"
-		_order_status(line,sim,view,send)
+		Kit.button(line,"Pause",func(): command.emit({"cmd":"order","action":"accept","id":id,"on":false}),false,null,84).name="Pause"
+		_order_status(line,sim,view)
 	else:
-		Kit.button(line,"Accept",func(): send.call("accept",{"on":true}),true).name="Accept"
+		Kit.button(line,"Accept",func(): _deal({"action":"order","id":id,"on":true}),true).name="Accept"
 	var wait:=int(view["swap_in"])
-	var swap:=Kit.button(line,str(wait) if wait>0 else "",func(): send.call("swap"),false,Kit.texture("refresh-cw"),64 if wait>0 else 48)
+	var swap:=Kit.button(line,str(wait) if wait>0 else "",func(): command.emit({"cmd":"order","action":"swap","id":id}),false,Kit.texture("refresh-cw"),64 if wait>0 else 48)
 	swap.name="Swap"
 	swap.tooltip_text="Another order"
 	swap.disabled=wait>0
@@ -362,7 +331,7 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 	return line
 
 ## What happens for an accepted order now; when something is in the way, the button that fixes it.
-func _order_status(line: Control,sim,view: Dictionary,send: Callable) -> void:
+func _order_status(line: Control,sim,view: Dictionary) -> void:
 	var state: Dictionary=view["status"]
 	var trader_icon: Texture2D=load("res://assets/ui/icons/roles/trader.svg")
 	var words:=""
@@ -375,11 +344,8 @@ func _order_status(line: Control,sim,view: Dictionary,send: Callable) -> void:
 		"on_way":
 			words="%d on the way" % int(state["n"])
 			art=trader_icon
-		"send":
-			fix.call("Send %s" % _who(sim,int(state["trader"])),func(): send.call("route",{"trader":int(state["trader"])}),trader_icon)
-			return
-		"make_trader":
-			fix.call("Make %s a Trader" % _who(sim,int(state["trader"])),func(): send.call("route",{"trader":int(state["trader"])}),trader_icon)
+		"send","make_trader":
+			fix.call("Send a Trader",func(): _deal({"action":"order","id":str(view["id"]),"on":true}),trader_icon)
 			return
 		"bring":
 			words="Bring it"
@@ -403,243 +369,3 @@ func _order_status(line: Control,sim,view: Dictionary,send: Callable) -> void:
 	shown.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if str(state["kind"])=="limit":
 		Kit.button(line,"Auto",func(): command.emit({"cmd":"jobs","action":"max_stock","good":str(state["good"]),"amount":-1}),true,null,72).name="Auto"
-
-## One trade in one line: who, what goes out, what comes back, coins a trip. Below it only what is wrong.
-func _trade_row(card: Control,sim,nb,route: Dictionary,estimate: Dictionary,doing: String) -> void:
-	var rid: int=int(route["id"])
-	var tid: int=int(route["trader_id"])
-	var box:=Kit.column(card,4)
-	box.name="Trade_%d" % rid
-	var line:=Kit.row(box,6)
-	var orders_only: bool=nb.is_order_route(route)
-	var problem:=str(estimate["problem"]) if tid>=0 and not orders_only and sim.workers[tid].trade_leg.is_empty() else ""
-	if tid>=0:
-		var who:=Kit.button(line,"%s · %s" % [_who(sim,tid),doing] if orders_only else _who(sim,tid),func(): show_trader.emit(tid),false,load("res://assets/ui/icons/roles/trader.svg"),0 if orders_only else 104)
-		who.name="Trader"
-		who.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		who.flat=true
-		who.clip_text=true
-		who.tooltip_text=doing
-	if orders_only:
-		if tid<0:
-			_trader_line(line,sim,func(id: int): command.emit({"cmd":"jobs","action":"route_trader","route":rid,"trader":id}))
-		Kit.button(line,"",func(): command.emit({"cmd":"jobs","action":"route_remove","route":rid}),false,Kit.texture("close"),48).name="Remove"
-		return
-	var path:=Kit.flow(line,6)
-	path.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	path.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	var stops: Array=nb.village_stops(route)
-	for i in range(stops.size()):
-		if i>0:
-			Kit.label(path,"→",18,Kit.QUIET)
-			Kit.label(path,nb.stop_name(str(stops[i]["village"])),16,Kit.TITLE)
-		for e in stops[i]["unload"]:
-			_good_picture(path,str(e["good"])).name="Sells_"+str(e["good"])
-		if not (stops[i]["load"] as Array).is_empty():
-			Kit.label(path,"→",18,Kit.QUIET)
-		for e in stops[i]["load"]:
-			_good_picture(path,str(e["good"])).name="Buys_"+str(e["good"])
-	var shown: Dictionary=nb.route_report(rid)
-	var net:=int(shown["coins"]) if int(shown["trips"])>0 else int(estimate["net"])
-	Kit.coins(line,"%+d" % net,Kit.COIN if net>=0 else Kit.WARN,18).name="Net"
-	Kit.button(line,"Edit",func():_edit(route),false,null,64)
-	if tid<0:
-		_trader_line(box,sim,func(id: int): command.emit({"cmd":"jobs","action":"route_trader","route":rid,"trader":id}))
-	elif problem!="":
-		Kit.amount(box,Kit.texture("triangle-alert"),problem,Kit.WARN,15,18,Kit.WARN).name="Problem"
-	for st in stops:
-		var danger:=route_danger(sim,str(st["village"])) if nb.is_valley(str(st["village"])) else ""
-		if danger!="":
-			Kit.amount(box,Kit.texture("triangle-alert"),"Danger on the road: %s" % danger,Kit.WARN,15,18,Kit.WARN).name="Danger"
-			break
-
-## The good and its name under it.
-static func _good_picture(parent: Control,good: String) -> VBoxContainer:
-	var box:=Kit.column(parent,0)
-	box.size_flags_horizontal=Control.SIZE_FILL
-	Kit.picture(box,Kit.good_texture(good),24).size_flags_horizontal=Control.SIZE_SHRINK_CENTER
-	Kit.label(box,Kit.words(good),15,Kit.QUIET).name="Name"
-	return box
-
-## No Trader yet: one button that fixes it, whoever is free.
-func _trader_line(parent: Control,sim,choose: Callable) -> void:
-	var free:=_free_trader(sim,-1)
-	if free>=0:
-		Kit.button(parent,"Send %s" % _who(sim,free),func(): choose.call(free),true,load("res://assets/ui/icons/roles/trader.svg")).name="SendTrader"
-		return
-	var pick:=_next_recruit(sim)
-	var b:=Kit.button(parent,"Make %s a Trader" % _who(sim,pick) if pick>=0 else "No one is free to trade",func():
-		command.emit({"cmd":"faction","action":"assign","id":pick,"value":"trader","quantity":1})
-		choose.call(pick),true,load("res://assets/ui/icons/roles/trader.svg"))
-	b.name="MakeTrader"
-	b.disabled=pick<0
-
-## Someone healthy to turn into a Trader: a person without a job first, then a Gatherer.
-static func _next_recruit(sim) -> int:
-	for job in ["unassigned","gatherer"]:
-		for w in sim.workers:
-			if w.health_status=="healthy" and w.workplace=="" and Roles.job_of(w.requested_role)==job:
-				return w.recruit_id
-	return -1
-
-static func _traders(sim,route_id: int) -> Array:
-	var out: Array=[]
-	for w in sim.workers:
-		if Roles.job_of(w.requested_role)=="trader" and w.health_status=="healthy":
-			var other: Dictionary=sim.neighbors.route_of(w.recruit_id)
-			if other.is_empty() or int(other["id"])==route_id:
-				out.append(w.recruit_id)
-	return out
-
-static func _free_trader(sim,route_id: int) -> int:
-	var free:=_traders(sim,route_id)
-	return int(free[0]) if not free.is_empty() else -1
-
-func _change(edit: Callable) -> void:
-	edit.call()
-	say("")
-	_key=""
-
-func _build_editor(sim,nb,preview: Dictionary) -> void:
-	Kit.clear(editor_box)
-	Kit.clear(footer)
-	footer.visible=draft!=null
-	floor_stepper=null
-	if draft==null:
-		return
-	var open: Array=Draft.opened_villages(nb)
-	var head:=Kit.row(editor_box)
-	Kit.label(head,"New trade" if draft.route_id<0 else "Change trade",20,Kit.TITLE)
-	Kit.space(head)
-	Kit.button(head,"Cancel",_cancel,false,null,84)
-	# 1. Where to.
-	var places:=Kit.flow(editor_box)
-	places.name="Villages"
-	for id in open:
-		var village:=str(id)
-		var t:=Kit.tile(places,Kit.texture("house"),str(nb.def(village).get("name",nb.stop_name(village))),draft.villages[0]==village,func():
-			_change(func(): draft.set_village(0,village,nb,_kinds)))
-		t.name="Village_"+village
-	for i in range(draft.villages.size()):
-		if i>0:
-			Kit.label(editor_box,"Then %s" % nb.stop_name(draft.villages[i]),18,Kit.TITLE)
-		_goods(sim,nb,i)
-	# 2. What it brings, or the one thing that holds it back.
-	var result:=Kit.row(footer)
-	result.name="Result"
-	var problem:=str(preview.get("problem",""))
-	var idle:=int(preview.get("sold",0))+int(preview.get("bought",0))==0
-	if not idle:
-		Kit.coins(result,"%+d a trip" % int(preview["net"]),Kit.COIN if int(preview["net"])>=0 else Kit.WARN,19)
-	if problem!="" and draft.trades_something():
-		Kit.label(result,problem,16,Kit.WARN,true)
-	var tid: int=draft.trader
-	if tid<0 and draft.trades_something():
-		_trader_line(footer,sim,func(id: int): _change(func(): draft.trader=id))
-	# 3. Go.
-	var go:=Kit.row(footer)
-	result.visible=draft.trades_something()
-	var caption:="Start trading" if draft.route_id<0 else "Save"
-	var start:=Kit.button(go,caption if draft.trades_something() else "Pick something to sell or buy",_save,true)
-	start.name="Save"
-	start.disabled=not draft.trades_something()
-	if draft.route_id>=0:
-		var rid: int=draft.route_id
-		Kit.button(go,"Stop this trade",func():
-			command.emit({"cmd":"jobs","action":"route_remove","route":rid})
-			_cancel()).name="Remove"
-	var more:=Kit.button(editor_box,"Less ▴" if more_open else "More ▾",func(): _change(func(): more_open=not more_open))
-	more.name="More"
-	more.flat=true
-	if more_open:
-		_build_more(sim,nb,open)
-
-## The two choices at a village: what it buys from you, what it sells to you, with today's price each.
-func _goods(sim,nb,index: int) -> void:
-	var village: String=draft.villages[index]
-	var slot: Dictionary=draft.slots[index]
-	for side in ["sell","buy"]:
-		var goods: Array=(Draft.sells_to(nb,village,_kinds) if side=="sell" else Draft.buys_from(nb,village,_kinds)).filter(func(g): return g!="")
-		if goods.is_empty():
-			continue
-		Kit.label(editor_box,"Sell" if side=="sell" else "Buy",17,Kit.QUIET)
-		var tiles:=Kit.flow(editor_box)
-		tiles.name="%s_%d" % [side.capitalize(),index]
-		for g in goods:
-			var good:=str(g)
-			var price:=""
-			var band:="fair"
-			if nb.is_valley(village):
-				price=str(nb.sell_price(village,good) if side=="sell" else nb.buy_price(village,good))
-				band=nb.sell_word(village,good) if side=="sell" else nb.buy_word(village,good)
-			# Green is a good deal for you: they pay a high price, or ask a cheap one.
-			var deal: Color=Kit.GOOD if band==("high" if side=="sell" else "cheap") else (Kit.WARN if band==("cheap" if side=="sell" else "high") else Kit.COIN)
-			var t:=Kit.tile(tiles,Kit.good_texture(good),Kit.words(good),str(slot[side])==good,func():
-				_change(func(): draft.call("pick_"+side,index,good)),price,deal)
-			t.name="%s_%s" % [side.capitalize(),good]
-		if side=="sell" and str(slot["sell"])!="" and str(slot["sell"])==draft.home_good:
-			_step(editor_box,"Keep at home",draft.home_floor,draft.home_good,func(d): draft.home_floor=clampi(draft.home_floor+d*5,0,9999)).name="KeepHome"
-		if side=="buy" and str(slot["buy"])!="":
-			_step(editor_box,"Buy until home has",int(slot["until"]),str(slot["buy"]),func(d): slot["until"]=clampi(int(slot["until"])+d*5,0,9999)).name="BuyUntil"
-
-func _step(parent: Control,caption: String,value: int,good: String,change: Callable) -> HBoxContainer:
-	var line:=Kit.row(parent)
-	if good!="":
-		Kit.picture(line,Kit.good_texture(good),22)
-	Kit.label(line,caption,16)
-	Kit.space(line)
-	var stepper=Stepper.new()
-	line.add_child(stepper)
-	stepper.set_value(str(value),value>0)
-	stepper.stepped.connect(func(d): _change(func(): change.call(d)))
-	return line
-
-## The fine settings, out of the way: second village, price, coins to keep, which Trader.
-func _build_more(sim,nb,open: Array) -> void:
-	var box:=Kit.card(editor_box,8)
-	box.name="MoreBox"
-	if nb.max_village_stops()>=2 and open.size()>1:
-		Kit.label(box,"Second village",16,Kit.QUIET)
-		var second: String=draft.villages[1] if draft.villages.size()>1 else ""
-		var tiles:=Kit.flow(box)
-		tiles.name="Second"
-		for id in open:
-			var village:=str(id)
-			if village==draft.villages[0]:
-				continue
-			Kit.tile(tiles,Kit.texture("house"),nb.stop_name(village),second==village,func():
-				_change(func(): draft.set_village(1,"" if second==village else village,nb,_kinds))).name="Village_"+village
-	var seen:={}
-	for slot in draft.slots:
-		for side in ["sell","buy"]:
-			var good:=str(slot[side])
-			if good!="" and not seen.has(good):
-				seen[good]=true
-				_rule_row(box,sim,side,good)
-	var traders:=_traders(sim,draft.route_id)
-	if traders.size()>1:
-		Kit.button(box,"Trader: %s" % (_who(sim,draft.trader) if draft.trader>=0 else "none"),func():
-			_change(func(): draft.trader=Draft.cycle(traders,draft.trader)),false,load("res://assets/ui/icons/roles/trader.svg")).name="PickTrader"
-	var line:=Kit.row(box)
-	Kit.picture(line,Kit.texture("coins"),22,Kit.COIN)
-	Kit.label(line,"Never spend below",16)
-	Kit.space(line)
-	floor_stepper=Stepper.new()
-	line.add_child(floor_stepper)
-	floor_stepper.set_value(str(_floor),_floor>0)
-	floor_stepper.stepped.connect(_step_floor)
-
-## [planks] Sell at: [Any price] [Fair] [High] (per good: every trade).
-func _rule_row(parent: Control,sim,side: String,good: String) -> void:
-	var post=sim.trade_post
-	var words: Dictionary=SELL_WORDS if side=="sell" else BUY_WORDS
-	var line:=Kit.row(parent,6)
-	line.name="Rule_%s_%s" % [side,good]
-	Kit.picture(line,Kit.good_texture(good),24)
-	var current:=current_rule(post,side,good)
-	for rule in words:
-		var b:=Kit.button(line,str(words[rule]),func():
-			_key=""
-			command.emit(rule_command(post,side,good,rule)))
-		b.toggle_mode=true
-		b.set_pressed_no_signal(rule==current)

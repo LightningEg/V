@@ -235,7 +235,7 @@ func spare(good: String) -> int:
 # --- delivering -------------------------------------------------------------------------------
 ## Coins for one unit: a little above the usual stall price, and it does not fall with their stock.
 func unit_pay(id: String, good: String) -> int:
-	return ceili(float(_value(good)) * float(_cfg()["pay"]) * sim.neighbors.sell_mult(id) * float(sim.neighbors.def(id).get("pay", 1.0)) - 0.0001)
+	return ceili(float(_value(good)) * float(_cfg()["pay"]) * sim.neighbors.sell_mult(id) * float(sim.neighbors.def(id).get("pay", 1.0)) * sim.settlement.land.order_share(sim.settlement) - 0.0001)
 
 ## The one place an order moves. Returns the units taken; the caller removes exactly those from the carrier.
 func deliver(id: String, good: String, amount: int, worker: int = -1) -> int:
@@ -360,7 +360,7 @@ func _free_trader() -> int:
 
 ## Someone healthy to turn into a Trader: a person without a job first, then a Gatherer.
 func _next_recruit() -> int:
-	for job in ["unassigned", "gatherer"]:
+	for job in ["unassigned", "gatherer", "hauler"]:
 		for w in sim.workers:
 			if w.health_status == "healthy" and w.workplace == "" and Roles.job_of(w.requested_role) == job:
 				return w.recruit_id
@@ -437,7 +437,7 @@ func _status(id: String) -> Dictionary:
 	if not held_up.is_empty() and not lines.any(func(row): return spare(row["good"]) > 0 or int(bag.get(row["good"], 0)) > 0):
 		out.merge(held_up, true)
 		return out
-	if _running_route(id).is_empty():
+	if _running_route(id).is_empty() and not (sim.dealer.runs() and not sim.dealer.traders().is_empty()):
 		var nb = sim.neighbors
 		out["kind"] = "bring"
 		if nb.trade_routes_used() < nb.trade_slots() or not _idle_route(id).is_empty():

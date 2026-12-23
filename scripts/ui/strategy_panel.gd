@@ -46,7 +46,7 @@ var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower","fire_tower","cannon_tower"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -55,7 +55,7 @@ var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
-	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "wall", "gate"]},
+	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
 	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
 	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
@@ -133,7 +133,7 @@ func _ready() -> void:
 	# Phase A: the land picker covers the whole valley (6 x 6); unexplored land shows "?".
 	var all_sections: Array=Valley.all_sections()
 	for section in all_sections:
-		section_picker.add_item(str(Settlement.region_info(section)[0]))
+		section_picker.add_item(str(section))
 	section_picker.select(all_sections.find(Vector2i(1,1)))
 	section_picker.item_selected.connect(func(i: int):
 		selected=all_sections[i]
@@ -289,7 +289,13 @@ func _fill_card_facts(kind: String) -> void:
 		for good in record["outputs"]:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]))
 		parts.recipe.show()
-	parts.gives.text="" if not record.is_empty() else Info.gives_line(content,kind)
+	var tower:=Info.tower_facts(content,kind)
+	for fact in tower: # how far, how hard, whom, and what it uses
+		Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,20)
+	if not tower.is_empty():
+		parts.recipe.show()
+		parts.recipe.add_theme_constant_override("h_separation",10)
+	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
 	parts.gives.visible=parts.gives.text!=""
 	parts.details.text="\n".join(PackedStringArray(([Info.about(content,kind)]+Info.details(content,kind)).map(func(line): return str(line))))
 
@@ -361,6 +367,12 @@ func _cost(costs: Dictionary) -> String:
 	for kind in costs:
 		parts.append("%d %s" % [costs[kind],"tool" if kind=="tools" and costs[kind]==1 else kind])
 	return " + ".join(parts)
+
+## The names of this run's land in the picker (after a start and a load).
+func name_land(town: Settlement) -> void:
+	var sections: Array=Valley.all_sections()
+	for i in range(sections.size()):
+		section_picker.set_item_text(i,str(town.region_info(sections[i])[0]))
 
 func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, plans: Array[Dictionary] = []) -> void:
 	settlement=town
@@ -515,7 +527,7 @@ func _refresh_grid() -> void:
 				b.modulate=Color("#c0aa70")
 			if cells.has(cell):
 				b.modulate=Color("#a8d98b") if valid_preview else Color("#dd8c72")
-		preview_reason=preview["reason"]+" · "+_cost(settlement.cost(kind))
+		preview_reason=preview["reason"]+" · "+_cost(settlement.price(kind,anchor))
 	var funded := settlement.can_fund(kind)
 	place_button.disabled=not valid_preview
 	place_button.text="Build selected" if funded else "Plan selected"
@@ -528,7 +540,7 @@ func _refresh_grid() -> void:
 ## "ready" or every step missing. `saving` (ProductionMap.claim_saving_line, derived) is shown when only goods are
 ## missing: what the town saves for, or "Saving after houses are stocked" while a built house waits on goods.
 static func claim_text(town: Settlement, section: Vector2i, assigned: bool, saving: String = "") -> String:
-	var info: Array=Settlement.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
+	var info: Array=town.region_info(section) if town.is_revealed(section) else ["Unexplored land","Walk there to lift the fog and see what it holds."]
 	var text:="%s · %s" % [info[0],info[1]]
 	if town.owned.has(section):
 		return text+"\n✓ You own this land: build here."

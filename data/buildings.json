@@ -133,7 +133,7 @@
             "scrap": 10
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -143,7 +143,7 @@
             "scrap": 8
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -154,7 +154,7 @@
             "metal": 6
           },
           "build_work": 12,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -263,6 +263,34 @@
       ]
     },
     {
+      "id": "fire_tower",
+      "name": "Fire tower",
+      "about": "Burns everybody who comes close, all at once. Uses fuel, not ammo.",
+      "size": [1, 1],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {"cost": {"bricks": 5, "metal": 3}, "build_work": 7, "range": 4.2, "damage": 8, "every": 0.5, "look": "fire", "bursts": 12},
+        {"cost": {"bricks": 6, "metal": 3, "tools": 1}, "build_work": 9, "range": 4.6, "damage": 12, "every": 0.5, "look": "fire", "bursts": 14},
+        {"cost": {"steel": 3, "components": 1}, "build_work": 11, "range": 5.0, "damage": 18, "every": 0.5, "look": "fire", "bursts": 16}
+      ]
+    },
+    {
+      "id": "cannon_tower",
+      "name": "Cannon tower",
+      "about": "Slow, heavy shells that hit a whole group. Three ammo a shot.",
+      "size": [2, 2],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {"cost": {"bricks": 8, "metal": 6, "tools": 2}, "build_work": 12, "range": 11, "damage": 45, "every": 3.0, "look": "shell", "splash": 2.0, "rounds": 3},
+        {"cost": {"bricks": 8, "steel": 4}, "build_work": 14, "range": 12, "damage": 65, "every": 2.7, "look": "shell", "splash": 2.2, "rounds": 3},
+        {"cost": {"steel": 6, "components": 3}, "build_work": 16, "range": 13, "damage": 95, "every": 2.4, "look": "shell", "splash": 2.5, "rounds": 3}
+      ]
+    },
+    {
       "id": "camp",
       "name": "Camp",
       "about": "A workplace for Gatherers. They collect wood, scrap and food around it.",
@@ -324,7 +352,7 @@
           },
           "build_work": 4,
           "slots": 1,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 6,
           "output_capacity": 8
         },
@@ -335,7 +363,7 @@
           },
           "build_work": 5,
           "slots": 2,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 6,
           "output_capacity": 10
@@ -347,7 +375,7 @@
           },
           "build_work": 6,
           "slots": 3,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 6,
           "output_capacity": 12
@@ -376,7 +404,7 @@
             "scrap": 6
           },
           "build_work": 12,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 8,
           "output_capacity": 12
         },
@@ -386,7 +414,7 @@
             "tools": 1
           },
           "build_work": 14,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
@@ -398,7 +426,7 @@
             "tools": 2
           },
           "build_work": 16,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -434,7 +462,7 @@
             "scrap": 8
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -444,7 +472,7 @@
             "scrap": 6
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -455,7 +483,7 @@
             "metal": 4
           },
           "build_work": 12,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -484,7 +512,7 @@
             "scrap": 10
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -494,7 +522,7 @@
             "scrap": 6
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -505,7 +533,7 @@
             "metal": 4
           },
           "build_work": 12,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -535,7 +563,7 @@
             "scrap": 12
           },
           "build_work": 10,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -545,7 +573,7 @@
             "metal": 4
           },
           "build_work": 12,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -556,7 +584,7 @@
             "metal": 8
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -591,7 +619,7 @@
             "scrap": 4
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -601,7 +629,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -612,7 +640,7 @@
             "metal": 4
           },
           "build_work": 12,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -651,7 +679,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 8
         },
@@ -662,7 +690,7 @@
             "tools": 2
           },
           "build_work": 16,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 10
@@ -674,7 +702,7 @@
             "tools": 4
           },
           "build_work": 18,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -753,7 +781,7 @@
             "scrap": 6
           },
           "build_work": 4,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -763,7 +791,7 @@
             "scrap": 4
           },
           "build_work": 5,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 12
@@ -774,7 +802,7 @@
             "metal": 2
           },
           "build_work": 6,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 10,
           "output_capacity": 12
@@ -805,7 +833,7 @@
     {
       "id": "trading_post",
       "name": "Trading post",
-      "about": "Sends Traders to villages to sell what you have and buy what you lack.",
+      "about": "Finds a village. Your people sell there what you have and buy what you lack.",
       "size": [
         2,
         2
@@ -862,7 +890,7 @@
             "scrap": 8
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -872,7 +900,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -883,7 +911,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -915,7 +943,7 @@
             "scrap": 4
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -925,7 +953,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -936,7 +964,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -968,7 +996,7 @@
             "scrap": 6
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -978,7 +1006,7 @@
             "metal": 2
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -990,7 +1018,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1023,7 +1051,7 @@
             "stone": 6
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -1033,7 +1061,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1045,7 +1073,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1078,7 +1106,7 @@
             "metal": 6
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -1088,7 +1116,7 @@
             "tools": 2
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1100,7 +1128,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1133,7 +1161,7 @@
             "stone": 10
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -1143,7 +1171,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1155,7 +1183,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1188,7 +1216,7 @@
             "cloth": 4
           },
           "build_work": 8,
-          "spots": 1,
+          "spots": 2,
           "input_capacity": 10,
           "output_capacity": 10
         },
@@ -1198,7 +1226,7 @@
             "tools": 1
           },
           "build_work": 10,
-          "spots": 2,
+          "spots": 3,
           "auto": 0.5,
           "input_capacity": 12,
           "output_capacity": 12
@@ -1210,7 +1238,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 3,
+          "spots": 4,
           "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12

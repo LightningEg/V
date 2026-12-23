@@ -217,6 +217,23 @@ static func house(sim, b: Dictionary) -> Dictionary:
 const REASON_WORDS := {"target met": "the stock limit is reached", "storage full": "storage full", "no free spot": "no free spot at the pinned station",
 	"no input": "a station has no input", "camp full": "the Camp is full", "no route": "no way to work", "nothing to build": "nothing to make or build"}
 
+## The same reasons in the two or three words a job row or a person card has room for.
+const REASON_SHORT := {"target met": "enough made", "storage full": "storage is full", "no free spot": "no free place",
+	"no input": "goods are missing", "camp full": "the Camp is full", "no route": "nothing in reach", "nothing to build": "nothing to do"}
+const DOING := {"outbound": "on the way", "gathering": "gathering", "returning": "bringing goods", "going_home": "going home",
+	"to_source": "fetching goods", "to_dest": "carrying goods", "to_station": "on the way", "operating": "working",
+	"to_site": "on the way", "building": "building", "to_stop": "on the way", "waiting": "nothing to do", "target met": "enough made",
+	"blocked": "nothing in reach", "path blocked": "nothing in reach"}
+
+static func reason_words(reason: String) -> String:
+	return str(REASON_SHORT.get(reason, reason))
+
+## What somebody does, in plain words: "fetching planks".
+static func doing(w) -> String:
+	var words := str(DOING.get(str(w.state), str(w.state).replace("_", " ")))
+	var good := str(w.job.get("good", ""))
+	return words.replace("goods", good.replace("_", " ")) if good != "" and str(w.state) in ["to_source", "to_dest"] else words
+
 static func waiting(w) -> bool:
 	return w.health_status == "healthy" and (str(w.wait_reason) != "" or str(w.state) in ["waiting", "target met", "blocked", "path blocked"])
 
@@ -254,7 +271,7 @@ static func person(sim, w) -> Dictionary:
 			levers.append("Build a %s nearby" % _bname(sim, "drop_point"))
 		"no route":
 			if Roles.job_of(w.requested_role) == "trader":
-				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "no trade route set")
+				links.append(str(w.wait_reason) if str(w.wait_reason) != "" and str(w.wait_reason) != "no route" else "nothing chosen on Trade")
 				levers.append("Make a route (Trade)")
 			else:
 				levers.append("Clear the way or claim the land (Map)")

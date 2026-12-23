@@ -5,10 +5,18 @@ extends Node3D
 const ActorModel := preload("res://scripts/view/actor_model.gd")
 const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const GearLook := preload("res://scripts/view/look/gear_look.gd")
+const FoeLook := preload("res://scripts/view/look/foe_look.gd")
 const Unit := preload("res://scripts/sim/sim_unit.gd")
 ## Seconds a fallen one stays on the ground.
 const LIES := 1.6
+## Seconds a figure walks on after its attack is over, and how long it takes to go.
+const LEAVES := 3.6
+const FADES := 0.5
+## Of a wind-up, the part after which a spit is in the air, and after which a stomp comes down.
+const SPAT := 0.5
+const DROPS := 0.92
 const GUARD_HEIGHT := {"shooter": 1.45, "tank": 1.8, "ranger": 1.45, "breaker": 1.65, "medic": 1.42}
+const GUNS := ["rifle", "shotgun", "sniper"]
 var unit: Unit
 var guard := false
 ## The weapon in hand (kept by world_combat.gd, looked up once a step).
@@ -37,6 +45,23 @@ var _turned := 0.0      # radians turned a second, smoothed
 var _busy_with := ""    # get_up or cheer, played to the end
 var _busy_left := 0.0
 var _was_down := false
+# Infected with a special blow (foe_pose.gd): "lob", "slam" or "".
+var _special := ""
+var _part := 0.0
+var _up := 0.0
+var _press := 0.0
+var _bow := 0.0
+var _swell := 1.0
+var _laden := false
+var _mouths: Array = [] # where the spit in the air left the body
+## Heavy ones roll as they walk, do not flinch and drop where they stand.
+var heavy := false
+## A heavy foot came down in this frame (world_combat.gd: dust and a little shake).
+var stepped := false
+var _stride := -1
+## Seconds since its attack was over and it walks off, -1 while it fights.
+var leaving := -1.0
+var _off := Vector3.ZERO
 
 func bind(source: Unit, is_guard: bool, tall: float) -> void:
 	unit = source
@@ -45,6 +70,7 @@ func bind(source: Unit, is_guard: bool, tall: float) -> void:
 	_from = unit.position
 	_to = unit.position
 	_hp = unit.hp
+	heavy = unit.radius >= 0.5
 	position = unit.position
 
 func _ready() -> void:
@@ -58,6 +84,7 @@ func _ready() -> void:
 		GearLook.guard(figure, unit.kind)
 	else:
 		figure.skin(unit.kind)
+		FoeLook.dress(figure, unit.kind)
 	rotation.y = atan2(unit.facing.x, unit.facing.z)
 	_play_idle()
 
@@ -70,16 +97,22 @@ func hold(weapon: String) -> void:
 
 ## Once a frame. `tick` is the sim's step, `part` how far time is into the next one (0..1).
 func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
+	_part = clampf(part, 0.0, 1.0)
+	stepped = false
+	if leaving >= 0.0:
+		_walk_off(delta)
+		return
 	if tick != _tick:
 		_step(tick, rule)
 	if fallen >= 0.0:
 		fallen += delta
+		_let_go(delta)
 		position += _slide * delta
 		_slide *= exp(-delta * 5.0)
 		if figure != null and _slide.length_squared() > 0.04:
 			rotation.y = lerp_angle(rotation.y, atan2(-_slide.x, -_slide.z), 1.0 - exp(-delta * 20.0))
-		if fallen > LIES - 0.5:
-			position.y -= delta * 1.2 # sinks away
+		if fallen > lies() - 0.5:
+			position.y -= delta * 0.85 * height # sinks away
 		return
 	position = _from.lerp(_to, clampf(part, 0.0, 1.0))
 	if figure == null:
@@ -92,7 +125,7 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 	_flash = maxf(0.0, _flash - delta)
 	if _white != (_flash > 0.0):
 		_white = _flash > 0.0
-		figure.flash(_white)
+		figure.flash(_white, heavy)
 	_busy_left -= delta
 	if unit.state == "down":
 		figure.play("knocked_out")
@@ -101,13 +134,53 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 	elif _was_down:
 		_was_down = false
 		perform("get_up", 1.9)
-	elif _pace > 0.35:
+	elif _pace > 0.35 and (guard or not _knocked()):
 		_busy_left = 0.0
-		_play_walk(Vector2(_to.x - _from.x, _to.z - _from.z).dot(Vector2(unit.facing.x, unit.facing.z)) < -0.01)
+		_play_walk(_backward())
 	elif _busy_left > 0.0:
 		figure.play(_busy_with, figure.player.speed_scale)
 	else:
 		_play_idle()
+
+func _backward() -> bool:
+	return Vector2(_to.x - _from.x, _to.z - _from.z).dot(Vector2(unit.facing.x, unit.facing.z)) < -0.01
+
+## Pushed by a hit: it slides, it does not walk.
+func _knocked() -> bool:
+	return unit.stagger > 0.0 or _backward()
+
+func lies() -> float:
+	return LIES + 0.9 if height > 2.4 else LIES
+
+## The attack is over (paid off, HQ fell, it has its loot): it turns round and goes, and is gone before anybody
+## wonders where to. The sim has forgotten it already.
+func walk_off(way: Vector3) -> void:
+	leaving = 0.0
+	_off = Vector3(way.x, 0, way.z).normalized() if Vector2(way.x, way.z).length() > 0.1 else -unit.facing
+	_blow_time = -1.0
+	_white = false
+	if figure != null:
+		figure.flash(false)
+		figure.arms().stop()
+
+func gone() -> bool:
+	return leaving > LEAVES or fallen > lies()
+
+func _walk_off(delta: float) -> void:
+	leaving += delta
+	if figure == null:
+		return
+	var before := rotation.y
+	rotation.y = lerp_angle(rotation.y, atan2(_off.x, _off.z), 1.0 - exp(-delta * 5.0))
+	var ahead := Vector3(sin(rotation.y), 0, cos(rotation.y))
+	_pace = lerpf(_pace, unit.speed * smoothstep(0.25, 0.8, leaving), 1.0 - exp(-delta * 8.0))
+	position += ahead * _pace * delta
+	_pose_whole(delta, angle_difference(before, rotation.y) / maxf(delta, 0.001))
+	if _pace > 0.35:
+		_play_walk(false)
+	else:
+		_play_idle()
+	scale = Vector3.ONE * maxf(0.02, 1.0 - smoothstep(LEAVES - FADES, LEAVES, leaving))
 
 ## Something played once to its end unless it has to walk (getting up, a cheer).
 func perform(clip: String, speed: float = 1.0) -> void:
@@ -124,19 +197,23 @@ func _pose_whole(delta: float, turning: float) -> void:
 		return
 	_jolt = maxf(0.0, _jolt - delta * 5.0)
 	_turned = lerpf(_turned, clampf(turning, -6.0, 6.0), 1.0 - exp(-delta * 8.0))
-	var heavy := unit.kind == "brute"
-	var lean := clampf(_pace * (0.05 if unit.kind == "runner" else 0.025), 0.0, 0.24)
+	var lean := clampf(_pace * (0.05 if unit.kind in ["runner", "looter"] else 0.025), 0.0, 0.24)
 	var roll := -_turned * clampf(_pace, 0.0, 3.0) * 0.012
-	if heavy and _pace > 0.35: # rolls from one foot to the other
-		roll += sin(float(Time.get_ticks_msec()) * 0.0052 + float(unit.id)) * 0.07
+	if heavy and _pace > 0.35:
+		roll += _stride_roll()
 	var ahead := 0.0
-	if _blow_time >= 0.0:
+	if not guard:
+		_pose_foe(delta)
+	if _blow_time >= 0.0 and _special == "":
 		_blow_time += delta
-		var shooting := guard and _weapon in ["rifle", "shotgun"]
+		var shooting := guard and _weapon in GUNS
 		if _blow_time < _blow_windup:
 			var u := _blow_time / _blow_windup
 			ahead = -0.16 * sin(u * PI * 0.5) if not shooting else 0.0
 			lean -= 0.10 * sin(u * PI * 0.5) if not shooting else 0.0
+			if not guard: # draws back all the way, straining
+				lean -= (0.17 if heavy else 0.13) * smoothstep(0.1, 0.9, u) + 0.012 * u * sin(_blow_time * 42.0)
+				_press = 0.07 * smoothstep(0.2, 0.9, u)
 		else:
 			var v := clampf((_blow_time - _blow_windup) / minf(_blow_recover, 0.45), 0.0, 1.0)
 			var out := sin(minf(1.0, v * 3.0 + 0.35) * PI * 0.5) * (1.0 - smoothstep(0.35, 1.0, v))
@@ -145,11 +222,131 @@ func _pose_whole(delta: float, turning: float) -> void:
 			if v >= 1.0:
 				_blow_time = -1.0
 	var hit := _jolt * _jolt
-	figure.pose_body(lean - hit * (0.06 if heavy else 0.16), roll, ahead - hit * 0.08, hit * (0.05 if heavy else 0.12))
+	_shape[0] = lean - hit * (0.06 if heavy else 0.16)
+	_shape[1] = roll
+	_shape[2] = ahead - hit * 0.08
+	_shape[3] = hit * (0.05 if heavy else 0.12) + _press
+	_shape[4] = _up
+	figure.pose_body(_shape[0], _shape[1], _shape[2], _shape[3], _shape[4])
+
+## As it falls, whatever it was about to do goes out of it, without a jump.
+var _shape: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+func _let_go(delta: float) -> void:
+	if figure == null or fallen > 0.5:
+		return
+	var keep := exp(-delta * 16.0) if fallen < 0.45 else 0.0
+	for i in _shape.size():
+		_shape[i] *= keep
+	figure.pose_body(_shape[0], _shape[1], _shape[2], _shape[3], _shape[4])
+	if _special != "" or _laden:
+		var pose = figure.foe_pose()
+		pose.bow *= keep
+		pose.nod *= keep
+		pose.arms *= keep
+		pose.leg *= keep
+		pose.haul *= keep
+		pose.active = not pose.at_rest()
+
+## Rolls onto the foot that stands. The shambling clip sets a foot down four times a round, left first.
+func _stride_roll() -> float:
+	if figure.clip != "walk_shamble" or figure.player.current_animation != "walk_shamble":
+		return 0.0
+	var phase := figure.player.current_animation_position / figure.player.current_animation_length
+	var foot := int(phase * 4.0 + 0.92) % 4
+	stepped = foot != _stride and _stride >= 0
+	_stride = foot
+	return sin(phase * TAU * 2.0 + 0.4) * -0.06
+
+## 0..1 of the wind-up, exact between two steps of the sim: the ring, the glob and the body go by it.
+func wound() -> float:
+	return clampf(1.0 - (unit.remaining - _part * 0.1) / maxf(_blow_windup, 0.05), 0.0, 1.0)
+
+## Where the spit number `i` in the air came from.
+func mouth(i: int) -> Vector3:
+	if i >= _mouths.size():
+		_mouths = _mouths_now()
+	return _mouths[i % _mouths.size()]
+
+func _mouths_now() -> Array:
+	var out: Array = []
+	for row in FoeLook.MOUTHS.get(unit.kind, []):
+		var holder: Node3D = figure.worn(row[0]) if figure != null else null
+		out.append(holder.global_transform * (row[1] as Vector3) if holder != null else global_position + Vector3(0, height * 0.8, 0))
+	return out if not out.is_empty() else [global_position + Vector3(0, height * 0.8, 0)]
+
+## Rears back and spits; raises arms and foot and stamps; carries the sack. Every value is followed, never set, so
+## nothing jumps when a blow is broken off.
+func _pose_foe(delta: float) -> void:
+	var bow := 0.0
+	var nod := 0.0
+	var arms := 0.0
+	var down := 0.0
+	var leg := 0.0
+	var up := 0.0
+	var press := 0.0
+	var swell := 1.0
+	var quick := 14.0
+	var winding := unit.state == "windup" and leaving < 0.0
+	if _blow_time >= 0.0 and _special != "":
+		_blow_time = maxf(_blow_time + delta, _blow_windup) if not winding else wound() * _blow_windup * 0.999
+		var u := _blow_time / _blow_windup
+		var since := _blow_time - _blow_windup
+		if _special == "lob":
+			if u < SPAT:
+				var k := smoothstep(0.0, SPAT * 0.85, u)
+				bow = -0.62 * k
+				nod = -0.5 * k
+				swell = 1.0 + 0.42 * k + 0.05 * k * sin(_blow_time * 40.0)
+			else:
+				var k := 1.0 - smoothstep(0.62, 1.0, u)
+				bow = 0.75 * k
+				nod = 0.3 * k
+				swell = 0.86 + 0.14 * smoothstep(SPAT, 1.0, u)
+				quick = 30.0
+		else:
+			arms = 1.0
+			if u < DROPS:
+				var k := smoothstep(0.0, DROPS * 0.62, u)
+				arms = k
+				leg = smoothstep(0.25, 0.7, u)
+				bow = -0.42 * k
+				nod = -0.25 * k
+				up = 0.1 * k + 0.012 * sin(_blow_time * 45.0) * k
+				quick = 16.0
+			else:
+				var k := 1.0 - smoothstep(0.3, minf(1.1, _blow_recover), since)
+				arms = k
+				down = 1.0
+				bow = 0.95 * k
+				nod = -0.35 * k
+				press = 0.13 * (1.0 - smoothstep(0.0, 0.4, since)) if since >= 0.0 else 0.0
+				quick = 34.0 if since < 0.3 else 14.0
+		if since > _blow_recover:
+			_blow_time = -1.0
+	var near := 1.0 - exp(-delta * quick)
+	_up = lerpf(_up, up, near)
+	_press = lerpf(_press, press, near)
+	var pose = figure.foe_pose() if _special != "" or not unit.loot.is_empty() or _laden else null
+	if pose == null:
+		return
+	pose.bow = lerpf(pose.bow, bow, near)
+	pose.nod = lerpf(pose.nod, nod, near)
+	pose.arms = lerpf(pose.arms, arms, near)
+	pose.down = lerpf(pose.down, down, near) if arms > 0.0 or pose.arms > 0.05 else 0.0
+	pose.leg = lerpf(pose.leg, leg, near)
+	pose.haul = lerpf(pose.haul, 1.0 if _laden else 0.0, near)
+	pose.active = not pose.at_rest()
+	var part := str(FoeLook.SWELLS.get(unit.kind, ""))
+	if part != "":
+		_swell = lerpf(_swell, swell, near)
+		var holder: Node3D = figure.worn(part)
+		if holder != null:
+			(holder.get_child(0) as Node3D).scale = Vector3(_swell, 1.0 + (_swell - 1.0) * 0.7, _swell)
 
 func _step(tick: int, rule: Dictionary) -> void:
-	# After a long step (or a jump, like coming home from a trip) there is nothing to walk between.
-	_from = _to if tick == _tick + 1 else unit.position
+	# Two or three steps in one frame (a slow phone): on from where it is seen now, no jump. After a long time (or
+	# coming home from a trip) there is nothing to walk between.
+	_from = _to if tick == _tick + 1 else (position if tick - _tick in [2, 3, 4] else unit.position)
 	_tick = tick
 	_to = unit.position
 	if _from.distance_to(_to) > 2.5:
@@ -160,11 +357,12 @@ func _step(tick: int, rule: Dictionary) -> void:
 			var thrown := unit.push if unit.push.length_squared() > 0.01 else -unit.facing
 			# Each a little different; the heavy one just drops.
 			var spread := float((unit.id * 37) % 100) / 100.0
-			_slide = thrown.normalized().rotated(Vector3.UP, (spread - 0.5) * 0.7) * (0.6 if unit.kind == "brute" else 2.2 + 1.6 * spread)
+			_slide = thrown.normalized().rotated(Vector3.UP, (spread - 0.5) * 0.7) * (0.6 if heavy else 2.2 + 1.6 * spread)
 			if figure != null:
+				if _laden and unit.loot.is_empty(): # what it took has gone back
+					FoeLook.sack(figure, false)
 				figure.flash(false)
-				figure.pose_body(0.0, 0.0)
-				figure.play("knocked_out", (0.95 if unit.kind == "brute" else 1.25) + 0.35 * spread)
+				figure.play("knocked_out", ((0.7 if height > 2.4 else 0.95) if heavy else 1.25) + 0.35 * spread)
 		return
 	if figure == null:
 		return
@@ -172,12 +370,18 @@ func _step(tick: int, rule: Dictionary) -> void:
 		_flash = 0.09
 		_jolt = 1.0
 		var push := unit.push if unit.push.length_squared() > 0.01 else -unit.facing
-		if unit.kind != "brute":
+		if not heavy:
 			figure.arms().flinch(push.rotated(Vector3.UP, -rotation.y), 1.0)
 	_hp = unit.hp
+	if _laden != (not unit.loot.is_empty()):
+		_laden = not unit.loot.is_empty()
+		FoeLook.sack(figure, _laden)
 	if unit.state != _state:
 		if unit.state == "windup":
 			_blow(rule)
+		elif _state == "windup" and unit.state != "recover": # stopped by a heavy hit
+			_blow_time = -1.0
+			figure.arms().stop()
 		_state = unit.state
 
 func _blow(rule: Dictionary) -> void:
@@ -186,14 +390,18 @@ func _blow(rule: Dictionary) -> void:
 	_blow_windup = maxf(0.05, unit.remaining)
 	_blow_recover = maxf(0.12, float(rule.get("recover", 0.8)))
 	_busy_left = 0.0
+	_mouths = []
+	_special = str(rule.get("attack", "")) if not guard and str(rule.get("attack", "")) in ["lob", "slam"] else ""
+	if _special != "":
+		return
 	var arms = figure.arms()
-	var clip := "attack_ranged" if guard and _weapon in ["rifle", "shotgun"] else "attack_melee"
-	var back := clip == "attack_melee" and _blows % 2 == 0 and unit.kind != "brute"
+	var clip := "attack_ranged" if guard and _weapon in GUNS else "attack_melee"
+	var back := clip == "attack_melee" and _blows % 2 == 0 and not heavy
 	arms.lean = {"brute": 32.0, "walker": 16.0}.get(unit.kind, 0.0) if not guard else 0.0
 	arms.strike(clip, unit.remaining, float(rule.get("recover", 0.8)), back, 0.0 if clip == "attack_ranged" else (-0.7 if back else 0.7))
 
 func _play_walk(backward: bool) -> void:
-	if guard or unit.kind == "runner":
+	if guard or unit.kind in ["runner", "looter"]:
 		var way: Array = figure.locomotion(_pace, false)
 		figure.play(way[0], -way[1] if backward else way[1])
 	else:
@@ -205,4 +413,4 @@ func _play_idle() -> void:
 ## Where a gun's barrel ends.
 func muzzle() -> Vector3:
 	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	return (figure.hand() if figure != null else global_position + Vector3(0.0, 0.62 * height, 0.0)) + ahead * 0.55 + Vector3(0, 0.06, 0)
+	return (figure.hand() if figure != null else global_position + Vector3(0.0, 0.62 * height, 0.0)) + ahead * (1.15 if _weapon == "sniper" else 0.55) + Vector3(0, 0.06, 0)

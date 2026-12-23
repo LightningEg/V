@@ -14,19 +14,11 @@ const Rules = preload("res://scripts/core/slice_rules.gd")
 const OLD_YARD_CENTER := Vector3(10, 0, -11)
 const OLD_YARD_HALF := Vector2(4, 3)
 const KINDS := ["wood", "scrap", "food"]
-## Nodes per section and kind (owner, 2026-12-08: each resource lives in its own region so a
-## production chain can be built next to it; the HQ section, Watch ridge, Training grounds and the
-## Warehouse district stay open building land).
-const SECTION_MIX := {
-	Vector2i(0, 0): {"wood": 14, "scrap": 0, "food": 0},
-	Vector2i(0, 1): {"wood": 16, "scrap": 0, "food": 2},
-	Vector2i(2, 1): {"wood": 0, "scrap": 9, "food": 0},
-	Vector2i(0, 2): {"wood": 0, "scrap": 0, "food": 10},
-	Vector2i(2, 2): {"wood": 0, "scrap": 9, "food": 0},
-}
+## Nodes per section and kind come from the land of this run (sim_land.mix). Owner, 2026-12-08: each resource lives
+## in its own region so a production chain can be built next to it; open sections stay building land.
 ## Where new trees sprout and new scrap piles turn up (the forest and the scrap regions).
+## Of land 0; other lands: sim_land.home_sections.
 const REGIONS_OF := {"wood": [Vector2i(0, 0), Vector2i(0, 1)], "scrap": [Vector2i(2, 1), Vector2i(2, 2)], "food": [Vector2i(0, 2)]}
-const FARMLAND := Vector2i(0, 2)
 ## The three starting trees have solid trunks in the world: they stay put and grow back in place.
 const FIXED_TREES := ["wood_0", "wood_1", "wood_2"]
 ## Phase A: valley nodes (ids "<kind>_v<n>") grow back where they stand; scrap there after this many days.
@@ -71,12 +63,13 @@ func register(id: String, kind: String, point: Vector3, start: bool = false) -> 
 func generate(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "nodes"])
-	var sections: Array = SECTION_MIX.keys()
+	var land = sim.settlement.land
+	var sections: Array = Valley.all_sections().filter(func(s): return Valley.is_home(s))
 	sections.sort()
 	var index := 0
 	for section in sections:
 		for kind in KINDS:
-			for i in range(int(SECTION_MIX[section][kind])):
+			for i in range(int(land.mix(section).get(kind, 0))):
 				var cell := _free_cell(rng, [section], kind)
 				if cell.x < 0:
 					continue
@@ -97,7 +90,7 @@ func generate_valley(seed_value: int) -> void:
 	for section in Valley.all_sections():
 		if Valley.is_home(section):
 			continue
-		var mix: Dictionary = Valley.MIX[Valley.OUTER[section][1]]
+		var mix: Dictionary = sim.settlement.land.mix(section)
 		for kind in KINDS:
 			for i in range(int(mix.get(kind, 0))):
 				var cell := _free_cell(rng, [section], kind)
@@ -121,10 +114,9 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 			used[town.cell_at(nodes[id]["point"])] = true
 	for attempt in range(40):
 		var section: Vector2i = sections[rng.randi_range(0, sections.size() - 1)]
-		# Berry bushes keep to the outer (west) half of the Farmland: the half next to town stays
-		# free for farms and herb gardens, which can only be built on farmland.
-		var max_x: int = 3 if kind == "food" and section == FARMLAND else town.SECTION - 1
-		var cell := Vector2i(section.x * town.SECTION + rng.randi_range(0, max_x), section.y * town.SECTION + rng.randi_range(0, town.SECTION - 1))
+		# Berry bushes on farmland keep to the half away from town (sim_land.bush_area).
+		var area: Rect2i = town.land.bush_area(section, town.SECTION) if kind == "food" else Rect2i(0, 0, town.SECTION, town.SECTION)
+		var cell := Vector2i(section.x * town.SECTION + rng.randi_range(area.position.x, area.end.x - 1), section.y * town.SECTION + rng.randi_range(area.position.y, area.end.y - 1))
 		# The old town's outer ring stays clear (the home map is unchanged since Phase 3), and so
 		# does the valley's ring along its boundary wall and the area around the parking corner.
 		if Valley.is_home(section) and (cell.x == 0 or cell.y == 0 or cell.x == town.GRID - 1 or cell.y == town.GRID - 1):
@@ -133,7 +125,7 @@ func _free_cell(rng: RandomNumberGenerator, sections: Array, kind: String = "") 
 			continue
 		if not Valley.is_home(section) and Rules.planar_delta(town.cell_center(cell), PARKING).length() < 6.0:
 			continue
-		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell):
+		if used.has(cell) or town.reserved.has(cell) or town.occupied.has(cell) or _site_cell(cell) or town.land.covers(cell):
 			continue
 		var center: Vector3 = town.cell_center(cell)
 		if (center - town.HQ).length() < 6.0:
@@ -366,7 +358,7 @@ func on_day() -> void:
 		for i in range(spawn):
 			if live_count("scrap", true) >= cap:
 				break
-			var cell := _free_cell(rng, REGIONS_OF["scrap"])
+			var cell := _free_cell(rng, town.land.home_sections("scrap"))
 			if cell.x < 0:
 				continue
 			var id := "scrap_s%d" % spawned
@@ -390,7 +382,7 @@ func _sprout_trees(town) -> void:
 		if left > 0:
 			waiting.append(left)
 			continue
-		var cell := _free_cell(rng, REGIONS_OF["wood"])
+		var cell := _free_cell(rng, town.land.home_sections("forest"))
 		if cell.x < 0:
 			waiting.append(1)
 			continue
@@ -400,6 +392,38 @@ func _sprout_trees(town) -> void:
 		register(id, "wood", point)
 		sim.add_resource_node(id, "wood", point)
 	replant = waiting
+
+## Something moves onto this cell: the tree, pile or bush there goes to the nearest free cell of its section, with all
+## it holds. Without one it is left where it is.
+func step_aside(cell: Vector2i, wanted: Array = []) -> void:
+	var town = sim.settlement
+	var used := {}
+	for id in order:
+		used[town.cell_at(nodes[id]["point"])] = true
+	for id in order:
+		if town.cell_at(nodes[id]["point"]) != cell:
+			continue
+		var section: Vector2i = town.section_of(cell)
+		var best := cell
+		var best_d := 1.0e9
+		# Two cells from the edge: the next piece of the wall needs its place too.
+		for x in range(2, town.SECTION - 2):
+			for y in range(2, town.SECTION - 2):
+				var c := Vector2i(section.x * town.SECTION + x, section.y * town.SECTION + y)
+				var d := Vector2(c - cell).length()
+				if d < best_d and not used.has(c) and not wanted.has(c) and not town.reserved.has(c) and not town.occupied.has(c) and not _site_cell(c) and not town.nav.is_point_solid(town.nav_id(town.cell_center(c))):
+					best = c
+					best_d = d
+		if best == cell:
+			continue
+		used[best] = true
+		var point: Vector3 = town.cell_center(best)
+		nodes[id]["point"] = point
+		for row in sim.resource_nodes:
+			if row["id"] == id:
+				row["position"] = point
+	revision += 1
+	_sync_blocking()
 
 func _remove(id: String) -> void:
 	nodes.erase(id)

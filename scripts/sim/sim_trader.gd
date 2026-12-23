@@ -31,12 +31,12 @@ static func active_route(w, sim) -> Dictionary:
 static func status(w, sim) -> String:
 	var route: Dictionary = sim.neighbors.route_of(w.recruit_id)
 	if route.is_empty():
-		return "No route yet."
+		return _waits(w, sim) if sim.dealer.runs() else "Nothing chosen to sell or buy"
 	if active_route(w, sim).is_empty():
 		return "Waiting: the Trading post has no free route slot."
 	var leg: Dictionary = w.trade_leg
 	if leg.is_empty():
-		return "Waiting: %s" % (w.wait_reason if w.wait_reason != "" else "at home")
+		return _waits(w, sim)
 	if _current_trip(w,sim).is_empty():
 		return "Route changed · returning cargo after this leg"
 	var stops: Array = route["stops"]
@@ -50,6 +50,11 @@ static func status(w, sim) -> String:
 	if str(leg["phase"]) == "load_home":
 		return "Fetching %s to trade" % leg.get("good", "goods")
 	return "Bringing %d %s home" % [w.cargo, w.cargo_kind]
+
+static func _waits(w, sim) -> String:
+	if sim.dealer.takes(w):
+		return sim.dealer.waits_for()
+	return str({"nothing to sell or buy": "Waiting for enough to trade", "goods for the order": "Waiting for the order's goods", "the next order": "Waiting for the next order"}.get(w.wait_reason, "Waiting at home"))
 
 ## Idle at home: start the next trip when there is a reason to go.
 static func start(w, sim) -> void:

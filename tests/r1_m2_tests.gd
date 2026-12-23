@@ -326,7 +326,7 @@ func _nav_visible(world: World) -> Array:
 func _grows_with_the_town() -> void:
 	var world := await _fresh_world()
 	var hud = world.hud
-	check(_nav_visible(world) == ["faction", "build"] and not hud.health_row.visible and not hud.bag_chip.visible and not hud.stock_chip.visible, "a fresh start shows only People, Build, the clock and the goal (nav %s)" % str(_nav_visible(world)))
+	check(_nav_visible(world) == ["faction", "build"] and not hud.health_row.visible and not hud.strip.store.visible, "a fresh start shows only People, Build, the clock and the goal (nav %s)" % str(_nav_visible(world)))
 	check(hud.objective_line.visible and world.mobile.joystick != null and hud.clock_chip.visible and hud.mini_map.visible, "the goal row, the mini map, the joystick and the clock are there from the start")
 	# One test per trigger.
 	check(not hud.tab_buttons["skills"].visible, "Skills waits until one can be paid")
@@ -337,7 +337,7 @@ func _grows_with_the_town() -> void:
 	world.inventory.storage_capacity = world.inventory.stock_total() * 2 - 2
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.stock_chip.visible and ui_has(world, "storage"), "the storage chip appears when storage passes 50%")
+	check(hud.strip.store.visible and ui_has(world, "storage"), "the storage tile appears when storage passes 50%")
 	world.hp = int(world.config["player"]["max_hp"]) - 10
 	world._progress_tick = -1000
 	world._update_hud()
@@ -357,7 +357,7 @@ func _grows_with_the_town() -> void:
 	world.inventory.storage_capacity = 9999
 	world._progress_tick = -1000
 	world._update_hud()
-	check(hud.tab_buttons["facts"].visible and hud.stock_chip.visible and hud.tab_buttons["routes"].visible, "a revealed element stays revealed")
+	check(hud.tab_buttons["facts"].visible and hud.strip.store.visible and hud.tab_buttons["routes"].visible, "a revealed element stays revealed")
 	world.queue_free()
 	# Save and an old save.
 	var played := await _fresh_world()

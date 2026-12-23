@@ -85,11 +85,8 @@ func routes_command(command: Dictionary) -> void:
 		return
 	var result: Dictionary = world._run_command(command)
 	var reason := str(result.get("reason", ""))
-	if result.get("ok", false) and str(command.get("cmd", "")) == "market" and str(command.get("action", "")) == "rule":
-		reason = RoutesPanel.rule_message(command)
-	world.routes_panel.say(reason)
-	if str(command.get("action", "")) == "route_save":
-		world.routes_panel.saved(bool(result["ok"]))
+	# What a tap did shows on the page itself.
+	world.routes_panel.say("" if result["ok"] and str(command.get("cmd", "")) != "order" else reason)
 	if result["ok"]:
 		if str(command.get("action", "")) == "give":
 			world.sound.feedback("deposit")
