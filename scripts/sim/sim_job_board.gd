@@ -334,20 +334,22 @@ func stock_room(kind: String, counts: Dictionary = {}) -> int:
 	var stored: int = sim().inventory.stock_of(kind) + (in_transit_to_storage(kind) if counts.is_empty() else int(counts["coming"].get(kind, 0)))
 	return maxi(0, limit - stored)
 
-## The same for one machine. Raw goods together also leave room for what the other machines make: a yard stops there
-## like the people who gather do (_pick_kind), unless there is next to none of its good or the town saves up for it.
+## The same for one machine. A machine that needs nobody never fills the store to the roof: it leaves free what people
+## who gather leave free (raw_most), with an amount of the player's own ("All" as well) too. Wood, scrap and food
+## together also keep to the share of gathered goods. Unless there is next to none of its good or something waits for it.
 func machine_room(station, good: String, counts: Dictionary = {}) -> int:
 	var room := stock_room(good, counts)
-	if room <= 0 or station.alone.is_empty() or not RAW.has(good) or not is_auto(good):
+	if room <= 0 or station.alone.is_empty():
 		return room
 	var ledger: Ledger = sim().inventory
 	var free := ledger.free_storage()
 	var raw := 0
-	for each in RAW:
-		raw += ledger.available(each)
+	if RAW.has(good) and is_auto(good):
+		for each in RAW:
+			raw += ledger.available(each)
 	if raw < raw_most("all") and free > raw_most("free"):
 		return room
-	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good))
+	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good))
 	return clampi(wanted - ledger.available(good), 0, mini(room, free))
 
 func sim():
@@ -1056,7 +1058,7 @@ func limit_reached(station, counts: Dictionary = {}) -> bool:
 	var product := _product_of(station)
 	if orders.has(product):
 		return order_shortfall(product)<=0
-	return product != "" and has_limit(product) and machine_room(station, product, counts) <= 0
+	return product != "" and (has_limit(product) or not station.alone.is_empty()) and machine_room(station, product, counts) <= 0
 
 func _product_of(station) -> String:
 	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""

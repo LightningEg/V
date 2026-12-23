@@ -14,6 +14,7 @@ func _run() -> void:
 	_own_land()
 	_nobody_sent()
 	_stops()
+	_keeps_all()
 	_prices()
 	_sawmill()
 	_words()
@@ -99,7 +100,8 @@ func _nobody_sent() -> void:
 	var well: String = sim.machine_ids().filter(func(id): return id.begins_with("well"))[0]
 	var no: Dictionary = sim.apply({"cmd": "jobs", "action": "workplace", "id": sim.workers[0].recruit_id, "target": well})
 	check(not no["ok"] and str(no["reason"]) != "", "and the refusal says so: %s" % no["reason"])
-	check(not sim.apply({"cmd": "jobs", "action": "staff", "station": well, "delta": 1})["ok"], "nor sent there from its card")
+	no = sim.apply({"cmd": "jobs", "action": "staff", "target": well, "delta": 1})
+	check(not no["ok"] and "by itself" in str(no["reason"]), "nor sent there from its card: %s" % no["reason"])
 	for w in sim.workers:
 		w.request_role("maker")
 	var went := false
@@ -147,6 +149,37 @@ func _stops() -> void:
 	# Next to none of it: it goes on.
 	sim.inventory.transact({"scrap": maxi(0, sim.inventory.available("scrap") - 2)}, {})
 	check(not board.limit_reached(line), "with next to no scrap it works all the same")
+
+## "All", or a high amount of the player's own: it may fill its good up, never the whole store. An older save can hold
+## "All" for water too, and a Well needs nobody now.
+func _keeps_all() -> void:
+	for row in [["scrap_yard", "scrap", -2], ["scrap_yard", "scrap", 395], ["well", "water", -2]]:
+		var t := town_with(row[0], 5)
+		var sim = t[0]
+		var line = sim.stations[t[1]]
+		for good in sim.inventory.stock_snapshot():
+			sim.inventory._take(good, 100000)
+		sim.inventory.set_holder_capacity("hq", 400)
+		sim.apply({"cmd": "jobs", "action": "max_stock", "good": row[1], "amount": row[2]})
+		for w in sim.workers:
+			w.health_status = "injured" # only the machine brings anything
+		for i in 6000:
+			sim.tick_stations(0.1)
+		var free: int = sim.inventory.free_storage()
+		check(sim.inventory.stock_of(row[1]) > 200 and free > 0 and free >= sim.job_board.raw_most("free") - 30, "%s keeps %s: %d in store, %d still free" % [row[0], "all" if row[2] < 0 else str(row[2]), sim.inventory.stock_of(row[1]), free])
+		check(line.state == "stock_reached" and Map.crowded(sim, line) and Card.stands_still(sim, line).begins_with("Storage keeps room"), "and its card says why it rests")
+	# Stone, flax and water stop at the same free part, below their own amount, but never when there is next to none.
+	for row in [["quarry", "stone"], ["flax_field", "flax"], ["well", "water"]]:
+		var t := raw_town(row[0])
+		var sim = t[0]
+		var line = sim.stations[t[1]]
+		for good in sim.inventory.stock_snapshot():
+			sim.inventory._take(good, 100000)
+		sim.inventory.set_holder_capacity("hq", 400)
+		sim.inventory.receive_worker("planks", 330, "hq")
+		var few: bool = not sim.job_board.limit_reached(line)
+		sim.inventory.receive_worker(row[1], sim.job_board.FEW, "hq")
+		check(few and sim.job_board.stock_room(row[1]) > 0 and sim.job_board.limit_reached(line), "a nearly full store: the %s brings a few %s and rests" % [row[0], row[1]])
 
 func _prices() -> void:
 	var cfg := Config.load_data()
@@ -246,6 +279,23 @@ func _pages() -> void:
 	var model: Dictionary = Card.building(w, w.selection["id"], false)
 	check(model["steppers"].all(func(row): return row["id"] != "staff"), "its card asks for no Makers")
 	check(model["lines"].has("Runs on its own") and str(model["products"][0]["text"]) in ["6 a minute", "9 a minute"], "and says what it brings (%s)" % model["products"][0]["text"])
+	# The amount now and the amount of the next level are counted alike, on any ground.
+	for x in 3:
+		for y in 3:
+			sim.settlement.owned[Vector2i(x, y)] = true
+	sim.settlement.grant_blueprint("farm")
+	var farm := built(sim, "farm", Vector3(-8, 0, 20))
+	var at: int = sim.settlement.buildings.find(farm)
+	var right := true
+	for level in [1, 2, 3, 4]:
+		var said: Array = []
+		for each in [level, level + 1]:
+			farm["level"] = each
+			sim.sync_stations()
+			var card: Dictionary = Card.building(w, at, false)
+			said.append([str(card["products"][0]["text"]).get_slice(" ", 0), " ".join(PackedStringArray(card["more_lines"].map(func(l): return str(l))))])
+		right = right and said[0][1].contains("Level %d: %s food a minute (up from %s)" % [level + 1, said[1][0], said[0][0]])
+	check(sim.run_factor(sim.stations[sim.station_id("farm", farm["anchor"])]) > 1.4 and right, "on farm land too, what its card promises for the next level is what that level shows")
 	var chains: Array = Map.by_chain()
 	check(Map.CHAINS[0]["buildings"][0] == "lumber_yard" and Map.CHAINS[1]["buildings"][0] == "scrap_yard", "first in the wood chain and in the scrap chain")
 	check(Map.CHAINS.any(func(c): return c["raw"] == "food" and c["buildings"].has("farm")) and not chains.is_empty(), "the Farm is in the food chain")
