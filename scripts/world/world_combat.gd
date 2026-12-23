@@ -271,7 +271,8 @@ func _frame_dark(part: float, delta: float) -> void:
 	var dark := smoothstep(0.0, 1.0, _clearing / CLEARS)
 	if sim.combat.hero_down > 0.0:
 		dark = smoothstep(0.0, 1.0, 1.0 - (sim.combat.hero_down - part * sim.fixed_step) / DARKENS)
-	bars.show_dark(0.0 if world.overview.active else dark)
+	# Not over the map, nor over HQ falling: the camera looks there, not at the hero.
+	bars.show_dark(0.0 if world.overview.active else dark * (1.0 - world.world_hq.look))
 
 ## Who is down gets up in the last second of it (recruit.gd plays it).
 func _frame_people(delta: float) -> void:
@@ -324,7 +325,7 @@ func _frame_edges(step: bool) -> void:
 	bars.marks.avoid = avoid
 
 ## Off the picture and about to hit the hero (or a boss anywhere near): a mark at the edge.
-func _mark_edge(unit, at: Vector3, boss: bool) -> void:
+func _mark_edge(unit, at: Vector3, boss: bool, middle: float) -> void:
 	if world.overview.active or world.build_mode.active or sim.hero.down:
 		return
 	var far := _far(at)
@@ -337,7 +338,7 @@ func _mark_edge(unit, at: Vector3, boss: bool) -> void:
 		if aims_at_hero:
 			hot = clampf(1.0 - unit.remaining / float(sim.combat.cfg["enemies"][unit.kind]["windup"]), 0.0, 1.0)
 	if (aims_at_hero and far <= unit.reach + 2.5) or (boss and far <= EDGE_BOSS):
-		bars.marks.say(unit, at + Vector3(0, 0.7, 0), hot, boss, world.camera)
+		bars.marks.say(unit, at + Vector3(0, middle, 0), hot, boss, world.camera)
 
 ## A boss further away than this has the arrow at the hero's feet instead.
 const EDGE_BOSS := 30.0
@@ -357,7 +358,7 @@ func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
 			if str(rule["attack"]) == "lob" and u > FighterView.SPAT:
 				foe_fx.glob(view.mouth(i), at, (u - FighterView.SPAT) / (1.0 - FighterView.SPAT), 0.2 if unit.aims.size() == 1 else 0.27)
 			i += 1
-	_mark_edge(unit, view.global_position, bool(rule.get("boss", false)))
+	_mark_edge(unit, view.global_position, bool(rule.get("boss", false)), view.height * 0.5)
 	if view.stepped and view.height > 2.4:
 		fx.chips(view.global_position + Vector3(0, 0.1, 0), DUST, 6, 0.12, 1.5, 0.6)
 		var near := 1.0 - _far(unit.position) / STEP_FELT
@@ -964,7 +965,7 @@ func _friends_came() -> void:
 func _won(event: Dictionary) -> void:
 	var boss := str(event["boss"])
 	world.sound.feedback("won_boss" if boss != "" else "won")
-	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible
+	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible or sim.hero.down
 	world.hud.won.play(int(event["coins"]), boss, event["goods"])
 	for i in 6:
 		fx.chips(Vector3(sin(i * 1.05) * 2.4, 2.2, -2.0 + cos(i * 1.05) * 1.9), WARM, 8, 0.12, 2.4, 1.1)

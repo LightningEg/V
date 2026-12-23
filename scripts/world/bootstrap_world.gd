@@ -671,6 +671,8 @@ func _process(delta: float) -> void:
 			news.tick(delta)
 			combat.frame(delta)
 			see_through.follow(player.global_position, overview.active, combat.near_foes)
+		else:
+			combat.bars.show_dark(0.0) # a pause in the dark moment shows the land
 		_update_camera(delta)
 		hud.mini_map.follow(player.global_position, player.facing)
 		if build_mode.active:

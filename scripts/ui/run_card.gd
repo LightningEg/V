@@ -61,6 +61,7 @@ static func of_fall(sim, lost: Dictionary, buildings_lost: int):
 	var card = new("HQ was overrun", Kit.texture("house"), LOST, "Go on", "Start over")
 	card.name = "FallCard"
 	card.low = true
+	card.back_is_yes = true # the quiet button asks for a new run
 	card.shade.color.a = 0.0
 	var gone: Control = card._part("Lost", LOST)
 	for good in lost:

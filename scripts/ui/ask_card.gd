@@ -88,9 +88,10 @@ func fit() -> void:
 	frame.size = Vector2(wide, high)
 	frame.position = Vector2((screen.x - wide) * 0.5, screen.y - m.w - high - 12.0 if low else (screen.y - high) * 0.5)
 
-## The back key: the same as the quiet button.
+## The back key: the same as the quiet button, unless that one leads on to something else.
+var back_is_yes := false
 func back() -> void:
-	canceled.emit()
+	(confirmed if back_is_yes else canceled).emit()
 
 ## The card that is open now, null when none.
 static func front(tree: SceneTree):
