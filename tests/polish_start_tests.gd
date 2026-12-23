@@ -336,5 +336,25 @@ func _saves() -> void:
 				first = first if first != "" else "%d %s" % [i, str(sim.workers.map(func(w): return w.state))]
 		sim.step()
 	check(bad == 0, "a save at any moment of all this is accepted (%d refused %s)" % [bad, first])
+	# Loaded in the middle of an errand: what he was bringing still goes to the site, and nothing doubles.
+	sim.inventory.receive_worker("wood", 20, "hq")
+	sim.inventory.remove_cargo("wood", sim.inventory.cargo_snapshot().get("wood", 0))
+	sim.hero_fetch = {}
+	sim.hero_site = {}
+	var site := plan(sim, "shelter", Vector3(-6, 0, 8))
+	sim.hero.teleport(Vector3(0, 0.8, 4))
+	world.player.global_position = Vector3(0, 0.8, 4)
+	sim.apply({"cmd": "hero", "action": "fetch"})
+	var bag: int = sim.inventory.cargo_snapshot().get("wood", 0)
+	var all: int = sim.inventory.stock_of("wood") + bag
+	check(site != "" and bag > 0 and world.save_checkpoint(world.save_path) and world.load_checkpoint(world.save_path), "fixture: saved and loaded with %d wood for a site in the bag" % bag)
+	sim = world.sim
+	check(sim.workers.all(func(w): return sim.settlement.gets_home(w.home)), "people find their waiting places again")
+	run(sim, 3.0)
+	check(int(sim.inventory.site_reservation(site).get("wood", 0)) == int(sim.sites[site].needs["wood"]) - bag, "the site is not promised it twice")
+	sim.hero.teleport(sim.sites[site].point + Vector3(0, 0.8, 0))
+	run(sim, 2.0)
+	var there: int = sim.sites[site].delivered.get("wood", 0) if sim.sites.has(site) else bag
+	check(there == bag and sim.inventory.stock_of("wood") + there == all and sim.hero_fetch.is_empty(), "he hands it over after loading (%d)" % there)
 	world.queue_free()
 	await process_frame

@@ -927,7 +927,7 @@ func operator_should_leave(worker, station) -> bool:
 	return there.has_inputs() and there.output_fits() and int(station_need(there, saving, demand)[0]) >= 2
 
 ## Units of an input a station still needs to bring its product up to the stock limit. Stage 1: 0 when the
-## product has no stock limit (ammo, bread, food from a farm, packs, or the player's "no limit"): nothing
+## product has no stock limit (ammo, food from a farm, packs, or the player's "no limit"): nothing
 ## says how much of it the town needs, so such a station earns no share of goods being saved up.
 func input_for_limit(station, good: String) -> int:
 	var product := _product_of(station)
@@ -1187,8 +1187,8 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 		# the plans head) wins, the largest shortfall first; otherwise M1-05: the good with the
 		# fewest days of cover first, the nearer field breaking ties. A good with less than a day of
 		# cover (houses about to go unsupplied) is never passed over for savings: it outranks any shortfall.
-		var carried := _carried(kind)
-		var cover: float = world.facts.cover_days(kind, carried)
+		# Who is out for it already counts with a full load, or everybody would run for the same berries.
+		var cover: float = world.facts.cover_days(kind, _coming(kind, worker))
 		var short: int = maxi(0, raw_shortfall(kind, need, true) - _coming(kind, worker))
 		if cover < 1.0:
 			short = 1 << 20
@@ -1196,8 +1196,8 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 		# people never fill it with one thing and block everything else.
 		# With less than a day of it left that share does not count; the room kept free does, unless it is food or
 		# there is next to none.
-		# What the town saves up for may use that room too, but for the last load: else it would wait for ever.
-		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)) and (short <= 0 or cover < 1.0 or room < worker.cap):
+		# What the town saves up for may use that room too while it fits: else it would wait for ever.
+		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)) and (short <= 0 or cover < 1.0 or room < mini(short, worker.cap)):
 			continue
 		if cover >= 1.0 and int(have[kind]) >= raw_most(kind) * (1.25 if short > 0 else 1.0):
 			continue

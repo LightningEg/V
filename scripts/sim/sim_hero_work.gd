@@ -194,6 +194,18 @@ static func for_site(sim, id: String, good: String) -> int:
 		return 0
 	return mini(int(sim.hero_site[id].get(good, 0)), fetched_cargo(sim, good))
 
+## After loading: what a site was promised and nobody else has is what he was bringing it.
+static func resume_errand(sim) -> void:
+	sim.hero_site = {}
+	sim.hero_site_until = sim.clock.ticks + ERRAND_TICKS
+	var left: Dictionary = sim.hero_fetch.duplicate()
+	for id in sim.site_ids():
+		for good in sim.sites[id].needs:
+			var his: int = mini(sim.site_gap(id, good), int(left.get(good, 0)))
+			if his > 0:
+				sim.hero_site.get_or_add(id, {})[good] = his
+				left[good] = int(left[good]) - his
+
 ## Units in the bag that were fetched (for sites, machines or orders).
 static func fetched_cargo(sim, good: String) -> int:
 	return mini(int(sim.hero_fetch.get(good, 0)), int(sim.inventory.cargo_snapshot().get(good, 0)))

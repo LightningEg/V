@@ -3109,7 +3109,6 @@ func _restore_session(staged: Dictionary) -> void:
 	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
-	sim.hero_site={}
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)
@@ -3172,6 +3171,7 @@ func _restore_session(staged: Dictionary) -> void:
 			route_fresh = sim.nests.route_danger(saved_route, record["position"]).is_empty()
 		recruit.route_revision=settlement.revision if route_fresh else -1
 		recruit._sync()
+	HeroWork.resume_errand(sim)
 	# Items before whoever carries them, guards before the attack that goes for them.
 	sim.gear.restore(data["items"])
 	sim.guards.restore(data["guards"])
