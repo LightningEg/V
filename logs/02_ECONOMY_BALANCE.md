@@ -200,3 +200,10 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 ## Steady supply (2026-12-23)
 - `data/recipes.json` `alone` = what the line is worth without anybody at levels 1 to 5: 1, 2, 4, 6.5, 10 (flax 2, 3, 5, 8, 12), 10 s of work. New lines `wood_yard`, `scrap_yard`. Planks 3 wood to 2 in 12 s (was 2 to 1 in 9 s).
 - Lumber Yard 20 planks + 20 scrap, Scrap Yard 20 planks + 20 wood (never scrap). At most 60% of the people gather while machines have work.
+
+## Bigger valley, deeper skills, late game (2026-12-23)
+- `balance.json` `start_pace` 0.75 / 0.75 / 0.85. `expansion.rim`: x1.5 + 6 bricks, 2 tools; x2 + 10 bricks, 4 tools, 6 metal. `combat.json`: rim land counts 1.5 / 2.2, a fresh claim 2 / 3. `nests.json` `rim`: share 0.7, health x1.25 / 1.5, damage x1.2 / 1.4.
+- `skills.json`: level prices x2.3, 2.1, 2.0, 1.8 for rows 1 to 4; endless +5%, x1.35. All levels together about 160,000 in goods value (was about 6,700) without the endless ones.
+- `trade.json` `tired`: half_days 2, at 0.45, low 0.35. Village levels at 600 / 1800 / 4500 coins. Reckoned, not played: two plain goods 100 to 235 coins a day, six different ones about 450 to 500.
+- `tiers.json` `house_comforts`: bread 10, clothes 10, components 8, furniture 8, medicine 7, cloth 7 percent.
+- Machine levels 6 to 8: speed 1.25 / 1.55 / 1.9 of level 5; 24 / 30 / 36 bricks, 4 / 8 / 14 steel, then tools or components.

@@ -123,3 +123,6 @@ Logs, toadstools, tyres, plates, hay, fences, flat stones and cairns (`scripts/v
 
 ### 2026-12-23 · Lumber Yard and Scrap Yard
 Original, made in code (`scripts/view/look/round_kit.gd`, `buildings/lumber_yard.gd`, `buildings/scrap_yard.gd`).
+
+### 2026-12-23 · Art sample (not in the game yet)
+Bodies, plants, buildings and ground are original, made by the scripts in `tools/art_sample/`. Rig and clips are our KayKit files (CC0). Details in `assets/models/sample/LICENSES.md`.

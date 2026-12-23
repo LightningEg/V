@@ -217,3 +217,12 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Sawmill:** 3 wood give 2 planks, and it runs slowly by itself from level 1. Upgrades to level 2 and 3 of all buildings need about 40% fewer planks.
 - Such a building leaves part of the store free, as people who gather do. Automatic jobs count what it brings, so people move from gathering to machines.
 - The stick stands about halfway between the left edge and the middle.
+
+## Bigger valley, deeper skills, late game (2026-12-23, replaces older rules where they differ)
+- **64 lands** (8 x 8). Skulls say how dangerous a land is: none for the nine at home, one for the ring round it, two and three further out. The rim holds two or three times the goods, grows back faster and now and then gives metal, steel or components. About 70% of its lands hold a nest with stronger infected, sometimes a sleeping boss; strays come at the hero while he stands on rim land that is not his (never at the town).
+- **Rim land costs more** and goods of deeper chains, and makes waves stronger than land near home does.
+- **Slower start:** people and machines at 75%, yards that run alone at 85%. Skills win it back and more.
+- **Skills:** five trees (Make, Gather, Fight, Trade, Town), 47 skills, most with up to five levels, one endless in every tree. Coins cover at most half of a price (two thirds with Coins will do).
+- **Villages tire:** they pay less for what they got lately, never below 35%, and forget half of it in two days. Many different goods sell better than many of one.
+- **Houses go to level 6** (8 beds) and enjoy bread, clothes, components, furniture, medicine and cloth: up to 50% faster work. Only ever a bonus.
+- **Machines and yards go to level 8.**
