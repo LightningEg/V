@@ -778,7 +778,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var rect: Rect2=footprint_check["rect"]
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
-			return {"ok":false,"reason":"An actor is too close to this footprint."}
+			return {"ok":false,"reason":"Somebody is in the way"}
 	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
 	var proposed:=_make_nav(extra,false,true,kind=="wall")
 	var access:=_access(rect,proposed)
@@ -799,14 +799,14 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 			return {"ok":false,"reason":"Would obstruct an existing entrance."}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
-			return {"ok":false,"reason":"Would trap an actor."}
+			return {"ok":false,"reason":"Somebody would be shut in"}
 	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
 	if not calm_nest_centers.is_empty() and not actors.is_empty():
 		var walks:=_make_nav(extra,true,true,kind=="wall")
 		var calm:=_ways_kept(rect,worker_nav,walks,elbow)
 		for actor in actors:
 			if not _still_open(actor,rect,calm,false) and path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
-				return {"ok":false,"reason":"Would trap an actor."}
+				return {"ok":false,"reason":"Somebody would be shut in"}
 	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
 		result["routes"] = proposed

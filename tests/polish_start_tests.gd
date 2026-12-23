@@ -8,6 +8,10 @@ const Save = preload("res://scripts/core/session_save.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
+const SiteCard = preload("res://scripts/ui/site_card.gd")
+const TownNeeds = preload("res://scripts/ui/town_needs.gd")
+const BuildingInfo = preload("res://scripts/ui/building_info.gd")
+const Rhythm = preload("res://scripts/ui/day_rhythm.gd")
 const MAIN = preload("res://scenes/main.tscn")
 const AWAY := Vector3(-23.4, 0.8, -23.4)
 
@@ -22,7 +26,11 @@ func _run() -> void:
 	_food()
 	_waiting_places()
 	_step_aside()
+	_site_reason()
+	_brought_along()
+	_warehouse_room()
 	await _saves()
+	await _guards_hint()
 	print("First ten minutes: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
 
@@ -356,5 +364,74 @@ func _saves() -> void:
 	run(sim, 2.0)
 	var there: int = sim.sites[site].delivered.get("wood", 0) if sim.sites.has(site) else bag
 	check(there == bag and sim.inventory.stock_of("wood") + there == all and sim.hero_fetch.is_empty(), "he hands it over after loading (%d)" % there)
+	world.queue_free()
+	await process_frame
+
+## The site card and the Needs list say "nobody is free" only when nobody comes.
+func _site_reason() -> void:
+	var sim := start({"wood": 8})
+	run(sim, 2.0)
+	check(sim.workers.all(func(w): return w.state == "outbound" or w.state == "gathering"), "fixture: all are out gathering (%s)" % str(sim.workers.map(func(w): return w.state)))
+	var id := plan(sim, "shelter")
+	check(SiteCard.reason(sim, sim.sites[id]).is_empty(), "a new site while people without a job are out: they come, so nothing is stuck (%s)" % str(SiteCard.reason(sim, sim.sites[id])))
+	for w in sim.workers:
+		w.casualty("injured")
+	check(SiteCard.reason(sim, sim.sites[id]).get("why", "") == "carrier", "with nobody on their feet the card says so")
+	sim.hero.teleport(Vector3(0, 0.8, 4))
+	sim.apply({"cmd": "hero", "action": "fetch"})
+	check(SiteCard.reason(sim, sim.sites[id]).is_empty(), "but not while the hero brings the goods himself (%s)" % str(SiteCard.reason(sim, sim.sites[id])))
+
+## What a run starts with was not made on the first day.
+func _brought_along() -> void:
+	for land in [3, 7]:
+		var sim := start({}, land)
+		run(sim, 1.0)
+		check(sim.inventory.stock_of("metal") + sim.inventory.stock_of("medicine") > 1, "fixture: land %d gives something to start with" % land)
+		for i in sim.clock.ticks_per_day:
+			sim.step()
+		var said := str(Rhythm.dawn_card(sim, 0, {}, {}, 0, [])["line"])
+		check(not said.contains("made"), "land %d: the first morning does not call it made (%s)" % [land, said])
+
+## The warning about a nearly full store and the build card promise the same room.
+func _warehouse_room() -> void:
+	var sim := start({"wood": 40})
+	sim.inventory.receive_worker("scrap", sim.inventory.free_storage() - 5)
+	var rows: Array = TownNeeds.collect(sim).filter(func(r): return r["key"] == "storage_soon")
+	var card := BuildingInfo.gives_line(sim.config["content"], "warehouse")
+	check(rows.size() == 1 and card.contains(str(rows[0]["fix"]).get_slice(" ", 6)), "a Warehouse adds what its card says (%s, %s)" % [str(rows.map(func(r): return r["fix"])), card])
+
+## The hero beats the first small group with his own hands; a moment later the toast offers a Guard.
+func _guards_hint() -> void:
+	var world := MAIN.instantiate()
+	world.autosave_enabled = false
+	world.save_path = "user://polish_start_tests.save"
+	Save.clear(world.save_path)
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.player.set_physics_process(false)
+	for i in 3:
+		await process_frame
+	world.close_guide()
+	world.set_free_play(true)
+	var sim: SimWorld = world.sim
+	sim.raids._send_band()
+	for u in sim.raids.units:
+		u.position = sim.hero.position + Vector3(1.2, 0, 0)
+		u.hp = 1
+	var struck := -1
+	var said := -1
+	for i in 400:
+		sim.step()
+		world._apply_sim_events()
+		world.news.tick(0.1)
+		if struck < 0 and sim.raids.units.is_empty():
+			struck = i
+			check(sim.combat.fighting(), "fixture: he still counts as fighting when the last one falls")
+		if said < 0 and world.hud.toast.active.get("caption", "") == "Hire":
+			said = i
+		if struck >= 0 and world.hud.toast.active.get("caption", "") != "Hire":
+			world.hud.toast.clear() # what was said has been read
+	check(struck >= 0 and said > struck and said - struck < 150, "the first group beaten by hand: the toast offers a Guard in the first calm moment (%d, %d)" % [struck, said])
+	Save.clear(world.save_path)
 	world.queue_free()
 	await process_frame

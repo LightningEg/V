@@ -169,7 +169,7 @@ func _measure(cell: Vector2i, actors: Array, preview: Dictionary = {}) -> Dictio
 			result.merge({"total": input + storage, "input": input, "needs_input": _needs_input, "storage": storage,
 				"post": post, "uses_post": not _posts.is_empty(), "rect": base["rect"]}, true)
 		# A preview can fail temporarily because a worker is beside the ghost.
-		if base.get("reason") in ["An actor is too close to this footprint.", "Would trap an actor."]:
+		if base.get("reason") in ["Somebody is in the way", "Somebody would be shut in"]:
 			return result
 		_cache[cell] = result
 	return _with_clearance(_cache[cell], actors)

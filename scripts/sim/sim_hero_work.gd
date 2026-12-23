@@ -239,8 +239,8 @@ static func fetch_for_stations(sim) -> Dictionary:
 	var loads := site_loads(sim, storage_in_reach(sim))
 	if not loads.is_empty():
 		return _take_for_sites(sim, storage_in_reach(sim), loads)
-	return _take(sim, storage_in_reach(sim), fetchable_goods(sim, storage_in_reach(sim)), "for your stations. Stop near a station to hand it over.",
-		"No station is short of anything this storage has (or your backpack is full).")
+	return _take(sim, storage_in_reach(sim), fetchable_goods(sim, storage_in_reach(sim)), "for the machines",
+		"Nothing to take here now.")
 
 ## What the hero can take from this store for accepted village orders, in order of the villages. Goods he or a
 ## Trader already carries for them are not taken twice.

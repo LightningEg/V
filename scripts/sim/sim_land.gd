@@ -499,6 +499,7 @@ func _arrive(sim) -> void:
 		if a["id"] != arrival:
 			continue
 		_give(sim, a.get("goods", {}))
+		sim.facts.found.clear() # brought along, nobody made it: the first morning does not count it
 		for kind in a.get("items", []):
 			_give_item(sim, str(kind))
 		_load_ammo(sim, int(a.get("ammo", 0)))
