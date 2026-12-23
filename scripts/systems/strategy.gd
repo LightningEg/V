@@ -45,21 +45,22 @@ var hero_pack := 0
 
 ## Hero training became skills (owner, 2026-12-22). The save keeps these three keys, always 0 now.
 var traits := {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}
-## Set by sim_skills: Big bag, Light feet, Long arms.
+## Set by sim_skills: Big bag, Light feet (walking and gathering), Long arms (how many at once, how much further).
 var extra_slots := 0
-var swift := false
-var long_arms := false
+var swift_walk := 0.0
+var swift_gather := 0.0
+var at_once := 1
+var longer := 0.0
 ## Sharp axe: one swing instead of two.
 var sharp := false
-const SWIFT_WALK := 1.14
-const SWIFT_GATHER := 1.2
-const LONG_REACH := 1.5
 
-func set_skills(slots: int, light_feet: bool, arms: bool, axe: bool = false) -> void:
+func set_skills(slots: int, walk: float, gather: float, targets: int, reach: float, axe: bool) -> void:
 	sharp = axe
 	extra_slots = slots
-	swift = light_feet
-	long_arms = arms
+	swift_walk = walk
+	swift_gather = gather
+	at_once = targets
+	longer = reach
 	ledger.cargo_capacity = bag_capacity(bag)
 
 func gear_count(item: String) -> int:
@@ -232,22 +233,22 @@ func profile() -> Dictionary:
 ## Owner, 2026-12-22: the hero starts slower, so the upgrades matter. The personal tool wins back the old
 ## gathering speed and Light feet the old walking speed.
 func movement_speed() -> float:
-	return float(cfg["player"]["move_speed"]) * (SWIFT_WALK if swift else 1.0) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
+	return float(cfg["player"]["move_speed"]) * (1.0 + swift_walk) * (float(cfg["strategy"]["hauler_speed_factor"]) if bag=="hauler" else 1.0)
 
 func gather_interval() -> float:
-	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (SWIFT_GATHER if swift else 1.0)
+	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (1.0 + swift_gather)
 
 ## How many trees, piles or bushes the hero takes with one swing, each of them whole (owner, 2026-12-23: "just one
 ## swing gets the tree or the food or the scrap"), and how much further he reaches.
 func swing_targets() -> int:
-	return int(cfg["gather"]["targets_per_swing"]) * (2 if long_arms else 1)
+	return int(cfg["gather"]["targets_per_swing"]) * at_once
 
 ## Swings until it falls (owner, 2026-12-23: "make gathering like two hits not one then I can upgrade to one").
 func swings() -> int:
 	return 1 if sharp else int(cfg["gather"].get("swings", 1))
 
 func swing_reach() -> float:
-	return float(cfg["gather"]["radius"]) * (LONG_REACH if long_arms else 1.0)
+	return float(cfg["gather"]["radius"]) * (1.0 + longer)
 
 func work_interval() -> float:
 	return float(cfg["workers"]["work_seconds"])*(float(cfg["strategy"]["logistics_factor"]) if unlocked["logistics"] else 1.0)

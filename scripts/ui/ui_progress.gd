@@ -30,7 +30,7 @@ func update(world) -> Array:
 	if sim.clock.seconds() >= 120.0 or sim.neighbors.trade_slots() > 0 or sim.neighbors.order.any(func(id): return sim.neighbors.found(id)):
 		_reveal("trade", fresh)
 	# Skills an old save brought along, or enough goods for the first one.
-	if ["make", "gather", "fight", "trade"].any(func(b): return sim.skills.can_learn_any(b)) or not sim.skills.snapshot().get("perks", []).is_empty():
+	if sim.skills.BRANCHES.any(func(b): return sim.skills.can_learn_any(b)) or not sim.skills.snapshot().get("perks", []).is_empty():
 		_reveal("skills", fresh)
 	if something_waits(sim) or inv.stock_total() >= inv.storage_capacity:
 		_reveal("facts", fresh)

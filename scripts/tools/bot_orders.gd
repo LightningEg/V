@@ -17,7 +17,7 @@ const PEOPLE_PER_TRADER := 5
 var bot
 ## false: always the cheapest open skill. true: the cheapest of the highest open row, so the town reaches the upper rows.
 var climb := false
-const BRANCHES := ["make", "gather", "fight", "trade"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town"]
 ## What happened, in minutes: skills [[minute, id]], orders [[minute, village]].
 var learned: Array = []
 var orders: Array = []
@@ -86,7 +86,7 @@ func _learn(sim) -> void:
 	var target := {}
 	for branch in BRANCHES:
 		for perk in sim.skills.view(branch)["perks"]:
-			if perk["learned"] or perk["twin"]:
+			if perk["done"]: # else "cost" and "block" are those of its next level
 				continue
 			if perk["block"] == "" and _before(sim, perk, best):
 				best = perk
@@ -103,7 +103,10 @@ func _learn(sim) -> void:
 		var short: Array = target["cost"].keys().filter(func(good): return int(target["have"][good]) < int(target["cost"][good]))
 		_count("%s: %s" % [target["id"], "goods " + ", ".join(PackedStringArray(short))])
 		_wants_goods = short
-		_skill_cost = target["cost"]
+		# The high levels cost more than a town can spare for long: only a price that is a small part of the storage is
+		# put aside, else nothing would be left to build with.
+		var units: int = target["cost"].values().reduce(func(sum, n): return sum + int(n), 0)
+		_skill_cost = target["cost"] if units * 4 <= sim.inventory.storage_capacity else {}
 	else:
 		_count("nothing open")
 

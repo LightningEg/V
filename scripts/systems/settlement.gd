@@ -66,6 +66,9 @@ var revision := 0
 var opportunity_points: Array[Vector3]=[]
 var opportunity_names: Array[String]=[]
 var restoring_layout:=false
+## Set by sim_skills (Town): how much more every store holds, and what new land costs, as a share.
+var store_factor:=1.0
+var land_share:=1.0
 ## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
 var allow_retired:=false
 ## Blueprints in the settlement (the starting crate, village friendship, ruins in Phase 3).
@@ -446,6 +449,8 @@ func claim_cost_for(owned_count: int) -> Dictionary:
 	for k in Ledger.KINDS:
 		if source.has(k) or step.has(k):
 			result[k]=int(source.get(k,0))+int(step.get(k,0))*steps
+	for k in result: # the skill Cheap land, on top of everything else
+		result[k]=ceili(float(result[k])*land_share)
 	return result
 
 ## What this piece of land costs. Home and the ring round it cost the same; in the rim it is more of that and goods
@@ -1503,7 +1508,16 @@ func holder_capacity_of(building: Dictionary) -> int:
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
 	if building["kind"] in STORE_KINDS:
 		capacity+=land.extra_store(section_of(building["anchor"]))
-	return capacity
+	return floori(float(capacity)*store_factor+0.0001)
+
+## The Town skills: stores that stand hold more at once.
+func set_skills(store: float,claim: float) -> void:
+	land_share=claim
+	if is_equal_approx(store,store_factor):
+		return
+	store_factor=store
+	for building in buildings:
+		_register_holder(building)
 
 ## Remove a site's layout (cells and nav). Materials are handled by the caller.
 func remove_site(id: String) -> bool:
@@ -1936,7 +1950,7 @@ func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 func depot_capacity(anchor: Vector2i) -> int:
 	var index:=building_at_anchor(anchor)
 	var level:=int(buildings[index].get("level",1)) if index>=0 else 1
-	return int(level_spec("depot",level)["capacity"])+land.extra_store(section_of(anchor))
+	return holder_capacity_of({"kind":"depot","anchor":anchor,"level":level})
 
 func building_at_anchor(anchor: Vector2i) -> int:
 	for i in range(buildings.size()):

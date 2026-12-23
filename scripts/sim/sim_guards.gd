@@ -52,14 +52,14 @@ func own() -> Array:
 	return units.filter(func(g): return g.stay == "")
 
 func strength(g) -> int:
-	return int(rule(g.kind)["strength"]) + (1 if sim.skills.has("f_drill") else 0)
+	return int(rule(g.kind)["strength"]) + int(sim.skills.power("f_drill", 1))
 
 func title_of(g) -> String:
 	return "%s · %s" % [g.title, rule(g.kind)["name"]]
 
 func _shape(g) -> void:
 	var r := rule(g.kind)
-	g.max_hp = int(round(float(r["hp"]) * (1.25 if sim.skills.has("f_fit") else 1.0)))
+	g.max_hp = int(round(float(r["hp"]) * (1.0 + sim.skills.power("f_fit"))))
 	g.hp = mini(g.hp, g.max_hp)
 	g.speed = float(r["speed"])
 

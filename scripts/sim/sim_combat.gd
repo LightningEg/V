@@ -54,6 +54,9 @@ var _towers: Dictionary = {}
 var charge: Dictionary = {}
 ## Sharp towers: every second shot costs no ammo.
 var _free_shot := false
+var _spared_shots := 0.0
+## Who with Thick skin still has a part of a blow to come (-1 = the hero, else a Guard's id): blows are whole numbers.
+var _soaked := {}
 ## Bursters that fell and go off in a moment: [{at, left, blast, damage, kind, band}]. Under a second, never saved.
 var fuses: Array = []
 const FUSE := 0.8
@@ -198,7 +201,7 @@ func _step_hero(delta: float) -> void:
 		if hero.attack_phase == "windup":
 			_hero_strike()
 			hero.attack_phase = "recovery"
-			hero.attack_timer = float(sim.gear.weapon()["recover"]) * (0.8 if sim.skills.has("f_arm") else 1.0)
+			hero.attack_timer = float(sim.gear.weapon()["recover"]) / (1.0 + sim.skills.power("f_arm", 1))
 			return
 		hero.attack_phase = "idle"
 		hero.attack_timer = 0.0
@@ -210,7 +213,7 @@ func _step_hero(delta: float) -> void:
 	hero.face(_hero_target.position - hero.position)
 	hero.attack_phase = "windup"
 	hero.attack_timer = float(weapon["windup"])
-	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) * (0.8 if sim.skills.has("f_arm") else 1.0)})
+	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / (1.0 + sim.skills.power("f_arm", 1))})
 
 func _nearest_enemy(from: Vector3, reach: float):
 	var best = null
@@ -234,7 +237,7 @@ func _keep_target(last, reach: float):
 
 func _hero_strike() -> void:
 	var weapon: Dictionary = sim.gear.weapon()
-	var amount := int(float(weapon["damage"]) * (1.25 if sim.skills.has("f_arm") else 1.0))
+	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")))
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
@@ -301,7 +304,7 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 	if hero.hp <= 0:
 		return
 	var id := int(sim.gear.worn["armour"])
-	var taken := maxi(1, int(round(float(amount) * (1.0 - sim.gear.block()))))
+	var taken := _soften(-1, maxi(1, int(round(float(amount) * (1.0 - sim.gear.block())))))
 	if id > 0:
 		sim.gear.use(id)
 	hero.hp = maxi(0, hero.hp - taken)
@@ -869,12 +872,21 @@ func gun_of(g) -> Dictionary:
 	var weapon: Dictionary = sim.gear.weapon_of(g.gun)
 	var r: Dictionary = sim.guards.rule(g.kind)
 	var gunner: bool = int(weapon["ammo"]) > 0
-	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.25 if sim.skills.has("f_drill") else 1.0)))}
+	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill"))))}
+
+## The skill Thick skin. The part of a blow that is left over comes with the next one, so small blows get weaker too.
+func _soften(who: int, amount: int) -> int:
+	var tougher: float = sim.skills.power("f_more")
+	if tougher <= 0.0:
+		return amount
+	var exact := float(amount) / (1.0 + tougher) + float(_soaked.get(who, 0.0))
+	_soaked[who] = exact - floorf(exact)
+	return floori(exact)
 
 func hurt_guard(g, amount: int) -> void:
 	if g == null or g.hp <= 0:
 		return
-	g.damage(amount)
+	g.damage(_soften(g.id, amount))
 	sim.emit_event({"type": "guard_hit", "id": g.id, "position": g.position})
 	if g.hp > 0:
 		return
@@ -1101,12 +1113,13 @@ func _step_towers(delta: float) -> void:
 		if target == null:
 			continue
 		_towers[key] = float(level["every"])
-		var sharp: bool = sim.skills.has("f_tower")
-		_free_shot = sharp and not _free_shot
+		_spared_shots += sim.skills.power("f_tower", 1) # this part of all shots takes nothing
+		_free_shot = _spared_shots > 0.9999
+		_spared_shots -= 1.0 if _free_shot else 0.0
 		if not _load_tower(key, level):
 			_towers[key] = 2.0
 			continue
-		var amount := int(float(level["damage"]) * (1.35 if sharp else 1.0))
+		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")))
 		var look := str(level.get("look", "shot"))
 		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
 		match look:
@@ -1364,6 +1377,9 @@ func _heal(delta: float) -> void:
 	var hero = sim.hero
 	var slow := float(cfg["hero"]["heal_inside"])
 	var fast := float(cfg["hero"]["heal_calm"])
+	var care: float = 1.0 + sim.skills.power("w_heal")
+	slow *= care
+	fast *= care
 	var calm_after := float(cfg["hero"]["calm_seconds"])
 	if hero.hp < hero.max_hp and hero_down <= 0.0:
 		if inside(hero.position):
@@ -1443,6 +1459,8 @@ func restore(record: Dictionary) -> void:
 	_towers = {}
 	_towers_at = -1
 	_free_shot = false
+	_spared_shots = 0.0
+	_soaked = {}
 	_hero_target = null
 	hero_down = 0.0
 	hero_rise = 0.0

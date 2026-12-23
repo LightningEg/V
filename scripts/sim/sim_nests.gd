@@ -344,12 +344,11 @@ func _nearest_village(center: Vector3) -> String:
 ## Dawn changes nothing in a nest: damage a clearing did stays for good, and the dead never respawn.
 ## With the skill Old nests every cleared one brings some metal at dawn, as far as storage has room. Up to so many:
 ## the rim has dozens, and metal should stay something you make.
-const DAILY_METAL := 2
 const DAILY_NESTS := 6
 
 func on_day() -> void:
 	if sim.skills.has("f_spoils"):
-		sim.facts.count_found("metal", sim.inventory.receive_worker("metal", DAILY_METAL * mini(DAILY_NESTS, sim.skills.cleared_nests())))
+		sim.facts.count_found("metal", sim.inventory.receive_worker("metal", int(sim.skills.power("f_spoils")) * mini(DAILY_NESTS, sim.skills.cleared_nests())))
 
 # --- save ---------------------------------------------------------------------------------
 ## "rim": the nests of the bigger valley are among them; a save without it gets them when it is loaded. A nest of the

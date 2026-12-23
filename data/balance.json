@@ -95,6 +95,11 @@
       "wood": 4
     }
   },
+  "start_pace": {
+    "people": 0.75,
+    "machines": 0.75,
+    "alone": 0.85
+  },
   "combat": {
     "melee_range": 2.4,
     "melee_arc_degrees": 110,

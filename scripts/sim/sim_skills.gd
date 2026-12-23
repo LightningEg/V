@@ -1,19 +1,22 @@
 extends RefCounted
-## SKILLS (owner, 2026-12-22): four branches, Make, Gather, Fight and Trade. A skill is bought: with goods, or
-## with coins for the goods that are short. The deeper rows cost goods from deeper chains and need a neighbour
-## in the row below. There are no levels and no points, and nothing is closed off: what the town spends here it
-## cannot spend on walls. Some skills open the same recipes from two branches (twins): owning one counts as
-## owning the other. All figures: data/skills.json, checked by scripts/core/skills_check.gd.
+## SKILLS (owner, 2026-12-22): five branches, Make, Gather, Fight, Trade and Town. A skill is bought with goods;
+## coins may stand in for the goods that are short, for half of what the price is worth at most. The deeper rows
+## cost goods from deeper chains and need a neighbour in the row below. Nothing is closed off: what the town spends
+## here it cannot spend on walls. Some skills open the same recipes from two branches (twins): owning one counts as
+## owning the other.
+## LEVELS (owner, 2026-12-23: "I need a bigger skill tree. Like even with levels"): most skills have up to five, each
+## dearer than the one before; one skill in every branch has no last level. A town starts slower (balance.json
+## "start_pace") and the skills win that back and more.
+## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
+## data/skills.json, checked by scripts/core/skills_check.gd; none stands in the code that asks.
 const Content = preload("res://scripts/core/content.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
-const BRANCHES := ["make", "gather", "fight", "trade"]
-const BAG_SLOTS := 10
-## One cleared nest pays this once with Salvage.
-const LOOT := {"metal": 4, "tools": 1}
-## Side finds: every FIND_EVERY-th unit a person gathers also brings one of these.
+const BRANCHES := ["make", "gather", "fight", "trade", "town"]
+## Side finds: every so many units a person gathers also bring one of these.
 const FINDS := {"wood": "fuel", "scrap": "metal", "food": "medicine"}
-const FIND_EVERY := 10
+## No save holds a higher level than this (only the endless skills could ever come near it).
+const MOST_LEVELS := 99
 ## Skills that were replaced: a save that holds the old one gets the new one.
 const RENAMED := {"m_both": "m_care", "t_gift": "t_bonus", "f_vets": "f_tower"}
 ## The old hero training: which skill each branch became.
@@ -22,12 +25,14 @@ var _world_ref: WeakRef
 var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
-## Learned skills, id -> true (twins are not in here).
+## Learned skills, id -> level (twins are not in here).
 var perks: Dictionary = {}
 ## Nests already paid for by Salvage.
 var looted := 0
 ## Everything that counts as owned, twins included. Rebuilt when `perks` changes.
 var _owned: Dictionary = {}
+## Owned skill -> what it gives now, kept because people and machines ask every step.
+var _now: Dictionary = {}
 var _rules: Dictionary = {}
 var _defs: Dictionary = {}
 var _recipes: Dictionary = {}
@@ -60,6 +65,53 @@ static func _ledger_values(content: Dictionary) -> Dictionary:
 # --- what is owned --------------------------------------------------------------------------------
 func has(id: String) -> bool:
 	return _owned.has(id)
+
+## 0 = not learned. A twin learned in the other branch counts as one level.
+func level(id: String) -> int:
+	return maxi(int(perks.get(id, 0)), 1 if _owned.has(id) else 0)
+
+## The last level of a skill, 0 = there is none.
+func last_level(id: String) -> int:
+	return _last(_defs[id])
+
+static func _last(def: Dictionary) -> int:
+	return 0 if def.has("endless") else maxi(1, def.get("levels", []).size())
+
+## Nothing more to buy here.
+func finished(id: String) -> bool:
+	return has(id) and last_level(id) > 0 and level(id) >= last_level(id)
+
+## What a skill gives at its level now, 0.0 while it is not learned. `which`: some give two things (Light feet: walking
+## and gathering). What the figure means stands beside each skill in the data ("gains").
+func power(id: String, which: int = 0) -> float:
+	return _now[id][which] if _now.has(id) else 0.0
+
+static func _gives(def: Dictionary, at: int, which: int = 0) -> float:
+	if at <= 0:
+		return 0.0
+	if def.has("endless"):
+		return float(def["endless"]["step"]) * at
+	var levels: Array = def.get("levels", [])
+	return float(levels[mini(at, levels.size()) - 1]["gives"][which]) if not levels.is_empty() else 1.0
+
+## How fast machines run: slower at the start, faster with the Make skills. Yards that need nobody go by Gather.
+func machine_pace(alone: bool = false) -> float:
+	var start: Dictionary = sim.config["start_pace"]
+	if alone:
+		return float(start["alone"]) * (1.0 + power("g_more"))
+	return float(start["machines"]) * (1.0 + power("m_pace") + power("m_more"))
+
+## How fast people gather, without their job (Strong crew).
+func gather_pace() -> float:
+	return float(sim.config["start_pace"]["people"]) * (1.0 + power("g_quick") + power("g_more"))
+
+## The hero at a machine counts as this many Makers. He is as quick as he ever was, also while machines are slow.
+func hero_hands() -> float:
+	return maxf(1.0, power("m_hands")) / float(sim.config["start_pace"]["machines"])
+
+## Building sites: everything goes faster, and raising what stands faster still.
+func build_pace(upgrade: bool) -> float:
+	return 1.0 + power("w_build") + (power("w_raise") if upgrade else 0.0)
 
 func _with_twins(list: Dictionary) -> Dictionary:
 	var out := list.duplicate()
@@ -131,11 +183,43 @@ func value_of(good: String) -> int:
 
 ## Coins for one missing unit.
 func coin_price(good: String) -> int:
-	return maxi(1, value_of(good) * int(_rules["coin_rate_better" if has("t_coin") else "coin_rate"]))
+	return maxi(1, roundi(value_of(good) * float(_rules["coin_rate"]) * (1.0 - power("t_coin", 1))))
 
-## {goods to pay, coins for the short ones}.
+## The part of a price, by its worth, that coins may stand in for.
+func coin_share() -> float:
+	return maxf(float(_rules["coin_share"]), power("t_coin"))
+
+## What the next level of a skill costs ({} when there is none).
+func cost_of(id: String) -> Dictionary:
+	return {} if finished(id) else _cost_at(_defs[id], level(id) + 1)
+
+static func _cost_at(def: Dictionary, at: int) -> Dictionary:
+	var row: Dictionary = def["levels"][at - 1]["cost"] if def.has("levels") else def["cost"]
+	var dearer := pow(float(def["endless"]["rate"]), at - 1) if def.has("endless") else 1.0
+	var out := {}
+	for good in row:
+		out[good] = ceili(float(row[good]) * dearer - 0.0001)
+	return out
+
+## {goods to pay, coins for the short ones, "short": more is missing than coins may stand in for}.
 func price_of(id: String) -> Dictionary:
-	return price(_defs[id]["cost"])
+	var cost := cost_of(id)
+	var asked := price(cost)
+	asked["short"] = _missing_worth(cost) > coin_share() * worth(cost) + 0.0001
+	return asked
+
+## What goods are worth together.
+func worth(goods: Dictionary) -> int:
+	var total := 0
+	for good in goods:
+		total += int(goods[good]) * value_of(good)
+	return total
+
+func _missing_worth(cost: Dictionary) -> int:
+	var total := 0
+	for good in cost:
+		total += maxi(0, int(cost[good]) - sim.inventory.available(good)) * value_of(good)
+	return total
 
 func price(cost: Dictionary) -> Dictionary:
 	var goods := {}
@@ -149,7 +233,7 @@ func price(cost: Dictionary) -> Dictionary:
 	return {"goods": goods, "coins": coins}
 
 func can_pay(asked: Dictionary) -> bool:
-	return int(asked["coins"]) <= int(sim.neighbors.coins) and asked["goods"].keys().all(func(good): return sim.inventory.available(good) >= int(asked["goods"][good]))
+	return not asked.get("short", false) and int(asked["coins"]) <= int(sim.neighbors.coins) and asked["goods"].keys().all(func(good): return sim.inventory.available(good) >= int(asked["goods"][good]))
 
 ## All or nothing.
 func pay(asked: Dictionary) -> bool:
@@ -171,29 +255,46 @@ func _words(id: String, block: String) -> String:
 			return "Not enough"
 	return ""
 
-## A skill of this branch could be bought now.
+## A skill of this branch, or a level of one, could be bought now.
 func can_learn_any(branch: String) -> bool:
-	return _defs.keys().any(func(id): return _defs[id]["branch"] == branch and not has(id) and problem(id) == "")
+	return _defs.keys().any(func(id): return _defs[id]["branch"] == branch and not finished(id) and problem(id) == "")
+
+## How much of a branch is learned, 0..1 (the endless one counts as a skill with one level).
+func progress(branch: String) -> float:
+	var got := 0
+	var all := 0
+	for id in _defs:
+		if _defs[id]["branch"] == branch:
+			all += maxi(1, last_level(id))
+			got += mini(level(id), maxi(1, last_level(id)))
+	return float(got) / maxi(1, all)
 
 func learn(id: String) -> Dictionary:
 	if not _defs.has(id):
 		return {"ok": false, "reason": "Unknown skill."}
-	if has(id):
+	if finished(id):
 		return {"ok": false, "reason": "You know this."}
 	var block := problem(id)
 	if block != "" or not pay(price_of(id)):
 		return {"ok": false, "reason": _words(id, block if block != "" else "goods") + "."}
-	perks[id] = true
+	perks[id] = level(id) + 1
 	_apply()
 	sim.sync_lines()
 	pay_loot()
-	return {"ok": true, "reason": "%s learned." % _name(id)}
+	if id == "w_beds":
+		sim.housing.assign_beds()
+	return {"ok": true, "reason": "%s learned." % _name(id) if last_level(id) == 1 else "%s %d learned." % [_name(id), level(id)]}
 
 # --- effects --------------------------------------------------------------------------------------
 ## Bring the bag, the machines and the people in line with what is owned.
 func _apply() -> void:
 	_owned = _with_twins(perks)
-	sim.strategy.set_skills(BAG_SLOTS if has("g_bag") else 0, has("g_feet"), has("g_hero"), has("g_axe"))
+	_now = {}
+	for id in _owned:
+		_now[id] = range(maxi(1, _defs[id].get("gains", []).size())).map(func(i): return _gives(_defs[id], level(id), i))
+	sim.strategy.set_skills(int(power("g_bag")), power("g_feet"), power("g_feet", 1), maxi(1, int(power("g_hero"))), power("g_hero", 1), has("g_axe"))
+	sim.settlement.set_skills(1.0 + power("w_store") + power("w_more"), 1.0 - power("w_land"))
+	sim.housing.apply_hq_storage()
 	for station in sim.stations.values():
 		fit(station)
 	sim.guards.reshape()
@@ -203,7 +304,7 @@ func _apply() -> void:
 
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:
-	station.set_skills(has("m_early"), has("m_mass"), has("m_care"), has("m_fine"))
+	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()))
 	var wanted: String = station.recipe_id
 	if recipe_replaced(wanted):
 		wanted = _better[wanted]
@@ -217,8 +318,8 @@ func pay_loot() -> Dictionary:
 	var goods := {}
 	while has("f_loot") and looted < cleared_nests():
 		looted += 1
-		for good in LOOT:
-			goods[good] = int(goods.get(good, 0)) + int(LOOT[good])
+		for good in _defs["f_loot"]["loot"]:
+			goods[good] = int(goods.get(good, 0)) + int(_defs["f_loot"]["loot"][good])
 	return sim.nests.give(goods) if not goods.is_empty() else {}
 
 ## The most goods all nests together can pay, with Salvage (a full town keeps them in the cache).
@@ -226,7 +327,7 @@ static func most_from_nests(content: Dictionary, count: int) -> int:
 	var each := 0
 	for part in [content["nests"]] + content["nests"]["rim"]["levels"]:
 		each = maxi(each, _all_of(part["reward"]))
-	return (each + _all_of(LOOT)) * count
+	return (each + _all_of(_def_in(content, "f_loot")["loot"])) * count
 
 static func _all_of(goods: Dictionary) -> int:
 	var total := 0
@@ -236,9 +337,10 @@ static func _all_of(goods: Dictionary) -> int:
 
 ## Side finds: a person gathered up to `after` units in total. No room in storage, no find.
 func find(kind: String, before: int, after: int) -> void:
-	if not FINDS.has(kind):
+	var every := int(power("g_finds"))
+	if not FINDS.has(kind) or every <= 0:
 		return
-	for i in range(after / FIND_EVERY - before / FIND_EVERY):
+	for i in range(after / every - before / every):
 		sim.facts.count_found(FINDS[kind], sim.inventory.receive_worker(FINDS[kind], 1))
 
 # --- for the screen -------------------------------------------------------------------------------
@@ -252,15 +354,24 @@ func view(branch: String) -> Dictionary:
 func _perk_view(id: String) -> Dictionary:
 	var p: Dictionary = _defs[id]
 	var learned := perks.has(id)
-	var block := "" if has(id) else problem(id)
-	var cost := {}
+	var done := finished(id)
+	var at := level(id)
+	var block := "" if done else problem(id)
+	var cost := cost_of(id)
 	var have := {}
-	for good in p["cost"]:
-		cost[good] = int(p["cost"][good])
+	for good in cost:
 		have[good] = sim.inventory.available(good)
+	var asked := {"coins": 0, "short": false} if done else price_of(id)
+	var gains: Array = []
+	for i in p.get("gains", []).size():
+		var g: Dictionary = p["gains"][i]
+		var start := float(g.get("from", 0.0))
+		gains.append({"icon": g["icon"], "form": g["form"], "now": _gives(p, at, i) if at > 0 else start, "next": 0.0 if done else _gives(p, at + 1, i)})
 	var recipes: Array = p.get("recipes", []).map(func(r): return {"in": _units(_recipes[r]["inputs"]), "out": _units(_recipes[r]["outputs"])})
 	return {"id": id, "name": p["name"], "icon": p["icon"], "tier": int(p["tier"]), "col": float(p["col"]), "text": p["text"], "recipes": recipes,
-		"cost": cost, "have": have, "coins": 0 if has(id) else int(price_of(id)["coins"]), "needs": p["needs"].duplicate(),
+		"cost": cost, "have": have, "coins": int(asked["coins"]), "short": asked["short"], "needs": p["needs"].duplicate(),
+		"paid": 1.0 - float(_missing_worth(cost)) / maxi(1, worth(cost)), "coin_share": coin_share(),
+		"level": at, "last": last_level(id), "done": done, "gains": gains,
 		"learned": learned, "twin": has(id) and not learned, "block": block, "words": _words(id, block)}
 
 static func _units(goods: Dictionary) -> Dictionary:
@@ -275,7 +386,10 @@ func snapshot() -> Dictionary:
 		return {}
 	var ids := perks.keys()
 	ids.sort()
-	return {"perks": ids, "looted": looted}
+	var levels := {}
+	for id in ids:
+		levels[id] = int(perks[id])
+	return {"perks": ids, "looted": looted, "levels": levels}
 
 static func _count(v: Variant, most: int) -> bool:
 	return v is int and int(v) >= 0 and int(v) <= most
@@ -293,11 +407,44 @@ static func valid_data(data: Variant, content: Dictionary) -> bool:
 		if not id is String or seen.has(id):
 			return false
 		seen[id] = true
+	# Optional: a save from before levels has none.
+	var levels: Variant = data.get("levels", {})
+	if not levels is Dictionary:
+		return false
+	for id in levels:
+		if not id is String or not seen.has(id) or not _count(levels[id], MOST_LEVELS) or int(levels[id]) < 1:
+			return false
 	return true
 
+static func _def_in(content: Dictionary, id: String) -> Dictionary:
+	for p in content["skills"]["perks"]:
+		if p["id"] == id:
+			return p
+	return {}
+
+## The skills of a saved record, id -> level. In a save from before levels a skill had one strength: it gets the first
+## level that is as good ("was" in the data), so nobody loses anything.
+static func levels_in(data: Dictionary, content: Dictionary) -> Dictionary:
+	var out := {}
+	var levels: Dictionary = data.get("levels", {})
+	for saved in data.get("perks", []):
+		var def := _def_in(content, str(RENAMED.get(saved, saved)))
+		if def.is_empty():
+			continue
+		var at := int(levels.get(saved, 1)) if data.has("levels") else int(def.get("was", 1))
+		out[def["id"]] = mini(at, _last(def) if _last(def) > 0 else MOST_LEVELS)
+	return out
+
+static func _saved_power(data: Dictionary, content: Dictionary, id: String) -> float:
+	return _gives(_def_in(content, id), int(levels_in(data, content).get(id, 0)))
+
 ## Extra bag slots a saved record gives (the save checks the bag before the world exists).
-static func saved_slots(data: Dictionary) -> int:
-	return BAG_SLOTS if data.get("perks", []).has("g_bag") else 0
+static func saved_slots(data: Dictionary, content: Dictionary) -> int:
+	return int(_saved_power(data, content, "g_bag"))
+
+## How much more every store holds with a saved record (the stores are checked before the world exists too).
+static func saved_store(data: Dictionary, content: Dictionary) -> float:
+	return 1.0 + _saved_power(data, content, "w_store") + _saved_power(data, content, "w_more")
 
 ## The record of a save from before skills: old training ranks become skills. Read from the raw save.
 static func from_old(data: Dictionary, _content: Dictionary) -> Dictionary:
@@ -311,10 +458,6 @@ static func from_old(data: Dictionary, _content: Dictionary) -> Dictionary:
 	return out
 
 func restore(data: Dictionary) -> void:
-	perks = {}
-	for saved in data.get("perks", []):
-		var id := str(RENAMED.get(saved, saved))
-		if _defs.has(id):
-			perks[id] = true
+	perks = levels_in(data, sim.config["content"])
 	looted = int(data.get("looted", 0))
 	_apply()
