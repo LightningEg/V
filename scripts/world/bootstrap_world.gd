@@ -2253,7 +2253,7 @@ func begin_build_mode(kind: String) -> bool:
 	build_mode.rotated=suggestion["rotated"]
 	_placement.begin(sim, kind, build_mode.rotated)
 	# A Warehouse or Drop point belongs where the player wants it, not where trips are shortest today.
-	_auto_suggest_placement = kind not in ["camp", "warehouse", "drop_point"]
+	_auto_suggest_placement = kind not in ["camp", "warehouse", "drop_point"] and not settlement.is_defence(kind)
 	var start: Vector2i = suggestion["cell"]
 	player.input_locked=true
 	mobile.cancel()
@@ -2304,13 +2304,18 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not cells.is_empty() and all_valid:
 		var rect:=settlement.building_rect(cells)
 		var center:=rect.get_center()
-		build_ghost.position=Vector3(center.x,0.28,center.y)
-		build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+		var tall:=0.5
+		if settlement.is_defence(kind): # as high as the piece; above the wall it goes on
+			tall=2.9 if settlement.occupied.has(cell) else 2.0
+		build_ghost.position=Vector3(center.x,tall*0.5+0.03,center.y)
+		build_ghost.scale=Vector3(rect.size.x,tall,rect.size.y)
 	build_ghost.visible=true
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.42) if funded else Color(0.9,0.76,0.38,0.42)
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
+	if settlement.is_defence(kind): # one cell among many walls
+		mat.albedo_color.a=0.78
 	var size:=settlement.kind_size(kind)
 	var price:=settlement.price(kind,build_mode.anchor)
 	var have:={}
@@ -2406,12 +2411,13 @@ func _update_placement_guidance() -> void:
 	var better := _placement.better
 	var spot := build_ghost.position
 	var hud_bottom := hud.hud_bottom()
-	if camera.is_position_behind(spot):
+	var guards_edge := settlement.is_defence(build_mode.kind) # nobody carries anything there
+	if guards_edge or camera.is_position_behind(spot):
 		build_mode.trip_tag.hide()
 	else:
 		build_mode.show_trip(current, better, _placement.finished, camera.unproject_position(spot + Vector3.UP * 0.5), hud_bottom)
 	var improves := _placement.finished and current.has("total") and is_finite(current["total"]) and not better.is_empty() and float(current["total"]) - float(better["total"]) >= 4.0
-	improves = improves and build_mode.kind not in ["warehouse", "drop_point"]
+	improves = improves and not guards_edge and build_mode.kind not in ["warehouse", "drop_point"]
 	_placement_arrow.visible = improves
 	if improves:
 		var center: Vector2 = better["rect"].get_center()
@@ -2497,6 +2503,9 @@ func build_tap_world(point: Vector3) -> void:
 	var cell:=settlement.cell_at(point)
 	if cell.x<0:
 		return
+	if settlement.is_defence(build_mode.kind): # any tap goes to the nearest place at the edge
+		move_build_ghost(Placement.edge_near(sim,build_mode.kind,point,cell))
+		return
 	var size:=settlement.kind_size(build_mode.kind)
 	if build_mode.rotated:
 		size=Vector2i(size.y,size.x)
@@ -2511,7 +2520,7 @@ func _build_command(action: String) -> void:
 		"place":
 			confirm_build_mode()
 		"nearest":
-			_auto_suggest_placement = build_mode.kind != "camp"
+			_auto_suggest_placement = build_mode.kind != "camp" and not settlement.is_defence(build_mode.kind)
 			var suggestion := Placement.starting_spot(sim, build_mode.kind, build_mode.rotated, _actor_points())
 			if suggestion.is_empty():
 				# It may still fit the other way round, or there is no room at all: the card says so.
@@ -2832,6 +2841,8 @@ func _add_plan_views() -> void:
 	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tint.albedo_color = Color("#a9b89580")
 	for item in plans:
+		if item["kind"] == "wall" and settlement.top_waits(item["anchor"]): # drawn with what comes on top
+			continue
 		var rect: Rect2 = item["rect"]
 		var center := rect.get_center()
 		var kind: String = item["kind"]

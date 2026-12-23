@@ -792,13 +792,35 @@ func is_edge(c: Vector2i) -> bool:
 			return true
 	return false
 
+## A gate or a tower may join a wall that stands, is being built or is planned; a wall may come below one that waits.
 func _goes_on_wall(kind: String,c: Vector2i) -> bool:
-	return kind in ON_WALL and str(occupied[c])=="wall" and site_at(c)<0
+	if kind in ON_WALL:
+		return has_wall(c) and not top_waits(c)
+	return kind=="wall" and top_waits(c) and not has_wall(c)
 
-## Frees cells; one that a plan still waits for goes back to it.
+## A wall on this cell: finished, being built or planned.
+func has_wall(c: Vector2i) -> bool:
+	var at:=building_at(c)
+	return at>=0 and buildings[at]["kind"]=="wall" or wall_coming(c)
+
+## A wall that is not finished: its own site or plan, or a better level of it.
+func wall_coming(c: Vector2i) -> bool:
+	return (sites+plans).any(func(item): return item["kind"]=="wall" and item["cells"].has(c))
+
+## A gate or a tower that is still to come on this cell.
+func top_waits(c: Vector2i) -> bool:
+	return (sites+plans).any(func(item): return item["kind"] in ON_WALL and item["cells"].has(c))
+
+## What a cell holds now: a plan, else a site, else a building, else nothing.
 func _vacate(cells: Array) -> void:
 	for c in cells:
 		occupied.erase(c)
+		var at:=building_at(c)
+		if at>=0:
+			occupied[c]=buildings[at]["kind"]
+		at=site_at(c)
+		if at>=0 and not sites[at].get("upgrade",false):
+			occupied[c]="site"
 		for plan in plans:
 			if plan["cells"].has(c):
 				occupied[c]="plan"
@@ -1039,6 +1061,9 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	return _start_site(kind,anchor,rotated,p)
 
 func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> bool:
+	if kind in ON_WALL and wall_coming(anchor):
+		last_result="The wall below is not finished."
+		return false
 	if str(occupied.get(anchor,""))=="wall":
 		return _start_on_wall(kind,anchor)
 	var id:=site_id(kind,anchor)
@@ -1049,8 +1074,7 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 		return false
 	var item: Dictionary={"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
 	sites.append(item)
-	for c in item["cells"]:
-		occupied[c]="site"
+	_vacate(item["cells"])
 	_rebuild_nav()
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
@@ -1083,10 +1107,12 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 	if not check["ok"]:
 		last_result = check["reason"]
 		return ""
-	if not someone and sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
+	# On a wall that is not finished it waits for it.
+	var below := kind in ON_WALL and wall_coming(anchor)
+	if not someone and not below and sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
 		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
 	for cell in check["cells"]:
-		if site_at(cell) >= 0:
+		if site_at(cell) >= 0 and not below:
 			last_result = "%s stands here." % _name_at(cell)
 			return ""
 	_add_plan(kind, anchor, rotated, check)
@@ -1095,6 +1121,9 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 			if plans[i]["kind"] in LINE_KINDS and not fallen.has(plans[i]["anchor"]):
 				plans.insert(i,plans.pop_back())
 				break
+	if below:
+		last_result = "%s comes on top once the wall stands" % kind.replace("_", " ").capitalize()
+		return "plan_changed"
 	last_result = ("%s starts in a moment" if someone and can_fund(kind,anchor) else "%s waits for goods") % kind.replace("_", " ").capitalize()
 	return "plan_changed"
 
@@ -1115,11 +1144,7 @@ func _add_plan(kind: String, anchor: Vector2i, rotated: bool, check: Dictionary)
 func _take_plan(index: int) -> Dictionary:
 	var plan: Dictionary = plans.pop_at(index)
 	plan_problems.erase(plan.id)
-	for cell in plan["cells"]:
-		occupied.erase(cell)
-		var under:=building_at(cell)
-		if under>=0:
-			occupied[cell]=buildings[under]["kind"]
+	_vacate(plan["cells"])
 	return plan
 
 func _plan_index(id: String) -> int:
@@ -1133,7 +1158,9 @@ func cancel_plan(id: String) -> bool:
 	if index < 0:
 		last_result = "That plan is no longer waiting."
 		return false
-	fallen.erase(_take_plan(index)["anchor"])
+	var plan := _take_plan(index)
+	if fallen.get(plan["anchor"], "") == plan["kind"]:
+		fallen.erase(plan["anchor"])
 	revision += 1
 	last_result = "Plan cancelled."
 	return true
@@ -1162,6 +1189,8 @@ func start_next_plan(actors: Array) -> String:
 	var line_full:=line_sites()>=LINE_SITES
 	for index in range(plans.size()):
 		var kind: String=plans[index]["kind"]
+		if kind in ON_WALL and wall_coming(plans[index]["anchor"]):
+			continue
 		var needs:=price(kind,plans[index]["anchor"])
 		var line:=kind in LINE_KINDS
 		if line and (line_full or needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good]))):
@@ -1220,7 +1249,7 @@ func restore_plans(records: Array) -> bool:
 		if not check["ok"]:
 			return false
 		for cell in check["cells"]:
-			if site_at(cell) >= 0:
+			if site_at(cell) >= 0 and not (record["kind"] in ON_WALL and wall_coming(cell)):
 				return false
 		_add_plan(record["kind"], record["anchor"], record["rotated"], check)
 	return true
@@ -1245,8 +1274,7 @@ func complete_site(id: String) -> bool:
 				if under["kind"]!=item["kind"]: # a gate or a tower on a wall
 					under["base"]=int(under.get("level",1))
 					under["kind"]=item["kind"]
-					for c in under["cells"]:
-						occupied[c]=item["kind"]
+					_vacate(under["cells"])
 				under["level"]=int(item["level_to"])
 				if under.has("base"): # one piece: the wall below gets better with what stands on it
 					under["base"]=mini(maxi(int(under["base"]),int(under["level"])),max_level("wall"))
@@ -1258,8 +1286,7 @@ func complete_site(id: String) -> bool:
 			fallen.erase(item["anchor"])
 			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":1}
 			buildings.append(building)
-			for c in item["cells"]:
-				occupied[c]=item["kind"]
+			_vacate(item["cells"])
 			_register_holder(building)
 			_rebuild_nav()
 			revision+=1
@@ -1354,10 +1381,9 @@ func holder_capacity_of(building: Dictionary) -> int:
 func remove_site(id: String) -> bool:
 	for i in range(sites.size()):
 		if sites[i]["id"]==id:
-			if not sites[i].get("upgrade",false):
-				for c in sites[i]["cells"]:
-					occupied.erase(c)
+			var freed: Array=sites[i]["cells"]
 			sites.remove_at(i)
+			_vacate(freed)
 			_rebuild_nav()
 			revision+=1
 			last_result="Construction site cancelled."
@@ -1368,6 +1394,9 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	var p:=preview(kind,anchor,rotated,actors)
 	if not p["ok"]:
 		last_result=p["reason"]
+		return false
+	if kind in ON_WALL and wall_coming(anchor):
+		last_result="The wall below is not finished."
 		return false
 	if not ledger.transact(cost(kind),{}):
 		last_result="Insufficient surplus resources."
@@ -1591,8 +1620,7 @@ func set_down(item: Dictionary,anchor: Vector2i) -> bool:
 		piece[key]=check[key]
 	piece["anchor"]=anchor
 	buildings.append(piece)
-	for c in piece["cells"]:
-		occupied[c]=piece["kind"]
+	_vacate(piece["cells"])
 	relaid()
 	return true
 

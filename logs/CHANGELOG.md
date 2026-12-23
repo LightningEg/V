@@ -1001,3 +1001,11 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Checks changed:** walls in fixtures stand at the edge now, or are put down as an older town; strength checks read the new formula; towers may be taller and have more triangles (bastion).
 - **Still failing, known before:** `attack_tests` 67/68 (expects the wave warning that was removed on request), `ui_tests` stops one block on a script error (the old "more" button of the quick strip).
 - **Not run or not known:** the full gate; a phone; a player who expands fast.
+
+## 2026-12-23 — Walls for one side of one square, gates and towers on walls that are not finished (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01.
+- **Cause of "gates do not work" (found by placing them through the real screens):** a gate or tower was refused on a wall under construction or only planned ("stands here"), which is every wall right after a side was built; a tap that was not exactly on the edge row was refused; the outline and the green places lay below walls and scaffolds; the search for shorter trips could move the outline to another place.
+- **Now:** any tap puts the outline on the nearest place at the edge; outline and green lie on top of walls; no trip advice for defence. Cancelling what waits on a wall keeps the half price of a fallen wall below it.
+- **Evidence (desktop headless, software GL for pictures):** `edge_tests` 57/57 (22 new), `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_fight_tests` 65/65, `save_long_tests` 35/35, `rhythm_walls_tests` 27/27, `look_levels_tests` 16/16.
+- **Checks changed:** the wall screen check in `round2_build_tests` picks one side of one square.
+- **Not run or not known:** the full gate, bot runs, a phone.

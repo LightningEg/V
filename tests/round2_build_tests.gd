@@ -163,6 +163,18 @@ func tap(on: Control) -> void:
 	await create_timer(0.2).timeout # pages slide
 	await frames(4)
 
+func tap_side(id: String) -> void:
+	taps += 1
+	var picture = world.build_mode.side_bar.picture
+	for one in picture.sides:
+		if one["id"] == id:
+			var e: Array = picture.ends(one)
+			var at: Vector2 = picture.get_global_transform() * ((e[0] + e[1]) * 0.5)
+			finger(true, at)
+			await process_frame
+			finger(false, at)
+			await frames(4)
+
 func _lists() -> void:
 	world.set_management(true, "build")
 	world.strategy_panel._show_view("make")
@@ -239,17 +251,17 @@ func _taps() -> void:
 	await tap(world.hud.tab_buttons["build"])
 	await tap(world.strategy_panel.category_buttons["defend"])
 	await tap(world.strategy_panel.cards["wall"])
-	check(world.build_mode.siding and world.build_mode.side_bar.visible, "Wall opens the four sides")
-	await tap(world.build_mode.side_bar.tiles["west"]["button"])
-	check(world.sides.side == "west" and world.sides._root.get_child_count() > 0, "the line of that side stands on the ground")
+	check(world.build_mode.siding and world.build_mode.side_bar.visible, "Wall opens the sides")
+	await tap_side("1_1_west")
+	check(world.sides.side == "1_1_west" and world.sides._root.get_child_count() > 0, "the line of that side stands on the ground")
 	await tap(world.build_mode.side_bar.go)
-	check(Walls.view(world.sim, Vector2i.LEFT)["missing"].is_empty(), "the west side is under way")
+	check(Walls.states(world.settlement)["1_1_west"] == "waits" and Walls.states(world.settlement)["1_0_west"] == "", "the west side of that square is under way, the next square is not")
 	print("  a side of walls: %d taps" % taps)
 	check(taps == 5, "a side of walls in five taps")
 	await tap(world.build_mode.side_bar.undo)
-	check(not Walls.view(world.sim, Vector2i.LEFT)["missing"].is_empty() and world.settlement.line_sites() == 0, "Undo on the bar takes the side back")
+	check(Walls.states(world.settlement)["1_1_west"] == "" and world.settlement.line_sites() == 0, "Undo on the bar takes the side back")
 	world.sides.tap(world.settlement.cell_center(Vector2i(15, 12)))
-	check(world.sides.side == "east", "a tap on the ground picks the side beside it")
+	check(world.sides.side == "1_1_east", "a tap on the ground picks the side beside it")
 	await tap(world.build_mode.side_bar.go)
 	check(world.save_checkpoint(SAVE_PATH), "the town with a side under way saves")
 	world.cancel_build_mode()

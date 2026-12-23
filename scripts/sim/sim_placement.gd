@@ -47,8 +47,8 @@ static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Di
 		return _best_camp(sim, candidates, rotated, actors)
 	if sim.settlement.is_defence(kind):
 		var edge := candidates.filter(func(c): return sim.settlement.is_edge(c))
-		if kind in sim.settlement.ON_WALL: # on top of a wall that stands, else in its place in the row
-			var walls := edge.filter(func(c): return str(sim.settlement.occupied.get(c, "")) == "wall")
+		if kind in sim.settlement.ON_WALL: # on top of a wall that stands or is on its way, else in its place in the row
+			var walls := edge.filter(func(c): return sim.settlement.has_wall(c))
 			edge = walls + edge.filter(func(c): return not walls.has(c))
 		for cell in edge:
 			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
@@ -64,6 +64,15 @@ static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Di
 			if preview["ok"]:
 				return {"cell": cell, "preview": preview}
 	return {}
+
+## Where a tap puts a wall, gate or tower: the touched cell at the edge, else the nearest one where it fits.
+static func edge_near(sim, kind: String, point: Vector3, cell: Vector2i) -> Vector2i:
+	if sim.settlement.is_edge(cell) and sim.settlement.owned.has(sim.settlement.section_of(cell)):
+		return cell
+	for c in nearby_cells(sim, point):
+		if sim.settlement.is_edge(c) and sim.settlement._footprint_preview(kind, c, false)["ok"]:
+			return c
+	return cell
 
 const LIKED_WITHIN := 24.0
 static func grows_on(sim, kind: String, cell: Vector2i, rotated: bool) -> bool:

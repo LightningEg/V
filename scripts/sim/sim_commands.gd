@@ -221,7 +221,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			elif success:
 				_event(result, outcome)
 		"wall_side":
-			var pieces := Walls.build(sim, cell) if cell in Walls.SIDES.values() else []
+			var pieces := Walls.build(sim, cell, Walls.square_of(id)) if cell in Walls.SIDES.values() else []
 			success = not pieces.is_empty()
 			if success:
 				_event(result, "side_placed", {"anchors": pieces})
@@ -230,7 +230,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				_event(result, "plan_changed")
 		"raise_side":
-			var raised := Walls.raise(sim, cell) if cell in Walls.SIDES.values() else 0
+			var raised := Walls.raise(sim, cell, Walls.square_of(id)) if cell in Walls.SIDES.values() else 0
 			success = raised > 0
 			if success:
 				_event(result, "side_raised", {"count": raised})
