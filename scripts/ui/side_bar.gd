@@ -1,42 +1,67 @@
 extends PanelContainer
-## The bar for walls by side: four big buttons, each with a small picture of the land and that side lit up, the price
-## of the whole side and one button. A wall or a gate by itself is one tap away.
-signal side_picked(side: String)
+## The bar for walls by side: a picture of the land from above. Every open side of every square is a line to tap, the
+## same as on the ground; below it the price of the picked one and one button. A single wall or gate is one tap away.
+signal side_picked(id: String)
 ## "close", "place", "undo", "wall" or "gate" (one piece by hand).
 signal command(action: String)
 const Kit = preload("res://scripts/ui/kit.gd")
-const SIDES := {"north": Vector2i.UP, "east": Vector2i.RIGHT, "south": Vector2i.DOWN, "west": Vector2i.LEFT}
 
-## The owned land from above; the side this button is for is a thick line, built parts of every side are pale.
 class LandPicture extends Control:
+	signal tapped(id: String)
+	const COLORS := {"": Color("#ffd75e"), "waits": Color("#e09a55"), "stands": Color("#d9ded0")}
 	var land: Array = []
-	var way := Vector2i.ZERO
-	var state := "" # "": to build, "waits", "stands"
-	var picked := false
+	var sides: Array = [] # sim_walls.list
+	var states: Dictionary = {}
+	var picked := ""
 
-	func _draw() -> void:
-		if land.is_empty():
-			return
+	func _layout() -> Dictionary:
 		var low := Vector2i(99, 99)
 		var high := Vector2i(-99, -99)
 		for s in land:
 			low = Vector2i(mini(low.x, s.x), mini(low.y, s.y))
 			high = Vector2i(maxi(high.x, s.x), maxi(high.y, s.y))
 		var cells := Vector2(high - low + Vector2i.ONE)
-		var step := minf((size.x - 8.0) / cells.x, (size.y - 8.0) / cells.y)
-		var corner := (size - cells * step) * 0.5
-		for s in land:
-			draw_rect(Rect2(corner + Vector2(s - low) * step, Vector2(step, step)).grow(-0.75), Color("#6f8f63") if picked else Color("#55704f"))
-		draw_circle(corner + (Vector2(Vector2i(1, 1) - low) + Vector2(0.5, 0.5)) * step, maxf(2.5, step * 0.12), Color("#ffe4a8"))
-		var tint := Color("#d9ded0") if state == "stands" else (Color("#ffc98a") if state == "waits" else Color("#ffd75e"))
-		for s in land:
-			if land.has(s + way):
-				continue
-			var middle := corner + (Vector2(s - low) + Vector2(0.5, 0.5) + Vector2(way) * 0.5) * step
-			var half := Vector2(absf(way.y), absf(way.x)) * step * 0.5
-			draw_line(middle - half, middle + half, tint, 5.0)
+		var step := minf(110.0, minf((size.x - 16.0) / cells.x, (size.y - 16.0) / cells.y))
+		return {"low": low, "step": step, "corner": (size - cells * step) * 0.5}
 
-var tiles: Dictionary = {}
+	## The two ends of a side in the picture.
+	func ends(one: Dictionary) -> Array:
+		var l := _layout()
+		var step: float = l["step"]
+		var middle: Vector2 = l["corner"] + (Vector2(one["section"] - l["low"]) + Vector2(0.5, 0.5) + Vector2(one["way"]) * 0.5) * step
+		var half := Vector2(absf(one["way"].y), absf(one["way"].x)) * (step * 0.5 - 3.0)
+		return [middle - half, middle + half]
+
+	func _draw() -> void:
+		if land.is_empty():
+			return
+		var l := _layout()
+		var step: float = l["step"]
+		for s in land:
+			draw_rect(Rect2(l["corner"] + Vector2(s - l["low"]) * step, Vector2(step, step)).grow(-1.0), Color("#55704f"))
+		draw_circle(l["corner"] + (Vector2(Vector2i(1, 1) - l["low"]) + Vector2(0.5, 0.5)) * step, maxf(3.0, step * 0.1), Color("#ffe4a8"))
+		for one in sides:
+			var e := ends(one)
+			if one["id"] == picked:
+				draw_line(e[0], e[1], Kit.PICKED_EDGE, 15.0)
+			draw_line(e[0], e[1], COLORS[states.get(one["id"], "")], 7.0)
+
+	func _gui_input(event: InputEvent) -> void:
+		if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		var best := ""
+		var away := 44.0
+		for one in sides:
+			var e := ends(one)
+			var d: float = Geometry2D.get_closest_point_to_segment(event.position, e[0], e[1]).distance_to(event.position)
+			if d < away:
+				away = d
+				best = one["id"]
+		if best != "":
+			tapped.emit(best)
+		accept_event()
+
+var picture: LandPicture
 var price_row: HFlowContainer
 var count: Label
 var go: Button
@@ -54,30 +79,11 @@ func _init() -> void:
 	price_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	price_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	price_row.alignment = FlowContainer.ALIGNMENT_END
-	var row := Kit.row(column, 6)
-	for side in SIDES:
-		var b := Kit.button(row, "", func(): side_picked.emit(side))
-		b.name = "Side_" + side
-		b.custom_minimum_size = Vector2(96, 92)
-		b.toggle_mode = true
-		for state in ["normal", "hover"]:
-			b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD, Kit.CARD_EDGE))
-		for state in ["pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3))
-		var c := Kit.column(b, 0)
-		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
-		var picture := LandPicture.new()
-		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		picture.custom_minimum_size.y = 48
-		picture.way = SIDES[side]
-		c.add_child(picture)
-		var foot := Kit.row(c, 4)
-		foot.alignment = BoxContainer.ALIGNMENT_CENTER
-		Kit.label(foot, Kit.words(side), 15)
-		var tick := Kit.picture(foot, Kit.texture("check"), 16, Kit.GOOD)
-		c.minimum_size_changed.connect(func(): b.custom_minimum_size.y = maxf(92.0, c.get_combined_minimum_size().y + 8.0))
-		tiles[side] = {"button": b, "picture": picture, "tick": tick}
+	picture = LandPicture.new()
+	picture.name = "Land"
+	picture.custom_minimum_size.y = 150
+	picture.tapped.connect(func(id: String): side_picked.emit(id))
+	column.add_child(picture)
 	var foot := Kit.row(column, 8)
 	var close := Kit.button(foot, "", func(): command.emit("close"), false, Kit.texture("close"), 52)
 	close.name = "Close"
@@ -95,25 +101,19 @@ func _init() -> void:
 	for b in foot.get_children():
 		b.custom_minimum_size.y = 52
 
-## `views`: side -> sim_walls.view; `have`: good -> what can be spent.
-func show_side(side: String, views: Dictionary, land: Array, have: Dictionary, can_undo: bool) -> void:
-	var v: Dictionary = views[side]
+## `v`: sim_walls.view of the picked side; `have`: good -> what can be spent.
+func show_side(id: String, v: Dictionary, sides: Array, states: Dictionary, land: Array, have: Dictionary, can_undo: bool) -> void:
 	var raising: bool = v["missing"].is_empty() and v["waits"].is_empty() and not v["raise"]["anchors"].is_empty()
 	var price: Dictionary = v["raise"]["price"] if raising else v["price"]
-	var key := [side, views, land, have, can_undo]
+	var key := [id, v, states, land, have, can_undo]
 	if key == _shown:
 		return
 	_shown = key.duplicate(true)
-	for s in tiles:
-		var missing: bool = not views[s]["missing"].is_empty()
-		var waits: bool = not views[s]["waits"].is_empty() or int(views[s]["rising"]) > 0
-		tiles[s]["button"].set_pressed_no_signal(s == side)
-		var picture: LandPicture = tiles[s]["picture"]
-		picture.land = land
-		picture.picked = s == side
-		picture.state = "" if missing else ("waits" if waits else "stands")
-		picture.queue_redraw()
-		tiles[s]["tick"].visible = not missing and not waits
+	picture.land = land
+	picture.sides = sides
+	picture.states = states
+	picture.picked = id
+	picture.queue_redraw()
 	var many: int = v["raise"]["anchors"].size() if raising else v["missing"].size()
 	count.text = "×%d" % many if many > 0 else ""
 	Kit.clear(price_row)

@@ -7,9 +7,9 @@ const RELEASE := 1
 ## Features and building kinds that wait for a later release (key -> release).
 const LATER := {"army": 2, "barracks": 2, "armoury": 2, "gunsmith": 2, "expeditions": 2, "chains": 2, "patrol": 2, "escort": 2, "visitors": 2, "frontier": 3}
 ## Buildings formerly hidden by population tier.
-const BY_TIER := ["quarry", "flax_field", "loom", "bakery", "brickworks", "tailor"]
+const BY_TIER := ["quarry", "flax_field", "loom"]
 ## V2 goods -> the building that makes them.
-const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "bread": "bakery", "bricks": "brickworks", "clothes": "tailor", "gun_parts": "gunsmith"}
+const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "bread": "farm", "bricks": "kiln", "clothes": "loom", "gun_parts": "gunsmith"}
 
 ## Goods only a skill can make; their recipe has the same id.
 const SKILL_GOODS := ["steel", "furniture"]

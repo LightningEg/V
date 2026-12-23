@@ -49,7 +49,6 @@ func act(sim) -> void:
 		return
 	_learn(sim)
 	_orders(sim)
-	_choose_recipes(sim)
 	if sim.site_ids().size() < 2:
 		_grow(sim)
 	if bot.get_ref().clearing_state == "done" and sim.clock.day_index() >= _clear_day + 3:
@@ -125,25 +124,6 @@ func _orders(sim) -> void:
 		var status: Dictionary = view["status"]
 		if status["kind"] in ["send", "make_trader"] and int(sim.job_counts()["trader"]) < maxi(1, sim.workers.size() / PEOPLE_PER_TRADER) + (1 if status["kind"] == "send" else 0):
 			_send(sim, {"cmd": "order", "action": "route", "id": id, "trader": int(status["trader"])})
-
-## Goods that need a skill (steel, furniture) are made only where the player chose them: one machine is switched
-## while an order or a skill wants the good, or for good when the town has a second machine of that kind.
-func _choose_recipes(sim) -> void:
-	for r in sim.config["content"]["recipes"]["recipes"]:
-		if not r.has("skill") or r.has("replaces") or not sim.skills.recipe_open(str(r["id"])):
-			continue
-		var good := str(r["outputs"].keys()[0])
-		var kind: String = sim.village_orders._maker_of(str(r["station"]))
-		var first := str(sim.settlement.spec(kind)["recipes"][0])
-		if sim.config["content"]["recipes"]["recipes"].any(func(other): return str(other["id"]) == first and other["outputs"].has(good)):
-			continue # only another way to make the same good
-		var all: Array = sim.station_ids().filter(func(sid): return sim.stations[sid].kind == kind)
-		var makers: Array = all.filter(func(sid): return sim.stations[sid].recipe_id == str(r["id"]))
-		var wanted: bool = all.size() > 1 or sim.village_orders.wanted_goods().has(good) or _wants_goods.has(good)
-		if wanted and makers.is_empty() and not all.is_empty():
-			_send(sim, {"cmd": "jobs", "action": "recipe", "station": all.back(), "recipe": r["id"]})
-		elif not wanted and not makers.is_empty():
-			_send(sim, {"cmd": "jobs", "action": "recipe", "station": makers[0], "recipe": first})
 
 ## The hero's part: open the stalls one by one, and bring order goods by hand. INF = nothing to carry or open.
 func hero_goal(sim) -> Vector3:

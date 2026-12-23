@@ -51,7 +51,7 @@ static func something_waits(sim) -> bool:
 	for w in sim.workers:
 		if w.health_status == "healthy" and str(w.wait_reason) != "":
 			return true
-	for id in sim.station_ids():
+	for id in sim.machine_ids():
 		if str(sim.stations[id].state) in ["waiting_input", "output_full", "stock_reached"]:
 			return true
 	return false

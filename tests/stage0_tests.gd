@@ -92,22 +92,6 @@ func _run() -> void:
 	world._update_hud()
 	world._update_risk_visuals()
 
-	# --- door discs only while building
-	world.sim.inventory.receive_worker("wood", 24)
-	world.sim.inventory.receive_worker("scrap", 16)
-	var cell: Vector2i = Placement.starting_spot(world.sim, "depot", false, []).get("cell", Vector2i(-1, -1))
-	check(cell.x >= 0 and world.settlement.place("depot", cell, false, []), "a depot stands for the door-disc check (%s)" % world.settlement.last_result)
-	world._rebuild_buildings()
-	await process_frame
-	var discs := get_nodes_in_group("building_entry_discs").filter(func(d): return not d.is_queued_for_deletion())
-	check(discs.size() >= 1 and discs.all(func(d): return not d.visible), "building door discs are hidden outside build mode (%d discs)" % discs.size())
-	check(world.begin_build_mode("depot"), "build mode opens")
-	world._update_hud()
-	check(discs.all(func(d): return d.visible), "door discs show while placing a building")
-	world.cancel_build_mode()
-	world._update_hud()
-	check(discs.all(func(d): return not d.visible), "and hide again after")
-
 	# --- B6: the storage pop-up shows what can be spent; its card names what is kept
 	hud.open_inventory("stock", "wood")
 	var wood_total: int = int(world.town_stock()["wood"])

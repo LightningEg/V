@@ -127,7 +127,7 @@ func _build_cards() -> void:
 	var words := ""
 	for child in panel.card_parts["sawmill"]["recipe"].find_children("*", "Label", true, false):
 		words += child.text + " "
-	check(words == "2 wood → 1 planks ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
+	check(words == "2 wood → 1 planks · L3 ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
 	var sawmill: Dictionary = panel.card_parts["sawmill"]
 	check(not sawmill["details"].visible, "details stay folded")
 	sawmill["more"].pressed.emit()

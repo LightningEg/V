@@ -73,13 +73,13 @@ func weapon() -> Dictionary:
 	return weapon_of(int(worn["weapon"]))
 
 func weapon_of(id: int) -> Dictionary:
-	var out := {"kind": "fists", "look": "slash", "damage": 7, "reach": 1.7, "arc": 110, "windup": 0.12, "recover": 0.4, "ammo": 0, "push": 0.6, "item": 0}
+	var out := {"kind": "fists", "look": "slash", "damage": 5, "reach": 1.7, "arc": 110, "windup": 0.12, "recover": 0.4, "ammo": 0, "push": 0.6, "item": 0}
 	if not items.has(id):
 		return out
 	var r := item_rule(id)
 	if int(r["ammo"]) > 0 and sim.strategy.ammo_total() <= 0:
 		out["kind"] = "club"
-		out["damage"] = 9
+		out["damage"] = 7
 		return out
 	out = r.duplicate()
 	out["kind"] = str(items[id]["kind"])

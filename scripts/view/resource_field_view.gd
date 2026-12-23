@@ -245,7 +245,11 @@ func refresh(sim) -> void:
 
 	for id in _where:
 		for row in _where[id]:
-			row.append(per_part[row[0]][row[1]])
+			var still: Transform3D = per_part[row[0]][row[1]]
+			if sim.fields.cut.has(id):
+				still = _leaning(id, still)
+				(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], still)
+			row.append(still)
 	for id in _ghosts.keys():
 		if _alive.has(id):
 			_empty(id)
@@ -253,10 +257,23 @@ func refresh(sim) -> void:
 			_unghost(id)
 
 ## A blow with an axe, a pick or a hand: the whole thing shakes for a moment.
-func hit(id: String, place: int = 0) -> void:
+func hit(id: String, place: int = 0, cut := false) -> void:
+	if cut and _where.has(id):
+		_bend(id)
 	_turn[id] = ONE_BY_ONE * place
 	if _where.has(id):
 		_shaking[id] = SHAKE
+
+## Cut once: it leans and stays so until the next swing takes it.
+const LEANS := 0.16
+func _bend(id: String) -> void:
+	for row in _where[id]:
+		row[2] = _leaning(id, row[2])
+
+static func _leaning(id: String, still: Transform3D) -> Transform3D:
+	var foot := Vector3(still.origin.x, 0.0, still.origin.z)
+	var way := Vector3.RIGHT.rotated(Vector3.UP, float(absi(hash(id)) % 628) / 100.0)
+	return Transform3D(Basis(way, LEANS), foot) * Transform3D(Basis(), -foot) * still
 
 ## Where a part stands `left` seconds before the shaking ends; it sways about its foot.
 static func shaken(still: Transform3D, left: float) -> Transform3D:

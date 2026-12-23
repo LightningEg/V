@@ -133,6 +133,8 @@ static func source_words(content: Dictionary, good: String, sim = null) -> Strin
 ## A good no open recipe makes: "trade or Smelter with a skill".
 static func _other_source(content: Dictionary, good: String) -> String:
 	for r in content["recipes"]["recipes"]:
+		if r.has("line") and r["outputs"].has(good):
+			return "trade or a level %d %s" % [int(r["line"]), name_of(content, ProductionMap.building_for_station(content, str(r["station"])))]
 		if r.has("skill") and r["outputs"].has(good):
 			return "trade or %s with a skill" % name_of(content, ProductionMap.building_for_station(content, str(r["station"])))
 	return "trade"
@@ -167,17 +169,13 @@ static func details(content: Dictionary, kind: String) -> Array:
 		out.append("%s comes from: %s" % [ProductionMap.good_name(content, str(good)), source_words(content, str(good))])
 	for good in record.get("outputs", {}):
 		out.append("%s is for: %s" % [ProductionMap.good_name(content, str(good)), use_words(content, str(good))])
-	for id in spec(content, kind).get("recipes", []).slice(1):
-		if str(id).contains("pack"):
-			out.append("Can also make packs: pick the recipe on its card")
-			break
-	var taught: PackedStringArray = []
 	for id in spec(content, kind).get("recipes", []):
-		var product := str(Content.recipe(content, str(id))["outputs"].keys()[0])
-		if Content.recipe(content, str(id)).has("skill") and not record["outputs"].has(product):
-			taught.append(ProductionMap.good_name(content, product).to_lower())
-	if not taught.is_empty():
-		out.append("With a skill it also makes " + ", ".join(taught))
+		var further := Content.recipe(content, str(id))
+		if further.has("line"):
+			var from: PackedStringArray = []
+			for good in further["inputs"]:
+				from.append(ProductionMap.good_name(content, str(good)).to_lower())
+			out.append("Level %d adds a line: %s from %s" % [int(further["line"]), ProductionMap.good_name(content, str(further["outputs"].keys()[0])).to_lower(), " and ".join(from)])
 	if not record.is_empty():
 		out.append(rate_line(content, kind))
 	var who := worker_line(content, kind)
@@ -203,6 +201,10 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
 	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
 		parts.insert(0, "runs by itself" if float(before.get("auto", 0.0)) <= 0.0 else "runs %s× as fast by itself" % _number(float(l["auto"])))
+	for id in spec(content, kind).get("recipes", []):
+		var opened := Content.recipe(content, str(id))
+		if int(opened.get("line", 0)) == at:
+			parts.insert(0, "also makes " + ProductionMap.good_name(content, str(opened["outputs"].keys()[0])).to_lower())
 	if str(spec(content, kind).get("role", "")) == "defence":
 		if float(l.get("range", 0)) > float(before.get("range", 0)):
 			parts.append(("burns %s m around, hotter" if str(l.get("look", "")) == "fire" else "shoots %s m far, harder and faster") % _number(float(l["range"])))

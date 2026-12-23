@@ -152,7 +152,7 @@ func _items() -> void:
 	check(hp - sim.hero.hp == 15, "a vest takes a quarter of a hit")
 	var blade := int(sim.gear.worn["weapon"])
 	sim.gear.use(blade, 100000)
-	check(sim.gear.broken(blade) and sim.gear.weapon()["damage"] == 8 and sim.gear.items.has(blade), "a worn-out machete stays and hits for half")
+	check(sim.gear.broken(blade) and sim.gear.weapon()["damage"] == 5 and sim.gear.items.has(blade), "a worn-out machete stays and hits for half")
 	var cost: Dictionary = sim.gear.repair_cost(blade)
 	check(cost == {"metal": 1, "planks": 1} and sim.apply({"cmd": "gear", "action": "repair", "id": blade})["ok"] and sim.gear.left(blade) == 1.0, "materials make it as new, at half the price")
 	sim.apply({"cmd": "gear", "action": "buy", "kind": "rifle"})

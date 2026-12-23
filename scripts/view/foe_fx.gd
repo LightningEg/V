@@ -179,3 +179,21 @@ func stomp(at: Vector3, radius: float) -> void:
 		var a := TAU * float(i) / 7.0
 		Fx.puff(self, Vector3(at.x + cos(a) * radius * 0.62, 0.12, at.z + sin(a) * radius * 0.62), Color("#b3a78c"), 8, 0.2, 2.6, 0.7)
 	Fx.puff(self, Vector3(at.x, 0.2, at.z), Color("#7d7365"), 12, 0.16, 4.2, 0.7)
+
+func blast(at: Vector3, radius: float) -> void:
+	_stay(at, radius, WAVE, Color(1.0, 0.8, 0.35, 0.95), 0.34)
+	_stay(at, radius * 0.9, STAIN, Color(0.2, 0.13, 0.1, 0.7), 1.8)
+	Fx.puff(self, Vector3(at.x, 0.4, at.z), Color("#ff9a2e"), 16, 0.2, 5.0, 0.45)
+	Fx.puff(self, Vector3(at.x, 0.5, at.z), Color("#4b3b35"), 12, 0.22, 2.4, 0.9)
+
+func howl(at: Vector3, radius: float) -> void:
+	_stay(at, radius, WAVE, Color(1.0, 0.3, 0.25, 0.7), 0.6)
+	_stay(at, radius * 0.55, WAVE, Color(1.0, 0.45, 0.35, 0.8), 0.45)
+
+func hatch(at: Vector3, radius: float) -> void:
+	_stay(at, radius, STAIN, Color(0.8, 0.4, 0.6, 0.7), 1.4)
+	Fx.puff(self, Vector3(at.x, 1.2, at.z), Color("#ee9cc0"), 16, 0.16, 3.4, 0.6)
+
+## Under one who is driven on: a red glow on the ground.
+func fury(at: Vector3, radius: float) -> void:
+	_mark(at, radius, STAIN, 0.2, Color(1.0, 0.2, 0.1, 0.42), 0.37)

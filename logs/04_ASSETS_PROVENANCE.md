@@ -112,3 +112,11 @@ The eleven landmarks (`scripts/view/look/landmarks.gd`) are original low-poly me
 ### 2026-12-22 · Weapons, fire tower and cannon tower
 
 The spear, war hammer, long rifle and the new shotgun and rifle (`scripts/view/look/hand_tools.gd`), the fire tower and cannon tower (`scripts/view/look/buildings/`), and the streaks, dust rings, flames and shells (`scripts/view/arms_fx.gd`) are original low-poly shapes made in code. The sounds for the smash, long rifle, cannon and fire are generated in `scripts/ui/slice_sound.gd`. The icons `machete`, `spear`, `war-hammer`, `shotgun`, `rifle`, `long-rifle`, `hit-arc`, `hit-line`, `hit-around`, `hit-fan` and `hit-through` in `assets/ui/icons/ui/` were drawn for this project. The two pictures in `assets/ui/thumbs/` are renders of the game's own models (`tools/assets/render_build_thumbnails.gd`). No third-party source.
+
+### 2026-12-23 · Shield bearer, Burster, Howler, Rammer, Brood mother
+
+What they wear (`scripts/view/look/foe_look.gd`) and their marks on the ground are original low-poly shapes made in code. Their five icons in `assets/ui/icons/enemies/` were drawn for this project. The howl is generated in `scripts/ui/slice_sound.gd`. The skill icon `axe` is from Lucide (lucide-static 1.89.0, ISC, same license text).
+
+### 2026-12-23 · What lies about on each land
+
+Logs, toadstools, tyres, plates, hay, fences, flat stones and cairns (`scripts/view/look/land_dress.gd`) and the four ground patterns (`look_pass.gd`) are original, made in code.

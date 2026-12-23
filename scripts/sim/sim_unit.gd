@@ -37,6 +37,12 @@ var walk_goal := Vector3.INF
 var bounds := Rect2()
 ## Where a spit or a stomp will land, fixed when the wind-up begins: whoever walks out of it is not hit.
 var aims: Array = []
+## Seconds a howl still drives it on.
+var fury := 0.0
+## How often a brood mother has let some out.
+var broods := 0
+## Whom a charge has run over already (each is hit once).
+var ran_over: Array = []
 ## Goods a looter carries off: good -> units.
 var loot: Dictionary = {}
 ## One of a band (a few that come by now and then), and the seconds until it has enough and walks off.
@@ -103,6 +109,7 @@ func tick(delta: float) -> bool:
 	flash = maxf(0.0, flash - delta)
 	calm = minf(calm + delta, 99.0)
 	think -= delta
+	fury = maxf(0.0, fury - delta)
 	steady = maxf(0.0, steady - delta)
 	walk_timer -= delta
 	if push.length_squared() > 0.0001:

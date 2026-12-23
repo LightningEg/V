@@ -1,5 +1,5 @@
 extends RefCounted
-## Walls by side on the screen: the bar with four sides, the line as see-through pieces on the ground (green: its
+## Walls by side on the screen: one side of one square of land at a time, picked on the ground or in the bar; the line as see-through pieces on the ground (green: its
 ## goods are here, amber: it waits for them), the camera over that side. The model is sim_walls.gd; nothing is placed
 ## or set aside before the button is tapped.
 const Walls = preload("res://scripts/sim/sim_walls.gd")
@@ -8,12 +8,15 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const READY := Color(0.55, 1.0, 0.65, 0.8)
 const LATER := Color(1.0, 0.78, 0.3, 0.8)
 var world
-var side := "north"
+## Id of the picked side (sim_walls.list).
+var side := ""
 ## What the last tap on Build started, for one Undo.
 var last: Array = []
 var last_side := ""
 var _root: Node3D
-var _views: Dictionary = {}
+var _view: Dictionary = {}
+var _list: Array = []
+var _states: Dictionary = {}
 var _made_of: Array = []
 var _ghost_of: Array = []
 var _own_size := 0.0
@@ -29,11 +32,12 @@ func begin() -> bool:
 		world.notice = "Build mode is unavailable here."
 		return false
 	world.set_management(false)
+	world.selection = {}
+	world._refresh_selection()
 	world.build_mode.active = true
 	world.build_mode.siding = true
 	world.build_mode.kind = "wall"
 	world.build_mode.panel.hide()
-	world.build_mode.trip_tag.hide()
 	world.build_mode.side_bar.show()
 	world._auto_suggest_placement = false
 	world.player.input_locked = true
@@ -45,11 +49,15 @@ func begin() -> bool:
 	if world.overview.active and world._overview_size_before <= 0.0:
 		world._overview_size_before = world.overview.size
 	_made_of = []
-	_look()
-	# The side with the most still open.
-	for one in Walls.SIDES:
-		if _views[one]["missing"].size() > _views[side]["missing"].size():
-			side = one
+	_list = Walls.list(world.settlement)
+	_states = Walls.states(world.settlement)
+	# The nearest one that is still open; without any, the nearest.
+	var near: Array = _list.filter(func(one): return _states[one["id"]] == "")
+	side = _nearest(near if not near.is_empty() else _list, world.sim.hero.position)
+	if side == "":
+		world.cancel_build_mode()
+		world.notice = "No open side"
+		return false
 	refresh()
 	_frame()
 	world._update_camera()
@@ -68,20 +76,41 @@ func end() -> void:
 func pick(one: String) -> void:
 	side = one
 	refresh()
-	_frame()
+	# The ground stays still under the finger; only a side that is off the screen is brought in.
+	if not picked().is_empty():
+		var e := _ends(picked())
+		var middle: Vector2 = (e[0] + e[1]) * 0.5
+		world._look_there(Vector3(middle.x, 0.0, middle.y))
 
-## A tap on the ground picks the side whose line is nearest.
-func tap(point: Vector3) -> void:
-	var cell: Vector2i = world.settlement.cell_at(point)
-	var best := side
+func picked() -> Dictionary:
+	for one in _list:
+		if one["id"] == side:
+			return one
+	return {}
+
+## Both ends of a side on the ground.
+func _ends(one: Dictionary) -> Array:
+	var town = world.settlement
+	var low: Vector2 = town.cell_rect(one["section"] * town.SECTION).position
+	var at := low + Vector2(8, 8) + Vector2(one["way"]) * 8.0
+	var along := Vector2(absf(one["way"].y), absf(one["way"].x)) * 8.0
+	return [at - along, at + along]
+
+func _nearest(sides: Array, point: Vector3) -> String:
+	var best := ""
 	var away := INF
-	for one in Walls.SIDES:
-		for lane in Walls.edge(world.settlement, Walls.SIDES[one]):
-			var d: float = (lane["cell"] - cell).length_squared()
-			if d < away:
-				away = d
-				best = one
-	pick(best)
+	var at := Vector2(point.x, point.z)
+	for one in sides:
+		var e := _ends(one)
+		var d := Geometry2D.get_closest_point_to_segment(at, e[0], e[1]).distance_to(at)
+		if d < away - 0.01:
+			away = d
+			best = one["id"]
+	return best
+
+## A tap on the ground picks the side of the square whose line is nearest.
+func tap(point: Vector3) -> void:
+	pick(_nearest(_list, point))
 
 func command(action: String) -> void:
 	match action:
@@ -90,8 +119,8 @@ func command(action: String) -> void:
 		"wall", "gate":
 			world.begin_build_mode(action)
 		"place":
-			var raising: bool = _views[side]["missing"].is_empty()
-			world.strategy_command("raise_side" if raising else "wall_side", side, Walls.SIDES[side])
+			var raising: bool = _view["missing"].is_empty()
+			world.strategy_command("raise_side" if raising else "wall_side", side, picked()["way"])
 			refresh()
 		"undo":
 			take_back()
@@ -101,7 +130,7 @@ func placed(anchors: Array) -> void:
 	last = anchors.duplicate()
 	last_side = side
 	var mine := last
-	world.hud.toast.push_action("%s side ×%d" % [Kit.words(side), anchors.size()], "Undo",
+	world.hud.toast.push_action("%s side ×%d" % [Kit.words(side.get_slice("_", 2)), anchors.size()], "Undo",
 		func(): if last == mine: take_back(),
 		func() -> bool: return last == mine and can_undo())
 
@@ -126,8 +155,10 @@ func _state() -> Array:
 	return [town.revision, town.plans.size(), town.sites.size(), town.buildings.size(), have, side, last_side == side and can_undo()]
 
 func _look() -> void:
-	for one in Walls.SIDES:
-		_views[one] = Walls.view(world.sim, Walls.SIDES[one])
+	_list = Walls.list(world.settlement)
+	_states = Walls.states(world.settlement)
+	if picked().is_empty():
+		side = _nearest(_list, world.sim.hero.position)
 
 ## Once a frame while the bar is open; works only when something changed.
 func refresh() -> void:
@@ -138,28 +169,43 @@ func refresh() -> void:
 		return
 	if _made_of.is_empty() or now.slice(0, 4) != _made_of.slice(0, 4):
 		_look()
+	var one := picked()
+	if one.is_empty(): # all the valley is yours
+		world.cancel_build_mode()
+		return
+	_view = Walls.view(world.sim, one["way"], one["section"])
+	now = _state()
 	_made_of = now
-	world.build_mode.side_bar.show_side(side, _views, world.settlement.owned.keys(), now[4], now[6])
+	world.build_mode.side_bar.show_side(side, _view, _list, _states, world.settlement.owned.keys(), now[4], now[6])
 	_ghosts(now[4])
 
 func _ghosts(have: Dictionary) -> void:
 	var left := have.duplicate()
 	var rows: Array = []
-	for piece in _views[side]["missing"]:
+	for piece in _view["missing"]:
 		var price: Dictionary = world.settlement.price(piece["kind"], piece["anchor"])
 		var ready := price.keys().all(func(g): return int(left.get(g, 0)) >= int(price[g]))
 		if ready:
 			for g in price:
 				left[g] -= int(price[g])
 		rows.append([piece["kind"], piece["anchor"], ready])
-	if rows == _ghost_of and _root != null:
+	var shown := [rows, side, _states]
+	if shown == _ghost_of and _root != null:
 		return
-	_ghost_of = rows
+	_ghost_of = shown.duplicate(true)
 	if _root != null:
 		_root.queue_free()
 	_root = Node3D.new()
 	_root.name = "SideGhost"
 	world.add_child(_root)
+	# The other sides that are still open are lines on the ground: tap one.
+	for one in _list:
+		if one["id"] == side or _states[one["id"]] == "":
+			var e := _ends(one)
+			var middle: Vector2 = (e[0] + e[1]) * 0.5 - Vector2(one["way"]) * 1.0
+			var long: Vector2 = (e[1] - e[0]).abs()
+			var mine: bool = one["id"] == side
+			world._box(_root, "Line_" + one["id"], Vector3(maxf(long.x - 1.0, 0.5), 0.05, maxf(long.y - 1.0, 0.5)), Vector3(middle.x, 0.04, middle.y), Color(0.5, 0.95, 0.85, 0.7) if mine else Color(1.0, 0.84, 0.37, 0.6))
 	var tints := {}
 	for ready in [true, false]:
 		tints[ready] = StandardMaterial3D.new()
@@ -190,13 +236,12 @@ func _ghosts(have: Dictionary) -> void:
 func _frame() -> void:
 	if not world.overview.active:
 		return
-	var line: Array = Walls.edge(world.settlement, Walls.SIDES[side]).map(func(lane): return world.settlement.cell_rect(lane["cell"]))
-	if line.is_empty():
+	var one := picked()
+	if one.is_empty():
 		return
-	var area: Rect2 = line[0]
-	for rect in line:
-		area = area.merge(rect)
-	area = area.merge(Rect2(world.settlement.HQ.x - 2.0, world.settlement.HQ.z - 2.0, 4.0, 4.0)).grow(3.0)
+	var e := _ends(one)
+	var area := Rect2(e[0], Vector2.ZERO).expand(e[1])
+	area = area.expand(area.get_center() - Vector2(one["way"]) * 16.0).grow(5.0) # that square
 	var screen: Vector2 = world.get_viewport().get_visible_rect().size
 	var top: float = world.hud.hud_bottom()
 	var bottom: float = screen.y - maxf(world.build_mode.side_bar.size.y, 240.0) - 16.0

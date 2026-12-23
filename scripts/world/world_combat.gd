@@ -253,6 +253,8 @@ func frame(delta: float) -> void:
 	var hero = sim.hero
 	if hero.hp < hero.max_hp and hero.hp > 0:
 		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
+	for f in sim.combat.fuses: # a Burster that fell goes off in a moment
+		foe_fx.ring(f["at"], f["blast"], 1.0 - f["left"] / sim.combat.FUSE)
 	_frame_towers(delta)
 	_frame_buildings(delta, rows)
 	foe_fx.finish(delta)
@@ -358,6 +360,8 @@ func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
 			if str(rule["attack"]) == "lob" and u > FighterView.SPAT:
 				foe_fx.glob(view.mouth(i), at, (u - FighterView.SPAT) / (1.0 - FighterView.SPAT), 0.2 if unit.aims.size() == 1 else 0.27)
 			i += 1
+	if sim.combat.furious(unit): # driven on by a howl, or badly hurt and mad
+		foe_fx.fury(view.global_position, unit.radius + 0.35)
 	_mark_edge(unit, view.global_position, bool(rule.get("boss", false)), view.height * 0.5)
 	if view.stepped and view.height > 2.4:
 		fx.chips(view.global_position + Vector3(0, 0.1, 0), DUST, 6, 0.12, 1.5, 0.6)
@@ -406,6 +410,19 @@ func _burst(event: Dictionary) -> void:
 		world.camera_kick(0.16 * near)
 		if near > 0.0:
 			world.sound.feedback("boom", at)
+	elif str(event["look"]) == "blast":
+		foe_fx.blast(at, radius)
+		world.camera_kick(0.12 * near)
+		if near > 0.0:
+			world.sound.feedback("boom", at)
+	elif str(event["look"]) == "howl":
+		foe_fx.howl(at, radius)
+		if near > 0.0:
+			world.sound.feedback("howl", at)
+	elif str(event["look"]) == "brood":
+		foe_fx.hatch(at, radius)
+		if near > 0.0:
+			world.sound.feedback("splat", at)
 	else:
 		foe_fx.splash(at, radius)
 		if near > 0.0:
@@ -844,7 +861,10 @@ func apply_event(event: Dictionary) -> bool:
 			_hero_impact(event)
 		"infected_hit":
 			var at: Vector3 = event["position"]
-			fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
+			if event.get("stopped", false): # sparks off the shield
+				fx.chips(_chest(at), Color("#ffe9a8"), 5, 0.05, 3.2, 0.3)
+			else:
+				fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
 			world.sound.feedback("hit", at)
 			if event["killed"]:
 				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)

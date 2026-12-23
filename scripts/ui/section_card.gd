@@ -66,12 +66,14 @@ static func facts(sim, s: Vector2i) -> Array:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
 	# What owning it is good for: the good its people bring in faster, and the machines that like it here.
 	var type: String = sim.land.type_of(s)
-	if s != sim.land.HQ and sim.land.LAND_GOOD.has(type):
-		out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#b6e0a2")})
+	if s != sim.land.HQ and sim.land.HOME_OF.has(type):
+		if sim.land.LAND_GOOD.has(type):
+			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#b6e0a2")})
 		var liked: Array = sim.land.HOME_OF[type].slice(0, 2).map(func(k): return str(sim.settlement.spec(k).get("name", k)))
 		out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(liked), roundi((sim.land.HOME_WORK - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
-	elif s != sim.land.HQ and type == "open":
-		out.append({"icon": "hammer", "text": "Room to build"})
+	var own: Dictionary = sim.land.trait_of(s)
+	if not own.is_empty():
+		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#ffe4a8")})
 	if sim.raids.enabled and not sim.settlement.owned.has(s): # more land draws more of them
 		out.append({"icon": "skull", "text": "+%d" % sim.raids.price_of_land(), "tint": Color("#ff9a84")})
 	var p: Dictionary = sim.land.place_at(s)
@@ -177,7 +179,7 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	if round_trip < 0.0 and seen:
 		round_trip = Hubs.round_trip(sim, Valley.section_center(s))
 	var far: bool = round_trip > Hubs.ring_seconds(world.config)
-	var model := {"title": "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else [], "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": str(info[0]).to_upper() if seen and not town.land.trait_of(s).is_empty() else "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else [], "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if town.owned.has(s):
 		model["badge"] = "Yours"
 		if far:

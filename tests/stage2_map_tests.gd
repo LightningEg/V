@@ -312,7 +312,7 @@ func _tier_gating() -> void:
 	var world := fresh()
 	await process_frame
 	var shown := _cards_shown(world)
-	for kind in ["quarry", "flax_field", "loom", "bakery", "brickworks", "tailor"]:
+	for kind in ["quarry", "flax_field", "loom", "farm"]:
 		check(shown.has(kind) and shown[kind], "Survivors can see requirements for %s" % kind)
 	for kind in ["gunsmith", "barracks", "armoury"]:
 		check(not shown.has(kind), "%s has no Build card in R1" % kind)
@@ -321,9 +321,7 @@ func _tier_gating() -> void:
 		world.settlement.tier = tier
 		world.sim.housing.settlement_tier = tier
 		shown = _cards_shown(world)
-		for kind in ["quarry", "flax_field", "loom", "bakery"]:
-			check(shown[kind], "%s: the %s card shows" % [tier.capitalize(), kind])
-		for kind in ["brickworks", "tailor"]:
+		for kind in ["quarry", "flax_field", "loom", "farm"]:
 			check(shown[kind], "%s: the %s card shows" % [tier.capitalize(), kind])
 		for kind in ["gunsmith", "barracks", "armoury"]:
 			check(not ReleaseGate.building_shown(world.sim, kind), "%s: %s stays hidden (R2)" % [tier.capitalize(), kind])

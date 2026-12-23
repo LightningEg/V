@@ -59,11 +59,15 @@ func _look(sim) -> void:
 static func resting(w) -> bool:
 	return w.health_status == "healthy" and w.cargo == 0 and w.job.is_empty() and not w.sheltered and w.state in ["idle", "waiting", "going_home", "target met"]
 
+## At work or asleep at a door. When something is built there the door moves, and they with it.
+static func at_door(w) -> bool:
+	return w.health_status == "healthy" and w.state in ["operating", "building", "sleeping"]
+
 ## Something was just planned or built where people stood waiting: they take the step beside it at once, so nobody
 ## stands in a wall and no save is ever made of that.
 static func step_aside(sim) -> void:
 	for w in sim.workers:
-		if resting(w) and not sim.settlement.gets_home(w.position):
+		if (resting(w) or at_door(w)) and not sim.settlement.gets_home(w.position):
 			w.position = sim.settlement.open_point_near(w.position)
 			if w.state == "going_home":
 				w.route.clear()

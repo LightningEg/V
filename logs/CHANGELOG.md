@@ -1001,3 +1001,40 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Checks changed:** walls in fixtures stand at the edge now, or are put down as an older town; strength checks read the new formula; towers may be taller and have more triangles (bastion).
 - **Still failing, known before:** `attack_tests` 67/68 (expects the wave warning that was removed on request), `ui_tests` stops one block on a script error (the old "more" button of the quick strip).
 - **Not run or not known:** the full gate; a phone; a player who expands fast.
+
+## 2026-12-23 — Walls for one side of one square, gates and towers on walls that are not finished (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01.
+- **Cause of "gates do not work" (found by placing them through the real screens):** a gate or tower was refused on a wall under construction or only planned ("stands here"), which is every wall right after a side was built; a tap that was not exactly on the edge row was refused; the outline and the green places lay below walls and scaffolds; the search for shorter trips could move the outline to another place.
+- **Now:** any tap puts the outline on the nearest place at the edge; outline and green lie on top of walls; no trip advice for defence. Cancelling what waits on a wall keeps the half price of a fallen wall below it.
+- **Evidence (desktop headless, software GL for pictures):** `edge_tests` 57/57 (22 new), `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_fight_tests` 65/65, `save_long_tests` 35/35, `rhythm_walls_tests` 27/27, `look_levels_tests` 16/16.
+- **Checks changed:** the wall screen check in `round2_build_tests` picks one side of one square.
+- **Not run or not known:** the full gate, bot runs, a phone.
+
+## 2026-12-23 — Two swings, softer blows, three new infected and two new bosses (branch `claude/gifted-faraday-dg318v`, schema 36, new fields optional)
+- **Owner:** quote in 05. Rules in 01, numbers in 02, code in 03.
+- **Evidence (desktop headless, software GL for pictures):** `foes_tests` 27/27 (new, in the gate and CI lists), `round2_core_tests` 30/30, `polish_fight_tests` 65/65, `polish_waves_tests` 66/66, `edge_tests` 57/57, `friendly_ui_tests` 45/45, `save_long_tests` 35/35, `rhythm_walls_tests` 27/27. Pictures of all five and of a cut vein looked at. Three bot runs of 30 minutes (lands 1, 4, 6, defend): six waves, all won, nothing lost, hero never knocked out; Sharp axe learned at minute 18 and 25 in two of them. The bot meets waves with towers and guards, so these runs do not show how hard it is for a player who fights alone.
+- **Checks changed:** gathering checks swing twice; a worn-out machete hits for 5; the wave check with several pushes runs at minute 30; one check walks past with Sharp axe, a new one straight through without.
+- **Failing before and after (compared with `a48b288`):** `attack_tests` 1, `play_flow_tests` 8, `polish_tests` 2, `p32_tests` 8, `p4_tests` 1, `run_tests` 12 (old numbers and starting spots). `coherence_tests` stops on a script error and was not compared.
+- **Not run or not known:** the full gate; a phone; nobody has listened to the howl; how hard the new bosses are for a person.
+
+## 2026-12-23 — Product lines instead of swapping, lands with a character, slower people, guards split up (branch `claude/gifted-faraday-dg318v`, schema 36, new fields optional)
+- **Owner:** quotes in 05. Rules in 01, numbers in 02, code in 03, art in 04.
+- **Fixed on the way:** claimed land lost its colour and looked the same everywhere.
+- **Evidence (desktop headless, software GL for pictures):** `lines_tests` 41/41 (new, in the gate and CI lists; opens a save made by the version before and finds every good again), `round2_core_tests` 30/30, `round2_build_tests` 40/40, `foes_tests` 27/27, `edge_tests` 57/57, `friendly_ui_tests` 45/45, `save_long_tests` 35/35, `polish_waves_tests` 66/66, `polish_fight_tests` 65/65, `polish_start_tests` 84/84, `polish_words_tests` 103/103, `look_levels_tests` 16/16, `order_loop_tests` 32/32. Pictures of the four lands, the machine cards and the land cards looked at. Three bot runs of 30 minutes, see 02.
+- **Checks changed:** those that used the swap command, the three retired buildings or packs as products; wood bonus at most 2.0 (was 1.6).
+- **Failing before and after (compared with `0a65108`):** `automation_tests` 4, `orders_skills_tests` 6, `v2_tests` 4 (expects three levels; machines have five). `stage2_map_tests` stops on a script error in the map part, as noted earlier.
+- **Not run or not known:** the full gate; a phone; whether one machine is enough for a person with four or more lands (reckoned from its rate and the bots, who own few). `m5_tests` and `content_tests` may still name retired recipes or packs.
+
+## 2026-12-23 — The stick stays in its square, squares can be picked while building (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01.
+- **Causes found:** the floating "Round trip 9 s" was a button and took taps on the squares; the camera went to the outline on every tap and during a drag, so the ground slid under the finger; about a second after opening the outline moved to a shorter trip; a tap that trembled more than 10 px moved the map instead; an open land card stayed over the squares; the stick took every touch in the lower left (53% by 45% of the screen).
+- **Evidence (desktop headless, software GL for pictures):** `taps_tests` 19/19 (new, in the gate and CI lists; mouse events through the real screen), `mobile_tests` 12/12, `edge_tests` 57/57, `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_words_tests` 103/103, `polish_fight_tests` 65/65, `polish_runs_tests` 85/85, `r1_m2_tests` 76/76, `stage0_tests` 28/28. `stage1_tests`, `p6_demo`, `phase3_tests`, `phaseA_tests`, `play_flow_tests` print the same as before this change (they have old failures).
+- **Checks changed:** `mobile_tests` starts its drag in the middle of the square.
+- **Not run or not known:** the full gate; `milestone_b_tests` stops on a script error; two real fingers and a phone.
+
+## 2026-12-23 — No square is kept free for a door (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01, code in 03.
+- **Evidence (desktop headless):** `doors_tests` 27/27 (new, in the gate and CI lists: a door that moves three times with somebody at work, Warehouse, Drop point and its cart, 23 buildings side by side, 20 saves, one load), `edge_tests` 57/57, `round2_build_tests` 40/40, `save_long_tests` 35/35, `polish_words_tests` 103/103, `polish_start_tests` 84/84, `polish_waves_tests` 66/66, `many_sites_tests` 6/6, `rhythm_walls_tests` 27/27, `guard_tests` 27/27, `smooth_tests` 53/53, `lines_tests` 41/41, `taps_tests` 19/19. Two bot runs of 22 minutes (lands 1 and 4): both waves won, nothing lost.
+- **Checks changed:** the door marks check in `stage0_tests` is gone with the marks (23/23).
+- **Failing:** `speed_tests` 2 (expect the swing times from before the two-swing round).
+- **Not run or not known:** the full gate; a phone.

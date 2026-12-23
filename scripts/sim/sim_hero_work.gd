@@ -23,13 +23,26 @@ func gather_blocked(sim) -> bool:
 func gather_once(sim) -> int:
 	if gather_blocked(sim):
 		return 0
-	return _harvest(sim, taking(sim))
+	return _swing(sim, taking(sim))
+
+func _swing(sim, targets: Array) -> int:
+	if sim.strategy.swings() > 1 and sim.inventory.cargo_total() < sim.inventory.cargo_capacity:
+		# The first swing cuts it, the next one takes it. A cut stays, also while he walks on.
+		var fresh := targets.filter(func(t): return not sim.fields.cut.has(t["id"]))
+		if not fresh.is_empty():
+			for t in fresh:
+				sim.fields.cut[t["id"]] = true
+			sim.emit_event({"type": "hero_cut", "targets": fresh.map(func(t): return t["id"]), "kind": fresh[0]["kind"]})
+			targets = targets.filter(func(t): return not fresh.has(t))
+	return _harvest(sim, targets)
 
 ## What the next swing takes: the nearest one with its whole vein (Long arms: two of them).
 func taking(sim, targets: Array = selected(sim)) -> Array:
 	var out: Array = []
 	var had := {}
 	var swings: int = sim.strategy.swing_targets()
+	if sim.strategy.swings() > 1: # what is cut already comes first
+		targets = targets.filter(func(t): return sim.fields.cut.has(t["id"])) + targets.filter(func(t): return not sim.fields.cut.has(t["id"]))
 	for target in targets:
 		if had.has(target["id"]):
 			continue
@@ -83,6 +96,8 @@ static func work_target(sim):
 	var best := INF
 	for id in sim.station_ids():
 		var station = sim.stations[id]
+		if station.line_of != "": # the machine stands for all its lines
+			continue
 		if Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach) == INF:
 			continue
 		var distance := Layout.wall_distance(sim.hero.position, station.footprint, station.point)
@@ -174,6 +189,8 @@ static func station_shortfall(sim) -> Dictionary:
 	var want := {}
 	for sid in sim.station_ids():
 		var station = sim.stations[sid]
+		if station.paused or station.line_of != "": # further lines take what people bring, not the hero's bag
+			continue
 		for good in station.recipe_in:
 			var room: int = station.input_room_for(good) - sim.job_board.in_transit_to(good, "station", sid)
 			if room > 0:
@@ -387,10 +404,15 @@ func serve_buildings(sim) -> void:
 	var station = target
 	if station == null:
 		return
+	for line in sim.lines(station.id):
+		_serve(sim, line)
+
+## Put in what this line takes, take out what it made.
+static func _serve(sim, station) -> void:
 	var id: String = station.id
 	for good in station.recipe_in:
 		var carried: int = int(sim.inventory.cargo_snapshot().get(good, 0)) - for_orders(sim, good)
-		var room: int = station.input_room_for(good)
+		var room: int = station.input_room_for(good) if not station.paused else 0
 		if carried > 0 and room > 0:
 			var accepted: int = station.accept_input(good, mini(carried, room))
 			sim.inventory.remove_cargo(good, accepted)
@@ -447,4 +469,4 @@ func update_gather(sim, delta: float) -> void:
 	gather_elapsed += delta
 	if gather_elapsed >= interval:
 		gather_elapsed -= interval
-		_harvest(sim, taking(sim, targets))
+		_swing(sim, taking(sim, targets))

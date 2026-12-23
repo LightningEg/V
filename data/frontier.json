@@ -175,9 +175,7 @@
   },
   "find_blueprints": [
     "loom",
-    "bakery",
     "gunsmith",
-    "brickworks",
     "smelter",
     "farm"
   ],

@@ -4,6 +4,7 @@ const Combat = preload("res://scripts/core/combat_check.gd")
 const TYPES := ["forest", "scrap", "farm", "open"]
 const TAGS := ["farmland", "meadow", "hills"]
 const WHOLE := {"wood": 40, "scrap": 40, "food": 40, "store": 200}
+const TRAIT := {"units": [2, 3], "regrow": [1.0, 4.0], "chance": [0.01, 0.5], "faster": [1.0, 2.0], "price": [0.5, 1.0], "store": [1, 200], "reach": [1.0, 1.6]}
 const PLACE := {"every": [1, 100], "faster": [1.0, 3.0], "pays": [1.0, 2.0], "price": [0.3, 1.0], "ammo": [0, 200], "coins": [0, 1000]}
 
 static func _words(row: Dictionary, keys: Array) -> bool:
@@ -19,6 +20,17 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var data: Dictionary = content["land"]
 	if not data.get("regions") is Array or not data.get("places") is Dictionary or not data.get("arrivals") is Array or data["arrivals"].is_empty() or not data.get("home_mixes") is Array or data["home_mixes"].is_empty() or not data.get("outer") is Dictionary:
 		return "land: regions, places, arrivals, home_mixes and outer"
+	if not data.get("traits") is Dictionary:
+		return "land: traits"
+	for id in data["traits"]:
+		var t: Variant = data["traits"][id]
+		if not t is Dictionary or not _words(t, ["icon", "text"]) or not t.get("types") is Array or not t["types"].all(func(type): return TYPES.has(type)):
+			return "land.traits.%s: icon, text and types" % id
+		for key in TRAIT:
+			if t.has(key) and not Combat._num(t[key], TRAIT[key][0], TRAIT[key][1]):
+				return "land.traits.%s: %s" % [id, key]
+		if (t.has("find") and (not goods.has(t["find"]) or not t.has("chance"))) or (t.has("faster") and not t.get("kinds") is Array) or not TAGS.has(t.get("tag", "hills")):
+			return "land.traits.%s: what it does" % id
 	var seen := {}
 	var pool := {}
 	for r in data["regions"]:
@@ -27,6 +39,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		seen[r["id"]] = true
 		if not r.get("tags", []).all(func(tag): return TAGS.has(tag)) or not r.get("bonus", "wood") in ["wood", "scrap", "food"]:
 			return "land.regions.%s: tags and bonus" % r["id"]
+		if not data["traits"].has(r.get("trait")) or not data["traits"][r["trait"]]["types"].has(r["type"]) or r["text"] != data["traits"][r["trait"]]["text"]:
+			return "land.regions.%s: a trait of its type, and its text" % r["id"]
 		for key in WHOLE:
 			if not Combat._num(r.get(key, 0), 0, WHOLE[key]):
 				return "land.regions.%s: %s" % [r["id"], key]

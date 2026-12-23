@@ -10,11 +10,11 @@ const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 ## What comes from what (owner, 2026-12-23: "group the production chain together, here is what planks evolve, here is
 ## the scrap"): each raw good, what it becomes, and the buildings on that way, first step first.
 const CHAINS := [
-	{"raw": "wood", "goods": ["planks", "furniture", "fuel"], "buildings": ["sawmill", "kiln"]},
+	{"raw": "wood", "goods": ["planks", "furniture", "fuel", "bricks"], "buildings": ["sawmill", "kiln"]},
 	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["ammo_bench", "smelter", "workshop", "electronics_lab"]},
-	{"raw": "water", "goods": ["food", "bread", "medicine"], "buildings": ["well", "farm", "bakery", "herb_garden"]},
-	{"raw": "stone", "goods": ["bricks"], "buildings": ["quarry", "brickworks"]},
-	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom", "tailor"]},
+	{"raw": "water", "goods": ["food", "bread", "medicine"], "buildings": ["well", "farm", "herb_garden"]},
+	{"raw": "stone", "goods": [], "buildings": ["quarry"]},
+	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom"]},
 ]
 static var _in_order: Array = []
 
@@ -77,7 +77,7 @@ static func building_name(content: Dictionary, id: String) -> String:
 ## Recipes a skill opens count only once it is learned (needs `sim`), and one it replaced no longer counts.
 static func in_use(r: Dictionary, sim = null) -> bool:
 	if sim == null:
-		return not r.has("skill")
+		return not r.has("skill") or r.has("line")
 	return sim.skills.recipe_open(str(r["id"])) and not sim.skills.recipe_replaced(str(r["id"]))
 
 ## Who makes a good: [{type:"gather", from} | {type:"recipe", building, recipe, inputs, outputs, min_tier, seconds}].

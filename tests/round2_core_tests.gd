@@ -1,5 +1,5 @@
 extends "res://tests/rhythm_walls_tests.gd"
-## Owner, 2026-12-23: one swing takes a whole tree, bush or pile; what is used up grows again on a random empty cell of
+## Owner, 2026-12-23: two swings (one with Sharp axe) take a whole tree, bush or pile; what is used up grows again on a random empty cell of
 ## its land; building over it is allowed; blocked cells say what blocks them; the wave comes unannounced after 10-15
 ## minutes; lands help their own trade; machines go up to level 5.
 ## Simulation only; desktop / headless.
@@ -33,7 +33,14 @@ func _one_swing() -> void:
 		sim.inventory.cargo_capacity = 60
 		var had := int(sim.inventory.cargo_snapshot()[kind])
 		sim.hero_work.gather_once(sim)
-		check(not vein.any(func(x): return sim.fields.nodes.has(x)) and int(sim.inventory.cargo_snapshot()[kind]) == had + holds, "one swing takes the whole %s, and what stands in one vein with it (%d)" % [kind, vein.size()])
+		check(vein.all(func(x): return sim.fields.cut.has(x) and sim.fields.nodes.has(x)) and int(sim.inventory.cargo_snapshot()[kind]) == had, "the first swing cuts all of the %s" % kind)
+		var kept: Dictionary = sim.fields.snapshot()
+		check(sim.fields.valid_data(kept) and sim.fields.restore(kept) and vein.all(func(x): return sim.fields.cut.has(x)), "and that is saved")
+		sim.hero_work.gather_once(sim)
+		check(not vein.any(func(x): return sim.fields.nodes.has(x)) and int(sim.inventory.cargo_snapshot()[kind]) == had + holds, "the second takes the whole %s, and what stands in one vein with it (%d)" % [kind, vein.size()])
+	sim.skills.perks["g_axe"] = true
+	sim.skills._apply()
+	sim.inventory.cargo_capacity = 60
 	# A full bag leaves the rest where it is.
 	var tree := first_of(sim, "wood")
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total() - 1})
@@ -142,7 +149,7 @@ func _lands() -> void:
 	for s in Settlement.Valley.all_sections():
 		if land.type_of(s) == "forest":
 			forests[s] = true
-	check(wood == 1.0 and land.gather_bonus("wood", forests) > 1.2 and land.gather_bonus("wood", forests) <= 1.6 and land.gather_bonus("scrap", forests) == 1.0, "every wood land owned brings wood in faster")
+	check(wood == 1.0 and land.gather_bonus("wood", forests) > 1.2 and land.gather_bonus("wood", forests) <= 2.0 and land.gather_bonus("scrap", forests) == 1.0, "every wood land owned brings wood in faster")
 	var s: Vector2i = forests.keys()[0]
 	check(is_equal_approx(land.work_factor("sawmill", s * 8), 1.25) or land.work_factor("sawmill", s * 8) > 1.25, "a Sawmill in the woods is faster")
 	check(not land.at_home("smelter", s), "a Smelter is not")
@@ -151,7 +158,7 @@ func _levels() -> void:
 	var sim := make(5)
 	var town = sim.settlement
 	var ok := true
-	for kind in ["sawmill", "kiln", "smelter", "workshop", "farm", "loom", "bakery"]:
+	for kind in ["sawmill", "kiln", "smelter", "workshop", "farm", "loom"]:
 		var last := 0.0
 		for level in range(2, 6):
 			var auto := float(town.level_spec(kind, level)["auto"])

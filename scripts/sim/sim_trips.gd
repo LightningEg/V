@@ -326,7 +326,7 @@ func sync_machines() -> void:
 			_count(str(fitted[id]), 1)
 			fitted.erase(id)
 	for id in sim.stations:
-		sim.stations[id].set_part(str(fitted.get(id, "")), part_rules().get(fitted.get(id, ""), {}))
+		sim.stations[id].set_part(str(fitted.get(sim.stations[id].machine(), "")), part_rules().get(fitted.get(sim.stations[id].machine(), ""), {}))
 
 # --- save -----------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:

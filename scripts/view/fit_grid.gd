@@ -7,6 +7,8 @@ const BUDGET_US := 1500
 ## The first look, in the frame the ghost comes out.
 const OPENING_US := 5000
 const FITS := Color(0.45, 0.95, 0.55, 0.34)
+## On a wall (or its scaffold) the green lies on top, where it can be seen.
+const ON_TOP := 2.5
 const NONE := Color(0, 0, 0, 0)
 var sim
 var kind := ""
@@ -56,7 +58,7 @@ func start(world_sim, mesh: MultiMesh, building: String, rotated: bool, near: Ve
 		_old.clear()
 		_painted.clear()
 		for c in _slot:
-			_mesh.set_instance_transform(_slot[c], Transform3D(Basis(), town.cell_center(c) + Vector3(0, 0.06, 0)))
+			_mesh.set_instance_transform(_slot[c], Transform3D(Basis(), town.cell_center(c) + Vector3(0, ON_TOP if kind in town.ON_WALL and town.occupied.has(c) and town.has_wall(c) else 0.06, 0)))
 			_mesh.set_instance_color(_slot[c], NONE)
 	_first_look(Time.get_ticks_usec() + OPENING_US)
 

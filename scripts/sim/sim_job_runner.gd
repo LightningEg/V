@@ -58,7 +58,7 @@ static func step(w, sim, delta: float) -> void:
 				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave), and somebody
 				# has to bring a site its goods when there is no Hauler.
 				var here = sim.stations[w.job["station"]]
-				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here) or (w.role == "gatherer" and sim.job_board.gather_again(w)) or sim.job_board.site_forgotten(w):
+				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not sim.job_board.workable(here) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here) or (w.role == "gatherer" and sim.job_board.gather_again(w)) or sim.job_board.site_forgotten(w):
 					w.job = {}
 					w.task = ""
 					w._pick_task()
@@ -101,6 +101,16 @@ static func _go(w, point: Vector3, state: String) -> void:
 	w.route.assign(w.settlement.worker_path(w.position, point) if w.settlement != null else [])
 	w.route_revision = w.settlement.revision if w.settlement != null else -1
 	w.state = state
+
+## The door of the machine or site somebody works at is on another side now: round to it.
+static func follow_door(w, sim) -> void:
+	var at := Vector3.INF
+	if w.state == "operating" and sim.stations.has(w.job.get("station", "")):
+		at = sim.stations[w.job["station"]].point
+	elif w.state == "building" and sim.sites.has(w.job.get("site", "")):
+		at = sim.sites[w.job["site"]].point
+	if at.is_finite() and Vector3(w.position.x - at.x, 0.0, w.position.z - at.z).length() > ARRIVED:
+		_go(w, at, "to_station" if w.state == "operating" else "to_site")
 
 static func _take_work(w, sim) -> void:
 	if int(sim.clock.ticks) < w.look_again:

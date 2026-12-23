@@ -92,6 +92,8 @@ func camera_zoom(world, factor: float) -> void:
 ## Two-finger pinch: fingers together zoom out (enters the Map), apart zoom in.
 func input(world, event: InputEvent) -> void:
 	var factor: float = world.overview.touch_event(event)
+	if world.overview.pinching():
+		world.finger_moved = true # two fingers are no tap
 	if factor != 1.0 and world.player.touch_intent.length_squared() <= 0.001 and not world.touch_attack:
 		camera_zoom(world, factor)
 	if event is InputEventMagnifyGesture:
@@ -109,6 +111,9 @@ func unhandled_mouse(world, event: InputEvent) -> bool:
 			return true
 		return false
 	if event is InputEventMouseMotion and world.overview.active and not (world.build_mode.active and world._build_drag) and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and not world.overview.pinching():
+		if not world.finger_moved and event.position.distance_to(world._press_position) < world.TAP_SLOP:
+			return true # a tap that trembles does not move the map
+		world.finger_moved = true
 		# Exact for any projection: the ground under the previous finger point moves to the new one.
 		var before: Variant = world._ground_point(event.position - event.relative)
 		var after: Variant = world._ground_point(event.position)

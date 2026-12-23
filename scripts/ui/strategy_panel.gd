@@ -49,7 +49,7 @@ var valid_preview:=false
 var preview_reason:=""
 var preview_elapsed:=0.0
 const SECTIONS=["NW","N","NE","W","Center","E","SW","S","SE"]
-const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","bakery","brickworks","tailor","wall","gate","guard_tower","fire_tower","cannon_tower"]
+const TYPES=["shelter","house","depot","warehouse","drop_point","sawmill","well","kiln","farm","herb_garden","workshop","smelter","camp","ammo_bench","electronics_lab","trading_post","quarry","flax_field","loom","wall","gate","guard_tower","fire_tower","cannon_tower"]
 ## Stage 2 (owner Q3): a card shows only while this says so (ReleaseGate.building_shown, set by the world):
 ## V2 buildings stay hidden, not greyed, until their tier. Gunsmith, barracks and armoury wait for R2.
 var building_shown: Callable = func(_kind: String) -> bool: return true
@@ -60,7 +60,7 @@ const BUILD_CATEGORIES := [
 	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house"]},
 	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
 	# Whole chains, each in a frame of its own (ProductionMap.CHAINS); the Camp gathers for all of them.
-	{"id": "make", "name": "Make", "icon": "roles/builder", "chains": true, "kinds": ["sawmill", "kiln", "ammo_bench", "smelter", "workshop", "electronics_lab", "well", "farm", "bakery", "herb_garden", "quarry", "brickworks", "flax_field", "loom", "tailor", "camp"]},
+	{"id": "make", "name": "Make", "icon": "roles/builder", "chains": true, "kinds": ["sawmill", "kiln", "ammo_bench", "smelter", "workshop", "electronics_lab", "well", "farm", "herb_garden", "quarry", "flax_field", "loom", "camp"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
 	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
 ]
@@ -363,6 +363,11 @@ func _fill_card_facts(kind: String) -> void:
 		_word(parts.recipe,"→" if not record["inputs"].is_empty() else "Makes",Color("#ffe4a8"))
 		for good in record["outputs"]:
 			_good_chip(parts.recipe,str(good),int(record["outputs"][good]))
+		for id in Info.spec(content,kind).get("recipes",[]):
+			var further: Dictionary=Content.recipe(content,str(id))
+			if further.has("line"): # what a bigger one also makes
+				_word(parts.recipe,"· L%d" % int(further["line"]),Kit.QUIET)
+				Kit.picture(parts.recipe,Kit.good_texture(str(further["outputs"].keys()[0])),20).tooltip_text=Kit.words(str(further["outputs"].keys()[0]))
 		parts.recipe.show()
 	var tower:=Info.tower_facts(content,kind)
 	for fact in tower: # how far, how hard, whom, and what it uses

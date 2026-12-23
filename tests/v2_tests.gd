@@ -98,7 +98,7 @@ func _data() -> void:
 		check(not Content.recipe(content, good).is_empty(), "%s has a recipe" % good)
 	var ammo := Content.recipe(content, "ammo")
 	check(int(ammo["inputs"].get("scrap", 0)) == 2 and int(ammo["outputs"]["ammo"]) == 3 and ammo["min_tier"] == "survivors", "one ammo type, still made from scrap so the Survivors hero can shoot")
-	for id in ["quarry", "flax_field", "loom", "bakery", "gunsmith", "brickworks", "tailor"]:
+	for id in ["quarry", "flax_field", "loom", "gunsmith"]:
 		check(Content.building(content, id)["levels"].size() == 3, "%s has three levels like the other stations" % id)
 	check(Content.building(content, "quarry")["regions"] == ["hills"] and Content.building(content, "flax_field")["regions"] == ["meadow"], "quarry needs hills, flax field needs meadow")
 	check(Content.building(content, "barracks")["role"] == "barracks" and int(Content.building(content, "barracks")["levels"][1]["bunks"]) == 8, "barracks: 4 then 8 bunks")

@@ -152,7 +152,7 @@
     {
       "id": "workshop",
       "name": "Workshop",
-      "about": "Makes tools, and packs that let you and your people carry more.",
+      "about": "Makes tools for upgrades and better houses. Sews you a bigger bag.",
       "size": [
         2,
         2
@@ -169,7 +169,11 @@
           "build_work": 8,
           "spots": 2,
           "input_capacity": 10,
-          "output_capacity": 12
+          "output_capacity": 12,
+          "bag": {
+            "planks": 8,
+            "scrap": 8
+          }
         },
         {
           "cost": {
@@ -180,7 +184,11 @@
           "spots": 3,
           "auto": 1.0,
           "input_capacity": 12,
-          "output_capacity": 12
+          "output_capacity": 12,
+          "bag": {
+            "planks": 10,
+            "tools": 3
+          }
         },
         {
           "cost": {
@@ -191,7 +199,12 @@
           "spots": 4,
           "auto": 2.0,
           "input_capacity": 12,
-          "output_capacity": 12
+          "output_capacity": 12,
+          "bag": {
+            "planks": 12,
+            "metal": 6,
+            "tools": 4
+          }
         },
         {
           "cost": {
@@ -220,14 +233,7 @@
       ],
       "station": "workshop",
       "recipes": [
-        "tools",
-        "backpack_12",
-        "backpack_16",
-        "backpack_24",
-        "hero_pack_1",
-        "hero_pack_2",
-        "hero_pack_3",
-        "furniture"
+        "tools"
       ],
       "blueprint_cost": {
         "wood": 20,
@@ -661,7 +667,7 @@
     {
       "id": "farm",
       "name": "Farm",
-      "about": "Grows food from water. Steadier than berry bushes, which run out.",
+      "about": "Grows food from water. Level 3 adds a second line: bread.",
       "size": [
         3,
         3
@@ -730,7 +736,8 @@
       ],
       "station": "farm",
       "recipes": [
-        "food_farm"
+        "food_farm",
+        "bread"
       ],
       "regions": [
         "farmland"
@@ -743,7 +750,7 @@
     {
       "id": "sawmill",
       "name": "Sawmill",
-      "about": "Cuts wood into planks. Most bigger buildings cost planks.",
+      "about": "Cuts wood into planks. Level 3 adds a second line: furniture.",
       "size": [
         2,
         2
@@ -811,13 +818,14 @@
       ],
       "station": "sawmill",
       "recipes": [
-        "planks"
+        "planks",
+        "furniture"
       ]
     },
     {
       "id": "kiln",
       "name": "Kiln",
-      "about": "Burns wood into fuel. Used to make metal and to heat houses in winter.",
+      "about": "Burns wood into fuel. Level 3 adds a second line: bricks.",
       "size": [
         2,
         2
@@ -886,13 +894,14 @@
       "station": "kiln",
       "recipes": [
         "fuel",
-        "fuel_slow"
+        "fuel_slow",
+        "bricks"
       ]
     },
     {
       "id": "smelter",
       "name": "Smelter",
-      "about": "Melts scrap into metal, used for tools and strong upgrades.",
+      "about": "Melts scrap into metal. Level 3 adds a second line: steel.",
       "size": [
         2,
         2
@@ -1055,7 +1064,7 @@
     {
       "id": "electronics_lab",
       "name": "Electronics lab",
-      "about": "Makes components, the parts the best houses need.",
+      "about": "Makes components, the parts the best houses need. Level 3 adds a line from steel.",
       "size": [
         2,
         2
@@ -1315,7 +1324,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
-      "about": "Digs stone for bricks and bigger buildings.",
+      "about": "Digs stone. A big Kiln burns it into bricks.",
       "size": [
         2,
         2
@@ -1392,7 +1401,7 @@
     {
       "id": "flax_field",
       "name": "Flax field",
-      "about": "Grows flax from water. The Loom turns flax into cloth.",
+      "about": "Grows flax from water. The Loom turns it into cloth.",
       "size": [
         3,
         2
@@ -1469,7 +1478,7 @@
     {
       "id": "loom",
       "name": "Loom",
-      "about": "Weaves flax into cloth. The Tailor turns cloth into clothes.",
+      "about": "Weaves flax into cloth. Level 3 adds a second line: clothes.",
       "size": [
         2,
         2
@@ -1538,90 +1547,12 @@
       ],
       "station": "loom",
       "recipes": [
-        "cloth"
+        "cloth",
+        "clothes"
       ],
       "blueprint_cost": {
         "planks": 12,
         "food": 10
-      }
-    },
-    {
-      "id": "bakery",
-      "name": "Bakery",
-      "about": "Bakes food into bread. Villages pay well for it.",
-      "size": [
-        2,
-        2
-      ],
-      "role": "station",
-      "unlock": "settlers",
-      "requires_blueprint": true,
-      "levels": [
-        {
-          "cost": {
-            "planks": 8,
-            "stone": 6
-          },
-          "build_work": 8,
-          "spots": 2,
-          "input_capacity": 10,
-          "output_capacity": 10
-        },
-        {
-          "cost": {
-            "bricks": 6,
-            "tools": 1
-          },
-          "build_work": 10,
-          "spots": 3,
-          "auto": 1.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 10,
-            "metal": 2,
-            "tools": 2
-          },
-          "build_work": 14,
-          "spots": 4,
-          "auto": 2.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
-          },
-          "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
-          "input_capacity": 20,
-          "output_capacity": 20
-        },
-        {
-          "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
-          },
-          "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
-          "input_capacity": 30,
-          "output_capacity": 30
-        }
-      ],
-      "station": "bakery",
-      "recipes": [
-        "bread"
-      ],
-      "blueprint_cost": {
-        "planks": 12,
-        "food": 12
       }
     },
     {
@@ -1702,160 +1633,6 @@
         "planks": 12,
         "metal": 10
       }
-    },
-    {
-      "id": "brickworks",
-      "name": "Brickworks",
-      "about": "Fires stone into bricks for strong upgrades.",
-      "size": [
-        2,
-        2
-      ],
-      "role": "station",
-      "unlock": "engineers",
-      "requires_blueprint": true,
-      "levels": [
-        {
-          "cost": {
-            "planks": 8,
-            "stone": 10
-          },
-          "build_work": 8,
-          "spots": 2,
-          "input_capacity": 10,
-          "output_capacity": 10
-        },
-        {
-          "cost": {
-            "bricks": 8,
-            "tools": 1
-          },
-          "build_work": 10,
-          "spots": 3,
-          "auto": 1.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 12,
-            "metal": 2,
-            "tools": 2
-          },
-          "build_work": 14,
-          "spots": 4,
-          "auto": 2.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
-          },
-          "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
-          "input_capacity": 20,
-          "output_capacity": 20
-        },
-        {
-          "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
-          },
-          "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
-          "input_capacity": 30,
-          "output_capacity": 30
-        }
-      ],
-      "station": "brickworks",
-      "recipes": [
-        "bricks"
-      ],
-      "blueprint_cost": {
-        "planks": 12,
-        "stone": 14
-      }
-    },
-    {
-      "id": "tailor",
-      "name": "Tailor",
-      "about": "Sews cloth into clothes. Villages pay a lot for them.",
-      "size": [
-        2,
-        2
-      ],
-      "role": "station",
-      "unlock": "engineers",
-      "requires_blueprint": false,
-      "levels": [
-        {
-          "cost": {
-            "planks": 8,
-            "cloth": 4
-          },
-          "build_work": 8,
-          "spots": 2,
-          "input_capacity": 10,
-          "output_capacity": 10
-        },
-        {
-          "cost": {
-            "bricks": 6,
-            "tools": 1
-          },
-          "build_work": 10,
-          "spots": 3,
-          "auto": 1.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 10,
-            "metal": 2,
-            "tools": 2
-          },
-          "build_work": 14,
-          "spots": 4,
-          "auto": 2.0,
-          "input_capacity": 12,
-          "output_capacity": 12
-        },
-        {
-          "cost": {
-            "bricks": 14,
-            "metal": 8,
-            "tools": 3
-          },
-          "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
-          "input_capacity": 20,
-          "output_capacity": 20
-        },
-        {
-          "cost": {
-            "bricks": 20,
-            "components": 6,
-            "tools": 6
-          },
-          "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
-          "input_capacity": 30,
-          "output_capacity": 30
-        }
-      ],
-      "station": "tailor",
-      "recipes": [
-        "clothes"
-      ]
     },
     {
       "id": "barracks",

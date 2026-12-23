@@ -24,6 +24,8 @@ uniform float worn = 0.0;
 // One point per section of the valley: what kind of land it is (alpha = how strong).
 uniform sampler2D land : source_color, filter_nearest, repeat_disable;
 uniform float land_mix = 0.0;
+// The same points: which type it is (red: 0 woods, 1/3 scrap, 2/3 farm, 1 open).
+uniform sampler2D land_type : filter_nearest, repeat_disable;
 uniform float winter = 0.0;
 varying vec3 wpos;
 NOISE
@@ -43,7 +45,21 @@ void fragment(){
 		vec2 local = abs(fract(tile) - 0.5) * 16.0;
 		float inside = 8.0 - max(local.x, local.y);
 		vec4 tint = textureLod(land, tile / 6.0, 0.0);
-		c = mix(c, tint.rgb * (0.72 + 0.56 * mid), tint.a * land_mix * smoothstep(0.3, 3.4, inside + 3.0 * (big - 0.5) + 1.6 * (mid - 0.5)));
+		float here = land_mix * smoothstep(0.3, 3.4, inside + 3.0 * (big - 0.5) + 1.6 * (mid - 0.5));
+		vec3 soil = tint.rgb * (0.72 + 0.56 * mid);
+		float type = textureLod(land_type, tile / 6.0, 0.0).r * 3.0;
+		if (type < 0.5) { // needles and moss in soft patches
+			soil = mix(soil, vec3(0.36, 0.25, 0.14), 0.55 * smoothstep(0.50, 0.70, fbm(p * 0.45 + 3.0)));
+		} else if (type < 1.5) { // gravel, and dark spots of oil
+			soil *= 0.90 + 0.22 * smoothstep(0.35, 0.75, noise(p * 9.0));
+			soil = mix(soil, vec3(0.13, 0.12, 0.13), 0.6 * smoothstep(0.70, 0.78, fbm(p * 0.5 + 11.0)));
+		} else if (type < 2.5) { // furrows of an old field
+			float furrow = 0.5 + 0.5 * sin((p.x + 0.25 * sin(p.y * 0.5)) * 6.2832);
+			soil = mix(soil * 0.74, soil * 1.14, smoothstep(0.2, 0.8, furrow));
+		} else { // short pale grass, worn to stone here and there
+			soil = mix(soil, vec3(0.62, 0.59, 0.50), 0.55 * smoothstep(0.60, 0.72, fbm(p * 0.6 + 27.0)));
+		}
+		c = mix(c, soil, tint.a * here);
 	}
 	// Meadow patches: clover and long grass, so open land is never one flat colour.
 	float meadow = smoothstep(0.52, 0.66, fbm(p * 0.34 + 41.0));
@@ -87,12 +103,17 @@ static func _ground_material(world: Node, worn: float = 0.0) -> ShaderMaterial:
 	return mat
 
 ## The colours of the land, a picture of 6 x 6 points: the ground is drawn once, with no tile per section on top.
-static func paint_land(world: Node, colours: Image) -> void:
+static func paint_land(world: Node, colours: Image, types: Image) -> void:
 	if not world.has_meta("valley_ground"):
 		return
-	var mat: ShaderMaterial = world.get_meta("valley_ground")
-	mat.set_shader_parameter("land", ImageTexture.create_from_image(colours))
-	mat.set_shader_parameter("land_mix", 1.0)
+	# Claimed land keeps the look of what it is, a little more trodden.
+	var pictures := [ImageTexture.create_from_image(colours), ImageTexture.create_from_image(types)]
+	for row in [["valley_ground", 1.0], ["own_land", 0.8]]:
+		if world.has_meta(row[0]):
+			var mat: ShaderMaterial = world.get_meta(row[0])
+			mat.set_shader_parameter("land", pictures[0])
+			mat.set_shader_parameter("land_type", pictures[1])
+			mat.set_shader_parameter("land_mix", row[1])
 
 ## Claimed land gets the same trodden grass as the first section (it was a flat green slab).
 static func own_land(world: Node, land: Node) -> void:

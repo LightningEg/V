@@ -13,7 +13,40 @@ const GATE_TRIES := 10
 ## Raising a side leaves this many building places for everything else.
 const KEEP_FREE := 4
 
-## The outermost cell of every place along that side: [{cell, run}]. Land that already touches the end of the valley
+## One side of one square of land is what the player picks (owner, 2026-12-23: "i would rather pick a specific side of
+## the square not the entire north"). ALL as the square means the whole side of the land.
+const ALL := Vector2i(-99, -99)
+
+## Every open side of every owned square, from the HQ outward: [{id, section, way}].
+static func list(town) -> Array:
+	var out: Array = []
+	for s in town.owned:
+		for name in SIDES:
+			if Valley.valid_section(s + SIDES[name]) and not town.owned.has(s + SIDES[name]):
+				out.append({"id": "%d_%d_%s" % [s.x, s.y, name], "section": s, "way": SIDES[name], "name": name})
+	out.sort_custom(func(a, b): return [(a["section"] - Vector2i(1, 1)).length_squared(), a["id"]] < [(b["section"] - Vector2i(1, 1)).length_squared(), b["id"]])
+	return out
+
+## The square in such an id, ALL for anything else.
+static func square_of(id: String) -> Vector2i:
+	var parts := id.split("_")
+	return Vector2i(int(parts[0]), int(parts[1])) if parts.size() == 3 else ALL
+
+## id -> "" (something is missing), "waits" or "stands". Cheap: no way is searched.
+static func states(town) -> Dictionary:
+	var pieces := _pieces(town)
+	var rows := {}
+	for name in SIDES:
+		rows[name] = edge(town, SIDES[name])
+	var out := {}
+	for one in list(town):
+		var lanes: Array = rows[one["name"]]
+		var row := _row(town, pieces, lanes.filter(func(lane): return lane["section"] == one["section"]), _depths(town, pieces, lanes, one["way"]), one["way"])
+		var rising: bool = row["stands"].any(func(b): return town.site_at(b["anchor"]) >= 0)
+		out[one["id"]] = "" if not row["free"].is_empty() else ("waits" if not row["waits"].is_empty() or rising else "stands")
+	return out
+
+## The outermost cell of every place along that side: [{cell, run, section}]. Land that already touches the end of the valley
 ## has nothing to keep out there.
 static func edge(town, way: Vector2i) -> Array:
 	var sections: Array = town.owned.keys().filter(func(s): return Valley.valid_section(s + way) and not town.owned.has(s + way))
@@ -28,7 +61,7 @@ static func edge(town, way: Vector2i) -> Array:
 		last = s
 		var corner: Vector2i = s * Settlement.SECTION + Vector2i(Settlement.SECTION - 1 if way.x > 0 else 0, Settlement.SECTION - 1 if way.y > 0 else 0)
 		for i in Settlement.SECTION:
-			out.append({"cell": corner + along * i, "run": run})
+			out.append({"cell": corner + along * i, "run": run, "section": s})
 	return out
 
 static func _dot(a: Vector2i, b: Vector2i) -> int:
@@ -36,11 +69,29 @@ static func _dot(a: Vector2i, b: Vector2i) -> int:
 
 ## What that side needs and what stands there. Read only.
 ## missing: [{kind, anchor}] the gate first, then outward from it; stands: finished pieces; waits: sites and plans.
-static func view(sim, way: Vector2i) -> Dictionary:
+static func view(sim, way: Vector2i, section: Vector2i = ALL) -> Dictionary:
 	var town = sim.settlement
 	var pieces := _pieces(town)
 	var lanes := edge(town, way)
 	var depth := _depths(town, pieces, lanes, way)
+	var row := _row(town, pieces, lanes if section == ALL else lanes.filter(func(lane): return lane["section"] == section), depth, way)
+	var free: Array = row["free"]
+	var stands: Array = row["stands"]
+	var waits: Array = row["waits"]
+	var line: Array = row["line"]
+	# One gate is enough for all squares that look the same way; more are the player's choice.
+	var gate: bool = row["gate"] or section != ALL and _row(town, pieces, lanes, depth, way)["gate"]
+	var entry := Vector2i(-99, -99) if gate else _gate_place(town, free, pieces, way)
+	var from: Vector2i = entry if entry.x > -99 else (free[0] if not free.is_empty() else Vector2i.ZERO)
+	free.sort_custom(func(a, b): return (a - from).length_squared() < (b - from).length_squared())
+	var missing: Array = free.map(func(c): return {"kind": "gate" if c == entry else "wall", "anchor": c})
+	var price := {}
+	for p in missing:
+		_add(price, town.price(p["kind"], p["anchor"]))
+	return {"way": way, "missing": missing, "stands": stands, "waits": waits, "line": line, "price": price, "raise": _raise(town, stands),
+		"rising": stands.filter(func(b): return b["kind"] in Settlement.LINE_KINDS and town.site_at(b["anchor"]) >= 0).size()}
+
+static func _row(town, pieces: Dictionary, lanes: Array, depth: Dictionary, way: Vector2i) -> Dictionary:
 	var free: Array = []
 	var stands: Array = []
 	var waits: Array = []
@@ -63,15 +114,7 @@ static func view(sim, way: Vector2i) -> Dictionary:
 		elif not town.reserved.has(cell) and not town.occupied.has(cell):
 			line.append(cell)
 			free.append(cell)
-	var entry := Vector2i(-99, -99) if gate else _gate_place(town, free, pieces, way)
-	var from: Vector2i = entry if entry.x > -99 else (free[0] if not free.is_empty() else Vector2i.ZERO)
-	free.sort_custom(func(a, b): return (a - from).length_squared() < (b - from).length_squared())
-	var missing: Array = free.map(func(c): return {"kind": "gate" if c == entry else "wall", "anchor": c})
-	var price := {}
-	for p in missing:
-		_add(price, town.price(p["kind"], p["anchor"]))
-	return {"way": way, "missing": missing, "stands": stands, "waits": waits, "line": line, "price": price, "raise": _raise(town, stands),
-		"rising": stands.filter(func(b): return b["kind"] in Settlement.LINE_KINDS and town.site_at(b["anchor"]) >= 0).size()}
+	return {"free": free, "stands": stands, "waits": waits, "line": line, "gate": gate}
 
 static func _add(sum: Dictionary, more: Dictionary) -> void:
 	for good in more:
@@ -161,9 +204,9 @@ static func _raise(town, stands: Array) -> Dictionary:
 
 ## Builds what is missing. Every piece is paid for by itself (its goods are set aside, never the protected reserve);
 ## the rest are plans. Returns the places it started or planned.
-static func build(sim, way: Vector2i) -> Array:
+static func build(sim, way: Vector2i, section: Vector2i = ALL) -> Array:
 	var town = sim.settlement
-	var missing: Array = view(sim, way)["missing"]
+	var missing: Array = view(sim, way, section)["missing"]
 	var cells: Array = missing.map(func(p): return p["anchor"])
 	for c in cells:
 		if town.node_cells.has(c):
@@ -221,10 +264,10 @@ static func undo(sim, anchors: Array) -> bool:
 	return true
 
 ## One level more for as many of the lowest pieces as goods and free building places allow. Returns how many.
-static func raise(sim, way: Vector2i) -> int:
+static func raise(sim, way: Vector2i, section: Vector2i = ALL) -> int:
 	var town = sim.settlement
 	var started := 0
-	for anchor in view(sim, way)["raise"]["anchors"]:
+	for anchor in view(sim, way, section)["raise"]["anchors"]:
 		if town.sites.size() >= Settlement.MAX_SAVED_SITES - KEEP_FREE or not town.place_upgrade_site(anchor):
 			break
 		started += 1

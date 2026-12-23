@@ -213,9 +213,9 @@ func _static_use_per_day(good: String) -> float:
 	var crew := _step_crew()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if not station.recipe_in.has(good):
+		if station.paused or not station.recipe_in.has(good):
 			continue
-		var running := float(mini(int(crew.get(sid, 0)), int(station.spots)))
+		var running := float(mini(int(crew.get(station.machine(), 0)), int(station.spots)))
 		if station.own_rate() > 0.0 and not limit_reached(station):
 			running += station.own_rate()
 		if running > 0.0 and float(station.work_seconds) > 0.0:
@@ -518,6 +518,8 @@ func _open_requests() -> Array:
 	var ordered := order_needs()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
+		if station.paused or (station.line_of != "" and limit_reached(station)):
+			continue
 		var priority := ordered.has(_product_of(station))
 		var weight := category_weight("supply") * (2.0 if priority else 1.0)
 		# Input below the request fraction: bring the missing goods from holders that have them.
@@ -697,7 +699,7 @@ func station_dropoff(worker) -> String:
 	var short := raw_shortfall(kind) if RAW.has(kind) else 0
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		if not station.recipe_in.has(kind):
+		if station.paused or station.line_of != "" or not station.recipe_in.has(kind):
 			continue
 		var claimed := 0
 		for other in world.workers:
@@ -813,10 +815,10 @@ func best_operator_station(worker) -> String:
 	var counts := town_counts()
 	for sid in world.station_ids():
 		var station = world.stations[sid]
-		var taken := int(counts["crew"].get(sid, 0))
+		var taken := int(counts["crew"].get(station.machine(), 0))
 		if taken >= station.spots or not station.eligible(worker.tier) or limit_reached(station, counts):
 			continue
-		var workable: bool = station.has_inputs() and station.output_fits()
+		var workable: bool = station.can_work()
 		var need := station_need(station, saving, demand, counts)
 		# A machine that stands still without a person comes before one that runs by itself.
 		var idle: bool = station.base_auto <= 0.0 and taken == 0
@@ -831,7 +833,7 @@ func best_operator_station(worker) -> String:
 		else:
 			better = dist < best_dist - 0.000001
 		if better:
-			best = sid
+			best = station.machine() # people work a machine, all lines at once
 			best_need = need
 			best_dist = dist
 			best_workable = workable
@@ -886,7 +888,20 @@ func _house_wants(good: String) -> int:
 
 ## A workable station whose product the houses, lamps or the pending need are short of (rank 3).
 func urgent_station(station) -> bool:
-	return station.has_inputs() and station.output_fits() and int(station_need(station, pending_need())[0]) >= 3
+	var saving := pending_need()
+	return sim().lines(station.id).any(func(line): return line.can_work() and int(station_need(line, saving)[0]) >= 3)
+
+## Some line of this machine could work now.
+func workable(station) -> bool:
+	return sim().lines(station.id).any(func(line): return line.can_work())
+
+## The most needed line of a machine: its rank (station_need).
+func _rank(station, saving: Dictionary, demand: Variant) -> int:
+	var best := 0
+	for line in sim().lines(station.id):
+		if not limit_reached(line):
+			best = maxi(best, int(station_need(line, saving, demand)[0]))
+	return best
 
 func _need_above(a: Array, b: Array) -> bool:
 	if int(a[0]) != int(b[0]):
@@ -899,32 +914,32 @@ func _need_above(a: Array, b: Array) -> bool:
 func operator_should_leave(worker, station) -> bool:
 	if worker.workplace != "":
 		return false
-	if limit_reached(station):
+	if sim().lines(station.id).all(func(line): return limit_reached(line)):
 		return true
 	var saving := pending_need()
 	var demand := order_needs()
-	if not demand.is_empty() and not demand.has(_product_of(station)):
+	if not demand.is_empty() and not sim().lines(station.id).any(func(line): return demand.has(_product_of(line))):
 		var candidate := best_operator_station(worker)
-		if candidate!="" and demand.has(_product_of(sim().stations[candidate])) and urgent_station(sim().stations[candidate]):
+		if candidate!="" and sim().lines(candidate).any(func(line): return demand.has(_product_of(line))) and urgent_station(sim().stations[candidate]):
 			return true
-	var rank := int(station_need(station, saving, demand)[0])
+	var rank := _rank(station, saving, demand)
 	if station.base_auto > 0.0:
 		# This machine goes on without its Maker: help one that stands still, when it is needed as much.
 		var still := best_operator_station(worker)
 		if still != "":
 			var st = sim().stations[still]
-			if st.base_auto <= 0.0 and spots_taken(still) == 0 and st.has_inputs() and st.output_fits() and int(station_need(st, saving, demand)[0]) >= maxi(2, rank):
+			if st.base_auto <= 0.0 and spots_taken(still) == 0 and workable(st) and _rank(st, saving, demand) >= maxi(2, rank):
 				return true
 	# A machine that stands still with nothing on its way to it does not hold its Maker, however much its
 	# product is wanted: the parts it waits for may be waiting for this very person.
-	var stuck: bool = not (station.has_inputs() and station.output_fits()) and not station.recipe_in.keys().any(func(good): return in_transit_to(good, "station", station.id) > 0)
+	var stuck: bool = not workable(station) and not sim().lines(station.id).any(func(line): return line.recipe_in.keys().any(func(good): return in_transit_to(good, "station", line.id) > 0))
 	if rank >= 2 and not stuck:
 		return false
 	var other := best_operator_station(worker)
 	if other == "" or other == station.id:
 		return false
 	var there = sim().stations[other]
-	return there.has_inputs() and there.output_fits() and int(station_need(there, saving, demand)[0]) >= 2
+	return workable(there) and _rank(there, saving, demand) >= 2
 
 ## Units of an input a station still needs to bring its product up to the stock limit. Stage 1: 0 when the
 ## product has no stock limit (ammo, food from a farm, packs, or the player's "no limit"): nothing
@@ -959,8 +974,13 @@ func held_back(station, good: String) -> String:
 				return id
 	return ""
 
+## What a second or third product line leaves in store for everything else.
+const LINE_LEAVES := {"planks": 8, "metal": 4, "cloth": 2, "food": 10, "fuel": 4, "tools": 2, "steel": 1}
+
 func saved_draw(station, good: String, saving: Dictionary) -> int:
 	var spare: int = sim().inventory.available(good)
+	if station.line_of != "": # a further line lives on what the town can spare
+		spare = maxi(0, spare - int(LINE_LEAVES.get(good, 0)))
 	if int(saving.get(good, 0)) <= 0:
 		return spare
 	return mini(spare, maxi(spare - int(saving[good]), input_for_limit(station, good)))
@@ -987,6 +1007,8 @@ func order_shortfall(product: String) -> int:
 	return maxi(0,missing)
 
 func limit_reached(station, counts: Dictionary = {}) -> bool:
+	if station.paused:
+		return true
 	var product := _product_of(station)
 	if orders.has(product):
 		return order_shortfall(product)<=0
@@ -1128,7 +1150,7 @@ func _gather_pick(worker, helps: bool) -> String:
 		return "transporter"
 	if worker.workplace == "":
 		var sid := best_operator_station(worker)
-		if sid != "" and sim().stations[sid].has_inputs() and sim().stations[sid].output_fits():
+		if sid != "" and workable(sim().stations[sid]):
 			return "operator"
 	return ""
 
@@ -1329,7 +1351,7 @@ func maker_choice(worker) -> String:
 		return "builder"
 	if site_forgotten(worker):
 		return "transporter"
-	if sid != "" and sim().stations[sid].has_inputs() and sim().stations[sid].output_fits():
+	if sid != "" and workable(sim().stations[sid]):
 		return "operator"
 	if not best_transport_job(worker).is_empty():
 		return "transporter"
@@ -1357,7 +1379,7 @@ func listing() -> Array:
 			if worker.job.get("type") == "build" and worker.job.get("site") == sid:
 				holders.append(worker.recruit_id)
 		out.append({"type": "build", "id": "build:" + sid, "category": "build", "open": holders.size() < world.sites[sid].max_builders and world.sites[sid].materials_allow_next_unit(), "workers": holders})
-	for sid in world.station_ids():
+	for sid in world.machine_ids():
 		var holders: Array = []
 		for worker in world.workers:
 			if worker.job.get("type") == "operate" and worker.job.get("station") == sid:

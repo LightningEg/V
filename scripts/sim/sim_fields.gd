@@ -43,6 +43,8 @@ var spawned := 0
 var replant: Array = []
 ## What was used up and grows again on an empty cell of its land: [kind, section x, section y, quarters of a day left].
 var wild: Array = []
+## What the hero cut once and that falls with the next swing: node id -> true.
+var cut: Dictionary = {}
 ## Counter for ids of trees that sprouted later.
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
@@ -156,14 +158,14 @@ func _group(rng: RandomNumberGenerator, sections: Array, kind: String, want: int
 func _grow(kind: String, point: Vector3, tag: String, worth: int, group: int) -> void:
 	var id := "%s_%s%d" % [kind, tag, planted]
 	planted += 1
-	var amount := int(cfg[kind]["units"]) * worth
+	var amount: int = int(cfg[kind]["units"]) * worth * sim.settlement.land.units_factor(Valley.section_at(point))
 	nodes[id] = {"kind": kind, "point": point, "units": amount, "max": amount, "regrow": -1, "group": group}
 	order.append(id)
 	sim.resource_nodes.append({"id": id, "kind": kind, "position": point})
 
 ## How many plain ones this one is worth.
 func worth_of(id: String) -> int:
-	return maxi(1, roundi(float(nodes[id]["max"]) / float(cfg[nodes[id]["kind"]]["units"])))
+	return maxi(1, roundi(float(nodes[id]["max"]) / float(int(cfg[nodes[id]["kind"]]["units"]) * sim.settlement.land.units_factor(Valley.section_at(nodes[id]["point"])))))
 
 ## The live ones that stand in one vein or clump with this one, nearest first; only itself when it stands alone.
 func vein_of(id: String) -> Array:
@@ -394,6 +396,7 @@ func _grow_again(id: String) -> void:
 	var days := VALLEY_SCRAP_DAYS if kind == "scrap" else int(cfg[kind].get("regrow_days", 3))
 	var group := int(node.get("group", 0))
 	var wait := days * QUARTERS - 2 + absi(hash([sim.seed_value, "group", group] if group > 0 else [sim.seed_value, id])) % 5
+	wait = maxi(1, roundi(float(wait) / sim.settlement.land.regrow_factor(section)))
 	for i in worth_of(id):
 		wild.append([kind, section.x, section.y, wait])
 
@@ -519,6 +522,7 @@ func step_aside(cell: Vector2i, wanted: Array = []) -> void:
 
 func _remove(id: String) -> void:
 	nodes.erase(id)
+	cut.erase(id)
 	order.erase(id)
 	for wid in claims.keys():
 		if claims[wid] == id:
@@ -577,7 +581,7 @@ func snapshot() -> Dictionary:
 	for id in order:
 		if int(nodes[id].get("group", 0)) > 0:
 			groups[id] = int(nodes[id]["group"])
-	return {"nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups}
+	return {"cut": cut.keys().filter(func(id): return nodes.has(id) and int(nodes[id]["units"]) > 0), "nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups}
 
 ## Saves before Phase 3 hold the WO-06 field amounts (a dictionary of ints): accepted, and the
 ## map is generated fresh for them.
@@ -604,6 +608,9 @@ func valid_data(data: Variant) -> bool:
 		return false
 	var together: Variant = data.get("groups", {})
 	if not together is Dictionary or together.size() > 700 or not together.keys().all(func(id): return id is String and together[id] is int and together[id] > 0):
+		return false
+	var cuts: Variant = data.get("cut", [])
+	if not cuts is Array or cuts.size() > 700 or not cuts.all(func(id): return id is String):
 		return false
 	var seen := {}
 	for row in data["nodes"]:
@@ -636,6 +643,10 @@ func restore(data: Dictionary) -> bool:
 		order.append(row[0])
 		list.append({"id": row[0], "kind": row[1], "position": point})
 	sim.resource_nodes = list
+	cut = {}
+	for id in data.get("cut", []):
+		if nodes.has(id):
+			cut[id] = true
 	spawned = int(data.get("spawned", 0))
 	replant = (data.get("replant", []) as Array).map(func(d): return int(d))
 	planted = int(data.get("planted", 0))

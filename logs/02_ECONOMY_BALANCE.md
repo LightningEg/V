@@ -184,3 +184,15 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Small groups: one more attacker per 3 lands (at most 3 more), 5% sooner per land, one 30 s after a claim.
 - Four bot runs of 26 minutes (seeds 2 to 5, few lands): waves of 8 to 16, all won, no building lost. No bot expands fast, so the punishment for that is reckoned, not played.
 - Cannon tower now takes one cell (was four). The first land has room for about a Sawmill, a Kiln, a Well, a Depot and two Shelters inside the edge.
+
+## Two swings, softer blows, new infected (2026-12-23)
+- **Gathering:** `gather.swings` 2 (1 with Sharp axe: 8 planks, 3 metal). 0.65 s from swing to swing as before.
+- **Hero's weapons, before to now:** fists 7 to 5, machete 16 to 11, spear 22 to 15, war hammer 48 to 33, shotgun 26 to 18, rifle 34 to 24, long rifle 95 to 66, empty gun 9 to 7. `hero.cleave` 0.6 for everybody but the one aimed at. Guards' factors went up so that their hits stayed the same (Shooter 0.86, Tank 0.88, Ranger 1.07, Breaker 1.6, Medic 0.58).
+- **New infected** (health / damage / points / from minute): Shield bearer 72/12/3/10, Burster 30/26/2/9 (circle 1.9 m, fuse 0.8 s), Howler 46/6/3/13 (6 m, 6 s, walk x1.35, wind-up x0.75). Rammer 560/38 (9 m at 9.5 m/s, dazed 2.8 s, x1.6), Brood mother 600/28. Bosses speed up below 35% health.
+
+## Product lines, lands, people (2026-12-23)
+- `workers.work_seconds` 6 to 9 (11 was tried: towns were about five minutes behind). Trained gathering factor 1.75. Land bonus 0.25 per land, at most 1.0 (was 0.10, 0.60).
+- `data/recipes.json`: `line` = the level that opens a further line; `replaces` = a better way for a line. Scrap melt 4 scrap + 1 fuel to 2 metal in 22 s, broth 3 water to 2 medicine in 22 s.
+- Bag: `bag` cost in the Workshop's levels 1 to 3.
+- Traits in `data/land.json` `traits`: units x2 (old trees, heaps, orchard), regrow x2, find 12% metal or 8% medicine, fertile x1.3, wide 0.85 of the building price, stores +40, ridge x1.25 tower reach.
+- Three bot runs of 30 minutes (lands 1, 4, 6, defend), before / now: people 23, 22, 18 / 18, 22, 18; six waves, all won, nothing lost; hero knocked out once now, never before. One Sawmill was enough in two runs; the third built a second one at about minute 25 although the first was without a Maker 38% of the time.

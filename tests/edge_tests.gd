@@ -10,6 +10,8 @@ func _run() -> void:
 	_pushed()
 	_growth()
 	_queue_doors()
+	_one_square()
+	_on_planned_walls()
 	print("Edge, towers on walls, growth: %d/%d" % [n - fail, n])
 	quit(1 if fail > 0 else 0)
 
@@ -39,7 +41,7 @@ func _edge() -> void:
 				spots[kind] += 1 if town.preview(kind, Vector2i(x, y), false)["ok"] or town.preview(kind, Vector2i(x, y), true)["ok"] else 0
 	print("  places on the first land: ", spots)
 	var stood: Array = []
-	for kind in ["sawmill", "shelter", "kiln", "well", "brickworks", "shelter", "depot"]:
+	for kind in ["sawmill", "shelter", "kiln", "well", "quarry", "shelter", "depot"]:
 		var cell: Vector2i = town.nearest_valid_cell(kind, Vector3(0, 0, 4))
 		if cell.x >= 0 and town.place(kind, cell, false):
 			stood.append(kind)
@@ -147,3 +149,76 @@ func _queue_doors() -> void:
 	sim.inventory.receive_worker("wood", 60, "hq")
 	sim.inventory.receive_worker("scrap", 60, "hq")
 	check(town.start_next_plan([]) != "", "it is built when they are there (%s)" % town.last_result)
+
+func _one_square() -> void:
+	# Owner, 2026-12-23: "i would rather pick a specific side of the square not the entire north".
+	var sim := rich([Vector2i(2, 1), Vector2i(0, 1)])
+	var town = sim.settlement
+	var ids: Array = Walls.list(town).map(func(one): return one["id"])
+	check(ids.size() == 8 and ids.has("2_1_north") and not ids.has("1_1_east"), "three squares in a row have eight open sides (%s)" % str(ids))
+	check(Walls.states(town).values().all(func(state): return state == ""), "all of them are open")
+	var done: Dictionary = sim.apply({"cmd": "strategy", "action": "wall_side", "id": "2_1_north", "cell": Vector2i.UP})
+	var at: Array = (town.sites + town.plans).map(func(p): return p["anchor"])
+	check(done["ok"] and at.size() == 8 and at.all(func(c): return c.y == 8 and c.x >= 16 and c.x < 24), "only that side of that square is built")
+	check((town.sites + town.plans).filter(func(p): return p["kind"] == "gate").size() == 1 and Walls.states(town)["2_1_north"] == "waits" and Walls.states(town)["1_1_north"] == "", "with a gate, and the next square is still open")
+	sim.apply({"cmd": "strategy", "action": "wall_side", "id": "1_1_north", "cell": Vector2i.UP})
+	check((town.sites + town.plans).filter(func(p): return p["kind"] == "gate").size() == 1, "the next one along the same way needs no second gate")
+	for i in 6:
+		finish_all(sim)
+		while not town.start_next_plan([]).is_empty():
+			pass
+		sim.sync_sites()
+	check(Walls.states(town)["2_1_north"] == "stands" and Walls.states(town)["0_1_north"] == "", "it stands")
+	sim.apply({"cmd": "strategy", "action": "raise_side", "id": "2_1_north", "cell": Vector2i.UP})
+	check(town.sites.size() == 8 and town.sites.all(func(site): return site["anchor"].x >= 16), "and is raised by itself")
+
+func _on_planned_walls() -> void:
+	# "gates and other items can stand alone or merge with the wall if a wall exist or would exist".
+	var sim := rich()
+	var town = sim.settlement
+	for row in [["gate", Vector2i(9, 8)], ["guard_tower", Vector2i(8, 11)], ["fire_tower", Vector2i(12, 15)], ["cannon_tower", Vector2i(15, 10)]]:
+		check(sim.apply({"cmd": "strategy", "action": "place", "id": row[0], "cell": row[1], "rotated": false})["ok"], "%s stands alone at the edge" % row[0])
+	finish_all(sim)
+	check(town.buildings.size() == 4, "all four are built (%s)" % str(town.buildings.map(func(b): return b["kind"])))
+	sim = town_with({"wood": 100, "scrap": 60, "planks": 14})
+	town = sim.settlement
+	side(sim, Vector2i.UP)
+	var building: Vector2i = town.sites.filter(func(s): return s["kind"] == "wall")[0]["anchor"]
+	var planned: Vector2i = town.plans.filter(func(p): return p["kind"] == "wall")[0]["anchor"]
+	check(sim.apply({"cmd": "strategy", "action": "place", "id": "guard_tower", "cell": building, "rotated": false})["ok"], "a tower on a wall that is being built")
+	check(sim.apply({"cmd": "strategy", "action": "place", "id": "gate", "cell": planned, "rotated": false})["ok"], "a gate on a wall that is only planned")
+	check(not sim.apply({"cmd": "strategy", "action": "place", "id": "gate", "cell": building, "rotated": false})["ok"], "one piece on each")
+	var copy = Town.new(Ledg.new(20, 900, {}), town.cfg, town.land)
+	copy.blueprints = town.blueprints.duplicate()
+	check(copy.restore_layout(town.owned.keys(), town.buildings.duplicate(true), town.sites.duplicate(true)) and copy.restore_plans(town.plans_snapshot()) and copy.plans.size() == town.plans.size(), "saved while both wait")
+	sim.inventory.receive_worker("planks", 200, "hq")
+	sim.inventory.receive_worker("scrap", 100, "hq")
+	for i in 8:
+		while not town.start_next_plan([]).is_empty():
+			pass
+		sim.sync_sites()
+		finish_all(sim)
+	var tower: Dictionary = town.buildings[town.building_at_anchor(building)]
+	var gate: Dictionary = town.buildings[town.building_at_anchor(planned)]
+	check(tower["kind"] == "guard_tower" and tower.get("base", 0) == 1 and gate["kind"] == "gate" and gate.get("base", 0) == 1, "each came on top of its wall (%s %s)" % [str(tower["kind"]), str(gate["kind"])])
+	check(town.plans.is_empty() and town.sites.is_empty() and town.buildings.size() == 8 and town.occupied[building] == "guard_tower", "one piece per place, nothing is left waiting")
+	# Taken back: the wall first, then what waited stands alone; the place is free in the end.
+	sim = town_with({"wood": 100, "scrap": 60, "planks": 14})
+	town = sim.settlement
+	side(sim, Vector2i.UP)
+	planned = town.plans.filter(func(p): return p["kind"] == "wall")[0]["anchor"]
+	sim.apply({"cmd": "strategy", "action": "place", "id": "gate", "cell": planned, "rotated": false})
+	for kind in ["wall", "gate"]:
+		check(town.occupied.get(planned, "") == "plan", "the place is still taken")
+		town.cancel_plan(town.plans.filter(func(p): return p["kind"] == kind and p["anchor"] == planned)[0]["id"])
+	check(not town.occupied.has(planned), "then it is free")
+	# The land grows while a tower waits on a wall: both go along.
+	sim.apply({"cmd": "strategy", "action": "place", "id": "wall", "cell": planned, "rotated": false})
+	sim.inventory.transact({"planks": sim.inventory.available("planks")}, {})
+	sim.apply({"cmd": "strategy", "action": "place", "id": "guard_tower", "cell": planned, "rotated": false})
+	town.owned[Vector2i(1, 0)] = true
+	town.revision += 1
+	Borders.push(sim, Vector2i(1, 0))
+	var there: Array = (town.plans + town.sites).filter(func(p): return p["anchor"] == planned + Vector2i.UP * 8).map(func(p): return p["kind"])
+	there.sort()
+	check(there == ["guard_tower", "wall"], "both moved out with the land (%s)" % str(there))

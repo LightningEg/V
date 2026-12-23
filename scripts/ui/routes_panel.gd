@@ -453,8 +453,8 @@ func _order_status(line: Control,sim,view: Dictionary) -> void:
 		"skill":
 			fix.call("Learn %s" % sim.skills._name(str(state["skill"])),func(): open_skill.emit(str(state["skill"])),Kit.good_texture(str(state["good"])))
 			return
-		"recipe":
-			fix.call("Set %s to %s" % [Kit.words(str(state["building"])),Kit.words(str(state["good"])).to_lower()],func(): show_machine.emit(str(state["building"])),Kit.good_texture(str(state["good"])))
+		"upgrade":
+			fix.call("%s: level %d" % [Kit.words(str(state["building"])),int(state["level"])] if int(state["level"])>1 else "Switch it on",func(): show_machine.emit(str(state["building"])),Kit.good_texture(str(state["good"])))
 			return
 		"build":
 			fix.call("Build a %s" % Kit.words(str(state["building"])),func(): open_building.emit(str(state["building"])),Kit.good_texture(str(state["good"])))

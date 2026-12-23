@@ -79,29 +79,33 @@ func recipe_perks(recipe_id: String) -> Array:
 func recipe_open(recipe_id: String) -> bool:
 	return _open_with(_owned, recipe_id)
 
+## Is a product line open on a machine of this level? Big enough, or learned (then every one has it).
+func line_open(recipe_id: String, level: int) -> bool:
+	if not _recipes[recipe_id].has("line"):
+		return false
+	return level >= int(_recipes[recipe_id]["line"]) or recipe_perks(recipe_id).any(func(id): return _owned.has(id))
+
 func _open_with(owned: Dictionary, recipe_id: String) -> bool:
 	var need := recipe_perks(recipe_id)
+	if _recipes.get(recipe_id, {}).has("line"):
+		return need.any(func(id): return owned.has(id)) or sim.stations.values().any(func(st): return st.line_of != "" and st.recipe_id == recipe_id)
 	return need.is_empty() or need.any(func(id): return owned.has(id))
 
 ## A better recipe has taken the place of this one, so nobody has to choose it.
 func recipe_replaced(recipe_id: String) -> bool:
 	return _better.has(recipe_id) and recipe_open(_better[recipe_id])
 
-## The recipes the player can choose here, open or not.
-func _offered(station) -> Array:
-	return sim.settlement.spec(station.kind).get("recipes", []).filter(func(id): return not recipe_replaced(id))
-
-func recipe_chips(station) -> Array:
-	var ids := _offered(station)
-	var ways := {}
-	for id in ids:
-		var good := str(_recipes[id]["outputs"].keys()[0])
-		ways[good] = int(ways.get(good, 0)) + 1
+## The product lines of a machine: [{id, good, line (its station, null while closed), level (that opens it), perk}].
+func line_chips(station) -> Array:
 	var out: Array = []
-	for id in ids:
-		var good := str(_recipes[id]["outputs"].keys()[0])
-		var is_open := recipe_open(id)
-		out.append({"id": id, "good": good, "from": _recipes[id]["inputs"].keys() if int(ways[good]) > 1 else [], "chosen": station.recipe_id == id, "open": is_open, "perk": "" if is_open else _nearest_perk(id)})
+	for id in sim.settlement.spec(station.kind).get("recipes", []):
+		if _recipes[id].has("replaces"):
+			continue
+		var line = null
+		for st in sim.lines(station.id):
+			if st.recipe_id == id or _better.get(id, "") == st.recipe_id:
+				line = st
+		out.append({"id": id, "good": str(_recipes[id]["outputs"].keys()[0]), "line": line, "level": int(_recipes[id].get("line", 1)), "perk": "" if line != null or recipe_perks(id).is_empty() else _nearest_perk(id)})
 	return out
 
 ## Of the skills that open a recipe, the one the player can reach first.
@@ -180,6 +184,7 @@ func learn(id: String) -> Dictionary:
 		return {"ok": false, "reason": _words(id, block if block != "" else "goods") + "."}
 	perks[id] = true
 	_apply()
+	sim.sync_lines()
 	pay_loot()
 	return {"ok": true, "reason": "%s learned." % _name(id)}
 
@@ -187,7 +192,7 @@ func learn(id: String) -> Dictionary:
 ## Bring the bag, the machines and the people in line with what is owned.
 func _apply() -> void:
 	_owned = _with_twins(perks)
-	sim.strategy.set_skills(BAG_SLOTS if has("g_bag") else 0, has("g_feet"), has("g_hero"))
+	sim.strategy.set_skills(BAG_SLOTS if has("g_bag") else 0, has("g_feet"), has("g_hero"), has("g_axe"))
 	for station in sim.stations.values():
 		fit(station)
 	sim.guards.reshape()

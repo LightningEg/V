@@ -39,7 +39,7 @@
   },
   "gather": {
     "radius": 2,
-    "targets_per_swing": 1,
+    "targets_per_swing": 1, "swings": 2,
     "swing_seconds": 0.65,
     "stationary_speed": 0.15,
     "nodes": {
@@ -89,7 +89,7 @@
     "max": 6,
     "speed": 3.5,
     "cargo": 8,
-    "work_seconds": 6,
+    "work_seconds": 9,
     "recruit_cost": {
       "food": 6,
       "wood": 4

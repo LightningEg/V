@@ -31,10 +31,8 @@ var info: Label
 ## What the building does (BuildingInfo), so the choice still makes sense while you place it.
 var purpose: Label
 var camp_reach: Label
-var trip_tag: Button
-var trip_dot: Label
-var trip_details: Label
-var _details_open := false
+var trip_row: HBoxContainer
+var trip: Label
 var place_button: Button
 var rotate_button: Button
 var cost_row: HBoxContainer
@@ -72,13 +70,16 @@ func _ready() -> void:
 	purpose = _label(column, "", 15)
 	purpose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	purpose.add_theme_color_override("font_color", Color("#c9d3c4"))
+	trip_row = Kit.row(column, 6)
+	trip_row.name = "Trip"
+	Kit.picture(trip_row, Kit.texture("footprints"), 18, Kit.QUIET)
+	trip = _label(trip_row, "", 15)
+	trip_row.hide()
 	info = _label(column, "", 15)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	camp_reach = _label(column, "", 15)
 	camp_reach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	camp_reach.hide()
-	trip_details = _label(column, "", 15)
-	trip_details.hide()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
@@ -93,22 +94,6 @@ func _ready() -> void:
 	place_button.name = "Place"
 	place_button.custom_minimum_size.y = 52
 	place_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	trip_tag = Button.new()
-	trip_tag.custom_minimum_size = Vector2(160, 48)
-	trip_tag.focus_mode = Control.FOCUS_NONE
-	trip_tag.add_theme_font_size_override("font_size", 15)
-	trip_tag.pressed.connect(func():
-		_details_open = not _details_open
-		trip_details.visible = _details_open)
-	add_child(trip_tag)
-	trip_dot = Label.new()
-	trip_dot.text = "●"
-	trip_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	trip_tag.add_child(trip_dot)
-	trip_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	trip_dot.offset_left = -27
-	trip_dot.offset_top = -9
-	trip_tag.hide()
 	panel.visible = false
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
@@ -151,40 +136,20 @@ func show_camp_reach(counts: Dictionary) -> void:
 			parts.append("%d %s" % [counts[key], "scrap " + key if key == "piles" else key])
 	camp_reach.text = "In reach: " + (", ".join(parts) if not parts.is_empty() else "no fields")
 
-func show_trip(current: Dictionary, better: Dictionary, compared: bool, point: Vector2, hud_bottom: float) -> void:
-	if current.is_empty() or not current.has("storage"):
-		trip_tag.hide()
-		trip_details.hide()
+## How long a Maker's round trip is from here: a quiet number in the bar, green when no place is much better.
+func show_trip(current: Dictionary, better: Dictionary, compared: bool) -> void:
+	trip_row.visible = current.has("total") and current.has("storage")
+	if not trip_row.visible:
 		return
 	var seconds: float = current["total"]
-	trip_tag.text = "Round trip %d s     " % roundi(seconds) if is_finite(seconds) else "No route     "
-	var difference := 0.0
-	if not better.is_empty():
-		difference = seconds - float(better["total"])
-	var tint := Color("#8baf83") if difference <= 2.0 else (Color("#f0c776") if difference <= 8.0 else Color("#ef8f78"))
-	if not compared:
-		tint = Color("#a9b895")
-	trip_dot.add_theme_color_override("font_color", tint if is_finite(seconds) else Color("#ef8f78"))
-	trip_tag.reset_size()
-	var margins := SafeArea.margins(get_viewport())
-	var width := get_viewport().get_visible_rect().size.x
-	var room_top := hud_bottom + 6.0
-	var room_bottom := maxf(room_top, panel.position.y - trip_tag.size.y - 8.0)
-	trip_tag.position = Vector2(
-		clampf(point.x - trip_tag.size.x * 0.5, margins.x, maxf(margins.x, width - margins.z - trip_tag.size.x)),
-		clampf(point.y - trip_tag.size.y, room_top, room_bottom))
-	trip_tag.show()
-	var parts: PackedStringArray = []
-	if current["needs_input"]:
-		parts.append(_trip_part("Walk to input", current["input"]))
-	parts.append(_trip_part("Walk to storage", current["storage"]))
-	if current["uses_post"]:
-		parts.append(_trip_part("Walk to the Trading post", current["post"]))
-	trip_details.text = "\n".join(parts)
-	trip_details.visible = _details_open
-
-func _trip_part(label: String, seconds: float) -> String:
-	return "%s · %d s" % [label, roundi(seconds)] if is_finite(seconds) else "%s · no route" % label
+	var difference := 0.0 if better.is_empty() else seconds - float(better["total"])
+	trip.text = "%d s walk" % roundi(seconds) if is_finite(seconds) else "No route"
+	var tint := Kit.QUIET
+	if not is_finite(seconds) or (compared and difference > 8.0):
+		tint = Color("#ef8f78")
+	elif compared:
+		tint = Color("#8baf83") if difference <= 2.0 else Color("#f0c776")
+	trip.add_theme_color_override("font_color", tint)
 
 func hide_bar() -> void:
 	panel.hide()
@@ -192,9 +157,7 @@ func hide_bar() -> void:
 	siding = false
 	placed = 0
 	recent_now = []
-	trip_tag.hide()
-	trip_details.hide()
-	_details_open = false
+	trip_row.hide()
 
 func _apply_safe_area() -> void:
 	var m := SafeArea.margins(get_viewport())

@@ -106,6 +106,9 @@ var selection: Dictionary = {}
 var selection_card: SelectionCard
 var _card_selection := {}
 var _press_position := Vector2.ZERO
+## A finger is never quite still: up to this far (of a screen 540 wide) it is a tap, beyond it a drag.
+const TAP_SLOP := 20.0
+var finger_moved := false
 var _press_usec := 0
 var _press_blocked := false
 ## Follow camera position relative to the hero at rest (no lead), kept in step with the zoom.
@@ -193,7 +196,6 @@ var _camp_preview_ring: MeshInstance3D
 var _camp_preview_door := Vector3.INF
 var _camp_preview_revision := -1
 var _placement := Placement.new()
-var _placement_arrow: MeshInstance3D
 var _auto_suggest_placement := false
 ## Walls by side, and the kinds placed lately (the last one first).
 var sides := WorldSides.new(self)
@@ -206,6 +208,9 @@ var build_grid: MultiMeshInstance3D
 var fit_grid := FitGrid.new()
 var _build_drag := false
 var _build_dragged := false
+## Where the outline was and which square the finger took it by: a drag moves it by whole squares from there.
+var _build_from := Vector2i.ZERO
+var _build_grip := Vector2i.ZERO
 var _overview_size_before := -1.0
 var autosave_enabled:=false
 var save_blocked:=false
@@ -518,7 +523,6 @@ func _ready() -> void:
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	build_ghost.hide()
 	_camp_preview_ring = _create_camp_preview_ring()
-	_placement_arrow = _create_placement_arrow()
 	build_mode=BuildModeUI.new()
 	build_mode.name="BuildMode"
 	add_child(build_mode)
@@ -865,6 +869,11 @@ func _apply_sim_events() -> void:
 				sound.feedback("built", event.get("point"))
 				celebrate_built(event)
 				_save_soon()
+			"hero_cut":
+				for i in event["targets"].size():
+					resource_view.hit(str(event["targets"][i]), i, true)
+				player.gather(str(event["kind"]), 0.06)
+				sound.run_up("gather", 1)
 			"hero_gathered":
 				_resource_flash = 0.16
 				_hit_ids.clear()
@@ -1152,6 +1161,7 @@ var _made_enough_at:=-1
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
+	world_land.dress.refresh(self)
 	if sim.clock.ticks/10!=_made_enough_at:
 		_made_enough_at=sim.clock.ticks/10
 		_made_enough.clear()
@@ -1166,8 +1176,8 @@ func _refresh_station_icons() -> void:
 		if icon==null:
 			continue
 		var station=sim.stations[sid]
-		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,station.state=="working",sim.hero.position)
-		var key: String=STATION_STATE_ICONS.get(station.state,"")
+		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,sim.machine_state(sid)=="working",sim.hero.position)
+		var key: String=STATION_STATE_ICONS.get(sim.machine_state(sid),"")
 		# Nobody works here because enough is made: no warning sign for that.
 		if key in ["no_operator","waiting_for_input"]:
 			if not _made_enough.has(sid):
@@ -1456,7 +1466,6 @@ func _update_hud() -> void:
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
-	_sync_entry_discs()
 	hud.position_tabs()
 	var panel_top: float = hud.hud_bottom() + 8.0
 	world_screens.layout_panels(self, margins, panel_top)
@@ -1766,7 +1775,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
@@ -1800,8 +1809,14 @@ func _card_action(id: String) -> void:
 		result=_run_command({"cmd":"strategy","action":"place","id":id.trim_prefix("top_"),"cell":b["anchor"],"rotated":false})
 		if result["ok"]:
 			_rebuild_sites()
-	elif id.begins_with("recipe:") and sim.stations.has(sid):
-		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
+	elif id.begins_with("line_on:") or id.begins_with("line_off:"):
+		result=_run_command({"cmd":"jobs","action":"line","station":id.get_slice(":",1),"off":id.begins_with("line_off:")})
+	elif id=="bag":
+		result=_run_command({"cmd":"strategy","action":"sew_bag","id":"","cell":b["anchor"]})
+	var line=sim.stations.get(sid)
+	if id.begins_with("limit:"): # Keep of a further line: "limit:<station>_up"
+		line=sim.stations.get(id.trim_prefix("limit:").trim_suffix("_up").trim_suffix("_down").trim_suffix("_auto").trim_suffix("_none"))
+		id="limit"+id.right(id.length()-id.rfind("_"))
 	match id:
 		"upgrade":
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
@@ -1819,7 +1834,7 @@ func _card_action(id: String) -> void:
 				amount = 0 if id=="order_cancel" else clampi(amount+(1 if id=="order_up" else -1),0,9999)
 				result=_run_command({"cmd":"jobs","action":"stock_order","good":product,"amount":amount})
 		"limit_up","limit_down":
-			var st=sim.stations.get(sid)
+			var st=line
 			if st!=null and not st.recipe_out.is_empty():
 				var product:String=str(st.recipe_out.keys()[0])
 				# Stage 1: +/- set an override starting from the limit in force (auto or not).
@@ -1834,7 +1849,7 @@ func _card_action(id: String) -> void:
 					next=top if current<0 else maxi(0,current-step)
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":product,"amount":next})
 		"limit_auto","limit_none":
-			var st_auto=sim.stations.get(sid)
+			var st_auto=line
 			if st_auto!=null and not st_auto.recipe_out.is_empty():
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":str(st_auto.recipe_out.keys()[0]),"amount":-1 if id=="limit_auto" else sim.job_board.NO_LIMIT})
 		"demolish":
@@ -1926,27 +1941,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ground: Variant=_ground_point(button.position)
 			if button.pressed:
 				_press_position=button.position
+				finger_moved=false
 				_auto_suggest_placement = false
 				_build_dragged=false
-				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
+				_build_from=build_mode.anchor
+				_build_grip=settlement.cell_at(ground) if ground!=null else Vector2i(-1,-1)
+				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.3).has_point(Vector2(ground.x,ground.z))
 			else:
-				if not _build_dragged and ground!=null and button.position.distance_to(_press_position)<10.0:
+				if not finger_moved and ground!=null and button.position.distance_to(_press_position)<TAP_SLOP:
 					build_tap_world(ground)
 				_build_drag=false
 		elif button.button_index==MOUSE_BUTTON_LEFT:
 			if button.pressed:
 				_press_position=button.position
+				finger_moved=false
 				_press_usec=Time.get_ticks_usec()
 				_press_blocked=player.touch_intent.length_squared()>0.001 or overview.pinching()
 			else:
-				var tap:=button.position.distance_to(_press_position)<10.0 and Time.get_ticks_usec()-_press_usec<450000
+				var tap:=not finger_moved and button.position.distance_to(_press_position)<TAP_SLOP and Time.get_ticks_usec()-_press_usec<450000
 				if tap and not _press_blocked:
 					select_at_screen(button.position)
-	elif event is InputEventMouseMotion and build_mode.active and _build_drag and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
+	elif event is InputEventMouseMotion and build_mode.active and _build_drag and (finger_moved or event.position.distance_to(_press_position)>=TAP_SLOP) and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
 		var drag_ground: Variant=_ground_point(event.position)
+		finger_moved=true
 		if drag_ground!=null:
 			_build_dragged=true
-			build_tap_world(drag_ground)
+			_drag_ghost(drag_ground)
 
 func _guide_home() -> bool:
 	var route:=settlement.hero_path(sim.hero.position,_deposit_center)
@@ -2227,6 +2247,9 @@ func set_management(value: bool, tab: String = "faction") -> void:
 # --- Phase 3 build mode ---------------------------------------------------------------
 ## Open build mode for a building: grid over owned land, a ghost on the nearest free spot,
 ## the bottom bar. Nothing is placed or paid until confirm_build_mode().
+## Widest first look (m): a square stays as wide as a fingertip. Drag the ground or pinch for more.
+const BUILD_WIDTH:=36.0
+
 func begin_build_mode(kind: String) -> bool:
 	if not manage_available() or guide_open:
 		notice = "Build mode is unavailable here."
@@ -2246,14 +2269,15 @@ func begin_build_mode(kind: String) -> bool:
 		_refresh_selection()
 		_update_hud()
 		return false
+	selection={} # no card over the squares
+	_refresh_selection()
 	build_mode.active=true
 	build_mode.placed=0
 	_placed_at.clear()
 	build_mode.kind=kind
 	build_mode.rotated=suggestion["rotated"]
 	_placement.begin(sim, kind, build_mode.rotated)
-	# A Warehouse or Drop point belongs where the player wants it, not where trips are shortest today.
-	_auto_suggest_placement = kind not in ["camp", "warehouse", "drop_point"]
+	_auto_suggest_placement = false # the outline stays where it is; only "Best spot" looks for a better place
 	var start: Vector2i = suggestion["cell"]
 	player.input_locked=true
 	mobile.cancel()
@@ -2268,10 +2292,15 @@ func begin_build_mode(kind: String) -> bool:
 		# Fit the owned land's width (plus a margin) so 2 m cells are big enough to tap.
 		var xs: Array=settlement.owned.keys().map(func(sec): return sec.x)
 		var span:=int(xs.max())-int(xs.min())+1
-		if not again:
+		if not again: # another kind: the camera stays where the player put it
 			_overview_size_before=overview.size
-		overview.size=clampf(float(span)*16.0+4.0,float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
-		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+			overview.size=clampf(minf(float(span)*16.0+4.0,BUILD_WIDTH),float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
+		_look_there(build_ghost.position,not again)
+		if not again: # the whole width of the land when it fits, else no more bare ground beside it than needed
+			var west: float=settlement.cell_rect(Vector2i(int(xs.min()),0)*settlement.SECTION).position.x-2.0
+			var east:=west+float(span)*16.0+4.0
+			var half:=overview.size*0.5
+			overview.focus.x=clampf(overview.focus.x,west+half,east-half) if east-west>overview.size else (west+east)*0.5
 	_update_camera()
 	_update_hud()
 	return true
@@ -2293,7 +2322,6 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 		if _placement.rotated != build_mode.rotated:
 			_placement.begin(sim, kind, build_mode.rotated)
 		_placement.target(cell, check)
-		_placement_arrow.hide()
 	_camp_preview_door = check.get("access", Vector3.INF) if kind == "camp" else Vector3.INF
 	_camp_preview_revision = -1
 	_refresh_camp_preview()
@@ -2304,13 +2332,18 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if not cells.is_empty() and all_valid:
 		var rect:=settlement.building_rect(cells)
 		var center:=rect.get_center()
-		build_ghost.position=Vector3(center.x,0.28,center.y)
-		build_ghost.scale=Vector3(rect.size.x,0.5,rect.size.y)
+		var tall:=0.5
+		if settlement.is_defence(kind): # as high as the piece; above the wall it goes on
+			tall=2.9 if settlement.occupied.has(cell) else 2.0
+		build_ghost.position=Vector3(center.x,tall*0.5+0.03,center.y)
+		build_ghost.scale=Vector3(rect.size.x,tall,rect.size.y)
 	build_ghost.visible=true
 	var mat: StandardMaterial3D=build_ghost.material_override
 	mat.albedo_color=Color(0.4,0.9,0.55,0.42) if funded else Color(0.9,0.76,0.38,0.42)
 	if not build_mode.valid:
 		mat.albedo_color=Color(0.9,0.35,0.22,0.46)
+	if settlement.is_defence(kind): # one cell among many walls
+		mat.albedo_color.a=0.78
 	var size:=settlement.kind_size(kind)
 	var price:=settlement.price(kind,build_mode.anchor)
 	var have:={}
@@ -2320,8 +2353,6 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if build_mode.recent_now.is_empty() or not kind in build_mode.recent_now:
 		build_mode.recent_now=recent_kinds()
 	build_mode.recent.show_kinds(build_mode.recent_now,kind)
-	if overview.active:
-		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
 ## "Turns wood into planks... · About 12 planks a minute for each Maker".
 func _purpose_line(kind: String) -> String:
@@ -2402,23 +2433,27 @@ func _update_placement_guidance() -> void:
 			var preview := settlement.preview(build_mode.kind, cell, build_mode.rotated, actors, true)
 			if preview["ok"]:
 				move_build_ghost(cell, preview)
-	var current := _placement.current
-	var better := _placement.better
-	var spot := build_ghost.position
-	var hud_bottom := hud.hud_bottom()
-	if camera.is_position_behind(spot):
-		build_mode.trip_tag.hide()
-	else:
-		build_mode.show_trip(current, better, _placement.finished, camera.unproject_position(spot + Vector3.UP * 0.5), hud_bottom)
-	var improves := _placement.finished and current.has("total") and is_finite(current["total"]) and not better.is_empty() and float(current["total"]) - float(better["total"]) >= 4.0
-	improves = improves and build_mode.kind not in ["warehouse", "drop_point"]
-	_placement_arrow.visible = improves
-	if improves:
-		var center: Vector2 = better["rect"].get_center()
-		var direction := Rules.planar_delta(spot, Vector3(center.x, 0, center.y))
-		var offset := minf(direction.length() * 0.5, maxf(build_ghost.scale.x, build_ghost.scale.z) * 0.5 + 0.45)
-		_placement_arrow.position = Vector3(spot.x, 0.12, spot.z) + direction.normalized() * offset
-		_placement_arrow.rotation.y = atan2(direction.x, direction.z)
+				_look_there(build_ghost.position)
+	# Only a number in the bar: nothing lies over the squares.
+	build_mode.show_trip({} if settlement.is_defence(build_mode.kind) else _placement.current, _placement.better, _placement.finished)
+
+## Room on the screen that neither the top nor the bar covers.
+func _free_room() -> Rect2:
+	var screen:=get_viewport().get_visible_rect().size
+	var top: float=hud.hud_bottom()
+	var bar: Control=build_mode.side_bar if build_mode.siding else build_mode.panel
+	return Rect2(0.0,top,screen.x,maxf(200.0,screen.y-maxf(bar.size.y,200.0)-16.0-top))
+
+## Build mode: the camera goes to a place only when that place is not on the screen. A tap never moves the ground.
+func _look_there(point: Vector3, always: bool=false) -> void:
+	if not overview.active:
+		return
+	var room:=_free_room()
+	var screen:=get_viewport().get_visible_rect().size
+	var metres:=overview.size/screen.x
+	var at:=screen*0.5+Vector2(point.x-overview.focus.x,point.z-overview.focus.z)/metres
+	if always or not room.grow(-24.0).has_point(at):
+		overview.focus=Vector3(point.x,0.0,point.z+(screen.y*0.5-room.get_center().y)*metres)
 
 func rotate_build_ghost() -> void:
 	if build_mode.active:
@@ -2461,6 +2496,7 @@ func _next_ghost(kind: String) -> bool:
 	if next.is_empty():
 		return false
 	move_build_ghost(next["cell"],next["preview"])
+	_look_there(build_ghost.position)
 	return true
 
 func recent_kinds() -> Array:
@@ -2471,7 +2507,6 @@ func cancel_build_mode() -> void:
 	build_mode.active=false
 	build_mode.hide_bar()
 	_auto_suggest_placement = false
-	_placement_arrow.hide()
 	_camp_preview_ring.hide()
 	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
@@ -2487,7 +2522,16 @@ func cancel_build_mode() -> void:
 	_update_camera()
 	_update_hud()
 
-## A tap (or drag) on the ground: centre the footprint on the touched cell.
+func _drag_ghost(point: Vector3) -> void:
+	var cell:=settlement.cell_at(point)
+	if cell.x<0 or _build_grip.x<0:
+		return
+	if settlement.is_defence(build_mode.kind):
+		build_tap_world(point)
+	elif _build_from+cell-_build_grip!=build_mode.anchor:
+		move_build_ghost(_build_from+cell-_build_grip)
+
+## A tap on the ground: centre the footprint on the touched cell.
 func build_tap_world(point: Vector3) -> void:
 	if not build_mode.active:
 		return
@@ -2496,6 +2540,11 @@ func build_tap_world(point: Vector3) -> void:
 		return
 	var cell:=settlement.cell_at(point)
 	if cell.x<0:
+		return
+	if settlement.is_defence(build_mode.kind): # any tap goes to the nearest place at the edge
+		move_build_ghost(Placement.edge_near(sim,build_mode.kind,point,cell))
+		if not _build_dragged:
+			_look_there(build_ghost.position)
 		return
 	var size:=settlement.kind_size(build_mode.kind)
 	if build_mode.rotated:
@@ -2511,7 +2560,7 @@ func _build_command(action: String) -> void:
 		"place":
 			confirm_build_mode()
 		"nearest":
-			_auto_suggest_placement = build_mode.kind != "camp"
+			_auto_suggest_placement = build_mode.kind != "camp" and not settlement.is_defence(build_mode.kind)
 			var suggestion := Placement.starting_spot(sim, build_mode.kind, build_mode.rotated, _actor_points())
 			if suggestion.is_empty():
 				# It may still fit the other way round, or there is no room at all: the card says so.
@@ -2520,6 +2569,7 @@ func _build_command(action: String) -> void:
 				begin_build_mode(kind)
 			else:
 				move_build_ghost(suggestion["cell"], suggestion["preview"])
+				_look_there(build_ghost.position)
 	_update_hud()
 
 func _affordable_now(cost: Dictionary) -> bool:
@@ -2753,11 +2803,6 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 			Recruit.seen_rects[item["anchor"]]=seen
 	group.set_meta("hides",[rect,height])
 	see_through.add(rect,height,[group])
-	var entry: Vector3=item["access"]
-	var entry_disc := _disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
-	# Stage 0: door discs are a placement aid, shown only while building.
-	entry_disc.add_to_group("building_entry_discs")
-	entry_disc.visible = build_mode != null and build_mode.active
 	var label:=Label3D.new()
 	label.text=str(settlement.spec(kind).get("name",kind.capitalize()))
 	label.set_meta("name_anchor",item["anchor"])
@@ -2832,6 +2877,8 @@ func _add_plan_views() -> void:
 	tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tint.albedo_color = Color("#a9b89580")
 	for item in plans:
+		if item["kind"] == "wall" and settlement.top_waits(item["anchor"]): # drawn with what comes on top
+			continue
 		var rect: Rect2 = item["rect"]
 		var center := rect.get_center()
 		var kind: String = item["kind"]
@@ -3165,6 +3212,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.facts.restore(data["facts"])
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
+	sim.sync_lines()
 	sim.village_orders.restore(data.get("village_orders",{}))
 	sim.dealer.restore(data.get("deal",{}))
 	sim.clock.restore(data["sim"])
@@ -3596,15 +3644,6 @@ func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
 			child.visible=sim.difficulty!="relaxed" and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
-
-var _entry_discs_shown := false
-func _sync_entry_discs() -> void:
-	var show_discs := build_mode != null and build_mode.active
-	if show_discs == _entry_discs_shown:
-		return
-	_entry_discs_shown = show_discs
-	for node in get_tree().get_nodes_in_group("building_entry_discs"):
-		(node as Node3D).visible = show_discs
 
 func _refresh_route_markers() -> void:
 	for i in range(route_markers.size()):

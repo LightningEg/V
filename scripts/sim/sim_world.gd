@@ -77,7 +77,10 @@ var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
 var events: Array = []
 ## Production stations by id (one per workshop building).
-var stations: Dictionary = {}
+var stations: Dictionary = {}:
+	set(value):
+		stations = value
+		_station_ids = []
 ## Houses, household supplies, tiers and wanderers.
 var housing: Housing = Housing.new()
 ## Night, sleep, lamps and seasons.
@@ -235,7 +238,7 @@ func commands_allowed() -> bool:
 func actor_points() -> Array:
 	var points: Array = []
 	for worker in workers:
-		if worker.health_status != "dead" and not Rest.resting(worker):
+		if worker.health_status != "dead" and not Rest.resting(worker) and not Rest.at_door(worker):
 			points.append(worker.position)
 	return points
 
@@ -272,7 +275,7 @@ func admit_worker(id: int) -> Worker:
 	return added
 
 ## Strong crew and Veterans gather this much faster.
-const SKILLED_GATHERING := 1.5
+const SKILLED_GATHERING := 1.75
 ## Good hands: the hero at a machine counts as this many Makers.
 const GOOD_HANDS := 2.0
 
@@ -403,12 +406,48 @@ func sync_stations() -> void:
 		stations[id] = Station.for_building(config, settlement, building)
 		skills.fit(stations[id])
 	for id in stations.keys():
-		if not wanted.has(id):
+		if not wanted.has(Station.machine_of(id)):
 			stations.erase(id)
+	sync_lines()
+	_follow_doors()
 	trips.sync_machines()
 	if army.sim != null:
 		army.sync_buildings()
 	_let_go()
+
+## Every line a machine's level or a skill has opened. One that is there stays.
+func sync_lines() -> void:
+	for building in settlement.buildings:
+		var spec: Dictionary = settlement.spec(building["kind"])
+		if spec.is_empty() or not spec.has("station"):
+			continue
+		var level := int(building.get("level", 1))
+		for recipe_id in spec["recipes"].slice(1):
+			var id := station_id(building["kind"], building["anchor"]) + Station.LINE_MARK + str(recipe_id)
+			if stations.has(id):
+				stations[id].apply_level(settlement.level_spec(building["kind"], level))
+			elif skills.line_open(str(recipe_id), level):
+				stations[id] = Station.for_building(config, settlement, building, str(recipe_id), true)
+				skills.fit(stations[id])
+	_station_ids = []
+
+## All lines of the machine a station belongs to, the first one first.
+func lines(id: String) -> Array:
+	station_ids()
+	return _lines.get(Station.machine_of(id), [])
+
+## What the whole machine is doing: "working" while one line runs.
+func machine_state(id: String) -> String:
+	var all := lines(id)
+	for line in all:
+		if line.state == "working":
+			return "working"
+	return str(all[0].state) if not all.is_empty() else ""
+
+## The machines: one id for each, whatever number of lines it has.
+func machine_ids() -> Array:
+	station_ids()
+	return _lines.keys()
 
 ## Nobody keeps a place, an errand or a route at a building that is gone (a save would be refused).
 func _let_go() -> void:
@@ -432,48 +471,45 @@ func _let_go() -> void:
 			if w.health_status == "healthy" and not w.away and not combat.hides(w):
 				combat._back_to_work(w)
 
-## Another recipe for a machine, any time. What lies in it goes back to storage first; no room, no change.
-func switch_recipe(sid: String, recipe_id: String) -> Dictionary:
-	if not stations.has(sid) or not settlement.spec(stations[sid].kind).get("recipes", []).has(recipe_id):
-		return {"ok": false, "reason": "This machine cannot make that."}
-	if not skills.recipe_open(recipe_id):
-		return {"ok": false, "reason": "Learn it first."}
-	if skills.recipe_replaced(recipe_id):
-		return {"ok": false, "reason": "The better way is in use."}
-	if stations[sid].recipe_id == recipe_id:
+## Switch one line off or on again. What lies in it goes back to storage first; no room, no change.
+func pause_line(sid: String, off: bool) -> Dictionary:
+	if not stations.has(sid):
+		return {"ok": false, "reason": "No such machine."}
+	var station = stations[sid]
+	if station.paused == off:
 		return {"ok": true, "reason": ""}
-	var reason := switch_machines({sid: recipe_id})
-	return {"ok": reason == "", "reason": reason}
-
-## Several machines at once (station id -> recipe id), all or none. Returns why not.
-func switch_machines(wanted: Dictionary) -> String:
-	var goods := {}
-	var gear := {}
-	var rounds := 0
-	for sid in wanted:
-		for pile in [stations[sid].input, stations[sid].output]:
+	if off:
+		var goods := {}
+		var rounds := 0
+		for pile in [station.input, station.output]:
 			for good in pile:
-				var amount := int(pile[good])
-				if amount <= 0:
-					continue
 				if good == "ammo":
-					rounds += amount
-				elif Inventory.KINDS.has(good):
-					goods[good] = int(goods.get(good, 0)) + amount
-				else:
-					gear[good] = int(gear.get(good, 0)) + amount
-	if rounds > strategy.locker_capacity() - strategy.ammo_locker:
-		return "The ammo locker is full."
-	if not goods.is_empty() and not inventory.transact({}, goods):
-		return "No room in storage."
-	for item in gear:
-		strategy.add_gear(item, gear[item])
-	strategy.ammo_locker += rounds
-	for sid in wanted:
-		stations[sid].empty()
-		stations[sid].change_recipe(Content.recipe(config["content"], wanted[sid]))
+					rounds += int(pile[good])
+				elif int(pile[good]) > 0:
+					goods[good] = int(goods.get(good, 0)) + int(pile[good])
+		if rounds > strategy.locker_capacity() - strategy.ammo_locker:
+			return {"ok": false, "reason": "The ammo locker is full."}
+		if not goods.is_empty() and not inventory.transact({}, goods):
+			return {"ok": false, "reason": "No room in storage."}
+		strategy.ammo_locker += rounds
+		station.empty()
+	station.paused = off
 	job_board.drop_list()
-	return ""
+	return {"ok": true, "reason": ""}
+
+## Some goods of the first line go straight into the next one, without a walk through storage.
+func _pass_on(id: String) -> void:
+	var first = stations[id]
+	for line in lines(id).slice(1):
+		if line.paused or job_board.limit_reached(line):
+			continue
+		for good in line.recipe_in:
+			if int(first.output.get(good, 0)) <= 0:
+				continue
+			var room: int = line.input_room_for(good) - job_board.in_transit_to(good, "station", line.id)
+			var part := mini(mini(int(first.output[good]) - job_board.in_transit_from(good, "station", id), room), job_board.saved_draw(line, good, job_board.pending_need()))
+			if part > 0:
+				line.accept_input(good, first.take_output(good, part))
 
 ## A station with goods inside must be emptied before its building can be removed.
 func station_blocking_demolition(cell: Vector2i):
@@ -482,8 +518,9 @@ func station_blocking_demolition(cell: Vector2i):
 		return null
 	var building: Dictionary = settlement.buildings[index]
 	var id := station_id(building["kind"], building["anchor"])
-	if stations.has(id) and (stations[id].input_total() > 0 or stations[id].output_total() > 0):
-		return stations[id]
+	for line in lines(id):
+		if line.input_total() > 0 or line.output_total() > 0:
+			return line
 	return null
 
 func site_ids() -> Array:
@@ -501,13 +538,28 @@ func sync_sites() -> void:
 			var target_level: int = int(item.get("level_to", 1))
 			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
-		sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
+	_follow_doors()
 	for id in sites.keys():
 		var found := false
 		for item in settlement.sites:
 			found = found or item["id"] == id
 		if not found:
 			sites.erase(id)
+
+## Doors move when something is built in front of them (settlement._move_doors): machines, sites and the people who
+## work there follow.
+func _follow_doors() -> void:
+	for building in settlement.buildings:
+		if settlement.spec(building["kind"]).has("station"):
+			var at := Vector3(building["access"].x, 0.0, building["access"].z)
+			for line in lines(station_id(building["kind"], building["anchor"])):
+				line.point = at
+	for item in settlement.sites:
+		if sites.has(item["id"]):
+			sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
+	for w in workers:
+		if w.state in ["operating", "building"]:
+			JobRunner.follow_door(w, self)
 
 ## Place a construction site: cells claimed, materials reserved (nothing consumed yet).
 func place_site(kind: String, anchor: Vector2i, rotated: bool) -> bool:
@@ -673,9 +725,17 @@ func station_ids() -> Array:
 	if _station_ids.size() != stations.size() or not stations.has_all(_station_ids):
 		_station_ids = stations.keys()
 		_station_ids.sort()
+		_lines = {}
+		for id in _station_ids: # "sawmill_1_2" sorts before "sawmill_1_2+furniture"
+			var first := Station.machine_of(id)
+			if not _lines.has(first):
+				_lines[first] = []
+			_lines[first].append(stations[id])
 	return _station_ids
 
 var _station_ids: Array = []
+## Machine id -> its lines, kept with _station_ids.
+var _lines: Dictionary = {}
 
 ## Effective number of people operating a station this tick: the hero standing at it plus
 ## eligible NPC operators (each scaled by their Handy / Green thumb / specialist bonus).
@@ -685,7 +745,7 @@ func operators_at(station, hero_present: Variant = null, crew: Array = workers) 
 		hero_present = not combat_active and HeroWork.is_stationary(self) and HeroWork.nearby_station(self) == station
 	var count := 1.0 if hero_present else 0.0
 	for worker in crew:
-		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
+		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
 			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
 	return count
 
@@ -702,14 +762,16 @@ func tick_stations(delta: float) -> void:
 			crews[worker.job["station"]].append(worker)
 	for id in station_ids():
 		var station = stations[id]
-		var crew: Array = crews.get(id, [])
+		var crew: Array = crews.get(station.machine(), []) # they serve every line of it
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if station == hero_station else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor))
+		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if hero_station != null and station.machine() == hero_station.id else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor))
 		if station.cycles > cycles_before:
+			if station.line_of == "" and lines(id).size() > 1:
+				_pass_on(id)
 			Autostore.bank_station(self, station)
 			for worker in crew:
-				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.id and station.within_reach(worker.position) and station.eligible(worker.tier):
+				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
 
@@ -827,7 +889,7 @@ func camp_reach_contents(camp_id: String) -> Dictionary:
 func job_capacity() -> Dictionary:
 	var counts := job_counts()
 	var station_spots := 0
-	for sid in station_ids():
+	for sid in machine_ids():
 		station_spots += int(stations[sid].spots)
 	var open_sites := 0
 	for sid in site_ids():
@@ -859,7 +921,7 @@ func job_capacity() -> Dictionary:
 ## to, available hiring and squad orders.
 func jobs_snapshot() -> Dictionary:
 	var targets: Array = []
-	for sid in station_ids():
+	for sid in machine_ids():
 		targets.append(sid)
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
@@ -876,8 +938,8 @@ func ruin_building(building: Dictionary) -> Dictionary:
 		if item["anchor"] == anchor:
 			_remove_site(item["id"], {}, false)
 	var sid := station_id(kind, anchor)
-	if stations.has(sid):
-		for pile in [stations[sid].input, stations[sid].output]:
+	for line in lines(sid):
+		for pile in [line.input, line.output]:
 			for good in pile:
 				lost[good] = int(lost.get(good, 0)) + int(pile[good])
 	if Settlement.HOLDER_KINDS.has(kind):
