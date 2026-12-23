@@ -377,6 +377,8 @@ func _build() -> void:
 		for c in chips:
 			var chip := GoodsChip.new()
 			chip.setup(str(c["good"]), str(c["text"]))
+			if bool(c.get("short", false)):
+				chip.value.add_theme_color_override("font_color", Kit.WARN)
 			r.add_child(chip)
 	var refund: Array = model.get("refund", [])
 	if not refund.is_empty() and (second or not _has_more()):

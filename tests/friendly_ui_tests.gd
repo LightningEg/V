@@ -179,7 +179,7 @@ func _needs() -> void:
 	check(not world.hud.goal_row.visible and world.hud.top_panel.size.y <= 60.0, "free play still has no goal row, and the top bar is one row (%d)" % int(world.hud.top_panel.size.y))
 	world.hud.needs_requested.emit()
 	await process_frame
-	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size(), "tapping it opens Town → Needs with a row for each")
+	check(world.management_open and world.hud.management_tab == "facts" and world.facts_panel.mode == FactsPanel.NEEDS_MODE and world.facts_panel.needs_box.get_child_count() == world.town_needs.rows(sim).size() + 1, "tapping it opens Town → Needs with a row for each, and the town at a glance")
 	(world.facts_panel.needs_box.get_child(0) as Button).pressed.emit()
 	check(world.hud.management_tab == "build", "tapping the full-storage row opens Build on its stores")
 	world.set_management(false)

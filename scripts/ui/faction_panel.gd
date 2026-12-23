@@ -170,7 +170,7 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	count_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var plus:=_button(holder,"+",func():command.emit("role_delta",1,role,1))
 	for b in [minus,plus]:
-		b.custom_minimum_size=Vector2(52,48)
+		b.custom_minimum_size=Vector2(64,52)
 		b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	role_counts[role]=count_label
 	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art}
@@ -253,7 +253,9 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	hire_button.text="Hire · 4 food" if _blocker.is_empty() else str(HIRE_FIX.get(_blocker["act"],"Hire"))
 	hire_button.icon=Kit.texture("plus") if _blocker.is_empty() else null
 	hire_button.disabled=str(_blocker.get("act",""))=="wait"
-	hire_hint.text="To hire: "+str(_blocker["text"]).left(1).to_lower()+str(_blocker["text"]).substr(1) if not _blocker.is_empty() else ""
+	# The button already says "Build a House"; the line only says why.
+	hire_hint.text=str(_blocker.get("text","")).get_slice(": ",1) if str(_blocker.get("act",""))=="build" else str(_blocker.get("text",""))
+	hire_hint.text=hire_hint.text.left(1).to_upper()+hire_hint.text.substr(1)
 	hire_hint.visible=not _blocker.is_empty()
 	var reasons:=_reasons_now(workers)
 	for role in job_rows:

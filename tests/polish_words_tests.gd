@@ -61,6 +61,8 @@ func _run() -> void:
 	await _hire()
 	await fresh()
 	await _cards()
+	await fresh()
+	await _every_screen()
 	Save.clear(world.save_path)
 	print("Messages, needs and cards in plain words: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -412,3 +414,101 @@ func _cards() -> void:
 	check(model["bars"].is_empty() and not str(model["more_lines"]).contains("Level 2 "), "no In and Out bars, and \"Level 2: ...\" (%s)" % str(model["more_lines"]))
 	i = put("trading_post")
 	check(str(CardData.building(world, i, false)["more_lines"]).contains("villages (up from"), "a Trading post reaches villages, not routes")
+
+## The review of every screen of the merged round (2026-12-23).
+func _every_screen() -> void:
+	var sim = world.sim
+	# Needs: the number is the one of the Build page.
+	sim.inventory.receive_worker("wood", maxi(0, ceili(sim.inventory.storage_capacity * 0.95) - sim.inventory.stock_total()))
+	var room := str(int(sim.settlement.level_spec("warehouse", 1)["capacity"]))
+	var soon := TownNeeds.collect(sim).filter(func(r): return r["key"] == "storage_soon")
+	check(soon.size() == 1 and str(soon[0]["fix"]).contains(room), "a Warehouse adds the room it has, %s (%s)" % [room, str(soon)])
+	# A Maker on the way is not nobody.
+	var i := put("sawmill")
+	world._sync_buildings()
+	var st = sim.stations[sim.station_ids()[0]]
+	st.state = "no_operator"
+	var why := func() -> String: return str(CardData.building(world, i, false)["lines"])
+	check(why.call().contains("Nobody works here"), "without a Maker the card says so (%s)" % why.call())
+	var w = sim.workers[0]
+	w.job = {"type": "operate", "station": st.id}
+	w.state = "to_station"
+	check(why.call().contains("%s is on the way" % w.person_name) and not why.call().contains("Nobody"), "with one walking there it names them (%s)" % why.call())
+	check(not TownNeeds.collect(sim).any(func(r): return str(r["key"]).begins_with("station:sawmill")), "and Needs does not report a stop")
+	w.state = "path blocked"
+	check(why.call().contains("Nobody works here"), "one who cannot get there does not count (%s)" % why.call())
+	w.state = "to_station"
+	# The price of a level: what is short is seen before the tap.
+	for good in sim.inventory.KINDS:
+		sim.inventory._take(good, 1000)
+	var chips: Array = CardData.building(world, i, false)["chips"]
+	check(not chips.is_empty() and chips.all(func(c): return str(c["text"]).begins_with("0/") and c.get("short", false)), "an upgrade price nobody can pay shows 0/6 (%s)" % str(chips))
+	w.workplace = st.id
+	check(str(CardData.person(world, 0, false)["more_lines"]).contains("Pinned to the Sawmill"), "a pin names the building, not its cell (%s)" % str(CardData.person(world, 0, false)["more_lines"]))
+	check(str(CardData.person(world, 0, false)["badge"]) == "Survivor", "one person is a Survivor, not Survivors")
+	# Help and Settings.
+	check(world.open_guide(), "fixture: Help opens")
+	await process_frame
+	var said := ""
+	for l in world.guide.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree():
+			said += l.text + "\n"
+	for old in ["NEXT", "OPTIONAL", "Field guide", "Refill up to", "mandatory"]:
+		check(not said.contains(old), "Help in free play has no \"%s\"" % old)
+	world.close_guide()
+	world.set_free_play(false)
+	world.open_guide()
+	await process_frame
+	check(world.guide.progress.is_visible_in_tree() and world.guide.next_action.is_visible_in_tree(), "the guided start keeps its steps")
+	world.close_guide()
+	world.set_free_play(true)
+	check(world.hud.dawn_button.text.begins_with("Morning report") and world.hud.sound_button.text.begins_with("Sound: "), "Settings name a thing and its state (%s, %s)" % [world.hud.dawn_button.text, world.hud.sound_button.text])
+	# Sizes, at the largest text.
+	world.hud.text_command.emit()
+	world.hud.text_command.emit()
+	world.set_management(true, "build")
+	for k in 6:
+		await process_frame
+	for b in world.strategy_panel.category_buttons.values():
+		check(b.get_minimum_size().x <= b.size.x and b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x + b.get_theme_stylebox("normal").get_minimum_size().x <= b.size.x, "the Build tab %s is not cut at %d%%" % [b.text, roundi(world.text_scale() * 100)])
+	world.set_management(true, "faction")
+	world._update_hud()
+	for k in 3:
+		await process_frame
+	var row: Dictionary = world.faction_panel.job_rows["gatherer"]
+	check(row["minus"].size.x >= 60.0 and row["plus"].size.x >= 60.0, "- and + on People are easy to hit (%d)" % int(row["plus"].size.x))
+	check(world.faction_panel.hire_hint.text != "" and not world.faction_panel.hire_hint.text.contains("To hire"), "the line does not repeat the button (%s)" % world.faction_panel.hire_hint.text)
+	check(world.hud.strip.tiles[0].size.x >= 52.0, "so are the tiles of the strip")
+	world.set_management(false)
+	world.hud.dawn_card.show_card({"line": "Yesterday: +14 people · 112 fuel made · 110 metal made", "details": []})
+	for k in 3:
+		await process_frame
+	var morning: Label = world.hud.dawn_card.line
+	check(not morning.clip_text and morning.get_line_count() <= morning.get_visible_line_count(), "the morning line is whole (%d of %d lines, %s)" % [world.hud.dawn_card.line.get_visible_line_count(), world.hud.dawn_card.line.get_line_count(), str(world.hud.dawn_card.line.size)])
+	# A danger message never lies on an open page.
+	world.hud.toast.clear()
+	world.hud.dawn_card.dismiss()
+	world.hud._open_page("attack")
+	tell({"type": "raid_warning", "side": "east"})
+	for k in 6:
+		world.hud.position_tabs()
+		await process_frame
+	var page: Rect2 = world.hud.menu.get_global_rect()
+	var note: Rect2 = world.hud.toast.get_global_rect()
+	check(world.hud.toast.visible and not page.intersects(note) and note.end.y < 700.0, "a warning stands below the open attack page (%s, page %s)" % [str(note), str(page)])
+	world.hud.close_menu()
+	for k in 3:
+		world.hud.position_tabs()
+		await process_frame
+	check(world.hud.toast.get_global_rect().position.y < note.position.y, "and goes back up when it closes")
+	check(not world._housing_text().contains("population cap") and not world._housing_text().contains("tier"), "the homes are listed in plain words")
+	# The line over the stick stays beside the hero (he stands in the middle), with large letters as well.
+	world.hud.side_buttons = true
+	world.hud.interaction_line.text = "HQ full · no room anywhere"
+	world.hud.interaction_line.show()
+	world.hud.interaction_pill.show()
+	for k in 4:
+		world.hud.position_tabs()
+		await process_frame
+	var pill: Rect2 = world.hud.interaction_pill.get_global_rect()
+	check(pill.end.x <= 240.0 and world.hud.interaction_line.get_line_count() == 2 and pill.size.y > 50.0, "\"HQ full\" is two lines beside the hero at 130%% (%s)" % str(pill))

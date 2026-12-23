@@ -2065,17 +2065,17 @@ func _spawn_recruit(id: int) -> void:
 	recruit_root.add_child(recruit)
 	recruits.append(recruit)
 
-## Facts only: beds, population cap, supplies and tier. No auto-fix buttons.
+## Every home: its beds and what it has in store. No auto-fix buttons.
 func _housing_text() -> String:
 	var h=sim.housing
-	var lines: PackedStringArray=["Settlement tier: %s · people %d · beds %d · population cap %d · wanderers so far %d" % [h.settlement_tier.capitalize(),faction.living_count(),h.total_beds(),h.population_cap(),h.wanderers_total]]
+	var lines: PackedStringArray=[]
 	for id in h.house_ids():
 		var building: Dictionary=h.building_of(id)
 		var need: Dictionary=h.daily_need(building)
 		var parts: PackedStringArray=[]
 		for good in need:
 			parts.append("%s %d/%d" % [good,h.supply_count(id,good),h.buffer_cap(building,good)])
-		lines.append("%s L%d · %d/%d beds · %s · %s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),"supplied" if h.supplied(id) else "missing supplies · no newcomers or promotions here until supplied",", ".join(parts)])
+		lines.append("%s level %d · %d/%d beds · %s%s" % [str(building["kind"]).capitalize(),h.level_of(building),h.residents_of(id).size(),h.beds_of(building),", ".join(parts),"" if h.supplied(id) else " · goods missing"])
 	return "\n".join(lines)
 
 func _sync_sim_inputs() -> void:
