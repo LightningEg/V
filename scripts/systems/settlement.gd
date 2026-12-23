@@ -1127,7 +1127,7 @@ func plans_snapshot() -> Array[Dictionary]:
 	return plans.duplicate(true)
 
 func restore_fallen(record: Variant) -> bool:
-	if not record is Dictionary or record.size()>576:
+	if not record is Dictionary or record.size()>Valley.CELLS:
 		return false
 	for anchor in record:
 		if not anchor is Vector2i or not valid_cell(anchor) or not record[anchor] is String or spec(record[anchor]).is_empty():
@@ -1662,7 +1662,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 	var stale_nav:=false
 	var places: Array=[]
 	# Called only on a fresh staged settlement, never the live session.
-	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>36 or records.size()>576:
+	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>36 or records.size()>Valley.CELLS:
 		return false
 	for i in range(1,sections.size()):
 		if not sections[i] is Vector2i or not adjacent(sections[i]):

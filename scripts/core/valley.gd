@@ -11,6 +11,8 @@ const WORLD_MIN := -40.0
 const WORLD_MAX := 56.0
 const CELL_MIN := -8
 const CELL_MAX := 39
+## How many cells the whole valley has: the most a saved list with one entry for each cell can hold.
+const CELLS := (CELL_MAX - CELL_MIN + 1) * (CELL_MAX - CELL_MIN + 1)
 const NAV_MIN := -16
 const NAV_MAX := 79
 ## The nine sections of the starting town are always revealed.

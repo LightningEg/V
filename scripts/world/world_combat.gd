@@ -744,7 +744,8 @@ func apply_event(event: Dictionary) -> bool:
 			world._save_soon()
 		"nest_reward":
 			for good in event["goods"]:
-				world.field_feedback.show_picture("+%d" % int(event["goods"][good]), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
+				var got: Dictionary = event["goods"][good] # stored, in the bag, or left at the cache
+				world.field_feedback.show_picture("+%d" % (int(got["stored"]) + int(got["carried"]) + int(got["cached"])), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
 		_:
 			return false
 	return true

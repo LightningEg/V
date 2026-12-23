@@ -592,6 +592,7 @@ func finish_site(id: String) -> void:
 	var point: Vector3 = site.point
 	settlement.complete_site(id)
 	sites.erase(id)
+	_leave_site(id)
 	sync_sites()
 	sync_stations()
 	housing.refresh()
@@ -601,6 +602,19 @@ func finish_site(id: String) -> void:
 	if kind == "trading_post":
 		dealer.post_ready()
 	emit_event({"type": "site_completed", "id": id, "kind": kind, "point": point})
+
+## Nobody keeps a job at a site that is no more: its id can be used again at once, and a save with such a job is
+## refused. Cargo follows the ordinary return route.
+func _leave_site(id: String) -> void:
+	for worker in workers:
+		var destination: Dictionary = worker.job.get("to", {})
+		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
+			if worker.cargo > 0:
+				worker._begin_return()
+			else:
+				worker.job = {}
+				worker.route.clear()
+				worker.state = "waiting"
 
 ## Undo releases a reservation. A started site follows the same salvage rule as a building.
 func site_removal_preview(id: String) -> Dictionary:
@@ -640,17 +654,7 @@ func _remove_site(id: String, refund: Dictionary, undo: bool) -> bool:
 	inventory.release_site(id)
 	settlement.remove_site(id)
 	sites.erase(id)
-	# Site IDs are reused if the player immediately places the same footprint.
-	# Detach workers from this site first. Cargo follows the ordinary return route.
-	for worker in workers:
-		var destination: Dictionary = worker.job.get("to", {})
-		if worker.job.get("site") == id or (destination.get("type") == "site" and destination.get("id") == id):
-			if worker.cargo > 0:
-				worker._begin_return()
-			else:
-				worker.job = {}
-				worker.route.clear()
-				worker.state = "waiting"
+	_leave_site(id)
 	settlement.last_result = "Placement undone." if undo else "Site demolished."
 	emit_event({"type": "site_cancelled", "id": id})
 	return true

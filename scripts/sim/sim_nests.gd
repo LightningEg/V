@@ -267,7 +267,9 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int) -> b
 				return false
 			if int(hp) > 0:
 				living += 1
-		if row["cleared"] != (living == 0):
+		# All dead and not cleared yet is right for one step: the last one fell after the nests had their turn. The
+		# next step clears the nest and pays its reward, so it is saved as it is.
+		if row["cleared"] and living > 0:
 			return false
 	for good in record["lost"]:
 		if not good is String or not record["lost"][good] is int or int(record["lost"][good]) < 0:

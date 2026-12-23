@@ -6,6 +6,7 @@ extends RefCounted
 ## Units are conserved: goods on a cart are off the ledger like a Hauler's load, and the part the reserve or a
 ## site promise protects stays counted through move_out / settle_move. Pure model, deterministic, saved.
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 ## A cart waits this long for more goods before it leaves (a full Drop point leaves at once).
@@ -288,7 +289,7 @@ func snapshot() -> Array:
 
 ## Check a saved record against the restored ledger; false refuses the save.
 static func valid_data(data: Variant, ledger) -> bool:
-	if not data is Array or data.size() > 576:
+	if not data is Array or data.size() > Valley.CELLS:
 		return false
 	var seen := {}
 	for c in data:

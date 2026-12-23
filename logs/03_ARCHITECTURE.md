@@ -180,6 +180,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `sim_combat.gd` (all fighting, damage to people and buildings, towers), `sim_raids.gd` (calendar, side, party), `sim_guards.gd`, `sim_gear.gd`, `sim_unit.gd`; numbers in `data/combat.json`. Views: `world_combat.gd`, `fighter_view.gd`, `gear_panel.gd`. Bot: `scripts/tools/bot_defence.gd`; report: `tests/run_report.gd`.
 - `sim_dealer.gd` (`sim.dealer`, 2026-12-22): the goods the player picked. `plan()` gives an idle Trader its best trip as a normal route marked `auto`, so walking, buying and selling are the same `sim_trader` code. Command `deal`, optional save field `deal`. View: `routes_panel.gd`. Other views: `quick_strip.gd`, `attack_page.gd`, `foe_look.gd` / `foe_pose.gd` / `foe_fx.gd`, `arms_fx.gd`.
 - Things that last moments (wind-ups, targets, tower timers) are not saved. Loading the same save twice always goes on the same; a save made in the middle of an attack may go on slightly differently from the game that was not reloaded.
-- When a building is gone `SimWorld._let_go()` frees every place, errand, route and cart that named it; else saving is refused.
+- When a building is gone `SimWorld._let_go()` frees every place, errand, route and cart that named it; else saving is refused. `_leave_site()` does the same for a site that is finished or taken away.
+- A saved list with an entry for each cell may hold `Valley.CELLS` entries. Never write the size of the map as a number.
 - `settlement._move_doors()`: a wall, gate or tower has no fixed entrance; the side people reach it from moves when that side is built over.
 - `site_gap` / `renew_site_promises`: a building site asks again for goods lost in an attack.
