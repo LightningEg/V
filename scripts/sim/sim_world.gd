@@ -797,7 +797,6 @@ func tick_stations(delta: float) -> void:
 			if not crews.has(worker.job["station"]):
 				crews[worker.job["station"]] = []
 			crews[worker.job["station"]].append(worker)
-	var farms := daynight.farm_factor("farm") * neighbors.farm_factor("farm")
 	var hands := 0.0
 	if hero_station != null:
 		hands = GOOD_HANDS if skills.has("m_hands") else 1.0

@@ -1044,3 +1044,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (desktop headless):** `doors_tests` 32/32 (a Sawmill closed in on all sides is still worked; 35 buildings on three lands where the round above took 23), `edge_tests` 57/57, `round2_build_tests` 40/40, `taps_tests` 19/19, `save_long_tests` 35/35, `lines_tests` 41/41, `polish_start_tests` 84/84, `polish_words_tests` 103/103, `polish_waves_tests` 66/66, `many_sites_tests` 6/6, `rhythm_walls_tests` 27/27, `stage0_tests` 23/23, `smooth_tests` 53/53, `guard_tests` 27/27. Two bot runs of 22 minutes (before the rule about the last hole): both waves won, nothing lost.
 - **Unsteady:** `look_tests` 57/57 in two runs, 56/57 in one; the failing line was not caught.
 - **Not run or not known:** the full gate; a phone.
+
+## 2026-12-23 — Yards that need nobody, smoother town and pictures, stick further right (branch `claude/gifted-faraday-dg318v`, schema 36, new fields optional)
+- **Owner:** quotes in 05. Rules in 01, numbers in 02, code in 03.
+- **Fixed on the way:** the hero moved only a quarter of his way in one frame ten times a second; the bot's hero could be shut in where something was built.
+- **Evidence on the merged state (desktop headless):** all scripts parse, `supply_tests` 87/87 (new, in the gate and CI lists), `smooth_tests` 75/75, `speed_tests` 94/94. On the single parts before the merge: 36 people in 45 buildings, longest simulation step about a fifth, p99 about a third; p99 frame time without the step 0.34 to 0.50 of before; draw calls for people below half.
+- **Not run or not known:** everything else on the merged state (testing waits until the open items are done, owner); a phone. `look_tests` is unsteady (55 to 57 of 57, also before). With a very small store finished goods can still take the last room.
