@@ -220,6 +220,25 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				_event(result, outcome, {"id": settlement.site_id(id, cell)})
 			elif success:
 				_event(result, outcome)
+		"wall_side":
+			var pieces := Walls.build(sim, cell) if cell in Walls.SIDES.values() else []
+			success = not pieces.is_empty()
+			if success:
+				_event(result, "side_placed", {"anchors": pieces})
+		"undo_side":
+			success = Walls.undo(sim, c.get("cells", []))
+			if success:
+				_event(result, "plan_changed")
+		"raise_side":
+			var raised := Walls.raise(sim, cell) if cell in Walls.SIDES.values() else 0
+			success = raised > 0
+			if success:
+				_event(result, "side_raised", {"count": raised})
+		"cancel_plans":
+			for plan_id in c.get("cells", []):
+				success = settlement.cancel_plan(str(plan_id)) or success
+			if success:
+				_event(result, "plan_changed")
 		"cancel_plan", "reorder_plan":
 			success = settlement.cancel_plan(id) if action == "cancel_plan" else settlement.reorder_plan(id, cell)
 			if success:
@@ -257,7 +276,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "undo_side", "raise_side"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -907,6 +926,7 @@ static func gather_yield(sim, kind: String) -> float:
 const Valley = preload("res://scripts/core/valley.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Borders = preload("res://scripts/sim/sim_borders.gd")
+const Walls = preload("res://scripts/sim/sim_walls.gd")
 
 ## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
 ## valley_coins + valley_step per outer section already owned (data/trade.json "claims").

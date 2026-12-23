@@ -12,6 +12,7 @@ const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StateBar = preload("res://scripts/ui/components/state_bar.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const TouchScroll = preload("res://scripts/ui/touch_scroll.gd")
 signal action(id: String)
 var model: Dictionary = {}
 var _key := ""
@@ -244,10 +245,10 @@ func _line_button(text: String, id: String, color: Color) -> void:
 		l.name = "Stuck"
 		l.add_theme_color_override("font_color", color)
 		return
-	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	l.mouse_filter = Control.MOUSE_FILTER_PASS # the finger may also drag the card's list
 	l.add_theme_color_override("font_color", color)
 	l.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and not TouchScroll.dragged:
 			_press(id))
 	# The dotted underline of a link, under the whole line.
 	l.draw.connect(func():
