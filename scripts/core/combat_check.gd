@@ -52,7 +52,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	for id in data["guards"]:
 		var g: Dictionary = data["guards"][id]
 		bad = _figures(g, {"hp": [1, 5000], "speed": [0.5, 8], "reach": [0.1, 4], "damage": [0.05, 5], "strength": [1, 50]})
-		if bad != "" or not g.get("name") is String or not g.get("text") is String or not g.get("icon") is String or not _cost(g.get("cost"), goods) or not _num(g.get("coins", 0), 0, 10000):
+		if bad != "" or not g.get("name") is String or not g.get("text") is String or not g.get("icon") is String or not _cost(g.get("cost"), goods) or (g.has("first_cost") and not _cost(g["first_cost"], goods)) or not _num(g.get("coins", 0), 0, 10000):
 			return "combat.guards.%s: %s" % [id, bad if bad != "" else "name, text, icon, cost and coins"]
 		if not bool(data["weapons"].get(g.get("gun"), {}).get("guard", false)) or (g.has("from") and not villages.has(g["from"])):
 			return "combat.guards.%s: a gun guards may carry, from a known village" % id

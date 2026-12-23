@@ -171,6 +171,13 @@ func daily_use(good: String) -> float:
 func cover_days(good: String, extra: int = 0) -> float:
 	return float(int(sim.inventory.stock_snapshot()[good]) + extra) / daily_use(good)
 
+## Days the food lasts, for display: over yesterday's use or what the homes eat in a day, whichever is more.
+## -1 while neither is known (the first day of a town without homes). The job board keeps to cover_days.
+func food_days() -> float:
+	var a_day := float(days[days.size() - 1]["used"].get("food", 0)) if not days.is_empty() else 0.0
+	a_day = maxf(a_day, sim.job_board.home_use("food"))
+	return float(sim.inventory.stock_of("food")) / a_day if a_day > 0.0 else -1.0
+
 ## Per job: shares of working, walking and waiting over the last day and the top waiting reason (M1-09).
 func jobs_activity() -> Dictionary:
 	return sim.jobs_activity()

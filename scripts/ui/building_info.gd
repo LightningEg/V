@@ -237,7 +237,7 @@ static func good_lines(sim, good: String, held: Dictionary) -> Array:
 	if float(row["made_per_day"]) > 0.0 or float(row["used_per_day"]) > 0.0:
 		var pace := "Each day: %s made, %s used" % [_number(float(row["made_per_day"])), _number(float(row["used_per_day"]))]
 		if float(row["used_per_day"]) > float(row["made_per_day"]):
-			pace += " · lasts %s days" % _number(maxf(0.0, float(row["cover_days"])))
+			pace += " · lasts %s days" % _number(maxf(0.0, sim.facts.food_days() if good == "food" else float(row["cover_days"])))
 		out.append(pace)
 	var from: PackedStringArray = []
 	for maker in ProductionMap.makers(content, good, sim):

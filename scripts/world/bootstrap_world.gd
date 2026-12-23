@@ -3174,6 +3174,7 @@ func _restore_session(staged: Dictionary) -> void:
 			route_fresh = sim.nests.route_danger(saved_route, record["position"]).is_empty()
 		recruit.route_revision=settlement.revision if route_fresh else -1
 		recruit._sync()
+	HeroWork.resume_errand(sim)
 	# Items before whoever carries them, guards before the attack that goes for them.
 	sim.gear.restore(data["items"])
 	sim.guards.restore(data["guards"])

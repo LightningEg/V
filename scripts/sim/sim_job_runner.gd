@@ -55,9 +55,10 @@ static func step(w, sim, delta: float) -> void:
 				# houses or the next plan wait for this station's product: SimJobBoard.urgent_station), and
 				# leaves one that cannot work (no inputs / output full) for any carry job. Stage 1: it also
 				# leaves a station whose product reached its stock limit, or whose product nothing uses while
-				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave).
+				# a station with a needed product has a free spot (SimJobBoard.operator_should_leave), and somebody
+				# has to bring a site its goods when there is no Hauler.
 				var here = sim.stations[w.job["station"]]
-				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here):
+				if (sim.job_board.best_build_site(w) != "" and not sim.job_board.urgent_station(here)) or (not (here.has_inputs() and here.output_fits()) and not sim.job_board.best_transport_job(w).is_empty()) or sim.job_board.operator_should_leave(w, here) or (w.role == "gatherer" and sim.job_board.gather_again(w)) or sim.job_board.site_forgotten(w):
 					w.job = {}
 					w.task = ""
 					w._pick_task()
@@ -147,6 +148,8 @@ static func _take_work(w, sim) -> void:
 		if w.role in w.TASK_ROLES:
 			w.task = ""
 			w._pick_task()
+		elif w.route_def.is_empty() and w.requested_role == w.role:
+			w.go_wait()
 		return
 	w.job = job
 	var source: Vector3 = board.point_of(job["from"])

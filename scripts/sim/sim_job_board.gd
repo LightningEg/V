@@ -12,6 +12,7 @@ const Trader = preload("res://scripts/sim/sim_trader.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 ## Stage 3 (M4-12): drop-offs and pick-ups use the nearest hub by walk time.
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 var _sim: WeakRef
 ## Fixed job category order for tie-breaks and request weights (data: jobs.category_order). Not a player
 ## control since M1-03: the stock limit is the only station control.
@@ -169,6 +170,10 @@ func _lived_in() -> Array:
 	if _memo != null:
 		_memo["lived_in"] = out
 	return out
+
+## What the homes people live in use of a good a day.
+func home_use(good: String) -> float:
+	return float(_home_use().get(good, 0.0))
 
 ## What all lived-in houses use a day, by good (kept for the step until the layout changes).
 func _home_use() -> Dictionary:
@@ -340,6 +345,12 @@ func _fetching_for_site(good: String, site_id: String) -> int:
 		if worker.state == "to_source" and job.get("type") == "transport" and job["good"] == good and job["to"]["type"] == "site" and job["to"]["id"] == site_id:
 			total += int(job["qty"])
 	return total
+
+## Units promised to a site that still lie in a store and nobody fetches yet.
+func site_open(site_id: String, good: String) -> int:
+	var site = sim().sites[site_id]
+	var need: int = site.missing(good) - in_transit_to(good, "site", site_id) - HeroWork.for_site(sim(), site_id, good)
+	return maxi(0, mini(need, int(sim().inventory.site_reservation(site_id).get(good, 0)) - _fetching_for_site(good, site_id)))
 
 ## Units still lying in a store that somebody is already on the way to fetch.
 func being_fetched(good: String) -> int:
@@ -589,7 +600,7 @@ func _open_requests() -> Array:
 		var site = world.sites[site_id]
 		var site_weight := category_weight("build") * building_weight(site.anchor, true)
 		for good in site.needs:
-			var need: int = mini(site.missing(good) - in_transit_to(good, "site", site_id), int(ledger.site_reservation(site_id).get(good, 0)) - _fetching_for_site(good, site_id))
+			var need := site_open(site_id, good)
 			if need <= 0:
 				continue
 			for holder in Hubs.pickup_order(world, site.point):
@@ -651,12 +662,20 @@ func point_of(end: Dictionary) -> Vector3:
 	return Vector3.ZERO
 
 ## Score = weight / (walk to source + walk source -> destination). Best first; ties by job id.
+## Unassigned people only bring goods to building sites: machines and houses are for people with a job.
 func best_transport_job(worker) -> Dictionary:
 	if not worker.route_def.is_empty():
 		return route_job(worker)
+	return _best_load(worker, worker.role == "unassigned")
+
+func _best_load(worker, sites_only: bool) -> Dictionary:
+	if sites_only and sim().sites.is_empty():
+		return {}
 	var best: Dictionary = {}
 	var best_score := -1.0
 	for job in transport_jobs():
+		if sites_only and job["to"]["type"] != "site":
+			continue
 		var source := point_of(job["from"])
 		var dest := point_of(job["to"])
 		var walk := Rules.planar_delta(worker.position, source).length() + Rules.planar_delta(source, dest).length()
@@ -908,7 +927,7 @@ func operator_should_leave(worker, station) -> bool:
 	return there.has_inputs() and there.output_fits() and int(station_need(there, saving, demand)[0]) >= 2
 
 ## Units of an input a station still needs to bring its product up to the stock limit. Stage 1: 0 when the
-## product has no stock limit (ammo, bread, food from a farm, packs, or the player's "no limit"): nothing
+## product has no stock limit (ammo, food from a farm, packs, or the player's "no limit"): nothing
 ## says how much of it the town needs, so such a station earns no share of goods being saved up.
 func input_for_limit(station, good: String) -> int:
 	var product := _product_of(station)
@@ -1065,22 +1084,62 @@ func generalist_choice(worker) -> String:
 func gatherer_choice(worker) -> String:
 	return _gather_pick(worker, true)
 
-## Unassigned gather the good with the fewest days of cover.
+## Unassigned people help at a building site first (carry, then build), and else gather the good with the fewest
+## days of cover. They never run a machine: that is a job to give.
 func unassigned_choice(worker) -> String:
-	return _gather_pick(worker, false)
+	var help := site_help(worker)
+	return help if help != "" else _gather_pick(worker, false)
 
-func _gather_pick(worker, carry_fallback: bool) -> String:
+## What there is to do at the building sites: goods to bring, else work for one more pair of hands.
+func site_help(worker) -> String:
+	if sim().sites.is_empty():
+		return ""
+	if not _best_load(worker, true).is_empty():
+		return "transporter"
+	return "builder" if best_build_site(worker) != "" else ""
+
+## Should somebody unassigned who is out gathering come for a site? With an empty bag at once; with a load only
+## when nobody else is on the way back already, so one tree does not lose all its people for two planks.
+func site_calls(worker) -> bool:
+	if site_help(worker) == "":
+		return false
+	return worker.cargo == 0 or not sim().workers.any(func(w): return w != worker and w.role == "unassigned" and w.health_status == "healthy" and w.state == "returning")
+
+## Goods lie ready for a site and nobody has the job to bring them.
+func site_forgotten(worker) -> bool:
+	if sim().sites.is_empty() or sim().workers.any(func(w): return w.requested_role == "hauler" and w.health_status == "healthy" and w.route_def.is_empty()):
+		return false
+	return not _best_load(worker, true).is_empty()
+
+func _gather_pick(worker, helps: bool) -> String:
+	if helps and site_forgotten(worker):
+		return "transporter"
 	# M1-07: a Camp Gatherer only considers what lies inside the Camp's ring.
 	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
 	var best := _pick_kind(worker, ring.get("center", Vector3.INF), ring.get("radius", INF))
 	if best != "":
 		return best
-	if not carry_fallback:
+	if not helps:
 		return ""
-	return "transporter" if not best_transport_job(worker).is_empty() else ""
+	# Nothing worth gathering now: a Gatherer builds, carries or lends a hand at a machine until there is.
+	if best_build_site(worker) != "":
+		return "builder"
+	if not best_transport_job(worker).is_empty():
+		return "transporter"
+	if worker.workplace == "":
+		var sid := best_operator_station(worker)
+		if sid != "" and sim().stations[sid].has_inputs() and sim().stations[sid].output_fits():
+			return "operator"
+	return ""
+
+## A Gatherer who helps at a machine goes back when a whole load is worth fetching again.
+func gather_again(worker) -> bool:
+	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
+	return _pick_kind(worker, ring.get("center", Vector3.INF), ring.get("radius", INF), worker.cap) != ""
 
 ## The raw good to gather inside a ring (everywhere with no ring), "" when none is open.
-func _pick_kind(worker, center: Vector3, radius: float) -> String:
+## `load`: room for that many more units must be left under the limits.
+func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String:
 	var world = sim()
 	if gather_room() <= 0:
 		return ""
@@ -1108,11 +1167,18 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 			for good in RAW:
 				need[good] = maxi(need.get(good,0),cost.get(good,0))
 			break
-	# Raw goods together leave room for what the machines make.
-	var raw_total := 0
+	# Raw goods together leave room for what the machines make. The reserve and what is promised to sites cannot
+	# be spent, so they do not count as "enough"; but some of the storage always stays free.
+	var have := {}
+	var raw_total := load
+	var coming := load
 	for good in RAW:
-		raw_total += world.inventory.stock_of(good) + _coming(good, worker)
-	var crowded := raw_total >= raw_most("all")
+		var on_way := _coming(good, worker)
+		coming += on_way
+		have[good] = world.inventory.available(good) + on_way + load
+		raw_total += int(have[good]) - load
+	var room: int = world.inventory.free_storage() - coming
+	var crowded: bool = raw_total >= raw_most("all") or room <= raw_most("free")
 	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not distances.has(kind) or kind == worker.barred:
@@ -1121,14 +1187,19 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 		# the plans head) wins, the largest shortfall first; otherwise M1-05: the good with the
 		# fewest days of cover first, the nearer field breaking ties. A good with less than a day of
 		# cover (houses about to go unsupplied) is never passed over for savings: it outranks any shortfall.
-		var carried := _carried(kind)
-		var cover: float = world.facts.cover_days(kind, carried)
+		# Who is out for it already counts with a full load, or everybody would run for the same berries.
+		var cover: float = world.facts.cover_days(kind, _coming(kind, worker))
 		var short: int = maxi(0, raw_shortfall(kind, need, true) - _coming(kind, worker))
 		if cover < 1.0:
 			short = 1 << 20
 		# Storage is small: no raw good takes more than its share of it (a quarter more when it is needed), so
 		# people never fill it with one thing and block everything else.
-		if cover >= 1.0 and (crowded or world.inventory.stock_of(kind) + _coming(kind, worker) >= raw_most(kind) * (1.25 if short > 0 else 1.0)):
+		# With less than a day of it left that share does not count; the room kept free does, unless it is food or
+		# there is next to none.
+		# What the town saves up for may use that room too while it fits: else it would wait for ever.
+		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)) and (short <= 0 or cover < 1.0 or room < mini(short, worker.cap)):
+			continue
+		if cover >= 1.0 and int(have[kind]) >= raw_most(kind) * (1.25 if short > 0 else 1.0):
 			continue
 		var dist: float = distances[kind]
 		var better := false
@@ -1143,10 +1214,16 @@ func _pick_kind(worker, center: Vector3, radius: float) -> String:
 			best_short = short
 	return best
 
-## The share of all storage one raw good may fill on its own (jobs.raw_share).
+## Something grows or lies in reach, but there is enough of it (or no room for more).
+func enough_stored(worker) -> bool:
+	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
+	return not sim().fields.nearest_by_kind(worker.position, ring.get("center", Vector3.INF), ring.get("radius", INF)).is_empty()
+
+## The share of all storage one raw good may fill on its own (jobs.raw_share), all of them ("all"), and what
+## gathering always leaves free ("free").
 func raw_most(kind: String) -> int:
 	var world = sim()
-	return int(world.inventory.storage_capacity * float(world.config["jobs"].get("raw_share", {}).get(kind, 1.0)))
+	return int(world.inventory.storage_capacity * float(world.config["jobs"].get("raw_share", {}).get(kind, 0.0 if kind == "free" else 1.0)))
 
 ## What others bring of it: their load, and a full load for who is still at it.
 func _coming(kind: String, but) -> int:
@@ -1250,6 +1327,8 @@ func maker_choice(worker) -> String:
 		return "operator"
 	if best_build_site(worker) != "":
 		return "builder"
+	if site_forgotten(worker):
+		return "transporter"
 	if sid != "" and sim().stations[sid].has_inputs() and sim().stations[sid].output_fits():
 		return "operator"
 	if not best_transport_job(worker).is_empty():
