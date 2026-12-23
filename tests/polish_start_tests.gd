@@ -115,6 +115,11 @@ func _hero_takes_for_site() -> void:
 	gone.hero.teleport(AWAY)
 	run(gone, 70.0)
 	check(int(gone.inventory.site_reservation(at).get("wood", 0)) == int(gone.sites[at].needs["wood"]), "if he walks off with it the site is promised goods again after a minute")
+	gone.hero.teleport(gone.sites[at].point + Vector3(0, 0.8, 0))
+	var all: int = gone.inventory.stock_of("wood") + int(gone.inventory.cargo_snapshot().get("wood", 0))
+	run(gone, 3.0)
+	check(gone.inventory.cargo_snapshot().get("wood", 0) == 0 and gone.inventory.stock_of("wood") == all - 10, "and if he comes late after all his are taken, once")
+	gone.hero.teleport(AWAY)
 	var back: Dictionary = gone.apply({"cmd": "hero", "action": "fetch"})
 	check(not back["ok"], "far from a store there is nothing to take")
 
@@ -157,6 +162,22 @@ func _enough() -> void:
 		if sim.job_board.unassigned_choice(w) == "wood":
 			open += 1
 	check(sim.inventory.available("wood") < most and open > 0, "with %d wood of which 10 are the reserve, wood is still worth gathering" % most)
+	# What the town saves up for may go beyond the room that stays free, or a nearly full store would wait for ever.
+	var saving := start({})
+	saving.inventory.set_holder_capacity("hq", 130)
+	saving.inventory.storage_capacity = 130
+	saving.inventory.receive_worker("food", 24, "hq")
+	saving.inventory.receive_worker("scrap", 35, "hq")
+	saving.inventory._take("wood", 999)
+	saving.inventory.receive_worker("wood", 26, "hq")
+	saving.inventory.receive_worker("planks", 130 - saving.inventory.stock_total() - 18, "hq")
+	var short: int = saving.job_board.raw_shortfall("wood", {"wood": 30}, true)
+	check(short > 0 and saving.job_board.unassigned_choice(saving.workers[0]) != "wood", "fixture: %d wood short for a plan of 30, and nobody saves for it yet" % short)
+	saving.settlement.owned[Vector2i(2, 1)] = true
+	saving.settlement.plans.append({"id": "plan_x", "kind": "warehouse", "anchor": Vector2i(10, 14), "rotated": false})
+	saving.job_board.begin_step()
+	var lacks: int = saving.job_board.raw_shortfall("wood", saving.job_board.pending_need(), true)
+	check(lacks > 0 and saving.job_board.unassigned_choice(saving.workers[0]) != "", "with a plan waiting for %d more wood somebody still gathers" % lacks)
 	# Never full by gathering alone, and who then waits says the true reason.
 	for land in [3, 7]:
 		var long := start({}, land)

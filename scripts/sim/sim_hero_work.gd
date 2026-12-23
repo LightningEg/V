@@ -318,18 +318,18 @@ func serve_buildings(sim) -> void:
 	var target = work_target(sim)
 	if target != null and sim.sites.has(target.id):
 		for good in target.needs:
-			# First what he fetched for this very site (its promise is settled), then what he has loose, then goods
-			# fetched for machines, unless somebody is on the way with them.
+			# First what he fetched for this very site (its promise is settled), then what he has loose. If he was
+			# too long on the way the site was promised other goods: his are taken unless somebody brings those now.
 			var meant: int = mini(for_site(sim, target.id, good), target.missing(good))
 			var wanted := mini(free_cargo(sim, good), target.missing(good) - meant)
-			var spare: int = fetched_cargo(sim, good) - meant - for_orders(sim, good)
-			var fetched := clampi(target.missing(good) - meant - wanted - sim.job_board.in_transit_to(good, "site", target.id), 0, maxi(0, spare))
+			var late: int = mini(int(sim.hero_site.get(target.id, {}).get(good, 0)), fetched_cargo(sim, good)) - meant
+			var fetched := clampi(target.missing(good) - meant - wanted - sim.job_board.in_transit_to(good, "site", target.id), 0, maxi(0, late))
 			if meant + wanted + fetched > 0:
 				var accepted: int = target.accept(good, meant + wanted + fetched)
 				sim.inventory.remove_cargo(good, accepted)
 				sim.inventory.release_partial(target.id, good, wanted + fetched)
-				if meant > 0:
-					sim.hero_site[target.id][good] = int(sim.hero_site[target.id][good]) - meant
+				if meant + fetched > 0:
+					sim.hero_site[target.id][good] = int(sim.hero_site[target.id][good]) - meant - fetched
 				if meant + fetched > 0:
 					sim.hero_fetch[good] = int(sim.hero_fetch[good]) - meant - fetched
 					if sim.hero_fetch[good] <= 0:

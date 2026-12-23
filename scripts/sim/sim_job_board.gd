@@ -1177,7 +1177,8 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 		coming += on_way
 		have[good] = world.inventory.available(good) + on_way + load
 		raw_total += int(have[good]) - load
-	var crowded: bool = raw_total >= raw_most("all") or world.inventory.free_storage() - coming <= raw_most("free")
+	var room: int = world.inventory.free_storage() - coming
+	var crowded: bool = raw_total >= raw_most("all") or room <= raw_most("free")
 	for category in category_order:
 		var kind := str(category)
 		if not kind in ["food", "wood", "scrap"] or not distances.has(kind) or kind == worker.barred:
@@ -1195,7 +1196,8 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 		# people never fill it with one thing and block everything else.
 		# With less than a day of it left that share does not count; the room kept free does, unless it is food or
 		# there is next to none.
-		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)):
+		# What the town saves up for may use that room too, but for the last load: else it would wait for ever.
+		if crowded and (cover >= 1.0 or (kind != "food" and int(have[kind]) >= worker.cap)) and (short <= 0 or cover < 1.0 or room < worker.cap):
 			continue
 		if cover >= 1.0 and int(have[kind]) >= raw_most(kind) * (1.25 if short > 0 else 1.0):
 			continue
