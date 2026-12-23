@@ -7,6 +7,7 @@ const Content=preload("res://scripts/core/content.gd")
 const ProductionMap=preload("res://scripts/core/production_map.gd")
 const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
+const AskCard=preload("res://scripts/ui/ask_card.gd")
 const CARD_HEIGHT := 96.0
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 class PlanDrag extends Button:
@@ -559,14 +560,14 @@ func _confirm_demolition() -> void:
 	var p:=settlement.demolition_preview(chosen)
 	if not p["ok"]:
 		return
-	var dialog:=ConfirmationDialog.new()
-	dialog.title="Remove building?"
-	dialog.dialog_text=p["reason"]+"\nRefund: "+_cost(p["refund"])+"\nRemoving a store lowers your storage."
+	var dialog:=AskCard.new("Remove %s?" % str(settlement.spec(settlement.buildings[int(p["index"])]["kind"]).get("name","building")),Kit.texture("trash-2"),Kit.WARN,"Remove","Keep")
 	add_child(dialog)
+	var about:="" if p["refund"].is_empty() else "You get this back"
+	if settlement.holder_capacity_of(settlement.buildings[int(p["index"])])>0:
+		about+=(". " if about!="" else "")+"Storage gets smaller"
+	dialog.about(p["refund"],about,"+")
 	dialog.confirmed.connect(func(): command.emit("demolish","",chosen,false); dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.dialog_autowrap=true
-	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())

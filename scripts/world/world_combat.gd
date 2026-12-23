@@ -882,11 +882,7 @@ func apply_event(event: Dictionary) -> bool:
 			_ruins.clear()
 			world._save_soon()
 		"hq_fell":
-			world.hud.toast.push("HQ was overrun. What it held is gone", "✕")
-			world.sound.feedback("boom")
-			for i in 6:
-				fx.chips(Vector3(sin(i) * 1.8, 1.2, -2 + cos(i) * 1.4), DUST, 14, 0.2, 2.8, 1.0)
-			world._save_soon()
+			world.world_hq.fell(event)
 		"item_broken":
 			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
 		"band_came":
@@ -927,9 +923,9 @@ func apply_event(event: Dictionary) -> bool:
 				_cheer()
 			elif event["paid"]:
 				world.hud.toast.push("Paid. They stay away", "✦")
-			else:
+			elif world.world_hq.news.is_empty(): # HQ fell: its card says it all
 				world.hud.toast.push("They are gone", "⚔")
-			if lost > 0:
+			if lost > 0 and world.world_hq.news.is_empty():
 				world.hud.toast.push("%s lost. The next attack comes later" % ("1 building" if lost == 1 else "%d buildings" % lost), "⚔")
 			world._sync_buildings()
 			world._save_soon()

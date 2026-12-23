@@ -1,6 +1,7 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
+const AskCard=preload("res://scripts/ui/ask_card.gd")
 const Joystick = preload("res://scripts/ui/thumb_joystick.gd")
 signal moved(value: Vector2)
 signal command(action: String)
@@ -127,6 +128,8 @@ func _apply_safe_area() -> void:
 # first controls the joystick. Mouse-emulated duplicates are swallowed only
 # over the gameplay action buttons; ordinary menu controls remain unaffected.
 func _button_at(point: Vector2) -> Button:
+	if AskCard.front(get_tree())!=null:
+		return null
 	if _buttons.visible:
 		for child in _buttons.get_children():
 			var b:=child as Button

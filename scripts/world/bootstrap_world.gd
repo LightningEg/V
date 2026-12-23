@@ -61,6 +61,8 @@ const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
 const TownLook=preload("res://scripts/view/look/town_look.gd")
 const HqLook=preload("res://scripts/view/look/hq_look.gd")
+const WorldHq=preload("res://scripts/world/world_hq.gd")
+const AskCard=preload("res://scripts/ui/ask_card.gd")
 const WorldProps=preload("res://scripts/view/look/world_props.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const FramePacer=preload("res://scripts/view/frame_pacer.gd")
@@ -148,7 +150,6 @@ var return_route: Array[Vector3]:
 	set(value): sim.hero.route = value
 var paused_game := false
 var _gather_ids: Array = []
-var _confirm: ConfirmationDialog
 var _hud_elapsed := 0.0
 var faction: Economy:
 	get: return sim.faction
@@ -246,6 +247,8 @@ var start_land := -1
 ## The Gear sheet (gear_panel.gd) and its glue (world_gear.gd).
 var gear_panel
 var world_gear
+## HQ as a ruin, the moment it falls, and the card a run ends with (world_hq.gd).
+var world_hq
 ## A building in front of the hero is drawn see-through.
 var see_through := SeeThrough.new()
 var neighbor_root: Node3D:
@@ -430,7 +433,7 @@ func _ready() -> void:
 	hud.inventory_requested.connect(_refresh_inventory)
 	hud.discard_requested.connect(_confirm_discard)
 	hud.pause_command.connect(toggle_pause)
-	hud.restart_command.connect(_ask_restart)
+	hud.restart_command.connect(func(): world_hq.ask_restart())
 	hud.close_management.connect(func(): set_management(false))
 	hud.sound_command.connect(func():
 		sound.enabled = not sound.enabled
@@ -475,6 +478,8 @@ func _ready() -> void:
 	world_land = WorldLand.new(self)
 	world_gear = WorldGear.new(self)
 	world_gear.setup()
+	world_hq = WorldHq.new(self)
+	world_hq.setup()
 	army_panel = ArmyPanel.new()
 	explore_panel = ExplorePanel.new()
 	for sheet in [army_panel, explore_panel]:
@@ -570,8 +575,8 @@ func _ready() -> void:
 			_restore_session(staged)
 		elif Save.has_checkpoint_files(save_path):
 			save_blocked=true
-			save_status="Save invalid · reset to start fresh"
-			notice="Existing save could not be loaded. Reset explicitly to replace it."
+			save_status="Not saved: the old run does not open"
+			world_hq.ask_broken()
 		else:
 			_save_if_enabled()
 			if wants_intro_guide():
@@ -585,6 +590,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key.pressed or key.echo:
 		return
 	var code := key.physical_keycode if key.physical_keycode != 0 else key.keycode
+	var asked = AskCard.front(get_tree())
+	if asked != null:
+		if code == KEY_ESCAPE:
+			asked.back()
+		return
 	if code == KEY_ESCAPE:
 		if guide_open:
 			close_guide()
@@ -646,6 +656,7 @@ var _seen_tick:=-1
 var _busy_frames:=0
 func _process(delta: float) -> void:
 	if boot_ok:
+		world_hq.frame(delta)
 		if not paused_game:
 			player.sync_view(sim.step_progress_seconds(), delta)
 			combat.frame(delta)
@@ -682,7 +693,10 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
-		if guide_open:
+		var asked = AskCard.front(get_tree())
+		if asked != null:
+			asked.back()
+		elif guide_open:
 			close_guide()
 		elif hud.menu.visible:
 			hud.close_menu()
@@ -1331,7 +1345,7 @@ func _update_hud() -> void:
 	strategy_panel.refresh(settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
 	if not free_play:
 		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_store(),settlement.owned.size(),faction.first_assigned)
-	HqLook.apply(self,HqLook.level_for_tier(str(sim.housing.settlement_tier)))
+	world_hq.update_view()
 	var date_now:=sim.clock.describe()
 	_update_goal_ribbon()
 	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]))
@@ -1552,6 +1566,8 @@ func _highlight(targets: Array) -> void:
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
 	world_map.update_camera(self, delta)
+	if world_hq != null:
+		world_hq.aim(camera)
 	if _kick > 0.0:
 		_kick = maxf(0.0, _kick - maxf(delta, 0.0) * 0.6)
 		camera.position += camera.global_transform.basis.x * sin(_kick * 160.0) * _kick + camera.global_transform.basis.y * cos(_kick * 130.0) * _kick
@@ -1846,7 +1862,7 @@ func _refresh_selection() -> void:
 	TouchSizes.apply(selection_card,text_scale())
 
 func _input(event: InputEvent) -> void:
-	if not boot_ok or (paused_game and not _planning_available()):
+	if not boot_ok or AskCard.front(get_tree()) != null or (paused_game and not _planning_available()):
 		return
 	world_map.input(self, event)
 
@@ -1926,34 +1942,17 @@ func toggle_pause() -> void:
 		_save_if_enabled()
 	_update_hud()
 
-func _ask_restart() -> void:
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Restart sandbox?"
-	dialog.dialog_text = "Erase this saved session and start a new game? This cannot be undone."
-	add_child(dialog)
-	dialog.confirmed.connect(func():
-		if _erase_save():
-			get_tree().reload_current_scene()
-		else:
-			notice="Could not erase saved session."
-			dialog.queue_free())
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.dialog_autowrap=true
-	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
-
 func _refresh_inventory() -> void:
 	hud.refresh_inventory(inventory,sim.hero_fetch,encounter_active,town_stock(),held_back_snapshot(),sim.neighbors.coins)
 
 func _confirm_discard(kind: String, source: String, amount: int) -> void:
 	if amount<=0 or kind.is_empty():
 		return
-	var dialog := ConfirmationDialog.new()
+	var dialog := AskCard.new("Delete?",Kit.texture("trash-2"),Kit.WARN,"Delete","Keep")
 	dialog.name="ConfirmDiscard"
-	dialog.title="Delete resources?"
-	var location: String = {"stock":"storage","cargo":"your backpack","cache":"the cache"}[source]
-	dialog.dialog_text="Permanently delete up to %d %s from %s? Protected goods will stay." % [amount,kind.replace("_"," "),location]
-	dialog.ok_button_text="Delete"
+	dialog.about({kind: amount},"From your %s. It is gone for good" % {"stock":"storage","cargo":"backpack","cache":"cache"}[source],"−")
 	add_child(dialog)
+	dialog.text_size(text_scale())
 	dialog.confirmed.connect(func():
 		if not encounter_active:
 			var removed := int(_run_command({"cmd":"cache","action":"discard","kind":kind,"source":source,"amount":amount}).get("moved",0))
@@ -1964,8 +1963,6 @@ func _confirm_discard(kind: String, source: String, amount: int) -> void:
 			_update_hud()
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.dialog_autowrap=true
-	dialog.popup_centered_clamped(Vector2i(410,220),0.85)
 
 func _cache_command(action: String, kind: String, source: String) -> void:
 	if not in_safe_zone() or paused_game:
@@ -3005,7 +3002,7 @@ func save_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	return _saved(Save.write(path,Save.capture(self),config))
 
 func _saved(ok: bool) -> bool:
-	save_status="Saved locally" if ok else "Save failed · previous file retained"
+	save_status="Saved locally" if ok else "Save failed · the last save is kept"
 	return ok
 
 ## What happens by itself (a building falls, someone arrives, the timer) asks for a save here. Requests close
@@ -3210,6 +3207,7 @@ func _restore_session(staged: Dictionary) -> void:
 	player.set_physics_process(false)
 	mobile.cancel()
 	hud.set_paused_state(true)
+	world_hq.reset()
 	_update_camera()
 	_rebuild_risk_markers()
 	_update_risk_visuals()
