@@ -3,6 +3,7 @@ extends RefCounted
 ## plain way out. Facts only and pull-based (free play stays the default): nothing here sets a goal, changes the
 ## game or fixes itself. Shown as Town → Needs, with their number on the HUD chip and marks on the mini map.
 ## A row: {key, text, fix, rank, good?, open? (a tab), act? ("store"), point?}. Lower rank = more urgent.
+const Content = preload("res://scripts/core/content.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
 const SiteCard = preload("res://scripts/ui/site_card.gd")
@@ -78,7 +79,7 @@ static func _storage(sim, out: Array) -> void:
 	if used >= cap:
 		out.append({"key": "storage", "text": "Storage is full (%d/%d)" % [used, cap], "fix": "Build a Warehouse, or spend some goods", "rank": 0, "act": "store", "now": true})
 	elif float(used) >= NEARLY_FULL * float(cap):
-		out.append({"key": "storage_soon", "text": "Storage is nearly full (%d/%d)" % [used, cap], "fix": "A Warehouse adds room for 200", "rank": 60, "act": "store", "now": true})
+		out.append({"key": "storage_soon", "text": "Storage is nearly full (%d/%d)" % [used, cap], "fix": "A Warehouse adds room for %d" % int(Content.building(sim.config["content"], "warehouse")["levels"][0]["capacity"]), "rank": 60, "act": "store", "now": true})
 	for id in sim.carts.ids():
 		if bool(sim.carts.carts[id]["blocked"]):
 			out.append({"key": "cart:" + id, "text": "A Drop point cart cannot unload", "fix": "Every store it can reach is full: build a Warehouse", "rank": 5, "act": "store"})

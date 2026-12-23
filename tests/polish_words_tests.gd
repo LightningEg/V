@@ -368,6 +368,7 @@ func _hire() -> void:
 	check(all_toasts().is_empty(), "nothing while one of the group is left")
 	sim.raids.units.clear()
 	tell({"type": "band_beaten", "coins": 2, "position": Vector3.ZERO})
+	world.news.tick(0.1)
 	check(world.hud.toast.action_button.text == "Hire" and shown().contains("Guards"), "the first group beaten alone: a line with a Hire button (%s)" % shown())
 	world.hud.toast.action_button.pressed.emit()
 	check(world.management_open and world.hud.management_tab == "gear", "it opens the Guards page")
@@ -377,6 +378,7 @@ func _hire() -> void:
 	if world.paused_game:
 		world.toggle_pause()
 	tell({"type": "band_beaten", "coins": 2, "position": Vector3.ZERO})
+	world.news.tick(0.1)
 	check(world.hud.toast.action_button.text != "Hire" or not world.hud.toast.action_button.visible, "once in a run, after a load too")
 
 func _cards() -> void:

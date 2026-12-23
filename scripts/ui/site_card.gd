@@ -2,8 +2,11 @@ extends RefCounted
 ## The card of a building site: how far it is, what it still gets as pictures, and one line only when it is stuck.
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
+const HeroWork = preload("res://scripts/sim/sim_hero_work.gd")
 ## A builder who fetches the next plank is no news: the line comes after this long (s).
 const SETTLE := 3.0
+## Somebody without a job is busy elsewhere now: a site is what they come to next (sim_job_board.site_help).
+const BUSY := ["outbound", "gathering", "returning", "to_source", "to_dest", "to_site", "building"]
 var _for := ""
 var _said := ""
 var _since := 0.0
@@ -13,13 +16,15 @@ static func reason(sim, site) -> Dictionary:
 	if str(site.state) == "building" or sim.raids.here():
 		return {}
 	var id := str(site.id)
+	var coming: bool = sim.workers.any(func(w): return w.role == "unassigned" and w.health_status == "healthy" and w.state in BUSY)
 	if site.work_done < site.work_total and site.materials_allow_next_unit():
-		return {} if sim.job_board.builders_taken(id) > 0 else {"text": "Nobody is free to build it", "why": "builder"}
+		return {} if coming or sim.job_board.builders_taken(id) > 0 else {"text": "Nobody is free to build it", "why": "builder"}
 	for good in site.needs:
 		var gap: int = sim.site_gap(id, good)
 		if gap > 0:
 			return {"text": "%d %s missing" % [gap, ProductionMap.good_name(sim.config["content"], str(good)).to_lower()], "good": str(good), "why": "goods"}
-	if site.missing_total() == 0:
+	# The hero may bring them himself.
+	if coming or site.missing_total() == 0 or site.needs.keys().any(func(good): return HeroWork.for_site(sim, id, good) > 0):
 		return {}
 	for w in sim.workers:
 		if w.job.get("type") == "transport" and str(w.job["to"].get("id", "")) == id:
