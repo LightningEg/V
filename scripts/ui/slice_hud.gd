@@ -371,7 +371,8 @@ func _build_menu() -> void:
 	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
 	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
-	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"]]:
+	menu_buttons["start_over"] = _button(home, "Start over", func(): close_menu(); restart_command.emit(), 48)
+	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"], [menu_buttons["start_over"], "flag"]]:
 		pair[0].icon = Kit.texture(pair[1])
 		pair[0].expand_icon = false
 		pair[0].add_theme_constant_override("icon_max_width", 22)
@@ -391,7 +392,6 @@ func _build_menu() -> void:
 	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
-	menu_buttons["start_over"] = _button(settings, "Start over…", func(): close_menu(); restart_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
@@ -886,7 +886,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 func update_save_status(value: String) -> void:
 	save_line.text=value
 	# Stage 0: the save line only appears when something is wrong; normal saves are silent.
-	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered")
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered") or value.begins_with("Not saved:")
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())

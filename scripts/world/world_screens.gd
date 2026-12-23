@@ -3,7 +3,7 @@ extends RefCounted
 ## reaches ten screens: Town (the world and its sheet), Map, People, Build, Trade, Skills, the Card, the Hero sheet
 ## ("You") and the Menu (with Settings and Help pages). The More page lists only sheets this release
 ## shows (ReleaseGate: Army, Explore, Chains wait for later releases) and, on Standard/Challenge, Cache
-## and Auto; with nothing to list, Home carries "Start over…" instead. The goal card is a Card.
+## and Auto; with nothing to list it is hidden. "Start over" is always on Home. The goal card is a Card.
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 ## Sheets that stay open while the game is paused for planning.

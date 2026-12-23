@@ -27,6 +27,8 @@ var cfg: Dictionary = {}
 ## Damage taken so far: building anchor -> points; the HQ apart.
 var hurt: Dictionary = {}
 var hq_hurt := 0.0
+## HQ fell and is not mended yet: it stands there as a ruin (looks only, it works on).
+var hq_down := false
 ## People: worker id -> health left (absent = full), seconds since hit, and seconds still down.
 var person_hp: Dictionary = {}
 var person_calm: Dictionary = {}
@@ -1050,9 +1052,10 @@ func hurt_hq(amount: float) -> void:
 		return
 	# HQ is overrun: what it holds is gone, the attackers leave. The run goes on.
 	hq_hurt = hq_most() * 0.5
+	hq_down = true
 	var lost: Dictionary = sim.inventory.lose_holder(sim.inventory.HQ_ID, false)
 	_count_lost(lost)
-	sim.emit_event({"type": "hq_fell", "lost": lost})
+	sim.emit_event({"type": "hq_fell", "lost": lost, "buildings": int(sim.raids.raid.get("lost", 0))})
 	sim.raids.leave()
 
 func _count_lost(goods: Dictionary) -> void:
@@ -1086,6 +1089,7 @@ func _mend(delta: float) -> void:
 		return
 	var share := float(cfg["structures"]["mend"]) * delta
 	hq_hurt = maxf(0.0, hq_hurt - hq_most() * share)
+	hq_down = hq_down and hq_hurt > 0.0
 	for anchor in hurt.keys():
 		var index: int = sim.settlement.building_at_anchor(anchor)
 		if index >= 0:
@@ -1134,10 +1138,12 @@ func raid_over() -> void:
 
 # --- save -------------------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": sim.hero.hp, "charge": charge.duplicate()}
+	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "hq_down": hq_down, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": sim.hero.hp, "charge": charge.duplicate()}
 
 static func valid_data(record: Variant, content: Dictionary, worker_count: int) -> bool:
 	if not record is Dictionary or not record.get("hurt") is Dictionary or not record.get("people") is Dictionary or not record.get("down") is Dictionary or not record.get("hq") is float or not is_finite(record["hq"]) or not record.get("hero") is int or record["hero"] < 1 or record["hero"] > 1000:
+		return false
+	if not record.get("hq_down", false) is bool:
 		return false
 	for anchor in record["hurt"]:
 		if not anchor is Vector2i or not record["hurt"][anchor] is float or not is_finite(record["hurt"][anchor]) or record["hurt"][anchor] < 0.0:
@@ -1159,6 +1165,7 @@ static func valid_data(record: Variant, content: Dictionary, worker_count: int) 
 func restore(record: Dictionary) -> void:
 	hurt = record["hurt"].duplicate()
 	hq_hurt = record["hq"]
+	hq_down = record.get("hq_down", false) and hq_hurt > 0.0
 	person_hp = record["people"].duplicate()
 	person_down = record["down"].duplicate(true)
 	charge = record.get("charge", {}).duplicate()
