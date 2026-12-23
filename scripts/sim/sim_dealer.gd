@@ -1,18 +1,22 @@
 extends RefCounted
-## Trade in two taps (owner, 2026-12-22: "Trading is not easy to do at all"). The player only says which goods to
-## sell (and how many to keep) and which to buy (and until how many are at home). Everything else is worked out
-## here: whenever a Trader stands idle at home he gets the trip that brings most for the walk, to any open village,
+## Trade by itself (owner, 2026-12-23: "semi automated, like I just build trading post, set how many traders, and when
+## to buy or sell in terms of price fair or not"). The player only says which goods to sell and which to buy, at any
+## price, a fair or only a good one. How much stays at home, who goes and where to is worked out here: whenever a Trader stands idle at home he gets the trip that brings most for the walk, to any open village,
 ## with what an accepted village order wants going first. The trip itself is an ordinary route (sim_trader.gd):
 ## real people carry real goods, coins move only at the stall. Routes made here carry "auto": true.
 ## A Trading post brings the news of the nearest village, and of one more with each level.
 const Roles = preload("res://scripts/core/roles.gd")
 const Trader = preload("res://scripts/sim/sim_trader.gd")
 const RAW := ["wood", "scrap", "food"]
-## First amounts: a sold good leaves this much at home, a bought one is bought until there are this many.
+## Without a number from the player ("at": AUTO) a sold good leaves this much at home, a bought one is bought until
+## there are this many and what the next building needs.
 const KEEP := {true: 15, false: 4}
 const UNTIL := {true: 30, false: 10}
-const STEP := 5
+const AUTO := -1
 const MOST := 999
+const WISHES := ["any", "fair", "good"]
+## Buying leaves this many coins, unless the player chose another number before.
+const PURSE := 20
 ## Nobody walks for less than half a pack, unless it is worth this many coins.
 const WORTH_A_WALK := 15
 const PEOPLE_PER_TRADER := 10
@@ -22,10 +26,12 @@ var sim:
 		return _world_ref.get_ref() if _world_ref != null else null
 ## The player has used it: from then on Traders without a hand-made route work for it.
 var running := false
-## good -> {"side": "sell" | "buy", "at": int}
+## good -> {"side": "sell" | "buy", "at": int, "wish": "any" | "fair" | "good"}
 var goods: Dictionary = {}
 ## How many Traders the player asked for (-1 = as many as the town can spare for it).
 var crew := -1
+## What trading brought since dawn: coins, and units per good (+ bought, - sold).
+var today := {"day": 0, "coins": 0, "goods": {}}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -40,8 +46,9 @@ func villages() -> Array:
 	return sim.neighbors.order.filter(func(id): return sim.neighbors.is_valley(id) and sim.neighbors.opened(id))
 
 # --- what the player says ---------------------------------------------------------------------
-func set_good(good: String, side: String, at: int = -1) -> Dictionary:
-	if not sim.inventory.KINDS.has(good) or side not in ["sell", "buy", ""]:
+## What is not said (at -1, wish "") stays as it was, or begins by itself: a fair price, the usual amounts.
+func set_good(good: String, side: String, at: int = -1, wish_now: String = "") -> Dictionary:
+	if not sim.inventory.KINDS.has(good) or side not in ["sell", "buy", ""] or wish_now not in WISHES + [""]:
 		return _no("Unknown good.")
 	if side == "":
 		goods.erase(good)
@@ -53,9 +60,25 @@ func set_good(good: String, side: String, at: int = -1) -> Dictionary:
 		return _no("No village %s that yet." % ("buys" if side == "sell" else "sells"))
 	_start()
 	sim.trade_post.lists.erase(good) # an old "only at a good price" would hold it back
-	var first := int((KEEP if side == "sell" else UNTIL)[RAW.has(good)])
-	goods[good] = {"side": side, "at": clampi(at, 0, MOST) if at >= 0 else first}
+	var row := {"side": side, "at": AUTO, "wish": "fair"}
+	if goods.has(good) and goods[good]["side"] == side:
+		row = goods[good].duplicate()
+	if at >= 0:
+		row["at"] = mini(at, MOST)
+	if wish_now != "":
+		row["wish"] = wish_now
+	goods[good] = row
 	return _staffed()
+
+func wish(good: String, side: String) -> String:
+	return str(goods[good].get("wish", "any")) if running and goods.has(good) and goods[good]["side"] == side else "any"
+
+## The number to keep, or to buy until.
+func at_of(good: String) -> int:
+	var row: Dictionary = goods[good]
+	if int(row["at"]) >= 0:
+		return int(row["at"])
+	return int(KEEP[RAW.has(good)]) if row["side"] == "sell" else int(UNTIL[RAW.has(good)]) + _planned(good)
 
 func order(id: String, on: bool) -> Dictionary:
 	var done: Dictionary = sim.village_orders.accept(id, on)
@@ -72,6 +95,15 @@ func set_crew(value: int) -> Dictionary:
 	crew = clampi(value, 0, sim.neighbors.trade_slots())
 	return _staffed()
 
+## The People page moved somebody: that is the number now.
+func keep_crew() -> void:
+	if runs():
+		crew = mini(traders().size(), sim.neighbors.trade_slots())
+
+## Traders the player asked for stay Traders, also with nothing chosen yet.
+func holds_crew() -> bool:
+	return runs() and crew > 0
+
 func _not_yet() -> String:
 	if sim.neighbors.trade_slots() == 0:
 		return "Build a Trading post first."
@@ -82,6 +114,8 @@ static func _no(reason: String) -> Dictionary:
 
 ## Hand-made valley trades from before go on as choices here.
 func _start() -> void:
+	if not running and int(sim.trade_post.coin_floor) == 0:
+		sim.trade_post.set_floor(PURSE)
 	running = true
 	for r in sim.neighbors.routes:
 		var stops: Array = sim.neighbors.village_stops(r)
@@ -89,11 +123,11 @@ func _start() -> void:
 			continue
 		r["auto"] = true
 		for e in r["stops"][0]["load"]:
-			goods[str(e["good"])] = {"side": "sell", "at": int(e.get("floor", 0))}
+			goods[str(e["good"])] = {"side": "sell", "at": int(e.get("floor", 0)), "wish": "any"}
 		for st in stops:
 			for e in st["load"]:
 				if not goods.has(str(e["good"])):
-					goods[str(e["good"])] = {"side": "buy", "at": int(e.get("until", UNTIL[RAW.has(str(e["good"]))]))}
+					goods[str(e["good"])] = {"side": "buy", "at": int(e.get("until", UNTIL[RAW.has(str(e["good"]))])), "wish": "any"}
 
 # --- people -----------------------------------------------------------------------------------
 func traders() -> Array:
@@ -188,12 +222,12 @@ func _trip(w, id: String) -> Dictionary:
 		var sale := _best_sale(w, id, cap)
 		if not sale.is_empty():
 			worth = float(sale["coins"])
-			stops[0]["load"].append({"good": sale["good"], "up_to": cap, "floor": int(goods[sale["good"]]["at"])})
+			stops[0]["load"].append({"good": sale["good"], "up_to": int(sale["qty"]), "floor": at_of(sale["good"])})
 			stops[1]["unload"].append({"good": sale["good"], "keep": 0})
 	var empty_handed := worth <= 0.0
 	for row in _purchases(w, id, cap):
-		stops[1]["load"].append({"good": row["good"], "up_to": cap, "until": int(goods[row["good"]]["at"])})
-		if stops[1]["load"].size() == 1 and (not empty_handed or int(row["qty"]) * 2 >= mini(cap, int(goods[row["good"]]["at"])) or int(row["cost"]) >= WORTH_A_WALK):
+		stops[1]["load"].append({"good": row["good"], "up_to": cap, "until": at_of(row["good"])})
+		if stops[1]["load"].size() == 1 and (not empty_handed or int(row["qty"]) * 2 >= mini(cap, at_of(row["good"])) or int(row["cost"]) >= WORTH_A_WALK):
 			worth += float(row["cost"]) * 0.8
 		if stops[1]["load"].size() == 3:
 			break
@@ -208,13 +242,13 @@ func _best_sale(w, id: String, cap: int) -> Dictionary:
 	for good in goods:
 		if goods[good]["side"] != "sell" or not nb.def(id)["wants"].has(good):
 			continue
-		var spare: int = mini(sim.inventory.available(good), sim.inventory.stock_of(good) - int(goods[good]["at"]) - sim.village_orders.missing(good) - _being_fetched(good, w))
-		var qty := mini(mini(cap, spare), nb.room_for(id, good))
+		var first := _bound_for(id, good, w)
+		var qty: int = sim.trade_post.sell_limit(id, good, mini(mini(cap, spare(good) - _being_fetched(good, w)), nb.room_for(id, good) - first), first)
 		if qty <= 0:
 			continue
 		var pay: int = nb.sale_proceeds(id, w.recruit_id, good, qty)
 		if (qty * 2 >= cap or pay >= WORTH_A_WALK) and pay > int(best.get("coins", 0)):
-			best = {"good": good, "coins": pay}
+			best = {"good": good, "qty": qty, "coins": pay}
 	return best
 
 ## What the village sells that is still wanted, the scarcest first: [{good, qty, cost}].
@@ -224,12 +258,41 @@ func _purchases(w, id: String, cap: int) -> Array:
 	for good in goods:
 		if goods[good]["side"] != "buy" or not nb.def(id)["sells"].has(good):
 			continue
-		var at := int(goods[good]["at"])
+		var at := at_of(good)
 		var qty: int = Trader._buy_qty(w, sim, id, {"good": good, "up_to": cap, "until": at}, cap)
 		if qty > 0:
 			out.append({"good": good, "qty": qty, "cost": nb.buy_total(id, good, qty), "left": float(sim.inventory.stock_of(good)) / float(maxi(1, at))})
 	out.sort_custom(func(a, b): return a["left"] < b["left"])
 	return out
+
+## What may be sold now: not the amount to keep, the protected reserve, or what orders, sites, the next planned
+## building and houses wait for.
+func spare(good: String) -> int:
+	return maxi(0, mini(sim.inventory.available(good) - _planned(good) - sim.job_board.house_wants(good), sim.inventory.stock_of(good) - at_of(good)) - sim.village_orders.missing(good))
+
+func _planned(good: String) -> int:
+	var total := 0
+	var plans: Array = sim.settlement.plans
+	if not plans.is_empty():
+		total += int(sim.settlement.price(str(plans[0]["kind"]), plans[0]["anchor"]).get(good, 0))
+	for id in sim.site_ids():
+		if sim.sites[id].needs.has(good):
+			total += maxi(0, sim.site_gap(id, good))
+	return total
+
+## Units other Traders bring there for sale now: they are sold first and the price falls with them.
+func _bound_for(id: String, good: String, except) -> int:
+	var total := 0
+	for w in sim.workers:
+		var leg: Dictionary = w.trade_leg
+		if w == except or leg.is_empty() or not str(leg["phase"]) in ["load_home", "village"] or str(leg.get("order", "")) != "":
+			continue
+		if leg.get("stops", []).any(func(st): return str(st["village"]) == id):
+			if w.cargo > 0:
+				total += w.cargo if w.cargo_kind == good else 0
+			elif str(leg.get("good", "")) == good and str(leg["phase"]) == "load_home":
+				total += int(leg["qty"])
+	return total
 
 func _being_fetched(good: String, except) -> int:
 	var total := 0
@@ -281,19 +344,70 @@ func waits_for() -> String:
 		return "Nothing chosen to sell or buy"
 	var nb = sim.neighbors
 	var open := villages()
-	for good in goods:
-		if goods[good]["side"] != "buy" or sim.inventory.stock_of(good) >= int(goods[good]["at"]):
-			continue
-		var sellers := open.filter(func(id): return nb.def(id)["sells"].has(good) and int(nb.places[id]["stock"].get(good, 0)) > 0)
-		if not sellers.is_empty() and sellers.all(func(id): return nb.affordable(id, good, 1) <= 0):
-			return "Too few coins for %s" % good.replace("_", " ")
-	for good in goods:
-		if goods[good]["side"] == "sell":
-			if sim.inventory.available(good) <= int(goods[good]["at"]) + 3:
-				return "Too little %s to sell" % good.replace("_", " ")
-			if open.all(func(id): return not nb.def(id)["wants"].has(good) or nb.room_for(id, good) < 4):
-				return "They have enough %s for now" % good.replace("_", " ")
+	for side in ["buy", "sell"]:
+		for good in goods:
+			if goods[good]["side"] == side:
+				var why := state(good)
+				if side == "sell" or why not in ["Enough here", "Goes next"]:
+					return "%s: %s" % [good.replace("_", " ").capitalize(), why.to_lower()]
 	return "Waiting for the order's goods" if not sim.village_orders.wanted_goods().is_empty() else "We have enough"
+
+## What happens with a chosen good now, in a few words.
+func state(good: String) -> String:
+	var nb = sim.neighbors
+	var selling: bool = goods[good]["side"] == "sell"
+	for w in sim.workers:
+		if not w.trade_leg.is_empty() and str(w.trade_leg.get("order", "")) == "":
+			if w.cargo > 0 and w.cargo_kind == good:
+				return "On the way" if selling == (str(w.trade_leg["phase"]) == "village") else "Comes home"
+			if selling and str(w.trade_leg["phase"]) == "load_home" and str(w.trade_leg.get("good", "")) == good:
+				return "On the way"
+	if traders().is_empty():
+		return "No Traders"
+	var open := villages().filter(func(id): return nb.def(id)["wants" if selling else "sells"].has(good))
+	if selling:
+		var left := spare(good)
+		if left <= 0:
+			if sim.inventory.stock_of(good) > at_of(good):
+				return "Kept for an order" if sim.village_orders.missing(good) > 0 else "Needed here"
+			return "Keeps %d here" % at_of(good)
+		open = open.filter(func(id): return nb.room_for(id, good) > 0)
+		if open.is_empty():
+			return "They have enough"
+		var pack: int = sim.config["workers"]["cargo"]
+		var loads := open.map(func(id): return sim.trade_post.sell_limit(id, good, mini(pack, nb.room_for(id, good))))
+		if loads.max() == 0:
+			return "Waits for a better price"
+		if mini(loads.max(), left) * 2 < pack and mini(loads.max(), left) * nb.usual_price(good, true) < WORTH_A_WALK:
+			return "Waits for a full load" if left < loads.max() else "Waits for a better price"
+	else:
+		if sim.inventory.stock_of(good) >= at_of(good):
+			return "Enough here"
+		if Trader._room_home(sim, good) <= 0:
+			return "No room"
+		open = open.filter(func(id): return int(nb.places[id]["stock"].get(good, 0)) > 0)
+		if open.is_empty():
+			return "They have none"
+		open = open.filter(func(id): return sim.trade_post.buy_limit(id, good, 1) > 0)
+		if open.is_empty():
+			return "Waits for a better price"
+		if open.all(func(id): return nb.affordable(id, good, 1) <= 0):
+			return "Too few coins"
+	return "Goes next"
+
+# --- today ------------------------------------------------------------------------------------
+func on_event(event: Dictionary) -> void:
+	if not event.get("type", "") in ["neighbor_trade", "order_done"] or not event.has("coins"):
+		return
+	var now := day_so_far()
+	now["coins"] += int(event["coins"])
+	if event.has("good"):
+		now["goods"][event["good"]] = int(now["goods"].get(event["good"], 0)) + int(event["qty"])
+
+func day_so_far() -> Dictionary:
+	if int(today["day"]) != sim.clock.day_index():
+		today = {"day": sim.clock.day_index(), "coins": 0, "goods": {}}
+	return today
 
 # --- for the screen ---------------------------------------------------------------------------
 func view() -> Dictionary:
@@ -314,16 +428,18 @@ func view() -> Dictionary:
 			var row: Dictionary = found[good]
 			row["have"] = sim.inventory.stock_of(good)
 			row["on"] = goods.has(good) and goods[good]["side"] == side
-			row["at"] = int(goods[good]["at"]) if row["on"] else -1
+			row["at"] = at_of(good) if row["on"] else -1
+			row["wish"] = wish(good, side) if row["on"] else ""
+			row["state"] = state(good) if row["on"] else ""
 			rows[side].append(row)
 	# The most valuable first; the order never jumps with the prices.
 	rows["sell"].sort_custom(func(a, b): return nb.base(a["good"]) > nb.base(b["good"]) or (nb.base(a["good"]) == nb.base(b["good"]) and str(a["good"]) < str(b["good"])))
 	return {"coins": int(nb.coins), "slots": nb.trade_slots(), "villages": open, "all": open.size() >= nb.order.filter(func(id): return nb.is_valley(id)).size(),
-		"traders": traders().size(), "crew": crew, "sell": rows["sell"], "buy": rows["buy"], "active": active()}
+		"traders": traders().size(), "crew": crew, "more": traders().size() < nb.trade_slots() and sim.village_orders._next_recruit() >= 0, "today": day_so_far().duplicate(true), "sell": rows["sell"], "buy": rows["buy"], "active": active()}
 
 # --- save (optional field) --------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"goods": goods.duplicate(true), "crew": crew} if running else {}
+	return {"goods": goods.duplicate(true), "crew": crew, "today": day_so_far().duplicate(true)} if running else {}
 
 static func valid_data(data: Variant, kinds: Array) -> bool:
 	if not data is Dictionary:
@@ -334,11 +450,20 @@ static func valid_data(data: Variant, kinds: Array) -> bool:
 		return false
 	for good in data["goods"]:
 		var row: Variant = data["goods"][good]
-		if not kinds.has(good) or not row is Dictionary or row.size() != 2 or not row.get("side") in ["sell", "buy"] or not row.get("at") is int or int(row["at"]) < 0 or int(row["at"]) > MOST * 10:
+		if not kinds.has(good) or not row is Dictionary or not row.get("side") in ["sell", "buy"] or not row.get("at") is int or int(row["at"]) < AUTO or int(row["at"]) > MOST * 10:
 			return false
-	return true
+		if row.size() != (3 if row.has("wish") else 2) or not row.get("wish", "any") in WISHES:
+			return false
+	var day: Variant = data.get("today", {"day": 0, "coins": 0, "goods": {}})
+	if not day is Dictionary or not day.get("day") is int or not day.get("coins") is int or not day.get("goods") is Dictionary:
+		return false
+	return day["goods"].keys().all(func(good): return kinds.has(good) and day["goods"][good] is int)
 
 func restore(data: Dictionary) -> void:
 	running = not data.is_empty()
 	goods = (data.get("goods", {}) as Dictionary).duplicate(true)
+	for good in goods:
+		if not goods[good].has("wish"): # from before there were price wishes
+			goods[good]["wish"] = "any"
+	today = (data.get("today", {"day": 0, "coins": 0, "goods": {}}) as Dictionary).duplicate(true)
 	crew = int(data.get("crew", -1))

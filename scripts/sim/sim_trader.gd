@@ -75,7 +75,7 @@ static func start(w, sim) -> void:
 	var home_stop: Dictionary = route["stops"][0]
 	var pick := _order_pick(w, sim, route, _cap(w, sim, route))
 	if pick.is_empty():
-		pick = _home_pick(w, sim, home_stop, _cap(w, sim, route))
+		pick = _home_pick(w, sim, home_stop, _cap(w, sim, route), route)
 	if not pick.is_empty():
 		leg["order"] = str(pick.get("order", ""))
 		leg["good"] = pick["good"]
@@ -127,12 +127,16 @@ static func _fullest_holder(sim, good: String) -> Dictionary:
 			most = have
 	return {"holder": best, "have": most}
 
-static func _home_pick(w, sim, stop: Dictionary, cap: int) -> Dictionary:
-	var ledger = sim.inventory
-	var stock: Dictionary = ledger.stock_snapshot()
+## What may leave the stores for a sale. On trips the town made, what buildings and plans wait for stays too.
+static func _spare(sim, route: Dictionary, good: String, floor_at: int) -> int:
+	if route.get("auto", false) and sim.dealer.goods.has(good):
+		return sim.dealer.spare(good)
+	return mini(sim.inventory.available(good), sim.inventory.stock_of(good) - floor_at - sim.village_orders.missing(good))
+
+static func _home_pick(w, sim, stop: Dictionary, cap: int, route: Dictionary = {}) -> Dictionary:
 	for e in stop["load"]:
 		var good := str(e["good"])
-		var spare := mini(ledger.available(good), int(stock.get(good, 0)) - int(e.get("floor", 0)) - sim.village_orders.missing(good))
+		var spare := _spare(sim, route, good, int(e.get("floor", 0)))
 		var qty := mini(mini(cap, int(e["up_to"])), spare)
 		if qty <= 0:
 			continue
@@ -167,7 +171,8 @@ static func _buy_qty(w, sim, village: String, e: Dictionary, cap: int) -> int:
 			if other != w and other.cargo_kind == good and not other.trade_leg.is_empty():
 				bringing += other.cargo
 		want = mini(want, int(e["until"]) - int(sim.inventory.stock_snapshot().get(good, 0)) - bringing - held)
-	if want <= 0 or not sim.trade_post.trader_may_buy(village, good):
+	want = sim.trade_post.buy_limit(village, good, want) if want > 0 else 0
+	if want <= 0:
 		return 0
 	var qty: int = sim.neighbors.affordable(village, good, want)
 	if qty <= 0:
@@ -202,7 +207,7 @@ static func estimate(sim, route: Dictionary, tid: int) -> Dictionary:
 		return {"net": pay, "sold": int(ordered.qty), "bought": 0, "problem": "", "text": "Order for %s: %d %s +%d" % [nb.stop_name(ordered.order), ordered.qty, ordered.good, pay]}
 	if nb.is_order_route(route) and int(route.get("id",-1)) >= 0:
 		return {"net": 0, "sold": 0, "bought": 0, "problem": "", "text": "Waits for the next order"}
-	var pick := _home_pick(worker,sim,home,cap)
+	var pick := _home_pick(worker,sim,home,cap,route)
 	var cargo := str(pick.get("good",""))
 	var held := int(pick.get("qty",0))
 	var net := 0
@@ -346,7 +351,7 @@ static func arrive(w, sim) -> void:
 				for e in stops[0]["load"]:
 					if str(e["good"]) == good:
 						floor_at = int(e.get("floor", 0))
-				spare = mini(sim.inventory.available(good), sim.inventory.stock_of(good) - floor_at - sim.village_orders.missing(good))
+				spare = _spare(sim, route, good, floor_at)
 			var got: int = sim.inventory.take_from_holder(str(leg["holder"]), good, mini(int(leg["qty"]), maxi(0, spare)))
 			if got > 0:
 				w.cargo = got
@@ -426,14 +431,16 @@ static func _trade_at(w, sim, leg: Dictionary, route: Dictionary, st: Dictionary
 	# Only this stop's transactions belong to the trip. Another trader or the hero
 	# may have changed the town coin balance while this worker was walking.
 	var before: int = sim.neighbors.coins
-	# Whatever he carries, the village's order takes first (also one nobody accepted).
-	if w.cargo > 0:
+	# Whatever he carries, the village's order takes first (also one nobody accepted, unless only a good price will do:
+	# an order pays a fair one).
+	if w.cargo > 0 and (orders.accepted(id) or sim.dealer.wish(w.cargo_kind, "sell") != "good"):
 		var given: int = orders.deliver(id, w.cargo_kind, w.cargo, w.recruit_id)
 		w.cargo -= given
 		leg["goods"] = int(leg["goods"]) + given
 	for e in st["unload"]:
-		if w.cargo > 0 and w.cargo_kind == str(e["good"]) and sim.trade_post.trader_may_sell(id, w.cargo_kind):
-			var sell: int = w.cargo - int(e.get("keep", 0))
+		if w.cargo > 0 and w.cargo_kind == str(e["good"]):
+			# A worse price than wished: the goods go home again.
+			var sell: int = sim.trade_post.sell_limit(id, w.cargo_kind, w.cargo - int(e.get("keep", 0)))
 			if sell > 0:
 				var sold: int = sim.neighbors.worker_sell(id, w.recruit_id, w.cargo_kind, sell)
 				w.cargo -= sold

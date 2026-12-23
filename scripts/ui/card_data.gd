@@ -351,7 +351,7 @@ static func village(world, id: String) -> Dictionary:
 	var sells: PackedStringArray = []
 	for good in d.get("sells", {}):
 		if ReleaseGate.good_shown(world.sim, str(good)):
-			var band: String = nb.price_band(nb._factor(id, str(good), int(stock.get(good, 0))) * nb.buy_mult(id, str(good)))
+			var band: String = nb.buy_word(id, str(good))
 			sells.append("%s %s" % [str(good), band])
 	var wants: PackedStringArray = []
 	for good in d.get("wants", {}):

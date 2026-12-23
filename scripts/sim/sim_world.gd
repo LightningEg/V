@@ -375,6 +375,7 @@ func in_safe_zone() -> bool:
 
 func emit_event(event: Dictionary) -> void:
 	ambitions.on_event(event)
+	dealer.on_event(event)
 	if events.size() < 256:
 		events.append(event)
 

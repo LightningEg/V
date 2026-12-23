@@ -243,11 +243,39 @@ func _row(id: String, good: String) -> Dictionary:
 		return n["sells"][good]
 	return n["wants"].get(good, {})
 
-## Price factor at a stock level: 1 - swing at double the target, 1 + swing when empty.
+## Price factor at a stock level: 1 - swing at double the target, 1 + swing when empty; the ebb moves it inside
+## these same bounds, so no price ever goes further than the stock alone could bring it.
 func _factor(id: String, good: String, stock: int) -> float:
 	var target := float(_row(id, good)["target"])
 	var s := clampf(float(stock), 0.0, 2.0 * target)
-	return 1.0 + float(data["price_swing"]) * (1.0 - s / target)
+	var swing := float(data["price_swing"])
+	return clampf((1.0 + swing * (1.0 - s / target)) * ebb(id, good), 1.0 - swing, 1.0 + swing)
+
+## Prices rise and fall slowly by themselves (data/trade.json "ebb"; around 1). A good is dear or cheap in all
+## villages at once, and each village adds a little of its own: waiting pays, running between them hardly more than
+## before. Only from the seed and the clock: nothing to save.
+var _ebb: Dictionary = {}
+var _ebb_step := -1
+
+func ebb(id: String, good: String) -> float:
+	var cfg: Dictionary = trade.get("ebb", {})
+	if cfg.is_empty() or sim == null:
+		return 1.0
+	var step: int = sim.clock.ticks / int(cfg["step_ticks"])
+	if step != _ebb_step:
+		_ebb_step = step
+		_ebb.clear()
+	var key := id + ":" + good
+	if not _ebb.has(key):
+		var day := float(step * int(cfg["step_ticks"])) / float(sim.clock.ticks_per_day)
+		_ebb[key] = 1.0 + _wave("", good, day, cfg["valley"]) + _wave(id, good, day, cfg["village"])
+	return _ebb[key]
+
+func _wave(id: String, good: String, day: float, row: Dictionary) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([int(sim.seed_value), "ebb", id, good])
+	var length := rng.randf_range(float(row["days"][0]), float(row["days"][1]))
+	return float(row["part"]) * sin(TAU * (rng.randf() + day / length))
 
 func base(good: String) -> int:
 	return 2 * int(goods_value.get(good, 1))
@@ -270,6 +298,10 @@ func buy_price(id: String, good: String) -> int:
 func sell_price(id: String, good: String) -> int:
 	return sell_price_at(id, good, int(places[id]["stock"].get(good, 0)))
 
+## The usual price, in the whole coins really paid: their stock at its target, no ebb, no friendship.
+func usual_price(good: String, selling: bool) -> int:
+	return maxi(1, floori(float(base(good)) * float(data["sell_ratio"]))) if selling else base(good)
+
 ## Total coins for qty units, price moving after each unit (buying lowers their stock).
 func buy_total(id: String, good: String, qty: int) -> int:
 	var stock := int(places[id]["stock"].get(good, 0))
@@ -285,8 +317,7 @@ func sell_total(id: String, good: String, qty: int) -> int:
 		total += sell_price_at(id, good, stock + i)
 	return total
 
-## Both quotes drift around their usual rate. Apply the market band before
-## the buy/sell spread and whole-coin rounding so target stock reads "fair".
+## Where a price lies against its usual one.
 static func price_band(relative_price: float) -> String:
 	if relative_price < 0.85:
 		return "cheap"
@@ -304,13 +335,13 @@ func stall_snapshot() -> Dictionary:
 	var sells: Array[Dictionary] = []
 	for good in village["sells"]:
 		var have: int = stock[good]
-		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": price_band(_factor(id, good, have) * buy_mult(id, good)),
+		sells.append({"good": good, "price": buy_price_at(id, good, have), "band": buy_word(id, good),
 			"five_total": buy_total(id,good,5) if have >= 5 else 0, "buy_one": buy_problem(id, good, 1), "buy_five": buy_problem(id, good, 5)})
 	var buys: Array[Dictionary] = []
 	for good in village["wants"]:
 		var have: int = stock[good]
 		var carried: int = maxi(0, int(cargo.get(good, 0)) - int(sim.hero_fetch.get(good, 0)))
-		var row := {"good": good, "price": sell_price_at(id, good, have), "band": price_band(_sell_factor(id, good, have) * sell_mult(id)), "carried": carried}
+		var row := {"good": good, "price": sell_price_at(id, good, have), "band": sell_word(id, good), "carried": carried}
 		if carried > 0:
 			row["sell_one"] = sell_problem(id, good, 1)
 			row["sell_all"] = sell_problem(id, good, carried)
@@ -974,14 +1005,13 @@ func visitor_buy_from_town(id: String, good: String, qty: int, factor: float) ->
 	sim.emit_event({"type": "neighbor_trade", "id": id, "good": good, "qty": -n, "coins": paid, "visitor": true})
 	return {"units": n, "coins": paid}
 
-## Unit price word for the Market rules: the stall bands on the price against its usual rate.
-func buy_word(id: String, good: String) -> String:
-	var have := int(places[id]["stock"].get(good, 0))
-	return price_band(_factor(id, good, have) * buy_mult(id, good))
+## Unit price word for the Market rules: the coins really paid now against the usual ones, so the same number of
+## coins always has the same word. `more`: after that many units went over the counter.
+func buy_word(id: String, good: String, more: int = 0) -> String:
+	return price_band(float(buy_price_at(id, good, int(places[id]["stock"].get(good, 0)) - more)) / float(usual_price(good, false)))
 
-func sell_word(id: String, good: String) -> String:
-	var have := int(places[id]["stock"].get(good, 0))
-	return price_band(_sell_factor(id, good, have) * sell_mult(id) * float(def(id).get("pay", 1.0)))
+func sell_word(id: String, good: String, more: int = 0) -> String:
+	return price_band(float(sell_price_at(id, good, int(places[id]["stock"].get(good, 0)) + more)) / float(usual_price(good, true)))
 
 ## An expedition saw a frontier village: it joins the list (not opened until a party reaches it).
 func add_frontier(v: Dictionary) -> bool:
@@ -1178,6 +1208,7 @@ func restore(record: Dictionary) -> bool:
 	growth = (record.get("growth", {}) as Dictionary).duplicate(true)
 	frontier = (record.get("frontier", {}) as Dictionary).duplicate(true)
 	_defs = {}
+	_ebb_step = -1
 	var ids: Array = []
 	for n in data["neighbors"]:
 		ids.append(str(n["id"]))
