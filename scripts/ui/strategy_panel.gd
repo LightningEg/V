@@ -8,8 +8,10 @@ const ProductionMap=preload("res://scripts/core/production_map.gd")
 const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const AskCard=preload("res://scripts/ui/ask_card.gd")
+const RecentRow=preload("res://scripts/ui/recent_row.gd")
 const CARD_HEIGHT := 96.0
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
+signal plans_cancelled(ids: Array)
 class PlanDrag extends Button:
 	var plan_id: String
 	var destination: Vector2i
@@ -74,12 +76,23 @@ var plans_toggle: Button
 var plans_rows: VBoxContainer
 var shown_plans: Array[Dictionary] = []
 var plan_labels := {}
+## The last few kinds: one tap instead of a tab and a card. The world says which (used_kinds).
+var recent: RecentRow
+var used_kinds: Array = []
+## Where each tab was left.
+var _scrolled := {}
+## The order of the cards is settled when a tab opens; they never change places under the finger.
+var _sort_due := true
+var _cards_of: Array = []
 func _ready() -> void:
 	layer=2
 	build_panel=_panel()
 	Kit.bare(build_panel)
 	var build:=_scroll(build_panel)
 	build_column=build
+	recent=RecentRow.new()
+	recent.picked.connect(func(kind: String): command.emit("build_mode",kind,Vector2i.ZERO,false))
+	build.add_child(recent)
 	var strip := ScrollContainer.new()
 	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,7 +138,7 @@ func _ready() -> void:
 		for kind in category["kinds"]:
 			var card_kind: String = kind
 			# Owner (2026-12-20): a card without its blueprint buys the blueprint from storage; then it builds.
-			cards[kind] = _card(category_grid, card_kind, func(): command.emit("build_mode" if settlement.has_blueprint(card_kind) else "buy_blueprint", card_kind, Vector2i.ZERO, false))
+			cards[kind] = _card(category_grid, card_kind, func(): _open_card(card_kind))
 	more_toggle=_button(buildings_box,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -183,9 +196,17 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
 
+## A wall is built by sides; one piece by hand is a button on that bar.
+func _open_card(kind: String) -> void:
+	command.emit("side_mode" if kind == "wall" else ("build_mode" if settlement.has_blueprint(kind) else "buy_blueprint"), kind, Vector2i.ZERO, false)
+
 func _show_view(view: String) -> void:
 	if not category_buttons.has(view):
 		return
+	var scroll := build_panel.get_child(0) as ScrollContainer
+	if view != build_view:
+		_scrolled[build_view] = scroll.scroll_vertical
+	_sort_due = true
 	build_view = view
 	for index in range(BUILD_CATEGORIES.size()):
 		var key: String = BUILD_CATEGORIES[index]["id"]
@@ -193,8 +214,15 @@ func _show_view(view: String) -> void:
 		category_buttons[key].set_pressed_no_signal(key == view)
 	more_box.hide()
 	more_toggle.text = "More ▾"
-	var scroll := build_panel.get_child(0) as ScrollContainer
-	scroll.scroll_vertical = 0
+	_back_to.call_deferred(view)
+	if settlement != null and build_panel.visible:
+		_refresh_cards()
+
+## Where this tab was left; the list has its new length only after its cards were laid out.
+func _back_to(view: String) -> void:
+	await get_tree().process_frame
+	if build_view == view:
+		(build_panel.get_child(0) as ScrollContainer).scroll_vertical = int(_scrolled.get(view, 0))
 
 func focus_building(kind: String) -> void:
 	for category in BUILD_CATEGORIES:
@@ -303,6 +331,8 @@ func _fill_card_facts(kind: String) -> void:
 		parts.recipe.show()
 		parts.recipe.add_theme_constant_override("h_separation",10)
 	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
+	if kind=="wall":
+		parts.gives.text="A whole side in one go"
 	parts.gives.visible=parts.gives.text!=""
 	parts.details.text="\n".join(PackedStringArray(([Info.about(content,kind)]+Info.details(content,kind)).map(func(line): return str(line))))
 
@@ -385,11 +415,14 @@ func refresh(town: Settlement, tab: String, can_manage: bool, actors: Array, pla
 	settlement=town
 	actor_points=actors
 	build_panel.visible=can_manage and tab=="build"
+	_sort_due=_sort_due or not build_panel.visible
 	if build_panel.visible:
+		recent.show_kinds(RecentRow.kinds_of(town,used_kinds,building_shown))
 		_refresh_plans(plans)
 		if plans_rows.visible:
 			for plan in plans:
-				plan_labels[plan.id].text=town.plan_status(plan)
+				if plan_labels.has(plan.id):
+					plan_labels[plan.id].text=town.plan_status(plan)
 		_refresh_cards()
 		_refresh_grid()
 
@@ -409,29 +442,47 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		plans_rows.hide()
 		return
 	_update_plans_caption()
-	for plan in plans:
+	var line_row: Array = [] # walls that wait one after the other are one row
+	for i in range(plans.size()):
+		var plan := plans[i]
+		var line: bool = plan["kind"] in Settlement.LINE_KINDS
+		if line:
+			line_row.append(plan["id"])
+			if i + 1 < plans.size() and plans[i + 1]["kind"] in Settlement.LINE_KINDS:
+				continue
 		var row := HBoxContainer.new()
 		plans_rows.add_child(row)
+		# Only the grip drags a plan to another place in line; the rest of the row lets the list scroll.
 		var drag := PlanDrag.new()
 		drag.plan_id = plan["id"]
 		drag.destination = plan["anchor"]
 		drag.reorder = func(id: String, cell: Vector2i): command.emit("reorder_plan", id, cell, false)
-		drag.text = "≡  " + str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize()))
-		drag.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		drag.custom_minimum_size.y = 48
-		drag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		drag.add_theme_font_size_override("font_size", 16)
+		drag.text = "≡"
+		drag.custom_minimum_size = Vector2(52, 48)
+		drag.add_theme_font_size_override("font_size", 20)
 		drag.tooltip_text = "Drag to reorder"
+		drag.disabled = line_row.size() > 1
 		row.add_child(drag)
-		var id: String = plan["id"]
-		var cancel := _button(row, "Cancel", func(): command.emit("cancel_plan", id, Vector2i.ZERO, false))
+		var thumb := "res://assets/ui/thumbs/%s.png" % plan["kind"]
+		if ResourceLoader.exists(thumb):
+			Kit.picture(row, load(thumb), 40)
+		var words := Kit.column(row, 0)
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else ""), 16)
+		plan_labels[plan["id"]] = Kit.label(words, "", 15, Color("#efcf91"), true)
+		var ids: Array = line_row.duplicate() if line else [plan["id"]]
+		line_row.clear()
+		var cancel := _button(row, "Cancel", func(): plans_cancelled.emit(ids))
 		cancel.custom_minimum_size = Vector2(86, 48)
 		cancel.size_flags_horizontal = Control.SIZE_FILL
-		plan_labels[id]=_label(plans_rows,"",15)
-		plan_labels[id].add_theme_color_override("font_color",Color("#efcf91"))
 
 ## Card captions: name, cost chips and why it cannot be placed yet (facts, never auto-fixed).
 func _refresh_cards() -> void:
+	# Ten times a second while the page is open: nothing to do unless goods, land, buildings or blueprints changed.
+	var made_of:=[settlement.revision,settlement.sites.size(),settlement.blueprints.size(),settlement.Ledger.KINDS.map(func(good): return settlement.ledger.available(good)),building_shown]
+	if made_of==_cards_of and not _sort_due:
+		return
+	_cards_of=made_of
 	var ranks:={}
 	for kind in cards:
 		var b: Button=cards[kind]
@@ -490,13 +541,14 @@ func _refresh_cards() -> void:
 		var rank:=0 if reason=="" else (1 if reason=="not enough goods" or not b.disabled else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
-	for g in range(group_grids.size()):
+	for g in range(group_grids.size() if _sort_due else 0):
 		var g_grid: GridContainer=group_grids[g]
 		var order: Array=BUILD_CATEGORIES[g]["kinds"].duplicate()
 		order.sort_custom(func(a,b): return int(ranks[a])<int(ranks[b]))
 		for i in range(order.size()):
 			if cards[order[i]].get_index()!=i:
 				g_grid.move_child(cards[order[i]],i)
+	_sort_due=false
 	var pave_cost:=settlement.cost("paving") if not settlement.spec("paving").is_empty() else {}
 	pave_button.text="Pave the selected cell · %s" % _cost(pave_cost) if not pave_cost.is_empty() else "Pave the selected cell"
 
@@ -508,7 +560,7 @@ static func _short_reason(reason: String) -> String:
 	return reason
 
 func _refresh_grid() -> void:
-	if settlement==null or not build_panel.visible:
+	if settlement==null or not build_panel.visible or not more_box.visible: # every look tries the whole way net
 		return
 	var kind: String=TYPES[type_picker.selected]
 	var turn:=rotate_button.button_pressed

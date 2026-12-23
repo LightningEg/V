@@ -5,6 +5,10 @@ const Layout = preload("res://scripts/core/world_layout.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Land = preload("res://scripts/sim/sim_land.gd")
 const MAX_SAVED_SITES := 16
+## Pieces that are built as whole sides (sim_walls). So many of them at a time: the other places stay free.
+const LINE_KINDS := ["wall","gate"]
+const LINE_SITES := 10
+const SOMEBODY := "Somebody is in the way"
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -773,7 +777,7 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var rect: Rect2=footprint_check["rect"]
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
-			return {"ok":false,"reason":"Somebody is in the way"}
+			return {"ok":false,"reason":SOMEBODY}
 	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
 	var proposed:=_make_nav(extra,false,true,kind=="wall")
 	var access:=_access(rect,proposed)
@@ -1012,17 +1016,26 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 ## Strategy placement starts a funded site when a slot is free, otherwise queues the footprint.
 func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array) -> String:
 	var check := preview(kind, anchor, rotated, actors)
+	# They walk on: it is planned now and starts by itself in a moment.
+	var someone: bool = check["reason"] == SOMEBODY
+	if someone:
+		check = preview(kind, anchor, rotated)
 	if not check["ok"]:
 		last_result = check["reason"]
 		return ""
-	if sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
+	if not someone and sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
 		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
 	for cell in check["cells"]:
 		if site_at(cell) >= 0:
 			last_result = "%s stands here." % _name_at(cell)
 			return ""
 	_add_plan(kind, anchor, rotated, check)
-	last_result = "%s waits for goods" % kind.replace("_", " ").capitalize()
+	if kind not in LINE_KINDS: # a long wall that waits lets everything else pass
+		for i in range(plans.size()-1):
+			if plans[i]["kind"] in LINE_KINDS and not fallen.has(plans[i]["anchor"]):
+				plans.insert(i,plans.pop_back())
+				break
+	last_result = ("%s starts in a moment" if someone and can_fund(kind,anchor) else "%s waits for goods") % kind.replace("_", " ").capitalize()
 	return "plan_changed"
 
 func can_fund(kind: String,anchor: Vector2i=Vector2i(-99,-99)) -> bool:
@@ -1082,8 +1095,17 @@ func reorder_plan(id: String, target: Vector2i) -> bool:
 func start_next_plan(actors: Array) -> String:
 	if sites.size() >= MAX_SAVED_SITES:
 		return ""
+	var ahead:={} # goods for what stands before the walls in line
+	var line_full:=line_sites()>=LINE_SITES
 	for index in range(plans.size()):
-		if not can_fund(plans[index]["kind"],plans[index]["anchor"]):
+		var kind: String=plans[index]["kind"]
+		var needs:=price(kind,plans[index]["anchor"])
+		var line:=kind in LINE_KINDS
+		if line and (line_full or needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good]))):
+			continue
+		if not can_fund(kind,plans[index]["anchor"]):
+			for good in needs:
+				ahead[good]=int(ahead.get(good,0))+int(needs[good])
 			continue
 		var plan := _take_plan(index)
 		if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
@@ -1093,6 +1115,10 @@ func start_next_plan(actors: Array) -> String:
 		for cell in plan["cells"]:
 			occupied[cell] = "plan"
 	return ""
+
+## Open sites of walls and gates (not the ones being raised a level).
+func line_sites() -> int:
+	return sites.filter(func(s): return s["kind"] in LINE_KINDS and not s.get("upgrade",false)).size()
 
 func plan_status(plan: Dictionary) -> String:
 	var missing: PackedStringArray = []

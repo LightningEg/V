@@ -6,8 +6,20 @@ extends CanvasLayer
 ## preview and place commands, so nothing is paid until Place.
 const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const SideBar = preload("res://scripts/ui/side_bar.gd")
+const RecentRow = preload("res://scripts/ui/recent_row.gd")
 signal command(action: String)
+signal kind_picked(kind: String)
 var active := false
+## Walls by side (world_sides.gd): the other bar shows, and there is no single ghost.
+var siding := false
+var side_bar: SideBar
+## The last buildings, right here: the next one needs no Build page.
+var recent: RecentRow
+## Their order stays while the bar is open.
+var recent_now: Array = []
+## How many of this kind were placed in this go.
+var placed := 0
 var kind := ""
 var anchor := Vector2i(-1, -1)
 var rotated := false
@@ -44,6 +56,14 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
+	recent = RecentRow.new()
+	recent.picked.connect(func(one: String): kind_picked.emit(one))
+	column.add_child(recent)
+	side_bar = SideBar.new()
+	add_child(side_bar)
+	side_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	side_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	side_bar.hide()
 	var head := Kit.row(column, 10)
 	title = _label(head, "", 19)
 	Kit.space(head)
@@ -103,8 +123,8 @@ func _label(parent: Control, text: String, size: int) -> Label:
 
 ## `cost` and `have`: good -> units; what is short is red.
 func show_state(name_text: String, cost: Dictionary, have: Dictionary, can_rotate: bool, funded: bool = true, purpose_text: String = "") -> void:
-	panel.visible = active
-	title.text = name_text
+	panel.visible = active and not siding
+	title.text = name_text if placed == 0 else "%s ×%d" % [name_text, placed]
 	var key := str([cost, have])
 	if key != _cost_key:
 		_cost_key = key
@@ -113,7 +133,7 @@ func show_state(name_text: String, cost: Dictionary, have: Dictionary, can_rotat
 			var enough: bool = int(have.get(good, 0)) >= int(cost[good])
 			Kit.amount(cost_row, Kit.good_texture(good), "%d %s" % [int(cost[good]), str(good).replace("_", " ")], Kit.TEXT if enough else Kit.WARN, 15, 20)
 	purpose.text = purpose_text
-	purpose.visible = purpose_text != ""
+	purpose.visible = purpose_text != "" and placed == 0
 	info.text = ("" if funded else "Goods are missing: it waits in line until they are here") if valid else reason
 	info.visible = info.text != ""
 	info.add_theme_color_override("font_color", Kit.COIN if valid else Color("#f0b49a"))
@@ -168,13 +188,18 @@ func _trip_part(label: String, seconds: float) -> String:
 
 func hide_bar() -> void:
 	panel.hide()
+	side_bar.hide()
+	siding = false
+	placed = 0
+	recent_now = []
 	trip_tag.hide()
 	trip_details.hide()
 	_details_open = false
 
 func _apply_safe_area() -> void:
 	var m := SafeArea.margins(get_viewport())
-	panel.offset_left = 10 + m.x
-	panel.offset_right = -10 - m.z
-	panel.offset_top = -10 - m.w # as tall as what is in it
-	panel.offset_bottom = -10 - m.w
+	for bar in [panel, side_bar]:
+		bar.offset_left = 10 + m.x
+		bar.offset_right = -10 - m.z
+		bar.offset_top = -10 - m.w # as tall as what is in it
+		bar.offset_bottom = -10 - m.w

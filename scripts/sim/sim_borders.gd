@@ -58,6 +58,7 @@ static func push(sim, section: Vector2i) -> Array:
 	for plan in town.plans.duplicate():
 		for way in WAYS:
 			if town.is_defence(plan["kind"]) and town.section_of(plan["anchor"]) == section - way and not town.owned.has(section + way) and _faces(town, plan["cells"], section - way, way, section):
+				_clear(sim, town.footprint(plan["kind"], plan["anchor"] + way * Settlement.SECTION, plan["rotated"]))
 				town.move_plan(plan["id"], plan["anchor"] + way * Settlement.SECTION)
 				break
 	for w in sim.workers:

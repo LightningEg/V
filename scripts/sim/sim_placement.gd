@@ -97,6 +97,22 @@ static func _best_camp(sim, candidates: Array[Vector2i], rotated: bool, actors: 
 			best = {"cell": candidate["cell"], "preview": preview}
 	return best
 
+## Where the next one of a kind goes after `last`: on in the same line, else the nearest place beside it.
+## {cell, preview, rotated} or {}.
+static func next_spot(sim, kind: String, rotated: bool, last: Vector2i, step: Vector2i, actors: Array) -> Dictionary:
+	var cells: Array = nearby_cells(sim, sim.settlement.cell_center(last))
+	if step != Vector2i.ZERO:
+		cells.push_front(last + step)
+	elif not kind in sim.settlement.LINE_KINDS: # first where nothing grows
+		var bare := func(cell): return not sim.settlement.footprint(kind, cell, rotated).any(func(c): return sim.settlement.node_cells.has(c))
+		cells = cells.filter(bare) + cells.filter(func(cell): return not bare.call(cell))
+	for who in [actors, []]:
+		for cell in cells:
+			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, who, true)
+			if preview["ok"]:
+				return {"cell": cell, "preview": preview, "rotated": rotated}
+	return {}
+
 static func _raw_units(nodes: Array[Dictionary], center: Vector3, radius: float) -> int:
 	var total := 0
 	for node in nodes:
