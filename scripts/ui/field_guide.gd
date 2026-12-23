@@ -61,7 +61,7 @@ func _ready() -> void:
 	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
 	_label(col,"Build a Trading post: it finds a village. Then open Trade and tap what to sell and what to buy. Your people do the walking. At a village you can also trade from your bag.",16)
 	_label(col,"Villages ask for a big order. Accept it and your people bring it. You get coins and friendship. Orders never run out.",16)
-	_label(col,"Skills are bought with goods; coins pay for what is short. Deeper skills need goods from longer chains, and some open new things to make.",16)
+	_label(col,"Skills are bought with goods; coins can pay for half. Higher levels need goods from longer chains, and some skills open new things to make.",16)
 	col.add_child(HSeparator.new())
 	_label(col,"ATTACKS",19,Color("#dec18a"))
 	_picture_line(col,"users","Now and then one to five drop by. One Guard or one tower is enough.")

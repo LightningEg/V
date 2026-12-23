@@ -156,6 +156,13 @@ static func validate(data: Dictionary) -> String:
 	# R1 M0-03 (owner, 2026-12-08): no population cap; beds in supplied houses are the only limit.
 	if workers.has("population_max"):
 		return "workers.population_max was removed: beds in supplied houses are the only limit"
+	# How fast a new town is, as a share: people who gather, machines, and yards that need nobody (these stay the quickest).
+	var pace: Variant = data.get("start_pace")
+	if not pace is Dictionary:
+		return "Missing start_pace"
+	for key in ["people", "machines", "alone"]:
+		if not _positive(pace.get(key)) or float(pace[key]) > 1.0 or float(pace[key]) < (0.85 if key == "alone" else 0.5):
+			return "Invalid start_pace." + key
 	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:

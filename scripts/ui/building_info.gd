@@ -7,6 +7,9 @@ const Content = preload("res://scripts/core/content.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const STORES := ["depot", "warehouse"]
 
+## How fast this town's machines and yards run (world_skills.gd keeps it): slower at the start, faster with skills.
+static var pace := {"machines": 1.0, "alone": 1.0}
+
 static func spec(content: Dictionary, kind: String) -> Dictionary:
 	return Content.building(content, kind)
 
@@ -51,8 +54,8 @@ static func rate_line(content: Dictionary, kind: String, faster: float = 1.0) ->
 		return ""
 	var good := str(record["outputs"].keys()[0])
 	if record.has("alone"):
-		return alone_words(content, good, alone_per_minute(record, 1, faster))
-	return "About %s %s a minute for each Maker" % [_number(per_minute(record)), ProductionMap.good_name(content, good).to_lower()]
+		return alone_words(content, good, alone_per_minute(record, 1, faster * float(pace["alone"])))
+	return "About %s %s a minute for each Maker" % [_number(per_minute(record) * float(pace["machines"])), ProductionMap.good_name(content, good).to_lower()]
 
 ## What a building without a recipe gives, for the Build card: "Holds 200 goods", "Beds for 4", ...
 static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String:
@@ -78,7 +81,7 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 			return "Blocks attackers" if kind == "wall" else "Opens for your people only"
 		"station":
 			if recipe(content, kind).has("alone"):
-				return alone_words(content, str(recipe(content, kind)["outputs"].keys()[0]), alone_per_minute(recipe(content, kind), at))
+				return alone_words(content, str(recipe(content, kind)["outputs"].keys()[0]), alone_per_minute(recipe(content, kind), at, float(pace["alone"])))
 			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
 	return ""
 

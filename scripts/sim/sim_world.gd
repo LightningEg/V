@@ -274,11 +274,6 @@ func admit_worker(id: int) -> Worker:
 	housing.refresh()
 	return added
 
-## Strong crew and Veterans gather this much faster.
-const SKILLED_GATHERING := 1.75
-## Good hands: the hero at a machine counts as this many Makers.
-const GOOD_HANDS := 2.0
-
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
 func tick_workers(delta: float) -> void:
 	# Units each kind currently carried by healthy workers; every worker sees the
@@ -292,6 +287,8 @@ func tick_workers(delta: float) -> void:
 		rest.refresh(self)
 	_mark("rest.refresh")
 	var crew := skills.has("g_crew")
+	var pace := skills.gather_pace()
+	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
 	var ground := {} # what the land and the season make of gathering each kind: the same for everybody
 	var aura := float(config["hero"]["aura_radius"])
@@ -313,12 +310,12 @@ func tick_workers(delta: float) -> void:
 			worker.production_target = worker.gather_until
 		if not ground.has(kind):
 			ground[kind] = [settlement.regional_factor(kind), daynight.gather_factor(kind)]
-		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1]
+		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1] / pace
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
 		if Rules.planar_delta(hero.position, worker.position).length() <= aura:
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
 		if crew and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
-			worker.work_factor /= SKILLED_GATHERING
+			worker.work_factor /= crew_pace
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
 			others[worker.cargo_kind] -= worker.cargo
@@ -663,7 +660,7 @@ func tick_sites(delta: float) -> void:
 	for id in site_ids():
 		var site = sites[id]
 		var units_before: int = site.work_done
-		site.step(delta, builders_at(site, target))
+		site.step(delta, builders_at(site, target), skills.build_pace(id.begins_with("upgrade_")))
 		if site.work_done > units_before:
 			for worker in workers:
 				if worker.health_status == "healthy" and worker.state == "building" and worker.job.get("site") == site.id and site.within_reach(worker.position):
@@ -799,7 +796,7 @@ func tick_stations(delta: float) -> void:
 			crews[worker.job["station"]].append(worker)
 	var hands := 0.0
 	if hero_station != null:
-		hands = GOOD_HANDS if skills.has("m_hands") else 1.0
+		hands = skills.hero_hands()
 	for id in station_ids():
 		var station = stations[id]
 		var crew: Array = crews.get(station.machine(), []) # they serve every line of it

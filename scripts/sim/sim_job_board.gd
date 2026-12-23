@@ -1466,7 +1466,7 @@ func _coming(kind: String, but) -> int:
 func camps() -> Dictionary:
 	var out := {}
 	var town = sim().settlement
-	var roomier := 1 if sim().skills.has("g_camp") else 0
+	var roomier := int(sim().skills.power("g_camp"))
 	for b in town.buildings:
 		if str(b["kind"]) != "camp":
 			continue

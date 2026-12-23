@@ -1,6 +1,7 @@
 extends RefCounted
 ## The world side of the Skills sheet (like world_trade.gd): makes the panel, runs its commands and opens what
 ## its buttons lead to. No rule lives here or in the panel; sim_skills.gd decides everything.
+const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const SkillsPanel = preload("res://scripts/ui/skills_panel.gd")
 
 var world
@@ -27,6 +28,7 @@ func setup() -> void:
 
 ## Per HUD pass. Closed, it only looks whether something can be learned, for the badge on the tab.
 func update_view() -> void:
+	BuildingInfo.pace = {"machines": world.sim.skills.machine_pace(), "alone": world.sim.skills.machine_pace(true)}
 	world.skills_panel.refresh(world, world.management_open and world.hud.management_tab == "skills")
 
 func skills_command(command: Dictionary) -> Dictionary:

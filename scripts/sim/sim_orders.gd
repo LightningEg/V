@@ -42,7 +42,7 @@ func _value(good: String) -> int:
 
 ## The coins on top when an order is complete. The record keeps the size of it (1-4) under its old name "gifts".
 func bonus_coins(size: int) -> int:
-	return size * int(_cfg()["bonus_coins"]) * (2 if sim.skills.has("t_bonus") else 1)
+	return roundi(size * int(_cfg()["bonus_coins"]) * (1.0 + sim.skills.power("t_bonus")))
 
 # --- a new order ------------------------------------------------------------------------------
 func allowed(id: String) -> bool:

@@ -284,10 +284,10 @@ func base(good: String) -> int:
 func buy_price_at(id: String, good: String, stock: int) -> int:
 	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock) * buy_mult(id, good)))
 
-## What they pay follows their stock too. With the skill Firm price it never falls below the usual price.
+## What they pay follows their stock too. The skill Firm price wins part of the drop back.
 func _sell_factor(id: String, good: String, stock: int) -> float:
 	var factor := _factor(id, good, stock)
-	return maxf(1.0, factor) if sim.skills.has("t_price") else factor
+	return factor + maxf(0.0, 1.0 - factor) * sim.skills.power("t_price")
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
 	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * float(def(id).get("pay", 1.0)))
@@ -583,10 +583,7 @@ func trader_pack(route: Dictionary, base_cap: int) -> int:
 	var cap := base_cap
 	if friend_level("timberhold") >= 1 and village_stops(route).any(func(st): return str(st["village"]) == "timberhold"):
 		cap = maxi(cap, mini(int(floor(float(cap) * float(friend_cfg().get("cart_pack", 1.5)))), int(sim.config["workers"]["cargo"]) + 8))
-	if sim.skills.has("t_pack"):
-		cap += 8
-	if sim.skills.has("t_fleet"):
-		cap *= 2
+	cap = floori(float(cap + int(sim.skills.power("t_pack"))) * (1.0 + sim.skills.power("t_fleet") + sim.skills.power("t_more")) + 0.0001)
 	return mini(cap, MAX_PACK)
 
 ## Days between migrant arrivals from friendly villages (wired in M5-02): 0 = none yet.
@@ -608,17 +605,17 @@ var routes: Array = []
 var next_route_id := 1
 
 ## The most a Trader can carry and the most routes a town can have (a save holds no more).
-const MAX_PACK := 64
+const MAX_PACK := 400
 const MAX_ROUTES := 8
 
-## Route slots open: the sum of `routes` over built trading posts, and two more with the skill.
+## Route slots open: the sum of `routes` over built trading posts, and more with the skill.
 func trade_slots() -> int:
 	var slots := 0
 	for building in sim.settlement.buildings:
 		if str(building.get("kind", "")) == "trading_post":
 			slots += int(sim.settlement.level_spec("trading_post", int(building.get("level", 1))).get("routes", 0))
-	if slots > 0 and sim.skills.has("t_route"):
-		slots += 2
+	if slots > 0:
+		slots += int(sim.skills.power("t_route"))
 	return mini(slots, MAX_ROUTES)
 
 ## Village stops one route may chain: 1 at level 1, 2 at level 2 (best post wins).

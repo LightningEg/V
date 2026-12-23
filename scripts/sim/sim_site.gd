@@ -79,7 +79,8 @@ func percent() -> int:
 	return int(round(100.0 * float(work_done) / float(work_total)))
 
 ## `builders` is the effective number of people working here (the hero counts extra).
-func step(dt: float, builders: float) -> void:
+## `pace`: the Town skills make everybody quicker.
+func step(dt: float, builders: float, pace: float = 1.0) -> void:
 	if complete():
 		return
 	if builders <= 0.0:
@@ -88,7 +89,7 @@ func step(dt: float, builders: float) -> void:
 		state = "waiting_materials"
 	else:
 		state = "building"
-		progress += dt * minf(builders, float(max_builders) * 1.5)
+		progress += dt * minf(builders, float(max_builders) * 1.5) * pace
 		while progress >= unit_seconds and work_done < work_total and materials_allow_next_unit():
 			progress -= unit_seconds
 			work_done += 1

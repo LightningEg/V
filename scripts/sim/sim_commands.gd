@@ -949,7 +949,7 @@ static func gather_yield(sim, kind: String) -> float:
 	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
 	if distance == INF:
 		return 1.0e9
-	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"])
+	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"]) / sim.skills.gather_pace()
 	return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, trip)
 
 

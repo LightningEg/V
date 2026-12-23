@@ -75,7 +75,8 @@ func level_of(building: Dictionary) -> int:
 	return int(building.get("level", 1))
 
 func beds_of(building: Dictionary) -> int:
-	return int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
+	var beds := int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
+	return beds + int(sim.skills.power("w_beds")) if beds > 0 else 0
 
 func total_beds() -> int:
 	var total := 0
@@ -410,18 +411,16 @@ func give_identity(worker, with_trait: bool = true) -> void:
 	apply_traits(worker)
 
 ## What a person carries: the pack, a strong back, and a skill for the job (Strong crew).
-const CREW_LOAD := 4
-
 func load_of(worker) -> int:
 	var total: int = worker.pack + int(trait_effect(worker, "carry"))
 	if sim.skills.has("g_crew") and Roles.job_of(worker.requested_role) == "gatherer":
-		total += CREW_LOAD
+		total += int(sim.skills.power("g_crew", 1))
 	return total
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
 func apply_traits(worker) -> void:
 	worker.cap = load_of(worker)
-	worker.speed = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
+	worker.speed = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads"))
 
 ## Specialist rule: after N actions in a role a person is better at it (+10%).
 func specialist(worker, role: String) -> bool:
@@ -441,7 +440,7 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
-	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
+	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
 	return base
@@ -453,17 +452,17 @@ func count_action(worker, role: String) -> void:
 ## Fresh data for a save that predates housing (every house starts with empty buffers).
 ## HQ storage for a settlement tier (Phase 3, economy fix E6): the base capacity plus the
 ## bonus of every tier reached (balance.json economy.hq_tier_bonus). Never shrinks.
-static func hq_capacity(cfg: Dictionary, tier: String) -> int:
+static func hq_capacity(cfg: Dictionary, tier: String, store_factor: float = 1.0) -> int:
 	var economy: Dictionary = cfg["economy"]
 	var capacity := int(economy["storage_capacity"])
 	var bonus: Dictionary = economy.get("hq_tier_bonus", {})
 	for id in Content.TIER_IDS.slice(1, Content.TIER_IDS.find(tier) + 1):
 		capacity += int(bonus.get(id, 0))
-	return capacity
+	return floori(float(capacity) * store_factor + 0.0001)
 
 func apply_hq_storage() -> void:
 	var ledger = sim.inventory
-	var wanted := hq_capacity(sim.config, settlement_tier)
+	var wanted := hq_capacity(sim.config, settlement_tier, sim.settlement.store_factor)
 	if wanted > ledger.holder_capacity(ledger.HQ_ID):
 		ledger.set_holder_capacity(ledger.HQ_ID, wanted)
 

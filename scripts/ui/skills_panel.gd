@@ -1,10 +1,11 @@
 extends PanelContainer
-## The Skills sheet: four branches, one tree at a time, one card with one button. Bottom to top, so the
+## The Skills sheet: five branches, one tree at a time, one card with one button. Bottom to top, so the
 ## first perks and the button sit under the thumb and the big choice is what you look up to.
+## Dots at the foot of a skill are its levels; one without an end shows how far you are as a number.
 ## It draws only sim.skills.view() and knows no rules; every change is one sim command.
 ##  * learned: filled in the branch colour and glowing; its links light up and carry sparks;
 ##  * can learn: a full ring that beats; with goods missing the ring is only filled as far as you got;
-##  * locked: dark, with a small lock. A skill is bought with goods; coins pay for what is short.
+##  * locked: dark, with a small lock. A skill is bought with goods; coins stand in for a part of them.
 signal command(cmd: Dictionary)
 ## "Show" on a perk that opened a recipe: the world selects a fitting machine or opens Build.
 signal show_recipe(perk_id: String)
@@ -12,17 +13,18 @@ signal open_stock(good: String)
 signal open_gear()
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const BRANCHES := ["make", "gather", "fight", "trade"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town"]
 const LOOK := {
 	"make": {"name": "Make", "icon": "hammer", "color": Color("#ff9d4d")},
 	"gather": {"name": "Gather", "icon": "axe", "color": Color("#9adb6b")},
 	"fight": {"name": "Fight", "icon": "swords", "color": Color("#f57b72")},
 	"trade": {"name": "Trade", "icon": "handshake", "color": Color("#69c4f2")},
+	"town": {"name": "Town", "icon": "house", "color": Color("#c3a5f7")},
 }
 const ROWS := 4
 const GUTTER := 0.0
 const NODE := 34.0          # radius of a perk
-const NAME_GAP := 6.0
+const NAME_GAP := 8.0
 const PAD := 8.0             # air above the top row and below the bottom one
 const NAME_HEIGHT := 22.0
 const GROUND := Color("#0e1a15")
@@ -89,7 +91,7 @@ func _init() -> void:
 	Kit.bare(self)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var page := Kit.column(self, 8)
-	var strip := Kit.row(page, 6)
+	var strip := Kit.row(page, 5)
 	strip.name = "Branches"
 	for id in BRANCHES:
 		_make_tab(strip, id)
@@ -114,11 +116,11 @@ func _init() -> void:
 	gear_button = Kit.button(tree, "", func(): open_gear.emit(), false, Kit.texture("backpack"), 48)
 	gear_button.name = "Gear"
 	gear_button.tooltip_text = "Gear"
-	gear_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	gear_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	gear_button.offset_left = -54
 	gear_button.offset_right = -6
-	gear_button.offset_top = 6
-	gear_button.offset_bottom = 54
+	gear_button.offset_top = -54 # the last row fills the upper corners
+	gear_button.offset_bottom = -6
 	card = Kit.card(page, 6)
 	card.name = "PerkCard"
 	card.custom_minimum_size.y = 200
@@ -233,15 +235,15 @@ func _redraw() -> void:
 	var skills = _world.sim.skills
 	if _wanted != "":
 		for id in BRANCHES:
-			if skills.view(id)["perks"].any(func(p): return p["id"] == _wanted):
+			if id != branch and skills.view(id)["perks"].any(func(p): return p["id"] == _wanted):
 				branch = id
-				picked[id] = _wanted
+				break
+		picked[branch] = _wanted
 		_wanted = ""
 	var fresh: Dictionary = skills.view(branch)
 	var tab_state := []
 	for id in BRANCHES:
-		var list: Array = skills.view(id)["perks"]
-		tab_state.append([skills.can_learn_any(id), float(list.filter(func(p): return p["learned"] or p["twin"]).size()) / list.size()])
+		tab_state.append([skills.can_learn_any(id), skills.progress(id)])
 	var key := var_to_str([branch, picked.get(branch, ""), fresh, tab_state])
 	if key == _key:
 		return
@@ -249,7 +251,7 @@ func _redraw() -> void:
 	# A perk that was open a moment ago and is learned now lights up with a short burst.
 	for p in fresh["perks"]:
 		var before := perk(p["id"])
-		if p["learned"] and not before.is_empty() and not before["learned"]:
+		if not before.is_empty() and int(p["level"]) > int(before["level"]) and p["learned"]:
 			_bursts[p["id"]] = _clock
 	_view = fresh
 	for i in BRANCHES.size():
@@ -268,7 +270,7 @@ func _redraw() -> void:
 
 ## What to look at first: a perk that can be learned, else the lowest one still open.
 func _first_pick() -> String:
-	var rest: Array = _view["perks"].filter(func(p): return not p["learned"] and not p["twin"])
+	var rest: Array = _view["perks"].filter(func(p): return not p["done"])
 	for block in ["", "goods"]:
 		for p in rest:
 			if p["block"] == block:
@@ -345,7 +347,7 @@ func _place_nodes() -> void:
 			var parent := perk(need)
 			var lit: bool = parent["learned"] or parent["twin"]
 			_lines.append({"points": points, "lit": lit, "live": lit and (p["learned"] or p["twin"] or _open(p))})
-	_glows = not _bursts.is_empty() or _view["perks"].any(func(p): return p["learned"] or p["twin"] or p["block"] == "")
+	_glows = not _bursts.is_empty() or _view["perks"].any(func(p): return p["learned"] or p["twin"] or _ready_now(p))
 	tree.queue_redraw()
 	_pulse.queue_redraw()
 
@@ -353,16 +355,15 @@ func _place_nodes() -> void:
 static func _open(p: Dictionary) -> bool:
 	return p["block"] in ["", "goods"]
 
+## The next level could be bought right now.
+static func _ready_now(p: Dictionary) -> bool:
+	return not p["done"] and p["block"] == ""
+
 ## How much of the price you have, 0..1.
 func _paid(p: Dictionary) -> float:
 	if p["block"] == "":
 		return 1.0
-	var need := 0
-	var got := 0
-	for g in p["cost"]:
-		need += int(p["cost"][g])
-		got += mini(int(p["have"].get(g, 0)), int(p["cost"][g]))
-	return float(got) / need if need > 0 else 1.0
+	return float(p["paid"])
 
 # --- the tree ------------------------------------------------------------------------------------
 func _draw_tree() -> void:
@@ -421,15 +422,39 @@ func _draw_node(p: Dictionary, c: Vector2, color: Color) -> void:
 	tree.draw_texture_rect(art(p["icon"]), Rect2(c - Vector2(18, 18), Vector2(36, 36)), false, ink)
 	if p["id"] == picked.get(branch, ""):
 		tree.draw_circle(c, NODE + 6.0, CREAM, false, 3.0, true)
-	if p["learned"]:
+	if owned and _ready_now(p):
+		_draw_badge(c, "plus", Kit.COIN)
+	elif p["learned"] and p["done"]:
 		_draw_badge(c, "check", color)
 	elif p["twin"]:
 		_draw_badge(c, "link", color)
-	elif not open:
+	elif not owned and not open:
 		_draw_badge(c, "lock", Color("#8b9c8f"))
+	_draw_levels(p, c + Vector2(0, NODE), color if owned or open else Color("#6d7f73"))
+
+## The levels at the foot of a skill: a dot for each, lit when you have it; without an end a number (at first the
+## lying eight).
+func _draw_levels(p: Dictionary, at: Vector2, color: Color) -> void:
+	var last := int(p["last"])
+	if last == 1:
+		return
+	var text := str(int(p["level"])) if last == 0 and int(p["level"]) > 0 else ""
+	var wide := 11.0 * last + 10.0 if last > 0 else 34.0
+	tree.draw_style_box(Kit.skin(GROUND, Color(color, 0.7), 8, 1, 0), Rect2(at - Vector2(wide / 2.0, 8), Vector2(wide, 16)))
+	if text != "":
+		tree.draw_string(tree.get_theme_default_font(), at + Vector2(-wide / 2.0, 5.5), text, HORIZONTAL_ALIGNMENT_CENTER, wide, 15, CREAM)
+	elif last == 0:
+		for side in [-4.0, 4.0]:
+			tree.draw_circle(at + Vector2(side, 0), 3.6, color, false, 1.8, true)
+	for i in last:
+		var c := at + Vector2((i - (last - 1) / 2.0) * 11.0, 0)
+		if i < int(p["level"]):
+			tree.draw_circle(c, 4.2, color, true, -1.0, true)
+		else:
+			tree.draw_circle(c, 3.0, Color(color, 0.55), false, 1.2, true)
 
 func _draw_badge(c: Vector2, icon: String, color: Color) -> void:
-	var at := c + Vector2(NODE, NODE) * 0.72
+	var at := c + Vector2(NODE, -NODE) * 0.72
 	tree.draw_circle(at, 12.0, GROUND, true, -1.0, true)
 	tree.draw_circle(at, 12.0, Color(color, 0.8), false, 1.5, true)
 	tree.draw_texture_rect(art(icon), Rect2(at - Vector2(7.5, 7.5), Vector2(15, 15)), false, color)
@@ -451,9 +476,9 @@ func _draw_pulse() -> void:
 			_light(p, 11.0, Color(color.lightened(0.4), 0.9 * sin(along * PI)))
 	for p in _view["perks"]:
 		var c: Vector2 = _at[p["id"]]
-		if p["learned"] or p["twin"]:
+		if (p["learned"] or p["twin"]) and not _ready_now(p):
 			_light(c, NODE * 1.9, Color(color, 0.16 + 0.06 * beat))
-		elif p["block"] == "":
+		elif _ready_now(p):
 			_light(c, NODE * 2.1, Color(color, 0.22 + 0.34 * beat))
 			_pulse.draw_circle(c, NODE + 1.0 + 9.0 * fposmod(_clock * 0.7, 1.0), Color(color, 0.7 * (1.0 - fposmod(_clock * 0.7, 1.0))), false, 2.0, true)
 	for id in _bursts.keys():
@@ -479,11 +504,11 @@ static func _on_line(points: PackedVector2Array, along: float) -> Vector2:
 # --- the card ------------------------------------------------------------------------------------
 ## The one button of a perk: [text, can be tapped]. Every `block` of view() has its words here.
 static func button_text(p: Dictionary) -> Array:
-	if p["learned"] or p["twin"]:
+	if p["done"]:
 		return ["You know this", false]
 	match str(p["block"]):
 		"", "goods":
-			return ["Learn", p["block"] == ""]
+			return ["Learn" if int(p["level"]) == 0 else "Level %d" % (int(p["level"]) + 1), p["block"] == ""]
 	return [p["words"] if p["words"] != "" else "Locked", false] # "First: Steel", "You chose Big works"
 
 func _build_card() -> void:
@@ -501,8 +526,13 @@ func _build_card() -> void:
 	Kit.picture(medal, art(p["icon"]), 28, Kit.INK if owned else Color.WHITE)
 	var words := Kit.column(head, 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.label(words, p["name"], 20, Kit.TITLE).name = "PerkName"
+	var title := Kit.row(words, 8)
+	Kit.label(title, p["name"], 20, Kit.TITLE).name = "PerkName"
+	if int(p["last"]) != 1 and int(p["level"]) > 0:
+		Kit.label(title, "%d/%d" % [int(p["level"]), int(p["last"])] if int(p["last"]) > 0 else str(int(p["level"])), 16, color).name = "PerkLevel"
 	Kit.label(words, p["text"], 16, Kit.TEXT, true).name = "PerkText"
+	if not p["gains"].is_empty():
+		_gains(p, color)
 	if not p["recipes"].is_empty():
 		var line := Kit.flow(card, 18)
 		line.name = "Recipes"
@@ -510,13 +540,13 @@ func _build_card() -> void:
 		for r in p["recipes"]:
 			_recipe(line, r)
 	Kit.space(card).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	if not owned:
-		_price(p)
+	if not p["done"]:
+		_price(p, color)
 	var buttons := Kit.row(card, 8)
 	if owned and not p["recipes"].is_empty():
 		Kit.button(buttons, "Show", func(): show_recipe.emit(p["id"]), true, null, 110).name = "Show"
 	var say := button_text(p)
-	var main := Kit.button(buttons, say[0], func(): _act(p), not p["learned"])
+	var main := Kit.button(buttons, say[0], func(): _act(p), not p["done"])
 	main.name = "Act"
 	main.disabled = not say[1]
 	if main.disabled:
@@ -543,9 +573,44 @@ func _recipe(parent: Control, r: Dictionary) -> void:
 	for g in r["out"]:
 		Kit.good_amount(line, g, str(int(r["out"][g])), Kit.GOOD, 17, 26)
 
+## What it gives now and at the next level: a picture, "+8% → +16%".
+func _gains(p: Dictionary, color: Color) -> void:
+	var line := Kit.flow(card, 22)
+	line.name = "Gains"
+	for g in p["gains"]:
+		var one := Kit.row(line, 7)
+		var good: bool = _world.sim.inventory.KINDS.has(g["icon"])
+		Kit.picture(one, Kit.good_texture(g["icon"]) if good else art(g["icon"]), 24, Color.WHITE if good else color)
+		if p["done"] or is_equal_approx(g["now"], g["next"]):
+			Kit.label(one, written(g["form"], g["now"]), 20 if p["done"] else 18, CREAM if p["done"] else Kit.QUIET)
+			continue
+		Kit.label(one, written(g["form"], g["now"]), 18, Kit.QUIET)
+		Kit.label(one, "→", 17, Kit.QUIET)
+		Kit.label(one, written(g["form"], g["next"]), 20, Kit.GOOD)
+
+## A figure of the data as the player reads it.
+static func written(form: String, value: float) -> String:
+	var plain := str(snappedf(value, 0.01)).trim_suffix(".0")
+	var part := str(roundi(value * 100.0))
+	match form:
+		"percent":
+			return "+%s%%" % part
+		"less":
+			return "-%s%%" % part if value > 0.0 else "0%"
+		"share":
+			return "%s%%" % part
+		"plus":
+			return "+%s" % plain
+		"times":
+			return "×%s" % plain
+		"every":
+			return "1 of %s" % plain if value > 0.0 else "0"
+	return plain
+
 ## What it costs; have / need for what is short. A short good can be tapped: it opens the stock on it. The coin chip
-## says what coins would pay for all that is short.
-func _price(p: Dictionary) -> void:
+## says what coins would pay for all that is short, or how much of a price they may pay when too much is missing. The
+## bar under it is the whole price: your goods, then what coins stand in for; it must be full.
+func _price(p: Dictionary, color: Color) -> void:
 	var line := Kit.flow(card, 10)
 	line.name = "Price"
 	for g in p["cost"]:
@@ -553,17 +618,34 @@ func _price(p: Dictionary) -> void:
 		var have := int(p["have"].get(g, 0))
 		var text := "%d/%d" % [have, need] if have < need else str(need)
 		if have >= need:
-			Kit.good_amount(line, g, text, Kit.TEXT, 17, 26).custom_minimum_size.y = 48
+			var there := Kit.amount(line, Kit.good_texture(g), text, Kit.TEXT, 18, 30)
+			there.custom_minimum_size.y = 48
+			there.tooltip_text = Kit.words(g)
 			continue
-		var b := Kit.button(line, "%s %s" % [text, Kit.words(g)], func(): open_stock.emit(g), false, Kit.good_texture(g), 78)
+		var b := Kit.button(line, text, func(): open_stock.emit(g), false, Kit.good_texture(g), 78)
 		b.name = "Short_" + str(g)
 		b.tooltip_text = Kit.words(g)
 		b.add_theme_color_override("font_color", Kit.WARN)
-		b.add_theme_constant_override("icon_max_width", 26)
+		b.add_theme_constant_override("icon_max_width", 30)
 		b.add_theme_stylebox_override("normal", Kit.skin(DARK, Color(Kit.WARN, 0.55), 10, 1, 6))
-	if int(p["coins"]) > 0:
-		Kit.label(line, "or", 15, Kit.QUIET).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if p["short"]:
+		_chip(line, Kit.texture("coins"), "max %d%%" % roundi(float(p["coin_share"]) * 100.0), Kit.QUIET, Color(Kit.COIN, 0.5))
+	elif int(p["coins"]) > 0:
 		_chip(line, Kit.texture("coins"), str(int(p["coins"])), Kit.COIN if int(p["coins"]) <= int(_view["coins"]) else Kit.WARN, Kit.COIN)
+
+	var bar := Control.new()
+	bar.name = "PriceBar"
+	bar.custom_minimum_size.y = 8
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(bar)
+	var goods := float(p["paid"])
+	var coins := minf(1.0 - goods, float(p["coin_share"])) if int(p["coins"]) > 0 else 0.0
+	bar.draw.connect(func():
+		bar.draw_style_box(Kit.skin(DARK, DARK_EDGE, 4, 1, 0), Rect2(Vector2.ZERO, bar.size))
+		if goods > 0.0:
+			bar.draw_style_box(Kit.skin(color, color, 4, 0, 0), Rect2(0, 0, bar.size.x * goods, bar.size.y))
+		if coins > 0.0:
+			bar.draw_style_box(Kit.skin(Color(Kit.COIN, 0.55 if p["short"] else 1.0), Kit.COIN, 4, 0, 0), Rect2(bar.size.x * goods, 0, bar.size.x * coins, bar.size.y)))
 
 func _chip(parent: Control, picture: Texture2D, text: String, color: Color, tint: Color = Color.WHITE) -> void:
 	var line := Kit.amount(parent, picture, text, color, 17, 26, tint)

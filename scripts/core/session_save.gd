@@ -242,9 +242,9 @@ static func valid_time_in(value: Variant) -> bool:
 	return true
 
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
-## 4 more, and a Trader with Great packs up to 64. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+## 4 more, and a Trader with every skill for it far more (sim_neighbors MAX_PACK). (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
 const MAX_JOB_UNITS := 1000
-const MAX_CARGO := 64
+const MAX_CARGO := Neighbors.MAX_PACK
 
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
@@ -984,6 +984,9 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	ground.restore(data.get("run_land",{}))
 	var town:=Settlement.new(stock,cfg,ground)
 	town.trust_repeat=repeat
+	# Skills make every store hold more; what the stores may hold is checked below. (Checked in full further down.)
+	if data.has("skills") and Skills.valid_data(data["skills"],cfg["content"]):
+		town.store_factor=Skills.saved_store(data["skills"],cfg["content"])
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
 	var fog: Variant=data.get("fog",[])
@@ -1068,7 +1071,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
-	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
+	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"]),town.store_factor))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
 	if not DayNight.valid_data(night_data,town):
 		return {}
@@ -1105,7 +1108,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Skills.valid_data(data["skills"],cfg["content"]):
 		return {}
 	gd["traits"]=gear.traits.duplicate()
-	gear.extra_slots=Skills.saved_slots(data["skills"])
+	gear.extra_slots=Skills.saved_slots(data["skills"],cfg["content"])
 	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
 		return {}
 	gear.extra_locker=Army.locker_room(town)
