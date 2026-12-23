@@ -67,11 +67,11 @@ func _run() -> void:
 	check(not inv_hold.transact({"wood": inv_hold.available("wood") + 1}, {}), "reserved goods cannot be spent by anything else")
 
 	# --- A site never completes without delivered materials.
-	run(sim, 60 * 10)
-	# M1-01: Makers and Unassigned people also carry, so "nobody carries" means everyone gathers.
+	# Makers and Unassigned people also carry, so "nobody carries" means everyone gathers.
 	assign(sim, 0, "wood")
 	assign(sim, 1, "scrap")
 	assign(sim, 2, "food")
+	run(sim, 60 * 10)
 	run(sim, 6000)
 	var site = sim.sites[sim.site_ids()[0]]
 	check(site.work_done == 0 and site.delivered_total() == 0 and not sim.settlement.sites.is_empty(), "nobody carrying (everyone gathers): no materials, no progress")

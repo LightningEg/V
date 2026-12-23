@@ -446,6 +446,7 @@ func _build_free(sim, kind: String, cell: Vector2i) -> Vector2i:
 	cells.sort_custom(func(a, b): return a.distance_squared_to(cell) < b.distance_squared_to(cell) if a.distance_squared_to(cell) != b.distance_squared_to(cell) else a < b)
 	for c in cells:
 		if town.give_building(kind, c, sim.actor_points()):
+			sim.rest.step_aside(sim)
 			return c
 	return Vector2i(9999, 0)
 

@@ -3109,6 +3109,7 @@ func _restore_session(staged: Dictionary) -> void:
 	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
+	sim.hero_site={}
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
 			_spawn_section(section)

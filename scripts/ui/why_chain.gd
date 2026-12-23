@@ -6,6 +6,7 @@ extends RefCounted
 ## trip times). Nothing here changes the game and nothing fixes itself. At most MAX_LINKS links.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Roles = preload("res://scripts/core/roles.gd")
+const Kit = preload("res://scripts/ui/kit.gd")
 const MAX_LINKS := 4
 ## A field this empty reads as "thin" in a chain.
 const THIN_SHARE := 0.3
@@ -215,11 +216,13 @@ static func house(sim, b: Dictionary) -> Dictionary:
 
 # --- people --------------------------------------------------------------------------------------
 const REASON_WORDS := {"target met": "the stock limit is reached", "storage full": "storage full", "no free spot": "no free spot at the pinned station",
-	"no input": "a station has no input", "camp full": "the Camp is full", "no route": "no way to work", "nothing to build": "nothing to make or build"}
+	"no input": "a station has no input", "camp full": "the Camp is full", "no route": "no way to work", "nothing to build": "nothing to make or build", "enough stored": "enough stored"}
 
 ## The same reasons in the two or three words a job row or a person card has room for.
 const REASON_SHORT := {"target met": "enough made", "storage full": "storage is full", "no free spot": "no free place",
-	"no input": "goods are missing", "camp full": "the Camp is full", "no route": "nothing in reach", "nothing to build": "nothing to do"}
+	"no input": "goods are missing", "camp full": "the Camp is full", "no route": "nothing in reach", "nothing to build": "nothing to do", "enough stored": "enough stored"}
+## The picture beside such a reason.
+const REASON_ART := {"enough stored": "package", "storage full": "package", "target met": "check"}
 const DOING := {"outbound": "on the way", "gathering": "gathering", "returning": "bringing goods", "going_home": "going home",
 	"to_source": "fetching goods", "to_dest": "carrying goods", "to_station": "on the way", "operating": "working",
 	"to_site": "on the way", "building": "building", "to_stop": "on the way", "waiting": "nothing to do", "target met": "enough made",
@@ -228,8 +231,13 @@ const DOING := {"outbound": "on the way", "gathering": "gathering", "returning":
 static func reason_words(reason: String) -> String:
 	return str(REASON_SHORT.get(reason, reason))
 
-## What somebody does, in plain words: "fetching planks".
+static func reason_art(reason: String) -> Texture2D:
+	return Kit.texture(str(REASON_ART[reason])) if REASON_ART.has(reason) else null
+
+## What somebody does, in plain words: "fetching planks". Who waits says why.
 static func doing(w) -> String:
+	if waiting(w) and w.board != null and w.board.sim() != null:
+		return reason_words(w.board.sim()._wait_reason(w))
 	var words := str(DOING.get(str(w.state), str(w.state).replace("_", " ")))
 	var good := str(w.job.get("good", ""))
 	return words.replace("goods", good.replace("_", " ")) if good != "" and str(w.state) in ["to_source", "to_dest"] else words
@@ -245,7 +253,8 @@ static func person(sim, w) -> Dictionary:
 	var reason: String = sim._wait_reason(w)
 	if str(w.wait_reason) in ["no route", "nothing to sell or buy", "goods for the order", "the next order"]:
 		reason = "no route" if str(w.wait_reason) == "no route" else "no input"
-	var links: Array = [who + " waiting", str(REASON_WORDS.get(reason, reason))]
+	var words := "nothing to carry" if reason == "nothing to build" and Roles.job_of(w.requested_role) == "hauler" else str(REASON_WORDS.get(reason, reason))
+	var links: Array = [who + " waiting", words]
 	var levers: Array = []
 	match reason:
 		"no input":
@@ -264,6 +273,9 @@ static func person(sim, w) -> Dictionary:
 		"storage full":
 			levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
 			levers.append("Lower Keep limits on station cards")
+		"enough stored":
+			levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
+			levers.append("Give them another job (People)")
 		"target met":
 			levers.append("Keep + on the station card")
 		"camp full":

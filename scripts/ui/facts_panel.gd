@@ -200,16 +200,21 @@ func _build_glance(world,rows: Array) -> void:
 		t.name=str(row["title"])
 		t.custom_minimum_size=Vector2(120,96)
 		t.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var amount:=Kit.label(t.get_child(0),str(row["text"]),19,Kit.WARN if row["bad"] else Kit.TITLE)
-		amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var ink: Color=Kit.WARN if row["bad"] else Kit.TITLE
+		if str(row.get("days",""))=="":
+			Kit.label(t.get_child(0),str(row["text"]),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			continue
+		# How much there is, and beside a clock how long it lasts.
+		var line:=Kit.row(t.get_child(0),6)
+		line.alignment=BoxContainer.ALIGNMENT_CENTER
+		line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		Kit.label(line,str(row["text"]),19,ink)
+		Kit.amount(line,Kit.texture("clock"),str(row["days"]),ink,15,15,Kit.QUIET).mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 static func glance(sim) -> Array:
 	var people: int=sim.workers.filter(func(w): return w.health_status!="dead").size()
 	var beds: int=sim.housing.total_beds()
-	var food_days:=-1.0
-	for f in sim.facts.rows():
-		if str(f["good"])=="food":
-			food_days=float(f["cover_days"])
+	var food_days: float=sim.facts.food_days()
 	var food: int=sim.inventory.stock_of("food")
 	var used: int=sim.inventory.stock_total()
 	var cap: int=sim.inventory.storage_capacity
@@ -220,7 +225,7 @@ static func glance(sim) -> Array:
 	var guards: int=sim.guards.own().size()
 	return [
 		{"title":"People","art":Kit.texture("users"),"text":"%d · %d beds" % [people,beds],"bad":beds<people,"open":"faction"},
-		{"title":"Food","art":Kit.good_texture("food"),"text":str(food) if food_days<0.0 or food_days>99.0 else "%d · %d days" % [food,int(food_days)],"bad":food==0 or (food_days>=0.0 and food_days<1.0),"mode":GOODS_MODE},
+		{"title":"Food","art":Kit.good_texture("food"),"text":str(food),"days":"" if food_days<0.0 else ("<1 day" if food_days<1.0 else ("1 day" if food_days<2.0 else "%d days" % mini(99,int(food_days)))),"bad":food==0 or (food_days>=0.0 and food_days<1.0),"mode":GOODS_MODE},
 		{"title":"Storage","art":Kit.texture("package"),"text":"%d/%d" % [used,cap],"bad":used>=cap,"mode":STORAGE_MODE},
 		{"title":"Machines","art":Kit.texture("cog"),"text":"%d of %d run" % [busy,machines.size()],"bad":false,"open":"faction"},
 		{"title":"Coins","art":Kit.texture("coins"),"text":str(int(sim.neighbors.coins)),"bad":false,"open":"routes"},
@@ -239,7 +244,7 @@ func refresh(world,show_panel: bool) -> void:
 	var numbers: Array=glance(world.sim) if mode==NEEDS_MODE else []
 	if mode==GOODS_MODE and _key=="":
 		_goods_seen+=1
-	var key:=str([mode,needs,numbers.map(func(row): return [row["text"],row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
+	var key:=str([mode,needs,numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
 	if key==_key:
 		return
 	_key=key

@@ -267,6 +267,8 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 	if w.health_status != "healthy":
 		lines.append(name_of(str(w.health_status)))
 	var model := {"title": w.person_name if w.person_name != "" else "Worker R%d" % (id + 1), "badge": str(w.tier).capitalize(), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	if WhyChain.waiting(w) and sim._wait_reason(w) in ["enough stored", "storage full"]:
+		model["facts"] = [{"icon": "package", "text": "%d/%d" % [sim.inventory.stock_total(), sim.inventory.storage_capacity]}]
 	if trait_name != "":
 		more.insert(0, trait_name)
 	model["buttons"].append({"id": "pin_cancel" if pin_pending else "pin_person", "caption": "Tap a building…" if pin_pending else "Pin to building", "primary": false, "more": not pin_pending})

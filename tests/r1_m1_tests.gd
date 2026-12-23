@@ -529,7 +529,7 @@ func _activity() -> void:
 	assign(d, 0, "hauler")
 	for i in range(600):
 		d.step()
-	check(top_reason(d, "hauler") == "no input", "a Hauler with nothing to carry waits for 'no input' (%s)" % top_reason(d, "hauler"))
+	check(top_reason(d, "hauler") == "nothing to build", "a Hauler with nothing to carry has nothing to do (%s)" % top_reason(d, "hauler"))
 	# camp full
 	var f := camp_fixture(864)
 	var fs: SimWorld = f["sim"]
@@ -539,7 +539,7 @@ func _activity() -> void:
 		fs.inventory.receive_worker("water", fs.inventory.holder_free(hub), hub)
 	for i in range(7000):
 		fs.step()
-	check(top_reason(fs, "gatherer") in ["camp full", "storage full"], "a Camp fills up only when storage is full, and its Gatherer says so (%s)" % top_reason(fs, "gatherer"))
+	check(top_reason(fs, "gatherer") in ["camp full", "storage full", "enough stored"], "a Camp fills up only when storage is full or nearly so, and its Gatherer says so (%s)" % top_reason(fs, "gatherer"))
 	# no route: every field empty
 	var g := fixture(865)
 	for kind in ["wood", "scrap", "food"]:

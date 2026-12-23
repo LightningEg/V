@@ -18,11 +18,15 @@ var cfg: Dictionary = {}
 var units: Array = []
 var order := "home"
 var next_id := 1
+## The first Shooter of a run costs what a town of five minutes has (rule "first_cost"), once: a gun stays when its
+## Guard is let go, so a price that came back would be a cheap way to rifles.
+var first_done := false
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
 	cfg = world.config["content"]["combat"]
 	units = []
+	first_done = false
 
 func rule(kind: String) -> Dictionary:
 	return cfg["guards"].get(kind, {})
@@ -67,7 +71,7 @@ func reshape() -> void:
 ## Goods and coins one costs now: less with a soldiers' camp on your land.
 func hire_goods(kind: String) -> Dictionary:
 	var out := {}
-	var full: Dictionary = rule(kind).get("cost", {})
+	var full: Dictionary = rule(kind).get("cost" if first_done else "first_cost", rule(kind).get("cost", {}))
 	for good in full:
 		out[good] = maxi(1, roundi(float(full[good]) * sim.land.guard_share(sim.settlement)))
 	return out
@@ -95,6 +99,7 @@ func hire(kind: String) -> Dictionary:
 		reason = "Not enough goods or coins."
 	if reason != "":
 		return {"ok": false, "reason": reason}
+	first_done = first_done or rule(kind).has("first_cost")
 	var g = add(kind)
 	return {"ok": true, "reason": "%s joined." % title_of(g), "guard": g.id}
 
@@ -180,10 +185,12 @@ func snapshot_view() -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"order": order, "next": next_id, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "down": g.remaining if g.state == "down" else 0.0})}
+	return {"order": order, "next": next_id, "first_done": first_done, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "down": g.remaining if g.state == "down" else 0.0})}
 
 static func valid_data(record: Variant, content: Dictionary, items: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > 2 * int(content["guard_cap"]):
+		return false
+	if not record.get("first_done", false) is bool:
 		return false
 	var seen := {}
 	var guns := {}
@@ -204,6 +211,7 @@ func restore(record: Dictionary) -> void:
 	units = []
 	order = str(record["order"])
 	next_id = int(record["next"])
+	first_done = bool(record.get("first_done", next_id > 1)) # older games: whoever had a Guard paid the full price
 	for row in record["units"]:
 		var g := Unit.new()
 		g.kind = row["kind"]

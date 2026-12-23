@@ -40,6 +40,7 @@ const JobBoard = preload("res://scripts/sim/sim_job_board.gd")
 const JobRunner = preload("res://scripts/sim/sim_job_runner.gd")
 const Site = preload("res://scripts/sim/sim_site.gd")
 const Clock = preload("res://scripts/sim/sim_clock.gd")
+const Rest = preload("res://scripts/sim/sim_rest.gd")
 const Frontier = preload("res://scripts/sim/sim_frontier.gd")
 const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
@@ -66,6 +67,11 @@ var hero_work: HeroWork = HeroWork.new()
 var hero_fetch: Dictionary = {}
 ## The part of hero_fetch taken for village orders (runtime only): machines on the way get none of it.
 var hero_order: Dictionary = {}
+## The part taken for building sites, by site, and until when it counts as on its way (runtime only).
+var hero_site: Dictionary = {}
+var hero_site_until := 0
+## Where people stand who have nothing to do.
+var rest := Rest.new()
 ## Gatherable nodes: {id, kind, position}. Views keep their own marker records.
 var resource_nodes: Array = []
 ## Outbound facts for views (sound, text, effects). Drained by the caller.
@@ -204,12 +210,13 @@ func add_worker(id: int) -> Worker:
 	var worker := Worker.new()
 	worker.configure(id, config["workers"])
 	worker.settlement = settlement
-	# A building may stand on this person's usual spot by now: they arrive beside it, never inside.
-	worker.position = settlement.open_point_near(worker.home)
 	worker.interval = strategy.work_interval()
 	worker.board = job_board
 	worker.strategy = strategy
 	workers.append(worker)
+	rest.refresh(self)
+	# A building may stand on this person's usual spot by now: they arrive beside it, never inside.
+	worker.position = settlement.open_point_near(worker.home)
 	housing.give_identity(worker)
 	return worker
 
@@ -229,10 +236,11 @@ func commands_allowed() -> bool:
 	return true
 
 ## Workers must still have clear routes after a building is placed.
+## The people a new building may not touch or trap. Who only stands and waits is not one of them: they step aside.
 func actor_points() -> Array:
 	var points: Array = []
 	for worker in workers:
-		if worker.health_status != "dead":
+		if worker.health_status != "dead" and not Rest.resting(worker):
 			points.append(worker.position)
 	return points
 
@@ -282,6 +290,7 @@ func tick_workers(delta: float) -> void:
 		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
 	job_board.drop_list()
+	rest.refresh(self)
 	var crew := skills.has("g_crew")
 	var finds := skills.has("g_finds")
 	for worker in workers:
@@ -488,6 +497,7 @@ func site_ids() -> Array:
 
 ## Create dynamic state for every layout site that lacks it (after placement or restore).
 func sync_sites() -> void:
+	Rest.step_aside(self)
 	for item in settlement.sites:
 		if not sites.has(item["id"]):
 			var state := Site.new()
@@ -556,7 +566,7 @@ func site_gap(id: String, good: String) -> int:
 		var job: Dictionary = worker.job
 		if worker.state == "to_dest" and worker.cargo_kind == good and job.get("type") == "transport" and job["to"]["type"] == "site" and job["to"]["id"] == id and not bool(job.get("own_cargo", false)):
 			gap -= worker.cargo
-	return maxi(0, gap)
+	return maxi(0, gap - HeroWork.for_site(self, id, good))
 
 ## People run home in an attack and put their load back into a store, or a store falls: the site asks for
 ## those goods again, else nothing would ever be brought to it.
@@ -728,7 +738,7 @@ func _account_time(worker, delta: float, before: Vector3) -> void:
 		worker.activity[key] = float(worker.activity.get(key, 0.0)) + delta
 
 ## The fixed list of waiting reasons (M1-09).
-const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input", "camp full", "no route", "nothing to build"]
+const WAIT_REASONS := ["target met", "storage full", "no free spot", "no input", "camp full", "no route", "nothing to build", "enough stored"]
 
 ## Why this person is waiting right now, from the fixed list.
 func _wait_reason(w) -> String:
@@ -747,13 +757,18 @@ func _wait_reason(w) -> String:
 			for sid in station_ids():
 				if stations[sid].state == "waiting_input":
 					return "no input"
-			return "nothing to build"
-		"hauler", "trader":
+			return "target met" if stations.values().any(func(st): return st.at_limit) else "nothing to build"
+		"trader":
 			return "storage full" if inventory.free_storage() <= 0 else "no input"
+		"hauler":
+			if inventory.free_storage() <= 0:
+				return "storage full"
+			return "no input" if stations.values().any(func(st): return st.state == "waiting_input") else "nothing to build"
 		"gatherer", "unassigned":
 			if inventory.free_storage() <= 0:
 				return "storage full"
-			return "no route"
+			# "target met": it grows somewhere, but others took it or there is no way to it.
+			return "enough stored" if w.state != "target met" and job_board.enough_stored(w) else "no route"
 	return "target met"
 
 ## What each job did in the last in-game day (M1-09): shares of working, walking and waiting, and the top

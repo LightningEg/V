@@ -129,6 +129,8 @@ static func return_supplies(sim) -> Dictionary:
 		if sim.hero_fetch[good] == 0:
 			sim.hero_fetch.erase(good)
 		moved += amount
+	if sim.hero_fetch.is_empty():
+		sim.hero_site = {}
 	var reason := "Returned %d station supplies." % moved
 	if not sim.hero_fetch.is_empty():
 		reason += " No room here for the rest."
@@ -162,11 +164,49 @@ static func station_shortfall(sim) -> Dictionary:
 				want[good] = int(want.get(good, 0)) + room
 	return want
 
-## The goods available for the next trip, from the holder the hero can actually access.
+## Goods in this store that are promised to a site and that nobody fetches yet, the nearest site first:
+## [{site, good, qty}], as much as the bag holds.
+static func site_loads(sim, holder: String) -> Array:
+	var loads: Array = []
+	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
+	if holder.is_empty() or sim.combat_active or room <= 0 or sim.sites.is_empty():
+		return loads
+	var ids: Array = sim.site_ids()
+	var far := func(id) -> float: return Rules.planar_delta(sim.hero.position, sim.sites[id].point).length()
+	ids.sort_custom(func(a, b): return far.call(a) < far.call(b))
+	var left := {}
+	for id in ids:
+		for good in sim.sites[id].needs:
+			if not left.has(good):
+				left[good] = sim.inventory.held(holder, good) - sim.job_board.in_transit_from(good, "holder", holder)
+			var qty: int = mini(mini(room, int(left[good])), sim.job_board.site_open(id, good))
+			if qty > 0:
+				loads.append({"site": id, "good": good, "qty": qty})
+				left[good] = int(left[good]) - qty
+				room -= qty
+	return loads
+
+## Units of a good in the hero's bag on the way to this site. After a minute they no longer count, so a site never
+## waits for somebody who went off with its goods.
+const ERRAND_TICKS := 600
+static func for_site(sim, id: String, good: String) -> int:
+	if sim.clock.ticks >= sim.hero_site_until or not sim.hero_site.has(id):
+		return 0
+	return mini(int(sim.hero_site[id].get(good, 0)), fetched_cargo(sim, good))
+
+## Units in the bag that were fetched (for sites, machines or orders).
+static func fetched_cargo(sim, good: String) -> int:
+	return mini(int(sim.hero_fetch.get(good, 0)), int(sim.inventory.cargo_snapshot().get(good, 0)))
+
+## The goods available for the next trip, from the holder the hero can actually access. Building sites come first.
 static func fetchable_goods(sim, holder: String) -> Dictionary:
 	var goods := {}
 	var room: int = sim.inventory.cargo_capacity - sim.inventory.cargo_total()
 	if holder.is_empty() or sim.combat_active or room <= 0:
+		return goods
+	for load in site_loads(sim, holder):
+		goods[load["good"]] = int(goods.get(load["good"], 0)) + int(load["qty"])
+	if not goods.is_empty():
 		return goods
 	var stock: Dictionary = sim.inventory.holder_stock(holder)
 	var carried: Dictionary = sim.inventory.cargo_snapshot()
@@ -181,8 +221,12 @@ static func fetchable_goods(sim, holder: String) -> Dictionary:
 			room -= amount
 	return goods
 
-## Take station inputs from the nearby holder without spending reserves or overfilling the backpack.
+## Take what a site still misses, else station inputs, from the nearby holder without spending reserves or
+## overfilling the backpack.
 static func fetch_for_stations(sim) -> Dictionary:
+	var loads := site_loads(sim, storage_in_reach(sim))
+	if not loads.is_empty():
+		return _take_for_sites(sim, storage_in_reach(sim), loads)
 	return _take(sim, storage_in_reach(sim), fetchable_goods(sim, storage_in_reach(sim)), "for your stations. Stop near a station to hand it over.",
 		"No station is short of anything this storage has (or your backpack is full).")
 
@@ -217,6 +261,34 @@ static func fetch_for_orders(sim) -> Dictionary:
 		sim.hero_order[good] = int(sim.hero_order.get(good, 0)) + int(done["taken"][good])
 	return done
 
+## Goods set aside for a site leave its promise and go into the bag; there they are kept like station goods.
+static func _take_for_sites(sim, holder: String, loads: Array) -> Dictionary:
+	_trim_fetch(sim)
+	if sim.clock.ticks >= sim.hero_site_until:
+		sim.hero_site = {}
+	var taken := {}
+	var names := {}
+	for load in loads:
+		var good: String = load["good"]
+		var got: int = sim.inventory.take_reserved(holder, good, load["qty"], load["site"])
+		if got <= 0:
+			continue
+		if not sim.inventory.accept_cargo({good: got}):
+			sim.inventory.receive_worker(good, got, holder)
+			sim.inventory.promise_more(load["site"], good, got)
+			continue
+		sim.hero_fetch[good] = int(sim.hero_fetch.get(good, 0)) + got
+		if not sim.hero_site.has(load["site"]):
+			sim.hero_site[load["site"]] = {}
+		sim.hero_site[load["site"]][good] = int(sim.hero_site[load["site"]].get(good, 0)) + got
+		taken[good] = int(taken.get(good, 0)) + got
+		names[str(sim.settlement.spec(sim.sites[load["site"]].kind).get("name", sim.sites[load["site"]].kind))] = true
+	if taken.is_empty():
+		return {"ok": false, "reason": "Nothing here for the building site."}
+	sim.hero_site_until = sim.clock.ticks + ERRAND_TICKS
+	var parts: Array = taken.keys().map(func(good): return "%d %s" % [int(taken[good]), good.replace("_", " ")])
+	return {"ok": true, "reason": "Took %s for the %s" % [", ".join(PackedStringArray(parts)), " and the ".join(PackedStringArray(names.keys()))], "taken": taken}
+
 static func _take(sim, holder: String, goods: Dictionary, purpose: String, nothing: String) -> Dictionary:
 	if holder.is_empty() or sim.combat_active:
 		return {"ok": false, "reason": "Stand on the HQ pad or near a warehouse to take goods."}
@@ -246,11 +318,22 @@ func serve_buildings(sim) -> void:
 	var target = work_target(sim)
 	if target != null and sim.sites.has(target.id):
 		for good in target.needs:
-			var wanted := mini(free_cargo(sim, good), target.missing(good))
-			if wanted > 0:
-				var accepted: int = target.accept(good, wanted)
+			# First what he fetched for this very site (its promise is settled), then what he has loose, then goods
+			# fetched for machines, unless somebody is on the way with them.
+			var meant: int = mini(for_site(sim, target.id, good), target.missing(good))
+			var wanted := mini(free_cargo(sim, good), target.missing(good) - meant)
+			var spare: int = fetched_cargo(sim, good) - meant - for_orders(sim, good)
+			var fetched := clampi(target.missing(good) - meant - wanted - sim.job_board.in_transit_to(good, "site", target.id), 0, maxi(0, spare))
+			if meant + wanted + fetched > 0:
+				var accepted: int = target.accept(good, meant + wanted + fetched)
 				sim.inventory.remove_cargo(good, accepted)
-				sim.inventory.release_partial(target.id, good, accepted)
+				sim.inventory.release_partial(target.id, good, wanted + fetched)
+				if meant > 0:
+					sim.hero_site[target.id][good] = int(sim.hero_site[target.id][good]) - meant
+				if meant + fetched > 0:
+					sim.hero_fetch[good] = int(sim.hero_fetch[good]) - meant - fetched
+					if sim.hero_fetch[good] <= 0:
+						sim.hero_fetch.erase(good)
 				sim.emit_event({"type": "site_fed", "id": target.id, "good": good, "amount": accepted})
 		return
 	# Hand over household supplies at the building perimeter.

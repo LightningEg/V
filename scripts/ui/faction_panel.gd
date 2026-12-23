@@ -156,7 +156,10 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 	help.hide()
 	# What a job does waits behind a long press: the picture and the name carry the row.
 	holder.tooltip_text=str(JOB_HELP[role])
-	var status:=Kit.label(middle,"",15,Kit.WARN)
+	var why:=Kit.row(middle,6)
+	var status_art:=Kit.picture(why,Kit.texture("package"),16)
+	var status:=Kit.label(why,"",15,Kit.WARN)
+	status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for line in [help,status]:
 		line.clip_text=true
 		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -170,7 +173,7 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		b.custom_minimum_size=Vector2(52,48)
 		b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	role_counts[role]=count_label
-	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status}
+	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art}
 	if role=="unassigned":
 		# Unassigned is whoever is left: no buttons, but keep the space so the counts line up.
 		minus.modulate=Color(1,1,1,0)
@@ -250,7 +253,13 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		elif int(cap.get("waiting",0))>0 and role in ["maker","trader"]:
 			status="%d with nothing to do" % int(cap["waiting"])
 		row["status"].text=status
+		row["status"].get_parent().visible=status!=""
 		row["status"].visible=status!=""
+		var art:=WhyChain.reason_art(str(info.get("top_reason",""))) if n>0 and waiting>=WAIT_SHARE else null
+		row["status_art"].texture=art
+		row["status_art"].visible=art!=null
+		# Enough of it is no trouble.
+		row["status"].add_theme_color_override("font_color",Kit.QUIET if art!=null and str(info["top_reason"])!="storage full" else Kit.WARN)
 	balance_button.disabled=false
 
 	var hurt: PackedStringArray=[]
