@@ -69,5 +69,4 @@ The [valley blueprint](12_VALLEY_BLUEPRINT.md) maps these gaps to implementation
 
 ## Open after the run-based game (2026-12-22)
 - Before the gate runs again: write `stage2_trade_tests`, `phaseC_tests` and `r1_m4_tests` anew for the new Trade page, then delete `scripts/ui/route_draft.gd`; correct the suites that pin old numbers.
-- Measure a big wave and a fire tower on a real phone; listen to the new sounds.
-- The Crusher can stand in front of the hero and hide them.
+- Measure a big wave and a fire tower on a real phone; listen to the new sounds (all made louder on 2026-12-23, only measured).

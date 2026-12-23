@@ -183,4 +183,7 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - When a building is gone `SimWorld._let_go()` frees every place, errand, route and cart that named it; else saving is refused. `_leave_site()` does the same for a site that is finished or taken away.
 - A saved list with an entry for each cell may hold `Valley.CELLS` entries. Never write the size of the map as a number.
 - `settlement._move_doors()`: a wall, gate or tower has no fixed entrance; the side people reach it from moves when that side is built over.
+- **Polish round (2026-12-23):** `hud.toast.push_urgent` = danger and results, `push` = small talk; `world_news.gd` holds small talk back during a fight. `sim_rest.gd` = where people wait (not saved). `SimJobBoard`: people without a job serve open sites. `sim_raids` pushes: optional save keys `pushes`, `rest`, `calm`. `combat.hq_down` and `guards.first_done` are optional save fields.
+- Hero knocked out: `combat.hero_down` > 0, event `hero_fell`, then `hero_retreat` at HQ; a save holds him as already awake there (`hero_awake`). Views: `fight_camera.gd`, `edge_marks.gd`, `won_moment.gd`, `world_hq.gd` + `hq_ruin.gd` (HQ falls, cards `ask_card.gd`, `run_card.gd`), `fit_grid.gd` (green cells, spread over frames), `no_room.gd`, `site_card.gd`, `tower_marks.gd`.
+- `sound.feedback(kind, at)`: with a place the sound gets quieter with distance from the hero. Four loudness groups, limiter on Master.
 - `site_gap` / `renew_site_promises`: a building site asks again for goods lost in an attack.
