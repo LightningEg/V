@@ -4,6 +4,8 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const DISPLAY_SECONDS := 4.0
 const FADE_SECONDS := 0.2
 const MAX_QUEUED := 3
+## Small talk that waited longer than this is old news and is not shown any more.
+const STALE_SECONDS := 6.0
 
 var line: Label
 var action_button: Button
@@ -62,7 +64,28 @@ func push(text: String, icon: String = "•", key: String = "", count: int = 0, 
 	if active.is_empty():
 		_show_item(item)
 	elif queued.size() < MAX_QUEUED:
+		item["at"] = Time.get_ticks_msec()
 		queued.append(item)
+
+## Danger and results (an attack, a fall, somebody died): shown at once. What stood there gives way for good, news
+## of the same kind waits its turn before all small talk and is never dropped.
+func push_urgent(text: String, icon: String = "•", key: String = "", goods: Dictionary = {}) -> void:
+	if text.is_empty():
+		return
+	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": 0, "goods": goods, "urgent": true}
+	if active.get("key") == item["key"] or queued.any(func(q): return q["key"] == item["key"]):
+		return
+	if active.get("urgent", false):
+		var place := 0
+		while place < queued.size() and queued[place].get("urgent", false):
+			place += 1
+		queued.insert(place, item)
+		return
+	if _motion != null:
+		_motion.kill()
+	if active.has("action") and active["available"].call():
+		queued.push_front(active) # a button somebody may still want
+	_show_item(item)
 
 ## A time-sensitive action is shown immediately. Previous ordinary notices stay queued.
 func push_action(text: String, caption: String, action: Callable, available: Callable) -> void:
@@ -144,6 +167,8 @@ func _advance() -> void:
 	set_process(false)
 	action_button.hide()
 	active = {}
+	while not queued.is_empty() and queued[0].has("at") and Time.get_ticks_msec() - int(queued[0]["at"]) > STALE_SECONDS * 1000.0:
+		queued.pop_front()
 	if queued.is_empty():
 		hide()
 	else:
