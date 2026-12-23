@@ -109,6 +109,12 @@ func _ready() -> void:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 20)
+		# Six tabs in one row: narrow sides, so their names are whole at the largest text too.
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var skin := button.get_theme_stylebox(state).duplicate() as StyleBox
+			skin.content_margin_left = 4
+			skin.content_margin_right = 4
+			button.add_theme_stylebox_override(state, skin)
 		category_buttons[key] = button
 		var category_grid := GridContainer.new()
 		category_grid.columns = 1

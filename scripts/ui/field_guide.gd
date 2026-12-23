@@ -7,6 +7,7 @@ var panel: PanelContainer
 var title: Label
 var subtitle: Label
 var progress: Label
+var guided: VBoxContainer
 var context: Label
 var next_action: Label
 var recommended:=""
@@ -41,21 +42,22 @@ func _ready() -> void:
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",8)
 	scroll.add_child(col)
-	_label(col,"PROJECT OUTPOST",15,Color("#dac18d"))
 	title=_label(col,"BUILD. DELEGATE. EXPAND.",26,Color("#f1e4c8"))
-	subtitle=_label(col,"A small settlement. A large set of choices. No mandatory danger.",16)
+	subtitle=_label(col,"A small settlement. A large set of choices.",16)
 	start_button=_button(col,"Enter outpost",func():command.emit("close",""))
 	next_action=_label(col,"",18,Color("#e9ce98"))
 	# Stage 2 (one map): the valley map opens from the mini map; the guide has no second map.
 	context=_label(col,"",15,Color("#b7c9ac"))
-	col.add_child(HSeparator.new())
-	_label(col,"OPTIONAL PROJECTS",19,Color("#dec18a"))
-	progress=_label(col,"",16)
+	# The checklist and the next step belong to the guided start; free play has none.
+	guided=Kit.column(col,8)
+	guided.add_child(HSeparator.new())
+	_label(guided,"FIRST STEPS",19,Color("#dec18a"))
+	progress=_label(guided,"",16)
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
 	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Store goods at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. You start slow; tools and Skills make you faster.",16)
 	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. Tap a picture on its card to make something else. What it makes goes into storage by itself; Haulers bring what it needs.",16)
-	_label(col,"The row above the bottom bar is what you have: weapons, armour, shoes, backpack, storage. Tap one to use or open it. Tap a workplace: Refill up to makes workers replace goods as you spend them; Keep is the amount at which it rests.",16)
+	_label(col,"The row above the bottom bar is what you have: weapons, armour, shoes, backpack, storage. Tap one to use or open it. On a workplace, Keep under More is the amount at which it rests.",16)
 	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
 	_label(col,"Build a Trading post: it finds a village. Then open Trade and tap what to sell and what to buy. Your people do the walking. At a village you can also trade from your bag.",16)
 	_label(col,"Villages ask for a big order. Accept it and your people bring it. You get coins and friendship. Orders never run out.",16)
@@ -71,8 +73,8 @@ func _ready() -> void:
 	_picture_line(col,"heart","Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ.")
 	enemies=Kit.column(col,8)
 	enemies.name="Enemies"
-	_label(col,"Progress is saved locally. Tap Resume after loading. No offline losses or income.",15)
-	_button(col,"Close guide",func():command.emit("close",""))
+	_label(col,"The game is saved on this phone. Nothing happens while it is closed.",15)
+	_button(col,"Close",func():command.emit("close",""))
 	get_viewport().size_changed.connect(_safe)
 	_safe()
 	hide()
@@ -108,14 +110,16 @@ func _button(parent: Control,value: String,cb: Callable) -> Button:
 	return b
 func open(world,intro: bool=false) -> void:
 	first_launch=intro
-	title.text="Build. Delegate. Expand." if intro else "Field guide and map"
-	subtitle.text="Build a self-sustaining outpost, at your own pace." if intro else "Plan your next move. The world is paused while this guide is open."
-	start_button.text="Enter outpost" if intro else "Back to outpost"
+	title.text="Build. Delegate. Expand." if intro else "Help"
+	subtitle.text="Build a self-sustaining outpost, at your own pace." if intro else "The game is paused while you read."
+	start_button.text="Enter outpost" if intro else "Back to the game"
 	if enemies.get_child_count()==0:
 		_fill_enemies(world.config["content"]["combat"]["enemies"])
 	refresh(world)
 	show()
 func refresh(world) -> void:
+	guided.visible=not world.free_play
+	next_action.visible=not world.free_play
 	var stock: Dictionary=world.inventory.deposited_snapshot()
 	var goals: Dictionary=world.config["objectives"]["first_deposit"]
 	var deposited: bool=int(stock["wood"])>=int(goals["wood"]) and int(stock["scrap"])>=int(goals["scrap"])

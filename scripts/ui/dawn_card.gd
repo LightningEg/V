@@ -29,8 +29,9 @@ func _ready() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_font_size_override("font_size", 16)
 	line.add_theme_color_override("font_color", Color("#f0e2b6"))
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.clip_text = true
+	# Two lines when one is not enough: a cut number says nothing.
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.max_lines_visible = 2
 	column.add_child(line)
 	details_box = VBoxContainer.new()
 	details_box.name = "Details"
@@ -86,17 +87,12 @@ func toggle() -> void:
 		return
 	expanded = true
 	details_box.visible = true
-	line.clip_text = false
-	# A trimmed label has no height of its own; the open card shows the whole line, wrapped.
-	line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.max_lines_visible = -1
 
 func dismiss() -> void:
 	expanded = false
 	details_box.visible = false
-	line.clip_text = true
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.autowrap_mode = TextServer.AUTOWRAP_OFF
+	line.max_lines_visible = 2
 	hide()
 	set_process(false)
 

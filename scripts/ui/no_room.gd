@@ -48,7 +48,7 @@ static func model(world, kind: String) -> Dictionary:
 		if not land.is_empty():
 			var price: Dictionary = town.cost("claim")
 			for good in price:
-				out["chips"].append({"good": good, "text": "%d/%d" % [sim.inventory.available(good), int(price[good])]})
+				out["chips"].append({"good": good, "text": "%d/%d" % [sim.inventory.available(good), int(price[good])], "short": sim.inventory.available(good) < int(price[good])})
 			if int(land["coins"]) > 0:
 				out["facts"] = [{"icon": "coins", "text": "%d/%d" % [int(sim.neighbors.coins), int(land["coins"])], "tint": Color("#f0cd6a")}]
 		out["buttons"].append({"id": "land", "caption": "Claim land" if not land.is_empty() else "Map", "primary": true})

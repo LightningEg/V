@@ -38,7 +38,7 @@ func _run() -> void:
 		_why_card(world, sid)
 	_why_people_and_houses(world)
 	_dawn_card(world, sid)
-	_dawn_card_view(world)
+	await _dawn_card_view(world)
 	_winter_warning(world)
 	_whats_new(world)
 	_house_looks(world)
@@ -204,7 +204,7 @@ func _dawn_card(world: World, sid: String) -> void:
 	# Settings: off means no card.
 	world.hud.dawn_card.dismiss()
 	world._toggle_dawn_card()
-	check(not world.display_profile.dawn_card and world.hud.dawn_button.text == "Dawn card: off", "Settings turns the dawn card off")
+	check(not world.display_profile.dawn_card and world.hud.dawn_button.text == "Morning report: off", "Settings turns the dawn card off")
 	_to_dawn(world)
 	check(not world.hud.dawn_card.visible, "with the setting off no card shows at dawn")
 	world._toggle_dawn_card()
@@ -216,6 +216,8 @@ func _dawn_card_view(world: World) -> void:
 	world.hud.position_tabs()
 	check(card.visible and not card.details_box.visible, "the card opens as one line")
 	# Regression (Stage 3 test pass): the tap button must not make the one-line card 48 px+ tall.
+	await process_frame
+	await process_frame
 	check(card.get_combined_minimum_size().y < 48.0, "the one-line card is one line tall (%d px)" % int(card.get_combined_minimum_size().y))
 	check(card.get_global_rect().position.y >= world.hud.top_panel.get_global_rect().end.y, "the card sits under the chips")
 	check(world.hud.toast.get_index() > card.get_index() and world.hud.toast.get_parent() == card.get_parent(), "toasts stack below the card")

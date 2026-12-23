@@ -199,6 +199,9 @@ func _tile(tiles: Control,side: String,row: Dictionary) -> void:
 	line.alignment=BoxContainer.ALIGNMENT_CENTER
 	Kit.amount(line,Kit.texture("package"),str(int(row["have"])),Kit.TEXT if int(row["have"])>0 else Kit.QUIET,15,16,Kit.QUIET).name="Have"
 	Kit.coins(line,str(int(row["price"])),StallView.deal(str(row["deal"]),side=="sell"),15).name="Price"
+	# Wide enough for the name at the largest text.
+	var words: Control=t.get_child(0)
+	words.minimum_size_changed.connect(func(): t.custom_minimum_size.x=maxf(100,words.get_combined_minimum_size().x+8))
 
 ## [planks] Keep 5 / [metal] Until we have 10, with - and +.
 func _amount_row(box: Control,side: String,row: Dictionary) -> void:

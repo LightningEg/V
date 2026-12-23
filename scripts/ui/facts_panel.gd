@@ -154,6 +154,8 @@ func _build_storage(world) -> void:
 	meter.max_value=maxf(1.0,float(data["capacity"]))
 	meter.value=float(data["used"])
 	meter.custom_minimum_size=Vector2(0,14)
+	meter.add_theme_stylebox_override("background",Kit.skin(Kit.INK,Kit.INK,5,0,0))
+	meter.add_theme_stylebox_override("fill",Kit.skin(Kit.WARN if full else Kit.GOOD,Kit.INK,5,0,0))
 	storage_box.add_child(meter)
 	if full:
 		Kit.button(storage_box,"Build more storage",func(): build_store.emit(),true).name="BuildStorage"

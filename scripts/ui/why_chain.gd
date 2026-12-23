@@ -76,13 +76,13 @@ static func _good_links(sim, good: String, kept_for_saving: bool) -> Dictionary:
 				if str(other.kind) == kind:
 					found_one = true
 					if str(other.state) != "working":
-						links.append("the %s is %s" % [_bname(sim, kind).to_lower(), str(other.state).replace("_", " ")])
+						links.append("the %s %s" % [_bname(sim, kind).to_lower(), STATE_WORDS.get(str(other.state), "waits")])
 					break
 			if not found_one:
 				links.append("no %s yet" % _bname(sim, kind).to_lower())
 				levers.append("Build a %s (Build)" % _bname(sim, kind))
 			else:
-				levers.append("Staff the %s (+ on its card)" % _bname(sim, kind))
+				levers.append("More Makers at the %s (+ on its card)" % _bname(sim, kind))
 		break
 	for id in sim.neighbors.order:
 		if sim.neighbors.found(str(id)) and (sim.neighbors.def(str(id)).get("sells", {}) as Dictionary).has(good):
@@ -93,6 +93,9 @@ static func _good_links(sim, good: String, kept_for_saving: bool) -> Dictionary:
 # --- stations ------------------------------------------------------------------------------------
 ## The chain for a station that is not working ({} while it works).
 static func station(sim, st) -> Dictionary:
+	var coming := maker_coming(sim, st) if str(st.state) == "no_operator" else ""
+	if coming != "" and not sim.job_board.limit_reached(st):
+		return _done([_bname(sim, str(st.kind)) + " waiting", coming], [])
 	var state := str(st.state)
 	if state == "working":
 		return {}
@@ -140,7 +143,7 @@ static func station(sim, st) -> Dictionary:
 					missing = str(good)
 					break
 			if missing == "":
-				links.append("inputs on their way")
+				links.append("goods on the way")
 				levers.append("Add a Hauler (People)")
 			else:
 				links.append("no " + _gname(sim, missing))
@@ -158,7 +161,7 @@ static func station(sim, st) -> Dictionary:
 		"stock_reached":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			links.append(bname + " resting")
-			links.append("%s at the stock limit" % _gname(sim, product))
+			links.append("%s at the amount to keep" % _gname(sim, product))
 			links.append(ProductionMap.limit_words(sim, product))
 			levers.append("Keep + under More")
 			levers.append("Use %s: build or upgrade" % _gname(sim, product))
@@ -166,7 +169,7 @@ static func station(sim, st) -> Dictionary:
 			var out := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			links.append(bname + " waiting")
 			if out != "" and board.has_limit(out) and board.stock_room(out) <= 0:
-				links.append("%s at the stock limit" % _gname(sim, out))
+				links.append("%s at the amount to keep" % _gname(sim, out))
 				links.append(ProductionMap.limit_words(sim, out))
 				levers.append("Keep + under More")
 			else:
@@ -196,6 +199,13 @@ static func station(sim, st) -> Dictionary:
 			links.append(ProductionMap.station_reason(sim, st).to_lower())
 	return _done(links, levers)
 
+## "Xan is on the way": a Maker has this machine and only has to get there. "" when nobody has it.
+static func maker_coming(sim, st) -> String:
+	for w in sim.workers:
+		if w.job.get("type") == "operate" and w.job.get("station") == st.id and str(w.state) not in ["blocked", "path blocked"]:
+			return "%s is on the way" % (w.person_name if w.person_name != "" else "A Maker")
+	return ""
+
 # --- houses --------------------------------------------------------------------------------------
 ## The chain for a house that waits on goods ({} when it is supplied or empty).
 static func house(sim, b: Dictionary) -> Dictionary:
@@ -218,8 +228,10 @@ static func house(sim, b: Dictionary) -> Dictionary:
 	return _done(links, levers)
 
 # --- people --------------------------------------------------------------------------------------
-const REASON_WORDS := {"target met": "the stock limit is reached", "storage full": "storage full", "no free spot": "no free spot at the pinned station",
-	"no input": "a station has no input", "camp full": "the Camp is full", "no route": "no way to work", "nothing to build": "nothing to make or build", "enough stored": "enough stored"}
+## What another machine in the chain does, in words.
+const STATE_WORDS := {"no_operator": "has no Maker", "waiting_input": "waits for goods", "output_full": "is full", "stock_reached": "made enough"}
+const REASON_WORDS := {"target met": "enough made", "storage full": "storage full", "no free spot": "no free place where they are pinned",
+	"no input": "a workplace has no goods", "camp full": "the Camp is full", "no route": "no way to work", "nothing to build": "nothing to make or build", "enough stored": "enough stored"}
 
 ## The same reasons in the two or three words a job row or a person card has room for.
 const REASON_SHORT := {"target met": "enough made", "storage full": "storage is full", "no free spot": "no free place",

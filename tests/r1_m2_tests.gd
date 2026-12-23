@@ -143,7 +143,7 @@ func _person_house_field() -> void:
 	world.selection = {"type": "worker", "id": 1}
 	var m: Dictionary = world._card_model()
 	var w = world.sim.workers[1]
-	check(m["title"] == w.person_name and m["badge"] == str(w.tier).capitalize() and str(m["lines"][0]) != "" and m["buttons"][0]["id"] == "pin_person", "the person card shows name, tier, job and activity, and [Pin to building]")
+	check(m["title"] == w.person_name and m["badge"] == str(w.tier).capitalize().trim_suffix("s") and str(m["lines"][0]) != "" and m["buttons"][0]["id"] == "pin_person", "the person card shows name, tier, job and activity, and [Pin to building]")
 	var trait_line := str(m["more_lines"][0]) if not m["more_lines"].is_empty() else ""
 	check(w.survivor_trait == "" or trait_line != "", "a person with a trait shows a trait chip line")
 	# Pin: arm, then tap the sawmill.

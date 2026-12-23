@@ -130,6 +130,8 @@ var health_row: HBoxContainer
 var objective_line: Label
 var interaction_line: Label
 var toast: Toast
+## Holds a danger message below an open page, so it does not lie on what the page says.
+var _toast_room: Control
 var interaction_pill: PanelContainer
 ## Buttons stand at the right edge: the line over the joystick ends before them.
 var side_buttons := false
@@ -336,6 +338,10 @@ func _build_stack() -> void:
 	resume_button.hide()
 	dawn_card = DawnCard.new()
 	right_stack.add_child(dawn_card)
+	_toast_room = Control.new()
+	_toast_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_room.hide()
+	right_stack.add_child(_toast_room)
 	toast = Toast.new()
 	right_stack.add_child(toast)
 	save_line=_line(right_stack,"",15,Color("#f0c776"))
@@ -394,10 +400,10 @@ func _build_menu() -> void:
 	attack_page.asked.connect(func(action: String): raid_requested.emit(action))
 	attack_page.minimum_size_changed.connect(_fit_attack)
 	var settings: VBoxContainer = _menu_pages["settings"]
-	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
+	sound_button = _button(settings, "Sound: on", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
-	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
+	dawn_button = _button(settings, "Morning report: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
@@ -869,7 +875,7 @@ func set_paused_state(value: bool) -> void:
 	pause_button.tooltip_text = "Resume" if value else "Pause"
 
 func set_sound_state(value: bool) -> void:
-	sound_button.text="Sound" if value else "Muted"
+	sound_button.text="Sound: on" if value else "Sound: off"
 
 func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void:
 	cache_panel.visible=management_open and management_tab=="cache"
@@ -958,6 +964,9 @@ func position_tabs() -> void:
 	_fit_pill()
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
 	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
+	_toast_room.visible = menu.visible and toast.visible and toast.active.get("urgent", false)
+	if _toast_room.visible:
+		_toast_room.custom_minimum_size.y = maxf(0.0, menu.offset_top + menu.size.y - right_stack.offset_top - _toast_room.position.y)
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
 
@@ -966,15 +975,24 @@ func _fit_pill() -> void:
 	var m := SafeArea.margins(get_viewport())
 	var words := interaction_line.get_theme_font("font").get_string_size(interaction_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, interaction_line.get_theme_font_size("font_size")).x
 	var room := get_viewport().get_visible_rect().size.x - m.x - m.z - (128.0 if side_buttons else 0.0)
+	var wide := words + interaction_pill.get_theme_stylebox("panel").get_minimum_size().x + 6.0
+	var beside := get_viewport().get_visible_rect().size.x * 0.5 - 34.0 - m.x
+	# Large letters: two lines beside the hero instead of one across him.
+	var two := wide > beside
+	if two:
+		wide = maxf(beside, wide * 0.5 + 40.0)
+	interaction_line.clip_text = not two
+	interaction_line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if two else TextServer.OVERRUN_TRIM_ELLIPSIS
+	interaction_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
 	interaction_pill.anchor_right = 0.0
-	interaction_pill.offset_right = m.x + minf(room, words + interaction_pill.get_theme_stylebox("panel").get_minimum_size().x + 6.0)
+	interaction_pill.offset_right = m.x + minf(room, wide)
 
 func set_text_size(percent: int) -> void:
 	_text_percent = percent
 	text_button.text = "Text size: %d%%" % percent
 
 func set_dawn_card(on: bool) -> void:
-	dawn_button.text = "Dawn card: on" if on else "Dawn card: off"
+	dawn_button.text = "Morning report: on" if on else "Morning report: off"
 	if not on and dawn_card.visible:
 		dawn_card.dismiss()
 

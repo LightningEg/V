@@ -58,7 +58,10 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
 		for g in cost:
-			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
+			# Like on the Build page: a price that is short says how much of it is there.
+			var there := int(inv.available(str(g)))
+			var short := there < int(cost[g])
+			model["chips"].append({"good": str(g), "text": "%d/%d" % [there, int(cost[g])] if short else str(int(cost[g])), "short": short})
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
@@ -141,9 +144,9 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 			model.steppers.append({"id":"order","label":"Refill up to","text":str(order),"can_minus":true,"can_plus":order<9999,"more":true})
 			var target: int = board.effective_limit(product)
 			var stored: int = sim.inventory.stock_of(product)
-			model.more_lines.append("%s · %d stored · target %d" % [name_of(product),stored,target])
+			model.more_lines.append("%s · %d of %d in store" % [name_of(product),stored,target])
 			if target<order:
-				model.more_lines.append("Raise the base limit for a larger order.")
+				model.more_lines.append("Raise Keep for more.")
 			elif target>order:
 				model.more_lines.append("A building plan needs more.")
 			var missing: PackedStringArray = []
@@ -158,10 +161,10 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 						source = " (%s or trade)" % name_of(makers[0].building)
 				missing.append("%d %s%s" % [needs[good],good,source])
 			if not missing.is_empty():
-				model.more_lines.append("All orders need · " + ", ".join(missing))
+				model.more_lines.append("Still needed: " + ", ".join(missing))
 			elif stored<target and sim.inventory.free_storage()==0:
 				model.more_lines.append("Storage is full")
-			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order","more":true})
+			model.buttons.append({"id":"order_cancel","caption":"Stop refilling","more":true})
 		var auto: bool = board.is_auto(product)
 		# How much the town keeps: the number it picks itself ("Auto"), your own, or all of it (+ past the top too).
 		model["steppers"].append({"id": "limit", "label": "Keep", "good": product, "text": "All" if limit < 0 else str(limit), "can_minus": limit != 0, "can_plus": limit >= 0, "more": true,
@@ -177,7 +180,8 @@ static func stands_still(sim, st) -> String:
 		return "Enough %s in store" % made
 	match str(st.state):
 		"no_operator":
-			return "Nobody works here"
+			var coming := WhyChain.maker_coming(sim, st)
+			return coming if coming != "" else "Nobody works here"
 		"waiting_input":
 			for good in st.recipe_in:
 				if int(st.input.get(good, 0)) < int(st.recipe_in[good]):
@@ -244,7 +248,9 @@ static func _camp(world, model: Dictionary, b: Dictionary) -> void:
 	var members: int = sim.job_board.camp_members(hid)
 	model["lines"].append("Gatherers %d/%d" % [members, slots])
 	var reach: Dictionary = sim.camp_reach_contents(hid)
-	model["more_lines"].append("In reach: %d trees, %d bushes" % [int(reach.get("trees", 0)), int(reach.get("bushes", 0))])
+	var trees := int(reach.get("trees", 0))
+	var bushes := int(reach.get("bushes", 0))
+	model["more_lines"].append("In reach: %d tree%s, %d bush%s" % [trees, "" if trees == 1 else "s", bushes, "" if bushes == 1 else "es"])
 	var inv = sim.inventory
 	model["bars"].append({"label": "Stored", "value": inv.holder_total(hid), "max": inv.holder_capacity(hid), "text": "%d/%d" % [inv.holder_total(hid), inv.holder_capacity(hid)]})
 
@@ -287,10 +293,10 @@ static func person(world, id: int, pin_pending: bool) -> Dictionary:
 	var lines: Array = [{"text": "%s · %s" % [name_of(job), doing], "id": "why"}]
 	var more: Array = []
 	if w.workplace != "":
-		more.append("Pinned to %s" % str(w.workplace).replace("_", " "))
+		more.append("Pinned to the %s" % name_of(Hubs.kind_of(str(w.workplace))))
 	if w.health_status != "healthy":
 		lines.append(name_of(str(w.health_status)))
-	var model := {"title": w.person_name if w.person_name != "" else "Worker R%d" % (id + 1), "badge": str(w.tier).capitalize(), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": w.person_name if w.person_name != "" else "Worker R%d" % (id + 1), "badge": str(w.tier).capitalize().trim_suffix("s"), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if WhyChain.waiting(w) and sim._wait_reason(w) in ["enough stored", "storage full"]:
 		model["facts"] = [{"icon": "package", "text": "%d/%d" % [sim.inventory.stock_total(), sim.inventory.storage_capacity]}]
 	if trait_name != "":
