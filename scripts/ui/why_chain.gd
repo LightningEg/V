@@ -236,7 +236,7 @@ static func reason_art(reason: String) -> Texture2D:
 
 ## What somebody does, in plain words: "fetching planks". Who waits says why.
 static func doing(w) -> String:
-	if waiting(w) and w.board != null and w.board.sim() != null:
+	if waiting(w) and str(w.state) in ["waiting", "target met", "blocked", "path blocked"] and Roles.job_of(w.requested_role) != "trader" and w.board != null and w.board.sim() != null:
 		return reason_words(w.board.sim()._wait_reason(w))
 	var words := str(DOING.get(str(w.state), str(w.state).replace("_", " ")))
 	var good := str(w.job.get("good", ""))
