@@ -203,7 +203,8 @@ func _calendar() -> void:
 	sim.raids.enable()
 	var warned := -1.0
 	var began := -1.0
-	for i in 4000:
+	var first := float(sim.raids.rules()["first"])
+	for i in int(first * 10.0) + 200:
 		sim.step()
 		for e in sim.drain_events():
 			if e["type"] == "raid_warning" and warned < 0.0:
@@ -213,7 +214,7 @@ func _calendar() -> void:
 				began = sim.raids.clock
 		if began > 0.0:
 			break
-	check(absf(began - 360.0) < 1.0 and absf(warned - 270.0) < 1.0, "the first attack comes after six minutes, announced a minute and a half before (%.0f, %.0f)" % [began, warned])
+	check(absf(began - first) < 1.0 and absf(warned - first + 90.0) < 1.0, "the first wave comes when it should, announced a minute and a half before (%.0f, %.0f)" % [began, warned])
 	var last := 0
 	var rises := true
 	for m in range(6, 41, 2):

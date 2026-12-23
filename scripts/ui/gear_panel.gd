@@ -272,7 +272,7 @@ func _guards(sim) -> void:
 	if not guards.units.is_empty():
 		var orders := Kit.row(page)
 		orders.name = "Orders"
-		for row in [["home", "Stay home", "house"], ["follow", "Follow me", "footprints"]]:
+		for row in [["home", "Defend", "shield"], ["follow", "Follow me", "footprints"]]:
 			var id: String = row[0]
 			var b := Kit.button(orders, row[1], func(): command.emit({"cmd": "guards", "action": "order", "value": id}), false, Kit.texture(row[2]))
 			b.name = "Order_" + id

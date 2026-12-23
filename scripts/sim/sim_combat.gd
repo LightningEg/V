@@ -9,6 +9,11 @@ const Settlement = preload("res://scripts/systems/settlement.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const HQ_RECT := Rect2(-2, -3.5, 4, 3)
 const BAND_FEAR := 0.2
+## Guards: how much faster they run than they walk; the share of their health below which one at home comes back onto
+## the land, and the share it needs to go out again.
+const RUN := 1.35
+const FALL_BACK := 0.35
+const GO_OUT := 0.7
 const NO_GOAL := ["paving", "wall", "gate", "lamp_post"]
 ## A way through something solid counts as this many extra metres.
 const THROUGH := 9.0
@@ -72,7 +77,8 @@ func _wake(nest: Dictionary) -> void:
 	if not near and not nest["engaged"] and sim.guards.units.is_empty():
 		return
 	for g in sim.guards.units:
-		near = near or (g.hp > 0 and not g.away and _gap(g.position, c) <= radius)
+		# Guards at home who run past a nest leave it asleep: a nest is only ever your choice.
+		near = near or (g.hp > 0 and not g.away and (sim.guards.order == "follow" or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
 	var leash := float(sim.nests.data["leash"])
 	var stay: bool = near or (nest["engaged"] and (_gap(sim.hero.position, c) <= leash or sim.guards.units.any(func(g): return g.hp > 0 and not g.away and _gap(g.position, c) <= leash)))
 	if stay and not nest["engaged"]:
@@ -669,6 +675,9 @@ func _step_guards(delta: float) -> void:
 			_walk_guard(g, sim.guards.post(g), delta)
 			continue
 		var gun := gun_of(g)
+		var at_home: bool = sim.guards.order == "home"
+		if at_home and _falls_back(g) and _walk_guard(g, _edge_near(g.position), delta, RUN):
+			continue
 		var target = _nearest_enemy(g.position, float(gun["reach"]))
 		if target != null and (_straight(g.position, target.position) or str(gun["weapon"]["look"]) == "shot"):
 			g.focus = {"type": "enemy", "unit": target}
@@ -677,20 +686,66 @@ func _step_guards(delta: float) -> void:
 			g.remaining = float(gun["weapon"]["windup"])
 			g.route.clear()
 			continue
+		if at_home:
+			_to_danger(g, gun, delta)
+			continue
+		# With the hero they go no further than the fight around the hero.
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
 		var home: Vector3 = sim.guards.post(g)
-		if foe == null and sim.raids.about() and sim.guards.order == "home":
-			foe = _nearest_enemy(g.position, 200.0)
-		# At home they go no further than the land; with the hero no further than the fight around the hero.
 		if foe != null and (inside(foe.position) or _gap(foe.position, home) <= float(cfg["guard_sight"])):
-			_walk_guard(g, foe.position, delta)
-		elif foe != null and sim.guards.order == "home":
-			# They stay on the land, but as close to the trouble as it goes: behind the wall that is under attack.
-			# Without a round left they have to go out and use the gun as a club.
-			var edge: Vector3 = g.walk_goal if g.walk_timer > 0.0 and g.walk_goal.is_finite() else _edge_near(foe.position)
-			_walk_guard(g, foe.position if float(gun["reach"]) < 3.0 and _gap(edge, foe.position) < 6.0 else edge, delta)
+			_walk_guard(g, foe.position, delta, RUN)
 		else:
-			_walk_guard(g, home, delta)
+			_walk_guard(g, home, delta, RUN if _gap(g.position, home) > 5.0 else 1.0)
+
+## Guards at home (owner, 2026-12-23: "run at danger to fight"): they run to whoever attacks, wherever that is, and
+## fight there. Only when there is no way out do they stand at the wall next to it.
+func _to_danger(g, gun: Dictionary, delta: float) -> void:
+	var foe = _danger(g)
+	if foe == null:
+		_walk_guard(g, sim.guards.post(g), delta)
+		return
+	if not inside(foe.position) and inside(g.position):
+		var edge: Vector3 = _edge_near(foe.position)
+		# Weak ones wait on the land, where they heal. A rifle also shoots over a wall: no need to go round it.
+		var over: bool = str(gun["weapon"]["look"]) == "shot" and _gap(edge, foe.position) <= float(gun["reach"]) - 0.5 and not _straight(edge, foe.position)
+		if over or float(g.hp) < float(g.max_hp) * GO_OUT:
+			_walk_guard(g, edge, delta, RUN)
+			return
+	if not _walk_guard(g, foe.position, delta, RUN):
+		g.walk_timer = 0.0 # no way there: look for the other one at once
+		_walk_guard(g, _edge_near(foe.position), delta, RUN)
+
+## Out there a Guard can die for good, so one who is badly hurt runs back onto the land.
+func _falls_back(g) -> bool:
+	return float(g.hp) < float(g.max_hp) * FALL_BACK and not inside(g.position)
+
+## Who a Guard at home goes for: the nearest attacker, sooner one who is striking or carrying goods off. Whoever has
+## had enough and walks away is let go. The infected of a nest count only where the hero fights them close to home.
+func _danger(g):
+	var sight := float(cfg["guard_sight"])
+	var best = null
+	var best_d := INF
+	for e in _enemies:
+		if not e.is_alive():
+			continue
+		var d := _gap(e.position, g.position)
+		if e.id < sim.raids.ID_BASE:
+			if not inside(e.position) and (_gap(e.position, sim.hero.position) > sight or _off_land(e.position) > sight):
+				continue
+		elif e.band and e.left <= 0.0 and e.loot.is_empty() and d > sight:
+			continue
+		if e.busy() or not e.loot.is_empty():
+			d -= 5.0
+		if d < best_d:
+			best = e
+			best_d = d
+	return best
+
+func _off_land(p: Vector3) -> float:
+	var best := INF
+	for section in sim.settlement.owned:
+		best = minf(best, _edge(p, Valley.section_rect(section)))
+	return best
 
 ## The place on your land nearest to a point outside it.
 func _edge_near(p: Vector3) -> Vector3:
@@ -733,13 +788,14 @@ func _shoot(g) -> void:
 	_strike(g.position, g.facing, weapon, int(gun["damage"]), float(gun["reach"]), target)
 	sim.emit_event({"type": "guard_shot", "id": g.id, "look": weapon["look"], "from": g.position, "to": target.position})
 
-func _walk_guard(g, goal: Vector3, delta: float) -> void:
+## One step on the way to a place. False: there is no way.
+func _walk_guard(g, goal: Vector3, delta: float, pace: float = 1.0) -> bool:
 	if not goal.is_finite():
-		return
+		return false
 	if _gap(g.position, goal) <= 0.5:
 		g.route.clear()
 		g.state = "idle"
-		return
+		return true
 	if g.route.is_empty() and g.walk_timer <= 0.0 or not g.walk_goal.is_finite() or _gap(g.walk_goal, goal) > 1.2 and g.walk_timer <= 0.0:
 		g.route = sim.settlement.path(g.position, goal, sim.settlement.nav)
 		if g.route.is_empty():
@@ -747,11 +803,12 @@ func _walk_guard(g, goal: Vector3, delta: float) -> void:
 			g.route = sim.settlement.path(g.position, sim.settlement.open_point_near(goal), sim.settlement.nav)
 		g.walk_goal = goal
 		g.walk_timer = 0.6
-	if not g.route.is_empty():
-		g.state = "chase"
-		g.walk(delta, 1.35 if sim.guards.order == "follow" and _gap(g.position, goal) > 5.0 else 1.0)
-	else:
+	if g.route.is_empty():
 		g.state = "idle"
+		return false
+	g.state = "chase"
+	g.walk(delta, pace)
+	return true
 
 # --- guard towers ------------------------------------------------------------------------------------------
 ## Each has its own shooter, who is nobody of the town and never gets hurt. The tower uses the town's ammo.

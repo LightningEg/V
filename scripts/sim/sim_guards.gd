@@ -2,7 +2,8 @@ extends RefCounted
 ## GUARDS (owner, 2026-12-22: "guards are completely different than people. People cannot be guards. Guards come in
 ## different varieties"). Hired fighters: no bed, no food, no job. Each kind has its own body (toughness, pace, reach)
 ## and carries one gun from the item pool (sim_gear). Two kinds are hired at home, one in each valley village.
-## One order for all: home (they meet attackers on your land) or follow (they go with the hero).
+## One order for all: home (they run to whoever attacks the town, its people or the hero near it, and come back) or
+## follow (they go with the hero).
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
@@ -141,7 +142,7 @@ func set_order(value: String) -> Dictionary:
 	for g in units:
 		g.focus = {}
 		g.route.clear()
-	return {"ok": true, "reason": "Guards: %s." % ("Follow me" if value == "follow" else "Stay home")}
+	return {"ok": true, "reason": "Guards: %s." % ("Follow me" if value == "follow" else "Defend the town")}
 
 ## Where one stands when there is nobody to fight.
 func post(g) -> Vector3:
