@@ -102,6 +102,16 @@ static func _go(w, point: Vector3, state: String) -> void:
 	w.route_revision = w.settlement.revision if w.settlement != null else -1
 	w.state = state
 
+## The door of the machine or site somebody works at is on another side now: round to it.
+static func follow_door(w, sim) -> void:
+	var at := Vector3.INF
+	if w.state == "operating" and sim.stations.has(w.job.get("station", "")):
+		at = sim.stations[w.job["station"]].point
+	elif w.state == "building" and sim.sites.has(w.job.get("site", "")):
+		at = sim.sites[w.job["site"]].point
+	if at.is_finite() and Vector3(w.position.x - at.x, 0.0, w.position.z - at.z).length() > ARRIVED:
+		_go(w, at, "to_station" if w.state == "operating" else "to_site")
+
 static func _take_work(w, sim) -> void:
 	if int(sim.clock.ticks) < w.look_again:
 		return

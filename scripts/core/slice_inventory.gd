@@ -127,6 +127,11 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 	_free_slots = -1
 	return true
 
+## The door of the building moved.
+func move_holder(id: String, position: Vector3) -> void:
+	if _holders.has(id) and id != HQ_ID:
+		_holders[id]["position"] = position
+
 ## Remove a holder, relocating its stock into the others. Atomic: fails (changing
 ## nothing) if it cannot fit. The HQ can never be removed.
 func remove_holder(id: String) -> bool:

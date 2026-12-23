@@ -238,7 +238,7 @@ func commands_allowed() -> bool:
 func actor_points() -> Array:
 	var points: Array = []
 	for worker in workers:
-		if worker.health_status != "dead" and not Rest.resting(worker):
+		if worker.health_status != "dead" and not Rest.resting(worker) and not Rest.at_door(worker):
 			points.append(worker.position)
 	return points
 
@@ -409,6 +409,7 @@ func sync_stations() -> void:
 		if not wanted.has(Station.machine_of(id)):
 			stations.erase(id)
 	sync_lines()
+	_follow_doors()
 	trips.sync_machines()
 	if army.sim != null:
 		army.sync_buildings()
@@ -537,13 +538,28 @@ func sync_sites() -> void:
 			var target_level: int = int(item.get("level_to", 1))
 			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
-		sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
+	_follow_doors()
 	for id in sites.keys():
 		var found := false
 		for item in settlement.sites:
 			found = found or item["id"] == id
 		if not found:
 			sites.erase(id)
+
+## Doors move when something is built in front of them (settlement._move_doors): machines, sites and the people who
+## work there follow.
+func _follow_doors() -> void:
+	for building in settlement.buildings:
+		if settlement.spec(building["kind"]).has("station"):
+			var at := Vector3(building["access"].x, 0.0, building["access"].z)
+			for line in lines(station_id(building["kind"], building["anchor"])):
+				line.point = at
+	for item in settlement.sites:
+		if sites.has(item["id"]):
+			sites[item["id"]].point = Vector3(item["access"].x, 0.0, item["access"].z)
+	for w in workers:
+		if w.state in ["operating", "building"]:
+			JobRunner.follow_door(w, self)
 
 ## Place a construction site: cells claimed, materials reserved (nothing consumed yet).
 func place_site(kind: String, anchor: Vector2i, rotated: bool) -> bool:

@@ -133,6 +133,9 @@ func _at_home(cart: Dictionary, delta: float) -> void:
 	if not world.inventory.has_holder(id):
 		carts.erase(id)
 		return
+	var door: Vector3 = world.inventory.holder_position(id)
+	if Rules.planar_delta(cart["position"], door).length() > ARRIVED: # something was built in front of it
+		cart["position"] = door
 	var goods := waiting_goods(id)
 	if goods.is_empty():
 		cart["timer"] = 0.0

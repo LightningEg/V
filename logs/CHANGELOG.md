@@ -1031,3 +1031,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (desktop headless, software GL for pictures):** `taps_tests` 19/19 (new, in the gate and CI lists; mouse events through the real screen), `mobile_tests` 12/12, `edge_tests` 57/57, `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_words_tests` 103/103, `polish_fight_tests` 65/65, `polish_runs_tests` 85/85, `r1_m2_tests` 76/76, `stage0_tests` 28/28. `stage1_tests`, `p6_demo`, `phase3_tests`, `phaseA_tests`, `play_flow_tests` print the same as before this change (they have old failures).
 - **Checks changed:** `mobile_tests` starts its drag in the middle of the square.
 - **Not run or not known:** the full gate; `milestone_b_tests` stops on a script error; two real fingers and a phone.
+
+## 2026-12-23 — No square is kept free for a door (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01, code in 03.
+- **Evidence (desktop headless):** `doors_tests` 27/27 (new, in the gate and CI lists: a door that moves three times with somebody at work, Warehouse, Drop point and its cart, 23 buildings side by side, 20 saves, one load), `edge_tests` 57/57, `round2_build_tests` 40/40, `save_long_tests` 35/35, `polish_words_tests` 103/103, `polish_start_tests` 84/84, `polish_waves_tests` 66/66, `many_sites_tests` 6/6, `rhythm_walls_tests` 27/27, `guard_tests` 27/27, `smooth_tests` 53/53, `lines_tests` 41/41, `taps_tests` 19/19. Two bot runs of 22 minutes (lands 1 and 4): both waves won, nothing lost.
+- **Checks changed:** the door marks check in `stage0_tests` is gone with the marks (23/23).
+- **Failing:** `speed_tests` 2 (expect the swing times from before the two-swing round).
+- **Not run or not known:** the full gate; a phone.

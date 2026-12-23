@@ -669,7 +669,8 @@ func route_length(from: Vector3,route: Array) -> float:
 
 ## `any`: the first side that works will do (only asked whether there is one).
 ## `off_edge`: a door never opens onto the ring where the walls go, or onto a plan: what comes there would shut it.
-func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false) -> Vector3:
+## `open`: what stays joined to HQ (_ways_kept), when that is known already.
+func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false,open: Dictionary={}) -> Vector3:
 	var center:=rect.get_center()
 	var candidates: Array[Vector3]=[]
 	# Sample the closest navigable point outside each face. The nearest 1m
@@ -686,7 +687,7 @@ func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false) ->
 			var point:=nav_point(id)
 			if off_edge and (is_edge(cell_at(point)) or plans.any(func(plan): return plan["rect"].grow(ELBOW).has_point(Vector2(point.x,point.z)))):
 				continue
-			if joined(point,g):
+			if not open.is_empty() and open["cells"][_nav_index(id)]==1 or joined(point,g):
 				if any:
 					return point
 				candidates.append(point)
@@ -845,20 +846,24 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var proposed:=_make_nav(extra,false,true,row)
 	var access:=_access(rect,proposed,false,not restoring_layout and not lenient and not is_defence(kind))
 	if access==Vector3.INF:
-		return {"ok":false,"reason":"No room for a door."}
+		return {"ok":false,"reason":"No way in from any side"}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
 	var elbow:=0.0 if row else ELBOW
 	var open:=_ways_kept(rect,nav,proposed,elbow)
 	for i in range(opportunity_points.size()):
 		if not _still_open(opportunity_points[i],rect,open) and not joined(opportunity_points[i],proposed) and joined(opportunity_points[i],nav):
 			return {"ok":false,"reason":"Closes the way to: %s." % (opportunity_names[i] if i<opportunity_names.size() else "a find")}
-	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
-	for b in entries:
-		# A wall or gate has no door: it only needs some side people can reach it from (see _move_doors).
-		if is_defence(b["kind"]) and _access(b["rect"],proposed,true)!=Vector3.INF:
+	# Nobody keeps a square free for a door (owner, 2026-12-23): it moves to another side (see _move_doors). Only a
+	# building that would have no side left stops this one.
+	for b in buildings+sites:
+		if _still_open(b["access"],rect,open) and not (rect.grow(DOOR_REACH).intersects(b["rect"]) and not is_defence(b["kind"])):
 			continue
-		if not joined(b["access"],proposed):
-			return {"ok":false,"reason":"Blocks the door of: %s." % str(b["kind"]).replace("_"," ").capitalize()}
+		if not _keeps_a_side(b,proposed,open):
+			return {"ok":false,"reason":"Nobody could get into: %s" % str(b["kind"]).replace("_"," ").capitalize()}
+	if not restoring_layout:
+		for plan in plans:
+			if not is_defence(plan["kind"]) and rect.grow(DOOR_REACH).intersects(plan["rect"]) and not plan["cells"].has(anchor) and not _keeps_a_side(plan,proposed,open):
+				return {"ok":false,"reason":"Nobody could get into: %s" % str(plan["kind"]).replace("_"," ").capitalize()}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Somebody would be shut in"}
@@ -873,6 +878,18 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	if include_routes:
 		result["routes"] = proposed
 	return result
+
+const DOOR_REACH:=3.0
+## Would people still get into `b` on the `proposed` grid? A side at the edge of the land (walls go there) or under a
+## plan does not count, unless it had no better one before.
+func _keeps_a_side(b: Dictionary,proposed: AStarGrid2D,open: Dictionary) -> bool:
+	if is_defence(b["kind"]):
+		return _access(b["rect"],proposed,true,false,open)!=Vector3.INF
+	if not restoring_layout and _access(b["rect"],proposed,true,true,open)!=Vector3.INF:
+		return true
+	if _access(b["rect"],proposed,true,false,open)==Vector3.INF:
+		return _access(b["rect"],nav,true)==Vector3.INF
+	return restoring_layout or _access(b["rect"],nav,true,true)==Vector3.INF
 
 ## The points people can reach from HQ now, when the new footprint cannot cut any way ({} when it may).
 ## Every way over the footprint passes the free cells around its edge; when those hang together in one run,
@@ -1476,16 +1493,21 @@ func add_static_block(rect: Rect2) -> void:
 func rebuild_navigation() -> void:
 	_rebuild_nav()
 
-## Walls, gates and towers stand in rows: where people come to build, repair or raise one moves when that side is built over.
 func is_defence(kind: String) -> bool:
 	return str(spec(kind).get("role",""))=="defence"
 
+## Where people come to a building moves to another side when something stands in front of it.
 func _move_doors() -> void:
 	for item in buildings+sites:
-		if is_defence(item["kind"]) and not joined(item["access"],nav):
-			var door:=_access(item["rect"],nav)
-			if door!=Vector3.INF:
-				item["access"]=door
+		if joined(item["access"],nav):
+			continue
+		var door:=_access(item["rect"],nav,false,not is_defence(item["kind"]))
+		if door==Vector3.INF:
+			door=_access(item["rect"],nav)
+		if door!=Vector3.INF:
+			item["access"]=door
+			if HOLDER_KINDS.has(item["kind"]) and not item.has("id"):
+				ledger.move_holder(holder_id(item["kind"],item["anchor"]),door)
 
 func _rebuild_nav() -> void:
 	if hero_nav==null:

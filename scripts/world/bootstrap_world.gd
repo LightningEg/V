@@ -1466,7 +1466,6 @@ func _update_hud() -> void:
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
-	_sync_entry_discs()
 	hud.position_tabs()
 	var panel_top: float = hud.hud_bottom() + 8.0
 	world_screens.layout_panels(self, margins, panel_top)
@@ -2804,11 +2803,6 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 			Recruit.seen_rects[item["anchor"]]=seen
 	group.set_meta("hides",[rect,height])
 	see_through.add(rect,height,[group])
-	var entry: Vector3=item["access"]
-	var entry_disc := _disk(group,name_id+"Entry",0.8,entry+Vector3(0,0.065,0),Color("#78a17d"))
-	# Stage 0: door discs are a placement aid, shown only while building.
-	entry_disc.add_to_group("building_entry_discs")
-	entry_disc.visible = build_mode != null and build_mode.active
 	var label:=Label3D.new()
 	label.text=str(settlement.spec(kind).get("name",kind.capitalize()))
 	label.set_meta("name_anchor",item["anchor"])
@@ -3650,15 +3644,6 @@ func _update_region_labels() -> void:
 	for child in get_children():
 		if child is Label3D and child.has_meta("region_marker"):
 			child.visible=sim.difficulty!="relaxed" and Vector2(sim.hero.position.x-child.position.x,sim.hero.position.z-child.position.z).length()<8.0 and (not child.has_meta("fog_section") or settlement.is_revealed(child.get_meta("fog_section")))
-
-var _entry_discs_shown := false
-func _sync_entry_discs() -> void:
-	var show_discs := build_mode != null and build_mode.active
-	if show_discs == _entry_discs_shown:
-		return
-	_entry_discs_shown = show_discs
-	for node in get_tree().get_nodes_in_group("building_entry_discs"):
-		(node as Node3D).visible = show_discs
 
 func _refresh_route_markers() -> void:
 	for i in range(route_markers.size()):
