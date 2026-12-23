@@ -339,7 +339,9 @@ func serve_buildings(sim) -> void:
 			if meant + wanted + fetched > 0:
 				var accepted: int = target.accept(good, meant + wanted + fetched)
 				sim.inventory.remove_cargo(good, accepted)
-				sim.inventory.release_partial(target.id, good, wanted + fetched)
+				# Never more set aside than it still misses, also when it was planned anew while he was on his way.
+				var spare: int = int(sim.inventory.site_reservation(target.id).get(good, 0)) - target.missing(good)
+				sim.inventory.release_partial(target.id, good, maxi(wanted + fetched, spare))
 				if meant + fetched > 0:
 					sim.hero_site[target.id][good] = int(sim.hero_site[target.id][good]) - meant - fetched
 				if meant + fetched > 0:

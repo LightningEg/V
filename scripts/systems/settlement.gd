@@ -483,22 +483,18 @@ func claim(section: Vector2i,_assigned: bool) -> bool:
 ## The maps of the last town a save was checked with. Saving the same town again (every few seconds) needs no new
 ## ones: such a town is only asked whether people can reach a place, never which way they go, and is thrown away.
 static var _checked_navs:={}
-func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true) -> AStarGrid2D:
+## `wall`: what is extra is a piece of wall.
+func _make_nav(extra: Array, avoid_nests: bool=false, block_buildings: bool=true, wall: bool=false) -> AStarGrid2D:
 	if not trust_repeat or not extra.is_empty():
-		return _new_nav(extra,avoid_nests,block_buildings)
-	var gates: Array=[]
-	var walls: Array=[]
-	for b in buildings:
-		if b["kind"]=="gate":
-			gates.append(b["rect"])
-		elif b["kind"]=="wall":
-			walls.append(b["rect"])
-	var made_of:=[_nav_blocks(block_buildings),gates,walls,calm_nest_centers if avoid_nests else [],calm_nest_radius]
+		return _new_nav(extra,avoid_nests,block_buildings,wall)
+	var made_of:=[_nav_blocks(block_buildings),_walls().keys(),calm_nest_centers if avoid_nests else [],calm_nest_radius]
 	var which:=int(avoid_nests)+2*int(block_buildings)
 	if not _checked_navs.has(which) or _checked_navs[which][0]!=made_of:
 		_checked_navs[which]=[made_of.duplicate(true),_new_nav(extra,avoid_nests,block_buildings)]
 	return _checked_navs[which][1]
 
+## Room kept free round a building, so a way never scrapes along it.
+const ELBOW:=0.7
 func _nav_blocks(block_buildings: bool) -> Array:
 	var blocks:=(obstacles if block_buildings else hero_obstacles).duplicate()
 	if block_buildings:
@@ -510,7 +506,17 @@ func _nav_blocks(block_buildings: bool) -> Array:
 				blocks.append(site["rect"])
 	return blocks
 
-func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGrid2D:
+## The walls people build: their rects. Beside them nobody keeps the elbow room of other buildings. So a hole one
+## cell wide in a row of them is a way through, with a gate in it, with none yet or with none any more; and in which
+## order a town was built, or lost a piece, never decides who can pass where.
+func _walls() -> Dictionary:
+	var walls:={}
+	for b in buildings+sites:
+		if b["kind"]=="wall":
+			walls[b["rect"]]=true
+	return walls
+
+func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool=false) -> AStarGrid2D:
 	var grid:=AStarGrid2D.new()
 	grid.region=Rect2i(Valley.NAV_MIN,Valley.NAV_MIN,Valley.NAV_MAX-Valley.NAV_MIN+1,Valley.NAV_MAX-Valley.NAV_MIN+1)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
@@ -528,8 +534,12 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGr
 		solid[i*NAV_WIDTH]=1
 		solid[i*NAV_WIDTH+NAV_WIDTH-1]=1
 		solid[(NAV_WIDTH-1)*NAV_WIDTH+i]=1
+	var walls:=_walls() if block_buildings else {}
+	if wall:
+		for rect in extra:
+			walls[rect]=true
 	for rect in blocks:
-		var padded: Rect2=rect.grow(0.7)
+		var padded: Rect2=rect if walls.has(rect) else rect.grow(ELBOW)
 		# Cell centres are x-23.5,y-23.5: exactly the cells whose centre Rect2.has_point accepts.
 		var low:=Vector2i(maxi(Valley.NAV_MIN+1,ceili(padded.position.x+23.5)),maxi(Valley.NAV_MIN+1,ceili(padded.position.y+23.5)))
 		var high:=Vector2i(mini(Valley.NAV_MAX,ceili(padded.end.x+23.5)),mini(Valley.NAV_MAX,ceili(padded.end.y+23.5)))
@@ -540,8 +550,6 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGr
 			var row: int=(y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
 			for x in range(low.x,high.x):
 				solid[row+x]=1
-	if block_buildings:
-		_open_gates(grid,blocks,solid)
 	if avoid_nests and not calm_nest_centers.is_empty():
 		grid.set_meta("calm_nests", calm_nest_centers)
 		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
@@ -565,27 +573,6 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGr
 	grid.set_meta("routes",{})
 	grid.set_meta("toward",{})
 	return grid
-
-## A gate is as wide as one wall, so the elbow room kept beside its two walls would close it for your own people.
-func _open_gates(grid: AStarGrid2D,blocks: Array,solid: PackedByteArray) -> void:
-	var walls:={}
-	for b in buildings:
-		if b["kind"]=="wall":
-			walls[b["rect"]]=true
-	for b in buildings:
-		if b["kind"]!="gate":
-			continue
-		var near: Rect2=b["rect"].grow(1.0)
-		var others:=blocks.filter(func(rect): return rect.grow(0.7).intersects(near))
-		for x in range(floori(near.position.x),ceili(near.end.x)):
-			for z in range(floori(near.position.y),ceili(near.end.y)):
-				var at:=Vector2(x+0.5,z+0.5)
-				if not Valley.inside(Vector3(at.x,0,at.y),1.0): # the edge of the map stays shut
-					continue
-				if not others.any(func(rect): return (rect if walls.has(rect) else rect.grow(0.7)).has_point(at)):
-					var id:=nav_id(Vector3(at.x,0,at.y))
-					grid.set_point_solid(id,false)
-					solid[_nav_index(id)]=0
 
 static func _nav_index(id: Vector2i) -> int:
 	return (id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN
@@ -792,12 +779,14 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
 			return {"ok":false,"reason":"An actor is too close to this footprint."}
-	var proposed:=_make_nav([rect])
+	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
+	var proposed:=_make_nav(extra,false,true,kind=="wall")
 	var access:=_access(rect,proposed)
 	if access==Vector3.INF:
 		return {"ok":false,"reason":"Building has no safe entrance."}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
-	var open:=_ways_kept(rect,nav,proposed)
+	var elbow:=0.0 if kind=="wall" else ELBOW
+	var open:=_ways_kept(rect,nav,proposed,elbow)
 	for goal in all_goals()+opportunity_points:
 		if not _still_open(goal,rect,open) and not joined(goal,proposed):
 			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
@@ -813,8 +802,8 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 			return {"ok":false,"reason":"Would trap an actor."}
 	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
 	if not calm_nest_centers.is_empty() and not actors.is_empty():
-		var walks:=_make_nav([rect],true)
-		var calm:=_ways_kept(rect,worker_nav,walks)
+		var walks:=_make_nav(extra,true,true,kind=="wall")
+		var calm:=_ways_kept(rect,worker_nav,walks,elbow)
 		for actor in actors:
 			if not _still_open(actor,rect,calm,false) and path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
 				return {"ok":false,"reason":"Would trap an actor."}
@@ -826,10 +815,10 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 ## The points people can reach from HQ now, when the new footprint cannot cut any way ({} when it may).
 ## Every way over the footprint passes the free cells around its edge; when those hang together in one run,
 ## the rest of the map stays as joined as it was. `now` is today's grid, `proposed` the same with the footprint.
-func _ways_kept(rect: Rect2,now: AStarGrid2D,proposed: AStarGrid2D) -> Dictionary:
+func _ways_kept(rect: Rect2,now: AStarGrid2D,proposed: AStarGrid2D,elbow: float) -> Dictionary:
 	if rect.grow(WAY_MARGIN).has_point(Vector2(HQ.x,HQ.z)) or proposed.get_meta("blocks").size()!=now.get_meta("blocks").size()+1:
 		return {}
-	var pad:=rect.grow(0.7)
+	var pad:=rect.grow(elbow)
 	var low:=Vector2i(ceili(pad.position.x+23.5),ceili(pad.position.y+23.5))-Vector2i.ONE
 	var high:=Vector2i(floori(pad.end.x+23.5),floori(pad.end.y+23.5))+Vector2i.ONE
 	var ring: Array[Vector2i]=[]
@@ -964,12 +953,12 @@ func _carry_reach(before: AStarGrid2D,after: AStarGrid2D) -> void:
 
 ## Hand the flood on to the grid a new building made, when it cut no way: only its own cells are gone. A save
 ## puts every building back one by one, and each would need a flood of its own.
-func _keep_reach(rect: Rect2,before: AStarGrid2D) -> void:
-	var reach:=_ways_kept(rect,before,nav)
+func _keep_reach(rect: Rect2,before: AStarGrid2D,elbow: float) -> void:
+	var reach:=_ways_kept(rect,before,nav,elbow)
 	if reach.is_empty():
 		return
 	var cells: PackedByteArray=reach["cells"].duplicate()
-	var pad:=rect.grow(0.7)
+	var pad:=rect.grow(elbow)
 	for x in range(floori(pad.position.x+23.5),ceili(pad.end.x+23.5)+1):
 		for y in range(floori(pad.position.y+23.5),ceili(pad.end.y+23.5)+1):
 			if nav.is_in_bounds(x,y) and nav.is_point_solid(Vector2i(x,y)):
@@ -1708,8 +1697,9 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			continue
 		var before:=nav
 		_rebuild_nav()
-		_keep_reach(rect,before)
-		if worker_path(HQ,access).is_empty():
+		_keep_reach(rect,before,0.0 if kind=="wall" else ELBOW)
+		# Where people come to a wall, gate or tower moves with what is built round it (see _move_doors).
+		if not is_defence(kind) and worker_path(HQ,access).is_empty():
 			return false
 	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
 	if site_records.size()>MAX_SAVED_SITES:
@@ -1744,7 +1734,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if not site_preview["ok"]:
 			return false
 		var site_level: Variant=record.get("priority","normal")
-		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not _site_door_ok(record["access"],site_preview):
+		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not _site_door_ok(record["access"],site_preview,is_defence(site_kind)):
 			return false
 		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":record["access"],"priority":site_level}
 		sites.append(site_item)
@@ -1754,18 +1744,20 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 	restoring_layout=false
 	if stale_nav:
 		_rebuild_nav()
+	elif not trust_repeat:
+		_move_doors()
 	revision+=1
 	return true
 
 ## A site keeps the side it was given, also when something built since would make another side nearer.
-func _site_door_ok(access: Vector3,check: Dictionary) -> bool:
+func _site_door_ok(access: Vector3,check: Dictionary,defence: bool) -> bool:
 	if access.is_equal_approx(check["access"]):
 		return true
 	var rect: Rect2=check["rect"]
 	var at:=Vector2(access.x,access.z)
 	if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(at) or rect.grow(0.6).has_point(at):
 		return false
-	return access.is_equal_approx(nav_point(nav_id(access))) and not worker_path(HQ,access).is_empty()
+	return access.is_equal_approx(nav_point(nav_id(access))) and (defence or not worker_path(HQ,access).is_empty())
 
 func building_count(kind: String) -> int:
 	var count:=0
