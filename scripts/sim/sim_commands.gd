@@ -217,7 +217,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = not outcome.is_empty()
 			if outcome == "site_placed":
 				sim.sync_sites()
-				_event(result, outcome, {"id": settlement.site_id(id, cell)})
+				_event(result, outcome, {"id": settlement.sites.back()["id"]})
 			elif success:
 				_event(result, outcome)
 		"wall_side":
@@ -272,6 +272,7 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
+				sim.raids.town_grew(cell)
 				var moves := Borders.push(sim, cell)
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})

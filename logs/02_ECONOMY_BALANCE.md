@@ -178,3 +178,9 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **Veins** (`sim_fields.gd` `_scatter`): the amount per land is unchanged, only how it lies: with 3 or more to place about 38% veins, 17% clumps, 20% big ones, the rest single. The home scrap of a day comes in two parts of 3. Starting backpack 30 (was 20), so that one vein does not fill it.
 - Bot runs with veins: lands 3 and 7, 22 and 27 minutes, 18 people each, one wave each survived.
 - **Trade:** ebb per good 20% either way (4 to 6 days) and 10% per village (`data/trade.json` `ebb`), whole range still 0.5 to 1.5. Coins per unit in 40-minute runs of three seeds: any 1.8-2.1, fair 2.9-3.0, good only 4.3-4.4, for about the same number sold; so "Good only" is the best choice in the long run and may need a price in speed. Keeps 15 raw or 4 other goods, buys up to 30 or 10, never spends the last 20 coins.
+
+## Attack strength by growth (2026-12-23, replaces base 9.5 / 0.8 / 0.02)
+- `data/combat.json` "raids": 5 + 0.35 per minute after minute 12.5 + 2.2 per land beyond the first + 0.15 per land squared + 4 per land claimed just now, fading to 0 in 360 s; luck 20% either way. At minute 25: one land 9.4, seven lands 28, right after three claims 37 (at minute 21).
+- Small groups: one more attacker per 3 lands (at most 3 more), 5% sooner per land, one 30 s after a claim.
+- Four bot runs of 26 minutes (seeds 2 to 5, few lands): waves of 8 to 16, all won, no building lost. No bot expands fast, so the punishment for that is reckoned, not played.
+- Cannon tower now takes one cell (was four). The first land has room for about a Sawmill, a Kiln, a Well, a Depot and two Shelters inside the edge.

@@ -1766,7 +1766,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
@@ -1796,6 +1796,10 @@ func _card_action(id: String) -> void:
 		world_trips.fit(sid,id.trim_prefix("part_"))
 		_refresh_selection()
 		return
+	elif id.begins_with("top_"):
+		result=_run_command({"cmd":"strategy","action":"place","id":id.trim_prefix("top_"),"cell":b["anchor"],"rotated":false})
+		if result["ok"]:
+			_rebuild_sites()
 	elif id.begins_with("recipe:") and sim.stations.has(sid):
 		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
 	match id:
@@ -2115,7 +2119,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 				if site != null and _can_undo_site(site):
 					var named:=BuildingInfo.name_of(config["content"], str(site.kind))
 					var item: Dictionary=settlement.sites.back()
-					hud.toast.push_action("%s: level %d" % [named, int(item["level_to"])] if item.get("upgrade", false) else "%s placed" % named, "Undo",
+					hud.toast.push_action("%s: level %d" % [named, int(item["level_to"])] if item.get("upgrade", false) and int(item["level_to"])>1 else "%s placed" % named, "Undo",
 						_undo_site.bind(site), _can_undo_site.bind(site))
 					result["reason"]="" # this toast has said it
 			"site_cancelled", "plan_changed", "side_raised":
@@ -2728,7 +2732,7 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind))
+	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind),int(item.get("base",0)))
 	if model==null:
 		# No model for this kind: a plain box. Nothing collides with buildings, the sim knows where one can walk.
 		_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color)
@@ -2835,7 +2839,7 @@ func _add_plan_views() -> void:
 		group.name = "Plan_" + str(item["id"])
 		site_root.add_child(group)
 		combat.hold_back(group, item["anchor"], center)
-		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind))
+		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind), _wall_below(item["anchor"]))
 		var height: float = BUILDING_LOOK.get(kind, BUILDING_LOOK["_default"])["height"]
 		if model == null:
 			_box(group, "Footprint", Vector3(rect.size.x, height, rect.size.y), Vector3(center.x, height / 2, center.y), tint.albedo_color)
@@ -2851,6 +2855,11 @@ func _add_plan_views() -> void:
 		icon.pixel_size = 0.025
 		icon.no_depth_test = true
 		group.add_child(icon)
+
+## The level of the wall a planned gate or tower goes on, 0 without one.
+func _wall_below(anchor: Vector2i) -> int:
+	var at:=settlement.building_at_anchor(anchor)
+	return int(settlement.buildings[at].get("level",1)) if at>=0 and settlement.buildings[at]["kind"]=="wall" else 0
 
 func _update_sites_view() -> void:
 	for id in _site_views:
@@ -2882,7 +2891,7 @@ func _rebuild_buildings() -> void:
 	_sync_buildings()
 
 static func _building_key(item: Dictionary) -> String:
-	return "%s %s %d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),item["rect"],item["access"]]
+	return "%s %s %d.%d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),int(item.get("base",0)),item["rect"],item["access"]]
 
 ## Only what changed: a building that is gone or has another level goes, a new one is made, the rest stays.
 func _sync_buildings() -> void:

@@ -110,6 +110,8 @@ func refresh(world,show_panel: bool) -> void:
 	var sim=world.sim
 	var content: Dictionary=sim.config["content"]
 	var goods: Array=ProductionMap.goods(content)
+	var order:=ProductionMap.by_chain()
+	goods.sort_custom(func(a,b): return order.find(a["id"])<order.find(b["id"]))
 	var stock: Dictionary=sim.inventory.stock_snapshot()
 	var rates: Dictionary=sim.flow.rates(sim)
 	var ready: bool=sim.flow.ready()

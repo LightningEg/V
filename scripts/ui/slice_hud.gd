@@ -7,6 +7,7 @@ const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const ReleaseGate=preload("res://scripts/core/release_gate.gd")
 const DawnCard=preload("res://scripts/ui/dawn_card.gd")
 const MiniMap=preload("res://scripts/ui/mini_map.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
 const GoodsStrip=preload("res://scripts/ui/goods_strip.gd")
@@ -593,13 +594,17 @@ func refresh_inventory(ledger, reserved: Dictionary, fighting: bool, stock: Dict
 	inventory_meter.value = used
 	(inventory_meter.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = _fill_color(used, cap)
 	var kept := {}
-	for good in ledger.KINDS:
+	var place := 0
+	for good in ProductionMap.by_chain():
 		var total := int(contents.get(good, 0))
 		if total > 0:
 			var parts: Dictionary = held.get(good, {}) if stored else {"reserve": int(reserved.get(good, 0))}
 			kept[good] = mini(total, int(parts.get("reserve", 0)) + int(parts.get("sites", 0)))
 			var item := _inventory_item(good)
 			item.show()
+			if item.get_index() != place:
+				item.get_parent().move_child(item, place)
+			place += 1
 			item_label(good).text = str(total - kept[good])
 			item_label(good).add_theme_color_override("font_color", Kit.TEXT if total > kept[good] else Kit.WARN)
 		elif inventory_items.has(good):

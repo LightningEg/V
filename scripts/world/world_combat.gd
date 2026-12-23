@@ -455,7 +455,7 @@ func _frame_towers(delta: float) -> void:
 			if TOWERS.has(b["kind"]) and int(b.get("level", 1)) > 0:
 				wanted[b["anchor"]] = b
 		for anchor in _towers.keys():
-			if not wanted.has(anchor) or int(wanted[anchor].get("level", 1)) != _towers[anchor]["level"] or str(wanted[anchor]["kind"]) != _towers[anchor]["kind"]:
+			if not wanted.has(anchor) or int(wanted[anchor].get("level", 1)) != _towers[anchor]["level"] or int(wanted[anchor].get("base", 0)) != _towers[anchor]["base"] or str(wanted[anchor]["kind"]) != _towers[anchor]["kind"]:
 				_drop_tower(anchor)
 				_towers.erase(anchor)
 		for anchor in wanted:
@@ -509,10 +509,10 @@ func _shooter(b: Dictionary) -> Dictionary:
 	var kind := str(b["kind"])
 	var level := int(b.get("level", 1))
 	var c: Vector2 = b["rect"].get_center()
-	var info: Dictionary = MadeBuildings.made(kind, level, world._building_cells(kind))["info"]
+	var info: Dictionary = MadeBuildings.made(kind, level, world._building_cells(kind), int(b.get("base", 0)))["info"]
 	var out: Vector2 = c - Vector2(0, -2)
 	var look := atan2(out.x, out.y)
-	var row := {"kind": kind, "level": level, "look": look, "face": look, "middle": Vector3(c.x, 0, c.y), "range": float(world.settlement.level_spec(kind, level)["range"])}
+	var row := {"kind": kind, "level": level, "base": int(b.get("base", 0)), "look": look, "face": look, "middle": Vector3(c.x, 0, c.y), "range": float(world.settlement.level_spec(kind, level)["range"])}
 	match kind:
 		"fire_tower":
 			row["nozzle"] = float(info["nozzle"])
@@ -589,6 +589,7 @@ func _frame_buildings(delta: float, rows: Array) -> void:
 				group.position = Vector3.ZERO
 
 	_frame_moving(delta)
+	_frame_landing(delta)
 
 ## Buildings on their way up (just finished) or down (just destroyed): {group, middle, time, down, way}.
 var _moving: Array = []
@@ -607,8 +608,51 @@ func raise(anchor: Vector2i) -> void:
 	if group == null or index < 0:
 		return
 	var c: Vector2 = world.settlement.buildings[index]["rect"].get_center()
+	var top := group.find_child("Top", true, false) as Node3D
+	if top != null and int(world.settlement.buildings[index].get("base", 0)) > 0:
+		_landing.append({"top": top, "foot": top.get_parent().get_node("Foot"), "at": Vector3(c.x, 0, c.y), "anchor": anchor, "time": 0.0, "down": false})
+		_frame_landing(0.0)
+		return
 	_moving.append({"group": group, "middle": Vector3(c.x, 0, c.y), "time": 0.0, "down": false})
 	_pose_moving(_moving[-1])
+
+## A tower on a wall: the wall spreads into its bastion, then the tower comes down on it, sinks in a little and is
+## there; its shooter climbs up last.
+var _landing: Array = []
+const SPREADS := 0.22
+const DROPS := 0.34
+const SETTLES := 0.3
+func _frame_landing(delta: float) -> void:
+	for row in _landing.duplicate():
+		row["time"] += delta
+		var t: float = row["time"]
+		if not is_instance_valid(row["top"]):
+			_landing.erase(row)
+			continue
+		var top: Node3D = row["top"]
+		var wide := clampf(t / SPREADS, 0.0, 1.0)
+		var broad := lerpf(0.5, 1.0, 1.0 - pow(1.0 - wide, 3.0)) + 0.1 * sin(wide * PI)
+		(row["foot"] as Node3D).scale = Vector3(broad, 1.0, broad)
+		var fall := clampf((t - SPREADS) / DROPS, 0.0, 1.0)
+		top.visible = fall > 0.0
+		top.position.y = 3.6 * (1.0 - fall * fall)
+		var press := clampf((t - SPREADS - DROPS) / SETTLES, 0.0, 1.0)
+		var squash := 0.16 * sin(press * TAU) * (1.0 - press) if press > 0.0 else 0.0
+		top.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
+		if fall >= 1.0 and not row["down"]:
+			row["down"] = true
+			_dust(row["at"] + Vector3(0, 1.2, 0), 0.85, 5)
+			arms_fx.ring(row["at"], 1.7, 0.5)
+			world.sound.feedback("smash", row["at"])
+			if _far(row["at"]) < 12.0:
+				world.camera_kick(0.07)
+		if press >= 1.0:
+			top.transform = Transform3D.IDENTITY
+			(row["foot"] as Node3D).scale = Vector3.ONE
+			_landing.erase(row)
+		var guard: Dictionary = _towers.get(row["anchor"], {})
+		if guard.has("node"):
+			(guard["node"] as Node3D).visible = press >= 1.0
 
 ## The picture of a destroyed building stays for a moment and falls. False: it was only taken down or upgraded.
 func take_ruin(item: Dictionary, group: Node3D) -> bool:
@@ -626,6 +670,9 @@ func take_ruin(item: Dictionary, group: Node3D) -> bool:
 	var c := rect.get_center()
 	var middle := Vector3(c.x, 0, c.y)
 	var thin := str(item["kind"]) in ["wall", "gate"]
+	for row in _landing.duplicate():
+		if row["anchor"] == item["anchor"]:
+			_landing.erase(row)
 	# Away from whoever struck it down; a wall never along its own line.
 	var turn := float(absi(hash(anchor)) % 628) / 100.0
 	var way := Vector3(cos(turn), 0, sin(turn))

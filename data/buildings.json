@@ -466,8 +466,8 @@
       "name": "Cannon tower",
       "about": "Slow, heavy shells that hit a whole group. Three ammo a shot.",
       "size": [
-        2,
-        2
+        1,
+        1
       ],
       "role": "defence",
       "unlock": "start",

@@ -76,10 +76,23 @@ static func _faces(town, cells: Array, home: Vector2i, way: Vector2i, claimed: V
 	var mine := _depth(cells, home, way)
 	if mine > DEPTH:
 		return false
+	if cells.size() == 1 and _in_other_row(town, cells[0], home, way, claimed):
+		return false
 	for other in WAYS:
 		if other != way and not (town.owned.has(home + other) and home + other != claimed) and _depth(cells, home, other) < mine:
 			return false
 	return true
+
+## A corner piece belongs to two rows. When the other one goes on beside it, it stays and keeps that one closed.
+static func _in_other_row(town, cell: Vector2i, home: Vector2i, way: Vector2i, claimed: Vector2i) -> bool:
+	for other in WAYS:
+		if other == way or other == -way or town.owned.has(home + other) or not Valley.valid_section(home + other):
+			continue
+		if _depth([cell], home, other) == _depth([cell], home, way):
+			for b in town.buildings + town.sites + town.plans:
+				if town.is_defence(b["kind"]) and b["cells"].has(cell - way):
+					return true
+	return false
 
 static func _depth(cells: Array, home: Vector2i, way: Vector2i) -> int:
 	var best := Settlement.SECTION
@@ -111,7 +124,11 @@ static func _reopen(sim, rows: Array, moved: Dictionary) -> void:
 	for row in rows:
 		var anchor: Vector2i = moved.get(row["anchor"], row["anchor"])
 		if row["upgrade"]:
-			town.place_upgrade_site(anchor)
+			var at: int = town.building_at_anchor(anchor)
+			if at >= 0 and town.buildings[at]["kind"] != row["kind"]:
+				town.place_site(row["kind"], anchor, row["rotated"])
+			else:
+				town.place_upgrade_site(anchor)
 			continue
 		var far: Vector2i = row["anchor"] + row["way"] * Settlement.SECTION
 		_clear(sim, town.footprint(row["kind"], far, row["rotated"]))

@@ -6,6 +6,8 @@ extends RefCounted
 
 var st := SurfaceTool.new()
 var count := 0
+## Everything added is put through this first: a part can be made smaller and lifted onto another.
+var frame := Transform3D.IDENTITY
 
 func _init() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -33,7 +35,7 @@ static func glow_material() -> StandardMaterial3D:
 func _tri(xf: Transform3D, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	for v in [a, c, b]:
 		st.set_color(color)
-		st.add_vertex(xf * v)
+		st.add_vertex(frame * (xf * v))
 
 func _quad(xf: Transform3D, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	_tri(xf, a, b, c, color)

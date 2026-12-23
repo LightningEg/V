@@ -45,6 +45,16 @@ static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Di
 	var candidates := nearby_cells(sim, sim.hero.position)
 	if kind == "camp":
 		return _best_camp(sim, candidates, rotated, actors)
+	if sim.settlement.is_defence(kind):
+		var edge := candidates.filter(func(c): return sim.settlement.is_edge(c))
+		if kind in sim.settlement.ON_WALL: # on top of a wall that stands, else in its place in the row
+			var walls := edge.filter(func(c): return str(sim.settlement.occupied.get(c, "")) == "wall")
+			edge = walls + edge.filter(func(c): return not walls.has(c))
+		for cell in edge:
+			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
+			if preview["ok"]:
+				return {"cell": cell, "preview": preview}
+		return {}
 	# First where nothing grows: on land this machine likes, then anywhere; then over a tree, if need be.
 	var clear := candidates.filter(func(c): return not grows_on(sim, kind, c, rotated))
 	var liked := clear.filter(func(c): return sim.land.at_home(kind, sim.settlement.section_of(c)) and Rules.planar_delta(sim.hero.position, sim.settlement.cell_center(c)).length() <= LIKED_WITHIN)

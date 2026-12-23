@@ -46,15 +46,16 @@ func _made_buildings(world) -> void:
 				var view = Models.create(holder, kind, level, plot, Vector3(plot.get_center().x, 0, plot.end.y + 0.5), cells)
 				var triangles := 0
 				var box := AABB()
-				for mi in view.get_child(0).get_children():
+				for mi in view.get_child(0).find_children("*", "MeshInstance3D", true, false): # a tower and its bastion
 					for surface in mi.mesh.get_surface_count():
 						triangles += mi.mesh.surface_get_array_len(surface) / 3
 					var part: AABB = (view.transform * mi.transform) * mi.mesh.get_aabb()
 					box = part if box.size == Vector3.ZERO else box.merge(part)
-				if not plot.grow(0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
+				if not plot.grow(0.35 if kind == "cannon_tower" else 0.12).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)):
 					problems.append("%s L%d%s leaves its plot" % [kind, level, " turned" if turned else ""])
 				# A guard tower is the tallest thing in the town; a wall stands a little in the ground.
-				if triangles > 1100 or box.end.y > (5.4 if kind == "guard_tower" else 4.7) or box.position.y < (-0.12 if kind in ["wall", "gate"] else -0.01):
+				# Towers stand on a bastion of the wall.
+				if triangles > (1600 if kind.ends_with("tower") else 1100) or box.end.y > (6.2 if kind == "guard_tower" else (5.2 if kind.ends_with("tower") else 4.7)) or box.position.y < (-0.12 if kind in ["wall", "gate"] else -0.01):
 					problems.append("%s L%d: %d triangles, %.1f to %.1f m" % [kind, level, triangles, box.position.y, box.end.y])
 				for name in ["smoke", "work"]:
 					var at: Vector3 = view.spot(name)
@@ -113,7 +114,7 @@ func _run() -> void:
 	world.inventory.receive_worker("wood", 30)
 	world.inventory.receive_worker("scrap", 30)
 	world.inventory.reserves = {"wood": 0, "scrap": 0, "food": 0}
-	var placed: bool = world.strategy_command("place", "depot", Vector2i(8, 10), false)
+	var placed: bool = world.strategy_command("place", "depot", Vector2i(9, 10), false)
 	world._apply_sim_events()
 	world._rebuild_sites()
 	world.selection = {}

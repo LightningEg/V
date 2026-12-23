@@ -34,8 +34,10 @@ func _run() -> void:
 	_finished(world, sim)
 	_nest(world, sim)
 	_planned_anew(world, sim)
+	sim.settlement.lenient = true # a town of an older version: its walls stand further in
 	_door_in_a_gate(world, sim)
 	_gate_gone(world, sim)
+	sim.settlement.lenient = false
 	_all_down(world, sim)
 	Save.clear(world.save_path)
 	print("A long run can be saved: %d/%d" % [n - fail, n])

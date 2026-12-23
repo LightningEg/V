@@ -49,6 +49,7 @@ func _run() -> void:
 	quit(1 if fail else 0)
 
 # --- the waves ------------------------------------------------------------------------------------------------
+const LAND := [Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 0), Vector2i(1, 2), Vector2i(0, 0), Vector2i(2, 2), Vector2i(0, 2), Vector2i(2, 0), Vector2i(3, 1), Vector2i(3, 0), Vector2i(3, 2)]
 func make(seed_value: int, minute: float, index: int) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
@@ -62,19 +63,17 @@ func make(seed_value: int, minute: float, index: int) -> SimWorld:
 	sim.raids.band_wait = 99999.0
 	sim.raids.count = index
 	sim.raids.clock = minute * 60.0
+	for i in mini(int(minute / 5.0), LAND.size()):
+		sim.settlement.owned[LAND[i]] = true
 	sim.raids.wait = 0.05
 	sim.raids.side = sim.raids._pick_side()
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 
 func _strength() -> void:
-	var sim := make(1, 0.0, 0)
-	var rules: Dictionary = sim.raids.rules()
-	var at := func(minute: float) -> float:
-		var m := minute - 12.0
-		return float(rules["base"]) + float(rules["per_minute"]) * m + float(rules["per_minute_2"]) * m * m
-	var now: Array = [12.0, 22.0, 32.0, 42.0, 52.0].map(at)
-	check(now[0] >= 9.0 and now[0] <= 10.0, "the first big wave is worth %.1f, more than any small group" % now[0])
+	# The land draws them, the time only a little (tests/edge_tests.gd): a town that claims one more every five minutes.
+	var now: Array = [12.0, 22.0, 32.0, 42.0, 52.0].map(func(minute): return make(1, minute, 0).raids.drawn_at(minute * 60.0))
+	check(now[0] >= 6.0 and now[0] <= 11.0, "the first big wave is worth %.1f, more than any small group" % now[0])
 	var steps: Array = []
 	for i in range(1, now.size()):
 		steps.append(now[i] / now[i - 1])

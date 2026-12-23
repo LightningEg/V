@@ -65,7 +65,7 @@ func _ready() -> void:
 	col.add_child(HSeparator.new())
 	_label(col,"ATTACKS",19,Color("#dec18a"))
 	_picture_line(col,"users","Now and then one to five drop by. One Guard or one tower is enough.")
-	_picture_line(col,"skull","The big wave comes about every ten minutes and grows. The skull at the top says when and from where. Every second one has a boss.")
+	_picture_line(col,"skull","The more land you own, the more of them come. New land draws them most. The big wave comes unannounced: look at the Map. Every second one has a boss.")
 	_picture_line(col,"coins","No wish to fight? Tap the skull: pay them off, hire fighters or buy ammo.")
 	_picture_line(col,"handshake","A Friendly village sends a fighter to every wave, a Trusted one two.")
 	_picture_line(col,"brick-wall","Walls hold them, gates let only your people through, towers shoot. Claim land and that side moves out with it.")

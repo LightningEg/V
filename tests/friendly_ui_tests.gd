@@ -222,6 +222,7 @@ func _full_bag() -> void:
 func _order_store() -> void:
 	# The order's goods lie in another store than the one the hero stands at.
 	var sim = world.sim
+	sim.settlement.owned[Vector2i(1, 2)] = true # the first land is full by now
 	var store := put("warehouse")
 	check(store >= 0, "fixture: a second store")
 	var there: String = sim.inventory.holder_ids().filter(func(h): return h != "hq")[-1]

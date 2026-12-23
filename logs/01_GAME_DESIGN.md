@@ -176,3 +176,11 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Walls by side:** Build, Defend, Wall shows the four sides of the land (or tap beside one). One tap builds the whole line with one gate; what cannot start yet waits as plans. One Undo takes the side back. A finished side is raised a level with the same button.
 - **Build menu:** lists follow the finger and roll on. After placing, the next one of the same kind is ready. The last used buildings are a row of pictures.
 - **Trade by itself:** choose how many Traders, then Sell or Buy per good and Any price, Fair or Good only. Amounts are automatic (behind the cog). Prices move slowly over days; the arrows show above or below usual. A Trader who gets no such price carries the goods home.
+
+## Edge, towers on walls, growth, chains (2026-12-23, replaces older rules where they differ)
+- **The edge of the land is for defence only.** Walls, gates and towers stand on the outermost row of cells where somebody can come in, and nothing else may stand there. Doors never open onto it. What stood elsewhere in an older save stays.
+- **New land pushes that side out**, towers and gates included. Corner pieces stay with the sides that go on, so only the two new sides are left to build.
+- **One piece:** a gate or a tower goes on top of a wall (tap the wall and choose, or place it there). The wall stands until it is done. Together they have the strength of both, are raised together and move together. The tower stands on a bastion in the wall's material; when it is finished the wall widens and the tower comes down on it.
+- **Attackers balance growth:** the land you own makes a wave strong, land claimed in the last six minutes most, time only a little. A claim draws a small group to that side within half a minute; with more land small groups are larger and come more often. The claim card shows a skull with how much stronger a wave gets.
+- **No prizes for bosses** (owner).
+- **Chains together:** Build, Make shows a frame per raw good (wood, scrap, water, stone, flax) with what it becomes on top and its buildings in that order. There is no Gather tab any more. The goods strip, the backpack and the storage follow the same order.

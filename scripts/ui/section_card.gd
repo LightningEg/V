@@ -72,6 +72,8 @@ static func facts(sim, s: Vector2i) -> Array:
 		out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(liked), roundi((sim.land.HOME_WORK - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
 	elif s != sim.land.HQ and type == "open":
 		out.append({"icon": "hammer", "text": "Room to build"})
+	if sim.raids.enabled and not sim.settlement.owned.has(s): # more land draws more of them
+		out.append({"icon": "skull", "text": "+%d" % sim.raids.price_of_land(), "tint": Color("#ff9a84")})
 	var p: Dictionary = sim.land.place_at(s)
 	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
 		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#ffe4a8")})

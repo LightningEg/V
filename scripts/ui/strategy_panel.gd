@@ -57,10 +57,10 @@ var cards: Dictionary={}
 var card_parts: Dictionary={}
 var group_grids: Array=[]
 const BUILD_CATEGORIES := [
-	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house", "well"]},
+	{"id": "homes", "name": "Homes", "icon": "tiers/survivors", "kinds": ["shelter", "house"]},
 	{"id": "defend", "name": "Defend", "icon": "ui/shield", "kinds": ["guard_tower", "fire_tower", "cannon_tower", "wall", "gate"]},
-	{"id": "gather", "name": "Gather", "icon": "roles/gatherer", "kinds": ["camp", "farm", "herb_garden", "quarry", "flax_field"]},
-	{"id": "make", "name": "Make", "icon": "roles/builder", "kinds": ["sawmill", "kiln", "smelter", "workshop", "electronics_lab", "ammo_bench", "loom", "bakery", "brickworks", "tailor"]},
+	# Whole chains, each in a frame of its own (ProductionMap.CHAINS); the Camp gathers for all of them.
+	{"id": "make", "name": "Make", "icon": "roles/builder", "chains": true, "kinds": ["sawmill", "kiln", "ammo_bench", "smelter", "workshop", "electronics_lab", "well", "farm", "bakery", "herb_garden", "quarry", "brickworks", "flax_field", "loom", "tailor", "camp"]},
 	{"id": "store", "name": "Store", "icon": "facts/output_full", "kinds": ["warehouse", "drop_point", "depot"]},
 	{"id": "trade", "name": "Trade", "icon": "roles/trader", "kinds": ["trading_post"]},
 ]
@@ -122,7 +122,7 @@ func _ready() -> void:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 20)
-		# Six tabs in one row: narrow sides, so their names are whole at the largest text too.
+		# All tabs in one row: narrow sides, so their names are whole at the largest text too.
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var skin := button.get_theme_stylebox(state).duplicate() as StyleBox
 			skin.content_margin_left = 4
@@ -138,7 +138,7 @@ func _ready() -> void:
 		for kind in category["kinds"]:
 			var card_kind: String = kind
 			# Owner (2026-12-20): a card without its blueprint buys the blueprint from storage; then it builds.
-			cards[kind] = _card(category_grid, card_kind, func(): _open_card(card_kind))
+			cards[kind] = _card(_chain_frame(category_grid, kind) if category.has("chains") else category_grid, card_kind, func(): _open_card(card_kind))
 	more_toggle=_button(buildings_box,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -197,6 +197,46 @@ func _ready() -> void:
 	_apply_safe_area()
 
 ## A wall is built by sides; one piece by hand is a button on that bar.
+## The frame of a chain: on top what it starts from and what that becomes, below the buildings in that order.
+var chain_frames: Dictionary = {}
+func _chain_frame(grid: Control, kind: String) -> Control:
+	for chain in ProductionMap.CHAINS:
+		if not chain["buildings"].has(kind):
+			continue
+		var raw: String = chain["raw"]
+		if not chain_frames.has(raw):
+			var frame := PanelContainer.new()
+			frame.name = "Chain_" + raw
+			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			frame.mouse_filter = Control.MOUSE_FILTER_PASS
+			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#c9a45c", 0.55), 12, 1, 6))
+			grid.add_child(frame)
+			var col := Kit.column(frame, 6)
+			var head := Kit.row(col, 6)
+			Kit.picture(head, Kit.good_texture(raw), 28)
+			Kit.label(head, Kit.words(raw), 18, Kit.TITLE)
+			Kit.label(head, "→", 18, Color("#ffe4a8"))
+			var becomes := {}
+			for good in chain["goods"]:
+				becomes[good] = Kit.picture(head, Kit.good_texture(good), 26)
+				becomes[good].tooltip_text = Kit.words(good)
+			chain_frames[raw] = {"frame": frame, "cards": col, "becomes": becomes, "buildings": chain["buildings"]}
+		return chain_frames[raw]["cards"]
+	return grid
+
+## A chain shows once one of its buildings does, and only what can be made of it by now.
+func _refresh_chains() -> void:
+	for raw in chain_frames:
+		var row: Dictionary = chain_frames[raw]
+		var seen: Array = row["buildings"].filter(func(kind): return cards[kind].visible)
+		row["frame"].visible = not seen.is_empty()
+		var made := {}
+		for r in settlement.cfg["content"]["recipes"]["recipes"]:
+			if seen.any(func(kind): return str(settlement.spec(kind).get("station", "")) == str(r["station"])):
+				made.merge(r["outputs"])
+		for good in row["becomes"]:
+			row["becomes"][good].visible = made.has(good)
+
 func _open_card(kind: String) -> void:
 	command.emit("side_mode" if kind == "wall" else ("build_mode" if settlement.has_blueprint(kind) else "buy_blueprint"), kind, Vector2i.ZERO, false)
 
@@ -541,7 +581,10 @@ func _refresh_cards() -> void:
 		var rank:=0 if reason=="" else (1 if reason=="not enough goods" or not b.disabled else 2)
 		ranks[kind]=rank*100+TYPES.find(kind)
 	# Ready cards lead within the selected category.
+	_refresh_chains()
 	for g in range(group_grids.size() if _sort_due else 0):
+		if BUILD_CATEGORIES[g].has("chains"): # a chain keeps its order
+			continue
 		var g_grid: GridContainer=group_grids[g]
 		var order: Array=BUILD_CATEGORIES[g]["kinds"].duplicate()
 		order.sort_custom(func(a,b): return int(ranks[a])<int(ranks[b]))

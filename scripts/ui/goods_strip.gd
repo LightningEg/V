@@ -6,7 +6,7 @@ extends ScrollContainer
 signal tapped
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const BAG := Color("#e8b455")
 const FILL := Color(0.09, 0.18, 0.14, 0.86)
@@ -26,8 +26,17 @@ func _init() -> void:
 	add_child(_row)
 
 func _make(good: String) -> Dictionary:
+	var both := HBoxContainer.new()
+	both.name = "Good_" + good
+	both.add_theme_constant_override("separation", 5)
+	both.mouse_filter = Control.MOUSE_FILTER_PASS
+	var line := ColorRect.new()
+	line.color = Color("#c9a45c", 0.7)
+	line.custom_minimum_size = Vector2(2, 0)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	both.add_child(line)
 	var box := VBoxContainer.new()
-	box.name = "Good_" + good
+	both.add_child(box)
 	box.add_theme_constant_override("separation", -3)
 	box.custom_minimum_size.x = 38
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -41,9 +50,9 @@ func _make(good: String) -> Dictionary:
 	bag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var town := Kit.label(box, "", 16)
 	town.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_row.add_child(box)
-	TouchSizes.apply(box, _scale)
-	return {"box": box, "bag": bag, "town": town}
+	_row.add_child(both)
+	TouchSizes.apply(both, _scale)
+	return {"box": both, "line": line, "bag": bag, "town": town}
 
 func refresh(sim, text: float) -> void:
 	var stock: Dictionary = sim.inventory.stock_snapshot()
@@ -56,7 +65,8 @@ func refresh(sim, text: float) -> void:
 		_scale = text
 		TouchSizes.apply(self, text)
 	var place := 0
-	for good in Ledger.KINDS:
+	var chain := -1
+	for good in ProductionMap.by_chain():
 		var has := int(stock.get(good, 0))
 		var mine := int(cargo.get(good, 0))
 		if has + mine <= 0:
@@ -69,6 +79,10 @@ func refresh(sim, text: float) -> void:
 		place = _cells[good]["box"].get_index() + 1
 		var c: Dictionary = _cells[good]
 		c["box"].show()
+		# A thin line where the next chain begins: wood and what it becomes, scrap and what it becomes.
+		var mine_is := ProductionMap.chain_of(good)
+		c["line"].visible = chain >= 0 and mine_is != chain
+		chain = mine_is
 		c["town"].text = str(has)
 		c["town"].add_theme_color_override("font_color", Kit.TEXT if has > 0 else Kit.QUIET)
 		c["bag"].text = str(mine)

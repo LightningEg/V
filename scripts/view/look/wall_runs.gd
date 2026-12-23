@@ -6,7 +6,7 @@ const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Wall := preload("res://scripts/view/look/buildings/wall.gd")
 const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower"]
 ## How far a stretch stays from the middle of the cell it leaves: the thing standing there is that wide.
-const EDGE := {"wall": 0.32, "fire_tower": 0.6, "cannon_tower": 0.62}
+const EDGE := {"wall": 0.32, "guard_tower": 0.8, "fire_tower": 0.8, "cannon_tower": 0.8}
 const CELL := 2.0
 
 ## What the picture depends on.
@@ -14,26 +14,27 @@ static func key_of(buildings: Array) -> String:
 	var parts: PackedStringArray = []
 	for b in buildings:
 		if KINDS.has(b["kind"]):
-			parts.append("%s%s%d" % [str(b["kind"]).left(3), b["anchor"], int(b.get("level", 1))])
+			parts.append("%s%s%d.%d" % [str(b["kind"]).left(3), b["anchor"], int(b.get("level", 1)), int(b.get("base", 0))])
 	return "".join(parts)
+
+## What a piece is made of, 1 to 3: a tower is as good as the wall below it, a gate goes with whatever is beside it.
+static func _made_of(b: Dictionary) -> int:
+	if b["kind"] == "gate":
+		return 3
+	return clampi(int(b.get("level", 1) if b["kind"] == "wall" else b.get("base", 1)), 1, 3)
 
 ## `only`: the anchor of one piece, for the stretches that go down with it.
 static func build(buildings: Array, only: Variant = null) -> Mesh:
 	var at := {}
 	for b in buildings:
 		if KINDS.has(b["kind"]):
-			var cells := Vector2i(((b["rect"] as Rect2).size / CELL).ceil())
-			for x in cells.x: # a cannon tower fills four cells
-				for y in cells.y:
-					at[b["anchor"] + Vector2i(x, y)] = b
+			at[b["anchor"]] = b
 	if at.is_empty():
 		return null
 	var k := MeshKit.new()
 	for cell in at:
 		var b: Dictionary = at[cell]
 		var c: Vector2 = b["rect"].get_center()
-		if b["kind"] == "cannon_tower":
-			c += Vector2(cell - b["anchor"]) * CELL - Vector2(CELL, CELL) * 0.5
 		var level := clampi(int(b.get("level", 1)), 1, 3)
 		if b["kind"] == "gate" and (only == null or b["anchor"] == only):
 			var along_x: bool = at.has(cell + Vector2i(1, 0)) or at.has(cell - Vector2i(1, 0)) or not (at.has(cell + Vector2i(0, 1)) or at.has(cell - Vector2i(0, 1)))
@@ -42,13 +43,15 @@ static func build(buildings: Array, only: Variant = null) -> Mesh:
 			var next: Dictionary = at.get(cell + step, {})
 			if only != null and b["anchor"] != only and next.get("anchor") != only:
 				continue
-			if next.is_empty() or (b["kind"].ends_with("tower") and next["kind"].ends_with("tower")):
+			if next.is_empty():
 				continue
 			var way := Vector3(step.x, 0, step.y)
 			var from := float(EDGE.get(b["kind"], 0.72))
 			var to := CELL - float(EDGE.get(next["kind"], 0.72))
-			var low := mini(level if b["kind"] == "wall" else 3, clampi(int(next.get("level", 1)), 1, 3) if next["kind"] == "wall" else 3)
-			_run(k, Vector3(c.x, 0, c.y) + way * from, Vector3(c.x, 0, c.y) + way * to, low if b["kind"] == "wall" or next["kind"] == "wall" else mini(level, int(next.get("level", 1))))
+			var low := mini(_made_of(b), _made_of(next))
+			if b["kind"] == "gate" and next["kind"] == "gate":
+				low = mini(level, clampi(int(next.get("level", 1)), 1, 3))
+			_run(k, Vector3(c.x, 0, c.y) + way * from, Vector3(c.x, 0, c.y) + way * to, low)
 	return k.commit() if k.count > 0 else null
 
 static func _run(k: MeshKit, a: Vector3, b: Vector3, level: int) -> void:

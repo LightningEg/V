@@ -40,7 +40,7 @@ static func view(sim, way: Vector2i) -> Dictionary:
 	var town = sim.settlement
 	var pieces := _pieces(town)
 	var lanes := edge(town, way)
-	var depth := _depths(pieces, lanes, way)
+	var depth := _depths(town, pieces, lanes, way)
 	var free: Array = []
 	var stands: Array = []
 	var waits: Array = []
@@ -48,11 +48,12 @@ static func view(sim, way: Vector2i) -> Dictionary:
 	var gate := false
 	for lane in lanes:
 		var at: int = depth[lane["run"]]
-		var cell: Vector2i = lane["cell"] - way * at
+		var cell: Vector2i = lane["cell"]
 		var found := {}
-		for d in [at, at - 1, at + 1]:
-			if d >= 0 and found.is_empty():
-				found = pieces.get(lane["cell"] - way * d, {})
+		for d in [at, at - 1, at + 1, 0]:
+			# A piece further in counts unless it stands in the row of another side.
+			if d >= 0 and found.is_empty() and (d == 0 or not town.is_edge(cell - way * d)):
+				found = pieces.get(cell - way * d, {})
 		if not found.is_empty():
 			line.append(found["item"]["anchor"])
 			gate = gate or found["item"]["kind"] == "gate"
@@ -87,7 +88,7 @@ static func _pieces(town) -> Dictionary:
 	return out
 
 ## How deep in the land the line of each run stands: where most of its walls are now, else at the very edge.
-static func _depths(pieces: Dictionary, lanes: Array, way: Vector2i) -> Dictionary:
+static func _depths(town, pieces: Dictionary, lanes: Array, way: Vector2i) -> Dictionary:
 	var count := {}
 	for lane in lanes:
 		if not count.has(lane["run"]):
@@ -95,8 +96,9 @@ static func _depths(pieces: Dictionary, lanes: Array, way: Vector2i) -> Dictiona
 			count[lane["run"]].resize(Borders.DEPTH + 1)
 			count[lane["run"]].fill(0)
 		for d in Borders.DEPTH + 1:
-			var piece: Dictionary = pieces.get(lane["cell"] - way * d, {})
-			if not piece.is_empty() and piece["item"]["kind"] in Settlement.LINE_KINDS:
+			var c: Vector2i = lane["cell"] - way * d
+			var piece: Dictionary = pieces.get(c, {})
+			if not piece.is_empty() and (d == 0 or not town.is_edge(c)) and piece["item"]["kind"] in Settlement.LINE_KINDS:
 				count[lane["run"]][d] += 1
 	var out := {}
 	for run in count:
@@ -107,7 +109,7 @@ static func _depths(pieces: Dictionary, lanes: Array, way: Vector2i) -> Dictiona
 		out[run] = best
 	return out
 
-## The place with the shortest walk to the HQ, not at a corner and not beside a tower (its elbow room would close it).
+## The place with the shortest walk to the HQ, not at a corner and not beside a building (its elbow room would close it).
 static func _gate_place(town, free: Array, pieces: Dictionary, way: Vector2i) -> Vector2i:
 	var along := Vector2i(absi(way.y), absi(way.x))
 	var beside := func(c: Vector2i) -> int:
@@ -116,7 +118,7 @@ static func _gate_place(town, free: Array, pieces: Dictionary, way: Vector2i) ->
 			var next: Vector2i = c + along * d
 			if not town.owned.has(town.section_of(next)):
 				worst = 2
-			elif town.occupied.has(next) and not str(pieces.get(next, {}).get("item", {}).get("kind", "")) in Settlement.LINE_KINDS:
+			elif town.occupied.has(next) and pieces.get(next, {}).is_empty():
 				worst = 2
 		return worst
 	# On uneven land the part that lies furthest out: that is where people go.

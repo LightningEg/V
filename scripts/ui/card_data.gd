@@ -54,6 +54,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		_house(world, model, b)
 	elif str(BuildingInfo.spec(content, kind).get("role", "")) == "defence":
 		_defence(world, model, b, index)
+	if kind == "wall":
+		_on_wall(world, model, b)
 	var next_level := level + 1
 	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
@@ -220,6 +222,22 @@ static func _parts(model: Dictionary, sim, sid: String) -> void:
 		model["buttons"].append({"id": "parts", "caption": "Fit a part"})
 
 ## Wall, gate, tower: what is left of it, and what the tower shoots with.
+## What can go on top of this wall, each with its price: one tap.
+static func _on_wall(world, model: Dictionary, b: Dictionary) -> void:
+	var town = world.settlement
+	if str(town.occupied.get(b["anchor"], "")) != "wall" or town.site_at(b["anchor"]) >= 0:
+		return
+	for top in town.ON_WALL:
+		if not town.has_blueprint(top):
+			continue
+		var price: Dictionary = town.price(top, b["anchor"])
+		var words: PackedStringArray = []
+		for good in price:
+			words.append("%d %s" % [int(price[good]), Kit.words(str(good)).to_lower()])
+		model["tiles"].append({"id": "top_" + top, "icon": TOPS[top], "title": BuildingInfo.name_of(world.config["content"], top), "text": " · ".join(words.slice(0, 2)) + ("\n" + " · ".join(words.slice(2)) if words.size() > 2 else "")})
+
+const TOPS := {"gate": "door-open", "guard_tower": "crosshair", "fire_tower": "flame", "cannon_tower": "cannon"}
+
 static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> void:
 	var sim = world.sim
 	var most := roundi(sim.combat.building_most(b))

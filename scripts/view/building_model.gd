@@ -50,11 +50,11 @@ static func has_model(kind_id: String, level_id: int) -> bool:
 ## The authored footprint is measured from the model itself (rounded up to 2 m cells), so a 1x2 building authored
 ## with its long side as the front still fits a plot whose entry is on either the long or the short side: only
 ## rotations that fit the plot's proportions are used, and among those the one facing the entry best wins.
-static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i) -> Node3D:
+static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i, base: int = 0) -> Node3D:
 	var scene := _instance(path_for(kind_id, level_id))
 	var made := scene == null and MadeBuildings.has(kind_id)
 	if made:
-		scene = MadeBuildings.scene(kind_id, level_id, cells)
+		scene = MadeBuildings.scene(kind_id, level_id, cells, base)
 	if scene == null:
 		return null
 	var view := (load("res://scripts/view/building_model.gd") as GDScript).new() as Node3D
