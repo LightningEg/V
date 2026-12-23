@@ -61,7 +61,7 @@ func _begin(what: int) -> void:
 	_parts = []
 	var body: Node = world.get_node_or_null("HQ")
 	var nodes: Array = body.get_children().filter(func(n): return n is MeshInstance3D) if body != null else []
-	for path in ["HQRoof", "HQDetails", HqLook.ROOT + "/L1", HqLook.ROOT + "/L3"]:
+	for path in ["HQRoof", "HQDetails", HqLook.ROOT + "/L1", HqLook.ROOT + "/L2", HqLook.ROOT + "/L3"]:
 		nodes.append(world.get_node_or_null(path))
 	for node in nodes:
 		if node != null and node.visible:
@@ -121,7 +121,7 @@ func _settle(what: int) -> void:
 		for child in body.get_children():
 			if child is MeshInstance3D:
 				child.visible = false
-		for path in ["HQRoof", "HQDetails", HqLook.ROOT + "/L1", HqLook.ROOT + "/L3"]:
+		for path in ["HQRoof", "HQDetails", HqLook.ROOT + "/L1", HqLook.ROOT + "/L2", HqLook.ROOT + "/L3"]:
 			world.get_node(path).visible = false
 
 func _dust(amount: int, speed: float) -> void:

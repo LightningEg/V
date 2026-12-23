@@ -81,7 +81,7 @@ func bind(source: Unit, is_guard: bool, tall: float) -> void:
 func _ready() -> void:
 	var preset := "shambler"
 	if guard:
-		preset = "survivor_a" if unit.id % 2 == 0 else "survivor_b"
+		preset = "survivor_b" # no hat: every guard wears a helmet
 	figure = ActorModel.create(self, preset, height, 0.0) as ActorModel
 	if figure == null:
 		return

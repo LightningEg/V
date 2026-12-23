@@ -3551,8 +3551,11 @@ func _rebuild_risk_markers() -> void:
 		node.position=risk.sites[i]
 		risk_root.add_child(node)
 		var color:=Color("#d8bc76")
-		_disk(node,"Site",1.5,Vector3(0,0.06,0),Color(color,0.65))
-		_box(node,"Marker",Vector3(0.75,0.8,0.75),Vector3(0,0.4,0),color)
+		_disk(node,"Site",1.5,Vector3(0,0.06,0),Color(color,0.35))
+		var kit:=WorldProps.MeshKit.new()
+		WorldProps.Things.crate(kit,Vector3(0,0,0),0.72,WorldProps.Round.paint(["#d0a05e","#5f9a86","#c8452f"][i%3]),0.3)
+		WorldProps.Things.sack(kit,Vector3(0.72,0,0.2),0.26,WorldProps.Round.paint("#dcc08a"),WorldProps.Round.paint("#8d5f3c"))
+		node.add_child(kit.instance("Marker"))
 		var label:=Label3D.new()
 		label.name="Caption"
 		label.text=Threats.SITE_NAMES[i]

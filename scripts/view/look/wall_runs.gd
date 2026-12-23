@@ -2,6 +2,8 @@ extends RefCounted
 ## The stretches between neighbouring walls, gates and towers, and the gates themselves, drawn as ONE mesh for
 ## the whole town: made anew only when one of them changes. View only.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
+const Round := preload("res://scripts/view/look/round_kit.gd")
+const Things := preload("res://scripts/view/look/soft_things.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Wall := preload("res://scripts/view/look/buildings/wall.gd")
 const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower"]
@@ -63,13 +65,14 @@ static func _run(k: MeshKit, a: Vector3, b: Vector3, level: int) -> void:
 	var h: float = Wall.HEIGHT[level - 1]
 	match level:
 		1:
-			var logs := maxi(2, roundi(long / 0.3))
+			var logs := maxi(2, roundi(long / 0.34))
 			for i in logs:
 				var p := a + way * ((float(i) + 0.5) / logs)
-				var tall := h - 0.06 * float((i * 7) % 3)
-				k.post(p, 0.15, tall, Pal.color("wood").darkened(0.08 * float(i % 3)))
-				k.cylinder(Transform3D(Basis(), p + Vector3(0, tall + 0.1, 0)), 0.15, 0.02, 0.2, Pal.color("wood_light"), 6)
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.62, 0)), Vector3(long, 0.1, 0.4), Pal.color("wood_dark"))
+				Things.pale(k, p, 0.18, h - 0.05 * float((i * 7) % 3), 0.09 * float(i % 3))
+			var side := way.normalized().cross(Vector3.UP) * 0.17
+			for y in [0.42, 0.95]:
+				for s in [-1.0, 1.0]:
+					Round.beam(k, a + Vector3(0, y, 0) + side * s, b + Vector3(0, y, 0) + side * s, 0.045, Round.paint("#d8c08a"), 5)
 		2:
 			k.box(Transform3D(basis, mid + Vector3(0, h * 0.44, 0)), Vector3(long, h * 0.88, 0.44), Wall.BRICK.lightened(0.04))
 			k.box(Transform3D(basis, mid + Vector3(0, 0.1, 0)), Vector3(long, 0.2, 0.56), Pal.color("concrete_light").darkened(0.2))
@@ -79,18 +82,8 @@ static func _run(k: MeshKit, a: Vector3, b: Vector3, level: int) -> void:
 			k.box(Transform3D(basis, mid + Vector3(0, h * 0.94, 0)), Vector3(long, 0.1, 0.58), Pal.color("storage_bluegrey"))
 			k.box(Transform3D(basis, mid + Vector3(0, h * 0.5, 0)), Vector3(long, 0.16, 0.54), Pal.color("storage_bluegrey").darkened(0.15))
 
-## Two posts, a beam with a banner and two leaves that stand open. The way through runs along local Z.
+## The way through runs along local Z.
 static func _gate(k: MeshKit, at: Vector3, yaw: float, level: int) -> void:
-	var turn := Transform3D(Basis(Vector3.UP, yaw), at)
-	var post: Color = [Pal.color("wood"), Wall.BRICK, Pal.color("concrete")][level - 1]
-	var beam: Color = [Pal.color("wood_dark"), Pal.color("concrete_light").darkened(0.12), Pal.color("storage_bluegrey")][level - 1]
-	var leaf: Color = [Pal.color("wood_light").darkened(0.08), Pal.color("wood"), Pal.color("storage_bluegrey").darkened(0.12)][level - 1]
-	var h: float = [2.0, 2.15, 2.35][level - 1]
-	for sx in [-1.0, 1.0]:
-		k.box(turn * Transform3D(Basis(), Vector3(sx * 0.76, h * 0.5, 0)), Vector3(0.28, h, 0.34), post)
-		k.box(turn * Transform3D(Basis(), Vector3(sx * 0.76, h + 0.08, 0)), Vector3(0.4, 0.16, 0.46), beam)
-		# An open leaf, turned outward.
-		k.box(turn * Transform3D(Basis(Vector3.UP, sx * 1.15), Vector3(sx * 0.5, 0.72, 0.42)), Vector3(0.66, 1.24, 0.08), leaf)
-		k.box(turn * Transform3D(Basis(Vector3.UP, sx * 1.15), Vector3(sx * 0.5, 0.72, 0.42)), Vector3(0.7, 0.1, 0.12), beam)
-	k.box(turn * Transform3D(Basis(), Vector3(0, h - 0.06, 0)), Vector3(1.4, 0.2, 0.22), beam)
-	k.box(turn * Transform3D(Basis(), Vector3(0, h - 0.32, 0.12)), Vector3(0.36, 0.4, 0.04), Pal.color("lamp_yellow"))
+	k.frame = Transform3D(Basis(Vector3.UP, yaw), at)
+	Things.gate(k, level, [2.0, 2.15, 2.35][level - 1])
+	k.frame = Transform3D.IDENTITY

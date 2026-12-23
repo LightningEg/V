@@ -4,18 +4,13 @@ extends Node3D
 ## editor imports stay error-free. If a model cannot load, callers fall back to the
 ## procedural figure (`field_art.gd`).
 const ROOT := "res://assets/models/characters/presets/"
+const SoftLook := preload("res://scripts/view/look/soft_look.gd")
 const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const AttackLayer := preload("res://scripts/view/attack_layer.gd")
 const FoePose := preload("res://scripts/view/foe_pose.gd")
 const MATERIALS := {
 	"palette": "res://assets/look/materials/palette_people.tres",
 	"palette_emissive": "res://assets/materials/palette_emissive.tres",
-	"shadow": "res://assets/materials/shadow.tres",
-}
-## Infected skip the rim light: it washed their grey skin to white in-engine; purple must carry the read.
-const INFECTED_MATERIALS := {
-	"palette": "res://assets/look/materials/palette_infected.tres",
-	"palette_emissive": "res://assets/look/materials/palette_infected.tres",
 	"shadow": "res://assets/materials/shadow.tres",
 }
 ## Each kind of infected has its own skin, so one glance tells the fast from the heavy.
@@ -66,7 +61,9 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 	view.scale_factor = scale_value
 	view.add_child(scene)
 	parent.add_child(view)
-	_apply_materials(scene, INFECTED_MATERIALS if kind.begins_with("shambler") else MATERIALS)
+	for shown in scene.find_children("*_figure", "MeshInstance3D", true, false):
+		shown.material_override = SoftLook.people()
+	_put_spot(scene, kind)
 	view.player = scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if view.player != null:
 		for name in LOOPING:
@@ -78,58 +75,6 @@ static func create(parent: Node3D, kind: String, height: float, base_y: float) -
 		view.add_to_group(CROWD)
 		view.shade(view)
 	return view
-
-## The six body parts of a preset become one skinned mesh: 3 draw calls a figure instead of 13.
-static func _one_mesh(scene: Node3D, kind: String) -> void:
-	var parts: Array = scene.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.skin != null and m.mesh != null)
-	if parts.size() < 2:
-		return
-	var by_material := {}
-	for part in parts:
-		for i in part.mesh.get_surface_count():
-			var material: Material = part.mesh.surface_get_material(i)
-			var key := material.resource_name if material != null else ""
-			if not by_material.has(key):
-				by_material[key] = {"material": material, "arrays": []}
-			by_material[key]["arrays"].append(part.mesh.surface_get_arrays(i))
-	var mesh := ArrayMesh.new()
-	for key in by_material:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _shared_corners(_join(by_material[key]["arrays"])))
-		mesh.surface_set_material(mesh.get_surface_count() - 1, by_material[key]["material"])
-	parts[0].mesh = mesh
-	parts[0].name = kind + "_figure"
-	for part in parts.slice(1):
-		part.get_parent().remove_child(part)
-		part.free()
-
-## Corners that are the same in everything are kept once: the bones move every corner of every figure in every frame.
-static func _shared_corners(arrays: Array) -> Array:
-	var tool := SurfaceTool.new()
-	tool.create_from_arrays(arrays)
-	tool.deindex()
-	tool.index()
-	return tool.commit_to_arrays()
-
-static func _join(list: Array) -> Array:
-	var out: Array = []
-	out.resize(Mesh.ARRAY_MAX)
-	var offset := 0
-	for arrays in list:
-		for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
-			if arrays[channel] == null:
-				continue
-			if out[channel] == null:
-				out[channel] = arrays[channel].duplicate()
-			else:
-				out[channel].append_array(arrays[channel])
-		var indices := PackedInt32Array()
-		if out[Mesh.ARRAY_INDEX] != null:
-			indices = out[Mesh.ARRAY_INDEX]
-		for i in arrays[Mesh.ARRAY_INDEX]:
-			indices.append(i + offset)
-		out[Mesh.ARRAY_INDEX] = indices
-		offset += arrays[Mesh.ARRAY_VERTEX].size()
-	return out
 
 var _layer: AttackLayer
 ## The upper-body layer (made on first use).
@@ -356,7 +301,6 @@ static func _instance(path: String) -> Node3D:
 			var state := GLTFState.new()
 			if document.append_from_file(path, state) == OK:
 				var made := document.generate_scene(state) as Node3D
-				_one_mesh(made, path.get_file().get_basename())
 				var packed := PackedScene.new()
 				if packed.pack(made) == OK:
 					_parsed[path] = packed
@@ -370,37 +314,33 @@ static func _material(name: String, table: Dictionary = MATERIALS) -> Material:
 		_materials[path] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 	return _materials[path]
 
-static var _skins: Dictionary = {} # kind -> [mesh, material]
 func skin(kind: String) -> void:
-	if not INFECTED_TINT.has(kind):
+	if kind == "walker" or not INFECTED_TINT.has(kind):
 		return
 	for shown in find_children("*_figure", "MeshInstance3D", true, false):
-		if not _skins.has(kind):
-			_skins[kind] = _tinted(shown.mesh, INFECTED_TINT[kind])
-		shown.mesh = _skins[kind][0]
-		shown.set_surface_override_material(0, _skins[kind][1])
+		shown.material_override = SoftLook.people(INFECTED_TINT[kind])
 
-## Skin and the lumps on it, a little lighter, in one draw call: the colour of a corner says which it is.
-static func _tinted(source: Mesh, tint: Color) -> Array:
-	var made := (load(INFECTED_MATERIALS["palette"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	made.albedo_color = tint * 1.4
-	made.vertex_color_use_as_albedo = true
-	made.emission_enabled = true # a little light of their own: nobody is a black shape in the shade or at night
-	made.emission = tint.clamp() * 0.11
-	var skin_shade := Color.WHITE / 1.4 # this renderer mixes the colours as they are written
-	var parts: Array = []
-	for i in source.get_surface_count():
-		var arrays := source.surface_get_arrays(i)
-		var material := source.surface_get_material(i)
-		var colors := PackedColorArray()
-		colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
-		colors.fill(Color.WHITE if material != null and material.resource_name == "palette_emissive" else skin_shade)
-		arrays[Mesh.ARRAY_COLOR] = colors
-		parts.append(arrays)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _join(parts))
-	mesh.surface_set_material(0, made)
-	return [mesh, made]
+## The round shadow under the feet.
+static var _disc: ArrayMesh
+static func _put_spot(scene: Node3D, kind: String) -> void:
+	if _disc == null:
+		var points := PackedVector3Array([Vector3.ZERO])
+		var corners := PackedInt32Array()
+		for i in 14:
+			points.append(Vector3(cos(TAU * i / 14.0), 0, sin(TAU * i / 14.0)) * 0.4)
+			corners.append_array([0, 1 + i, 1 + (i + 1) % 14])
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_INDEX] = corners
+		_disc = ArrayMesh.new()
+		_disc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_disc.surface_set_material(0, _material("shadow"))
+	var spot := MeshInstance3D.new()
+	spot.name = kind + "_shadow"
+	spot.mesh = _disc
+	spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scene.add_child(spot)
 
 static func _apply_materials(node: Node, table: Dictionary = MATERIALS) -> void:
 	if node is MeshInstance3D:

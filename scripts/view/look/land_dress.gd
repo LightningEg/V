@@ -1,9 +1,10 @@
 extends RefCounted
 ## What lies about on each kind of land (owner, 2026-12-23: "rethink and polish the different lands"): fallen logs and
 ## toadstools in the woods, tyres and rusty plates between the scrap, hay and old fence on farmland, flat stones on
-## open land. One batch (MultiMesh) per thing for the whole valley. Looks only: nothing here blocks, and a thing gives
+## open land. One batch (MultiMesh) for each thing on each land, so only what is in the picture is drawn. Looks only: nothing here blocks, and a thing gives
 ## way to a building. All shapes are original, made in code.
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
+const Round = preload("res://scripts/view/look/round_kit.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const THINGS := {"forest": ["log", "toadstool"], "scrap": ["tyre", "plate"], "farm": ["hay", "fence"], "open": ["slab", "cairn"]}
 const EACH := 5
@@ -15,7 +16,7 @@ const STONE := Color("#9a968a")
 static var _meshes := {}
 var root: Node3D
 var _at := -1
-## thing -> [[place, cell]] in the order of its batch.
+## thing and land -> [[place, cell]] in the order of its batch.
 var _places := {}
 
 ## Anew for the land of this run.
@@ -35,16 +36,18 @@ func build(world) -> void:
 		rng.seed = hash([town.land.number, "dress", s])
 		var rect: Rect2 = Valley.section_rect(s).grow(-EDGE)
 		for thing in THINGS.get(town.land.type_of(s), []):
-			if not _places.has(thing):
-				_places[thing] = []
+			var batch := "%s_%d_%d" % [thing, s.x, s.y]
+			_places[batch] = []
 			for i in EACH:
 				var p := Vector3(rng.randf_range(rect.position.x, rect.end.x), 0.03, rng.randf_range(rect.position.y, rect.end.y))
 				var size := rng.randf_range(0.8, 1.2)
-				_places[thing].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), p), town.cell_at(p)])
+				_places[batch].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), p), town.cell_at(p)])
 	for thing in _places:
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = _mesh(thing)
+		many.mesh = _mesh(thing.get_slice("_", 0))
+		var land: Rect2 = Valley.section_rect(Vector2i(int(thing.get_slice("_", 1)), int(thing.get_slice("_", 2))))
+		many.custom_aabb = AABB(Vector3(land.position.x, 0, land.position.y), Vector3(land.size.x, 1.2, land.size.y))
 		many.instance_count = _places[thing].size()
 		var view := MultiMeshInstance3D.new()
 		view.name = thing
@@ -87,9 +90,7 @@ static func _mesh(thing: String) -> Mesh:
 					k.post(row[0], 0.045 * row[1], 0.18 * row[1], Color("#eadfc6"), 5)
 					k.cylinder(Transform3D(Basis(), row[0] + Vector3(0, 0.23 * row[1], 0)), 0.15 * row[1], 0.04 * row[1], 0.11 * row[1], Color("#c8543f"), 7)
 			"tyre":
-				for i in 8:
-					var a := TAU * i / 8.0
-					k.block(Vector3(cos(a) * 0.3, 0.1, sin(a) * 0.3), Vector3(0.16, 0.2, 0.27), Color("#38383a"), -a)
+				Round.tyre(k, Transform3D(Basis(), Vector3(0, 0.12, 0)), 0.4, 0.24, Round.paint("#474747"), Color(0, 0, 0, 0))
 			"plate":
 				k.box(Transform3D(Basis.from_euler(Vector3(0.06, 0.3, 0.04)), Vector3(0, 0.05, 0)), Vector3(0.9, 0.04, 0.6), RUST)
 				k.box(Transform3D(Basis.from_euler(Vector3(-0.1, 1.2, 0.12)), Vector3(0.35, 0.1, 0.2)), Vector3(0.55, 0.04, 0.34), Color("#5f6466"))

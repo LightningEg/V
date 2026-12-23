@@ -1,5 +1,5 @@
 extends Node3D
-## Building view from the art pipeline (`assets/models/buildings/<kind>_l<level>.glb`, `<kind>_site_frame.glb`).
+## A building: drawn in code (look/made_buildings.gd) or, for the few kinds without a script, from a file (`assets/models/buildings/<kind>_l<level>.glb`, `<kind>_site_frame.glb`).
 ## Same runtime-GLTF approach as `actor_model.gd` (importer "keep"), shared .tres materials per surface.
 ## Purely visual: collision, footprint and access stay with the existing building code. If no model exists for a
 ## kind/level, `create()` returns null and callers keep the procedural box look.
@@ -56,10 +56,8 @@ static func has_model(kind_id: String, level_id: int) -> bool:
 ## with its long side as the front still fits a plot whose entry is on either the long or the short side: only
 ## rotations that fit the plot's proportions are used, and among those the one facing the entry best wins.
 static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i, base: int = 0) -> Node3D:
-	var scene := _instance(path_for(kind_id, level_id))
-	var made := scene == null and MadeBuildings.has(kind_id)
-	if made:
-		scene = MadeBuildings.scene(kind_id, level_id, cells, base)
+	var made := MadeBuildings.has(kind_id)
+	var scene := MadeBuildings.scene(kind_id, level_id, cells, base) if made else _instance(path_for(kind_id, level_id))
 	if scene == null:
 		return null
 	var view := (load("res://scripts/view/building_model.gd") as GDScript).new() as Node3D
@@ -180,12 +178,14 @@ func _add_pennants(many: int, top: float, size: Vector2) -> void:
 
 ## Reads one model ahead: [kind, level, cells] or [path]. False when that cost nothing (known already, or no file).
 static func warm(row: Array) -> bool:
+	if row.size() == 3 and MadeBuildings.has(row[0]):
+		var known := MadeBuildings._made.size()
+		MadeBuildings.made(row[0], row[1], row[2])
+		return MadeBuildings._made.size() > known
 	var path: String = row[0] if row.size() == 1 else path_for(row[0], row[1])
 	if _parsed.has(path):
 		return false
 	var scene := _instance(path)
-	if scene == null and row.size() == 3 and MadeBuildings.has(row[0]):
-		scene = MadeBuildings.scene(row[0], row[1], row[2])
 	if scene == null:
 		return false
 	scene.free()

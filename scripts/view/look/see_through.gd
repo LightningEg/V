@@ -3,6 +3,7 @@ extends RefCounted
 ## that hide the nearest attackers. (Trees: resource_field_view.gd.) View only.
 ## GL Compatibility ignores GeometryInstance3D.transparency, so the meshes borrow a transparent copy of
 ## their (shared) materials; there are only about eight of those in the whole game.
+const SoftLook := preload("res://scripts/view/look/soft_look.gd")
 const ALPHA := 0.28
 const HERO_TOP := 1.4
 ## Metres hidden behind one metre of height at the follow camera's 50 degree pitch.
@@ -115,6 +116,9 @@ func _restore(index: int) -> void:
 	_shown.erase(index)
 
 static func _copy(from: Material) -> Material:
+	var soft := SoftLook.ghost(from, ALPHA)
+	if soft != null:
+		return soft
 	if not from is BaseMaterial3D:
 		return from
 	if not _copies.has(from):

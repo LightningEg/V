@@ -124,7 +124,10 @@ Logs, toadstools, tyres, plates, hay, fences, flat stones and cairns (`scripts/v
 ### 2026-12-23 · Lumber Yard and Scrap Yard
 Original, made in code (`scripts/view/look/round_kit.gd`, `buildings/lumber_yard.gd`, `buildings/scrap_yard.gd`).
 
-### 2026-12-23 · Art sample (not in the game yet)
+### 2026-12-23 · The rounded look is in the game
+The sample below moved into the game: people in `assets/models/characters/presets/`, plants in `assets/models/plants/`, generators in `tools/assets/` (`make_people.py`, `make_plants.py`, `soft_shapes.py`). The older bodies are kept in `assets/models/characters/source/` (`.gdignore`, not in the build): the generator takes rig and clips from them. 84 files of old building models were deleted; list and licences in `assets/models/LICENSES_new_look.md`.
+
+### 2026-12-23 · Art sample (as it was made)
 Bodies, plants, buildings and ground are original, made by the scripts in `tools/art_sample/`. Rig and clips are our KayKit files (CC0). Details in `assets/models/sample/LICENSES.md`.
 
 ### 2026-12-23 — raiders' camp and rim towns
