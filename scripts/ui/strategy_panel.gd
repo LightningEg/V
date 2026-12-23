@@ -150,7 +150,7 @@ func _ready() -> void:
 	_label(more_box,"Pick a spot by hand",17)
 	section_picker=OptionButton.new()
 	section_picker.custom_minimum_size.y=46
-	# Phase A: the land picker covers the whole valley (6 x 6); unexplored land shows "?".
+	# Phase A: the land picker covers the whole valley (8 x 8); unexplored land shows "?".
 	var all_sections: Array=Valley.all_sections()
 	for section in all_sections:
 		section_picker.add_item(str(section))

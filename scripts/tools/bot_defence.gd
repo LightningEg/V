@@ -91,7 +91,7 @@ func _place(sim, kind: String, near: Vector3) -> void:
 	if not sim.settlement.has_blueprint(kind) or cost.keys().any(func(good): return sim.inventory.available(good) < int(cost[good])):
 		return
 	var cell: Vector2i = bot.get_ref()._find_cell(sim, kind, near)
-	if cell.x >= 0 and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
+	if cell != Vector2i(-1, -1) and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
 		bot.get_ref().log.append("%.1f min: placed %s (defence)" % [sim.clock.seconds() / 60.0, kind])
 
 ## Go for the nearest attacker; hurt badly, go back to HQ.

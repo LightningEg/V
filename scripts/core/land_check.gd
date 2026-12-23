@@ -1,6 +1,7 @@
 extends RefCounted
 ## Checks data/land.json (the lands of a run, their special places, what you arrive with) when the game loads.
 const Combat = preload("res://scripts/core/combat_check.gd")
+const Valley = preload("res://scripts/core/valley.gd")
 const TYPES := ["forest", "scrap", "farm", "open"]
 const TAGS := ["farmland", "meadow", "hills"]
 const WHOLE := {"wood": 40, "scrap": 40, "food": 40, "store": 200}
@@ -34,8 +35,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	var seen := {}
 	var pool := {}
 	for r in data["regions"]:
-		if not r is Dictionary or not _words(r, ["id", "name", "text"]) or seen.has(r["id"]) or not r.get("type") in TYPES or not str(r["id"]).left(2) in ["h_", "o_"]:
-			return "land.regions: id (h_ at home, o_ further out), name, type and text"
+		if not r is Dictionary or not _words(r, ["id", "name", "text"]) or seen.has(r["id"]) or not r.get("type") in TYPES or not str(r["id"]).left(2) in ["h_", "o_", "r_"]:
+			return "land.regions: id (h_ at home, o_ further out, r_ in the outermost ring), name, type and text"
 		seen[r["id"]] = true
 		if not r.get("tags", []).all(func(tag): return TAGS.has(tag)) or not r.get("bonus", "wood") in ["wood", "scrap", "food"]:
 			return "land.regions.%s: tags and bonus" % r["id"]
@@ -53,16 +54,24 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "land.home_mixes: forest, scrap and farm of the 8 sections round HQ, one open at least"
 		if pool.get("h_forest+", 0) < 1 or pool.get("h_scrap+", 0) < 1 or pool.get("h_forest", 0) < mix["forest"] - 1 or pool.get("h_scrap", 0) < mix["scrap"] - 1 or pool.get("h_farm", 0) < mix["farm"] or pool.get("h_open stony", 0) < 1 or pool.get("h_open", 0) - pool.get("h_open stony", 0) < 7 - mix["forest"] - mix["scrap"] - mix["farm"]:
 			return "land.regions: too few home sections"
-	var least := 0
-	var most := 0
+	for part in [["outer", "o_", Valley.old_sections().size() - 9], ["rim", "r_", Valley.new_sections().size()]]:
+		var least := 0
+		var most := 0
+		var lands: int = part[2]
+		for type in TYPES:
+			var span: Variant = data[part[0]].get(type) if data.get(part[0]) is Dictionary else null
+			if not span is Array or span.size() != 2 or not Combat._num(span[0], 1, lands) or not Combat._num(span[1], span[0], lands) or pool.get(part[1] + type, 0) < span[1]:
+				return "land.%s.%s: least and most, with a region for each" % [part[0], type]
+			least += int(span[0])
+			most += int(span[1])
+		if least > lands or most < lands or pool.get(part[1] + "open stony", 0) < 2:
+			return "land.%s: %d sections, two stony open ones at least" % [part[0], lands]
+	if not data.get("rim_finds") is Dictionary or not Combat._num(data.get("rim_regrow"), 1, 4) or not Combat._num(data.get("places_rim"), 0, 6):
+		return "land: rim_finds, rim_regrow and places_rim"
 	for type in TYPES:
-		var span: Variant = data["outer"].get(type)
-		if not span is Array or span.size() != 2 or not Combat._num(span[0], 1, 27) or not Combat._num(span[1], span[0], 27) or pool.get("o_" + type, 0) < span[1]:
-			return "land.outer.%s: least and most, with a region for each" % type
-		least += int(span[0])
-		most += int(span[1])
-	if least > 27 or most < 27 or pool.get("o_open stony", 0) < 2:
-		return "land.outer: 27 sections, two stony open ones at least"
+		var finds: Variant = data["rim_finds"].get(type)
+		if not finds is Dictionary or not finds.keys().all(func(good): return goods.has(good) and goods[good]["ledger"] and Combat._num(finds[good], 0.0001, 0.2)):
+			return "land.rim_finds.%s: goods and how often" % type
 	for id in data["places"]:
 		var p: Variant = data["places"][id]
 		if not p is Dictionary or not _words(p, ["name", "icon", "text"]) or not p.get("when") in ["own", "find"] or not p.get("types") is Array or p["types"].is_empty() or not p["types"].all(func(type): return TYPES.has(type)):

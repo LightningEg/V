@@ -14,6 +14,10 @@ const MAP_CARDS := ["section", "village", "nest", "goal", "no_room"]
 const NoRoom = preload("res://scripts/ui/no_room.gd")
 ## How near (m) a tap must be to a nest's centre or a village's post to pick it.
 const PICK_RADIUS := 4.0
+## The Map never opens narrower than this (m), and leaves this much of the screen (px) to the bars above and below.
+const WIDE := 46.0
+const MAP_TOP := 130.0
+const MAP_BOTTOM := 260.0
 
 func setup(world) -> void:
 	var layer := MapLayer.new()
@@ -42,10 +46,25 @@ func toggle(world) -> void:
 			world.hud.close_menu()
 		if world.management_open:
 			world.set_management(false)
-		# The mini map already shows 48 m, so the Map opens at its widest.
-		world.overview.size = world.overview.max_size()
 		set_overview(world, true, true)
+		_show_known(world)
 	world._update_hud()
+
+## The Map opens on the land you have seen with one land more around it, so the signs are as big as they can be;
+## fingers together shows the whole valley.
+func _show_known(world) -> void:
+	if not world.overview.active:
+		return
+	var seen: Rect2 = Valley.section_rect(Vector2i(1, 1))
+	for s in Valley.all_sections():
+		if world.settlement.is_revealed(s):
+			seen = seen.merge(Valley.section_rect(s))
+	seen = seen.grow(Valley.SECTION_SIZE)
+	var screen: Vector2 = world.get_viewport().get_visible_rect().size
+	var high: float = maxf(screen.y - MAP_TOP - MAP_BOTTOM, 200.0) / screen.x
+	world.overview.size = clampf(maxf(seen.size.x, seen.size.y / high) + 4.0, WIDE, world.overview.max_size())
+	var middle := seen.get_center()
+	world.overview.focus = Vector3(middle.x, 0.0, middle.y + (MAP_BOTTOM - MAP_TOP) * 0.5 * world.overview.size / screen.x)
 
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func update_camera(world, delta: float = -1.0) -> void:

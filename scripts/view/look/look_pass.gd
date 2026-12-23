@@ -3,6 +3,7 @@ extends RefCounted
 ## region tints, quiet grid lines, ground scatter and icon bubbles. No gameplay effect.
 ## Hook (bootstrap_world.gd, after display_profile.apply(self)):  LookPass.install(self)
 ## Tune the numbers in this file; nothing else needs to change.
+const Valley := preload("res://scripts/core/valley.gd")
 const Scatter := preload("res://scripts/view/look/scatter.gd")
 const Bubbles := preload("res://scripts/view/look/label_bubbles.gd")
 const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
@@ -24,6 +25,9 @@ uniform float worn = 0.0;
 // One point per section of the valley: what kind of land it is (alpha = how strong).
 uniform sampler2D land : source_color, filter_nearest, repeat_disable;
 uniform float land_mix = 0.0;
+// Metres from the edge of the valley to the origin, and lands in a row (Valley).
+uniform float land_from = 56.0;
+uniform float land_across = 8.0;
 // The same points: which type it is (red: 0 woods, 1/3 scrap, 2/3 farm, 1 open).
 uniform sampler2D land_type : filter_nearest, repeat_disable;
 uniform float winter = 0.0;
@@ -41,13 +45,13 @@ void fragment(){
 	c = mix(c, dirt, clamp(bare * 0.6 + worn * (0.55 + 0.45 * mid), 0.0, 1.0));
 	// A region's colour fades out in a ragged band towards the edge of its 16 m tile: no ruler-straight seams.
 	if (land_mix > 0.0) {
-		vec2 tile = (p + 40.0) / 16.0;
+		vec2 tile = (p + land_from) / 16.0;
 		vec2 local = abs(fract(tile) - 0.5) * 16.0;
 		float inside = 8.0 - max(local.x, local.y);
-		vec4 tint = textureLod(land, tile / 6.0, 0.0);
+		vec4 tint = textureLod(land, tile / land_across, 0.0);
 		float here = land_mix * smoothstep(0.3, 3.4, inside + 3.0 * (big - 0.5) + 1.6 * (mid - 0.5));
 		vec3 soil = tint.rgb * (0.72 + 0.56 * mid);
-		float type = textureLod(land_type, tile / 6.0, 0.0).r * 3.0;
+		float type = textureLod(land_type, tile / land_across, 0.0).r * 3.0;
 		if (type < 0.5) { // needles and moss in soft patches
 			soil = mix(soil, vec3(0.36, 0.25, 0.14), 0.55 * smoothstep(0.50, 0.70, fbm(p * 0.45 + 3.0)));
 		} else if (type < 1.5) { // gravel, and dark spots of oil
@@ -102,7 +106,7 @@ static func _ground_material(world: Node, worn: float = 0.0) -> ShaderMaterial:
 	world.get_meta("ground_materials").append(mat)
 	return mat
 
-## The colours of the land, a picture of 6 x 6 points: the ground is drawn once, with no tile per section on top.
+## The colours of the land, a picture of one point per section: the ground is drawn once, with no tile per section on top.
 static func paint_land(world: Node, colours: Image, types: Image) -> void:
 	if not world.has_meta("valley_ground"):
 		return
@@ -111,6 +115,8 @@ static func paint_land(world: Node, colours: Image, types: Image) -> void:
 	for row in [["valley_ground", 1.0], ["own_land", 0.8]]:
 		if world.has_meta(row[0]):
 			var mat: ShaderMaterial = world.get_meta(row[0])
+			mat.set_shader_parameter("land_from", -Valley.WORLD_MIN)
+			mat.set_shader_parameter("land_across", float(colours.get_width()))
 			mat.set_shader_parameter("land", pictures[0])
 			mat.set_shader_parameter("land_type", pictures[1])
 			mat.set_shader_parameter("land_mix", row[1])

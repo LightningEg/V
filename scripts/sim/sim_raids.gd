@@ -9,6 +9,11 @@ extends RefCounted
 ## get eaten. So the enemy's goal in this game is to balance my growth"): the land you own is what makes a wave
 ## strong, land claimed a few minutes ago counts most, time only a little. Every claim also draws a group to the new
 ## land, and with more land the groups are larger and come more often. Who stays small is left nearly alone.
+## The further out the land the more it draws (owner, 2026-12-23: "Bigger and more dangerous"): land in the rim
+## (Valley.depth 2 and 3) counts as more than one, and more again while it is fresh. Home and the ring round it count
+## as they always did.
+## STRAYS: while the hero walks on wild rim land, one to three wander up to him now and then; away from there they
+## lose him and turn back. They never come to the town.
 ## THE WAVE: rare, stronger with the land; side, strength and time are known long before. They come from one
 ## side of the player's land, go for the nearest building and break what is in their way (sim_combat). "Bring them
 ## now" calls it early for coins. Owner, 2026-12-23 ("Do all"): it comes in two or three pushes with a short breath
@@ -76,13 +81,14 @@ func about() -> bool:
 func alive() -> int:
 	return queue.size() + units.filter(func(u): return u.is_alive() and not u.band).size()
 
-## When land was claimed lately, by this clock.
+## When land was claimed lately, by this clock (land in the rim more than once).
 var claims: Array = []
 
 func town_grew(section: Vector2i) -> void:
 	if not enabled:
 		return
-	claims.append(clock)
+	for i in _fresh(section):
+		claims.append(clock)
 	claims = claims.filter(func(at): return clock - at < float(rules()["fresh_seconds"])).slice(-36)
 	if clock < float(rules()["bands"]["first"]) - float(rules()["bands"]["after_claim"]):
 		return
@@ -93,18 +99,32 @@ func town_grew(section: Vector2i) -> void:
 ## Where the next group comes from when a claim drew it, "" else.
 var band_side := ""
 
-## What the town draws at that time, before luck. `more`: with so many lands claimed right now on top.
-func drawn_at(seconds: float, more: int = 0) -> float:
+## How many ordinary lands one counts for, and how many fresh ones in its first minutes.
+func _weight(section: Vector2i) -> float:
+	var deep := Valley.depth(section)
+	return float(rules()["rim_land"][deep - 2]) if deep >= 2 else 1.0
+
+func _fresh(section: Vector2i) -> int:
+	var deep := Valley.depth(section)
+	return int(rules()["rim_fresh"][deep - 2]) if deep >= 2 else 1
+
+## What the town draws at that time, before luck. `more`: lands claimed right now on top.
+func drawn_at(seconds: float, more: Array = []) -> float:
 	var m := maxf(0.0, seconds - float(rules()["first"])) / 60.0
-	var lands := float(sim.settlement.owned.size() - 1 + more)
-	var fresh := float(more)
+	var lands := -1.0
+	for s in sim.settlement.owned:
+		lands += _weight(s)
+	var fresh := 0.0
+	for s in more:
+		lands += _weight(s)
+		fresh += _fresh(s)
 	for at in claims:
 		fresh += clampf(1.0 - (seconds - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
 	return float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * fresh
 
 ## So much stronger they get for one land more, in ordinary attackers.
-func price_of_land() -> int:
-	return maxi(1, roundi(drawn_at(clock, 1) - drawn_at(clock)))
+func price_of_land(section: Vector2i) -> int:
+	return maxi(1, roundi(drawn_at(clock, [section]) - drawn_at(clock)))
 
 ## Strength of an attack that comes when the clock stands at `seconds`.
 func points_at(seconds: float) -> int:
@@ -221,6 +241,7 @@ func step(delta: float) -> void:
 		return
 	clock += delta
 	_step_bands(delta)
+	_step_strays(delta)
 	if not here():
 		wait -= delta
 		if wait <= 0.0:
@@ -437,6 +458,58 @@ func _send_band() -> void:
 	if not sent.is_empty():
 		sim.emit_event({"type": "band_came", "sides": sent})
 
+# --- strays ---------------------------------------------------------------------------------------
+const STRAY_ID := ID_BASE + 200
+## Seconds on wild rim land until the next ones, and how many groups came so far.
+var stray_wait := 20.0
+var strays := 0
+
+func is_stray(u) -> bool:
+	return u.band and u.id >= STRAY_ID and u.id < STRAY_ID + 48
+
+func _step_strays(delta: float) -> void:
+	var rule: Dictionary = rules()["strays"]
+	var hero = sim.hero
+	var some := false
+	for u in units:
+		if is_stray(u):
+			some = true
+			if hero.down or Vector2(u.position.x - hero.position.x, u.position.z - hero.position.z).length() > float(rule["lose"]):
+				u.left = 0.0 # out of sight: back to where it came from
+	var s := Valley.section_at(hero.position)
+	var deep := Valley.depth(s)
+	if some or here() or hero.down or deep < 2 or not Valley.valid_section(s) or sim.settlement.owned.has(s):
+		return
+	stray_wait -= delta
+	if stray_wait > 0.0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([sim.seed_value, strays, "stray"])
+	strays += 1
+	stray_wait = rng.randf_range(float(rule["least"]), float(rule["most"]))
+	var turn := rng.randf() * TAU
+	var from := Vector3.INF
+	for i in 8:
+		var angle := turn + TAU * float(i) / 8.0
+		var p: Vector3 = Vector3(hero.position.x, 0, hero.position.z) + Vector3(cos(angle), 0, sin(angle)) * float(rule["distance"])
+		if Valley.inside(p, 2.0) and not sim.settlement.owned.has(Valley.section_at(p)) and not sim.combat.blocked(p):
+			from = p
+			break
+	if not from.is_finite():
+		return
+	var known: Array = rule["kinds"].filter(func(k): return deep == 3 or _minutes_at(clock) >= float(cfg["enemies"][k]["from"]))
+	var level: Dictionary = sim.nests.level_rule(sim.nests.data, deep)
+	var size: Array = rule["sizes"][deep - 2]
+	for k in rng.randi_range(int(size[0]), int(size[1])):
+		var kind: String = known[rng.randi() % known.size()]
+		var at := from + Vector3(float(k % 2) * 1.2 - 0.6, 0, float(k / 2) * 1.2)
+		var u = _make(STRAY_ID + (strays % 12) * 4 + k, kind, at if Valley.inside(at, 1.0) and not sim.combat.blocked(at) else from)
+		u.max_hp = roundi(float(u.max_hp) * float(level["hp"]))
+		u.hp = u.max_hp
+		u.damage_out = roundi(float(u.damage_out) * float(level["damage"]))
+		u.band = true
+		u.left = float(rule["stay"])
+
 ## They have what they came for (HQ fell): the rest walks off.
 func leave() -> void:
 	for u in units:
@@ -547,7 +620,7 @@ func view() -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "raid": raid.duplicate(true), "queue": queue.duplicate(),
+	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "stray_wait": stray_wait, "strays": strays, "raid": raid.duplicate(true), "queue": queue.duplicate(),
 		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
@@ -561,7 +634,9 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 			return false
 	if not record.get("band_wait", 0.0) is float or not is_finite(record.get("band_wait", 0.0)) or absf(record.get("band_wait", 0.0)) > 1.0e6:
 		return false
-	for key in ["paid", "helped", "bands"]:
+	if not record.get("stray_wait", 0.0) is float or not is_finite(record.get("stray_wait", 0.0)) or absf(record.get("stray_wait", 0.0)) > 1.0e6:
+		return false
+	for key in ["paid", "helped", "bands", "strays"]:
 		if not record.get(key, 0) is int or record.get(key, 0) < 0 or record.get(key, 0) > 100000:
 			return false
 	if not (record.get("band_side", "") is String and (record.get("band_side", "") == "" or SIDES.has(record["band_side"]))) or not record.get("claims", []) is Array or record.get("claims", []).size() > 36 or not record.get("claims", []).all(func(at): return at is float and is_finite(at) and absf(at) < 1.0e8):
@@ -599,6 +674,8 @@ func restore(record: Dictionary) -> void:
 	helped = record.get("helped", 0)
 	bands = record.get("bands", 0)
 	band_side = record.get("band_side", "")
+	stray_wait = record.get("stray_wait", 20.0)
+	strays = record.get("strays", 0)
 	claims = record.get("claims", []).duplicate()
 	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
 	raid = record["raid"].duplicate(true)

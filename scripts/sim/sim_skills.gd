@@ -6,6 +6,7 @@ extends RefCounted
 ## owning the other. All figures: data/skills.json, checked by scripts/core/skills_check.gd.
 const Content = preload("res://scripts/core/content.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Nests = preload("res://scripts/sim/sim_nests.gd")
 const BRANCHES := ["make", "gather", "fight", "trade"]
 const BAG_SLOTS := 10
 ## One cleared nest pays this once with Salvage.
@@ -223,10 +224,15 @@ func pay_loot() -> Dictionary:
 ## The most goods all nests together can pay, with Salvage (a full town keeps them in the cache).
 static func most_from_nests(content: Dictionary, count: int) -> int:
 	var each := 0
-	for part in [content["nests"]["reward"], LOOT]:
-		for good in part:
-			each += int(part[good])
-	return each * count
+	for part in [content["nests"]] + content["nests"]["rim"]["levels"]:
+		each = maxi(each, _all_of(part["reward"]))
+	return (each + _all_of(LOOT)) * count
+
+static func _all_of(goods: Dictionary) -> int:
+	var total := 0
+	for good in goods:
+		total += int(goods[good])
+	return total
 
 ## Side finds: a person gathered up to `after` units in total. No room in storage, no find.
 func find(kind: String, before: int, after: int) -> void:
@@ -280,7 +286,7 @@ static func valid_data(data: Variant, content: Dictionary) -> bool:
 	if data.is_empty():
 		return true
 	# A save from the days of stars also holds "xp" and "bonus": both are left out.
-	if not data.get("perks") is Array or not _count(data.get("looted"), content["nests"]["names"].size()):
+	if not data.get("perks") is Array or not _count(data.get("looted"), Nests.most(content["nests"])):
 		return false
 	var seen := {}
 	for id in data["perks"]:

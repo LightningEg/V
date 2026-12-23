@@ -1,6 +1,7 @@
 extends RefCounted
 ## The card for a building that has no free spot at home: what the next piece of land costs, and the way to it.
 ## Selection: {"type": "no_room", "kind": building}. Claiming itself stays with the land's own card on the Map.
+const Valley = preload("res://scripts/core/valley.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
@@ -27,10 +28,10 @@ static func land_for(sim, kind: String) -> Dictionary:
 			if not town.adjacent(s) or town.nest_sections.has(s):
 				continue
 			var right: bool = tags.is_empty() or tags.any(func(t): return town.region_sections(t).has(s))
-			# All land costs the same goods; the outer land asks for coins on top. Then the one nearest to the HQ.
-			var rank := [0 if right else 1, Commands.claim_coins(sim, s), (town.cell_center(s * 8 + Vector2i(4, 4)) - town.HQ).length_squared()]
+			# The rim (Valley.depth) last: dear and dangerous. The outer land asks for coins on top. Then the nearest to HQ.
+			var rank := [0 if right else 1, Valley.depth(s) if Valley.is_rim(s) else 0, Commands.claim_coins(sim, s), (town.cell_center(s * 8 + Vector2i(4, 4)) - town.HQ).length_squared()]
 			if best.is_empty() or rank < best["rank"]:
-				best = {"section": s, "coins": rank[1], "right": right, "rank": rank}
+				best = {"section": s, "coins": rank[2], "right": right, "rank": rank}
 	return best
 
 static func model(world, kind: String) -> Dictionary:
@@ -46,7 +47,7 @@ static func model(world, kind: String) -> Dictionary:
 			out["title"] = "Needs %s" % str(tags[0]).replace("_", " ")
 		var land := land_for(sim, kind)
 		if not land.is_empty():
-			var price: Dictionary = town.cost("claim")
+			var price: Dictionary = town.claim_cost(land["section"])
 			for good in price:
 				out["chips"].append({"good": good, "text": "%d/%d" % [sim.inventory.available(good), int(price[good])], "short": sim.inventory.available(good) < int(price[good])})
 			if int(land["coins"]) > 0:

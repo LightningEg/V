@@ -277,7 +277,7 @@ func _claim_for(sim, kind: String) -> bool:
 		return false
 	for tag in sim.settlement.spec(kind).get("regions", []):
 		for section in sim.settlement.region_sections(str(tag)):
-			if sim.settlement.adjacent(section) and _send(sim, {"cmd": "strategy", "action": "claim", "cell": section}):
+			if sim.settlement.adjacent(section) and _afford(sim, sim.settlement.claim_cost(section)) and _send(sim, {"cmd": "strategy", "action": "claim", "cell": section}):
 				return true
 	return false
 
@@ -286,7 +286,7 @@ func _build(sim, kind: String, most: int) -> bool:
 	if town.planned_count(kind) >= most or not _afford(sim, town.cost(kind)) or int(_retry.get(kind, 0)) > sim.clock.ticks:
 		return false
 	var cell: Vector2i = bot.get_ref()._find_cell(sim, kind)
-	if cell.x >= 0 and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
+	if cell != Vector2i(-1, -1) and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
 		bot.get_ref().log.append("%.1f min: placed %s (orders)" % [_minute(sim), kind])
 		return true
 	# No room: more land, else wait a day.
@@ -294,7 +294,7 @@ func _build(sim, kind: String, most: int) -> bool:
 	if _afford(sim, town.cost("claim")):
 		for section in town.owned.duplicate():
 			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				if town.adjacent(section + d) and _send(sim, {"cmd": "strategy", "action": "claim", "cell": section + d}):
+				if town.adjacent(section + d) and _afford(sim, town.claim_cost(section + d)) and _send(sim, {"cmd": "strategy", "action": "claim", "cell": section + d}):
 					_retry.erase(kind)
 					return true
 	return false

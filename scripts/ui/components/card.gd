@@ -141,6 +141,9 @@ func _facts(items: Array) -> void:
 		if f.has("good"):
 			Kit.good_amount(r, str(f["good"]), str(f["text"]))
 		else:
+			# "count" shows the picture that many times (skulls: how dangerous).
+			for i in int(f.get("count", 1)) - 1:
+				Kit.picture(r, Kit.texture(str(f["icon"])), 22, f.get("tint", Color.WHITE))
 			var fact := Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
 			if str(f["text"]).length() > 24:
 				# Many names: they wrap instead of pushing the card wide.

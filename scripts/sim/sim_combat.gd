@@ -100,7 +100,12 @@ func _collect() -> void:
 func _wake(nest: Dictionary) -> void:
 	var c: Vector3 = nest["center"]
 	var radius := float(sim.nests.data["aggro"])
-	var near := _gap(sim.hero.position, c) <= radius
+	var from_hero := _gap(sim.hero.position, c)
+	var near := from_hero <= radius
+	# Those of the rim stroll about: walking into one of them wakes them all.
+	if not near and int(nest["level"]) > 0 and from_hero < 16.0:
+		var close := float(sim.nests.data["rim"]["wakes_near"])
+		near = sim.hero.hp > 0 and nest["enemies"].any(func(e): return e.is_alive() and _gap(sim.hero.position, e.position) <= close)
 	if not near and not nest["engaged"] and sim.guards.units.is_empty():
 		return
 	for g in sim.guards.units:
@@ -990,7 +995,7 @@ func _look_out(g):
 		if not e.is_alive():
 			continue
 		var d := _gap(e.position, g.position)
-		if e.id < sim.raids.ID_BASE:
+		if e.id < sim.raids.ID_BASE or sim.raids.is_stray(e):
 			if not inside(e.position) and (_gap(e.position, sim.hero.position) > sight or _off_land(e.position) > sight):
 				continue
 		elif e.band and e.left <= 0.0 and e.loot.is_empty() and d > sight:

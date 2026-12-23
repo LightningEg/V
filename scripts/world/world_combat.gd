@@ -39,6 +39,8 @@ var foe_fx: FoeFx
 ## Infected of an attack and guards: unit -> view.
 var _views: Dictionary = {}
 var _nest_views: Array = []
+## How many lands were seen when no figure was left to make near them.
+var _none_near_at := -1
 var _to_make: Array = [] # [nest root, enemy]: each costs a few ms, so one per frame
 var _spare: Dictionary = {}
 var _towers: Dictionary = {} # anchor -> {node, figure, level, look, blow}
@@ -113,6 +115,7 @@ func build_nest_views() -> void:
 		nest_root.queue_free()
 	_nest_views = []
 	_to_make = []
+	_none_near_at = -1
 	nest_root = Node3D.new()
 	nest_root.name = "ValleyNests"
 	add_child(nest_root)
@@ -124,38 +127,54 @@ func build_nest_views() -> void:
 		var marks := Node3D.new()
 		marks.name = "Marks"
 		root.add_child(marks)
-		var c: Vector3 = nest["center"]
-		NestLook.build(marks, int(nest["id"]), c)
-		var sign := Label3D.new()
-		sign.text = str(nest["name"]).to_upper() + "\nINFECTED"
-		sign.position = c + Vector3(0, 2.6, 0)
-		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign.no_depth_test = true
-		sign.font_size = 36
-		sign.outline_size = 8
-		sign.pixel_size = 0.012
-		sign.modulate = Color("#ffb59a")
-		# The nest reads as a danger icon bubble (label_bubbles.gd).
-		sign.add_to_group("look_bubble_labels")
-		marks.add_child(sign)
 		for e in nest["enemies"]:
 			if e.is_alive():
 				_to_make.append([root, e])
 	refresh_nest_views()
 
-func make_next_walker(only: Node = null) -> bool:
+## The ruined place itself, made when its land comes out of the fog: the valley has up to 40 nests, most never seen.
+func _make_marks(marks: Node3D, nest: Dictionary) -> void:
+	var c: Vector3 = nest["center"]
+	NestLook.build(marks, int(nest["id"]), c)
+	var sign := Label3D.new()
+	sign.text = str(nest["name"]).to_upper() + "\nINFECTED"
+	sign.position = c + Vector3(0, 2.6, 0)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.no_depth_test = true
+	sign.font_size = 36
+	sign.outline_size = 8
+	sign.pixel_size = 0.012
+	sign.modulate = Color("#ffb59a")
+	# The nest reads as a danger icon bubble (label_bubbles.gd).
+	sign.add_to_group("look_bubble_labels")
+	marks.add_child(sign)
+
+## One figure of a nest: of this one, or of any beside land you have seen (the rest wait until you come nearer).
+func make_next_walker(only: Node = null, all: bool = false) -> bool:
+	if only == null and not all and _none_near_at == world.settlement.revealed.size():
+		return false
 	for i in _to_make.size():
-		if only == null or _to_make[i][0] == only:
+		if all or (only == null and _near_seen(_to_make[i][0])) or _to_make[i][0] == only:
 			var row: Array = _to_make.pop_at(i)
 			var view := _figure(row[1], false)
 			row[0].add_child(view)
 			_nest_views.append(view)
 			return true
+	if only == null and not all:
+		_none_near_at = world.settlement.revealed.size()
+	return false
+
+func _near_seen(root: Node) -> bool:
+	var s: Vector2i = sim.nests.nests[int(root.get_meta("nest"))]["section"]
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if world.settlement.is_revealed(s + Vector2i(x, y)):
+				return true
 	return false
 
 ## Every figure of the nests, made now if need be (fixtures).
 func nest_figures() -> Array:
-	while make_next_walker():
+	while make_next_walker(null, true):
 		pass
 	return _nest_views
 
@@ -178,6 +197,8 @@ func refresh_nest_views() -> void:
 			while make_next_walker(root):
 				pass
 		if root.has_node("Marks"):
+			if root.visible and not nest["cleared"] and root.get_node("Marks").get_child_count() == 0:
+				_make_marks(root.get_node("Marks"), nest)
 			root.get_node("Marks").visible = not nest.is_empty() and not nest["cleared"]
 
 ## A revealed nest under the tapped point ({} when none).

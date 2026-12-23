@@ -22,7 +22,7 @@
   },
   "village_cell": 5,
   "village_chance": 0.7,
-  "village_edge_gap": 2,
+  "village_edge_gap": 1,
   "village_types": {
     "lumber": 3,
     "forge": 2,

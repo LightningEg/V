@@ -1,6 +1,6 @@
 extends RefCounted
 ## V2 (owner brainstorm 2026-12): the frontier. Beyond the walkable valley lies an endless grid of
-## sections in the same section coordinates (the valley is -1..4). Every section is generated from
+## sections in the same section coordinates (the valley is Valley.MIN_SECTION..MAX_SECTION). Every section is generated from
 ## the seed on demand (type, village, nest, find), so nothing is stored for land nobody touched;
 ## only changes are saved (scouted, cleared, looted, claimed). The game ships with a ring limit
 ## (data/frontier.json "limit"); raising it needs no other change.
@@ -43,6 +43,11 @@ static func ring(s: Vector2i) -> int:
 	var dx := maxi(maxi(Valley.MIN_SECTION - s.x, s.x - Valley.MAX_SECTION), 0)
 	var dy := maxi(maxi(Valley.MIN_SECTION - s.y, s.y - Valley.MAX_SECTION), 0)
 	return maxi(dx, dy)
+
+## How wild it is out there: counted from the edge the valley had before it grew by a ring (2026-12-23), so the same
+## land holds the same nest and village as before.
+static func wild(s: Vector2i) -> int:
+	return ring(s) + 1
 
 func limit() -> int:
 	return int(data.get("limit", 10))
@@ -108,7 +113,7 @@ func village_at(s: Vector2i) -> Dictionary:
 	var rng := _rng(s, "village")
 	var weights: Dictionary = data["village_types"].duplicate()
 	if weights.has("fort"):
-		weights["fort"] = float(weights["fort"]) + float(data.get("fort_extra_per_ring", 0.0)) * ring(s)
+		weights["fort"] = float(weights["fort"]) + float(data.get("fort_extra_per_ring", 0.0)) * wild(s)
 	var type := _weighted(rng, weights)
 	var parts: Array = data["village_syllables"]
 	var name := str(parts[0][rng.randi_range(0, parts[0].size() - 1)]) + str(parts[1][rng.randi_range(0, parts[1].size() - 1)])
@@ -125,7 +130,7 @@ static func village_section(id: String) -> Vector2i:
 func nest_spec(s: Vector2i) -> Dictionary:
 	if not in_frontier(s) or not village_at(s).is_empty():
 		return {}
-	var r := ring(s)
+	var r := wild(s)
 	var chance := minf(float(data["nest_chance"]) + float(data["nest_chance_per_ring"]) * r, float(data["nest_chance_cap"]))
 	var rng := _rng(s, "nest")
 	if rng.randf() >= chance:

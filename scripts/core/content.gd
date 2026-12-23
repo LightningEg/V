@@ -218,6 +218,9 @@ static func validate(content: Dictionary) -> String:
 	var combat_problem: String = load("res://scripts/core/combat_check.gd").problem(content, goods)
 	if combat_problem != "":
 		return combat_problem
+	var rim_problem := rim_nests_problem(content["nests"], content["combat"]["enemies"], goods)
+	if rim_problem != "":
+		return rim_problem
 	var land_problem: String = load("res://scripts/core/land_check.gd").problem(content, goods)
 	if land_problem != "":
 		return land_problem
@@ -336,6 +339,30 @@ static func _validate_nests(data: Dictionary) -> String:
 		return "nests: min_distance and friendship must be positive"
 	if not data.get("reward") is Dictionary or data["reward"].is_empty() or not data["reward"].values().all(func(n): return _pos_int(n)):
 		return "nests: reward must be goods"
+	return ""
+
+## The nests of the rim (sim_nests.gd). `enemies`: combat.json, read after this file's own checks.
+static func rim_nests_problem(data: Dictionary, enemies: Dictionary, goods: Dictionary) -> String:
+	var rim: Variant = data.get("rim")
+	if not rim is Dictionary or not _num(rim.get("share")) or float(rim["share"]) < 0.0 or float(rim["share"]) > 1.0 or not _num(rim.get("wakes_near")) or float(rim["wakes_near"]) <= 0.0 or not _pos_int(rim.get("stroll_seconds")):
+		return "nests.rim: share 0-1, wakes_near and stroll_seconds"
+	if not rim.get("names") is Array or rim["names"].is_empty() or not rim["names"].all(func(n): return n is String and n != ""):
+		return "nests.rim: names"
+	if not rim.get("kinds") is Dictionary or rim["kinds"].is_empty() or not rim["kinds"].keys().all(func(k): return enemies.has(k) and _num(rim["kinds"][k]) and float(rim["kinds"][k]) > 0.0 and not bool(enemies[k].get("boss", false))):
+		return "nests.rim: kinds"
+	# One that runs through walls or lets others out does not fit in a nest.
+	if not rim.get("bosses") is Array or rim["bosses"].is_empty() or not rim["bosses"].all(func(k): return enemies.has(k) and bool(enemies[k].get("boss", false)) and str(enemies[k].get("attack", "")) != "charge" and not enemies[k].has("brood")):
+		return "nests.rim: bosses that stay in their place"
+	if not rim.get("levels") is Array or rim["levels"].size() != 2:
+		return "nests.rim: two levels"
+	for level in rim["levels"]:
+		if not level is Dictionary or not level.get("infected") is Array or level["infected"].size() != 2 or not _pos_int(level["infected"][0]) or not _pos_int(level["infected"][1]) or int(level["infected"][0]) > int(level["infected"][1]) or int(level["infected"][1]) > 8:
+			return "nests.rim.levels: infected 1-8"
+		for key in {"hp": 4.0, "damage": 4.0, "boss": 1.0, "stroll": 7.0}:
+			if not _num(level.get(key)) or float(level[key]) < 0.0 or float(level[key]) > float({"hp": 4.0, "damage": 4.0, "boss": 1.0, "stroll": 7.0}[key]):
+				return "nests.rim.levels: %s" % key
+		if not _pos_int(level.get("friendship")) or not level.get("reward") is Dictionary or level["reward"].is_empty() or not level["reward"].keys().all(func(g): return goods.has(g) and goods[g]["ledger"] and _pos_int(level["reward"][g])):
+			return "nests.rim.levels: friendship and reward"
 	return ""
 
 ## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,

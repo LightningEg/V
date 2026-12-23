@@ -4,7 +4,7 @@ extends RefCounted
 ## changes the game.
 ##  - contents as pictures with a number (the words wait behind More), plus a find, the road toward a
 ##    village, or a nest in or next to it;
-##  - the claim cost, which grows with the land you own (settlement.claim_cost_for) and, outside the home
+##  - the claim cost, which grows with the land you own and how far out it lies (settlement.claim_cost) and, outside the home
 ##    valley, the coins (SimCommands.claim_coins);
 ##  - a checklist (U11): every step not met, the first blocker on top, then one ✓ line for the rest;
 ##  - "Far from storage (N s): goods will be slow" when the round trip to the nearest hub is past the ring
@@ -77,12 +77,22 @@ static func facts(sim, s: Vector2i) -> Array:
 	var own: Dictionary = sim.land.trait_of(s)
 	if not own.is_empty():
 		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#ffe4a8")})
-	if sim.raids.enabled and not sim.settlement.owned.has(s): # more land draws more of them
-		out.append({"icon": "skull", "text": "+%d" % sim.raids.price_of_land(), "tint": Color("#ff9a84")})
+	out.append_array(danger(sim, s))
 	var p: Dictionary = sim.land.place_at(s)
 	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
 		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#ffe4a8")})
 	return out
+
+## One to three skulls for land that is not yours, and how many more of them owning it draws. Before you have seen
+## it the skulls are all you know.
+static func danger(sim, s: Vector2i) -> Array:
+	var skulls := Valley.depth(s)
+	if sim.settlement.owned.has(s):
+		return []
+	var seen: bool = sim.settlement.is_revealed(s) and sim.raids.enabled
+	if skulls == 0 and not seen:
+		return []
+	return [{"icon": "skull", "count": maxi(skulls, 1), "text": "+%d" % sim.raids.price_of_land(s) if seen else "", "tint": Color("#ff9a84")}]
 
 ## A find, the road toward a village, or a nest in or next to the section (one line each, nearest first).
 static func nearby_lines(world, s: Vector2i) -> Array:
@@ -117,7 +127,7 @@ static func nearby_lines(world, s: Vector2i) -> Array:
 
 ## The claim cost: goods (growing with the land you own) and, outside the home valley, coins.
 static func cost_line(world, s: Vector2i) -> String:
-	var line := "Claim cost: " + cost_words(world.settlement.cost("claim"))
+	var line := "Claim cost: " + cost_words(world.settlement.claim_cost(s))
 	var coins: int = Commands.claim_coins(world.sim, s)
 	if coins > 0:
 		line += " %d coins" % coins
@@ -141,7 +151,7 @@ static func checklist(world, s: Vector2i) -> Array:
 	if coins > 0:
 		var have := int(sim.neighbors.coins)
 		rows.append({"id": "coins", "ok": have >= coins, "text": ("Coins %d/%d" % [mini(have, coins), coins]) if have < coins else "Coins"})
-	var goods: Array = town.claim_goods_lines()
+	var goods: Array = town.claim_goods_lines(s)
 	rows.append({"id": "goods", "ok": goods.is_empty(), "text": "Goods" if goods.is_empty() else " · ".join(goods)})
 	return rows
 
@@ -182,7 +192,7 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	if round_trip < 0.0 and seen:
 		round_trip = Hubs.round_trip(sim, Valley.section_center(s))
 	var far: bool = round_trip > Hubs.ring_seconds(world.config)
-	var model := {"title": str(info[0]).to_upper() if seen and not town.land.trait_of(s).is_empty() else "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else [], "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
+	var model := {"title": str(info[0]).to_upper() if seen and not town.land.trait_of(s).is_empty() else "%s · %s" % [str(info[0]).to_upper(), str(info[1])], "facts": facts(sim, s) if seen else danger(sim, s), "lines": lines, "more_lines": more, "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if town.owned.has(s):
 		model["badge"] = "Yours"
 		if far:
@@ -198,7 +208,7 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 		var steps := checklist_lines(world, s)
 		if first_blocker(world, s) == "goods":
 			# What is short as pictures; the reserves behind it are explained on the second page.
-			var price: Dictionary = town.cost("claim")
+			var price: Dictionary = town.claim_cost(s)
 			for good in price:
 				var have: int = sim.inventory.available(good)
 				if have < int(price[good]):
@@ -215,7 +225,7 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 	if far:
 		lines.append("Far from storage (%d s): goods will be slow" % roundi(round_trip))
 	if seen and town.adjacent(s):
-		var caption := "Claim this land · " + cost_words(town.cost("claim"))
+		var caption := "Claim this land · " + cost_words(town.claim_cost(s))
 		var coins: int = Commands.claim_coins(sim, s)
 		if coins > 0:
 			caption += " %d coins" % coins
