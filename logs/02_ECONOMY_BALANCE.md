@@ -175,3 +175,5 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **Wave:** first and every 750 s give or take 150, never above 900. "Bring them now" pays a flat 30 coins.
 - **Machines:** auto 0 / 1 / 2 / 3.5 / 5, places 2 to 6, buffers up to 30. Level 4: 14 bricks, 8 metal, 3 tools. Level 5: 20 bricks, 6 components, 6 tools. Warehouse 560 and 860, Depot 170 and 260, Camp 4 and 5 people.
 - First values: two bot runs only (lands 3 and 7, 38 and 32 minutes: 18 and 22 people, both waves survived). How much one person gathers by hand is not measured.
+- **Veins** (`sim_fields.gd` `_scatter`): the amount per land is unchanged, only how it lies: with 3 or more to place about 38% veins, 17% clumps, 20% big ones, the rest single. The home scrap of a day comes in two parts of 3. Starting backpack 30 (was 20), so that one vein does not fill it.
+- Bot runs with veins: lands 3 and 7, 22 and 27 minutes, 18 people each, one wave each survived.

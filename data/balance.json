@@ -16,7 +16,7 @@
     ],
     "max_hp": 100,
     "retreat_hp": 20,
-    "backpack_capacity": 20
+    "backpack_capacity": 30
   },
   "camera": {
     "size": 20,
