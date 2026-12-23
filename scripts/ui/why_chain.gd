@@ -95,6 +95,9 @@ static func station(sim, st) -> Dictionary:
 	var state := str(st.state)
 	if state == "working":
 		return {}
+	# Nobody comes and nothing is brought because enough is made: that is the reason, not a missing Maker.
+	if state in ["no_operator", "waiting_input"] and sim.job_board.limit_reached(st):
+		state = "stock_reached"
 	var bname := _bname(sim, str(st.kind))
 	var board = sim.job_board
 	var links: Array = []

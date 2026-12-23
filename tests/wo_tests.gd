@@ -173,9 +173,8 @@ func _wo08() -> void:
 	world._refresh_selection()
 	var st = world.sim.stations[sid]
 	var model: Dictionary = world._card_model()
-	var bar_in: Dictionary = model["bars"][0]
 	var staff: Dictionary = model["steppers"][0]
-	check(int(bar_in["value"]) == st.input_total() and int(bar_in["max"]) == st.input_capacity and str(staff["text"]) == "%d/%d" % [world.sim.job_board.spots_taken(sid), st.spots], "the building card shows buffers and operator slots equal to the sim (M2-07 bars and stepper)")
+	check(str(model["more_facts"]).contains(str(st.input_total())) and str(staff["text"]) == "%d/%d" % [world.sim.job_board.spots_taken(sid), st.spots], "the building card shows buffers and operator slots equal to the sim (M2-07 bars and stepper)")
 	var ids := []
 	for item in model["steppers"]:
 		ids.append(item["id"])
@@ -188,7 +187,7 @@ func _wo08() -> void:
 	button_ids.sort()
 	# Stage 1 follow-up: an auto limit also offers "Keep planks: no limit" (the player's choice to store all).
 	# Stage 3 (rhythm): station cards also carry a "Why?" button (the why chain).
-	check(ids == ["staff", "order", "limit"] and button_ids == ["demolish", "limit_none", "upgrade", "why"] and big, "the card has staff, order and limit steppers, Keep: no limit, Why?, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
+	check(ids == ["staff", "limit"] and button_ids == ["demolish", "upgrade", "why"] and big, "the card has staff and Keep steppers, Why?, Upgrade and Demolish, each at least 48 px tall (%s)" % str(button_ids))
 	# (+) issues one staff command and shows its result.
 	var before := 0
 	for w in world.sim.workers:
@@ -205,7 +204,7 @@ func _wo08() -> void:
 	check(int(world.sim.job_board.max_stock.get("planks", -1)) == limit_before + 2, "Limit + raises the stock limit through the max_stock command")
 	var count_before: int = world.settlement.buildings.size()
 	world._card_action("demolish")
-	check(world.settlement.buildings.size() == count_before and world.notice.contains("again"), "Demolish needs a second tap")
+	check(world.settlement.buildings.size() == count_before and world._card_model()["buttons"].any(func(b): return str(b["caption"]).contains("again")), "Demolish needs a second tap")
 	world._card_action("demolish")
 	check(world.settlement.buildings.size() == count_before - 1, "the second tap removes the building")
 

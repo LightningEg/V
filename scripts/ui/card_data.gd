@@ -61,10 +61,16 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 			model["chips"].append({"good": str(g), "text": str(int(cost[g]))})
 		var gain := BuildingInfo.gain_line(content, kind, next_level)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
-		var note := "Level %d %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
+		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		model["more_lines"].append(note)
 		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
+	if armed:
+		# What comes back, right over the button that is tapped again.
+		var refund: Dictionary = town.demolition_preview(b["anchor"]).get("refund", {})
+		model["refund"] = []
+		for g in refund:
+			model["refund"].append({"good": str(g), "text": str(int(refund[g]))})
 	return model
 
 ## Where a Drop point's goods go and what its cart is doing now.
@@ -107,8 +113,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	_recipes(model, sim, st)
 	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
 	_parts(model, sim, sid)
-	model["bars"].append({"label": "In", "value": st.input_total(), "max": st.input_capacity, "text": "%d/%d" % [st.input_total(), st.input_capacity], "more": true})
-	model["bars"].append({"label": "Out", "value": st.output_total(), "max": st.output_capacity, "text": "%d/%d" % [st.output_total(), st.output_capacity], "more": true})
+	model["more_facts"] = []
 	var names: PackedStringArray = []
 	for w in sim.workers:
 		if (w.job.get("type") == "operate" and w.job.get("station") == sid) or w.workplace == sid:
@@ -116,19 +121,24 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var taken: int = sim.job_board.spots_taken(sid)
 	model["steppers"].append({"id": "staff", "label": "Makers", "text": "%d/%d" % [taken, st.spots], "can_minus": taken > 0, "can_plus": taken < st.spots})
 	if not names.is_empty():
-		model["more_lines"].append(", ".join(names))
+		model["more_facts"].append({"icon": "users", "text": ", ".join(names)})
+	# What lies in the machine now: raw goods in, finished goods out.
+	for good in st.recipe_in:
+		model["more_facts"].append({"good": str(good), "text": str(int(st.input.get(good, 0)))})
+	for good in st.recipe_out:
+		model["more_facts"].append({"good": str(good), "text": str(st.output_total())})
 	if st.own_rate() > 0.0:
 		model["more_lines"].append("Runs by itself" if st.own_rate() == 1.0 else "Runs by itself at %d%%" % roundi(st.own_rate() * 100.0))
 	# One line, and only when it does not work; a tap on it says why.
 	if str(st.state) != "working":
-		model["lines"].append({"text": ProductionMap.station_reason(sim, st), "id": "why"})
+		model["lines"].append({"text": stands_still(sim, st), "id": "why", "calm": str(st.state) == "stock_reached" or sim.job_board.limit_reached(st)})
 	if not st.recipe_out.is_empty() and sim.inventory.KINDS.has(st.recipe_out.keys()[0]):
 		var product := str(st.recipe_out.keys()[0])
 		var board = sim.job_board
 		var limit: int = board.base_limit(product)
 		var order := int(board.orders.get(product,0))
-		model.steppers.append({"id":"order","label":"Refill up to","text":"Off" if order==0 else str(order),"can_minus":order>0,"can_plus":order<9999,"more":true})
 		if order>0:
+			model.steppers.append({"id":"order","label":"Refill up to","text":str(order),"can_minus":true,"can_plus":order<9999,"more":true})
 			var target: int = board.effective_limit(product)
 			var stored: int = sim.inventory.stock_of(product)
 			model.more_lines.append("%s · %d stored · target %d" % [name_of(product),stored,target])
@@ -153,15 +163,29 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 				model.more_lines.append("Storage is full")
 			model.buttons.append({"id":"order_cancel","caption":"Cancel stock order","more":true})
 		var auto: bool = board.is_auto(product)
-		var shown := "no limit" if limit < 0 else ("auto (%d)" % limit if auto else str(limit))
-		# Stage 1: + past the top (the town's storage) is "no limit", the player's choice to store all of it.
-		model["steppers"].append({"id": "limit", "label": "Base limit" if order>0 else "Keep %s" % ProductionMap.good_name(content, product), "text": shown, "can_minus": limit != 0, "can_plus": limit >= 0, "more": true})
-		if not auto:
-			model["buttons"].append({"id": "limit_auto", "caption": "Keep %s: auto" % ProductionMap.good_name(content, product), "more": true})
-		if limit >= 0:
-			model["buttons"].append({"id": "limit_none", "caption": "Keep %s: no limit" % ProductionMap.good_name(content, product), "more": true})
+		# How much the town keeps: the number it picks itself ("Auto"), your own, or all of it (+ past the top too).
+		model["steppers"].append({"id": "limit", "label": "Keep", "good": product, "text": "All" if limit < 0 else str(limit), "can_minus": limit != 0, "can_plus": limit >= 0, "more": true,
+			"picks": [{"id": "limit_auto", "caption": "Auto", "picked": auto}, {"id": "limit_none", "caption": "All", "picked": limit < 0}]})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
+
+## Why a machine stands still, in a few words; the tap on it (Why?) tells the rest.
+static func stands_still(sim, st) -> String:
+	var product: String = str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+	var made := ProductionMap.good_name(sim.config["content"], product).to_lower()
+	if str(st.state) == "stock_reached" or sim.job_board.limit_reached(st):
+		return "Enough %s in store" % made
+	match str(st.state):
+		"no_operator":
+			return "Nobody works here"
+		"waiting_input":
+			for good in st.recipe_in:
+				if int(st.input.get(good, 0)) < int(st.recipe_in[good]):
+					var name := ProductionMap.good_name(sim.config["content"], str(good))
+					return "%s on the way" % name if sim.inventory.available(str(good)) > 0 else "No %s" % name.to_lower()
+		"output_full":
+			return "No room for %s" % made
+	return "Waiting"
 
 ## Pictures of what this machine can make: a tap switches at once, a locked one opens its skill.
 ## One that cannot be anything else shows none.

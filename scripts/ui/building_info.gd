@@ -198,7 +198,7 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 	if l.is_empty() or before.is_empty():
 		return ""
 	var parts: PackedStringArray = []
-	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d trade routes (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
+	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d villages (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
 		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
 	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):

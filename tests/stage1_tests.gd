@@ -526,14 +526,14 @@ func _keep_stepper(world: World) -> void:
 	var stepper_text := func() -> String:
 		for s in CardData.building(world, index, false)["steppers"]:
 			if s["id"] == "limit":
-				return "%s: %s" % [s["label"], s["text"]]
+				return "%s: %s%s" % [s["label"], s["text"], " auto" if s["picks"][0]["picked"] else ""]
 		return ""
-	check(stepper_text.call() == "Keep Planks: auto (%d)" % auto_limit, "the stepper says auto with the live limit (%s)" % stepper_text.call())
+	check(stepper_text.call() == "Keep: %d auto" % auto_limit, "the stepper says auto with the live limit (%s)" % stepper_text.call())
 	var has_reset := func() -> bool:
-		return CardData.building(world, index, false)["buttons"].any(func(b): return b["id"] == "limit_auto")
+		return CardData.building(world, index, false)["steppers"].any(func(p): return p["id"] == "limit" and not p["picks"][0]["picked"])
 	check(not has_reset.call(), "no reset button while the limit is auto")
 	world._card_action("limit_up")
-	check(int(sim.job_board.max_stock.get("planks", -1)) == auto_limit + 2 and stepper_text.call() == "Keep Planks: %d" % (auto_limit + 2), "+ sets an override from the auto limit (%s)" % stepper_text.call())
+	check(int(sim.job_board.max_stock.get("planks", -1)) == auto_limit + 2 and stepper_text.call() == "Keep: %d" % (auto_limit + 2), "+ sets an override from the auto limit (%s)" % stepper_text.call())
 	check(has_reset.call(), "an override offers the way back to auto")
 	check(ProductionMap.limit_words(sim, "planks").contains("your limit"), "facts words for an override (%s)" % ProductionMap.limit_words(sim, "planks"))
 	var row: Dictionary = {}
@@ -542,7 +542,7 @@ func _keep_stepper(world: World) -> void:
 			row = l
 	check(int(row.get("limit", -1)) == auto_limit + 2 and not bool(row.get("auto", true)), "facts storage shows the override")
 	world._card_action("limit_auto")
-	check(sim.job_board.is_auto("planks") and stepper_text.call() == "Keep Planks: auto (%d)" % auto_limit, "reset returns the stepper to auto")
+	check(sim.job_board.is_auto("planks") and stepper_text.call() == "Keep: %d auto" % auto_limit, "reset returns the stepper to auto")
 	for l in FactsData.storage(sim)["limits"]:
 		if l["good"] == "planks":
 			row = l
@@ -551,14 +551,14 @@ func _keep_stepper(world: World) -> void:
 	check(int(sim.job_board.max_stock.get("planks", -1)) == maxi(0, auto_limit - 2), "- sets an override below the auto limit")
 	# Stage 1 follow-up: "no limit" is a choice of its own on the card, distinct from auto.
 	var has_none := func() -> bool:
-		return CardData.building(world, index, false)["buttons"].any(func(b): return b["id"] == "limit_none")
+		return CardData.building(world, index, false)["steppers"].any(func(p): return p["id"] == "limit" and not p["picks"][1]["picked"])
 	check(has_none.call(), "the card offers Keep Planks: no limit")
 	world._card_action("limit_none")
 	var stepper: Dictionary = {}
 	for s in CardData.building(world, index, false)["steppers"]:
 		if s["id"] == "limit":
 			stepper = s
-	check(sim.job_board.is_no_limit("planks") and stepper_text.call() == "Keep Planks: no limit" and not bool(stepper.get("can_plus", true)) and bool(stepper.get("can_minus", false)), "no limit: the stepper says so, + is off, - stays (%s)" % stepper_text.call())
+	check(sim.job_board.is_no_limit("planks") and stepper_text.call() == "Keep: All" and not bool(stepper.get("can_plus", true)) and bool(stepper.get("can_minus", false)), "no limit: the stepper says so, + is off, - stays (%s)" % stepper_text.call())
 	check(has_reset.call() and not has_none.call(), "from no limit the card offers auto, not no limit again")
 	for l in FactsData.storage(sim)["limits"]:
 		if l["good"] == "planks":

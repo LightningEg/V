@@ -69,7 +69,8 @@ func apply_event(event: Dictionary) -> bool:
 		"land_arrived":
 			world.hud.toast.push("You arrive with %s" % event["text"], "★")
 		"place_seen":
-			world.hud.toast.push("%s in the %s" % [event["name"], event["land"]], "★")
+			world.news.forget("land") # this line names the land too
+			world.news.tell("%s in the %s" % [event["name"], event["land"]], "★")
 			world.sound.feedback("complete")
 		"place_gave":
 			world.field_feedback.show_picture("+%d" % event["amount"], Kit.good_texture(str(event["good"])), event["position"] + Vector3(0, 1.6, 0), GOLD)

@@ -49,6 +49,7 @@ func _ready() -> void:
 	set_process(false)
 	hide()
 
+## `text` may hold two forms for a count: "1 newcomer|%d newcomers".
 func push(text: String, icon: String = "•", key: String = "", count: int = 0, goods: Dictionary = {}) -> void:
 	if text.is_empty():
 		return
@@ -69,12 +70,18 @@ func push(text: String, icon: String = "•", key: String = "", count: int = 0, 
 
 ## Danger and results (an attack, a fall, somebody died): shown at once. What stood there gives way for good, news
 ## of the same kind waits its turn before all small talk and is never dropped.
-func push_urgent(text: String, icon: String = "•", key: String = "", goods: Dictionary = {}) -> void:
+func push_urgent(text: String, icon: String = "•", key: String = "", goods: Dictionary = {}, count: int = 0) -> void:
 	if text.is_empty():
 		return
-	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": 0, "goods": goods, "urgent": true}
-	if active.get("key") == item["key"] or queued.any(func(q): return q["key"] == item["key"]):
+	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": count, "goods": goods, "urgent": true}
+	if active.get("key") == item["key"]:
+		active["count"] += count
+		_render()
 		return
+	for waiting in queued:
+		if waiting["key"] == item["key"]:
+			waiting["count"] += count
+			return
 	if active.get("urgent", false):
 		var place := 0
 		while place < queued.size() and queued[place].get("urgent", false):
@@ -132,11 +139,13 @@ func clear() -> void:
 
 func _render() -> void:
 	var caption := str(active["text"])
-	if int(active["count"]) > 0:
-		if caption.contains("%d"):
-			caption = caption % int(active["count"])
-		elif int(active["count"]) > 1:
+	if caption.contains("|"):
+		caption = caption.get_slice("|", 1 if int(active["count"]) > 1 else 0)
+	elif int(active["count"]) > 0:
+		if not caption.contains("%d") and int(active["count"]) > 1:
 			caption += " (×%d)" % int(active["count"])
+	if caption.contains("%d"):
+		caption = caption % int(active["count"])
 	line.text = "%s  %s" % [active["icon"], caption]
 	var goods: Dictionary = active.get("goods", {})
 	goods_box.visible = not goods.is_empty()
@@ -147,6 +156,8 @@ func _render() -> void:
 
 func _show_item(item: Dictionary) -> void:
 	active = item
+	# Danger shows over an open page too; small talk waits below it.
+	z_index = 5 if item.get("urgent", false) else 0
 	_render()
 	var actionable := item.has("action")
 	action_button.visible = actionable
