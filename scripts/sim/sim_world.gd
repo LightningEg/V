@@ -409,7 +409,7 @@ func sync_stations() -> void:
 		if not wanted.has(Station.machine_of(id)):
 			stations.erase(id)
 	sync_lines()
-	_follow_doors()
+	_follow_places()
 	trips.sync_machines()
 	if army.sim != null:
 		army.sync_buildings()
@@ -538,7 +538,7 @@ func sync_sites() -> void:
 			var target_level: int = int(item.get("level_to", 1))
 			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
-	_follow_doors()
+	_follow_places()
 	for id in sites.keys():
 		var found := false
 		for item in settlement.sites:
@@ -546,9 +546,9 @@ func sync_sites() -> void:
 		if not found:
 			sites.erase(id)
 
-## Doors move when something is built in front of them (settlement._move_doors): machines, sites and the people who
+## Where people meet a building changes with what is built round it (settlement._meet_again): machines, sites and the people who
 ## work there follow.
-func _follow_doors() -> void:
+func _follow_places() -> void:
 	for building in settlement.buildings:
 		if settlement.spec(building["kind"]).has("station"):
 			var at := Vector3(building["access"].x, 0.0, building["access"].z)

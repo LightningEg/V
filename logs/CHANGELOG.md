@@ -1038,3 +1038,9 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Checks changed:** the door marks check in `stage0_tests` is gone with the marks (23/23).
 - **Failing:** `speed_tests` 2 (expect the swing times from before the two-swing round).
 - **Not run or not known:** the full gate; a phone.
+
+## 2026-12-23 — Buildings have no door (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** "No remove the door idea why have a door", sent while the round above was being merged (PR 42). It replaces that round's rule that one side stays free.
+- **Evidence (desktop headless):** `doors_tests` 32/32 (a Sawmill closed in on all sides is still worked; 35 buildings on three lands where the round above took 23), `edge_tests` 57/57, `round2_build_tests` 40/40, `taps_tests` 19/19, `save_long_tests` 35/35, `lines_tests` 41/41, `polish_start_tests` 84/84, `polish_words_tests` 103/103, `polish_waves_tests` 66/66, `many_sites_tests` 6/6, `rhythm_walls_tests` 27/27, `stage0_tests` 23/23, `smooth_tests` 53/53, `guard_tests` 27/27. Two bot runs of 22 minutes (before the rule about the last hole): both waves won, nothing lost.
+- **Unsteady:** `look_tests` 57/57 in two runs, 56/57 in one; the failing line was not caught.
+- **Not run or not known:** the full gate; a phone.

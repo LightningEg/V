@@ -844,26 +844,22 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
 	var row:=kind in ROW_KINDS
 	var proposed:=_make_nav(extra,false,true,row)
-	var access:=_access(rect,proposed,false,not restoring_layout and not lenient and not is_defence(kind))
+	var access:=_meeting_point({"kind":kind,"rect":rect},proposed)
 	if access==Vector3.INF:
-		return {"ok":false,"reason":"No way in from any side"}
+		return {"ok":false,"reason":"Nobody gets there"}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
 	var elbow:=0.0 if row else ELBOW
 	var open:=_ways_kept(rect,nav,proposed,elbow)
 	for i in range(opportunity_points.size()):
 		if not _still_open(opportunity_points[i],rect,open) and not joined(opportunity_points[i],proposed) and joined(opportunity_points[i],nav):
 			return {"ok":false,"reason":"Closes the way to: %s." % (opportunity_names[i] if i<opportunity_names.size() else "a find")}
-	# Nobody keeps a square free for a door (owner, 2026-12-23): it moves to another side (see _move_doors). Only a
-	# building that would have no side left stops this one.
+	if open.is_empty() and not restoring_layout and _leads_out(nav) and not _leads_out(proposed):
+		return {"ok":false,"reason":"Nobody could get out: leave a gate"}
+	# Buildings have no door (owner, 2026-12-23): people come to any side, and to one closed in by others they reach over
+	# from the nearest free ground (see _meet_again). Only one that would be cut off altogether stops this.
 	for b in buildings+sites:
-		if _still_open(b["access"],rect,open) and not (rect.grow(DOOR_REACH).intersects(b["rect"]) and not is_defence(b["kind"])):
-			continue
-		if not _keeps_a_side(b,proposed,open):
-			return {"ok":false,"reason":"Nobody could get into: %s" % str(b["kind"]).replace("_"," ").capitalize()}
-	if not restoring_layout:
-		for plan in plans:
-			if not is_defence(plan["kind"]) and rect.grow(DOOR_REACH).intersects(plan["rect"]) and not plan["cells"].has(anchor) and not _keeps_a_side(plan,proposed,open):
-				return {"ok":false,"reason":"Nobody could get into: %s" % str(plan["kind"]).replace("_"," ").capitalize()}
+		if not _still_open(b["access"],rect,open) and not joined(b["access"],proposed) and _meeting_point(b,proposed)==Vector3.INF:
+			return {"ok":false,"reason":"Closes the way to: %s" % str(b["kind"]).replace("_"," ").capitalize()}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Somebody would be shut in"}
@@ -879,17 +875,50 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 		result["routes"] = proposed
 	return result
 
-const DOOR_REACH:=3.0
-## Would people still get into `b` on the `proposed` grid? A side at the edge of the land (walls go there) or under a
-## plan does not count, unless it had no better one before.
-func _keeps_a_side(b: Dictionary,proposed: AStarGrid2D,open: Dictionary) -> bool:
-	if is_defence(b["kind"]):
-		return _access(b["rect"],proposed,true,false,open)!=Vector3.INF
-	if not restoring_layout and _access(b["rect"],proposed,true,true,open)!=Vector3.INF:
+## Do people get from HQ to land that is not ours? True when that cannot be said.
+func _leads_out(g: AStarGrid2D) -> bool:
+	var reach:=_reach(g) if g.has_meta("solid") else {}
+	if reach.is_empty():
 		return true
-	if _access(b["rect"],proposed,true,false,open)==Vector3.INF:
-		return _access(b["rect"],nav,true)==Vector3.INF
-	return restoring_layout or _access(b["rect"],nav,true,true)==Vector3.INF
+	var cells: PackedByteArray=reach["cells"]
+	var i:=cells.find(1)
+	while i>=0:
+		var at:=nav_point(Vector2i(i%NAV_WIDTH+Valley.NAV_MIN,i/NAV_WIDTH+Valley.NAV_MIN))
+		if not owned.has(section_of(cell_at(at))):
+			return true
+		i=cells.find(1,i+1)
+	return false
+
+## How far (m) people reach over other buildings to one that is closed in.
+const OVER:=12.0
+## Where people meet a building: at a side of it, best not where walls or plans go, else on the nearest free ground.
+func _meeting_point(b: Dictionary,g: AStarGrid2D) -> Vector3:
+	var at:=_access(b["rect"],g,false,not lenient and not restoring_layout and not is_defence(b["kind"]))
+	if at==Vector3.INF:
+		at=_access(b["rect"],g)
+	return at if at!=Vector3.INF else _beside(b["rect"],g)
+
+func _beside(rect: Rect2,g: AStarGrid2D) -> Vector3:
+	var best:=Vector3.INF
+	var away:=OVER
+	var low:=nav_id(Vector3(rect.position.x-OVER,0,rect.position.y-OVER))
+	var high:=nav_id(Vector3(rect.end.x+OVER,0,rect.end.y+OVER))
+	for x in range(low.x,high.x+1):
+		for y in range(low.y,high.y+1):
+			var id:=Vector2i(x,y)
+			if g.is_point_solid(id):
+				continue
+			var p:=nav_point(id)
+			var d:=Vector2(p.x,p.z).distance_to(Vector2(p.x,p.z).clamp(rect.position,rect.end))
+			if d<away and joined(p,g):
+				away=d
+				best=p
+	return best
+
+## A saved meeting point: on the ground beside the building or, closed in, within reach of it.
+static func _meets(at: Vector3,rect: Rect2) -> bool:
+	var p:=Vector2(at.x,at.z)
+	return at.is_finite() and absf(at.y)<=0.01 and rect.grow(OVER+0.1).has_point(p) and not rect.grow(0.6).has_point(p)
 
 ## The points people can reach from HQ now, when the new footprint cannot cut any way ({} when it may).
 ## Every way over the footprint passes the free cells around its edge; when those hang together in one run,
@@ -1496,18 +1525,19 @@ func rebuild_navigation() -> void:
 func is_defence(kind: String) -> bool:
 	return str(spec(kind).get("role",""))=="defence"
 
-## Where people come to a building moves to another side when something stands in front of it.
-func _move_doors() -> void:
+## Where people come to a building follows what is built round it.
+func _meet_again() -> void:
 	for item in buildings+sites:
-		if joined(item["access"],nav):
+		var at: Vector3=item["access"]
+		var near: bool=item["rect"].grow(3.0).has_point(Vector2(at.x,at.z))
+		if near and joined(at,nav):
 			continue
-		var door:=_access(item["rect"],nav,false,not is_defence(item["kind"]))
-		if door==Vector3.INF:
-			door=_access(item["rect"],nav)
-		if door!=Vector3.INF:
-			item["access"]=door
-			if HOLDER_KINDS.has(item["kind"]) and not item.has("id"):
-				ledger.move_holder(holder_id(item["kind"],item["anchor"]),door)
+		var now:=_meeting_point(item,nav)
+		if now==Vector3.INF or now==at:
+			continue
+		item["access"]=now
+		if HOLDER_KINDS.has(item["kind"]) and not item.has("id"):
+			ledger.move_holder(holder_id(item["kind"],item["anchor"]),now)
 
 func _rebuild_nav() -> void:
 	if hero_nav==null:
@@ -1517,7 +1547,7 @@ func _rebuild_nav() -> void:
 	worker_nav=_make_nav([],true)
 	_carry_reach(before,nav)
 	if not restoring_layout:
-		_move_doors()
+		_meet_again()
 
 func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
 	if calm_nest_centers == centers and calm_nest_radius == radius:
@@ -1832,7 +1862,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		var access: Vector3=record["access"]
 		places.append({"kind":kind,"anchor":anchor,"rotated":rotated,"access":access})
 		var rect: Rect2=p["rect"]
-		if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(Vector2(access.x,access.z)) or rect.grow(0.6).has_point(Vector2(access.x,access.z)):
+		if not _meets(access,rect):
 			return false
 		var level: Variant=record.get("priority","normal")
 		if not level is String or not cfg["jobs"]["building_weights"].has(level):
@@ -1856,7 +1886,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		var before:=nav
 		_rebuild_nav()
 		_keep_reach(rect,before,0.0 if kind in ROW_KINDS else ELBOW)
-		# Where people come to a wall, gate or tower moves with what is built round it (see _move_doors).
+		# Where people come to a wall, gate or tower moves with what is built round it (see _meet_again).
 		if not is_defence(kind) and worker_path(HQ,access).is_empty():
 			return false
 	_proven={"cfg":cfg,"ground":_ground_key(sections).duplicate(true),"records":places}
@@ -1904,7 +1934,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 	if stale_nav:
 		_rebuild_nav()
 	elif not trust_repeat:
-		_move_doors()
+		_meet_again()
 	revision+=1
 	return true
 
@@ -1913,8 +1943,7 @@ func _site_door_ok(access: Vector3,check: Dictionary,defence: bool) -> bool:
 	if access.is_equal_approx(check["access"]):
 		return true
 	var rect: Rect2=check["rect"]
-	var at:=Vector2(access.x,access.z)
-	if not access.is_finite() or absf(access.y)>0.01 or not rect.grow(3.0).has_point(at) or rect.grow(0.6).has_point(at):
+	if not _meets(access,rect):
 		return false
 	return access.is_equal_approx(nav_point(nav_id(access))) and (defence or not worker_path(HQ,access).is_empty())
 
