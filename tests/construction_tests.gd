@@ -67,11 +67,11 @@ func _run() -> void:
 	check(not inv_hold.transact({"wood": inv_hold.available("wood") + 1}, {}), "reserved goods cannot be spent by anything else")
 
 	# --- A site never completes without delivered materials.
-	run(sim, 60 * 10)
-	# M1-01: Makers and Unassigned people also carry, so "nobody carries" means everyone gathers.
+	# Makers and Unassigned people also carry, so "nobody carries" means everyone gathers.
 	assign(sim, 0, "wood")
 	assign(sim, 1, "scrap")
 	assign(sim, 2, "food")
+	run(sim, 60 * 10)
 	run(sim, 6000)
 	var site = sim.sites[sim.site_ids()[0]]
 	check(site.work_done == 0 and site.delivered_total() == 0 and not sim.settlement.sites.is_empty(), "nobody carrying (everyone gathers): no materials, no progress")
@@ -239,7 +239,7 @@ func _world_suite(cfg: Dictionary) -> void:
 	check(placed and not world.settlement.opening_complete(world.faction.first_assigned), "a Warehouse site can be placed before the opening checklist")
 	check(world.site_root.get_child_count() == 1 and world.building_root.get_child_count() == 0, "a placed site shows as a construction ghost")
 	world.selection = {"type": "site", "id": world.settlement.sites[0]["id"]}
-	check(world._selection_text().contains("construction") and world._selection_text().contains("wood 0/"), "the site card shows progress and delivered materials")
+	check(str(world._card_model()["facts"]).contains("0/10") and world._card_model()["bars"][0]["value"] == 0, "the site card shows progress and delivered materials")
 	world.faction_command("assign", 0, "transporter", 1)
 	world.faction_command("assign", 1, "builder", 1)
 	var guard := 0

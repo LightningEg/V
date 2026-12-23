@@ -35,6 +35,9 @@ var lead := Vector3.ZERO
 var blend := 0.0
 var ov_focus := Vector3.ZERO
 var ov_size := 30.0
+## Leaning toward a fight and pulling back a little (fight_camera.gd).
+const FightCamera := preload("res://scripts/world/fight_camera.gd")
+var fight := FightCamera.new()
 
 func configure(cam: Dictionary, player_speed: float) -> void:
 	fov = float(cam.get("fov", 38.0))
@@ -73,6 +76,9 @@ func at_farthest() -> bool:
 func zoom(factor: float) -> bool:
 	if factor <= 0.0 or is_equal_approx(factor, 1.0):
 		return false
+	var pulled := fight.take_over()
+	distance = clampf(distance + pulled, distance_min, distance_max)
+	view_distance += pulled
 	if factor < 1.0 and at_farthest():
 		return true
 	distance = clampf(distance / factor, distance_min, distance_max)
@@ -97,6 +103,7 @@ func step(delta: float, hero_velocity: Vector3, overview_active: bool, overview_
 		else:
 			ov_focus = ov_focus.lerp(focus, 1.0 - exp(-12.0 * delta))
 			ov_size = lerpf(ov_size, overview_size, k)
+	fight.step(maxf(delta, 0.0), distance)
 	blend = wanted_blend if snap else move_toward(blend, wanted_blend, delta / maxf(transition_seconds, 0.01))
 
 func in_overview_projection() -> bool:
@@ -114,8 +121,8 @@ func apply(camera: Camera3D, hero_view: Vector3) -> void:
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.fov = fov
 	var s := smoothstep(0.0, 1.0, blend)
-	var pivot := (hero_view + lead + Vector3(0.0, 0.0, -focus_ahead)).lerp(ov_focus, s)
+	var pivot := (hero_view + lead + fight.lean + Vector3(0.0, 0.0, -focus_ahead)).lerp(ov_focus, s)
 	var p := deg_to_rad(lerpf(pitch, 90.0, s))
-	var d := exp(lerpf(log(maxf(view_distance, 0.1)), log(maxf(overview_distance(ov_size), 0.1)), s))
+	var d := exp(lerpf(log(maxf(view_distance + fight.pull, 0.1)), log(maxf(overview_distance(ov_size), 0.1)), s))
 	var basis := Basis(Vector3.RIGHT, -p)
 	camera.transform = Transform3D(basis, pivot + basis.z * d)

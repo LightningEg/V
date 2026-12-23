@@ -52,7 +52,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	for id in data["guards"]:
 		var g: Dictionary = data["guards"][id]
 		bad = _figures(g, {"hp": [1, 5000], "speed": [0.5, 8], "reach": [0.1, 4], "damage": [0.05, 5], "strength": [1, 50]})
-		if bad != "" or not g.get("name") is String or not g.get("text") is String or not g.get("icon") is String or not _cost(g.get("cost"), goods) or not _num(g.get("coins", 0), 0, 10000):
+		if bad != "" or not g.get("name") is String or not g.get("text") is String or not g.get("icon") is String or not _cost(g.get("cost"), goods) or (g.has("first_cost") and not _cost(g["first_cost"], goods)) or not _num(g.get("coins", 0), 0, 10000):
 			return "combat.guards.%s: %s" % [id, bad if bad != "" else "name, text, icon, cost and coins"]
 		if not bool(data["weapons"].get(g.get("gun"), {}).get("guard", false)) or (g.has("from") and not villages.has(g["from"])):
 			return "combat.guards.%s: a gun guards may carry, from a known village" % id
@@ -62,7 +62,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = _figures(data["structures"], {"default": [1, 100000], "hq": [1, 100000], "level": [0, 5], "mend": [0.001, 1]})
 	if bad != "":
 		return "combat.structures: " + bad
-	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
+	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "warn": [5, 3600], "base": [1, 1000], "per_minute": [0, 100], "per_minute_2": [0, 10], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "bored": [20, 3600], "bored_per_point": [0, 100], "pushes": [1, 10], "push_units": [1, 100], "push_gap": [0, 120], "push_soon": [0, 120], "coins_per_point": [0, 100], "early_coins_per_second": [0, 10], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
 	if bad != "":
 		return "combat.raids: " + bad
 	var bands: Variant = data["raids"].get("bands")
@@ -77,7 +77,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		return "combat.raids.bands: kinds"
 	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
 		return "combat.raids: help, friends and boss_reward"
-	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1]})
+	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60]})
 	if bad == "":
 		bad = _figures(data["people"], {"hp": [1, 1000], "down_seconds": [1, 600], "keep_alive": [0, 50], "fear": [1, 50], "calm": [1, 60]})
 	if bad == "":

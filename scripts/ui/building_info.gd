@@ -198,7 +198,7 @@ static func gain_line(content: Dictionary, kind: String, at: int) -> String:
 	if l.is_empty() or before.is_empty():
 		return ""
 	var parts: PackedStringArray = []
-	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d trade routes (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
+	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d villages (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
 		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
 	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
@@ -237,7 +237,7 @@ static func good_lines(sim, good: String, held: Dictionary) -> Array:
 	if float(row["made_per_day"]) > 0.0 or float(row["used_per_day"]) > 0.0:
 		var pace := "Each day: %s made, %s used" % [_number(float(row["made_per_day"])), _number(float(row["used_per_day"]))]
 		if float(row["used_per_day"]) > float(row["made_per_day"]):
-			pace += " · lasts %s days" % _number(maxf(0.0, float(row["cover_days"])))
+			pace += " · lasts %s days" % _number(maxf(0.0, sim.facts.food_days() if good == "food" else float(row["cover_days"])))
 		out.append(pace)
 	var from: PackedStringArray = []
 	for maker in ProductionMap.makers(content, good, sim):

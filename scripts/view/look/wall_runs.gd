@@ -17,7 +17,8 @@ static func key_of(buildings: Array) -> String:
 			parts.append("%s%s%d" % [str(b["kind"]).left(3), b["anchor"], int(b.get("level", 1))])
 	return "".join(parts)
 
-static func build(buildings: Array) -> Mesh:
+## `only`: the anchor of one piece, for the stretches that go down with it.
+static func build(buildings: Array, only: Variant = null) -> Mesh:
 	var at := {}
 	for b in buildings:
 		if KINDS.has(b["kind"]):
@@ -34,11 +35,13 @@ static func build(buildings: Array) -> Mesh:
 		if b["kind"] == "cannon_tower":
 			c += Vector2(cell - b["anchor"]) * CELL - Vector2(CELL, CELL) * 0.5
 		var level := clampi(int(b.get("level", 1)), 1, 3)
-		if b["kind"] == "gate":
+		if b["kind"] == "gate" and (only == null or b["anchor"] == only):
 			var along_x: bool = at.has(cell + Vector2i(1, 0)) or at.has(cell - Vector2i(1, 0)) or not (at.has(cell + Vector2i(0, 1)) or at.has(cell - Vector2i(0, 1)))
 			_gate(k, Vector3(c.x, 0, c.y), 0.0 if along_x else PI * 0.5, level)
 		for step in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var next: Dictionary = at.get(cell + step, {})
+			if only != null and b["anchor"] != only and next.get("anchor") != only:
+				continue
 			if next.is_empty() or (b["kind"].ends_with("tower") and next["kind"].ends_with("tower")):
 				continue
 			var way := Vector3(step.x, 0, step.y)

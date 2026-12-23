@@ -4,7 +4,8 @@ extends VBoxContainer
 ## turns it into one sim command. The model:
 ## {title, badge, hearts:int, facts:[{icon,text,tint}] (a row of pictures with a number), lines:[str or {text,id}] (a line with an id can be tapped),
 ##  recipes:[{id,good,from,picked,locked,pack,name}] (tap to switch), order:{lines:[{good,text}],coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
-##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,text,can_minus,can_plus}], chips:[{good,text}], chips_more, buttons:[{id,caption,primary,disabled}]}
+##  more_facts (facts of the second page), refund:[{good,text}] (what comes back, over an armed Demolish),
+##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,good,text,can_minus,can_plus,picks:[{id,caption,picked}]}], chips:[{good,text}], chips_more, buttons:[{id,caption,primary,disabled}]}
 ## Rare things carry `more: true` (bars, steppers, buttons) or sit in `more_lines`: they are on a second page behind
 ## one More button, so a card never grows over the thumb stick.
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
@@ -141,7 +142,13 @@ func _facts(items: Array) -> void:
 		if f.has("good"):
 			Kit.good_amount(r, str(f["good"]), str(f["text"]))
 		else:
-			Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
+			var fact := Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
+			if str(f["text"]).length() > 24:
+				# Many names: they wrap instead of pushing the card wide.
+				fact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				fact.custom_minimum_size.x = 260
+				(fact.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				(fact.get_child(1) as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _flow(id: String, gap: int) -> HFlowContainer:
 	var r := Kit.flow(self, gap)
@@ -229,18 +236,40 @@ func _small_tile(parent: Control, picked: bool) -> Button:
 	parent.add_child(b)
 	return b
 
-## A line that answers a tap (the reason a machine stands still).
-func _line_button(text: String, id: String) -> void:
+## A line that answers a tap (the reason a machine stands still); without an id it is only orange.
+func _line_button(text: String, id: String, color: Color) -> void:
 	var l := _label(text, 16)
 	l.name = "Line_" + id
+	if id == "":
+		l.name = "Stuck"
+		l.add_theme_color_override("font_color", color)
+		return
 	l.mouse_filter = Control.MOUSE_FILTER_STOP
-	l.add_theme_color_override("font_color", Kit.WARN)
+	l.add_theme_color_override("font_color", color)
 	l.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			_press(id))
 	# The dotted underline of a link, under the whole line.
 	l.draw.connect(func():
-		l.draw_dashed_line(Vector2(0, l.size.y - 1.0), Vector2(minf(l.size.x, l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x), l.size.y - 1.0), Color(Kit.WARN, 0.6), 1.0, 4.0))
+		l.draw_dashed_line(Vector2(0, l.size.y - 1.0), Vector2(minf(l.size.x, l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x), l.size.y - 1.0), Color(color, 0.6), 1.0, 4.0))
+
+## Small switches under a stepper, the one in force is lit.
+func _picks(items: Array) -> void:
+	var r := _row()
+	r.name = "Picks"
+	r.alignment = BoxContainer.ALIGNMENT_END
+	for item in items:
+		var b := _small_tile(r, bool(item["picked"]))
+		b.custom_minimum_size = Vector2(84, 48)
+		b.text = str(item["caption"])
+		b.add_theme_font_size_override("font_size", 16)
+		for part in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(part, Kit.TITLE if bool(item["picked"]) else Kit.TEXT)
+		b.set_meta("id", str(item["id"]))
+		b.pressed.connect(func():
+			b.set_pressed_no_signal(bool(item["picked"]))
+			if not bool(item["picked"]):
+				action.emit(str(item["id"])))
 
 func _build() -> void:
 	var head := _row()
@@ -264,8 +293,8 @@ func _build() -> void:
 	if model.has("hearts"):
 		Kit.hearts(head, int(model["hearts"]))
 	var second := _second_page()
+	_facts(model.get("more_facts" if second else "facts", []))
 	if not second:
-		_facts(model.get("facts", []))
 		_order(model.get("order", {}))
 		_recipe_tiles(model.get("recipes", []))
 	var recipe: Dictionary = model.get("recipe", {}) if not second else {}
@@ -285,7 +314,7 @@ func _build() -> void:
 			_label("every %.0f s" % float(recipe["seconds"]), 15, r, false)
 	for line in model.get("more_lines" if second else "lines", []):
 		if line is Dictionary:
-			_line_button(str(line["text"]), str(line["id"]))
+			_line_button(str(line["text"]), str(line["id"]), Kit.QUIET if bool(line.get("calm", false)) else Kit.WARN)
 		elif str(line) != "":
 			_label(str(line), 16)
 	_tiles(_shown(model.get("tiles", [])))
@@ -325,12 +354,18 @@ func _build() -> void:
 	for s in _shown(model.get("steppers", [])):
 		var r := _row()
 		r.name = "Stepper"
-		_label(str(s["label"]), 16, r, false)
+		var said := _label(str(s["label"]), 16, r, false)
+		if s.has("good"):
+			said.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			Kit.picture(r, Kit.good_texture(str(s["good"])), 22)
+			_label(Kit.words(str(s["good"])), 16, r, false)
 		var st := Stepper.new()
 		st.set_value(str(s["text"]), bool(s.get("can_minus", true)), bool(s.get("can_plus", true)))
 		var id := str(s["id"])
 		st.stepped.connect(func(d: int): action.emit(id + ("_up" if d > 0 else "_down")))
 		r.add_child(st)
+		if s.has("picks"):
+			_picks(s["picks"])
 	# The price stands right over the Upgrade button.
 	var chips: Array = model.get("chips", []) if second == bool(model.get("chips_more", false)) else []
 	if not chips.is_empty():
@@ -342,7 +377,15 @@ func _build() -> void:
 		for c in chips:
 			var chip := GoodsChip.new()
 			chip.setup(str(c["good"]), str(c["text"]))
+			if bool(c.get("short", false)):
+				chip.value.add_theme_color_override("font_color", Kit.WARN)
 			r.add_child(chip)
+	var refund: Array = model.get("refund", [])
+	if not refund.is_empty() and (second or not _has_more()):
+		var r := _flow("Refund", 10)
+		Kit.picture(r, Kit.texture("undo-2"), 20, Kit.GOOD)
+		for c in refund:
+			Kit.good_amount(r, str(c["good"]), "+" + str(c["text"]), Kit.GOOD)
 	var buttons: Array = _shown(model.get("buttons", []))
 	if _has_more():
 		buttons = buttons + [{"id": "", "caption": "◂ Back" if second else "More ▸"}]

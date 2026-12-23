@@ -107,3 +107,9 @@ func _fight(sim) -> void:
 		goal = foe.position
 	if Rules.planar_delta(hero.position, goal).length() > 0.6:
 		hero.route = sim.settlement.clearing_path(hero.position, goal)
+		if hero.route.is_empty() and foe != null: # it stands against a building: go to a free spot beside it
+			for i in 16:
+				var beside: Vector3 = goal + Vector3(1.6 + 0.8 * (i / 8), 0, 0).rotated(Vector3.UP, i * PI / 4.0)
+				hero.route = sim.settlement.clearing_path(hero.position, beside)
+				if not hero.route.is_empty():
+					break

@@ -23,6 +23,7 @@ const LOST := Color("#ff9a86")
 const TAP_RADIUS := 3.0
 const SPLASH := Color("#8f6aa8")
 const DUST := Color("#b3a78c")
+const WARM := Color("#ffd37a")
 ## Nobody further from the camera's middle than this is animated every frame.
 const NEAR := 34.0
 const SIDE_NAMES := {"north": "north", "east": "east", "south": "south", "west": "west"}
@@ -47,7 +48,6 @@ var _runs_town: Array = []
 var _shakes: Dictionary = {} # building anchor -> seconds left
 var _hurt_seen: Dictionary = {} # building anchor -> seconds its bar still shows
 var _arrow: MeshInstance3D
-var _raid_at := Vector3.INF
 
 var sim:
 	get: return world.sim
@@ -92,11 +92,16 @@ func reset() -> void:
 				row["group"].transform = Transform3D.IDENTITY
 	_moving = []
 	_ruins = {}
-	_raid_at = Vector3.INF
+	_fresh = {}
+	near_foes = []
 	_missing = []
 	_seen_tick = -1
 	_arrow_tick = -1
 	_runs_town = []
+	_clearing = 0.0
+	bars.marks.clear()
+	bars.show_dark(0.0)
+	world.camera_rig.fight.clear()
 	build_nest_views()
 
 # --- nests ----------------------------------------------------------------------------------
@@ -158,6 +163,7 @@ func _figure(unit, guard: bool) -> FighterView:
 	var view := FighterView.new()
 	var tall := float(FighterView.GUARD_HEIGHT.get(unit.kind, 1.45)) if guard else float(sim.combat.cfg["enemies"][unit.kind]["height"])
 	view.bind(unit, guard, tall)
+	view.lies_for = float(sim.combat.cfg["people"]["down_seconds"])
 	view.name = ("Guard%d" if guard else "Infected%d") % unit.id
 	return view
 
@@ -200,6 +206,11 @@ func frame(delta: float) -> void:
 	var rows: Array = []
 	_boss = null
 	foe_fx.begin()
+	if step and not sim.hero.down:
+		world.camera_rig.fight.look(sim.combat.enemies(), sim.hero.position, sim.fixed_step)
+	if step:
+		_look_for_hidden()
+	_frame_edges(step)
 	for unit in _views.keys():
 		var view: FighterView = _views[unit]
 		if unit.away:
@@ -240,14 +251,97 @@ func frame(delta: float) -> void:
 		elif view.fallen < 0.0 and unit.hp < unit.max_hp:
 			rows.append([view.global_position + Vector3(0, view.height + 0.35, 0), float(unit.hp) / float(unit.max_hp), Bars.ENEMY, 34.0])
 	var hero = sim.hero
-	if hero.hp < hero.max_hp:
+	if hero.hp < hero.max_hp and hero.hp > 0:
 		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
 	_frame_towers(delta)
 	_frame_buildings(delta, rows)
 	foe_fx.finish(delta)
 	bars.show_boss(_boss_row(), delta)
-	bars.show_rows(rows, world.camera)
+	bars.show_rows(rows, world.camera, bars.marks.finish(delta))
+	_frame_people(delta)
+	_frame_dark(part, delta)
 	_frame_arrow()
+
+## Knocked out: the picture goes dark just before the hero stands at HQ, and comes back there.
+const DARKENS := 0.26
+const CLEARS := 0.4
+var _clearing := 0.0
+func _frame_dark(part: float, delta: float) -> void:
+	_clearing = maxf(0.0, _clearing - delta)
+	var dark := smoothstep(0.0, 1.0, _clearing / CLEARS)
+	if sim.combat.hero_down > 0.0:
+		dark = smoothstep(0.0, 1.0, 1.0 - (sim.combat.hero_down - part * sim.fixed_step) / DARKENS)
+	# Not over the map, nor over HQ falling: the camera looks there, not at the hero.
+	bars.show_dark(0.0 if world.overview.active else dark * (1.0 - world.world_hq.look))
+
+## Who is down gets up in the last second of it (recruit.gd plays it).
+func _frame_people(delta: float) -> void:
+	for id in sim.combat.person_down:
+		if id < world.recruits.size():
+			var left := float(sim.combat.person_down[id]["left"])
+			var recruit = world.recruits[id]
+			recruit.down_left = left if absf(recruit.down_left - left) > 0.15 else maxf(0.0, recruit.down_left - delta)
+
+## The attackers nearest to the hero: whatever stands high in front of them fades (see_through.gd, trees too).
+const HIDDEN := 3
+const HIDDEN_FAR := 11.0
+var near_foes: Array = []
+func _look_for_hidden() -> void:
+	near_foes = []
+	var far: Array = []
+	for foe in sim.combat.enemies():
+		if not foe.is_alive():
+			continue
+		var d: float = _far(foe.position) - (4.0 if foe.radius > 0.5 else 0.0) # the big ones first
+		if d > HIDDEN_FAR:
+			continue
+		var at := far.bsearch(d)
+		if at < HIDDEN:
+			far.insert(at, d)
+			near_foes.insert(at, foe.position)
+			if far.size() > HIDDEN:
+				far.pop_back()
+				near_foes.pop_back()
+	world.resource_view.show_through(near_foes + [sim.hero.position] if not near_foes.is_empty() and not world.overview.active else [])
+
+## What the marks at the edge have to keep clear of, looked up once a step.
+func _frame_edges(step: bool) -> void:
+	if not step or sim.combat.enemies().is_empty():
+		return
+	var hud = world.hud
+	var size: Vector2 = hud.mini_map.get_viewport_rect().size
+	var stack: Control = hud.right_stack
+	var top := maxf(hud.hud_bottom(), stack.offset_top + stack.get_combined_minimum_size().y) + (44.0 if bars.boss_shown() else 0.0)
+	var low: float = size.y - hud.navigation_height()
+	bars.marks.picture = Rect2(0, 0, size.x, low)
+	bars.marks.free = Rect2(20, top + 16, size.x - 40, maxf(80.0, low - 18 - top - 16))
+	var avoid: Array = []
+	var stick = world.mobile.joystick
+	if stick.visible:
+		avoid.append(Rect2(stick.origin if stick.finger != -1 else stick.rest_center(), Vector2.ZERO).grow(stick.RADIUS + 14.0))
+	for part in [hud.interaction_pill, world.selection_card] + world.mobile._buttons.get_children():
+		if part != null and part.is_visible_in_tree():
+			avoid.append((part as Control).get_global_rect().grow(14.0))
+	bars.marks.avoid = avoid
+
+## Off the picture and about to hit the hero (or a boss anywhere near): a mark at the edge.
+func _mark_edge(unit, at: Vector3, boss: bool, middle: float) -> void:
+	if world.overview.active or world.build_mode.active or sim.hero.down:
+		return
+	var far := _far(at)
+	var hot := 0.0
+	var aims_at_hero: bool = unit.focus.get("type", "") == "hero"
+	if unit.state == "windup":
+		if not unit.aims.is_empty():
+			var blast := float(sim.combat.cfg["enemies"][unit.kind]["blast"])
+			aims_at_hero = unit.aims.any(func(p): return _far(p) <= blast + 1.0)
+		if aims_at_hero:
+			hot = clampf(1.0 - unit.remaining / float(sim.combat.cfg["enemies"][unit.kind]["windup"]), 0.0, 1.0)
+	if (aims_at_hero and far <= unit.reach + 2.5) or (boss and far <= EDGE_BOSS):
+		bars.marks.say(unit, at + Vector3(0, middle, 0), hot, boss, world.camera)
+
+## A boss further away than this has the arrow at the hero's feet instead.
+const EDGE_BOSS := 30.0
 
 var _boss = null      # the boss that is here now
 var _boss_said = null # the one whose sting was played
@@ -264,12 +358,13 @@ func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
 			if str(rule["attack"]) == "lob" and u > FighterView.SPAT:
 				foe_fx.glob(view.mouth(i), at, (u - FighterView.SPAT) / (1.0 - FighterView.SPAT), 0.2 if unit.aims.size() == 1 else 0.27)
 			i += 1
+	_mark_edge(unit, view.global_position, bool(rule.get("boss", false)), view.height * 0.5)
 	if view.stepped and view.height > 2.4:
 		fx.chips(view.global_position + Vector3(0, 0.1, 0), DUST, 6, 0.12, 1.5, 0.6)
 		var near := 1.0 - _far(unit.position) / STEP_FELT
 		if near > 0.0:
 			world.camera_kick(0.015 + 0.03 * near)
-			world.sound.feedback("step")
+			world.sound.feedback("step", unit.position)
 	if not bool(rule.get("boss", false)):
 		return false
 	_boss = unit
@@ -297,8 +392,9 @@ func _goods_text(goods: Dictionary) -> String:
 	return ", ".join(parts) + (" and more" if goods.size() > 2 else "")
 
 func _show_goods(goods: Dictionary, sign: String, at: Vector3, color: Color) -> void:
-	for good in goods.keys().slice(0, 3):
-		world.field_feedback.show_picture("%s%d" % [sign, int(goods[good])], Kit.good_texture(str(good)), at, color)
+	var kinds: Array = goods.keys().slice(0, 3)
+	for i in kinds.size(): # side by side
+		world.field_feedback.show_picture("%s%d" % [sign, int(goods[kinds[i]])], Kit.good_texture(str(kinds[i])), at + Vector3(0.9 * (float(i) - 0.5 * float(kinds.size() - 1)), 0, 0), color)
 
 ## A spit or a stomp came down.
 func _burst(event: Dictionary) -> void:
@@ -309,11 +405,11 @@ func _burst(event: Dictionary) -> void:
 		foe_fx.stomp(at, radius)
 		world.camera_kick(0.16 * near)
 		if near > 0.0:
-			world.sound.feedback("boom")
+			world.sound.feedback("boom", at)
 	else:
 		foe_fx.splash(at, radius)
 		if near > 0.0:
-			world.sound.feedback("splat")
+			world.sound.feedback("splat", at)
 
 var _seen_tick := -1
 ## Fighters without a figure yet: each costs a few ms on a phone, so a big wave gets them over several frames.
@@ -446,26 +542,26 @@ func _tower_shot(event: Dictionary) -> void:
 	match str(event["look"]):
 		"fire":
 			arms_fx.burn(event["anchor"], event["from"], row["nozzle"], row["range"])
-			world.sound.feedback("fire")
+			world.sound.feedback("fire", event["from"])
 		"shell":
 			row["look"] = atan2(way.x, way.z)
 			row["face"] = row["look"]
 			row["kick"] = 1.0
 			arms_fx.shell(row["middle"] + row["at"] + ahead * float(row["long"]), event["to"], float(event["radius"]), _shell_landed)
-			world.sound.feedback("cannon")
+			world.sound.feedback("cannon", event["from"])
 		_:
 			row["look"] = atan2(way.x, way.z)
 			if row["figure"] != null:
 				row["figure"].arms().strike("attack_ranged", 0.05, 0.5)
 			fx.shot(row["node"].global_position + ahead * 0.7 + Vector3(0, 0.85, 0), _chest(event["to"]))
-			world.sound.feedback("shot")
+			world.sound.feedback("shot", event["from"])
 
 ## Felt when it comes down close by.
 func _shell_landed(at: Vector3) -> void:
 	var gap: float = at.distance_to(world.player.global_position)
 	if gap < 9.0:
 		world.camera_kick(0.14 * (1.0 - gap / 9.0) + 0.02)
-	world.sound.feedback("boom")
+	world.sound.feedback("boom", at)
 
 func _frame_buildings(delta: float, rows: Array) -> void:
 	for anchor in _hurt_seen.keys():
@@ -498,7 +594,11 @@ func _frame_buildings(delta: float, rows: Array) -> void:
 var _moving: Array = []
 var _ruins: Dictionary = {} # anchors that fell, until their picture is taken over
 const RISE := 0.45
-const TUMBLE := 0.9
+## A fall: it tips over (or caves in, when it is wide), hits the ground, lies there and goes into it.
+const TIPS := 0.7
+const LIES := 0.95
+const TUMBLE := 1.25
+var _fresh: Dictionary = {} # anchors whose fall has just ended: their plan grows out of the ground
 
 ## A finished building comes out of the ground with a small overshoot.
 func raise(anchor: Vector2i) -> void:
@@ -517,10 +617,63 @@ func take_ruin(item: Dictionary, group: Node3D) -> bool:
 	for sign in group.find_children("*", "Label3D", true, false) + group.find_children("*", "Sprite3D", true, false):
 		sign.hide()
 	fighters_root.add_child(group)
-	var c: Vector2 = item["rect"].get_center()
-	var turn := float(absi(hash(item["anchor"])) % 628) / 100.0
-	_moving.append({"group": group, "middle": Vector3(c.x, 0, c.y), "time": 0.0, "down": true, "way": Vector3(cos(turn), 0, sin(turn)), "tall": 1.0 + minf(item["rect"].size.x, 4.0) * 0.45})
+	var anchor: Vector2i = item["anchor"]
+	# The plot can be much wider than what stands on it.
+	var rect: Rect2 = item["rect"]
+	for child in group.get_children():
+		if child.has_method("seen_rect") and child.seen_rect().intersection(rect).has_area():
+			rect = child.seen_rect().intersection(rect)
+	var c := rect.get_center()
+	var middle := Vector3(c.x, 0, c.y)
+	var thin := str(item["kind"]) in ["wall", "gate"]
+	# Away from whoever struck it down; a wall never along its own line.
+	var turn := float(absi(hash(anchor)) % 628) / 100.0
+	var way := Vector3(cos(turn), 0, sin(turn))
+	var foe = sim.combat._nearest_enemy(middle, 9.0)
+	if foe != null and foe.position.distance_to(middle) > 0.1:
+		way = (middle - Vector3(foe.position.x, 0, foe.position.z)).normalized()
+	if WallRuns.KINDS.has(item["kind"]):
+		# Its stretches to the next pieces go down with it (the mesh of the whole line is made anew without them).
+		var runs := MeshInstance3D.new()
+		runs.mesh = WallRuns.build(world.settlement.buildings + [item], anchor)
+		runs.material_override = MeshKit.material()
+		group.add_child(runs)
+	if thin:
+		var line := func(step): return world.settlement.buildings.any(func(b): return WallRuns.KINDS.has(b["kind"]) and (b["anchor"] == anchor + step or b["anchor"] == anchor - step))
+		var along_x: bool = line.call(Vector2i(1, 0))
+		var along_z: bool = line.call(Vector2i(0, 1))
+		if along_x == along_z:
+			along_x = absf(way.z) > absf(way.x)
+		way = Vector3(0, 0, 1.0 if way.z >= 0.0 else -1.0) if along_x else Vector3(1.0 if way.x >= 0.0 else -1.0, 0, 0)
+	if _towers.has(anchor) and _towers[anchor].has("node"): # the one who stands on it goes down with it
+		var shooter: Node3D = _towers[anchor]["node"]
+		shooter.get_parent().remove_child(shooter)
+		group.add_child(shooter)
+		_towers.erase(anchor)
+	var high: float = group.get_meta("hides")[1] if group.has_meta("hides") else 2.0
+	var wide: float = 0.5 if thin else absf(way.x) * rect.size.x + absf(way.z) * rect.size.y
+	_moving.append({"group": group, "middle": middle, "time": 0.0, "down": true, "way": way, "tall": high, "wide": wide, "anchor": anchor, "landed": false})
+	_dust(middle, wide * 0.5, 2)
 	return true
+
+## Clouds of dust round a place.
+func _dust(at: Vector3, wide: float, many: int) -> void:
+	for i in many:
+		var out := Vector3(cos(i * TAU / many + 0.6), 0, sin(i * TAU / many + 0.6)) * wide
+		Fx.cloud(fx, at + out + Vector3(0, 0.25, 0), CLOUD, 8, 0.75, 1.6, 1.1)
+const Fx := preload("res://scripts/view/look/fx.gd")
+const CLOUD := Color(0.72, 0.67, 0.56, 0.5)
+
+func falling(anchor: Vector2i) -> bool:
+	return _moving.any(func(row): return row["down"] and row["anchor"] == anchor)
+
+## A plan or a building site where something is still falling waits until that is over, then it grows.
+func hold_back(group: Node3D, anchor: Vector2i, center: Vector2) -> void:
+	if falling(anchor):
+		group.hide()
+	elif _fresh.has(anchor):
+		_moving.append({"group": group, "middle": Vector3(center.x, 0, center.y), "time": 0.0, "down": false})
+		_pose_moving(_moving[-1])
 
 func _frame_moving(delta: float) -> void:
 	for row in _moving.duplicate():
@@ -533,21 +686,55 @@ func _frame_moving(delta: float) -> void:
 			_moving.erase(row)
 			if row["down"]:
 				row["group"].queue_free()
+				_fresh[row["anchor"]] = true
 			else:
 				row["group"].transform = Transform3D.IDENTITY
+	if not _fresh.is_empty() and not _moving.any(func(row): return row["down"]):
+		world._rebuild_sites()
+		_fresh = {}
 
 func _pose_moving(row: Dictionary) -> void:
 	var pose := Transform3D.IDENTITY
 	if row["down"]:
-		var u := clampf(float(row["time"]) / TUMBLE, 0.0, 1.0)
-		var shake := sin(float(row["time"]) * 60.0) * 0.05 * (1.0 - u)
-		pose = Transform3D(Basis(row["way"], u * u * 0.32).scaled(Vector3(1.0, 1.0 - 0.45 * u * u, 1.0)), Vector3(shake, -float(row["tall"]) * u * u * 1.6, shake * 0.6))
+		var t := float(row["time"])
+		var way: Vector3 = row["way"]
+		var tall: float = row["tall"]
+		var wide: float = row["wide"]
+		var slim := tall > wide * 1.2
+		var u := clampf(t / TIPS, 0.0, 1.0)
+		var u2 := u * u * u
+		var over := (1.5 if slim else 0.3) * u2
+		if t > TIPS: # a small bounce
+			over -= (0.09 if slim else 0.03) * absf(sin((t - TIPS) * 16.0)) * exp(-(t - TIPS) * 9.0)
+			if not row["landed"]:
+				row["landed"] = true
+				_landed(row, slim)
+		var flat := 1.0 if slim else 1.0 - 0.62 * u2 # a wide one caves in
+		var deep := smoothstep(LIES, TUMBLE, t) * (maxf(0.5, minf(wide, 2.0) * 0.5) if slim else tall * 0.5)
+		var shake := sin(t * 60.0) * 0.05 * (1.0 - u)
+		var edge := way * wide * (0.42 if slim else 0.3) # it turns over its foot on the far side
+		pose = Transform3D(Basis(), edge + Vector3(shake, -deep, shake * 0.6)) * Transform3D(Basis(Vector3.UP.cross(way), over) * Basis.from_scale(Vector3(1.0, flat, 1.0)), Vector3.ZERO) * Transform3D(Basis(), -edge)
 	else:
 		var u := clampf(float(row["time"]) / RISE, 0.0, 1.0)
 		var grown := 1.0 + 2.2 * pow(u - 1.0, 3.0) + 1.2 * pow(u - 1.0, 2.0) # past full height, then back
 		pose.basis = Basis.from_scale(Vector3(0.86 + 0.14 * minf(grown, 1.05), maxf(0.02, grown), 0.86 + 0.14 * minf(grown, 1.05)))
 	var middle: Vector3 = row["middle"]
 	(row["group"] as Node3D).transform = Transform3D(Basis(), middle) * pose * Transform3D(Basis(), -middle)
+
+## It hits the ground: dust along it, and a shake when that is close by.
+func _landed(row: Dictionary, slim: bool) -> void:
+	var at: Vector3 = row["middle"]
+	if slim:
+		var long: float = row["tall"]
+		for i in 3:
+			_dust(at + row["way"] * long * (0.3 + 0.35 * i), 0.5, 2)
+	else:
+		_dust(at, float(row["wide"]) * 0.45, 5)
+		_dust(at, float(row["wide"]) * 0.15, 3)
+	arms_fx.ring(at + (row["way"] * float(row["tall"]) * 0.5 if slim else Vector3.ZERO), maxf(1.4, float(row["wide"]) * 0.8), 0.6)
+	var near := 1.0 - _far(at) / 14.0
+	if near > 0.0:
+		world.camera_kick(0.04 + 0.1 * near)
 
 func _building_group(anchor: Vector2i) -> Node3D:
 	for key in world._building_views:
@@ -583,8 +770,8 @@ func _attack_goal() -> Vector3:
 			if unit.is_alive() and d < best:
 				best = d
 				goal = unit.position
-		if goal == Vector3.INF:
-			goal = _raid_at
+		if goal == Vector3.INF: # between two pushes: where the next one comes in
+			goal = sim.raids.spawn_point()
 		elif best < 9.0:
 			goal = Vector3.INF
 	elif sim.raids.enabled and sim.raids.wait < 25.0:
@@ -613,7 +800,7 @@ func apply_event(event: Dictionary) -> bool:
 		"infected_hit":
 			var at: Vector3 = event["position"]
 			fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
-			world.sound.feedback("hit")
+			world.sound.feedback("hit", at)
 			if event["killed"]:
 				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)
 				if _boss != null and _boss.id == int(event["enemy"]):
@@ -626,39 +813,51 @@ func apply_event(event: Dictionary) -> bool:
 		"looted":
 			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
 			_show_goods(event["goods"], "−", event["position"], LOST)
-			world.hud.toast.push("Looter took %s" % _goods_text(event["goods"]), "✕")
+			world.hud.toast.push_urgent("A looter took %s" % _goods_text(event["goods"]), "✕", "loot")
 			world.sound.feedback("hurt")
 		"loot_back":
 			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
 			_show_goods(event["goods"], "+", event["position"] + Vector3(0, 0.8, 0), Color("#b6e0a2"))
+			world.hud.toast.dismiss_key("loot")
 			world.hud.toast.push("Got it back: %s" % _goods_text(event["goods"]), "✦")
 			world.sound.feedback("deposit")
 		"loot_gone":
-			world.hud.toast.push("A looter got away with %s" % _goods_text(event["goods"]), "✕")
+			world.hud.toast.push_urgent("A looter got away with %s" % _goods_text(event["goods"]), "✕")
 		"hero_hit":
 			world.player.hurt(event["from"])
 			world.sound.feedback("hurt")
-		"hero_retreat":
-			world.hud.toast.push("Knocked out. You wake at HQ", "✚")
+		"hero_fell":
+			world.sound.feedback("down")
 			world.guided_return = false
-			world.player.reset_position()
-			world.player.place(sim.hero.position)
+			world.player.fall(event["from"])
+			world.camera_kick(0.12)
+		"hero_retreat":
+			world.hud.toast.push_urgent("Knocked out. You wake at HQ", "✚")
+			world.guided_return = false
+			world.player.stand(true)
+			_clearing = CLEARS
+			world.camera_rig.fight.clear()
 			world._update_camera()
-		"guard_hit", "person_hit":
+		"person_hit":
+			world.recruits[int(event["id"])].hurt(event["from"])
+			fx.chips(_chest(event["position"]), Color("#c9584a"), 4, 0.06, 1.4)
+		"guard_hit":
 			fx.chips(_chest(event["position"]), Color("#c9584a"), 4, 0.06, 1.4)
 		"guard_shot":
 			_guard_shot(event)
 		"tower_shot":
 			_tower_shot(event)
 		"guard_died":
-			world.hud.toast.push("%s died" % str(event["name"]), "✚")
+			world.hud.toast.push_urgent("%s died" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
 			world._save_soon()
 		"person_died":
-			world.hud.toast.push("%s died out there" % str(event["name"]), "✚")
+			world.recruits[int(event["id"])].dies(event["position"])
+			world.hud.toast.push_urgent("%s died out there" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
 			world._save_soon()
 		"worker_injured":
+			world.recruits[int(event["id"])].hurt(event["from"])
 			world.hud.toast.push("%s is down for a moment" % sim.workers[int(event["id"])].person_name, "✚", "down", 1)
 		"guard_joined":
 			world.sound.feedback("complete")
@@ -670,12 +869,12 @@ func apply_event(event: Dictionary) -> bool:
 			var where := _middle_of(event["anchor"])
 			if where.is_finite():
 				fx.chips(where + Vector3(0, 0.6, 0), DUST, 4, 0.08, 1.6)
-			world.sound.feedback("hit")
+				world.sound.feedback("hit", where)
 		"building_fell":
 			var c: Vector2 = event["rect"].get_center()
 			for i in 4:
 				fx.chips(Vector3(c.x + sin(i * 1.6) * 0.6, 0.5, c.y + cos(i * 1.6) * 0.6), DUST, 12, 0.16, 2.6, 0.9)
-			world.hud.toast.push("%s destroyed" % str(world.settlement.spec(event["kind"]).get("name", event["kind"])), "✕", "fell", 1)
+			world.hud.toast.push_urgent("%s destroyed|%%d buildings destroyed" % str(world.settlement.spec(event["kind"]).get("name", event["kind"])), "✕", "fell", {}, 1)
 			world.sound.feedback("boom")
 			world._demolish_armed = -1
 			if str(world.selection.get("type", "")) == "building":
@@ -685,67 +884,67 @@ func apply_event(event: Dictionary) -> bool:
 			_ruins.clear()
 			world._save_soon()
 		"hq_fell":
-			world.hud.toast.push("HQ was overrun. What it held is gone", "✕")
-			world.sound.feedback("boom")
-			for i in 6:
-				fx.chips(Vector3(sin(i) * 1.8, 1.2, -2 + cos(i) * 1.4), DUST, 14, 0.2, 2.8, 1.0)
-			world._save_soon()
+			world.world_hq.fell(event)
 		"item_broken":
+			world.sound.feedback("worn")
 			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
 		"band_came":
+			world.sound.feedback("call")
 			var parts: PackedStringArray = []
 			for side in event["sides"]:
 				parts.append("%d from the %s" % [int(event["sides"][side]), side_text(side)])
-			world.hud.toast.push(" · ".join(parts), "⚔")
+			world.hud.toast.push_urgent(" · ".join(parts), "⚔")
 		"band_beaten":
 			if int(event["coins"]) > 0:
 				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.COIN, Kit.COIN)
+			world.news.after_group()
 		"walls_moved":
 			world._sync_buildings()
 			for m in event["moves"]:
 				raise(m["to"])
-			world.hud.toast.push("Your wall moved out with the land", "✦")
+			world.news.tell("Your wall moved out with the land", "✦")
 			world.sound.feedback("complete")
 		"raid_warning":
 			var leader: String = sim.raids.view()["boss"]
-			world.hud.toast.push("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
+			world.hud.toast.push_urgent("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
 			world.sound.feedback("alarm")
 		"raid_started":
-			_raid_at = event["position"]
-			world.hud.toast.push("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
+			world.hud.toast.push_urgent("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
 			_friends_came()
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:
 				world._stop_observation("Attack.", false)
 			world._save_soon()
+		"raid_push":
+			world.sound.feedback("call")
 		"raid_over":
-			_raid_at = Vector3.INF
 			var lost := int(event["lost"])
 			# What fell one by one is in the sum below; the result must not wait behind it.
 			world.hud.toast.dismiss_key("fell")
+			var fallen := "" if lost == 0 else (" · 1 building lost" if lost == 1 else " · %d buildings lost" % lost)
 			if event["won"]:
 				var boss := str(event["boss"])
-				world.hud.toast.push("%s · +%d coins" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"])], "✦", "", 0, event["goods"])
-				world.sound.feedback("complete")
+				world.hud.toast.push_urgent("%s · +%d coins%s" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"]), fallen], "✦", "over", event["goods"])
+				_won(event)
 				_cheer()
 			elif event["paid"]:
-				world.hud.toast.push("Paid. They stay away", "✦")
-			else:
-				world.hud.toast.push("They are gone", "⚔")
-			if lost > 0:
-				world.hud.toast.push("%s lost. The next attack comes later" % ("1 building" if lost == 1 else "%d buildings" % lost), "⚔")
+				world.hud.toast.push_urgent("Paid. They stay away", "✦", "over")
+			elif world.world_hq.news.is_empty(): # HQ fell: its card says it all
+				world.hud.toast.push_urgent("They are gone" + fallen, "⚔", "over")
 			world._sync_buildings()
 			world._save_soon()
 		"nest_cleared":
 			var nest: Dictionary = sim.nests.nests[int(event["id"])]
-			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), world.settlement.region_info(nest["section"])[0]], "✦")
+			world.hud.toast.push_urgent("%s cleared. %s can be claimed" % [str(event["name"]), world.settlement.region_info(nest["section"])[0]], "✦")
 			world.sound.feedback("complete")
 			refresh_nest_views()
 			world._save_soon()
 		"nest_reward":
+			var column := -0.5 * float(event["goods"].size() - 1)
 			for good in event["goods"]:
 				var got: Dictionary = event["goods"][good] # stored, in the bag, or left at the cache
-				world.field_feedback.show_picture("+%d" % (int(got["stored"]) + int(got["carried"]) + int(got["cached"])), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
+				world.field_feedback.show_picture("+%d" % (int(got["stored"]) + int(got["carried"]) + int(got["cached"])), Kit.good_texture(str(good)), sim.hero.position + Vector3(1.9 * column, 0, 0), Color("#b6e0a2"), Color.WHITE, world.field_feedback.REWARD)
+				column += 1.0
 		_:
 			return false
 	return true
@@ -761,6 +960,15 @@ func _friends_came() -> void:
 			villages.append(str(sim.neighbors.def(village)["name"]))
 	if many > 0:
 		world.hud.toast.push("%s send%s %d fighter%s" % [" and ".join(villages), "s" if villages.size() == 1 else "", many, "" if many == 1 else "s"], "⚑")
+
+## The high point of the run: the large picture on the screen, a warm light at HQ.
+func _won(event: Dictionary) -> void:
+	var boss := str(event["boss"])
+	world.sound.feedback("won_boss" if boss != "" else "won")
+	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible or sim.hero.down
+	world.hud.won.play(int(event["coins"]), boss, event["goods"])
+	for i in 6:
+		fx.chips(Vector3(sin(i * 1.05) * 2.4, 2.2, -2.0 + cos(i * 1.05) * 1.9), WARM, 8, 0.12, 2.4, 1.1)
 
 ## The attack is beaten: guards and whoever stands about throw their arms up.
 func _cheer() -> void:

@@ -1,6 +1,7 @@
 extends CanvasLayer
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
+const AskCard=preload("res://scripts/ui/ask_card.gd")
 const Joystick = preload("res://scripts/ui/thumb_joystick.gd")
 signal moved(value: Vector2)
 signal command(action: String)
@@ -82,6 +83,7 @@ func refresh(safe: bool, blocked: bool, site: String="", walking: bool=false, fe
 	# No button walks the hero to a place (owner, 2026-12-17); a walk that runs can be stopped.
 	return_button.visible = walking
 	return_button.text = "Stop walk"
+	return_button.icon = null
 	return_button.disabled = false
 	_context_action = "retreat"
 	manage_button.visible = safe and not walking
@@ -98,8 +100,20 @@ func refresh(safe: bool, blocked: bool, site: String="", walking: bool=false, fe
 func any_button() -> bool:
 	return _buttons.is_visible_in_tree() and _buttons.get_children().any(func(b): return b.visible)
 
-func show_context(action: String, caption: String, available: bool = true) -> void:
+## The store in reach is full: the button says so in orange, a tap shows the way to the next one.
+func show_full(full: bool) -> void:
+	if full == (deposit_button.text == "Full"):
+		return
+	deposit_button.text = "Full" if full else "Store"
+	for part in ["font_color", "font_pressed_color", "font_hover_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		if full:
+			deposit_button.add_theme_color_override(part, Kit.WARN)
+		else:
+			deposit_button.remove_theme_color_override(part)
+
+func show_context(action: String, caption: String, art: String = "", available: bool = true) -> void:
 	return_button.show()
+	return_button.icon = Kit.texture(art) if art != "" else null
 	return_button.text = caption
 	return_button.disabled = not available
 	_context_action = action
@@ -127,6 +141,8 @@ func _apply_safe_area() -> void:
 # first controls the joystick. Mouse-emulated duplicates are swallowed only
 # over the gameplay action buttons; ordinary menu controls remain unaffected.
 func _button_at(point: Vector2) -> Button:
+	if AskCard.front(get_tree())!=null:
+		return null
 	if _buttons.visible:
 		for child in _buttons.get_children():
 			var b:=child as Button

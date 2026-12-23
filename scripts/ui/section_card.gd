@@ -187,7 +187,7 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 			for good in price:
 				var have: int = sim.inventory.available(good)
 				if have < int(price[good]):
-					model["chips"].append({"good": good, "text": "%d/%d" % [have, int(price[good])]})
+					model["chips"].append({"good": good, "text": "%d/%d" % [have, int(price[good])], "short": true})
 			more.append(steps[0])
 		else:
 			lines.append(steps[0])

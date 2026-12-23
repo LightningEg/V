@@ -97,7 +97,7 @@ static func capture(world) -> Dictionary:
 		"fields":world.sim.fields.snapshot(),
 		"facts":world.sim.facts.snapshot(),
 		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
-		"workers":workers,"player":{"position":world.player.global_position,"hp":world.hp,"facing":world.sim.hero.facing},
+		"workers":workers,"player":{"position":world.player.global_position if world.sim.combat.hero_down<=0.0 else world.sim.combat.hero_awake()["position"],"hp":world.sim.combat.hero_awake()["hp"],"facing":world.sim.hero.facing},
 		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
 	# Always there, also when empty: a save without it is from before skills and is converted (Skills.from_old).
 	data["skills"]=world.sim.skills.snapshot()
@@ -1013,7 +1013,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="unassigned":
 			return {}
 	faction.health=fd["health"].duplicate()
-	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
+	# An attack may strike down more than that at once, they get up again: only who is alive counts here.
+	if faction.living_count()<int(cfg["recovery"]["healthy_floor"]):
 		return {}
 	if fd["assignments"].size()!=faction.recruited:
 		return {}

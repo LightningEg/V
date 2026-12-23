@@ -18,6 +18,8 @@ var attack_timer := 0.0
 var attack_cooldown := 0.0
 ## Walking factor while a swing pose plays (balance: attack_move_factor).
 var attack_move_factor := 0.7
+## Knocked out or just getting up (sim_combat.gd): he does not move whatever the stick says.
+var down := false
 ## Desired planar direction (length <= 1), already combining manual and guided input.
 var direction := Vector3.ZERO
 ## Guided walk: waypoints followed exactly when there is no manual input.
@@ -45,7 +47,16 @@ func face(toward: Vector3) -> void:
 	if flat.length_squared() > 0.0001:
 		facing = flat.normalized()
 
+## Struck down where he stands.
+func fall() -> void:
+	down = true
+	velocity = Vector3.ZERO
+	route.clear()
+	attack_phase = "idle"
+	attack_timer = 0.0
+
 func reset() -> void:
+	down = false
 	position = spawn
 	velocity = Vector3.ZERO
 	direction = Vector3.ZERO
@@ -60,6 +71,10 @@ func teleport(point: Vector3) -> void:
 
 ## One fixed step. Axes move separately so the hero slides along walls.
 func step(delta: float, colliders: Array) -> void:
+	if down:
+		velocity = Vector3.ZERO
+		route.clear()
+		return
 	var before := position
 	var dir := Vector3(direction.x, 0, direction.z).limit_length(1.0)
 	if dir.length_squared() > 0.001:

@@ -10,7 +10,8 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
-const MAP_CARDS := ["section", "village", "nest", "goal"]
+const MAP_CARDS := ["section", "village", "nest", "goal", "no_room"]
+const NoRoom = preload("res://scripts/ui/no_room.gd")
 ## How near (m) a tap must be to a nest's centre or a village's post to pick it.
 const PICK_RADIUS := 4.0
 
@@ -171,6 +172,8 @@ func card_model(world) -> Dictionary:
 			return world.combat.card_model(int(sel["id"]))
 		"goal":
 			return CardData.goal(world)
+		"no_room":
+			return NoRoom.model(world, str(sel["kind"]))
 	return {}
 
 ## A Card button on a Map card. Returns true when it was one (claim goes through the strategy command,
@@ -180,6 +183,9 @@ func card_action(world, id: String) -> bool:
 	# Nest buttons (Lead / Guards / Auto / Retreat) belong to world_combat.gd.
 	if not str(sel.get("type", "")) in MAP_CARDS or str(sel["type"]) == "nest":
 		return false
+	if str(sel["type"]) == "no_room":
+		NoRoom.press(world, id)
+		return true
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()

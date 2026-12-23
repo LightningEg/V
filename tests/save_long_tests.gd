@@ -33,6 +33,10 @@ func _run() -> void:
 	_walked(world, sim)
 	_finished(world, sim)
 	_nest(world, sim)
+	_planned_anew(world, sim)
+	_door_in_a_gate(world, sim)
+	_gate_gone(world, sim)
+	_all_down(world, sim)
 	Save.clear(world.save_path)
 	print("A long run can be saved: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -90,3 +94,81 @@ func _nest(world, sim) -> void:
 	var goods: Dictionary = paid[0]["goods"]
 	var texts: Array = world.field_feedback.labels.filter(func(l): return l.visible).map(func(l): return l.text)
 	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % int(sim.nests.data["reward"].get(g, -1)))), "the whole reward flies up: %s" % str(texts))
+
+## The hero has a site's goods in his bag, the site is taken away and planned again in the same place: what he brings
+## takes the place of what was set aside for the new one.
+func _planned_anew(world, sim) -> void:
+	sim.inventory.receive_worker("wood", 20)
+	sim.inventory.receive_worker("planks", 12)
+	var town = sim.settlement
+	var at := Vector2i(-1, -1)
+	for x in range(8, 16):
+		for y in range(8, 16):
+			if sim.sites.is_empty() and sim.place_site("depot", Vector2i(x, y), false):
+				at = Vector2i(x, y)
+	check(sim.sites.size() == 1, "a Depot is planned: %s" % town.last_result)
+	var id: String = sim.sites.keys()[0]
+	sim.hero.position = Vector3(world._deposit_center.x, 0.8, world._deposit_center.z)
+	check(sim.apply({"cmd": "hero", "action": "fetch"})["ok"] and sim.hero_site.has(id), "the hero takes its goods")
+	check(sim.demolish_site(id) and sim.place_site("depot", at, false), "taken away and planned again: %s" % town.last_result)
+	check(saves(world), "saves on the way there")
+	sim.hero.position = Vector3(sim.sites[id].point.x, 0.8, sim.sites[id].point.z)
+	sim.hero_work.serve_buildings(sim)
+	var site = sim.sites[id]
+	check(site.delivered.values().any(func(many): return many > 0), "he hands them over: %s" % str(site.delivered))
+	check(site.needs.keys().all(func(good): return int(sim.inventory.site_reservation(id).get(good, 0)) <= site.missing(good)), "no more is set aside than it still misses")
+	check(saves(world), "a save after that is good")
+	sim.demolish_site(id)
+
+func _own(town, cells: Array) -> void:
+	for s in [Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 0), Vector2i(1, 2), Vector2i(0, 0), Vector2i(0, 2), Vector2i(2, 0), Vector2i(2, 2)]:
+		town.owned[s] = true
+	for c in cells:
+		town.node_cells.erase(c)
+
+## The only free side of a wall is the gate beside it, and the gate was built after the wall.
+func _door_in_a_gate(world, sim) -> void:
+	var town = sim.settlement
+	var wall := Vector2i(7, 20)
+	_own(town, [wall, Vector2i(6, 20), Vector2i(5, 20)])
+	check(town.give_building("wall", wall) and town.give_building("wall", Vector2i(5, 20)) and town.give_building("gate", Vector2i(6, 20)), "wall, wall and the gate between them")
+	var item: Dictionary = town.buildings[town.building_at_anchor(wall)]
+	item["access"] = town.nav_point(town.nav_id(town.cell_center(Vector2i(6, 20)) + Vector3(0.5, 0, 0.5)))
+	check(town.joined(item["access"], town.nav), "people reach the wall from the gate: %s" % item["access"])
+	check(saves(world), "a wall whose door lies in the gate saves")
+
+## A ring of walls with one gate: when the gate falls or is taken down people still pass, it can be built again, and
+## every save on the way is good.
+func _gate_gone(world, sim) -> void:
+	var town = sim.settlement
+	var ring: Array = []
+	for i in 24:
+		for c in [Vector2i(i, 0), Vector2i(i, 23), Vector2i(0, i), Vector2i(23, i)]:
+			if not ring.has(c):
+				ring.append(c)
+	_own(town, ring)
+	var gate := Vector2i(11, 23)
+	var outside := Vector3(town.cell_center(gate).x, 0, 27.5)
+	check(town.give_building("gate", gate), "the gate stands")
+	var missing: Array = ring.filter(func(c): return c != gate and not town.give_building("wall", c))
+	check(missing.is_empty() and saves(world), "the wall round the land is closed and saves: %s" % str(missing))
+	check(not town.worker_path(town.HQ, outside).is_empty(), "the way out leads through the gate")
+	sim.combat.hurt_building(gate, 1.0e6)
+	check(town.building_at_anchor(gate) < 0 and not town.worker_path(town.HQ, outside).is_empty(), "the gate fell: its place is open")
+	check(town.plans.any(func(p): return p["kind"] == "gate" and p["anchor"] == gate), "it is planned again")
+	check(saves(world), "a save without the gate is good")
+	town._rebuild_nav()
+	check(not town.worker_path(town.HQ, outside).is_empty(), "the plan does not close it")
+	town.cancel_plan(town.plans.filter(func(p): return p["anchor"] == gate)[0]["id"])
+	check(town.give_building("gate", gate), "the gate can be built again")
+	check(saves(world), "and the save with the new gate, now the last building, is good")
+	check(town.demolish(gate) and not town.worker_path(town.HQ, outside).is_empty() and saves(world), "taken down by hand it is the same")
+	check(town.give_building("wall", gate) == false, "a wall in the last hole would lock everybody in: refused")
+
+## An attack can strike down all of the first three people at once; they get up again.
+func _all_down(world, sim) -> void:
+	for w in sim.workers:
+		w.position = Vector3(20, 0, 20)
+		sim.combat.hurt_person(w, 999)
+	check(sim.faction.healthy_count() < 2, "nearly everybody is down: %d well" % sim.faction.healthy_count())
+	check(saves(world), "a save with nearly everybody down is good")

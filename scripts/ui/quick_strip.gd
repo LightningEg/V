@@ -15,7 +15,9 @@ const MOST_WEAPONS := 4
 const WEAR := {"armour": "shield", "shoes": "footprints"}
 const NONE := {"armour": "No armour", "shoes": "Barefoot"}
 const GAP := 4
-const SIDE := Vector2(48, 54)
+const SIDE := Vector2(54, 56)
+## The narrowest tile: with four weapons at the largest text there is no room for more.
+const LEAST := 48.0
 const FILL := Color(0.09, 0.18, 0.14, 0.92)
 const EDGE := Color("#71856d")
 const FINE := Color("#5fa37c")
@@ -38,6 +40,7 @@ var _more: Label
 var _skins: Dictionary = {}
 var _key: Array = []
 var _scale := 1.0
+var _side := SIDE
 
 func _init() -> void:
 	add_theme_constant_override("separation", GAP)
@@ -70,7 +73,7 @@ func _tile(id: String, art: String) -> Button:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_bottom = -5
-	row.minimum_size_changed.connect(func(): b.custom_minimum_size = SIDE.max(row.get_combined_minimum_size() + Vector2(12, 10)))
+	row.minimum_size_changed.connect(func(): _fit(b))
 	var c := _cell(row, Kit.texture(art), 26)
 	b.set_meta("icon", c.get_child(0))
 	b.set_meta("text", c.get_child(1))
@@ -91,6 +94,9 @@ func _tile(id: String, art: String) -> Button:
 	add_child(b)
 	tiles.append(b)
 	return b
+
+func _fit(b: Button) -> void:
+	b.custom_minimum_size = _side.max(_row(b).get_combined_minimum_size() + Vector2(12, 10))
 
 static func _row(b: Button) -> HBoxContainer:
 	return b.get_child(0)
@@ -146,6 +152,10 @@ func refresh(sim, scale: float) -> void:
 		_key = []
 		_scale = scale
 		TouchSizes.apply(self, scale)
+	var wide := LEAST if rows.size() == MOST_WEAPONS and scale > 1.15 else SIDE.x
+	if wide != _side.x:
+		_side.x = wide
+		tiles.map(_fit)
 	for i in MOST_WEAPONS:
 		weapons[i].visible = i < rows.size()
 		if i < rows.size():
@@ -226,7 +236,7 @@ func _fill_bag(cargo: Dictionary, total: int, cap: int) -> void:
 	var free: float = room - bag.get_meta("text").get_combined_minimum_size().x - 12.0
 	for b in tiles:
 		if b != bag and b.visible:
-			free -= maxf(SIDE.x, _row(b).get_combined_minimum_size().x + 12.0) + GAP
+			free -= maxf(_side.x, _row(b).get_combined_minimum_size().x + 12.0) + GAP
 	free -= GAP
 	var carried: Array = Ledger.KINDS.filter(func(good): return int(cargo[good]) > 0)
 	var left := carried.size()

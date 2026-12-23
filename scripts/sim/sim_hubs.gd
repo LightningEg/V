@@ -255,7 +255,7 @@ static func users_line(sim, hub: String) -> String:
 	var u := users_of(sim, hub)
 	var parts: PackedStringArray = []
 	if int(u["stations"]) > 0:
-		parts.append("%d station%s" % [int(u["stations"]), "" if int(u["stations"]) == 1 else "s"])
+		parts.append("%d workplace%s" % [int(u["stations"]), "" if int(u["stations"]) == 1 else "s"])
 	if int(u["houses"]) > 0:
 		parts.append("%d house%s" % [int(u["houses"]), "" if int(u["houses"]) == 1 else "s"])
 	if int(u["camps"]) > 0:

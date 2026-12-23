@@ -7,7 +7,8 @@ extends RefCounted
 ## or one tower deals with them, they scratch buildings only lightly and walk off again after a while.
 ## THE WAVE: rare, stronger with the time played; side, strength and time are known long before. They come from one
 ## side of the player's land, go for the nearest building and break what is in their way (sim_combat). "Bring them
-## now" calls it early for coins.
+## now" calls it early for coins. Owner, 2026-12-23 ("Do all"): it comes in two or three pushes with a short breath
+## between them, the quick ones first, a boss in the last.
 ## A bare SimWorld has attacks off; the game turns them on. Nothing happens while the game is closed.
 const Unit = preload("res://scripts/sim/sim_unit.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
@@ -27,7 +28,8 @@ var side := "north"
 ## Attacks so far and how many were beaten.
 var count := 0
 var beaten := 0
-## {} or {points, time, lost: buildings lost} while they are here.
+## {} or {points, time, lost: buildings lost, pushes: how many of the queue belong to each push still to come,
+## rest: seconds until the next push, calm: seconds since one of them was hit} while they are here.
 var raid: Dictionary = {}
 var units: Array = []
 ## Still to walk in: kinds, first to last.
@@ -196,19 +198,70 @@ func step(delta: float) -> void:
 			_arrive()
 		return
 	raid["time"] = float(raid["time"]) + delta
-	_gap -= delta
-	if not queue.is_empty() and _gap <= 0.0:
-		_gap = float(rules()["spawn_gap"])
-		_enter(str(queue.pop_front()))
+	raid["calm"] = float(raid.get("calm", 0.0)) + delta
+	if not queue.is_empty():
+		_step_queue(delta)
 	if alive() == 0:
 		_end(true)
-	elif float(raid["time"]) >= float(rules()["patience"]):
+	elif float(raid["time"]) >= float(rules()["patience"]) or float(raid["calm"]) >= bored_after():
 		_end(false)
+
+## Lets them in one by one, push after push. When nobody of them stands any more the next ones come sooner.
+func _step_queue(delta: float) -> void:
+	_gap -= delta
+	var rest := float(raid.get("rest", 0.0))
+	if rest > 0.0:
+		rest = maxf(0.0, (rest if units.any(func(u): return u.is_alive() and not u.band) else minf(rest, float(rules()["push_soon"]))) - delta)
+		raid["rest"] = rest
+		if rest > 0.0:
+			return
+		sim.emit_event({"type": "raid_push", "side": side, "left": raid["pushes"].size(), "position": spawn_point()})
+	if _gap > 0.0:
+		return
+	_gap = float(rules()["spawn_gap"])
+	_enter(str(queue.pop_front()))
+	var pushes: Array = raid.get("pushes", [])
+	if not pushes.is_empty():
+		pushes[0] = int(pushes[0]) - 1
+		if int(pushes[0]) <= 0:
+			pushes.pop_front()
+			raid["rest"] = float(rules()["push_gap"]) if not pushes.is_empty() else 0.0
+
+## Nobody hits them for so long: they have done enough and go. The stronger the wave, the longer it stays.
+func bored_after() -> float:
+	return float(rules()["bored"]) + float(rules()["bored_per_point"]) * float(raid["points"])
+
+## One of them was hit: somebody stands up to them, so they stay.
+func struck() -> void:
+	if here():
+		raid["calm"] = 0.0
+
+## The party in the order it walks in, and how many belong to each push: the quickest first, the boss in the last.
+func in_pushes(kinds: Array) -> Dictionary:
+	var most := clampi(ceili(float(kinds.size()) / float(rules()["push_units"])), 1, int(rules()["pushes"]))
+	var sizes: Array = []
+	for i in most:
+		sizes.append((kinds.size() + i) / most) # what does not divide goes to the later ones
+	var rest := kinds.duplicate()
+	var out: Array = []
+	for i in int(sizes[0]) if most > 1 else 0:
+		var best := 0
+		for k in rest.size():
+			if float(cfg["enemies"][rest[k]]["speed"]) > float(cfg["enemies"][rest[best]]["speed"]):
+				best = k
+		out.append(rest.pop_at(best))
+	var bosses := rest.filter(func(k): return bool(cfg["enemies"][k].get("boss", false)))
+	rest = rest.filter(func(k): return not bosses.has(k))
+	for boss in bosses:
+		rest.insert(rest.size() - (int(sizes[-1]) - 1) / 2, boss)
+	return {"queue": out + rest, "pushes": sizes}
 
 func _arrive() -> void:
 	var points := points_at(clock)
-	raid = {"points": points, "time": 0.0, "lost": 0, "scale": _scale(points), "boss": boss_of(count)}
-	queue = party(points, _minutes_at(clock))
+	raid = {"points": points, "time": 0.0, "lost": 0, "scale": _scale(points), "boss": boss_of(count), "rest": 0.0, "calm": 0.0}
+	var order := in_pushes(party(points, _minutes_at(clock)))
+	queue = order["queue"]
+	raid["pushes"] = order["pushes"]
 	units = units.filter(func(u): return u.band)
 	_gap = 0.0
 	for village in rules()["friends"]:
@@ -437,7 +490,7 @@ func view() -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "raid": raid.duplicate(), "queue": queue.duplicate(),
+	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "raid": raid.duplicate(true), "queue": queue.duplicate(),
 		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
@@ -461,6 +514,12 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	if r.is_empty() and (record["queue"].size() > 0 or record["units"].any(func(u): return not u is Dictionary or not u.get("band", false))):
 		return false
+	# Since the waves come in pushes; a save from before has none of these.
+	for key in ["rest", "calm"]:
+		if not r.get(key, 0.0) is float or not is_finite(r.get(key, 0.0)) or r.get(key, 0.0) < 0.0:
+			return false
+	if r.has("pushes") and (not r["pushes"] is Array or not r["pushes"].all(func(many): return many is int and many > 0) or r["pushes"].reduce(func(sum, many): return sum + many, 0) != record["queue"].size()):
+		return false
 	for u in record["units"]:
 		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 300 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
 			return false
@@ -481,7 +540,7 @@ func restore(record: Dictionary) -> void:
 	helped = record.get("helped", 0)
 	bands = record.get("bands", 0)
 	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
-	raid = record["raid"].duplicate()
+	raid = record["raid"].duplicate(true)
 	queue = record["queue"].duplicate()
 	_gap = 0.0
 	units = []

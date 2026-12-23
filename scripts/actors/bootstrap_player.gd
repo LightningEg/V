@@ -102,6 +102,59 @@ func muzzle() -> Vector3:
 		return view.barrel(view.arms().stance)
 	return (_model().hand() if _model()!=null else global_position)+hero.facing*0.55+Vector3(0,0.06,0)
 
+## Knocked out: thrown back a little from the blow, he lies there. The rules are in sim_combat.gd; `stand` ends it.
+const THROWN := 0.5
+var _lies := -1.0
+var _throw := Vector3.ZERO
+func fall(from: Vector3) -> void:
+	_lies = 0.0
+	guided_direction = Vector3.ZERO
+	_tool_time = 0.0
+	_blow_time = -1.0
+	var way := Vector3(hero.position.x - from.x, 0, hero.position.z - from.z)
+	_throw = way.normalized() if way.length() > 0.05 else -hero.facing
+	_heading = atan2(_throw.x, _throw.z) # he faces the blow (the node looks along -Z)
+	rotation.y = _heading
+	var view := _model()
+	if view != null:
+		if view.arms() != null:
+			view.arms().stop()
+			view.arms().aim = 0.0
+		view.pose_body(0.0, 0.0)
+
+## On the feet again: at HQ with the clip of getting up, or at once (a loaded game).
+func stand(get_up: bool) -> void:
+	_lies = -1.0
+	_seen_hero = Vector3.INF
+	_offset = Vector3.ZERO
+	_lean = 0.0
+	_roll = 0.0
+	_jolt = 0.0
+	_aim = 0.0
+	velocity = Vector3.ZERO
+	global_position = hero.position
+	_heading = atan2(-hero.facing.x, -hero.facing.z)
+	rotation.y = _heading
+	var view := _model()
+	if view == null:
+		return
+	view.spot_under(0.0)
+	view.stop_rising()
+	if get_up:
+		view.get_up(0.8, 1.0, false)
+	else:
+		_pose_figure()
+
+func _show_lying(delta: float) -> void:
+	_lies += delta
+	velocity = Vector3.ZERO
+	var out := 1.0 - minf(1.0, _lies / 0.45)
+	global_position = hero.position + _throw * THROWN * (1.0 - out * out)
+	var view := _model()
+	if view != null:
+		view.play("knocked_out", 1.25)
+		view.spot_under(smoothstep(0.1, 0.4, _lies))
+
 func _model() -> ActorModel:
 	return _figure as ActorModel
 
@@ -140,13 +193,10 @@ func _ready() -> void:
 	if model==null:
 		model=ActorModel.create(self,"survivor_b",1.5,-0.75)
 	_figure=model if model!=null else Art.figure(self,material,1.5,-0.75,false,true)
-	var ring:=CylinderMesh.new()
-	ring.top_radius=0.51
-	ring.bottom_radius=0.51
-	ring.height=0.018
-	ring.radial_segments=24
+	var ring:=_ring_mesh(0.47,0.55)
 	var ring_mat:=Art.material(Color("#e9d5a1"))
 	ring_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	_selection=Art.mesh(self,"PlayerMarker",ring,Vector3(0,-0.71,0),ring_mat)
 	_selection.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Always-readable player locator, even behind a building or tree canopy.
@@ -173,6 +223,19 @@ func _ready() -> void:
 	nose.hide()
 	_create_equipment()
 
+## A thin flat ring: marks the hero without covering the ground under him (warnings are drawn there).
+static func _ring_mesh(inner: float, outer: float) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var steps := 32
+	for i in steps:
+		var a := Vector3(cos(TAU * i / steps), 0, sin(TAU * i / steps))
+		var b := Vector3(cos(TAU * (i + 1) / steps), 0, sin(TAU * (i + 1) / steps))
+		for p in [a * inner, a * outer, b * outer, a * inner, b * outer, b * inner]:
+			st.add_vertex(p)
+	return st.commit()
+
 static func planar_direction(input: Vector2) -> Vector3:
 	return Vector3(input.x, 0, input.y).limit_length(1.0)
 
@@ -185,6 +248,10 @@ func bind(sim_hero: SimHero) -> void:
 func reset_position() -> void:
 	hero.spawn = spawn_position
 	hero.reset()
+	_lies = -1.0
+	if _model() != null:
+		_model().spot_under(0.0)
+		_model().stop_rising()
 	velocity = Vector3.ZERO
 	global_position = hero.position
 	guided_direction = Vector3.ZERO
@@ -199,6 +266,9 @@ func place(point: Vector3) -> void:
 ## Show the hero at its authoritative sim position, extrapolated by the partial step. With `delta` the small
 ## correction every new step brings (a turn, a wall, a push) is spread over a few frames instead of a jump.
 func sync_view(ahead_seconds: float = 0.0, delta: float = 0.0) -> void:
+	if _lies >= 0.0:
+		_show_lying(delta)
+		return
 	velocity = hero.velocity
 	var target := hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
 	if delta > 0.0:
@@ -249,6 +319,8 @@ func _pose_whole(delta: float, turning: float) -> void:
 			bend = ahead * 0.6
 			if v >= 1.0:
 				_blow_time = -1.0
+	if view.rising():
+		ahead += view.rise_step(delta)
 	view.pose_body(_lean + bend - _jolt * _jolt * 0.16, _roll, ahead - _jolt * _jolt * 0.08, _jolt * _jolt * 0.08)
 
 ## The legs go where the hero goes, the upper body looks at whoever is being hit; stepping back runs backward.
@@ -322,6 +394,8 @@ func _pose_figure() -> void:
 		if pace>0.4:
 			var loco: Array=view.locomotion(pace,false)
 			view.play(loco[0],-loco[1] if _back else loco[1])
+		elif view.rising():
+			pass
 		elif task!="" and not hero.attacking() and _tool_time<=0.0:
 			view.play(task)
 		else:

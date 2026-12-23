@@ -4,6 +4,8 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const DISPLAY_SECONDS := 4.0
 const FADE_SECONDS := 0.2
 const MAX_QUEUED := 3
+## Small talk that waited longer than this is old news and is not shown any more.
+const STALE_SECONDS := 6.0
 
 var line: Label
 var action_button: Button
@@ -47,6 +49,7 @@ func _ready() -> void:
 	set_process(false)
 	hide()
 
+## `text` may hold two forms for a count: "1 newcomer|%d newcomers".
 func push(text: String, icon: String = "•", key: String = "", count: int = 0, goods: Dictionary = {}) -> void:
 	if text.is_empty():
 		return
@@ -62,7 +65,34 @@ func push(text: String, icon: String = "•", key: String = "", count: int = 0, 
 	if active.is_empty():
 		_show_item(item)
 	elif queued.size() < MAX_QUEUED:
+		item["at"] = Time.get_ticks_msec()
 		queued.append(item)
+
+## Danger and results (an attack, a fall, somebody died): shown at once. What stood there gives way for good, news
+## of the same kind waits its turn before all small talk and is never dropped.
+func push_urgent(text: String, icon: String = "•", key: String = "", goods: Dictionary = {}, count: int = 0) -> void:
+	if text.is_empty():
+		return
+	var item := {"text": text, "icon": icon, "key": key if key != "" else text, "count": count, "goods": goods, "urgent": true}
+	if active.get("key") == item["key"]:
+		active["count"] += count
+		_render()
+		return
+	for waiting in queued:
+		if waiting["key"] == item["key"]:
+			waiting["count"] += count
+			return
+	if active.get("urgent", false):
+		var place := 0
+		while place < queued.size() and queued[place].get("urgent", false):
+			place += 1
+		queued.insert(place, item)
+		return
+	if _motion != null:
+		_motion.kill()
+	if active.has("action") and active["available"].call():
+		queued.push_front(active) # a button somebody may still want
+	_show_item(item)
 
 ## A time-sensitive action is shown immediately. Previous ordinary notices stay queued.
 func push_action(text: String, caption: String, action: Callable, available: Callable) -> void:
@@ -109,11 +139,13 @@ func clear() -> void:
 
 func _render() -> void:
 	var caption := str(active["text"])
-	if int(active["count"]) > 0:
-		if caption.contains("%d"):
-			caption = caption % int(active["count"])
-		elif int(active["count"]) > 1:
+	if caption.contains("|"):
+		caption = caption.get_slice("|", 1 if int(active["count"]) > 1 else 0)
+	elif int(active["count"]) > 0:
+		if not caption.contains("%d") and int(active["count"]) > 1:
 			caption += " (×%d)" % int(active["count"])
+	if caption.contains("%d"):
+		caption = caption % int(active["count"])
 	line.text = "%s  %s" % [active["icon"], caption]
 	var goods: Dictionary = active.get("goods", {})
 	goods_box.visible = not goods.is_empty()
@@ -124,6 +156,8 @@ func _render() -> void:
 
 func _show_item(item: Dictionary) -> void:
 	active = item
+	# Danger shows over an open page too; small talk waits below it.
+	z_index = 5 if item.get("urgent", false) else 0
 	_render()
 	var actionable := item.has("action")
 	action_button.visible = actionable
@@ -144,6 +178,8 @@ func _advance() -> void:
 	set_process(false)
 	action_button.hide()
 	active = {}
+	while not queued.is_empty() and queued[0].has("at") and Time.get_ticks_msec() - int(queued[0]["at"]) > STALE_SECONDS * 1000.0:
+		queued.pop_front()
 	if queued.is_empty():
 		hide()
 	else:

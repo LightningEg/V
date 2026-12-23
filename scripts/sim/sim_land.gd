@@ -446,6 +446,7 @@ func _build_free(sim, kind: String, cell: Vector2i) -> Vector2i:
 	cells.sort_custom(func(a, b): return a.distance_squared_to(cell) < b.distance_squared_to(cell) if a.distance_squared_to(cell) != b.distance_squared_to(cell) else a < b)
 	for c in cells:
 		if town.give_building(kind, c, sim.actor_points()):
+			sim.rest.step_aside(sim)
 			return c
 	return Vector2i(9999, 0)
 
@@ -498,6 +499,7 @@ func _arrive(sim) -> void:
 		if a["id"] != arrival:
 			continue
 		_give(sim, a.get("goods", {}))
+		sim.facts.found.clear() # brought along, nobody made it: the first morning does not count it
 		for kind in a.get("items", []):
 			_give_item(sim, str(kind))
 		_load_ammo(sim, int(a.get("ammo", 0)))

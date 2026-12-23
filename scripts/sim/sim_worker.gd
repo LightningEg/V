@@ -128,7 +128,7 @@ func request_role(value: String) -> void:
 		# A carrier mid-delivery finishes the trip first: goods taken against a site's reservation
 		# must arrive there, or the site would wait for them forever. The new role starts after.
 		return
-	if state == "idle" or position.distance_to(home) <= 0.15:
+	if (state in ["idle", "waiting", "going_home"] and job.is_empty()) or position.distance_to(home) <= 0.15:
 		if cargo == 0:
 			_start_role()
 		else:
@@ -212,13 +212,20 @@ func _pick_task() -> void:
 		task = board.unassigned_choice(self)
 	if task == "" or task == "transporter" or task == "builder" or task == "operator":
 		state = "waiting"
-		# Unassigned with nothing to gather walks home and waits there.
-		if task == "" and role == "unassigned" and settlement != null and position.distance_to(home) > 0.2:
-			route = settlement.worker_path(position, home)
-			if not route.is_empty():
-				state = "going_home"
+		if task == "":
+			go_wait()
 		return
 	_head_out(task)
+
+## Nothing to do: off to one's own place to wait (sim_rest), out of the way of doors and stores.
+func go_wait() -> void:
+	if cargo > 0 or settlement == null or position.distance_to(home) <= 0.2:
+		return
+	var walk := settlement.worker_path(position, home)
+	if not walk.is_empty():
+		route = walk
+		route_revision = settlement.revision
+		state = "going_home"
 
 ## The sim's resource nodes (null in a bare test worker without a board).
 func _fields():
@@ -318,6 +325,16 @@ func _begin_return() -> void:
 	state = "returning"
 	elapsed = 0.0
 
+func _work_waits() -> bool:
+	match role:
+		"unassigned":
+			return board.unassigned_choice(self) != ""
+		"gatherer":
+			return board.gatherer_choice(self) != ""
+		"maker":
+			return board.maker_choice(self) != ""
+	return not board.best_transport_job(self).is_empty()
+
 func _travel(delta: float) -> bool:
 	var remaining := speed * delta
 	while not route.is_empty() and remaining > 0.00001:
@@ -368,6 +385,13 @@ func step(delta: float, ledger: Ledger) -> void:
 				_begin_return()
 			else:
 				_start_role()
+	if state in ["outbound", "gathering"] and role == "unassigned" and requested_role == role and board != null and settlement != null and not board.sim().sites.is_empty() and (board.sim().clock.ticks + recruit_id) % 10 == 0 and board.site_calls(self):
+		# A building site has work: gathering can wait.
+		if cargo > 0:
+			_begin_return()
+		else:
+			_start_role()
+		return
 	if state == "idle":
 		if requested_role != role or role in TASK_ROLES:
 			_start_role()
@@ -375,6 +399,10 @@ func step(delta: float, ledger: Ledger) -> void:
 		if role in TASK_ROLES and requested_role == role:
 			_pick_task()
 		elif requested_role != role:
+			_start_role()
+	elif state=="path blocked":
+		# Another job may be reachable; and now and then the way is looked for again.
+		if cargo == 0 and (requested_role != role or (board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 50 == 0)):
 			_start_role()
 	elif state=="target met":
 		if requested_role!=role:
@@ -423,11 +451,13 @@ func step(delta: float, ledger: Ledger) -> void:
 					gather_node = ""
 					_start_role()
 	elif state=="going_home":
-		if role == "unassigned" and task == "":
-			if _travel(delta):
-				state = "waiting"
-		else:
+		# On the way there they already look for work, twice a second.
+		if board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 5 == 0 and _work_waits():
 			_start_role()
+		elif not (role in JOB_ROLES or role in TASK_ROLES) or task != "" or requested_role != role:
+			_start_role()
+		elif _travel(delta):
+			state = "waiting"
 	elif state == "returning":
 		if _travel(delta):
 			state = "blocked"
@@ -528,8 +558,10 @@ func casualty(status: String) -> void:
 	elapsed=0.0
 	state=status
 	# Wounded cargo stays attached to its owner. Dead candidates must have no cargo.
-	# A building may stand on the home spot by now: nobody is put down inside it.
-	position=home if settlement==null else settlement.open_point_near(home)
+	# Whoever is hurt lies where they fell, on ground they can walk away from. A dead one leaves the place: something may
+	# be built there, and their place in the town is given to somebody else. A building may stand on the home spot by now.
+	var spot:=home if status=="dead" else position
+	position=spot if settlement==null else settlement.open_point_near(spot)
 
 func recover_health() -> void:
 	health_status="healthy"

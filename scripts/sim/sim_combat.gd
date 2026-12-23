@@ -16,6 +16,11 @@ const FALL_BACK := 0.35
 const GO_OUT := 0.7
 ## Further away than this nobody spits at a Guard who is healing.
 const SPIT_ROOM := 10.0
+## The hero stays with whom he fights unless somebody else is this much nearer: no spinning round between two.
+const NEARER := 0.5
+## Seconds of getting up: the hero at HQ, and the last ones of a Guard or a person who is down.
+const GET_UP := 0.5
+const RISE := 1.0
 const NO_GOAL := ["paving", "wall", "gate", "lamp_post"]
 ## A way through something solid counts as this many extra metres.
 const THROUGH := 9.0
@@ -27,6 +32,8 @@ var cfg: Dictionary = {}
 ## Damage taken so far: building anchor -> points; the HQ apart.
 var hurt: Dictionary = {}
 var hq_hurt := 0.0
+## HQ fell and is not mended yet: it stands there as a ruin (looks only, it works on).
+var hq_down := false
 ## People: worker id -> health left (absent = full), seconds since hit, and seconds still down.
 var person_hp: Dictionary = {}
 var person_calm: Dictionary = {}
@@ -38,6 +45,10 @@ var hero_heal := 0.0
 ## Seconds the hero has not fought.
 var hero_rest := 99.0
 var _hero_target = null
+## Knocked out: seconds the hero still lies where he fell, then seconds of getting up at HQ. Never saved: a save made
+## meanwhile holds him awake at HQ already.
+var hero_down := 0.0
+var hero_rise := 0.0
 var _towers: Dictionary = {}
 ## Fire towers: anchor -> bursts left of the fuel burning now.
 var charge: Dictionary = {}
@@ -135,6 +146,9 @@ func step(delta: float) -> void:
 # --- the hero -----------------------------------------------------------------------------------------
 func _step_hero(delta: float) -> void:
 	var hero = sim.hero
+	if hero.down:
+		_lie(delta)
+		return
 	if _enemies.is_empty() and hero.attack_phase == "idle":
 		return
 	if hero.attack_phase != "idle":
@@ -152,7 +166,7 @@ func _step_hero(delta: float) -> void:
 		hero.attack_phase = "idle"
 		hero.attack_timer = 0.0
 	var weapon: Dictionary = sim.gear.weapon()
-	_hero_target = _nearest_enemy(hero.position, float(weapon["reach"]))
+	_hero_target = _keep_target(_hero_target, float(weapon["reach"]))
 	if _hero_target == null:
 		return
 	hero_rest = 0.0
@@ -172,6 +186,14 @@ func _nearest_enemy(from: Vector3, reach: float):
 			best = e
 			best_d = d
 	return best
+
+## Whom the hero strikes next: the same one as before while it can be reached and nobody is clearly nearer.
+func _keep_target(last, reach: float):
+	var best = _nearest_enemy(sim.hero.position, reach)
+	if best == null or last == null or best == last or not last.is_alive() or not _enemies.has(last):
+		return best
+	var far: float = _gap(last.position, sim.hero.position) - last.radius
+	return last if far <= reach and far - (_gap(best.position, sim.hero.position) - best.radius) < NEARER else best
 
 func _hero_strike() -> void:
 	var weapon: Dictionary = sim.gear.weapon()
@@ -216,6 +238,8 @@ func hit_enemy(e, amount: int, from: Vector3, push: float) -> void:
 	e.active = e.is_alive()
 	if e.radius < 0.5:
 		e.shove(e.position - from, float(cfg["hero"]["push"]) * push, float(cfg["hero"]["stagger"]), push >= 2.0)
+	if e.id >= sim.raids.ID_BASE and not e.band:
+		sim.raids.struck()
 	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive()})
 	if not e.is_alive() and not e.loot.is_empty():
 		_loot_back(e)
@@ -233,14 +257,36 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 	hero_rest = 0.0
 	sim.emit_event({"type": "hero_hit", "damage": taken, "from": from})
 	if hero.hp == 0:
-		# Knocked out: wakes at HQ with the bag still full. What was worn has suffered.
+		# Knocked out: he lies there for a moment, then wakes at HQ with the bag still full. What was worn has suffered.
 		for slot in sim.gear.worn:
 			var worn := int(sim.gear.worn[slot])
 			if worn > 0:
 				sim.gear.use(worn, maxi(1, int(float(sim.gear.item_rule(worn)["wear"]) * float(cfg["hero"]["wake_wear"]))))
-		hero.hp = int(cfg["hero"]["wake_hp"])
-		hero.reset()
+		hero.fall()
+		hero_heal = 0.0
+		hero_down = float(cfg["hero"]["down_seconds"])
+		_hero_target = null
+		sim.emit_event({"type": "hero_fell", "from": from})
+
+## On the ground: no walking, no striking, nobody goes for him. Then he stands up at HQ.
+func _lie(delta: float) -> void:
+	hero_rest = 0.0
+	if hero_down > 0.0:
+		hero_down -= delta
+		if hero_down > 0.0001:
+			return
+		hero_down = 0.0
+		hero_rise = GET_UP
+		hero_calm = 0.0
+		sim.hero.hp = int(cfg["hero"]["wake_hp"])
+		sim.hero.reset()
+		sim.hero.down = true
 		sim.emit_event({"type": "hero_retreat"})
+		return
+	hero_rise -= delta
+	if hero_rise <= 0.0001:
+		hero_rise = 0.0
+		sim.hero.down = false
 
 # --- ways for attackers ---------------------------------------------------------------------------------
 ## Ground nobody can stand on (trees at the start, HQ, the edge of the valley).
@@ -592,7 +638,7 @@ func _blow(u) -> void:
 				"guard":
 					hurt_guard(sim.guards.by_id(int(u.focus["id"])), u.damage_out)
 				_:
-					hurt_person(sim.workers[int(u.focus["id"])], u.damage_out)
+					hurt_person(sim.workers[int(u.focus["id"])], u.damage_out, u.position)
 		"hq":
 			hurt_hq(_breaks(u))
 		_:
@@ -617,7 +663,7 @@ func _burst(u, attack: String) -> void:
 		if sim.raids.about():
 			for w in sim.workers:
 				if w.health_status == "healthy" and not w.away and not w.sheltered and _gap(w.position, at) <= blast:
-					hurt_person(w, u.damage_out)
+					hurt_person(w, u.damage_out, at)
 	if attack == "slam":
 		_refresh_grid()
 		for s in _solids.duplicate():
@@ -890,7 +936,7 @@ func _load_tower(key: Vector2i, level: Dictionary) -> bool:
 	return true
 
 # --- people --------------------------------------------------------------------------------------------------
-func hurt_person(w, amount: int) -> void:
+func hurt_person(w, amount: int, from: Vector3 = Vector3.INF) -> void:
 	if w.health_status != "healthy":
 		return
 	var full := int(cfg["people"]["hp"])
@@ -898,18 +944,18 @@ func hurt_person(w, amount: int) -> void:
 	person_calm[w.recruit_id] = 0.0
 	if left > 0:
 		person_hp[w.recruit_id] = left
-		sim.emit_event({"type": "person_hit", "id": w.recruit_id, "position": w.position})
+		sim.emit_event({"type": "person_hit", "id": w.recruit_id, "position": w.position, "from": from})
 		return
 	person_hp.erase(w.recruit_id)
 	var at: Vector3 = w.position
 	_drop_work(w)
 	if inside(at) or sim.faction.living_count() <= int(cfg["people"]["keep_alive"]):
-		# Down, not dead: back on their feet a little later.
+		# Down, not dead: they lie where they fell and are back on their feet a little later.
 		sim.faction.health[w.recruit_id] = "injured"
 		sim.faction.assignments[w.recruit_id] = "unassigned"
 		person_down[w.recruit_id] = {"left": float(cfg["people"]["down_seconds"]), "job": w.requested_role}
 		w.casualty("injured")
-		sim.emit_event({"type": "worker_injured", "id": w.recruit_id})
+		sim.emit_event({"type": "worker_injured", "id": w.recruit_id, "from": from})
 		return
 	sim.faction.health[w.recruit_id] = "dead"
 	sim.faction.assignments[w.recruit_id] = "unassigned"
@@ -1050,9 +1096,10 @@ func hurt_hq(amount: float) -> void:
 		return
 	# HQ is overrun: what it holds is gone, the attackers leave. The run goes on.
 	hq_hurt = hq_most() * 0.5
+	hq_down = true
 	var lost: Dictionary = sim.inventory.lose_holder(sim.inventory.HQ_ID, false)
 	_count_lost(lost)
-	sim.emit_event({"type": "hq_fell", "lost": lost})
+	sim.emit_event({"type": "hq_fell", "lost": lost, "buildings": int(sim.raids.raid.get("lost", 0))})
 	sim.raids.leave()
 
 func _count_lost(goods: Dictionary) -> void:
@@ -1086,6 +1133,7 @@ func _mend(delta: float) -> void:
 		return
 	var share := float(cfg["structures"]["mend"]) * delta
 	hq_hurt = maxf(0.0, hq_hurt - hq_most() * share)
+	hq_down = hq_down and hq_hurt > 0.0
 	for anchor in hurt.keys():
 		var index: int = sim.settlement.building_at_anchor(anchor)
 		if index >= 0:
@@ -1099,7 +1147,7 @@ func _heal(delta: float) -> void:
 	var slow := float(cfg["hero"]["heal_inside"])
 	var fast := float(cfg["hero"]["heal_calm"])
 	var calm_after := float(cfg["hero"]["calm_seconds"])
-	if hero.hp < hero.max_hp:
+	if hero.hp < hero.max_hp and hero_down <= 0.0:
 		if inside(hero.position):
 			hero_heal += (fast if hero_calm >= calm_after else slow) * delta
 		for g in sim.guards.units:
@@ -1134,10 +1182,17 @@ func raid_over() -> void:
 
 # --- save -------------------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": sim.hero.hp, "charge": charge.duplicate()}
+	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "hq_down": hq_down, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": hero_awake()["hp"], "charge": charge.duplicate()}
+
+## The hero as a save holds him: whoever lies knocked out is awake at HQ in it, so there is nothing to save halfway.
+func hero_awake() -> Dictionary:
+	var lies := hero_down > 0.0
+	return {"hp": int(cfg["hero"]["wake_hp"]) if lies else sim.hero.hp, "position": sim.hero.spawn if lies else sim.hero.position}
 
 static func valid_data(record: Variant, content: Dictionary, worker_count: int) -> bool:
 	if not record is Dictionary or not record.get("hurt") is Dictionary or not record.get("people") is Dictionary or not record.get("down") is Dictionary or not record.get("hq") is float or not is_finite(record["hq"]) or not record.get("hero") is int or record["hero"] < 1 or record["hero"] > 1000:
+		return false
+	if not record.get("hq_down", false) is bool:
 		return false
 	for anchor in record["hurt"]:
 		if not anchor is Vector2i or not record["hurt"][anchor] is float or not is_finite(record["hurt"][anchor]) or record["hurt"][anchor] < 0.0:
@@ -1159,6 +1214,7 @@ static func valid_data(record: Variant, content: Dictionary, worker_count: int) 
 func restore(record: Dictionary) -> void:
 	hurt = record["hurt"].duplicate()
 	hq_hurt = record["hq"]
+	hq_down = record.get("hq_down", false) and hq_hurt > 0.0
 	person_hp = record["people"].duplicate()
 	person_down = record["down"].duplicate(true)
 	charge = record.get("charge", {}).duplicate()
@@ -1170,6 +1226,9 @@ func restore(record: Dictionary) -> void:
 	_towers_at = -1
 	_free_shot = false
 	_hero_target = null
+	hero_down = 0.0
+	hero_rise = 0.0
+	sim.hero.down = false
 	_enemies = []
 	_grid = null
 	hero_calm = 99.0

@@ -10,6 +10,7 @@ const MiniMap=preload("res://scripts/ui/mini_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
 const AttackPage=preload("res://scripts/ui/attack_page.gd")
+const WonMoment=preload("res://scripts/ui/won_moment.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
 var dawn_card: DawnCard
 var dawn_button: Button
@@ -33,6 +34,8 @@ var clock_chip: Button
 var needs_chip: Button
 ## What the hero and the town have, above the bottom bar.
 var strip: QuickStrip
+## A big wave is beaten: picture and coins, under everything that can be tapped.
+var won: WonMoment
 var _clock_text: Label
 var _needs_text: Label
 var _pause_picture: TextureRect
@@ -127,6 +130,8 @@ var health_row: HBoxContainer
 var objective_line: Label
 var interaction_line: Label
 var toast: Toast
+## Holds a danger message below an open page, so it does not lie on what the page says.
+var _toast_room: Control
 var interaction_pill: PanelContainer
 ## Buttons stand at the right edge: the line over the joystick ends before them.
 var side_buttons := false
@@ -175,6 +180,11 @@ func _ready() -> void:
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
 		tab_buttons[key] = button
+	won = WonMoment.new()
+	add_child(won)
+	move_child(won, 0)
+	won.purse = func() -> Vector2: return _purse().get_global_rect().get_center()
+	won.landed.connect(_coins_in)
 	strip = QuickStrip.new()
 	strip.name = "QuickStrip"
 	add_child(strip)
@@ -328,6 +338,10 @@ func _build_stack() -> void:
 	resume_button.hide()
 	dawn_card = DawnCard.new()
 	right_stack.add_child(dawn_card)
+	_toast_room = Control.new()
+	_toast_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_room.hide()
+	right_stack.add_child(_toast_room)
 	toast = Toast.new()
 	right_stack.add_child(toast)
 	save_line=_line(right_stack,"",15,Color("#f0c776"))
@@ -371,7 +385,8 @@ func _build_menu() -> void:
 	menu_buttons["settings"] = _button(home, "Settings", func(): _show_menu_page("settings"), 48)
 	guide_button = _button(home, "Help", func(): close_menu(); guide_command.emit(), 48)
 	menu_buttons["more"] = _button(home, "More", func(): _show_menu_page("more"), 48)
-	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"]]:
+	menu_buttons["start_over"] = _button(home, "Start over", func(): close_menu(); restart_command.emit(), 48)
+	for pair in [[menu_buttons["trips"], "compass"], [menu_buttons["settings"], "cog"], [guide_button, "circle-help"], [menu_buttons["more"], "plus"], [menu_buttons["start_over"], "flag"]]:
 		pair[0].icon = Kit.texture(pair[1])
 		pair[0].expand_icon = false
 		pair[0].add_theme_constant_override("icon_max_width", 22)
@@ -385,13 +400,12 @@ func _build_menu() -> void:
 	attack_page.asked.connect(func(action: String): raid_requested.emit(action))
 	attack_page.minimum_size_changed.connect(_fit_attack)
 	var settings: VBoxContainer = _menu_pages["settings"]
-	sound_button = _button(settings, "Sound", func(): sound_command.emit(), 48)
+	sound_button = _button(settings, "Sound: on", func(): sound_command.emit(), 48)
 	display_button = _button(settings, "Display: balanced", func(): display_command.emit(), 48)
 	text_button = _button(settings, "Text size: 100%", func(): text_command.emit(), 48)
-	dawn_button = _button(settings, "Dawn card: on", func(): dawn_command.emit(), 48)
+	dawn_button = _button(settings, "Morning report: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
-	menu_buttons["start_over"] = _button(settings, "Start over…", func(): close_menu(); restart_command.emit(), 48)
 	_button(settings, "Back", func(): _show_menu_page("home"), 48)
 	var more: VBoxContainer = _menu_pages["more"]
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.
@@ -451,6 +465,17 @@ func update_attack(view: Dictionary) -> void:
 		_attack_labels["icon"].texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
 		_attack_labels["icon"].custom_minimum_size = Vector2(28, 28) if boss != "" else Vector2(22, 22)
 		_attack_labels["icon"].self_modulate = Color.WHITE if boss != "" else [Kit.QUIET, Kit.WARN, Color.WHITE][state]
+
+## Where the coins are: behind the storage tile (the backpack while there is none yet).
+func _purse() -> Button:
+	return strip.store if strip.store.visible else strip.bag
+
+func _coins_in() -> void:
+	var tile := _purse()
+	tile.pivot_offset = tile.size * 0.5
+	var bump := tile.create_tween()
+	bump.tween_property(tile, "scale", Vector2.ONE * 1.22, 0.08)
+	bump.tween_property(tile, "scale", Vector2.ONE, 0.2)
 
 func attack_open() -> bool:
 	return menu.visible and _menu_page == "attack"
@@ -850,7 +875,7 @@ func set_paused_state(value: bool) -> void:
 	pause_button.tooltip_text = "Resume" if value else "Pause"
 
 func set_sound_state(value: bool) -> void:
-	sound_button.text="Sound" if value else "Muted"
+	sound_button.text="Sound: on" if value else "Sound: off"
 
 func update_cache(stock: Dictionary,total: int,cap: int,available: bool) -> void:
 	cache_panel.visible=management_open and management_tab=="cache"
@@ -862,7 +887,9 @@ func update_notice(progress: Dictionary,goals: Dictionary,interaction: String,no
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
 	objective_line.text="Deliveries complete ✓" if complete else "HQ delivery · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
-	interaction_line.text=interaction
+	if interaction_line.text!=interaction:
+		interaction_line.text=interaction
+		_fit_pill()
 	interaction_line.visible=not interaction.is_empty()
 	interaction_pill.visible = interaction_line.visible and not menu.visible
 	interaction_line.tooltip_text = interaction
@@ -886,7 +913,7 @@ func update_next_goal(opening: bool,first_building: bool,lands: int,assigned: bo
 func update_save_status(value: String) -> void:
 	save_line.text=value
 	# Stage 0: the save line only appears when something is wrong; normal saves are silent.
-	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered")
+	save_line.visible="failed" in value or "invalid" in value or "backup" in value or value.begins_with("Recovered") or value.begins_with("Not saved:")
 
 func _apply_safe_area() -> void:
 	var m:=SafeArea.margins(get_viewport())
@@ -934,18 +961,38 @@ func position_tabs() -> void:
 	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
 	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
 	interaction_pill.offset_left = m.x
-	interaction_pill.offset_right = -m.z - (128.0 if side_buttons else 0.0)
+	_fit_pill()
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
 	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
+	_toast_room.visible = menu.visible and toast.visible and toast.active.get("urgent", false)
+	if _toast_room.visible:
+		_toast_room.custom_minimum_size.y = maxf(0.0, menu.offset_top + menu.size.y - right_stack.offset_top - _toast_room.position.y)
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
+
+## The line over the joystick is as wide as its words, so it does not lie over the hero.
+func _fit_pill() -> void:
+	var m := SafeArea.margins(get_viewport())
+	var words := interaction_line.get_theme_font("font").get_string_size(interaction_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, interaction_line.get_theme_font_size("font_size")).x
+	var room := get_viewport().get_visible_rect().size.x - m.x - m.z - (128.0 if side_buttons else 0.0)
+	var wide := words + interaction_pill.get_theme_stylebox("panel").get_minimum_size().x + 6.0
+	var beside := get_viewport().get_visible_rect().size.x * 0.5 - 34.0 - m.x
+	# Large letters: two lines beside the hero instead of one across him.
+	var two := wide > beside
+	if two:
+		wide = maxf(beside, wide * 0.5 + 40.0)
+	interaction_line.clip_text = not two
+	interaction_line.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if two else TextServer.OVERRUN_TRIM_ELLIPSIS
+	interaction_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
+	interaction_pill.anchor_right = 0.0
+	interaction_pill.offset_right = m.x + minf(room, wide)
 
 func set_text_size(percent: int) -> void:
 	_text_percent = percent
 	text_button.text = "Text size: %d%%" % percent
 
 func set_dawn_card(on: bool) -> void:
-	dawn_button.text = "Dawn card: on" if on else "Dawn card: off"
+	dawn_button.text = "Morning report: on" if on else "Morning report: off"
 	if not on and dawn_card.visible:
 		dawn_card.dismiss()
 
