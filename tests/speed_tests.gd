@@ -214,10 +214,12 @@ func _arrivals() -> void:
 		return sim.settlement.worker_nav.is_point_solid(sim.settlement.nav_id(p))
 	while sim.workers.size() < 30:
 		sim.debug_admit_survivor()
-	check(sim.workers.any(func(w): return inside.call(w.home)), "fixture: a building stands on somebody's usual spot")
+	check(not sim.workers.any(func(w): return inside.call(w.home)), "nobody's waiting spot is inside a building")
 	check(sim.workers.all(func(w): return not sim.settlement.worker_path(w.position, sim.settlement.HQ).is_empty() and not inside.call(w.position)), "everybody arrives where they can walk, never inside a building")
 	# Hurt Guards are carried home; the home spot may be built over by now.
-	var covered: Array = sim.workers.filter(func(w): return inside.call(w.home))
+	var covered: Array = sim.workers.slice(0, 1)
+	covered[0].home = usual
+	check(inside.call(usual), "fixture: a building stands on somebody's usual spot")
 	covered[0].casualty("injured")
 	check(not inside.call(covered[0].position) and not sim.settlement.worker_path(covered[0].position, sim.settlement.HQ).is_empty(), "a hurt person is never put down inside a building")
 	# A newcomer when the road is closed as well: they used to stand inside the house for good, and no save was accepted.
@@ -245,7 +247,7 @@ func _arrivals() -> void:
 	closed.inventory.receive_worker("food", 40)
 	for day in range(1, 9):
 		Growth.arrive(closed, day, "wanderer")
-	check(closed.workers.size() > before and closed.workers.any(func(w): return closed.settlement.worker_nav.is_point_solid(closed.settlement.nav_id(w.home))), "fixture: newcomers join, one with a covered home spot (%d)" % (closed.workers.size() - before))
+	check(closed.workers.size() > before, "fixture: newcomers join (%d)" % (closed.workers.size() - before))
 	check(closed.workers.all(func(w): return not closed.settlement.worker_path(w.position, closed.settlement.HQ).is_empty()), "with the road closed a newcomer still arrives where they can walk")
 	# People keep out of nests, so a building may not close the last way between a nest and a wall.
 	var ring := town()

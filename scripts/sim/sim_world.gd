@@ -393,6 +393,7 @@ func drain_events() -> Array:
 ## changes). Every station building in the content data gets a station running its first
 ## recipe; an upgrade only grows spots and buffers, never touching the contents.
 func sync_stations() -> void:
+	Rest.step_aside(self)
 	var wanted := {}
 	for building in settlement.buildings:
 		var spec: Dictionary = settlement.spec(building["kind"])

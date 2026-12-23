@@ -215,6 +215,23 @@ func _cycle_pin(id: int) -> void:
 		next=str(pin_targets[index+1])
 	command.emit("pin",id,next,1)
 
+## Why most of those who stand and wait right now do, by job. Yesterday they may have had another job.
+func _reasons_now(workers: Array) -> Dictionary:
+	var seen:={}
+	for w in workers:
+		if WhyChain.waiting(w.sim) and w.sim.board!=null and w.sim.board.sim()!=null:
+			var of: Dictionary=seen.get_or_add(group_of(w.requested_role),{})
+			var reason: String=w.sim.board.sim()._wait_reason(w.sim)
+			of[reason]=int(of.get(reason,0))+1
+	var out:={}
+	for job in seen:
+		var most:=0
+		for reason in seen[job]:
+			if int(seen[job][reason])>most:
+				most=int(seen[job][reason])
+				out[job]=reason
+	return out
+
 func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: bool=false, board=null, facts: Dictionary={}, housing_text: String="", jobs: Dictionary={}) -> void:
 	panel.visible = can_manage
 	if not can_manage:
@@ -238,6 +255,7 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	hire_button.disabled=str(_blocker.get("act",""))=="wait"
 	hire_hint.text="To hire: "+str(_blocker["text"]).left(1).to_lower()+str(_blocker["text"]).substr(1) if not _blocker.is_empty() else ""
 	hire_hint.visible=not _blocker.is_empty()
+	var reasons:=_reasons_now(workers)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]
 		var n:=int(counts.get(role,tally.get(role,0)))
@@ -248,18 +266,19 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		var waiting:=float(info.get("waiting",0.0))
 		var cap: Dictionary=capacity.get(role,{})
 		var status:=""
-		if n>0 and waiting>=WAIT_SHARE and str(info.get("top_reason",""))!="":
-			status=_first_up(WhyChain.reason_words(str(info["top_reason"])))
+		var reason: String=str(reasons.get(role,info.get("top_reason",""))) if n>0 and waiting>=WAIT_SHARE else ""
+		if reason!="":
+			status=_first_up(WhyChain.reason_words(reason))
 		elif int(cap.get("waiting",0))>0 and role in ["maker","trader"]:
 			status="%d with nothing to do" % int(cap["waiting"])
 		row["status"].text=status
 		row["status"].get_parent().visible=status!=""
 		row["status"].visible=status!=""
-		var art:=WhyChain.reason_art(str(info.get("top_reason",""))) if n>0 and waiting>=WAIT_SHARE else null
+		var art:=WhyChain.reason_art(reason)
 		row["status_art"].texture=art
 		row["status_art"].visible=art!=null
 		# Enough of it is no trouble.
-		row["status"].add_theme_color_override("font_color",Kit.QUIET if art!=null and str(info["top_reason"])!="storage full" else Kit.WARN)
+		row["status"].add_theme_color_override("font_color",Kit.QUIET if art!=null and reason!="storage full" else Kit.WARN)
 	balance_button.disabled=false
 
 	var hurt: PackedStringArray=[]
