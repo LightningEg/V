@@ -1,5 +1,5 @@
 extends SceneTree
-## Trade in two taps (owner, 2026-12-22: "Trading is not easy to do at all"): the player picks goods, the town makes
+## Trade by itself (owner, 2026-12-22: "Trading is not easy to do at all"): the player picks goods, the town makes
 ## the Trader, the trip and the way. Goods and coins stay conserved. Simulation only; desktop / headless.
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
@@ -72,9 +72,9 @@ func _trips() -> void:
 		if row["good"] in ["planks", "scrap"] and selling == "": # a good they take plenty of
 			selling = row["good"]
 	var buying := str(sim.dealer.view()["buy"].filter(func(row): return row["good"] != selling)[0]["good"])
-	check(deal(sim, {"action": "good", "good": selling, "side": "sell"})["ok"] and sim.dealer.traders().size() == 1, "one tap sells %s and somebody becomes a Trader" % selling)
+	check(deal(sim, {"action": "good", "good": selling, "side": "sell", "wish": "any"})["ok"] and sim.dealer.traders().size() == 1, "one tap sells %s and somebody becomes a Trader" % selling)
 	var at := int(sim.inventory.stock_of(buying)) + 6
-	check(deal(sim, {"action": "good", "good": buying, "side": "buy", "at": at})["ok"], "one tap buys %s" % buying)
+	check(deal(sim, {"action": "good", "good": buying, "side": "buy", "at": at, "wish": "any"})["ok"], "one tap buys %s" % buying)
 	sim.drain_events()
 	var before := {}
 	for good in Ledger.KINDS:
@@ -95,7 +95,7 @@ func _trips() -> void:
 	check(sim.neighbors.coins == coins and coins >= 0, "the coins are exactly what the stalls paid and took (%d)" % coins)
 	check(int(flow.get(selling, 0)) < -20, "it was sold, load after load (%d)" % int(flow.get(selling, 0)))
 	check(int(flow.get(buying, 0)) > 0 and int(flow.get(buying, 0)) <= 6, "it was bought, and not past the number (%d)" % int(flow.get(buying, 0)))
-	check(low >= int(sim.dealer.goods[selling]["at"]), "the number to keep was kept (%d)" % low)
+	check(low >= sim.dealer.at_of(selling), "the number to keep was kept (%d)" % low)
 	check(_all(sim, selling) == int(before[selling]) + int(flow.get(selling, 0)), "no unit of %s appeared or vanished" % selling)
 	# Another tap stops it; the Trader stays home then.
 	check(deal(sim, {"action": "good", "good": selling, "side": ""})["ok"] and deal(sim, {"action": "good", "good": buying, "side": ""})["ok"] and sim.dealer.goods.is_empty(), "a second tap stops it")
@@ -144,7 +144,7 @@ func _saves() -> void:
 	deal(sim, {"action": "good", "good": sim.dealer.view()["sell"][0]["good"], "side": "sell", "at": 20})
 	var saved: Dictionary = sim.dealer.snapshot()
 	check(Dealer.valid_data(saved, Ledger.KINDS) and Dealer.valid_data({}, Ledger.KINDS), "its save is valid")
-	check(not Dealer.valid_data({"goods": {"gold": {"side": "sell", "at": 1}}, "crew": 0}, Ledger.KINDS) and not Dealer.valid_data({"goods": {"wood": {"side": "sell", "at": -1}}, "crew": 0}, Ledger.KINDS), "a broken one is refused")
+	check(not Dealer.valid_data({"goods": {"gold": {"side": "sell", "at": 1}}, "crew": 0}, Ledger.KINDS) and not Dealer.valid_data({"goods": {"wood": {"side": "sell", "at": -2}}, "crew": 0}, Ledger.KINDS), "a broken one is refused")
 	var other := make(4, 4, 60)
 	other.dealer.restore(saved)
 	check(other.dealer.snapshot() == saved, "it comes back as it was")

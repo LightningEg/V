@@ -115,6 +115,24 @@ func trader_may_buy(village: String, good: String) -> bool:
 	var r := rule_of(good)
 	return r["mode"] == "sell" or buy_ok(str(r["rule"]), sim.neighbors.buy_word(village, good))
 
+## How many of these units may go over the counter now: the good's rule, and the price wish of the Trade page
+## (sim_dealer.gd), which holds for every single unit, as the price moves with each. `before`: units that others
+## bring there first.
+func sell_limit(village: String, good: String, qty: int, before: int = 0) -> int:
+	return _limit(village, good, qty, "sell", before) if trader_may_sell(village, good) else 0
+
+func buy_limit(village: String, good: String, qty: int) -> int:
+	return _limit(village, good, qty, "buy") if trader_may_buy(village, good) else 0
+
+func _limit(village: String, good: String, qty: int, side: String, before: int = 0) -> int:
+	var wish: String = sim.dealer.wish(good, side)
+	if wish == "any":
+		return maxi(0, qty)
+	var n := 0
+	while n < qty and (sell_ok("high" if wish == "good" else "fair", sim.neighbors.sell_word(village, good, before + n)) if side == "sell" else buy_ok("cheap" if wish == "good" else "fair", sim.neighbors.buy_word(village, good, n))):
+		n += 1
+	return n
+
 ## True when visiting traders walk in (data/trade.json visitors.enabled; off in R1, the code stays).
 func visitors_enabled() -> bool:
 	return bool(cfg.get("visitors", {}).get("enabled", true))

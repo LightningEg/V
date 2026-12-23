@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "coin_floor": 0,
+  "ebb": {
+    "step_ticks": 50,
+    "valley": {"part": 0.2, "days": [4.0, 6.0]},
+    "village": {"part": 0.1, "days": [2.0, 3.0]}
+  },
   "visitors": {
     "enabled": false,
     "range_sections": 6.0,

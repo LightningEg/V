@@ -283,12 +283,12 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", at} | {action: "order", id, on} | {action: "crew", value}.
+## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", wish: "any" | "fair" | "good", at} | {action: "order", id, on} | {action: "crew", value}.
 static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown trade action."}
 	match str(c.get("action", "")):
 		"good":
-			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)))
+			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)), str(c.get("wish", "")))
 		"order":
 			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
 		"crew":
@@ -728,6 +728,13 @@ static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
 		result["reason"] = "Pick a job and + or -."
 		return
+	var trading: int = sim.dealer.traders().size()
+	_move_one(sim, job, delta, result)
+	# The People page counts Traders too: the Trade page keeps that number.
+	if sim.dealer.traders().size() != trading:
+		sim.dealer.keep_crew()
+
+static func _move_one(sim, job: String, delta: int, result: Dictionary) -> void:
 	var movable: Array = []
 	var tally := {}
 	for w in sim.workers:
@@ -801,7 +808,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
-		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
+		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or sim.dealer.holds_crew() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
 			continue
 		people.append(w)
 	if people.is_empty():
