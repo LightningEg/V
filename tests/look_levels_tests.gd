@@ -105,6 +105,9 @@ func _rounded_life(world, Models) -> void:
 			if not plot.grow(0.12).encloses(wide):
 				ok = false
 				printerr("%s L%d sweeps %s" % [kind, level, wide])
+			if kind == "scrap_yard" and level < 5 and _crane_hits(view):
+				ok = false
+				printerr("%s L%d: the crane swings through the scrap" % [kind, level])
 			view.free()
 		var group := Node3D.new()
 		world.add_child(group)
@@ -113,6 +116,41 @@ func _rounded_life(world, Models) -> void:
 		Life.update(group, kind, plot, Vector3(5, 0, 9), 2.0, false, Vector3(5, 0, 9))
 		check(ok and on and not group.get_node("Life").emitting, "%s moves and throws chips or sparks only while it works" % kind)
 		group.free()
+
+## Does the swinging crane cut through what stands still (heap, car, bin)? Its own foot is left out.
+func _crane_hits(view) -> bool:
+	var still := _faces(view.get_node("Made/Body").mesh)
+	var arm := _faces(view.spin.mesh)
+	for step in 9:
+		var at := Transform3D(Basis(view.spin_axis, view.spin_swing * (step / 4.0 - 1.0)), view.spin.position)
+		for f in arm:
+			var a: Vector3 = at * f[0]
+			var b: Vector3 = at * f[1]
+			var c: Vector3 = at * f[2]
+			var box := AABB(a, Vector3.ZERO).expand(b).expand(c)
+			var mid: Vector3 = box.get_center() - at.origin
+			if Vector2(mid.x, mid.z).length() < 0.45:
+				continue
+			for g in still:
+				if not (g[3] as AABB).intersects(box):
+					continue
+				for edge in [[a, b, g], [b, c, g], [c, a, g], [g[0], g[1], [a, b, c]], [g[1], g[2], [a, b, c]], [g[2], g[0], [a, b, c]]]:
+					if Geometry3D.segment_intersects_triangle(edge[0], edge[1], edge[2][0], edge[2][1], edge[2][2]) != null:
+						return true
+	return false
+
+## The faces of a mesh with shared corners: [corner, corner, corner, box round it].
+func _faces(mesh: Mesh) -> Array:
+	var all := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = all[Mesh.ARRAY_VERTEX]
+	var corners: PackedInt32Array = all[Mesh.ARRAY_INDEX]
+	var out: Array = []
+	for i in range(0, corners.size(), 3):
+		var a := points[corners[i]]
+		var b := points[corners[i + 1]]
+		var c := points[corners[i + 2]]
+		out.append([a, b, c, AABB(a, Vector3.ZERO).expand(b).expand(c).grow(0.001)])
+	return out
 
 func _run() -> void:
 	root.size = Vector2i(540, 960)

@@ -27,7 +27,7 @@ static func build(k: MeshKit, glow: MeshKit, _panes: MeshKit, level: int, size: 
 		["pipe", 160, 0.35, 0.95, steel], ["gear", -60, 0.45, 0.34, rust], ["plate", 45, 0.22, 0.5, rust.lightened(0.1)],
 		["plate", -120, 0.5, 0.7, teal], ["tyre", 200, 0.6, 0.34, rubber], ["pipe", 95, 0.8, 0.7, rust]]
 	if level >= 2:
-		things.append_array([["drum", 48, 0.7, 0.24, red], ["pipe", 10, 0.4, 1.1, teal], ["gear", 140, 0.72, 0.3, yellow.darkened(0.15)], ["plate", 100, 0.32, 0.55, steel]])
+		things.append_array([["drum", 48, 0.7, 0.24, red], ["pipe", 10, 0.4, 0.7, teal], ["gear", 140, 0.72, 0.3, yellow.darkened(0.15)], ["plate", 100, 0.32, 0.55, steel]])
 	if level >= 3:
 		things.append_array([["tyre", 118, 0.62, 0.36, rubber], ["gear", 35, 0.42, 0.36, steel], ["pipe", -30, 0.3, 1.0, steel], ["plate", 70, 0.76, 0.5, teal.darkened(0.1)]])
 	for i in things.size():

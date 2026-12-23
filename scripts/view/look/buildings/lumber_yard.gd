@@ -2,7 +2,7 @@ extends RefCounted
 ## LUMBER YARD: wood comes from here by itself. Young trees in a row, a pile of round logs and a big saw blade that
 ## turns in front of a green machine. Rounded style (round_kit.gd).
 ##  L1 two saplings, three logs, an open saw with a small engine.  L2 taller trees, six logs, a green machine shed.
-##  L3 a small wood, ten logs, a bigger shed with a sawdust silo and a log crane.
+##  L3 a small wood, ten logs, a bigger shed with a sawdust silo beside it.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Round := preload("res://scripts/view/look/round_kit.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
