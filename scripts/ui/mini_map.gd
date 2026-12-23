@@ -248,7 +248,8 @@ func _collect(world) -> void:
 		elif far.is_empty():
 			far = {"at": _flat(u.position)}
 	if sim.raids.enabled and (sim.raids.here() or bool(sim.raids.view()["soon"])):
-		if far.is_empty() and not sim.raids.here():
+		# Also while more of a wave are still to come.
+		if far.is_empty() and (not sim.raids.here() or not sim.raids.queue.is_empty()):
 			far = {"at": _flat(sim.raids.spawn_point())}
 		if not far.is_empty() and not _near(far["at"]):
 			_edges.append([far["at"], "biohazard", ENEMY])

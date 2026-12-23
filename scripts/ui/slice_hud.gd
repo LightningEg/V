@@ -10,6 +10,7 @@ const MiniMap=preload("res://scripts/ui/mini_map.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const QuickStrip=preload("res://scripts/ui/quick_strip.gd")
 const AttackPage=preload("res://scripts/ui/attack_page.gd")
+const WonMoment=preload("res://scripts/ui/won_moment.gd")
 ## Stage 3 (M5-06): the dawn card, and its on/off switch in Settings.
 var dawn_card: DawnCard
 var dawn_button: Button
@@ -33,6 +34,8 @@ var clock_chip: Button
 var needs_chip: Button
 ## What the hero and the town have, above the bottom bar.
 var strip: QuickStrip
+## A big wave is beaten: picture and coins, under everything that can be tapped.
+var won: WonMoment
 var _clock_text: Label
 var _needs_text: Label
 var _pause_picture: TextureRect
@@ -175,6 +178,11 @@ func _ready() -> void:
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
 		tab_buttons[key] = button
+	won = WonMoment.new()
+	add_child(won)
+	move_child(won, 0)
+	won.purse = func() -> Vector2: return _purse().get_global_rect().get_center()
+	won.landed.connect(_coins_in)
 	strip = QuickStrip.new()
 	strip.name = "QuickStrip"
 	add_child(strip)
@@ -451,6 +459,17 @@ func update_attack(view: Dictionary) -> void:
 		_attack_labels["icon"].texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
 		_attack_labels["icon"].custom_minimum_size = Vector2(28, 28) if boss != "" else Vector2(22, 22)
 		_attack_labels["icon"].self_modulate = Color.WHITE if boss != "" else [Kit.QUIET, Kit.WARN, Color.WHITE][state]
+
+## Where the coins are: behind the storage tile (the backpack while there is none yet).
+func _purse() -> Button:
+	return strip.store if strip.store.visible else strip.bag
+
+func _coins_in() -> void:
+	var tile := _purse()
+	tile.pivot_offset = tile.size * 0.5
+	var bump := tile.create_tween()
+	bump.tween_property(tile, "scale", Vector2.ONE * 1.22, 0.08)
+	bump.tween_property(tile, "scale", Vector2.ONE, 0.2)
 
 func attack_open() -> bool:
 	return menu.visible and _menu_page == "attack"

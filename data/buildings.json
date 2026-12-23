@@ -271,9 +271,9 @@
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
-        {"cost": {"bricks": 5, "metal": 3}, "build_work": 7, "range": 4.2, "damage": 8, "every": 0.5, "look": "fire", "bursts": 12},
-        {"cost": {"bricks": 6, "metal": 3, "tools": 1}, "build_work": 9, "range": 4.6, "damage": 12, "every": 0.5, "look": "fire", "bursts": 14},
-        {"cost": {"steel": 3, "components": 1}, "build_work": 11, "range": 5.0, "damage": 18, "every": 0.5, "look": "fire", "bursts": 16}
+        {"cost": {"bricks": 5, "metal": 3}, "build_work": 7, "range": 4.2, "damage": 10, "every": 0.5, "look": "fire", "bursts": 12},
+        {"cost": {"bricks": 6, "metal": 3, "tools": 1}, "build_work": 9, "range": 4.6, "damage": 14, "every": 0.5, "look": "fire", "bursts": 14},
+        {"cost": {"steel": 3, "components": 1}, "build_work": 11, "range": 5.0, "damage": 21, "every": 0.5, "look": "fire", "bursts": 16}
       ]
     },
     {
@@ -285,9 +285,9 @@
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
-        {"cost": {"bricks": 8, "metal": 6, "tools": 2}, "build_work": 12, "range": 11, "damage": 45, "every": 3.0, "look": "shell", "splash": 2.0, "rounds": 3},
-        {"cost": {"bricks": 8, "steel": 4}, "build_work": 14, "range": 12, "damage": 65, "every": 2.7, "look": "shell", "splash": 2.2, "rounds": 3},
-        {"cost": {"steel": 6, "components": 3}, "build_work": 16, "range": 13, "damage": 95, "every": 2.4, "look": "shell", "splash": 2.5, "rounds": 3}
+        {"cost": {"bricks": 8, "metal": 6, "tools": 2}, "build_work": 12, "range": 11, "damage": 90, "every": 3.0, "look": "shell", "splash": 2.0, "rounds": 3},
+        {"cost": {"bricks": 8, "steel": 4}, "build_work": 14, "range": 12, "damage": 125, "every": 2.7, "look": "shell", "splash": 2.2, "rounds": 3},
+        {"cost": {"steel": 6, "components": 3}, "build_work": 16, "range": 13, "damage": 175, "every": 2.4, "look": "shell", "splash": 2.5, "rounds": 3}
       ]
     },
     {

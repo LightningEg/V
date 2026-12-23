@@ -5,9 +5,12 @@ extends Node3D
 # on the default canvas, so every HUD layer stays above them.
 const POOL_SIZE:=10
 const LIFE:=0.85
+## A reward stays long enough to be read.
+const REWARD:=1.6
 const RISE_PX:=46.0
 var labels: Array[Label]=[]
 var remaining: Array[float]=[]
+var lives: Array[float]=[]
 var bases: Array[Vector3]=[]
 var colors: Array[Color]=[]
 var cursor:=0
@@ -23,11 +26,12 @@ func _ready() -> void:
 		add_child(label)
 		labels.append(label)
 		remaining.append(0.0)
+		lives.append(LIFE)
 		bases.append(Vector3.ZERO)
 		colors.append(Color.WHITE)
-func show_value(value: String,at: Vector3,color: Color) -> void:
+func show_value(value: String,at: Vector3,color: Color,life: float=LIFE) -> int:
 	if labels.is_empty():
-		return
+		return -1
 	var slot:=cursor
 	for i in range(POOL_SIZE):
 		if remaining[i]<=0.0:
@@ -37,7 +41,8 @@ func show_value(value: String,at: Vector3,color: Color) -> void:
 	var label:=labels[slot]
 	bases[slot]=at+Vector3(0,1.55+float(slot%3)*0.16,0)
 	colors[slot]=color
-	remaining[slot]=LIFE
+	remaining[slot]=life
+	lives[slot]=life
 	label.text=value
 	if label.get_child_count()>0:
 		(label.get_child(0) as TextureRect).hide()
@@ -45,15 +50,16 @@ func show_value(value: String,at: Vector3,color: Color) -> void:
 	label.modulate=Color.WHITE
 	label.show()
 	_place(slot)
+	return slot
 ## The same with a picture of the good (or a heart) instead of its name.
-func show_picture(value: String,art: Texture2D,at: Vector3,color: Color,tint: Color=Color.WHITE) -> void:
-	show_value(value,at,color)
-	for i in range(labels.size()):
-		if remaining[i]==LIFE and bases[i].x==at.x and bases[i].z==at.z and labels[i].text==value:
-			var icon:=_icon(i)
-			icon.texture=art
-			icon.self_modulate=tint
-			icon.show()
+func show_picture(value: String,art: Texture2D,at: Vector3,color: Color,tint: Color=Color.WHITE,life: float=LIFE) -> void:
+	var slot:=show_value(value,at,color,life)
+	if slot<0:
+		return
+	var icon:=_icon(slot)
+	icon.texture=art
+	icon.self_modulate=tint
+	icon.show()
 func _icon(slot: int) -> TextureRect:
 	if labels[slot].get_child_count()>0:
 		return labels[slot].get_child(0)
@@ -71,7 +77,7 @@ func _place(i: int) -> void:
 	if camera==null or camera.is_position_behind(bases[i]):
 		label.visible=false
 		return
-	var progress:=1.0-remaining[i]/LIFE
+	var progress:=1.0-remaining[i]/lives[i]
 	var point:=camera.unproject_position(bases[i])-Vector2(0,progress*RISE_PX)
 	label.reset_size()
 	label.position=point-Vector2(label.size.x*0.5,label.size.y)

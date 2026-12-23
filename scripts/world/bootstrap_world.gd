@@ -393,6 +393,7 @@ func _ready() -> void:
 	_create_risk_visuals()
 	sound = Sound.new()
 	sound.name = "FeedbackAudio"
+	sound.listener = player
 	add_child(sound)
 	field_feedback=Feedback.new()
 	field_feedback.name="FieldFeedback"
@@ -784,7 +785,7 @@ func _apply_sim_events() -> void:
 				hud.toast.push("%s: order done" % sim.neighbors.def(str(event["id"]))["name"], "✦")
 				# The coins, over the hero: he is always on the screen, the village may be far away.
 				if int(event["coins"]) > 0:
-					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN)
+					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN, Feedback.REWARD)
 				sound.feedback("complete")
 				_save_soon()
 			"friendship_level":
@@ -830,7 +831,7 @@ func _apply_sim_events() -> void:
 			"site_completed":
 				_rebuild_sites()
 				_sync_buildings()
-				sound.feedback("complete")
+				sound.feedback("built", event.get("point"))
 				notice=str(event["kind"]).replace("_"," ").capitalize()+" built."
 				celebrate_built(event)
 				_save_soon()
@@ -3098,6 +3099,7 @@ func _restore_session(staged: Dictionary) -> void:
 	overview.leave()
 	selection={}
 	field_feedback.clear()
+	hud.won.stop()
 	# Restore geometry from validated layout. Discard old rendered nodes only.
 	for child in territory_extra.get_children():
 		territory_extra.remove_child(child)
