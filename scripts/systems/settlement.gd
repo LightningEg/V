@@ -81,7 +81,9 @@ func _init(stock: Ledger, settings: Dictionary, ground: Land=null) -> void:
 	_add_static(Rect2(-2,-3.5,4,3))
 	_add_static(Rect2(3.5,3,3,2))
 	# The yard before HQ, where everything is handed in. Nothing else is kept free: what blocks a cell can be seen.
-	_reserve_rect(Rect2(-2.5,1.5,5,5))
+	_reserve_rect(Rect2(-2.5,1.5,5,4.4))
+	for c in [Vector2i(15,13),Vector2i(15,14)]: # the crates only touch these: the first east wall closes past them
+		reserved.erase(c)
 	reserve_places()
 	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
 		blueprints[id]=true

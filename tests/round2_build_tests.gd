@@ -60,6 +60,9 @@ func finish_all(sim) -> void:
 	sim.drain_events()
 
 func _sides() -> void:
+	# The starting land closes all the way round, HQ's yard and the crates included.
+	var fresh := town_with({"wood": 100, "scrap": 60, "planks": 400}, [])
+	check(Walls.SIDES.values().all(func(dir): return Walls.view(fresh, dir)["missing"].size() == 8), "all four sides of the starting land close")
 	# Uneven land: the north side is the top of (1,0) and the top of (2,1).
 	var sim := town_with({"wood": 100, "scrap": 60, "planks": 400}, [Vector2i(1, 0), Vector2i(2, 1)])
 	var town = sim.settlement
