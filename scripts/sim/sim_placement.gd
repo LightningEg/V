@@ -45,11 +45,29 @@ static func starting_spot(sim, kind: String, rotated: bool, actors: Array) -> Di
 	var candidates := nearby_cells(sim, sim.hero.position)
 	if kind == "camp":
 		return _best_camp(sim, candidates, rotated, actors)
-	for cell in candidates:
-		var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
-		if preview["ok"]:
-			return {"cell": cell, "preview": preview}
+	if sim.settlement.is_defence(kind):
+		var edge := candidates.filter(func(c): return sim.settlement.is_edge(c))
+		if kind in sim.settlement.ON_WALL: # on top of a wall that stands, else in its place in the row
+			var walls := edge.filter(func(c): return str(sim.settlement.occupied.get(c, "")) == "wall")
+			edge = walls + edge.filter(func(c): return not walls.has(c))
+		for cell in edge:
+			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
+			if preview["ok"]:
+				return {"cell": cell, "preview": preview}
+		return {}
+	# First where nothing grows: on land this machine likes, then anywhere; then over a tree, if need be.
+	var clear := candidates.filter(func(c): return not grows_on(sim, kind, c, rotated))
+	var liked := clear.filter(func(c): return sim.land.at_home(kind, sim.settlement.section_of(c)) and Rules.planar_delta(sim.hero.position, sim.settlement.cell_center(c)).length() <= LIKED_WITHIN)
+	for list in [liked, clear, candidates]:
+		for cell in list:
+			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, actors, true)
+			if preview["ok"]:
+				return {"cell": cell, "preview": preview}
 	return {}
+
+const LIKED_WITHIN := 24.0
+static func grows_on(sim, kind: String, cell: Vector2i, rotated: bool) -> bool:
+	return sim.settlement.footprint(kind, cell, rotated).any(func(c): return sim.settlement.node_cells.has(c))
 
 static func camp_reach(sim, access: Vector3) -> Dictionary:
 	var radius: float = sim.settlement.level_spec("camp", 1).get("reach", 12.0)
@@ -88,6 +106,22 @@ static func _best_camp(sim, candidates: Array[Vector2i], rotated: bool, actors: 
 			best_index = candidate["index"]
 			best = {"cell": candidate["cell"], "preview": preview}
 	return best
+
+## Where the next one of a kind goes after `last`: on in the same line, else the nearest place beside it.
+## {cell, preview, rotated} or {}.
+static func next_spot(sim, kind: String, rotated: bool, last: Vector2i, step: Vector2i, actors: Array) -> Dictionary:
+	var cells: Array = nearby_cells(sim, sim.settlement.cell_center(last))
+	if step != Vector2i.ZERO:
+		cells.push_front(last + step)
+	elif not kind in sim.settlement.LINE_KINDS: # first where nothing grows
+		var bare := func(cell): return not sim.settlement.footprint(kind, cell, rotated).any(func(c): return sim.settlement.node_cells.has(c))
+		cells = cells.filter(bare) + cells.filter(func(cell): return not bare.call(cell))
+	for who in [actors, []]:
+		for cell in cells:
+			var preview: Dictionary = sim.settlement.preview(kind, cell, rotated, who, true)
+			if preview["ok"]:
+				return {"cell": cell, "preview": preview, "rotated": rotated}
+	return {}
 
 static func _raw_units(nodes: Array[Dictionary], center: Vector3, radius: float) -> int:
 	var total := 0
@@ -152,6 +186,8 @@ func advance(actors: Array) -> void:
 	better = _best if not _best.is_empty() and _best["cell"] != anchor else {}
 
 func _measure(cell: Vector2i, actors: Array, preview: Dictionary = {}) -> Dictionary:
+	if cell != anchor and grows_on(sim, kind, cell, rotated):
+		return {"cell": cell, "total": INF}
 	if not _cache.has(cell):
 		var base := preview
 		if base.is_empty():

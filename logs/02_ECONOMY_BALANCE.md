@@ -169,3 +169,18 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 
 ## Lands of a run (2026-12-22)
 `data/land.json`: regions, special places and arrivals. Outer land: 6-12 forest, 4-9 scrap, 4-8 farm, 4-9 open sections. While owned: a metal vein gives 1 metal for 8 goods gathered there; farms, flax and herbs on black soil and quarries at a stone outcrop work 30% faster; village orders pay 25% more with the crossroads; Guards cost 25% less with the soldiers' camp (and one Shooter joins); building on old foundations costs 25% less. Found once: bunker (a gun, 12 ammo), truck (12 planks, 5 metal, 2 tools), purse (60 coins), clinic (6 medicine, 5 cloth). First values, no run has been played or simulated with them.
+
+## Second run round (2026-12-23, replaces the values above where they differ)
+- **Nodes:** units wood 4, scrap 3, food 3 (were 8/6/5); wood and food grow again after about 2 days (8 quarters of a day, two either way), outer scrap too; home scrap 6 piles a day in four parts, at most 26. Beside HQ two trees, two piles and three bushes more than the land gives. The hero's swing 0.65 s, one node each (Long arms: two).
+- **Wave:** first and every 750 s give or take 150, never above 900. "Bring them now" pays a flat 30 coins.
+- **Machines:** auto 0 / 1 / 2 / 3.5 / 5, places 2 to 6, buffers up to 30. Level 4: 14 bricks, 8 metal, 3 tools. Level 5: 20 bricks, 6 components, 6 tools. Warehouse 560 and 860, Depot 170 and 260, Camp 4 and 5 people.
+- First values: two bot runs only (lands 3 and 7, 38 and 32 minutes: 18 and 22 people, both waves survived). How much one person gathers by hand is not measured.
+- **Veins** (`sim_fields.gd` `_scatter`): the amount per land is unchanged, only how it lies: with 3 or more to place about 38% veins, 17% clumps, 20% big ones, the rest single. The home scrap of a day comes in two parts of 3. Starting backpack 30 (was 20), so that one vein does not fill it.
+- Bot runs with veins: lands 3 and 7, 22 and 27 minutes, 18 people each, one wave each survived.
+- **Trade:** ebb per good 20% either way (4 to 6 days) and 10% per village (`data/trade.json` `ebb`), whole range still 0.5 to 1.5. Coins per unit in 40-minute runs of three seeds: any 1.8-2.1, fair 2.9-3.0, good only 4.3-4.4, for about the same number sold; so "Good only" is the best choice in the long run and may need a price in speed. Keeps 15 raw or 4 other goods, buys up to 30 or 10, never spends the last 20 coins.
+
+## Attack strength by growth (2026-12-23, replaces base 9.5 / 0.8 / 0.02)
+- `data/combat.json` "raids": 5 + 0.35 per minute after minute 12.5 + 2.2 per land beyond the first + 0.15 per land squared + 4 per land claimed just now, fading to 0 in 360 s; luck 20% either way. At minute 25: one land 9.4, seven lands 28, right after three claims 37 (at minute 21).
+- Small groups: one more attacker per 3 lands (at most 3 more), 5% sooner per land, one 30 s after a claim.
+- Four bot runs of 26 minutes (seeds 2 to 5, few lands): waves of 8 to 16, all won, no building lost. No bot expands fast, so the punishment for that is reckoned, not played.
+- Cannon tower now takes one cell (was four). The first land has room for about a Sawmill, a Kiln, a Well, a Depot and two Shelters inside the edge.

@@ -7,6 +7,8 @@ const SafeArea = preload("res://scripts/ui/safe_area.gd")
 const Sheet = preload("res://scripts/ui/components/sheet.gd")
 const Placement = preload("res://scripts/sim/sim_placement.gd")
 const BuildModeUI = preload("res://scripts/ui/build_mode.gd")
+const RecentRow = preload("res://scripts/ui/recent_row.gd")
+const WorldSides = preload("res://scripts/world/world_sides.gd")
 const Config = preload("res://scripts/core/balance_config.gd")
 const SimWorld = preload("res://scripts/sim/sim_world.gd")
 const OverviewCamera = preload("res://scripts/ui/overview_camera.gd")
@@ -70,6 +72,7 @@ const AskCard=preload("res://scripts/ui/ask_card.gd")
 const WorldProps=preload("res://scripts/view/look/world_props.gd")
 const DisplayProfile=preload("res://scripts/view/display_profile.gd")
 const FramePacer=preload("res://scripts/view/frame_pacer.gd")
+const TouchScroll=preload("res://scripts/ui/touch_scroll.gd")
 const CrowdView=preload("res://scripts/view/crowd_view.gd")
 const LookPass := preload("res://scripts/view/look/look_pass.gd")
 const Backdrop := preload("res://scripts/view/look/backdrop.gd")
@@ -110,7 +113,6 @@ var camera_offset := Vector3(0, 14, 14)
 var inventory: Inventory:
 	get: return sim.inventory
 	set(value): sim.inventory=value
-var resource_nodes: Array = []
 ## Phase 3: every tree, scrap pile and bush, drawn from sim.fields.
 var resource_view: Node3D
 var hud: Hud
@@ -193,6 +195,10 @@ var _camp_preview_revision := -1
 var _placement := Placement.new()
 var _placement_arrow: MeshInstance3D
 var _auto_suggest_placement := false
+## Walls by side, and the kinds placed lately (the last one first).
+var sides := WorldSides.new(self)
+var used_kinds: Array = []
+var _placed_at: Array = []
 ## Phase 3 build mode: state + bottom bar, the cell grid over owned land, drag state.
 var management_sheet: Sheet
 var build_mode: BuildModeUI
@@ -284,6 +290,7 @@ func _ready() -> void:
 		return
 	# New games use the configured default. Saves keep the player's staffing choice.
 	sim.autostaff.set_enabled(bool(config["jobs"].get("auto_staff_new_games",false)))
+	add_child(TouchScroll.new()) # first: it meets every list and button that comes after it
 	var env_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -336,22 +343,10 @@ func _ready() -> void:
 	var resources := Node3D.new()
 	resources.name = "Resources"
 	add_child(resources)
-	for i in range(3):
-		var pos := Vector3(-11 + i * 1.35, 0, 2)
-		# The trunk stays solid; every tree (these included) is drawn by ResourceFieldView.
-		_box(resources, "Wood%d" % i, Vector3(0.7, 1.8, 0.7), pos + Vector3(0, 0.9, 0), Color("#765039"), true).get_child(1).visible = false
-		_add_resource(resources, "wood", i, pos)
-	_label("WOOD", Vector3(-9.5, 3, 2), Color("#f4ead5"))
-	for i in range(3):
-		var pos := Vector3(10 + i * 1.35, 0, -1)
-		_box(resources, "Scrap%d" % i, Vector3(1, 0.65, 0.8), pos + Vector3(0, 0.325, 0), Color("#9a9d98"), true).get_child(1).visible = false
-		_add_resource(resources, "scrap", i, pos)
-	_label("SCRAP", Vector3(11.5, 1.6, -1), Color("#f4ead5"))
-	for i in range(3):
-		var pos := Vector3(-11 + i * 1.35, 0, -6)
-		_box(resources, "Food%d" % i, Vector3(0.8, 0.14, 0.8), pos + Vector3(0, 0.07, 0), Color("#8d754d"))
-		_add_resource(resources, "food", i, pos)
-	_label("FOOD", Vector3(-9.5, 1.4, -6), Color("#f4ead5"))
+	for i in range(RINGS):
+		var marker := _ring(resources, "Marker%d" % i, Vector3(0, 0.06, 0), Color("#dfc26e"))
+		marker.visible = false
+		_rings.append(marker)
 	resource_view = ResourceFieldView.new()
 	add_child(resource_view)
 	resource_view.refresh(sim)
@@ -466,6 +461,11 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	strategy_panel.used_kinds=used_kinds
+	strategy_panel.plans_cancelled.connect(func(ids: Array):
+		notice=_run_command({"cmd":"strategy","action":"cancel_plans","cells":ids})["reason"]
+		_save_if_enabled()
+		_update_hud())
 	facts_panel=FactsPanel.new()
 	facts_panel.name="FactsPanel"
 	add_child(facts_panel)
@@ -523,6 +523,9 @@ func _ready() -> void:
 	build_mode.name="BuildMode"
 	add_child(build_mode)
 	build_mode.command.connect(_build_command)
+	build_mode.kind_picked.connect(begin_build_mode)
+	build_mode.side_bar.side_picked.connect(sides.pick)
+	build_mode.side_bar.command.connect(sides.command)
 	build_grid=MultiMeshInstance3D.new()
 	build_grid.name="BuildGrid"
 	var grid_mesh:=MultiMesh.new()
@@ -698,7 +701,8 @@ func _process(delta: float) -> void:
 		if quiet or _busy_frames>4:
 			_save_step()
 		_hud_elapsed += delta
-		if _hud_elapsed >= 0.1 and (quiet or _hud_elapsed >= 0.2):
+		# While a finger is on a list (or it rolls on) the numbers wait: no hitch, and no row made anew under the finger.
+		if _hud_elapsed >= 0.1 and (quiet or _hud_elapsed >= 0.2) and (not TouchScroll.touched and not TouchScroll.moving or _hud_elapsed >= 2.0):
 			_hud_elapsed = 0.0
 			_update_hud()
 			_update_region_labels()
@@ -732,7 +736,7 @@ func place_hero(point: Vector3) -> void:
 	player.place(point)
 
 const PLANNING_TABS := WorldScreens.PLANNING_TABS
-const PLANNING_STRATEGY := ["build_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan"]
+const PLANNING_STRATEGY := ["build_mode", "side_mode", "buy_blueprint", "place", "place_near", "pave", "claim", "upgrade_building", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "raise_side", "undo_side"]
 
 func _planning_available() -> bool:
 	return paused_game and boot_ok and not guide_open
@@ -866,9 +870,11 @@ func _apply_sim_events() -> void:
 				_hit_ids.clear()
 				for id in event["targets"]:
 					_hit_ids[id] = true
-					resource_view.hit(str(id))
+					resource_view.hit(str(id), _hit_ids.size() - 1)
+				if _hit_ids.size() > 2:
+					camera_kick(0.05)
 				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "", 0.06)
-				sound.feedback("gather")
+				sound.run_up("gather", _hit_ids.size())
 				var column:=0
 				for kind in event["changes"]:
 					field_feedback.show_picture("+%d" % int(event["changes"][kind]),Kit.good_texture(str(kind)),sim.hero.position+Vector3(0.9*column,0.0,0),Color("#ffdc8b"))
@@ -943,7 +949,7 @@ func _refresh_gather_view() -> void:
 		_highlight([])
 		interaction = _full_bag_line()
 		return
-	var targets := sim.hero_work.selected(sim)
+	var targets: Array = sim.hero_work.taking(sim)
 	_highlight(targets)
 	if not targets.is_empty():
 		# The swing starts early enough to land just when the goods come.
@@ -1103,7 +1109,7 @@ func _gather_preview(targets: Array, room: int) -> String:
 	for target in targets:
 		if room <= 0:
 			break
-		var units := mini(room, mini(strategy.swing_units(), sim.fields.units_of(str(target["id"]))))
+		var units := mini(room, sim.fields.units_of(str(target["id"])))
 		amounts[target.kind] = int(amounts.get(target.kind, 0)) + units
 		room -= units
 	var goods: PackedStringArray = []
@@ -1443,7 +1449,9 @@ func _update_hud() -> void:
 	_refresh_route_markers()
 	hud.tabs.visible = not guide_open and not build_mode.active
 	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	hud.goods.visible = hud.strip.visible
 	if hud.strip.visible:
+		hud.goods.refresh(sim, text_scale())
 		hud.strip.refresh(sim, text_scale())
 	hud.menu_button.disabled = guide_open
 	var margins := SafeArea.margins(get_viewport())
@@ -1582,13 +1590,6 @@ func _engineers_steps() -> String:
 		steps.append("3 Medicine: build a herb garden on farmland")
 	return "\n".join(steps) if not steps.is_empty() else "Keep the L2 house supplied with tools and medicine each day."
 
-func _add_resource(parent: Node3D, kind: String, index: int, pos: Vector3) -> void:
-	var id := "%s_%d" % [kind, index]
-	var marker := _ring(parent, "Marker_" + id, pos + Vector3(0, 0.06, 0), Color("#dfc26e"))
-	marker.visible = false
-	resource_nodes.append({"id": id, "kind": kind, "position": pos, "marker": marker})
-	sim.add_resource_node(id, kind, pos)
-
 ## A thin ring round what the hero is working on (one mesh for all).
 var _ring_mesh: TorusMesh
 func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> MeshInstance3D:
@@ -1611,21 +1612,23 @@ func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> Mesh
 	parent.add_child(ring)
 	return ring
 
+## Rings under what the hero is working on.
+const RINGS := 8
+var _rings: Array[MeshInstance3D] = []
 func _highlight(targets: Array) -> void:
-	var selected := {}
-	for target in targets:
-		selected[target["id"]] = true
-	for resource in resource_nodes:
-		var marker: MeshInstance3D = resource["marker"]
-		var on:=selected.has(resource["id"])
-		if marker.visible!=on:
-			marker.visible=on
+	for i in _rings.size():
+		var ring := _rings[i]
+		var on: bool = i < targets.size() and sim.fields.nodes.has(targets[i]["id"])
+		if ring.visible != on:
+			ring.visible = on
 		if not on:
 			continue
-		var mat := marker.material_override as StandardMaterial3D
-		var tint:=Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(resource["id"]) else Color("#dfc26e")
-		if mat.albedo_color!=tint:
-			mat.albedo_color=tint
+		var at: Vector3 = sim.fields.nodes[targets[i]["id"]]["point"]
+		ring.position = Vector3(at.x, 0.06, at.z)
+		var mat := ring.material_override as StandardMaterial3D
+		var tint := Color("#fff5d2") if _resource_flash > 0.0 and _hit_ids.has(targets[i]["id"]) else Color("#dfc26e")
+		if mat.albedo_color != tint:
+			mat.albedo_color = tint
 
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
@@ -1763,7 +1766,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
@@ -1793,6 +1796,10 @@ func _card_action(id: String) -> void:
 		world_trips.fit(sid,id.trim_prefix("part_"))
 		_refresh_selection()
 		return
+	elif id.begins_with("top_"):
+		result=_run_command({"cmd":"strategy","action":"place","id":id.trim_prefix("top_"),"cell":b["anchor"],"rotated":false})
+		if result["ok"]:
+			_rebuild_sites()
 	elif id.begins_with("recipe:") and sim.stations.has(sid):
 		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
 	match id:
@@ -1921,7 +1928,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_position=button.position
 				_auto_suggest_placement = false
 				_build_dragged=false
-				_build_drag=ground!=null and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
+				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
 			else:
 				if not _build_dragged and ground!=null and button.position.distance_to(_press_position)<10.0:
 					build_tap_world(ground)
@@ -2112,11 +2119,15 @@ func _run_command(command: Dictionary) -> Dictionary:
 				if site != null and _can_undo_site(site):
 					var named:=BuildingInfo.name_of(config["content"], str(site.kind))
 					var item: Dictionary=settlement.sites.back()
-					hud.toast.push_action("%s: level %d" % [named, int(item["level_to"])] if item.get("upgrade", false) else "%s placed" % named, "Undo",
+					hud.toast.push_action("%s: level %d" % [named, int(item["level_to"])] if item.get("upgrade", false) and int(item["level_to"])>1 else "%s placed" % named, "Undo",
 						_undo_site.bind(site), _can_undo_site.bind(site))
 					result["reason"]="" # this toast has said it
-			"site_cancelled", "plan_changed":
+			"site_cancelled", "plan_changed", "side_raised":
 				_rebuild_sites()
+			"side_placed":
+				_rebuild_sites()
+				sides.placed(event["anchors"])
+				result["reason"]=""
 			"section_claimed":
 				_spawn_section(event["cell"])
 				_spawn_region_resources(event["cell"])
@@ -2223,15 +2234,21 @@ func begin_build_mode(kind: String) -> bool:
 	if settlement.kind_size(kind)==Vector2i.ZERO:
 		notice="Unknown building."
 		return false
+	var again := build_mode.active # another kind from the row on the bar: the camera stays wide
 	set_management(false)
+	sides.end()
 	var suggestion := NoRoom.spot(sim, kind, _actor_points())
 	if suggestion.is_empty():
+		if again:
+			cancel_build_mode()
 		selection = {"type": "no_room", "kind": kind}
 		notice = ""
 		_refresh_selection()
 		_update_hud()
 		return false
 	build_mode.active=true
+	build_mode.placed=0
+	_placed_at.clear()
 	build_mode.kind=kind
 	build_mode.rotated=suggestion["rotated"]
 	_placement.begin(sim, kind, build_mode.rotated)
@@ -2251,7 +2268,8 @@ func begin_build_mode(kind: String) -> bool:
 		# Fit the owned land's width (plus a margin) so 2 m cells are big enough to tap.
 		var xs: Array=settlement.owned.keys().map(func(sec): return sec.x)
 		var span:=int(xs.max())-int(xs.min())+1
-		_overview_size_before=overview.size
+		if not again:
+			_overview_size_before=overview.size
 		overview.size=clampf(float(span)*16.0+4.0,float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 	_update_camera()
@@ -2269,6 +2287,8 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	var check := preview
 	if check.is_empty():
 		check = settlement.preview(kind, cell, build_mode.rotated, _actor_points(), true) if settlement.valid_cell(cell) else {"ok": false, "reason": "Outside the map."}
+	if check["reason"] == settlement.SOMEBODY: # they walk on
+		check = settlement.preview(kind, cell, build_mode.rotated, [], true)
 	if new_anchor or _placement.rotated != build_mode.rotated or _placement.current.is_empty():
 		if _placement.rotated != build_mode.rotated:
 			_placement.begin(sim, kind, build_mode.rotated)
@@ -2297,6 +2317,9 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	for good in price:
 		have[good]=inventory.available(good)
 	build_mode.show_state(BuildingInfo.name_of(config["content"],kind),price,have,size.x!=size.y,funded,_purpose_line(kind))
+	if build_mode.recent_now.is_empty() or not kind in build_mode.recent_now:
+		build_mode.recent_now=recent_kinds()
+	build_mode.recent.show_kinds(build_mode.recent_now,kind)
 	if overview.active:
 		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
@@ -2365,6 +2388,9 @@ func _create_placement_arrow() -> MeshInstance3D:
 	return arrow
 
 func _update_placement_guidance() -> void:
+	if build_mode.siding:
+		sides.refresh()
+		return
 	var actors := _actor_points()
 	_placement.advance(actors)
 	if _placement.finished:
@@ -2409,14 +2435,39 @@ func confirm_build_mode() -> bool:
 	if not build_mode.valid:
 		notice=build_mode.reason
 		return false
-	var placed:=strategy_command("place",build_mode.kind,build_mode.anchor,build_mode.rotated)
+	var kind: String=build_mode.kind
+	var placed:=strategy_command("place",kind,build_mode.anchor,build_mode.rotated)
 	if placed:
-		cancel_build_mode()
+		used_kinds.erase(kind)
+		used_kinds.push_front(kind)
+		_placed_at.append(build_mode.anchor)
+		build_mode.placed+=1
+		if not kind in PLACED_AGAIN or not _next_ghost(kind):
+			cancel_build_mode()
 	else:
 		move_build_ghost(build_mode.anchor)
 	return placed
 
+## Kinds a town has many of: after Place the next one is ready beside the last, until the bar is closed. Of a machine
+## one is enough (it gets better levels).
+const PLACED_AGAIN:=["shelter","house","lamp_post","wall","gate","guard_tower","fire_tower","cannon_tower","warehouse","drop_point"]
+
+func _next_ghost(kind: String) -> bool:
+	var last: Vector2i=_placed_at.back()
+	var step:=last-Vector2i(_placed_at[-2]) if _placed_at.size()>1 else Vector2i.ZERO
+	if kind not in settlement.LINE_KINDS or absi(step.x)+absi(step.y)!=1:
+		step=Vector2i.ZERO
+	var next:=Placement.next_spot(sim,kind,build_mode.rotated,last,step,_actor_points())
+	if next.is_empty():
+		return false
+	move_build_ghost(next["cell"],next["preview"])
+	return true
+
+func recent_kinds() -> Array:
+	return RecentRow.kinds_of(settlement,used_kinds,strategy_panel.building_shown)
+
 func cancel_build_mode() -> void:
+	sides.end()
 	build_mode.active=false
 	build_mode.hide_bar()
 	_auto_suggest_placement = false
@@ -2439,6 +2490,9 @@ func cancel_build_mode() -> void:
 ## A tap (or drag) on the ground: centre the footprint on the touched cell.
 func build_tap_world(point: Vector3) -> void:
 	if not build_mode.active:
+		return
+	if build_mode.siding:
+		sides.tap(point)
 		return
 	var cell:=settlement.cell_at(point)
 	if cell.x<0:
@@ -2475,9 +2529,7 @@ func _affordable_now(cost: Dictionary) -> bool:
 	return true
 
 ## Where the hero stands to gather a kind (tests, guide): beside the nearest live node to HQ.
-## The starting clusters keep their v0.20 standing spots.
 func gather_spot(kind: String) -> Vector3:
-	var legacy:={"wood":Vector3(-9.65,0.8,3.2),"scrap":Vector3(11.35,0.8,0.2),"food":Vector3(-9.65,0.8,-4.8)}
 	var ranked:=[]
 	for id in sim.fields.order:
 		var node: Dictionary=sim.fields.nodes[id]
@@ -2492,7 +2544,7 @@ func gather_spot(kind: String) -> Vector3:
 	for entry in ranked:
 		var at: Vector3=sim.fields.nodes[entry[1]]["point"]
 		var stand: Vector3=sim.fields.stand_point(entry[1])
-		for candidate in [legacy[kind] if stand==settlement.GOALS[kind] else Vector3(stand.x+0.55,0.8,stand.z),Vector3(at.x+1.0,0.8,at.z),Vector3(at.x-1.0,0.8,at.z),Vector3(at.x,0.8,at.z+1.0),Vector3(at.x,0.8,at.z-1.0)]:
+		for candidate in [Vector3(stand.x+0.55,0.8,stand.z),Vector3(at.x+1.0,0.8,at.z),Vector3(at.x-1.0,0.8,at.z),Vector3(at.x,0.8,at.z+1.0),Vector3(at.x,0.8,at.z-1.0)]:
 			sim.hero.teleport(candidate)
 			if not sim.hero_work.gather_blocked(sim) and sim.hero_work.selected(sim).any(func(t): return t["kind"]==kind):
 				found=candidate
@@ -2500,7 +2552,7 @@ func gather_spot(kind: String) -> Vector3:
 		if found!=Vector3.INF:
 			break
 	sim.hero.teleport(saved)
-	return found if found!=Vector3.INF else legacy[kind]
+	return found if found!=Vector3.INF else saved
 
 ## The "Take for stations" button shows at HQ or a warehouse while a station is short of a good
 ## that storage can spare (Phase 3, economy fix E4).
@@ -2596,6 +2648,8 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 		return false
 	if action=="build_mode":
 		return begin_build_mode(id)
+	if action=="side_mode":
+		return sides.begin()
 	if action=="place_near":
 		# The one-tap build card: the nearest free spot to HQ in owned land.
 		var found:=settlement.nearest_valid_cell(id,Layout.HQ_PAD,_actor_points())
@@ -2678,7 +2732,7 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind))
+	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind),int(item.get("base",0)))
 	if model==null:
 		# No model for this kind: a plain box. Nothing collides with buildings, the sim knows where one can walk.
 		_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color)
@@ -2785,7 +2839,7 @@ func _add_plan_views() -> void:
 		group.name = "Plan_" + str(item["id"])
 		site_root.add_child(group)
 		combat.hold_back(group, item["anchor"], center)
-		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind))
+		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind), _wall_below(item["anchor"]))
 		var height: float = BUILDING_LOOK.get(kind, BUILDING_LOOK["_default"])["height"]
 		if model == null:
 			_box(group, "Footprint", Vector3(rect.size.x, height, rect.size.y), Vector3(center.x, height / 2, center.y), tint.albedo_color)
@@ -2801,6 +2855,11 @@ func _add_plan_views() -> void:
 		icon.pixel_size = 0.025
 		icon.no_depth_test = true
 		group.add_child(icon)
+
+## The level of the wall a planned gate or tower goes on, 0 without one.
+func _wall_below(anchor: Vector2i) -> int:
+	var at:=settlement.building_at_anchor(anchor)
+	return int(settlement.buildings[at].get("level",1)) if at>=0 and settlement.buildings[at]["kind"]=="wall" else 0
 
 func _update_sites_view() -> void:
 	for id in _site_views:
@@ -2832,7 +2891,7 @@ func _rebuild_buildings() -> void:
 	_sync_buildings()
 
 static func _building_key(item: Dictionary) -> String:
-	return "%s %s %d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),item["rect"],item["access"]]
+	return "%s %s %d.%d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),int(item.get("base",0)),item["rect"],item["access"]]
 
 ## Only what changed: a building that is gone or has another level goes, a new one is made, the rest stays.
 func _sync_buildings() -> void:
@@ -3125,8 +3184,6 @@ func _restore_session(staged: Dictionary) -> void:
 	for child in region_root.get_children():
 		region_root.remove_child(child)
 		child.queue_free()
-	# Only the nine starting clusters have view markers; every node lives in sim.fields (saved).
-	resource_nodes=resource_nodes.filter(func(item):return str(item["id"]) in ["wood_0","wood_1","wood_2","scrap_0","scrap_1","scrap_2","food_0","food_1","food_2"])
 	sim.hero_work.reset()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
 	for section in settlement.owned:
@@ -3269,7 +3326,7 @@ var _ghost_walk:=-1.0
 func _update_build_ghost() -> void:
 	if build_ghost==null or strategy_panel==null or (build_mode!=null and build_mode.active):
 		return
-	var show_ghost:=management_open and hud.management_tab=="build"
+	var show_ghost:=management_open and hud.management_tab=="build" and strategy_panel.more_box.visible
 	build_ghost.visible=show_ghost
 	if not show_ghost:
 		return

@@ -1,12 +1,12 @@
 extends VBoxContainer
-## The page behind the skull chip: who comes, from where and when, and three ways to use coins instead of fighting.
+## The page behind the skull chip: who is here, and three ways to use coins instead of fighting. When the next ones
+## come, from where and how strong they are nobody knows (owner, 2026-12-23: "an element of surprise").
 ## It shows what sim.raids.view() says and knows no rules. Every button asks the world for one raid command.
 ## Everything here is made once and only its numbers change: the page may stay open during a fight.
 signal asked(action: String)
 signal closed
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const SIDE_TURN := {"north": 0.0, "east": 90.0, "south": 180.0, "west": 270.0}
 const BOSS := Color("#ff9a80")
 var title: Label
 var purse: Label
@@ -33,14 +33,6 @@ func _init() -> void:
 	Kit.space(head)
 	purse = Kit.coins(head, "0").get_child(1)
 	Kit.button(head, "", func(): closed.emit(), false, Kit.texture("close"), 48).tooltip_text = "Close"
-	var facts := Kit.row(self, 18)
-	facts.name = "Facts"
-	_parts["time"] = Kit.amount(facts, Kit.texture("clock"), "", Kit.TEXT, 17, 20, Kit.QUIET).get_child(1)
-	var from := Kit.row(facts, 4)
-	_parts["arrow"] = Kit.arrow(from, 20, Kit.QUIET)
-	_parts["side"] = Kit.label(from, "", 17)
-	_parts["power"] = Kit.amount(facts, Kit.texture("swords"), "", Kit.TEXT, 17, 20, Kit.QUIET).get_child(1)
-	_parts["facts"] = facts
 	_party = Kit.flow(self, 5)
 	_party.name = "Party"
 	_about = Kit.card(self, 2)
@@ -93,7 +85,7 @@ func _tap(action: String) -> void:
 func open(view: Dictionary) -> void:
 	_sure = 0
 	_view = view
-	_picked = str(view["boss"]) if not view["here"] else ""
+	_picked = ""
 	_fill()
 
 func refresh(view: Dictionary) -> void:
@@ -102,22 +94,18 @@ func refresh(view: Dictionary) -> void:
 
 func _fill() -> void:
 	var here: bool = _view["here"]
-	var party: Dictionary = _view["party"]
+	var party: Dictionary = _view["party"] if here else {} # nobody knows who comes, or when
+	_party.visible = here
+	offers["pay"]["row"].visible = here
 	var boss := str(_view["boss"])
 	if not party.has(boss):
 		boss = ""
 	var faces: Dictionary = _view["faces"]
 	face.texture = Kit.enemy_texture(boss) if boss != "" else Kit.texture("skull")
 	face.self_modulate = Color.WHITE if boss != "" else (BOSS if here else Kit.WARN)
-	_put(title, ("%d left" % int(_view["left"])) if here else ("Boss: %s" % faces[boss]["name"] if boss != "" else "Next attack"))
+	_put(title, ("%d left" % int(_view["left"])) if here else ("No attack now"))
 	title.add_theme_color_override("font_color", BOSS if boss != "" or here else Kit.TITLE)
 	_put(purse, str(_view["purse"]))
-	_parts["facts"].visible = not here
-	var seconds := ceili(float(_view["wait"]))
-	_put(_parts["time"], "%d:%02d" % [seconds / 60, seconds % 60])
-	_put(_parts["side"], str(_view["side"]).capitalize())
-	_parts["arrow"].rotation = deg_to_rad(SIDE_TURN[_view["side"]] - 45.0)
-	_put(_parts["power"], str(int(_view["points"])))
 	if _picked != "" and not party.has(_picked):
 		_picked = ""
 	for kind in party:

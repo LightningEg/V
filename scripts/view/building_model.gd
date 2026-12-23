@@ -38,8 +38,10 @@ func _take_made(scene: Node3D) -> void:
 func spot(name: String) -> Vector3:
 	return transform * (info[name] as Vector3) if info.has(name) else Vector3.INF
 
+## Levels with a model of their own; a higher one wears the last with a golden pennant for each level more.
+const DRAWN_LEVELS := 3
 static func path_for(kind_id: String, level_id: int) -> String:
-	return ROOT + ("%s_site_frame.glb" % kind_id if level_id <= 0 else "%s_l%d.glb" % [kind_id, level_id])
+	return ROOT + ("%s_site_frame.glb" % kind_id if level_id <= 0 else "%s_l%d.glb" % [kind_id, mini(level_id, DRAWN_LEVELS)])
 
 static func has_model(kind_id: String, level_id: int) -> bool:
 	return FileAccess.file_exists(path_for(kind_id, level_id))
@@ -48,11 +50,11 @@ static func has_model(kind_id: String, level_id: int) -> bool:
 ## The authored footprint is measured from the model itself (rounded up to 2 m cells), so a 1x2 building authored
 ## with its long side as the front still fits a plot whose entry is on either the long or the short side: only
 ## rotations that fit the plot's proportions are used, and among those the one facing the entry best wins.
-static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i) -> Node3D:
+static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, access: Vector3, cells: Vector2i, base: int = 0) -> Node3D:
 	var scene := _instance(path_for(kind_id, level_id))
 	var made := scene == null and MadeBuildings.has(kind_id)
 	if made:
-		scene = MadeBuildings.scene(kind_id, level_id, cells)
+		scene = MadeBuildings.scene(kind_id, level_id, cells, base)
 	if scene == null:
 		return null
 	var view := (load("res://scripts/view/building_model.gd") as GDScript).new() as Node3D
@@ -87,6 +89,8 @@ static func create(parent: Node3D, kind_id: String, level_id: int, rect: Rect2, 
 		view._take_made(scene)
 	else:
 		_apply_materials(scene)
+	if level_id > DRAWN_LEVELS:
+		view._add_pennants(level_id - DRAWN_LEVELS, maxf(bounds.end.y, 1.0) * s, authored)
 	view.blade = scene.find_child("saw_blade", true, false) as Node3D
 	view.height = maxf(bounds.end.y, 0.0) * s
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
@@ -140,6 +144,26 @@ func animate(delta: float, working: bool) -> void:
 		spin.rotate(spin_axis, spin_speed * delta)
 	if blade != null and working:
 		blade.rotate_object_local(Vector3.FORWARD, BLADE_SPIN * delta)
+
+static var _pennants: Dictionary = {}
+func _add_pennants(many: int, top: float, size: Vector2) -> void:
+	if not _pennants.has(many):
+		var k := preload("res://scripts/view/look/mesh_kit.gd").new()
+		for i in many:
+			var x := -0.34 * i
+			k.block(Vector3(x, 0.55, 0), Vector3(0.06, 1.1, 0.06), Color("#5b4632"))
+			k.block(Vector3(x + 0.17, 0.92, 0), Vector3(0.3, 0.28, 0.04), Color("#e8b83a"))
+			k.block(Vector3(x, 1.14, 0), Vector3(0.12, 0.1, 0.12), Color("#ffe08a"))
+		_pennants[many] = k.commit()
+	var flags := MeshInstance3D.new()
+	flags.name = "Pennants"
+	flags.mesh = _pennants[many]
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	flags.material_override = paint
+	flags.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flags.position = Vector3(size.x * 0.5 - 0.45, top * 0.72, size.y * 0.5 - 0.35)
+	add_child(flags)
 
 ## Reads one model ahead: [kind, level, cells] or [path]. False when that cost nothing (known already, or no file).
 static func warm(row: Array) -> bool:

@@ -16,7 +16,7 @@
     ],
     "max_hp": 100,
     "retreat_hp": 20,
-    "backpack_capacity": 20
+    "backpack_capacity": 30
   },
   "camera": {
     "size": 20,
@@ -39,26 +39,26 @@
   },
   "gather": {
     "radius": 2,
-    "units_per_target": 1,
-    "swing_seconds": 1.15,
+    "targets_per_swing": 1,
+    "swing_seconds": 0.65,
     "stationary_speed": 0.15,
     "nodes": {
       "reach": 2.6,
       "wood": {
-        "start_units": 14,
-        "units": 8,
-        "regrow_days": 4
+        "units": 4,
+        "regrow_days": 2,
+        "beside": 2
       },
       "scrap": {
-        "start_units": 14,
-        "units": 6,
-        "spawn_per_day": 3,
-        "max_live": 30
+        "units": 3,
+        "spawn_per_day": 6,
+        "max_live": 26,
+        "beside": 2
       },
       "food": {
-        "start_units": 12,
-        "units": 5,
-        "regrow_days": 3
+        "units": 3,
+        "regrow_days": 2,
+        "beside": 3
       },
       "roam": 9
     }

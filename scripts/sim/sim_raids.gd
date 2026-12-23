@@ -5,7 +5,11 @@ extends RefCounted
 ## comes every like big interval of time").
 ## BANDS: one to three (sometimes on two sides at once), now and then, from anywhere, never more with time. One guard
 ## or one tower deals with them, they scratch buildings only lightly and walk off again after a while.
-## THE WAVE: rare, stronger with the time played; side, strength and time are known long before. They come from one
+## GROWTH (owner, 2026-12-23: "I want the enemies to be a constant pressure on me not to expand too quickly or I will
+## get eaten. So the enemy's goal in this game is to balance my growth"): the land you own is what makes a wave
+## strong, land claimed a few minutes ago counts most, time only a little. Every claim also draws a group to the new
+## land, and with more land the groups are larger and come more often. Who stays small is left nearly alone.
+## THE WAVE: rare, stronger with the land; side, strength and time are known long before. They come from one
 ## side of the player's land, go for the nearest building and break what is in their way (sim_combat). "Bring them
 ## now" calls it early for coins. Owner, 2026-12-23 ("Do all"): it comes in two or three pushes with a short breath
 ## between them, the quick ones first, a boss in the last.
@@ -56,7 +60,7 @@ func enable() -> void:
 	if enabled:
 		return
 	enabled = true
-	wait = float(rules()["first"])
+	wait = float(rules()["first"]) + _luck_seconds()
 	band_wait = float(rules()["bands"]["first"])
 	side = _pick_side()
 	sim.strategy.ammo_locker = maxi(sim.strategy.ammo_locker, mini(int(rules()["start_ammo"]), sim.strategy.locker_capacity()))
@@ -72,11 +76,39 @@ func about() -> bool:
 func alive() -> int:
 	return queue.size() + units.filter(func(u): return u.is_alive() and not u.band).size()
 
+## When land was claimed lately, by this clock.
+var claims: Array = []
+
+func town_grew(section: Vector2i) -> void:
+	if not enabled:
+		return
+	claims.append(clock)
+	claims = claims.filter(func(at): return clock - at < float(rules()["fresh_seconds"])).slice(-36)
+	if clock < float(rules()["bands"]["first"]) - float(rules()["bands"]["after_claim"]):
+		return
+	band_wait = minf(band_wait, float(rules()["bands"]["after_claim"]))
+	var way := Vector3(section.x - 1, 0, section.y - 1) # HQ stands in section (1, 1)
+	band_side = ("east" if way.x > 0.0 else "west") if absf(way.x) > absf(way.z) else ("south" if way.z > 0.0 else "north")
+
+## Where the next group comes from when a claim drew it, "" else.
+var band_side := ""
+
+## What the town draws at that time, before luck. `more`: with so many lands claimed right now on top.
+func drawn_at(seconds: float, more: int = 0) -> float:
+	var m := maxf(0.0, seconds - float(rules()["first"])) / 60.0
+	var lands := float(sim.settlement.owned.size() - 1 + more)
+	var fresh := float(more)
+	for at in claims:
+		fresh += clampf(1.0 - (seconds - float(at)) / float(rules()["fresh_seconds"]), 0.0, 1.0)
+	return float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_land"]) * lands + float(rules()["per_land_2"]) * lands * lands + float(rules()["fresh_land"]) * fresh
+
+## So much stronger they get for one land more, in ordinary attackers.
+func price_of_land() -> int:
+	return maxi(1, roundi(drawn_at(clock, 1) - drawn_at(clock)))
+
 ## Strength of an attack that comes when the clock stands at `seconds`.
 func points_at(seconds: float) -> int:
-	var m := maxf(0.0, seconds - float(rules()["first"])) / 60.0
-	var most := float(rules()["base"]) + float(rules()["per_minute"]) * m + float(rules()["per_minute_2"]) * m * m
-	return maxi(1, roundi(most * (1.0 + float(rules()["luck"]) * (_roll("size") * 2.0 - 1.0))))
+	return maxi(1, roundi(drawn_at(seconds) * (1.0 + float(rules()["luck"]) * (_roll("size") * 2.0 - 1.0))))
 
 func next_points() -> int:
 	return points_at(clock + wait)
@@ -190,10 +222,7 @@ func step(delta: float) -> void:
 	clock += delta
 	_step_bands(delta)
 	if not here():
-		var before := wait
 		wait -= delta
-		if before > float(rules()["warn"]) and wait <= float(rules()["warn"]):
-			sim.emit_event({"type": "raid_warning", "side": side, "points": next_points()})
 		if wait <= 0.0:
 			_arrive()
 		return
@@ -321,8 +350,12 @@ func _next(more: float) -> void:
 	count += 1
 	helped = 0
 	side = _pick_side()
-	wait = float(rules()["every"]) + float(rules()["every_luck"]) * (_roll("every") * 2.0 - 1.0) + more
+	wait = minf(float(rules()["every"]) + _luck_seconds() + more, float(rules()["every"]) + float(rules()["every_luck"]))
 	band_wait = maxf(band_wait, float(rules()["bands"]["rest"]))
+
+## Nobody is told when the next one comes (owner, 2026-12-23: "I want it to happen randomly in an interval").
+func _luck_seconds() -> float:
+	return float(rules()["every_luck"]) * (_roll("every") * 2.0 - 1.0)
 
 # --- bands ----------------------------------------------------------------------------------------
 func _step_bands(delta: float) -> void:
@@ -349,10 +382,13 @@ func _band_party() -> Array:
 	var open: Array = SIDES.keys().filter(func(s): return _spawn_point(s).is_finite())
 	var sizes: Array = rules()["bands"]["sizes"]
 	var out: Array = []
-	for size in sizes[rng.randi() % sizes.size()]:
+	var lands: int = sim.settlement.owned.size() - 1
+	var more := mini(lands / int(rules()["bands"]["lands_per_more"]), int(rules()["bands"]["more_most"]))
+	for few in sizes[rng.randi() % sizes.size()]:
 		if open.is_empty():
 			break
-		var from: String = open[rng.randi() % open.size()]
+		var size := int(few) + (more if out.is_empty() else 0)
+		var from: String = band_side if out.is_empty() and open.has(band_side) else open[rng.randi() % open.size()]
 		open.erase(from)
 		var kinds: Array = []
 		for i in int(size):
@@ -364,7 +400,7 @@ func _band_party() -> Array:
 func _send_band() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([sim.seed_value, bands, "gap"])
-	band_wait = rng.randf_range(float(rules()["bands"]["least"]), float(rules()["bands"]["most"]))
+	band_wait = rng.randf_range(float(rules()["bands"]["least"]), float(rules()["bands"]["most"])) / (1.0 + float(rules()["bands"]["sooner_per_land"]) * float(sim.settlement.owned.size() - 1))
 	var k := 0
 	var sent := {}
 	for group in _band_party():
@@ -377,6 +413,7 @@ func _send_band() -> void:
 			k += 1
 		sent[group[0]] = group[1].size()
 	bands += 1
+	band_side = ""
 	if not sent.is_empty():
 		sim.emit_event({"type": "band_came", "sides": sent})
 
@@ -458,7 +495,7 @@ func buy_ammo() -> Dictionary:
 	return {"ok": true, "reason": "+%d ammo." % lot}
 
 func early_coins() -> int:
-	return maxi(1, int(maxf(0.0, wait) * float(rules()["early_coins_per_second"])))
+	return int(rules()["early_coins"])
 
 func bring() -> Dictionary:
 	if not enabled or here():
@@ -484,13 +521,13 @@ func faces(party_now: Dictionary) -> Dictionary:
 ## For the screen: {on, here, wait, side, points, left, coins}
 func view() -> Dictionary:
 	var party_now := coming() if enabled else {}
-	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten, "soon": enabled and wait <= float(rules()["warn"]),
+	return {"on": enabled, "here": here(), "wait": maxf(0.0, wait), "side": side, "points": int(raid["points"]) if here() else next_points(), "left": alive(), "coins": early_coins(), "count": count, "beaten": beaten,
 		"party": party_now, "faces": faces(party_now), "boss": boss_of(count) if enabled else "", "pay": pay_coins() if enabled else 0, "help": help_coins() if enabled else 0, "helped": helped, "help_left": int(rules()["help_most"]) - helped, "purse": int(sim.neighbors.coins), "ammo": sim.strategy.ammo_total(), "ammo_room": ammo_room(),
 		"help_size": rules()["help"].size(), "ammo_lot": ammo_lot(), "ammo_price": ammo_price()}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "raid": raid.duplicate(true), "queue": queue.duplicate(),
+	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "raid": raid.duplicate(true), "queue": queue.duplicate(),
 		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
@@ -507,6 +544,8 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for key in ["paid", "helped", "bands"]:
 		if not record.get(key, 0) is int or record.get(key, 0) < 0 or record.get(key, 0) > 100000:
 			return false
+	if not (record.get("band_side", "") is String and (record.get("band_side", "") == "" or SIDES.has(record["band_side"]))) or not record.get("claims", []) is Array or record.get("claims", []).size() > 36 or not record.get("claims", []).all(func(at): return at is float and is_finite(at) and absf(at) < 1.0e8):
+		return false
 	if record["queue"].size() + record["units"].size() > 200 or not record["queue"].all(func(k): return content["enemies"].has(k)):
 		return false
 	var r: Dictionary = record["raid"]
@@ -539,6 +578,8 @@ func restore(record: Dictionary) -> void:
 	paid = record.get("paid", 0)
 	helped = record.get("helped", 0)
 	bands = record.get("bands", 0)
+	band_side = record.get("band_side", "")
+	claims = record.get("claims", []).duplicate()
 	band_wait = record.get("band_wait", float(rules()["bands"]["least"]))
 	raid = record["raid"].duplicate(true)
 	queue = record["queue"].duplicate()

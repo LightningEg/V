@@ -2,14 +2,14 @@ extends HBoxContainer
 ## The quick strip above the bottom bar (owner, 2026-12-22, after playing: "the inventory is very hard to reach, and
 ## the gear is also hard to reach because I have to click twice. Same thing with the backpack. I want a strip that
 ## has at least the icons of what we have"). Always there, everything one tap away: the weapons you own (a tap takes
-## one in hand), armour and shoes, the backpack with what is in it, and the storage.
+## one in hand), armour and shoes, the backpack and the storage.
+## What lies in both stands on goods_strip.gd above it.
 ## The tiles are made once; a refresh that finds nothing changed costs one comparison.
 signal weapon_picked(item: int)
 signal gear_requested(slot: String)
 signal store_requested(source: String)
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
 const MOST_WEAPONS := 4
 const WEAR := {"armour": "shield", "shoes": "footprints"}
@@ -23,7 +23,7 @@ const EDGE := Color("#71856d")
 const FINE := Color("#5fa37c")
 const WORN := Color("#e0b14a")
 const BAD := Color("#ef7a62")
-## Width of the row (the HUD sets it); the backpack shows as many goods as fit in what is left.
+## Width of the row (the HUD sets it).
 var room := 516.0
 var storage_shown := true
 ## Every tile that can be tapped, for a second finger while the first one holds the stick (mobile_controls).
@@ -35,8 +35,6 @@ var store: Button
 var _kinds: Array = []
 var _used: Dictionary = {}
 var _uses := 0
-var _goods: Dictionary = {}
-var _more: Label
 var _skins: Dictionary = {}
 var _key: Array = []
 var _scale := 1.0
@@ -56,7 +54,6 @@ func _init() -> void:
 		set_meta(slot, b)
 	bag = _tile("Backpack", "backpack")
 	bag.pressed.connect(func(): store_requested.emit("cargo"))
-	_more = Kit.label(_row(bag), "", 15, Kit.QUIET)
 	Kit.space(self)
 	store = _tile("Storage", "package")
 	store.pressed.connect(func(): store_requested.emit("stock"))
@@ -143,7 +140,7 @@ func refresh(sim, scale: float) -> void:
 	for slot in WEAR:
 		var id := int(gear.worn[slot])
 		wears.append([id, str(gear.items[id]["kind"]) if id > 0 else "", ceili(gear.left(id) * 16.0)])
-	var key := [rows, wears, sim.strategy.ammo_total(), sim.inventory.cargo_snapshot(), sim.inventory.cargo_capacity, sim.inventory.stock_total(), sim.inventory.storage_capacity, storage_shown, room, scale]
+	var key := [rows, wears, sim.strategy.ammo_total(), sim.inventory.cargo_total(), sim.inventory.cargo_capacity, sim.inventory.stock_total(), sim.inventory.storage_capacity, storage_shown, room, scale]
 	if key == _key:
 		return
 	_key = key
@@ -174,7 +171,7 @@ func refresh(sim, scale: float) -> void:
 	store.tooltip_text = "Storage %d/%d" % [used, cap]
 	_text(store, str(used), BAD if used >= cap else Kit.TEXT)
 	_line(store, float(used) / cap, BAD if used >= cap else (WORN if used * 10 >= cap * 9 else FINE))
-	_fill_bag(key[3], sim.inventory.cargo_total(), key[4])
+	_fill_bag(key[3], key[4])
 
 ## Which weapon stands on which tile: a kind keeps its place. With more than fit, the one unused for longest makes room.
 func _order(best: Dictionary, hand: String, all: Dictionary) -> Array:
@@ -229,41 +226,8 @@ static func _line(b: Button, share: float, color: Color) -> void:
 	bar.color = color if share > 0.0 else BAD
 	bar.get_parent().color = Kit.INK if share > 0.0 else Color(BAD, 0.45)
 
-func _fill_bag(cargo: Dictionary, total: int, cap: int) -> void:
+## What is in it stands on the goods strip above (goods_strip.gd).
+func _fill_bag(total: int, cap: int) -> void:
 	bag.tooltip_text = "Backpack %d/%d" % [total, cap]
 	_text(bag, "%d/%d" % [total, cap], WORN if total >= cap else (Kit.TEXT if total > 0 else Kit.QUIET))
 	_line(bag, float(total) / maxi(1, cap) if total > 0 else -1.0, WORN if total >= cap else FINE)
-	var free: float = room - bag.get_meta("text").get_combined_minimum_size().x - 12.0
-	for b in tiles:
-		if b != bag and b.visible:
-			free -= maxf(_side.x, _row(b).get_combined_minimum_size().x + 12.0) + GAP
-	free -= GAP
-	var carried: Array = Ledger.KINDS.filter(func(good): return int(cargo[good]) > 0)
-	var left := carried.size()
-	_more.text = "+%d" % left
-	var rest: float = _more.get_combined_minimum_size().x + 6.0
-	for good in Ledger.KINDS:
-		if not carried.has(good):
-			if _goods.has(good):
-				_goods[good].hide()
-			continue
-		if not _goods.has(good):
-			_goods[good] = _cell(_row(bag), Kit.good_texture(good), 22)
-			_goods[good].name = "Good_" + good
-			_goods[good].hide()
-			TouchSizes.apply(_goods[good], _scale)
-			_row(bag).move_child(_more, -1)
-		var cell: VBoxContainer = _goods[good]
-		var number: Label = cell.get_child(1)
-		if number.text != str(cargo[good]):
-			number.text = str(cargo[good])
-		var wide: float = maxf(22.0, number.get_combined_minimum_size().x) + 6.0
-		# Room for the "+2" stays as long as more goods may follow.
-		cell.visible = free >= wide + (0.0 if left == 1 else rest)
-		if not cell.visible:
-			free = 0.0
-			continue
-		free -= wide
-		left -= 1
-	_more.text = "+%d" % left
-	_more.visible = left > 0

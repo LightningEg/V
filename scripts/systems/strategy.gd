@@ -203,9 +203,10 @@ func movement_speed() -> float:
 func gather_interval() -> float:
 	return float(cfg["gather"]["swing_seconds"])*(float(cfg["strategy"]["tool_factor"]) if unlocked["tool"] else 1.0) / (SWIFT_GATHER if swift else 1.0)
 
-## Units the hero takes from each tree, pile or bush with one swing, and how much further he reaches.
-func swing_units() -> int:
-	return int(cfg["gather"]["units_per_target"]) * (2 if long_arms else 1)
+## How many trees, piles or bushes the hero takes with one swing, each of them whole (owner, 2026-12-23: "just one
+## swing gets the tree or the food or the scrap"), and how much further he reaches.
+func swing_targets() -> int:
+	return int(cfg["gather"]["targets_per_swing"]) * (2 if long_arms else 1)
 
 func swing_reach() -> float:
 	return float(cfg["gather"]["radius"]) * (LONG_REACH if long_arms else 1.0)

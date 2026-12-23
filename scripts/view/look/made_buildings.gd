@@ -18,6 +18,7 @@ extends RefCounted
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const TownLook := preload("res://scripts/view/look/town_look.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
+const Bastion := preload("res://scripts/view/look/buildings/bastion.gd")
 ## Loaded with the game: reading a script takes 5-20 ms, too long for a building that appears during play.
 const SCRIPTS := {
 	"bakery": preload("res://scripts/view/look/buildings/bakery.gd"),
@@ -52,15 +53,29 @@ static func has(kind: String) -> bool:
 static func plot(cells: Vector2i) -> Vector2:
 	return Vector2(cells) * CELL - Vector2(GAP, GAP)
 
-static func made(kind: String, level: int, cells: Vector2i) -> Dictionary:
-	var key := "%s:%d:%s" % [kind, level, cells]
+## Towers stand on the wall: each is drawn on a bastion of its wall's material ("base"), a little smaller than when it
+## was a building of its own. How much smaller, and the plot its script was drawn for.
+const ON_BASTION := {"guard_tower": [0.8, Vector2i(1, 1)], "fire_tower": [0.86, Vector2i(1, 1)], "cannon_tower": [0.48, Vector2i(2, 2)]}
+
+static func made(kind: String, level: int, cells: Vector2i, base: int = 0) -> Dictionary:
+	base = clampi(base, 1, 3) if ON_BASTION.has(kind) else 0
+	var key := "%s:%d:%s:%d" % [kind, level, cells, base]
 	if _made.has(key):
 		return _made[key]
 	var k := MeshKit.new()
 	var glow := MeshKit.new()
 	var panes := MeshKit.new()
-	var info: Dictionary = SCRIPTS[kind].build(k, glow, panes, clampi(level, 1, 3), plot(cells)) if level > 0 else _frame(k, plot(cells))
+	var info: Dictionary
+	var foot: MeshKit = null
+	if base > 0 and level > 0:
+		foot = MeshKit.new()
+		Bastion.build(foot, base)
+		info = _on_bastion(kind, level, [k, glow, panes], base)
+	else:
+		info = SCRIPTS[kind].build(k, glow, panes, clampi(level, 1, 3), plot(cells)) if level > 0 else _frame(k, plot(cells))
 	var out := {"info": info, "body": k.commit(), "parts": k.count}
+	if foot != null:
+		out["foot"] = foot.commit()
 	if glow.count > 0:
 		out["glow"] = glow.commit()
 	if panes.count > 0:
@@ -72,15 +87,36 @@ static func made(kind: String, level: int, cells: Vector2i) -> Dictionary:
 	_made[key] = out
 	return out
 
+static func _on_bastion(kind: String, level: int, kits: Array, base: int) -> Dictionary:
+	var small: float = ON_BASTION[kind][0]
+	var up := Vector3(0, Bastion.high(base) + 0.04, 0)
+	for kit in kits:
+		kit.frame = Transform3D(Basis.from_scale(Vector3.ONE * small), up)
+	var info: Dictionary = SCRIPTS[kind].build(kits[0], kits[1], kits[2], clampi(level, 1, 3), plot(ON_BASTION[kind][1])).duplicate()
+	info["height"] = float(info["height"]) * small + up.y
+	if info.has("stand"):
+		info["stand"] = info["stand"] * small + up
+	if info.has("nozzle"):
+		info["nozzle"] = float(info["nozzle"]) * small + up.y
+	if info.has("gun"):
+		info["gun"] = {"kit": info["gun"]["kit"], "at": info["gun"]["at"] * small + up, "long": float(info["gun"]["long"]) * small, "small": small}
+	return info
+
 ## The whole building as one node (front +Z), or null when the kind is not drawn in code.
-static func scene(kind: String, level: int, cells: Vector2i) -> Node3D:
+static func scene(kind: String, level: int, cells: Vector2i, base: int = 0) -> Node3D:
 	if not has(kind):
 		return null
-	var parts := made(kind, level, cells)
+	var parts := made(kind, level, cells, base)
 	var node := Node3D.new()
+	var whole := node
 	node.name = "Made"
 	node.set_meta("info", parts["info"])
 	node.set_meta("parts", parts["parts"])
+	if parts.has("foot"): # what stands on the wall is a part of its own: it comes down on it when it is built
+		_add(node, "Foot", parts["foot"], MeshKit.material(), true)
+		node = Node3D.new()
+		node.name = "Top"
+		whole.add_child(node)
 	_add(node, "Body", parts["body"], MeshKit.material(), true)
 	if parts.has("glow"):
 		_add(node, "Glow", parts["glow"], MeshKit.glow_material(), false)
@@ -89,8 +125,10 @@ static func scene(kind: String, level: int, cells: Vector2i) -> Node3D:
 	if parts.has("spin"):
 		_add(node, "Spin", parts["spin"], MeshKit.material(), true).position = parts["info"]["spin"]["at"]
 	if parts.has("gun"):
-		_add(node, "Gun", parts["gun"], MeshKit.material(), true).position = parts["info"]["gun"]["at"]
-	return node
+		var gun := _add(node, "Gun", parts["gun"], MeshKit.material(), true)
+		gun.position = parts["info"]["gun"]["at"]
+		gun.scale = Vector3.ONE * float(parts["info"]["gun"].get("small", 1.0))
+	return whole
 
 static func _add(node: Node3D, name: String, mesh: Mesh, material: Material, shadow: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

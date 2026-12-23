@@ -210,12 +210,12 @@ func _run() -> void:
 	check(price.call("house").has("5/8 planks"), "Build updates the gap after a partial delivery")
 	var grouped := 0
 	for g in sp.group_grids:
-		grouped += g.get_child_count()
+		grouped += g.find_children("*", "Button", true, false).filter(func(b): return sp.cards.values().has(b)).size()
 	# Stage 2: the guard post is retired (gone from TYPES and the data); every kind has one card.
 	var in_one: bool = not sp.TYPES.has("guard_post") and sp.TYPES.all(func(kind): return sp.BUILD_CATEGORIES.filter(func(c): return kind in c["kinds"]).size() == 1)
 	check(in_one and grouped == sp.TYPES.size() and sp.group_grids.size() == sp.BUILD_CATEGORIES.size(), "every building sits in exactly one Build category (%d cards, %d kinds)" % [grouped, sp.TYPES.size()])
 	check(sp.cards["sawmill"].get_parent() == sp.cards["kiln"].get_parent() and sp.cards["smelter"].get_parent() == sp.cards["workshop"].get_parent(), "buildings of one chain share a group (sawmill + kiln, smelter + workshop)")
-	check(sp.cards["camp"].get_index() < sp.cards["farm"].get_index() and sp.cards["electronics_lab"].get_index() > sp.cards["sawmill"].get_index(), "inside a group, ready cards come first and locked ones last")
+	check(sp.cards["well"].get_index() < sp.cards["farm"].get_index() and sp.cards["sawmill"].get_parent() != sp.cards["smelter"].get_parent(), "a chain keeps its order, and each has a frame of its own")
 	check(not sp.category_buttons.has("land"), "Build has no Land switch: claiming lives on the Map's section card (Stage 2)")
 	sp._show_view("homes")
 	var sheet = world.management_sheet

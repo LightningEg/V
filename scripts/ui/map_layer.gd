@@ -215,10 +215,26 @@ func _draw() -> void:
 			var c := _screen(u.position)
 			draw_circle(c, 7.0, Color("#101f1b"))
 			draw_circle(c, 5.0, Color("#ff6b5e"))
+	# Where a wave walks in, as long as more of it are to come.
+	if sim.raids.here() and not sim.raids.queue.is_empty():
+		_skull(sim.raids.spawn_point())
+	elif sim.raids.here():
+		for u in sim.raids.units:
+			if u.is_alive() and not u.band:
+				_skull(u.position)
+				break
 	# The hero.
 	var hero := _screen(sim.hero.position)
 	draw_circle(hero, 9.0, Color("#101f1b"))
 	draw_circle(hero, 6.5, Color("#fff2cb"))
+
+## Always to be seen: outside the picture it stands at the edge toward them.
+func _skull(at: Vector3) -> void:
+	var c := _screen(at)
+	var room := Rect2(Vector2(30, 150), get_viewport_rect().size - Vector2(60, 420))
+	c = c.clamp(room.position, room.end)
+	draw_circle(c, 21.0, Color("#7a2f24"))
+	_sign(c, "skull", true)
 
 ## Frontier land (Explore's ring) once its release opens: Explore's colours, reachable land outlined.
 func _draw_frontier(sim) -> void:

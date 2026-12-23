@@ -102,20 +102,22 @@ func _walls() -> void:
 		for c in [Vector2i(i, 8), Vector2i(i, 15), Vector2i(8, i), Vector2i(15, i)]:
 			if not ring.has(c):
 				ring.append(c)
+	town.place("guard_tower", Vector2i(10, 8), false)
 	for c in ring:
-		town.place("wall", c, false)
-	var tower: Vector2i = Vector2i(10, 9)
-	town.place("guard_tower", tower, false)
+		if c != Vector2i(10, 8): # the tower takes its place in the row
+			town.place("wall", c, false)
+	var tower: Vector2i = Vector2i(10, 8)
 	sim.sync_stations()
-	var north: Array = town.buildings.filter(func(b): return b["anchor"].y == 8).map(func(b): return b["anchor"])
+	var north: Array = town.buildings.filter(func(b): return b["anchor"].y == 8).map(func(b): return b["anchor"]).filter(func(c): return c.x not in [8, 15])
 	var south: Array = town.buildings.filter(func(b): return b["anchor"].y == 15).map(func(b): return b["anchor"])
 	var many: int = town.buildings.size()
 	var nodes: int = sim.fields.order.size()
 	sim.combat.hurt[north[0]] = 40.0
 	town.buildings[town.building_at_anchor(north[1])]["level"] = 2
 	var out := _claim(sim, Vector2i(1, 0))
-	check(out["ok"] and out["events"].any(func(e): return e["type"] == "walls_moved" and e["moves"].size() == north.size() + 1), "claiming the north moves the wall and the tower there")
+	check(out["ok"] and out["events"].any(func(e): return e["type"] == "walls_moved" and e["moves"].size() == north.size()), "claiming the north moves the wall and the tower there")
 	check(north.all(func(c): return town.building_at_anchor(c) < 0 and town.building_at_anchor(c - Vector2i(0, 8)) >= 0) and town.building_at_anchor(tower - Vector2i(0, 8)) >= 0, "they stand at the far side in the same order")
+	check(town.building_at_anchor(Vector2i(8, 8)) >= 0 and town.building_at_anchor(Vector2i(15, 8)) >= 0, "the corners stay with the sides that go on")
 	check(south.all(func(c): return town.building_at_anchor(c) >= 0), "the other sides stay")
 	check(town.buildings.size() == many and sim.fields.order.size() == nodes, "no wall and no tree is lost")
 	check(town.building_level(town.building_at_anchor(north[1] - Vector2i(0, 8))) == 2 and is_equal_approx(float(sim.combat.hurt.get(north[0] - Vector2i(0, 8), 0.0)), 40.0), "level and damage move along")

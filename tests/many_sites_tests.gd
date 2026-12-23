@@ -54,14 +54,15 @@ func _wall_line() -> void:
 	var saved := 0
 	var told := ""
 	var line: Array = []
-	for y in range(16, 22):
+	for y in range(16, 24):
 		var cells: Array = range(6, 18).filter(func(x): return sim.settlement.preview("wall", Vector2i(x, y), false, [])["ok"])
 		if cells.size() > line.size():
 			line = cells.map(func(x): return Vector2i(x, y))
 	line = line.slice(0, 9)
 	for i in line.size():
 		var done: Dictionary = sim.apply({"cmd": "strategy", "action": "place", "id": "gate" if i == 4 else "wall", "cell": line[i], "rotated": false})
-		stood += 1 if done["ok"] and sim.settlement.site_at(line[i]) >= 0 else 0
+		# Where a builder stands right now it waits a moment as a plan.
+		stood += 1 if done["ok"] and (sim.settlement.site_at(line[i]) >= 0 or str(sim.settlement.occupied.get(line[i], "")) == "plan") else 0
 		told = str(done["reason"]) if not done["ok"] else told
 		var other: bool = world.save_checkpoint(world.save_path)
 		saved += 1 if other else 0

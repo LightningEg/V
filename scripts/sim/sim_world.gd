@@ -189,11 +189,6 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
 	hero.max_hp = int(player_config["max_hp"])
 	hero.hp = hero.max_hp
 	hero.configure(Vector3(float(spawn[0]), float(spawn[1]), float(spawn[2])), float(player_config["move_speed"]), float(config["world"]["size"]) / 2.0 - 0.2 - hero.radius)
-	# Starting clusters (the scene adds matching markers; ids are shared).
-	for i in range(3):
-		add_resource_node("wood_%d" % i, "wood", Vector3(-11 + i * 1.35, 0, 2))
-		add_resource_node("scrap_%d" % i, "scrap", Vector3(10 + i * 1.35, 0, -1))
-		add_resource_node("food_%d" % i, "food", Vector3(-11 + i * 1.35, 0, -6))
 	# Phase B: the neighbors' ground is blocked before nodes are scattered around it.
 	neighbors.place(seed_value)
 	nests.place(seed_value)
@@ -373,14 +368,14 @@ func add_resource_node(id: String, kind: String, point: Vector3) -> void:
 		if node["id"] == id:
 			return
 	resource_nodes.append({"id": id, "kind": kind, "position": point})
-	# The starting clusters hold more (they are the only nodes in the HQ section).
-	fields.register(id, kind, point, id in ["wood_0", "wood_1", "wood_2", "scrap_0", "scrap_1", "scrap_2", "food_0", "food_1", "food_2"])
+	fields.register(id, kind, point)
 
 func in_safe_zone() -> bool:
 	return Rules.planar_delta(Layout.HQ_PAD, hero.position).length() <= float(config["world"]["deposit_radius"])
 
 func emit_event(event: Dictionary) -> void:
 	ambitions.on_event(event)
+	dealer.on_event(event)
 	if events.size() < 256:
 		events.append(event)
 
@@ -498,6 +493,7 @@ func site_ids() -> Array:
 
 ## Create dynamic state for every layout site that lacks it (after placement or restore).
 func sync_sites() -> void:
+	fields.clear_built()
 	Rest.step_aside(self)
 	for item in settlement.sites:
 		if not sites.has(item["id"]):
@@ -1003,6 +999,7 @@ func _step() -> void:
 	carts.step(fixed_step)
 	nests.step(fixed_step)
 	land.step(self)
+	fields.step()
 	raids.step(fixed_step)
 	combat.step(fixed_step)
 	trips.step(fixed_step)

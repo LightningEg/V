@@ -221,7 +221,10 @@ func _calendar() -> void:
 		var p: int = sim.raids.points_at(m * 60.0)
 		rises = rises and p >= last
 		last = p
-	check(rises and last > 40, "attacks grow with time only (%d points after 40 minutes)" % last)
+	for x in 3:
+		for y in 2:
+			sim.settlement.owned[Vector2i(x, y)] = true
+	check(rises and sim.raids.points_at(2400.0) > last + 8, "attacks grow a little with time and much with the land (%d points after 40 minutes, %d with six lands)" % [last, sim.raids.points_at(2400.0)])
 	var other := make()
 	other.raids.enable()
 	var coins: int = other.neighbors.coins
@@ -389,7 +392,7 @@ func _wall_row() -> void:
 	rich(sim)
 	var row := Vector2i(-1, -1)
 	sim.settlement.owned[Vector2i(1, 2)] = true
-	for y in range(18, 22):
+	for y in range(18, 24):
 		for x in range(8, 16):
 			if row.x < 0 and sim.settlement.preview("wall", Vector2i(x, y), false, [])["ok"] and sim.settlement.preview("gate", Vector2i(x + 1, y), false, [])["ok"] and sim.settlement.preview("wall", Vector2i(x + 2, y), false, [])["ok"]:
 				row = Vector2i(x, y)

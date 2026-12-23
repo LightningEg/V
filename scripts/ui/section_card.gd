@@ -64,6 +64,16 @@ static func facts(sim, s: Vector2i) -> Array:
 	for entry in [["wood", int(c["wood"])], ["scrap", int(c["piles"])], ["food", int(c["bushes"])]]:
 		if entry[1] > 0:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
+	# What owning it is good for: the good its people bring in faster, and the machines that like it here.
+	var type: String = sim.land.type_of(s)
+	if s != sim.land.HQ and sim.land.LAND_GOOD.has(type):
+		out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#b6e0a2")})
+		var liked: Array = sim.land.HOME_OF[type].slice(0, 2).map(func(k): return str(sim.settlement.spec(k).get("name", k)))
+		out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(liked), roundi((sim.land.HOME_WORK - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
+	elif s != sim.land.HQ and type == "open":
+		out.append({"icon": "hammer", "text": "Room to build"})
+	if sim.raids.enabled and not sim.settlement.owned.has(s): # more land draws more of them
+		out.append({"icon": "skull", "text": "+%d" % sim.raids.price_of_land(), "tint": Color("#ff9a84")})
 	var p: Dictionary = sim.land.place_at(s)
 	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
 		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#ffe4a8")})

@@ -1070,7 +1070,10 @@ func _cover_for(w) -> Vector3:
 # --- buildings ------------------------------------------------------------------------------------------------
 func building_most(b: Dictionary) -> float:
 	var table: Dictionary = cfg["structures"]
-	return float(table.get(b["kind"], table["default"])) * (1.0 + float(table["level"]) * float(int(b.get("level", 1)) - 1))
+	var most := float(table.get(b["kind"], table["default"])) * (1.0 + float(table["level"]) * float(int(b.get("level", 1)) - 1))
+	if int(b.get("base", 0)) > 0: # the wall below it
+		most += float(table["wall"]) * (1.0 + float(table["level"]) * float(int(b["base"]) - 1))
+	return most
 
 func hq_most() -> float:
 	return float(cfg["structures"]["hq"])

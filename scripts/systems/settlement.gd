@@ -5,6 +5,17 @@ const Layout = preload("res://scripts/core/world_layout.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Land = preload("res://scripts/sim/sim_land.gd")
 const MAX_SAVED_SITES := 16
+## Pieces that are built as whole sides (sim_walls). So many of them at a time: the other places stay free.
+const LINE_KINDS := ["wall","gate"]
+const LINE_SITES := 10
+## What stands in the row of the wall, one cell each: beside it nobody keeps elbow room. A gate or a tower is also
+## built on top of a standing wall (owner, 2026-12-23: "a gate, or a tower can be built on top of the wall. So
+## basically like they combine together"): the wall stays below it and its strength counts ("base" = its level).
+const ROW_KINDS := ["wall","guard_tower","fire_tower","cannon_tower"]
+const ON_WALL := ["gate","guard_tower","fire_tower","cannon_tower"]
+const EDGE_ONLY := "Walls and towers stand on the edge of your land."
+const EDGE_KEPT := "Kept for walls"
+const SOMEBODY := "Somebody is in the way"
 const GRID := 24
 const SECTION := 8
 const LIMIT := 24.0
@@ -50,7 +61,9 @@ var calm_nest_centers: Array[Vector2] = []
 var calm_nest_radius := 0.0
 var last_result := ""
 var revision := 0
+## Finds in the world that are still there, and what they are called (threats.gd keeps both).
 var opportunity_points: Array[Vector3]=[]
+var opportunity_names: Array[String]=[]
 var restoring_layout:=false
 ## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
 var allow_retired:=false
@@ -72,23 +85,14 @@ func _init(stock: Ledger, settings: Dictionary, ground: Land=null) -> void:
 	if land.number==0:
 		extra_goals=EXTRA_GOALS
 	# Actual static collider bounds; padded navigation and reserved construction cells.
-	_add_static(Rect2(-2,-3.5,4,3))
-	_add_static(Rect2(3.5,3,3,2))
-	for i in range(3):
-		_add_static(Rect2(-11+i*1.35-0.35,1.65,0.7,0.7))
-		_add_static(Rect2(10+i*1.35-0.5,-1.4,1,0.8))
-		_reserve_rect(Rect2(-11+i*1.35-0.6,-6.6,1.2,1.2))
-	_reserve_rect(Rect2(-2.5,1.5,5,5))
-	if land.number==0: # the old practice yard
-		_reserve_rect(Rect2(6,-14,8,6))
-	for point in GOALS.values():
-		_reserve_rect(Rect2(point.x-0.35,point.z-0.35,0.7,0.7))
-	_reserve_rect(Rect2(-1,-8,2,2))
-	# Protect all six recruit home positions and their approach.
-	_reserve_rect(Rect2(-2.1,3.8,4.2,2.4))
-	for section in extra_goals:
-		for point in extra_goals[section].values():
-			_reserve_rect(Rect2(point.x-2.4,point.z-2.4,4.8,4.8))
+	# Only what stands on a cell keeps it: the outer ring belongs to the walls, so every other cell counts.
+	for solid in [Rect2(-2,-3.5,4,3),Rect2(3.5,3,3,2)]: # HQ and the tent of the newcomers
+		obstacles.append(solid)
+		_reserve_rect(solid)
+	# The yard before HQ, where everything is handed in. Nothing else is kept free: what blocks a cell can be seen.
+	_reserve_rect(Rect2(-1.9,0.1,3.8,5.8))
+	for c in [Vector2i(15,13),Vector2i(15,14)]: # the tent only touches these: the first east wall closes past them
+		reserved.erase(c)
 	reserve_places()
 	for id in cfg["content"]["buildings"].get("starting_blueprints",[]):
 		blueprints[id]=true
@@ -512,7 +516,7 @@ func _nav_blocks(block_buildings: bool) -> Array:
 func _walls() -> Dictionary:
 	var walls:={}
 	for b in buildings+sites:
-		if b["kind"]=="wall":
+		if b["kind"] in ROW_KINDS:
 			walls[b["rect"]]=true
 	return walls
 
@@ -664,7 +668,8 @@ func route_length(from: Vector3,route: Array) -> float:
 	return total
 
 ## `any`: the first side that works will do (only asked whether there is one).
-func _access(rect: Rect2,g: AStarGrid2D,any: bool=false) -> Vector3:
+## `off_edge`: a door never opens onto the ring where the walls go, or onto a plan: what comes there would shut it.
+func _access(rect: Rect2,g: AStarGrid2D,any: bool=false,off_edge: bool=false) -> Vector3:
 	var center:=rect.get_center()
 	var candidates: Array[Vector3]=[]
 	# Sample the closest navigable point outside each face. The nearest 1m
@@ -679,6 +684,8 @@ func _access(rect: Rect2,g: AStarGrid2D,any: bool=false) -> Vector3:
 			if g.is_point_solid(id):
 				continue
 			var point:=nav_point(id)
+			if off_edge and (is_edge(cell_at(point)) or plans.any(func(plan): return plan["rect"].grow(ELBOW).has_point(Vector2(point.x,point.z)))):
+				continue
 			if joined(point,g):
 				if any:
 					return point
@@ -754,22 +761,54 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 			return {"ok":false,"reason":"Needs %s land." % ", ".join(building_spec["regions"])}
 	for c in cells:
 		if not valid_cell(c) or not owned.has(section_of(c)):
-			return {"ok":false,"reason":"Footprint must be inside owned territory."}
+			return {"ok":false,"reason":"Not your land."}
 		if not restoring_layout and section_of(c)!=section_of(anchor):
-			return {"ok":false,"reason":"Keep each building within one section."}
-		if reserved.has(c) or occupied.has(c):
-			return {"ok":false,"reason":"Occupied or protected cell."}
-		if not restoring_layout and node_cells.has(c):
-			var what: String={"wood":"A tree","scrap":"A scrap pile","food":"A berry bush"}.get(str(node_cells[c]),"A resource")
-			return {"ok":false,"reason":"%s is in the way. Gather it first." % what}
+			return {"ok":false,"reason":"Too close to the edge of this land."}
+		if not restoring_layout and not lenient and fallen.get(anchor,"")!=kind and is_defence(kind)!=is_edge(c):
+			return {"ok":false,"reason":EDGE_KEPT if is_edge(c) else EDGE_ONLY}
+		if occupied.has(c) and not _goes_on_wall(kind,c):
+			return {"ok":false,"reason":"%s stands here." % _name_at(c)}
+		if reserved.has(c):
+			return {"ok":false,"reason":"%s stands here." % ("HQ" if cell_center(c).length()<9.0 else "Something special")}
 	if int(building_spec.get("max_count",0))>0 and planned_count(kind)>=int(building_spec["max_count"]):
 		return {"ok":false,"reason":"Limit of %d %s per settlement." % [int(building_spec["max_count"]),kind.replace("_"," ")]}
 	var rect:=building_rect(cells)
-	for point in opportunity_points:
-		var clearance:=3.5 if point==opportunity_points.back() else 1.5
-		if rect.grow(clearance).has_point(Vector2(point.x,point.z)):
-			return {"ok":false,"reason":"Keep opportunity site accessible."}
+	if not restoring_layout:
+		for i in range(opportunity_points.size()):
+			if rect.grow(0.8).has_point(Vector2(opportunity_points[i].x,opportunity_points[i].z)):
+				return {"ok":false,"reason":"%s is here. Visit it first." % (opportunity_names[i] if i<opportunity_names.size() else "A find")}
 	return {"ok":true,"cells":cells,"rect":rect}
+
+## Set while pieces that stand already are put down again (sim_borders) or a plan of an older save is read.
+var lenient:=false
+
+## The outermost cells of the owned land, where somebody can come in: only walls, gates and towers stand there
+## (owner, 2026-12-23: "preserve it for them no one can build on it"). They move out with the land.
+func is_edge(c: Vector2i) -> bool:
+	var home:=section_of(c)
+	for way in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		var next:=section_of(c+way)
+		if next!=home and Valley.valid_section(next) and not owned.has(next):
+			return true
+	return false
+
+func _goes_on_wall(kind: String,c: Vector2i) -> bool:
+	return kind in ON_WALL and str(occupied[c])=="wall" and site_at(c)<0
+
+## Frees cells; one that a plan still waits for goes back to it.
+func _vacate(cells: Array) -> void:
+	for c in cells:
+		occupied.erase(c)
+		for plan in plans:
+			if plan["cells"].has(c):
+				occupied[c]="plan"
+
+## What stands on a cell, by its name.
+func _name_at(c: Vector2i) -> String:
+	for b in buildings+sites+plans:
+		if b["cells"].has(c):
+			return str(b["kind"]).replace("_"," ").capitalize()
+	return "Something"
 
 func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
 	var footprint_check:=_footprint_preview(kind,anchor,rotated)
@@ -778,31 +817,32 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var rect: Rect2=footprint_check["rect"]
 	for actor in actors:
 		if rect.grow(0.8).has_point(Vector2(actor.x,actor.z)):
-			return {"ok":false,"reason":"Somebody is in the way"}
+			return {"ok":false,"reason":SOMEBODY}
 	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
-	var proposed:=_make_nav(extra,false,true,kind=="wall")
-	var access:=_access(rect,proposed)
+	var row:=kind in ROW_KINDS
+	var proposed:=_make_nav(extra,false,true,row)
+	var access:=_access(rect,proposed,false,not restoring_layout and not lenient and not is_defence(kind))
 	if access==Vector3.INF:
-		return {"ok":false,"reason":"Building has no safe entrance."}
+		return {"ok":false,"reason":"No room for a door."}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
-	var elbow:=0.0 if kind=="wall" else ELBOW
+	var elbow:=0.0 if row else ELBOW
 	var open:=_ways_kept(rect,nav,proposed,elbow)
-	for goal in all_goals()+opportunity_points:
-		if not _still_open(goal,rect,open) and not joined(goal,proposed):
-			return {"ok":false,"reason":"Would obstruct a resource or guard route."}
+	for i in range(opportunity_points.size()):
+		if not _still_open(opportunity_points[i],rect,open) and not joined(opportunity_points[i],proposed) and joined(opportunity_points[i],nav):
+			return {"ok":false,"reason":"Closes the way to: %s." % (opportunity_names[i] if i<opportunity_names.size() else "a find")}
 	var entries:=(buildings+sites).filter(func(b): return not _still_open(b["access"],rect,open))
 	for b in entries:
 		# A wall or gate has no door: it only needs some side people can reach it from (see _move_doors).
 		if is_defence(b["kind"]) and _access(b["rect"],proposed,true)!=Vector3.INF:
 			continue
 		if not joined(b["access"],proposed):
-			return {"ok":false,"reason":"Would obstruct an existing entrance."}
+			return {"ok":false,"reason":"Blocks the door of: %s." % str(b["kind"]).replace("_"," ").capitalize()}
 	for actor in actors:
 		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
 			return {"ok":false,"reason":"Somebody would be shut in"}
 	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
 	if not calm_nest_centers.is_empty() and not actors.is_empty():
-		var walks:=_make_nav(extra,true,true,kind=="wall")
+		var walks:=_make_nav(extra,true,true,row)
 		var calm:=_ways_kept(rect,worker_nav,walks,elbow)
 		for actor in actors:
 			if not _still_open(actor,rect,calm,false) and path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
@@ -999,6 +1039,8 @@ func place_site(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) ->
 	return _start_site(kind,anchor,rotated,p)
 
 func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> bool:
+	if str(occupied.get(anchor,""))=="wall":
+		return _start_on_wall(kind,anchor)
 	var id:=site_id(kind,anchor)
 	if fallen.get(anchor,kind)!=kind:
 		fallen.erase(anchor)
@@ -1014,20 +1056,46 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 	last_result=kind.replace("_"," ").capitalize()+" site placed. Materials reserved; builders and transporters will build it."
 	return true
 
+## The wall stands until the piece on top of it is done, so there is never a hole.
+func _start_on_wall(kind: String,anchor: Vector2i) -> bool:
+	if not _site_slot_free():
+		return false
+	var id:=upgrade_site_id(kind,anchor,1)
+	if not ledger.reserve_for_site(id,price(kind,anchor)):
+		last_result="Insufficient surplus resources."
+		return false
+	sites.append(_on_wall_item(kind,buildings[building_at(anchor)]))
+	_rebuild_nav()
+	revision+=1
+	last_result="%s on the wall started." % kind.replace("_"," ").capitalize()
+	return true
+
+func _on_wall_item(kind: String,wall: Dictionary) -> Dictionary:
+	return {"id":upgrade_site_id(kind,wall["anchor"],1),"kind":kind,"anchor":wall["anchor"],"rotated":wall["rotated"],"cells":wall["cells"],"rect":wall["rect"],"access":wall["access"],"priority":wall.get("priority","normal"),"upgrade":true,"level_to":1}
+
 ## Strategy placement starts a funded site when a slot is free, otherwise queues the footprint.
 func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array) -> String:
 	var check := preview(kind, anchor, rotated, actors)
+	# They walk on: it is planned now and starts by itself in a moment.
+	var someone: bool = check["reason"] == SOMEBODY
+	if someone:
+		check = preview(kind, anchor, rotated)
 	if not check["ok"]:
 		last_result = check["reason"]
 		return ""
-	if sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
+	if not someone and sites.size() < MAX_SAVED_SITES and can_fund(kind,anchor):
 		return "site_placed" if _start_site(kind, anchor, rotated, check) else ""
 	for cell in check["cells"]:
 		if site_at(cell) >= 0:
-			last_result = "Occupied or protected cell."
+			last_result = "%s stands here." % _name_at(cell)
 			return ""
 	_add_plan(kind, anchor, rotated, check)
-	last_result = "%s waits for goods" % kind.replace("_", " ").capitalize()
+	if kind not in LINE_KINDS: # a long wall that waits lets everything else pass
+		for i in range(plans.size()-1):
+			if plans[i]["kind"] in LINE_KINDS and not fallen.has(plans[i]["anchor"]):
+				plans.insert(i,plans.pop_back())
+				break
+	last_result = ("%s starts in a moment" if someone and can_fund(kind,anchor) else "%s waits for goods") % kind.replace("_", " ").capitalize()
 	return "plan_changed"
 
 func can_fund(kind: String,anchor: Vector2i=Vector2i(-99,-99)) -> bool:
@@ -1049,6 +1117,9 @@ func _take_plan(index: int) -> Dictionary:
 	plan_problems.erase(plan.id)
 	for cell in plan["cells"]:
 		occupied.erase(cell)
+		var under:=building_at(cell)
+		if under>=0:
+			occupied[cell]=buildings[under]["kind"]
 	return plan
 
 func _plan_index(id: String) -> int:
@@ -1087,8 +1158,17 @@ func reorder_plan(id: String, target: Vector2i) -> bool:
 func start_next_plan(actors: Array) -> String:
 	if sites.size() >= MAX_SAVED_SITES:
 		return ""
+	var ahead:={} # goods for what stands before the walls in line
+	var line_full:=line_sites()>=LINE_SITES
 	for index in range(plans.size()):
-		if not can_fund(plans[index]["kind"],plans[index]["anchor"]):
+		var kind: String=plans[index]["kind"]
+		var needs:=price(kind,plans[index]["anchor"])
+		var line:=kind in LINE_KINDS
+		if line and (line_full or needs.keys().any(func(good): return ledger.available(good)-int(ahead.get(good,0))<int(needs[good]))):
+			continue
+		if not can_fund(kind,plans[index]["anchor"]):
+			for good in needs:
+				ahead[good]=int(ahead.get(good,0))+int(needs[good])
 			continue
 		var plan := _take_plan(index)
 		if place_site(plan["kind"], plan["anchor"], plan["rotated"], actors):
@@ -1098,6 +1178,10 @@ func start_next_plan(actors: Array) -> String:
 		for cell in plan["cells"]:
 			occupied[cell] = "plan"
 	return ""
+
+## Open sites of walls and gates (not the ones being raised a level).
+func line_sites() -> int:
+	return sites.filter(func(s): return s["kind"] in LINE_KINDS and not s.get("upgrade",false)).size()
 
 func plan_status(plan: Dictionary) -> String:
 	var missing: PackedStringArray = []
@@ -1130,7 +1214,9 @@ func restore_plans(records: Array) -> bool:
 	for record in records:
 		if not record is Dictionary or not record.get("kind") is String or not record.get("anchor") is Vector2i or not record.get("rotated") is bool:
 			return false
+		lenient = true
 		var check := _footprint_preview(record["kind"], record["anchor"], record["rotated"])
+		lenient = false
 		if not check["ok"]:
 			return false
 		for cell in check["cells"]:
@@ -1155,8 +1241,17 @@ func complete_site(id: String) -> bool:
 				var index:=building_at(item["anchor"])
 				if index<0:
 					return false
-				buildings[index]["level"]=int(item["level_to"])
-				_register_holder(buildings[index])
+				var under: Dictionary=buildings[index]
+				if under["kind"]!=item["kind"]: # a gate or a tower on a wall
+					under["base"]=int(under.get("level",1))
+					under["kind"]=item["kind"]
+					for c in under["cells"]:
+						occupied[c]=item["kind"]
+				under["level"]=int(item["level_to"])
+				if under.has("base"): # one piece: the wall below gets better with what stands on it
+					under["base"]=mini(maxi(int(under["base"]),int(under["level"])),max_level("wall"))
+				_register_holder(under)
+				_rebuild_nav()
 				revision+=1
 				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
 				return true
@@ -1278,6 +1373,9 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 		last_result="Insufficient surplus resources."
 		return false
 	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
+	if str(occupied.get(anchor,""))=="wall": # on top of it
+		item["base"]=int(buildings[building_at(anchor)].get("level",1))
+		buildings.remove_at(building_at(anchor))
 	buildings.append(item)
 	for c in item["cells"]:
 		occupied[c]=kind
@@ -1431,6 +1529,10 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 		var level_cost:=cost(kind,level)
 		for key in level_cost:
 			spent[key]=int(spent.get(key,0))+int(level_cost[key])
+	for level in range(1,int(item.get("base",0))+1):
+		var below:=cost("wall",level)
+		for key in below:
+			spent[key]=int(spent.get(key,0))+int(below[key])
 	var refund := demolition_refund(spent)
 	var total := 0
 	for amount in refund.values():
@@ -1461,9 +1563,8 @@ func demolish(cell: Vector2i) -> bool:
 	if not ledger.transact({},p["refund"]):
 		last_result="Refund cannot fit."
 		return false
-	for c in item["cells"]:
-		occupied.erase(c)
 	buildings.remove_at(p["index"])
+	_vacate(item["cells"])
 	_rebuild_nav()
 	revision+=1
 	last_result="Building removed. Materials refunded."
@@ -1471,9 +1572,8 @@ func demolish(cell: Vector2i) -> bool:
 
 # --- pieces that move (sim_borders) ------------------------------------------------------------------
 func lift(item: Dictionary) -> void:
-	for c in item["cells"]:
-		occupied.erase(c)
 	buildings.erase(item)
+	_vacate(item["cells"])
 
 func relaid() -> void:
 	_rebuild_nav()
@@ -1481,7 +1581,9 @@ func relaid() -> void:
 
 ## Puts a lifted piece down at another place, with everything it had. False where it may not stand.
 func set_down(item: Dictionary,anchor: Vector2i) -> bool:
+	lenient=true
 	var check:=preview(item["kind"],anchor,item["rotated"])
+	lenient=false
 	if not check["ok"]:
 		return false
 	var piece:=item.duplicate()
@@ -1509,7 +1611,9 @@ func move_plan(id: String,anchor: Vector2i) -> bool:
 		return false
 	var plan:=_take_plan(index)
 	var to:=anchor
+	lenient=true
 	var check:=_footprint_preview(plan["kind"],to,plan["rotated"])
+	lenient=false
 	if not check["ok"]:
 		to=plan["anchor"]
 		check={"ok":true,"cells":plan["cells"],"rect":plan["rect"]}
@@ -1526,12 +1630,13 @@ func ruin(anchor: Vector2i) -> void:
 	if index<0:
 		return
 	var item: Dictionary=buildings[index]
-	for c in item["cells"]:
-		occupied.erase(c)
 	buildings.remove_at(index)
+	_vacate(item["cells"])
 	_rebuild_nav()
 	revision+=1
+	lenient=true
 	var check:=preview(item["kind"],anchor,item["rotated"])
+	lenient=false
 	if check["ok"]:
 		fallen[anchor]=item["kind"]
 		_add_plan(item["kind"],anchor,item["rotated"],check)
@@ -1625,8 +1730,8 @@ func building_at_anchor(anchor: Vector2i) -> int:
 
 func regional_factor(role: String) -> float:
 	if land.speeds_up(role,owned):
-		return float(cfg["strategy"]["regional_work_factor"])
-	return 1.0
+		return float(cfg["strategy"]["regional_work_factor"])/land.gather_bonus(role,owned)
+	return 1.0/land.gather_bonus(role,owned)
 
 ## The last layout that passed every check below in this session (same land and ground): its buildings, in
 ## order. Autosave sets trust_repeat: a building that stands exactly as it was proven, after the same
@@ -1688,6 +1793,11 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if not saved_level is int or saved_level<1 or saved_level>max_level(kind):
 			return false
 		var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":rect,"access":access,"priority":level,"level":saved_level}
+		var base: Variant=record.get("base",0)
+		if not base is int or base<0 or base>max_level("wall") or (base>0 and not kind in ON_WALL):
+			return false
+		if base>0:
+			item["base"]=base
 		buildings.append(item)
 		for cell in item["cells"]:
 			occupied[cell]=kind
@@ -1697,7 +1807,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 			continue
 		var before:=nav
 		_rebuild_nav()
-		_keep_reach(rect,before,0.0 if kind=="wall" else ELBOW)
+		_keep_reach(rect,before,0.0 if kind in ROW_KINDS else ELBOW)
 		# Where people come to a wall, gate or tower moves with what is built round it (see _move_doors).
 		if not is_defence(kind) and worker_path(HQ,access).is_empty():
 			return false
@@ -1718,7 +1828,8 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 		if record.get("upgrade",false)==true:
 			var host:=building_at_anchor(record["anchor"])
 			var target: Variant=record.get("level_to")
-			if host<0 or buildings[host]["kind"]!=site_kind or not target is int or target!=int(buildings[host].get("level",1))+1 or target>max_level(site_kind):
+			var on_wall: bool=host>=0 and buildings[host]["kind"]=="wall" and site_kind in ON_WALL
+			if host<0 or not (on_wall or buildings[host]["kind"]==site_kind) or not target is int or target!=(1 if on_wall else int(buildings[host].get("level",1))+1) or target>max_level(site_kind):
 				return false
 			var upgrade_level: Variant=record.get("priority","normal")
 			if not upgrade_level is String or not cfg["jobs"]["building_weights"].has(upgrade_level):

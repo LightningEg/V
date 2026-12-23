@@ -238,21 +238,12 @@ func _collect(world) -> void:
 	for g in sim.guards.units:
 		if g.is_alive() and not g.away and _near(_flat(g.position), 2.0):
 			_dots.append([_flat(g.position), 4.5, GUARD])
-	# Attackers here, and the side the next ones come from.
-	var far := {}
+	# Attackers near you. Where a wave comes from is for the Map to show.
 	for u in sim.raids.units:
 		if not u.is_alive():
 			continue
 		if _near(_flat(u.position)):
 			_dots.append([_flat(u.position), 5.0, ENEMY])
-		elif far.is_empty():
-			far = {"at": _flat(u.position)}
-	if sim.raids.enabled and (sim.raids.here() or bool(sim.raids.view()["soon"])):
-		# Also while more of a wave are still to come.
-		if far.is_empty() and (not sim.raids.here() or not sim.raids.queue.is_empty()):
-			far = {"at": _flat(sim.raids.spawn_point())}
-		if not far.is_empty() and not _near(far["at"]):
-			_edges.append([far["at"], "biohazard", ENEMY])
 	for nest in sim.nests.nests:
 		if nest["cleared"] or not town.is_revealed(nest["section"]):
 			continue

@@ -74,6 +74,15 @@ func run(sim, seconds: float, done: Callable = Callable()) -> float:
 			return i * 0.1
 	return INF
 
+## Wood in store, in people's hands and still standing: gathering in between changes nothing in it.
+func all_wood(sim) -> int:
+	var sum: int = sim.inventory.stock_of("wood")
+	for w in sim.workers:
+		sum += int(w.cargo) if w.cargo_kind == "wood" else 0
+	for id in sim.fields.order:
+		sum += int(sim.fields.nodes[id]["units"]) if sim.fields.nodes[id]["kind"] == "wood" else 0
+	return sum
+
 func _site_by_itself() -> void:
 	for land in [3, 7, 21, 11]:
 		var sim := start({"wood": 16, "scrap": 4}, land)
@@ -195,7 +204,7 @@ func _enough() -> void:
 		for i in 9000:
 			long.step()
 			top = maxi(top, long.inventory.stock_total())
-		check(top <= cap * 0.85, "land %d: fifteen minutes of gathering leave room in the store (%d of %d at most)" % [land, top, cap])
+		check(top <= cap * 0.9, "land %d: fifteen minutes of gathering leave room in the store (%d of %d at most)" % [land, top, cap])
 		check(top >= cap * 0.6, "but do not stop early either (%d of %d)" % [top, cap])
 		var idle: Array = long.workers.filter(func(w): return w.state in ["waiting", "going_home"])
 		check(idle.size() == long.workers.size() and idle.all(func(w): return long._wait_reason(w) == "enough stored" and WhyChain.doing(w) == ("enough stored" if w.state == "waiting" else "going home")), "then they wait because enough is stored, and say so (%s)" % str(long.workers.map(func(w): return WhyChain.doing(w))))
@@ -355,7 +364,7 @@ func _saves() -> void:
 	world.player.global_position = Vector3(0, 0.8, 4)
 	sim.apply({"cmd": "hero", "action": "fetch"})
 	var bag: int = sim.inventory.cargo_snapshot().get("wood", 0)
-	var all: int = sim.inventory.stock_of("wood") + bag
+	var all := all_wood(sim) + bag
 	check(site != "" and bag > 0 and world.save_checkpoint(world.save_path) and world.load_checkpoint(world.save_path), "fixture: saved and loaded with %d wood for a site in the bag" % bag)
 	sim = world.sim
 	check(sim.workers.all(func(w): return sim.settlement.gets_home(w.home)), "people find their waiting places again")
@@ -364,7 +373,7 @@ func _saves() -> void:
 	sim.hero.teleport(sim.sites[site].point + Vector3(0, 0.8, 0))
 	run(sim, 2.0)
 	var there: int = sim.sites[site].delivered.get("wood", 0) if sim.sites.has(site) else bag
-	check(there == bag and sim.inventory.stock_of("wood") + there == all and sim.hero_fetch.is_empty(), "he hands it over after loading (%d)" % there)
+	check(there == bag and all_wood(sim) + there == all and sim.hero_fetch.is_empty(), "he hands it over after loading (%d)" % there)
 	world.queue_free()
 	await process_frame
 

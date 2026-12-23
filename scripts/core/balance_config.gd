@@ -83,14 +83,14 @@ static func validate(data: Dictionary) -> String:
 	var gather: Dictionary = data["gather"]
 	var economy: Dictionary = data["economy"]
 	var combat: Dictionary = data["combat"]
-	for key in ["radius", "units_per_target", "swing_seconds", "stationary_speed"]:
+	for key in ["radius", "targets_per_swing", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
 	if not gather.get("nodes") is Dictionary or not _positive(gather["nodes"].get("reach")):
 		return "Invalid gather.nodes"
 	for kind in ["wood", "scrap", "food"]:
 		var node: Variant = gather["nodes"].get(kind)
-		if not node is Dictionary or not _positive(node.get("start_units")) or not _positive(node.get("units")) or float(node["units"]) > 200.0 or float(node["start_units"]) > 200.0:
+		if not node is Dictionary or not _positive(node.get("units")) or float(node["units"]) > 200.0:
 			return "Invalid gather.nodes." + kind
 	if gather["nodes"]["scrap"].has("regrow_days"):
 		return "Scrap never regrows (new piles turn up instead)"
@@ -121,11 +121,9 @@ static func validate(data: Dictionary) -> String:
 		total += int(amount)
 	if total > int(economy["storage_capacity"]):
 		return "Initial stock exceeds capacity"
-	for pair in [[player, "max_hp"], [player, "retreat_hp"], [player, "backpack_capacity"], [gather, "units_per_target"], [economy, "storage_capacity"], [combat, "melee_damage"], [combat, "walker_hp"], [combat, "walker_damage"], [combat, "walker_count"]]:
+	for pair in [[player, "max_hp"], [player, "retreat_hp"], [player, "backpack_capacity"], [gather, "targets_per_swing"], [economy, "storage_capacity"], [combat, "melee_damage"], [combat, "walker_hp"], [combat, "walker_damage"], [combat, "walker_count"]]:
 		if fmod(float(pair[0][pair[1]]), 1.0) != 0.0:
 			return "Expected integer: " + str(pair[1])
-	if int(gather["units_per_target"]) != 1:
-		return "Each gathering swing takes one unit per node"
 	var objectives: Dictionary = data["objectives"]
 	if not objectives.get("first_deposit") is Dictionary:
 		return "Missing first deposit objective"

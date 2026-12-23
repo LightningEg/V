@@ -49,6 +49,7 @@ func _run() -> void:
 	quit(1 if fail else 0)
 
 # --- the waves ------------------------------------------------------------------------------------------------
+const LAND := [Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 0), Vector2i(1, 2), Vector2i(0, 0), Vector2i(2, 2), Vector2i(0, 2), Vector2i(2, 0), Vector2i(3, 1), Vector2i(3, 0), Vector2i(3, 2)]
 func make(seed_value: int, minute: float, index: int) -> SimWorld:
 	var sim := SimWorld.new()
 	sim.setup(Config.load_data(), seed_value)
@@ -62,19 +63,17 @@ func make(seed_value: int, minute: float, index: int) -> SimWorld:
 	sim.raids.band_wait = 99999.0
 	sim.raids.count = index
 	sim.raids.clock = minute * 60.0
+	for i in mini(int(minute / 5.0), LAND.size()):
+		sim.settlement.owned[LAND[i]] = true
 	sim.raids.wait = 0.05
 	sim.raids.side = sim.raids._pick_side()
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	return sim
 
 func _strength() -> void:
-	var sim := make(1, 0.0, 0)
-	var rules: Dictionary = sim.raids.rules()
-	var at := func(minute: float) -> float:
-		var m := minute - 12.0
-		return float(rules["base"]) + float(rules["per_minute"]) * m + float(rules["per_minute_2"]) * m * m
-	var now: Array = [12.0, 22.0, 32.0, 42.0, 52.0].map(at)
-	check(now[0] >= 9.0 and now[0] <= 10.0, "the first big wave is worth %.1f, more than any small group" % now[0])
+	# The land draws them, the time only a little (tests/edge_tests.gd): a town that claims one more every five minutes.
+	var now: Array = [12.0, 22.0, 32.0, 42.0, 52.0].map(func(minute): return make(1, minute, 0).raids.drawn_at(minute * 60.0))
+	check(now[0] >= 6.0 and now[0] <= 11.0, "the first big wave is worth %.1f, more than any small group" % now[0])
 	var steps: Array = []
 	for i in range(1, now.size()):
 		steps.append(now[i] / now[i - 1])
@@ -378,7 +377,7 @@ func _in_the_game() -> void:
 	check(shown.size() == 2 and world.field_feedback.bases[shown[0]].distance_to(world.field_feedback.bases[shown[1]]) > 1.0, "a nest's goods stand side by side")
 	world.field_feedback.tick(1.0)
 	check(shown.all(func(i): return world.field_feedback.labels[i].visible or world.field_feedback.remaining[i] > 0.0), "and stay for more than a second")
-	# Between two pushes the way to the next one shows.
+	# A wave is found on the Map (owner, 2026-12-23); only for the last few an arrow shows the way.
 	sim.raids.enable()
 	sim.raids.band_wait = 99999.0
 	sim.raids.bring()
@@ -388,7 +387,7 @@ func _in_the_game() -> void:
 		u.damage(100000)
 	for i in 20:
 		sim.step()
-	check(sim.raids.here() and sim.raids.alive() > 0 and sim.combat.enemies().is_empty() and world.combat._attack_goal() == sim.raids.spawn_point(), "between two pushes the arrow points to where the next one comes from")
+	check(sim.raids.here() and sim.raids.alive() > 0 and sim.combat.enemies().is_empty() and world.combat._attack_goal() == Vector3.INF, "no arrow gives away where a wave comes from")
 	check(not Save.decode(Save.capture(world).duplicate(true), world.config).is_empty(), "and the game saves")
 	Save.clear(PATH)
 	world.queue_free()

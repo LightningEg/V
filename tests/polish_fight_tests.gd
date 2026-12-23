@@ -331,7 +331,7 @@ func _falls(sim) -> void:
 	check(not built(sim, "house", Vector3(8, 0, 8)).is_empty(), "fixture: a house")
 	for x in range(9, 13):
 		sim.inventory.receive_worker("wood", 10)
-		sim.settlement.place("wall", Vector2i(x, 1), false)
+		sim.settlement.place("wall", Vector2i(x, _edge_row(sim)), false)
 	while not sim.settlement.sites.is_empty():
 		sim.sync_sites()
 		sim.finish_site(sim.site_ids()[0])
@@ -339,7 +339,7 @@ func _falls(sim) -> void:
 	world._rebuild_buildings()
 	world._rebuild_sites()
 	await frames(3)
-	var anchor := Vector2i(11, 1)
+	var anchor := Vector2i(11, _edge_row(sim))
 	check(sim.settlement.building_at_anchor(anchor) >= 0, "fixture: a wall")
 	world.place_hero(Vector3(-6, 0.8, -8))
 	sim.combat.hurt_building(anchor, 9999.0)
@@ -351,6 +351,13 @@ func _falls(sim) -> void:
 	await seconds(world.combat.TUMBLE + 0.6)
 	check(not world.combat.falling(anchor) and world.combat._fresh.is_empty(), "the fall ends")
 	check(new_one.call().size() == 1, "then its plan is there")
+
+## Walls stand at the edge of the land only.
+func _edge_row(sim) -> int:
+	for y in range(0, 24):
+		if sim.settlement.owned.has(Vector2i(1, y / 8)) and sim.settlement.is_edge(Vector2i(11, y)):
+			return y
+	return 0
 
 func _middle(group: Node3D) -> Vector2:
 	for mesh in group.find_children("*", "MeshInstance3D", true, false):

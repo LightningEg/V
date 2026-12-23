@@ -386,8 +386,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			if not goods.has(good) or not goods[good]["ledger"] or not _pos_int(bp_cost[good]):
 				return "buildings.%s: bad blueprint_cost good %s" % [id, good]
 	var levels: Variant = b.get("levels")
-	if not levels is Array or levels.is_empty() or levels.size() > 3:
-		return "buildings.%s: 1-3 levels" % id
+	if not levels is Array or levels.is_empty() or levels.size() > 5:
+		return "buildings.%s: 1-5 levels" % id
 	var previous_capacity := 0
 	var previous_spots := 0
 	var previous_auto := 0.0
@@ -406,17 +406,17 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			previous_capacity = int(level["capacity"])
 		if b["role"] == "station":
 			var spots: Variant = level.get("spots")
-			if not _is_int(spots) or int(spots) < 1 or int(spots) > 4 or int(spots) < previous_spots:
-				return "buildings.%s: 1-4 operator spots, not shrinking" % id
+			if not _is_int(spots) or int(spots) < 1 or int(spots) > 6 or int(spots) < previous_spots:
+				return "buildings.%s: 1-6 operator spots, not shrinking" % id
 			previous_spots = int(spots)
 			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
 			var auto: Variant = level.get("auto", 0.0)
-			if not (auto is float or auto is int) or float(auto) < previous_auto or float(auto) > 1.0:
-				return "buildings.%s: a machine runs itself at 0-1 Makers, not shrinking" % id
+			if not (auto is float or auto is int) or float(auto) < previous_auto or float(auto) > 5.0:
+				return "buildings.%s: a machine runs itself at 0-5 Makers, not shrinking" % id
 			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
-				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 12:
-					return "buildings.%s: station buffers hold 6-12" % id
+				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 30:
+					return "buildings.%s: station buffers hold 6-30" % id
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
 		if b["role"] == "barracks" and (not _pos_int(level.get("bunks")) or int(level["bunks"]) > 16):

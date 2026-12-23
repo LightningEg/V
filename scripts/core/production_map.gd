@@ -3,9 +3,36 @@ extends RefCounted
 ## content files (recipes, buildings, tiers). Pure functions: no sim state, so the Chains screen,
 ## building cards and tests all read the same answer. Live rates come from SimFlow.
 const Content = preload("res://scripts/core/content.gd")
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
 ## Raw goods people and the hero gather from the map.
 ## Owner decision "Houses first": the claim card's line while a built house still waits on goods.
 const HOUSES_FIRST_LINE := "Saving after houses are stocked"
+## What comes from what (owner, 2026-12-23: "group the production chain together, here is what planks evolve, here is
+## the scrap"): each raw good, what it becomes, and the buildings on that way, first step first.
+const CHAINS := [
+	{"raw": "wood", "goods": ["planks", "furniture", "fuel"], "buildings": ["sawmill", "kiln"]},
+	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["ammo_bench", "smelter", "workshop", "electronics_lab"]},
+	{"raw": "water", "goods": ["food", "bread", "medicine"], "buildings": ["well", "farm", "bakery", "herb_garden"]},
+	{"raw": "stone", "goods": ["bricks"], "buildings": ["quarry", "brickworks"]},
+	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom", "tailor"]},
+]
+static var _in_order: Array = []
+
+## The stored goods, chain by chain: every list of goods shows them in this order.
+static func by_chain() -> Array:
+	if _in_order.is_empty():
+		for chain in CHAINS:
+			_in_order += ([chain["raw"]] + chain["goods"]).filter(func(good): return Ledger.KINDS.has(good))
+		_in_order += Ledger.KINDS.filter(func(good): return not _in_order.has(good))
+	return _in_order
+
+## Which chain a good belongs to, by its place in CHAINS.
+static func chain_of(good: String) -> int:
+	for i in CHAINS.size():
+		if CHAINS[i]["raw"] == good or CHAINS[i]["goods"].has(good):
+			return i
+	return CHAINS.size()
+
 const GATHERED := {"wood": "trees", "scrap": "scrap piles", "food": "berry bushes"}
 
 ## Ledger goods in content order: [{id, name, kind}].

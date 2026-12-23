@@ -217,9 +217,28 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = not outcome.is_empty()
 			if outcome == "site_placed":
 				sim.sync_sites()
-				_event(result, outcome, {"id": settlement.site_id(id, cell)})
+				_event(result, outcome, {"id": settlement.sites.back()["id"]})
 			elif success:
 				_event(result, outcome)
+		"wall_side":
+			var pieces := Walls.build(sim, cell) if cell in Walls.SIDES.values() else []
+			success = not pieces.is_empty()
+			if success:
+				_event(result, "side_placed", {"anchors": pieces})
+		"undo_side":
+			success = Walls.undo(sim, c.get("cells", []))
+			if success:
+				_event(result, "plan_changed")
+		"raise_side":
+			var raised := Walls.raise(sim, cell) if cell in Walls.SIDES.values() else 0
+			success = raised > 0
+			if success:
+				_event(result, "side_raised", {"count": raised})
+		"cancel_plans":
+			for plan_id in c.get("cells", []):
+				success = settlement.cancel_plan(str(plan_id)) or success
+			if success:
+				_event(result, "plan_changed")
 		"cancel_plan", "reorder_plan":
 			success = settlement.cancel_plan(id) if action == "cancel_plan" else settlement.reorder_plan(id, cell)
 			if success:
@@ -253,11 +272,12 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			if success:
 				sim.neighbors.coins -= coin_cost
 				_event(result, "section_claimed", {"cell": cell})
+				sim.raids.town_grew(cell)
 				var moves := Borders.push(sim, cell)
 				if not moves.is_empty():
 					_event(result, "walls_moved", {"cell": cell, "moves": moves})
 	result["ok"] = success
-	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan"] else strategy.last_result
+	result["reason"] = settlement.last_result if action in ["place", "claim", "buy_blueprint", "demolish", "cancel_site", "upgrade_building", "pave", "cancel_plan", "reorder_plan", "cancel_plans", "wall_side", "undo_side", "raise_side"] else strategy.last_result
 	if success:
 		sim.refresh_worker_intervals()
 		_event(result, "strategy_changed")
@@ -283,12 +303,12 @@ static func _order(sim, c: Dictionary, result: Dictionary) -> void:
 	result["ok"] = done["ok"]
 	result["reason"] = done["reason"]
 
-## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", at} | {action: "order", id, on} | {action: "crew", value}.
+## Trade in two taps: {action: "good", good, side: "sell" | "buy" | "", wish: "any" | "fair" | "good", at} | {action: "order", id, on} | {action: "crew", value}.
 static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	var done := {"ok": false, "reason": "Unknown trade action."}
 	match str(c.get("action", "")):
 		"good":
-			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)))
+			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)), str(c.get("wish", "")))
 		"order":
 			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
 		"crew":
@@ -728,6 +748,13 @@ static func _job_count(sim, c: Dictionary, result: Dictionary) -> void:
 	if not Roles.COUNTED.has(job) or not (delta == 1 or delta == -1):
 		result["reason"] = "Pick a job and + or -."
 		return
+	var trading: int = sim.dealer.traders().size()
+	_move_one(sim, job, delta, result)
+	# The People page counts Traders too: the Trade page keeps that number.
+	if sim.dealer.traders().size() != trading:
+		sim.dealer.keep_crew()
+
+static func _move_one(sim, job: String, delta: int, result: Dictionary) -> void:
 	var movable: Array = []
 	var tally := {}
 	for w in sim.workers:
@@ -801,7 +828,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 		if w.health_status != "healthy" or w.workplace != "" or w.route_def.has("trade"):
 			continue
 		# A Trader who runs a Trading-post route (M4-04 routes live on sim.neighbors, not route_def).
-		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
+		if Roles.job_of(w.requested_role) == "trader" and (sim.dealer.active() or sim.dealer.holds_crew() or not sim.neighbors.route_of(w.recruit_id).is_empty()):
 			continue
 		people.append(w)
 	if people.is_empty():
@@ -907,6 +934,7 @@ static func gather_yield(sim, kind: String) -> float:
 const Valley = preload("res://scripts/core/valley.gd")
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Borders = preload("res://scripts/sim/sim_borders.gd")
+const Walls = preload("res://scripts/sim/sim_walls.gd")
 
 ## Coins to claim a section: 0 for the nine home sections; outer valley sections cost
 ## valley_coins + valley_step per outer section already owned (data/trade.json "claims").

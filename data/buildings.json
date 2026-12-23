@@ -36,6 +36,23 @@
           },
           "build_work": 10,
           "capacity": 110
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 4
+          },
+          "build_work": 14,
+          "capacity": 170
+        },
+        {
+          "cost": {
+            "bricks": 16,
+            "metal": 6,
+            "tools": 2
+          },
+          "build_work": 18,
+          "capacity": 260
         }
       ]
     },
@@ -74,6 +91,23 @@
           },
           "build_work": 16,
           "capacity": 360
+        },
+        {
+          "cost": {
+            "bricks": 16,
+            "metal": 8
+          },
+          "build_work": 20,
+          "capacity": 560
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "metal": 12,
+            "tools": 4
+          },
+          "build_work": 24,
+          "capacity": 860
         }
       ]
     },
@@ -144,7 +178,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -155,9 +189,33 @@
           },
           "build_work": 12,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "workshop",
@@ -241,53 +299,220 @@
       ]
     },
     {
-      "id": "wall", "name": "Wall",
+      "id": "wall",
+      "name": "Wall",
       "about": "Attackers have to break it or walk round. Join walls into a line.",
-      "size": [1, 1], "role": "defence", "unlock": "start", "requires_blueprint": false,
-      "levels": [{"cost": {"planks": 2}, "build_work": 2}, {"cost": {"bricks": 2}, "build_work": 3}, {"cost": {"steel": 1}, "build_work": 4}]
-    },
-    {
-      "id": "gate", "name": "Gate",
-      "about": "Your people walk through it. Attackers have to break it.",
-      "size": [1, 1], "role": "defence", "unlock": "start", "requires_blueprint": false,
-      "levels": [{"cost": {"planks": 3, "scrap": 2}, "build_work": 3}, {"cost": {"bricks": 3, "metal": 1}, "build_work": 4}, {"cost": {"steel": 2}, "build_work": 5}]
-    },
-    {
-      "id": "guard_tower", "name": "Guard tower",
-      "about": "Its own shooter guards the land around it. Needs ammo.",
-      "size": [1, 1], "role": "defence", "unlock": "start", "requires_blueprint": false,
+      "size": [
+        1,
+        1
+      ],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
       "levels": [
-        {"cost": {"planks": 6, "scrap": 6}, "build_work": 6, "range": 9, "damage": 20, "every": 1.1, "ammo_room": 30},
-        {"cost": {"bricks": 6, "tools": 1}, "build_work": 8, "range": 10, "damage": 22, "every": 0.75, "ammo_room": 40},
-        {"cost": {"steel": 3}, "build_work": 10, "range": 11, "damage": 34, "every": 0.6, "ammo_room": 50}
+        {
+          "cost": {
+            "planks": 2
+          },
+          "build_work": 2
+        },
+        {
+          "cost": {
+            "bricks": 2
+          },
+          "build_work": 3
+        },
+        {
+          "cost": {
+            "steel": 1
+          },
+          "build_work": 4
+        }
+      ]
+    },
+    {
+      "id": "gate",
+      "name": "Gate",
+      "about": "Your people walk through it. Attackers have to break it.",
+      "size": [
+        1,
+        1
+      ],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 3,
+            "scrap": 2
+          },
+          "build_work": 3
+        },
+        {
+          "cost": {
+            "bricks": 3,
+            "metal": 1
+          },
+          "build_work": 4
+        },
+        {
+          "cost": {
+            "steel": 2
+          },
+          "build_work": 5
+        }
+      ]
+    },
+    {
+      "id": "guard_tower",
+      "name": "Guard tower",
+      "about": "Its own shooter guards the land around it. Needs ammo.",
+      "size": [
+        1,
+        1
+      ],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 6,
+            "scrap": 6
+          },
+          "build_work": 6,
+          "range": 9,
+          "damage": 20,
+          "every": 1.1,
+          "ammo_room": 30
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "tools": 1
+          },
+          "build_work": 8,
+          "range": 10,
+          "damage": 22,
+          "every": 0.75,
+          "ammo_room": 40
+        },
+        {
+          "cost": {
+            "steel": 3
+          },
+          "build_work": 10,
+          "range": 11,
+          "damage": 34,
+          "every": 0.6,
+          "ammo_room": 50
+        }
       ]
     },
     {
       "id": "fire_tower",
       "name": "Fire tower",
       "about": "Burns everybody who comes close, all at once. Uses fuel, not ammo.",
-      "size": [1, 1],
+      "size": [
+        1,
+        1
+      ],
       "role": "defence",
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
-        {"cost": {"bricks": 5, "metal": 3}, "build_work": 7, "range": 4.2, "damage": 10, "every": 0.5, "look": "fire", "bursts": 12},
-        {"cost": {"bricks": 6, "metal": 3, "tools": 1}, "build_work": 9, "range": 4.6, "damage": 14, "every": 0.5, "look": "fire", "bursts": 14},
-        {"cost": {"steel": 3, "components": 1}, "build_work": 11, "range": 5.0, "damage": 21, "every": 0.5, "look": "fire", "bursts": 16}
+        {
+          "cost": {
+            "bricks": 5,
+            "metal": 3
+          },
+          "build_work": 7,
+          "range": 4.2,
+          "damage": 10,
+          "every": 0.5,
+          "look": "fire",
+          "bursts": 12
+        },
+        {
+          "cost": {
+            "bricks": 6,
+            "metal": 3,
+            "tools": 1
+          },
+          "build_work": 9,
+          "range": 4.6,
+          "damage": 14,
+          "every": 0.5,
+          "look": "fire",
+          "bursts": 14
+        },
+        {
+          "cost": {
+            "steel": 3,
+            "components": 1
+          },
+          "build_work": 11,
+          "range": 5.0,
+          "damage": 21,
+          "every": 0.5,
+          "look": "fire",
+          "bursts": 16
+        }
       ]
     },
     {
       "id": "cannon_tower",
       "name": "Cannon tower",
       "about": "Slow, heavy shells that hit a whole group. Three ammo a shot.",
-      "size": [2, 2],
+      "size": [
+        1,
+        1
+      ],
       "role": "defence",
       "unlock": "start",
       "requires_blueprint": false,
       "levels": [
-        {"cost": {"bricks": 8, "metal": 6, "tools": 2}, "build_work": 12, "range": 11, "damage": 90, "every": 3.0, "look": "shell", "splash": 2.0, "rounds": 3},
-        {"cost": {"bricks": 8, "steel": 4}, "build_work": 14, "range": 12, "damage": 125, "every": 2.7, "look": "shell", "splash": 2.2, "rounds": 3},
-        {"cost": {"steel": 6, "components": 3}, "build_work": 16, "range": 13, "damage": 175, "every": 2.4, "look": "shell", "splash": 2.5, "rounds": 3}
+        {
+          "cost": {
+            "bricks": 8,
+            "metal": 6,
+            "tools": 2
+          },
+          "build_work": 12,
+          "range": 11,
+          "damage": 90,
+          "every": 3.0,
+          "look": "shell",
+          "splash": 2.0,
+          "rounds": 3
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "steel": 4
+          },
+          "build_work": 14,
+          "range": 12,
+          "damage": 125,
+          "every": 2.7,
+          "look": "shell",
+          "splash": 2.2,
+          "rounds": 3
+        },
+        {
+          "cost": {
+            "steel": 6,
+            "components": 3
+          },
+          "build_work": 16,
+          "range": 13,
+          "damage": 175,
+          "every": 2.4,
+          "look": "shell",
+          "splash": 2.5,
+          "rounds": 3
+        }
       ]
     },
     {
@@ -330,6 +555,27 @@
           "slots": 3,
           "capacity": 40,
           "reach": 12.0
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "tools": 2
+          },
+          "build_work": 12,
+          "slots": 4,
+          "capacity": 60,
+          "reach": 12.0
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 4,
+            "tools": 4
+          },
+          "build_work": 16,
+          "slots": 5,
+          "capacity": 90,
+          "reach": 12.0
         }
       ]
     },
@@ -364,7 +610,7 @@
           "build_work": 5,
           "slots": 2,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 6,
           "output_capacity": 10
         },
@@ -376,9 +622,35 @@
           "build_work": 6,
           "slots": 3,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 6,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20,
+          "slots": 4
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30,
+          "slots": 5
         }
       ],
       "station": "well",
@@ -415,7 +687,7 @@
           },
           "build_work": 14,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -427,9 +699,33 @@
           },
           "build_work": 16,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "farm",
@@ -473,7 +769,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -484,9 +780,33 @@
           },
           "build_work": 12,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "sawmill",
@@ -523,7 +843,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -534,9 +854,33 @@
           },
           "build_work": 12,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "kiln",
@@ -574,7 +918,7 @@
           },
           "build_work": 12,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -585,9 +929,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "smelter",
@@ -630,7 +998,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -641,9 +1009,33 @@
           },
           "build_work": 12,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "herb_garden",
@@ -691,7 +1083,7 @@
           },
           "build_work": 16,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 10
         },
@@ -703,9 +1095,33 @@
           },
           "build_work": 18,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "electronics_lab",
@@ -792,7 +1208,7 @@
           },
           "build_work": 5,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 10,
           "output_capacity": 12
         },
@@ -803,9 +1219,33 @@
           },
           "build_work": 6,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 10,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ]
     },
@@ -901,7 +1341,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -912,9 +1352,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "quarry",
@@ -954,7 +1418,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -965,9 +1429,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "flax_field",
@@ -1007,7 +1495,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1019,9 +1507,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "loom",
@@ -1062,7 +1574,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1074,9 +1586,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "bakery",
@@ -1117,7 +1653,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1129,9 +1665,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "gunsmith",
@@ -1172,7 +1732,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1184,9 +1744,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "brickworks",
@@ -1227,7 +1811,7 @@
           },
           "build_work": 10,
           "spots": 3,
-          "auto": 0.5,
+          "auto": 1.0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1239,9 +1823,33 @@
           },
           "build_work": 14,
           "spots": 4,
-          "auto": 1.0,
+          "auto": 2.0,
           "input_capacity": 12,
           "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 30,
+          "output_capacity": 30
         }
       ],
       "station": "tailor",

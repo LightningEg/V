@@ -92,6 +92,19 @@ func feedback(kind: String, at: Variant = null) -> void:
 	_played[kind] = [now, lost]
 	play_now(kind, lost)
 
+## One after another, each a little higher: a whole vein comes in.
+const STEP_UP := 1.09
+const APART := 0.07
+func run_up(kind: String, many: int) -> void:
+	if not enabled or not clips.has(kind) or DisplayServer.get_name() == "headless":
+		return
+	play_now(kind)
+	if many > 1:
+		var row := create_tween()
+		for i in range(1, mini(many, 10)):
+			row.tween_interval(APART)
+			row.tween_callback(play_now.bind(kind, 0.0, pow(STEP_UP, i)))
+
 ## dB that a sound at this place loses on its way to the hero.
 func faded(at: Variant) -> float:
 	if not at is Vector3 or listener == null:
@@ -99,10 +112,10 @@ func faded(at: Variant) -> float:
 	var far := Vector2(at.x - listener.global_position.x, at.z - listener.global_position.z).length()
 	return maxf(FAR, (NEAR - far) * PER_METRE) if far > NEAR else 0.0
 
-func play_now(kind: String, lost: float = 0.0) -> void:
+func play_now(kind: String, lost: float = 0.0, higher: float = 0.0) -> void:
 	if not playing:
 		play()
-	var pitch := randf_range(0.94, 1.06) if VARIED.has(kind) else 1.0
+	var pitch := higher if higher > 0.0 else (randf_range(0.94, 1.06) if VARIED.has(kind) else 1.0)
 	(get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(clips[kind], 0.0, float(PARTS[kind][0]) + lost, pitch)
 
 static func _clip(row: Array) -> AudioStreamWAV:
