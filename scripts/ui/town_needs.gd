@@ -99,6 +99,11 @@ func look(sim, max_age := 15) -> void:
 	if _round.is_empty():
 		_sort(_found)
 		_keep(sim, _found)
+
+## The list on the screen is older than two seconds and the next one is not ready yet.
+func late(sim) -> bool:
+	return not _round.is_empty() and sim.clock.ticks - _tick > 20
+
 const PARTS := ["_storage", "_weapons", "_houses", "_winter", "_sites", "_plans"]
 
 static func _sort(out: Array) -> void:

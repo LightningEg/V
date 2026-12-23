@@ -437,6 +437,15 @@ func _even_steps() -> void:
 		before = person._shown
 	check(least > 0.0 and most <= least * 1.05, "a person walks the same distance in every frame (%.4f to %.4f m)" % [least, most])
 	check(turned > 0.05 and turned < 0.5, "and turns a corner bit by bit (at most %.2f of it in one frame)" % turned)
+	# What somebody does off the screen shows as soon as he is back in the picture, in a pause too.
+	person._figure.set_awake(false)
+	person.sim.state = "sleeping"
+	person._process(1.0 / 60.0)
+	person._process(1.0 / 60.0)
+	var clip_unseen: String = person._figure.clip
+	person._figure.set_awake(true)
+	person._process(1.0 / 60.0)
+	check(clip_unseen != "sleep" and person._figure.clip == "sleep", "who fell asleep off the screen lies there when the map shows him (%s)" % person._figure.clip)
 	world.Recruit.tick = ticks
 	person.free()
 	# The hero runs ahead of the last step; a new one that brings nothing unexpected may not hold him back.
@@ -482,6 +491,41 @@ func _hud_in_turn(sim) -> void:
 	keys.sort()
 	whole.sort()
 	check(parts > 5 and keys == whole and not whole.is_empty(), "what is stuck in the town is read in small parts and comes out the same (%d parts, %d rows)" % [parts, whole.size()])
+	# A slow phone has no short parts: a list that got old goes on in every one of them.
+	world.town_needs.look(sim)
+	world.town_needs._tick = sim.clock.ticks - 15
+	world.town_needs.look(sim)
+	world.town_needs._tick = sim.clock.ticks - 25
+	var waited := 0
+	for i in world.HUD_PARTS.size():
+		var left: int = world.town_needs._round.size()
+		world._hud_step(1.0 / 60.0)
+		waited += 1 if left > 0 and world.town_needs._round.size() >= left and world.town_needs.late(sim) else 0
+	check(parts > world.HUD_PARTS.size() and waited <= 1, "a list that is late is read on in every frame (waited in %d)" % waited)
+	# Nothing over the land blinks while the parts take turns.
+	world.set_overview(true)
+	world._update_hud()
+	var names := func():
+		return world.find_children("*", "Label3D", true, false).filter(func(l): return l.visible).map(func(l): return l.get_instance_id())
+	for i in world.HUD_PARTS.size():
+		world._hud_step(1.0 / 60.0)
+	var seen_names: Array = names.call()
+	var blinks := 0
+	for i in world.HUD_PARTS.size():
+		world._hud_step(1.0 / 60.0)
+		blinks += 1 if names.call() != seen_names else 0
+	check(blinks == 0, "the names over the land do not blink in the overview (%d of %d frames)" % [blinks, world.HUD_PARTS.size()])
+	world.set_overview(false)
+	# A finger that rests on a list holds the numbers back for two seconds, not for longer.
+	world.TouchScroll.touched = true
+	world._hud_elapsed = 1.0
+	world._hud_next = 5
+	world._process(1.0 / 60.0)
+	check(world._hud_next == 5, "no number changes under a finger on a list")
+	world._hud_elapsed = 2.0
+	world._process(1.0 / 60.0)
+	check(world._hud_next == 0 and world._hud_elapsed == 0.0, "after two seconds all of them come at once")
+	world.TouchScroll.touched = false
 	await process_frame
 
 ## A tree that is used up is taken out of the picture alone; the others are not drawn anew.

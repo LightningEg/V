@@ -726,9 +726,15 @@ func _process(delta: float) -> void:
 		if not free_frame and _hud_elapsed<0.2:
 			return
 		# While a finger is on a list (or it rolls on) the numbers wait: no hitch, and no row made anew under the finger.
-		if not TouchScroll.touched and not TouchScroll.moving or _hud_elapsed >= 2.0:
-			_hud_step(delta)
-			_hud_elapsed = 0.0
+		if TouchScroll.touched or TouchScroll.moving:
+			if _hud_elapsed >= 2.0: # held for long: everything at once, as one part each time would take half a minute
+				_update_hud()
+				_update_region_labels()
+				_hud_elapsed = 0.0
+			return
+		# In fast time only one frame in three is free: such a frame does more.
+		_hud_step(maxf(delta, _hud_elapsed * 0.65))
+		_hud_elapsed = 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
@@ -1436,10 +1442,15 @@ func _hud_step(delta: float) -> void:
 	hud_done = clampi(ceili(delta * 45.0), 1, 3)
 	for i in hud_done:
 		call(HUD_PARTS[_hud_next])
-		_hud_next = (_hud_next + 1) % HUD_PARTS.size()
-		if _hud_next == 0:
+		if _hud_next == 0: # these two say who of the names over the land is seen: never one without the other
 			_update_region_labels()
-	if Time.get_ticks_usec() - began < 300: # after a short part there is time for a bit of the list of needs
+		_hud_next = (_hud_next + 1) % HUD_PARTS.size()
+	# After a short part there is time for a bit of the list of needs. When that list gets old it does not wait for one:
+	# a slow phone has no short parts.
+	if town_needs.late(sim):
+		for i in hud_done:
+			town_needs.look(sim)
+	elif Time.get_ticks_usec() - began < 300:
 		town_needs.look(sim)
 
 func _hud_progress() -> void:

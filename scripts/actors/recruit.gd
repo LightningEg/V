@@ -187,6 +187,8 @@ var _yaw:=0.0
 var _pace:=0.0
 ## Nothing about this figure changes before the next step of the simulation.
 var _calm:=false
+## It was off the screen and did not follow what it does: back in the picture it has to, in a pause too.
+var _dozed:=false
 var _waited:=0.0
 ## The model plays a clip chosen from sim state. Clip speed follows actual ground speed so feet don't slide.
 ## `way` is what it moved in this frame.
@@ -386,7 +388,7 @@ func _process(delta: float) -> void:
 	var at: Vector3=sim.position
 	if tick!=_tick or at!=_end or sim.state!=_state:
 		_take_step(at)
-	elif _calm:
+	elif _calm and not (_dozed and (_figure as ActorModel).awake):
 		return
 	var view:=_figure as ActorModel
 	if view!=null and not view.awake and sim.health_status=="healthy": # off the screen: it only has to be in the right place
@@ -394,8 +396,13 @@ func _process(delta: float) -> void:
 		_shown=_end+_offset
 		_stand(view)
 		_calm=true
+		_dozed=true
 		_waited=0.0
 		return
+	if _dozed:
+		_dozed=false
+		if _calm: # it was drawn where the step ends
+			_start=_end
 	var was:=_shown
 	if _offset!=_goal:
 		var left:=_offset.distance_to(_goal)
