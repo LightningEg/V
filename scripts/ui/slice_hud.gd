@@ -862,7 +862,9 @@ func update_notice(progress: Dictionary,goals: Dictionary,interaction: String,no
 	var complete := int(progress["wood"]) >= int(goals["wood"]) and int(progress["scrap"]) >= int(goals["scrap"])
 	deposits_complete=complete
 	objective_line.text="Deliveries complete ✓" if complete else "HQ delivery · wood %d/%d · scrap %d/%d" % [mini(int(progress["wood"]),int(goals["wood"])),goals["wood"],mini(int(progress["scrap"]),int(goals["scrap"])),goals["scrap"]]
-	interaction_line.text=interaction
+	if interaction_line.text!=interaction:
+		interaction_line.text=interaction
+		_fit_pill()
 	interaction_line.visible=not interaction.is_empty()
 	interaction_pill.visible = interaction_line.visible and not menu.visible
 	interaction_line.tooltip_text = interaction
@@ -934,11 +936,19 @@ func position_tabs() -> void:
 	strip.offset_bottom = -m.w - tabs.get_combined_minimum_size().y - STRIP_GAP
 	strip.offset_top = strip.offset_bottom - strip.get_combined_minimum_size().y
 	interaction_pill.offset_left = m.x
-	interaction_pill.offset_right = -m.z - (128.0 if side_buttons else 0.0)
+	_fit_pill()
 	interaction_pill.offset_bottom = -m.w - navigation_height() - 176.0
 	interaction_pill.offset_top = interaction_pill.offset_bottom - interaction_pill.get_combined_minimum_size().y
 	for key in tab_buttons:
 		tab_buttons[key].set_pressed_no_signal(management_open and key == management_tab)
+
+## The line over the joystick is as wide as its words, so it does not lie over the hero.
+func _fit_pill() -> void:
+	var m := SafeArea.margins(get_viewport())
+	var words := interaction_line.get_theme_font("font").get_string_size(interaction_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, interaction_line.get_theme_font_size("font_size")).x
+	var room := get_viewport().get_visible_rect().size.x - m.x - m.z - (128.0 if side_buttons else 0.0)
+	interaction_pill.anchor_right = 0.0
+	interaction_pill.offset_right = m.x + minf(room, words + interaction_pill.get_theme_stylebox("panel").get_minimum_size().x + 6.0)
 
 func set_text_size(percent: int) -> void:
 	_text_percent = percent

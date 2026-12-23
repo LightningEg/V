@@ -5,12 +5,15 @@ extends RefCounted
 ## A row: {key, text, fix, rank, good?, open? (a tab), act? ("store"), point?}. Lower rank = more urgent.
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
+const SiteCard = preload("res://scripts/ui/site_card.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const ALL_WELL := "Nothing is stuck. Your town is running."
 ## Short pauses are normal (a Hauler is on the way): a row about waiting shows only after this long.
 const SETTLE_SECONDS := 12.0
 const NEARLY_FULL := 0.9
 const WINTER_DAYS := 3
+## Ammo is low below this many shots for each tower and Guard with a gun: not one small attack long.
+const SHOTS := 6
 ## key -> tick it was first seen.
 var _since: Dictionary = {}
 var _rows: Array = []
@@ -50,6 +53,7 @@ func clear() -> void:
 static func collect(sim) -> Array:
 	var out: Array = []
 	_storage(sim, out)
+	_weapons(sim, out)
 	_houses(sim, out)
 	_winter(sim, out)
 	_sites(sim, out)
@@ -117,7 +121,8 @@ static func _winter(sim, out: Array) -> void:
 static func _sites(sim, out: Array) -> void:
 	for id in sim.site_ids():
 		var site = sim.sites[id]
-		if str(site.state) == "building":
+		var stuck: Dictionary = SiteCard.reason(sim, site)
+		if stuck.is_empty():
 			continue
 		var name := _bname(sim, str(site.kind))
 		var short: PackedStringArray = []
@@ -131,10 +136,9 @@ static func _sites(sim, out: Array) -> void:
 					first = str(good)
 		if not short.is_empty():
 			out.append({"key": "site:" + id, "text": "%s site needs %s" % [name, ", ".join(short)], "fix": _fix_for(sim, first), "rank": 20, "good": first, "point": site.point})
-		elif site.missing_total() > 0:
-			out.append({"key": "site_carry:" + id, "text": "%s site waits for its goods" % name, "fix": "Add a Hauler (People), or carry them yourself", "rank": 22, "point": site.point})
 		else:
-			out.append({"key": "site_build:" + id, "text": "Nobody is building the %s" % name, "fix": "Add a Maker (People), or stand there yourself", "rank": 21, "point": site.point})
+			var builds := str(stuck["why"]) == "builder"
+			out.append({"key": ("site_build:" if builds else "site_carry:") + id, "text": ("Nobody is free to build the %s" if builds else "Nobody is free to bring goods to the %s") % name, "fix": "Everybody has another job (People)", "rank": 21 if builds else 22, "open": "faction", "point": site.point})
 
 static func _plans(sim, out: Array) -> void:
 	for plan in sim.settlement.plans:
@@ -152,14 +156,75 @@ static func _plans(sim, out: Array) -> void:
 				break
 		out.append({"key": "plan:" + str(plan["id"]), "text": "%s plan: %s" % [_bname(sim, str(plan["kind"])), status.left(1).to_lower() + status.substr(1)], "fix": fix, "rank": 30, "good": first, "open": "build"})
 
+## Nobody waits for what this machine makes: its limit is reached, or some is in store and nothing uses it now.
+static func _enough(sim, st, counts: Dictionary, saving: Dictionary) -> bool:
+	if st.recipe_out.is_empty():
+		return false
+	if sim.job_board.limit_reached(st, counts):
+		return true
+	return sim.inventory.stock_of(str(st.recipe_out.keys()[0])) > 0 and int(sim.job_board.station_need(st, saving, null, counts)[0]) < 2
+
+## What a tower lacks for its next shot: "ammo", "fuel" or "" (nothing, or it is no tower).
+static func dry(sim, b: Dictionary) -> String:
+	var spec: Dictionary = sim.settlement.level_spec(b["kind"], int(b.get("level", 1)))
+	if not spec.has("range"):
+		return ""
+	if spec.has("bursts"):
+		return "fuel" if int(sim.combat.charge.get(b["anchor"], 0)) <= 0 and sim.inventory.available("fuel") < 1 else ""
+	return "ammo" if sim.strategy.ammo_total() < int(spec.get("rounds", 1)) else ""
+
+## Towers and Guards with guns without ammo, fire towers without fuel.
+static func _weapons(sim, out: Array) -> void:
+	var shooters := 0
+	var guns := 0
+	var wanted := 0
+	var cold := {}
+	var fires := 0
+	for b in sim.settlement.buildings:
+		var spec: Dictionary = sim.settlement.level_spec(b["kind"], int(b.get("level", 1)))
+		if not spec.has("range"):
+			continue
+		if spec.has("bursts"):
+			if dry(sim, b) != "":
+				cold = b
+				fires += 1
+			continue
+		shooters += 1
+		wanted += SHOTS * int(spec.get("rounds", 1))
+	for g in sim.guards.own():
+		var rounds := int(sim.gear.weapon_of(g.gun)["ammo"])
+		if rounds > 0:
+			guns += 1
+			wanted += SHOTS * rounds
+	var have: int = sim.strategy.ammo_total()
+	# A full locker is all one can do.
+	if shooters + guns > 0 and have < mini(wanted, sim.strategy.locker_capacity()):
+		var who := "Towers" if guns == 0 else ("Guards" if shooters == 0 else "Towers and Guards")
+		var row := {"key": "ammo", "text": "%s %s ammo" % [who, "have no" if have == 0 else "need"], "fix": "%d left" % have, "rank": 3 if have == 0 else 12, "good": "ammo", "act": "ammo", "now": true}
+		for id in sim.station_ids():
+			if str(sim.stations[id].kind) == "ammo_bench":
+				row["point"] = sim.stations[id].point
+				row["fix"] += " · see the Ammo bench"
+				break
+		if not row.has("point"):
+			row["open"] = "build"
+		out.append(row)
+	if fires > 0:
+		out.append({"key": "tower_fuel", "text": "%s no fuel" % ("The Fire tower has" if fires == 1 else "%d Fire towers have" % fires), "fix": _fix_for(sim, "fuel"), "rank": 4, "good": "fuel", "point": cold["access"], "now": true})
+
 ## Stopped workplaces, one row per kind and cause. A met stock limit is not a problem.
 static func _stations(sim, out: Array) -> void:
 	var groups := {}
+	var counts: Dictionary = sim.job_board.town_counts() if not sim.stations.is_empty() else {}
+	var saving: Dictionary = sim.job_board.pending_need() if not sim.stations.is_empty() else {}
+	var dry := out.any(func(r): return r["key"] == "ammo")
 	for id in sim.station_ids():
 		var st = sim.stations[id]
 		if str(st.state) in ["working", "stock_reached"]:
 			continue
 		if str(st.state) == "output_full" and sim.job_board.has_limit(str(st.recipe_out.keys()[0])) and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) <= 0:
+			continue
+		if _enough(sim, st, counts, saving) and not (dry and str(st.kind) == "ammo_bench"):
 			continue
 		var chain := WhyChain.station(sim, st)
 		if chain.is_empty() or chain["links"].size() < 2:

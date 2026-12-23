@@ -19,6 +19,9 @@ signal mode_changed(index: int)
 signal build_store
 ## Guided start only: the goal card.
 signal open_goals
+## "+15 ammo" in the row about dry towers.
+signal buy_ammo
+var _raids
 var panel: PanelContainer
 var mode := 0
 var numbers_box: VBoxContainer
@@ -180,7 +183,25 @@ func _build_needs(rows: Array,with_goals: bool=false) -> void:
 		var words:=Kit.column(line,2)
 		words.alignment=BoxContainer.ALIGNMENT_CENTER
 		Kit.label(words,str(need["text"]),16,Kit.TEXT,true)
-		Kit.label(words,"→ "+str(need["fix"]),15,Kit.GOOD,true)
+		Kit.label(words,("" if str(need.get("act",""))=="ammo" else "→ ")+str(need["fix"]),15,Kit.GOOD,true)
+		if str(need.get("act",""))=="ammo":
+			_ammo_button(line)
+
+## Ammo for coins, right in its row (the same lot and price as on the attack page).
+func _ammo_button(line: HBoxContainer) -> void:
+	var lot: int=_raids.ammo_lot()
+	var price: int=_raids.ammo_price()
+	var b:=Kit.button(line,"",func(): buy_ammo.emit(),true,null,116)
+	b.name="BuyAmmo"
+	b.disabled=int(_raids.sim.neighbors.coins)<price
+	var words:=Kit.row(b,4)
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.alignment=BoxContainer.ALIGNMENT_CENTER
+	var ink:=Kit.QUIET if b.disabled else Kit.INK
+	Kit.label(words,"+%d" % lot,17,ink)
+	Kit.picture(words,Kit.good_texture("ammo"),20,Color.WHITE if b.disabled else ink)
+	Kit.label(words,str(price),17,Kit.WARN if b.disabled else ink)
+	Kit.picture(words,Kit.texture("coins"),18,Kit.WARN if b.disabled else ink)
 
 ## The town in six pictures under what is stuck: people and beds, food, storage, machines at work, coins, guards.
 func _build_glance(world,rows: Array) -> void:
@@ -239,7 +260,8 @@ func refresh(world,show_panel: bool) -> void:
 	var numbers: Array=glance(world.sim) if mode==NEEDS_MODE else []
 	if mode==GOODS_MODE and _key=="":
 		_goods_seen+=1
-	var key:=str([mode,needs,numbers.map(func(row): return [row["text"],row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
+	_raids=world.sim.raids
+	var key:=str([mode,needs,_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
 	if key==_key:
 		return
 	_key=key

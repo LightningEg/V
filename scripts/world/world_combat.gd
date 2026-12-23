@@ -626,20 +626,21 @@ func apply_event(event: Dictionary) -> bool:
 		"looted":
 			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
 			_show_goods(event["goods"], "−", event["position"], LOST)
-			world.hud.toast.push("Looter took %s" % _goods_text(event["goods"]), "✕")
+			world.hud.toast.push_urgent("A looter took %s" % _goods_text(event["goods"]), "✕", "loot")
 			world.sound.feedback("hurt")
 		"loot_back":
 			fx.chips(_chest(event["position"]), FoeLook.SACK, 10, 0.1, 2.0, 0.6)
 			_show_goods(event["goods"], "+", event["position"] + Vector3(0, 0.8, 0), Color("#b6e0a2"))
+			world.hud.toast.dismiss_key("loot")
 			world.hud.toast.push("Got it back: %s" % _goods_text(event["goods"]), "✦")
 			world.sound.feedback("deposit")
 		"loot_gone":
-			world.hud.toast.push("A looter got away with %s" % _goods_text(event["goods"]), "✕")
+			world.hud.toast.push_urgent("A looter got away with %s" % _goods_text(event["goods"]), "✕")
 		"hero_hit":
 			world.player.hurt(event["from"])
 			world.sound.feedback("hurt")
 		"hero_retreat":
-			world.hud.toast.push("Knocked out. You wake at HQ", "✚")
+			world.hud.toast.push_urgent("Knocked out. You wake at HQ", "✚")
 			world.guided_return = false
 			world.player.reset_position()
 			world.player.place(sim.hero.position)
@@ -651,11 +652,11 @@ func apply_event(event: Dictionary) -> bool:
 		"tower_shot":
 			_tower_shot(event)
 		"guard_died":
-			world.hud.toast.push("%s died" % str(event["name"]), "✚")
+			world.hud.toast.push_urgent("%s died" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
 			world._save_soon()
 		"person_died":
-			world.hud.toast.push("%s died out there" % str(event["name"]), "✚")
+			world.hud.toast.push_urgent("%s died out there" % str(event["name"]), "✚")
 			world.sound.feedback("hurt")
 			world._save_soon()
 		"worker_injured":
@@ -675,7 +676,7 @@ func apply_event(event: Dictionary) -> bool:
 			var c: Vector2 = event["rect"].get_center()
 			for i in 4:
 				fx.chips(Vector3(c.x + sin(i * 1.6) * 0.6, 0.5, c.y + cos(i * 1.6) * 0.6), DUST, 12, 0.16, 2.6, 0.9)
-			world.hud.toast.push("%s destroyed" % str(world.settlement.spec(event["kind"]).get("name", event["kind"])), "✕", "fell", 1)
+			world.hud.toast.push_urgent("%s destroyed|%%d buildings destroyed" % str(world.settlement.spec(event["kind"]).get("name", event["kind"])), "✕", "fell", {}, 1)
 			world.sound.feedback("boom")
 			world._demolish_armed = -1
 			if str(world.selection.get("type", "")) == "building":
@@ -685,7 +686,7 @@ func apply_event(event: Dictionary) -> bool:
 			_ruins.clear()
 			world._save_soon()
 		"hq_fell":
-			world.hud.toast.push("HQ was overrun. What it held is gone", "✕")
+			world.hud.toast.push_urgent("HQ was overrun. What it held is gone", "✕")
 			world.sound.feedback("boom")
 			for i in 6:
 				fx.chips(Vector3(sin(i) * 1.8, 1.2, -2 + cos(i) * 1.4), DUST, 14, 0.2, 2.8, 1.0)
@@ -696,23 +697,24 @@ func apply_event(event: Dictionary) -> bool:
 			var parts: PackedStringArray = []
 			for side in event["sides"]:
 				parts.append("%d from the %s" % [int(event["sides"][side]), side_text(side)])
-			world.hud.toast.push(" · ".join(parts), "⚔")
+			world.hud.toast.push_urgent(" · ".join(parts), "⚔")
 		"band_beaten":
 			if int(event["coins"]) > 0:
 				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.COIN, Kit.COIN)
+			world.news.after_group()
 		"walls_moved":
 			world._sync_buildings()
 			for m in event["moves"]:
 				raise(m["to"])
-			world.hud.toast.push("Your wall moved out with the land", "✦")
+			world.news.tell("Your wall moved out with the land", "✦")
 			world.sound.feedback("complete")
 		"raid_warning":
 			var leader: String = sim.raids.view()["boss"]
-			world.hud.toast.push("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
+			world.hud.toast.push_urgent("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
 			world.sound.feedback("alarm")
 		"raid_started":
 			_raid_at = event["position"]
-			world.hud.toast.push("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
+			world.hud.toast.push_urgent("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
 			_friends_came()
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:
@@ -723,22 +725,21 @@ func apply_event(event: Dictionary) -> bool:
 			var lost := int(event["lost"])
 			# What fell one by one is in the sum below; the result must not wait behind it.
 			world.hud.toast.dismiss_key("fell")
+			var fallen := "" if lost == 0 else (" · 1 building lost" if lost == 1 else " · %d buildings lost" % lost)
 			if event["won"]:
 				var boss := str(event["boss"])
-				world.hud.toast.push("%s · +%d coins" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"])], "✦", "", 0, event["goods"])
+				world.hud.toast.push_urgent("%s · +%d coins%s" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"]), fallen], "✦", "over", event["goods"])
 				world.sound.feedback("complete")
 				_cheer()
 			elif event["paid"]:
-				world.hud.toast.push("Paid. They stay away", "✦")
+				world.hud.toast.push_urgent("Paid. They stay away", "✦", "over")
 			else:
-				world.hud.toast.push("They are gone", "⚔")
-			if lost > 0:
-				world.hud.toast.push("%s lost. The next attack comes later" % ("1 building" if lost == 1 else "%d buildings" % lost), "⚔")
+				world.hud.toast.push_urgent("They are gone" + fallen, "⚔", "over")
 			world._sync_buildings()
 			world._save_soon()
 		"nest_cleared":
 			var nest: Dictionary = sim.nests.nests[int(event["id"])]
-			world.hud.toast.push("%s cleared. %s can be claimed" % [str(event["name"]), world.settlement.region_info(nest["section"])[0]], "✦")
+			world.hud.toast.push_urgent("%s cleared. %s can be claimed" % [str(event["name"]), world.settlement.region_info(nest["section"])[0]], "✦")
 			world.sound.feedback("complete")
 			refresh_nest_views()
 			world._save_soon()

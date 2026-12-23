@@ -1,13 +1,10 @@
 extends PanelContainer
-## The tapped worker, building, field or construction site (M2-07/M2-08). Buildings, people and fields show a
-## structured card (components/card.gd, models from card_data.gd); a construction site keeps its text lines.
+## The tapped worker, building, field or construction site (M2-07/M2-08). All show a
+## structured card (components/card.gd, models from card_data.gd and site_card.gd).
 ## A view only: every press emits `action(id)`; the world turns it into exactly one sim command.
 const Card = preload("res://scripts/ui/components/card.gd")
-signal cancel_requested
 signal action(id: String)
 var card: Card
-var cancel_button: Button
-var label: Label
 var scroll: ScrollContainer
 var column: VBoxContainer
 var _content_limit := INF
@@ -40,18 +37,6 @@ func _ready() -> void:
 	card = Card.new()
 	card.action.connect(func(id: String): action.emit(id))
 	column.add_child(card)
-	label = Label.new()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", 17)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(label)
-	cancel_button = Button.new()
-	cancel_button.custom_minimum_size = Vector2(0, 48)
-	cancel_button.focus_mode = Control.FOCUS_NONE
-	cancel_button.add_theme_font_size_override("font_size", 16)
-	cancel_button.pressed.connect(func(): cancel_requested.emit())
-	cancel_button.visible = false
-	column.add_child(cancel_button)
 	visible = false
 
 func _fit_content() -> void:
@@ -87,22 +72,7 @@ func show_card(model: Dictionary) -> void:
 	visible = not model.is_empty()
 	if card == null:
 		return
-	label.text = ""
-	label.visible = false
-	cancel_button.visible = false
 	if model.is_empty():
 		card.clear()
 	else:
 		card.show_model(model)
-
-## Plain text (construction sites): the lines and one cancel button.
-func show_text(text: String, cancel_caption: String = "", can_remove: bool = true) -> void:
-	visible = not text.is_empty()
-	if card == null:
-		return
-	card.clear()
-	label.visible = true
-	label.text = text
-	cancel_button.visible = not cancel_caption.is_empty()
-	cancel_button.text = cancel_caption
-	cancel_button.disabled = not can_remove

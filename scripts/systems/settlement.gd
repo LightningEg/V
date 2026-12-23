@@ -1038,7 +1038,7 @@ func place_or_plan(kind: String, anchor: Vector2i, rotated: bool, actors: Array)
 			last_result = "Occupied or protected cell."
 			return ""
 	_add_plan(kind, anchor, rotated, check)
-	last_result = "%s queued in Plans." % kind.replace("_", " ").capitalize()
+	last_result = "%s waits for goods" % kind.replace("_", " ").capitalize()
 	return "plan_changed"
 
 func can_fund(kind: String,anchor: Vector2i=Vector2i(-99,-99)) -> bool:
