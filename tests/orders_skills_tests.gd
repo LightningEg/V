@@ -154,9 +154,9 @@ func _machines() -> void:
 	var one = machine(sim, "sawmill", 1)
 	var two = machine(sim, "sawmill", 2)
 	teach(sim, "m_early")
-	check(one.auto_rate == 0.25 and two.auto_rate == 0.5, "Self-starters: only a level 1 machine changes")
+	check(one.auto_rate == 0.75 and two.auto_rate == float(two.base_auto), "Self-starters: only a level 1 machine changes")
 	sim.sync_stations()
-	check(one.auto_rate == 0.25, "and it stays so when the town is built on")
+	check(one.auto_rate == 0.75, "and it stays so when the town is built on")
 	teach(sim, "m_care")
 	two.accept_input("wood", 99)
 	var wood_in: int = two.consumed.get("wood", 0)
@@ -169,7 +169,7 @@ func _machines() -> void:
 			break
 	check(two.cycles == batches + 8 and int(two.consumed["wood"]) - wood_in == 6 * int(two.recipe_in["wood"]), "Careful work: two of eight batches use no goods (%d wood)" % (int(two.consumed["wood"]) - wood_in))
 	teach(sim, "m_mass")
-	check(one.auto_rate == 0.75 and two.auto_rate == 1.0, "Big works: half a Maker more")
+	check(one.auto_rate == 1.25 and two.auto_rate == float(two.base_auto) + 0.5, "Big works: half a Maker more")
 
 func _people() -> void:
 	var sim := town()

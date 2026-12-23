@@ -2357,7 +2357,8 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 ## "Turns wood into planks... · About 12 planks a minute for each Maker".
 func _purpose_line(kind: String) -> String:
 	var content: Dictionary=config["content"]
-	var rate:=BuildingInfo.rate_line(content,kind)
+	# On its own kind of land it says so at once: the number is that of the ground under the picture.
+	var rate:=BuildingInfo.rate_line(content,kind,sim.land.work_factor(kind,build_mode.anchor))
 	var gives:=rate if rate!="" else BuildingInfo.gives_line(content,kind)
 	return gives if gives!="" else BuildingInfo.about(content,kind)
 
@@ -2726,7 +2727,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 ## Placeholder visuals only (Phase 2 owner directive): a coloured box per building kind.
 const BUILDING_LOOK:={
 	"depot":{"height":1.5,"color":Color("#798d75")},"workshop":{"height":2.2,"color":Color("#526b68")},
-	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
+	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"lumber_yard":{"height":1.6,"color":Color("#8a6b4a")},"scrap_yard":{"height":1.6,"color":Color("#7a7468")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
 	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
 	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},
 	"camp":{"height":1.4,"color":Color("#7a5a3a")},

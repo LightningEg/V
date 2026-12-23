@@ -69,8 +69,11 @@ static func facts(sim, s: Vector2i) -> Array:
 	if s != sim.land.HQ and sim.land.HOME_OF.has(type):
 		if sim.land.LAND_GOOD.has(type):
 			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#b6e0a2")})
-		var liked: Array = sim.land.HOME_OF[type].slice(0, 2).map(func(k): return str(sim.settlement.spec(k).get("name", k)))
-		out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(liked), roundi((sim.land.HOME_WORK - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
+		# What brings in the land's own good first (it gains most), then two of the other machines.
+		var likes: Array = sim.land.HOME_OF[type]
+		for group in [likes.filter(func(k): return sim.land.YARDS.has(k)), likes.filter(func(k): return not sim.land.YARDS.has(k)).slice(0, 2)]:
+			if not group.is_empty():
+				out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(group.map(func(k): return str(sim.settlement.spec(k).get("name", k)))), roundi((sim.land.home_work(group[0]) - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
 	var own: Dictionary = sim.land.trait_of(s)
 	if not own.is_empty():
 		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#ffe4a8")})

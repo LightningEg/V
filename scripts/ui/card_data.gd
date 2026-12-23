@@ -126,7 +126,11 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		if (w.job.get("type") == "operate" and w.job.get("station") == sid) or w.workplace == sid:
 			names.append("%s%s" % [w.person_name if w.person_name != "" else "R%d" % (w.recruit_id + 1), " (pinned)" if w.workplace == sid else ""])
 	var taken: int = sim.job_board.spots_taken(sid)
-	model["steppers"].append({"id": "staff", "label": "Makers", "text": "%d/%d" % [taken, st.spots], "can_minus": taken > 0, "can_plus": taken < st.spots})
+	var places: int = sim.places(sid)
+	if places > 0: # a machine that needs nobody has no places to give
+		model["steppers"].append({"id": "staff", "label": "Makers", "text": "%d/%d" % [taken, places], "can_minus": taken > 0, "can_plus": taken < places})
+	if not st.alone.is_empty():
+		model["lines"].append("Runs on its own") # how much a minute stands in the row of its good
 	if not names.is_empty():
 		model["more_facts"].append({"icon": "users", "text": ", ".join(names)})
 	# What lies in the machine now: raw goods in, finished goods out.
@@ -135,7 +139,7 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 			for good in pile:
 				if int(pile[good]) > 0 or line == st:
 					model["more_facts"].append({"good": str(good), "text": str(int(pile[good]))})
-	if st.own_rate() > 0.0:
+	if st.own_rate() > 0.0 and st.alone.is_empty():
 		model["more_lines"].append("Runs by itself" if st.own_rate() == 1.0 else "Runs by itself at %d%%" % roundi(st.own_rate() * 100.0))
 	# One line, and only when it does not work; a tap on it says why.
 	if str(st.state) != "working":
@@ -185,12 +189,16 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 
+## What a line that needs nobody brings in a minute where it stands, with the season, the skills and its part.
+static func alone_rate(sim, st) -> float:
+	return 60.0 * float(st.recipe_out.values()[0]) / st.batch_seconds() * st.own_rate() * sim.run_factor(st)
+
 ## Why a machine stands still, in a few words; the tap on it (Why?) tells the rest.
 static func stands_still(sim, st) -> String:
 	var product: String = str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 	var made := ProductionMap.good_name(sim.config["content"], product).to_lower()
 	if str(st.state) == "stock_reached" or sim.job_board.limit_reached(st):
-		return "Enough %s in store" % made
+		return "Storage keeps room for other goods" if ProductionMap.crowded(sim, st) else "Enough %s in store" % made
 	match str(st.state):
 		"no_operator":
 			var coming := WhyChain.maker_coming(sim, st)
@@ -220,7 +228,7 @@ static func _lines(model: Dictionary, sim, st) -> void:
 			row["id"] = "open_perk:" + str(chip["perk"]) if chip["perk"] != "" else ""
 		else:
 			row["state"] = "off" if line.paused else ("on" if line.state == "working" else "waits")
-			row["text"] = "Off" if line.paused else ("%.0f s" % line.batch_seconds() if line.state == "working" or line == st else stands_still(sim, line))
+			row["text"] = "Off" if line.paused else ((("%.0f s" % line.batch_seconds()) if line.alone.is_empty() else "%s a minute" % BuildingInfo._number(alone_rate(sim, line))) if line.state == "working" or line == st else stands_still(sim, line))
 			if sim.lines(st.id).size() > 1:
 				row["id"] = ("line_on:" if line.paused else "line_off:") + line.id
 		model["products"].append(row)

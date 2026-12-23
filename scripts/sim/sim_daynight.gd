@@ -206,7 +206,7 @@ func work_points(worker) -> Array:
 					points.append(sim.settlement.extra_goals[section][kind])
 	if role == "maker":
 		for sid in sim.machine_ids():
-			if sim.stations[sid].eligible(worker.tier):
+			if sim.places(sid) > 0 and sim.stations[sid].eligible(worker.tier):
 				points.append(sim.stations[sid].point)
 	if role == "maker":
 		for site_id in sim.site_ids():

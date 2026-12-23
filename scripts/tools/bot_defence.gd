@@ -113,3 +113,5 @@ func _fight(sim) -> void:
 				hero.route = sim.settlement.clearing_path(hero.position, beside)
 				if not hero.route.is_empty():
 					break
+			if hero.route.is_empty(): # something was built where he stands: a hero can walk out of it
+				hero.route = sim.settlement.hero_path(hero.position, goal)

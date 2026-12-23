@@ -158,7 +158,8 @@ func _levels() -> void:
 	var sim := make(5)
 	var town = sim.settlement
 	var ok := true
-	for kind in ["sawmill", "kiln", "smelter", "workshop", "farm", "loom"]:
+	# (A Farm grows food with nobody there at all: supply_tests.)
+	for kind in ["sawmill", "kiln", "smelter", "workshop", "herb_garden", "loom"]:
 		var last := 0.0
 		for level in range(2, 6):
 			var auto := float(town.level_spec(kind, level)["auto"])

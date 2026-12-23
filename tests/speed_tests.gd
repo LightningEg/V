@@ -168,7 +168,7 @@ func _at_the_machine() -> void:
 	check(is_equal_approx(saw.progress, 5.0 + alone), "when the hero leaves, the Maker goes on alone")
 	maker.position = Vector3(-10, 0, -10)
 	sim.tick_stations(1.0)
-	check(is_equal_approx(saw.progress, 5.0 + alone) and saw.state == "no_operator", "with nobody there the batch waits and keeps its progress")
+	check(is_equal_approx(saw.progress, 5.0 + alone + saw.own_rate()) and saw.own_rate() < alone, "with nobody there it goes on by itself, slower")
 	sim.step()
 	check(maker.state != "operating", "nobody works a machine from across the town")
 	# The way is closed while the Maker walks: they give the job back instead of working from where they stand.

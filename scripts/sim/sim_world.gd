@@ -399,9 +399,9 @@ func sync_stations() -> void:
 			continue
 		var id := station_id(building["kind"], building["anchor"])
 		wanted[id] = true
-		var level: Dictionary = settlement.level_spec(building["kind"], int(building.get("level", 1)))
+		var level := int(building.get("level", 1))
 		if stations.has(id):
-			stations[id].apply_level(level)
+			stations[id].apply_level(settlement.level_spec(building["kind"], level), level)
 			continue
 		stations[id] = Station.for_building(config, settlement, building)
 		skills.fit(stations[id])
@@ -425,7 +425,7 @@ func sync_lines() -> void:
 		for recipe_id in spec["recipes"].slice(1):
 			var id := station_id(building["kind"], building["anchor"]) + Station.LINE_MARK + str(recipe_id)
 			if stations.has(id):
-				stations[id].apply_level(settlement.level_spec(building["kind"], level))
+				stations[id].apply_level(settlement.level_spec(building["kind"], level), level)
 			elif skills.line_open(str(recipe_id), level):
 				stations[id] = Station.for_building(config, settlement, building, str(recipe_id), true)
 				skills.fit(stations[id])
@@ -444,6 +444,30 @@ func machine_state(id: String) -> String:
 			return "working"
 	return str(all[0].state) if not all.is_empty() else ""
 
+## The lines of a machine people work at (a line that runs alone has no places).
+func crew_lines(id: String) -> Array:
+	return lines(id).filter(func(line): return line.spots > 0)
+
+## How many people can work at a machine: its places serve all its lines at once. 0 = it needs nobody.
+func places(id: String) -> int:
+	var most := 0
+	for line in lines(id):
+		most = maxi(most, int(line.spots))
+	return most
+
+## The season, the villages and the ground: how much faster (or slower) a machine runs by itself.
+func run_factor(station) -> float:
+	return daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
+
+## What the machines that need nothing bring in of a good a day.
+func made_alone(good: String) -> float:
+	var total := 0.0
+	for id in station_ids():
+		var st = stations[id]
+		if not st.alone.is_empty() and not st.paused and st.recipe_out.has(good):
+			total += float(st.recipe_out[good]) * float(config["clock"]["day_seconds"]) / float(st.batch_seconds()) * st.own_rate() * run_factor(st)
+	return total
+
 ## The machines: one id for each, whatever number of lines it has.
 func machine_ids() -> Array:
 	station_ids()
@@ -460,7 +484,7 @@ func _let_go() -> void:
 		var id := str(end.get("id", ""))
 		return (end.get("type") == "station" and not stations.has(id)) or (end.get("type") == "holder" and not inventory.has_holder(id))
 	for w in workers:
-		if w.workplace != "" and not stations.has(w.workplace):
+		if w.workplace != "" and (not stations.has(w.workplace) or places(w.workplace) == 0):
 			w.workplace = ""
 		if w.drop_station != "" and not stations.has(w.drop_station):
 			w.drop_station = ""
@@ -746,7 +770,7 @@ func operators_at(station, hero_present: Variant = null, crew: Array = workers) 
 	var count := 1.0 if hero_present else 0.0
 	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind) * daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor)
+			count += housing.work_bonus(worker, "operate", station.kind) * run_factor(station)
 	return count
 
 func tick_stations(delta: float) -> void:
@@ -765,12 +789,12 @@ func tick_stations(delta: float) -> void:
 		var crew: Array = crews.get(station.machine(), []) # they serve every line of it
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if hero_station != null and station.machine() == hero_station.id else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor))
+		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if hero_station != null and station.machine() == hero_station.id else 0.0, run_factor(station))
 		if station.cycles > cycles_before:
 			if station.line_of == "" and lines(id).size() > 1:
 				_pass_on(id)
 			Autostore.bank_station(self, station)
-			for worker in crew:
+			for worker in crew if station.spots > 0 else []:
 				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
@@ -791,9 +815,11 @@ func _account_time(worker, delta: float, before: Vector3) -> void:
 			key = "walking"
 		elif bucket != "working":
 			key = "waiting:" + _wait_reason(worker)
-		elif worker.state == "operating" and worker.job.get("type") == "operate" and stations.has(str(worker.job.get("station", ""))) and stations[str(worker.job["station"])].state != "working":
+		elif worker.state == "operating" and worker.job.get("type") == "operate" and stations.has(str(worker.job.get("station", ""))):
 			# At the station but it makes nothing: that is waiting, and the station says why.
-			key = "waiting:" + ("target met" if stations[str(worker.job["station"])].state == "stock_reached" else ("storage full" if stations[str(worker.job["station"])].state == "output_full" else "no input"))
+			var here := crew_lines(str(worker.job["station"]))
+			if not here.is_empty() and not here.any(func(line): return line.state == "working"):
+				key = "waiting:" + ("target met" if here[0].state == "stock_reached" else ("storage full" if here[0].state == "output_full" else "no input"))
 		worker.activity[key] = float(worker.activity.get(key, 0.0)) + delta
 
 ## The fixed list of waiting reasons (M1-09).
@@ -890,7 +916,7 @@ func job_capacity() -> Dictionary:
 	var counts := job_counts()
 	var station_spots := 0
 	for sid in machine_ids():
-		station_spots += int(stations[sid].spots)
+		station_spots += places(sid)
 	var open_sites := 0
 	for sid in site_ids():
 		if sites[sid].work_done < sites[sid].work_total:
@@ -922,7 +948,8 @@ func job_capacity() -> Dictionary:
 func jobs_snapshot() -> Dictionary:
 	var targets: Array = []
 	for sid in machine_ids():
-		targets.append(sid)
+		if places(sid) > 0:
+			targets.append(sid)
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
