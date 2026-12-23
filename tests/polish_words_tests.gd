@@ -559,5 +559,5 @@ func _big_town() -> void:
 	var rows: Array = TownNeeds.collect(sim)
 	most = board.needs.values().max() if not board.needs.is_empty() else 0
 	check(most == 1, "Needs asks once for all machines that make the same (%d times)" % most)
-	var saws: int = sim.stations.values().filter(func(s): return s.kind == "sawmill").size()
-	check(rows.any(func(r): return str(r["text"]).begins_with("%d × Sawmill" % saws)), "and still counts every one of them (%d Sawmills)" % saws)
+	var wells: int = sim.stations.values().filter(func(s): return s.kind == "well").size()
+	check(wells > 1 and rows.any(func(r): return str(r["text"]).begins_with("%d × Well" % wells)), "and still counts every one of them (%d Wells)" % wells)

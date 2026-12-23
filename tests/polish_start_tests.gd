@@ -399,7 +399,7 @@ func _warehouse_room() -> void:
 	sim.inventory.receive_worker("scrap", sim.inventory.free_storage() - 5)
 	var rows: Array = TownNeeds.collect(sim).filter(func(r): return r["key"] == "storage_soon")
 	var card := BuildingInfo.gives_line(sim.config["content"], "warehouse")
-	check(rows.size() == 1 and card.contains(str(rows[0]["fix"]).get_slice(" ", 6)), "a Warehouse adds what its card says (%s, %s)" % [str(rows.map(func(r): return r["fix"])), card])
+	check(rows.size() == 1 and card.contains(str(rows[0]["fix"]).get_slice(" ", 5)), "a Warehouse adds what its card says (%s, %s)" % [str(rows.map(func(r): return r["fix"])), card])
 
 ## The hero beats the first small group with his own hands; a moment later the toast offers a Guard.
 func _guards_hint() -> void:
