@@ -49,6 +49,8 @@ var cut: Dictionary = {}
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
 var revision := 0
+## Every cell where something stands, over the whole valley (settlement.node_cells leaves out the west of it).
+var grown := {}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -433,7 +435,7 @@ func clear_built() -> void:
 	var built := {}
 	for b in town.buildings + town.sites:
 		for cell in b["cells"]:
-			if town.node_cells.has(cell):
+			if grown.has(cell):
 				built[cell] = true
 	if built.is_empty():
 		return # as good as always, and a look at everything that grows is long
@@ -563,12 +565,14 @@ func _remove(id: String) -> void:
 ## Live nodes block building on their cell (owner decision: gather a tree before building there).
 func _sync_blocking() -> void:
 	_open_key = []
+	grown = {}
 	if sim == null or sim.settlement == null:
 		return
 	var cells := {}
 	for id in order:
+		var cell: Vector2i = sim.settlement.cell_at(nodes[id]["point"])
+		grown[cell] = true
 		if int(nodes[id]["units"]) > 0:
-			var cell: Vector2i = sim.settlement.cell_at(nodes[id]["point"])
 			if cell.x >= 0:
 				cells[cell] = str(nodes[id]["kind"])
 	sim.settlement.node_cells = cells

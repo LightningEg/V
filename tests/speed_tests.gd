@@ -14,6 +14,8 @@ func _run() -> void:
 	_nearest_pickup()
 	_same_answers()
 	_few_searches()
+	_whole_valley()
+	_all_find_cover()
 	await _slow_pictures()
 	_arrivals()
 	_at_the_machine()
@@ -128,7 +130,55 @@ func _few_searches() -> void:
 	check(most["loads"] <= 2, "the list of loads is made at most twice in a step (%d)" % most["loads"])
 	check(most["machines"] <= 3, "the machines are looked through at most three times in a step (%d)" % most["machines"])
 	check(most["picks"] <= 9, "and few people think about what to gather in the same step (%d)" % most["picks"])
+	check(range(1, SimWorld.Worker.LOOK_EVERY + 1).all(func(every): return sim.job_board.SURE_EVERY % every == 0) and sim.job_board.SURE_EVERY * sim.fixed_step <= 6.0, "whoever is sent to a later step has a sure turn within six seconds, and it falls on a step in which they look")
 	check(all["loads"] < steps / 4 and all["machines"] < steps, "most steps need no list at all (%d and %d in %d steps)" % [all["loads"], all["machines"], steps])
+
+## The quick looks at what grows hold in the west of the valley too: the hero gathers there, and nothing goes on
+## growing inside a building.
+func _whole_valley() -> void:
+	var sim := town()
+	sim.setup(Config.load_data(), 3)
+	var town = sim.settlement
+	var missed := 0
+	for node in sim.resource_nodes:
+		sim.hero.teleport(Vector3(node["position"].x + 0.5, 0.8, node["position"].z))
+		missed += 1 if not sim.hero_work.selected(sim).any(func(found): return found["id"] == node["id"]) else 0
+	check(sim.resource_nodes.size() > 100 and missed == 0, "whatever he stands at he can gather (%d things grow, %d missed)" % [sim.resource_nodes.size(), missed])
+	var built := 0
+	var inside := 0
+	for id in sim.fields.order.duplicate():
+		var cell: Vector2i = town.cell_at(sim.fields.nodes[id]["point"]) if sim.fields.nodes.has(id) else Vector2i(-1, -1)
+		if cell.x >= -1 or built == 3 or sim.settlement.nest_sections.has(town.section_of(cell)):
+			continue
+		town.owned[town.section_of(cell)] = true
+		if town.give_building("well", cell):
+			built += 1
+			sim.sync_sites()
+			inside += 1 if sim.fields.nodes.has(id) else 0
+	check(built == 3 and inside == 0, "what grew where a building stands now is gone, in the west as well (%d built, %d still there)" % [built, inside])
+
+## Few look for a way to cover in one step, but everybody gets a turn, also when some are shut in and never find one.
+func _all_find_cover() -> void:
+	var sim := town()
+	put(sim, "warehouse")
+	while sim.workers.size() < 16:
+		sim.debug_admit_survivor()
+	sim.raids.enable()
+	sim.raids.wait = 99999.0
+	sim.raids.band_wait = 99999.0
+	sim.combat.cfg = sim.combat.cfg.duplicate(true)
+	sim.combat.cfg["people"]["fear"] = 200.0
+	sim.combat.cfg["people"]["calm"] = 200.0
+	var shut: Vector2 = sim.settlement.buildings[0]["rect"].get_center()
+	for i in sim.workers.size():
+		sim.workers[i].position = Vector3(shut.x, 0, shut.y) if i < 6 else Vector3(-6 + i, 0, 12)
+	var foe = sim.raids._make(sim.raids.ID_BASE + 100, "walker", Vector3(30, 0, 30))
+	foe.left = 9999.0
+	for i in 40:
+		sim.step()
+	var running: int = sim.workers.slice(6).filter(func(w): return w.sheltered or not w.route.is_empty()).size()
+	check(not sim.settlement.gets_home(sim.workers[0].position), "fixture: six people are shut in")
+	check(running == sim.workers.size() - 6, "all others run for cover within seconds (%d of %d)" % [running, sim.workers.size() - 6])
 
 ## After a slow picture the engine catches up before the next one: the town takes one step in it, not all of them.
 func _slow_pictures() -> void:

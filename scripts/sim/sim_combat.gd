@@ -142,13 +142,18 @@ func fighting() -> bool:
 
 # --- one step -----------------------------------------------------------------------------------------
 ## Ways looked for in this step. A whole band sets out together and a whole town runs for the houses together: a few
-## find their way in each step, the others a moment later.
+## find their way in each step, the others a moment later. Whoever always comes after the same others gets a sure turn
+## once a second.
 const WAYS_A_STEP := 4
+const SURE_WAY := 10
 var ways_found := 0
 
-func _may_search() -> bool:
+func _may_search(id: int) -> bool:
 	ways_found += 1
-	return ways_found <= WAYS_A_STEP
+	return ways_found <= WAYS_A_STEP or _sure_turn(id)
+
+func _sure_turn(id: int) -> bool:
+	return (int(sim.clock.ticks) + id) % SURE_WAY == 0
 
 func step(delta: float) -> void:
 	ways_found = 0
@@ -161,6 +166,7 @@ func step(delta: float) -> void:
 		_crowd()
 		for u in _enemies:
 			_step_enemy(u, delta)
+		ways_found = 0 # the people who run for cover in the next step have ways of their own
 		_step_towers(delta)
 	if not fuses.is_empty():
 		_step_fuses(delta)
@@ -491,7 +497,7 @@ func _step_enemy(u, delta: float) -> void:
 		u.route.clear()
 		u.step_to(point, delta, pace(u))
 	else:
-		if (u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5) and _may_search():
+		if (u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5) and _may_search(u.id):
 			u.route = _way(u.position, point)
 			u.walk_goal = point
 			u.walk_timer = 2.0 + 0.1 * float(u.id % 5)
@@ -1231,7 +1237,8 @@ func step_hider(w, delta: float) -> void:
 			w.sheltered = true
 			sim.emit_event({"type": "person_hid", "id": w.recruit_id})
 			return
-		if not _may_search():
+		# Who found no way there looks again once a second, or a few who are shut in would keep all others waiting.
+		if goal.is_finite() and not _sure_turn(w.recruit_id) or not _may_search(w.recruit_id):
 			return
 		goal = _cover_for(w)
 		hiding[w.recruit_id] = goal

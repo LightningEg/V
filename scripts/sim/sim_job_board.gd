@@ -530,7 +530,7 @@ func _count(what: String) -> void:
 ## at all: that would be everybody at once, each with half the town still at its old job.
 ## A list that still holds costs nothing to read, so nobody is sent away then. And whoever always comes after the same
 ## people gets a sure turn now and then.
-const SURE_EVERY := 120
+const SURE_EVERY := 60
 func busy() -> bool:
 	if sim().autostaff.running:
 		return true

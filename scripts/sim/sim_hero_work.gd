@@ -27,7 +27,7 @@ func _grows_near(sim, reach: float) -> bool:
 		return true # at the edge of the map: look at them all
 	for x in range(low.x, high.x + 1):
 		for y in range(low.y, high.y + 1):
-			if town.node_cells.has(Vector2i(x, y)):
+			if sim.fields.grown.has(Vector2i(x, y)):
 				return true
 	return false
 
