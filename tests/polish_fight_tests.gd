@@ -264,6 +264,7 @@ func _scene() -> void:
 	await _falls(sim)
 	await _fades(sim)
 	await _rest(sim)
+	await _together(sim)
 	Save.clear(PATH)
 	world.queue_free()
 	await process_frame
@@ -426,3 +427,59 @@ func _rest(sim) -> void:
 	await seconds(3.0)
 	check(not world.recruits[0].visible, "but is gone a little later")
 	check(saves(), "and all that saves")
+
+## Knocked out while HQ falls, a pause in the dark moment, a win while he lies: each alone is fine, so must they be together.
+func _together(sim) -> void:
+	world.world_hq.reset()
+	world.place_hero(Vector3(4, 0.8, 5))
+	sim.hero.hp = 1
+	await frames(2)
+	sim.combat.hurt_hq(99999.0)
+	world._apply_sim_events()
+	await seconds(1.05)
+	check(world.world_hq.moment > 0.0 and world.world_hq.look == 1.0, "fixture: the camera watches HQ fall")
+	sim.combat.hurt_hero(50, Vector3(5, 0, 5))
+	world._apply_sim_events()
+	var darkest := 0.0
+	for i in 10:
+		tick(sim)
+		await seconds(0.1)
+		darkest = maxf(darkest, world.combat.bars._dark)
+	for i in 20:
+		await seconds(0.05)
+		if world.world_hq.card != null:
+			break
+	await frames(3)
+	check(world.world_hq.card != null and world.paused_game, "the card comes")
+	check(darkest < 0.05 and world.combat.bars._dark == 0.0, "HQ falling and its card are not in the dark (%.2f, %.2f)" % [darkest, world.combat.bars._dark])
+	world.world_hq.card.back()
+	check(world.world_hq.card == null and not world.paused_game, "the back key on it means go on, not a new run")
+	if world.world_hq.card != null:
+		world.world_hq.close()
+	for i in 12:
+		tick(sim)
+		await process_frame
+	await seconds(1.2)
+	check(world.world_hq.look == 0.0 and not world.player.input_locked and not sim.hero.down and sim.hero.hp > 0, "then all goes on")
+	world.place_hero(Vector3(10, 0.8, 12))
+	sim.hero.hp = 1
+	sim.combat.hurt_hero(50, Vector3(11, 0, 12))
+	world._apply_sim_events()
+	for i in 11:
+		tick(sim)
+		await process_frame
+	check(world.combat.bars._dark > 0.5, "fixture: the dark moment")
+	sim.emit_event({"type": "raid_over", "won": true, "lost": 0, "boss": "", "coins": 9, "goods": {}})
+	world._apply_sim_events()
+	world.toggle_pause()
+	await frames(3)
+	check(world.combat.bars._dark == 0.0, "a pause then does not leave the screen black")
+	world.toggle_pause()
+	await frames(2)
+	check(world.hud.won.playing() and world.hud.won._age == 0.0, "the picture of a win waits until he is up")
+	for i in 8:
+		tick(sim)
+		await process_frame
+	await frames(3)
+	check(world.hud.won._age > 0.0 and world.combat.bars._dark < 1.0, "and comes then")
+	world.hud.won.stop()
