@@ -343,7 +343,7 @@ func _in_the_game() -> void:
 	check(heard.call({"type": "band_came", "sides": {"north": 2}}) == ["call"], "a small group is called out")
 	check(heard.call({"type": "raid_push", "side": "north", "left": 1, "position": Vector3.ZERO}) == ["call"], "and so is every push")
 	check(heard.call({"type": "item_broken", "name": "Machete"}) == ["worn"], "a worn-out item cracks")
-	check(heard.call({"type": "hero_retreat"}).has("down"), "being knocked out is heard")
+	check(heard.call({"type": "hero_fell", "from": Vector3.ZERO}).has("down"), "being knocked out is heard")
 	var far := Vector3(30, 0, 30)
 	heard.call({"type": "infected_hit", "enemy": 9999, "damage": 5, "position": far, "killed": false})
 	check(ear.heard == [["hit", far]], "a hit is heard from where it is")

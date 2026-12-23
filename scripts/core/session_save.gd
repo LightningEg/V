@@ -1013,7 +1013,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		if fd["health"][id]!="healthy" and fd["assignments"].get(id)!="unassigned":
 			return {}
 	faction.health=fd["health"].duplicate()
-	if faction.healthy_count()<int(cfg["recovery"]["healthy_floor"]):
+	# An attack may strike down more than that at once, they get up again: only who is alive counts here.
+	if faction.living_count()<int(cfg["recovery"]["healthy_floor"]):
 		return {}
 	if fd["assignments"].size()!=faction.recruited:
 		return {}

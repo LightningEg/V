@@ -33,6 +33,7 @@ func _run() -> void:
 	_walked(world, sim)
 	_finished(world, sim)
 	_nest(world, sim)
+	_all_down(world, sim)
 	Save.clear(world.save_path)
 	print("A long run can be saved: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -90,3 +91,11 @@ func _nest(world, sim) -> void:
 	var goods: Dictionary = paid[0]["goods"]
 	var texts: Array = world.field_feedback.labels.filter(func(l): return l.visible).map(func(l): return l.text)
 	check(not goods.is_empty() and goods.keys().all(func(g): return texts.has("+%d" % int(sim.nests.data["reward"].get(g, -1)))), "the whole reward flies up: %s" % str(texts))
+
+## An attack can strike down all of the first three people at once; they get up again.
+func _all_down(world, sim) -> void:
+	for w in sim.workers:
+		w.position = Vector3(20, 0, 20)
+		sim.combat.hurt_person(w, 999)
+	check(sim.faction.healthy_count() < 2, "nearly everybody is down: %d well" % sim.faction.healthy_count())
+	check(saves(world), "a save with nearly everybody down is good")
