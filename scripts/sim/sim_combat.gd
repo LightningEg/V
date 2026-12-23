@@ -238,6 +238,8 @@ func hit_enemy(e, amount: int, from: Vector3, push: float) -> void:
 	e.active = e.is_alive()
 	if e.radius < 0.5:
 		e.shove(e.position - from, float(cfg["hero"]["push"]) * push, float(cfg["hero"]["stagger"]), push >= 2.0)
+	if e.id >= sim.raids.ID_BASE and not e.band:
+		sim.raids.struck()
 	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive()})
 	if not e.is_alive() and not e.loot.is_empty():
 		_loot_back(e)

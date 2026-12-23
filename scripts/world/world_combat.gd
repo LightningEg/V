@@ -23,6 +23,7 @@ const LOST := Color("#ff9a86")
 const TAP_RADIUS := 3.0
 const SPLASH := Color("#8f6aa8")
 const DUST := Color("#b3a78c")
+const WARM := Color("#ffd37a")
 ## Nobody further from the camera's middle than this is animated every frame.
 const NEAR := 34.0
 const SIDE_NAMES := {"north": "north", "east": "east", "south": "south", "west": "west"}
@@ -47,7 +48,6 @@ var _runs_town: Array = []
 var _shakes: Dictionary = {} # building anchor -> seconds left
 var _hurt_seen: Dictionary = {} # building anchor -> seconds its bar still shows
 var _arrow: MeshInstance3D
-var _raid_at := Vector3.INF
 
 var sim:
 	get: return world.sim
@@ -94,7 +94,6 @@ func reset() -> void:
 	_ruins = {}
 	_fresh = {}
 	near_foes = []
-	_raid_at = Vector3.INF
 	_missing = []
 	_seen_tick = -1
 	_arrow_tick = -1
@@ -364,7 +363,7 @@ func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
 		var near := 1.0 - _far(unit.position) / STEP_FELT
 		if near > 0.0:
 			world.camera_kick(0.015 + 0.03 * near)
-			world.sound.feedback("step")
+			world.sound.feedback("step", unit.position)
 	if not bool(rule.get("boss", false)):
 		return false
 	_boss = unit
@@ -405,11 +404,11 @@ func _burst(event: Dictionary) -> void:
 		foe_fx.stomp(at, radius)
 		world.camera_kick(0.16 * near)
 		if near > 0.0:
-			world.sound.feedback("boom")
+			world.sound.feedback("boom", at)
 	else:
 		foe_fx.splash(at, radius)
 		if near > 0.0:
-			world.sound.feedback("splat")
+			world.sound.feedback("splat", at)
 
 var _seen_tick := -1
 ## Fighters without a figure yet: each costs a few ms on a phone, so a big wave gets them over several frames.
@@ -542,26 +541,26 @@ func _tower_shot(event: Dictionary) -> void:
 	match str(event["look"]):
 		"fire":
 			arms_fx.burn(event["anchor"], event["from"], row["nozzle"], row["range"])
-			world.sound.feedback("fire")
+			world.sound.feedback("fire", event["from"])
 		"shell":
 			row["look"] = atan2(way.x, way.z)
 			row["face"] = row["look"]
 			row["kick"] = 1.0
 			arms_fx.shell(row["middle"] + row["at"] + ahead * float(row["long"]), event["to"], float(event["radius"]), _shell_landed)
-			world.sound.feedback("cannon")
+			world.sound.feedback("cannon", event["from"])
 		_:
 			row["look"] = atan2(way.x, way.z)
 			if row["figure"] != null:
 				row["figure"].arms().strike("attack_ranged", 0.05, 0.5)
 			fx.shot(row["node"].global_position + ahead * 0.7 + Vector3(0, 0.85, 0), _chest(event["to"]))
-			world.sound.feedback("shot")
+			world.sound.feedback("shot", event["from"])
 
 ## Felt when it comes down close by.
 func _shell_landed(at: Vector3) -> void:
 	var gap: float = at.distance_to(world.player.global_position)
 	if gap < 9.0:
 		world.camera_kick(0.14 * (1.0 - gap / 9.0) + 0.02)
-	world.sound.feedback("boom")
+	world.sound.feedback("boom", at)
 
 func _frame_buildings(delta: float, rows: Array) -> void:
 	for anchor in _hurt_seen.keys():
@@ -770,8 +769,8 @@ func _attack_goal() -> Vector3:
 			if unit.is_alive() and d < best:
 				best = d
 				goal = unit.position
-		if goal == Vector3.INF:
-			goal = _raid_at
+		if goal == Vector3.INF: # between two pushes: where the next one comes in
+			goal = sim.raids.spawn_point()
 		elif best < 9.0:
 			goal = Vector3.INF
 	elif sim.raids.enabled and sim.raids.wait < 25.0:
@@ -800,7 +799,7 @@ func apply_event(event: Dictionary) -> bool:
 		"infected_hit":
 			var at: Vector3 = event["position"]
 			fx.chips(_chest(at), SPLASH, 9 if event["killed"] else 5, 0.08, 2.2)
-			world.sound.feedback("hit")
+			world.sound.feedback("hit", at)
 			if event["killed"]:
 				fx.chips(Vector3(at.x, 0.2, at.z), DUST, 8, 0.09, 1.4, 0.6)
 				if _boss != null and _boss.id == int(event["enemy"]):
@@ -827,6 +826,7 @@ func apply_event(event: Dictionary) -> bool:
 			world.player.hurt(event["from"])
 			world.sound.feedback("hurt")
 		"hero_fell":
+			world.sound.feedback("down")
 			world.guided_return = false
 			world.player.fall(event["from"])
 			world.camera_kick(0.12)
@@ -868,7 +868,7 @@ func apply_event(event: Dictionary) -> bool:
 			var where := _middle_of(event["anchor"])
 			if where.is_finite():
 				fx.chips(where + Vector3(0, 0.6, 0), DUST, 4, 0.08, 1.6)
-			world.sound.feedback("hit")
+				world.sound.feedback("hit", where)
 		"building_fell":
 			var c: Vector2 = event["rect"].get_center()
 			for i in 4:
@@ -885,8 +885,10 @@ func apply_event(event: Dictionary) -> bool:
 		"hq_fell":
 			world.world_hq.fell(event)
 		"item_broken":
+			world.sound.feedback("worn")
 			world.hud.toast.push("%s is worn out: repair it" % str(event["name"]), "✕", "worn:%s" % event["name"])
 		"band_came":
+			world.sound.feedback("call")
 			var parts: PackedStringArray = []
 			for side in event["sides"]:
 				parts.append("%d from the %s" % [int(event["sides"][side]), side_text(side)])
@@ -906,15 +908,15 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push_urgent("%s from the %s soon" % ["Boss: %s" % sim.raids.cfg["enemies"][leader]["name"] if leader != "" else "Attack", side_text(event["side"])], "⚔")
 			world.sound.feedback("alarm")
 		"raid_started":
-			_raid_at = event["position"]
 			world.hud.toast.push_urgent("They are here: %d from the %s" % [int(event["count"]), side_text(event["side"])], "⚔")
 			_friends_came()
 			world.sound.feedback("alarm")
 			if world.autonomy.speed > 1:
 				world._stop_observation("Attack.", false)
 			world._save_soon()
+		"raid_push":
+			world.sound.feedback("call")
 		"raid_over":
-			_raid_at = Vector3.INF
 			var lost := int(event["lost"])
 			# What fell one by one is in the sum below; the result must not wait behind it.
 			world.hud.toast.dismiss_key("fell")
@@ -922,7 +924,7 @@ func apply_event(event: Dictionary) -> bool:
 			if event["won"]:
 				var boss := str(event["boss"])
 				world.hud.toast.push_urgent("%s · +%d coins%s" % ["%s beaten" % sim.raids.cfg["enemies"][boss]["name"] if boss != "" else "Beaten back", int(event["coins"]), fallen], "✦", "over", event["goods"])
-				world.sound.feedback("complete")
+				_won(event)
 				_cheer()
 			elif event["paid"]:
 				world.hud.toast.push_urgent("Paid. They stay away", "✦", "over")
@@ -937,9 +939,11 @@ func apply_event(event: Dictionary) -> bool:
 			refresh_nest_views()
 			world._save_soon()
 		"nest_reward":
+			var column := -0.5 * float(event["goods"].size() - 1)
 			for good in event["goods"]:
 				var got: Dictionary = event["goods"][good] # stored, in the bag, or left at the cache
-				world.field_feedback.show_picture("+%d" % (int(got["stored"]) + int(got["carried"]) + int(got["cached"])), Kit.good_texture(str(good)), sim.hero.position, Color("#b6e0a2"))
+				world.field_feedback.show_picture("+%d" % (int(got["stored"]) + int(got["carried"]) + int(got["cached"])), Kit.good_texture(str(good)), sim.hero.position + Vector3(1.9 * column, 0, 0), Color("#b6e0a2"), Color.WHITE, world.field_feedback.REWARD)
+				column += 1.0
 		_:
 			return false
 	return true
@@ -955,6 +959,15 @@ func _friends_came() -> void:
 			villages.append(str(sim.neighbors.def(village)["name"]))
 	if many > 0:
 		world.hud.toast.push("%s send%s %d fighter%s" % [" and ".join(villages), "s" if villages.size() == 1 else "", many, "" if many == 1 else "s"], "⚑")
+
+## The high point of the run: the large picture on the screen, a warm light at HQ.
+func _won(event: Dictionary) -> void:
+	var boss := str(event["boss"])
+	world.sound.feedback("won_boss" if boss != "" else "won")
+	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible
+	world.hud.won.play(int(event["coins"]), boss, event["goods"])
+	for i in 6:
+		fx.chips(Vector3(sin(i * 1.05) * 2.4, 2.2, -2.0 + cos(i * 1.05) * 1.9), WARM, 8, 0.12, 2.4, 1.1)
 
 ## The attack is beaten: guards and whoever stands about throw their arms up.
 func _cheer() -> void:
