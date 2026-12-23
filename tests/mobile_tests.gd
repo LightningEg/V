@@ -23,7 +23,7 @@ func _run() -> void:
 	world.player.set_physics_process(false)
 	var stick = world.mobile.joystick
 	# M2-01: the bottom bar takes the lowest strip; the thumb zone ends above it.
-	var start := Vector2(80,stick.size.y-stick.bottom_inset-100)
+	var start: Vector2 = stick.pad().get_center()
 	check(stick.begin_drag(4,start),"thumb starts in lower left play area")
 	stick.update_drag(4,start+Vector2(2,0))
 	check(world.player.touch_intent==Vector2.ZERO,"thumb deadzone")

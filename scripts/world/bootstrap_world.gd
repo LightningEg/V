@@ -106,6 +106,9 @@ var selection: Dictionary = {}
 var selection_card: SelectionCard
 var _card_selection := {}
 var _press_position := Vector2.ZERO
+## A finger is never quite still: up to this far (of a screen 540 wide) it is a tap, beyond it a drag.
+const TAP_SLOP := 20.0
+var finger_moved := false
 var _press_usec := 0
 var _press_blocked := false
 ## Follow camera position relative to the hero at rest (no lead), kept in step with the zoom.
@@ -193,7 +196,6 @@ var _camp_preview_ring: MeshInstance3D
 var _camp_preview_door := Vector3.INF
 var _camp_preview_revision := -1
 var _placement := Placement.new()
-var _placement_arrow: MeshInstance3D
 var _auto_suggest_placement := false
 ## Walls by side, and the kinds placed lately (the last one first).
 var sides := WorldSides.new(self)
@@ -206,6 +208,9 @@ var build_grid: MultiMeshInstance3D
 var fit_grid := FitGrid.new()
 var _build_drag := false
 var _build_dragged := false
+## Where the outline was and which square the finger took it by: a drag moves it by whole squares from there.
+var _build_from := Vector2i.ZERO
+var _build_grip := Vector2i.ZERO
 var _overview_size_before := -1.0
 var autosave_enabled:=false
 var save_blocked:=false
@@ -518,7 +523,6 @@ func _ready() -> void:
 	ghost_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	build_ghost.hide()
 	_camp_preview_ring = _create_camp_preview_ring()
-	_placement_arrow = _create_placement_arrow()
 	build_mode=BuildModeUI.new()
 	build_mode.name="BuildMode"
 	add_child(build_mode)
@@ -1938,27 +1942,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ground: Variant=_ground_point(button.position)
 			if button.pressed:
 				_press_position=button.position
+				finger_moved=false
 				_auto_suggest_placement = false
 				_build_dragged=false
-				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.8).has_point(Vector2(ground.x,ground.z))
+				_build_from=build_mode.anchor
+				_build_grip=settlement.cell_at(ground) if ground!=null else Vector2i(-1,-1)
+				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.3).has_point(Vector2(ground.x,ground.z))
 			else:
-				if not _build_dragged and ground!=null and button.position.distance_to(_press_position)<10.0:
+				if not finger_moved and ground!=null and button.position.distance_to(_press_position)<TAP_SLOP:
 					build_tap_world(ground)
 				_build_drag=false
 		elif button.button_index==MOUSE_BUTTON_LEFT:
 			if button.pressed:
 				_press_position=button.position
+				finger_moved=false
 				_press_usec=Time.get_ticks_usec()
 				_press_blocked=player.touch_intent.length_squared()>0.001 or overview.pinching()
 			else:
-				var tap:=button.position.distance_to(_press_position)<10.0 and Time.get_ticks_usec()-_press_usec<450000
+				var tap:=not finger_moved and button.position.distance_to(_press_position)<TAP_SLOP and Time.get_ticks_usec()-_press_usec<450000
 				if tap and not _press_blocked:
 					select_at_screen(button.position)
-	elif event is InputEventMouseMotion and build_mode.active and _build_drag and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
+	elif event is InputEventMouseMotion and build_mode.active and _build_drag and (finger_moved or event.position.distance_to(_press_position)>=TAP_SLOP) and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0:
 		var drag_ground: Variant=_ground_point(event.position)
+		finger_moved=true
 		if drag_ground!=null:
 			_build_dragged=true
-			build_tap_world(drag_ground)
+			_drag_ghost(drag_ground)
 
 func _guide_home() -> bool:
 	var route:=settlement.hero_path(sim.hero.position,_deposit_center)
@@ -2239,6 +2248,9 @@ func set_management(value: bool, tab: String = "faction") -> void:
 # --- Phase 3 build mode ---------------------------------------------------------------
 ## Open build mode for a building: grid over owned land, a ghost on the nearest free spot,
 ## the bottom bar. Nothing is placed or paid until confirm_build_mode().
+## Widest first look (m): a square stays as wide as a fingertip. Drag the ground or pinch for more.
+const BUILD_WIDTH:=36.0
+
 func begin_build_mode(kind: String) -> bool:
 	if not manage_available() or guide_open:
 		notice = "Build mode is unavailable here."
@@ -2258,14 +2270,15 @@ func begin_build_mode(kind: String) -> bool:
 		_refresh_selection()
 		_update_hud()
 		return false
+	selection={} # no card over the squares
+	_refresh_selection()
 	build_mode.active=true
 	build_mode.placed=0
 	_placed_at.clear()
 	build_mode.kind=kind
 	build_mode.rotated=suggestion["rotated"]
 	_placement.begin(sim, kind, build_mode.rotated)
-	# A Warehouse or Drop point belongs where the player wants it, not where trips are shortest today.
-	_auto_suggest_placement = kind not in ["camp", "warehouse", "drop_point"] and not settlement.is_defence(kind)
+	_auto_suggest_placement = false # the outline stays where it is; only "Best spot" looks for a better place
 	var start: Vector2i = suggestion["cell"]
 	player.input_locked=true
 	mobile.cancel()
@@ -2280,10 +2293,15 @@ func begin_build_mode(kind: String) -> bool:
 		# Fit the owned land's width (plus a margin) so 2 m cells are big enough to tap.
 		var xs: Array=settlement.owned.keys().map(func(sec): return sec.x)
 		var span:=int(xs.max())-int(xs.min())+1
-		if not again:
+		if not again: # another kind: the camera stays where the player put it
 			_overview_size_before=overview.size
-		overview.size=clampf(float(span)*16.0+4.0,float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
-		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
+			overview.size=clampf(minf(float(span)*16.0+4.0,BUILD_WIDTH),float(config["camera"]["overview_min_size"]),float(config["camera"]["overview_max_size"]))
+		_look_there(build_ghost.position,not again)
+		if not again: # the whole width of the land when it fits, else no more bare ground beside it than needed
+			var west: float=settlement.cell_rect(Vector2i(int(xs.min()),0)*settlement.SECTION).position.x-2.0
+			var east:=west+float(span)*16.0+4.0
+			var half:=overview.size*0.5
+			overview.focus.x=clampf(overview.focus.x,west+half,east-half) if east-west>overview.size else (west+east)*0.5
 	_update_camera()
 	_update_hud()
 	return true
@@ -2305,7 +2323,6 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 		if _placement.rotated != build_mode.rotated:
 			_placement.begin(sim, kind, build_mode.rotated)
 		_placement.target(cell, check)
-		_placement_arrow.hide()
 	_camp_preview_door = check.get("access", Vector3.INF) if kind == "camp" else Vector3.INF
 	_camp_preview_revision = -1
 	_refresh_camp_preview()
@@ -2337,8 +2354,6 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 	if build_mode.recent_now.is_empty() or not kind in build_mode.recent_now:
 		build_mode.recent_now=recent_kinds()
 	build_mode.recent.show_kinds(build_mode.recent_now,kind)
-	if overview.active:
-		overview.focus=Vector3(build_ghost.position.x,0.0,build_ghost.position.z)
 
 ## "Turns wood into planks... · About 12 planks a minute for each Maker".
 func _purpose_line(kind: String) -> String:
@@ -2419,24 +2434,27 @@ func _update_placement_guidance() -> void:
 			var preview := settlement.preview(build_mode.kind, cell, build_mode.rotated, actors, true)
 			if preview["ok"]:
 				move_build_ghost(cell, preview)
-	var current := _placement.current
-	var better := _placement.better
-	var spot := build_ghost.position
-	var hud_bottom := hud.hud_bottom()
-	var guards_edge := settlement.is_defence(build_mode.kind) # nobody carries anything there
-	if guards_edge or camera.is_position_behind(spot):
-		build_mode.trip_tag.hide()
-	else:
-		build_mode.show_trip(current, better, _placement.finished, camera.unproject_position(spot + Vector3.UP * 0.5), hud_bottom)
-	var improves := _placement.finished and current.has("total") and is_finite(current["total"]) and not better.is_empty() and float(current["total"]) - float(better["total"]) >= 4.0
-	improves = improves and not guards_edge and build_mode.kind not in ["warehouse", "drop_point"]
-	_placement_arrow.visible = improves
-	if improves:
-		var center: Vector2 = better["rect"].get_center()
-		var direction := Rules.planar_delta(spot, Vector3(center.x, 0, center.y))
-		var offset := minf(direction.length() * 0.5, maxf(build_ghost.scale.x, build_ghost.scale.z) * 0.5 + 0.45)
-		_placement_arrow.position = Vector3(spot.x, 0.12, spot.z) + direction.normalized() * offset
-		_placement_arrow.rotation.y = atan2(direction.x, direction.z)
+				_look_there(build_ghost.position)
+	# Only a number in the bar: nothing lies over the squares.
+	build_mode.show_trip({} if settlement.is_defence(build_mode.kind) else _placement.current, _placement.better, _placement.finished)
+
+## Room on the screen that neither the top nor the bar covers.
+func _free_room() -> Rect2:
+	var screen:=get_viewport().get_visible_rect().size
+	var top: float=hud.hud_bottom()
+	var bar: Control=build_mode.side_bar if build_mode.siding else build_mode.panel
+	return Rect2(0.0,top,screen.x,maxf(200.0,screen.y-maxf(bar.size.y,200.0)-16.0-top))
+
+## Build mode: the camera goes to a place only when that place is not on the screen. A tap never moves the ground.
+func _look_there(point: Vector3, always: bool=false) -> void:
+	if not overview.active:
+		return
+	var room:=_free_room()
+	var screen:=get_viewport().get_visible_rect().size
+	var metres:=overview.size/screen.x
+	var at:=screen*0.5+Vector2(point.x-overview.focus.x,point.z-overview.focus.z)/metres
+	if always or not room.grow(-24.0).has_point(at):
+		overview.focus=Vector3(point.x,0.0,point.z+(screen.y*0.5-room.get_center().y)*metres)
 
 func rotate_build_ghost() -> void:
 	if build_mode.active:
@@ -2479,6 +2497,7 @@ func _next_ghost(kind: String) -> bool:
 	if next.is_empty():
 		return false
 	move_build_ghost(next["cell"],next["preview"])
+	_look_there(build_ghost.position)
 	return true
 
 func recent_kinds() -> Array:
@@ -2489,7 +2508,6 @@ func cancel_build_mode() -> void:
 	build_mode.active=false
 	build_mode.hide_bar()
 	_auto_suggest_placement = false
-	_placement_arrow.hide()
 	_camp_preview_ring.hide()
 	_camp_preview_door = Vector3.INF
 	build_ghost.hide()
@@ -2505,7 +2523,16 @@ func cancel_build_mode() -> void:
 	_update_camera()
 	_update_hud()
 
-## A tap (or drag) on the ground: centre the footprint on the touched cell.
+func _drag_ghost(point: Vector3) -> void:
+	var cell:=settlement.cell_at(point)
+	if cell.x<0 or _build_grip.x<0:
+		return
+	if settlement.is_defence(build_mode.kind):
+		build_tap_world(point)
+	elif _build_from+cell-_build_grip!=build_mode.anchor:
+		move_build_ghost(_build_from+cell-_build_grip)
+
+## A tap on the ground: centre the footprint on the touched cell.
 func build_tap_world(point: Vector3) -> void:
 	if not build_mode.active:
 		return
@@ -2517,6 +2544,8 @@ func build_tap_world(point: Vector3) -> void:
 		return
 	if settlement.is_defence(build_mode.kind): # any tap goes to the nearest place at the edge
 		move_build_ghost(Placement.edge_near(sim,build_mode.kind,point,cell))
+		if not _build_dragged:
+			_look_there(build_ghost.position)
 		return
 	var size:=settlement.kind_size(build_mode.kind)
 	if build_mode.rotated:
@@ -2541,6 +2570,7 @@ func _build_command(action: String) -> void:
 				begin_build_mode(kind)
 			else:
 				move_build_ghost(suggestion["cell"], suggestion["preview"])
+				_look_there(build_ghost.position)
 	_update_hud()
 
 func _affordable_now(cost: Dictionary) -> bool:

@@ -204,3 +204,8 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Lands:** woods, scrap, farm and open land look different on the ground, also when they are yours and on the small map. Each land owned makes gathering of its good 25% faster (at most twice as fast) and suits its machines (+25%). On top each land has one thing of its own: old trees or full heaps (twice the units), regrows twice as fast, now and then metal or medicine beside what you gather, fertile (machines there 30% faster), cheaper building, more storage, towers shoot further.
 - **People gather far slower than the hero** (9 s a unit, he takes less than a second). Lands, tools and skills are what makes them fast.
 - **Guards split up:** attacked from two sides, a guard prefers a group nobody goes for yet.
+
+## Stick and squares (2026-12-23, replaces older rules where they differ)
+- **The stick is a square at the lower left and stays there.** Only a touch that begins in it walks; everywhere else a tap is a tap on the world. The thumb may slide out of it.
+- **Building:** nothing floats over the squares (the walking time is a line in the bar), an open card closes. A tap picks the square under the finger and the ground stays still; the view moves only when the outline would be off the screen. The outline never jumps by itself: only Best spot looks for a better place. Drag the outline: it goes by whole squares from where it was. Drag the ground or pinch: the view moves, the outline stays.
+- A finger that trembles (up to 20 of a screen 540 wide) is a tap, not a drag.

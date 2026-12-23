@@ -2,6 +2,9 @@ extends Control
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 signal moved(value: Vector2)
 const RADIUS := 66.0
+## The stick lives in this square and stays there (owner, 2026-12-23: a tap beside it is a tap on the world, it never
+## makes the hero walk). A thumb that started in it may slide out.
+const HALF := 84.0
 const DEAD_ZONE := 0.14
 var finger := -1
 var origin := Vector2.ZERO
@@ -15,26 +18,38 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_viewport().size_changed.connect(queue_redraw)
 
-## Where the resting stick is drawn (a drag draws it under the finger instead).
+func pad() -> Rect2:
+	return Rect2(rest_center() - Vector2(HALF, HALF), Vector2(HALF, HALF) * 2.0)
+
+## The middle of the square.
 func rest_center() -> Vector2:
 	return Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
 
-## True while a card, the menu or a dialog covers the resting stick: it is not drawn there, since a touch
-## on that spot belongs to the card (a drag elsewhere in the thumb zone still shows the stick).
+## True while a card, the menu or a dialog covers the middle of the square: it is not drawn and takes no touch.
 var rest_covered := false
 
 func _process(_delta: float) -> void:
-	var covered := finger == -1 and enabled and over_ui(rest_center(), RADIUS)
+	var covered := finger == -1 and enabled and over_ui(rest_center(), 27.0)
 	if covered != rest_covered:
 		rest_covered = covered
 		queue_redraw()
 
+static var _skin: StyleBoxFlat
+static func _square() -> StyleBoxFlat:
+	if _skin == null:
+		_skin = StyleBoxFlat.new()
+		_skin.bg_color = Color(0.05, 0.10, 0.08, 0.35)
+		_skin.border_color = Color(1, 1, 1, 0.45)
+		_skin.set_border_width_all(2)
+		_skin.set_corner_radius_all(20)
+	return _skin
+
 func _draw() -> void:
 	if not enabled or (finger == -1 and rest_covered):
 		return
-	var center := origin if finger != -1 else rest_center()
-	draw_circle(center,RADIUS,Color(0.05,0.10,0.08,0.35))
-	draw_arc(center,RADIUS,0,TAU,48,Color(1,1,1,0.45),2.0,true)
+	var center := rest_center()
+	draw_style_box(_square(),pad().grow(-6.0))
+	draw_arc(center,RADIUS-8.0,0,TAU,48,Color(1,1,1,0.28),2.0,true)
 	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
 
 ## Controls that sit over the thumb zone (the building card, the menu, the top bar) join this
@@ -42,12 +57,12 @@ func _draw() -> void:
 const BLOCKER_GROUP := "blocks_joystick"
 
 func begin_drag(id: int, point: Vector2) -> bool:
-	if not enabled or finger != -1 or point.x > size.x*0.53 or point.y < size.y*0.55 or point.y > size.y-SafeArea.margins(get_viewport()).w-bottom_inset:
+	if not enabled or finger != -1 or not pad().has_point(point):
 		return false
-	if over_ui(point):
+	if over_ui(point) or over_ui(rest_center(), 27.0):
 		return false
 	finger = id
-	origin = point
+	origin = rest_center()
 	update_drag(id,point)
 	return true
 

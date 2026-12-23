@@ -32,11 +32,12 @@ func begin() -> bool:
 		world.notice = "Build mode is unavailable here."
 		return false
 	world.set_management(false)
+	world.selection = {}
+	world._refresh_selection()
 	world.build_mode.active = true
 	world.build_mode.siding = true
 	world.build_mode.kind = "wall"
 	world.build_mode.panel.hide()
-	world.build_mode.trip_tag.hide()
 	world.build_mode.side_bar.show()
 	world._auto_suggest_placement = false
 	world.player.input_locked = true
@@ -75,7 +76,11 @@ func end() -> void:
 func pick(one: String) -> void:
 	side = one
 	refresh()
-	_frame()
+	# The ground stays still under the finger; only a side that is off the screen is brought in.
+	if not picked().is_empty():
+		var e := _ends(picked())
+		var middle: Vector2 = (e[0] + e[1]) * 0.5
+		world._look_there(Vector3(middle.x, 0.0, middle.y))
 
 func picked() -> Dictionary:
 	for one in _list:

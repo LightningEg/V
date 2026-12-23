@@ -1024,3 +1024,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Checks changed:** those that used the swap command, the three retired buildings or packs as products; wood bonus at most 2.0 (was 1.6).
 - **Failing before and after (compared with `0a65108`):** `automation_tests` 4, `orders_skills_tests` 6, `v2_tests` 4 (expects three levels; machines have five). `stage2_map_tests` stops on a script error in the map part, as noted earlier.
 - **Not run or not known:** the full gate; a phone; whether one machine is enough for a person with four or more lands (reckoned from its rate and the bots, who own few). `m5_tests` and `content_tests` may still name retired recipes or packs.
+
+## 2026-12-23 — The stick stays in its square, squares can be picked while building (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** quote in 05. Rules in 01.
+- **Causes found:** the floating "Round trip 9 s" was a button and took taps on the squares; the camera went to the outline on every tap and during a drag, so the ground slid under the finger; about a second after opening the outline moved to a shorter trip; a tap that trembled more than 10 px moved the map instead; an open land card stayed over the squares; the stick took every touch in the lower left (53% by 45% of the screen).
+- **Evidence (desktop headless, software GL for pictures):** `taps_tests` 19/19 (new, in the gate and CI lists; mouse events through the real screen), `mobile_tests` 12/12, `edge_tests` 57/57, `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_words_tests` 103/103, `polish_fight_tests` 65/65, `polish_runs_tests` 85/85, `r1_m2_tests` 76/76, `stage0_tests` 28/28. `stage1_tests`, `p6_demo`, `phase3_tests`, `phaseA_tests`, `play_flow_tests` print the same as before this change (they have old failures).
+- **Checks changed:** `mobile_tests` starts its drag in the middle of the square.
+- **Not run or not known:** the full gate; `milestone_b_tests` stops on a script error; two real fingers and a phone.
