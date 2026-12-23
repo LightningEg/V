@@ -723,6 +723,74 @@ static func _pad_goods(d: Dictionary) -> void:
 		if not d.has(kind):
 			d[kind]=0
 
+## Machines have product lines since 2026-12-23: the bakery, brickworks and tailor became lines of the Farm, Kiln and
+## Loom, and no machine is switched to another good any more. What such a building cost and what lay in a switched
+## machine goes back into storage; nothing is deleted.
+const RETIRED_LINES:={
+	"bakery":{"levels":[{"planks":8,"stone":6},{"bricks":6,"tools":1},{"bricks":10,"metal":2,"tools":2},{"bricks":14,"metal":8,"tools":3},{"bricks":20,"components":6,"tools":6}]},
+	"brickworks":{"levels":[{"planks":8,"stone":10},{"bricks":8,"tools":1},{"bricks":12,"metal":2,"tools":2},{"bricks":14,"metal":8,"tools":3},{"bricks":20,"components":6,"tools":6}]},
+	"tailor":{"levels":[{"planks":8,"cloth":4},{"bricks":6,"tools":1},{"bricks":10,"metal":2,"tools":2},{"bricks":14,"metal":8,"tools":3},{"bricks":20,"components":6,"tools":6}]}}
+static func _to_lines(data: Dictionary,cfg: Dictionary) -> Dictionary:
+	var old:=func(record) -> bool: return record is Dictionary and RETIRED_LINES.has(record.get("kind"))
+	var touched:=false
+	for key in ["buildings","sites","plans"]:
+		touched=touched or (data.get(key) is Array and data[key].any(old))
+	touched=touched or (data.get("fallen") is Dictionary and data["fallen"].values().any(func(kind): return RETIRED_LINES.has(kind)))
+	touched=touched or (data.get("blueprints") is Array and data["blueprints"].any(func(id): return RETIRED_LINES.has(id)))
+	var changed: Array=[]
+	var records: Dictionary=data["stations"] if data.get("stations") is Dictionary else {}
+	for b in data["buildings"] if data.get("buildings") is Array else []:
+		if not b is Dictionary or not b.get("anchor") is Vector2i or old.call(b):
+			continue
+		var id:="%s_%d_%d" % [str(b.get("kind","")),b["anchor"].x,b["anchor"].y]
+		if not records.get(id) is Dictionary or not records[id].get("input") is Dictionary or not records[id].get("output") is Dictionary:
+			continue
+		var made: Array=Content.building(cfg["content"],str(b["kind"])).get("recipes",[])
+		var now: Dictionary=Content.recipe(cfg["content"],str(records[id].get("recipe","")))
+		var first:=not made.is_empty() and (str(records[id].get("recipe","")) in ["",str(made[0])] or str(now.get("replaces",""))==str(made[0]))
+		if not made.is_empty() and (not first or not now.is_empty() and not records[id]["input"].has_all(now["inputs"].keys())):
+			changed.append([id,now if first else Content.recipe(cfg["content"],str(made[0]))])
+	if not touched and changed.is_empty():
+		return data
+	data=data.duplicate(true)
+	var owed:={}
+	for row in changed:
+		var record: Dictionary=data["stations"][row[0]]
+		for pile in ["input","output"]:
+			for good in record[pile]:
+				if good in GEAR_ITEMS and record[pile][good] is int and data.get("gear") is Dictionary and data["gear"].get("store") is Dictionary:
+					data["gear"]["store"][good]=int(data["gear"]["store"].get(good,0))+int(record[pile][good])
+				elif good in Ledger.KINDS:
+					Retired._add(owed,{good:record[pile][good]})
+			record[pile]={}
+			for good in row[1]["inputs" if pile=="input" else "outputs"]:
+				record[pile][good]=0
+				if pile=="input" and record.get("consumed") is Dictionary and not record["consumed"].has(good):
+					record["consumed"][good]=0
+		record["recipe"]=row[1]["id"]
+		record["progress"]=0.0
+		record.erase("spared")
+	Retired._clear_errands(data,changed.map(func(row): return row[0]))
+	Retired._store(data,owed)
+	Retired.retire(data,RETIRED_LINES)
+	# What found no room in the stores waits in the cache, however much it is.
+	var ld: Variant=data.get("ledger")
+	if ld is Dictionary and ld.get("cache") is Dictionary:
+		var held:=0
+		for good in ld["cache"]:
+			held+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+		if held>maxi(int(cfg["economy"]["cache_capacity"]),int(ld.get("cache_limit",0)) if ld.get("cache_limit",0) is int else 0):
+			ld["cache_limit"]=held
+	if data.get("plans") is Array:
+		data["plans"]=data["plans"].filter(func(plan): return not old.call(plan))
+	if data.get("fallen") is Dictionary:
+		for anchor in data["fallen"].keys():
+			if RETIRED_LINES.has(data["fallen"][anchor]):
+				data["fallen"].erase(anchor)
+	if data.get("blueprints") is Array:
+		data["blueprints"]=data["blueprints"].filter(func(id): return not RETIRED_LINES.has(id))
+	return data
+
 ## Steel and furniture came without a new save version: older saves simply hold none of them.
 const NEW_GOODS:=["steel","furniture"]
 static func _needs_new_goods(data: Dictionary) -> bool:
@@ -792,6 +860,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			data["carts"]=[]
 		_migrate_v36(data)
 		_fit_storage(data,cfg)
+	data=_to_lines(data,cfg)
 	var before_skills: bool=not data.has("skills")
 	if not migrate and (before_skills or _needs_new_goods(data)):
 		data=data.duplicate(true)
@@ -1030,9 +1099,14 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	for site in town.sites:
 		site_ids.append(site["id"])
 	var station_ids: Array=[]
+	var further: Array=[]
 	for b in town.buildings:
 		if not town.spec(b["kind"]).is_empty() and town.spec(b["kind"]).has("station"):
 			station_ids.append("%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y])
+			for made in Content.building(cfg["content"],b["kind"]).get("recipes",[]).slice(1):
+				var line_id: String=station_ids[-1]+Station.LINE_MARK+str(made)
+				if data.get("stations") is Dictionary and data["stations"].has(line_id):
+					further.append(line_id)
 	if data["workers"].size()!=faction.recruited:
 		return {}
 	# v29 (Stage 1 fix A): the reserve / site-promised part of a Hauler's load between two holders is
@@ -1103,7 +1177,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 				return {}
 		if worker.get("house","")!="" and not town.spec(str(worker["house"]).get_slice("_",0)).get("role","")=="house":
 			return {}
-		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids,site_ids) or not valid_time_in(worker.get("time_in",{})):
+		if not worker.get("task","") in ["","wood","scrap","food","transporter","builder","operator"] or not valid_job(worker.get("job",{}),cfg,station_ids+further,site_ids) or not valid_time_in(worker.get("time_in",{})):
 			return {}
 	if data.has("village_orders") and not Orders.valid_data(data["village_orders"],neighbor_record,cfg["content"]):
 		return {}
@@ -1236,13 +1310,18 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			if wanted_recipe!="" and station.recipe_id!=wanted_recipe:
 				return {}
 			station_map[station.id]=station
+			# The further lines of this machine, as saved.
+			for made in Content.building(cfg["content"],b["kind"])["recipes"].slice(1):
+				var line_id: String=station.id+Station.LINE_MARK+str(made)
+				if saved_stations.has(line_id) and Content.recipe(cfg["content"],str(made)).has("line"):
+					station_map[line_id]=Station.for_building(cfg,town,b,str(made),true)
 	if source_schema>=6:
 		var saved: Variant=data.get("stations")
 		if not saved is Dictionary or saved.size()!=station_map.size():
 			return {}
 		for id in station_map:
-			# Machines work twice as fast since version 36: work begun before is at most just finished.
-			if source_schema<36 and saved.get(id) is Dictionary and saved[id].get("progress") is float and is_finite(saved[id]["progress"]):
+			# Machines work faster than they once did: work begun before is at most just finished.
+			if saved.get(id) is Dictionary and saved[id].get("progress") is float and is_finite(saved[id]["progress"]):
 				saved[id]["progress"]=minf(saved[id]["progress"],station_map[id].work_seconds)
 			if not saved.get(id) is Dictionary or not station_map[id].restore(saved[id]):
 				return {}

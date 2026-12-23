@@ -1157,6 +1157,7 @@ var _made_enough_at:=-1
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
+	world_land.dress.refresh(self)
 	if sim.clock.ticks/10!=_made_enough_at:
 		_made_enough_at=sim.clock.ticks/10
 		_made_enough.clear()
@@ -1171,8 +1172,8 @@ func _refresh_station_icons() -> void:
 		if icon==null:
 			continue
 		var station=sim.stations[sid]
-		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,station.state=="working",sim.hero.position)
-		var key: String=STATION_STATE_ICONS.get(station.state,"")
+		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,sim.machine_state(sid)=="working",sim.hero.position)
+		var key: String=STATION_STATE_ICONS.get(sim.machine_state(sid),"")
 		# Nobody works here because enough is made: no warning sign for that.
 		if key in ["no_operator","waiting_for_input"]:
 			if not _made_enough.has(sid):
@@ -1771,7 +1772,7 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("recipe:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
@@ -1805,8 +1806,14 @@ func _card_action(id: String) -> void:
 		result=_run_command({"cmd":"strategy","action":"place","id":id.trim_prefix("top_"),"cell":b["anchor"],"rotated":false})
 		if result["ok"]:
 			_rebuild_sites()
-	elif id.begins_with("recipe:") and sim.stations.has(sid):
-		result=_run_command({"cmd":"jobs","action":"recipe","station":sid,"recipe":id.trim_prefix("recipe:")})
+	elif id.begins_with("line_on:") or id.begins_with("line_off:"):
+		result=_run_command({"cmd":"jobs","action":"line","station":id.get_slice(":",1),"off":id.begins_with("line_off:")})
+	elif id=="bag":
+		result=_run_command({"cmd":"strategy","action":"sew_bag","id":"","cell":b["anchor"]})
+	var line=sim.stations.get(sid)
+	if id.begins_with("limit:"): # Keep of a further line: "limit:<station>_up"
+		line=sim.stations.get(id.trim_prefix("limit:").trim_suffix("_up").trim_suffix("_down").trim_suffix("_auto").trim_suffix("_none"))
+		id="limit"+id.right(id.length()-id.rfind("_"))
 	match id:
 		"upgrade":
 			result=_run_command({"cmd":"strategy","action":"upgrade_building","id":"","cell":b["anchor"]})
@@ -1824,7 +1831,7 @@ func _card_action(id: String) -> void:
 				amount = 0 if id=="order_cancel" else clampi(amount+(1 if id=="order_up" else -1),0,9999)
 				result=_run_command({"cmd":"jobs","action":"stock_order","good":product,"amount":amount})
 		"limit_up","limit_down":
-			var st=sim.stations.get(sid)
+			var st=line
 			if st!=null and not st.recipe_out.is_empty():
 				var product:String=str(st.recipe_out.keys()[0])
 				# Stage 1: +/- set an override starting from the limit in force (auto or not).
@@ -1839,7 +1846,7 @@ func _card_action(id: String) -> void:
 					next=top if current<0 else maxi(0,current-step)
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":product,"amount":next})
 		"limit_auto","limit_none":
-			var st_auto=sim.stations.get(sid)
+			var st_auto=line
 			if st_auto!=null and not st_auto.recipe_out.is_empty():
 				result=_run_command({"cmd":"jobs","action":"max_stock","good":str(st_auto.recipe_out.keys()[0]),"amount":-1 if id=="limit_auto" else sim.job_board.NO_LIMIT})
 		"demolish":
@@ -3181,6 +3188,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.facts.restore(data["facts"])
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
+	sim.sync_lines()
 	sim.village_orders.restore(data.get("village_orders",{}))
 	sim.dealer.restore(data.get("deal",{}))
 	sim.clock.restore(data["sim"])

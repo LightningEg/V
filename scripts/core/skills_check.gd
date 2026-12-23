@@ -63,6 +63,11 @@ static func _recipe_problem(content: Dictionary, perks: Dictionary) -> String:
 			if old.is_empty() or not r.has("skill") or old.has("skill") or old["station"] != r["station"] or old["inputs"].keys() != r["inputs"].keys() or old["outputs"].keys() != r["outputs"].keys():
 				return "recipes.%s: replaces a free recipe with the same goods" % r["id"]
 	for b in content["buildings"]["buildings"]:
+		for id in b.get("recipes", []).slice(1):
+			var r: Dictionary = Content.recipe(content, id)
+			# A further product line opens with a level; a better recipe takes the place of the first.
+			if r.has("replaces") == r.has("line") or (r.has("line") and (not r["line"] is int and not r["line"] is float or int(r["line"]) < 2 or int(r["line"]) > b["levels"].size())):
+				return "buildings.%s: recipe %s is a line of a level or a better way" % [b["id"], str(id)]
 		if not b.get("recipes", []).is_empty() and Content.recipe(content, b["recipes"][0]).has("skill"):
 			return "buildings.%s: the first recipe must need no skill" % b["id"]
 	return ""

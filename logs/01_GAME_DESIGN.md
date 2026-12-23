@@ -194,3 +194,13 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Rammer (boss):** rings show the way it will run, then it runs it to the end, over people and through walls that break. Afterwards it stands dazed and takes 60% more.
 - **Brood mother (boss):** three Walkers crawl out of her at three quarters, half and a quarter of her health.
 - Every boss below a third of its health moves and strikes faster. Four bosses take turns; the prize is the same as before.
+
+## Product lines, lands with a character, slower people (2026-12-23, replaces older rules where they differ)
+- **No swapping.** A machine has product lines and all of them run at the same time. Level 1 makes the first product, level 3 adds the next one: Sawmill planks + furniture, Kiln fuel + bricks, Smelter metal + steel, Loom cloth + clothes, Farm food + bread. A skill can open the line earlier, on machines of every level. The line needs what the first one makes: it goes straight over. On the card each line is one row; tap it to stop or start it.
+- **Bakery, Brickworks and Tailor are gone**; their goods come from the Farm, the Kiln and the Loom. An older save gives back what those buildings cost and what lay in them.
+- **Better ways to make the same thing** (slow burn, scrap melt, broth) replace the plain one by themselves once learned.
+- **Bigger bag:** sewn on the Workshop's card with goods, one step per Workshop level. It is not a product any more.
+- **One machine of a kind is meant to be enough for about four lands.** Raise it instead of building a second.
+- **Lands:** woods, scrap, farm and open land look different on the ground, also when they are yours and on the small map. Each land owned makes gathering of its good 25% faster (at most twice as fast) and suits its machines (+25%). On top each land has one thing of its own: old trees or full heaps (twice the units), regrows twice as fast, now and then metal or medicine beside what you gather, fertile (machines there 30% faster), cheaper building, more storage, towers shoot further.
+- **People gather far slower than the hero** (9 s a unit, he takes less than a second). Lands, tools and skills are what makes them fast.
+- **Guards split up:** attacked from two sides, a guard prefers a group nobody goes for yet.

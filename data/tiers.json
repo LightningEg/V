@@ -29,7 +29,6 @@
         "quarry",
         "flax_field",
         "loom",
-        "bakery",
         "gunsmith",
         "armoury"
       ],
@@ -51,9 +50,7 @@
         "workshop",
         "electronics_lab",
         "wall",
-        "purifier",
-        "brickworks",
-        "tailor"
+        "purifier"
       ],
       "house_level": 2,
       "supplies_per_person": {

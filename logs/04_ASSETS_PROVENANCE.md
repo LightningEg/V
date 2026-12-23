@@ -116,3 +116,7 @@ The spear, war hammer, long rifle and the new shotgun and rifle (`scripts/view/l
 ### 2026-12-23 · Shield bearer, Burster, Howler, Rammer, Brood mother
 
 What they wear (`scripts/view/look/foe_look.gd`) and their marks on the ground are original low-poly shapes made in code. Their five icons in `assets/ui/icons/enemies/` were drawn for this project. The howl is generated in `scripts/ui/slice_sound.gd`. The skill icon `axe` is from Lucide (lucide-static 1.89.0, ISC, same license text).
+
+### 2026-12-23 · What lies about on each land
+
+Logs, toadstools, tyres, plates, hay, fences, flat stones and cairns (`scripts/view/look/land_dress.gd`) and the four ground patterns (`look_pass.gd`) are original, made in code.

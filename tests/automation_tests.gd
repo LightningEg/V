@@ -169,12 +169,7 @@ func _ammo_and_packs() -> void:
 	bench.output["ammo"] = 6
 	var locker: int = sim.strategy.ammo_locker
 	check(Autostore.bank_station(sim, bench) == 6 and sim.strategy.ammo_locker == locker + 6, "ammo goes to the locker")
-	var shop = machine(sim, "workshop", 1)
-	var packs: Array = sim.settlement.spec("workshop")["recipes"].filter(func(r): return str(r).contains("pack"))
-	check(not packs.is_empty() and sim.apply({"cmd": "jobs", "action": "recipe", "station": shop.id, "recipe": packs[0]})["ok"], "fixture: the Workshop makes %s" % str(packs))
-	var item := str(shop.recipe_out.keys()[0])
-	shop.output[item] = 1
-	check(Autostore.bank_station(sim, shop) == 1 and shop.output_total() == 0 and sim.strategy.gear_count(item) == 1, "a pack goes to the gear store")
+	check(not sim.settlement.spec("workshop")["recipes"].any(func(r): return str(r).contains("pack")), "packs are no recipe any more: the bigger bag is sewn from the card")
 
 func _camp() -> void:
 	var sim := town()

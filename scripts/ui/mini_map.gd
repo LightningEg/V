@@ -186,8 +186,11 @@ static func bake(world, img: Image) -> void:
 		if not town.is_revealed(s):
 			continue
 		var color := OWN_LAND
-		if not town.owned.has(s):
-			color = HOME_LAND if s == town.land.HQ else (MapLayer.FRONTIER_COLOURS[town.land.type_of(s)] as Color).darkened(0.25)
+		if s != town.land.HQ: # yours is brighter and has the edge round it; what kind it is still shows
+			var type: Color = MapLayer.FRONTIER_COLOURS[town.land.type_of(s)]
+			color = type.lerp(OWN_LAND, 0.3) if town.owned.has(s) else type.darkened(0.32)
+		elif not town.owned.has(s):
+			color = HOME_LAND
 		img.fill_rect(_pixels(Valley.section_rect(s)), color)
 	for cell in town.paved:
 		img.fill_rect(_pixels(town.cell_rect(cell)), PAVED)

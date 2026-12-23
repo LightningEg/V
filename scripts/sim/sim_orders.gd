@@ -84,7 +84,7 @@ func steps(good: String, depth: int = 0) -> int:
 	var content: Dictionary = sim.config["content"]
 	var best := FAR
 	for r in content["recipes"]["recipes"]:
-		if not (r["outputs"] as Dictionary).has(good) or not sim.skills.recipe_open(str(r["id"])):
+		if not (r["outputs"] as Dictionary).has(good) or not (sim.skills.recipe_open(str(r["id"])) or r.has("line")):
 			continue
 		var kind := _maker_of(str(r["station"]))
 		if kind == "":
@@ -92,7 +92,7 @@ func steps(good: String, depth: int = 0) -> int:
 		if town.has_building(kind):
 			if sim.stations.values().any(func(st): return st.recipe_out.has(good)):
 				return 0
-			best = 1 # the machine stands but makes something else now
+			best = 1 # the machine stands, this line of it is not open yet
 			continue
 		var count := 1 + (0 if town.has_blueprint(kind) else 1) + (0 if _land_for(kind) else 1)
 		for input in r.get("inputs", {}):
@@ -462,7 +462,7 @@ func _held_up(id: String, lines: Array) -> Dictionary:
 			return {"kind": "limit", "n": limit, "good": good}
 	for row in lines:
 		var good := str(row["good"])
-		if RAW.has(good) or spare(good) >= left(id, good) or sim.stations.values().any(func(st): return st.recipe_out.has(good)):
+		if RAW.has(good) or spare(good) >= left(id, good) or sim.stations.values().any(func(st): return st.recipe_out.has(good) and not st.paused):
 			continue
 		var locked := {}
 		var missing_one := {}
@@ -471,11 +471,13 @@ func _held_up(id: String, lines: Array) -> Dictionary:
 			if not (r["outputs"] as Dictionary).has(good) or kind == "":
 				continue
 			var found := {"good": good, "building": kind}
+			if r.has("line") and sim.settlement.has_building(kind):
+				return found.merged({"kind": "upgrade", "level": int(r["line"])})
 			if not sim.skills.recipe_open(str(r["id"])):
 				if locked.is_empty() and not sim.skills.recipe_perks(str(r["id"])).is_empty():
 					locked = found.merged({"kind": "skill", "skill": str(sim.skills.recipe_perks(str(r["id"]))[0])})
 			elif sim.settlement.has_building(kind):
-				return found.merged({"kind": "recipe"})
+				return found.merged({"kind": "upgrade", "level": 1})
 			elif missing_one.is_empty():
 				missing_one = found.merged({"kind": "build"})
 		if not missing_one.is_empty() or not locked.is_empty():

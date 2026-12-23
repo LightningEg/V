@@ -1016,3 +1016,11 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Checks changed:** gathering checks swing twice; a worn-out machete hits for 5; the wave check with several pushes runs at minute 30; one check walks past with Sharp axe, a new one straight through without.
 - **Failing before and after (compared with `a48b288`):** `attack_tests` 1, `play_flow_tests` 8, `polish_tests` 2, `p32_tests` 8, `p4_tests` 1, `run_tests` 12 (old numbers and starting spots). `coherence_tests` stops on a script error and was not compared.
 - **Not run or not known:** the full gate; a phone; nobody has listened to the howl; how hard the new bosses are for a person.
+
+## 2026-12-23 — Product lines instead of swapping, lands with a character, slower people, guards split up (branch `claude/gifted-faraday-dg318v`, schema 36, new fields optional)
+- **Owner:** quotes in 05. Rules in 01, numbers in 02, code in 03, art in 04.
+- **Fixed on the way:** claimed land lost its colour and looked the same everywhere.
+- **Evidence (desktop headless, software GL for pictures):** `lines_tests` 41/41 (new, in the gate and CI lists; opens a save made by the version before and finds every good again), `round2_core_tests` 30/30, `round2_build_tests` 40/40, `foes_tests` 27/27, `edge_tests` 57/57, `friendly_ui_tests` 45/45, `save_long_tests` 35/35, `polish_waves_tests` 66/66, `polish_fight_tests` 65/65, `polish_start_tests` 84/84, `polish_words_tests` 103/103, `look_levels_tests` 16/16, `order_loop_tests` 32/32. Pictures of the four lands, the machine cards and the land cards looked at. Three bot runs of 30 minutes, see 02.
+- **Checks changed:** those that used the swap command, the three retired buildings or packs as products; wood bonus at most 2.0 (was 1.6).
+- **Failing before and after (compared with `0a65108`):** `automation_tests` 4, `orders_skills_tests` 6, `v2_tests` 4 (expects three levels; machines have five). `stage2_map_tests` stops on a script error in the map part, as noted earlier.
+- **Not run or not known:** the full gate; a phone; whether one machine is enough for a person with four or more lands (reckoned from its rate and the bots, who own few). `m5_tests` and `content_tests` may still name retired recipes or packs.

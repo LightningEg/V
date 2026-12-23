@@ -149,7 +149,7 @@ func _lands() -> void:
 	for s in Settlement.Valley.all_sections():
 		if land.type_of(s) == "forest":
 			forests[s] = true
-	check(wood == 1.0 and land.gather_bonus("wood", forests) > 1.2 and land.gather_bonus("wood", forests) <= 1.6 and land.gather_bonus("scrap", forests) == 1.0, "every wood land owned brings wood in faster")
+	check(wood == 1.0 and land.gather_bonus("wood", forests) > 1.2 and land.gather_bonus("wood", forests) <= 2.0 and land.gather_bonus("scrap", forests) == 1.0, "every wood land owned brings wood in faster")
 	var s: Vector2i = forests.keys()[0]
 	check(is_equal_approx(land.work_factor("sawmill", s * 8), 1.25) or land.work_factor("sawmill", s * 8) > 1.25, "a Sawmill in the woods is faster")
 	check(not land.at_home("smelter", s), "a Smelter is not")
@@ -158,7 +158,7 @@ func _levels() -> void:
 	var sim := make(5)
 	var town = sim.settlement
 	var ok := true
-	for kind in ["sawmill", "kiln", "smelter", "workshop", "farm", "loom", "bakery"]:
+	for kind in ["sawmill", "kiln", "smelter", "workshop", "farm", "loom"]:
 		var last := 0.0
 		for level in range(2, 6):
 			var auto := float(town.level_spec(kind, level)["auto"])

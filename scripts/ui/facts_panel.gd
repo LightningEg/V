@@ -242,9 +242,9 @@ static func glance(sim) -> Array:
 	var used: int=sim.inventory.stock_total()
 	var cap: int=sim.inventory.storage_capacity
 	var busy:=0
-	var machines: Array=sim.stations.values()
-	for st in machines:
-		busy+=1 if st.state=="working" else 0
+	var machines: Array=sim.machine_ids()
+	for id in machines:
+		busy+=1 if sim.machine_state(id)=="working" else 0
 	var guards: int=sim.guards.own().size()
 	return [
 		{"title":"People","art":Kit.texture("users"),"text":"%d · %d beds" % [people,beds],"bad":beds<people,"open":"faction"},

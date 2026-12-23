@@ -1757,8 +1757,6 @@ func building_at_anchor(anchor: Vector2i) -> int:
 	return -1
 
 func regional_factor(role: String) -> float:
-	if land.speeds_up(role,owned):
-		return float(cfg["strategy"]["regional_work_factor"])/land.gather_bonus(role,owned)
 	return 1.0/land.gather_bonus(role,owned)
 
 ## The last layout that passed every check below in this session (same land and ground): its buildings, in

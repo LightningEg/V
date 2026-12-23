@@ -68,7 +68,7 @@ func _play(world: World) -> void:
 		sim.settlement.owned[section] = true
 	for i in 7:
 		sim.debug_admit_survivor()
-	for kind in ["warehouse", "warehouse", "warehouse", "trading_post", "sawmill", "kiln", "smelter", "workshop", "loom", "bakery", "house", "house"]:
+	for kind in ["warehouse", "warehouse", "warehouse", "trading_post", "sawmill", "kiln", "smelter", "workshop", "loom", "house", "house"]:
 		check(put(sim, kind, Vector2i(16, 8)).x >= 0, "fixture: %s stands" % kind)
 	sim.housing.refresh()
 	world._rebuild_buildings()
@@ -126,18 +126,20 @@ func _play(world: World) -> void:
 	# 4. Two skills are paid with what the town made; the second opens Furniture.
 	var shop = null
 	for st in sim.stations.values():
-		if st.kind == "workshop":
+		if st.kind == "sawmill" and st.line_of == "":
 			shop = st
-	check(not sim.switch_recipe(shop.id, "furniture")["ok"], "Furniture is still locked")
+	check(sim.lines(shop.id).size() == 1, "Furniture is still locked")
 	for perk in TEACH["make"]:
 		var waited := days(world, 20, func(): return sim.skills.problem(perk) == "")
 		var done: Dictionary = world.world_skills.skills_command({"cmd": "skills", "action": "learn", "id": perk})
 		check(done["ok"], "%s learned after %d days (%s)" % [perk, waited, done["reason"]])
 
-	# 5. The Workshop changes to the new recipe with goods in it; nothing is lost; goods come out.
-	var had := owned(sim)
-	var switched: Dictionary = sim.apply({"cmd": "jobs", "action": "recipe", "station": shop.id, "recipe": "furniture"})
-	check(switched["ok"] and shop.recipe_id == "furniture" and owned(sim) == had, "the Workshop changes and no good is lost (%s)" % switched["reason"])
+	# 5. A level 3 Sawmill makes Furniture beside its planks.
+	for b in sim.settlement.buildings:
+		if str(b.get("id", b.get("kind", ""))) == "sawmill":
+			b["level"] = 3
+	sim.sync_stations()
+	check(sim.lines(shop.id).size() == 2, "the Sawmill has a second line")
 	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "furniture", "qty": 30})
 	took = days(world, 12, func(): return sim.inventory.stock_of("furniture") >= 2)
 	check(took >= 0, "Furniture comes out in %d days" % took)

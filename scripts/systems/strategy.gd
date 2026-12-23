@@ -38,6 +38,7 @@ func buy(id: String, workshop: bool, _unused: bool = false) -> bool:
 	return true
 
 ## Crafted backpack items (Phase 2 M5): the workshop makes them, HQ keeps them until assigned.
+const Content = preload("res://scripts/core/content.gd")
 const HERO_PACK_BONUS := [0, 8, 16, 28]
 var gear_store: Dictionary = {}
 var hero_pack := 0
@@ -88,6 +89,36 @@ func equip_hero_pack() -> bool:
 	hero_pack = next
 	ledger.cargo_capacity = bag_capacity(bag)
 	last_result = "Hero backpack upgraded to level %d (%d slots)." % [next, ledger.cargo_capacity]
+	return true
+
+## The next bigger bag: {"level": of the Workshop that sews it, "cost": goods, "slots": more room}; {} = you wear the best.
+func next_bag() -> Dictionary:
+	var next := hero_pack + 1
+	var levels: Array = Content.building(cfg["content"], "workshop")["levels"]
+	if next >= HERO_PACK_BONUS.size() or not levels[next - 1].has("bag"):
+		return {}
+	var cost := {}
+	for good in levels[next - 1]["bag"]: # JSON numbers are floats, the ledger takes whole units
+		cost[good] = int(levels[next - 1]["bag"][good])
+	return {"level": next, "cost": cost, "slots": HERO_PACK_BONUS[next] - HERO_PACK_BONUS[hero_pack]}
+
+## Sew it at a Workshop of that level and put it on. All or nothing. One sewn before (an older save) costs nothing.
+func sew_bag(workshop_level: int) -> bool:
+	var bag_now := next_bag()
+	if bag_now.is_empty():
+		last_result = "You wear the best bag."
+		return false
+	if gear_count("hero_pack_%d" % (hero_pack + 1)) > 0:
+		return equip_hero_pack()
+	if workshop_level < int(bag_now["level"]):
+		last_result = "Needs a level %d Workshop." % int(bag_now["level"])
+		return false
+	if not ledger.transact(bag_now["cost"], {}):
+		last_result = "Not enough goods."
+		return false
+	hero_pack += 1
+	ledger.cargo_capacity = bag_capacity(bag)
+	last_result = "Your bag holds %d." % ledger.cargo_capacity
 	return true
 
 func bag_capacity(profile: String) -> int:

@@ -242,7 +242,7 @@ func _staff(sim) -> void:
 	# Stations: pin one operator where the product is short, release them where it is stored enough
 	# (storage is finite; a flooded warehouse starves everything else). Command: jobs/staff.
 	var stock: Dictionary = sim.inventory.stock_snapshot()
-	for sid in sim.station_ids():
+	for sid in sim.machine_ids():
 		var st = sim.stations[sid]
 		if not st.eligible(sim.settlement.tier):
 			continue
@@ -561,7 +561,7 @@ func _counts(sim) -> void:
 		# The first count also starts the opening objective (a Gatherer for the first deposit).
 		_send(sim, {"cmd": "jobs", "action": "count", "job": "gatherer", "delta": 1})
 		return
-	var stations: int = sim.station_ids().size()
+	var stations: int = sim.machine_ids().size()
 	var houses: int = sim.housing.house_ids().size()
 	var want_makers: int = int(capacity["maker"]["stations"]) + (1 if int(capacity["maker"]["sites"]) > 0 else 0)
 	var want_haulers: int = 0 if stations + houses == 0 else maxi(1, int(round(float(stations + houses) / 3.0)))

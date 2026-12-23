@@ -238,7 +238,7 @@ static func drop_target(sim, good: String, near: Vector3, qty: int = 1, skip: St
 ## Hub card: the buildings that use this hub (it is their nearest hub). {"stations": n, "houses": n, "camps": n}
 static func users_of(sim, hub: String) -> Dictionary:
 	var out := {"stations": 0, "houses": 0, "camps": 0}
-	for sid in sim.station_ids():
+	for sid in sim.machine_ids():
 		if nearest_hub(sim, sim.stations[sid].point) == hub:
 			out["stations"] += 1
 	for hid in sim.housing.house_ids():

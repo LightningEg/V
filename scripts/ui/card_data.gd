@@ -2,6 +2,7 @@ extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
 ## First page: what you would tap for. The rest waits behind More.
+const Content = preload("res://scripts/core/content.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const BuildingInfo = preload("res://scripts/ui/building_info.gd")
@@ -34,6 +35,8 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 	var inv = sim.inventory
 	if sim.stations.has(sid):
 		_station(world, model, sid, sim.stations[sid])
+		if kind == "workshop":
+			_bag(world, model, level)
 	elif kind == "camp":
 		_camp(world, model, b)
 	elif town.HOLDER_KINDS.has(kind):
@@ -115,8 +118,7 @@ static func hub_holds_line(world, hid: String) -> String:
 static func _station(world, model: Dictionary, sid: String, st) -> void:
 	var sim = world.sim
 	var content: Dictionary = world.config["content"]
-	_recipes(model, sim, st)
-	model["recipe"] = {"in": _pairs(content, st.recipe_in), "out": _pairs(content, st.recipe_out), "seconds": float(st.batch_seconds())}
+	_lines(model, sim, st)
 	_parts(model, sim, sid)
 	model["more_facts"] = []
 	var names: PackedStringArray = []
@@ -128,10 +130,11 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 	if not names.is_empty():
 		model["more_facts"].append({"icon": "users", "text": ", ".join(names)})
 	# What lies in the machine now: raw goods in, finished goods out.
-	for good in st.recipe_in:
-		model["more_facts"].append({"good": str(good), "text": str(int(st.input.get(good, 0)))})
-	for good in st.recipe_out:
-		model["more_facts"].append({"good": str(good), "text": str(st.output_total())})
+	for line in sim.lines(sid):
+		for pile in [line.input, line.output]:
+			for good in pile:
+				if int(pile[good]) > 0 or line == st:
+					model["more_facts"].append({"good": str(good), "text": str(int(pile[good]))})
 	if st.own_rate() > 0.0:
 		model["more_lines"].append("Runs by itself" if st.own_rate() == 1.0 else "Runs by itself at %d%%" % roundi(st.own_rate() * 100.0))
 	# One line, and only when it does not work; a tap on it says why.
@@ -171,6 +174,14 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		# How much the town keeps: the number it picks itself ("Auto"), your own, or all of it (+ past the top too).
 		model["steppers"].append({"id": "limit", "label": "Keep", "good": product, "text": "All" if limit < 0 else str(limit), "can_minus": limit != 0, "can_plus": limit >= 0, "more": true,
 			"picks": [{"id": "limit_auto", "caption": "Auto", "picked": auto}, {"id": "limit_none", "caption": "All", "picked": limit < 0}]})
+	for line in sim.lines(sid).slice(1):
+		var made := str(line.recipe_out.keys()[0])
+		if made == str(st.recipe_out.keys()[0]):
+			continue
+		var most: int = sim.job_board.base_limit(made)
+		var id := "limit:" + str(line.id)
+		model["steppers"].append({"id": id, "label": "Keep", "good": made, "text": "All" if most < 0 else str(most), "can_minus": most != 0, "can_plus": most >= 0, "more": true,
+			"picks": [{"id": id + "_auto", "caption": "Auto", "picked": sim.job_board.is_auto(made)}, {"id": id + "_none", "caption": "All", "picked": most < 0}]})
 	if not st.yesterday.is_empty():
 		model["state"] = {"label": "Yesterday", "shares": st.yesterday.duplicate()}
 
@@ -193,18 +204,36 @@ static func stands_still(sim, st) -> String:
 			return "No room for %s" % made
 	return "Waiting"
 
-## Pictures of what this machine can make: a tap switches at once, a locked one opens its skill.
-## One that cannot be anything else shows none.
-static func _recipes(model: Dictionary, sim, st) -> void:
-	var chips: Array = sim.skills.recipe_chips(st)
-	if chips.size() < 2:
-		return
-	model["recipes"] = []
+## One row for every product line: what goes in, what comes out and how it runs. A line that is not open yet says
+## what opens it. Tap an open one to switch it off or on, a closed one to see its skill.
+static func _lines(model: Dictionary, sim, st) -> void:
+	model["products"] = []
+	var chips: Array = sim.skills.line_chips(st)
 	for chip in chips:
+		var line = chip["line"]
+		var recipe: Dictionary = Content.recipe(sim.config["content"], chip["id"])
 		var good := str(chip["good"])
-		var pack: bool = not sim.inventory.KINDS.has(good)
-		model["recipes"].append({"id": ("recipe:" + str(chip["id"])) if chip["open"] else ("open_perk:" + str(chip["perk"])), "good": good, "from": chip["from"],
-			"picked": chip["chosen"], "locked": not chip["open"], "pack": pack, "name": name_of(str(chip["id"]) if pack else good)})
+		var row := {"id": "", "name": name_of(good), "in": _pairs(sim.config["content"], recipe["inputs"] if line == null else line.recipe_in), "out": _pairs(sim.config["content"], recipe["outputs"] if line == null else line.recipe_out)}
+		if line == null:
+			row["state"] = "closed"
+			row["text"] = "Level %d" % int(chip["level"])
+			row["id"] = "open_perk:" + str(chip["perk"]) if chip["perk"] != "" else ""
+		else:
+			row["state"] = "off" if line.paused else ("on" if line.state == "working" else "waits")
+			row["text"] = "Off" if line.paused else ("%.0f s" % line.batch_seconds() if line.state == "working" or line == st else stands_still(sim, line))
+			if sim.lines(st.id).size() > 1:
+				row["id"] = ("line_on:" if line.paused else "line_off:") + line.id
+		model["products"].append(row)
+
+## A Workshop sews you the next bigger bag: what it costs and how much more it holds.
+static func _bag(world, model: Dictionary, level: int) -> void:
+	var bag: Dictionary = world.strategy.next_bag()
+	if bag.is_empty():
+		return
+	var chips: Array = []
+	for good in bag["cost"]:
+		chips.append({"good": str(good), "text": str(int(bag["cost"][good])), "short": world.sim.inventory.available(str(good)) < int(bag["cost"][good])})
+	model["bag"] = {"id": "bag", "text": "Bigger bag +%d" % int(bag["slots"]), "chips": chips, "locked": "Level %d" % int(bag["level"]) if level < int(bag["level"]) else ""}
 
 ## Parts from trips: what sits in this machine, and behind More what could.
 static func _parts(model: Dictionary, sim, sid: String) -> void:

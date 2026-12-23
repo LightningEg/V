@@ -3,7 +3,7 @@ extends VBoxContainer
 ## U1 stepper, U2 state bar and U3 goods chip. A view only: every press emits `action(id)`; the world
 ## turns it into one sim command. The model:
 ## {title, badge, hearts:int, facts:[{icon,text,tint}] (a row of pictures with a number), lines:[str or {text,id}] (a line with an id can be tapped),
-##  recipes:[{id,good,from,picked,locked,pack,name}] (tap to switch), order:{lines:[{good,text}],coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
+##  products:[{id,name,in,out,state,text}] (one row for each line of a machine), bag:{id,text,chips,locked}, order:{lines:[{good,text}],coins}, recipe:{in,out,seconds}, bars:[{label,value,max,text}], state:{label,shares},
 ##  more_facts (facts of the second page), refund:[{good,text}] (what comes back, over an armed Demolish),
 ##  tiles:[{id, good or icon, title, text, picked}] (tap to pick), steppers:[{id,label,good,text,can_minus,can_plus,picks:[{id,caption,picked}]}], chips:[{good,text}], chips_more, buttons:[{id,caption,primary,disabled}]}
 ## Rare things carry `more: true` (bars, steppers, buttons) or sit in `more_lines`: they are on a second page behind
@@ -18,8 +18,6 @@ var model: Dictionary = {}
 var _key := ""
 ## The title of the card whose More is open ("" = none): another card starts folded.
 var _open := ""
-## The Workshop's packs show after a tap on "+", for the same card.
-var _packs := ""
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -166,63 +164,66 @@ func _order(order: Dictionary) -> void:
 	Kit.label(r, "→", 17)
 	Kit.coins(r, str(order["coins"]))
 
-## What a machine can make. A second small picture says from what, when two ways lead to the same good.
-func _recipe_tiles(items: Array) -> void:
+## The product lines of a machine, one under the other: what goes in, what comes out, how it runs.
+const DOT := {"on": Color("#8fdc8a"), "waits": Color("#e0b45a"), "off": Color("#7d8a83"), "closed": Color("#7d8a83")}
+func _products(items: Array) -> void:
 	if items.is_empty():
 		return
-	var r := _flow("Recipes", 6)
-	var folded := _packs != str(model.get("title", ""))
-	var hidden := false
+	var box := Kit.column(self, 5)
+	box.name = "Products"
 	for item in items:
-		if bool(item["pack"]) and folded and not bool(item["picked"]):
-			hidden = true
-			continue
 		var id := str(item["id"])
-		var locked := bool(item["locked"])
-		var b := _small_tile(r, bool(item["picked"]))
-		b.name = "Recipe_" + str(item["name"]).replace(" ", "_").to_lower()
+		var state := str(item["state"])
+		var b := _small_tile(box, state in ["on", "waits"] and id != "")
+		b.name = "Line_" + str(item["name"]).replace(" ", "_").to_lower()
 		b.set_meta("id", id)
 		b.tooltip_text = str(item["name"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.mouse_filter = Control.MOUSE_FILTER_PASS if id != "" else Control.MOUSE_FILTER_IGNORE
 		b.pressed.connect(func():
-			b.set_pressed_no_signal(bool(item["picked"])) # lit only once the game says so
-			if not bool(item["picked"]):
+			b.set_pressed_no_signal(state in ["on", "waits"]) # changes only once the game says so
+			if not TouchScroll.dragged:
 				action.emit(id))
-		var words := Kit.column(b, 0)
-		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		words.modulate.a = 0.45 if locked else 1.0
-		var row := Kit.row(words, 2)
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		if bool(item["pack"]):
-			# Packs all look alike: their name is the picture.
-			b.custom_minimum_size.x = 112
-			Kit.picture(row, Kit.texture("backpack"), 20)
-			Kit.label(row, str(item["name"]).trim_prefix("Backpack ") if str(item["name"]).begins_with("Backpack") else str(item["name"]), 15)
-		else:
-			Kit.picture(row, Kit.good_texture(str(item["good"])), 30)
-			for good in item["from"]:
-				Kit.picture(row, Kit.good_texture(str(good)), 16).size_flags_vertical = Control.SIZE_SHRINK_END
-			Kit.label(words, Kit.words(str(item["good"])), 15, Kit.QUIET).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_fit(b, words, Vector2(80 if item["from"].size() > 1 else 64, 64))
-		if locked:
-			var star := Kit.picture(b, Kit.texture("star"), 16, Kit.COIN)
-			star.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			star.offset_left = -20.0
-			star.offset_right = -4.0
-			star.offset_top = 4.0
-			star.offset_bottom = 20.0
-	if hidden:
-		var plus := _small_tile(r, false)
-		plus.name = "Packs"
-		plus.tooltip_text = "Packs"
-		plus.icon = Kit.texture("plus")
-		plus.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		plus.toggle_mode = false
-		plus.pressed.connect(func():
-			_packs = str(model.get("title", ""))
-			var data := model
-			_key = ""
-			show_model(data))
+		var row := Kit.row(b, 5)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+		row.modulate.a = 0.5 if state in ["off", "closed"] else 1.0
+		for pair in item["in"]:
+			Kit.amount(row, Kit.good_texture(str(pair[0])), str(pair[1]), Kit.TEXT, 15, 22)
+		if not item["in"].is_empty():
+			Kit.label(row, "→", 16, Kit.QUIET)
+		for pair in item["out"]:
+			Kit.amount(row, Kit.good_texture(str(pair[0])), str(pair[1]) if str(pair[1]) != "1" else "", Kit.TEXT, 16, 28)
+		Kit.label(row, str(item["name"]), 16)
+		var said := Kit.label(row, str(item["text"]), 14, DOT[state])
+		said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		said.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		said.clip_text = true
+		said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_fit(b, row, Vector2(0, 46))
+
+## The next bigger bag, one tap.
+func _bag(bag: Dictionary) -> void:
+	if bag.is_empty():
+		return
+	var b := _small_tile(self, false)
+	b.name = "Bag"
+	b.set_meta("id", str(bag["id"]))
+	b.toggle_mode = false
+	b.disabled = str(bag["locked"]) != "" or bag["chips"].any(func(c): return bool(c["short"]))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func(): action.emit(str(bag["id"])))
+	var row := Kit.row(b, 8)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	Kit.picture(row, Kit.texture("backpack"), 24)
+	var said := Kit.label(row, str(bag["text"]), 16)
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if str(bag["locked"]) != "":
+		row.modulate.a = 0.5
+		Kit.label(row, str(bag["locked"]), 14, Kit.QUIET)
+	else:
+		for c in bag["chips"]:
+			Kit.good_amount(row, str(c["good"]), str(c["text"]), Kit.WARN if bool(c["short"]) else Kit.TEXT, 15, 20)
+	_fit(b, row, Vector2(0, 46))
 
 func _small_tile(parent: Control, picked: bool) -> Button:
 	var b := Button.new()
@@ -297,7 +298,8 @@ func _build() -> void:
 	_facts(model.get("more_facts" if second else "facts", []))
 	if not second:
 		_order(model.get("order", {}))
-		_recipe_tiles(model.get("recipes", []))
+		_products(model.get("products", []))
+		_bag(model.get("bag", {}))
 	var recipe: Dictionary = model.get("recipe", {}) if not second else {}
 	if not recipe.is_empty():
 		var r := _flow("Recipe", 7)

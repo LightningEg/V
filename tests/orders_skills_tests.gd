@@ -124,22 +124,18 @@ func _switch() -> void:
 	var sim := town()
 	var smelter = machine(sim, "smelter", 1)
 	rich(sim)
-	check(sim.switch_recipe(smelter.id, "steel")["reason"] == "Learn it first.", "a locked recipe says so")
-	teach(sim, "m_steel")
+	check(sim.lines(smelter.id).size() == 1 and sim.skills.line_chips(smelter)[1]["line"] == null and sim.skills.line_chips(smelter)[1]["perk"] != "", "a small Smelter makes metal only: steel needs level 3 or its skill")
 	smelter.accept_input("scrap", 4)
-	smelter.accept_input("fuel", 2)
 	smelter.output["metal"] = 3
-	smelter.progress = 11.0
-	var total := stored(sim)
-	check(sim.apply({"cmd": "jobs", "action": "recipe", "station": smelter.id, "recipe": "steel"})["ok"] and smelter.recipe_id == "steel" and smelter.progress == 0.0, "a machine with goods in it changes to steel")
-	check(int(stored(sim)["scrap"]) == int(total["scrap"]) + 4 and int(stored(sim)["fuel"]) == int(total["fuel"]) + 2 and int(stored(sim)["metal"]) == int(total["metal"]) + 3, "what lay in it is back in storage")
+	teach(sim, "m_steel")
+	check(sim.lines(smelter.id).map(func(l): return l.recipe_id) == ["metal", "steel"] and smelter.input["scrap"] == 4 and smelter.output["metal"] == 3, "learned: the machine makes both, and keeps what lay in it")
 	var kiln = machine(sim, "kiln", 1)
 	kiln.accept_input("wood", 7)
 	kiln.output["fuel"] = 2
 	kiln.progress = 12.0
 	teach(sim, "m_slow")
 	check(kiln.recipe_id == "fuel_slow" and kiln.input["wood"] == 7 and kiln.output["fuel"] == 2 and is_equal_approx(kiln.progress, 18.0) and machine(sim, "kiln", 1).recipe_id == "fuel_slow", "Slow burn changes every Kiln in place, also a new one")
-	check(sim.skills.recipe_chips(kiln).size() == 1 and sim.skills.recipe_chips(smelter).map(func(c): return c["open"]) == [true, false, true], "chips: no choice at a Kiln, a locked and an open one at a Smelter")
+	check(sim.skills.line_chips(kiln).size() == 2, "a Kiln shows fuel and the bricks to come")
 
 func _fine_works() -> void:
 	var sim := town()

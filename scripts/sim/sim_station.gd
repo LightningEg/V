@@ -1,4 +1,8 @@
 extends RefCounted
+## A machine has product lines (owner, 2026-12-23: "as if it has an extended product line ... it can produce both
+## planks and furniture"). Every line is a station of its own with its own goods and batch; all lines of a machine
+## stand in one building, share its Makers and run side by side. The first line carries the building's id, the others
+## "<id>+<recipe>" and `line_of` = the id of the first. sim_world.lines() lists them.
 ## A production station: input buffer, output buffer, 1-3 operator spots, a recipe.
 ## Level 1 works only while operated (an NPC operator or the hero standing at it). From level 2 the machine
 ## also runs by itself (owner, 2026-12-22): `auto_rate` counts as that many Makers, and people add to it.
@@ -9,6 +13,11 @@ const Layout = preload("res://scripts/core/world_layout.gd")
 const STATES := ["working", "waiting_input", "output_full", "no_operator", "stock_reached"]
 var id := ""
 var kind := "ammo_bench"
+## "" for the first line of a machine, else the id of the first line.
+var line_of := ""
+## Switched off by the player: it takes no goods and makes nothing.
+var paused := false
+const LINE_MARK := "+"
 var recipe_id := ""
 ## Legacy recipe tier for reference. All worker tiers can operate an available recipe.
 var min_tier := "survivors"
@@ -68,7 +77,7 @@ var consumed: Dictionary = {}
 ## Build a station from content: `level` is the building level record (spots, buffers),
 ## `recipe` the recipe record (inputs, outputs, work_seconds, min_tier).
 ## The station for a built building (null when its kind has no station).
-static func for_building(config: Dictionary, settlement, building: Dictionary, recipe_id: String = ""):
+static func for_building(config: Dictionary, settlement, building: Dictionary, recipe_id: String = "", line: bool = false):
 	var spec: Dictionary = settlement.spec(building["kind"])
 	if spec.is_empty() or not spec.has("station"):
 		return null
@@ -77,9 +86,23 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 	var recipe: Dictionary = Content.recipe(config["content"], chosen)
 	var station = load("res://scripts/sim/sim_station.gd").new()
 	station.configure("%s_%d_%d" % [building["kind"], building["anchor"].x, building["anchor"].y], building["kind"], building["anchor"], building["access"], level, recipe, float(config["stations"]["reach"]))
+	if line:
+		station.line_of = station.id
+		station.id += LINE_MARK + chosen
 	station.footprint = building["rect"]
 	station.can_run_alone = spec["levels"].any(func(row): return float(row.get("auto", 0.0)) > 0.0)
 	return station
+
+## The id of the machine this line belongs to (its own for the first line).
+func machine() -> String:
+	return line_of if line_of != "" else id
+
+static func machine_of(station_id: String) -> String:
+	return station_id.get_slice(LINE_MARK, 0)
+
+## It could work now if somebody stood here.
+func can_work() -> bool:
+	return not paused and has_inputs() and output_fits()
 
 ## The skills that change how a machine runs. What lies in it and the batch in work stay as they are.
 func set_skills(self_starters: bool, big_works: bool, careful_work: bool, fine_works: bool) -> void:
@@ -142,20 +165,6 @@ func empty() -> void:
 		for good in pile:
 			pile[good] = 0
 	progress = 0.0
-
-## Switch to another recipe of the same station. Only allowed while the station is completely
-## empty and idle, so no good is ever stranded or converted by the switch.
-func change_recipe(recipe: Dictionary) -> bool:
-	if input_total() > 0 or output_total() > 0 or progress > 0.0:
-		return false
-	var level := {"spots": spots, "input_capacity": input_capacity, "output_capacity": output_capacity, "auto": base_auto}
-	var keep_facts := facts.duplicate()
-	var keep_cycles := cycles
-	configure(id, kind, anchor, point, level, recipe, reach)
-	spared = 0 # a cheap recipe never pays for a free batch of a dear one
-	facts = keep_facts
-	cycles = keep_cycles
-	return true
 
 ## The same machine with a better recipe for the same goods (Slow burn): nothing leaves it, and the batch in
 ## work keeps its share.
@@ -256,9 +265,9 @@ func output_fits() -> bool:
 ## work (`season` slows a self-running farm the way it slows its people).
 func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -> void:
 	var active := minf(operators, float(spots)) + own_rate() * season + hero
-	if active <= 0.0:
+	if active <= 0.0 and not paused:
 		state = "no_operator"
-	elif at_limit:
+	elif at_limit or paused:
 		state = "stock_reached"
 	elif not has_inputs():
 		state = "waiting_input"
@@ -306,6 +315,8 @@ func snapshot() -> Dictionary:
 	var out := {"input": input.duplicate(), "output": output.duplicate(), "progress": progress, "state": state, "facts": facts.duplicate(), "cycles": cycles, "consumed": consumed.duplicate(), "produced": produced.duplicate(), "recipe": recipe_id}
 	if spared > 0:
 		out["spared"] = spared
+	if paused:
+		out["paused"] = true
 	return out
 
 func restore(data: Dictionary) -> bool:
@@ -342,6 +353,9 @@ func restore(data: Dictionary) -> bool:
 	if not paid is int or int(paid) < 0 or int(paid) > 100:
 		return false
 	spared = mini(int(paid), CAREFUL_EVERY - 1)
+	if not data.get("paused", false) is bool:
+		return false
+	paused = data.get("paused", false)
 	for key in ["consumed", "produced"]:
 		var totals: Variant = data.get(key, {})
 		if not totals is Dictionary:

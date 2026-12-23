@@ -247,6 +247,12 @@ static func _strategy(sim, c: Dictionary, result: Dictionary) -> void:
 			success = sim.place_paving(cell)
 			if success:
 				_event(result, "site_placed", {"id": settlement.sites.back()["id"]})
+		"sew_bag":
+			var shop: int = settlement.building_at_anchor(cell)
+			success = shop >= 0 and settlement.buildings[shop]["kind"] == "workshop" and sim.strategy.sew_bag(int(settlement.buildings[shop].get("level", 1)))
+			result["reason"] = sim.strategy.last_result if shop >= 0 else "No Workshop here."
+			result["ok"] = success
+			return
 		"hero_pack":
 			success = sim.strategy.equip_hero_pack()
 			result["reason"] = sim.strategy.last_result
@@ -686,8 +692,8 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				sim.neighbors.remove_route(int(owned["id"]))
 			result["ok"] = true
 			result["reason"] = "Route cleared: back to open requests."
-		"recipe":
-			var switched: Dictionary = sim.switch_recipe(str(c.get("station", "")), str(c.get("recipe", "")))
+		"line": # one product line of a machine on or off
+			var switched: Dictionary = sim.pause_line(str(c.get("station", "")), bool(c.get("off", false)))
 			result["ok"] = switched["ok"]
 			result["reason"] = switched["reason"]
 		"pack":
@@ -837,10 +843,10 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	var maker_spots := 0
 	var more_spots := 0
 	var stations := 0
-	for sid in sim.station_ids():
+	for sid in sim.machine_ids():
 		var station = sim.stations[sid]
 		stations += 1
-		if sim.job_board.limit_reached(station):
+		if sim.lines(sid).all(func(line): return sim.job_board.limit_reached(line)):
 			continue
 		var taken := 0
 		for w in sim.workers:

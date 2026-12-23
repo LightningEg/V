@@ -2,17 +2,19 @@ extends RefCounted
 ## The land of this run on the screen: the colour of the ground, the names of the sections, the special places and
 ## what is said when you find one. No rule lives here (scripts/sim/sim_land.gd).
 const Landmarks = preload("res://scripts/view/look/landmarks.gd")
+const LandDress = preload("res://scripts/view/look/land_dress.gd")
 const LookPass = preload("res://scripts/view/look/look_pass.gd")
 const Art = preload("res://scripts/view/field_art.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Pal = preload("res://scripts/view/outpost_palette.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
-const TINTS := {"forest": Color(0.20, 0.33, 0.19, 0.46), "scrap": Color(0.41, 0.36, 0.32, 0.52), "farm": Color(0.52, 0.45, 0.20, 0.44), "open": Color(0.47, 0.50, 0.32, 0.22)}
+const TINTS := {"forest": Color(0.17, 0.30, 0.17, 0.72), "scrap": Color(0.40, 0.34, 0.30, 0.78), "farm": Color(0.50, 0.38, 0.20, 0.72), "open": Color(0.60, 0.62, 0.40, 0.55)}
 const GOLD := Color("#ffe4a8")
 const TAP := 1.9
 var world
 var root: Node3D
+var dress := LandDress.new()
 ## One per special place, in their order.
 var views: Array = []
 
@@ -21,7 +23,8 @@ func _init(owner_world) -> void:
 
 ## Everything anew: at the start and after a load.
 func show_land() -> void:
-	LookPass.paint_land(world, colours(world.settlement.land))
+	LookPass.paint_land(world, colours(world.settlement.land), types(world.settlement.land))
+	dress.build(world)
 	world.strategy_panel.name_land(world.settlement)
 	for child in world.get_children():
 		if child is Label3D and child.has_meta("region_marker"):
@@ -48,6 +51,13 @@ static func colours(land) -> Image:
 			c = Color(Pal.color(Art.REGION_COLORS[s.y * 3 + s.x]), 0.35)
 		if s != land.HQ:
 			img.set_pixel(s.x - Valley.MIN_SECTION, s.y - Valley.MIN_SECTION, c)
+	return img
+
+## Which type each section is, for the pattern in the ground.
+static func types(land) -> Image:
+	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
+	for s in Valley.all_sections():
+		img.set_pixel(s.x - Valley.MIN_SECTION, s.y - Valley.MIN_SECTION, Color(float(land.TYPES.find(land.type_of(s))) / 3.0, 0, 0))
 	return img
 
 ## Under fog nothing shows; a find that was taken has no mark over it any more.

@@ -96,6 +96,8 @@ static func work_target(sim):
 	var best := INF
 	for id in sim.station_ids():
 		var station = sim.stations[id]
+		if station.line_of != "": # the machine stands for all its lines
+			continue
 		if Layout.footprint_distance(sim.hero.position, station.footprint, station.point, station.reach) == INF:
 			continue
 		var distance := Layout.wall_distance(sim.hero.position, station.footprint, station.point)
@@ -187,6 +189,8 @@ static func station_shortfall(sim) -> Dictionary:
 	var want := {}
 	for sid in sim.station_ids():
 		var station = sim.stations[sid]
+		if station.paused or station.line_of != "": # further lines take what people bring, not the hero's bag
+			continue
 		for good in station.recipe_in:
 			var room: int = station.input_room_for(good) - sim.job_board.in_transit_to(good, "station", sid)
 			if room > 0:
@@ -400,10 +404,15 @@ func serve_buildings(sim) -> void:
 	var station = target
 	if station == null:
 		return
+	for line in sim.lines(station.id):
+		_serve(sim, line)
+
+## Put in what this line takes, take out what it made.
+static func _serve(sim, station) -> void:
 	var id: String = station.id
 	for good in station.recipe_in:
 		var carried: int = int(sim.inventory.cargo_snapshot().get(good, 0)) - for_orders(sim, good)
-		var room: int = station.input_room_for(good)
+		var room: int = station.input_room_for(good) if not station.paused else 0
 		if carried > 0 and room > 0:
 			var accepted: int = station.accept_input(good, mini(carried, room))
 			sim.inventory.remove_cargo(good, accepted)

@@ -41,7 +41,7 @@ func _edge() -> void:
 				spots[kind] += 1 if town.preview(kind, Vector2i(x, y), false)["ok"] or town.preview(kind, Vector2i(x, y), true)["ok"] else 0
 	print("  places on the first land: ", spots)
 	var stood: Array = []
-	for kind in ["sawmill", "shelter", "kiln", "well", "brickworks", "shelter", "depot"]:
+	for kind in ["sawmill", "shelter", "kiln", "well", "quarry", "shelter", "depot"]:
 		var cell: Vector2i = town.nearest_valid_cell(kind, Vector3(0, 0, 4))
 		if cell.x >= 0 and town.place(kind, cell, false):
 			stood.append(kind)

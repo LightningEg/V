@@ -869,6 +869,7 @@ func hurt_guard(g, amount: int) -> void:
 	sim.emit_event({"type": "guard_died", "id": g.id, "name": sim.guards.title_of(g), "position": g.position})
 
 func _step_guards(delta: float) -> void:
+	_forget_gone()
 	for g in sim.guards.units:
 		if g.state == "down":
 			g.remaining -= delta
@@ -948,7 +949,24 @@ func _falls_back(g) -> bool:
 
 ## Who a Guard at home goes for: the nearest attacker, sooner one who is striking or carrying goods off. Whoever has
 ## had enough and walks away is let go. The infected of a nest count only where the hero fights them close to home.
+func _forget_gone() -> void:
+	for g in _going.keys():
+		if not sim.guards.units.has(g) or not g.is_alive() or g.state == "down" or g.away or not _going[g].is_alive():
+			_going.erase(g)
+
+const SAME_BAND := 9.0
+const SHARED := 7.0
+## Guard -> the enemy it goes for now.
+var _going := {}
+
 func _danger(g):
+	_going.erase(g)
+	var it = _look_out(g)
+	if it != null:
+		_going[g] = it
+	return it
+
+func _look_out(g):
 	var sight := float(cfg["guard_sight"])
 	var best = null
 	var best_d := INF
@@ -963,6 +981,10 @@ func _danger(g):
 			continue
 		if e.busy() or not e.loot.is_empty():
 			d -= 5.0
+		# Those who come from another side are somebody else's: the ones nobody goes for yet come first.
+		for other in _going:
+			if other != g and _going[other].is_alive() and _gap(_going[other].position, e.position) < SAME_BAND:
+				d += SHARED
 		if d < best_d:
 			best = e
 			best_d = d
@@ -1054,7 +1076,7 @@ func _step_towers(delta: float) -> void:
 		if float(_towers[key]) > 0.0:
 			continue
 		var from := Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y)
-		var target = _nearest_enemy(from, float(level["range"]))
+		var target = _nearest_enemy(from, float(level["range"]) * sim.land.reach_factor(b["anchor"]))
 		if target == null:
 			continue
 		_towers[key] = float(level["every"])
@@ -1075,7 +1097,7 @@ func _step_towers(delta: float) -> void:
 						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true)
 			"fire":
 				for e in _enemies:
-					if e.is_alive() and _gap(e.position, from) - e.radius <= float(level["range"]):
+					if e.is_alive() and _gap(e.position, from) - e.radius <= float(level["range"]) * sim.land.reach_factor(b["anchor"]):
 						hit_enemy(e, amount, from, 0.15, true)
 			_:
 				hit_enemy(target, amount, from, 0.6)

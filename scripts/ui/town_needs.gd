@@ -234,6 +234,8 @@ static func _stations(sim, out: Array) -> void:
 	var dry := out.any(func(r): return r["key"] == "ammo")
 	for id in sim.station_ids():
 		var st = sim.stations[id]
+		if st.line_of != "": # a further line only uses what is over
+			continue
 		if str(st.state) in ["working", "stock_reached"] or (str(st.state) == "no_operator" and WhyChain.maker_coming(sim, st) != ""):
 			continue
 		if str(st.state) == "output_full" and sim.job_board.has_limit(str(st.recipe_out.keys()[0])) and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) <= 0:

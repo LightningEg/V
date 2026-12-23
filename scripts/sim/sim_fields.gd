@@ -158,14 +158,14 @@ func _group(rng: RandomNumberGenerator, sections: Array, kind: String, want: int
 func _grow(kind: String, point: Vector3, tag: String, worth: int, group: int) -> void:
 	var id := "%s_%s%d" % [kind, tag, planted]
 	planted += 1
-	var amount := int(cfg[kind]["units"]) * worth
+	var amount: int = int(cfg[kind]["units"]) * worth * sim.settlement.land.units_factor(Valley.section_at(point))
 	nodes[id] = {"kind": kind, "point": point, "units": amount, "max": amount, "regrow": -1, "group": group}
 	order.append(id)
 	sim.resource_nodes.append({"id": id, "kind": kind, "position": point})
 
 ## How many plain ones this one is worth.
 func worth_of(id: String) -> int:
-	return maxi(1, roundi(float(nodes[id]["max"]) / float(cfg[nodes[id]["kind"]]["units"])))
+	return maxi(1, roundi(float(nodes[id]["max"]) / float(int(cfg[nodes[id]["kind"]]["units"]) * sim.settlement.land.units_factor(Valley.section_at(nodes[id]["point"])))))
 
 ## The live ones that stand in one vein or clump with this one, nearest first; only itself when it stands alone.
 func vein_of(id: String) -> Array:
@@ -396,6 +396,7 @@ func _grow_again(id: String) -> void:
 	var days := VALLEY_SCRAP_DAYS if kind == "scrap" else int(cfg[kind].get("regrow_days", 3))
 	var group := int(node.get("group", 0))
 	var wait := days * QUARTERS - 2 + absi(hash([sim.seed_value, "group", group] if group > 0 else [sim.seed_value, id])) % 5
+	wait = maxi(1, roundi(float(wait) / sim.settlement.land.regrow_factor(section)))
 	for i in worth_of(id):
 		wild.append([kind, section.x, section.y, wait])
 

@@ -82,7 +82,6 @@
         "clothes"
       ],
       "blueprints": {
-        "brickworks": 90
       }
     },
     "forge": {
@@ -174,8 +173,7 @@
         "clothes"
       ],
       "blueprints": {
-        "loom": 70,
-        "bakery": 60
+        "loom": 70
       }
     },
     "quarry": {
@@ -211,7 +209,6 @@
         "components"
       ],
       "blueprints": {
-        "brickworks": 90
       }
     },
     "fort": {

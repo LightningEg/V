@@ -19,9 +19,9 @@ const FIRST := {
 	Vector2i(0, 0): {"name": "Timber reserve", "text": "New timber cluster", "type": "forest", "wood": 14},
 	Vector2i(1, 0): {"name": "Watch ridge", "text": "Open land", "type": "open"},
 	Vector2i(2, 0): {"name": "Old yard", "text": "Open land", "type": "open"},
-	Vector2i(0, 1): {"name": "Woodland", "text": "Wood workers 15% shorter interval", "type": "forest", "bonus": "wood", "wood": 16, "food": 2},
-	Vector2i(2, 1): {"name": "Scrapyard", "text": "Scrap workers 15% shorter interval", "type": "scrap", "bonus": "scrap", "scrap": 9},
-	Vector2i(0, 2): {"name": "Farmland", "text": "Food workers 15% shorter interval", "type": "farm", "bonus": "food", "food": 10},
+	Vector2i(0, 1): {"name": "Woodland", "text": "Wood comes in faster", "type": "forest", "bonus": "wood", "wood": 16, "food": 2},
+	Vector2i(2, 1): {"name": "Scrapyard", "text": "Scrap comes in faster", "type": "scrap", "bonus": "scrap", "scrap": 9},
+	Vector2i(0, 2): {"name": "Farmland", "text": "Food comes in faster", "type": "farm", "bonus": "food", "food": 10},
 	Vector2i(1, 2): {"name": "Warehouse district", "text": "Southern depot +20 storage", "type": "open", "store": 20},
 	Vector2i(2, 2): {"name": "Salvage yard", "text": "New scrap cluster", "type": "scrap", "scrap": 9},
 }
@@ -294,15 +294,8 @@ func tagged(tag: String) -> Array:
 			out.append(s)
 	return out
 
-## You own land where this good is gathered faster.
-func speeds_up(role: String, owned: Dictionary) -> bool:
-	for s in BESIDE_HQ + CORNERS:
-		if owned.has(s) and str(region(s).get("bonus", "")) == role:
-			return true
-	return false
-
 func extra_store(s: Vector2i) -> int:
-	return int(region(s).get("store", 0)) if s != HQ else 0
+	return int(region(s).get("store", trait_of(s).get("store", 0))) if s != HQ else 0
 
 # --- the special places ---------------------------------------------------------------------------------
 static func section_of(p: Dictionary) -> Vector2i:
@@ -352,14 +345,31 @@ func _owned(key: String, town) -> Dictionary:
 			return p
 	return {}
 
-## Which machines like which land (owner, 2026-12-23: a wood land makes more wood, farmland feeds, open land is for
-## building): there they work a quarter faster.
-const HOME_OF := {"forest": ["sawmill", "kiln"], "scrap": ["smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field", "bakery"]}
+## What a land is good for (owner, 2026-12-23: "rethink and polish the different lands"; "this is how a land bonus or
+## a skill can matter as well"). Its type: people bring its good in faster with every such land you own, and the
+## machines that like it work a quarter faster there. And one thing of its own, its trait (data/land.json "traits").
+const HOME_OF := {"forest": ["sawmill", "kiln"], "scrap": ["smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "workshop", "electronics_lab", "loom"]}
 const HOME_WORK := 1.25
 ## Every land of its kind you own speeds up gathering of its good, up to a limit.
 const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}
-const LAND_STEP := 0.1
-const LAND_MOST := 0.6
+const LAND_STEP := 0.25
+const LAND_MOST := 1.0
+
+## The one thing of its own a land has ({} = none, or land 0).
+func trait_of(s: Vector2i) -> Dictionary:
+	return data.get("traits", {}).get(region(s).get("trait", ""), {}) if s != HQ else {}
+
+## How much more a tree, pile or bush holds here.
+func units_factor(s: Vector2i) -> int:
+	return int(trait_of(s).get("units", 1))
+
+## How much sooner things grow back here.
+func regrow_factor(s: Vector2i) -> float:
+	return float(trait_of(s).get("regrow", 1.0))
+
+## How much further a tower shoots here.
+func reach_factor(anchor: Vector2i) -> float:
+	return float(trait_of(Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))).get("reach", 1.0))
 
 func at_home(kind: String, s: Vector2i) -> bool:
 	return s != HQ and HOME_OF.get(type_of(s), []).has(kind)
@@ -375,15 +385,18 @@ func gather_bonus(role: String, owned: Dictionary) -> float:
 ## A machine on its good ground: 1.3 = 30% faster.
 func work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
+	var out := HOME_WORK if at_home(kind, s) else 1.0
+	if trait_of(s).get("kinds", []).has(kind):
+		out *= float(trait_of(s)["faster"])
 	for p in places:
 		if section_of(p) == s and rule(p).get("kinds", []).has(kind):
-			return float(rule(p)["faster"]) * (HOME_WORK if at_home(kind, s) else 1.0)
-	return HOME_WORK if at_home(kind, s) else 1.0
+			return out * float(rule(p)["faster"])
+	return out
 
-## Old foundations: what a building in this section costs, as a share.
+## Wide ground and Old foundations: what a building in this section costs, as a share.
 func building_share(s: Vector2i) -> float:
 	var p := place_at(s)
-	return float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0
+	return float(trait_of(s).get("price", 1.0)) * (float(rule(p)["price"]) if not p.is_empty() and p["kind"] == "foundations" else 1.0)
 
 ## The soldiers' camp: goods and coins of a Guard, as a share.
 func guard_share(town) -> float:
@@ -395,9 +408,27 @@ func order_share(town) -> float:
 	var p := _owned("pays", town)
 	return float(rule(p)["pays"]) if not p.is_empty() else 1.0
 
+## Metal between the scrap, herbs under the bushes: some of what is gathered on such a land of yours brings one more.
+func _find(sim, at: Vector3, units: int) -> void:
+	var s := Valley.section_at(at)
+	var t := trait_of(s)
+	if not t.has("find") or not sim.settlement.owned.has(s):
+		return
+	var many := 0
+	for i in units:
+		if absi(hash([sim.seed_value, sim.clock.ticks, roundi(at.x * 10.0), roundi(at.z * 10.0), i])) % 1000 < int(float(t["chance"]) * 1000.0):
+			many += 1
+	var got: int = sim.inventory.receive_worker(str(t["find"]), many) if many > 0 else 0
+	if got > 0:
+		sim.facts.count_found(str(t["find"]), got)
+		sim.emit_event({"type": "place_gave", "good": str(t["find"]), "amount": got, "position": at})
+
 ## Somebody gathered here: a metal vein pays for every so many units, as soon as a store has room for it.
 func gathered(sim, at: Vector3, units: int) -> void:
-	if places.is_empty() or units <= 0:
+	if units <= 0:
+		return
+	_find(sim, at, units)
+	if places.is_empty():
 		return
 	var p := place_at(Valley.section_at(at))
 	if p.is_empty() or not rule(p).has("every") or not sim.settlement.owned.has(section_of(p)):

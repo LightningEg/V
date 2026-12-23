@@ -89,7 +89,7 @@
     "max": 6,
     "speed": 3.5,
     "cargo": 8,
-    "work_seconds": 6,
+    "work_seconds": 9,
     "recruit_cost": {
       "food": 6,
       "wood": 4
