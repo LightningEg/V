@@ -71,7 +71,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		# One that needs nobody: counted like the amount on its card, so the two agree.
 		var st = sim.stations.get(sid)
 		var here: bool = st != null and not st.alone.is_empty()
-		var gain := BuildingInfo.gain_line(content, kind, next_level, st.part_speed * sim.run_factor(st) if here else 1.0, st.own_rate() - st.base_auto if here else 0.0)
+		var gain := BuildingInfo.gain_line(content, kind, next_level, st.part_speed * st.pace * sim.run_factor(st) if here else 1.0, st.own_rate() - st.base_auto if here else 0.0)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		model["more_lines"].append(note)

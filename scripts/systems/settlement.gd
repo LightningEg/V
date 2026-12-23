@@ -461,7 +461,7 @@ func claim_cost(section: Vector2i) -> Dictionary:
 		return result
 	var row: Dictionary=cfg["expansion"]["rim"][Valley.depth(section)-2]
 	for k in Ledger.KINDS:
-		var many:=ceili(float(result.get(k,0))*float(row["times"]))+int(row["goods"].get(k,0))
+		var many:=ceili(float(result.get(k,0))*float(row["times"]))+ceili(float(row["goods"].get(k,0))*land_share)
 		if many>0:
 			result[k]=many
 	return result
