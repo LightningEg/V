@@ -65,7 +65,9 @@ func _run() -> void:
 				var triangles := 0
 				var bounds := AABB()
 				for mi in model.get_node("Made").get_children():
-					triangles += (mi as MeshInstance3D).mesh.surface_get_array_len(0) / 3
+					var mesh := (mi as MeshInstance3D).mesh
+					var shared: int = mesh.surface_get_array_index_len(0) # rounded parts share their corners
+					triangles += (shared if shared > 0 else mesh.surface_get_array_len(0)) / 3
 					bounds = bounds.merge((mi as MeshInstance3D).mesh.get_aabb())
 				print("LOOK %s L%d triangles %d height %.2f box x %.2f..%.2f z %.2f..%.2f (plot %.1f x %.1f)" % [kind, level, triangles, model.height, bounds.position.x, bounds.end.x, bounds.position.z, bounds.end.z, size.x, size.y])
 		await _shot(kind, stage, step)
