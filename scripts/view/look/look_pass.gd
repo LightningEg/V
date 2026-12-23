@@ -9,18 +9,18 @@ const Bubbles := preload("res://scripts/view/look/label_bubbles.gd")
 const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
 const Props := preload("res://scripts/view/look/world_props.gd")
 ## Daytime light. The day/night code in bootstrap_world.gd reads these instead of its old numbers.
-const SUN_COLOR := Color("#ffe2bd")      # warm late-afternoon key
-const SUN_ENERGY := 1.35
-const AMBIENT_COLOR := Color("#b6c5d6")  # cool fill against the warm sun
-const AMBIENT_ENERGY := 0.50
+const SUN_COLOR := Color("#ffe3b4")      # a warm sun, not too low
+const SUN_ENERGY := 1.28
+const AMBIENT_COLOR := Color("#c4d6ec")  # a clear soft sky: shade is blue-green and light, never black
+const AMBIENT_ENERGY := 0.60
 
 const GROUND_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-uniform vec3 grass : source_color = vec3(0.36, 0.49, 0.32);
-uniform vec3 dry : source_color = vec3(0.56, 0.52, 0.33);
-uniform vec3 dark : source_color = vec3(0.27, 0.39, 0.26);
-uniform vec3 dirt : source_color = vec3(0.50, 0.42, 0.30);
+uniform vec3 grass : source_color = vec3(0.37, 0.52, 0.25);
+uniform vec3 dry : source_color = vec3(0.47, 0.58, 0.28);
+uniform vec3 dark : source_color = vec3(0.27, 0.44, 0.24);
+uniform vec3 dirt : source_color = vec3(0.66, 0.54, 0.34);
 uniform float worn = 0.0;
 // One point per section of the valley: what kind of land it is (alpha = how strong).
 uniform sampler2D land : source_color, filter_nearest, repeat_disable;
@@ -36,11 +36,12 @@ NOISE
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wpos.xz;
-	float big = fbm(p * 0.06);
-	float mid = fbm(p * 0.22 + 7.3);
-	float fine = noise(p * 2.7);
-	vec3 c = mix(dark, grass, smoothstep(0.30, 0.62, big));
-	c = mix(c, dry, smoothstep(0.58, 0.80, mid) * 0.75);
+	float big = fbm(p * 0.11);
+	float mid = fbm(p * 0.34 + 7.3);
+	float fine = noise(p * 2.3);
+	// Large soft patches with a clear edge, as if laid on with a brush.
+	vec3 c = mix(dark, grass, smoothstep(0.30, 0.44, big + 0.10 * mid));
+	c = mix(c, dry, smoothstep(0.50, 0.60, mid + 0.12 * big) * 0.75);
 	float bare = smoothstep(0.74, 0.86, fbm(p * 0.12 + 19.0));
 	c = mix(c, dirt, clamp(bare * 0.6 + worn * (0.55 + 0.45 * mid), 0.0, 1.0));
 	// A region's colour fades out in a ragged band towards the edge of its 16 m tile: no ruler-straight seams.
@@ -69,7 +70,7 @@ void fragment(){
 	float meadow = smoothstep(0.52, 0.66, fbm(p * 0.34 + 41.0));
 	c = mix(c, mix(dark, grass, fine) * 1.08, meadow * 0.38);
 	c = mix(c, vec3(0.80, 0.82, 0.82), winter * (0.55 + 0.25 * fine));
-	c *= 0.92 + fine * 0.12;
+	c *= 0.97 + fine * 0.06;
 	// Beauty pass (2026-12-20): slow cloud shadows drifting across the valley.
 	float cloud = fbm(p * 0.022 + vec2(TIME * 0.010, TIME * 0.004));
 	c *= 1.0 - 0.11 * smoothstep(0.52, 0.72, cloud);
@@ -134,28 +135,29 @@ static func apply(world: Node) -> void:
 	world.set_meta("snow_amount", -1.0)
 	var env := world.get("_environment") as Environment
 	if env:
-		env.background_color = Color("#8f8a78")
+		env.background_color = Color("#cfd8b0")
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = AMBIENT_COLOR
 		env.ambient_light_energy = AMBIENT_ENERGY
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-		env.tonemap_exposure = 1.05
+		env.tonemap_exposure = 0.95
 		env.tonemap_white = 6.0
 		env.adjustment_enabled = true
 		env.adjustment_brightness = 1.0
-		env.adjustment_contrast = 1.14
-		env.adjustment_saturation = 1.0           # beauty pass: a little richer, still weathered
+		env.adjustment_contrast = 1.06
+		env.adjustment_saturation = 1.0
 		env.fog_enabled = true
-		env.fog_light_color = Color("#b3a88f")     # dusty haze toward the distance
+		env.fog_light_color = Color("#e6dcb4")     # light haze toward the distance
 		env.fog_light_energy = 1.0
 		env.fog_density = 0.0035
 		env.fog_sky_affect = 0.0
 	var sun := world.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
-		sun.rotation_degrees = Vector3(-38, -42, 0)   # lower, longer shadows
+		sun.rotation_degrees = Vector3(-47, -38, 0)
 		sun.light_color = SUN_COLOR
 		sun.light_energy = SUN_ENERGY
-		sun.shadow_blur = 1.6
+		sun.shadow_blur = 2.4
+		sun.shadow_opacity = 0.86
 	var ground := world.get_node_or_null("Ground")
 	if ground:
 		var mat := _ground_material(world)

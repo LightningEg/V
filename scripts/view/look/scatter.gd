@@ -11,7 +11,8 @@ const SEED := 7341
 const FLOWERS := 744
 ## Item 4 (2026-12-22): tall grass, ferns and field stones in loose groups on open land.
 const CLUMPS := 712
-const FLOWER_COLOURS := [Color("#efe6cf"), Color("#e9c96a"), Color("#e48f74"), Color("#b9a3c9"), Color("#f2d9a0")]
+const FLOWER_COLOURS := [Color("#fbf4e0"), Color("#ffd35c"), Color("#f2718a"), Color("#b48be0"), Color("#ffb46a")]
+const SoftLook := preload("res://scripts/view/look/soft_look.gd")
 const SWAY_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
@@ -55,14 +56,14 @@ static func build(world: Node) -> void:
 		if rng.randf() < 0.8:
 			var s := rng.randf_range(0.7, 1.4)
 			tufts.append(Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), p))
-			tuft_colours.append(Color("#5f6b3d") if rng.randf() < 0.6 else Color("#8f8650"))
+			tuft_colours.append(Color("#5f8f3c") if rng.randf() < 0.6 else Color("#9aab4c"))
 		else:
 			var s2 := rng.randf_range(0.08, 0.22)
 			stones.append(Transform3D(basis.scaled(Vector3(s2 * 1.4, s2 * 0.6, s2)), p + Vector3(0, s2 * 0.2, 0)))
 	root.add_child(_batch("Tufts", _tuft_mesh(), tufts, tuft_colours))
 	var grey: Array[Color] = []
 	for i in range(stones.size()):
-		grey.append(Color("#7d7a70") if i % 3 else Color("#615f58"))
+		grey.append(Color("#a59f90") if i % 3 else Color("#837f74"))
 	root.add_child(_batch("Pebbles", _stone_mesh(), stones, grey))
 	# Wildflowers: a short stem tuft plus a coloured head, in loose drifts (a few seeds, flowers near each).
 	var stems: Array[Transform3D] = []
@@ -81,12 +82,12 @@ static func build(world: Node) -> void:
 		var b2 := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
 		var hs := rng.randf_range(0.75, 1.15)
 		stems.append(Transform3D(b2.scaled(Vector3(0.45, hs, 0.45)), p2))
-		stem_colours.append(Color("#6c7a45"))
+		stem_colours.append(Color("#5f9440"))
 		var hr := rng.randf_range(0.045, 0.07)
 		heads.append(Transform3D(b2.scaled(Vector3(hr, hr * 0.7, hr)), p2 + Vector3(0, 0.3 * hs, 0)))
 		head_colours.append(drift_colour if rng.randf() < 0.85 else FLOWER_COLOURS[rng.randi() % FLOWER_COLOURS.size()])
 	root.add_child(_batch("FlowerStems", _tuft_mesh(), stems, stem_colours))
-	root.add_child(_batch("FlowerHeads", _stone_mesh(), heads, head_colours, false))
+	root.add_child(_batch("FlowerHeads", _stone_mesh(5, 1), heads, head_colours, false))
 	var clumps: Array[Transform3D] = []
 	var clump_colours: Array[Color] = []
 	var boulders: Array[Transform3D] = []
@@ -102,13 +103,13 @@ static func build(world: Node) -> void:
 		if i % 8 < 7:
 			var s3 := rng.randf_range(0.8, 1.35)
 			clumps.append(Transform3D(b3.scaled(Vector3(s3, s3, s3)), p3))
-			clump_colours.append([Color("#6f8a49"), Color("#7f9150"), Color("#a59a58")][rng.randi() % 3])
+			clump_colours.append([Color("#d8f0c0"), Color("#ffffff"), Color("#f3f0b0")][rng.randi() % 3])
 		else:
 			var s4 := rng.randf_range(0.14, 0.3)
 			boulders.append(Transform3D(b3.scaled(Vector3(s4 * 1.3, s4 * 0.75, s4)), p3 + Vector3(0, s4 * 0.3, 0)))
-			boulder_colours.append(Color("#8f8b7e").darkened(rng.randf_range(0.0, 0.2)))
-	root.add_child(_batch("Clumps", _clump_mesh(), clumps, clump_colours))
-	root.add_child(_batch("Boulders", _boulder_mesh(), boulders, boulder_colours, false))
+			boulder_colours.append(Color.WHITE.darkened(rng.randf_range(0.0, 0.15)))
+	root.add_child(_batch("Clumps", SoftLook.model("res://assets/models/plants/grass.glb"), clumps, clump_colours))
+	root.add_child(_batch("Boulders", SoftLook.model("res://assets/models/plants/stone_b.glb"), boulders, boulder_colours, false))
 
 static func _batch(name: String, mesh: Mesh, items: Array[Transform3D], colours: Array[Color], sways: bool = true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -155,35 +156,10 @@ static func _tuft_mesh() -> Mesh:
 		st.add_vertex(tip)
 	return st.commit()
 
-static func _clump_mesh() -> Mesh:
-	# Seven broad leaves in two rings, bent outwards: a fern or a clump of long grass.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(7):
-		var a := float(i) * TAU / 5.0 + (0.6 if i > 4 else 0.0)
-		var dir := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-dir.z, 0, dir.x) * 0.055
-		var out := 0.3 if i < 5 else 0.12
-		var high := 0.3 if i < 5 else 0.52
-		var mid := dir * out * 0.55 + Vector3(0, high * 0.75, 0)
-		var tip := dir * out * 1.25 + Vector3(0, high, 0)
-		for v in [Vector3.ZERO, mid + side, mid - side, mid - side, mid + side, tip]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v)
-	return st.commit()
-
-static func _boulder_mesh() -> Mesh:
+static func _stone_mesh(sides: int = 6, rings: int = 3) -> Mesh:
 	var m := SphereMesh.new()
-	m.radial_segments = 5
-	m.rings = 1
-	m.radius = 1.0
-	m.height = 2.0
-	return m
-
-static func _stone_mesh() -> Mesh:
-	var m := SphereMesh.new()
-	m.radial_segments = 6
-	m.rings = 3
+	m.radial_segments = sides
+	m.rings = rings
 	m.radius = 1.0
 	m.height = 2.0
 	return m

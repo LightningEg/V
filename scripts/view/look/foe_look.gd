@@ -3,6 +3,7 @@ extends RefCounted
 ## swollen throat and boils, the looter's hood and sack (empty, then full), the crusher's boulder arms and slabs, the
 ## spewer's tank with three throats. Original low-poly parts fixed to bones, one mesh a bone, one shared material, made
 ## once. Rig space: +Y up, +Z front, origin at the bone (arm bones: +Y runs down the arm). View only.
+const SoftLook := preload("res://scripts/view/look/soft_look.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 ## A colour with alpha 0 glows a little by itself (night).
 const ACID := Color(0.5, 0.86, 0.07, 0.0)
@@ -28,22 +29,10 @@ const EMBER_DEEP := Color(0.72, 0.2, 0.05, 0.35)
 const BONE := Color("#e3d8bd")
 const EGG := Color(0.93, 0.5, 0.72, 0.45)
 const WOOD := Color("#8a6238")
-const SHADER := """shader_type spatial;
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.95;
-	EMISSION = COLOR.rgb * (1.0 - COLOR.a) * 0.45;
-}
-"""
 static var _made: Dictionary = {}
-static var _material: ShaderMaterial
 
 static func material() -> ShaderMaterial:
-	if _material == null:
-		_material = ShaderMaterial.new()
-		_material.shader = Shader.new()
-		_material.shader.code = SHADER
-	return _material
+	return SoftLook.people()
 
 static func _mesh(key: String, build: Callable) -> Mesh:
 	if not _made.has(key):

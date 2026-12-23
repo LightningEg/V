@@ -21,9 +21,9 @@ static func build(k: MeshKit, level: int) -> void:
 				var at := lerpf(-HALF + 0.14, HALF - 0.14, i / 4.0)
 				var tone: Color = Pal.color("wood").darkened(0.07 * float((i * 3) % 4))
 				for s in [-1.0, 1.0]:
-					k.post(Vector3(at, 0, s * (HALF - 0.12)), 0.17, h - 0.05, tone)
+					k.post(Vector3(at, 0, s * (HALF - 0.12)), 0.17, h - 0.05, tone, 8)
 					if i > 0 and i < 4:
-						k.post(Vector3(s * (HALF - 0.12), 0, at), 0.17, h - 0.05, tone)
+						k.post(Vector3(s * (HALF - 0.12), 0, at), 0.17, h - 0.05, tone, 8)
 			for s in [-1.0, 1.0]:
 				k.block(Vector3(0, h * 0.62, s * HALF), Vector3(HALF * 2.05, 0.11, 0.12), Pal.color("wood_dark"))
 				k.block(Vector3(s * HALF, h * 0.62, 0), Vector3(0.12, 0.11, HALF * 2.05), Pal.color("wood_dark"))

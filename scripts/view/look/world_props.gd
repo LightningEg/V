@@ -3,10 +3,10 @@ extends RefCounted
 ##  - Deposit pad: the blue disc becomes trampled ground with a crate and barrel pile at its back edge.
 ##  - Nest arena: the flat grey box and dashed stripes become blighted ground, a ruined wall and a dead tree.
 ##  - Paths: the pale flat strips become worn dirt.
+const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
+const Round := preload("res://scripts/view/look/round_kit.gd")
+const Things := preload("res://scripts/view/look/soft_things.gd")
 const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
-const WOOD := Color("#7d5e3e")
-const WOOD_DARK := Color("#5a4129")
-const RUST := Color("#8e4a2c")
 const CONCRETE := Color("#6f6c66")
 const DEAD := Color("#3a3034")
 
@@ -54,7 +54,7 @@ void fragment(){
 	vec3 c = mix(dark, base, n);
 	c = mix(c, c * 1.25, speck * 0.6);
 	ALBEDO = c;
-	ALPHA = strength * (1.0 - smoothstep(0.62 - n * 0.18, 1.0, d));
+	ALPHA = strength * (1.0 - smoothstep(0.74 - n * 0.30, 0.86 - n * 0.24, d));
 	ROUGHNESS = 1.0;
 }
 """
@@ -73,13 +73,13 @@ static func soft_path_material(tier: int) -> ShaderMaterial:
 	mat.shader = _path_shader
 	mat.render_priority = tier
 	if tier == 0:
-		mat.set_shader_parameter("base", Color("#9a8460"))
-		mat.set_shader_parameter("dark", Color("#7c6a4c"))
-		mat.set_shader_parameter("strength", 0.7)
+		mat.set_shader_parameter("base", Color("#b99866"))
+		mat.set_shader_parameter("dark", Color("#94784f"))
+		mat.set_shader_parameter("strength", 0.8)
 	else:
-		mat.set_shader_parameter("base", Color("#8c7353"))
-		mat.set_shader_parameter("dark", Color("#6b5840"))
-		mat.set_shader_parameter("strength", 0.85)
+		mat.set_shader_parameter("base", Color("#c79c66"))
+		mat.set_shader_parameter("dark", Color("#a57a4b"))
+		mat.set_shader_parameter("strength", 0.95)
 	return mat
 
 static func build(world: Node) -> void:
@@ -89,6 +89,7 @@ static func build(world: Node) -> void:
 	root.name = "LookProps"
 	world.add_child(root)
 	_deposit(world, root)
+	_supplies(world, root)
 	_nest(world, root)
 	_paths(world)
 
@@ -112,17 +113,40 @@ static func _deposit(world: Node, root: Node3D) -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(radius * 2.2, radius * 2.2)
 	plane.mesh = pm
-	plane.material_override = _soft(Color("#7a6447"), Color("#5e4c35"), 0.35, true)
+	plane.material_override = _soft(Color("#c0986a"), Color("#a07a50"), 0.35, true)
 	plane.position = Vector3(pad.global_position.x, 0.058, pad.global_position.z)
 	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(plane)
 	pad.visible = false
-	var back := pad.global_position + Vector3(0, 0, -radius * 0.75)
-	_box(root, Vector3(0.55, 0.45, 0.55), back + Vector3(-0.35, 0.225, 0), WOOD, 8.0)
-	_box(root, Vector3(0.5, 0.4, 0.5), back + Vector3(0.25, 0.2, 0.05), WOOD_DARK, -12.0)
-	_box(root, Vector3(0.45, 0.38, 0.45), back + Vector3(-0.1, 0.64, 0.0), WOOD, 20.0)
-	_barrel(root, back + Vector3(0.85, 0, 0.1), RUST)
-	_barrel(root, back + Vector3(-0.95, 0, 0.2), Color("#5a6b5e"))
+	var back := Vector3(pad.global_position.x, 0, pad.global_position.z - radius * 0.75)
+	var k := MeshKit.new()
+	var wood := Round.paint("#c08d55")
+	Things.crate(k, back + Vector3(-0.35, 0, 0), 0.52, wood, 0.14)
+	Things.crate(k, back + Vector3(0.25, 0, 0.05), 0.46, wood.darkened(0.12), -0.2)
+	Things.crate(k, back + Vector3(-0.1, 0.5, 0.0), 0.42, wood.lightened(0.08), 0.35)
+	Round.barrel(k, Transform3D(Basis(), back + Vector3(0.85, 0, 0.1)), 0.24, 0.62, Round.paint("#c8452f"), Round.paint("#8a2f22"))
+	Round.barrel(k, Transform3D(Basis(), back + Vector3(-0.95, 0, 0.2)), 0.24, 0.62, Round.paint("#4f8a9a"), Round.paint("#38606c"))
+	root.add_child(k.instance("DepositCrates"))
+
+## The pile of supplies beside the HQ (a plain box is what one bumps into).
+static func _supplies(world: Node, root: Node3D) -> void:
+	var box := world.get_node_or_null("Obstacle") as Node3D
+	if box == null:
+		return
+	for m in box.find_children("*", "MeshInstance3D", true, false):
+		m.hide()
+	var details := world.get_node_or_null("SupplyStackDetails") as Node3D
+	if details != null:
+		details.hide()
+	var at := Vector3(box.global_position.x, 0, box.global_position.z)
+	var k := MeshKit.new()
+	Round.block(k, at + Vector3(0, 0.07, 0), Vector3(2.95, 0.14, 1.95), 0.05, Round.paint("#9b6b42"))
+	for row in [[-0.95, -0.45, 0.85, "#c08d55"], [0.0, -0.45, 0.85, "#5f9a86"], [0.95, -0.45, 0.85, "#c08d55"], [-0.95, 0.48, 0.8, "#d0a05e"]]:
+		Things.crate(k, at + Vector3(row[0], 0.13, row[1]), row[2], Round.paint(row[3]), 0.05 * row[0])
+	Things.crate(k, at + Vector3(-0.5, 0.98, -0.4), 0.62, Round.paint("#d0a05e"), 0.3)
+	for i in 3:
+		Things.sack(k, at + Vector3(0.0 + 0.45 * i, 0.13, 0.5 + 0.12 * (i % 2)), 0.27, Round.paint("#dcc08a").darkened(0.05 * i), Round.paint("#8d5f3c"))
+	root.add_child(k.instance("Supplies"))
 
 static func _nest(world: Node, root: Node3D) -> void:
 	var zone := world.get_node_or_null("EnemyZone") as Node3D
@@ -162,13 +186,13 @@ static func _paths(world: Node) -> void:
 	var paths := world.get_node_or_null("Paths")
 	if paths == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#76644a")   # worn dirt, a step darker than the ground
-	mat.roughness = 1.0
+	var mat := _soft(Color("#c79c66"), Color("#a57a4b"), 0.30, false)
+	mat.set_shader_parameter("half_width", 0.40)
 	for child in paths.get_children():
 		if String(child.name).begins_with("Trail"):
 			for m in child.find_children("*", "MeshInstance3D", true, false):
 				(m as MeshInstance3D).material_override = mat
+				(m as MeshInstance3D).scale.x = 1.35
 				(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, yaw: float) -> void:
@@ -181,21 +205,6 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, yaw:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = 0.95
-	m.material_override = mat
-	parent.add_child(m)
-
-static func _barrel(parent: Node3D, pos: Vector3, color: Color) -> void:
-	var m := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.24
-	c.bottom_radius = 0.24
-	c.height = 0.62
-	c.radial_segments = 10
-	m.mesh = c
-	m.position = pos + Vector3(0, 0.31, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.8
 	m.material_override = mat
 	parent.add_child(m)
 

@@ -3,6 +3,7 @@ extends RefCounted
 ## wall_runs.gd, so a row of walls reads as one line.
 ##  L1 a palisade of logs.  L2 brick with a stone cap.  L3 concrete and steel.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
+const Things := preload("res://scripts/view/look/soft_things.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
 const HEIGHT := [1.35, 1.6, 1.85]
 const BRICK := Color("#9c5440")
@@ -11,11 +12,10 @@ static func build(k: MeshKit, _glow: MeshKit, _panes: MeshKit, level: int, _size
 	var h: float = HEIGHT[level - 1]
 	match level:
 		1:
-			for p in [Vector2(-0.2, -0.12), Vector2(0.2, -0.12), Vector2(-0.2, 0.16), Vector2(0.2, 0.16)]:
-				var tall: float = h + 0.18 - absf(p.x + p.y) * 0.4
-				k.post(Vector3(p.x, 0, p.y), 0.17, tall, Pal.color("wood").darkened(0.1 * absf(p.x - p.y)))
-				k.cylinder(Transform3D(Basis(), Vector3(p.x, tall + 0.12, p.y)), 0.17, 0.02, 0.24, Pal.color("wood_light"), 6)
-			k.block(Vector3(0, h * 0.62, 0), Vector3(0.82, 0.12, 0.72), Pal.color("wood_dark"))
+			for p in [Vector2(-0.17, -0.12), Vector2(0.17, -0.14), Vector2(-0.16, 0.18), Vector2(0.18, 0.16)]:
+				Things.pale(k, Vector3(p.x, 0, p.y), 0.19, h + 0.16 - absf(p.x + p.y) * 0.4, 0.1 * absf(p.x - p.y))
+			for y in [0.42, 0.95]:
+				k.block(Vector3(0, y, 0.02), Vector3(0.8, 0.09, 0.78), Color("#d8c08a"))
 		2:
 			k.block(Vector3(0, h * 0.5, 0), Vector3(0.76, h, 0.76), BRICK)
 			k.block(Vector3(0, 0.12, 0), Vector3(0.88, 0.24, 0.88), Pal.color("concrete_light").darkened(0.2))

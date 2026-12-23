@@ -98,6 +98,7 @@ static func _guard_chest(k: MeshKit, kind: String, color: Color) -> void:
 
 static func _guard_head(k: MeshKit, kind: String, color: Color) -> void:
 	# The head is a ball 0.36 across, its middle 0.13 above the bone.
+	k.frame = Transform3D(Basis.from_scale(Vector3(1.36, 1.3, 1.36)), Vector3(0, 0.04, 0)) # over the hair
 	match kind:
 		"tank":
 			k.block(Vector3(0, 0.24, -0.01), Vector3(0.42, 0.2, 0.42), color)

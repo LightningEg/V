@@ -15,8 +15,8 @@ const SoftNoise := preload("res://scripts/view/look/soft_noise.gd")
 
 ## Sky and haze colours (day). The horizon colour is also the distance-fog colour, so far land
 ## melts into the sky. Derived from the palette: cream / concrete_light toward storage_bluegrey_lt.
-const HORIZON := Color("#d3cbb3")
-const ZENITH := Color("#93a9b4")
+const HORIZON := Color("#e2dcb8")
+const ZENITH := Color("#9cc3d6")
 const NIGHT_HORIZON := Color("#4a5466")
 const NIGHT_ZENITH := Color("#1f2838")
 ## Perspective depth fog, measured past the point the camera looks at: clear over the town,
@@ -61,7 +61,7 @@ void fragment(){
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	// Flatten the facet contrast a little so the rim stays a quiet backdrop, not a mosaic.
-	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.45));
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.75));
 }
 """
 
@@ -226,12 +226,12 @@ static func _rim_height(a: float, d: float, jitter: float) -> float:
 	return h + jitter * clampf(h * 0.07, 0.0, 1.3)
 
 static func _rim_colour(h: float, d: float, n: float) -> Color:
-	var grass := Color(0.38, 0.42, 0.26)
-	var dry := Color(0.55, 0.51, 0.33)
+	var grass := Color(0.40, 0.52, 0.26)
+	var dry := Color(0.55, 0.60, 0.32)
 	var rock := Color(0.55, 0.53, 0.49)
 	var far := Color(0.52, 0.57, 0.60)
 	var c := grass.lerp(dry, clampf(n * 0.35 + h * 0.012, 0.0, 0.4))
-	c = c.lerp(Color(0.31, 0.36, 0.22), clampf(smoothstep(8.0, 40.0, d) * 0.5 * (1.0 - n), 0.0, 0.5))   # darker scrub on slopes
+	c = c.lerp(Color(0.28, 0.43, 0.23), clampf(smoothstep(8.0, 40.0, d) * 0.5 * (1.0 - n), 0.0, 0.5))   # darker scrub on slopes
 	c = c.lerp(rock, clampf((h - 9.0) / 10.0, 0.0, 0.6))
 	c = c.lerp(far, smoothstep(120.0, 230.0, d) * 0.75)
 	return c
@@ -271,10 +271,13 @@ func _build_rim() -> MeshInstance3D:
 			var p10: Vector3 = pts[s2][r]
 			var p01: Vector3 = pts[s][r + 1]
 			var p11: Vector3 = pts[s2][r + 1]
-			var d := (float(RINGS[r]) + float(RINGS[r + 1])) * 0.5
-			var n: float = (noise[s][r + 1] + noise[s2][r]) * 0.5
-			_tri(st, p00, p01, p10, _rim_colour((p00.y + p01.y + p10.y) / 3.0, d, n))
-			_tri(st, p10, p01, p11, _rim_colour((p10.y + p01.y + p11.y) / 3.0, d, noise[s2][r + 1]))
+			# Every corner has its own colour: soft slopes, no mosaic.
+			var c00 := _rim_colour(p00.y, RINGS[r], noise[s][r])
+			var c10 := _rim_colour(p10.y, RINGS[r], noise[s2][r])
+			var c01 := _rim_colour(p01.y, RINGS[r + 1], noise[s][r + 1])
+			var c11 := _rim_colour(p11.y, RINGS[r + 1], noise[s2][r + 1])
+			_tri(st, p00, p01, p10, c00, c01, c10)
+			_tri(st, p10, p01, p11, c10, c01, c11)
 	var mesh := st.commit()
 	var inst := MeshInstance3D.new()
 	inst.name = "ValleyRim"
@@ -287,23 +290,13 @@ func _build_rim() -> MeshInstance3D:
 
 ## One flat-shaded triangle facing up. Godot's front faces are wound clockwise as seen by the
 ## camera, so (b - a) x (c - a) must point down for a face seen from above.
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	var normal := (b - a).cross(c - a).normalized()
-	if normal.y > 0.0:
-		var t := b
-		b = c
-		c = t
-	else:
-		normal = -normal
-	st.set_color(col)
-	st.set_normal(normal)
-	st.add_vertex(a)
-	st.set_color(col)
-	st.set_normal(normal)
-	st.add_vertex(b)
-	st.set_color(col)
-	st.set_normal(normal)
-	st.add_vertex(c)
+	var corners := [[a, ca], [c, cc], [b, cb]] if normal.y > 0.0 else [[a, ca], [b, cb], [c, cc]]
+	for corner in corners:
+		st.set_color(corner[1])
+		st.set_normal(normal if normal.y > 0.0 else -normal)
+		st.add_vertex(corner[0])
 
 # --- unexplored-land haze ---------------------------------------------------------------------
 

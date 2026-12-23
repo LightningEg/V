@@ -130,7 +130,7 @@ static func window_mesh(level: int) -> ArrayMesh:
 ## Adds the level look to a house model view (BuildingModel: positioned and turned to face the door; its scene
 ## child carries the fit scale). Returns the meshes added (0 for L1 and for other kinds).
 static func decorate(view: Node3D, kind: String, level: int) -> int:
-	if view == null or kind != "house" or level < 2:
+	if view == null or kind != "house" or level < 2 or not view.info.is_empty(): # houses drawn in code have their own windows
 		return 0
 	var scale := 1.0
 	for child in view.get_children():
