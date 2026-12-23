@@ -28,10 +28,12 @@ func _one_swing() -> void:
 	for kind in ["wood", "scrap", "food"]:
 		var id := first_of(sim, kind)
 		sim.hero.teleport(sim.fields.nodes[id]["point"] + Vector3(0.6, 0.8, 0))
-		var holds: int = sim.fields.units_of(id)
+		var vein: Array = sim.fields.vein_of(id)
+		var holds: int = vein.reduce(func(sum, x): return sum + sim.fields.units_of(x), 0)
+		sim.inventory.cargo_capacity = 60
 		var had := int(sim.inventory.cargo_snapshot()[kind])
 		sim.hero_work.gather_once(sim)
-		check(not sim.fields.nodes.has(id) and int(sim.inventory.cargo_snapshot()[kind]) == had + holds, "one swing takes the whole %s" % kind)
+		check(not vein.any(func(x): return sim.fields.nodes.has(x)) and int(sim.inventory.cargo_snapshot()[kind]) == had + holds, "one swing takes the whole %s, and what stands in one vein with it (%d)" % [kind, vein.size()])
 	# A full bag leaves the rest where it is.
 	var tree := first_of(sim, "wood")
 	sim.inventory.accept_cargo({"wood": sim.inventory.cargo_capacity - sim.inventory.cargo_total() - 1})
@@ -44,6 +46,7 @@ func _growing() -> void:
 	var sim := make(5)
 	sim.hero.teleport(Vector3(-23.4, 0.8, -23.4))
 	var id := first_of(sim, "wood")
+	sim.fields.nodes[id]["group"] = 0
 	var at: Vector3 = sim.fields.nodes[id]["point"]
 	var section: Vector2i = sim.settlement.section_of(sim.settlement.cell_at(at))
 	var live: int = sim.fields.live_count("wood")
@@ -61,6 +64,24 @@ func _growing() -> void:
 		var cell: Vector2i = sim.settlement.cell_at(sim.fields.nodes[x]["point"])
 		free = free and not sim.settlement.occupied.has(cell)
 	check(free, "only on empty cells")
+
+	# Veins, clumps, big ones and single ones; a vein that went comes back as one.
+	var seen := {"alone": 0, "big": 0, "vein": 0}
+	var groups := {}
+	for x in sim.fields.order:
+		var group := int(sim.fields.nodes[x].get("group", 0))
+		if group > 0:
+			groups[group] = int(groups.get(group, 0)) + 1
+		else:
+			seen["big" if sim.fields.worth_of(x) == 3 else "alone"] += 1
+	seen["vein"] = groups.size()
+	check(seen.values().min() >= 8 and groups.values().min() >= 3 and groups.values().max() <= 6, "things stand alone, big and in veins (%s)" % str(seen))
+	var vein: Array = sim.fields.order.filter(func(x): return int(sim.fields.nodes[x].get("group", 0)) > 0 and str(x).begins_with("wood_v"))
+	vein = sim.fields.vein_of(vein[0])
+	for x in vein:
+		sim.fields.take_node(x, 99)
+	check(sim.fields.wild.size() == vein.size() and sim.fields.wild.all(func(row): return row[3] == sim.fields.wild[0][3]), "a vein comes back at one time")
+	check(sim.fields.valid_data(sim.fields.snapshot()) and not sim.fields.snapshot()["groups"].is_empty(), "veins are saved")
 
 func _building_over() -> void:
 	var sim := make(5)

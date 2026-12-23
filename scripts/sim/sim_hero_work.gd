@@ -23,13 +23,29 @@ func gather_blocked(sim) -> bool:
 func gather_once(sim) -> int:
 	if gather_blocked(sim):
 		return 0
-	return _harvest(sim, selected(sim))
+	return _harvest(sim, taking(sim))
+
+## What the next swing takes: the nearest one with its whole vein (Long arms: two of them).
+func taking(sim, targets: Array = selected(sim)) -> Array:
+	var out: Array = []
+	var had := {}
+	var swings: int = sim.strategy.swing_targets()
+	for target in targets:
+		if had.has(target["id"]):
+			continue
+		if swings <= 0:
+			break
+		swings -= 1
+		for id in sim.fields.vein_of(str(target["id"])):
+			had[id] = true
+			out.append({"id": id, "kind": sim.fields.nodes[id]["kind"], "position": sim.fields.nodes[id]["point"]})
+	return out
 
 func _harvest(sim, targets: Array) -> int:
 	var gained := 0
 	var hit: Array = []
 	var changes := {}
-	for target in targets.slice(0, sim.strategy.swing_targets()):
+	for target in targets:
 		# All it holds at once; what the backpack has no room for stays where it is.
 		var units: int = sim.inventory.gather([target], sim.fields.units_of(str(target["id"])), 1)
 		if units <= 0:
@@ -431,4 +447,4 @@ func update_gather(sim, delta: float) -> void:
 	gather_elapsed += delta
 	if gather_elapsed >= interval:
 		gather_elapsed -= interval
-		_harvest(sim, targets)
+		_harvest(sim, taking(sim, targets))

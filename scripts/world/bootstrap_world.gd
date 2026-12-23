@@ -853,9 +853,11 @@ func _apply_sim_events() -> void:
 				_hit_ids.clear()
 				for id in event["targets"]:
 					_hit_ids[id] = true
-					resource_view.hit(str(id))
+					resource_view.hit(str(id), _hit_ids.size() - 1)
+				if _hit_ids.size() > 2:
+					camera_kick(0.05)
 				player.gather(str(event["changes"].keys()[0]) if not event["changes"].is_empty() else "", 0.06)
-				sound.feedback("gather")
+				sound.run_up("gather", _hit_ids.size())
 				var column:=0
 				for kind in event["changes"]:
 					field_feedback.show_picture("+%d" % int(event["changes"][kind]),Kit.good_texture(str(kind)),sim.hero.position+Vector3(0.9*column,0.0,0),Color("#ffdc8b"))
@@ -930,7 +932,7 @@ func _refresh_gather_view() -> void:
 		_highlight([])
 		interaction = _full_bag_line()
 		return
-	var targets := sim.hero_work.selected(sim)
+	var targets: Array = sim.hero_work.taking(sim)
 	_highlight(targets)
 	if not targets.is_empty():
 		# The swing starts early enough to land just when the goods come.
@@ -1087,7 +1089,7 @@ func _station_status(station) -> String:
 ## The nearby list already has harvest order. Preview only the units that fit.
 func _gather_preview(targets: Array, room: int) -> String:
 	var amounts := {}
-	for target in targets.slice(0, strategy.swing_targets()):
+	for target in targets:
 		if room <= 0:
 			break
 		var units := mini(room, sim.fields.units_of(str(target["id"])))
@@ -1594,7 +1596,7 @@ func _ring(parent: Node3D, node_name: String, at: Vector3, color: Color) -> Mesh
 	return ring
 
 ## Rings under what the hero is working on.
-const RINGS := 3
+const RINGS := 8
 var _rings: Array[MeshInstance3D] = []
 func _highlight(targets: Array) -> void:
 	for i in _rings.size():

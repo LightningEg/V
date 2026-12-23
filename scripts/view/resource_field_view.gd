@@ -16,7 +16,11 @@ var _alive: Dictionary = {}   # wood nodes that stood at the last drawing
 const SHAKE := 0.32
 const FALL := 0.75
 const LIE := 0.5
-const MOST_FALLING := 4
+const MOST_FALLING := 10
+## What goes with one swing goes one after another: node id -> seconds until its turn.
+const ONE_BY_ONE := 0.07
+var _turn: Dictionary = {}
+var _popping: Array = [] # {node, time, color, burst}: piles and bushes that jump up and are gone
 var _shown_revision := -1
 var _shown_fog := -1
 var _shown_count := -1
@@ -182,11 +186,10 @@ func refresh(sim) -> void:
 		var was: Transform3D = _where[id][0][2]
 		var foot := Vector3(was.origin.x, 0, was.origin.z)
 		if stood.has(id):
-			_fell(foot, was.basis.get_scale().x, was.basis.get_euler().y)
-		elif is_inside_tree() and str(id).begins_with("scrap"):
-			Fx.puff(self, foot + Vector3(0, 0.4, 0), Color("#8d9a9c"), 9, 0.1, 1.9, 0.5)
-		elif is_inside_tree():
-			Fx.puff(self, foot + Vector3(0, 0.4, 0), Color("#d4526b"), 9, 0.09, 1.8, 0.5)
+			_fell(foot, was.basis.get_scale().x, was.basis.get_euler().y, float(_turn.get(id, 0.0)))
+		else:
+			_pop(foot, _where[id], float(_turn.get(id, 0.0)), Color("#8d9a9c") if str(id).begins_with("scrap") else Color("#d4526b"))
+	_turn = {}
 	_alive = {}
 	_where = {}
 	var per_part: Dictionary = {}
@@ -202,7 +205,7 @@ func refresh(sim) -> void:
 		# A stable per-node turn and size so the scattered forest does not look stamped.
 		var h := absi(hash(id))
 		var turn := Basis(Vector3.UP, float(h % 628) / 100.0)
-		var size := 0.85 + float((h / 7) % 30) / 100.0
+		var size := (0.85 + float((h / 7) % 30) / 100.0) * (1.0 + 0.3 * float(mini(sim.fields.worth_of(id), 3) - 1))
 		var basis := turn.scaled(Vector3(size, size, size))
 		match str(node["kind"]):
 			"wood":
@@ -250,7 +253,8 @@ func refresh(sim) -> void:
 			_unghost(id)
 
 ## A blow with an axe, a pick or a hand: the whole thing shakes for a moment.
-func hit(id: String) -> void:
+func hit(id: String, place: int = 0) -> void:
+	_turn[id] = ONE_BY_ONE * place
 	if _where.has(id):
 		_shaking[id] = SHAKE
 
@@ -264,6 +268,7 @@ static func shaken(still: Transform3D, left: float) -> Transform3D:
 
 ## Moves what was hit or is falling (every frame, next to nothing when all is still).
 func animate(delta: float) -> void:
+	_step_popping(delta)
 	for id in _ghosts:
 		var mat := _ghosts[id]["node"].material_override as StandardMaterial3D
 		if mat.albedo_color.a > GHOST_ALPHA:
@@ -295,7 +300,7 @@ func animate(delta: float) -> void:
 			node.queue_free()
 
 ## The last piece of a tree was taken: it tips over and goes into the ground, the stump stays.
-func _fell(at: Vector3, size: float, turn: float) -> void:
+func _fell(at: Vector3, size: float, turn: float, wait: float = 0.0) -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null or _falling.size() >= MOST_FALLING or not camera.is_position_in_frustum(at + Vector3(0, 1, 0)):
 		return
@@ -310,7 +315,39 @@ func _fell(at: Vector3, size: float, turn: float) -> void:
 		piece.position.y = float(part[1]) * size
 		piece.scale = Vector3.ONE * size
 		tree.add_child(piece)
-	_falling.append({"node": tree, "time": 0.0, "way": Vector3(cos(turn), 0, sin(turn)), "down": false})
+	_falling.append({"node": tree, "time": -wait, "way": Vector3(cos(turn), 0, sin(turn)), "down": false})
+
+func _pop(at: Vector3, parts: Array, wait: float, color: Color) -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or _popping.size() >= MOST_FALLING or not camera.is_position_in_frustum(at + Vector3(0, 0.5, 0)):
+		return
+	var node := Node3D.new()
+	node.position = at
+	add_child(node)
+	for row in parts:
+		var piece := MeshInstance3D.new()
+		piece.mesh = _parts[row[0]].multimesh.mesh
+		piece.material_override = _parts[row[0]].material_override
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.transform = Transform3D(Basis(), -at) * (row[2] as Transform3D)
+		node.add_child(piece)
+	_popping.append({"node": node, "time": -wait, "color": color, "burst": false})
+
+func _step_popping(delta: float) -> void:
+	for row in _popping.duplicate():
+		row["time"] += delta
+		var t: float = row["time"]
+		if t < 0.0:
+			continue
+		var node: Node3D = row["node"]
+		if not row["burst"]:
+			row["burst"] = true
+			Fx.puff(self, node.position + Vector3(0, 0.4, 0), row["color"], 9, 0.1, 1.9, 0.5)
+		node.scale = Vector3.ONE * (1.0 + 2.6 * t if t < 0.09 else maxf(0.01, 1.23 * (1.0 - (t - 0.09) / 0.16)))
+		node.position.y = 2.4 * t
+		if t >= 0.25:
+			_popping.erase(row)
+			node.queue_free()
 
 ## Instances drawn per part (tests and the facts screen).
 func counts() -> Dictionary:
