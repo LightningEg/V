@@ -770,6 +770,7 @@ func _friends_came() -> void:
 func _won(event: Dictionary) -> void:
 	var boss := str(event["boss"])
 	world.sound.feedback("won_boss" if boss != "" else "won")
+	world.hud.won.covered = func() -> bool: return world.management_open or world.hud.menu.visible
 	world.hud.won.play(int(event["coins"]), boss, event["goods"])
 	for i in 6:
 		fx.chips(Vector3(sin(i * 1.05) * 2.4, 2.2, -2.0 + cos(i * 1.05) * 1.9), WARM, 8, 0.12, 2.4, 1.1)

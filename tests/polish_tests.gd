@@ -67,7 +67,7 @@ func _run() -> void:
 	check(not w.encounter_active,"nothing fights where nobody is")
 	w.player.reset_position()
 	check(not w.encounter_active and w.in_safe_zone(),"emergency retreat unchanged")
-	check(w.sound.clips.size()==w.sound.PARTS.size() and (w.sound.stream as AudioStreamPolyphonic).polyphony<=16,"independent bounded sound voices")
+	check(w.sound.clips.size()==w.sound.PARTS.size() and (w.sound.stream as AudioStreamPolyphonic).polyphony<=32,"independent bounded sound voices")
 	w.sound.enabled=false
 	check(not w.sound.enabled,"mute applies to all feedback")
 	check(w.inventory.stock_total()<=w.inventory.storage_capacity,"polish preserves capacity")

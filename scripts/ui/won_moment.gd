@@ -5,12 +5,17 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const Skills = preload("res://scripts/ui/skills_panel.gd")
 const SECONDS := 1.9
 const COINS := 10
+## A page lies over the screen: it waits so long for it to close, then it is old news.
+const PATIENCE := 20.0
 const CREAM := Color("#fff2cb")
 const GOLD := Color("#f0cd6a")
 const DARK := Color("#16241c")
 const RADIUS := 58.0
 ## Where the coins go: gives a point on the screen.
 var purse: Callable
+## True while a page or a sheet covers the screen.
+var covered: Callable
+var _waited := 0.0
 ## The coins are in.
 signal landed
 var _age := INF
@@ -33,6 +38,7 @@ func play(coins: int, boss: String, goods: Dictionary) -> void:
 	_text = "+%d" % coins if coins > 0 else ""
 	_goods = goods.keys().slice(0, 4).map(func(good): return [Kit.good_texture(str(good)), "+%d" % int(goods[good])])
 	_age = 0.0
+	_waited = 0.0
 	_in = coins <= 0
 	show()
 	set_process(true)
@@ -46,6 +52,11 @@ func stop() -> void:
 	set_process(false)
 
 func _process(delta: float) -> void:
+	if _age == 0.0 and covered.is_valid() and covered.call():
+		_waited += delta
+		if _waited > PATIENCE:
+			stop()
+		return
 	_age += minf(delta, 0.05) # one slow frame does not swallow it
 	if not _in and _age >= 1.25:
 		_in = true
@@ -55,7 +66,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if not playing():
+	if not playing() or _age <= 0.0:
 		return
 	var c := Vector2(size.x * 0.5, size.y * 0.36)
 	var gone := clampf((_age - 1.55) / 0.35, 0.0, 1.0)

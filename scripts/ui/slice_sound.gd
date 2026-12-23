@@ -17,7 +17,7 @@ const FAR := -20.0
 const AGAIN := 80
 ## These come again and again: never twice at quite the same pitch.
 const VARIED := ["gather", "hit", "slash", "shot", "sniper", "splat", "step", "smash", "fire"]
-const VOICES := 16
+const VOICES := 24
 const TONES := 11025
 const NOISES := 22050
 ## kind -> [group, samples a second, gain that brings it to LOUD, layers]. A layer is a tone

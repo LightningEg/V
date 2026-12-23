@@ -361,6 +361,17 @@ func _in_the_game() -> void:
 	check(not moment.playing(), "a loaded game does not finish the old one")
 	heard.call({"type": "raid_over", "won": false, "paid": false, "lost": 2, "coins": 0, "boss": "crusher", "goods": {}})
 	check(not moment.playing(), "nothing to cheer about when they just leave")
+	# Behind an open page it waits for its turn.
+	world.hud._open_page("attack")
+	heard.call({"type": "raid_over", "won": true, "paid": false, "lost": 0, "coins": 11, "boss": "", "goods": {}})
+	for i in 10:
+		await process_frame
+	check(moment.playing() and moment._age == 0.0, "with a page open the moment waits")
+	world.hud.close_menu()
+	for i in 10:
+		await process_frame
+	check(moment._age > 0.0, "and shows when the page closes")
+	moment.stop()
 	# Rewards of a nest: each beside the other and long enough to read.
 	heard.call({"type": "nest_reward", "goods": {"scrap": {"stored": 5, "carried": 1, "cached": 0}, "metal": {"stored": 2, "carried": 0, "cached": 0}}})
 	var shown: Array = range(world.field_feedback.labels.size()).filter(func(i): return world.field_feedback.remaining[i] > 1.0)
