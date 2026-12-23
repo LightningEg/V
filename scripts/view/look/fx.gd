@@ -17,6 +17,23 @@ static func box_mesh() -> Mesh:
 		(_mesh as BoxMesh).size = Vector3.ONE
 	return _mesh
 
+## A cloud of dust: round lumps that swell as they thin out.
+static var _ball: Mesh
+static var _swell: Curve
+static func cloud(parent: Node, pos: Vector3, color: Color, amount: int, size: float, speed: float, life: float) -> void:
+	if _ball == null:
+		var ball := SphereMesh.new()
+		ball.radius = 0.5
+		ball.height = 1.0
+		ball.radial_segments = 7
+		ball.rings = 3
+		_ball = ball
+		_swell = Curve.new()
+		_swell.add_point(Vector2(0.0, 0.35))
+		_swell.add_point(Vector2(0.35, 0.85))
+		_swell.add_point(Vector2(1.0, 1.0))
+	puff(parent, pos, color, amount, size, speed, life, true)
+
 static func material() -> Material:
 	if _mat == null:
 		var m := StandardMaterial3D.new()
@@ -38,7 +55,7 @@ static func _home(parent: Node) -> Node3D:
 		parent.add_child(home)
 	return home
 
-static func puff(parent: Node, pos: Vector3, color: Color, amount: int = 6, size: float = 0.05, speed: float = 0.8, life: float = 0.5) -> void:
+static func puff(parent: Node, pos: Vector3, color: Color, amount: int = 6, size: float = 0.05, speed: float = 0.8, life: float = 0.5, round: bool = false) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
 	var home := _home(parent)
@@ -51,6 +68,11 @@ static func puff(parent: Node, pos: Vector3, color: Color, amount: int = 6, size
 	if p.amount != amount:
 		p.amount = amount
 	p.lifetime = life
+	p.mesh = _ball if round else box_mesh()
+	p.scale_amount_curve = _swell if round else null
+	p.gravity = Vector3(0, 0.25 if round else -2.5, 0)
+	p.damping_min = 1.6 if round else 0.0
+	p.damping_max = 2.4 if round else 0.0
 	p.initial_velocity_min = speed * 0.5
 	p.initial_velocity_max = speed
 	p.scale_amount_min = size * 0.6

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "hero": {"push": 0.55, "stagger": 0.28, "heal_inside": 5.0, "heal_calm": 16.0, "calm_seconds": 3.0, "wake_hp": 50, "wake_wear": 0.1},
+  "hero": {"push": 0.55, "stagger": 0.28, "heal_inside": 5.0, "heal_calm": 16.0, "calm_seconds": 3.0, "wake_hp": 50, "wake_wear": 0.1, "down_seconds": 1.2},
   "people": {"hp": 40, "down_seconds": 20, "keep_alive": 2, "fear": 9.0, "calm": 13.0},
   "weapons": {
     "machete": {"name": "Machete", "icon": "machete", "look": "slash", "damage": 16, "reach": 2.3, "arc": 150, "windup": 0.12, "recover": 0.38, "ammo": 0, "push": 1.0, "wear": 160, "cost": {"metal": 2, "planks": 2}, "guard": false},

@@ -19,7 +19,7 @@ const INFECTED_MATERIALS := {
 	"shadow": "res://assets/materials/shadow.tres",
 }
 ## Each kind of infected has its own skin, so one glance tells the fast from the heavy.
-const INFECTED_TINT := {"walker": Color(1.15, 0.95, 1.5), "runner": Color(1.9, 0.9, 0.8), "brute": Color(0.8, 1.12, 0.6),
+const INFECTED_TINT := {"walker": Color(1.25, 1.05, 1.62), "runner": Color(1.9, 0.9, 0.8), "brute": Color(0.8, 1.12, 0.6),
 	"spitter": Color(0.95, 1.15, 0.5), "looter": Color(1.55, 1.2, 0.95), "crusher": Color(1.0, 0.86, 0.74), "spewer": Color(1.05, 0.5, 0.75)}
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
@@ -282,6 +282,8 @@ func skin(kind: String) -> void:
 	if not _skins.has(kind):
 		var made := (load(INFECTED_MATERIALS["palette"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
 		made.albedo_color = INFECTED_TINT[kind]
+		made.emission_enabled = true # a little light of their own: nobody is a black shape in the shade or at night
+		made.emission = (INFECTED_TINT[kind] as Color).clamp() * 0.11
 		var growth := made.duplicate() as StandardMaterial3D # the lumps on it, a little lighter
 		growth.albedo_color = (INFECTED_TINT[kind] as Color) * 1.4
 		_skins[kind] = [made, growth]
@@ -329,6 +331,60 @@ func play(name: String, speed: float = 1.0) -> void:
 const STRIDES := ["walk", "run", "carry_walk", "carry_run"]
 ## Seconds one clip takes to flow into the next (0.18 for all others).
 const BLENDS := {"idle": 0.25, "idle_shamble": 0.25, "carry_idle": 0.25, "knocked_out": 0.07, "get_up": 0.12, "cheer": 0.2}
+
+## Getting up. A falling body comes to lie behind its feet, the clip of getting up starts over them: the body is moved
+## to where it lay and comes back over its feet as it rises, so nobody slides along the ground or jumps.
+const LAY_BEHIND := 0.52 # of the height
+var _rise_time := -1.0
+var _rise_long := 1.0
+## `skip`: seconds of the clip left out at the start (it only stirs there).
+func get_up(seconds: float, skip: float = 0.7, lay_here: bool = true) -> void:
+	if player == null or not player.has_animation("get_up"):
+		return
+	clip = ""
+	play("get_up", (player.get_animation("get_up").length - skip) / seconds)
+	player.seek(skip, true)
+	_rise_time = 0.0
+	_rise_long = seconds if lay_here else 0.0
+
+func rising() -> bool:
+	return _rise_time >= 0.0
+
+func stop_rising() -> void:
+	_rise_time = -1.0
+
+## Once a frame while it gets up: how far ahead the body goes (for pose_body).
+func rise_step(delta: float) -> float:
+	_rise_time += delta
+	var ahead := 0.0
+	if _rise_long > 0.0:
+		var blend := float(BLENDS["get_up"])
+		ahead = -LAY_BEHIND * RIG_HEIGHT * scale_factor * clampf(_rise_time / blend, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.85, _rise_time / _rise_long))
+	if clip != "get_up" or not player.is_playing():
+		_rise_time = -1.0
+	return ahead
+
+## The round shadow lies under the body, not under the feet: `lying` 0..1, `gone` 0..1 as the body sinks `deep` metres.
+var _spots: Array = []
+var _spot_pose := Vector3(-1, -1, -1)
+func spot_under(lying: float, gone: float = 0.0, deep: float = 0.0) -> void:
+	var pose := Vector3(lying, gone, deep)
+	if pose == _spot_pose:
+		return
+	_spot_pose = pose
+	if _spots.is_empty():
+		_spots = find_children("*_shadow", "MeshInstance3D", true, false)
+	for spot in _spots:
+		spot.position.z = -0.75 * lying
+		spot.position.y = 0.05 + deep / scale_factor
+		var left := 1.0 - gone
+		spot.scale = Vector3(left, 1.0, (1.0 + 0.55 * lying) * left)
+
+## It lies there already (a loaded game): no second fall.
+func lie_at_once() -> void:
+	play("knocked_out")
+	if player != null and clip == "knocked_out":
+		player.seek(player.current_animation_length, true)
 
 ## The body's own movement on top of the clip: leaning into a run or a turn, a lunge, the jolt of a hit.
 ## `lean` forward and `roll` to the left in radians, `ahead` and `up` in metres, `squash` 0..1 (pressed flat).

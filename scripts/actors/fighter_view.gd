@@ -7,6 +7,7 @@ const PeopleLook := preload("res://scripts/view/look/people_look.gd")
 const GearLook := preload("res://scripts/view/look/gear_look.gd")
 const FoeLook := preload("res://scripts/view/look/foe_look.gd")
 const Unit := preload("res://scripts/sim/sim_unit.gd")
+const Combat := preload("res://scripts/sim/sim_combat.gd")
 ## Seconds a fallen one stays on the ground.
 const LIES := 1.6
 ## Seconds a figure walks on after its attack is over, and how long it takes to go.
@@ -45,6 +46,10 @@ var _turned := 0.0      # radians turned a second, smoothed
 var _busy_with := ""    # get_up or cheer, played to the end
 var _busy_left := 0.0
 var _was_down := false
+var _up_again := false
+var _lying := 0.0
+## Seconds a Guard who is down stays down (world_combat.gd).
+var lies_for := 20.0
 # Infected with a special blow (foe_pose.gd): "lob", "slam" or "".
 var _special := ""
 var _part := 0.0
@@ -113,6 +118,9 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 			rotation.y = lerp_angle(rotation.y, atan2(-_slide.x, -_slide.z), 1.0 - exp(-delta * 20.0))
 		if fallen > lies() - 0.5:
 			position.y -= delta * 0.85 * height # sinks away
+		if figure != null:
+			var sunk := maxf(0.0, fallen - lies() + 0.5) * 2.0
+			figure.spot_under(smoothstep(0.1, 0.4, fallen), minf(sunk, 0.98), -position.y)
 		return
 	position = _from.lerp(_to, clampf(part, 0.0, 1.0))
 	if figure == null:
@@ -128,12 +136,29 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 		figure.flash(_white, heavy)
 	_busy_left -= delta
 	if unit.state == "down":
-		figure.play("knocked_out")
-		_was_down = true
-		_busy_left = 0.0
+		if not _was_down:
+			_was_down = true
+			_up_again = false
+			_busy_left = 0.0
+			_lying = 0.0
+			if unit.remaining < lies_for - 1.0:
+				figure.lie_at_once() # a loaded game
+				_lying = 1.0
+		# The last second of it is getting up, where it lies.
+		if unit.remaining - _part * 0.1 <= Combat.RISE:
+			if not _up_again:
+				_up_again = true
+				figure.get_up(maxf(0.2, unit.remaining - _part * 0.1))
+			_lying = maxf(0.0, _lying - delta / Combat.RISE)
+		else:
+			figure.play("knocked_out")
+			_lying = minf(1.0, _lying + delta * 3.0)
+		figure.spot_under(_lying)
 	elif _was_down:
 		_was_down = false
-		perform("get_up", 1.9)
+		figure.stop_rising()
+		figure.spot_under(0.0)
+		_play_idle()
 	elif _pace > 0.35 and (guard or not _knocked()):
 		_busy_left = 0.0
 		_play_walk(_backward())
@@ -224,7 +249,7 @@ func _pose_whole(delta: float, turning: float) -> void:
 	var hit := _jolt * _jolt
 	_shape[0] = lean - hit * (0.06 if heavy else 0.16)
 	_shape[1] = roll
-	_shape[2] = ahead - hit * 0.08
+	_shape[2] = ahead - hit * 0.08 + (figure.rise_step(delta) if figure.rising() else 0.0)
 	_shape[3] = hit * (0.05 if heavy else 0.12) + _press
 	_shape[4] = _up
 	figure.pose_body(_shape[0], _shape[1], _shape[2], _shape[3], _shape[4])

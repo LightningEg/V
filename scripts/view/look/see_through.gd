@@ -1,5 +1,6 @@
 extends RefCounted
-## The building the hero is in or behind is drawn see-through, so the player never loses him. View only.
+## The building the hero is in or behind is drawn see-through, so the player never loses him; in a fight also the ones
+## that hide the nearest attackers. (Trees: resource_field_view.gd.) View only.
 ## GL Compatibility ignores GeometryInstance3D.transparency, so the meshes borrow a transparent copy of
 ## their (shared) materials; there are only about eight of those in the whole game.
 const ALPHA := 0.28
@@ -10,10 +11,11 @@ const LEAN := 0.84
 const LOW := 1.3
 static var _copies := {} # material -> its transparent copy
 
+## Seconds something stays see-through after an attacker has come out from behind it: no flicker.
+const HOLD := 0.7
 var _rows: Array = []    # [ground that hides the hero: Rect2, roots: Array]
 var _key: Array = []
-var _shown: Array = []   # the roots drawn see-through now
-var _kept: Array = []    # [mesh, override, [surface overrides]]
+var _shown: Dictionary = {} # number of a row -> {kept: Array, until: seconds, -1 = as long as the hero is there}
 
 ## The ground on which a building of this height hides the hero (the camera looks north, toward -Z).
 static func hides(rect: Rect2, height: float) -> Rect2:
@@ -31,28 +33,54 @@ func reset() -> void:
 	_rows.clear()
 	_key = []
 
-## Every frame; it only looks again when the hero moved a quarter metre.
-func follow(at: Vector3, map_open: bool) -> void:
+## Every frame; it only looks again when the hero or one of the attackers (`foes`) moved a quarter metre.
+func follow(at: Vector3, map_open: bool, foes: Array = []) -> void:
 	var p := Vector2(at.x, at.z)
 	var key := [(p * 4.0).round(), _rows.size(), map_open]
-	if key == _key:
+	for foe in foes:
+		key.append(Vector2i(roundi(foe.x * 4.0), roundi(foe.z * 4.0)))
+	var holding := false
+	for i in _shown:
+		holding = holding or _shown[i]["until"] >= 0.0
+	if key == _key and not holding:
 		return
 	_key = key
-	var best: Array = []
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	var hero := -1 if map_open else _row_over(p)
+	var wanted := {}
+	if hero >= 0:
+		wanted[hero] = -1.0
+	if not map_open:
+		for foe in foes:
+			var i := _row_over(Vector2(foe.x, foe.z))
+			if i >= 0 and not wanted.has(i):
+				wanted[i] = now + HOLD
+	for i in _shown.keys():
+		var until: float = _shown[i]["until"]
+		if not wanted.has(i) and (map_open or until < now):
+			_restore(i)
+	for i in wanted:
+		if not _shown.has(i):
+			_shown[i] = {"kept": _fade(_rows[i][1]), "until": -1.0}
+		_shown[i]["until"] = wanted[i]
+
+func _row_over(p: Vector2) -> int:
+	var best := -1
 	var near := INF
-	for row in _rows:
-		if not map_open and row[0].has_point(p):
-			var d: float = p.distance_to(row[0].get_center())
+	for i in _rows.size():
+		if _rows[i][0].has_point(p):
+			var d: float = p.distance_to(_rows[i][0].get_center())
 			if d < near:
 				near = d
-				best = row[1]
-	_show(best)
+				best = i
+	return best
 
 func _show(roots: Array) -> void:
-	if roots == _shown:
-		return
 	_clear()
-	_shown = roots
+	_shown[-1] = {"kept": _fade(roots), "until": -1.0}
+
+func _fade(roots: Array) -> Array:
+	var kept: Array = []
 	for root in roots:
 		if not is_instance_valid(root):
 			continue
@@ -60,13 +88,14 @@ func _show(roots: Array) -> void:
 		if root is MeshInstance3D:
 			meshes.append(root)
 		for mesh in meshes:
-			_ghost(mesh)
+			_ghost(mesh, kept)
+	return kept
 
-func _ghost(mesh: MeshInstance3D) -> void:
+func _ghost(mesh: MeshInstance3D, kept: Array) -> void:
 	var own: Array = []
 	for i in mesh.get_surface_override_material_count():
 		own.append(mesh.get_surface_override_material(i))
-	_kept.append([mesh, mesh.material_override, own])
+	kept.append([mesh, mesh.material_override, own])
 	if mesh.material_override != null:
 		mesh.material_override = _copy(mesh.material_override)
 	else:
@@ -74,13 +103,16 @@ func _ghost(mesh: MeshInstance3D) -> void:
 			mesh.set_surface_override_material(i, _copy(mesh.get_active_material(i)))
 
 func _clear() -> void:
-	for row in _kept:
+	for i in _shown.keys():
+		_restore(i)
+
+func _restore(index: int) -> void:
+	for row in _shown[index]["kept"]:
 		if is_instance_valid(row[0]):
 			row[0].material_override = row[1]
 			for i in row[2].size():
 				row[0].set_surface_override_material(i, row[2][i])
-	_kept.clear()
-	_shown = []
+	_shown.erase(index)
 
 static func _copy(from: Material) -> Material:
 	if not from is BaseMaterial3D:

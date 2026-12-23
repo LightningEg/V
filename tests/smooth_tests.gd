@@ -316,7 +316,7 @@ func _movements(_sim) -> void:
 	sim.combat._ruin(b)
 	world._apply_sim_events()
 	check(is_instance_valid(group) and group.get_parent() == combat.fighters_root and combat._building_group(b["anchor"]) == null, "a destroyed one is out of the town at once, its picture falls")
-	await _play(1.4)
+	await _play(1.9) # the fall, then its plan grows there
 	check(not is_instance_valid(group) and combat._moving.is_empty() and combat._ruins.is_empty() and combat.fighters_root.get_child_count() <= children, "and is gone after that")
 	# The tree nearest to the hero: a blow shakes it, the last piece fells it.
 	var hero: Vector3 = sim.hero.position

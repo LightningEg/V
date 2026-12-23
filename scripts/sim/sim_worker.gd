@@ -528,8 +528,10 @@ func casualty(status: String) -> void:
 	elapsed=0.0
 	state=status
 	# Wounded cargo stays attached to its owner. Dead candidates must have no cargo.
-	# A building may stand on the home spot by now: nobody is put down inside it.
-	position=home if settlement==null else settlement.open_point_near(home)
+	# Whoever is hurt lies where they fell, on ground they can walk away from. A dead one leaves the place: something may
+	# be built there, and their place in the town is given to somebody else. A building may stand on the home spot by now.
+	var spot:=home if status=="dead" else position
+	position=spot if settlement==null else settlement.open_point_near(spot)
 
 func recover_health() -> void:
 	health_status="healthy"

@@ -45,6 +45,9 @@ func show_boss(row: Dictionary, delta: float) -> void:
 	_shown = move_toward(_shown, 0.0 if row.is_empty() else 1.0, delta * (1.6 if row.is_empty() else 4.0))
 	_paper.queue_redraw()
 
+func boss_shown() -> bool:
+	return _shown > 0.0
+
 func _draw_boss() -> void:
 	if _font == null:
 		_font = _paper.get_theme_default_font()
@@ -63,17 +66,32 @@ func _draw_boss() -> void:
 	_paper.draw_circle(Vector2(box.position.x - 14.0, box.get_center().y - 2.0), 17.0, Color(0.05, 0.07, 0.06, 0.9 * _shown))
 	_paper.draw_texture_rect(SKULL, Rect2(box.position.x - 26.0, box.get_center().y - 14.0, 24.0, 24.0), false, Color("#ff9a86") * see)
 
+## Marks at the edge for attackers off the picture, and the dark moment between falling and waking at HQ.
+const EdgeMarks := preload("res://scripts/world/edge_marks.gd")
+var marks := EdgeMarks.new()
+var _dark := 0.0
+func show_dark(value: float) -> void:
+	if value != _dark:
+		_dark = value
+		_paper.queue_redraw()
+
 var _had := false
-func show_rows(list: Array, view: Camera3D) -> void:
+func show_rows(list: Array, view: Camera3D, always: bool = false) -> void:
 	rows = list
 	camera = view
-	if not rows.is_empty() or _had:
+	if not rows.is_empty() or _had or always:
 		_paper.queue_redraw()
-	_had = not rows.is_empty()
+	_had = not rows.is_empty() or always
 
 func _draw_bars() -> void:
+	_draw_rows()
+	if _dark > 0.0:
+		_paper.draw_rect(Rect2(Vector2.ZERO, _paper.size), Color(0.02, 0.03, 0.03, _dark))
 	if _shown > 0.0:
 		_draw_boss()
+	marks.draw(_paper)
+
+func _draw_rows() -> void:
 	if camera == null:
 		return
 	for row in rows:

@@ -7,6 +7,7 @@ const SimWorker=preload("res://scripts/sim/sim_worker.gd")
 const ActorModel=preload("res://scripts/view/actor_model.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
+const RISE := 1.0 # as in sim_combat.gd
 var sim: SimWorker = SimWorker.new()
 var settlement: Settlement:
 	get: return sim.settlement
@@ -188,6 +189,8 @@ func _pose_figure(delta: float=0.0) -> void:
 		var name:="idle"
 		var speed:=1.0
 		if health_status!="healthy":
+			if _figure_lies(delta):
+				return
 			name="knocked_out"
 		elif (moved>0.0001 and (_at_wall==Vector3.INF or ground_speed>0.35)) or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
 			var loco: Array=view.locomotion(ground_speed,carrying)
@@ -211,17 +214,88 @@ func _pose_figure(delta: float=0.0) -> void:
 				view.face_direction(_idle_way)
 		if _at_wall != Vector3.INF and moved<=0.002:
 			view.face_direction(_at_wall)
+		if _lies>=0.0:
+			_stands_again()
 		if delta>0.0: # turns instead of snapping round, and leans a little into the way and the turn
 			var turn: float=angle_difference(was,view.rotation.y)*(1.0-exp(-delta*12.0))
 			view.rotation.y=was+turn
 			_lean=lerpf(_lean,clampf(ground_speed*0.03,0.0,0.12) if name.contains("walk") or name.contains("run") else 0.0,1.0-exp(-delta*8.0))
 			_roll=lerpf(_roll,clampf(-turn/delta*0.02,-0.14,0.14) if _lean>0.02 else 0.0,1.0-exp(-delta*8.0))
+			_jolt=maxf(0.0,_jolt-delta*5.0)
 			if view.awake:
-				view.pose_body(_lean,_roll)
+				var hit:=_jolt*_jolt
+				view.pose_body(_lean-hit*0.16,_roll,-hit*0.08,hit*0.12)
 		view.play(name,speed)
 	else:
 		Art.pose(_figure, _shown)
 
+## Struck down: falls away from the blow, lies there and gets up in the same place in the last second (sim_combat.gd).
+## `down_left` is kept by world_combat.gd, INF when nobody knows how long (then they just lie there).
+var down_left:=INF
+var _lies:=-1.0 # 0..1 on the way down, -1 on the feet
+var _up_again:=false
+var _from:=Vector3.INF
+func _figure_lies(delta: float) -> bool:
+	var view:=_figure as ActorModel
+	if _lies<0.0:
+		_lies=0.0
+		_up_again=false
+		_lean=0.0
+		_roll=0.0
+		view.stop_rising()
+		view.pose_body(0.0,0.0)
+		view.arms().stop()
+		if _from!=Vector3.INF:
+			view.face_direction(_from-_shown)
+		else: # a loaded game: it happened long ago
+			view.lie_at_once()
+			_lies=1.0
+	if down_left<=RISE and not _up_again:
+		_up_again=true
+		view.get_up(maxf(0.2,down_left))
+	if not _up_again:
+		_lies=minf(1.0,_lies+delta*3.0)
+		view.play("knocked_out")
+	else:
+		_lies=maxf(0.0,_lies-delta/RISE)
+		if view.rising():
+			view.pose_body(0.0,0.0,view.rise_step(delta))
+	view.spot_under(_lies)
+	return true
+
+func _stands_again() -> void:
+	_lies=-1.0
+	_from=Vector3.INF
+	down_left=INF
+	var view:=_figure as ActorModel
+	view.stop_rising()
+	view.spot_under(0.0)
+
+## A blow: gives way to it, white for a blink. `from` INF: nobody knows from where.
+func hurt(from: Vector3) -> void:
+	_from=from
+	if not _figure is ActorModel or not visible:
+		return
+	var view:=_figure as ActorModel
+	var way:=sim.position-from if from.is_finite() else Vector3.BACK
+	if health_status=="healthy" and view.arms()!=null:
+		view.arms().flinch(way.rotated(Vector3.UP,-view.rotation.y),1.0)
+	_jolt=1.0
+	_flash=0.1
+	view.flash(true)
+
+## Dead out there: the sim has let go of them, the picture lies there for a moment and then goes into the ground.
+var _dying:=-1.0
+const LIES_DEAD:=2.4
+func dies(at: Vector3) -> void:
+	if not _figure is ActorModel:
+		return
+	_dying=0.0
+	_shown=at
+	_refresh()
+
+var _jolt:=0.0
+var _flash:=0.0
 var _lean:=0.0
 var _roll:=0.0
 var _cheer:=0.0
@@ -231,6 +305,22 @@ func cheer(seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	if _figure == null:
+		return
+	if _flash > 0.0:
+		_flash -= delta
+		if _flash <= 0.0:
+			(_figure as ActorModel).flash(false)
+	if _dying >= 0.0:
+		_dying += delta
+		if _dying > LIES_DEAD or health_status != "dead":
+			_dying = -1.0
+			_figure.position.y = 0.0
+			_stands_again()
+			_refresh()
+			return
+		_figure.position = Vector3(_shown.x - position.x, -maxf(0.0, _dying - LIES_DEAD + 0.6) * 1.2, _shown.z - position.z)
+		_figure_lies(delta)
+		(_figure as ActorModel).spot_under(_lies, clampf((_dying - LIES_DEAD + 0.6) / 0.6, 0.0, 0.98), -_figure.position.y)
 		return
 	if not visible: # inside a house
 		_shown = sim.position
@@ -341,7 +431,7 @@ func _refresh() -> void:
 	if _label == null:
 		return
 	# In a fight people run into the nearest house or the HQ: nobody sees them there.
-	visible=health_status!="dead" and not sim.away and not sim.sheltered
+	visible=(health_status!="dead" or _dying>=0.0) and not sim.away and not sim.sheltered
 	_label.visible = _selected or health_status == "injured"
 	var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
 	_label.text = "%s · injured" % display_name if health_status == "injured" else display_name

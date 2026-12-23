@@ -93,6 +93,75 @@ static func _berries() -> Mesh:
 		k.block(Vector3(cos(a) * r, -0.02 - 0.75 * r * r, sin(a) * r), Vector3(0.1, 0.1, 0.1), Color("#d4526b") if i % 3 else Color("#e8836f"), a)
 	return k.commit()
 
+## In a fight a tree that hides somebody important is drawn see-through: its place in the MultiMesh is emptied and a
+## copy of the whole tree stands there meanwhile (one draw call each, a few at the most, kept and used again).
+const GHOSTS := 4
+const GHOST_ALPHA := 0.26
+const GHOST_HOLD := 0.7
+## The ground north of a tree that its crown covers at the camera's pitch.
+const COVERS := Rect2(-0.8, -2.7, 1.6, 2.8)
+var _ghosts: Dictionary = {} # node id -> {node, until}
+var _idle_ghosts: Array = []
+static var _whole: Mesh
+
+func show_through(points: Array) -> void:
+	if points.is_empty() and _ghosts.is_empty():
+		return
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	for id in _alive if not points.is_empty() else {}:
+		var foot: Vector3 = _where[id][0][2].origin
+		for p in points:
+			var x: float = p.x - foot.x
+			if absf(x) < 0.8 and COVERS.has_point(Vector2(x, p.z - foot.z)):
+				if not _ghosts.has(id) and _ghosts.size() < GHOSTS:
+					_ghosts[id] = {"node": _ghost(id), "until": 0.0}
+				if _ghosts.has(id):
+					_ghosts[id]["until"] = now + GHOST_HOLD
+				break
+	for id in _ghosts.keys():
+		if float(_ghosts[id]["until"]) < now:
+			_unghost(id)
+
+func _ghost(id: String) -> MeshInstance3D:
+	if _whole == null:
+		var k := MeshKit.new()
+		k.cylinder(Transform3D(Basis(), Vector3(0, 0.6, 0)), 0.22, 0.17, 1.2, Pal.snap(Color("#765039")), 6)
+		k.cylinder(Transform3D(Basis(), Vector3(0, 1.85, 0)), 0.86, 0.02, 1.7, Pal.snap(Color("#48694d")), 7)
+		k.cylinder(Transform3D(Basis(), Vector3(0, 2.6, 0)), 0.62, 0.02, 1.15, Pal.snap(Color("#6d8d59")), 7)
+		_whole = k.commit()
+	var node: MeshInstance3D = _idle_ghosts.pop_back() if not _idle_ghosts.is_empty() else null
+	if node == null:
+		node = MeshInstance3D.new()
+		node.mesh = _whole
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 1.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		node.material_override = mat
+		add_child(node)
+	var trunk: Transform3D = _where[id][0][2]
+	node.transform = Transform3D(trunk.basis, Vector3(trunk.origin.x, 0, trunk.origin.z))
+	(node.material_override as StandardMaterial3D).albedo_color.a = 1.0
+	node.show()
+	_empty(id)
+	return node
+
+## Its trunk and crown are not drawn while the copy stands there.
+func _empty(id: String) -> void:
+	for row in _where[id]:
+		(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+
+func _unghost(id: String) -> void:
+	var node: MeshInstance3D = _ghosts[id]["node"]
+	node.hide()
+	_idle_ghosts.append(node)
+	_ghosts.erase(id)
+	if _alive.has(id) and _where.has(id):
+		for row in _where[id]:
+			(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], row[2])
+
 ## Redraw when the node set changed (cheap check; call every frame).
 func refresh(sim) -> void:
 	if sim == null or sim.fields == null:
@@ -161,6 +230,11 @@ func refresh(sim) -> void:
 	for id in _where:
 		for row in _where[id]:
 			row.append(per_part[row[0]][row[1]])
+	for id in _ghosts.keys():
+		if _alive.has(id):
+			_empty(id)
+		else:
+			_unghost(id)
 
 ## A blow with an axe, a pick or a hand: the whole thing shakes for a moment.
 func hit(id: String) -> void:
@@ -177,12 +251,16 @@ static func shaken(still: Transform3D, left: float) -> Transform3D:
 
 ## Moves what was hit or is falling (every frame, next to nothing when all is still).
 func animate(delta: float) -> void:
+	for id in _ghosts:
+		var mat := _ghosts[id]["node"].material_override as StandardMaterial3D
+		if mat.albedo_color.a > GHOST_ALPHA:
+			mat.albedo_color.a = maxf(GHOST_ALPHA, mat.albedo_color.a - delta * 5.0)
 	for id in _shaking.keys():
 		var left: float = _shaking[id] - delta
 		_shaking[id] = left
 		if left <= 0.0:
 			_shaking.erase(id)
-		if not _where.has(id):
+		if not _where.has(id) or _ghosts.has(id):
 			continue
 		for row in _where[id]:
 			(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], shaken(row[2], left))

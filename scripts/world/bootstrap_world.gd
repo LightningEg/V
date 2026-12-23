@@ -649,7 +649,7 @@ func _process(delta: float) -> void:
 		if not paused_game:
 			player.sync_view(sim.step_progress_seconds(), delta)
 			combat.frame(delta)
-			see_through.follow(player.global_position, overview.active)
+			see_through.follow(player.global_position, overview.active, combat.near_foes)
 		_update_camera(delta)
 		hud.mini_map.follow(player.global_position, player.facing)
 		if build_mode.active:
@@ -2735,6 +2735,7 @@ func _rebuild_sites() -> void:
 		var group:=Node3D.new()
 		group.name=item["id"]
 		site_root.add_child(group)
+		combat.hold_back(group,item["anchor"],center)
 		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
 		if not item.get("upgrade",false):
 			# Construction-frame model (scaffold + partial structure) when the art pipeline provides one.
@@ -2767,6 +2768,7 @@ func _add_plan_views() -> void:
 		var group := Node3D.new()
 		group.name = "Plan_" + str(item["id"])
 		site_root.add_child(group)
+		combat.hold_back(group, item["anchor"], center)
 		var model := BuildingModel.create(group, kind, 1, rect, Vector3(center.x, 0, rect.end.y), _building_cells(kind))
 		var height: float = BUILDING_LOOK.get(kind, BUILDING_LOOK["_default"])["height"]
 		if model == null:
