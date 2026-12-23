@@ -12,6 +12,7 @@ const WallRuns = preload("res://scripts/view/look/wall_runs.gd")
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
 const Bars = preload("res://scripts/world/combat_bars.gd")
+const RaiderCampLook = preload("res://scripts/view/look/raider_camp_look.gd")
 const NestCard = preload("res://scripts/ui/nest_card.gd")
 const NestLook = preload("res://scripts/view/look/nest_look.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
@@ -81,6 +82,9 @@ func reset() -> void:
 	for unit in _views:
 		_views[unit].queue_free()
 	_views = {}
+	for id in _camps:
+		_camps[id]["node"].queue_free()
+	_camps = {}
 	for anchor in _towers:
 		_drop_tower(anchor)
 	_towers = {}
@@ -458,7 +462,7 @@ func _sync_fighters() -> void:
 	var there := {}
 	_missing = []
 	for guard in [true, false]:
-		for unit in (sim.guards.units if guard else sim.raids.units):
+		for unit in (sim.guards.units if guard else sim.raids.units + _raiders()):
 			there[unit] = true
 			if not _views.has(unit) and (guard or unit.is_alive()):
 				_missing.append([unit, guard])
@@ -471,6 +475,28 @@ func _sync_fighters() -> void:
 		# Dismissed guards go, dead ones lie down first; when an attack is over the rest walk off (view only).
 		if view.fallen < 0.0 and view.leaving < 0.0 and unit.is_alive() and not there.has(unit):
 			view.walk_off(unit.home - unit.position if not view.guard else unit.position - Settlement.HQ)
+
+## Village -> the camp that stands on its road; made when the fog is off it or people know of it.
+var _camps: Dictionary = {}
+
+func _raiders() -> Array:
+	var out: Array = []
+	for id in _camps.keys():
+		if not sim.roads.camps.has(id) or not is_same(sim.roads.camps[id]["enemies"], _camps[id]["of"]):
+			_camps[id]["node"].queue_free()
+			_camps.erase(id)
+	for id in sim.roads.camps:
+		var camp: Dictionary = sim.roads.camps[id]
+		if not _camps.has(id):
+			if not camp["seen"] and _far(camp["center"]) > 26.0:
+				continue
+			var node := Node3D.new()
+			node.name = "Raiders_" + str(id)
+			fighters_root.add_child(node)
+			RaiderCampLook.build(node, camp["center"], fposmod(camp["center"].x * 0.7, 1.6) - 0.8)
+			_camps[id] = {"node": node, "of": camp["enemies"]}
+		out += camp["enemies"]
+	return out
 
 func view_of_guard(id: int) -> FighterView:
 	for unit in _views:
@@ -980,6 +1006,23 @@ func apply_event(event: Dictionary) -> bool:
 			for side in event["sides"]:
 				parts.append("%d from the %s" % [int(event["sides"][side]), side_text(side)])
 			world.hud.toast.push_urgent(" · ".join(parts), "⚔")
+		"robbed":
+			world.recruits[int(event["worker"])].hurt(event["from"])
+			_show_goods(event["goods"], "−", event["position"], LOST)
+			world.hud.toast.push_urgent("Raiders took %s. Road to %s closed" % [_goods_text(event["goods"]), sim.neighbors.stop_name(str(event["id"]))], "⚔", "road:%s" % event["id"])
+			world.sound.feedback("hurt")
+			world._save_soon()
+		"raiders_seen":
+			world.hud.toast.push_urgent("Raiders on the road to %s" % sim.neighbors.stop_name(str(event["id"])), "⚔", "road:%s" % event["id"])
+			world.sound.feedback("call")
+		"road_open":
+			world.hud.toast.dismiss_key("road:%s" % event["id"])
+			var got: Dictionary = event["back"].duplicate()
+			for good in event["goods"]:
+				got[good] = int(got.get(good, 0)) + int(event["goods"][good])
+			world.hud.toast.push_urgent("Road to %s is free%s" % [sim.neighbors.stop_name(str(event["id"])), " · +%d coins" % int(event["coins"]) if int(event["coins"]) > 0 else ""], "✦", "", got)
+			world.sound.feedback("complete")
+			world._save_soon()
 		"band_beaten":
 			if int(event["coins"]) > 0:
 				world.field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), event["position"], Kit.COIN, Kit.COIN)

@@ -36,6 +36,36 @@
       "sells": {"food": {"target": 40, "per_day": 12}, "water": {"target": 30, "per_day": 10}, "medicine": {"target": 8, "per_day": 2}},
       "wants": {"planks": {"target": 35, "per_day": 18}, "tools": {"target": 5, "per_day": 1}, "fuel": {"target": 24, "per_day": 11}, "furniture": {"target": 5, "per_day": 1}},
       "blueprints": {}
+    },
+    {
+      "id": "stonewatch", "type": "quarry", "depth": 2,
+      "name": "Stonewatch",
+      "trait": "Stone and scrap, far out",
+      "region": "open",
+      "pitch": "Sells scrap, stone and bricks. Pays well for bread, tools and clothes.",
+      "sells": {"scrap": {"target": 60, "per_day": 20}, "stone": {"target": 40, "per_day": 10}, "bricks": {"target": 16, "per_day": 4}},
+      "wants": {"food": {"target": 40, "per_day": 18}, "bread": {"target": 24, "per_day": 8}, "planks": {"target": 28, "per_day": 12}, "tools": {"target": 6, "per_day": 1}, "clothes": {"target": 6, "per_day": 1}},
+      "blueprints": {}
+    },
+    {
+      "id": "highfort", "type": "fort", "depth": 3,
+      "name": "Highfort",
+      "trait": "Soldiers at the edge of the map",
+      "region": "open",
+      "pitch": "Sells metal, medicine and tools. Pays best for clothes, steel and components.",
+      "sells": {"medicine": {"target": 14, "per_day": 3}, "metal": {"target": 16, "per_day": 4}, "tools": {"target": 6, "per_day": 1}},
+      "wants": {"food": {"target": 50, "per_day": 22}, "bread": {"target": 30, "per_day": 10}, "clothes": {"target": 8, "per_day": 2}, "steel": {"target": 8, "per_day": 2}, "components": {"target": 8, "per_day": 2}},
+      "blueprints": {}
+    },
+    {
+      "id": "lastport", "type": "fort", "depth": 3,
+      "name": "Lastport",
+      "trait": "The richest town, and the furthest",
+      "region": "open",
+      "pitch": "Sells scrap, fuel and metal. Pays best for furniture, cloth and medicine.",
+      "sells": {"scrap": {"target": 70, "per_day": 24}, "fuel": {"target": 24, "per_day": 6}, "metal": {"target": 14, "per_day": 3}},
+      "wants": {"furniture": {"target": 8, "per_day": 2}, "cloth": {"target": 20, "per_day": 6}, "medicine": {"target": 14, "per_day": 4}, "planks": {"target": 40, "per_day": 18}, "bricks": {"target": 24, "per_day": 8}, "steel": {"target": 8, "per_day": 2}},
+      "blueprints": {}
     }
   ]
 }

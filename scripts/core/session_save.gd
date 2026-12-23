@@ -31,6 +31,7 @@ const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer=preload("res://scripts/sim/sim_dealer.gd")
+const Roads=preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
@@ -112,6 +113,9 @@ static func capture(world) -> Dictionary:
 	var run_land: Dictionary=world.sim.land.snapshot()
 	if not run_land.is_empty():
 		data["run_land"]=run_land
+	var roads: Dictionary=world.sim.roads.snapshot()
+	if not roads.is_empty():
+		data["roads"]=roads
 	var trips: Dictionary=world.sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
@@ -1021,6 +1025,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		_migrate_v21(neighbor_record,fog)
 	if source_schema<22 and not _migrate_v22(data,neighbor_record,neighbor_data):
 		return {}
+	_add_far_towns(data,neighbor_record,cfg)
 	data["neighbors"]=neighbor_record
 	# V2 (schema 26): frontier, Market lists, army, expeditions and automatic jobs. Older saves start
 	# with none of them (and manual jobs, as they were played).
@@ -1276,6 +1281,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		return {}
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
 		return {}
+	if not Roads.valid_data(data.get("roads",{}),neighbor_record["places"],cfg["content"]["combat"]["enemies"]):
+		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}
 	var on_carts:=Carts.protected_in(data["carts"])
@@ -1433,6 +1440,30 @@ static func has_checkpoint_files(path: String) -> bool:
 ## The valley grew by one ring (2026-12-23), so land of the frontier that an older game knew beyond the edge is walkable
 ## now. What was scouted there is seen, what was cleared has no nest, a holding is paid back with what waited on it.
 ## `data` is a copy whenever there is something to move. Anything odd is left for the checks that follow.
+## Towns in the rim (2026-12-23) for a game from before them: on land nobody owns, with no nest and nobody on it.
+static func _add_far_towns(data: Dictionary,neighbors: Dictionary,cfg: Dictionary) -> void:
+	var taken: Array=[]
+	for s in data.get("land",[]) if data.get("land") is Array else []:
+		if s is Vector2i:
+			for y in range(-1,2):
+				for x in range(-1,2):
+					taken.append(s+Vector2i(x,y))
+	if data.get("nests") is Dictionary and data["nests"].get("nests") is Array:
+		for row in data["nests"]["nests"]:
+			if row is Dictionary and row.get("section") is Vector2i:
+				taken.append(row["section"])
+	var run_land: Variant=data.get("run_land",{})
+	if run_land is Dictionary and run_land.get("places") is Array:
+		for place in run_land["places"]:
+			if place is Dictionary and place.get("cell") is Vector2i:
+				taken.append(Vector2i(floori(place["cell"].x/8.0),floori(place["cell"].y/8.0)))
+	var there: Array=data["workers"].duplicate() if data.get("workers") is Array else []
+	there.append(data.get("player",{}))
+	for row in there:
+		if row is Dictionary and row.get("position") is Vector3 and row["position"].is_finite():
+			taken.append(Valley.section_at(row["position"]))
+	Neighbors.add_far(neighbors,cfg["content"]["neighbors"],cfg["content"]["trade"],taken)
+
 static func _widen_valley(data: Dictionary,cfg: Dictionary) -> void:
 	var v2: Variant=data.get("v2")
 	if not v2 is Dictionary or not v2.get("frontier") is Dictionary or not data.get("fog",[]) is Array or not data.get("neighbors") is Dictionary:

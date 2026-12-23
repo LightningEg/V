@@ -2,6 +2,7 @@ extends RefCounted
 ## Card models (M2-07/M2-08): what the selection card shows, built from sim snapshots only. Each function
 ## returns the model scripts/ui/components/card.gd renders; none of them changes the game.
 ## First page: what you would tap for. The rest waits behind More.
+const RoadCard = preload("res://scripts/ui/road_card.gd")
 const Content = preload("res://scripts/core/content.gd")
 const WhyChain = preload("res://scripts/ui/why_chain.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
@@ -439,6 +440,7 @@ static func village(world, id: String) -> Dictionary:
 	if not order.is_empty():
 		model["order"] = {"lines": order["lines"].map(func(l): return {"good": str(l["good"]), "text": "%d/%d" % [int(l["done"]), int(l["need"])]}), "coins": int(order["coins"])}
 	if opened:
+		RoadCard.add_to(model, world.sim.roads.row(id))
 		model["buttons"].append({"id": "trade", "caption": "Trade", "primary": true})
 	return model
 

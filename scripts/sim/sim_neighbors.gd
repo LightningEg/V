@@ -126,6 +126,8 @@ static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = n
 	var hq := Valley.section_center(Vector2i(1, 1))
 	var far := float(neighbor_data.get("min_distance", 30))
 	for n in neighbor_data["neighbors"]:
+		if n.has("depth"):
+			continue
 		var pool: Array = []
 		for s in Valley.old_sections():
 			if Valley.is_home(s) or (str(Valley.OUTER[s][1]) if land == null else land.type_of(s)) != str(n["region"]):
@@ -149,7 +151,45 @@ static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = n
 		if picked.x == 99 and not pool.is_empty():
 			picked = pool[0]
 		out[str(n["id"])] = picked
+	out.merge(choose_far(neighbor_data, seed_value, out.values(), out.values()))
 	return out
+
+## The rich towns in the rim (data "depth": the belt they stand in), id -> section. Drawn apart from the old ones, so
+## those stay where they were. `taken`: lands they cannot have; `towns`: lands of the villages there are, to keep away
+## from. One without room is left out.
+static func choose_far(neighbor_data: Dictionary, seed_value: int, taken: Array, towns: Array, known: Array = []) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "far neighbors"])
+	var out := {}
+	taken = taken.duplicate()
+	towns = towns.duplicate()
+	for n in neighbor_data["neighbors"]:
+		if not n.has("depth") or known.has(str(n["id"])):
+			continue
+		var pool: Array = Valley.all_sections().filter(func(s): return Valley.depth(s) == int(n["depth"]) and not taken.has(s))
+		if pool.is_empty():
+			continue
+		# The three with most room round them, one of those by lot.
+		var room := func(s: Vector2i) -> float:
+			var least := 999.0
+			for other in towns:
+				least = minf(least, Vector2(s - other).length())
+			return least
+		pool.sort_custom(func(a, b): return [-room.call(a), a] < [-room.call(b), b])
+		var picked: Vector2i = pool[rng.randi_range(0, mini(5, pool.size() - 1))]
+		out[str(n["id"])] = picked
+		taken.append(picked)
+		towns.append(picked)
+	return out
+
+## A game from before the far towns gets them on lands nobody has touched. Changes the saved record.
+static func add_far(record: Dictionary, neighbor_data: Dictionary, trade_data: Dictionary, taken: Array) -> void:
+	if not record.get("places") is Dictionary:
+		return
+	var towns: Array = sections_of(record).values()
+	var fresh := choose_far(neighbor_data, 1, taken + towns, towns, record["places"].keys())
+	for id in fresh:
+		record["places"][id] = {"section": fresh[id], "stock": start_stock(effective_def(base_def(neighbor_data, trade_data, id, {}), trade_data, 1))}
 
 static func footprint(neighbor_data: Dictionary, section: Vector2i) -> Rect2:
 	var c := Valley.section_center(section)
@@ -193,6 +233,8 @@ func setup_places(sections: Dictionary) -> void:
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
+		if not sections.has(id):
+			continue
 		places[id] = {"section": sections[id], "stock": start_stock(def(id))}
 		order.append(id)
 	block_ground(sim.settlement, data, sections)
@@ -352,7 +394,18 @@ func _got_now() -> Dictionary:
 	return out
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * float(def(id).get("pay", 1.0)))
+	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id))
+
+## What this village pays compared with others: its type, and more the further out it lies (sim_roads.gd).
+func pay(id: String) -> float:
+	var far := 1.0
+	if places.has(id) and is_valley(id) and trade.has("roads"):
+		far = float(trade["roads"]["pay"][danger(id) - 1])
+	return far * float(def(id).get("pay", 1.0))
+
+## How dangerous the way there is, 1..3: the skulls of the land it stands on.
+func danger(id: String) -> int:
+	return clampi(Valley.depth(places[id]["section"]), 1, 3) if places.has(id) and is_valley(id) else 1
 
 func buy_price(id: String, good: String) -> int:
 	return buy_price_at(id, good, int(places[id]["stock"].get(good, 0)))
@@ -1123,7 +1176,9 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 		return {}
 	var out := {}
 	for n in neighbor_data["neighbors"]:
-		out[str(n["id"])] = {}
+		# A far town may be missing: an older game, or no land was left for it.
+		if not n.has("depth") or not record.get("places") is Dictionary or record["places"].has(str(n["id"])):
+			out[str(n["id"])] = {}
 	for id in fr:
 		var row: Variant = fr[id]
 		if not id is String or out.has(id) or Frontier.village_section(id) == Vector2i.MAX or not row is Dictionary:
@@ -1270,7 +1325,8 @@ func restore(record: Dictionary) -> bool:
 	_ebb_step = -1
 	var ids: Array = []
 	for n in data["neighbors"]:
-		ids.append(str(n["id"]))
+		if record["places"].has(str(n["id"])):
+			ids.append(str(n["id"]))
 	var fids: Array = frontier.keys()
 	fids.sort()
 	ids.append_array(fids)

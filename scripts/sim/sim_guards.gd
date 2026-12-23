@@ -145,12 +145,16 @@ func set_order(value: String) -> Dictionary:
 		return {"ok": false, "reason": "Guards: Home or Follow me."}
 	order = value
 	for g in units:
+		if g.road != "":
+			continue
 		g.focus = {}
 		g.route.clear()
 	return {"ok": true, "reason": "Guards: %s." % ("Follow me" if value == "follow" else "Defend the town")}
 
 ## Where one stands when there is nobody to fight.
 func post(g) -> Vector3:
+	if g.road != "":
+		return sim.roads.goal(g)
 	var k := units.find(g)
 	if order == "follow":
 		var angle := 2.4 + float(k) * 1.1
@@ -181,11 +185,11 @@ func _gates() -> Array:
 
 func snapshot_view() -> Dictionary:
 	var here := ready().size()
-	return {"total": own().size(), "ready": here, "away": sim.trips.trip.get("members", []).size(), "order": order}
+	return {"total": own().size(), "ready": here, "away": sim.trips.trip.get("members", []).size(), "roads": units.filter(func(g): return g.road != "").size(), "order": order}
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"order": order, "next": next_id, "first_done": first_done, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "down": g.remaining if g.state == "down" else 0.0})}
+	return {"order": order, "next": next_id, "first_done": first_done, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "road": g.road, "down": g.remaining if g.state == "down" else 0.0})}
 
 static func valid_data(record: Variant, content: Dictionary, items: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > 2 * int(content["guard_cap"]):
@@ -197,7 +201,7 @@ static func valid_data(record: Variant, content: Dictionary, items: Dictionary) 
 	for row in record["units"]:
 		if not row is Dictionary or not row.get("id") is int or seen.has(row["id"]) or row["id"] < 1 or row["id"] >= record["next"] or not content["guards"].has(row.get("kind")) or not row.get("title") is String or not row.get("hp") is int or row["hp"] < 0 or not row.get("position") is Vector3 or not row["position"].is_finite() or not row.get("away") is bool or not row.get("down") is float or not is_finite(row["down"]):
 			return false
-		if not row.get("stay", "") in ["", "hired", "friend"]:
+		if not row.get("stay", "") in ["", "hired", "friend"] or not row.get("road", "") is String or str(row.get("road", "")).length() > 40:
 			return false
 		var gun: Variant = row.get("gun")
 		if not gun is int or guns.has(gun) or (gun != 0 and (not items.has(gun) or not bool(content["weapons"].get(items[gun]["kind"], {}).get("guard", false)))):
@@ -220,6 +224,7 @@ func restore(record: Dictionary) -> void:
 		g.gun = row["gun"]
 		g.away = row["away"]
 		g.stay = row.get("stay", "")
+		g.road = row.get("road", "") # one that is no village any more is dropped by sim_roads
 		units.append(g)
 		_shape(g)
 		g.hp = clampi(int(row["hp"]), 0, g.max_hp)

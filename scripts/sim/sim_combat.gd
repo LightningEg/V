@@ -98,8 +98,13 @@ func _collect() -> void:
 		for e in nest["enemies"]:
 			if e.is_alive() and e.active:
 				_enemies.append(e)
+	for camp in sim.roads.camps.values():
+		_wake(camp)
+		for e in camp["enemies"]:
+			if e.is_alive() and e.active:
+				_enemies.append(e)
 
-## A nest wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
+## A nest (or a raiders' camp on a trade road) wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
 func _wake(nest: Dictionary) -> void:
 	var c: Vector3 = nest["center"]
 	var radius := float(sim.nests.data["aggro"])
@@ -113,7 +118,9 @@ func _wake(nest: Dictionary) -> void:
 		return
 	for g in sim.guards.units:
 		# Guards at home who run past a nest leave it asleep: a nest is only ever your choice.
-		near = near or (g.hp > 0 and not g.away and (sim.guards.order == "follow" or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
+		# Those who keep a road wake the camps on it.
+		var means_it: bool = nest.has("road") if g.road != "" else sim.guards.order == "follow"
+		near = near or (g.hp > 0 and not g.away and (means_it or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
 	var leash := float(sim.nests.data["leash"])
 	var stay: bool = near or (nest["engaged"] and (_gap(sim.hero.position, c) <= leash or sim.guards.units.any(func(g): return g.hp > 0 and not g.away and _gap(g.position, c) <= leash)))
 	if stay and not nest["engaged"]:
@@ -555,7 +562,7 @@ func _wind_up(u, point: Vector3) -> void:
 func _choose(u, nest_unit: bool) -> Dictionary:
 	if u.band and u.left <= 0.0:
 		return _exit(u)
-	if str(_rule(u).get("attack", "")) == "grab":
+	if str(_rule(u).get("attack", "")) == "grab" and not nest_unit:
 		var store := _exit(u) if not u.loot.is_empty() else _nearest_store(u.position)
 		if not store.is_empty():
 			return store
@@ -925,10 +932,13 @@ func _step_guards(delta: float) -> void:
 				continue
 			g.state = "idle"
 		if _enemies.is_empty():
-			_walk_guard(g, sim.guards.post(g), delta)
+			_walk_guard(g, sim.guards.post(g), delta, RUN if g.road != "" and sim.roads.closed(g.road) else 1.0)
 			continue
 		var gun := gun_of(g)
-		var at_home: bool = sim.guards.order == "home"
+		if g.road != "" and sim.roads.resting(g) and not inside(g.position):
+			_walk_guard(g, sim.guards.post(g), delta, RUN)
+			continue
+		var at_home: bool = sim.guards.order == "home" and g.road == ""
 		if at_home and _falls_back(g) and _walk_guard(g, Settlement.HQ, delta, RUN):
 			continue
 		var target = _nearest_enemy(g.position, float(gun["reach"]))
@@ -942,8 +952,12 @@ func _step_guards(delta: float) -> void:
 		if at_home:
 			_to_danger(g, gun, delta)
 			continue
-		# With the hero they go no further than the fight around the hero.
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
+		if g.road != "":
+			var camp_there: bool = foe != null and foe.id >= sim.roads.ID_BASE and foe.id < sim.raids.ID_BASE and not sim.roads.resting(g)
+			_walk_guard(g, foe.position if camp_there else sim.guards.post(g), delta, RUN)
+			continue
+		# With the hero they go no further than the fight around the hero.
 		var home: Vector3 = sim.guards.post(g)
 		if foe != null and (inside(foe.position) or _gap(foe.position, home) <= float(cfg["guard_sight"])):
 			_walk_guard(g, foe.position, delta, RUN)

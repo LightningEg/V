@@ -7,6 +7,9 @@ extends RefCounted
 ## LEVELS (owner, 2026-12-23: "I need a bigger skill tree. Like even with levels"): most skills have up to five, each
 ## dearer than the one before; one skill in every branch has no last level. A town starts slower (balance.json
 ## "start_pace") and the skills win that back and more.
+## A BUDGET (owner, 2026-12-23: "make sure that I cannot just buy every skill, I have to budget"): every level a town
+## owns, of any skill, makes all other levels dearer ("dearer" in the data). Nothing is ever closed off, but the first
+## skills are cheap and the thirtieth is not, so what is bought first is the way this run is played.
 ## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
 ## data/skills.json, checked by scripts/core/skills_check.gd; none stands in the code that asks.
 const Content = preload("res://scripts/core/content.gd")
@@ -191,7 +194,23 @@ func coin_share() -> float:
 
 ## What the next level of a skill costs ({} when there is none).
 func cost_of(id: String) -> Dictionary:
-	return {} if finished(id) else _cost_at(_defs[id], level(id) + 1)
+	if finished(id):
+		return {}
+	var out := _cost_at(_defs[id], level(id) + 1)
+	for good in out:
+		out[good] = ceili(float(out[good]) * dearer() - 0.0001)
+	return out
+
+## Levels bought so far, of all skills together.
+func levels_owned() -> int:
+	var total := 0
+	for id in perks:
+		total += int(perks[id])
+	return total
+
+## How many times the first price everything costs now.
+func dearer() -> float:
+	return pow(float(_rules["dearer"]), levels_owned())
 
 static func _cost_at(def: Dictionary, at: int) -> Dictionary:
 	var row: Dictionary = def["levels"][at - 1]["cost"] if def.has("levels") else def["cost"]
@@ -349,7 +368,7 @@ func view(branch: String) -> Dictionary:
 	for id in _defs:
 		if _defs[id]["branch"] == branch:
 			list.append(_perk_view(id))
-	return {"coins": int(sim.neighbors.coins), "perks": list}
+	return {"coins": int(sim.neighbors.coins), "perks": list, "dearer": dearer()}
 
 func _perk_view(id: String) -> Dictionary:
 	var p: Dictionary = _defs[id]

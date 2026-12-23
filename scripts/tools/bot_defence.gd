@@ -81,6 +81,9 @@ func _spend(sim) -> void:
 			if town.planned_count(kind) == 0 and sim.site_ids().size() < 3:
 				_place(sim, kind, Layout.HQ_PAD)
 				break
+	for road in sim.roads.view():
+		if road["closed"] and int(road["guards"]) < 3 and sim.roads.free_guards().size() > 1:
+			_send(sim, {"cmd": "road", "id": road["id"], "guards": int(road["guards"]) + 1})
 	if sim.guards.own().size() < int(minutes / MINUTES_PER_GUARD):
 		for kind in ["tank", "shooter"] if sim.guards.own().size() % 2 == 0 else ["shooter", "tank"]:
 			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind}):

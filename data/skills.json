@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "coin_rate": 3,
-  "coin_share": 0.5,
+  "coin_share": 0.5, "dearer": 1.05,
   "perks": [
     {"id": "m_hands", "branch": "make", "tier": 1, "col": 0, "name": "Good hands", "icon": "hand", "text": "You work a machine like more people", "needs": [], "gains": [{"icon": "hand", "form": "times", "from": 1}], "was": 2, "levels": [
       {"gives": [1.5], "cost": {"planks": 6, "fuel": 2}},
@@ -116,14 +116,15 @@
       {"gives": [0.6, 3], "cost": {"steel": 17, "components": 21, "clothes": 24}}
     ]},
     {"id": "f_broth", "branch": "fight", "tier": 2, "col": 1.5, "name": "Herb broth", "icon": "soup", "text": "Herb Garden: more medicine from less water", "needs": ["f_arm", "f_loot"], "cost": {"medicine": 6, "food": 12, "tools": 1}, "twin": "g_broth", "recipes": ["medicine_broth"]},
-    {"id": "f_fit", "branch": "fight", "tier": 3, "col": 0.5, "name": "Fit Guards", "icon": "dumbbell", "text": "Guards have more health", "needs": ["f_drill", "f_broth"], "gains": [{"icon": "heart", "form": "percent"}], "was": 2, "levels": [
+    {"id": "f_fit", "branch": "fight", "tier": 3, "col": 0, "name": "Fit Guards", "icon": "dumbbell", "text": "Guards have more health", "needs": ["f_drill"], "gains": [{"icon": "heart", "form": "percent"}], "was": 2, "levels": [
       {"gives": [0.15], "cost": {"medicine": 10, "cloth": 8, "bread": 10}},
       {"gives": [0.25], "cost": {"metal": 22, "medicine": 18}},
       {"gives": [0.4], "cost": {"tools": 17, "medicine": 30, "cloth": 19}},
       {"gives": [0.55], "cost": {"steel": 21, "clothes": 30, "medicine": 30}},
       {"gives": [0.75], "cost": {"steel": 32, "components": 38, "clothes": 45}}
     ]},
-    {"id": "f_steel", "branch": "fight", "tier": 3, "col": 1.5, "name": "Steel", "icon": "anvil", "text": "Every Smelter also makes steel", "needs": ["f_drill", "f_broth"], "cost": {"metal": 10, "fuel": 8, "medicine": 8}, "twin": "m_steel", "recipes": ["steel", "components_steel"]},
+    {"id": "f_steel", "branch": "fight", "tier": 3, "col": 2, "name": "Steel", "icon": "anvil", "text": "Every Smelter also makes steel", "needs": ["f_broth"], "cost": {"metal": 10, "fuel": 8, "medicine": 8}, "twin": "m_steel", "recipes": ["steel", "components_steel"]},
+    {"id": "f_roads", "branch": "fight", "tier": 3, "col": 1, "name": "Road watch", "icon": "route", "text": "Fewer raiders on the roads, bigger rewards", "needs": ["f_drill", "f_broth"], "gains": [{"icon": "signpost", "form": "less"}, {"icon": "coins", "form": "percent"}], "levels": [{"gives": [0.12, 0.3], "cost": {"tools": 3, "medicine": 8}}, {"gives": [0.22, 0.6], "cost": {"tools": 6, "medicine": 14, "cloth": 6}}, {"gives": [0.32, 1.0], "cost": {"tools": 9, "clothes": 9, "medicine": 14}}, {"gives": [0.42, 1.5], "cost": {"steel": 13, "clothes": 16, "medicine": 14}}, {"gives": [0.5, 2.0], "cost": {"steel": 20, "components": 22, "clothes": 22}}]},
     {"id": "f_tower", "branch": "fight", "tier": 4, "col": 0, "name": "Sharp towers", "icon": "crosshair", "text": "Towers hit harder and save ammo", "needs": ["f_fit"], "gains": [{"icon": "crosshair", "form": "percent"}, {"icon": "leaf", "form": "share"}], "was": 3, "levels": [
       {"gives": [0.15, 0.25], "cost": {"clothes": 10, "medicine": 16, "bread": 20}},
       {"gives": [0.25, 0.4], "cost": {"metal": 43, "medicine": 35}},
@@ -131,8 +132,8 @@
       {"gives": [0.5, 0.6], "cost": {"steel": 33, "clothes": 47, "medicine": 47}},
       {"gives": [0.7, 0.7], "cost": {"steel": 45, "components": 54, "clothes": 63}}
     ]},
-    {"id": "f_more", "branch": "fight", "tier": 4, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_fit", "f_steel"], "gains": [{"icon": "shield", "form": "percent"}], "cost": {"steel": 6, "clothes": 6, "medicine": 12}, "endless": {"step": 0.05, "rate": 1.35}},
-    {"id": "f_spoils", "branch": "fight", "tier": 4, "col": 2, "name": "Old nests", "icon": "map-pinned", "text": "Cleared nests bring metal every day", "needs": ["f_steel"], "gains": [{"icon": "metal", "form": "plus"}], "levels": [
+    {"id": "f_more", "branch": "fight", "tier": 4, "col": 1, "name": "Thick skin", "icon": "shield", "text": "You and your Guards take less", "needs": ["f_fit", "f_roads", "f_steel"], "gains": [{"icon": "shield", "form": "percent"}], "cost": {"steel": 6, "clothes": 6, "medicine": 12}, "endless": {"step": 0.05, "rate": 1.35}},
+    {"id": "f_spoils", "branch": "fight", "tier": 4, "col": 2, "name": "Old nests", "icon": "map-pinned", "text": "Cleared nests bring metal every day", "needs": ["f_roads", "f_steel"], "gains": [{"icon": "metal", "form": "plus"}], "levels": [
       {"gives": [2], "cost": {"tools": 8, "clothes": 6, "medicine": 16}},
       {"gives": [3], "cost": {"metal": 44, "medicine": 35}},
       {"gives": [4], "cost": {"tools": 30, "medicine": 53, "cloth": 33}},

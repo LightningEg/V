@@ -212,6 +212,9 @@ static func validate(content: Dictionary) -> String:
 	for n in content["neighbors"]["neighbors"]:
 		if not content["trade"]["types"].has(str(n.get("type", ""))):
 			return "neighbors: %s needs a village type from trade.json" % str(n.get("id"))
+	var roads_problem: String = load("res://scripts/sim/sim_roads.gd").problem(content, goods)
+	if roads_problem != "":
+		return roads_problem
 	var army_problem := _validate_army(content["army"], goods)
 	if not army_problem.is_empty():
 		return army_problem
@@ -388,11 +391,11 @@ static func _validate_neighbors(data: Dictionary, goods: Dictionary, buildings: 
 	var swing: Variant = data.get("price_swing")
 	if not (swing is float or swing is int) or float(swing) < 0.0 or float(swing) > 0.6:
 		return "neighbors: price_swing must be in [0, 0.6]"
-	if not data.get("neighbors") is Array or data["neighbors"].size() != 3:
-		return "neighbors: exactly three settlements"
+	if not data.get("neighbors") is Array or data["neighbors"].size() < 3:
+		return "neighbors: three settlements or more"
 	var seen := {}
 	for n in data["neighbors"]:
-		if not n is Dictionary or not n.get("id") is String or seen.has(n["id"]) or not n.get("region") in ["forest", "scrap", "farm", "open"]:
+		if not n is Dictionary or not n.get("id") is String or seen.has(n["id"]) or not n.get("region") in ["forest", "scrap", "farm", "open"] or (n.has("depth") and not int(n["depth"]) in [2, 3]):
 			return "neighbors: invalid settlement"
 		seen[n["id"]] = true
 		for side in ["sells", "wants"]:

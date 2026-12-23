@@ -317,7 +317,7 @@ func _guard(sim, g) -> void:
 	var name_row := Kit.row(words, 8)
 	Kit.label(name_row, g.title, 18, Kit.TITLE)
 	Kit.label(name_row, str(rule["name"]), 15, Kit.QUIET)
-	var state := "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else "")
+	var state := "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
 	if state != "":
 		Kit.label(name_row, state, 15, Kit.WARN)
 	var health := Kit.row(words, 6)

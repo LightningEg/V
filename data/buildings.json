@@ -1868,6 +1868,36 @@
           "build_work": 12,
           "routes": 6,
           "stops": 2
+        },
+        {
+          "cost": {
+            "bricks": 18,
+            "tools": 4,
+            "cloth": 8
+          },
+          "build_work": 14,
+          "routes": 7,
+          "stops": 2
+        },
+        {
+          "cost": {
+            "steel": 8,
+            "components": 4,
+            "clothes": 6
+          },
+          "build_work": 16,
+          "routes": 8,
+          "stops": 2
+        },
+        {
+          "cost": {
+            "steel": 14,
+            "components": 8,
+            "furniture": 8
+          },
+          "build_work": 18,
+          "routes": 8,
+          "stops": 2
         }
       ]
     },

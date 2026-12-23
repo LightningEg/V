@@ -126,3 +126,6 @@ Original, made in code (`scripts/view/look/round_kit.gd`, `buildings/lumber_yard
 
 ### 2026-12-23 · Art sample (not in the game yet)
 Bodies, plants, buildings and ground are original, made by the scripts in `tools/art_sample/`. Rig and clips are our KayKit files (CC0). Details in `assets/models/sample/LICENSES.md`.
+
+### 2026-12-23 — raiders' camp and rim towns
+`scripts/view/look/raider_camp_look.gd` and the towers in `village_look.gd`: original geometry built in code. No new files from others.

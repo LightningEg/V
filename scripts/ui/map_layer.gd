@@ -16,8 +16,8 @@ const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
-const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"]]
-const RING := {"plus": Color("#e6cf8c"), "flag": Color("#f1dca2"), "skull": Color("#ff9a80"), "biohazard": Color("#ff9a80"), "search": Color("#8fd3ff"), "package": Color("#c9d6c2"), "house": Color("#c9d6c2"), "star": Color("#ffe4a8")}
+const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["shield", "Guards on a road"]]
+const RING := {"shield": Color("#9fe08f"), "plus": Color("#e6cf8c"), "flag": Color("#f1dca2"), "skull": Color("#ff9a80"), "biohazard": Color("#ff9a80"), "search": Color("#8fd3ff"), "package": Color("#c9d6c2"), "house": Color("#c9d6c2"), "star": Color("#ffe4a8")}
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
@@ -186,6 +186,8 @@ func _draw() -> void:
 		var icon := holds_icon(town, s)
 		if icon != "":
 			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, 0.85))
+	for id in sim.roads.villages():
+		_draw_road(sim, id)
 	for p in town.land.places:
 		if town.land.on_map(town, p):
 			_draw_place(town, p)
@@ -203,7 +205,8 @@ func _draw() -> void:
 		var at := _screen(nb.post(id))
 		if nb.found(id):
 			_sign(at, "flag", nb.opened(id))
-			_text(at + Vector2(0, 27), str(nb.def(id)["name"]), 15, RING["flag"])
+			var far := snappedf(nb.pay(id), 0.1)
+			_text(at + Vector2(0, 27), str(nb.def(id)["name"]) + ("  ×%s" % str(far) if far > 1.0 else ""), 15, RING["flag"])
 		elif nb.hint_active() and nb.hint_target() == id:
 			_sign(at, "search")
 	# Open finds (opportunity sites) you can walk to.
@@ -224,6 +227,11 @@ func _draw() -> void:
 		var edge := _screen(p + Vector3(reach, 0, 0))
 		draw_arc(c, c.distance_to(edge), 0.0, TAU, 64, Color(0.9, 0.85, 0.6, 0.22), 2.0, true)
 		_sign(c, "house" if p == Layout.HQ_PAD else "package", true, 12.0)
+	for camp in sim.roads.known():
+		var there := _screen(camp["center"])
+		draw_circle(there, 18.0, Color("#7a2f24"))
+		_sign(there, "swords")
+		_text(there + Vector2(0, 27), str(sim.roads.alive(camp["road"])), 16, Color("#ffc9b5"))
 	# Your guards, and attackers wherever they are.
 	for g in sim.guards.ready():
 		var c := _screen(g.position)
@@ -246,6 +254,37 @@ func _draw() -> void:
 	var hero := _screen(sim.hero.position)
 	draw_circle(hero, 9.0, Color("#101f1b"))
 	draw_circle(hero, 6.5, Color("#fff2cb"))
+
+## A trade road (owner, 2026-12-23: "a map showing an active trading route ... I can assign guards to that line"): a
+## line from HQ to the town. Bright while people trade on it, red while raiders sit there, broken while nobody goes. The
+## shield in its middle says how many Guards walk it up and down; a tap on the line lets you change that (world_map.gd).
+func _draw_road(sim, id: String) -> void:
+	var way: Array = sim.roads.whole(id)
+	if way.size() < 2:
+		return
+	var row: Dictionary = sim.roads.row(id)
+	var line := PackedVector2Array()
+	for p in way:
+		if world.camera.is_position_behind(p):
+			return
+		line.append(_screen(p))
+	var tint := Color("#ff6b5e") if row["closed"] else (Color("#f1c75b") if row["active"] else Color("#f1dca2", 0.75))
+	if row["active"] or row["closed"]:
+		draw_polyline(line, Color(0.05, 0.08, 0.06, 0.8), 8.0, true)
+		draw_polyline(line, tint, 4.5, true)
+	else:
+		for i in range(0, line.size() - 1, 2):
+			draw_line(line[i], line[i + 1], Color(0.05, 0.08, 0.06, 0.7), 6.0, true)
+			draw_line(line[i], line[i + 1], tint, 3.0, true)
+	var out: Array = sim.roads.points(id)
+	if out.is_empty():
+		return
+	var at := _screen(out[out.size() / 2])
+	var shield: Color = [Color("#ff9a80"), Color("#f1c75b"), Color("#9fe08f")][row["kept"]]
+	draw_circle(at, 17.5, shield)
+	draw_circle(at, 16.0, Color("#101f1b"))
+	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(16, 8), Vector2(16, 16)), false, shield)
+	_text(at + Vector2(7, 0), str(row["guards"]), 17, shield)
 
 ## Always to be seen: outside the picture it stands at the edge toward them.
 func _skull(at: Vector3) -> void:

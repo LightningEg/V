@@ -58,6 +58,7 @@ var _glows := false
 var _grown := 0.0                  # share of this branch that is learned
 var _bursts: Dictionary = {}      # perk id -> clock when it was learned
 var _nodes_of := ""
+var dearer: Control
 static var _halo_art: GradientTexture2D
 static var _art: Dictionary = {}  # icon name -> Texture2D
 
@@ -131,10 +132,14 @@ func _init() -> void:
 func _show_purse(sheet) -> void:
 	if sheet == null or sheet.get("header_right") == null or (is_instance_valid(purse) and not purse.is_queued_for_deletion()):
 		return
-	purse = Kit.coins(sheet.header_right, "", Kit.COIN, 20)
+	purse = Kit.row(sheet.header_right, 12)
+	# How much dearer everything is by now for what you own already.
+	dearer = Kit.amount(purse, art("star"), "", Kit.WARN, 18, 20, Kit.WARN)
+	dearer.name = "Dearer"
+	var coins := Kit.coins(purse, "", Kit.COIN, 20)
 	purse.name = "Purse"
 	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_purse_label = purse.get_child(1)
+	_purse_label = coins.get_child(1)
 
 ## [hammer] Make, a thin bar of what is learned, and a dot while a skill can be bought there.
 func _make_tab(strip: Control, id: String) -> void:
@@ -227,6 +232,9 @@ func refresh(world, shown: bool) -> void:
 	_show_purse(world.management_sheet)
 	if is_instance_valid(purse):
 		_purse_label.text = str(int(world.sim.neighbors.coins))
+		var times: float = world.sim.skills.dearer()
+		dearer.visible = times > 1.0
+		dearer.get_child(1).text = "×%.1f" % times if times < 10.0 else "×%d" % roundi(times)
 	_redraw()
 
 func _redraw() -> void:

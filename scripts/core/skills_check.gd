@@ -9,7 +9,7 @@ const FORMS := ["percent", "less", "share", "plus", "times", "count", "every"]
 ## Goods of deeper chains: from the third level on a price holds one of them.
 const DEEP := ["steel", "components", "furniture", "clothes", "bricks", "tools"]
 ## Skills whose further figures the code reads: id -> how many each level gives.
-const GIVES := {"m_hands": 1, "m_pace": 1, "m_early": 1, "m_care": 1, "m_mass": 1, "m_fine": 1, "g_bag": 1, "g_feet": 2, "g_camp": 1, "g_quick": 1, "g_finds": 1, "g_hero": 2, "g_crew": 2, "f_arm": 2, "f_drill": 2, "f_fit": 1, "f_tower": 2, "f_spoils": 1, "t_pack": 1, "t_price": 1, "t_route": 1, "t_coin": 2, "t_bonus": 1, "t_fleet": 1, "w_store": 1, "w_build": 1, "w_land": 1, "w_raise": 1, "w_beds": 1, "w_heal": 1, "w_roads": 1, "m_more": 1, "g_more": 1, "f_more": 1, "t_more": 1, "w_more": 1}
+const GIVES := {"m_hands": 1, "m_pace": 1, "m_early": 1, "m_care": 1, "m_mass": 1, "m_fine": 1, "g_bag": 1, "g_feet": 2, "g_camp": 1, "g_quick": 1, "g_finds": 1, "g_hero": 2, "g_crew": 2, "f_arm": 2, "f_drill": 2, "f_fit": 1, "f_roads": 2, "f_tower": 2, "f_spoils": 1, "t_pack": 1, "t_price": 1, "t_route": 1, "t_coin": 2, "t_bonus": 1, "t_fleet": 1, "w_store": 1, "w_build": 1, "w_land": 1, "w_raise": 1, "w_beds": 1, "w_heal": 1, "w_roads": 1, "m_more": 1, "g_more": 1, "f_more": 1, "t_more": 1, "w_more": 1}
 
 static func _count(v: Variant, lo: int, hi: int) -> bool:
 	return (v is int or v is float) and fmod(float(v), 1.0) == 0.0 and int(v) >= lo and int(v) <= hi
@@ -18,6 +18,8 @@ static func problem(content: Dictionary) -> String:
 	var data: Dictionary = content["skills"]
 	if not data.get("perks") is Array or not _count(data.get("coin_rate"), 1, 20) or not _part(data.get("coin_share"), 0.0, 1.0):
 		return "skills: needs coin_rate, coin_share and perks"
+	if not _part(data.get("dearer"), 1.0, 1.5):
+		return "skills: dearer, what every level owned does to all other prices"
 	var goods := {}
 	for g in content["goods"]["goods"]:
 		if g["ledger"]:

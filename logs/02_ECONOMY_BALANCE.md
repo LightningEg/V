@@ -207,3 +207,8 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - `trade.json` `tired`: half_days 2, at 0.45, low 0.35. Village levels at 600 / 1800 / 4500 coins. Reckoned, not played: two plain goods 100 to 235 coins a day, six different ones about 450 to 500.
 - `tiers.json` `house_comforts`: bread 10, clothes 10, components 8, furniture 8, medicine 7, cloth 7 percent.
 - Machine levels 6 to 8: speed 1.25 / 1.55 / 1.9 of level 5; 24 / 30 / 36 bricks, 4 / 8 / 14 steel, then tools or components.
+
+### Trade roads, floors and dearer skills (2026-12-23)
+- `trade.json` `roads`, by skulls 1/2/3: pay 1 / 1.5 / 2.2; a camp every 280-520 / 200-380 / 140-280 s of use (first after at least 200 s); 2-3 / 3-5 / 4-6 raiders, up to 2 more with clears and 3 more while they sit; 5 / 10 / 18 coins a raider. Reckoned, not played.
+- `skills.json` `dearer` 1.05 per level owned: 14 levels double every price, 47 make it ten times.
+- Floor without a choice: 15 raw, 4 other goods, now also for accepted orders.

@@ -115,7 +115,7 @@ func _effective_limit(good: String) -> int:
 		return cap
 	var target := int(orders[good])
 	if is_auto(good):
-		return maxi(target, int(pending_need().get(good,0)) + sim().village_orders.missing(good))
+		return maxi(target, int(pending_need().get(good,0)) + sim().village_orders.missing(good) + sim().dealer.holds(good))
 	return mini(target,cap) if cap >= 0 else target
 
 func base_limit(good: String) -> int:
@@ -127,11 +127,11 @@ func base_limit(good: String) -> int:
 	if RAW.has(good):
 		# The share people who gather keep to as well. What is kept back or promised to a site comes on top, as there.
 		var ledger: Ledger = sim().inventory
-		return maxi(raw_most(good), pending) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) + sim().village_orders.missing(good)
+		return maxi(raw_most(good), pending + sim().dealer.holds(good)) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) + sim().village_orders.missing(good)
 	# A share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way faster
 	# than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
 	var share := int(float(sim().inventory.storage_capacity) * float(sim().config["jobs"].get("stock_share", {}).get(good, 0.0)))
-	return maxi(maxi(int(min_stock[good]), share), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
+	return maxi(maxi(maxi(int(min_stock[good]), share), sim().dealer.holds(good) + pending), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
 
 ## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
 ## heating) and the measured average of the last days (which also counts construction).
@@ -394,7 +394,7 @@ func machine_room(station, good: String, counts: Dictionary = {}) -> int:
 			raw += ledger.available(each)
 	if raw < raw_most("all") and free > raw_most("free"):
 		return room
-	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good))
+	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good) + sim().dealer.holds(good))
 	return clampi(wanted - ledger.available(good), 0, mini(room, free))
 
 func sim():

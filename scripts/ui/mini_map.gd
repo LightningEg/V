@@ -260,6 +260,11 @@ func _collect(world) -> void:
 		for e in nest["enemies"]:
 			if e.is_alive() and _flat(e.position).distance_to(_at) <= ENEMY_SEEN:
 				_dots.append([_flat(e.position), 5.0, ENEMY])
+	for camp in sim.roads.known():
+		if _near(_flat(camp["center"])):
+			_icon(_flat(camp["center"]), "swords", ENEMY)
+		else:
+			_edges.append([_flat(camp["center"]), "swords", ENEMY])
 	var nb = sim.neighbors
 	for id in nb.order:
 		if not nb.places.has(id):

@@ -10,7 +10,10 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
-const MAP_CARDS := ["section", "village", "nest", "goal", "no_room"]
+const MAP_CARDS := ["section", "village", "nest", "goal", "no_room", "road"]
+const RoadCard = preload("res://scripts/ui/road_card.gd")
+## How near (m) a tap must be to the line of a trade road.
+const ROAD_REACH := 3.5
 const NoRoom = preload("res://scripts/ui/no_room.gd")
 ## How near (m) a tap must be to a nest's centre or a village's post to pick it.
 const PICK_RADIUS := 4.0
@@ -176,6 +179,9 @@ func map_pick(world, point: Vector3) -> Dictionary:
 	for id in nb.order:
 		if nb.places.has(id) and nb.found(id) and Rules.planar_delta(point, nb.post(id)).length() <= PICK_RADIUS:
 			return {"type": "village", "id": id}
+	var road: String = sim.roads.at_point(point, ROAD_REACH)
+	if road != "":
+		return {"type": "road", "id": road}
 	var s: Vector2i = Valley.section_at(point)
 	if not Valley.valid_section(s):
 		return {}
@@ -192,6 +198,8 @@ func card_model(world) -> Dictionary:
 			return CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
 		"village":
 			return CardData.village(world, str(sel["id"]))
+		"road":
+			return RoadCard.model(world, str(sel["id"]))
 		"nest":
 			return world.combat.card_model(int(sel["id"]))
 		"goal":
@@ -213,7 +221,16 @@ func card_action(world, id: String) -> bool:
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()
-	if str(sel["type"]) == "village" and id == "trade":
+	if id in ["road_up", "road_down"]:
+		var now: int = world.sim.roads.on_road(str(sel["id"])).size()
+		var sent: Dictionary = world._run_command({"cmd": "road", "id": str(sel["id"]), "guards": now + (1 if id == "road_up" else -1)})
+		if not bool(sent["ok"]):
+			world.notice = str(sent["reason"])
+		world._save_if_enabled()
+		world._refresh_selection()
+	if str(sel["type"]) == "road" and id == "hire":
+		world.set_management(true, "gear")
+	if str(sel["type"]) in ["village", "road"] and id == "trade":
 		world.set_management(true, "routes")
 	# Stage 3 (M5-01): the goal card's Swap buttons (any ambition, any time).
 	if str(sel["type"]) == "goal" and id.begins_with("ambition_swap_"):
