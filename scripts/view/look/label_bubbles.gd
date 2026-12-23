@@ -11,6 +11,7 @@ const ICONS := {
 const BUBBLE_PIXEL := 0.011
 var _labels: Array = []
 var _refresh := 0.0
+var _turn := 0
 var _textures: Dictionary = {}
 
 func _ready() -> void:
@@ -42,7 +43,11 @@ func _process(delta: float) -> void:
 				_labels.append(child)
 			else:
 				_restore(child as Label3D)
-	for node in _labels:
+	# A quarter of them in each frame, all of them after a new look round.
+	_turn = (_turn + 1) % 4
+	var all := _refresh == 1.5
+	for i in range(0 if all else _turn, _labels.size(), 1 if all else 4):
+		var node = _labels[i]
 		# Check before casting: a rebuilt sign (nest views after a load) may already be freed.
 		if not is_instance_valid(node):
 			continue

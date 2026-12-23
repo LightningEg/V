@@ -44,6 +44,10 @@ func _run() -> void:
 	await _in_sight(sim)
 	await _foes(sim)
 	await _movements(sim)
+	await _one_picture(sim)
+	_even_steps()
+	await _hud_in_turn(sim)
+	_one_tree(sim)
 	_puffs()
 	_pacer()
 	_toast()
@@ -251,6 +255,10 @@ func _in_sight(_sim) -> void:
 		view.position = place[0]
 		crowd.look(true)
 		check(view.figure.awake == place[1] and view.figure.player.active == place[1], "a figure %s" % ("on the screen moves" if place[1] else "far off the screen stands still"))
+	view.position += Vector3(0.7, 0, 0.3)
+	crowd._process(0.0)
+	var spot: Vector3 = crowd.spots._at[view.figure._place].origin
+	check(Vector2(spot.x - view.position.x, spot.z - view.position.z).length() < 0.2, "and the spot stays under its feet in every frame")
 	var person = world.recruits[0]
 	person.position = world.player.global_position
 	person._figure.position = Vector3.ZERO
@@ -347,6 +355,161 @@ func _movements(_sim) -> void:
 	world.camera.make_current()
 	camera.queue_free()
 	await process_frame
+
+## Owner, 2026-12-23: "kinda smooth but a little bit laggy from here to here". What is counted here is work, not time.
+## People are one mesh each; the spots under their feet and the signs over their heads are one picture for all.
+func _one_picture(sim) -> void:
+	var crowd = world.get_node("CrowdView")
+	var hero: Vector3 = sim.hero.position
+	for i in sim.workers.size():
+		sim.workers[i].position = Vector3(hero.x + float(i % 5) - 2.0, 0, hero.z + float(i / 5) * 0.8 - 1.5)
+		sim.workers[i].sheltered = false
+		sim.workers[i].health_status = "healthy"
+		world.recruits[i].bind(sim.workers[i])
+	for i in 3:
+		await process_frame
+	crowd.look(true)
+	var most := 0
+	var most_surfaces := 0
+	var signs := 0
+	for person in world.recruits:
+		var drawn: Array = person._figure.find_children("*_figure", "MeshInstance3D", true, false) + person._figure.find_children("*_shadow", "MeshInstance3D", true, false)
+		drawn = drawn.filter(func(m): return m.is_visible_in_tree())
+		most = maxi(most, drawn.size())
+		most_surfaces = maxi(most_surfaces, drawn[0].mesh.get_surface_count())
+		signs += person.find_children("*", "Sprite3D", true, false).size()
+	check(most == 1 and most_surfaces == 1, "a person is one mesh with one surface (%d, %d)" % [most, most_surfaces])
+	check(signs == 0 and crowd.signs.shown() == world.recruits.filter(func(p): return p._role_icon.visible).size() and crowd.signs.shown() > 10, "all signs over heads are one picture (%d in it)" % crowd.signs.shown())
+	check(crowd.spots.shown() >= world.recruits.filter(func(p): return p.visible and p._figure.awake).size(), "and so are the spots under the feet (%d in it)" % crowd.spots.shown())
+	var one = world.recruits[0]
+	var held: int = crowd.signs.shown()
+	one.visible = false
+	one._role_icon.visible = false
+	one._role_icon.changed()
+	one._figure.place_spot()
+	check(crowd.signs.shown() == held - 1 and crowd.spots._at[one._figure._place] == crowd.Marks.GONE, "who goes into a house takes both along")
+	one._seen_key = []
+	one._refresh()
+	check(one.visible and crowd.signs.shown() == held, "and brings them out again")
+	# Calm figures move their limbs in every second frame, a blow always gets every frame.
+	crowd._frame = 1.0 / 60.0
+	for person in world.recruits:
+		person._figure.play("idle")
+	crowd.look(true)
+	var half: int = world.recruits.filter(func(p): return p._figure.pace == 2).size()
+	check(half >= world.recruits.size() - 1, "people who stand about move at half pace (%d of %d)" % [half, world.recruits.size()])
+	one._figure.play("knocked_out")
+	crowd.look(true)
+	check(one._figure.pace == 1, "somebody who falls does not")
+	one._figure.play("idle")
+	crowd._frame = 1.0 / 30.0
+	crowd.look(true)
+	check(world.recruits.all(func(p): return p._figure.pace == 1), "and with few frames a second nobody does")
+	crowd._frame = 1.0 / 60.0
+
+## The simulation takes ten steps a second; on the screen a person on the way moves the same bit in every frame.
+func _even_steps() -> void:
+	var person: Node3D = world.Recruit.new()
+	root.add_child(person)
+	person.sim.position = Vector3(40, 0, 40)
+	person.bind(person.sim)
+	person.sim.state = "outbound"
+	var ticks: int = world.Recruit.tick
+	var least := INF
+	var most := 0.0
+	var turned := 0.0
+	var before: Vector3 = person._shown
+	var yaw := 0.0
+	for frame in 180:
+		var time := float(frame) / 60.0
+		if frame % 6 == 0:
+			world.Recruit.tick += 1
+			person.sim.position += Vector3(0.25, 0, 0) if frame < 90 else Vector3(0, 0, 0.25)
+		world.Recruit.part = fposmod(time, 0.1) / 0.1 if frame % 6 != 0 else 0.0
+		person._process(1.0 / 60.0)
+		var way: float = person._shown.distance_to(before)
+		if frame > 7 and absi(frame - 92) > 8:
+			least = minf(least, way)
+			most = maxf(most, way)
+		if frame > 20:
+			turned = maxf(turned, absf(angle_difference(yaw, person._yaw)))
+		yaw = person._yaw
+		before = person._shown
+	check(least > 0.0 and most <= least * 1.05, "a person walks the same distance in every frame (%.4f to %.4f m)" % [least, most])
+	check(turned > 0.05 and turned < 0.5, "and turns a corner bit by bit (at most %.2f of it in one frame)" % turned)
+	world.Recruit.tick = ticks
+	person.free()
+	# The hero runs ahead of the last step; a new one that brings nothing unexpected may not hold him back.
+	var hero = world.sim.hero
+	var stood: Vector3 = hero.position
+	hero.velocity = Vector3(4.4, 0, 0)
+	world.player.sync_view(0.0)
+	least = INF
+	most = 0.0
+	before = world.player.global_position
+	for frame in range(1, 60):
+		if frame % 6 == 0:
+			hero.position += hero.velocity * 0.1
+		world.player.sync_view(float(frame % 6) / 60.0, 1.0 / 60.0)
+		var way: float = world.player.global_position.distance_to(before)
+		least = minf(least, way)
+		most = maxf(most, way)
+		before = world.player.global_position
+	check(least > 0.0 and most <= least * 1.05, "and so does the hero (%.4f to %.4f m)" % [least, most])
+	hero.velocity = Vector3.ZERO
+	world.place_hero(stood)
+
+## The screen's numbers are refreshed in turn: one part in a frame, and a round goes through all of them.
+func _hud_in_turn(sim) -> void:
+	var seen := {}
+	var most := 0
+	world._hud_next = 0
+	for i in world.HUD_PARTS.size():
+		seen[world.HUD_PARTS[world._hud_next]] = true
+		world._hud_step(1.0 / 60.0)
+		most = maxi(most, world.hud_done)
+	check(most == 1 and seen.size() == world.HUD_PARTS.size(), "one part of the HUD in a frame, all %d in a round" % seen.size())
+	world._hud_step(1.0 / 20.0)
+	check(world.hud_done == 3, "with few frames a second up to three")
+	world.town_needs.clear()
+	var parts := 0
+	world.town_needs.look(sim)
+	while not world.town_needs._round.is_empty() and parts < 500:
+		parts += 1
+		world.town_needs.look(sim)
+	var keys: Array = world.town_needs._since.keys()
+	var whole: Array = world.TownNeeds.collect(sim).map(func(r): return r["key"])
+	keys.sort()
+	whole.sort()
+	check(parts > 5 and keys == whole and not whole.is_empty(), "what is stuck in the town is read in small parts and comes out the same (%d parts, %d rows)" % [parts, whole.size()])
+	await process_frame
+
+## A tree that is used up is taken out of the picture alone; the others are not drawn anew.
+func _one_tree(sim) -> void:
+	var view = world.resource_view
+	view.refresh(sim)
+	var trees: Array = view._alive.keys()
+	var gone: String = trees[3]
+	var rows := {}
+	for id in trees:
+		rows[id] = view._where[id]
+	sim.fields.nodes[gone]["units"] = 0
+	sim.fields._emptied(gone)
+	view.refresh(sim)
+	var kept: int = trees.filter(func(id): return id != gone and is_same(view._where.get(id), rows[id])).size()
+	check(not view._where.has(gone) and kept == trees.size() - 1, "one tree goes, %d stay as they are" % kept)
+	var fresh = view.get_script().new()
+	root.add_child(fresh)
+	fresh.refresh(sim)
+	var pieces := func(v): # what stands where, whatever its place in the list
+		var out: Array = []
+		for id in v._drawn:
+			for row in v._drawn[id][3] if not v._drawn[id].is_empty() else []:
+				out.append("%s %s %s" % [id, row[0], row[2]])
+		out.sort()
+		return out
+	check(pieces.call(fresh) == pieces.call(view), "and the picture is the same as one drawn anew")
+	fresh.free()
 
 func _puffs() -> void:
 	var holder := Node3D.new()

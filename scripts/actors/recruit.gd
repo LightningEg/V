@@ -7,6 +7,7 @@ const SimWorker=preload("res://scripts/sim/sim_worker.gd")
 const ActorModel=preload("res://scripts/view/actor_model.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Settlement = preload("res://scripts/systems/settlement.gd")
+const CrowdView = preload("res://scripts/view/crowd_view.gd")
 const RISE := 1.0 # as in sim_combat.gd
 var sim: SimWorker = SimWorker.new()
 var settlement: Settlement:
@@ -73,13 +74,19 @@ var route_revision: int:
 	get: return sim.route_revision
 	set(value): sim.route_revision = value
 var _figure: Node3D
-var _label: Label3D
-var _body: MeshInstance3D
+## The name, made when somebody is picked or hurt for the first time.
+var _label: Label3D:
+	get:
+		if _name_tag==null:
+			_name_tag=_make_label()
+		return _name_tag
+var _name_tag: Label3D
+## The capsule and the crate of the drawn figure without a model.
 var _material: StandardMaterial3D
 var _cargo_mesh: MeshInstance3D
 ## Readability (UI audit): a small role icon over the head instead of "R4 · W0" debug text, and the
 ## carried good itself on the back (the carried-goods props), so every number has a person carrying it.
-var _role_icon: Sprite3D
+var _role_icon := CrowdView.Sign.new()
 var _shown_icon := ""
 var _shown_cargo := "-"
 const ROLE_ICONS := {
@@ -99,54 +106,51 @@ var _shown := Vector3.ZERO
 
 func bind(worker: SimWorker) -> void:
 	sim = worker
-	position = sim.position
-	_shown = sim.position
+	_stand_here()
 	_refresh()
 
 func configure(id: int, settings: Dictionary) -> void:
 	sim.configure(id, settings)
-	position = sim.position
-	_shown = sim.position
+	_stand_here()
 
 func _ready() -> void:
-	_body = MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.25
-	mesh.height = 1.1
-	_body.mesh = mesh
-	_body.position.y = 0.55
-	_material = StandardMaterial3D.new()
-	_material.albedo_color = Color("#95b8a0")
-	_body.material_override = _material
-	add_child(_body)
-	_body.hide()
 	var model: Node3D=ActorModel.create(self,"survivor_a" if recruit_id%2==0 else "survivor_b",1.35,0.0)
-	_figure=model if model!=null else Art.figure(self,_material,1.18,0.0)
-	_cargo_mesh = MeshInstance3D.new()
-	var crate := BoxMesh.new()
-	crate.size = Vector3(0.42,0.32,0.4)
-	_cargo_mesh.mesh = crate
-	_cargo_mesh.position = Vector3(0,0.75,0.29)
-	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color("#d8ad68")
-	_cargo_mesh.material_override = cm
-	add_child(_cargo_mesh)
-	_label = Label3D.new()
-	_label.position.y = 1.48
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test=true
-	_label.font_size = 32
-	_label.outline_size=7
-	_label.pixel_size = 0.009
-	add_child(_label)
-	_role_icon = Sprite3D.new()
-	_role_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_role_icon.no_depth_test = true
-	_role_icon.pixel_size = 0.0055
-	_role_icon.position.y = 1.62
-	_role_icon.render_priority = 2
-	add_child(_role_icon)
+	_figure=model
+	if model==null:
+		_material = StandardMaterial3D.new()
+		_material.albedo_color = Color("#95b8a0")
+		_figure=Art.figure(self,_material,1.18,0.0)
+		_cargo_mesh = MeshInstance3D.new()
+		var crate := BoxMesh.new()
+		crate.size = Vector3(0.42,0.32,0.4)
+		_cargo_mesh.mesh = crate
+		_cargo_mesh.position = Vector3(0,0.75,0.29)
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color("#d8ad68")
+		_cargo_mesh.material_override = cm
+		add_child(_cargo_mesh)
 	_refresh()
+
+func _make_label() -> Label3D:
+	var label := Label3D.new()
+	label.position.y = 1.9
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test=true
+	label.font_size = 32
+	label.outline_size=7
+	label.pixel_size = 0.009
+	label.visible = false
+	add_child(label)
+	return label
+
+## The crowd takes the sign over the head into its common picture (crowd_view.gd).
+func join(crowd: Node) -> void:
+	_role_icon.crowd=crowd
+	_role_icon.show_at(Vector3(_shown.x,position.y+1.62,_shown.z))
+	_role_icon.changed()
+
+func _exit_tree() -> void:
+	_role_icon.drop()
 
 func request_role(value: String) -> void:
 	sim.request_role(value)
@@ -172,62 +176,80 @@ func needs_production(ledger: Ledger,kind: String="") -> bool:
 
 ## Copy authoritative sim position to the node and refresh visuals.
 func _sync() -> void:
-	position = sim.position
+	if position!=sim.position:
+		position = sim.position
 	_refresh()
 
-## Procedural rigs pose limbs from motion; the model plays a clip chosen from sim state.
-## Clip speed follows actual ground speed so feet don't slide; every third recruit idles with
-## the look-around variant so groups don't breathe in sync.
-func _pose_figure(delta: float=0.0) -> void:
-	if _figure is ActorModel:
-		var view:=_figure as ActorModel
-		var was: float=view.rotation.y
-		var moved: float=view.face_movement(_shown)
-		_cheer=maxf(0.0,_cheer-delta)
-		var ground_speed: float=moved/delta if delta>0.0 else 0.0
-		var carrying: bool=cargo>0
-		var name:="idle"
-		var speed:=1.0
-		if health_status!="healthy":
-			if _figure_lies(delta):
-				return
-			name="knocked_out"
-		elif (moved>0.0001 and (_at_wall==Vector3.INF or ground_speed>0.35)) or state in ["outbound","returning","going_home","to_source","to_dest","to_station","to_site"]:
-			var loco: Array=view.locomotion(ground_speed,carrying)
-			name=loco[0]
-			speed=loco[1]
-		elif state=="gathering":
-			name="gather_chop" if role=="wood" else "gather_pick"
-		elif state=="sleeping":
-			name="sleep"
-		elif state=="operating":
-			name="operate"
-		elif state=="building":
-			name="build"
-		elif carrying:
-			name="carry_idle"
-		elif _cheer>0.0 and name.begins_with("idle"):
-			name="cheer"
-		elif name=="idle":
-			name=_idle(delta)
-			if _idle_way!=Vector3.INF and moved<=0.002 and _at_wall==Vector3.INF:
-				view.face_direction(_idle_way)
-		if _at_wall != Vector3.INF and moved<=0.002:
-			view.face_direction(_at_wall)
-		if _lies>=0.0:
-			_stands_again()
-		if delta>0.0: # turns instead of snapping round, and leans a little into the way and the turn
-			var turn: float=angle_difference(was,view.rotation.y)*(1.0-exp(-delta*12.0))
-			view.rotation.y=was+turn
-			_lean=lerpf(_lean,clampf(ground_speed*0.03,0.0,0.12) if name.contains("walk") or name.contains("run") else 0.0,1.0-exp(-delta*8.0))
-			_roll=lerpf(_roll,clampf(-turn/delta*0.02,-0.14,0.14) if _lean>0.02 else 0.0,1.0-exp(-delta*8.0))
-			_jolt=maxf(0.0,_jolt-delta*5.0)
-			if view.awake:
-				var hit:=_jolt*_jolt
-				view.pose_body(_lean-hit*0.16,_roll,-hit*0.08,hit*0.12)
-		view.play(name,speed)
+## Clips of a figure on its way.
+const ON_THE_WAY:={"outbound":true,"returning":true,"going_home":true,"to_source":true,"to_dest":true,"to_station":true,"to_site":true}
+const AT_WORK:={"sleeping":"sleep","operating":"operate","building":"build"}
+var _yaw:=0.0
+var _pace:=0.0
+## Nothing about this figure changes before the next step of the simulation.
+var _calm:=false
+var _waited:=0.0
+## The model plays a clip chosen from sim state. Clip speed follows actual ground speed so feet don't slide.
+## `way` is what it moved in this frame.
+func _pose_figure(delta: float,way: Vector3) -> void:
+	var view:=_figure as ActorModel
+	var health: String=sim.health_status
+	if health!="healthy" and _figure_lies(delta):
+		_calm=false
+		return
+	var moved:=Vector2(way.x,way.z).length()
+	var ground_speed: float=moved/delta if delta>0.0 else 0.0
+	_pace=lerpf(_pace,ground_speed,1.0-exp(-delta*20.0)) if absf(ground_speed-_pace)>0.02 else ground_speed
+	var carrying: bool=sim.cargo>0
+	var state_now: String=sim.state
+	var name:="idle"
+	var speed_now:=1.0
+	var wanted:=_yaw
+	if moved>0.0001 and moved<1.0:
+		wanted=atan2(way.x,way.z)
+	if (moved>0.0001 and (_at_wall==Vector3.INF or ground_speed>0.35)) or ON_THE_WAY.has(state_now):
+		var loco: Array=view.locomotion(_pace,carrying)
+		name=loco[0]
+		speed_now=loco[1]
+	elif state_now=="gathering":
+		name="gather_chop" if sim.role=="wood" else "gather_pick"
+	elif AT_WORK.has(state_now):
+		name=AT_WORK[state_now]
+	elif carrying:
+		name="carry_idle"
+	elif _cheer>0.0:
+		name="cheer"
 	else:
-		Art.pose(_figure, _shown)
+		name=_idle(_waited)
+		if _idle_way!=Vector3.INF and moved<=0.002 and _at_wall==Vector3.INF:
+			wanted=atan2(_idle_way.x,_idle_way.z)
+	_cheer=maxf(0.0,_cheer-_waited)
+	if _at_wall!=Vector3.INF and moved<=0.002:
+		wanted=atan2(_at_wall.x,_at_wall.z)
+	if _lies>=0.0:
+		_stands_again()
+	# Turns instead of snapping round, and leans a little into the way and the turn.
+	var turn: float=angle_difference(_yaw,wanted)
+	if delta>0.0 and absf(turn)>0.001:
+		turn*=1.0-exp(-delta*12.0)
+	_yaw+=turn
+	var lean:=clampf(ground_speed*0.03,0.0,0.12) if moved>0.0001 else 0.0
+	if delta>0.0:
+		_lean=lerpf(_lean,lean,1.0-exp(-delta*8.0))
+		_roll=lerpf(_roll,clampf(-turn/delta*0.02,-0.14,0.14) if _lean>0.02 else 0.0,1.0-exp(-delta*8.0))
+		_jolt=maxf(0.0,_jolt-delta*5.0)
+	_calm=moved<=0.0001 and absf(turn)<0.001 and _jolt==0.0 and _cheer<=0.0 and absf(_lean-lean)<0.002 and absf(_roll)<0.002
+	if _calm:
+		_lean=lean
+		_roll=0.0
+	if view.awake:
+		var hit:=_jolt*_jolt
+		if _calm and _posed==Vector3.ZERO:
+			pass # it stands upright already
+		else:
+			view.pose_body(_lean-hit*0.16,_roll,-hit*0.08,hit*0.12)
+			_posed=Vector3(_lean,_roll,hit)
+	view.play(name,speed_now)
+var _posed:=Vector3.INF
 
 ## Struck down: falls away from the blow, lies there and gets up in the same place in the last second (sim_combat.gd).
 ## `down_left` is kept by world_combat.gd, INF when nobody knows how long (then they just lie there).
@@ -237,6 +259,7 @@ var _up_again:=false
 var _from:=Vector3.INF
 func _figure_lies(delta: float) -> bool:
 	var view:=_figure as ActorModel
+	_posed=Vector3.INF
 	if _lies<0.0:
 		_lies=0.0
 		_up_again=false
@@ -246,7 +269,8 @@ func _figure_lies(delta: float) -> bool:
 		view.pose_body(0.0,0.0)
 		view.arms().stop()
 		if _from!=Vector3.INF:
-			view.face_direction(_from-_shown)
+			_yaw=atan2(_from.x-_shown.x,_from.z-_shown.z)
+			view.rotation.y=_yaw
 		else: # a loaded game: it happened long ago
 			view.lie_at_once()
 			_lies=1.0
@@ -281,6 +305,7 @@ func hurt(from: Vector3) -> void:
 	if health_status=="healthy" and view.arms()!=null:
 		view.arms().flinch(way.rotated(Vector3.UP,-view.rotation.y),1.0)
 	_jolt=1.0
+	_calm=false
 	_flash=0.1
 	view.flash(true)
 
@@ -292,6 +317,8 @@ func dies(at: Vector3) -> void:
 		return
 	_dying=0.0
 	_shown=at
+	_offset=Vector3.ZERO
+	_seen_key=[]
 	_refresh()
 
 var _jolt:=0.0
@@ -302,6 +329,44 @@ var _cheer:=0.0
 ## Whoever has nothing in hand throws the arms up (a beaten attack).
 func cheer(seconds: float) -> void:
 	_cheer=seconds
+	_calm=false
+
+## Ten steps a second, drawn as one even way: the figure walks from the place of the last step to the place of this
+## one, and is there when the next one comes. The world says how far time is between the two (`part`, 0..1).
+static var tick:=0
+static var part:=1.0
+var _tick:=-1
+var _state:=""
+var _start:=Vector3.ZERO
+var _end:=Vector3.ZERO
+## What the picture stands away from the place in the simulation: at the wall, beside the tree. It goes there evenly.
+var _offset:=Vector3.ZERO
+var _goal:=Vector3.ZERO
+const STEPS_ASIDE:=2.4
+const JUMP:=4.0
+
+func _stand_here() -> void:
+	position=sim.position
+	_start=sim.position
+	_end=sim.position
+	_offset=Vector3.ZERO
+	_goal=Vector3.ZERO
+	_shown=sim.position
+	_calm=false
+
+func _take_step(at: Vector3) -> void:
+	if tick==_tick+1:
+		_start=_end
+	elif tick!=_tick: # more than one at a time (a slow phone, fast time): on from where it is seen
+		_start=_shown-_offset
+	_tick=tick
+	_state=sim.state
+	_end=at
+	_calm=false
+	_goal=_work_spot()-at
+	if _start.distance_to(_end)>JUMP:
+		_stand_here()
+		_goal=_work_spot()-at
 
 func _process(delta: float) -> void:
 	if _figure == null:
@@ -311,35 +376,67 @@ func _process(delta: float) -> void:
 		if _flash <= 0.0:
 			(_figure as ActorModel).flash(false)
 	if _dying >= 0.0:
-		_dying += delta
-		if _dying > LIES_DEAD or health_status != "dead":
-			_dying = -1.0
-			_figure.position.y = 0.0
-			_stands_again()
-			_refresh()
-			return
-		_figure.position = Vector3(_shown.x - position.x, -maxf(0.0, _dying - LIES_DEAD + 0.6) * 1.2, _shown.z - position.z)
-		_figure_lies(delta)
-		(_figure as ActorModel).spot_under(_lies, clampf((_dying - LIES_DEAD + 0.6) / 0.6, 0.0, 0.98), -_figure.position.y)
+		_die_on(delta)
 		return
 	if not visible: # inside a house
-		_shown = sim.position
+		if _end!=sim.position or _offset!=Vector3.ZERO:
+			_stand_here()
 		return
-	# Interpolate the figure toward the 10 Hz sim position; the node itself
-	# always sits at the authoritative position.
-	var spot := _work_spot()
-	if _shown.distance_to(spot) > 4.0:
-		_shown = spot
+	_waited+=delta
+	var at: Vector3=sim.position
+	if tick!=_tick or at!=_end or sim.state!=_state:
+		_take_step(at)
+	elif _calm:
+		return
+	var view:=_figure as ActorModel
+	if view!=null and not view.awake and sim.health_status=="healthy": # off the screen: it only has to be in the right place
+		_offset=_goal
+		_shown=_end+_offset
+		_stand(view)
+		_calm=true
+		_waited=0.0
+		return
+	var was:=_shown
+	if _offset!=_goal:
+		var left:=_offset.distance_to(_goal)
+		_offset=_offset.move_toward(_goal,clampf(left*8.0,0.4,STEPS_ASIDE)*delta)
+	var spot:=_start.lerp(_end,part)
+	_shown=spot+_offset
+	if view!=null:
+		_pose_figure(delta,_shown-was)
+		# Until the last bit of the way is walked it is not at rest.
+		if _calm and (_shown!=_end+_goal or _start!=_end):
+			_calm=false
+		_stand(view)
+		_waited=0.0
 	else:
-		_shown = _shown.lerp(spot, 1.0 - exp(-delta * (14.0 if spot == sim.position else 6.0)))
-	_figure.position.x = _shown.x - position.x
-	_figure.position.z = _shown.z - position.z
-	# The icon and the name stay over the head.
-	for sign in [_role_icon, _label]:
-		if sign != null:
-			sign.position.x = _figure.position.x
-			sign.position.z = _figure.position.z
-	_pose_figure(delta)
+		_figure.position=_shown-position
+		Art.pose(_figure,_shown)
+
+## Where it stands and how it is turned, told to the engine once.
+func _stand(view: ActorModel) -> void:
+	var stands:=Transform3D(Basis(Vector3.UP,_yaw),Vector3(_shown.x-position.x,view.position.y,_shown.z-position.z))
+	if view.transform!=stands:
+		view.transform=stands
+	if view.crowd!=null:
+		view.place_spot()
+		_role_icon.show_at(Vector3(_shown.x,position.y+1.62,_shown.z))
+	if _named:
+		_label.position=Vector3(stands.origin.x,1.9,stands.origin.z)
+
+func _die_on(delta: float) -> void:
+	_dying += delta
+	if _dying > LIES_DEAD or health_status != "dead":
+		_dying = -1.0
+		_figure.position.y = 0.0
+		_stands_again()
+		_stand_here()
+		_seen_key=[]
+		_refresh()
+		return
+	_figure.position = Vector3(_shown.x - position.x, -maxf(0.0, _dying - LIES_DEAD + 0.6) * 1.2, _shown.z - position.z)
+	_figure_lies(delta)
+	(_figure as ActorModel).spot_under(_lies, clampf((_dying - LIES_DEAD + 0.6) / 0.6, 0.0, 0.98), -_figure.position.y)
 
 ## Someone at work stands right at the wall and faces it. Picture only: the authoritative spot stays the
 ## entrance, which can be two metres off. People at the same machine stand side by side.
@@ -408,7 +505,7 @@ func _idle(delta: float) -> String:
 	if _idle_left <= 0.0:
 		_idle_left = randf_range(3.5, 8.0)
 		_idle_clip = "idle_2" if randf() < 0.45 else "idle"
-		_idle_way = Vector3.INF if randf() < 0.4 else Vector3.BACK.rotated(Vector3.UP, _figure.rotation.y - (_figure as ActorModel).yaw_offset + PI + randf_range(-1.1, 1.1))
+		_idle_way = Vector3.INF if randf() < 0.4 else Vector3.BACK.rotated(Vector3.UP, _yaw + randf_range(-1.1, 1.1))
 	return _idle_clip
 
 func set_selected(selected: bool) -> void:
@@ -427,30 +524,42 @@ func _activity_icon() -> String:
 		return "goods/" + good
 	return ROLE_ICONS.get(job, "facts/idle")
 
+## What the picture shows besides the movement; looked at again only when one of these changed.
+var _seen_key: Array=[]
+var _named:=false
 func _refresh() -> void:
-	if _label == null:
+	if _figure == null:
 		return
+	var key:=[sim.health_status,sim.away,sim.sheltered,sim.state=="sleeping",sim.role,sim.task,sim.cargo_kind if sim.cargo>0 else "",_selected,sim.person_name]
+	if key==_seen_key:
+		return
+	_seen_key=key
+	_calm=false
 	# In a fight people run into the nearest house or the HQ: nobody sees them there.
-	visible=(health_status!="dead" or _dying>=0.0) and not sim.away and not sim.sheltered
-	_label.visible = _selected or health_status == "injured"
-	var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
-	_label.text = "%s · injured" % display_name if health_status == "injured" else display_name
-	_label.position.y = 1.9
+	var here: bool=(health_status!="dead" or _dying>=0.0) and not sim.away and not sim.sheltered
+	if visible!=here:
+		visible=here
+		if _figure is ActorModel:
+			(_figure as ActorModel).place_spot()
+	_named=_selected or health_status=="injured"
+	if _named or _name_tag!=null:
+		_label.visible=_named
+		var display_name := sim.person_name if not sim.person_name.is_empty() else "R%d" % (recruit_id + 1)
+		_label.text = "%s · injured" % display_name if health_status == "injured" else display_name
 	var icon_key := _activity_icon()
 	if icon_key!=_shown_icon:
 		_shown_icon=icon_key
 		var path:="res://assets/ui/icons/%s.svg" % icon_key
 		_role_icon.texture=load(path) if ResourceLoader.exists(path) else null
-	_role_icon.visible=_role_icon.texture!=null and health_status!="dead"
+	_role_icon.visible=here and _role_icon.texture!=null and health_status!="dead"
+	_role_icon.changed()
 	var carried: String=cargo_kind if cargo>0 else ""
 	if _figure is ActorModel:
-		_cargo_mesh.visible=false
 		if carried!=_shown_cargo:
 			_shown_cargo=carried
 			var prop_path:="res://assets/models/carry/%s.glb" % carried
 			(_figure as ActorModel).attach(prop_path if carried!="" and FileAccess.file_exists(prop_path) else "", "back")
 	else:
 		_cargo_mesh.visible = cargo > 0
-	var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
-	_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])
-
+		var role_colors: Dictionary={"wood":Color("#7fa675"),"scrap":Color("#829eab"),"food":Color("#c4ac69"),"idle":Color("#95b8a0"),"unassigned":Color("#95b8a0")}
+		_material.albedo_color=Color("#ad796b") if health_status=="injured" else role_colors.get(role,role_colors["idle"])

@@ -23,12 +23,17 @@ var _tick := -1000
 ## every 2 seconds (`max_age` in ticks); the open list twice a second.
 func rows(sim, max_age := 20) -> Array:
 	var now: int = sim.clock.ticks
-	if now >= _tick and now - _tick < max_age:
+	if now >= _tick and (now - _tick < max_age or (max_age >= 20 and not _round.is_empty())):
 		return _rows
 	if now < _tick:
 		_since.clear()
+	_keep(sim, collect(sim))
+	return _rows
+
+func _keep(sim, found: Array) -> void:
+	var now: int = sim.clock.ticks
 	_tick = now
-	var found := collect(sim)
+	_round.clear()
 	var seen := {}
 	_rows = []
 	var wait := int(SETTLE_SECONDS / sim.clock.step_seconds)
@@ -42,12 +47,62 @@ func rows(sim, max_age := 20) -> Array:
 	for key in _since.keys():
 		if not seen.has(key):
 			_since.erase(key)
-	return _rows
 
 func clear() -> void:
 	_since.clear()
 	_rows = []
 	_tick = -1000
+	_round.clear()
+
+## The same for the running game, a small part in each call: reading the whole town at once took longer than a third
+## of a frame. The rows change when the round is complete, every `max_age` ticks.
+var _round: Array = [] # what is still to be read: [callable, the station or nothing]
+var _found: Array = []
+func look(sim, max_age := 15) -> void:
+	if _round.is_empty():
+		var now: int = sim.clock.ticks
+		if now >= _tick and now - _tick < max_age:
+			return
+		if now < _tick:
+			_since.clear()
+		_found = []
+		_round = PARTS.map(func(part): return [part, null])
+		var book := {"groups": {}, "counts": {}, "saving": {}, "known": {}, "idle": {}}
+		_round.append(["count_people", book])
+		_round.append(["count_wishes", book])
+		for id in sim.station_ids():
+			_round.append(["one_station", [id, book]])
+		_round.append(["station_rows", book])
+		_round.append(["_people", null])
+	var part: Array = _round.pop_front()
+	while part[0] == "one_station" and (not sim.stations.has(part[1][0]) or str(sim.stations[part[1][0]].state) == "working"):
+		part = _round.pop_front() # nothing to say about it
+	sim.job_board.begin_step()
+	match part[0]:
+		"one_station":
+			_one_station(sim, sim.stations[part[1][0]], _found, part[1][1])
+		"_houses":
+			for row in _short_homes(sim):
+				_round.push_front(["home_row", row])
+		"home_row":
+			if sim.settlement.buildings.has(part[1][2]):
+				_home_row(sim, part[1], _found)
+		"count_people":
+			part[1]["counts"] = sim.job_board.town_counts()
+		"count_wishes":
+			part[1]["saving"].merge(sim.job_board.pending_need())
+		"station_rows":
+			_station_rows(part[1], _found)
+		_:
+			call(part[0], sim, _found)
+	sim.job_board.end_step()
+	if _round.is_empty():
+		_sort(_found)
+		_keep(sim, _found)
+const PARTS := ["_storage", "_weapons", "_houses", "_winter", "_sites", "_plans"]
+
+static func _sort(out: Array) -> void:
+	out.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]) or (int(a["rank"]) == int(b["rank"]) and str(a["key"]) < str(b["key"])))
 
 ## Everything stuck at this moment, most urgent first.
 static func collect(sim) -> Array:
@@ -63,7 +118,7 @@ static func collect(sim) -> Array:
 	_stations(sim, out)
 	_people(sim, out)
 	sim.job_board.end_step()
-	out.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]) or (int(a["rank"]) == int(b["rank"]) and str(a["key"]) < str(b["key"])))
+	_sort(out)
 	return out
 
 static func _good(sim, good: String) -> String:
@@ -84,6 +139,11 @@ static func _storage(sim, out: Array) -> void:
 			out.append({"key": "cart:" + id, "text": "A Drop point cart cannot unload", "fix": "Every store it can reach is full: build a Warehouse", "rank": 5, "act": "store"})
 
 static func _houses(sim, out: Array) -> void:
+	for row in _short_homes(sim):
+		_home_row(sim, row, out)
+
+## [[good, homes without it, one of them], ...]
+static func _short_homes(sim) -> Array:
 	var short := {}
 	var where := {}
 	for b in sim.settlement.buildings:
@@ -97,10 +157,12 @@ static func _houses(sim, out: Array) -> void:
 			if sim.housing.supply_count(id, str(good)) < int(need[good]):
 				short[good] = int(short.get(good, 0)) + 1
 				where[good] = b
-	for good in short:
-		var chain := WhyChain.house(sim, where[good])
-		var n := int(short[good])
-		out.append({"key": "house:" + str(good), "text": "%d home%s short of %s" % [n, " is" if n == 1 else "s are", _good(sim, str(good))], "fix": _fix_for(sim, str(good), chain), "rank": 10, "good": str(good), "point": where[good]["access"]})
+	return short.keys().map(func(good): return [str(good), int(short[good]), where[good]])
+
+static func _home_row(sim, short: Array, out: Array) -> void:
+	var good: String = short[0]
+	var n: int = short[1]
+	out.append({"key": "house:" + good, "text": "%d home%s short of %s" % [n, " is" if n == 1 else "s are", _good(sim, good)], "fix": _fix_for(sim, good, WhyChain.house(sim, short[2])), "rank": 10, "good": good, "point": short[2]["access"]})
 
 ## One way to get more of a good: carry it when there is some, otherwise make or gather it.
 static func _fix_for(sim, good: String, chain: Dictionary = {}) -> String:
@@ -226,43 +288,49 @@ static func _weapons(sim, out: Array) -> void:
 
 ## Stopped workplaces, one row per kind and cause. A met stock limit is not a problem.
 static func _stations(sim, out: Array) -> void:
-	var groups := {}
-	var counts: Dictionary = {}
-	var saving: Dictionary = {}
-	var known := {}
-	var idle := {} # kind and recipe of machines without a Maker -> their row: all of them stand still for one reason
-	var dry := out.any(func(r): return r["key"] == "ammo")
+	var book := {"groups": {}, "counts": {}, "saving": {}, "known": {}, "idle": {}}
 	for id in sim.station_ids():
-		var st = sim.stations[id]
-		if st.line_of != "": # a further line only uses what is over
-			continue
-		if str(st.state) in ["working", "stock_reached"] or (str(st.state) == "no_operator" and WhyChain.maker_coming(sim, st) != ""):
-			continue
-		if str(st.state) == "output_full" and sim.job_board.has_limit(str(st.recipe_out.keys()[0])) and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) <= 0:
-			continue
-		# One count for all machines, and only when one stands still: it reads every person.
-		if counts.is_empty():
-			counts = sim.job_board.town_counts()
-		if _enough(sim, st, counts, saving, known) and not (dry and str(st.kind) == "ammo_bench"):
-			continue
-		var same := "%s:%s" % [st.kind, st.recipe_id] if str(st.state) == "no_operator" else ""
-		if idle.has(same):
-			groups[idle[same]]["count"] += 1
-			continue
-		var chain := WhyChain.station(sim, st)
-		if chain.is_empty() or chain["links"].size() < 2:
-			continue
-		var key := "station:%s:%s" % [st.kind, chain["links"][1]]
-		if same != "":
-			idle[same] = key
-		if groups.has(key):
-			groups[key]["count"] += 1
-			continue
-		groups[key] = {"count": 1, "row": {"key": key, "text": "%s stopped: %s" % [_bname(sim, str(st.kind)), chain["links"][1]], "fix": str(chain["levers"][0]).replace("this card", "its card") if not chain["levers"].is_empty() else "Tap it to see why", "rank": 40, "point": st.point}}
-	for key in groups:
-		var row: Dictionary = groups[key]["row"]
-		if int(groups[key]["count"]) > 1:
-			row["text"] = "%d × %s" % [int(groups[key]["count"]), row["text"]]
+		_one_station(sim, sim.stations[id], out, book)
+	_station_rows(book, out)
+
+## `book`: what is found out once for all of them. `idle`: kind and recipe of machines without a Maker -> their row,
+## because all of them stand still for one reason.
+static func _one_station(sim, st, out: Array, book: Dictionary) -> void:
+	if st.line_of != "": # a further line only uses what is over
+		return
+	if str(st.state) in ["working", "stock_reached"] or (str(st.state) == "no_operator" and WhyChain.maker_coming(sim, st) != ""):
+		return
+	if str(st.state) == "output_full" and sim.job_board.has_limit(str(st.recipe_out.keys()[0])) and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) <= 0:
+		return
+	# One count for all machines, and only when one stands still: it reads every person.
+	if book["counts"].is_empty():
+		book["counts"] = sim.job_board.town_counts()
+	var no_ammo := str(st.kind) == "ammo_bench" and out.any(func(r): return r["key"] == "ammo")
+	if _enough(sim, st, book["counts"], book["saving"], book["known"]) and not no_ammo:
+		return
+	var groups: Dictionary = book["groups"]
+	var idle: Dictionary = book["idle"]
+	var same := "%s:%s" % [st.kind, st.recipe_id] if str(st.state) == "no_operator" else ""
+	if idle.has(same):
+		groups[idle[same]]["count"] += 1
+		return
+	var chain := WhyChain.station(sim, st)
+	if chain.is_empty() or chain["links"].size() < 2:
+		return
+	var key := "station:%s:%s" % [st.kind, chain["links"][1]]
+	if same != "":
+		idle[same] = key
+	if groups.has(key):
+		groups[key]["count"] += 1
+		return
+	groups[key] = {"count": 1, "row": {"key": key, "text": "%s stopped: %s" % [_bname(sim, str(st.kind)), chain["links"][1]], "fix": str(chain["levers"][0]).replace("this card", "its card") if not chain["levers"].is_empty() else "Tap it to see why", "rank": 40, "point": st.point}}
+
+static func _station_rows(book: Dictionary, out: Array) -> void:
+	for key in book["groups"]:
+		var row: Dictionary = book["groups"][key]["row"]
+		var n := int(book["groups"][key]["count"])
+		if n > 1:
+			row["text"] = "%d × %s" % [n, row["text"]]
 		out.append(row)
 
 static func _people(sim, out: Array) -> void:

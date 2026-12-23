@@ -196,7 +196,7 @@ func card_model(id: int) -> Dictionary:
 # --- every frame ----------------------------------------------------------------------------
 func frame(delta: float) -> void:
 	var tick: int = sim.clock.ticks
-	var part: float = sim.step_progress_seconds() / sim.fixed_step
+	var part: float = world.view_part()
 	var middle: Vector3 = world.player.global_position
 	# Who fights, and with what, changes only when the sim takes a step.
 	var step: bool = tick != _seen_tick or not _missing.is_empty()

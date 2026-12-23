@@ -185,11 +185,14 @@ static func _instance(path: String) -> Node3D:
 			var document := GLTFDocument.new()
 			var state := GLTFState.new()
 			if document.append_from_file(path, state) == OK:
-				_parsed[path] = [document, state]
-	var pair: Variant = _parsed[path]
-	if pair == null:
-		return null
-	return (pair[0] as GLTFDocument).generate_scene(pair[1]) as Node3D
+				# Kept as a scene: every building of a kind shares its meshes, and putting one up makes no new ones.
+				var made := document.generate_scene(state)
+				var packed := PackedScene.new()
+				if packed.pack(made) == OK:
+					_parsed[path] = packed
+				made.free()
+	var kept: Variant = _parsed[path]
+	return (kept as PackedScene).instantiate() as Node3D if kept != null else null
 
 static func _material(name: String) -> Material:
 	if not _materials.has(name):
