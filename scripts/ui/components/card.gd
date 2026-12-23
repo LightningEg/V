@@ -138,7 +138,11 @@ func _facts(items: Array) -> void:
 		return
 	var r := _flow("Facts", 14)
 	for f in items:
-		if f.has("good"):
+		if f.has("pale"): # only the picture: bright = there, pale = not yet
+			var art := Kit.picture(r, Kit.good_texture(str(f["good"])), 26)
+			art.modulate.a = 0.28 if bool(f["pale"]) else 1.0
+			art.tooltip_text = Kit.words(str(f["good"]))
+		elif f.has("good"):
 			Kit.good_amount(r, str(f["good"]), str(f["text"]))
 		else:
 			var fact := Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))

@@ -42,7 +42,8 @@ func _take_made(scene: Node3D) -> void:
 func spot(name: String) -> Vector3:
 	return transform * (info[name] as Vector3) if info.has(name) else Vector3.INF
 
-## Levels with a model of their own; a higher one wears the last with a golden pennant for each level more.
+## Levels with a model of their own; a higher one wears the last with a golden pennant for each level more,
+## from level 6 on two pennants and a golden star for each.
 const DRAWN_LEVELS := 3
 static func path_for(kind_id: String, level_id: int) -> String:
 	return ROOT + ("%s_site_frame.glb" % kind_id if level_id <= 0 else "%s_l%d.glb" % [kind_id, mini(level_id, DRAWN_LEVELS)])
@@ -157,11 +158,15 @@ static var _pennants: Dictionary = {}
 func _add_pennants(many: int, top: float, size: Vector2) -> void:
 	if not _pennants.has(many):
 		var k := preload("res://scripts/view/look/mesh_kit.gd").new()
-		for i in many:
+		for i in mini(many, 2):
 			var x := -0.34 * i
 			k.block(Vector3(x, 0.55, 0), Vector3(0.06, 1.1, 0.06), Color("#5b4632"))
 			k.block(Vector3(x + 0.17, 0.92, 0), Vector3(0.3, 0.28, 0.04), Color("#e8b83a"))
 			k.block(Vector3(x, 1.14, 0), Vector3(0.12, 0.1, 0.12), Color("#ffe08a"))
+		for i in many - 2:
+			var at := Vector3(-0.17 + 0.42 * (float(i) - float(many - 3) * 0.5), 1.5, 0)
+			for turn in 2: # two crossed squares: a star with eight points
+				k.box(Transform3D(Basis(Vector3.BACK, PI * 0.25 * turn), at), Vector3(0.25, 0.25, 0.07), Color("#ffd24a"))
 		_pennants[many] = k.commit()
 	var flags := MeshInstance3D.new()
 	flags.name = "Pennants"

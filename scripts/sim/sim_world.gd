@@ -782,8 +782,16 @@ func operators_at(station, hero_present: Variant = null, crew: Array = workers) 
 	var count := 1.0 if hero_present else 0.0
 	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind) * run_factor(station)
+			count += (housing.work_bonus(worker, "operate", station.kind) - housing.treats(worker)) * run_factor(station)
 	return count
+
+## What good homes add to the people there. Not part of operators_at: it counts also when every place is taken.
+func treats_at(station, crew: Array) -> float:
+	var sum := 0.0
+	for worker in crew:
+		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
+			sum += housing.treats(worker)
+	return sum * run_factor(station) if sum > 0.0 and station.spots > 0 else 0.0
 
 func tick_stations(delta: float) -> void:
 	var hero_station = null
@@ -805,7 +813,7 @@ func tick_stations(delta: float) -> void:
 		var crew: Array = crews.get(station.machine(), []) # they serve every line of it
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew) if not crew.is_empty() else 0.0, hands if hero_station != null and station.machine() == hero_station.id else 0.0, run_factor(station))
+		station.step(delta, operators_at(station, false, crew) if not crew.is_empty() else 0.0, hands if hero_station != null and station.machine() == hero_station.id else 0.0, run_factor(station), treats_at(station, crew) if not crew.is_empty() else 0.0)
 		if station.cycles > cycles_before:
 			if station.line_of == "" and lines(id).size() > 1:
 				_pass_on(id)

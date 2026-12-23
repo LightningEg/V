@@ -144,6 +144,9 @@ static func users(content: Dictionary, good: String, sim = null) -> Array:
 			homes.append(str(key).replace("_", " L").replace("shelter", "Shelter").replace("house", "House"))
 	if not homes.is_empty():
 		out.append({"type": "house", "homes": homes, "label": "Daily supplies: " + ", ".join(homes)})
+	var enjoyed: Dictionary = content["tiers"].get("house_comforts", {})
+	if enjoyed.has(good):
+		out.append({"type": "comfort", "label": "Homes enjoy it: House L%d and up" % int(enjoyed[good]["level"])})
 	if (daily.get("winter_heating", {}) as Dictionary).has(good):
 		out.append({"type": "heating", "label": "Winter heating for houses"})
 	if good == "fuel":

@@ -112,11 +112,36 @@
       "food": 4,
       "water": 2,
       "tools": 1,
-      "medicine": 1,
-      "components": 1
+      "medicine": 1
+    },
+    "house_4": {
+      "food": 5,
+      "water": 3,
+      "tools": 1,
+      "medicine": 1
+    },
+    "house_5": {
+      "food": 6,
+      "water": 3,
+      "tools": 1,
+      "medicine": 1
+    },
+    "house_6": {
+      "food": 8,
+      "water": 4,
+      "tools": 1,
+      "medicine": 1
     },
     "winter_heating": {
       "fuel": 1
     }
+  },
+  "house_comforts": {
+    "bread": {"level": 1, "amount": 2, "days": 1, "work": 0.1},
+    "clothes": {"level": 1, "amount": 1, "days": 3, "work": 0.1},
+    "components": {"level": 3, "amount": 1, "days": 3, "work": 0.08},
+    "furniture": {"level": 4, "amount": 1, "days": 4, "work": 0.08},
+    "medicine": {"level": 5, "amount": 1, "days": 2, "work": 0.07},
+    "cloth": {"level": 6, "amount": 1, "days": 1, "work": 0.07}
   }
 }

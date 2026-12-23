@@ -6,6 +6,7 @@
     "valley": {"part": 0.2, "days": [4.0, 6.0]},
     "village": {"part": 0.1, "days": [2.0, 3.0]}
   },
+  "tired": {"half_days": 2.0, "at": 0.45, "low": 0.35},
   "visitors": {
     "enabled": false,
     "range_sections": 6.0,
@@ -26,13 +27,14 @@
   },
   "growth": {
     "thresholds": [
-      400,
-      1200,
-      3000
+      600,
+      1800,
+      4500
     ],
     "scale_per_level": 0.5,
+    "use_per_level": 0.25,
     "ladder_target": 10,
-    "ladder_per_day": 2
+    "ladder_per_day": 1
   },
   "claims": {
     "valley_coins": 30,
@@ -60,12 +62,12 @@
       },
       "wants": {
         "scrap": [
-          30,
-          8
+          50,
+          24
         ],
         "metal": [
-          8,
-          2
+          12,
+          5
         ],
         "tools": [
           5,
@@ -103,16 +105,16 @@
       },
       "wants": {
         "scrap": [
-          50,
-          14
+          80,
+          40
         ],
         "food": [
-          24,
-          6
+          42,
+          20
         ],
         "fuel": [
-          12,
-          3
+          24,
+          11
         ],
         "steel": [
           5,
@@ -151,16 +153,16 @@
       },
       "wants": {
         "planks": [
-          20,
-          5
+          35,
+          18
         ],
         "tools": [
           5,
           1
         ],
         "fuel": [
-          12,
-          3
+          24,
+          11
         ],
         "furniture": [
           5,
@@ -191,16 +193,16 @@
       },
       "wants": {
         "food": [
-          24,
-          6
+          42,
+          20
         ],
         "tools": [
           5,
           1
         ],
         "planks": [
-          16,
-          4
+          28,
+          14
         ]
       },
       "ladder": [
@@ -226,12 +228,12 @@
       },
       "wants": {
         "food": [
-          30,
-          8
+          52,
+          26
         ],
         "bread": [
-          16,
-          4
+          24,
+          8
         ],
         "tools": [
           6,
