@@ -105,7 +105,7 @@ func _urgent() -> void:
 		world.hud.toast.push("small talk %d" % i)
 	tell({"type": "band_came", "sides": {"east": 2, "north": 1}})
 	check(shown().contains("2 from the east"), "a group on its way is shown at once, not after the small talk (%s)" % shown())
-	for event in [{"type": "guard_died", "name": "Ada"}, {"type": "person_died", "name": "Bo"}, {"type": "hero_retreat"}]:
+	for event in [{"type": "guard_died", "name": "Ada"}, {"type": "person_died", "id": 0, "name": "Bo", "position": Vector3.ZERO}, {"type": "hero_retreat"}]:
 		tell(event)
 	check(all_toasts().filter(func(t): return t.get("urgent", false)).size() == 4, "who died and a knocked out hero are results as well")
 	world.hud.toast.clear()
