@@ -15,7 +15,21 @@ func reset() -> void:
 
 func selected(sim) -> Array:
 	# Phase 3: only nodes that still hold something (stumps and picked bushes are skipped).
-	return Rules.nearby(sim.hero.position, sim.resource_nodes, sim.strategy.swing_reach(), sim.resource_nodes.size(), sim.fields)
+	var reach: float = sim.strategy.swing_reach()
+	return Rules.nearby(sim.hero.position, sim.resource_nodes, reach, sim.resource_nodes.size(), sim.fields) if _grows_near(sim, reach) else []
+
+## Does anything grow on the cells round him? Most of the day he stands where nothing does, and this is asked every step.
+func _grows_near(sim, reach: float) -> bool:
+	var town = sim.settlement
+	var low: Vector2i = town.cell_at(sim.hero.position - Vector3(reach, 0, reach))
+	var high: Vector2i = town.cell_at(sim.hero.position + Vector3(reach, 0, reach))
+	if low == Vector2i(-1, -1) or high == Vector2i(-1, -1):
+		return true # at the edge of the map: look at them all
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			if town.node_cells.has(Vector2i(x, y)):
+				return true
+	return false
 
 func gather_blocked(sim) -> bool:
 	return sim.combat_active or not sim.hero.route.is_empty()

@@ -248,7 +248,7 @@ func refresh_worker_intervals() -> void:
 
 ## Seconds of the current fixed step already elapsed (for view extrapolation).
 func step_progress_seconds() -> float:
-	return float(_accumulator_us) / 1000000.0
+	return minf(float(_accumulator_us) / 1000000.0, fixed_step)
 
 ## Test/bot-free helper: a survivor appears without housing rules (fixtures that need more
 ## people). Players only ever get people through wanderers, and rescues.
@@ -288,27 +288,36 @@ func tick_workers(delta: float) -> void:
 		if worker.health_status == "healthy" and carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
 	job_board.drop_list()
-	rest.refresh(self)
+	if not job_board._later: # where everybody waits can wait a step itself
+		rest.refresh(self)
+	_mark("rest.refresh")
 	var crew := skills.has("g_crew")
 	var finds := skills.has("g_finds")
+	var ground := {} # what the land and the season make of gathering each kind: the same for everybody
+	var aura := float(config["hero"]["aura_radius"])
 	for worker in workers:
 		if worker.health_status != "healthy":
 			continue
+		job_board.share_list(worker)
 		if crew: # the load depends on the job, and jobs change any time
 			worker.cap = housing.load_of(worker)
-		var kind: String = worker.work_kind() if worker.work_kind() in ["wood", "scrap", "food"] else worker.requested_role
+		var kind: String = worker.work_kind()
+		if not carried.has(kind):
+			kind = worker.requested_role
 		worker.target_policy = faction.targets
 		worker.production_target = int(faction.targets.get(kind, -1))
-		if worker.gather_until >= 0 and kind in ["wood", "scrap", "food"]:
+		if worker.gather_until >= 0 and carried.has(kind):
 			var override: Dictionary = faction.targets.duplicate()
 			override[kind] = worker.gather_until
 			worker.target_policy = override
 			worker.production_target = worker.gather_until
-		worker.work_factor = settlement.regional_factor(kind) / housing.work_bonus(worker, "gather") / daynight.gather_factor(kind)
+		if not ground.has(kind):
+			ground[kind] = [settlement.regional_factor(kind), daynight.gather_factor(kind)]
+		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1]
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
-		if Rules.planar_delta(hero.position, worker.position).length() <= float(config["hero"]["aura_radius"]):
+		if Rules.planar_delta(hero.position, worker.position).length() <= aura:
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
-		if crew and Roles.job_of(worker.requested_role) == "gatherer":
+		if crew and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
 			worker.work_factor /= SKILLED_GATHERING
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
@@ -326,17 +335,13 @@ func tick_workers(delta: float) -> void:
 			continue
 		# Quick and the transport specialist move faster; the base speed is the trait-adjusted one.
 		worker.speed = housing.speed_for(worker) * paths.speed_factor(worker.position)
-		var idle: bool = worker.job.is_empty() and worker.cargo == 0 and worker.state == "waiting"
-		job_board.share_list(idle)
-		var before_job: Dictionary = worker.job
-		var before_state: String = worker.state
 		if combat.hides(worker):
 			combat.step_hider(worker, delta)
 		elif JobRunner.active(worker):
 			JobRunner.step(worker, self, delta)
 		else:
 			worker.step(delta, inventory)
-		if worker.cargo != before_cargo or worker.state != before_state or not is_same(worker.job, before_job) or worker.requested_role == "trader" or combat.hides(worker):
+		if worker.requested_role == "trader" or combat.hides(worker):
 			job_board.drop_list()
 		paths.count_step(worker.recruit_id, worker.position)
 		if worker.produced > before_produced:
@@ -352,6 +357,7 @@ func tick_workers(delta: float) -> void:
 			carried[before_kind] -= before_cargo
 		if carried.has(worker.cargo_kind):
 			carried[worker.cargo_kind] += worker.cargo
+	job_board.share_list(null)
 
 ## Next entry in the configured speed table, wrapping to 1x.
 func next_speed(current: int) -> int:
@@ -649,12 +655,18 @@ func finish_site(id: String) -> void:
 	inventory.release_site(id)
 	var kind: String = site.kind
 	var point: Vector3 = site.point
+	_mark("tick_sites")
 	settlement.complete_site(id)
+	job_board.enough_for_now()
+	_mark("site done: ground and ways")
 	sites.erase(id)
 	_leave_site(id)
 	sync_sites()
+	_mark("site done: sites")
 	sync_stations()
+	_mark("site done: stations")
 	housing.refresh()
+	_mark("site done: housing")
 	daynight.sync_lamps()
 	if kind == "paving":
 		paths.mark_dirty()
@@ -754,18 +766,23 @@ func tick_stations(delta: float) -> void:
 	if not combat_active and HeroWork.is_stationary(self):
 		hero_station = HeroWork.nearby_station(self)
 	var counts: Dictionary = job_board.town_counts() # nobody picks a new job while the machines run
+	job_board.standing = counts
 	var crews := {}
 	for worker in workers:
 		if worker.state == "operating" and worker.job.has("station"):
 			if not crews.has(worker.job["station"]):
 				crews[worker.job["station"]] = []
 			crews[worker.job["station"]].append(worker)
+	var farms := daynight.farm_factor("farm") * neighbors.farm_factor("farm")
+	var hands := 0.0
+	if hero_station != null:
+		hands = GOOD_HANDS if skills.has("m_hands") else 1.0
 	for id in station_ids():
 		var station = stations[id]
 		var crew: Array = crews.get(station.machine(), []) # they serve every line of it
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew), (GOOD_HANDS if skills.has("m_hands") else 1.0) if hero_station != null and station.machine() == hero_station.id else 0.0, daynight.farm_factor(station.kind) * neighbors.farm_factor(station.kind) * land.work_factor(station.kind, station.anchor))
+		station.step(delta, operators_at(station, false, crew) if not crew.is_empty() else 0.0, hands if hero_station != null and station.machine() == hero_station.id else 0.0, (farms if station.kind == "farm" else 1.0) * land.work_factor(station.kind, station.anchor))
 		if station.cycles > cycles_before:
 			if station.line_of == "" and lines(id).size() > 1:
 				_pass_on(id)
@@ -774,6 +791,7 @@ func tick_stations(delta: float) -> void:
 				if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
 					for i in range(station.cycles - cycles_before):
 						housing.count_action(worker, "operate")
+	job_board.standing = null
 
 ## Facts only: classify what a worker did this step (working, walking loaded/empty, waiting, idle).
 func _account_time(worker, delta: float, before: Vector3) -> void:
@@ -813,22 +831,34 @@ func _wait_reason(w) -> String:
 		"maker":
 			if w.workplace != "" and job_board.pin_problem(w).contains("no free spot"):
 				return "no free spot"
-			for sid in station_ids():
-				if stations[sid].state == "waiting_input":
-					return "no input"
-			return "target met" if stations.values().any(func(st): return st.at_limit) else "nothing to build"
+			if _machines_say()["no input"]:
+				return "no input"
+			return "target met" if _machines_say()["at limit"] else "nothing to build"
 		"trader":
 			return "storage full" if inventory.free_storage() <= 0 else "no input"
 		"hauler":
 			if inventory.free_storage() <= 0:
 				return "storage full"
-			return "no input" if stations.values().any(func(st): return st.state == "waiting_input") else "nothing to build"
+			return "no input" if _machines_say()["no input"] else "nothing to build"
 		"gatherer", "unassigned":
 			if inventory.free_storage() <= 0:
 				return "storage full"
 			# "target met": it grows somewhere, but others took it or there is no way to it.
 			return "enough stored" if w.state != "target met" and job_board.enough_stored(w) else "no route"
 	return "target met"
+
+## Does any machine wait for its input, does any stand at its limit? The same for everybody who waits in a step.
+func _machines_say() -> Dictionary:
+	var kept: Variant = job_board._memo
+	if kept != null and kept.has("machines say"):
+		return kept["machines say"]
+	var said := {"no input": false, "at limit": false}
+	for station in stations.values():
+		said["no input"] = said["no input"] or station.state == "waiting_input"
+		said["at limit"] = said["at limit"] or station.at_limit
+	if kept != null:
+		kept["machines say"] = said
+	return said
 
 ## What each job did in the last in-game day (M1-09): shares of working, walking and waiting, and the top
 ## waiting reason ("Haulers: 40% waiting for input"). Uses the current day until one has closed.
@@ -1000,6 +1030,26 @@ func set_difficulty(value: String) -> bool:
 		nests.refresh_worker_rings()
 	return true
 
+## After a slow picture the engine catches up with several turns before it draws the next one. All of them together
+## get the steps of a tenth of a second (one, at normal speed). Whoever asks for more time than one such turn,
+## outside of them or twice in one (a test, a probe) gets all of it.
+var _frame := -1
+var _frame_turn := -1
+var _frame_steps := 0
+
+func _room_in_frame(delta: float, most: int) -> int:
+	var turn := Engine.get_physics_frames()
+	if not Engine.is_in_physics_frame() or turn == _frame_turn or delta * Engine.physics_ticks_per_second > 1.01:
+		return 1 << 30
+	_frame_turn = turn
+	return _room_at(Engine.get_process_frames(), most)
+
+func _room_at(frame: int, most: int) -> int:
+	if frame != _frame:
+		_frame = frame
+		_frame_steps = 0
+	return maxi(0, most - _frame_steps)
+
 ## Frame driver: converts variable frame time into whole fixed steps.
 ## Returns the number of steps run. The cap keeps slow devices responsive.
 func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
@@ -1007,10 +1057,16 @@ func advance(delta: float, speed: int = 1, max_steps: int = -1) -> int:
 	var step_us := int(roundf(fixed_step * 1000000.0))
 	_accumulator_us += int(roundf(maxf(delta, 0.0) * float(maxi(speed, 1)) * 1000000.0))
 	var wanted := _accumulator_us / step_us
-	var count := mini(wanted, limit)
+	var room := _room_in_frame(delta, maxi(speed, 1)) if max_steps < 0 else wanted
+	var count := mini(wanted, mini(limit, room))
+	_frame_steps += count
 	_accumulator_us -= count * step_us
 	if wanted > limit:
 		_accumulator_us = 0 # drop the backlog so slow devices degrade gracefully
+	elif wanted > room:
+		# The rest waits for the next picture, but never more than one step: a slow moment slows the town down
+		# a little instead of making the next picture late as well.
+		_accumulator_us = mini(_accumulator_us, step_us)
 	var ran := 0
 	for i in range(count):
 		step()
@@ -1025,53 +1081,88 @@ func step() -> void:
 	_step()
 	job_board.end_step()
 
+## A probe may listen how long each part takes (tests/audit/step_probe.gd): called with the name of the part that
+## just ended. Nobody listens in the game.
+var part_done := Callable()
+
+func _mark(part: String) -> void:
+	if part_done.is_valid():
+		part_done.call(part)
+
 func _step() -> void:
 	clock.advance(1)
 	daynight.on_tick()
+	_mark("clock")
 	if clock.ticks % clock.ticks_per_day == 0:
 		if clock.season() != "winter" and clock.season_at(clock.day_index() + 1) == "winter":
 			emit_event({"type": "winter_coming"})
+		job_board.enough_for_now()
 		housing.on_day(clock.day_index())
+		_mark("day: housing")
 		neighbors.on_day()
+		_mark("day: neighbors")
 		village_orders.on_day()
+		_mark("day: orders")
 		nests.on_day()
+		_mark("day: nests")
 		fields.on_day()
+		_mark("day: fields")
 		facts.on_day()
 		for id in station_ids():
 			stations[id].on_day()
 		for worker in workers:
 			worker.activity_prev = worker.activity
 			worker.activity = {}
+		_mark("day: facts")
 		frontier.on_day()
 		trade_post.on_day()
 		army.on_day()
+		_mark("day: trade")
 		autostaff.on_day()
+		_mark("day: autostaff")
 		ambitions.on_day()
+		_mark("day: ambitions")
 	hero.move_speed = strategy.movement_speed() * gear.speed_factor()
 	hero.step(fixed_step, settlement.hero_obstacles)
 	gear.walked(Vector2(hero.velocity.x, hero.velocity.z).length() * fixed_step)
 	paths.count_step(-1, hero.position)
 	paths.tick()
+	_mark("hero, paths")
 	hero_work.tick(self, fixed_step)
+	_mark("hero_work")
 	tick_stations(fixed_step)
+	_mark("tick_stations")
 	Autostore.tick(self)
+	_mark("autostore")
 	tick_sites(fixed_step)
+	_mark("tick_sites")
 	_start_planned_build()
+	_mark("planned build")
 	tick_workers(fixed_step)
+	_mark("tick_workers")
 	carts.step(fixed_step)
+	_mark("carts")
 	nests.step(fixed_step)
+	_mark("nests")
 	land.step(self)
 	fields.step()
+	_mark("land, fields")
 	raids.step(fixed_step)
+	_mark("raids")
 	combat.step(fixed_step)
+	_mark("combat")
 	trips.step(fixed_step)
 	army.step(fixed_step)
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
+	_mark("trips, army, trade")
 	autostaff.tick()
+	_mark("autostaff")
 	ambitions.tick()
+	_mark("ambitions")
 	if clock.ticks % Flow.EVERY == 0:
 		flow.sample(self)
+		_mark("flow")
 	# Phase A fog: the hero lifts it by walking (within 6 m of a section's edge).
 	if clock.ticks % 5 == 0:
 		var fresh: Array = settlement.reveal_around(hero.position, 6.0)
@@ -1098,6 +1189,7 @@ func _start_planned_build() -> void:
 	if not id.is_empty():
 		sync_sites()
 		job_board.begin_step() # the plans head changed: what the town saves up for did too
+		job_board.enough_for_now()
 		emit_event({"type":"plan_started", "id":id, "kind":sites[id].kind})
 
 func reset_accumulator() -> void:

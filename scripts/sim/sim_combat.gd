@@ -141,7 +141,17 @@ func fighting() -> bool:
 	return hero_rest < 0.6
 
 # --- one step -----------------------------------------------------------------------------------------
+## Ways looked for in this step. A whole band sets out together and a whole town runs for the houses together: a few
+## find their way in each step, the others a moment later.
+const WAYS_A_STEP := 4
+var ways_found := 0
+
+func _may_search() -> bool:
+	ways_found += 1
+	return ways_found <= WAYS_A_STEP
+
 func step(delta: float) -> void:
+	ways_found = 0
 	_tick = sim.clock.ticks # the same in a loaded game
 	_collect()
 	hero_calm += delta
@@ -481,7 +491,7 @@ func _step_enemy(u, delta: float) -> void:
 		u.route.clear()
 		u.step_to(point, delta, pace(u))
 	else:
-		if u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5:
+		if (u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5) and _may_search():
 			u.route = _way(u.position, point)
 			u.walk_goal = point
 			u.walk_timer = 2.0 + 0.1 * float(u.id % 5)
@@ -1221,6 +1231,8 @@ func step_hider(w, delta: float) -> void:
 			w.sheltered = true
 			sim.emit_event({"type": "person_hid", "id": w.recruit_id})
 			return
+		if not _may_search():
+			return
 		goal = _cover_for(w)
 		hiding[w.recruit_id] = goal
 		if not goal.is_finite():
@@ -1232,12 +1244,18 @@ func step_hider(w, delta: float) -> void:
 	w.speed = float(sim.config["workers"]["speed"]) * 1.15
 	w._travel(delta)
 
+## Everybody who hides asks for these every step, so they are kept until something is built, falls or moves.
+var _door_list: Array = []
+var _doors_of := []
 func _doors() -> Array:
-	var out: Array = [Settlement.HQ]
-	for b in sim.settlement.buildings:
-		if sim.housing.is_house(b):
-			out.append(b["access"])
-	return out
+	var town = sim.settlement
+	if _doors_of.is_empty() or not is_same(_doors_of[0], town.buildings) or _doors_of[1] != town.revision or _doors_of[2] != town.buildings.size():
+		_doors_of = [town.buildings, town.revision, town.buildings.size()]
+		_door_list = [Settlement.HQ]
+		for b in town.buildings:
+			if sim.housing.is_house(b):
+				_door_list.append(b["access"])
+	return _door_list
 
 func _door_stands(p: Vector3) -> bool:
 	return _doors().any(func(d): return _gap(d, p) <= 0.8)

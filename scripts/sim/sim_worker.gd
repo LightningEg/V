@@ -201,6 +201,11 @@ func _head_out(kind: String) -> void:
 ## Generalist: ask the job board for the highest-priority available job (gather or transport).
 var barred := "" # the raw good that could not be reached, while it picks another one
 func _pick_task() -> void:
+	if board != null and barred == "" and board.busy():
+		# Many have looked for work in this step already: this one looks in one of the next ones.
+		task = ""
+		state = "waiting"
+		return
 	if board == null:
 		task = ""
 	elif role == "gatherer":
@@ -325,6 +330,16 @@ func _begin_return() -> void:
 	state = "returning"
 	elapsed = 0.0
 
+## Who found nothing to do looks again a moment later. A handful of people do so every step; the bigger the town, the
+## more they take turns, down to twice a second each.
+const LOOK_EVERY := 5
+func looks_now(every: int = 0) -> bool:
+	if board == null or board.sim() == null:
+		return true
+	if every == 0:
+		every = mini(1 + board.sim().workers.size() / 10, LOOK_EVERY)
+	return (board.sim().clock.ticks + recruit_id) % every == 0
+
 func _work_waits() -> bool:
 	match role:
 		"unassigned":
@@ -347,16 +362,16 @@ func _travel(delta: float) -> bool:
 			remaining = 0.0
 	return route.is_empty()
 
-func _way_holds() -> bool:
+func _way_holds(seen: int) -> bool:
 	match state:
 		"outbound", "guarding":
-			return settlement.way_holds(position, route, _work_point(work_kind()))
+			return settlement.way_holds(position, route, _work_point(work_kind()), seen)
 		"going_home":
-			return settlement.way_holds(position, route, home)
+			return settlement.way_holds(position, route, home, seen)
 		"returning":
 			if cargo == 0:
-				return settlement.way_holds(position, route, home)
-			return drop_station == "" and not route.is_empty() and settlement.is_dropoff(route.back()) and settlement.way_holds(position, route, route.back())
+				return settlement.way_holds(position, route, home, seen)
+			return drop_station == "" and not route.is_empty() and settlement.is_dropoff(route.back()) and settlement.way_holds(position, route, route.back(), seen)
 	return false
 
 func step(delta: float, ledger: Ledger) -> void:
@@ -365,8 +380,9 @@ func step(delta: float, ledger: Ledger) -> void:
 	if trip_active:
 		trip_elapsed += delta
 	if settlement != null and route_revision != settlement.revision:
+		var seen:=route_revision
 		route_revision=settlement.revision
-		if _way_holds():
+		if _way_holds(seen):
 			pass # nothing stands in the way: walk on
 		elif state=="outbound" or state=="guarding":
 			route=settlement.worker_path(position,_work_point(work_kind()))
@@ -397,7 +413,9 @@ func step(delta: float, ledger: Ledger) -> void:
 			_start_role()
 	elif state=="waiting":
 		if role in TASK_ROLES and requested_role == role:
-			_pick_task()
+			# Whoever found nothing waits at their own place; anybody else was only sent to the back of the queue.
+			if looks_now() or position.distance_to(home) > 0.2:
+				_pick_task()
 		elif requested_role != role:
 			_start_role()
 	elif state=="path blocked":
@@ -407,7 +425,7 @@ func step(delta: float, ledger: Ledger) -> void:
 	elif state=="target met":
 		if requested_role!=role:
 			_start_role()
-		elif needs_production(ledger):
+		elif looks_now() and needs_production(ledger):
 			_start_role()
 		elif role in TASK_ROLES and board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 20 == 0:
 			_pick_task() # its field is bare: something else may be open
@@ -452,7 +470,7 @@ func step(delta: float, ledger: Ledger) -> void:
 					_start_role()
 	elif state=="going_home":
 		# On the way there they already look for work, twice a second.
-		if board != null and board.sim() != null and (board.sim().clock.ticks + recruit_id) % 5 == 0 and _work_waits():
+		if board != null and board.sim() != null and looks_now(LOOK_EVERY) and not board.busy() and _work_waits():
 			_start_role()
 		elif not (role in JOB_ROLES or role in TASK_ROLES) or task != "" or requested_role != role:
 			_start_role()

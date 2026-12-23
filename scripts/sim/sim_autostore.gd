@@ -92,10 +92,12 @@ static func bank_camp(sim, camp_id: String) -> int:
 				sim.emit_event({"type": "auto_stored", "id": camp_id, "good": good, "amount": stored})
 	return moved
 
+## One in ten machines and Camps asks in each step, so they never ask all at once.
 static func tick(sim) -> void:
-	if sim.clock.ticks % RETRY_TICKS != 0:
-		return
-	for id in sim.station_ids():
-		bank_station(sim, sim.stations[id])
-	for id in sim.job_board.camps():
-		bank_camp(sim, id)
+	var turn := int(sim.clock.ticks) % RETRY_TICKS
+	var ids: Array = sim.station_ids()
+	for i in range(turn, ids.size(), RETRY_TICKS):
+		bank_station(sim, sim.stations[ids[i]])
+	var camps: Array = sim.job_board.camps().keys()
+	for i in range(turn, camps.size(), RETRY_TICKS):
+		bank_camp(sim, camps[i])

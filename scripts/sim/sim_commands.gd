@@ -843,10 +843,11 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	var maker_spots := 0
 	var more_spots := 0
 	var stations := 0
+	var counts: Dictionary = sim.job_board.town_counts() # nobody moves before all is counted
 	for sid in sim.machine_ids():
 		var station = sim.stations[sid]
 		stations += 1
-		if sim.lines(sid).all(func(line): return sim.job_board.limit_reached(line)):
+		if sim.lines(sid).all(func(line): return sim.job_board.limit_reached(line, counts)):
 			continue
 		var taken := 0
 		for w in sim.workers:

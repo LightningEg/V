@@ -276,10 +276,16 @@ func tier_rank(id: String) -> int:
 ## People living in supplied houses of at least this level.
 func housed_count(min_level: int) -> int:
 	var total := 0
-	for id in house_ids():
-		var building := building_of(id)
-		if building["kind"] == "house" and level_of(building) >= min_level and supplied(id):
-			total += residents_of(id).size()
+	var known := {}
+	for worker in sim.workers:
+		var id: String = worker.house_id
+		if id == "" or worker.health_status == "dead":
+			continue
+		if not known.has(id):
+			var building := building_of(id)
+			known[id] = not building.is_empty() and building["kind"] == "house" and level_of(building) >= min_level and supplied(id)
+		if known[id]:
+			total += 1
 	return total
 
 func has_supplied_house(min_level: int) -> bool:
@@ -317,12 +323,15 @@ func update_settlement_tier() -> void:
 ## don't count toward the next settlement tier (housed_count uses supplied houses).
 func update_people() -> void:
 	var cap := tier_rank(settlement_tier)
+	var grants := {} # the tier each house gives now, -1 for one that lacks something
 	for worker in sim.workers:
 		if worker.house_id != "":
 			var id: String = worker.house_id
-			var building := building_of(id)
-			if not building.is_empty() and supplied(id):
-				var granted := mini(tier_rank(house_tier(building)), cap)
+			if not grants.has(id):
+				var building := building_of(id)
+				grants[id] = mini(tier_rank(house_tier(building)), cap) if not building.is_empty() and supplied(id) else -1
+			var granted: int = grants[id]
+			if granted >= 0:
 				if granted > tier_rank(worker.earned_tier):
 					worker.earned_tier = Content.TIER_IDS[granted]
 					sim.emit_event({"type": "promoted", "id": worker.recruit_id, "tier": worker.earned_tier})

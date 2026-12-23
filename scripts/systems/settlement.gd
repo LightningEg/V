@@ -4,6 +4,7 @@ const Content = preload("res://scripts/core/content.gd")
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Land = preload("res://scripts/sim/sim_land.gd")
+const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 const MAX_SAVED_SITES := 16
 ## Pieces that are built as whole sides (sim_walls). So many of them at a time: the other places stay free.
 const LINE_KINDS := ["wall","gate"]
@@ -131,12 +132,16 @@ func cell_at(p: Vector3) -> Vector2i:
 ## Path tiers make walking cheaper for A*: every nav point of a path cell gets weight 1/(1+bonus).
 ## Existing routes stay valid (workers pick the cheaper way on their next trip).
 func apply_path_weights(bonuses: Dictionary) -> void:
+	var had:=path_scale
+	_judged=null
 	path_scale={}
 	for c in bonuses:
 		var base:=Vector2i(c.x*2,c.y*2)
 		for dx in range(2):
 			for dy in range(2):
 				path_scale[base+Vector2i(dx,dy)]=1.0/(1.0+float(bonuses[c]))
+	if not path_scale.has_all(had.keys()):
+		_made_of={} # what is no path any more only leaves with a new map
 	for grid in [nav,worker_nav,hero_nav]:
 		if grid==null:
 			continue
@@ -542,6 +547,7 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 	if wall:
 		for rect in extra:
 			walls[rect]=true
+	grid.set_meta("made_of",_padding(blocks,walls))
 	for rect in blocks:
 		var padded: Rect2=rect if walls.has(rect) else rect.grow(ELBOW)
 		# Cell centres are x-23.5,y-23.5: exactly the cells whose centre Rect2.has_point accepts.
@@ -833,7 +839,12 @@ func _name_at(c: Vector2i) -> String:
 			return str(b["kind"]).replace("_"," ").capitalize()
 	return "Something"
 
+## The maps the last spot was judged with. What is started there needs just these, so _rebuild_nav takes them.
+var _judged: AStarGrid2D=null
+var _judged_calm: AStarGrid2D=null
 func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],include_routes: bool=false) -> Dictionary:
+	_judged=null
+	_judged_calm=null
 	var footprint_check:=_footprint_preview(kind,anchor,rotated)
 	if not footprint_check["ok"]:
 		return footprint_check
@@ -844,12 +855,14 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 	var extra:=[] if kind=="gate" else [rect] # a gate closes nothing
 	var row:=kind in ROW_KINDS
 	var proposed:=_make_nav(extra,false,true,row)
-	var access:=_meeting_point({"kind":kind,"rect":rect},proposed)
-	if access==Vector3.INF:
-		return {"ok":false,"reason":"Nobody gets there"}
 	# Most spots cut no way at all: then only the points right beside the footprint need a route search.
 	var elbow:=0.0 if row else ELBOW
 	var open:=_ways_kept(rect,nav,proposed,elbow)
+	if not open.is_empty():
+		_hand_on(open,rect,elbow,proposed)
+	var access:=_meeting_point({"kind":kind,"rect":rect},proposed)
+	if access==Vector3.INF:
+		return {"ok":false,"reason":"Nobody gets there"}
 	for i in range(opportunity_points.size()):
 		if not _still_open(opportunity_points[i],rect,open) and not joined(opportunity_points[i],proposed) and joined(opportunity_points[i],nav):
 			return {"ok":false,"reason":"Closes the way to: %s." % (opportunity_names[i] if i<opportunity_names.size() else "a find")}
@@ -861,15 +874,19 @@ func preview(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[],includ
 		if not _still_open(b["access"],rect,open) and not joined(b["access"],proposed) and _meeting_point(b,proposed)==Vector3.INF:
 			return {"ok":false,"reason":"Closes the way to: %s" % str(b["kind"]).replace("_"," ").capitalize()}
 	for actor in actors:
-		if not _still_open(actor,rect,open,false) and path(actor,HQ,proposed).is_empty():
+		if not _still_open(actor,rect,open,false) and not gets_home(actor,proposed):
 			return {"ok":false,"reason":"Somebody would be shut in"}
 	# People also keep out of calm nests, so a footprint can close the last way between a nest and a wall.
 	if not calm_nest_centers.is_empty() and not actors.is_empty():
 		var walks:=_make_nav(extra,true,true,row)
 		var calm:=_ways_kept(rect,worker_nav,walks,elbow)
+		if not calm.is_empty():
+			_hand_on(calm,rect,elbow,walks)
+		_judged_calm=walks
 		for actor in actors:
-			if not _still_open(actor,rect,calm,false) and path(actor,HQ,walks).is_empty() and not worker_path(actor,HQ).is_empty():
+			if not _still_open(actor,rect,calm,false) and not gets_home(actor,walks) and gets_home(actor):
 				return {"ok":false,"reason":"Somebody would be shut in"}
+	_judged=proposed
 	var result := {"ok": true, "reason": "Valid placement.", "cells": footprint_check["cells"], "rect": rect, "access": access}
 	if include_routes:
 		result["routes"] = proposed
@@ -1019,15 +1036,17 @@ func joined(to: Vector3,g: AStarGrid2D) -> bool:
 	var reach:=_reach(g)
 	if reach.is_empty():
 		return not path(HQ,to,g).is_empty()
-	return reach["cells"][_nav_index(id)]==1 and segment_clear(nav_point(id),to,g)
+	# In the middle of a free cell nothing stands in the way.
+	return reach["cells"][_nav_index(id)]==1 and (to==nav_point(id) or segment_clear(nav_point(id),to,g))
 
-## Can someone who stands here walk home? The same answer as "worker_path(from,HQ) is not empty".
-func gets_home(from: Vector3) -> bool:
-	var reach:=_reach(worker_nav) if worker_nav.has_meta("solid") else {}
+## Can someone who stands here walk home? The same answer as "path(from,HQ,g) is not empty" (the people's own map when
+## no other is given), from one flood for everybody instead of a search for each.
+func gets_home(from: Vector3,g: AStarGrid2D=worker_nav) -> bool:
+	var reach:=_reach(g) if g.has_meta("solid") else {}
 	if reach.is_empty():
-		return not worker_path(from,HQ).is_empty()
-	var id:=_nearest(from,worker_nav)
-	return worker_nav.region.has_point(id) and reach["cells"][_nav_index(id)]==1
+		return not path(from,HQ,g).is_empty()
+	var id:=_nearest(from,g)
+	return g.region.has_point(id) and reach["cells"][_nav_index(id)]==1
 
 ## A changed layout makes a new grid. When nothing was closed (a building fell or was taken down) the flood of
 ## the grid before still holds and only has to run on into what opened.
@@ -1063,19 +1082,23 @@ func _carry_reach(before: AStarGrid2D,after: AStarGrid2D) -> void:
 ## puts every building back one by one, and each would need a flood of its own.
 func _keep_reach(rect: Rect2,before: AStarGrid2D,elbow: float) -> void:
 	var reach:=_ways_kept(rect,before,nav,elbow)
-	if reach.is_empty():
+	if not reach.is_empty():
+		_hand_on(reach,rect,elbow,nav)
+
+func _hand_on(reach: Dictionary,rect: Rect2,elbow: float,to: AStarGrid2D) -> void:
+	if to.has_meta("reach"):
 		return
 	var cells: PackedByteArray=reach["cells"].duplicate()
 	var pad:=rect.grow(elbow)
 	for x in range(floori(pad.position.x+23.5),ceili(pad.end.x+23.5)+1):
 		for y in range(floori(pad.position.y+23.5),ceili(pad.end.y+23.5)+1):
-			if nav.is_in_bounds(x,y) and nav.is_point_solid(Vector2i(x,y)):
+			if to.is_in_bounds(x,y) and to.is_point_solid(Vector2i(x,y)):
 				cells[(y-Valley.NAV_MIN)*NAV_WIDTH+x-Valley.NAV_MIN]=0
 	var points:={}
 	for p in reach["points"]:
 		if not rect.grow(WAY_MARGIN).has_point(Vector2(p.x,p.z)):
 			points[p]=reach["points"][p]
-	nav.set_meta("reach",{"grid":weakref(nav),"cells":cells,"points":points})
+	to.set_meta("reach",{"grid":weakref(to),"cells":cells,"points":points})
 
 ## Finished buildings, active sites and plans count toward placement limits.
 func planned_count(kind: String) -> int:
@@ -1496,7 +1519,7 @@ func _nearest_dropoff_route(from: Vector3) -> Array[Vector3]:
 	var best:=worker_path(from,HQ)
 	var distance:=route_length(from,best) if not best.is_empty() else INF
 	for b in buildings:
-		if not b["kind"] in STORE_KINDS:
+		if not b["kind"] in STORE_KINDS or Vector3(from.x,0,from.z).distance_to(b["access"])>=distance:
 			continue
 		var candidate:=worker_path(from,b["access"])
 		if candidate.is_empty():
@@ -1520,43 +1543,86 @@ func add_static_block(rect: Rect2) -> void:
 	_add_static(rect)
 
 func rebuild_navigation() -> void:
-	_rebuild_nav()
+	_rebuild_nav(true)
 
 func is_defence(kind: String) -> bool:
 	return str(spec(kind).get("role",""))=="defence"
 
-## Where people come to a building follows what is built round it.
-func _meet_again() -> void:
+## Where people come to a building follows what is built round it. True when a door is somewhere else now.
+func _meet_again() -> bool:
+	var moved:=false
+	# To one that is closed in the way is searched all round it. On the same map, with the same land and plans, that
+	# gives the same place again.
+	var made_of:=[owned.size(),plans.map(func(plan): return plan["rect"])]
+	if nav.get_meta("met_with",[])!=made_of:
+		nav.set_meta("met_with",made_of)
+		nav.set_meta("met",{})
+	var met: Dictionary=nav.get_meta("met")
 	for item in buildings+sites:
 		var at: Vector3=item["access"]
 		var near: bool=item["rect"].grow(3.0).has_point(Vector2(at.x,at.z))
-		if near and joined(at,nav):
+		if near and joined(at,nav) or met.get(item["rect"],Vector3.INF)==at:
 			continue
 		var now:=_meeting_point(item,nav)
+		if now!=Vector3.INF:
+			met[item["rect"]]=now
 		if now==Vector3.INF or now==at:
 			continue
 		item["access"]=now
+		moved=true
 		if HOLDER_KINDS.has(item["kind"]) and not item.has("id"):
 			ledger.move_holder(holder_id(item["kind"],item["anchor"]),now)
+	return moved
 
-func _rebuild_nav() -> void:
+## The value `revision` had, or is about to get, when a way or a door last changed. Many things raise `revision` that
+## close no way (a building finished on its own site, a better level): who is on the way need not look again for those.
+var walk_revision:=0
+## What the maps in use are made of: every rect that blocks, and whether it goes without elbow room.
+var _made_of:={}
+static func _padding(blocks: Array,walls: Dictionary) -> Dictionary:
+	var out:={}
+	for rect in blocks:
+		out[rect]=walls.has(rect)
+	return out
+
+func _rebuild_nav(fresh: bool=false) -> void:
 	if hero_nav==null:
 		hero_nav=_make_nav([],true,false)
-	var before:=nav
-	nav=_make_nav([])
-	worker_nav=_make_nav([],true)
-	_carry_reach(before,nav)
-	if not restoring_layout:
-		_meet_again()
+	var blocks:=_nav_blocks(true)
+	var made_of:=_padding(blocks,_walls())
+	if not fresh and nav!=null and worker_nav!=null and made_of==_made_of:
+		# The same ground as before: the maps stay, with every way and distance that was found on them.
+		nav.set_meta("blocks",blocks)
+		worker_nav.set_meta("blocks",blocks)
+	else:
+		_made_of=made_of
+		walk_revision=revision+1
+		var before:=nav
+		var ways:=worker_nav
+		var judged: bool=not fresh and not trust_repeat and _judged!=null and _judged.get_meta("made_of")==made_of
+		nav=_judged if judged else _make_nav([])
+		worker_nav=_judged_calm if judged and _judged_calm!=null else _make_nav([],true)
+		_judged=null
+		_judged_calm=null
+		_carry_reach(before,nav)
+		_carry_reach(ways,worker_nav)
+		Hubs.carry_over(ways,worker_nav)
+	if not restoring_layout and _meet_again():
+		walk_revision=revision+1
 
 func set_calm_nest_rings(centers: Array[Vector2], radius: float) -> void:
 	if calm_nest_centers == centers and calm_nest_radius == radius:
 		return
 	calm_nest_centers = centers
 	calm_nest_radius = radius
+	_judged = null
+	_judged_calm = null
+	var ways:=worker_nav
 	worker_nav = _make_nav([],true)
+	Hubs.carry_over(ways,worker_nav)
 	hero_nav = _make_nav([],true,false)
 	revision += 1
+	walk_revision = revision
 
 ## Stage 2: Guards on a clearing walk real routes that may enter a calm nest's ring (the town's
 ## navigation without the rings; buildings and walls still block).
@@ -1568,9 +1634,12 @@ func hero_path(from: Vector3,to: Vector3) -> Array[Vector3]:
 	return path(from,to,hero_nav)
 
 ## After the layout changed: does the way somebody is walking still lead to `to`, with nothing new in it?
-func way_holds(from: Vector3,route: Array,to: Vector3) -> bool:
+## `seen`: the revision this way was last looked at; when no way changed since, it still holds.
+func way_holds(from: Vector3,route: Array,to: Vector3,seen: int=-1) -> bool:
 	if route.is_empty() or worker_nav==null or not to.is_finite() or route.back()!=Vector3(to.x,0,to.z):
 		return false
+	if seen>=walk_revision:
+		return true
 	var before:=from
 	var last:=route.size()-1
 	for i in route.size():
@@ -1785,7 +1854,15 @@ func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 	for b in buildings:
 		if HOLDER_KINDS.has(b["kind"]):
 			options.append({"id":holder_id(b["kind"],b["anchor"]),"point":b["access"]})
-	for option in options:
+	# The nearest as the crow flies first: a way is never shorter than that, so the far ones need no search at all.
+	var here:=Vector3(from.x,0,from.z)
+	var far:=options.map(func(option): return here.distance_to(option["point"]))
+	var line:=range(options.size())
+	line.sort_custom(func(a,b): return far[a]<far[b] or (far[a]==far[b] and a<b))
+	for i in line:
+		if far[i]>=distance:
+			break
+		var option: Dictionary=options[i]
 		if ledger.holder_free(option["id"])<=0 or (not good.is_empty() and not ledger.accepts(option["id"],good)):
 			continue
 		var candidate:=worker_path(from,option["point"])

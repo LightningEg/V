@@ -383,7 +383,19 @@ func gather_bonus(role: String, owned: Dictionary) -> float:
 	return 1.0 + minf(LAND_MOST, LAND_STEP * many)
 
 ## A machine on its good ground: 1.3 = 30% faster.
+## Kept for each machine: the land and its special places stay what they are for a whole run.
+var _work := {}
+var _work_of := []
 func work_factor(kind: String, anchor: Vector2i) -> float:
+	if _work_of.is_empty() or not is_same(_work_of[0], places) or not is_same(_work_of[1], regions) or _work_of[2] != [places.size(), regions.size(), number]:
+		_work_of = [places, regions, [places.size(), regions.size(), number]]
+		_work = {}
+	var key := [kind, anchor]
+	if not _work.has(key):
+		_work[key] = _work_factor(kind, anchor)
+	return _work[key]
+
+func _work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
 	var out := HOME_WORK if at_home(kind, s) else 1.0
 	if trait_of(s).get("kinds", []).has(kind):

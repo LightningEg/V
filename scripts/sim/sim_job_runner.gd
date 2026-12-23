@@ -19,9 +19,10 @@ static func step(w, sim, delta: float) -> void:
 	if delta <= 0.0:
 		return
 	if w.settlement != null and w.route_revision != w.settlement.revision and w.state in ["to_source", "to_dest", "to_station", "to_site", "to_stop"]:
+		var seen: int = w.route_revision
 		w.route_revision = w.settlement.revision
 		var target := _target(w, sim)
-		if not w.settlement.way_holds(w.position, w.route, target):
+		if not w.settlement.way_holds(w.position, w.route, target, seen):
 			w.route.assign(w.settlement.worker_path(w.position, target) if target != Vector3.INF else [])
 	match w.state:
 		"to_stop":
@@ -50,7 +51,7 @@ static func step(w, sim, delta: float) -> void:
 			if not sim.stations.has(w.job.get("station", "")) or not sim.stations[w.job["station"]].within_reach(w.position):
 				w.job = {}
 				w.state = "waiting"
-			elif w.role in w.TASK_ROLES and w.workplace == "" and int(sim.clock.ticks) % 10 == 0:
+			elif w.role in w.TASK_ROLES and w.workplace == "" and (int(sim.clock.ticks) + w.recruit_id) % 10 == 0 and not sim.job_board.busy():
 				# A Maker leaves a station at once for a site that can take work (sites come first, unless the
 				# houses or the next plan wait for this station's product: SimJobBoard.urgent_station), and
 				# leaves one that cannot work (no inputs / output full) for any carry job. Stage 1: it also
@@ -121,6 +122,9 @@ static func _take_work(w, sim) -> void:
 			return
 		Trader.start(w, sim)
 		return
+	# A Hauler who waits at his own place found nothing last time.
+	if board.busy() or (w.role in w.JOB_ROLES and not w.looks_now() and w.position.distance_to(w.home) <= 0.2):
+		return
 	if w.work_kind() == "operator":
 		var sid: String = board.best_operator_station(w)
 		if sid.is_empty():
@@ -158,7 +162,7 @@ static func _take_work(w, sim) -> void:
 		if w.role in w.TASK_ROLES:
 			w.task = ""
 			w._pick_task()
-		elif w.route_def.is_empty() and w.requested_role == w.role:
+		elif w.route_def.is_empty() and w.requested_role == w.role and w.looks_now():
 			w.go_wait()
 		return
 	w.job = job

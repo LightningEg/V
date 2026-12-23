@@ -13,6 +13,8 @@ func _run() -> void:
 	_hero_upgrades()
 	_nearest_pickup()
 	_same_answers()
+	_few_searches()
+	await _slow_pictures()
 	_arrivals()
 	_at_the_machine()
 	var world := MAIN.instantiate() as World
@@ -37,13 +39,14 @@ func _hero_upgrades() -> void:
 	var gear: Strategy = sim.strategy
 	var walk := gear.movement_speed()
 	var swing := gear.gather_interval()
-	check(is_equal_approx(walk, 4.4) and is_equal_approx(swing, 1.15), "a new hero walks 4.4 m/s and swings a little slower than once a second (%.2f, %.2f)" % [walk, swing])
+	# The numbers are the balance table's; what counts is that nothing helps a new hero yet and every upgrade shows.
+	check(is_equal_approx(walk, float(sim.config["player"]["move_speed"])) and is_equal_approx(swing, float(sim.config["gather"]["swing_seconds"])), "a new hero walks and swings as the balance table says, with nothing on top (%.2f m/s, %.2f s)" % [walk, swing])
 	check(walk > float(sim.config["workers"]["speed"]), "and is still faster than the people")
 	gear.unlocked["tool"] = true
-	check(is_equal_approx(gear.gather_interval(), 1.15 * 0.75), "the better tool gathers a quarter faster")
+	check(gear.gather_interval() < swing * 0.9, "the better tool gathers clearly faster (%.2f s)" % gear.gather_interval())
 	for good in ["planks", "medicine"]:
 		sim.inventory.receive_worker(good, 20)
-	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > 5.0 and gear.gather_interval() < 0.8, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
+	check(sim.apply({"cmd": "skills", "action": "learn", "id": "g_feet"})["ok"] and gear.movement_speed() > walk * 1.05 and gear.gather_interval() < swing * 0.75, "with Light feet the hero is faster than before (%.2f m/s, %.2f s)" % [gear.movement_speed(), gear.gather_interval()])
 
 ## A machine next to a Drop point, HQ further off: Haulers take what lies at the Drop point first.
 func _nearest_pickup() -> void:
@@ -67,6 +70,80 @@ func _nearest_pickup() -> void:
 	sim.hero.position = Vector3(-30, 0, -30)
 	var took := seconds(sim, 60.0, func(): return int(saw.input.get("wood", 0)) == 6)
 	check(int(saw.input.get("wood", 0)) == 6 and sim.carts.loaded("wood") == 0 and sim.inventory.stock_of("wood") == 0, "the wood goes straight from the Drop point into the machine in %.1f s; the cart leaves it to the Hauler" % took)
+
+## Owner, 2026-12-23: "kinda smooth but a little bit laggy". What made single steps long was everybody looking for work
+## at once and every map and distance worked out anew after each building. This counts that work instead of the time.
+func _few_searches() -> void:
+	var sim := town()
+	sim.inventory.storage_capacity += 3000
+	for kind in ["house", "sawmill", "kiln", "well", "smelter", "workshop", "well", "camp", "drop_point", "warehouse", "sawmill", "house", "kiln", "well", "house", "sawmill"]:
+		for good in sim.settlement.cost(kind):
+			sim.inventory.receive_worker(good, int(sim.settlement.cost(kind)[good]))
+		machine(sim, kind, 2) if sim.settlement.spec(kind)["role"] == "station" else put(sim, kind)
+	while sim.workers.size() < 36:
+		sim.debug_admit_survivor()
+	for w in sim.workers:
+		w.recover_health()
+	for good in ["wood", "scrap", "food", "planks", "metal", "fuel", "water", "tools"]:
+		sim.inventory.receive_worker(good, 150)
+	sim.autostaff.set_enabled(true)
+	var town = sim.settlement
+	var most := {"loads": 0, "machines": 0, "picks": 0}
+	var all := most.duplicate()
+	var wrong := 0
+	var fields := 0
+	var begun := 0
+	var kept := 0
+	var steps := 1200
+	for i in steps:
+		if i % 150 == 75:
+			for good in ["wood", "scrap", "planks", "metal"]:
+				sim.inventory.receive_worker(good, 40)
+			var kind: String = ["shelter", "drop_point", "well"][begun % 3]
+			var spot: Vector2i = town.nearest_valid_cell(kind, Vector3(-6, 0, 0), sim.actor_points())
+			if spot.x >= 0 and town.place_site(kind, spot, false, sim.actor_points()):
+				begun += 1
+				sim.sync_sites()
+		elif i % 150 == 140 and not town.sites.is_empty():
+			var maps := [town.nav, town.worker_nav]
+			sim.finish_site(town.sites[-1]["id"])
+			kept += 1 if maps == [town.nav, town.worker_nav] else 0
+		sim.step()
+		sim.drain_events()
+		for what in most:
+			most[what] = maxi(most[what], int(sim.job_board.made.get(what, 0)))
+			all[what] += int(sim.job_board.made.get(what, 0))
+		if i % 15 == 0:
+			for id in Hubs.drop_ids(sim):
+				fields += 1
+				var start: Vector2i = Hubs._walkable_near(town, town.worker_nav, Hubs.point_of(sim, id))
+				wrong += 1 if Hubs._field(sim, id) != Hubs._flood(Hubs._solid(town.worker_nav), start) else 0
+			for sid in sim.station_ids():
+				var to: Vector3 = sim.stations[sid].point
+				var all_stores: Dictionary = Hubs._new_orders(sim, sim.inventory.holder_ids(), town.worker_nav)
+				wrong += 1 if Hubs.pickup_order(sim, to) != Hubs.ranked(sim, to, all_stores["hubs"]) + Hubs.ranked(sim, to, all_stores["others"], false) else 0
+	check(begun >= 6 and kept >= 6, "a finished building keeps the maps it was planned on (%d begun, %d kept)" % [begun, kept])
+	check(fields > 200 and wrong == 0, "distances put right after a building are the ones measured anew (%d fields, %d wrong)" % [fields, wrong])
+	check(all["loads"] > 0 and all["machines"] > 0, "fixture: people look for loads and machines")
+	check(most["loads"] <= 2, "the list of loads is made at most twice in a step (%d)" % most["loads"])
+	check(most["machines"] <= 3, "the machines are looked through at most three times in a step (%d)" % most["machines"])
+	check(most["picks"] <= 9, "and few people think about what to gather in the same step (%d)" % most["picks"])
+	check(all["loads"] < steps / 4 and all["machines"] < steps, "most steps need no list at all (%d and %d in %d steps)" % [all["loads"], all["machines"], steps])
+
+## After a slow picture the engine catches up before the next one: the town takes one step in it, not all of them.
+func _slow_pictures() -> void:
+	var sim := town()
+	var turn := 1.0 / Engine.physics_ticks_per_second
+	await physics_frame
+	sim._accumulator_us = 390000
+	check(sim.advance(turn) == 1, "a picture gets one step, however much time has piled up")
+	check(sim._accumulator_us <= 100000 and sim.step_progress_seconds() <= sim.fixed_step, "and at most one more waits for the next picture")
+	check(sim._room_at(sim._frame, 1) == 0 and sim._room_at(sim._frame, 4) == 3 and sim._room_at(sim._frame + 1, 1) == 1, "more turns before the same picture give no second step; the next picture has room again")
+	var ran := 0
+	for i in 90:
+		await physics_frame
+		ran += sim.advance(turn)
+	check(ran >= 14 and ran <= 17, "in a quiet game a second and a half is fifteen steps (%d)" % ran)
 
 ## A busy town: every figure a step keeps for itself equals the one worked out from scratch.
 func _same_answers() -> void:
@@ -96,7 +173,7 @@ func _same_answers() -> void:
 			live[sid] = [board.limit_reached(sim.stations[sid]), board.station_need(sim.stations[sid], board.pending_need())]
 		var list: Array = board.transport_jobs().duplicate(true)
 		board.begin_step()
-		board.share_list(true)
+		board.share_list(sim.workers[0])
 		for turn in 2:
 			for sid in sim.station_ids():
 				asked += 1
@@ -104,6 +181,7 @@ func _same_answers() -> void:
 					wrong += 1
 			if board.transport_jobs() != list:
 				wrong += 1
+		board.share_list(null)
 		board.end_step()
 	check(asked > 200 and wrong == 0, "the figures kept for a step are the ones worked out from scratch (%d asked, %d wrong)" % [asked, wrong])
 	check(board._memo == null, "nothing is kept between steps")
