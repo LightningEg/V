@@ -76,7 +76,7 @@ func _ready() -> void:
 	shader.code = MARK_SHADER
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	material.render_priority = 1
+	material.render_priority = 2 # over the spots under the feet (crowd_view.gd)
 	_marks = _many(plane, MARKS, true)
 	_mark_node = _show_many(_marks, material)
 	var kit := MeshKit.new()

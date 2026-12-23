@@ -94,7 +94,7 @@ static func _one_mesh(scene: Node3D, kind: String) -> void:
 			by_material[key]["arrays"].append(part.mesh.surface_get_arrays(i))
 	var mesh := ArrayMesh.new()
 	for key in by_material:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _join(by_material[key]["arrays"]))
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _shared_corners(_join(by_material[key]["arrays"])))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, by_material[key]["material"])
 	parts[0].mesh = mesh
 	parts[0].name = kind + "_figure"
@@ -102,12 +102,20 @@ static func _one_mesh(scene: Node3D, kind: String) -> void:
 		part.get_parent().remove_child(part)
 		part.free()
 
+## Corners that are the same in everything are kept once: the bones move every corner of every figure in every frame.
+static func _shared_corners(arrays: Array) -> Array:
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(arrays)
+	tool.deindex()
+	tool.index()
+	return tool.commit_to_arrays()
+
 static func _join(list: Array) -> Array:
 	var out: Array = []
 	out.resize(Mesh.ARRAY_MAX)
 	var offset := 0
 	for arrays in list:
-		for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+		for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
 			if arrays[channel] == null:
 				continue
 			if out[channel] == null:
@@ -181,11 +189,39 @@ func set_awake(on: bool) -> void:
 		return
 	awake = on
 	player.active = on
+	_owed = 0.0
 	var runtime := get_node_or_null("LookRuntime")
 	if runtime != null:
-		runtime.set_process(on)
+		runtime.awake(on)
 	if on and not clip in LOOPING and player.is_playing():
 		player.seek(player.current_animation_length, true) # it fell while nobody looked: it lies there already
+	place_spot()
+
+## The limbs move in every frame (1) or in every second one (2), where nobody can tell: crowd_view.gd decides and
+## then calls `limbs` itself. A blow, a fall or a flinch always gets every frame.
+var pace := 1
+var _owed := 0.0
+func set_pace(frames: int) -> void:
+	if player == null or pace == frames:
+		return
+	pace = frames
+	if _owed > 0.0 and awake:
+		player.advance(_owed)
+	_owed = 0.0
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if frames > 1 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+## One frame of a figure at half pace. `now`: it is its turn.
+func limbs(delta: float, now: bool) -> void:
+	_owed += delta
+	if now and awake:
+		player.advance(_owed)
+		_owed = 0.0
+
+## Clips in which little moves, and that never need every frame.
+const CALM := {"idle": true, "idle_2": true, "carry_idle": true, "operate": true, "sleep": true, "idle_shamble": true}
+## Nothing lies over the clip that has to be seen in every frame.
+func plain() -> bool:
+	return _layer == null and _foe == null and clip in LOOPING
 
 ## A mesh fixed to a bone ("head", "chest", "foot.l"): gear, helmets. `slot` names it; null takes it off.
 func dress(slot: String, bone: String, mesh: Mesh, material: Material) -> void:
@@ -241,9 +277,58 @@ func shade(part: Node) -> void:
 		mesh.cast_shadow = how
 	if part == self:
 		# The round spot under the feet lies above the ground decor, and darker when it is the only shadow.
-		for spot in find_children("*_shadow", "MeshInstance3D", true, false):
+		for spot in _own_spots():
 			spot.position.y = 0.05
 			spot.material_override = null if crowd_shadows else _spot_material()
+			_spot_stands = _within(spot)
+
+func _own_spots() -> Array:
+	if _spots.is_empty():
+		_spots = find_children("*_shadow", "MeshInstance3D", true, false)
+	return _spots
+
+## Where a part stands in the figure, without the leaning of the body.
+func _within(part: Node3D) -> Transform3D:
+	var out := part.transform
+	var above := part.get_parent() as Node3D
+	while above != null and above != self:
+		out = (Transform3D(Basis.from_scale(Vector3.ONE * scale_factor), Vector3.ZERO) if above.get_parent() == self else above.transform) * out
+		above = above.get_parent() as Node3D
+	return out
+
+## The spots of a whole crowd are one picture (crowd_view.gd): the figure's own is hidden and its place is told.
+var crowd: Node
+var _place := -1
+var _spot_stands := Transform3D.IDENTITY
+func share_spot(with: Node) -> void:
+	if crowd == with:
+		return
+	crowd = with
+	if _own_spots().is_empty():
+		return
+	_place = crowd.spots.take()
+	for spot in _spots:
+		spot.hide()
+		_spot_stands = _within(spot)
+	place_spot()
+
+## Call it when the figure has moved.
+func place_spot() -> void:
+	if _place < 0 or not is_inside_tree():
+		return
+	if awake and is_visible_in_tree():
+		crowd.spots.put(_place, global_transform * _spot_stands)
+	else:
+		crowd.spots.clear(_place)
+
+func _exit_tree() -> void:
+	if _place >= 0 and is_instance_valid(crowd):
+		crowd.spots.give_back(_place)
+	if _place >= 0:
+		for spot in _spots:
+			spot.show()
+	_place = -1
+	crowd = null
 
 static var _spot: StandardMaterial3D
 static func _spot_material() -> StandardMaterial3D:
@@ -251,6 +336,15 @@ static func _spot_material() -> StandardMaterial3D:
 		_spot = (load(MATERIALS["shadow"]) as StandardMaterial3D).duplicate()
 		_spot.albedo_color.a = 0.42
 	return _spot
+
+## The same two for the common picture of a crowd (crowd_view.gd): over the worn paths, under the rings of a fight.
+static var _crowd_spots: Array = []
+static func crowd_spot_material() -> Material:
+	if _crowd_spots.is_empty():
+		for one in [_spot_material(), _material("shadow")]:
+			_crowd_spots.append(one.duplicate())
+			_crowd_spots[-1].render_priority = 1
+	return _crowd_spots[1 if crowd_shadows else 0]
 
 ## A file is read once and kept as a packed scene: every copy has the same bone names (a second generate_scene()
 ## renames them, so only the first figure of each kind found its hands) and shares its animations.
@@ -276,22 +370,37 @@ static func _material(name: String, table: Dictionary = MATERIALS) -> Material:
 		_materials[path] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 	return _materials[path]
 
-static var _skins: Dictionary = {}
+static var _skins: Dictionary = {} # kind -> [mesh, material]
 func skin(kind: String) -> void:
 	if not INFECTED_TINT.has(kind):
 		return
-	if not _skins.has(kind):
-		var made := (load(INFECTED_MATERIALS["palette"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
-		made.albedo_color = INFECTED_TINT[kind]
-		made.emission_enabled = true # a little light of their own: nobody is a black shape in the shade or at night
-		made.emission = (INFECTED_TINT[kind] as Color).clamp() * 0.11
-		var growth := made.duplicate() as StandardMaterial3D # the lumps on it, a little lighter
-		growth.albedo_color = (INFECTED_TINT[kind] as Color) * 1.4
-		_skins[kind] = [made, growth]
-	for mesh in find_children("*_figure", "MeshInstance3D", true, false):
-		for i in mesh.mesh.get_surface_count():
-			var source: Material = mesh.mesh.surface_get_material(i)
-			mesh.set_surface_override_material(i, _skins[kind][1 if source != null and source.resource_name == "palette_emissive" else 0])
+	for shown in find_children("*_figure", "MeshInstance3D", true, false):
+		if not _skins.has(kind):
+			_skins[kind] = _tinted(shown.mesh, INFECTED_TINT[kind])
+		shown.mesh = _skins[kind][0]
+		shown.set_surface_override_material(0, _skins[kind][1])
+
+## Skin and the lumps on it, a little lighter, in one draw call: the colour of a corner says which it is.
+static func _tinted(source: Mesh, tint: Color) -> Array:
+	var made := (load(INFECTED_MATERIALS["palette"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	made.albedo_color = tint * 1.4
+	made.vertex_color_use_as_albedo = true
+	made.emission_enabled = true # a little light of their own: nobody is a black shape in the shade or at night
+	made.emission = tint.clamp() * 0.11
+	var skin_shade := Color.WHITE / 1.4 # this renderer mixes the colours as they are written
+	var parts: Array = []
+	for i in source.get_surface_count():
+		var arrays := source.surface_get_arrays(i)
+		var material := source.surface_get_material(i)
+		var colors := PackedColorArray()
+		colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		colors.fill(Color.WHITE if material != null and material.resource_name == "palette_emissive" else skin_shade)
+		arrays[Mesh.ARRAY_COLOR] = colors
+		parts.append(arrays)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _join(parts))
+	mesh.surface_set_material(0, made)
+	return [mesh, made]
 
 static func _apply_materials(node: Node, table: Dictionary = MATERIALS) -> void:
 	if node is MeshInstance3D:
@@ -307,6 +416,10 @@ static func _apply_materials(node: Node, table: Dictionary = MATERIALS) -> void:
 
 func play(name: String, speed: float = 1.0) -> void:
 	if player == null:
+		return
+	if clip == name: # nearly always
+		if player.speed_scale != speed:
+			player.speed_scale = speed
 		return
 	if not player.has_animation(name):
 		if name == "idle_2" and player.has_animation("idle"):
@@ -373,13 +486,13 @@ func spot_under(lying: float, gone: float = 0.0, deep: float = 0.0) -> void:
 	if pose == _spot_pose:
 		return
 	_spot_pose = pose
-	if _spots.is_empty():
-		_spots = find_children("*_shadow", "MeshInstance3D", true, false)
-	for spot in _spots:
+	for spot in _own_spots():
 		spot.position.z = -0.75 * lying
 		spot.position.y = 0.05 + deep / scale_factor
 		var left := 1.0 - gone
 		spot.scale = Vector3(left, 1.0, (1.0 + 0.55 * lying) * left)
+		_spot_stands = _within(spot)
+	place_spot()
 
 ## It lies there already (a loaded game): no second fall.
 func lie_at_once() -> void:
@@ -401,15 +514,21 @@ func pose_body(lean: float, roll: float, ahead: float = 0.0, squash: float = 0.0
 	size.z *= 1.0 + squash * 0.5
 	_body.transform = Transform3D(Basis.from_euler(Vector3(lean, 0.0, roll)) * Basis.from_scale(size), Vector3(0.0, up, ahead))
 
+## Reads a figure or a thing people carry ahead of time: the first of a kind made a frame wait for its file.
+## False when that cost nothing.
+static func warm(path: String) -> bool:
+	if _parsed.has(path):
+		return false
+	var made := _instance(path)
+	if made != null:
+		made.free()
+	return made != null
+
 ## Attach a static prop (e.g. "res://assets/models/carry/wood.glb", "…/carry/backpack_16.glb") to a rig socket
 ## ("back", "hand_r", "head"). Replaces whatever was attached to that socket before; pass "" to clear it.
 ## Returns the prop node, or null when the path or socket is missing. View only.
 func attach(path: String, bone: String = "back") -> Node3D:
-	var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null:
-		for node in find_children("*", "Skeleton3D", true, false):
-			skeleton = node as Skeleton3D
-			break
+	var skeleton := skeleton_of()
 	if skeleton == null or skeleton.find_bone(bone) < 0:
 		return null
 	var holder := skeleton.get_node_or_null("Socket_" + bone) as BoneAttachment3D

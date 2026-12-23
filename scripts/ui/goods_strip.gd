@@ -83,6 +83,9 @@ func refresh(sim, text: float) -> void:
 		var mine_is := ProductionMap.chain_of(good)
 		c["line"].visible = chain >= 0 and mine_is != chain
 		chain = mine_is
+		if c.get("shows") == [has, mine]: # only the numbers that changed
+			continue
+		c["shows"] = [has, mine]
 		c["town"].text = str(has)
 		c["town"].add_theme_color_override("font_color", Kit.TEXT if has > 0 else Kit.QUIET)
 		c["bag"].text = str(mine)
