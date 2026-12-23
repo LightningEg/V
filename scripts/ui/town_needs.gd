@@ -160,12 +160,16 @@ static func _plans(sim, out: Array) -> void:
 		out.append({"key": "plan:" + str(plan["id"]), "text": "%s plan: %s" % [_bname(sim, str(plan["kind"])), status.left(1).to_lower() + status.substr(1)], "fix": fix, "rank": 30, "good": first, "open": "build"})
 
 ## Nobody waits for what this machine makes: its limit is reached, or some is in store and nothing uses it now.
-static func _enough(sim, st, counts: Dictionary, saving: Dictionary) -> bool:
+static func _enough(sim, st, counts: Dictionary, saving: Dictionary, known: Dictionary) -> bool:
 	if st.recipe_out.is_empty():
 		return false
-	# One count for all machines, and only when one stands still: it reads every person.
-	if counts.is_empty():
-		counts.merge(sim.job_board.town_counts())
+	# One answer for all machines that make the same.
+	var product := str(st.recipe_out.keys()[0])
+	if not known.has(product):
+		known[product] = _made_enough(sim, st, counts, saving)
+	return known[product]
+
+static func _made_enough(sim, st, counts: Dictionary, saving: Dictionary) -> bool:
 	if sim.job_board.limit_reached(st, counts):
 		return true
 	if saving.is_empty():
@@ -225,6 +229,8 @@ static func _stations(sim, out: Array) -> void:
 	var groups := {}
 	var counts: Dictionary = {}
 	var saving: Dictionary = {}
+	var known := {}
+	var idle := {} # kind and recipe of machines without a Maker -> their row: all of them stand still for one reason
 	var dry := out.any(func(r): return r["key"] == "ammo")
 	for id in sim.station_ids():
 		var st = sim.stations[id]
@@ -232,12 +238,21 @@ static func _stations(sim, out: Array) -> void:
 			continue
 		if str(st.state) == "output_full" and sim.job_board.has_limit(str(st.recipe_out.keys()[0])) and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) <= 0:
 			continue
-		if _enough(sim, st, counts, saving) and not (dry and str(st.kind) == "ammo_bench"):
+		# One count for all machines, and only when one stands still: it reads every person.
+		if counts.is_empty():
+			counts = sim.job_board.town_counts()
+		if _enough(sim, st, counts, saving, known) and not (dry and str(st.kind) == "ammo_bench"):
+			continue
+		var same := "%s:%s" % [st.kind, st.recipe_id] if str(st.state) == "no_operator" else ""
+		if idle.has(same):
+			groups[idle[same]]["count"] += 1
 			continue
 		var chain := WhyChain.station(sim, st)
 		if chain.is_empty() or chain["links"].size() < 2:
 			continue
 		var key := "station:%s:%s" % [st.kind, chain["links"][1]]
+		if same != "":
+			idle[same] = key
 		if groups.has(key):
 			groups[key]["count"] += 1
 			continue

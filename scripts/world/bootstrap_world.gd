@@ -1007,11 +1007,18 @@ func _full_bag_line() -> String:
 var _dropoff_arrow: MeshInstance3D
 ## "Full" was tapped: the arrow stays until the bag is empty or the hero stands at a store with room.
 var _dropoff_wanted := false
+var _dropoff_stand: Array = []
+var _dropoff_here := ""
 func _update_dropoff_arrow() -> void:
-	var here := HeroWork.storage_in_reach(sim)
+	# Asked every frame, and looking for the store reads the whole town: only when he has moved or the town has changed.
+	var stand := [sim.hero.position, settlement.get_instance_id(), settlement.revision]
+	if stand != _dropoff_stand:
+		_dropoff_stand = stand
+		_dropoff_here = HeroWork.storage_in_reach(sim)
+	var here := _dropoff_here
 	if _dropoff_wanted and (HeroWork.depositable(sim) == 0 or (not here.is_empty() and inventory.holder_free(here) > 0)):
 		_dropoff_wanted = false
-	var wanted := _dropoff_wanted or (here.is_empty() and inventory.cargo_total() >= inventory.cargo_capacity) or not _full_store().is_empty()
+	var wanted := _dropoff_wanted or (here.is_empty() and inventory.cargo_total() >= inventory.cargo_capacity) or (not here.is_empty() and inventory.holder_free(here) == 0 and HeroWork.depositable(sim) > 0)
 	wanted = wanted and not guided_return and not build_mode.active and not overview.active
 	var spot := nearest_dropoff() if wanted else {}
 	if spot.is_empty():
@@ -1142,6 +1149,9 @@ func _refresh_station_icons() -> void:
 	if sim.clock.ticks/10!=_made_enough_at:
 		_made_enough_at=sim.clock.ticks/10
 		_made_enough.clear()
+	# What the town uses a day is the same for every icon: worked out once for all of them.
+	sim.job_board.begin_step()
+	var counts: Dictionary={}
 	for sid in sim.station_ids():
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
@@ -1155,13 +1165,16 @@ func _refresh_station_icons() -> void:
 		# Nobody works here because enough is made: no warning sign for that.
 		if key in ["no_operator","waiting_for_input"]:
 			if not _made_enough.has(sid):
-				_made_enough[sid]=sim.job_board.limit_reached(station)
+				if counts.is_empty():
+					counts=sim.job_board.town_counts()
+				_made_enough[sid]=sim.job_board.limit_reached(station,counts)
 			if _made_enough[sid]:
 				key="stock_reached"
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
 			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
 			icon.set_meta("state",key)
+	sim.job_board.end_step()
 
 ## Fade once across dusk and dawn. Cool moonlight preserves road and roof silhouettes.
 func _update_daylight() -> void:

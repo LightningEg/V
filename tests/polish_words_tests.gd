@@ -63,6 +63,7 @@ func _run() -> void:
 	await _cards()
 	await fresh()
 	await _every_screen()
+	_big_town()
 	Save.clear(world.save_path)
 	print("Messages, needs and cards in plain words: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -514,3 +515,49 @@ func _every_screen() -> void:
 		await process_frame
 	var pill: Rect2 = world.hud.interaction_pill.get_global_rect()
 	check(pill.end.x <= 240.0 and world.hud.interaction_line.get_line_count() == 2 and pill.size.y > 50.0, "\"HQ full\" is two lines beside the hero at 130%% (%s)" % str(pill))
+
+## The icons over the machines and the Needs list read a big town once a second or two: what the town uses a day is
+## then worked out once for each good, not again for every machine (25 ms and 11 ms with 46 machines).
+class Counting extends "res://scripts/sim/sim_job_board.gd":
+	var uses := {}
+	var needs := {}
+	func _static_use_per_day(good: String) -> float:
+		uses[good] = int(uses.get(good, 0)) + 1
+		return super(good)
+	func station_need(station, saving: Dictionary = {}, demand: Variant = null, counts: Dictionary = {}) -> Array:
+		needs[_product_of(station)] = int(needs.get(_product_of(station), 0)) + 1
+		return super(station, saving, demand, counts)
+
+func _big_town() -> void:
+	var sim = world.sim
+	sim.inventory.set_holder_capacity("hq", 5000)
+	for i in 16:
+		var section := Vector2i(1 + i % 4, 1 + i / 4)
+		if sim.settlement.adjacent(section) and not sim.settlement.nest_sections.has(section):
+			sim.settlement.owned[section] = true
+	for good in ["wood", "scrap", "food", "planks", "metal", "fuel", "tools"]:
+		sim.inventory.receive_worker(good, 400, "hq")
+	for i in 20:
+		var kind: String = ["sawmill", "kiln", "well", "workshop"][i % 4]
+		sim.settlement.grant_blueprint(kind)
+		sim.settlement.place(kind, sim.settlement.nearest_valid_cell(kind, Vector3(3, 0, 8), sim.actor_points()), false, sim.actor_points())
+	sim.sync_stations()
+	world._rebuild_buildings()
+	for good in sim.inventory.stock_snapshot(): # nobody has made enough of anything, so nothing is settled by that
+		sim.inventory._take(good, maxi(0, sim.inventory.stock_of(good) - (2 if good in ["planks", "fuel", "tools", "water"] else 30)))
+	for sid in sim.stations:
+		sim.stations[sid].state = "no_operator"
+	var board := Counting.new()
+	board.configure(sim, world.config)
+	sim.job_board = board
+	world._made_enough_at = -1
+	world._refresh_station_icons()
+	var most: int = board.uses.values().max() if not board.uses.is_empty() else 0
+	check(sim.stations.size() >= 16 and most == 1, "the icons of %d machines work out the use of a good once (%d times)" % [sim.stations.size(), most])
+	check(world.building_root.get_node_or_null(sim.station_ids()[0]).get_node("StateIcon").visible, "and they still show")
+	board.needs.clear()
+	var rows: Array = TownNeeds.collect(sim)
+	most = board.needs.values().max() if not board.needs.is_empty() else 0
+	check(most == 1, "Needs asks once for all machines that make the same (%d times)" % most)
+	var saws: int = sim.stations.values().filter(func(s): return s.kind == "sawmill").size()
+	check(rows.any(func(r): return str(r["text"]).begins_with("%d × Sawmill" % saws)), "and still counts every one of them (%d Sawmills)" % saws)
