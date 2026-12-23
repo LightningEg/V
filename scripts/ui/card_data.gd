@@ -9,6 +9,7 @@ const BuildingInfo = preload("res://scripts/ui/building_info.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const NeighborPanel = preload("res://scripts/ui/neighbor_panel.gd")
+const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const WAIT_WORDS := {"working": "Working", "walking_loaded": "Carrying", "walking_empty": "Walking", "waiting": "Waiting", "idle": "Resting"}
 
 static func name_of(kind: String) -> String:
@@ -70,7 +71,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		# One that needs nobody: counted like the amount on its card, so the two agree.
 		var st = sim.stations.get(sid)
 		var here: bool = st != null and not st.alone.is_empty()
-		var gain := BuildingInfo.gain_line(content, kind, next_level, st.speed() * sim.run_factor(st) if here else 1.0, st.own_rate() - st.base_auto if here else 0.0)
+		var gain := BuildingInfo.gain_line(content, kind, next_level, st.part_speed * sim.run_factor(st) if here else 1.0, st.own_rate() - st.base_auto if here else 0.0)
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		model["more_lines"].append(note)
@@ -329,6 +330,15 @@ static func _house(world, model: Dictionary, b: Dictionary) -> void:
 			missing.append(str(good))
 	var residents: int = housing.residents_of(id).size()
 	model["facts"] = [{"icon": "bed", "text": "%d/%d" % [residents, housing.beds_of(b)]}]
+	# What the people here enjoy: bright while they have it, pale while they long for it.
+	for good in Comforts.goods_for(housing.content, b):
+		model["facts"].append({"good": str(good), "pale": not Comforts.enjoys(housing, id, str(good))})
+		if not need.has(good):
+			var room: int = housing.buffer_cap(b, str(good))
+			model["bars"].append({"label": str(good).capitalize(), "value": housing.supply_count(id, str(good)), "max": room, "text": "%d/%d" % [housing.supply_count(id, str(good)), room], "more": true})
+	var extra := roundi(Comforts.bonus(housing, id) * 100.0)
+	if extra > 0:
+		model["facts"].append({"icon": "hammer", "text": "+%d%%" % extra, "tint": Color("#8fdc8a")})
 	if not missing.is_empty():
 		model["lines"].append({"text": "Missing: " + ", ".join(missing), "id": "why"})
 

@@ -1,7 +1,9 @@
 extends RefCounted
 ## Owner decision 2026-12-09 (M0-05): station cycles come from the economy model (up to 64 s); 90 s is the ceiling.
 const MAX_RECIPE_SECONDS := 90.0
-const MAX_LEVELS := 5
+const MAX_LEVELS := 8
+## A recipe that runs alone says what it is worth up to this level; further levels are a "speed" of the building.
+const ALONE_LEVELS := 5
 ## The most Makers a machine that runs alone can be worth.
 const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
@@ -138,6 +140,13 @@ static func validate(content: Dictionary) -> String:
 		for good in daily[house]:
 			if not goods.has(good) or not _pos_int(daily[house][good]):
 				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
+	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
+	if comfort_problem != "":
+		return comfort_problem
+	for b in buildings.values(): # a home of every level needs its list, or its people would live on nothing
+		for at in range(1, b["levels"].size() + 1) if b["id"] == "house" else []:
+			if not daily.has("house_%d" % at):
+				return "tiers.house_daily_supplies: house_%d is missing" % at
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"
@@ -252,6 +261,11 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 		if not _pos_int(t) or int(t) <= last:
 			return "trade: growth thresholds must rise"
 		last = int(t)
+	if growth.has("use_per_level") and (not _num(growth["use_per_level"]) or float(growth["use_per_level"]) < 0.0):
+		return "trade: growth.use_per_level"
+	var tired: Variant = data.get("tired")
+	if not tired is Dictionary or not _num(tired.get("half_days")) or float(tired["half_days"]) <= 0.0 or not _num(tired.get("at")) or float(tired["at"]) <= 0.0 or not _num(tired.get("low")) or float(tired["low"]) <= 0.0 or float(tired["low"]) > 1.0:
+		return "trade: tired needs half_days and at above 0 and low in (0, 1]"
 	for id in data["types"]:
 		var t: Variant = data["types"][id]
 		if not t is Dictionary or not t.get("sells") is Dictionary or not t.get("wants") is Dictionary or not t.get("ladder") is Array or t["ladder"].size() != 3 or not _num(t.get("pay")):
@@ -422,10 +436,11 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 				return "buildings.%s: bad blueprint_cost good %s" % [id, good]
 	var levels: Variant = b.get("levels")
 	if not levels is Array or levels.is_empty() or levels.size() > MAX_LEVELS:
-		return "buildings.%s: 1-5 levels" % id
+		return "buildings.%s: 1-%d levels" % [id, MAX_LEVELS]
 	var previous_capacity := 0
 	var previous_spots := 0
 	var previous_auto := 0.0
+	var previous_speed := 1.0
 	for level in levels:
 		if not level is Dictionary or not level.get("cost") is Dictionary or level["cost"].is_empty():
 			return "buildings.%s: level needs a cost" % id
@@ -450,8 +465,12 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 				return "buildings.%s: a machine runs itself at 0-5 Makers, not shrinking" % id
 			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
-				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 30:
-					return "buildings.%s: station buffers hold 6-30" % id
+				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 60:
+					return "buildings.%s: station buffers hold 6-60" % id
+			var speed: Variant = level.get("speed", 1.0)
+			if not _num(speed) or float(speed) < previous_speed or float(speed) > 3.0:
+				return "buildings.%s: speed is 1-3, not shrinking" % id
+			previous_speed = float(speed)
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
 		if b["role"] == "barracks" and (not _pos_int(level.get("bunks")) or int(level["bunks"]) > 16):
@@ -492,8 +511,8 @@ static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary
 	if r.has("alone"):
 		if not source:
 			return "recipes.%s: only a source recipe runs alone" % id
-		if not r["alone"] is Array or r["alone"].size() != MAX_LEVELS:
-			return "recipes.%s: alone needs a number for every level" % id
+		if not r["alone"] is Array or r["alone"].size() < ALONE_LEVELS or r["alone"].size() > MAX_LEVELS:
+			return "recipes.%s: alone needs a number for each of the first %d levels" % [id, ALONE_LEVELS]
 		var last := 0.0
 		for rate in r["alone"]:
 			if not (rate is float or rate is int) or float(rate) <= last or float(rate) > MAX_ALONE:

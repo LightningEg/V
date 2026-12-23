@@ -51,6 +51,8 @@ var work_seconds := 2.0
 ## A part Guards brought home (sim_trips; not saved here): faster, an extra person's work, or more from every n-th batch.
 var part := ""
 var part_speed := 1.0
+## Levels past the fifth (data: "speed"): everything in the machine runs this much faster, its people's work too.
+var level_speed := 1.0
 var part_own := 0.0
 var part_every := 0
 ## Batches paid for since the last free one (Careful work).
@@ -131,7 +133,7 @@ func set_part(id: String, rule: Dictionary) -> void:
 	part_every = int(rule.get("every", 0))
 
 func speed() -> float:
-	return part_speed * pace
+	return part_speed * level_speed * pace
 
 func batch_seconds() -> float:
 	return work_seconds / speed()
@@ -193,6 +195,7 @@ func apply_level(level: Dictionary, number: int = 0) -> void:
 	spots = int(level["spots"]) if alone.is_empty() else 0
 	input_capacity = int(level["input_capacity"])
 	output_capacity = int(level["output_capacity"])
+	level_speed = float(level.get("speed", 1.0))
 	base_auto = float(level.get("auto", 0.0)) if alone.is_empty() else float(alone[clampi(level_now, 1, alone.size()) - 1])
 	_refresh_auto()
 	_never_waits()
@@ -277,9 +280,10 @@ func output_fits() -> bool:
 	return output_total() + add <= output_capacity
 
 ## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
-## work (`season` slows a self-running farm the way it slows its people).
-func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -> void:
-	var active := minf(operators, float(spots)) + own_rate() * season + hero
+## work (`season` slows a self-running farm the way it slows its people). `treats`: what good homes add, also when
+## every spot is taken.
+func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, treats: float = 0.0) -> void:
+	var active := minf(operators, float(spots)) + treats + own_rate() * season + hero
 	if active <= 0.0 and not paused:
 		state = "no_operator"
 	elif at_limit or paused:

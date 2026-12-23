@@ -14,7 +14,7 @@
       "region": "forest",
       "pitch": "Sells wood, planks and fuel cheap. Wants scrap, metal, tools and components.",
       "sells": {"wood": {"target": 40, "per_day": 12}, "planks": {"target": 20, "per_day": 5}, "fuel": {"target": 14, "per_day": 3}},
-      "wants": {"scrap": {"target": 30, "per_day": 8}, "metal": {"target": 8, "per_day": 2}, "tools": {"target": 5, "per_day": 1}, "components": {"target": 5, "per_day": 1}, "steel": {"target": 5, "per_day": 1}},
+      "wants": {"scrap": {"target": 50, "per_day": 24}, "metal": {"target": 12, "per_day": 5}, "tools": {"target": 5, "per_day": 1}, "components": {"target": 5, "per_day": 1}, "steel": {"target": 5, "per_day": 1}},
       "blueprints": {}
     },
     {
@@ -24,7 +24,7 @@
       "region": "scrap",
       "pitch": "Sells metal, tools and components. Wants scrap, food, fuel and medicine.",
       "sells": {"metal": {"target": 14, "per_day": 3}, "tools": {"target": 6, "per_day": 1}, "components": {"target": 5, "per_day": 1}},
-      "wants": {"scrap": {"target": 50, "per_day": 14}, "food": {"target": 24, "per_day": 6}, "fuel": {"target": 12, "per_day": 3}, "medicine": {"target": 6, "per_day": 1}, "steel": {"target": 5, "per_day": 1}},
+      "wants": {"scrap": {"target": 80, "per_day": 40}, "food": {"target": 42, "per_day": 20}, "fuel": {"target": 24, "per_day": 11}, "medicine": {"target": 6, "per_day": 1}, "steel": {"target": 5, "per_day": 1}},
       "blueprints": {"smelter": 60, "electronics_lab": 140}
     },
     {
@@ -34,7 +34,7 @@
       "region": "farm",
       "pitch": "Sells food, water and medicine. Wants planks, tools and fuel.",
       "sells": {"food": {"target": 40, "per_day": 12}, "water": {"target": 30, "per_day": 10}, "medicine": {"target": 8, "per_day": 2}},
-      "wants": {"planks": {"target": 20, "per_day": 5}, "tools": {"target": 5, "per_day": 1}, "fuel": {"target": 12, "per_day": 3}, "furniture": {"target": 5, "per_day": 1}},
+      "wants": {"planks": {"target": 35, "per_day": 18}, "tools": {"target": 5, "per_day": 1}, "fuel": {"target": 24, "per_day": 11}, "furniture": {"target": 5, "per_day": 1}},
       "blueprints": {}
     }
   ]

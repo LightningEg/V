@@ -89,14 +89,16 @@ static func effective_def(base: Dictionary, trade_data: Dictionary, level: int) 
 		return out
 	var g: Dictionary = trade_data["growth"]
 	var scale := 1.0 + float(g["scale_per_level"]) * float(level - 1)
+	# What it uses up grows slower than its store: a big village must not become a well of gold.
+	var use := 1.0 + float(g.get("use_per_level", g["scale_per_level"])) * float(level - 1)
 	for side in ["sells", "wants"]:
 		for good in out[side]:
-			out[side][good] = {"target": int(round(float(base[side][good]["target"]) * scale)), "per_day": int(round(float(base[side][good]["per_day"]) * scale))}
+			out[side][good] = {"target": int(round(float(base[side][good]["target"]) * scale)), "per_day": int(round(float(base[side][good]["per_day"]) * (use if side == "wants" else scale)))}
 	var ladder: Array = trade_data["types"][str(base["type"])]["ladder"]
 	for i in range(mini(level - 1, ladder.size())):
 		var good := str(ladder[i])
 		if not out["sells"].has(good) and not out["wants"].has(good):
-			out["wants"][good] = {"target": int(round(float(g["ladder_target"]) * scale)), "per_day": int(round(float(g["ladder_per_day"]) * scale))}
+			out["wants"][good] = {"target": int(round(float(g["ladder_target"]) * scale)), "per_day": int(round(float(g["ladder_per_day"]) * use))}
 	out["type_blueprints"] = trade_data["types"][str(base["type"])]["blueprints"].duplicate()
 	return out
 
@@ -187,6 +189,7 @@ func setup_places(sections: Dictionary) -> void:
 	order = []
 	growth = {}
 	frontier = {}
+	got = {}
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
@@ -285,10 +288,68 @@ func base(good: String) -> int:
 func buy_price_at(id: String, good: String, stock: int) -> int:
 	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock) * buy_mult(id, good)))
 
-## What they pay follows their stock too. The skill Firm price wins part of the drop back.
+## What they pay: more while they run short of it, less for everything they got lately (owner, 2026-12-23: "once I
+## started trading, the gold was so fast"). One good in masses is worth little, many different ones and more villages
+## much. Never below `low` of the usual price (data/trade.json "tired").
 func _sell_factor(id: String, good: String, stock: int) -> float:
-	var factor := _factor(id, good, stock)
-	return factor + maxf(0.0, 1.0 - factor) * sim.skills.power("t_price")
+	var target := float(_row(id, good)["target"])
+	var swing := float(data["price_swing"])
+	var short := swing * maxf(0.0, 1.0 - maxf(0.0, float(stock)) / target)
+	var here := int(places[id]["stock"].get(good, 0)) if places.has(id) else stock
+	return clampf((1.0 + short) * ebb(id, good) * _still_pays(target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)), 1.0 + swing)
+
+## Share of the price left after they got `units` lately. The skill Firm price wins a part of the loss back.
+func _still_pays(target: float, units: float) -> float:
+	var cfg: Dictionary = trade.get("tired", {})
+	if cfg.is_empty() or units <= 0.0:
+		return 1.0
+	var low := float(cfg["low"])
+	var much := units / (float(cfg["at"]) * target)
+	var share := low + (1.0 - low) / (1.0 + much * much)
+	var firm: float = clampf(float(sim.skills.power("t_price")), 0.0, 1.0) if sim != null and sim.skills != null and sim.skills.has_method("power") else 0.0
+	return share + (1.0 - share) * firm
+
+## Village -> good -> [units, tick]: what they bought from anybody but an order, half of it forgotten every
+## `half_days`. Worked out when it is asked for, so nothing has to run between two sales. Optional in saves.
+var got: Dictionary = {}
+const FORGOTTEN := 0.05
+
+func lately(id: String, good: String) -> float:
+	var row: Array = got.get(id, {}).get(good, [])
+	if row.is_empty() or sim == null:
+		return 0.0
+	var days := float(maxi(0, int(sim.clock.ticks) - int(row[1]))) / float(sim.clock.ticks_per_day)
+	return float(row[0]) * pow(0.5, days / float(trade["tired"]["half_days"]))
+
+## Goods sold to them: into their store, and they remember it.
+func _take_in(id: String, good: String, qty: int) -> void:
+	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + qty
+	if trade.has("tired"):
+		if not got.has(id):
+			got[id] = {}
+		got[id][good] = [lately(id, good) + float(qty), int(sim.clock.ticks)]
+
+static func _valid_got(data: Variant, villages: Dictionary) -> bool:
+	if not data is Dictionary:
+		return false
+	for id in data:
+		if not villages.has(id) or not data[id] is Dictionary:
+			return false
+		for good in data[id]:
+			var row: Variant = data[id][good]
+			if not good is String or not villages[id]["wants"].has(good) or not row is Array or row.size() != 2 or not row[0] is float or not is_finite(row[0]) or float(row[0]) < 0.0 or float(row[0]) > 1000000.0 or not row[1] is int or int(row[1]) < 0:
+				return false
+	return true
+
+func _got_now() -> Dictionary:
+	var out := {}
+	for id in got:
+		for good in got[id]:
+			if lately(id, good) >= FORGOTTEN:
+				if not out.has(id):
+					out[id] = {}
+				out[id][good] = got[id][good].duplicate()
+	return out
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
 	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * float(def(id).get("pay", 1.0)))
@@ -414,7 +475,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	var paid := sell_total(id, good, qty)
 	sim.inventory.remove_cargo(good, qty)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"][good]) + qty
+	_take_in(id, good, qty)
 	visit_stall()
 	trades += 1
 	add_friendship(id, paid)
@@ -889,7 +950,7 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 		return 0
 	var paid := sale_proceeds(id,worker_id,good,n)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
+	_take_in(id, good, n)
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
@@ -996,7 +1057,7 @@ func visitor_buy_from_town(id: String, good: String, qty: int, factor: float) ->
 		return {"units": 0, "coins": 0}
 	var paid := floori(float(sell_total(id, good, n)) * factor)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
+	_take_in(id, good, n)
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
@@ -1051,7 +1112,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true)}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now()}
 
 ## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
 ## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
@@ -1135,7 +1196,7 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 		# Saves from before the big orders also hold small requests: nothing was paid for them, so they are ignored.
 		if not record.get("hinted", false) is bool:
 			return false
-		if not valid_routes(record.get("routes", []), record.get("next_route", 1), defs):
+		if not valid_routes(record.get("routes", []), record.get("next_route", 1), defs) or not _valid_got(record.get("got", {}), defs):
 			return false
 	return true
 
@@ -1236,4 +1297,5 @@ func restore(record: Dictionary) -> bool:
 	trip_log = {}
 	friendship = (record.get("friendship", {}) as Dictionary).duplicate()
 	hinted = bool(record.get("hinted", false))
+	got = (record.get("got", {}) as Dictionary).duplicate(true)
 	return true
