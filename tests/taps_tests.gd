@@ -66,6 +66,7 @@ func _run() -> void:
 func _stick() -> void:
 	var stick = world.mobile.joystick
 	var pad: Rect2 = stick.pad()
+	check(pad.position.x >= stick.HALF * 0.5 and pad.end.x < stick.size.x * 0.5, "there is room left of the stick's square, and it stays in the left half (%s)" % pad)
 	check(stick.enabled and pad.position.x >= 0.0 and pad.end.y <= stick.size.y - stick.bottom_inset + 1.0, "the square lies on the screen, above the bottom bar (%s)" % pad)
 	var still := true
 	for at in [pad.end + Vector2(12, -30), Vector2(pad.get_center().x, pad.position.y - 12), Vector2(250, 640)]:
