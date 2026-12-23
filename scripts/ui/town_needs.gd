@@ -52,6 +52,8 @@ func clear() -> void:
 ## Everything stuck at this moment, most urgent first.
 static func collect(sim) -> Array:
 	var out: Array = []
+	# Nothing changes while the list is made, so the town's demand figures are worked out once for all rows.
+	sim.job_board.begin_step()
 	_storage(sim, out)
 	_weapons(sim, out)
 	_houses(sim, out)
@@ -60,6 +62,7 @@ static func collect(sim) -> Array:
 	_plans(sim, out)
 	_stations(sim, out)
 	_people(sim, out)
+	sim.job_board.end_step()
 	out.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]) or (int(a["rank"]) == int(b["rank"]) and str(a["key"]) < str(b["key"])))
 	return out
 
@@ -160,8 +163,13 @@ static func _plans(sim, out: Array) -> void:
 static func _enough(sim, st, counts: Dictionary, saving: Dictionary) -> bool:
 	if st.recipe_out.is_empty():
 		return false
+	# One count for all machines, and only when one stands still: it reads every person.
+	if counts.is_empty():
+		counts.merge(sim.job_board.town_counts())
 	if sim.job_board.limit_reached(st, counts):
 		return true
+	if saving.is_empty():
+		saving.merge(sim.job_board.pending_need())
 	return sim.inventory.stock_of(str(st.recipe_out.keys()[0])) > 0 and int(sim.job_board.station_need(st, saving, null, counts)[0]) < 2
 
 ## What a tower lacks for its next shot: "ammo", "fuel" or "" (nothing, or it is no tower).
@@ -215,8 +223,8 @@ static func _weapons(sim, out: Array) -> void:
 ## Stopped workplaces, one row per kind and cause. A met stock limit is not a problem.
 static func _stations(sim, out: Array) -> void:
 	var groups := {}
-	var counts: Dictionary = sim.job_board.town_counts() if not sim.stations.is_empty() else {}
-	var saving: Dictionary = sim.job_board.pending_need() if not sim.stations.is_empty() else {}
+	var counts: Dictionary = {}
+	var saving: Dictionary = {}
 	var dry := out.any(func(r): return r["key"] == "ammo")
 	for id in sim.station_ids():
 		var st = sim.stations[id]

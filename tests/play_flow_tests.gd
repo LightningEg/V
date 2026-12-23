@@ -188,7 +188,7 @@ func _sheet_closes_after_place() -> void:
 		await process_frame
 	var placed: bool = world.confirm_build_mode()
 	check(placed, "the Shelter is placed before the opening goal")
-	check(world.notice.contains("Nobody is a Maker yet"), "a site with nobody to build it says how to start it: %s" % world.notice)
+	check(world.notice.is_empty() and world.hud.toast.action_button.text == "Undo", "a placed building says one thing, with Undo: %s" % world.notice)
 	for i in range(60):
 		world._update_hud()
 		await process_frame
@@ -547,7 +547,8 @@ func _inventory_controls() -> void:
 	w.place_hero(Vector3(0,0.8,4))
 	w.inventory.receive_worker("wood",w.inventory.free_storage())
 	w._refresh_gather_view()
-	check(w.interaction.contains("Warehouse"),"a full town says what makes room (%s)" % w.interaction)
+	w._update_hud()
+	check(w.interaction.contains("no room anywhere"),"a full town says so (%s)" % w.interaction)
 	w.inventory.storage_capacity = 400
 	for good in w.inventory.KINDS:
 		w.inventory.receive_worker(good, 5)

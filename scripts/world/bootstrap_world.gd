@@ -752,13 +752,14 @@ func _recover_at_hq() -> void:
 
 ## The Deposit button and key (owner, 2026-12-17: no automatic deposit at HQ or depots).
 func deposit() -> bool:
+	var store:=HeroWork.storage_in_reach(sim)
 	var stored:=_run_command({"cmd":"hero","action":"deposit"})
 	_apply_sim_events()
 	var ok:=bool(stored["ok"])
 	# The goods fly in with their number; only a Drop point needs words (its cart takes them on). What a full store
 	# left in the bag has the arrow to the next one.
 	var full:=not ok and not _full_store().is_empty()
-	notice="" if full or (ok and not Hubs.is_drop_point(str(stored.get("holder","")))) else str(stored["reason"])
+	notice="" if full or (ok and not Hubs.is_drop_point(store)) else str(stored["reason"])
 	_dropoff_wanted=full or (ok and _dropoff_wanted and inventory.cargo_total()>0)
 	_update_hud()
 	return ok
@@ -869,7 +870,6 @@ func _apply_sim_events() -> void:
 					field_feedback.show_value("+%d STORED" % int(event["amount"]),sim.hero.position,Color("#b6e0a2"))
 					sound.feedback("deposit")
 					_save_if_enabled()
-					notice = "HQ full — remaining cargo retained." if str(event.get("holder","hq"))=="hq" else ("Drop point full — its cart is coming back." if str(event.get("holder","")).begins_with("drop_point") else "This store is full — carry the rest to another one.")
 	_apply_rhythm()
 
 ## Fixture/compat entry: advance the hero's passive work by delta, then refresh the view text.
@@ -1116,9 +1116,15 @@ func _refresh_house_icons() -> void:
 
 ## Station fact icons: waiting for input, output full, no operator (hidden while working).
 const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"output_full","no_operator":"no_operator","stock_reached":"stock_reached"}
+# Which stopped machines made enough: asked again once a second, it reads every person.
+var _made_enough: Dictionary={}
+var _made_enough_at:=-1
 func _refresh_station_icons() -> void:
 	if building_root==null:
 		return
+	if sim.clock.ticks/10!=_made_enough_at:
+		_made_enough_at=sim.clock.ticks/10
+		_made_enough.clear()
 	for sid in sim.station_ids():
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
@@ -1130,8 +1136,11 @@ func _refresh_station_icons() -> void:
 		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,station.state=="working",sim.hero.position)
 		var key: String=STATION_STATE_ICONS.get(station.state,"")
 		# Nobody works here because enough is made: no warning sign for that.
-		if key in ["no_operator","waiting_for_input"] and sim.job_board.limit_reached(station):
-			key="stock_reached"
+		if key in ["no_operator","waiting_for_input"]:
+			if not _made_enough.has(sid):
+				_made_enough[sid]=sim.job_board.limit_reached(station)
+			if _made_enough[sid]:
+				key="stock_reached"
 		icon.visible=key!=""
 		if icon.visible and icon.get_meta("state","")!=key:
 			icon.texture=load("res://assets/ui/icons/facts/%s.svg" % key)
@@ -2505,18 +2514,19 @@ func _offers() -> Array:
 		_hint_order_store(holder)
 	return _offers_now
 
-## At a store without the goods of an accepted order: say once which store has them.
-var _order_hint: Array=[]
+## At a store without the goods of an accepted order: say which store has them, once for each good while it is wanted.
+var _order_hint: Dictionary={}
 func _hint_order_store(holder: String) -> void:
-	if holder.is_empty():
-		_order_hint=[]
+	if holder.is_empty() or _offers_now[1] or paused_game or news.fighting() or hud.toast.queued.size()>=hud.toast.MAX_QUEUED:
 		return
-	if _offers_now[1] or paused_game or hud.toast.queued.size()>=hud.toast.MAX_QUEUED:
-		return
+	var wanted: Array=sim.village_orders.wanted_goods()
+	for good in _order_hint.keys():
+		if not wanted.has(good):
+			_order_hint.erase(good)
 	var hint:=order_store_hint(holder)
-	if hint.is_empty() or _order_hint==[holder,hint["good"]]:
+	if hint.is_empty() or _order_hint.has(hint["good"]):
 		return
-	_order_hint=[holder,hint["good"]]
+	_order_hint[hint["good"]]=true
 	hud.toast.push("%s for the order: %s, %d m" % [Kit.words(hint["good"]),_store_name(hint["id"]),roundi(hint["metres"])],"➤","order_store")
 
 ## The nearest other store that holds goods for an accepted order: {id, good, metres}, {} when there is none.

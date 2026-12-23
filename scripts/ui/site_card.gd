@@ -41,10 +41,13 @@ func model(world, id: String, armed: bool) -> Dictionary:
 			out["facts"].append({"good": str(good), "text": "%d/%d" % [int(site.delivered[good]), int(site.needs[good])]})
 	var stuck := str(reason(sim, site).get("text", ""))
 	var now: float = sim.clock.seconds()
-	if _for != id or _said != stuck or now < _since:
-		_for = id
-		_said = stuck
+	if _for != id:
+		# A card just opened says at once how it stands.
+		_since = now - SETTLE
+	elif _said != stuck or now < _since:
 		_since = now
+	_for = id
+	_said = stuck
 	if stuck != "" and now - _since >= SETTLE:
 		out["lines"].append({"text": stuck, "id": ""})
 	var removal: Dictionary = sim.site_removal_preview(id)

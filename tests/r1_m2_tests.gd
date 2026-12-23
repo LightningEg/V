@@ -86,8 +86,8 @@ func _building_card() -> void:
 	var m: Dictionary = world._card_model()
 	var st = world.sim.stations[sid]
 	check(m["badge"] == "L1" and m["title"] == "Sawmill" and m["recipe"]["in"] == [["wood", 2]] and m["recipe"]["out"] == [["planks", 1]], "the building card shows a level badge and the recipe line")
-	check(int(m["bars"][0]["value"]) == st.input_total() and int(m["bars"][1]["max"]) == st.output_capacity, "input and output bars equal the station buffers")
-	check(m["steppers"][0]["id"] == "staff" and m["steppers"][1]["id"] == "order" and m["steppers"][2]["id"] == "limit" and not m.has("state"), "Makers, order and stock-limit steppers are on the card; no yesterday bar until a day has been seen")
+	check(m["more_facts"] == [{"good": "wood", "text": str(st.input_total())}, {"good": "planks", "text": str(st.output_total())}], "More shows the goods that lie in the machine")
+	check(m["steppers"][0]["id"] == "staff" and m["steppers"][1]["id"] == "limit" and not m.has("state"), "Makers and Keep steppers are on the card; no yesterday bar until a day has been seen")
 	var primaries := 0
 	var captions := []
 	for b in m["buttons"]:

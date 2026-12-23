@@ -78,7 +78,8 @@ func tell(event: Dictionary) -> void:
 
 func put(kind: String) -> int:
 	var town = world.sim.settlement
-	town.blueprints[kind] = true
+	if bool(town.spec(kind).get("requires_blueprint", false)):
+		town.blueprints[kind] = true
 	for x in range(8, 24):
 		for y in range(0, 16):
 			var c := Vector2i(x, y)
@@ -169,7 +170,10 @@ func _one_message() -> void:
 	check(all_toasts().is_empty(), "no message for a finished building: the world shows it (%s)" % shown())
 	world.place_hero(Vector3(0, 0.8, 4))
 	sim.inventory.accept_cargo({"wood": 3})
-	check(world.deposit() and all_toasts().is_empty(), "nor for stored goods (%s)" % shown())
+	var stored: bool = world.deposit()
+	world._apply_sim_events()
+	world._update_hud()
+	check(stored and all_toasts().is_empty(), "nor for stored goods (%s)" % shown())
 	check(world.save_checkpoint(world.save_path), "and the town saves")
 
 func _full() -> void:
@@ -337,6 +341,7 @@ func _ammo() -> void:
 		world._update_hud()
 		marks = world.building_root.find_children("DryMark", "Sprite3D", true, false).filter(func(m): return m.visible)
 		check(marks.size() == 1, "and its mark goes (%d)" % marks.size())
+	check(world.save_checkpoint(world.save_path), "a town with towers saves")
 	check(sim.apply({"cmd": "strategy", "action": "demolish", "cell": sim.settlement.buildings[0]["anchor"]})["ok"], "fixture: the tower is taken down")
 	world._sync_buildings()
 	sim.clock.ticks += 10
