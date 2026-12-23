@@ -661,7 +661,7 @@ func _people_sheet() -> void:
 	# Pinning through the person row: Pin steps through the buildings and back to automatic.
 	world.inventory.receive_worker("wood", 40)
 	world.inventory.receive_worker("scrap", 30)
-	check(world.settlement.place("well", spot(world.sim, "well"), false, []), "fixture: a well to pin to")
+	check(world.settlement.place("sawmill", spot(world.sim, "sawmill"), false, []), "fixture: a sawmill to pin to (nobody works at a well)")
 	world.sim.sync_stations()
 	world._update_hud()
 	check(panel.pin_targets.size() == 1, "the Pin button knows the building to pin to (%s)" % str(panel.pin_targets))

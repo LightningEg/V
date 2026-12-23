@@ -63,6 +63,7 @@ const Art=preload("res://scripts/view/field_art.gd")
 const Pal=preload("res://scripts/view/outpost_palette.gd")
 const Content=preload("res://scripts/core/content.gd")
 const BuildingModel=preload("res://scripts/view/building_model.gd")
+const ActorModel = preload("res://scripts/view/actor_model.gd")
 const WhyChain=preload("res://scripts/ui/why_chain.gd")
 const DayRhythm=preload("res://scripts/ui/day_rhythm.gd")
 const TownLook=preload("res://scripts/view/look/town_look.gd")
@@ -660,21 +661,34 @@ func _physics_process(delta: float) -> void:
 	_apply_sim_events()
 	if paused_game:
 		return
-	_update_risk_visuals()
 	# What the hero stands at changes with the town's steps, or when a walk or a visit begins.
 	var now:=[sim.clock.ticks,guided_return,sim.combat_active]
 	if now!=_gather_seen:
 		_gather_seen=now
+		_update_risk_visuals()
 		_refresh_gather_view()
 
 var _gather_seen: Array=[]
 var _seen_tick:=-1
 var _busy_frames:=0
+## How far time is into the next step of the simulation, in seconds, at the moment of this picture: the pictures do
+## not come at the same moments as the 60 beats a second in which the simulation moves on.
+func view_ahead() -> float:
+	return sim.step_progress_seconds()+_flow*Engine.get_physics_interpolation_fraction()/float(Engine.physics_ticks_per_second)
+## Seconds of the simulation in one second.
+var _flow:=1
+
+## The same as a part of one step: 0 at the place before the step, 1 at the place after it.
+func view_part() -> float:
+	return clampf(view_ahead()/sim.fixed_step,0.0,1.0)
+
 func _process(delta: float) -> void:
 	if boot_ok:
 		world_hq.frame(delta)
-		if not paused_game:
-			player.sync_view(sim.step_progress_seconds(), delta)
+		if not paused_game: # in a pause everybody stays where he is
+			Recruit.tick=sim.clock.ticks
+			Recruit.part=view_part()
+			player.sync_view(view_ahead(), delta)
 			news.tick(delta)
 			combat.frame(delta)
 			see_through.follow(player.global_position, overview.active, combat.near_foes)
@@ -685,10 +699,11 @@ func _process(delta: float) -> void:
 		if build_mode.active:
 			_update_placement_guidance()
 		if not paused_game:
-			_show_worker_dropoffs()
+			if _seen_tick!=sim.clock.ticks: # loads change hands in the steps of the simulation
+				_show_worker_dropoffs()
 			field_feedback.tick(delta)
 			_animate_buildings(delta)
-		cart_view.refresh(sim, delta)
+		cart_view.refresh(sim, delta, Recruit.part)
 		_warm_next()
 		_update_dropoff_arrow()
 		resource_view.refresh(sim)
@@ -702,14 +717,24 @@ func _process(delta: float) -> void:
 		var quiet:=_seen_tick==sim.clock.ticks
 		_seen_tick=sim.clock.ticks
 		_busy_frames=0 if quiet else _busy_frames+1
-		if quiet or _busy_frames>4:
+		var free_frame:=quiet or _busy_frames>4
+		if free_frame and _save_waits():
 			_save_step()
+			free_frame=false
 		_hud_elapsed += delta
+		hud_done=0
+		if not free_frame and _hud_elapsed<0.2:
+			return
 		# While a finger is on a list (or it rolls on) the numbers wait: no hitch, and no row made anew under the finger.
-		if _hud_elapsed >= 0.1 and (quiet or _hud_elapsed >= 0.2) and (not TouchScroll.touched and not TouchScroll.moving or _hud_elapsed >= 2.0):
-			_hud_elapsed = 0.0
-			_update_hud()
-			_update_region_labels()
+		if TouchScroll.touched or TouchScroll.moving:
+			if _hud_elapsed >= 2.0: # held for long: everything at once, as one part each time would take half a minute
+				_update_hud()
+				_update_region_labels()
+				_hud_elapsed = 0.0
+			return
+		# In fast time only one frame in three is free: such a frame does more.
+		_hud_step(maxf(delta, _hud_elapsed * 0.65))
+		_hud_elapsed = 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and boot_ok:
@@ -1158,17 +1183,22 @@ const STATION_STATE_ICONS:={"waiting_input":"waiting_for_input","output_full":"o
 # Which stopped machines made enough: asked again once a second, it reads every person.
 var _made_enough: Dictionary={}
 var _made_enough_at:=-1
-func _refresh_station_icons() -> void:
+## `turn` of `turns`: only these machines (0 of 1: all).
+func _refresh_station_icons(turn: int=0,turns: int=1) -> void:
 	if building_root==null:
 		return
-	world_land.dress.refresh(self)
+	if turn==0:
+		world_land.dress.refresh(self)
 	if sim.clock.ticks/10!=_made_enough_at:
 		_made_enough_at=sim.clock.ticks/10
 		_made_enough.clear()
 	# What the town uses a day is the same for every icon: worked out once for all of them.
 	sim.job_board.begin_step()
 	var counts: Dictionary={}
-	for sid in sim.station_ids():
+	var planes:=camera.get_frustum() if camera!=null and camera.is_inside_tree() else []
+	var ids: Array=sim.station_ids()
+	for i in range(turn,ids.size(),turns):
+		var sid: String=ids[i]
 		var group: Node=building_root.get_node_or_null(sid)
 		if group==null:
 			continue
@@ -1176,8 +1206,9 @@ func _refresh_station_icons() -> void:
 		if icon==null:
 			continue
 		var station=sim.stations[sid]
-		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,sim.machine_state(sid)=="working",sim.hero.position)
-		var key: String=STATION_STATE_ICONS.get(sim.machine_state(sid),"")
+		var state: String=sim.machine_state(sid)
+		MachineLife.update(group,station.kind,Recruit.seen_rects.get(station.anchor,station.footprint),station.point,icon.position.y-1.25,state=="working",sim.hero.position,planes)
+		var key: String=STATION_STATE_ICONS.get(state,"")
 		# Nobody works here because enough is made: no warning sign for that.
 		if key in ["no_operator","waiting_for_input"]:
 			if not _made_enough.has(sid):
@@ -1390,24 +1421,70 @@ func _update_ui_progress(quiet: bool=false) -> void:
 		for key in fresh:
 			if UiProgress.NAV_NAMES.has(key):
 				news.tell("New: %s" % UiProgress.NAV_NAMES[key],"✦","new:%s" % key)
+## Everything the screen says, in parts. `_update_hud` does all of them at once (after a tap, and for tests); while
+## the game runs `_hud_step` does one in a frame, so that no single picture has to wait for all of them.
+const HUD_PARTS := ["_hud_progress", "_hud_houses", "_hud_machines", "_hud_top", "_hud_sheets", "_hud_land", "_hud_goal", "_hud_goods", "_hud_strip", "_hud_places", "_hud_offers", "_hud_buttons", "_hud_maps"]
+var _hud_next := 0
+## Parts done in the last frame (tests).
+var hud_done := 0
+
 func _update_hud() -> void:
+	for part in HUD_PARTS:
+		if part == "_hud_machines":
+			_refresh_station_icons()
+		else:
+			call(part)
+	_hud_next = 0
+
+## One part in a frame, up to three when there are few frames: a whole round takes about a quarter of a second.
+func _hud_step(delta: float) -> void:
+	var began := Time.get_ticks_usec()
+	hud_done = clampi(ceili(delta * 45.0), 1, 3)
+	for i in hud_done:
+		call(HUD_PARTS[_hud_next])
+		if _hud_next == 0: # these two say who of the names over the land is seen: never one without the other
+			_update_region_labels()
+		_hud_next = (_hud_next + 1) % HUD_PARTS.size()
+	# After a short part there is time for a bit of the list of needs. When that list gets old it does not wait for one:
+	# a slow phone has no short parts.
+	if town_needs.late(sim):
+		for i in hud_done:
+			town_needs.look(sim)
+	elif Time.get_ticks_usec() - began < 300:
+		town_needs.look(sim)
+
+func _hud_progress() -> void:
 	_update_ui_progress()
 	_refresh_world_labels()
 	_update_daylight()
 	_refresh_lamp_pools()
+
+func _hud_houses() -> void:
 	_refresh_house_icons()
-	_refresh_station_icons()
 	tower_marks.refresh(self)
 	var on: Dictionary=sim.gear.worn
 	player.set_equipment(strategy.bag,str(sim.gear.weapon()["kind"]),str(sim.gear.items[on["armour"]]["kind"]) if on["armour"]>0 else "",str(sim.gear.items[on["shoes"]]["kind"]) if on["shoes"]>0 else "")
+
+## One machine in three in each round while the game runs: how many people work where is a long question.
+func _hud_machines() -> void:
+	_machine_turn=(_machine_turn+1)%3
+	_refresh_station_icons(_machine_turn,3)
+var _machine_turn := 0
+
+func _hud_top() -> void:
 	# Free play only (Standard mode keeps its goal row): what is stuck, never what to do next.
 	var needs: int = town_needs.rows(sim).size() if free_play and not (guided_return or guide_open or build_mode.active) and str(autonomy.goal).is_empty() else 0
 	hud.update_top({"hp": hp, "max_hp": int(config["player"]["max_hp"]), "fighting": encounter_active, "building": build_mode.active, "needs": needs})
 	hud.update_attack(sim.raids.view())
-	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
+	var date_now:=sim.clock.describe()
+	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]))
+	hud.update_save_status(save_status)
+	hud.menu_button.disabled = guide_open
+
+func _hud_sheets() -> void:
 	# Closed pop-ups cost nothing; open ones are read twice a second.
 	_popup_tick += 1
-	if _popup_tick % 5 == 0:
+	if _popup_tick % 2 == 0:
 		if hud.inventory_open():
 			_refresh_inventory()
 		elif hud.clock_open():
@@ -1420,13 +1497,6 @@ func _update_hud() -> void:
 	var people_open: bool = management_open and hud.management_tab=="faction"
 	faction_panel.refresh(faction,recruits,people_open,settlement,false,sim.job_board,sim.role_facts() if people_open else {},_housing_text() if people_open else "",sim.jobs_snapshot() if people_open else {})
 	strategy_panel.refresh(settlement,hud.management_tab,management_open and (not paused_game or hud.management_tab=="build"),_actor_points(),settlement.plans_snapshot() if management_open and hud.management_tab=="build" else ([] as Array[Dictionary]))
-	if not free_play:
-		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_store(),settlement.owned.size(),faction.first_assigned)
-	world_hq.update_view()
-	var date_now:=sim.clock.describe()
-	_update_goal_ribbon()
-	hud.update_clock(str(date_now["season"]), int(date_now["day_of_year"]), bool(date_now["night"]))
-	hud.update_save_status(save_status)
 	var auto_open: bool=management_open and hud.management_tab=="auto"
 	if auto_open or _autonomy_panel!=null:
 		autonomy_panel.refresh(self,auto_open)
@@ -1434,14 +1504,25 @@ func _update_hud() -> void:
 	var chains_open: bool=management_open and hud.management_tab=="chains"
 	if chains_open or _chains_panel!=null:
 		chains_panel.refresh(self,chains_open)
+	army_panel.refresh(self, management_open and hud.management_tab == "army")
+	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
+	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
+	if segments_view!=_segments_for:
+		_segments_for=segments_view
+		management_sheet.set_segments(FactsPanel.MODES if segments_view=="facts" else [],facts_panel.mode)
+
+func _hud_land() -> void:
+	world_hq.update_view()
 	world_trade.update_view()
 	world_skills.update_view()
 	world_trips.update_view()
 	world_gear.update_view()
-	army_panel.refresh(self, management_open and hud.management_tab == "army")
-	explore_panel.refresh(self, management_open and hud.management_tab == "explore")
-	var context := sim.context_snapshot()
-	var stall_available: bool = world_trade.stall_available(context)
+	hud.update_skills_badge(skills_panel != null and skills_panel.can_learn)
+
+func _hud_goal() -> void:
+	if not free_play:
+		hud.update_next_goal(settlement.opening_complete(faction.first_assigned),settlement.has_store(),settlement.owned.size(),faction.first_assigned)
+	_update_goal_ribbon()
 	if guided_return:
 		hud.objective_line.text="Walking to "+guide_destination+" · move to cancel"
 	# M2-12: the first-10-minutes steps own the goal row unless a raid, a walk or a recovery does.
@@ -1453,17 +1534,32 @@ func _update_hud() -> void:
 	hud.goal_row.visible=not free_play or guided_return or not str(autonomy.goal).is_empty()
 	if guide_open:
 		guide.refresh(self)
+
+func _hud_goods() -> void:
+	hud.tabs.visible = not guide_open and not build_mode.active
+	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
+	hud.goods.visible = hud.strip.visible
+	if hud.goods.visible:
+		hud.goods.refresh(sim, text_scale())
+
+func _hud_strip() -> void:
+	if hud.strip.visible:
+		hud.strip.refresh(sim, text_scale())
+
+func _hud_places() -> void:
 	_update_sites_view()
 	_refresh_selection()
 	_apply_touch_sizes()
 	_refresh_route_markers()
-	hud.tabs.visible = not guide_open and not build_mode.active
-	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
-	hud.goods.visible = hud.strip.visible
-	if hud.strip.visible:
-		hud.goods.refresh(sim, text_scale())
-		hud.strip.refresh(sim, text_scale())
-	hud.menu_button.disabled = guide_open
+	_update_build_ghost()
+	_refresh_camp_preview()
+
+## Worked out here, shown by the buttons in the next frame.
+func _hud_offers() -> void:
+	_offers(5)
+
+func _hud_buttons() -> void:
+	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
@@ -1471,28 +1567,24 @@ func _update_hud() -> void:
 	world_screens.layout_panels(self, margins, panel_top)
 	if selection_card.visible and selection_card.get_global_rect().intersects(hud.interaction_pill.get_global_rect()):
 		hud.interaction_pill.hide()
-	var segments_view:="facts" if management_open and hud.management_tab=="facts" else ""
-	if segments_view!=_segments_for:
-		_segments_for=segments_view
-		management_sheet.set_segments(FactsPanel.MODES if segments_view=="facts" else [],facts_panel.mode)
 	mobile.set_navigation_inset(hud.navigation_height())
-	_update_build_ghost()
-	_refresh_camp_preview()
 	var site:=risk.site_near(sim.hero.position) if not encounter_active else -1
-	mobile.refresh(in_safe_zone(),paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,_offers()[0],_deposit_offered(),_return_offered(),_offers()[1])
+	var offers: Array=_offers()
+	mobile.refresh(in_safe_zone(),paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,offers[0],_deposit_offered(),_return_offered(),offers[1])
 	mobile.show_full(not _full_store().is_empty())
 	mobile.manage_button.hide()
 	if manage_available() and not paused_game and not management_open and not build_mode.active:
-		if stall_available:
+		if world_trade.stall_available(sim.context_snapshot()):
 			mobile.show_context("stall", "Trade")
 		elif not guided_return and _depot_offered():
 			mobile.show_context("depot", "Build a\nDepot", "hammer")
 	if hud.side_buttons != mobile.any_button():
 		hud.side_buttons = mobile.any_button()
 		hud.position_tabs()
-	world_map.refresh(self)
+	world_map.refresh(self) # the open map hides the buttons and the line again
+
+func _hud_maps() -> void:
 	hud.mini_map.refresh(self)
-	hud.update_skills_badge(skills_panel != null and skills_panel.can_learn)
 
 ## The line over the joystick only says what a picture cannot: the world already floats +3 and the
 ## Store button speaks for itself. `interaction` keeps the whole text.
@@ -2357,7 +2449,8 @@ func move_build_ghost(cell: Vector2i, preview: Dictionary = {}) -> void:
 ## "Turns wood into planks... · About 12 planks a minute for each Maker".
 func _purpose_line(kind: String) -> String:
 	var content: Dictionary=config["content"]
-	var rate:=BuildingInfo.rate_line(content,kind)
+	# On its own kind of land it says so at once: the number is that of the ground under the picture.
+	var rate:=BuildingInfo.rate_line(content,kind,sim.land.work_factor(kind,build_mode.anchor))
 	var gives:=rate if rate!="" else BuildingInfo.gives_line(content,kind)
 	return gives if gives!="" else BuildingInfo.about(content,kind)
 
@@ -2619,12 +2712,15 @@ func _order_offered() -> bool:
 ## Both answers ask every machine or village what it lacks: read twice a second, and at once when the hero comes to
 ## another store, his bag changes or a fight begins.
 var _offers_key: Array=[]
+var _offers_tick:=-100
 var _offers_now: Array=[false,false]
-func _offers() -> Array:
+func _offers(max_age: int=10) -> Array:
 	var holder:=HeroWork.storage_in_reach(sim)
-	var key:=[holder,inventory.cargo_total(),sim.hero_fetch.size(),sim.combat_active,sim.clock.ticks/5]
-	if key!=_offers_key:
+	var key:=[holder,inventory.cargo_total(),sim.hero_fetch.size(),sim.combat_active]
+	var age: int=sim.clock.ticks-_offers_tick
+	if key!=_offers_key or age>=max_age or age<0:
 		_offers_key=key
+		_offers_tick=sim.clock.ticks
 		_offers_now=[_fetch_offered(),_order_offered()]
 		_hint_order_store(holder)
 	return _offers_now
@@ -2726,7 +2822,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 ## Placeholder visuals only (Phase 2 owner directive): a coloured box per building kind.
 const BUILDING_LOOK:={
 	"depot":{"height":1.5,"color":Color("#798d75")},"workshop":{"height":2.2,"color":Color("#526b68")},
-	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
+	"ammo_bench":{"height":1.0,"color":Color("#5d6a73")},"sawmill":{"height":2.0,"color":Color("#8a6b4a")},"lumber_yard":{"height":1.6,"color":Color("#8a6b4a")},"scrap_yard":{"height":1.6,"color":Color("#7a7468")},"kiln":{"height":2.0,"color":Color("#9a5a46")},
 	"smelter":{"height":2.4,"color":Color("#6c6270")},"herb_garden":{"height":0.8,"color":Color("#5e8a5a")},"farm":{"height":0.7,"color":Color("#9a9a52")},
 	"electronics_lab":{"height":2.2,"color":Color("#4f6f8a")},"well":{"height":1.0,"color":Color("#4f7f9a")},
 	"camp":{"height":1.4,"color":Color("#7a5a3a")},
@@ -2991,7 +3087,8 @@ func _warm_next() -> void:
 	if combat.make_next_walker():
 		return
 	while not _to_warm.is_empty():
-		if BuildingModel.warm(_to_warm.pop_front()):
+		var row: Array=_to_warm.pop_front()
+		if (ActorModel.warm(row[0]) if row.size()==1 else BuildingModel.warm(row)):
 			return
 
 func _fill_warm_up() -> void:
@@ -3002,6 +3099,8 @@ func _fill_warm_up() -> void:
 				_to_warm.append([str(spec["id"]),level,_building_cells(str(spec["id"]))])
 	for good in Inventory.KINDS:
 		_to_warm.append(["res://assets/models/carry/%s.glb" % good])
+	for kind in ["shambler","survivor_a","survivor_b"]:
+		_to_warm.append([ActorModel.ROOT+kind+".glb"])
 
 ## Everything that can stand in front of the hero, made anew with the buildings or the villages.
 func _refresh_see_through() -> void:
@@ -3162,6 +3261,9 @@ func _drop_save() -> void:
 	_save_copy={}
 	_save_checked=false
 
+func _save_waits() -> bool:
+	return not _save_copy.is_empty() or (_save_due and (save_elapsed>=SAVE_GAP or paused_game))
+
 func _save_step() -> void:
 	if not _save_copy.is_empty():
 		if save_blocked:
@@ -3175,7 +3277,7 @@ func _save_step() -> void:
 			var copy:=_save_copy
 			_save_copy={}
 			_saved(Save.store(save_path,copy,config))
-	elif _save_due and (save_elapsed>=SAVE_GAP or paused_game):
+	elif _save_waits():
 		_drop_save()
 		_save_copy=Save.capture(self).duplicate(true)
 
@@ -3541,7 +3643,8 @@ func _tick_autonomy(delta: float) -> void:
 	sim.policy_acted=false
 	# The sim runs whole fixed steps; speed multiplies sim time, never movement
 	# size or global time scale. Player movement, animation and enemies stay 1×.
-	sim.advance(delta,autonomy.speed if accelerate else 1)
+	_flow=autonomy.speed if accelerate else 1
+	sim.advance(delta,_flow)
 	# The simulation moves 10 times a second, so the people are only brought in line after a step.
 	if sim.clock.ticks!=_synced_tick:
 		_synced_tick=sim.clock.ticks

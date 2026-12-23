@@ -167,7 +167,12 @@ func _unghost(id: String) -> void:
 		for row in _where[id]:
 			(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], row[2])
 
-## Redraw when the node set changed (cheap check; call every frame).
+## Redraw when the node set changed (cheap check; call every frame). Usually one tree is gone or one has grown: only
+## that one is taken away or put in. A start, a load or new land draws all of them.
+const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
+const SPARE := 24
+var _drawn: Dictionary = {} # node id -> [place, has something, is cut, instances]; [] in the fog
+var _free: Dictionary = {}  # part -> its instances nobody uses
 func refresh(sim) -> void:
 	if sim == null or sim.fields == null:
 		return
@@ -177,84 +182,144 @@ func refresh(sim) -> void:
 		return
 	_shown_revision = sim.fields.revision
 	_shown_count = sim.fields.order.size()
-	_shown_fog = fog_key
-	var stood := _alive
 	# What was there at the last drawing and is used up now: a tree falls, a pile or bush bursts.
-	for id in _where:
-		if sim.fields.nodes.has(id) or _where[id][0].size() < 3:
+	for id in _drawn.keys():
+		if sim.fields.nodes.has(id):
 			continue
-		var was: Transform3D = _where[id][0][2]
-		var foot := Vector3(was.origin.x, 0, was.origin.z)
-		if stood.has(id):
-			_fell(foot, was.basis.get_scale().x, was.basis.get_euler().y, float(_turn.get(id, 0.0)))
-		else:
-			_pop(foot, _where[id], float(_turn.get(id, 0.0)), Color("#8d9a9c") if str(id).begins_with("scrap") else Color("#d4526b"))
+		if _where.has(id):
+			var was: Transform3D = _where[id][0][2]
+			var foot := Vector3(was.origin.x, 0, was.origin.z)
+			if _alive.has(id):
+				_fell(foot, was.basis.get_scale().x, was.basis.get_euler().y, float(_turn.get(id, 0.0)))
+			else:
+				_pop(foot, _where[id], float(_turn.get(id, 0.0)), Color("#8d9a9c") if str(id).begins_with("scrap") else Color("#d4526b"))
+		_take_away(id)
 	_turn = {}
-	_alive = {}
-	_where = {}
-	var per_part: Dictionary = {}
-	for id in _parts:
-		per_part[id] = []
-	var hidden := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
-	for id in sim.fields.order:
-		var node: Dictionary = sim.fields.nodes[id]
-		var p: Vector3 = node["point"]
-		if not sim.settlement.is_revealed(Valley.section_at(p)):
-			continue
-		var live: bool = int(node["units"]) > 0
-		# A stable per-node turn and size so the scattered forest does not look stamped.
-		var h := absi(hash(id))
-		var turn := Basis(Vector3.UP, float(h % 628) / 100.0)
-		var size := (0.85 + float((h / 7) % 30) / 100.0) * (1.0 + 0.3 * float(mini(sim.fields.worth_of(id), 3) - 1))
-		var basis := turn.scaled(Vector3(size, size, size))
-		match str(node["kind"]):
-			"wood":
-				if live:
-					_alive[id] = true
-					_where[id] = [["trunk", per_part["trunk"].size()], ["crown", per_part["crown"].size()], ["crown_top", per_part["crown_top"].size()]]
-					per_part["trunk"].append(Transform3D(basis, p + Vector3(0, 0.6 * size, 0)))
-					per_part["crown"].append(Transform3D(basis, p + Vector3(0, 1.85 * size, 0)))
-					per_part["crown_top"].append(Transform3D(basis, p + Vector3(0, 2.6 * size, 0)))
-				else:
-					if stood.has(id):
-						_fell(p, size, turn.get_euler().y)
-					per_part["stump"].append(Transform3D(basis, p + Vector3(0, 0.16, 0)))
-			"scrap":
-				if live:
-					_where[id] = [["scrap_plate", per_part["scrap_plate"].size()], ["scrap_pipe", per_part["scrap_pipe"].size()]]
-					per_part["scrap_plate"].append(Transform3D(basis, p + Vector3(0, 0.15, 0)))
-					per_part["scrap_pipe"].append(Transform3D(basis * Basis(Vector3.FORWARD, PI / 2.0), p + Vector3(0, 0.42, 0)))
-			"food":
-				_where[id] = [["bush", per_part["bush"].size()]] + ([["berries", per_part["berries"].size()]] if live else [])
-				per_part["bush"].append(Transform3D(basis, p + Vector3(0, 0.31, 0)))
-				if live:
-					per_part["berries"].append(Transform3D(basis, p + Vector3(0, 0.66 * size, 0)))
-	for id in _parts:
-		var multi: MultiMesh = _parts[id].multimesh
-		var list: Array = per_part[id]
-		multi.instance_count = maxi(1, list.size())
-		if list.is_empty():
-			multi.set_instance_transform(0, hidden)
-		for i in range(list.size()):
-			multi.set_instance_transform(i, list[i])
-			# Every tree a little lighter, darker or warmer than the next.
-			var p: Vector3 = list[i].origin
-			var h := absi(hash(Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0))))
-			var light := 0.86 + float(h % 29) / 100.0
-			multi.set_instance_color(i, Color(light * (1.0 + float(h / 31 % 14) / 100.0), light, light * 0.97))
-
-	for id in _where:
-		for row in _where[id]:
-			var still: Transform3D = per_part[row[0]][row[1]]
-			if sim.fields.cut.has(id):
-				still = _leaning(id, still)
-				(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], still)
-			row.append(still)
+	var everything := fog_key != _shown_fog or _drawn.is_empty()
+	_shown_fog = fog_key
+	if not everything:
+		everything = not _put_changed(sim)
+	if everything:
+		_draw_all(sim)
 	for id in _ghosts.keys():
 		if _alive.has(id):
 			_empty(id)
 		else:
 			_unghost(id)
+
+func _take_away(id: String) -> void:
+	for row in _drawn[id][3] if not _drawn[id].is_empty() else []:
+		(_parts[row[0]].multimesh as MultiMesh).set_instance_transform(row[1], GONE)
+		_free[row[0]].append(row[1])
+	_drawn.erase(id)
+	_where.erase(id)
+	_alive.erase(id)
+
+## False when there is no more room for it.
+func _put_changed(sim) -> bool:
+	for id in sim.fields.order:
+		var node: Dictionary = sim.fields.nodes[id]
+		if _drawn.has(id):
+			var seen: Array = _drawn[id]
+			if seen.is_empty() or (seen[0] == node["point"] and seen[1] == (int(node["units"]) > 0) and seen[2] == sim.fields.cut.has(id)):
+				continue
+			if _alive.has(id) and int(node["units"]) <= 0:
+				var was: Transform3D = _where[id][0][2]
+				_fell(node["point"], was.basis.get_scale().x, was.basis.get_euler().y)
+			_take_away(id)
+		if not sim.settlement.is_revealed(Valley.section_at(node["point"])):
+			_drawn[id] = []
+			continue
+		var rows := _rows_of(sim, id)
+		for row in rows:
+			if _free[row[0]].is_empty():
+				return false
+			row[1] = _free[row[0]].pop_back()
+			_put(row)
+		_keep(sim, id, rows)
+	return true
+
+func _draw_all(sim) -> void:
+	var stood := _alive
+	_alive = {}
+	_where = {}
+	_drawn = {}
+	var per_part: Dictionary = {}
+	for part in _parts:
+		per_part[part] = []
+	for id in sim.fields.order:
+		var node: Dictionary = sim.fields.nodes[id]
+		if not sim.settlement.is_revealed(Valley.section_at(node["point"])):
+			_drawn[id] = []
+			continue
+		var rows := _rows_of(sim, id)
+		if stood.has(id) and int(node["units"]) <= 0:
+			_fell(node["point"], rows[0][2].basis.get_scale().x, rows[0][2].basis.get_euler().y)
+		for row in rows:
+			row[1] = per_part[row[0]].size()
+			per_part[row[0]].append(row)
+		_keep(sim, id, rows)
+	for part in _parts:
+		var multi: MultiMesh = _parts[part].multimesh
+		var used: int = per_part[part].size()
+		multi.instance_count = used + SPARE
+		multi.visible_instance_count = used
+		for row in per_part[part]:
+			_put(row)
+		_free[part] = []
+		for i in SPARE:
+			multi.set_instance_transform(used + SPARE - 1 - i, GONE)
+			_free[part].append(used + SPARE - 1 - i)
+
+## [part, instance, transform] of everything one node is drawn with.
+func _rows_of(sim, id: String) -> Array:
+	var node: Dictionary = sim.fields.nodes[id]
+	var p: Vector3 = node["point"]
+	var live: bool = int(node["units"]) > 0
+	# A stable per-node turn and size so the scattered forest does not look stamped.
+	var h := absi(hash(id))
+	var turn := Basis(Vector3.UP, float(h % 628) / 100.0)
+	var size := (0.85 + float((h / 7) % 30) / 100.0) * (1.0 + 0.3 * float(mini(sim.fields.worth_of(id), 3) - 1))
+	var basis := turn.scaled(Vector3(size, size, size))
+	var rows: Array = []
+	match str(node["kind"]):
+		"wood":
+			if live:
+				rows = [["trunk", -1, Transform3D(basis, p + Vector3(0, 0.6 * size, 0))], ["crown", -1, Transform3D(basis, p + Vector3(0, 1.85 * size, 0))], ["crown_top", -1, Transform3D(basis, p + Vector3(0, 2.6 * size, 0))]]
+			else:
+				rows = [["stump", -1, Transform3D(basis, p + Vector3(0, 0.16, 0))]]
+		"scrap":
+			if live:
+				rows = [["scrap_plate", -1, Transform3D(basis, p + Vector3(0, 0.15, 0))], ["scrap_pipe", -1, Transform3D(basis * Basis(Vector3.FORWARD, PI / 2.0), p + Vector3(0, 0.42, 0))]]
+		"food":
+			rows = [["bush", -1, Transform3D(basis, p + Vector3(0, 0.31, 0))]]
+			if live:
+				rows.append(["berries", -1, Transform3D(basis, p + Vector3(0, 0.66 * size, 0))])
+	if sim.fields.cut.has(id) and (live or str(node["kind"]) == "food"):
+		for row in rows:
+			row[2] = _leaning(id, row[2])
+	return rows
+
+func _put(row: Array) -> void:
+	var multi: MultiMesh = _parts[row[0]].multimesh
+	var at: Transform3D = row[2]
+	if row[1] >= multi.visible_instance_count:
+		multi.visible_instance_count = row[1] + 1
+	multi.set_instance_transform(row[1], at)
+	# Every tree a little lighter, darker or warmer than the next.
+	var h := absi(hash(Vector2i(roundi(at.origin.x * 10.0), roundi(at.origin.z * 10.0))))
+	var light := 0.86 + float(h % 29) / 100.0
+	multi.set_instance_color(row[1], Color(light * (1.0 + float(h / 31 % 14) / 100.0), light, light * 0.97))
+
+func _keep(sim, id: String, rows: Array) -> void:
+	var node: Dictionary = sim.fields.nodes[id]
+	var live: bool = int(node["units"]) > 0
+	_drawn[id] = [node["point"], live, sim.fields.cut.has(id), rows]
+	if rows.is_empty() or rows[0][0] == "stump":
+		return
+	_where[id] = rows
+	if live and str(node["kind"]) == "wood":
+		_alive[id] = true
 
 ## A blow with an axe, a pick or a hand: the whole thing shakes for a moment.
 func hit(id: String, place: int = 0, cut := false) -> void:
@@ -267,6 +332,7 @@ func hit(id: String, place: int = 0, cut := false) -> void:
 ## Cut once: it leans and stays so until the next swing takes it.
 const LEANS := 0.16
 func _bend(id: String) -> void:
+	_drawn[id][2] = true
 	for row in _where[id]:
 		row[2] = _leaning(id, row[2])
 

@@ -36,6 +36,8 @@ var min_stock: Dictionary = {}
 var stock_days := 2.0
 const RAW := ["wood", "scrap", "food"]
 const USE_DAYS := 3
+## Less than this of a raw good in store is next to none: its machine goes on also when storage is nearly full.
+const FEW := 8
 const HOUSE_HURRY := 3.0
 
 ## Demand figures of this simulation step (what the town saves up for, use a day). Every machine and worker
@@ -46,6 +48,9 @@ var _memo: Variant = null
 
 func begin_step() -> void:
 	_memo = {}
+	made = {}
+	_effort = 0
+	_later = false
 
 func end_step() -> void:
 	_memo = null
@@ -69,7 +74,19 @@ func has_limit(good: String) -> bool:
 		return true
 	if max_stock.has(good):
 		return int(max_stock[good]) != NO_LIMIT
-	return min_stock.has(good)
+	return min_stock.has(good) or _raw_machine(good)
+
+## Is there a machine that brings in this wood, scrap or food by itself? Then it stops where gathering stops.
+func _raw_machine(good: String) -> bool:
+	if not RAW.has(good):
+		return false
+	var key := "raw_machine:" + good
+	if _memo != null and _memo.has(key):
+		return _memo[key]
+	var found: bool = sim().stations.values().any(func(st): return not st.alone.is_empty() and st.recipe_out.has(good))
+	if _memo != null:
+		_memo[key] = found
+	return found
 
 ## True when the player chose "no limit" for this good.
 func is_no_limit(good: String) -> bool:
@@ -101,9 +118,13 @@ func _effective_limit(good: String) -> int:
 func base_limit(good: String) -> int:
 	if max_stock.has(good):
 		return -1 if int(max_stock[good]) == NO_LIMIT else int(max_stock[good])
-	if not min_stock.has(good):
+	if not min_stock.has(good) and not _raw_machine(good):
 		return -1
 	var pending: int = int(pending_need().get(good, 0))
+	if RAW.has(good):
+		# The share people who gather keep to as well. What is kept back or promised to a site comes on top, as there.
+		var ledger: Ledger = sim().inventory
+		return maxi(raw_most(good), pending) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) + sim().village_orders.missing(good)
 	# A share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way faster
 	# than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
 	var share := int(float(sim().inventory.storage_capacity) * float(sim().config["jobs"].get("stock_share", {}).get(good, 0.0)))
@@ -112,7 +133,12 @@ func base_limit(good: String) -> int:
 ## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
 ## heating) and the measured average of the last days (which also counts construction).
 func use_per_day(good: String) -> float:
-	return maxf(static_use_per_day(good), measured_use_per_day(good))
+	if _memo == null:
+		return maxf(static_use_per_day(good), measured_use_per_day(good))
+	var key := "all use:" + good
+	if not _memo.has(key):
+		_memo[key] = maxf(static_use_per_day(good), measured_use_per_day(good))
+	return _memo[key]
 
 func measured_use_per_day(good: String) -> float:
 	var days: Array = sim().facts.days
@@ -157,6 +183,18 @@ func town_counts() -> Dictionary:
 		for good in output:
 			made[good] = int(made.get(good, 0)) + int(output[good])
 	return {"crew": crew, "coming": coming, "made": made}
+
+## The same, kept while the people take their turns (see _may_keep), or while the machines run: nobody's trip changes then
+## (sim_world.tick_stations).
+var standing: Variant = null
+func _counts() -> Dictionary:
+	if standing != null:
+		return standing
+	if not _may_keep():
+		return town_counts()
+	if not _kept.has("counts"):
+		_kept["counts"] = town_counts()
+	return _kept["counts"]
 
 ## The houses somebody lives in (kept for the step like the other demand figures).
 func _lived_in() -> Array:
@@ -211,9 +249,8 @@ func _static_use_per_day(good: String) -> float:
 	total += 1.0 if world.village_orders.missing(good) > 0 else 0.0
 	var day_seconds: float = float(world.config["clock"]["day_seconds"])
 	var crew := _step_crew()
-	for sid in world.station_ids():
-		var station = world.stations[sid]
-		if station.paused or not station.recipe_in.has(good):
+	for station in _eaters().get(good, []):
+		if _idle_line(station, good):
 			continue
 		var running := float(mini(int(crew.get(station.machine(), 0)), int(station.spots)))
 		if station.own_rate() > 0.0 and not limit_reached(station):
@@ -223,6 +260,28 @@ func _static_use_per_day(good: String) -> float:
 	if good == "fuel":
 		total += float(world.daynight.lamp_ids().size())
 	return total
+
+## The machines that run, by each good they take in (kept for the step).
+func _eaters() -> Dictionary:
+	if _memo != null and _memo.has("eaters"):
+		return _memo["eaters"]
+	var out := {}
+	for sid in sim().station_ids():
+		var station = sim().stations[sid]
+		if station.paused:
+			continue
+		for good in station.recipe_in:
+			if not out.has(good):
+				out[good] = []
+			out[good].append(station)
+	if _memo != null:
+		_memo["eaters"] = out
+	return out
+
+## A further line that has none of another good it takes, and none lies in store, uses nothing: a Sawmill that also
+## makes furniture must not fill the store with planks while the town has no cloth.
+func _idle_line(station, good: String) -> bool:
+	return station.line_of != "" and station.recipe_in.keys().any(func(other): return other != good and int(station.input.get(other, 0)) < int(station.recipe_in[other]) and sim().inventory.stock_of(other) <= 0)
 
 ## What the town saves up for (Settlement.pending_need): the pending claim plus the plans head.
 ## A claim the town cannot pay its coins for (outer valley land) is not pending. "Houses first" (owner):
@@ -272,7 +331,7 @@ func raw_shortfall(good: String, need: Dictionary = {}, use_given: bool = false)
 	if int(need.get(good, 0)) <= 0:
 		return 0
 	var ledger: Ledger = sim().inventory
-	var stock := ledger.stock_of(good) + in_transit_to_storage(good)
+	var stock := ledger.stock_of(good) + _on_the_way_in(good)
 	return maxi(0, int(need[good]) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) - stock)
 
 func raw_shortfall_total(need: Dictionary = {}, use_given: bool = false) -> int:
@@ -293,6 +352,9 @@ func processed_room(need: Dictionary) -> int:
 	pending_in += sim().carts.loaded_total()
 	return sim().inventory.free_storage() - pending_in - raw_shortfall_total(need, true)
 
+func _on_the_way_in(good: String) -> int:
+	return int(_counts()["coming"].get(good, 0)) if standing != null or _may_keep() else in_transit_to_storage(good)
+
 ## Units of a good on their way into any storage holder (people's loads and Drop point carts).
 func in_transit_to_storage(kind: String) -> int:
 	var total: int = sim().carts.loaded(kind)
@@ -308,8 +370,26 @@ func stock_room(kind: String, counts: Dictionary = {}) -> int:
 	var limit := effective_limit(kind)
 	if limit < 0:
 		return 1 << 30
-	var stored: int = sim().inventory.stock_of(kind) + (in_transit_to_storage(kind) if counts.is_empty() else int(counts["coming"].get(kind, 0)))
+	var stored: int = sim().inventory.stock_of(kind) + (_on_the_way_in(kind) if counts.is_empty() else int(counts["coming"].get(kind, 0)))
 	return maxi(0, limit - stored)
+
+## The same for one machine. A machine that needs nobody never fills the store to the roof: it leaves free what people
+## who gather leave free (raw_most), with an amount of the player's own ("All" as well) too. Wood, scrap and food
+## together also keep to the share of gathered goods. Unless there is next to none of its good or something waits for it.
+func machine_room(station, good: String, counts: Dictionary = {}) -> int:
+	var room := stock_room(good, counts)
+	if room <= 0 or station.alone.is_empty():
+		return room
+	var ledger: Ledger = sim().inventory
+	var free := ledger.free_storage()
+	var raw := 0
+	if RAW.has(good) and is_auto(good):
+		for each in RAW:
+			raw += ledger.available(each)
+	if raw < raw_most("all") and free > raw_most("free"):
+		return room
+	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good))
+	return clampi(wanted - ledger.available(good), 0, mini(room, free))
 
 func sim():
 	return _sim.get_ref() if _sim != null else null
@@ -464,22 +544,82 @@ func station_weight(station) -> float:
 
 ## Every currently open transport request, net of goods already in transit.
 func transport_jobs() -> Array:
-	if _memo == null or not _memo.get("standing", false):
+	if not _may_keep():
 		return _transport_jobs()
-	if not _memo.has("jobs"):
-		_memo["jobs"] = _transport_jobs()
-	return _memo["jobs"]
+	if not _kept.has("jobs"):
+		_kept["jobs"] = _transport_jobs()
+	return _kept["jobs"]
 
-## People who stand and wait for a load only look, so they can all read one list. Anybody else reads the
-## present state (they may have just put something down), and sim_world.tick_workers drops the list as soon
-## as somebody's load, trip or doing changed.
-func share_list(standing: bool) -> void:
-	if _memo != null:
-		_memo["standing"] = standing
+## Lists that stay right until somebody's trip or something in a store changes: the open loads, who runs which machine, and
+## which machines have a place free. While the people take their turns in a step, those who only look share them; so they
+## are made again only after somebody did something, not once for each person who looks. Outside that nothing is kept.
+var _kept := {}
+var _picks := {} # what the person whose turn it is would gather
+var _who = null # whose turn it is
+var _was := [] # the load, the doing and the trip of that person when the lists were last known to be right
+var _changes := -1 # the same for the stores (slice_inventory.changes)
+## How often each of these was worked out anew in this step, and what that comes to (see busy).
+var made := {}
+var _effort := 0
+const EFFORT := {"loads": 8, "machines": 4, "picks": 1}
+const MOST_EFFORT := 8
+
+func _count(what: String) -> void:
+	made[what] = int(made.get(what, 0)) + 1
+	_effort += int(EFFORT[what])
+
+## Enough people have looked for new work in this step: the others look in the next ones. So ten people who come home
+## together make ten steps a little longer and not one of them ten times. While the jobs are dealt out anew nobody looks
+## at all: that would be everybody at once, each with half the town still at its old job.
+## A list that still holds costs nothing to read, so nobody is sent away then. And whoever always comes after the same
+## people gets a sure turn now and then.
+const SURE_EVERY := 60
+func busy() -> bool:
+	if sim().autostaff.running:
+		return true
+	if _memo == null or (_effort < MOST_EFFORT and not _later):
+		return false
+	if _later or _who == null:
+		return true
+	if (int(sim().clock.ticks) + _who.recruit_id) % SURE_EVERY == 0:
+		return false
+	return not _may_keep() or not (_kept.has("jobs") or (_kept.has("machines") and not made.has("loads")))
+
+## Something long is done in this step (a new day, a building begun or finished): who looks for work does so in the next.
+var _later := false
+func enough_for_now() -> void:
+	_later = true
+
+## It is this person's turn now; null when all had theirs.
+func share_list(worker) -> void:
+	if _who != null:
+		_may_keep() # what the one before did
+	_who = worker
+	if worker == null:
+		drop_list()
+	else:
+		_picks.clear()
+		_was = [worker.cargo, worker.state, worker.job]
+		_changes = sim().inventory.changes
 
 func drop_list() -> void:
-	if _memo != null:
-		_memo.erase("jobs")
+	_kept.clear()
+	_picks.clear()
+
+## May the kept lists be read? Drops them first when the person whose turn it is did something since.
+func _may_keep() -> bool:
+	if _memo == null or _who == null:
+		return false
+	var changes: int = sim().inventory.changes
+	if changes == _changes and _who.cargo == _was[0] and _who.state == _was[1] and is_same(_who.job, _was[2]):
+		return true
+	# Walking out to gather, and what goes into one's own bag there, is on no list.
+	if changes != _changes or _who.cargo < _was[0] or not _who.job.is_empty() or not _was[2].is_empty():
+		drop_list()
+	_picks.clear()
+	_was = [_who.cargo, _who.state, _who.job]
+	_changes = changes
+	return true
 
 ## The loads people have as their job, counted once while the list below is made (it asks for them for every
 ## machine, good and store): [good, type, id] -> units on the way there, with "from" units still to fetch there.
@@ -499,6 +639,7 @@ func _count_loads() -> Dictionary:
 	return out
 
 func _transport_jobs() -> Array:
+	_count("loads")
 	_loads = _count_loads()
 	var jobs := _open_requests()
 	_loads = null
@@ -524,6 +665,8 @@ func _open_requests() -> Array:
 		var weight := category_weight("supply") * (2.0 if priority else 1.0)
 		# Input below the request fraction: bring the missing goods from holders that have them.
 		for good in station.recipe_in:
+			if ledger.available(good) <= 0: # nothing to bring
+				continue
 			if float(station.input.get(good, 0)) >= float(station.input_cap(good)) * fraction + 0.001:
 				continue
 			var want: int = station.input_room_for(good) - in_transit_to(good, "station", sid)
@@ -534,6 +677,8 @@ func _open_requests() -> Array:
 				if want <= 0:
 					continue
 			var spare := saved_draw(station, good, saving)
+			if spare <= 0:
+				continue
 			# M4-12: from the nearest hub first; the next nearest only for what it cannot give.
 			for holder in Hubs.pickup_order(world, station.point):
 				var have: int = ledger.held(holder, good)
@@ -555,6 +700,8 @@ func _open_requests() -> Array:
 		# "Houses first" (owner): a house that misses something for today comes before topping up buffers.
 		var hurry := 1.0 if world.housing.supplied(hid) else HOUSE_HURRY
 		for good in world.housing.wanted_goods(building):
+			if ledger.available(good) <= 0:
+				continue
 			var cap: int = world.housing.buffer_cap(building, good)
 			# Half a buffer is one full day. A part of a day on top (3 water at 2 a day) would leave the house short
 			# tomorrow morning, so that is topped up as well.
@@ -675,17 +822,31 @@ func _best_load(worker, sites_only: bool) -> Dictionary:
 		return {}
 	var best: Dictionary = {}
 	var best_score := -1.0
-	for job in transport_jobs():
+	var jobs := transport_jobs()
+	var legs := _legs(jobs)
+	for i in jobs.size():
+		var job: Dictionary = jobs[i]
 		if sites_only and job["to"]["type"] != "site":
 			continue
-		var source := point_of(job["from"])
-		var dest := point_of(job["to"])
-		var walk := Rules.planar_delta(worker.position, source).length() + Rules.planar_delta(source, dest).length()
+		var walk: float = Rules.planar_delta(worker.position, legs[i][0]).length() + legs[i][1]
 		var score: float = float(job["weight"]) / (walk + 1.0)
 		if score > best_score + 0.000001 or (absf(score - best_score) <= 0.000001 and str(job["id"]) < str(best.get("id", "~"))):
 			best = job
 			best_score = score
 	return best
+
+## Where each open load lies, and how far it has to go from there.
+func _legs(jobs: Array) -> Array:
+	var keep := _may_keep()
+	if keep and _kept.has("legs"):
+		return _kept["legs"]
+	var out: Array = []
+	for job in jobs:
+		var source := point_of(job["from"])
+		out.append([source, Rules.planar_delta(source, point_of(job["to"])).length()])
+	if keep:
+		_kept["legs"] = out
+	return out
 
 ## A station asking for the carried good (input below capacity after goods already on the way),
 ## nearest first; "" when none. Gatherers bring raw goods straight to it instead of a warehouse.
@@ -802,27 +963,20 @@ func output_holder(station, good: String) -> String:
 ## An operator spot: a station with a free spot for an eligible tier and its product below its limit.
 ## Workable first, then the product the town needs most (station_need), then the nearest.
 func best_operator_station(worker) -> String:
-	var world = sim()
 	if worker.workplace != "":
 		return pinned_station(worker)
-	var saving := pending_need()
 	var best := ""
 	var best_need: Array = []
 	var best_dist := INF
 	var best_workable := false
 	var best_idle := false
-	var demand := order_needs()
-	var counts := town_counts()
-	for sid in world.station_ids():
-		var station = world.stations[sid]
-		var taken := int(counts["crew"].get(station.machine(), 0))
-		if taken >= station.spots or not station.eligible(worker.tier) or limit_reached(station, counts):
+	for row in _open_machines():
+		if not row["station"].eligible(worker.tier):
 			continue
-		var workable: bool = station.can_work()
-		var need := station_need(station, saving, demand, counts)
-		# A machine that stands still without a person comes before one that runs by itself.
-		var idle: bool = station.base_auto <= 0.0 and taken == 0
-		var dist: float = Rules.planar_delta(worker.position, station.point).length()
+		var workable: bool = row["workable"]
+		var need: Array = row["need"]
+		var idle: bool = row["idle"]
+		var dist: float = Rules.planar_delta(worker.position, row["station"].point).length()
 		var better := false
 		if best == "" or workable != best_workable:
 			better = best == "" or workable
@@ -833,12 +987,34 @@ func best_operator_station(worker) -> String:
 		else:
 			better = dist < best_dist - 0.000001
 		if better:
-			best = station.machine() # people work a machine, all lines at once
+			best = row["machine"] # people work a machine, all lines at once
 			best_need = need
 			best_dist = dist
 			best_workable = workable
 			best_idle = idle
 	return best
+
+## Every line with a place free at its machine and its product below its limit, with how much the town needs it.
+func _open_machines() -> Array:
+	var keep := _may_keep()
+	if keep and _kept.has("machines"):
+		return _kept["machines"]
+	_count("machines")
+	var world = sim()
+	var saving := pending_need()
+	var demand := order_needs()
+	var counts := _counts()
+	var out: Array = []
+	for sid in world.station_ids():
+		var station = world.stations[sid]
+		var taken := int(counts["crew"].get(station.machine(), 0))
+		if taken >= station.spots or limit_reached(station, counts):
+			continue
+		# A machine that stands still without a person comes before one that runs by itself.
+		out.append({"station": station, "machine": station.machine(), "workable": station.can_work(), "need": station_need(station, saving, demand, counts), "idle": station.base_auto <= 0.0 and taken == 0})
+	if keep:
+		_kept["machines"] = out
+	return out
 
 ## Stage 1: how much the town needs a station's product now, as [rank, value]; a higher rank wins, then a
 ## higher value. Rank 3: the product is short of what the town saves up for (the next plan or the claim)
@@ -851,7 +1027,7 @@ func station_need(station, saving: Dictionary = {}, demand: Variant = null, coun
 	if product == "":
 		return [0, 0.0]
 	if counts.is_empty():
-		counts = town_counts()
+		counts = _counts()
 	var have := float(sim().inventory.stock_of(product)) + float(counts["coming"].get(product, 0)) + float(counts["made"].get(product, 0))
 	var pending := float(saving.get(product, 0)) + float(house_wants(product))
 	var ordered := int((order_needs() if demand == null else demand).get(product,0))
@@ -877,6 +1053,9 @@ func house_wants(good: String) -> int:
 func _house_wants(good: String) -> int:
 	var world = sim()
 	var total := 0
+	var alone: bool = _loads == null
+	if alone:
+		_loads = _count_loads()
 	for hid in world.housing.house_ids():
 		var building: Dictionary = world.housing.building_of(hid)
 		if world.housing.wanted_goods(building).has(good):
@@ -884,24 +1063,31 @@ func _house_wants(good: String) -> int:
 	if good == "fuel":
 		for lid in world.daynight.lamp_ids():
 			total += maxi(0, world.daynight.lamp_room(lid) - in_transit_to("fuel", "lamp", lid))
+	if alone:
+		_loads = null
 	return total
 
 ## A workable station whose product the houses, lamps or the pending need are short of (rank 3).
+## Here and below only the lines people work at count: a line that runs alone needs nobody.
 func urgent_station(station) -> bool:
 	var saving := pending_need()
-	return sim().lines(station.id).any(func(line): return line.can_work() and int(station_need(line, saving)[0]) >= 3)
+	return sim().crew_lines(station.id).any(func(line): return line.can_work() and int(station_need(line, saving)[0]) >= 3)
 
 ## Some line of this machine could work now.
 func workable(station) -> bool:
-	return sim().lines(station.id).any(func(line): return line.can_work())
+	return sim().crew_lines(station.id).any(func(line): return line.can_work())
 
 ## The most needed line of a machine: its rank (station_need).
 func _rank(station, saving: Dictionary, demand: Variant) -> int:
 	var best := 0
-	for line in sim().lines(station.id):
+	for line in sim().crew_lines(station.id):
 		if not limit_reached(line):
 			best = maxi(best, int(station_need(line, saving, demand)[0]))
 	return best
+
+## The lines people work at go on, slower, when they leave.
+func _goes_alone(id: String) -> bool:
+	return sim().crew_lines(id).all(func(line): return line.base_auto > 0.0)
 
 func _need_above(a: Array, b: Array) -> bool:
 	if int(a[0]) != int(b[0]):
@@ -914,25 +1100,25 @@ func _need_above(a: Array, b: Array) -> bool:
 func operator_should_leave(worker, station) -> bool:
 	if worker.workplace != "":
 		return false
-	if sim().lines(station.id).all(func(line): return limit_reached(line)):
+	if sim().crew_lines(station.id).all(func(line): return limit_reached(line)):
 		return true
 	var saving := pending_need()
 	var demand := order_needs()
-	if not demand.is_empty() and not sim().lines(station.id).any(func(line): return demand.has(_product_of(line))):
+	if not demand.is_empty() and not sim().crew_lines(station.id).any(func(line): return demand.has(_product_of(line))):
 		var candidate := best_operator_station(worker)
-		if candidate!="" and sim().lines(candidate).any(func(line): return demand.has(_product_of(line))) and urgent_station(sim().stations[candidate]):
+		if candidate!="" and sim().crew_lines(candidate).any(func(line): return demand.has(_product_of(line))) and urgent_station(sim().stations[candidate]):
 			return true
 	var rank := _rank(station, saving, demand)
-	if station.base_auto > 0.0:
+	if _goes_alone(station.id):
 		# This machine goes on without its Maker: help one that stands still, when it is needed as much.
 		var still := best_operator_station(worker)
 		if still != "":
 			var st = sim().stations[still]
-			if st.base_auto <= 0.0 and spots_taken(still) == 0 and workable(st) and _rank(st, saving, demand) >= maxi(2, rank):
+			if not _goes_alone(still) and spots_taken(still) == 0 and workable(st) and _rank(st, saving, demand) >= maxi(2, rank):
 				return true
 	# A machine that stands still with nothing on its way to it does not hold its Maker, however much its
 	# product is wanted: the parts it waits for may be waiting for this very person.
-	var stuck: bool = not workable(station) and not sim().lines(station.id).any(func(line): return line.recipe_in.keys().any(func(good): return in_transit_to(good, "station", line.id) > 0))
+	var stuck: bool = not workable(station) and not sim().crew_lines(station.id).any(func(line): return line.recipe_in.keys().any(func(good): return in_transit_to(good, "station", line.id) > 0))
 	if rank >= 2 and not stuck:
 		return false
 	var other := best_operator_station(worker)
@@ -992,10 +1178,8 @@ func stock_need(station) -> float:
 	var limit := effective_limit(product) if product != "" else -1
 	if limit <= 0:
 		return 1.0
-	var waiting := 0
-	for sid in sim().station_ids():
-		waiting += int(sim().stations[sid].output.get(product, 0))
-	var stored: float = float(sim().inventory.stock_of(product)) + float(in_transit_to_storage(product)) + float(waiting)
+	var counts := _counts()
+	var stored: float = float(sim().inventory.stock_of(product)) + float(counts["coming"].get(product, 0)) + float(counts["made"].get(product, 0))
 	return clampf((float(limit) - stored) / float(limit), 0.0, 1.0)
 
 ## True when storage holds the stock limit of this station's product ("stock reached").
@@ -1012,7 +1196,7 @@ func limit_reached(station, counts: Dictionary = {}) -> bool:
 	var product := _product_of(station)
 	if orders.has(product):
 		return order_shortfall(product)<=0
-	return product != "" and has_limit(product) and stock_room(product, counts) <= 0
+	return product != "" and (has_limit(product) or not station.alone.is_empty()) and machine_room(station, product, counts) <= 0
 
 func _product_of(station) -> String:
 	return str(station.recipe_out.keys()[0]) if not station.recipe_out.is_empty() else ""
@@ -1034,7 +1218,7 @@ func pin_problem(worker) -> String:
 	if not station.eligible(worker.tier):
 		return "Waiting for an available Maker."
 	var mine: bool = worker.job.get("type") == "operate" and worker.job.get("station") == worker.workplace
-	if not mine and spots_taken(worker.workplace) >= station.spots:
+	if not mine and spots_taken(worker.workplace) >= world.places(worker.workplace):
 		return "Waiting: no free spot."
 	return ""
 
@@ -1162,9 +1346,19 @@ func gather_again(worker) -> bool:
 ## The raw good to gather inside a ring (everywhere with no ring), "" when none is open.
 ## `load`: room for that many more units must be left under the limits.
 func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String:
+	# The same person asks twice in one look round (for a place at a Camp, and then what to do).
+	var key := [center, radius, load, worker.barred, worker.position]
+	if _who != worker or not _may_keep():
+		return _picked_kind(worker, center, radius, load)
+	if not _picks.has(key):
+		_picks[key] = _picked_kind(worker, center, radius, load)
+	return _picks[key]
+
+func _picked_kind(worker, center: Vector3, radius: float, load: int) -> String:
 	var world = sim()
 	if gather_room() <= 0:
 		return ""
+	_count("picks")
 	var distances: Dictionary = world.fields.nearest_by_kind(worker.position, center, radius)
 	if distances.is_empty():
 		return ""
@@ -1172,7 +1366,7 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 	var best_cover := INF
 	var best_dist := INF
 	var best_short := 0
-	var need := pending_need()
+	var need := pending_need().duplicate() # the figures kept for the step stay as they are
 	var required := order_needs()
 	for input in required:
 		if input in RAW:
@@ -1194,8 +1388,10 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 	var have := {}
 	var raw_total := load
 	var coming := load
+	var on_ways := {}
 	for good in RAW:
 		var on_way := _coming(good, worker)
+		on_ways[good] = on_way
 		coming += on_way
 		have[good] = world.inventory.available(good) + on_way + load
 		raw_total += int(have[good]) - load
@@ -1210,8 +1406,8 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 		# fewest days of cover first, the nearer field breaking ties. A good with less than a day of
 		# cover (houses about to go unsupplied) is never passed over for savings: it outranks any shortfall.
 		# Who is out for it already counts with a full load, or everybody would run for the same berries.
-		var cover: float = world.facts.cover_days(kind, _coming(kind, worker))
-		var short: int = maxi(0, raw_shortfall(kind, need, true) - _coming(kind, worker))
+		var cover: float = world.facts.cover_days(kind, on_ways[kind])
+		var short: int = maxi(0, raw_shortfall(kind, need, true) - on_ways[kind])
 		if cover < 1.0:
 			short = 1 << 20
 		# Storage is small: no raw good takes more than its share of it (a quarter more when it is needed), so
@@ -1238,8 +1434,14 @@ func _pick_kind(worker, center: Vector3, radius: float, load: int = 0) -> String
 
 ## Something grows or lies in reach, but there is enough of it (or no room for more).
 func enough_stored(worker) -> bool:
+	var key := "enough:%s" % worker.camp_id
+	if _memo != null and _memo.has(key):
+		return _memo[key]
 	var ring: Dictionary = camp_ring(worker.camp_id) if worker.camp_id != "" else {}
-	return not sim().fields.nearest_by_kind(worker.position, ring.get("center", Vector3.INF), ring.get("radius", INF)).is_empty()
+	var out := RAW.any(func(kind): return sim().fields.has_gatherable(kind, ring.get("center", Vector3.INF), ring.get("radius", INF)))
+	if _memo != null:
+		_memo[key] = out
+	return out
 
 ## The share of all storage one raw good may fill on its own (jobs.raw_share), all of them ("all"), and what
 ## gathering always leaves free ("free").
@@ -1380,9 +1582,11 @@ func listing() -> Array:
 				holders.append(worker.recruit_id)
 		out.append({"type": "build", "id": "build:" + sid, "category": "build", "open": holders.size() < world.sites[sid].max_builders and world.sites[sid].materials_allow_next_unit(), "workers": holders})
 	for sid in world.machine_ids():
+		if world.places(sid) == 0:
+			continue # it runs by itself: no job for anybody
 		var holders: Array = []
 		for worker in world.workers:
 			if worker.job.get("type") == "operate" and worker.job.get("station") == sid:
 				holders.append(worker.recruit_id)
-		out.append({"type": "operate", "id": "operate:" + sid, "category": "supply", "open": holders.size() < world.stations[sid].spots, "workers": holders})
+		out.append({"type": "operate", "id": "operate:" + sid, "category": "supply", "open": holders.size() < world.places(sid), "workers": holders})
 	return out

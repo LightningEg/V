@@ -57,14 +57,14 @@ func tick() -> void:
 	if not offered and sim.raids.enabled and sim.clock.ticks * sim.fixed_step >= float(sim.config["jobs"].get("auto_after_seconds", INF)):
 		set_enabled(true)
 		sim.emit_event({"type": "auto_staff", "enabled": true})
-	if not enabled:
+	if not enabled or sim.clock.ticks % sim.clock.ticks_per_day == 0: # at midnight there is enough to do
 		return
 	if _current_signature() != _signature or sim.clock.ticks % AGAIN_EVERY == 0:
 		balance()
 
+## A new day: at the next check.
 func on_day() -> void:
-	if enabled:
-		balance()
+	_signature = []
 
 func snapshot() -> Dictionary:
 	return {"enabled": enabled, "balances": balances, "offered": offered, "town": _signature.duplicate()}

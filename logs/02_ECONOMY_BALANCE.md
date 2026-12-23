@@ -196,3 +196,7 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Bag: `bag` cost in the Workshop's levels 1 to 3.
 - Traits in `data/land.json` `traits`: units x2 (old trees, heaps, orchard), regrow x2, find 12% metal or 8% medicine, fertile x1.3, wide 0.85 of the building price, stores +40, ridge x1.25 tower reach.
 - Three bot runs of 30 minutes (lands 1, 4, 6, defend), before / now: people 23, 22, 18 / 18, 22, 18; six waves, all won, nothing lost; hero knocked out once now, never before. One Sawmill was enough in two runs; the third built a second one at about minute 25 although the first was without a Maker 38% of the time.
+
+## Steady supply (2026-12-23)
+- `data/recipes.json` `alone` = what the line is worth without anybody at levels 1 to 5: 1, 2, 4, 6.5, 10 (flax 2, 3, 5, 8, 12), 10 s of work. New lines `wood_yard`, `scrap_yard`. Planks 3 wood to 2 in 12 s (was 2 to 1 in 9 s).
+- Lumber Yard 20 planks + 20 scrap, Scrap Yard 20 planks + 20 wood (never scrap). At most 60% of the people gather while machines have work.

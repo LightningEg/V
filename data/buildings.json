@@ -23,7 +23,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "scrap": 6
           },
           "build_work": 8,
@@ -31,7 +31,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4
           },
           "build_work": 10,
@@ -78,7 +78,7 @@
         },
         {
           "cost": {
-            "planks": 16,
+            "planks": 10,
             "scrap": 12
           },
           "build_work": 14,
@@ -86,7 +86,7 @@
         },
         {
           "cost": {
-            "planks": 20,
+            "planks": 12,
             "metal": 8
           },
           "build_work": 16,
@@ -133,7 +133,7 @@
         },
         {
           "cost": {
-            "planks": 4,
+            "planks": 3,
             "scrap": 4
           },
           "build_work": 5,
@@ -141,7 +141,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 2
           },
           "build_work": 6,
@@ -177,7 +177,7 @@
         },
         {
           "cost": {
-            "planks": 8,
+            "planks": 5,
             "scrap": 8
           },
           "build_work": 10,
@@ -192,7 +192,7 @@
         },
         {
           "cost": {
-            "planks": 12,
+            "planks": 8,
             "metal": 6
           },
           "build_work": 12,
@@ -284,7 +284,7 @@
         },
         {
           "cost": {
-            "planks": 8,
+            "planks": 5,
             "scrap": 6,
             "tools": 1
           },
@@ -294,7 +294,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4,
             "tools": 2
           },
@@ -544,7 +544,7 @@
         },
         {
           "cost": {
-            "planks": 4,
+            "planks": 3,
             "scrap": 4
           },
           "build_work": 6,
@@ -554,7 +554,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 2
           },
           "build_work": 8,
@@ -588,7 +588,7 @@
     {
       "id": "well",
       "name": "Well",
-      "about": "Gives water. Houses, farms, flax and herbs all need it.",
+      "about": "Gives water by itself. Houses and herbs need it.",
       "size": [
         1,
         1
@@ -604,31 +604,29 @@
           },
           "build_work": 4,
           "slots": 1,
-          "spots": 2,
+          "spots": 0,
           "input_capacity": 6,
           "output_capacity": 8
         },
         {
           "cost": {
-            "planks": 4,
+            "planks": 3,
             "scrap": 4
           },
           "build_work": 5,
           "slots": 2,
-          "spots": 3,
-          "auto": 1.0,
+          "spots": 0,
           "input_capacity": 6,
           "output_capacity": 10
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 2
           },
           "build_work": 6,
           "slots": 3,
-          "spots": 4,
-          "auto": 2.0,
+          "spots": 0,
           "input_capacity": 6,
           "output_capacity": 12
         },
@@ -639,8 +637,7 @@
             "tools": 3
           },
           "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
+          "spots": 0,
           "input_capacity": 20,
           "output_capacity": 20,
           "slots": 4
@@ -652,8 +649,7 @@
             "tools": 6
           },
           "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
+          "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30,
           "slots": 5
@@ -667,7 +663,7 @@
     {
       "id": "farm",
       "name": "Farm",
-      "about": "Grows food from water. Level 3 adds a second line: bread.",
+      "about": "Grows food by itself. Level 3 adds a second line: bread.",
       "size": [
         3,
         3
@@ -682,24 +678,23 @@
             "scrap": 6
           },
           "build_work": 12,
-          "spots": 2,
+          "spots": 0,
           "input_capacity": 8,
           "output_capacity": 12
         },
         {
           "cost": {
-            "planks": 8,
+            "planks": 5,
             "tools": 1
           },
           "build_work": 14,
-          "spots": 3,
-          "auto": 1.0,
+          "spots": 0,
           "input_capacity": 10,
           "output_capacity": 12
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4,
             "tools": 2
           },
@@ -748,6 +743,145 @@
       }
     },
     {
+      "id": "lumber_yard",
+      "name": "Lumber Yard",
+      "about": "Brings in wood by itself. Faster in a forest.",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 20,
+            "scrap": 20
+          },
+          "build_work": 8,
+          "spots": 0,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "scrap": 10
+          },
+          "build_work": 10,
+          "spots": 0,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 4
+          },
+          "build_work": 14,
+          "spots": 0,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 0,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 0,
+          "input_capacity": 30,
+          "output_capacity": 30
+        }
+      ],
+      "station": "lumber_yard",
+      "recipes": [
+        "wood_yard"
+      ]
+    },
+    {
+      "id": "scrap_yard",
+      "name": "Scrap Yard",
+      "about": "Digs up scrap by itself. Faster on scrap land.",
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "levels": [
+        {
+          "cost": {
+            "planks": 20,
+            "wood": 20
+          },
+          "build_work": 8,
+          "spots": 0,
+          "input_capacity": 10,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 12
+          },
+          "build_work": 10,
+          "spots": 0,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 8,
+            "metal": 4
+          },
+          "build_work": 14,
+          "spots": 0,
+          "input_capacity": 12,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 0,
+          "input_capacity": 20,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 0,
+          "input_capacity": 30,
+          "output_capacity": 30
+        }
+      ],
+      "station": "scrap_yard",
+      "recipes": [
+        "scrap_yard"
+      ]
+    },
+    {
       "id": "sawmill",
       "name": "Sawmill",
       "about": "Cuts wood into planks. Level 3 adds a second line: furniture.",
@@ -766,12 +900,13 @@
           },
           "build_work": 8,
           "spots": 2,
+          "auto": 0.5,
           "input_capacity": 10,
           "output_capacity": 10
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "scrap": 6
           },
           "build_work": 10,
@@ -782,7 +917,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4
           },
           "build_work": 12,
@@ -846,7 +981,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "scrap": 6
           },
           "build_work": 10,
@@ -857,7 +992,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4
           },
           "build_work": 12,
@@ -922,7 +1057,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 4
           },
           "build_work": 12,
@@ -933,7 +1068,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 8
           },
           "build_work": 14,
@@ -1002,7 +1137,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "tools": 1
           },
           "build_work": 10,
@@ -1013,7 +1148,7 @@
         },
         {
           "cost": {
-            "planks": 8,
+            "planks": 5,
             "metal": 4
           },
           "build_work": 12,
@@ -1086,7 +1221,7 @@
         },
         {
           "cost": {
-            "planks": 8,
+            "planks": 5,
             "metal": 6,
             "tools": 2
           },
@@ -1098,7 +1233,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 10,
             "tools": 4
           },
@@ -1212,7 +1347,7 @@
         },
         {
           "cost": {
-            "planks": 4,
+            "planks": 3,
             "scrap": 4
           },
           "build_work": 5,
@@ -1223,7 +1358,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 2
           },
           "build_work": 6,
@@ -1302,7 +1437,7 @@
         },
         {
           "cost": {
-            "planks": 10,
+            "planks": 6,
             "metal": 4
           },
           "build_work": 10,
@@ -1313,7 +1448,7 @@
           "cost": {
             "bricks": 12,
             "metal": 6,
-            "planks": 6
+            "planks": 4
           },
           "build_work": 12,
           "routes": 6,
@@ -1324,7 +1459,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
-      "about": "Digs stone. A big Kiln burns it into bricks.",
+      "about": "Digs stone by itself. A big Kiln burns it into bricks.",
       "size": [
         2,
         2
@@ -1339,18 +1474,17 @@
             "scrap": 8
           },
           "build_work": 8,
-          "spots": 2,
+          "spots": 0,
           "input_capacity": 10,
           "output_capacity": 10
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "tools": 1
           },
           "build_work": 10,
-          "spots": 3,
-          "auto": 1.0,
+          "spots": 0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1360,8 +1494,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 4,
-          "auto": 2.0,
+          "spots": 0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1372,8 +1505,7 @@
             "tools": 3
           },
           "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
+          "spots": 0,
           "input_capacity": 20,
           "output_capacity": 20
         },
@@ -1384,8 +1516,7 @@
             "tools": 6
           },
           "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
+          "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
         }
@@ -1401,7 +1532,7 @@
     {
       "id": "flax_field",
       "name": "Flax field",
-      "about": "Grows flax from water. The Loom turns it into cloth.",
+      "about": "Grows flax by itself. The Loom turns it into cloth.",
       "size": [
         3,
         2
@@ -1416,18 +1547,17 @@
             "scrap": 4
           },
           "build_work": 8,
-          "spots": 2,
+          "spots": 0,
           "input_capacity": 10,
           "output_capacity": 10
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "tools": 1
           },
           "build_work": 10,
-          "spots": 3,
-          "auto": 1.0,
+          "spots": 0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1437,8 +1567,7 @@
             "tools": 2
           },
           "build_work": 14,
-          "spots": 4,
-          "auto": 2.0,
+          "spots": 0,
           "input_capacity": 12,
           "output_capacity": 12
         },
@@ -1449,8 +1578,7 @@
             "tools": 3
           },
           "build_work": 18,
-          "spots": 5,
-          "auto": 3.5,
+          "spots": 0,
           "input_capacity": 20,
           "output_capacity": 20
         },
@@ -1461,8 +1589,7 @@
             "tools": 6
           },
           "build_work": 22,
-          "spots": 6,
-          "auto": 5.0,
+          "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
         }
@@ -1499,7 +1626,7 @@
         },
         {
           "cost": {
-            "planks": 6,
+            "planks": 4,
             "metal": 2
           },
           "build_work": 10,

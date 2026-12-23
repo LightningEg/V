@@ -26,6 +26,9 @@ var info: Dictionary = {}
 var spin: Node3D
 var spin_axis := Vector3.FORWARD
 var spin_speed := 0.0
+## A crane arm goes to and fro instead of round: this far to each side (radians), 0 = round and round.
+var spin_swing := 0.0
+var _swung := 0.0
 
 func _take_made(scene: Node3D) -> void:
 	info = scene.get_meta("info", {})
@@ -33,6 +36,7 @@ func _take_made(scene: Node3D) -> void:
 	if spin != null:
 		spin_axis = (info["spin"]["axis"] as Vector3).normalized()
 		spin_speed = float(info["spin"]["speed"])
+		spin_swing = float(info["spin"].get("swing", 0.0))
 
 ## A point of the building script in world space (the building's own scale is 1 and stands on the ground).
 func spot(name: String) -> Vector3:
@@ -141,7 +145,11 @@ func seen_rect() -> Rect2:
 ## Spin moving parts while the station works (view only; call every frame).
 func animate(delta: float, working: bool) -> void:
 	if spin != null and working:
-		spin.rotate(spin_axis, spin_speed * delta)
+		if spin_swing > 0.0:
+			_swung = fmod(_swung + spin_speed * delta, TAU)
+			spin.basis = Basis(spin_axis, sin(_swung) * spin_swing)
+		else:
+			spin.rotate(spin_axis, spin_speed * delta)
 	if blade != null and working:
 		blade.rotate_object_local(Vector3.FORWARD, BLADE_SPIN * delta)
 
@@ -162,7 +170,7 @@ func _add_pennants(many: int, top: float, size: Vector2) -> void:
 	paint.vertex_color_use_as_albedo = true
 	flags.material_override = paint
 	flags.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flags.position = Vector3(size.x * 0.5 - 0.45, top * 0.72, size.y * 0.5 - 0.35)
+	flags.position = info.get("flag", Vector3(size.x * 0.5 - 0.45, top * 0.72, size.y * 0.5 - 0.35))
 	add_child(flags)
 
 ## Reads one model ahead: [kind, level, cells] or [path]. False when that cost nothing (known already, or no file).
@@ -185,11 +193,14 @@ static func _instance(path: String) -> Node3D:
 			var document := GLTFDocument.new()
 			var state := GLTFState.new()
 			if document.append_from_file(path, state) == OK:
-				_parsed[path] = [document, state]
-	var pair: Variant = _parsed[path]
-	if pair == null:
-		return null
-	return (pair[0] as GLTFDocument).generate_scene(pair[1]) as Node3D
+				# Kept as a scene: every building of a kind shares its meshes, and putting one up makes no new ones.
+				var made := document.generate_scene(state)
+				var packed := PackedScene.new()
+				if packed.pack(made) == OK:
+					_parsed[path] = packed
+				made.free()
+	var kept: Variant = _parsed[path]
+	return (kept as PackedScene).instantiate() as Node3D if kept != null else null
 
 static func _material(name: String) -> Material:
 	if not _materials.has(name):

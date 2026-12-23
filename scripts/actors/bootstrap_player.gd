@@ -35,6 +35,7 @@ var _aim:=0.0
 var _flash:=0.0
 var _back:=false
 ## The view runs a little ahead of the ten steps a second; what a new step corrects fades out in a blink.
+var _seen_pace := Vector3.ZERO
 var _seen_hero:=Vector3.INF
 var _offset:=Vector3.ZERO
 
@@ -273,7 +274,9 @@ func sync_view(ahead_seconds: float = 0.0, delta: float = 0.0) -> void:
 	var target := hero.position + Vector3(hero.velocity.x, 0, hero.velocity.z) * ahead_seconds
 	if delta > 0.0:
 		if _seen_hero.is_finite() and hero.position != _seen_hero:
-			_offset = global_position - target
+			# Where he would be in this picture had nothing changed. (Against the picture before it, a whole frame of
+			# his way was taken back at every step: ten little stops a second.)
+			_offset = global_position + _seen_pace * delta - target
 			if _offset.length() > 1.2:
 				_offset = Vector3.ZERO
 		_offset *= exp(-delta * 16.0)
@@ -281,6 +284,7 @@ func sync_view(ahead_seconds: float = 0.0, delta: float = 0.0) -> void:
 	else:
 		_offset = Vector3.ZERO
 	_seen_hero = hero.position
+	_seen_pace = Vector3(hero.velocity.x, 0, hero.velocity.z)
 	global_position = target
 	var before := _heading
 	_turn(delta)

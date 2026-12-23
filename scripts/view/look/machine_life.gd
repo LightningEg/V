@@ -15,12 +15,15 @@ const LOOKS := {
 	"kiln": DARK_SMOKE, "smelter": DARK_SMOKE, "brickworks": DARK_SMOKE, "bakery": SMOKE,
 	"sawmill": CHIPS, "workshop": SPARKS, "gunsmith": SPARKS, "ammo_bench": SPARKS, "electronics_lab": SPARKS,
 	"well": DROPS, "quarry": STONE, "farm": LEAVES, "herb_garden": LEAVES, "flax_field": LEAVES,
-	"loom": THREAD, "tailor": THREAD,
+	"loom": THREAD, "tailor": THREAD, "lumber_yard": CHIPS, "scrap_yard": SPARKS,
 }
 
-static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height: float, working: bool, hero: Vector3) -> void:
+static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height: float, working: bool, hero: Vector3, picture: Array = []) -> void:
+	if not LOOKS.has(kind):
+		return
 	var life := group.get_node_or_null("Life") as CPUParticles3D
-	var on := working and LOOKS.has(kind) and Vector2(hero.x, hero.z).distance_to(rect.get_center()) <= NEAR
+	var middle := rect.get_center()
+	var on := working and Vector2(hero.x, hero.z).distance_to(middle) <= NEAR and _in_sight(picture, Vector3(middle.x, height * 0.5, middle.y))
 	if life == null:
 		if not on:
 			return
@@ -44,6 +47,15 @@ static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height
 			life.position = Vector3(spot.x + rect.size.x * 0.22, height, spot.y)
 	if life.emitting != on:
 		life.emitting = on
+
+## How far outside the picture a machine may stand and still smoke: its smoke drifts, and the hero walks.
+const MARGIN := 5.0
+## `picture`: the planes of the camera, empty when nobody looks at it (then everything counts as seen).
+static func _in_sight(picture: Array, at: Vector3) -> bool:
+	for plane in picture:
+		if plane.distance_to(at) > MARGIN:
+			return false
+	return true
 
 static func _make(look: Dictionary) -> CPUParticles3D:
 	var p := CPUParticles3D.new()

@@ -130,10 +130,10 @@ func _levels() -> void:
 			return false)
 		made[level] = saw.cycles - before
 		if level == 1:
-			check(saw.state == "no_operator", "a level 1 Sawmill says that nobody runs it")
+			check(saw.state == "working", "a level 1 Sawmill runs with nobody there, slowly")
 		else:
 			check(sim.inventory.stock_of("planks") > 0 and saw.output_total() == 0, "level %d planks are in storage and none wait in the machine (%d)" % [level, sim.inventory.stock_of("planks")])
-	check(made[1] == 0 and made[2] == 2 and made[3] == 4, "in the time of 4 batches: level 1 alone makes 0, level 2 makes 2, level 3 makes 4 (%s)" % str(made))
+	check(made[1] == 2 and made[2] == 4 and made[3] == 8, "in the time of 4 batches: level 1 alone makes 2, level 2 makes 4, level 3 makes 8 (%s)" % str(made))
 	var sim := town()
 	var saw = machine(sim, "sawmill", 2)
 	saw.input["wood"] = saw.input_capacity

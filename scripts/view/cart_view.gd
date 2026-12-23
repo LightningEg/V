@@ -6,19 +6,24 @@ const WOOD := Color("#8b6e49")
 const DARK := Color("#4b4540")
 const CRATE := Color("#b89a63")
 var _views: Dictionary = {}
+var _tick := -1
 
 ## Snap instead of glide after a load or a long frame.
 const SNAP := 3.0
 
-func refresh(sim, delta: float) -> void:
-	for id in _views.keys():
-		if not sim.carts.carts.has(id):
-			_views[id]["node"].queue_free()
-			_views.erase(id)
+## `part`: how far time is between the last two steps of the simulation (0..1).
+func refresh(sim, delta: float, part := 1.0) -> void:
+	var step: bool = sim.clock.ticks != _tick
+	_tick = sim.clock.ticks
+	if step:
+		for id in _views.keys():
+			if not sim.carts.carts.has(id):
+				_views[id]["node"].queue_free()
+				_views.erase(id)
 	for id in sim.carts.carts:
 		if not _views.has(id):
 			_views[id] = _build(id, sim.carts.carts[id]["position"])
-		_move(_views[id], sim.carts.carts[id], delta)
+		_move(_views[id], sim.carts.carts[id], delta, part, step)
 
 func clear() -> void:
 	for id in _views:
@@ -41,16 +46,20 @@ func _build(id: String, at: Vector3) -> Dictionary:
 	node.add_child(load)
 	Art.box(load, "CrateA", Vector3(0.42, 0.34, 0.4), Vector3(0, 0.63, -0.22), CRATE)
 	Art.box(load, "CrateB", Vector3(0.34, 0.28, 0.34), Vector3(0.05, 0.6, 0.22), Color("#c9a45c"))
-	return {"node": node, "load": load}
+	return {"node": node, "load": load, "from": at, "to": at}
 
-func _move(view: Dictionary, cart: Dictionary, delta: float) -> void:
+## Rolls evenly from where it was at the last step to where it is now.
+func _move(view: Dictionary, cart: Dictionary, delta: float, part: float, step: bool) -> void:
 	var node: Node3D = view["node"]
 	var target := Vector3(cart["position"].x, 0.0, cart["position"].z)
-	var gap := target - node.position
-	if gap.length() > SNAP:
-		node.position = target
-	else:
-		node.position += gap * (1.0 - exp(-12.0 * delta))
-	if gap.length() > 0.05:
-		node.rotation.y = lerp_angle(node.rotation.y, atan2(gap.x, gap.z), 1.0 - exp(-8.0 * delta))
-	view["load"].visible = not cart["load"].is_empty()
+	if step or target != view["to"]:
+		view["from"] = view["to"] if view["to"].distance_to(target) < SNAP else target
+		view["to"] = target
+		view["load"].visible = not cart["load"].is_empty()
+	var way: Vector3 = view["to"] - view["from"]
+	if way == Vector3.ZERO:
+		if node.position != target:
+			node.position = target
+		return
+	node.position = (view["from"] as Vector3).lerp(target, part)
+	node.rotation.y = lerp_angle(node.rotation.y, atan2(way.x, way.z), 1.0 - exp(-8.0 * delta))

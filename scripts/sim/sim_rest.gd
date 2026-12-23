@@ -18,6 +18,12 @@ var _doors: Array = []
 var _homes: Array = []
 var _stores: Array = []
 var _near := {} # squares people get to from HQ without a long way round
+var _near_of := [] # the ways these squares were found on
+var _made_of := [] # all that decides who waits where
+## The doors and the places given away, by squares as wide as people keep from them: only the squares round a spot
+## are looked at, not every door in town.
+var _doors_in := {}
+var _taken_in := {}
 
 func refresh(sim) -> void:
 	var town = sim.settlement
@@ -26,22 +32,46 @@ func refresh(sim) -> void:
 		return
 	if key != _key or sim.workers.size() < _placed:
 		_key = key
-		_placed = 0
 		step_aside(sim)
 		_look(sim)
+		# A better level, a wall far off: where people may stand is as it was, and so is everybody's place.
+		var made_of := [_near_of, _doors, _homes, _stores, town.owned.size(), sim.fields.revision]
+		if made_of != _made_of or sim.workers.size() < _placed:
+			_made_of = made_of
+			_placed = 0
 	# Somebody new changes nothing for the others.
-	var taken: Array = sim.workers.slice(0, _placed).map(func(w): return w.home) if _placed < sim.workers.size() else []
+	_taken_in = {}
+	for w in sim.workers.slice(0, _placed):
+		_put(_taken_in, w.home, APART)
 	for i in range(_placed, sim.workers.size()):
-		var place := _place_for(town, int(sim.workers[i].recruit_id), taken)
+		var place := _place_for(town, int(sim.workers[i].recruit_id))
 		if place.is_finite():
 			sim.workers[i].home = place
 		elif not town.gets_home(sim.workers[i].home):
 			sim.workers[i].home = town.open_point_near(sim.workers[i].home)
-		taken.append(sim.workers[i].home)
+		_put(_taken_in, sim.workers[i].home, APART)
 	_placed = sim.workers.size()
 
+static func _put(squares: Dictionary, p: Vector3, wide: float) -> void:
+	var square := Vector2i(floori(p.x / wide), floori(p.z / wide))
+	if not squares.has(square):
+		squares[square] = []
+	squares[square].append(p)
+
+static func _too_near(squares: Dictionary, p: Vector3, wide: float) -> bool:
+	var square := Vector2i(floori(p.x / wide), floori(p.z / wide))
+	for x in range(square.x - 1, square.x + 2):
+		for y in range(square.y - 1, square.y + 2):
+			for o: Vector3 in squares.get(Vector2i(x, y), []):
+				if Rules.planar_delta(p, o).length() < wide:
+					return true
+	return false
+
 func _look(sim) -> void:
-	_walk(sim.settlement, int(FAR) + 8)
+	var ways := [sim.settlement.get_instance_id(), sim.settlement.walk_revision]
+	if ways != _near_of:
+		_near_of = ways
+		_walk(sim.settlement, int(FAR) + 8)
 	_doors = [Settlement.HQ]
 	_homes = []
 	_stores = []
@@ -54,6 +84,9 @@ func _look(sim) -> void:
 			_homes.append(door)
 		elif Settlement.STORE_KINDS.has(b["kind"]):
 			_stores.append(door)
+	_doors_in = {}
+	for door in _doors:
+		_put(_doors_in, door, DOOR_FREE)
 
 ## Nothing in their hands and nothing to do.
 static func resting(w) -> bool:
@@ -74,7 +107,7 @@ static func step_aside(sim) -> void:
 				w.state = "waiting"
 
 ## Three in five near the HQ, one at a house, one at a store. Small numbers first, so a new building moves few.
-func _place_for(town, id: int, taken: Array) -> Vector3:
+func _place_for(town, id: int) -> Vector3:
 	var group: Array = _homes if id % 5 == 3 else (_stores if id % 5 == 1 else [])
 	for attempt in TRIES:
 		var centre: Vector3 = Layout.HQ_PAD
@@ -85,23 +118,19 @@ func _place_for(town, id: int, taken: Array) -> Vector3:
 			far = DOOR_FREE + 0.3 + fmod(float(n) * 0.618, 1.0) * 1.2
 		var turn := float(n) * GOLDEN + 0.6
 		var spot := Vector3(centre.x + cos(turn) * far, 0.0, centre.z + sin(turn) * far)
-		if _good(town, spot, taken):
+		if _good(town, spot):
 			return spot
 	return Vector3.INF
 
-func _good(town, spot: Vector3, taken: Array) -> bool:
+func _good(town, spot: Vector3) -> bool:
 	# First what is quick to say: most places in a full town stand in a wall.
 	var square: Vector2i = town.nav_id(spot)
 	if not _near.has(square):
 		return false
 	if Rules.planar_delta(spot, Layout.HQ_PAD).length() < PAD_FREE or not town.owned.has(town.section_of(town.cell_at(spot))) or town.node_cells.has(town.cell_at(spot)):
 		return false
-	for o: Vector3 in taken:
-		if Rules.planar_delta(spot, o).length() < APART:
-			return false
-	for d: Vector3 in _doors:
-		if Rules.planar_delta(spot, d).length() < DOOR_FREE:
-			return false
+	if _too_near(_taken_in, spot, APART) or _too_near(_doors_in, spot, DOOR_FREE):
+		return false
 	return town.segment_clear(town.nav_point(square), spot, town.worker_nav)
 
 ## Every square within so many steps of HQ. One look for the whole town: a search of its own for every place anybody

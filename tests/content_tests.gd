@@ -23,6 +23,11 @@ static func building(c: Dictionary, id: String) -> Dictionary:
 		if str(b["id"]) == id:
 			return b
 	return {}
+static func recipe(c: Dictionary, id: String) -> Dictionary:
+	for r in c["recipes"]["recipes"]:
+		if str(r["id"]) == id:
+			return r
+	return {}
 func _run() -> void:
 	var content := Content.load_all()
 	check(not content.is_empty() and Content.validate(content).is_empty(), "shipped content loads and validates")
@@ -53,7 +58,7 @@ func _run() -> void:
 	for r in content["recipes"]["recipes"]:
 		if r["id"] == "planks":
 			planks = r
-	check(int(planks["inputs"]["wood"]) == 2 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 1 and float(planks["work_seconds"]) == 12.0, "recipes match the model (2 wood -> 1 planks, 12 s)")
+	check(int(planks["inputs"]["wood"]) == 3 and planks["inputs"].size() == 1 and int(planks["outputs"]["planks"]) == 2 and float(planks["work_seconds"]) == 12.0, "recipes match the model (3 wood -> 2 planks, 12 s)")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["work_seconds"] = 100.0).is_empty(), "a long work time (a timer in disguise) is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {"unobtainium": 1}).is_empty(), "a recipe using an unknown good is rejected")
 	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["station"] = "teleporter").is_empty(), "a recipe for a station no building provides is rejected")
@@ -67,8 +72,8 @@ func _run() -> void:
 	# Broken files fail loudly.
 	check(Content._read("res://tests/does_not_exist.json") == null, "a missing content file reads as nothing (load_all then fails loudly)")
 	# Phase 2 M2 data rules.
-	check(not mutated(content, func(c): c["recipes"]["recipes"][0]["inputs"] = {}).is_empty(), "only a source recipe (the well) may take nothing in")
-	check(not mutated(content, func(c): c["recipes"]["recipes"][8]["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
+	check(not mutated(content, func(c): recipe(c, "planks")["inputs"] = {}).is_empty(), "only a source recipe (the well, the yards) may take nothing in")
+	check(not mutated(content, func(c): recipe(c, "water")["inputs"] = {"wood": 1}).is_empty(), "a source recipe may not take goods in")
 	check(not mutated(content, func(c): c["buildings"]["region_tags"] = {}).is_empty(), "region tags are required")
 	check(not mutated(content, func(c): building(c, "smelter")["regions"] = ["moon"]).is_empty(), "a building cannot name an unknown region tag")
 	check(not mutated(content, func(c): c["buildings"]["starting_blueprints"] = ["depot"]).is_empty(), "the starting crate cannot hold a blueprint for a building that needs none")

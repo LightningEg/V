@@ -21,9 +21,10 @@ func _ready() -> void:
 func pad() -> Rect2:
 	return Rect2(rest_center() - Vector2(HALF, HALF), Vector2(HALF, HALF) * 2.0)
 
-## The middle of the square.
+## The middle of the square: about halfway between the left edge and the middle of the screen, so that a thumb has
+## room to pull left (owner, 2026-12-23: at the very edge it had none).
 func rest_center() -> Vector2:
-	return Vector2(84.0+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
+	return Vector2(clampf(size.x*0.27,HALF,HALF*2.0)+SafeArea.margins(get_viewport()).x,size.y-96.0-SafeArea.margins(get_viewport()).w-bottom_inset)
 
 ## True while a card, the menu or a dialog covers the middle of the square: it is not drawn and takes no touch.
 var rest_covered := false

@@ -62,15 +62,7 @@ static func _index(id: Vector2i) -> int:
 	return (id.y - Valley.NAV_MIN) * WIDTH + (id.x - Valley.NAV_MIN)
 
 static func _solid(grid: AStarGrid2D) -> PackedByteArray:
-	if grid.has_meta("hub_solid"):
-		return grid.get_meta("hub_solid")
-	var mask := PackedByteArray()
-	mask.resize(WIDTH * WIDTH)
-	for y in range(Valley.NAV_MIN, Valley.NAV_MAX + 1):
-		for x in range(Valley.NAV_MIN, Valley.NAV_MAX + 1):
-			mask[_index(Vector2i(x, y))] = 1 if grid.is_point_solid(Vector2i(x, y)) else 0
-	grid.set_meta("hub_solid", mask)
-	return mask
+	return grid.get_meta("solid") # made with the grid (settlement._new_nav)
 
 ## The nearest walkable nav cell to a point (spiral up to SEARCH m), or (-9999, -9999) when none.
 static func _walkable_near(town, grid: AStarGrid2D, p: Vector3) -> Vector2i:
@@ -100,50 +92,143 @@ static func _walkable_near(town, grid: AStarGrid2D, p: Vector3) -> Vector2i:
 static func _field(sim, id: String) -> PackedInt32Array:
 	var town = sim.settlement
 	var grid: AStarGrid2D = town.worker_nav
-	var fields: Dictionary = grid.get_meta("hub_fields", {})
+	if not grid.has_meta("hub_fields"):
+		grid.set_meta("hub_fields", {})
+	var fields: Dictionary = grid.get_meta("hub_fields")
 	if fields.has(id):
-		return fields[id]
+		return fields[id]["dist"]
 	var mask := _solid(grid)
+	var start := _walkable_near(town, grid, point_of(sim, id))
+	# A new building changes a few cells of a big map: the field of the map before is put right round them.
+	var old: Dictionary = grid.get_meta("hub_old", {}).get(id, {})
+	var dist: PackedInt32Array
+	if not old.is_empty() and old["start"] == start and start.x > -9999:
+		dist = _repaired(old["dist"], old["mask"], mask)
+	else:
+		dist = _flood(mask, start)
+	fields[id] = {"dist": dist, "start": start, "mask": mask}
+	return dist
+
+## The fields of a map that is being replaced go along to the new one, to be put right there when they are asked for.
+static func carry_over(before: AStarGrid2D, now: AStarGrid2D) -> void:
+	if before == null:
+		return
+	var kept: Dictionary = before.get_meta("hub_old", {}).duplicate()
+	kept.merge(before.get_meta("hub_fields", {}), true)
+	if kept.size() <= 64:
+		now.set_meta("hub_old", kept)
+	var orders: Dictionary = before.get_meta("hub_orders", before.get_meta("orders_old", {}))
+	if not orders.is_empty():
+		orders["before"] = {} # one map back is enough
+		now.set_meta("orders_old", orders)
+
+static func _flood(mask: PackedByteArray, start: Vector2i) -> PackedInt32Array:
 	var dist := PackedInt32Array()
 	dist.resize(WIDTH * WIDTH)
 	dist.fill(-1)
-	var start := _walkable_near(town, grid, point_of(sim, id))
 	if start.x > -9999:
-		var queue := PackedInt32Array([_index(start)])
-		dist[queue[0]] = 0
-		var head := 0
-		while head < queue.size():
-			var i: int = queue[head]
-			head += 1
-			var x := i % WIDTH
-			var y := i / WIDTH
-			var next: int = dist[i] + 1
-			if x > 0 and mask[i - 1] == 0 and dist[i - 1] < 0:
-				dist[i - 1] = next
-				queue.append(i - 1)
-			if x < WIDTH - 1 and mask[i + 1] == 0 and dist[i + 1] < 0:
-				dist[i + 1] = next
-				queue.append(i + 1)
-			if y > 0 and mask[i - WIDTH] == 0 and dist[i - WIDTH] < 0:
-				dist[i - WIDTH] = next
-				queue.append(i - WIDTH)
-			if y < WIDTH - 1 and mask[i + WIDTH] == 0 and dist[i + WIDTH] < 0:
-				dist[i + WIDTH] = next
-				queue.append(i + WIDTH)
-	fields[id] = dist
-	grid.set_meta("hub_fields", fields)
+		dist[_index(start)] = 0
+		_spread(dist, mask, {0: PackedInt32Array([_index(start)])})
+	return dist
+
+## Walks on from cells whose distance is known (`rims`: distance -> cells), nearest first. The edge of the map is always
+## solid, so a step never leaves it.
+static func _spread(dist: PackedInt32Array, mask: PackedByteArray, rims: Dictionary) -> void:
+	if rims.is_empty():
+		return
+	var at: int = rims.keys().min()
+	var last: int = rims.keys().max()
+	var rim := PackedInt32Array()
+	while at <= last or not rim.is_empty():
+		if rims.has(at):
+			rim.append_array(rims[at])
+		var next := PackedInt32Array()
+		var step := at + 1
+		for i in rim:
+			if dist[i] != at: # a shorter way was found meanwhile
+				continue
+			# The four neighbours, one after the other: this is the innermost loop of a whole map.
+			if mask[i - 1] == 0 and (dist[i - 1] < 0 or dist[i - 1] > step):
+				dist[i - 1] = step
+				next.append(i - 1)
+			if mask[i + 1] == 0 and (dist[i + 1] < 0 or dist[i + 1] > step):
+				dist[i + 1] = step
+				next.append(i + 1)
+			if mask[i - WIDTH] == 0 and (dist[i - WIDTH] < 0 or dist[i - WIDTH] > step):
+				dist[i - WIDTH] = step
+				next.append(i - WIDTH)
+			if mask[i + WIDTH] == 0 and (dist[i + WIDTH] < 0 or dist[i + WIDTH] > step):
+				dist[i + WIDTH] = step
+				next.append(i + WIDTH)
+		rim = next
+		at = step
+
+## The same field on a map where some cells were closed or opened: exactly what _flood gives there.
+static func _repaired(known: PackedInt32Array, was: PackedByteArray, mask: PackedByteArray) -> PackedInt32Array:
+	if was == mask:
+		return known
+	var dist := known.duplicate()
+	var opened := PackedInt32Array()
+	var lost := {} # distance -> cells that may have lost their way
+	var far := 0
+	for y in WIDTH:
+		var row := y * WIDTH
+		if was.slice(row, row + WIDTH) == mask.slice(row, row + WIDTH):
+			continue
+		for i in range(row, row + WIDTH):
+			if was[i] == mask[i]:
+				continue
+			if mask[i] == 0:
+				opened.append(i)
+			elif dist[i] >= 0:
+				if not lost.has(dist[i]):
+					lost[dist[i]] = {}
+				lost[dist[i]][i] = true
+				far = maxi(far, dist[i])
+	# Nearest first: a cell none of whose neighbours is one step nearer any more has lost its way too.
+	var gone := PackedInt32Array()
+	var at := 0
+	while at <= far:
+		for i in lost.get(at, {}):
+			if mask[i] == 0 and (dist[i - 1] == at - 1 or dist[i + 1] == at - 1 or dist[i - WIDTH] == at - 1 or dist[i + WIDTH] == at - 1):
+				continue
+			dist[i] = -1
+			gone.append(i)
+			for j in [i - 1, i + 1, i - WIDTH, i + WIDTH]:
+				if dist[j] == at + 1:
+					if not lost.has(at + 1):
+						lost[at + 1] = {}
+					lost[at + 1][j] = true
+					far = maxi(far, at + 1)
+		at += 1
+	# What lost its way, and what is open now, is reached from the cells round it that still know theirs.
+	var rims := {}
+	gone.append_array(opened)
+	for i in gone:
+		if mask[i] != 0:
+			continue
+		for j in [i - 1, i + 1, i - WIDTH, i + WIDTH]:
+			var d := dist[j]
+			if d >= 0:
+				if not rims.has(d):
+					rims[d] = PackedInt32Array()
+				rims[d].append(j)
+	_spread(dist, mask, rims)
 	return dist
 
 ## One-way walk (s) from a point to a holder's door along the workers' grid; INF when it cannot be walked.
 static func walk_seconds(sim, from: Vector3, id: String) -> float:
 	var town = sim.settlement
-	var cell := _walkable_near(town, town.worker_nav, from)
+	return _walk_from(sim, from, _walkable_near(town, town.worker_nav, from), id)
+
+## The same from a point whose walkable cell is known already (asked once for a whole list of holders).
+static func _walk_from(sim, from: Vector3, cell: Vector2i, id: String) -> float:
 	if cell.x <= -9999:
 		return INF
 	var steps: int = _field(sim, id)[_index(cell)]
 	if steps < 0:
 		return INF
-	var off: float = Rules.planar_delta(from, town.nav_point(cell)).length()
+	var off: float = Rules.planar_delta(from, sim.settlement.nav_point(cell)).length()
 	return (float(steps) + off) / float(sim.config["workers"]["speed"])
 
 ## Holders ordered by walk time from a point (nearest first). Ties, and holders that cannot be walked
@@ -152,8 +237,9 @@ static func walk_seconds(sim, from: Vector3, id: String) -> float:
 static func ranked(sim, from: Vector3, ids: Array, by_walk: bool = true) -> Array:
 	var rows: Array = []
 	var order: Array = sim.inventory.holder_ids()
+	var cell := _walkable_near(sim.settlement, sim.settlement.worker_nav, from) if by_walk else Vector2i.ZERO
 	for id in ids:
-		var walk: float = walk_seconds(sim, from, str(id)) if by_walk else 0.0
+		var walk: float = _walk_from(sim, from, cell, str(id)) if by_walk else 0.0
 		rows.append([walk, Rules.planar_delta(from, point_of(sim, str(id))).length(), order.find(id), id])
 	rows.sort_custom(func(a, b):
 		if a[0] != b[0]:
@@ -174,8 +260,9 @@ static func nearest_hub(sim, from: Vector3) -> String:
 ## Round trip (s) from a point to its nearest hub and back; -1 when no hub can be walked to.
 static func round_trip(sim, from: Vector3) -> float:
 	var best := INF
+	var cell := _walkable_near(sim.settlement, sim.settlement.worker_nav, from)
 	for id in hub_ids(sim):
-		best = minf(best, walk_seconds(sim, from, str(id)))
+		best = minf(best, _walk_from(sim, from, cell, str(id)))
 	return best * 2.0 if best < INF else -1.0
 
 ## Is a section far from storage (its round trip to the nearest hub is past the ring)? Land no worker
@@ -197,10 +284,29 @@ static func drop_order(sim, near: Vector3) -> Array:
 static func _order(sim, to: Vector3) -> Array:
 	var holders: Array = sim.inventory.holder_ids()
 	var grid: AStarGrid2D = sim.settlement.worker_nav
-	var cache: Dictionary = grid.get_meta("hub_orders", {})
-	var key := "%.2f,%.2f|%s" % [to.x, to.z, ",".join(PackedStringArray(holders))]
-	if cache.has(key):
-		return cache[key]
+	if not grid.has_meta("hub_orders") or grid.get_meta("hub_orders")["of"] != holders:
+		grid.set_meta("hub_orders", _new_orders(sim, holders, grid))
+	var orders: Dictionary = grid.get_meta("hub_orders")
+	var key := Vector2i(roundi(to.x * 100.0), roundi(to.z * 100.0))
+	if orders["to"].has(key):
+		return orders["to"][key]
+	# From here every store is as far as it was on the map before: then the order is the same too.
+	var cell := _walkable_near(sim.settlement, grid, to)
+	var steps := PackedInt32Array()
+	if cell.x > -9999:
+		var at := _index(cell)
+		for id in orders["hubs"]:
+			steps.append(_field(sim, id)[at])
+	var was: Array = orders["before"].get(key, [])
+	var order: Array = was[0] if not was.is_empty() and was[1] == cell and was[2] == steps else ranked(sim, to, orders["hubs"]) + ranked(sim, to, orders["others"], false)
+	if orders["to"].size() >= 512:
+		orders["to"].clear()
+		orders["found"].clear()
+	orders["to"][key] = order
+	orders["found"][key] = [order, cell, steps]
+	return order
+
+static func _new_orders(sim, holders: Array, grid: AStarGrid2D) -> Dictionary:
 	var hubs: Array = []
 	var others: Array = []
 	for id in holders:
@@ -208,12 +314,10 @@ static func _order(sim, to: Vector3) -> Array:
 			hubs.append(id)
 		else:
 			others.append(id)
-	var order: Array = ranked(sim, to, hubs) + ranked(sim, to, others, false)
-	if cache.size() >= 512:
-		cache.clear()
-	cache[key] = order
-	grid.set_meta("hub_orders", cache)
-	return order
+	var doors: Array = holders.map(func(id): return point_of(sim, str(id)))
+	var old: Dictionary = grid.get_meta("orders_old", {})
+	var same: bool = old.get("of") == holders and old.get("doors") == doors
+	return {"of": holders, "doors": doors, "hubs": hubs, "others": others, "to": {}, "found": {}, "before": old["found"] if same else {}}
 
 ## A person leaves goods at a Drop point only when a whole load fits (small stores must not bounce people on).
 const DROP_LOAD := 8

@@ -169,7 +169,7 @@ func daily_use(good: String) -> float:
 
 ## Days of cover (M1-05): stock (plus what is already on its way, `extra`) over the daily use.
 func cover_days(good: String, extra: int = 0) -> float:
-	return float(int(sim.inventory.stock_snapshot()[good]) + extra) / daily_use(good)
+	return float(sim.inventory.stock_of(good) + extra) / daily_use(good)
 
 ## Days the food lasts, for display: over yesterday's use or what the homes eat in a day, whichever is more.
 ## -1 while neither is known (the first day of a town without homes). The job board keeps to cover_days.
@@ -224,6 +224,8 @@ func field_rows() -> Array:
 
 ## Why nobody can operate this station right now ("" when someone can).
 func operate_problem(st) -> String:
+	if st.spots <= 0:
+		return "" # it needs nobody
 	for w in sim.workers:
 		if w.health_status == "healthy" and st.eligible(w.tier):
 			return ""

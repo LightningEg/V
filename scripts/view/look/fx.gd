@@ -83,6 +83,7 @@ static func puff(parent: Node, pos: Vector3, color: Color, amount: int = 6, size
 	p.show()
 	p.restart()
 	p.emitting = true
+	p.set_process_internal(true)
 
 static func _made(home: Node3D) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
@@ -99,6 +100,7 @@ static func _made(home: Node3D) -> CPUParticles3D:
 	home.add_child(p)
 	p.finished.connect(func():
 		p.hide()
+		p.set_process_internal(false) # the engine goes on asking a hidden one in every frame
 		home.set_meta("live", int(home.get_meta("live")) - 1)
 		home.get_meta("idle").append(p))
 	return p

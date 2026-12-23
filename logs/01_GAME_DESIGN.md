@@ -210,3 +210,10 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Building:** nothing floats over the squares (the walking time is a line in the bar), an open card closes. A tap picks the square under the finger and the ground stays still; the view moves only when the outline would be off the screen. The outline never jumps by itself: only Best spot looks for a better place. Drag the outline: it goes by whole squares from where it was. Drag the ground or pinch: the view moves, the outline stays.
 - A finger that trembles (up to 20 of a screen 540 wide) is a tap, not a drag.
 - **No doors (2026-12-23).** People come to any side of a building. One closed in by others still works: they reach over from the nearest free ground (up to 12 m). Buildings always face the player; walls, gates and towers turn to where people come from. Two refusals remain: a building nobody could reach at all, and the last hole in a wall round the whole town ("Nobody could get out: leave a gate").
+
+## Steady supply (2026-12-23, replaces older rules where they differ)
+- **Every building that gives a raw good needs no goods and nobody there, from level 1:** Lumber Yard (wood), Scrap Yard (scrap), Farm (food), Well, Quarry, Flax field. No Farm needs water. Wood, scrap and food: 6 a minute at level 1, 12, 24, 39, 60 at level 5.
+- Lumber Yard on woods, Scrap Yard on scrap land and Farm on farm land run 50% faster.
+- **Sawmill:** 3 wood give 2 planks, and it runs slowly by itself from level 1. Upgrades to level 2 and 3 of all buildings need about 40% fewer planks.
+- Such a building leaves part of the store free, as people who gather do. Automatic jobs count what it brings, so people move from gathering to machines.
+- The stick stands about halfway between the left edge and the middle.

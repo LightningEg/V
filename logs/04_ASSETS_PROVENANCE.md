@@ -120,3 +120,6 @@ What they wear (`scripts/view/look/foe_look.gd`) and their marks on the ground a
 ### 2026-12-23 · What lies about on each land
 
 Logs, toadstools, tyres, plates, hay, fences, flat stones and cairns (`scripts/view/look/land_dress.gd`) and the four ground patterns (`look_pass.gd`) are original, made in code.
+
+### 2026-12-23 · Lumber Yard and Scrap Yard
+Original, made in code (`scripts/view/look/round_kit.gd`, `buildings/lumber_yard.gd`, `buildings/scrap_yard.gd`).

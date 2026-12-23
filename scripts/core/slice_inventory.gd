@@ -20,6 +20,9 @@ var _holders: Dictionary = {}
 var _stock_by_kind := {}
 var _free_slots := -1
 var _order: Array[String] = []
+## Goes up with every change of what lies in a store or is promised to somebody. Whoever keeps a list made from the stock
+## (sim_job_board) sees by it that the list is out of date. Not saved.
+var changes := 0
 var cache_capacity := 40
 ## Materials promised to construction sites: still sitting in holders, but nobody
 ## else may spend them. site id -> {kind: units not yet picked up for the site}.
@@ -31,6 +34,7 @@ var _cache := _zeros()
 ## Protected reserve per good. Assigning a partial dictionary pads the other goods with zero.
 var reserves: Dictionary = _zeros():
 	set(value):
+		changes += 1
 		var full := _zeros()
 		for kind in value:
 			if full.has(kind):
@@ -47,6 +51,7 @@ var storage_capacity: int:
 	set(value):
 		_holders[HQ_ID]["capacity"] = maxi(0, int(_holders[HQ_ID]["capacity"]) + value - storage_capacity)
 		_free_slots = -1
+		changes += 1
 
 static func _zeros() -> Dictionary:
 	var zero := {}
@@ -99,6 +104,7 @@ func set_filter(id: String, goods: Array) -> bool:
 			return false
 		clean.append(kind)
 	_holders[id]["filter"] = clean
+	changes += 1
 	return true
 
 func holder_filter(id: String) -> Array:
@@ -115,6 +121,7 @@ func set_holder_capacity(id: String, capacity: int) -> bool:
 	if not _holders.has(id) or capacity < holder_total(id):
 		return false
 	_holders[id]["capacity"] = capacity
+	changes += 1
 	_free_slots = -1
 	return true
 
@@ -124,12 +131,14 @@ func add_holder(id: String, capacity: int, position: Vector3 = Vector3.ZERO) -> 
 		return false
 	_holders[id] = {"capacity": capacity, "stock": _zeros(), "total": 0, "position": position, "filter": []}
 	_order.append(id)
+	changes += 1
 	_free_slots = -1
 	return true
 
 ## The door of the building moved.
 func move_holder(id: String, position: Vector3) -> void:
 	if _holders.has(id) and id != HQ_ID:
+		changes += 1
 		_holders[id]["position"] = position
 
 ## Remove a holder, relocating its stock into the others. Atomic: fails (changing
@@ -147,6 +156,7 @@ func remove_holder(id: String) -> bool:
 	_order.erase(id)
 	var removed: Dictionary = _holders[id]
 	_holders.erase(id)
+	changes += 1
 	_stock_by_kind.clear()
 	_free_slots = -1
 	var ok := true
@@ -160,6 +170,7 @@ func remove_holder(id: String) -> bool:
 			_replace_holder_stock(other, backup[other])
 		_holders[id] = removed
 		_order.insert(position, id)
+		changes += 1
 		return false
 	return true
 
@@ -180,6 +191,7 @@ func lose_holder(id: String, whole: bool) -> Dictionary:
 	if whole:
 		_holders.erase(id)
 		_order.erase(id)
+		changes += 1
 		_stock_by_kind.clear()
 		_free_slots = -1
 	for kind in lost:
@@ -217,6 +229,7 @@ func move_out(id: String, kind: String, amount: int) -> Dictionary:
 	var guarded := maxi(0, moved - free_before)
 	_change_holder_stock(id, kind, -moved)
 	_moving[kind] += guarded
+	changes += 1
 	return {"moved": moved, "protected": guarded}
 
 ## Protected goods a mover put back into storage (or returned): they leave the in-transit count.
@@ -225,6 +238,7 @@ func settle_move(kind: String, amount: int) -> int:
 		return 0
 	var settled := mini(amount, int(_moving[kind]))
 	_moving[kind] -= settled
+	changes += 1
 	return settled
 
 ## Protected units of a good currently in a mover's hands (reserve / site goods between two holders).
@@ -242,6 +256,7 @@ func restore_moving(data: Dictionary) -> bool:
 			return false
 		fresh[kind] = int(data[kind])
 	_moving = fresh
+	changes += 1
 	return true
 
 # --- construction reservations -------------------------------------------------
@@ -266,11 +281,13 @@ func reserve_for_site(site_id: String, costs: Dictionary) -> bool:
 		if int(costs[kind]) > 0:
 			record[kind] = int(costs[kind])
 	_site_reserved[site_id] = record
+	changes += 1
 	return true
 
 ## Give back whatever the site had not yet picked up.
 func release_site(site_id: String) -> void:
 	_site_reserved.erase(site_id)
+	changes += 1
 
 ## Pick reserved goods up from a holder for the site (counts against its reservation).
 func take_reserved(holder_id: String, kind: String, amount: int, site_id: String) -> int:
@@ -282,6 +299,7 @@ func take_reserved(holder_id: String, kind: String, amount: int, site_id: String
 		return 0
 	_change_holder_stock(holder_id, kind, -moved)
 	_site_reserved[site_id][kind] = promised - moved
+	changes += 1
 	return moved
 
 ## The hero delivered units from its own backpack: those units no longer need a reservation
@@ -289,6 +307,7 @@ func take_reserved(holder_id: String, kind: String, amount: int, site_id: String
 func release_partial(site_id: String, kind: String, amount: int) -> void:
 	if _site_reserved.has(site_id):
 		_site_reserved[site_id][kind] = maxi(0, int(_site_reserved[site_id].get(kind, 0)) - amount)
+		changes += 1
 
 ## Set more goods aside for a site whose promise was lost (a load brought back to a store, a store that fell).
 ## Never more than what is free to spend. Returns the units set aside.
@@ -299,6 +318,7 @@ func promise_more(site_id: String, kind: String, amount: int) -> int:
 	if more <= 0:
 		return 0
 	_site_reserved[site_id][kind] = int(_site_reserved[site_id].get(kind, 0)) + more
+	changes += 1
 	return more
 
 func site_reservations_snapshot() -> Dictionary:
@@ -318,6 +338,7 @@ func restore_site_reservations(data: Dictionary) -> bool:
 		if sums[kind] > stock_of(kind) + int(_moving[kind]):
 			return false
 	_site_reserved = data.duplicate(true)
+	changes += 1
 	return true
 
 ## Copies of every holder for saving.
@@ -377,11 +398,13 @@ func _change_holder_stock(id: String, kind: String, delta: int) -> void:
 	_holders[id]["stock"][kind] += delta
 	_holders[id]["total"] += delta
 	_stock_by_kind.erase(kind)
+	changes += 1
 	_free_slots = -1
 
 func _replace_holder_stock(id: String, stock: Dictionary) -> void:
 	_holders[id]["stock"] = stock
 	_holders[id]["total"] = _sum(stock)
+	changes += 1
 	_stock_by_kind.clear()
 	_free_slots = -1
 

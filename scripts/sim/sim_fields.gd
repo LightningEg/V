@@ -49,6 +49,8 @@ var cut: Dictionary = {}
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
 var revision := 0
+## Every cell where something stands, over the whole valley (settlement.node_cells leaves out the west of it).
+var grown := {}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -250,10 +252,36 @@ func gatherable(id: String) -> bool:
 	return true
 
 func has_gatherable(kind: String, center: Vector3 = Vector3.INF, radius: float = INF) -> bool:
-	for id in order:
-		if nodes[id]["kind"] == kind and gatherable(id) and _in_reach(id, center, radius):
+	for node in _within(kind):
+		if int(node["units"]) > 0 and (radius == INF or Rules.planar_delta(center, node["point"]).length() <= radius):
 			return true
 	return false
+
+## What a gatherer may walk to, by kind, in the order of `order`: [{the nodes themselves}]. Most of the map is not
+## the town's land, and people ask all the time, so this is only made again when something changed: what grows, the
+## land, or a nest nearby. Whoever reads it still has to look whether a node holds something.
+var _open_now := {}
+var _open_ids := {}
+var _open_key := []
+func _within(kind: String) -> Array:
+	var town = sim.settlement
+	var wild_nests := 0
+	for nest in sim.nests.nests:
+		if not nest["cleared"]:
+			wild_nests += 1
+	var key := [revision, order.size(), town.owned.size(), town.revision, wild_nests]
+	if key != _open_key:
+		_open_key = key
+		_open_now = {}
+		_open_ids = {}
+		for k in KINDS:
+			_open_now[k] = []
+			_open_ids[k] = []
+		for id in order:
+			if gatherable(id):
+				_open_now[nodes[id]["kind"]].append(nodes[id])
+				_open_ids[nodes[id]["kind"]].append(id)
+	return _open_now[kind]
 
 ## Inside a Camp's ring (center, radius); everything is inside when no ring is given.
 func _in_reach(id: String, center: Vector3, radius: float) -> bool:
@@ -274,24 +302,19 @@ func contents_in_reach(center: Vector3, radius: float) -> Dictionary:
 ## kind's distance, so skip ownership and danger checks for that node.
 func nearest_by_kind(from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> Dictionary:
 	var distances := {}
-	for id in order:
-		var node: Dictionary = nodes[id]
-		if int(node.units) <= 0:
-			continue
-		var distance := Rules.planar_delta(from, node.point).length()
-		if distance >= float(distances.get(node.kind, INF)):
-			continue
-		if _in_reach(id, center, radius) and gatherable(id):
-			distances[node.kind] = distance
+	for kind in KINDS:
+		var best := INF
+		for node in _within(kind):
+			var distance := Rules.planar_delta(from, node["point"]).length()
+			if distance < best and int(node["units"]) > 0 and (radius == INF or Rules.planar_delta(center, node["point"]).length() <= radius):
+				best = distance
+		if best < INF:
+			distances[kind] = best
 	return distances
 
 ## Distance to the nearest gatherable node of a kind (INF when there is none).
 func nearest_gatherable_distance(kind: String, from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> float:
-	var best := INF
-	for id in order:
-		if nodes[id]["kind"] == kind and gatherable(id) and _in_reach(id, center, radius):
-			best = minf(best, Rules.planar_delta(from, nodes[id]["point"]).length())
-	return best
+	return float(nearest_by_kind(from, center, radius).get(kind, INF))
 
 func has_any(kind: String) -> bool:
 	for id in order:
@@ -325,9 +348,12 @@ func claim(kind: String, from: Vector3, worker_id: int, max_distance: float = IN
 	var best_d := INF
 	var fallback := ""
 	var fallback_d := INF
-	for id in order:
-		var node: Dictionary = nodes[id]
-		if node["kind"] != kind or skip.has(id) or not gatherable(id) or not _in_reach(id, center, radius):
+	var live := _within(kind)
+	var ids: Array = _open_ids[kind]
+	for i in live.size():
+		var node: Dictionary = live[i]
+		var id: String = ids[i]
+		if int(node["units"]) <= 0 or skip.has(id) or not (radius == INF or Rules.planar_delta(center, node["point"]).length() <= radius):
 			continue
 		var d: float = Rules.planar_delta(from, node["point"]).length()
 		if d > max_distance:
@@ -405,11 +431,15 @@ func _grow_again(id: String) -> void:
 func clear_built() -> void:
 	if sim.settlement.node_cells.is_empty():
 		return
+	var town = sim.settlement
 	var built := {}
-	for b in sim.settlement.buildings + sim.settlement.sites:
+	for b in town.buildings + town.sites:
 		for cell in b["cells"]:
-			built[cell] = true
-	var gone: Array = order.filter(func(id): return built.has(sim.settlement.cell_at(nodes[id]["point"])))
+			if grown.has(cell):
+				built[cell] = true
+	if built.is_empty():
+		return # as good as always, and a look at everything that grows is long
+	var gone: Array = order.filter(func(id): return built.has(town.cell_at(nodes[id]["point"])))
 	if gone.is_empty():
 		return
 	for id in gone:
@@ -534,12 +564,15 @@ func _remove(id: String) -> void:
 
 ## Live nodes block building on their cell (owner decision: gather a tree before building there).
 func _sync_blocking() -> void:
+	_open_key = []
+	grown = {}
 	if sim == null or sim.settlement == null:
 		return
 	var cells := {}
 	for id in order:
+		var cell: Vector2i = sim.settlement.cell_at(nodes[id]["point"])
+		grown[cell] = true
 		if int(nodes[id]["units"]) > 0:
-			var cell: Vector2i = sim.settlement.cell_at(nodes[id]["point"])
 			if cell.x >= 0:
 				cells[cell] = str(nodes[id]["kind"])
 	sim.settlement.node_cells = cells
@@ -626,6 +659,7 @@ func valid_data(data: Variant) -> bool:
 	return true
 
 func restore(data: Dictionary) -> bool:
+	_open_key = []
 	if not valid_data(data):
 		return false
 	claims = {}

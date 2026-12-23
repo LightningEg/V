@@ -1,6 +1,9 @@
 extends RefCounted
 ## Owner decision 2026-12-09 (M0-05): station cycles come from the economy model (up to 64 s); 90 s is the ceiling.
 const MAX_RECIPE_SECONDS := 90.0
+const MAX_LEVELS := 5
+## The most Makers a machine that runs alone can be worth.
+const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
@@ -162,6 +165,11 @@ static func validate(content: Dictionary) -> String:
 			for level in b["levels"]:
 				if in_sum > int(level["input_capacity"]) or out_sum > int(level["output_capacity"]):
 					return "buildings.%s: buffers cannot hold one %s cycle" % [b["id"], recipe_id]
+			# No places at a level: fine only while every line open there runs alone.
+			if not r.has("alone"):
+				for i in range(maxi(0, int(r.get("line", 1)) - 1), b["levels"].size()):
+					if int(b["levels"][i]["spots"]) < 1:
+						return "buildings.%s: %s needs people, level %d has no places" % [b["id"], recipe_id, i + 1]
 	# Roles and traits.
 	var role_ids := {}
 	for r in content["roles"].get("roles", []):
@@ -386,7 +394,7 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			if not goods.has(good) or not goods[good]["ledger"] or not _pos_int(bp_cost[good]):
 				return "buildings.%s: bad blueprint_cost good %s" % [id, good]
 	var levels: Variant = b.get("levels")
-	if not levels is Array or levels.is_empty() or levels.size() > 5:
+	if not levels is Array or levels.is_empty() or levels.size() > MAX_LEVELS:
 		return "buildings.%s: 1-5 levels" % id
 	var previous_capacity := 0
 	var previous_spots := 0
@@ -406,8 +414,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 			previous_capacity = int(level["capacity"])
 		if b["role"] == "station":
 			var spots: Variant = level.get("spots")
-			if not _is_int(spots) or int(spots) < 1 or int(spots) > 6 or int(spots) < previous_spots:
-				return "buildings.%s: 1-6 operator spots, not shrinking" % id
+			if not _is_int(spots) or int(spots) < 0 or int(spots) > 6 or int(spots) < previous_spots:
+				return "buildings.%s: 0-6 operator spots, not shrinking" % id
 			previous_spots = int(spots)
 			# How many Makers the machine is worth with nobody there (owner, 2026-12-22).
 			var auto: Variant = level.get("auto", 0.0)
@@ -453,6 +461,17 @@ static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary
 		return "recipes.%s: work is a station cycle of 1-%d s, never a timer" % [id, int(MAX_RECIPE_SECONDS)]
 	if not r.get("min_tier") in TIER_IDS:
 		return "recipes.%s: unknown min_tier" % id
+	# Runs with nobody there: how many Makers it is worth at each building level.
+	if r.has("alone"):
+		if not source:
+			return "recipes.%s: only a source recipe runs alone" % id
+		if not r["alone"] is Array or r["alone"].size() != MAX_LEVELS:
+			return "recipes.%s: alone needs a number for every level" % id
+		var last := 0.0
+		for rate in r["alone"]:
+			if not (rate is float or rate is int) or float(rate) <= last or float(rate) > MAX_ALONE:
+				return "recipes.%s: alone must grow, up to %d Makers" % [id, int(MAX_ALONE)]
+			last = float(rate)
 	return ""
 
 ## Worth of a barter side. Goods use their `value`; blueprint/survivor/backpack use the special table.

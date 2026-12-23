@@ -66,6 +66,9 @@ static func _good_links(sim, good: String, kept_for_saving: bool) -> Dictionary:
 			if not parts.is_empty():
 				links.append(" · ".join(parts))
 			levers.append("More Gatherers (People)")
+			var yard: String = ProductionMap.yard_for(_content(sim), good)
+			if yard != "" and not sim.settlement.has_building(yard):
+				levers.append("Build a %s (Build)" % _bname(sim, yard))
 			levers.append("Build a Camp near the %s" % str(src["from"]))
 			levers.append("Claim land with %s (Map)" % str(src["from"]))
 		else:
@@ -81,6 +84,8 @@ static func _good_links(sim, good: String, kept_for_saving: bool) -> Dictionary:
 			if not found_one:
 				links.append("no %s yet" % _bname(sim, kind).to_lower())
 				levers.append("Build a %s (Build)" % _bname(sim, kind))
+			elif ProductionMap.yard_for(_content(sim), good) == kind:
+				levers.append("Upgrade the %s" % _bname(sim, kind)) # nobody can work there
 			else:
 				levers.append("More Makers at the %s (+ on its card)" % _bname(sim, kind))
 		break
@@ -161,6 +166,10 @@ static func station(sim, st) -> Dictionary:
 		"stock_reached":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
 			links.append(bname + " resting")
+			if ProductionMap.crowded(sim, st):
+				links.append("the rest of storage is kept for other goods")
+				levers.append("Build or upgrade a %s (Build)" % _bname(sim, "warehouse"))
+				return _done(links, levers)
 			links.append("%s at the amount to keep" % _gname(sim, product))
 			links.append(ProductionMap.limit_words(sim, product))
 			levers.append("Keep + under More")
