@@ -730,6 +730,7 @@ func _landed(row: Dictionary, slim: bool) -> void:
 			_dust(at + row["way"] * long * (0.3 + 0.35 * i), 0.5, 2)
 	else:
 		_dust(at, float(row["wide"]) * 0.45, 5)
+		_dust(at, float(row["wide"]) * 0.15, 3)
 	arms_fx.ring(at + (row["way"] * float(row["tall"]) * 0.5 if slim else Vector3.ZERO), maxf(1.4, float(row["wide"]) * 0.8), 0.6)
 	var near := 1.0 - _far(at) / 14.0
 	if near > 0.0:
