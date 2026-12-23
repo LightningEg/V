@@ -140,6 +140,7 @@ func apply_path_weights(bonuses: Dictionary) -> void:
 			if not grid.is_point_solid(point):
 				grid.set_point_weight_scale(point,float(path_scale[point]))
 		grid.set_meta("routes",{})
+		grid.set_meta("toward",{})
 
 func cell_center(c: Vector2i) -> Vector3:
 	var p:=cell_rect(c).get_center()
@@ -562,6 +563,7 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool) -> AStarGr
 		if not grid.is_point_solid(point):
 			grid.set_point_weight_scale(point,float(path_scale[point]))
 	grid.set_meta("routes",{})
+	grid.set_meta("toward",{})
 	return grid
 
 ## A gate is as wide as one wall, so the elbow room kept beside its two walls would close it for your own people.
@@ -645,6 +647,25 @@ func path(from: Vector3,to: Vector3,grid: AStarGrid2D=null) -> Array[Vector3]:
 	for id in ids:
 		result.append(nav_point(id))
 	result.append(Vector3(to.x,0,to.z))
+	return result
+
+## The way to whoever stands where nobody can walk (right at a wall): as near as one gets. [] when that is here.
+func path_toward(from: Vector3,to: Vector3,g: AStarGrid2D) -> Array[Vector3]:
+	var result: Array[Vector3]=[]
+	var a:=_nearest(from,g)
+	if not Valley.inside(to) or not g.region.has_point(a):
+		return result
+	var cache: Dictionary=g.get_meta("toward",{})
+	var b:=nav_id(to)
+	var key:=Vector4i(a.x,a.y,b.x,b.y)
+	if not cache.has(key):
+		if cache.size()>=256:
+			cache.clear()
+		cache[key]=g.get_id_path(a,b,true)
+		g.set_meta("toward",cache)
+	if cache[key].size()>1:
+		for id in cache[key]:
+			result.append(nav_point(id))
 	return result
 
 func route_length(from: Vector3,route: Array) -> float:

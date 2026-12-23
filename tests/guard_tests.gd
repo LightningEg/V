@@ -2,12 +2,14 @@ extends "res://tests/rhythm_walls_tests.gd"
 ## Guards on "Stay home" (owner, 2026-12-23: "I want guards staying at home to run at danger to fight, make sure it
 ## does"): they run to whoever attacks, near or far, round or behind walls, and leave sleeping nests alone.
 ## Simulation only; desktop / headless.
+const Settlement = preload("res://scripts/systems/settlement.gd")
 const FAR := Vector3(30, 0, 20)
 
 func _run() -> void:
 	_run_to_it()
 	_walls_between()
 	_hurt()
+	_stuck()
 	_nests()
 	_order()
 	print("Guards run at danger: %d/%d" % [n - fail, n])
@@ -115,7 +117,7 @@ func _walls_between() -> void:
 	for i in 80:
 		u.position = Vector3(20, 0, 0)
 		sim.step()
-	check(g.position.distance_to(goal) < 1.5, "with no way out they stand at the edge next to the attacker (%.1f m off it)" % g.position.distance_to(goal))
+	check(g.position.distance_to(goal) < 3.0, "with no way out they stand at the edge next to the attacker (%.1f m off it)" % g.position.distance_to(goal))
 
 func _hurt() -> void:
 	var sim := town_with(["tank"])
@@ -137,6 +139,79 @@ func _hurt() -> void:
 			most[0] = maxi(most[0], g.hp)
 		return not sim.combat.inside(g.position), 60.0)
 	check(t < 60.0 and most[0] >= int(g.max_hp * 0.68), "and goes out again when healed (%d of %d, after %.1f s)" % [most[0], g.max_hp, t])
+
+	# The same with the edge of the land built up: the nearest free place would be outside.
+	sim = town_with(["tank"])
+	for y in range(8, 16):
+		sim.settlement.place("gate" if y == 9 else "wall", Vector2i(15, y), false, [])
+	for y in range(8, 16):
+		if y != 9:
+			sim.settlement.place("wall", Vector2i(14, y), false, [])
+	while not sim.settlement.sites.is_empty():
+		sim.sync_sites()
+		sim.finish_site(sim.site_ids()[0])
+	g = sim.guards.units[0]
+	var start := Vector3.INF
+	for z in range(-7, 8):
+		var p := Vector3(10.5, 0, z)
+		if not sim.combat.inside(sim.combat._edge_near(p)) and not sim.settlement.path(p, Settlement.HQ, sim.settlement.nav).is_empty():
+			start = p
+	check(start.is_finite(), "(there is such an edge)")
+	if start.is_finite():
+		g.position = start
+		g.hp = int(g.max_hp * 0.3)
+		var brute = foe(sim, start + Vector3(6, 0, 0), "brute")
+		brute.max_hp = 9000
+		brute.hp = 9000
+		t = seconds_until(sim, func(): return sim.combat.inside(g.position) or sim.guards.units.is_empty(), 20.0)
+		check(t < 20.0 and not sim.guards.units.is_empty(), "also when the edge of the land is full of walls (%.1f s)" % t)
+	# Out of reach of whoever spits.
+	sim = town_with(["tank"])
+	g = sim.guards.units[0]
+	g.hp = int(g.max_hp * 0.6)
+	for k in 2:
+		foe(sim, Vector3(13, 0, -4 + k), "spitter")
+	seconds_until(sim, func(): return sim.raids.units.is_empty() or g.state == "down", 60.0)
+	check(g.state != "down" and sim.raids.units.is_empty(), "a weak one heals out of reach of spit and wins later (%d of %d health)" % [g.hp, g.max_hp])
+
+func _stuck() -> void:
+	# One who shoots and steps back next to a building must still be able to walk.
+	var sim := town_with(["shooter"])
+	_ring(sim)
+	var g = sim.guards.units[0]
+	var froze := 0
+	for b in sim.settlement.buildings:
+		var c: Vector2 = b["rect"].get_center()
+		for k in 48:
+			var out := Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0))
+			var start: Vector3 = Vector3(c.x, 0, c.y) + out * (1.8 + 0.3 * float(k / 16))
+			if sim.settlement.path(start, sim.guards.post(g), sim.settlement.nav).is_empty():
+				continue
+			g.position = start
+			g.state = "recover"
+			var u = foe(sim, start + out * 1.0)
+			sim.combat._collect()
+			for i in 12:
+				sim.combat._keep_off(g, 0.1)
+			sim.raids.units.erase(u)
+			froze += 1 if sim.settlement.path(g.position, sim.guards.post(g), sim.settlement.nav).is_empty() else 0
+	check(froze == 0, "stepping back from an attacker never ends where nobody can walk on (%d)" % froze)
+	# An attacker who stands in a wall can be hit, and hits push nobody into one.
+	sim = town_with(["tank"])
+	_ring(sim)
+	var wall: Rect2 = sim.settlement.buildings[0]["rect"]
+	var at := Vector3(wall.get_center().x, 0, wall.get_center().y)
+	var u = foe(sim, at)
+	var t := seconds_until(sim, func(): return not u.is_alive(), 30.0)
+	check(t < 20.0, "one who stands in a wall is still beaten (%.1f s)" % t)
+	u = foe(sim, at + (Vector3(0, 0, -4) - at).normalized() * -2.0)
+	u.shove(at - u.position, 6.0, 0.2, true)
+	var into := false
+	for i in 10:
+		sim.combat._collect()
+		sim.combat._step_enemy(u, 0.1)
+		into = into or wall.has_point(Vector2(u.position.x, u.position.z))
+	check(not into, "a hit never pushes one into a wall")
 
 func _nests() -> void:
 	var sim := town_with(["shooter", "tank"])

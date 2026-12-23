@@ -14,6 +14,8 @@ const BAND_FEAR := 0.2
 const RUN := 1.35
 const FALL_BACK := 0.35
 const GO_OUT := 0.7
+## Further away than this nobody spits at a Guard who is healing.
+const SPIT_ROOM := 10.0
 const NO_GOAL := ["paving", "wall", "gate", "lamp_post"]
 ## A way through something solid counts as this many extra metres.
 const THROUGH := 9.0
@@ -313,6 +315,8 @@ func _straight(a: Vector3, b: Vector3) -> bool:
 	var to := Vector2(b.x, b.z)
 	for s in _solids:
 		var r: Rect2 = s["rect"]
+		if r.has_point(from) or r.has_point(to):
+			continue # one of them stands in it: that hides nobody
 		if r.grow(0.1).intersects(Rect2(from, Vector2.ZERO).expand(to)):
 			for i in range(1, 8):
 				if r.has_point(from.lerp(to, float(i) / 8.0)):
@@ -344,7 +348,13 @@ func _crowd() -> void:
 					a.position = next
 
 func _step_enemy(u, delta: float) -> void:
-	if not u.tick(delta):
+	var stood: Vector3 = u.position
+	var acts: bool = u.tick(delta)
+	# A hit never pushes one into a wall or a building.
+	if u.position != stood and sim.settlement.occupied.has(sim.settlement.cell_at(u.position)) and not sim.settlement.occupied.has(sim.settlement.cell_at(stood)):
+		u.position = stood
+		u.push = Vector3.ZERO
+	if not acts:
 		return
 	if u.busy():
 		u.remaining -= delta
@@ -660,7 +670,7 @@ func _step_guards(delta: float) -> void:
 		if g.away or not g.tick(delta):
 			continue
 		if sim.trips.has(g.id):
-			_walk_guard(g, sim.trips.goal(g), delta)
+			_walk_guard(g, sim.trips.goal(g), delta, RUN if sim.guards.order == "follow" else 1.0)
 			continue
 		if g.busy():
 			g.remaining -= delta
@@ -676,7 +686,7 @@ func _step_guards(delta: float) -> void:
 			continue
 		var gun := gun_of(g)
 		var at_home: bool = sim.guards.order == "home"
-		if at_home and _falls_back(g) and _walk_guard(g, _edge_near(g.position), delta, RUN):
+		if at_home and _falls_back(g) and _walk_guard(g, Settlement.HQ, delta, RUN):
 			continue
 		var target = _nearest_enemy(g.position, float(gun["reach"]))
 		if target != null and (_straight(g.position, target.position) or str(gun["weapon"]["look"]) == "shot"):
@@ -705,10 +715,18 @@ func _to_danger(g, gun: Dictionary, delta: float) -> void:
 		_walk_guard(g, sim.guards.post(g), delta)
 		return
 	if not inside(foe.position) and inside(g.position):
+		if float(g.hp) < float(g.max_hp) * GO_OUT:
+			# Weak ones heal on the land first, out of reach of whoever spits.
+			if _nearest_enemy(g.position, SPIT_ROOM) == null:
+				g.route.clear()
+				g.state = "idle"
+			else:
+				_walk_guard(g, Settlement.HQ, delta, RUN)
+			return
+		# A rifle also shoots over a wall: no need to go round it.
 		var edge: Vector3 = _edge_near(foe.position)
-		# Weak ones wait on the land, where they heal. A rifle also shoots over a wall: no need to go round it.
 		var over: bool = str(gun["weapon"]["look"]) == "shot" and _gap(edge, foe.position) <= float(gun["reach"]) - 0.5 and not _straight(edge, foe.position)
-		if over or float(g.hp) < float(g.max_hp) * GO_OUT:
+		if over:
 			_walk_guard(g, edge, delta, RUN)
 			return
 	if not _walk_guard(g, foe.position, delta, RUN):
@@ -768,7 +786,8 @@ func _keep_off(g, delta: float) -> void:
 	if close == null:
 		return
 	var away: Vector3 = g.position + (g.position - close.position).normalized() * 1.2
-	if Valley.inside(away, 1.5) and _in_the_way(g, away).is_empty() and not blocked(away):
+	# Only where people can walk: from too close to a wall there is no way on.
+	if Valley.inside(away, 1.5) and sim.settlement.segment_clear(g.position, away, sim.settlement.nav):
 		g.step_to(away, delta, 0.8)
 		g.face(close.position - g.position)
 
@@ -800,7 +819,7 @@ func _walk_guard(g, goal: Vector3, delta: float, pace: float = 1.0) -> bool:
 		g.route = sim.settlement.path(g.position, goal, sim.settlement.nav)
 		if g.route.is_empty():
 			# The one they go for stands right at a wall: as near as anybody can stand.
-			g.route = sim.settlement.path(g.position, sim.settlement.open_point_near(goal), sim.settlement.nav)
+			g.route = sim.settlement.path_toward(g.position, goal, sim.settlement.nav)
 		g.walk_goal = goal
 		g.walk_timer = 0.6
 	if g.route.is_empty():
