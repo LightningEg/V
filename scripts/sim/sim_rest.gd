@@ -17,6 +17,7 @@ var _placed := 0
 var _doors: Array = []
 var _homes: Array = []
 var _stores: Array = []
+var _near := {} # squares people get to from HQ without a long way round
 
 func refresh(sim) -> void:
 	var town = sim.settlement
@@ -29,15 +30,18 @@ func refresh(sim) -> void:
 		step_aside(sim)
 		_look(sim)
 	# Somebody new changes nothing for the others.
+	var taken: Array = sim.workers.slice(0, _placed).map(func(w): return w.home) if _placed < sim.workers.size() else []
 	for i in range(_placed, sim.workers.size()):
-		var place := _place_for(town, int(sim.workers[i].recruit_id), sim.workers.slice(0, i).map(func(w): return w.home))
+		var place := _place_for(town, int(sim.workers[i].recruit_id), taken)
 		if place.is_finite():
 			sim.workers[i].home = place
 		elif not town.gets_home(sim.workers[i].home):
 			sim.workers[i].home = town.open_point_near(sim.workers[i].home)
+		taken.append(sim.workers[i].home)
 	_placed = sim.workers.size()
 
 func _look(sim) -> void:
+	_walk(sim.settlement, int(FAR) + 8)
 	_doors = [Settlement.HQ]
 	_homes = []
 	_stores = []
@@ -82,9 +86,33 @@ func _place_for(town, id: int, taken: Array) -> Vector3:
 	return Vector3.INF
 
 func _good(town, spot: Vector3, taken: Array) -> bool:
+	# First what is quick to say: most places in a full town stand in a wall.
+	var square: Vector2i = town.nav_id(spot)
+	if not _near.has(square):
+		return false
 	if Rules.planar_delta(spot, Layout.HQ_PAD).length() < PAD_FREE or not town.owned.has(town.section_of(town.cell_at(spot))) or town.node_cells.has(town.cell_at(spot)):
 		return false
-	if _doors.any(func(d): return Rules.planar_delta(spot, d).length() < DOOR_FREE) or taken.any(func(o): return Rules.planar_delta(spot, o).length() < APART):
-		return false
-	var way: Array[Vector3] = town.worker_path(town.HQ, spot)
-	return not way.is_empty() and town.route_length(town.HQ, way) <= FAR + 8.0
+	for o: Vector3 in taken:
+		if Rules.planar_delta(spot, o).length() < APART:
+			return false
+	for d: Vector3 in _doors:
+		if Rules.planar_delta(spot, d).length() < DOOR_FREE:
+			return false
+	return town.segment_clear(town.nav_point(square), spot, town.worker_nav)
+
+## Every square within so many steps of HQ. One look for the whole town: a search of its own for every place anybody
+## could stand on took a tenth of a second in a big town, each time something was built or fell.
+func _walk(town, most: int) -> void:
+	_near = {}
+	var g: AStarGrid2D = town.worker_nav
+	var line: Array[Vector2i] = [town.nav_id(town.HQ)]
+	_near[line[0]] = true
+	for i in most:
+		var next: Array[Vector2i] = []
+		for at in line:
+			for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var to: Vector2i = at + way
+				if not _near.has(to) and g.region.has_point(to) and not g.is_point_solid(to):
+					_near[to] = true
+					next.append(to)
+		line = next

@@ -22,6 +22,7 @@ func _run() -> void:
 	_food()
 	_waiting_places()
 	_step_aside()
+	_waiting_is_cheap()
 	await _saves()
 	print("First ten minutes: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -358,3 +359,24 @@ func _saves() -> void:
 	check(there == bag and sim.inventory.stock_of("wood") + there == all and sim.hero_fetch.is_empty(), "he hands it over after loading (%d)" % there)
 	world.queue_free()
 	await process_frame
+
+## A big town looks for the waiting places again whenever something is built or falls: no search for a way of its own
+## for each of them (it took a tenth of a second with 60 people, in the middle of an attack).
+func _waiting_is_cheap() -> void:
+	var sim := start({"wood": 20})
+	for i in 16:
+		var section := Vector2i(1 + i % 4, 1 + i / 4)
+		if sim.settlement.adjacent(section) and not sim.settlement.nest_sections.has(section):
+			sim.settlement.owned[section] = true
+	for kind in ["house", "well", "depot", "sawmill", "house", "shelter", "well", "house", "depot", "shelter"]:
+		built(sim, kind)
+	while sim.workers.size() < 30 and sim.debug_admit_survivor() >= 0:
+		pass
+	sim.step()
+	var before: Array = sim.workers.map(func(w): return w.home)
+	sim.settlement.worker_nav.set_meta("routes", {})
+	sim.settlement.revision += 1
+	sim.rest.refresh(sim)
+	var searches: int = sim.settlement.worker_nav.get_meta("routes").size()
+	check(sim.workers.size() == 30 and searches == 0, "%d people find their waiting places with %d searches for a way" % [sim.workers.size(), searches])
+	check(before == sim.workers.map(func(w): return w.home) and sim.workers.all(func(w): return sim.settlement.gets_home(w.home)), "the same places as before, all of them within reach")
