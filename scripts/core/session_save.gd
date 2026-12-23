@@ -773,14 +773,7 @@ static func _to_lines(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	Retired._clear_errands(data,changed.map(func(row): return row[0]))
 	Retired._store(data,owed)
 	Retired.retire(data,RETIRED_LINES)
-	# What found no room in the stores waits in the cache, however much it is.
-	var ld: Variant=data.get("ledger")
-	if ld is Dictionary and ld.get("cache") is Dictionary:
-		var held:=0
-		for good in ld["cache"]:
-			held+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
-		if held>maxi(int(cfg["economy"]["cache_capacity"]),int(ld.get("cache_limit",0)) if ld.get("cache_limit",0) is int else 0):
-			ld["cache_limit"]=held
+	_raise_cache(data,cfg)
 	if data.get("plans") is Array:
 		data["plans"]=data["plans"].filter(func(plan): return not old.call(plan))
 	if data.get("fallen") is Dictionary:
@@ -790,6 +783,100 @@ static func _to_lines(data: Dictionary,cfg: Dictionary) -> Dictionary:
 	if data.get("blueprints") is Array:
 		data["blueprints"]=data["blueprints"].filter(func(id): return not RETIRED_LINES.has(id))
 	return data
+
+## Since 2026-12-23 a machine that brings in a raw good needs no goods and no people. In an older save the water for a
+## Farm or Flax field goes back to storage, whoever worked at such a machine or was pinned to it is free, and nobody
+## brings it anything any more. A newer save holds none of this and stays as it is.
+static func _to_yards(data: Dictionary,cfg: Dictionary) -> Dictionary:
+	if not data.get("stations") is Dictionary or not data.get("buildings") is Array:
+		return data
+	var records: Dictionary=data["stations"]
+	var fed: Array=[] # lines that hold a good they no longer take
+	var takes:={} # line -> its recipe's inputs
+	for id in records:
+		var record: Variant=records[id]
+		if not record is Dictionary or not record.get("input") is Dictionary:
+			continue
+		var recipe: Dictionary=Content.recipe(cfg["content"],str(record.get("recipe","")))
+		if not recipe.has("alone"):
+			continue
+		takes[id]=recipe["inputs"]
+		if not record["input"].is_empty():
+			fed.append(id)
+	var nobody: Array=[] # machines without places
+	for b in data["buildings"]:
+		if not b is Dictionary or not b.get("anchor") is Vector2i or not b.get("level",1) is int:
+			continue
+		var spec: Dictionary=Content.building(cfg["content"],str(b.get("kind","")))
+		if not spec.has("station") or b.get("level",1)<1 or b.get("level",1)>spec["levels"].size():
+			continue
+		if int(spec["levels"][b.get("level",1)-1]["spots"])==0:
+			nobody.append("%s_%d_%d" % [b["kind"],b["anchor"].x,b["anchor"].y])
+	var refused:=func(end: Variant,good: Variant) -> bool: return end is Dictionary and end.get("type")=="station" and takes.has(end.get("id")) and not takes[end["id"]].has(good)
+	var misled:=func(w: Variant) -> bool:
+		if not w is Dictionary:
+			return false
+		var job: Variant=w.get("job")
+		var way: Variant=w.get("route_def")
+		return w.get("workplace","") in nobody or (job is Dictionary and (job.get("station") in nobody or refused.call(job.get("to"),job.get("good")))) or (way is Dictionary and refused.call(way.get("to"),way.get("good")))
+	if fed.is_empty() and not (data.get("workers") is Array and data["workers"].any(misled)):
+		return data
+	data=data.duplicate(true)
+	var owed:={}
+	for id in fed:
+		Retired._add(owed,data["stations"][id]["input"])
+		data["stations"][id]["input"]={}
+	Retired._store(data,owed)
+	_raise_cache(data,cfg)
+	for w in data["workers"] if data.get("workers") is Array else []:
+		if not misled.call(w):
+			continue
+		if w.get("workplace","") in nobody:
+			w["workplace"]=""
+		var way: Variant=w.get("route_def")
+		if way is Dictionary and refused.call(way.get("to"),way.get("good")):
+			w["route_def"]={}
+		var job: Variant=w.get("job")
+		if job is Dictionary and (job.get("station") in nobody or refused.call(job.get("to"),job.get("good"))):
+			w["job"]={}
+			w["route"]=[]
+			w["route_fresh"]=false
+			w["state"]="returning" if w.get("cargo") is int and w["cargo"]>0 else "waiting"
+	return data
+
+## What found no room in the stores waits in the cache, however much it is.
+static func _raise_cache(data: Dictionary,cfg: Dictionary) -> void:
+	var ld: Variant=data.get("ledger")
+	if not ld is Dictionary or not ld.get("cache") is Dictionary:
+		return
+	var held:=0
+	for good in ld["cache"]:
+		held+=int(ld["cache"][good]) if ld["cache"][good] is int else 0
+	if held>maxi(int(cfg["economy"]["cache_capacity"]),int(ld.get("cache_limit",0)) if ld.get("cache_limit",0) is int else 0):
+		ld["cache_limit"]=held
+
+## Levels 2 and 3 cost fewer planks since 2026-12-23. An upgrade under way that already got more than the new price
+## gives the rest back to storage, and what was promised to it on top is free again. `record` and `promised` are copies.
+static func _cheaper_site(record: Variant,promised: Variant,site,stock) -> void:
+	if not record is Dictionary or not record.get("delivered") is Dictionary or not promised is Dictionary:
+		return
+	var need:=int(site.needs.get("planks",0))
+	var got: Variant=record["delivered"].get("planks")
+	var still: Variant=promised.get("planks",0)
+	if need<=0 or not got is int or not still is int or got<0 or still<0 or got+still<=need or got+still>need*2:
+		return
+	var back:=maxi(0,got-need)
+	record["delivered"]["planks"]=got-back
+	promised["planks"]=need-(got-back)
+	for holder in stock.holder_ids():
+		if back>0 and stock.accepts(holder,"planks"):
+			back-=stock.receive_worker("planks",back,holder)
+	if back>0:
+		stock._cache["planks"]=int(stock._cache.get("planks",0))+back
+		var held:=0
+		for good in stock._cache:
+			held+=int(stock._cache[good])
+		stock.cache_capacity=maxi(stock.cache_capacity,held)
 
 ## Steel and furniture came without a new save version: older saves simply hold none of them.
 const NEW_GOODS:=["steel","furniture"]
@@ -860,7 +947,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 			data["carts"]=[]
 		_migrate_v36(data)
 		_fit_storage(data,cfg)
-	data=_to_lines(data,cfg)
+	data=_to_yards(_to_lines(data,cfg),cfg)
 	var before_skills: bool=not data.has("skills")
 	if not migrate and (before_skills or _needs_new_goods(data)):
 		data=data.duplicate(true)
@@ -1216,18 +1303,23 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	# Construction sites: dynamic state, plus the ledger reservations that promise their materials.
 	var site_map:={}
 	var site_index:=0
+	var reserved: Variant=ld.get("site_reserved")
+	if reserved is Dictionary:
+		reserved=reserved.duplicate(true)
 	for item in town.sites:
 		var site_state:=Site.new()
 		var site_level:=int(item.get("level_to",1))
 		site_state.configure(item,town.price(item["kind"],item["anchor"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
 		if source_schema>=7:
 			var saved_site: Variant=site_records[site_index]
+			if saved_site is Dictionary and saved_site.get("state") is Dictionary and reserved is Dictionary:
+				saved_site=saved_site.duplicate(true)
+				_cheaper_site(saved_site["state"],reserved.get(item["id"]),site_state,stock)
 			if not saved_site is Dictionary or not site_state.restore(saved_site.get("state",{})):
 				return {}
 		site_map[item["id"]]=site_state
 		site_index+=1
 	if source_schema>=7:
-		var reserved: Variant=ld.get("site_reserved")
 		if not reserved is Dictionary or reserved.size()!=site_map.size():
 			return {}
 		for id in site_map:

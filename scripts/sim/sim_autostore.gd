@@ -37,7 +37,7 @@ static func bank_station(sim, station) -> int:
 			stored = station.take_output(name, waiting)
 			sim.strategy.add_gear(name, stored)
 		else:
-			var allowed := mini(waiting, board.stock_room(name))
+			var allowed := mini(waiting, board.machine_room(station, name))
 			if not board.RAW.has(name):
 				if processed < 0:
 					processed = maxi(0, board.processed_room(board.pending_need()))

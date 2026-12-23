@@ -9,6 +9,8 @@
         "transport",
         "build",
         "fight",
+        "lumber_yard",
+        "scrap_yard",
         "sawmill",
         "kiln"
       ],

@@ -6,6 +6,7 @@ extends RefCounted
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Roles = preload("res://scripts/core/roles.gd")
+const ProductionMap = preload("res://scripts/core/production_map.gd")
 const RAW := ["wood", "scrap", "food"]
 ## A town that keeps growing: this many houses, one after another whenever every bed is taken.
 const MOST_HOUSES := 8
@@ -189,6 +190,8 @@ func _grow(sim) -> void:
 		return
 	if sim.inventory.free_storage() < 30 and _build(sim, "warehouse", 3):
 		return
+	if _yard(sim):
+		return
 	var free := 0
 	for id in sim.housing.house_ids():
 		free += sim.housing.free_beds(id)
@@ -210,6 +213,20 @@ func _grow(sim) -> void:
 	if free == 0 and town.building_count("house") < MOST_HOUSES and _build(sim, "house", MOST_HOUSES):
 		return
 	_upgrade(sim)
+
+## Scrap, wood and food that nobody has to fetch: one yard for each, one after another, before the town grows on.
+func _yard(sim) -> bool:
+	for good in ["scrap", "wood", "food"]:
+		var kind: String = ProductionMap.yard_for(sim.config["content"], good)
+		if sim.settlement.planned_count(kind) > 0:
+			continue
+		if not sim.village_orders._land_for(kind):
+			return _claim_for(sim, kind)
+		if _afford_or_save(sim, sim.settlement.cost(kind)) and _build(sim, kind, 1):
+			bot.get_ref().skip_planned(kind)
+			return true
+		return false
+	return false
 
 func _goods_to_make(sim) -> Array:
 	var out: Array = sim.village_orders.wanted_goods()
@@ -242,6 +259,8 @@ func _reach(sim, good: String, depth: int, needed: bool) -> bool:
 		for input in r["inputs"]:
 			if _reach(sim, str(input), depth + 1, needed):
 				return true
+			if not RAW.has(input) and not ProductionMap.makers(sim.config["content"], str(input), sim).any(func(m): return town.has_building(str(m["building"]))):
+				return false # it would stand still
 		if not sim.village_orders._land_for(kind):
 			return _claim_for(sim, kind)
 		if not town.has_blueprint(kind):
@@ -280,18 +299,29 @@ func _build(sim, kind: String, most: int) -> bool:
 					return true
 	return false
 
-## The lowest machine, trading post or house that can be paid now goes one level up.
+## The lowest machine, trading post or house that can be paid now goes one level up. A yard whose good is short
+## goes before the others.
 func _upgrade(sim) -> void:
 	var town = sim.settlement
 	var best := {}
+	var best_level := 0.0
 	for b in town.buildings:
 		var level := int(b.get("level", 1))
+		var counts_as := float(level) - (0.5 if _short_yard(sim, str(b["kind"])) else 0.0)
 		if not (str(b["kind"]) in ["trading_post", "house"] or town.spec(b["kind"]).has("station")) or level >= town.max_level(b["kind"]):
 			continue
-		if (best.is_empty() or level < int(best.get("level", 1))) and _afford(sim, town.cost(b["kind"], level + 1)) and int(_retry.get(b["anchor"], 0)) <= sim.clock.ticks:
+		if (best.is_empty() or counts_as < best_level) and _afford(sim, town.cost(b["kind"], level + 1)) and int(_retry.get(b["anchor"], 0)) <= sim.clock.ticks:
 			best = b
+			best_level = counts_as
 	if not best.is_empty() and not _send(sim, {"cmd": "strategy", "action": "upgrade_building", "id": "", "cell": best["anchor"]}):
 		_retry[best["anchor"]] = sim.clock.ticks + sim.clock.ticks_per_day
+
+## Is this a yard, and little of what it brings in store?
+func _short_yard(sim, kind: String) -> bool:
+	for good in RAW:
+		if ProductionMap.yard_for(sim.config["content"], good) == kind:
+			return sim.inventory.available(good) < sim.job_board.raw_most(good) / 2
+	return false
 
 # --- report ---------------------------------------------------------------------------------------
 func text(sim) -> String:

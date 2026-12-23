@@ -224,6 +224,8 @@ func field_rows() -> Array:
 
 ## Why nobody can operate this station right now ("" when someone can).
 func operate_problem(st) -> String:
+	if st.spots <= 0:
+		return "" # it needs nobody
 	for w in sim.workers:
 		if w.health_status == "healthy" and st.eligible(w.tier):
 			return ""

@@ -56,7 +56,7 @@ func _ready() -> void:
 	col.add_child(HSeparator.new())
 	_label(col,"HOW TO PLAY",19,Color("#dec18a"))
 	_label(col,"Walk to trees, scrap or bushes: you gather by yourself. Store goods at HQ, a Warehouse or a Drop point; a Drop point's cart takes the goods on. You start slow; tools and Skills make you faster.",16)
-	_label(col,"Build shows what goes in, what comes out and the price. A level 1 machine needs a Maker, or you. Level 2 runs by itself at half speed, level 3 at full speed. Tap a picture on its card to make something else. What it makes goes into storage by itself; Haulers bring what it needs.",16)
+	_label(col,"Build shows what goes in, what comes out and the price. Buildings that bring in wood, scrap, food, water, stone or flax run on their own. Most others need a Maker, or you, until level 2. What they make goes into storage by itself; Haulers bring what they need.",16)
 	_label(col,"The row above the bottom bar is what you have: weapons, armour, shoes, backpack, storage. Tap one to use or open it. On a workplace, Keep under More is the amount at which it rests.",16)
 	_label(col,"People → Hire takes 4 food and a free bed; the button says what is missing. Balance for me gives everybody a job once, Auto jobs keeps doing it.",16)
 	_label(col,"Build a Trading post: it finds a village. Then open Trade and tap what to sell and what to buy. Your people do the walking. At a village you can also trade from your bag.",16)

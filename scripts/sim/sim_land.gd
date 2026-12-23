@@ -347,9 +347,11 @@ func _owned(key: String, town) -> Dictionary:
 
 ## What a land is good for (owner, 2026-12-23: "rethink and polish the different lands"; "this is how a land bonus or
 ## a skill can matter as well"). Its type: people bring its good in faster with every such land you own, and the
-## machines that like it work a quarter faster there. And one thing of its own, its trait (data/land.json "traits").
-const HOME_OF := {"forest": ["sawmill", "kiln"], "scrap": ["smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "workshop", "electronics_lab", "loom"]}
+## machines that like it work a quarter faster there; what brings in the land's own good works half as fast again. And one thing of its own, its trait (data/land.json "traits").
+const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "workshop", "electronics_lab", "loom"]}
 const HOME_WORK := 1.25
+const YARDS := ["lumber_yard", "scrap_yard", "farm"]
+const YARD_WORK := 1.5
 ## Every land of its kind you own speeds up gathering of its good, up to a limit.
 const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}
 const LAND_STEP := 0.25
@@ -374,6 +376,10 @@ func reach_factor(anchor: Vector2i) -> float:
 func at_home(kind: String, s: Vector2i) -> bool:
 	return s != HQ and HOME_OF.get(type_of(s), []).has(kind)
 
+## How much faster a machine works on the ground it likes.
+static func home_work(kind: String) -> float:
+	return YARD_WORK if YARDS.has(kind) else HOME_WORK
+
 ## 1.0 and more: how much faster a good is gathered for the lands owned.
 func gather_bonus(role: String, owned: Dictionary) -> float:
 	var many := 0
@@ -397,7 +403,7 @@ func work_factor(kind: String, anchor: Vector2i) -> float:
 
 func _work_factor(kind: String, anchor: Vector2i) -> float:
 	var s := Vector2i(floori(float(anchor.x) / 8.0), floori(float(anchor.y) / 8.0))
-	var out := HOME_WORK if at_home(kind, s) else 1.0
+	var out := home_work(kind) if at_home(kind, s) else 1.0
 	if trait_of(s).get("kinds", []).has(kind):
 		out *= float(trait_of(s)["faster"])
 	for p in places:

@@ -36,11 +36,22 @@ static func per_minute(record: Dictionary) -> float:
 		out += int(record["outputs"][good])
 	return 60.0 * float(out) / maxf(0.1, float(record.get("work_seconds", 1.0)))
 
-static func rate_line(content: Dictionary, kind: String) -> String:
+## What a building that needs nobody brings in a minute at a level; `faster` = the ground it stands on, `extra` = the
+## Makers it is worth on top of its level (a skill, a part).
+static func alone_per_minute(record: Dictionary, at: int, faster: float = 1.0, extra: float = 0.0) -> float:
+	return per_minute(record) * (float(record["alone"][at - 1]) + extra) * faster
+
+## "6 wood a minute, on its own".
+static func alone_words(content: Dictionary, good: String, amount: float) -> String:
+	return "%s %s a minute, on its own" % [_number(amount), ProductionMap.good_name(content, good).to_lower()]
+
+static func rate_line(content: Dictionary, kind: String, faster: float = 1.0) -> String:
 	var record := recipe(content, kind)
 	if record.is_empty():
 		return ""
 	var good := str(record["outputs"].keys()[0])
+	if record.has("alone"):
+		return alone_words(content, good, alone_per_minute(record, 1, faster))
 	return "About %s %s a minute for each Maker" % [_number(per_minute(record)), ProductionMap.good_name(content, good).to_lower()]
 
 ## What a building without a recipe gives, for the Build card: "Holds 200 goods", "Beds for 4", ...
@@ -66,6 +77,8 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 				return "Shoots %s m far · uses ammo" % far
 			return "Blocks attackers" if kind == "wall" else "Opens for your people only"
 		"station":
+			if recipe(content, kind).has("alone"):
+				return alone_words(content, str(recipe(content, kind)["outputs"].keys()[0]), alone_per_minute(recipe(content, kind), at))
 			return "Work for %d Maker%s" % [int(l["spots"]), "" if int(l["spots"]) == 1 else "s"]
 	return ""
 
@@ -110,6 +123,10 @@ static func _daily_words(content: Dictionary, kind: String, at: int) -> String:
 static func worker_line(content: Dictionary, kind: String) -> String:
 	match str(spec(content, kind).get("role", "")):
 		"station":
+			if recipe(content, kind).has("alone"):
+				return "Needs no goods and nobody there"
+			if float(level(content, kind, 1).get("auto", 0.0)) > 0.0:
+				return "Slow by itself, faster with Makers"
 			return "Level 1 needs a Maker, or you, to run it"
 		"camp":
 			return "Needs a Gatherer (People)"
@@ -190,21 +207,27 @@ static func details(content: Dictionary, kind: String) -> Array:
 	return out
 
 ## What a level brings over the one before: "holds 350 (+150)", "2 Makers at once", ...
-static func gain_line(content: Dictionary, kind: String, at: int) -> String:
+## For one that stands somewhere `faster` is its ground, season and part, `extra` what it is worth on top of its level.
+static func gain_line(content: Dictionary, kind: String, at: int, faster: float = 1.0, extra: float = 0.0) -> String:
 	var l := level(content, kind, at)
 	var before := level(content, kind, at - 1)
 	if l.is_empty() or before.is_empty():
 		return ""
 	var parts: PackedStringArray = []
+	var first := recipe(content, kind)
+	if first.has("alone"):
+		parts.append("%s %s a minute (up from %s)" % [_number(alone_per_minute(first, at, faster, extra)), ProductionMap.good_name(content, str(first["outputs"].keys()[0])).to_lower(), _number(alone_per_minute(first, at - 1, faster, extra))])
 	for row in [["capacity", "holds %d goods (up from %d)"], ["beds", "beds for %d (up from %d)"], ["slots", "%d Gatherers (up from %d)"], ["spots", "%d Makers at once (up from %d)"], ["routes", "%d villages (up from %d)"], ["reach", "reaches %d m (up from %d m)"]]:
 		if l.has(row[0]) and before.has(row[0]) and float(l[row[0]]) > float(before[row[0]]) and not (row[0] == "slots" and before.has("spots")):
 			parts.append(str(row[1]) % [int(l[row[0]]), int(before[row[0]])])
-	if float(l.get("auto", 0.0)) > float(before.get("auto", 0.0)):
-		parts.insert(0, "runs by itself" if float(before.get("auto", 0.0)) <= 0.0 else "runs %s× as fast by itself" % _number(float(l["auto"])))
+	var own := float(l.get("auto", 0.0))
+	var had_own := float(before.get("auto", 0.0))
+	if own > had_own and not first.has("alone"):
+		parts.insert(0, "runs by itself" if had_own <= 0.0 else "runs %s× as fast by itself" % _number(own / minf(1.0, had_own)))
 	for id in spec(content, kind).get("recipes", []):
 		var opened := Content.recipe(content, str(id))
 		if int(opened.get("line", 0)) == at:
-			parts.insert(0, "also makes " + ProductionMap.good_name(content, str(opened["outputs"].keys()[0])).to_lower())
+			parts.insert(1 if first.has("alone") else 0, "also makes " + ProductionMap.good_name(content, str(opened["outputs"].keys()[0])).to_lower())
 	if str(spec(content, kind).get("role", "")) == "defence":
 		if float(l.get("range", 0)) > float(before.get("range", 0)):
 			parts.append(("burns %s m around, hotter" if str(l.get("look", "")) == "fire" else "shoots %s m far, harder and faster") % _number(float(l["range"])))

@@ -103,6 +103,9 @@ func _run() -> void:
 	var saw_spec: Dictionary = Content.building(content, "sawmill")
 	var saw := Station.new()
 	saw.configure("s", "sawmill", Vector2i.ZERO, Vector3.ZERO, saw_spec["levels"][0], Content.recipe(content, "planks"), 1.3)
+	var manned: Dictionary = saw_spec["levels"][0].duplicate(true)
+	manned.erase("auto") # a level 1 Sawmill goes on by itself since 2026-12-23: here one that does not
+	saw.apply_level(manned)
 	saw.step(1.0, 0)
 	check(saw.state == "no_operator", "no operator -> No operator")
 	saw.step(1.0, 1)
@@ -112,7 +115,7 @@ func _run() -> void:
 	saw.output["planks"] = saw.output_capacity
 	saw.step(1.0, 1)
 	check(saw.state == "output_full" and int(saw.input["wood"]) == saw.input_cap("wood"), "full output buffer -> Output full, nothing consumed")
-	saw.take_output("planks", 1)
+	saw.take_output("planks", 2) # room for a whole batch
 	saw.step(1.0, 1)
 	check(saw.state == "working", "room again -> Working")
 	var well := Station.new()
@@ -141,7 +144,8 @@ func _run() -> void:
 	sim.apply({"cmd": "jobs", "action": "max_stock", "good": "planks", "amount": 200})
 	assign(sim, 0, "operator")
 	run(sim, 200)
-	check(sim.job_board.best_operator_station(worker) == sim.station_id("sawmill", sawmill_at) or worker.job.get("station", "") == sim.station_id("sawmill", sawmill_at), "a survivor operator is only ever sent to the sawmill")
+	var sent := str(worker.job.get("station", sim.job_board.best_operator_station(worker)))
+	check(sent == sim.station_id("smelter", smelter_at), "he goes to the smelter, which needs somebody: the sawmill goes on by itself (%s)" % sent)
 	worker.tier = "settlers"
 	check(smelter.eligible(worker.tier), "a Settler is eligible for the smelter (Phase 3 E1)")
 	# Standing at a Settlers station does not count as operating for a lower tier.
@@ -173,7 +177,7 @@ func _run() -> void:
 	var planks: int = total_of(chain, "planks") - planks_start
 	var s2 = station_at(chain, "sawmill", chain_saw)
 	check(s2.cycles >= 3 and int(chain.inventory.stock_snapshot()["planks"]) >= 1, "operator + transporter turn wood into planks that reach storage (%d cycles, %d in storage)" % [s2.cycles, chain.inventory.stock_snapshot()["planks"]])
-	check(planks == s2.cycles and total_of(chain, "wood") == wood_before - 2 * s2.cycles, "wood -> planks is conserved: %d planks for %d wood" % [planks, 2 * s2.cycles])
+	check(planks == 2 * s2.cycles and total_of(chain, "wood") == wood_before - 3 * s2.cycles, "wood -> planks is conserved: %d planks for %d wood" % [planks, 3 * s2.cycles])
 
 	# --- Upgrades L1 -> L3: delivered materials plus builder work, exact consumption.
 	var up := make(303)

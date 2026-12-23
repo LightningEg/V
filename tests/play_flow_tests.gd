@@ -281,7 +281,7 @@ func _warehouse_and_station() -> void:
 		mill.cycles = 0
 		for i in ceili(mill.work_seconds / sim.fixed_step) + 3:
 			sim.step()
-		check(mill.cycles >= 1 and sim.inventory.stock_of("planks") == planks_before + mill.cycles and mill.output_total() == 0, "the hero feeds and operates the sawmill without an assigned Maker; its planks go into storage by themselves")
+		check(mill.cycles >= 1 and sim.inventory.stock_of("planks") == planks_before + mill.cycles * int(mill.recipe_out["planks"]) and mill.output_total() == 0, "the hero feeds and operates the sawmill without an assigned Maker; its planks go into storage by themselves")
 		world._refresh_gather_view()
 		check(world.interaction.begins_with("Sawmill"), "the play HUD identifies the machine in reach")
 

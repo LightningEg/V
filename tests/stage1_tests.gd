@@ -731,7 +731,7 @@ func _economy_mechanisms(cfg: Dictionary) -> void:
 	check(int(board.station_need(sim.stations[well], board.pending_need())[0]) == 3, "so the well's water is urgent (rank 3)")
 	var maker = sim.workers[0]
 	maker.tier = "survivor" if sim.stations[well].eligible("survivor") else maker.tier
-	check(board.best_operator_station(maker) == well, "a free Maker goes to the well (%s)" % board.best_operator_station(maker))
+	check(board.best_operator_station(maker) != well, "but the well needs nobody: no Maker is sent there (%s)" % board.best_operator_station(maker))
 	# Operator leaves a station whose product reached its limit; a pinned one stays.
 	sim.stations[well].output["water"] = 0
 	sim.inventory.receive_worker("water", board.effective_limit("water") + board.house_wants("water"))

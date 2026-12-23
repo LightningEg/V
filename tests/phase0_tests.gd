@@ -58,9 +58,9 @@ func _map() -> void:
 	check(ids.has("wood") and ids.has("planks") and ids.has("tools") and ids.has("fuel"), "the map lists the ledger goods (%s)" % ", ".join(ids))
 	var saw := false
 	for m in ProductionMap.makers(content, "planks"):
-		if m["type"] == "recipe" and m["building"] == "sawmill" and int(m["inputs"].get("wood", 0)) == 2:
+		if m["type"] == "recipe" and m["building"] == "sawmill" and int(m["inputs"].get("wood", 0)) == 3:
 			saw = true
-	check(saw, "planks are made at the sawmill from 2 wood")
+	check(saw, "planks are made at the sawmill from 3 wood")
 	check(ProductionMap.makers(content, "wood")[0]["type"] == "gather", "wood is gathered")
 	var wood_for: Array = []
 	for u in ProductionMap.users(content, "wood"):
@@ -165,7 +165,7 @@ func _reasons() -> void:
 	check(text.contains("auto limit of %d" % sim.job_board.effective_limit("planks")) and text.contains("Keep +"), "output full at the auto limit: the reason says auto and points at Keep + (%s)" % text)
 	sim.inventory._take("planks", 1000)
 	st.state = "working"
-	check(ProductionMap.station_reason(sim, st) == "Working: Sawmill turns 2 Wood into 1 Planks", "working: the recipe in plain words")
+	check(ProductionMap.station_reason(sim, st) == "Working: Sawmill turns 3 Wood into 2 Planks", "working: the recipe in plain words")
 	# Tier gate: a Settlers recipe when everyone is a Survivor says which tier it needs.
 	st.state = "no_operator"
 	st.min_tier = "settlers"

@@ -11,23 +11,24 @@ const Orders = preload("res://scripts/tools/bot_orders.gd")
 ## One decision every N steps (the bot reacts about twice a second, like a player).
 const DECIDE_EVERY := 5
 ## Build order; an entry is skipped while unaffordable and retried. "claim" takes a section.
-const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house", "house", "well", "depot", "shelter", "kiln", "house", "claim_farm", "farm", "depot", "herb_garden", "well", "claim", "depot", "smelter", "workshop", "house", "house"]
+const PLAN := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "house", "house", "scrap_yard", "lumber_yard", "well", "depot", "shelter", "kiln", "house", "claim_farm", "farm", "depot", "herb_garden", "well", "claim", "depot", "smelter", "workshop", "house", "house"]
 ## M1-13 "counts" mode: the town is run only through job counts, Camp placements and the buildings houses
 ## and the sawmill need (plus the land claims for them). No per-person roles, no pins, no production
 ## targets, no trading, and the hero stops gathering once the opening deposit is done.
 ## Stage 1: the first house comes before the first claim. It fits on the starting land and its planks are
 ## ready by minute 7, while _build tries the list in order and an unpaid claim holds back every later item
 ## (a claim of 30 wood + 20 scrap + 6 food took until minute 13, so the first house waited until minute 15).
-const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "house", "claim", "camp_wood", "camp_scrap", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+## The yards (wood and scrap that nobody has to fetch) come once the first house stands.
+const PLAN_COUNTS := ["sawmill", "shelter", "depot", "shelter", "well", "house", "claim", "camp_wood", "camp_scrap", "house", "scrap_yard", "camp_food", "well", "depot", "shelter", "lumber_yard", "kiln", "house", "claim_farm", "farm", "house", "house"]
 ## The M1-13 order (claim first, then the Camps, then two houses), kept so a report can run the old build
 ## order on the current sim (m7_report / auto_jobs_run --counts-plan=legacy_order) and separate the effect
 ## of the order from the effect of sim changes. Same items as PLAN_COUNTS, only the order differs.
-const PLAN_COUNTS_LEGACY_ORDER := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "camp_wood", "camp_scrap", "house", "house", "camp_food", "well", "depot", "shelter", "kiln", "house", "claim", "house", "house"]
+const PLAN_COUNTS_LEGACY_ORDER := ["sawmill", "shelter", "depot", "shelter", "well", "claim", "camp_wood", "camp_scrap", "house", "house", "scrap_yard", "camp_food", "well", "depot", "shelter", "lumber_yard", "kiln", "house", "claim_farm", "farm", "house", "house"]
 ## --counts-plan values: the build order counts, balance and trade modes start from.
 const COUNTS_PLANS := ["house_first", "legacy_order"]
 ## Stage 1 "trade" mode: after Settlers the town trades for tools (logs/14 G2): a Trading post, one
-## Trader on one route to the village that sells tools, a farm section and an Herb garden for medicine.
-const PLAN_TRADE_EXTRA := ["trading_post", "claim_farm", "herb_garden"]
+## Trader on one route to the village that sells tools, and an Herb garden for medicine.
+const PLAN_TRADE_EXTRA := ["trading_post", "herb_garden"]
 ## Modes:
 ## * "legacy": the per-person staffing the pacing gate and economy audit are measured with;
 ## * "counts": M1-13, job counts only;
@@ -244,7 +245,7 @@ func _staff(sim) -> void:
 	var stock: Dictionary = sim.inventory.stock_snapshot()
 	for sid in sim.machine_ids():
 		var st = sim.stations[sid]
-		if not st.eligible(sim.settlement.tier):
+		if sim.places(sid) == 0 or not st.eligible(sim.settlement.tier):
 			continue
 		var good := _product(sim, sid)
 		var needs: bool = good != "" and int(stock.get(good, 0)) < int(LIMIT.get(good, 10))
@@ -406,6 +407,9 @@ func _find_cell(sim, kind: String, near: Vector3 = Layout.HQ_PAD) -> Vector2i:
 				var c: Vector3 = sim.settlement.cell_center(cell)
 				cells.append([Rules.planar_delta(near, c).length(), cell])
 	cells.sort_custom(func(a, b): return a[0] < b[0])
+	if sim.land.YARDS.has(kind): # on its own kind of land first, like a player who read the land's card
+		var liked: Array = cells.filter(func(entry): return sim.land.at_home(kind, sim.settlement.section_of(entry[1])))
+		cells = liked + cells.filter(func(entry): return not liked.has(entry))
 	for entry in cells:
 		if sim.settlement.preview(kind, entry[1], false, [])["ok"]:
 			return entry[1]
@@ -645,6 +649,8 @@ func keep_at_home(sim, good: String) -> int:
 		keep += int(sim.settlement.cost("house", 2).get(good, 0))
 	if good == "fuel":
 		keep += 2 * sim.housing.house_ids().size()
+	if orders != null and Orders.RAW.has(good):
+		keep = maxi(keep, int(sim.config["economy"]["reserve"].get(good, 0)) + sim.job_board.raw_most(good) / 2) # nobody sells what the town runs out of
 	if road == "smelter":
 		for kind in ["smelter", "kiln", "workshop"]:
 			if not sim.settlement.has_building(kind):

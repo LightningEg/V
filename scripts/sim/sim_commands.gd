@@ -486,6 +486,9 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			if wid < 0 or wid >= sim.workers.size() or (wtarget != "" and not sim.stations.has(wtarget) and not is_camp):
 				result["reason"] = "Pick a person and one of your stations or Camps."
 				return
+			if not is_camp and wtarget != "" and sim.places(wtarget) == 0:
+				result["reason"] = "It runs by itself: nobody works there."
+				return
 			var pinned = sim.workers[wid]
 			if is_camp:
 				# M1-08: a Camp can be pinned too; the person becomes a Gatherer who works from it for good.
@@ -541,7 +544,10 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 				result["reason"] = "%s released to automatic." % latest.person_name
 				return
 			var station = sim.stations[sid]
-			if _pinned_count(sim, sid) >= station.spots:
+			if sim.places(sid) == 0:
+				result["reason"] = "It runs by itself: nobody works there."
+				return
+			if _pinned_count(sim, sid) >= sim.places(sid):
 				result["reason"] = "Every spot here is taken."
 				return
 			var pick = null
@@ -845,17 +851,19 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	var stations := 0
 	var counts: Dictionary = sim.job_board.town_counts() # nobody moves before all is counted
 	for sid in sim.machine_ids():
-		var station = sim.stations[sid]
+		if sim.places(sid) == 0:
+			continue # it needs nobody, and nobody brings it anything
+		var crewed: Array = sim.crew_lines(sid)
+		var station = crewed[0]
 		stations += 1
-		if sim.lines(sid).all(func(line): return sim.job_board.limit_reached(line, counts)):
+		if crewed.all(func(line): return sim.job_board.limit_reached(line, counts)):
 			continue
 		var taken := 0
 		for w in sim.workers:
 			if w.workplace == sid:
 				taken += 1
 		# A machine that runs itself keeps nobody busy: level 2 is worth one helper, level 3 none.
-		var wanted := int(station.spots) if station.base_auto <= 0.0 else (1 if station.own_rate() < 1.0 else 0)
-		wanted = mini(wanted, 1)
+		var wanted := 1 if station.base_auto <= 0.0 or station.own_rate() < 1.0 else 0
 		maker_spots += maxi(0, wanted - taken)
 		more_spots += maxi(0, int(station.spots) - maxi(wanted, taken))
 	var open_sites: int = mini(sim.site_ids().size(), 2)
@@ -865,6 +873,9 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	var gatherers: int = mini(maxi(1, gatherers_needed(sim, false)), left_count)
 	if maker_spots + open_sites > 0:
 		gatherers = mini(gatherers, ceili(float(left_count) * 0.4))
+	elif more_spots > 0:
+		# Machines that go on alone want hands and goods too: never the whole town in the woods.
+		gatherers = mini(gatherers, ceili(float(left_count) * 0.6))
 	left_count -= gatherers
 	# The first Maker comes before the Hauler: Makers fetch for themselves when nobody else does.
 	var makers: int = mini(mini(1, maker_spots + open_sites), left_count)
@@ -874,13 +885,16 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	var next_makers: int = mini(maker_spots + open_sites - makers, left_count)
 	makers += next_makers
 	left_count -= next_makers
-	var savers: int = mini(gatherers_needed(sim, true), left_count)
+	var to_save := gatherers_needed(sim, true)
+	var savers: int = mini(to_save, left_count)
 	left_count -= savers
 	var more_haulers: int = (maxi(1, int(round(float(carry_places) / 4.0))) - haulers) if carry_places > 0 else 0
 	more_haulers = mini(maxi(0, more_haulers), left_count)
 	haulers += more_haulers
 	left_count -= more_haulers
-	makers += mini(more_spots, left_count - left_count / 4)
+	# A quarter of them still gathers, unless the yards bring in all the town needs.
+	var stay: int = left_count / 4 if to_save > 0 or gatherers_needed(sim, false) > 0 else 0
+	makers += mini(more_spots, left_count - stay)
 	var quota := {"maker": makers, "hauler": haulers}
 	var plan := {}
 	var left: Array = people.duplicate()
@@ -920,6 +934,8 @@ static func gatherers_needed(sim, saving: bool) -> int:
 	var total := 0.0
 	for kind in board.RAW:
 		var daily: float = float(board.raw_shortfall(kind, need, true)) / maxf(0.5, board.stock_days) if saving else board.use_per_day(kind)
+		# What the yards bring in nobody has to fetch: first for what is used, the rest is saved.
+		daily -= maxf(0.0, sim.made_alone(kind) - (board.use_per_day(kind) if saving else 0.0))
 		if daily > 0.0:
 			total += daily / gather_yield(sim, kind)
 	return int(ceil(total - 0.000001))

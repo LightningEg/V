@@ -10,9 +10,10 @@ const HOUSES_FIRST_LINE := "Saving after houses are stocked"
 ## What comes from what (owner, 2026-12-23: "group the production chain together, here is what planks evolve, here is
 ## the scrap"): each raw good, what it becomes, and the buildings on that way, first step first.
 const CHAINS := [
-	{"raw": "wood", "goods": ["planks", "furniture", "fuel", "bricks"], "buildings": ["sawmill", "kiln"]},
-	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["ammo_bench", "smelter", "workshop", "electronics_lab"]},
-	{"raw": "water", "goods": ["food", "bread", "medicine"], "buildings": ["well", "farm", "herb_garden"]},
+	{"raw": "wood", "goods": ["planks", "furniture", "fuel", "bricks"], "buildings": ["lumber_yard", "sawmill", "kiln"]},
+	{"raw": "scrap", "goods": ["ammo", "metal", "tools", "steel", "components", "gun_parts"], "buildings": ["scrap_yard", "ammo_bench", "smelter", "workshop", "electronics_lab"]},
+	{"raw": "food", "goods": ["bread"], "buildings": ["farm"]},
+	{"raw": "water", "goods": ["medicine"], "buildings": ["well", "herb_garden"]},
 	{"raw": "stone", "goods": [], "buildings": ["quarry"]},
 	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom"]},
 ]
@@ -32,6 +33,17 @@ static func chain_of(good: String) -> int:
 		if CHAINS[i]["raw"] == good or CHAINS[i]["goods"].has(good):
 			return i
 	return CHAINS.size()
+
+## A yard rests although its own good is not at its amount: raw goods together take no more of the store.
+static func crowded(sim, st) -> bool:
+	return not st.paused and not st.alone.is_empty() and sim.job_board.stock_room(str(st.recipe_out.keys()[0])) > 0 and sim.job_board.limit_reached(st)
+
+## The building that brings in a good by itself, with no goods and nobody there ("" = none does).
+static func yard_for(content: Dictionary, good: String) -> String:
+	for r in content["recipes"]["recipes"]:
+		if r.has("alone") and r["outputs"].has(good):
+			return building_for_station(content, str(r["station"]))
+	return ""
 
 const GATHERED := {"wood": "trees", "scrap": "scrap piles", "food": "berry bushes"}
 
@@ -61,6 +73,8 @@ static func limit_words(sim, good: String, content: Dictionary = {}) -> String:
 		return "no limit of %s" % name
 	if not board.is_auto(good):
 		return "your limit of %d %s" % [limit, name]
+	if board.RAW.has(good):
+		return "%d %s, its share of storage" % [limit, name]
 	return "the auto limit of %d %s (%s days of use)" % [limit, name, str(snappedf(board.stock_days, 0.1)).trim_suffix(".0")]
 
 ## The building that hosts a station kind ("" if none).
@@ -250,6 +264,8 @@ static func station_reason(sim, st) -> String:
 			return "Waiting for inputs"
 		"stock_reached":
 			var limit_product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""
+			if crowded(sim, st):
+				return "Resting: the rest of storage is kept for other goods"
 			return "Resting: %d %s stored. For more: Keep + under More" % [sim.inventory.stock_of(limit_product), good_name(content, limit_product).to_lower()]
 		"output_full":
 			var product := str(st.recipe_out.keys()[0]) if not st.recipe_out.is_empty() else ""

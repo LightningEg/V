@@ -6,6 +6,8 @@ extends RefCounted
 ## A production station: input buffer, output buffer, 1-3 operator spots, a recipe.
 ## Level 1 works only while operated (an NPC operator or the hero standing at it). From level 2 the machine
 ## also runs by itself (owner, 2026-12-22): `auto_rate` counts as that many Makers, and people add to it.
+## A line that only brings in a raw good (wood, scrap, food, water, stone, flax) needs no goods and no people from
+## level 1 on (owner, 2026-12-23): it has no places, its recipe's `alone` says what it is worth at each level.
 ## It always needs its inputs present and room for the output. Output is the number of work cycles
 ## performed. States are facts, never auto-fixed.
 const Content = preload("res://scripts/core/content.gd")
@@ -28,7 +30,10 @@ var footprint := Rect2()
 var spots := 1
 ## How many Makers this machine is worth with nobody there (0, 0.5, 1). From the building's level.
 var base_auto := 0.0
-## The same with the skills Self-starters and Big works. Ask base_auto for "is it a level 2 machine".
+## The building's level, and what the recipe is worth alone at each level ([] = it needs people).
+var level_now := 1
+var alone: Array = []
+## The same with the skills Self-starters and Big works. Ask base_auto for "does it go on without people".
 var auto_rate := 0.0
 ## Some level of this building runs by itself (only those get the skill rates).
 var can_run_alone := false
@@ -81,7 +86,8 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 	var spec: Dictionary = settlement.spec(building["kind"])
 	if spec.is_empty() or not spec.has("station"):
 		return null
-	var level: Dictionary = settlement.level_spec(building["kind"], int(building.get("level", 1)))
+	var number := int(building.get("level", 1))
+	var level: Dictionary = settlement.level_spec(building["kind"], number)
 	var chosen: String = recipe_id if not recipe_id.is_empty() and spec["recipes"].has(recipe_id) else str(spec["recipes"][0])
 	var recipe: Dictionary = Content.recipe(config["content"], chosen)
 	var station = load("res://scripts/sim/sim_station.gd").new()
@@ -90,7 +96,8 @@ static func for_building(config: Dictionary, settlement, building: Dictionary, r
 		station.line_of = station.id
 		station.id += LINE_MARK + chosen
 	station.footprint = building["rect"]
-	station.can_run_alone = spec["levels"].any(func(row): return float(row.get("auto", 0.0)) > 0.0)
+	station.can_run_alone = recipe.has("alone") or spec["levels"].any(func(row): return float(row.get("auto", 0.0)) > 0.0)
+	station.apply_level(level, number)
 	return station
 
 ## The id of the machine this line belongs to (its own for the first line).
@@ -115,7 +122,7 @@ func set_skills(self_starters: bool, big_works: bool, careful_work: bool, fine_w
 func _refresh_auto() -> void:
 	auto_rate = base_auto
 	if can_run_alone:
-		auto_rate += (EARLY_RATE if early and base_auto <= 0.0 else 0.0) + (MASS_RATE if mass else 0.0)
+		auto_rate += (EARLY_RATE if early and level_now == 1 and alone.is_empty() else 0.0) + (MASS_RATE if mass else 0.0)
 
 func set_part(id: String, rule: Dictionary) -> void:
 	part = id
@@ -146,6 +153,7 @@ func configure(station_id: String, building_kind: String, building_anchor: Vecto
 	recipe_id = str(recipe["id"])
 	min_tier = str(recipe.get("min_tier", "survivors"))
 	work_seconds = float(recipe["work_seconds"])
+	alone = recipe.get("alone", [])
 	recipe_in = {}
 	recipe_out = {}
 	input = {}
@@ -180,12 +188,19 @@ func replace_recipe(recipe: Dictionary) -> void:
 		recipe_out[good] = int(recipe["outputs"][good])
 
 ## Upgrade (or initial) level data. Buffers and spots only ever grow, contents are kept.
-func apply_level(level: Dictionary) -> void:
-	spots = int(level["spots"])
+func apply_level(level: Dictionary, number: int = 0) -> void:
+	level_now = number if number > 0 else level_now
+	spots = int(level["spots"]) if alone.is_empty() else 0
 	input_capacity = int(level["input_capacity"])
 	output_capacity = int(level["output_capacity"])
-	base_auto = float(level.get("auto", 0.0))
+	base_auto = float(level.get("auto", 0.0)) if alone.is_empty() else float(alone[clampi(level_now, 1, alone.size()) - 1])
 	_refresh_auto()
+	_never_waits()
+
+## A line that runs alone waits for nobody and for nothing: a new one, and one from an older save, is at work.
+func _never_waits() -> void:
+	if not alone.is_empty() and state in ["no_operator", "waiting_input"]:
+		state = "working"
 
 ## Share of the input buffer one good may fill, so a multi-input recipe can never be
 ## starved by one good filling the whole buffer.
@@ -378,4 +393,5 @@ func restore(data: Dictionary) -> bool:
 	else:
 		for good in recipe_out:
 			produced[good] = cycles * int(recipe_out[good])
+	_never_waits()
 	return true
