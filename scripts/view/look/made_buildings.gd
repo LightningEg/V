@@ -9,12 +9,16 @@ extends RefCounted
 ##   k      the building: vertex colours, one mesh however many parts
 ##   glow   always bright: embers, lamps, screens (small and few)
 ##   panes  windows: dark by day, all lit together at dusk (colour is ignored)
+## Rounded style (2026-12-23): round_kit.gd adds soft boxes, logs, wheels, roofs and heaps to the same kits.
+## See buildings/lumber_yard.gd; up to about 6000 triangles.
 ## Returns {"height": top of the roof,
 ##   "smoke": Vector3 where smoke leaves (optional), "work": Vector3 where people work, chips and sparks fly (optional),
-##   "spin": {"kit": MeshKit, "at": Vector3 pivot, "axis": Vector3, "speed": radians a second} (optional; the kit is
-##   built around its own origin and turns only while the machine works),
+##   "spin": {"kit": MeshKit, "at": Vector3 pivot, "axis": Vector3, "speed": radians a second,
+##   "swing": radians to each side (optional: to and fro like a crane, not round)} (optional; the kit is built around
+##   its own origin and turns only while the machine works),
 ##   "gun": {"kit": MeshKit, "at": Vector3 pivot, "long": metres to the muzzle} (optional; shoots toward its +Z and is
-##   turned by world_combat.gd), "nozzle": height where flames start, "stand": where a shooter stands (optional)}.
+##   turned by world_combat.gd), "nozzle": height where flames start, "stand": where a shooter stands (optional),
+##   "flag": Vector3 where the pennants of levels 4 and 5 are planted (optional)}.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const TownLook := preload("res://scripts/view/look/town_look.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
@@ -40,6 +44,8 @@ const SCRIPTS := {
 	"guard_tower": preload("res://scripts/view/look/buildings/guard_tower.gd"),
 	"fire_tower": preload("res://scripts/view/look/buildings/fire_tower.gd"),
 	"cannon_tower": preload("res://scripts/view/look/buildings/cannon_tower.gd"),
+	"lumber_yard": preload("res://scripts/view/look/buildings/lumber_yard.gd"),
+	"scrap_yard": preload("res://scripts/view/look/buildings/scrap_yard.gd"),
 }
 ## The plot of n cells is a little smaller than n * 2 m (settlement footprints leave a gap).
 const CELL := 2.0

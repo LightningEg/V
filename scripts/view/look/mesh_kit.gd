@@ -2,12 +2,21 @@ extends RefCounted
 ## MESH KIT: builds one vertex-coloured low-poly mesh from many simple parts (boxes, prisms, cylinders,
 ## cones), each placed by a Transform3D. One mesh means one draw call however many parts. Flat shading:
 ## triangles are not indexed, so generate_normals() gives every face its own normal. View only.
+## Rounded parts (round_kit.gd) go into the same mesh: they bring their own normals, so they stay smooth.
 ## Usage: var kit := MeshKit.new(); kit.box(xform, color); ...; var mesh := kit.commit()
 
 var st := SurfaceTool.new()
 var count := 0
 ## Everything added is put through this first: a part can be made smaller and lifted onto another.
 var frame := Transform3D.IDENTITY
+## Rounded parts are a little darker near the ground, as if standing in their own shade. A part built round its own
+## origin (a wheel, a crane arm) has no ground: set this to false.
+var grounded := true
+## The rounded parts, with shared corners (see round_kit.gd).
+var _points := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+var _corners := PackedInt32Array()
 
 func _init() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -104,9 +113,36 @@ func log_x(center: Vector3, radius: float, length: float, color: Color, yaw: flo
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.5)
 	cylinder(Transform3D(b, center), radius, radius, length, color, 6)
 
+## Adds one rounded part: points with their own normals and colours, three corners a face, already in place.
+func smooth(points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, corners: PackedInt32Array) -> void:
+	var first := _points.size()
+	_points.append_array(points)
+	_normals.append_array(normals)
+	_colors.append_array(colors)
+	for i in corners:
+		_corners.append(first + i)
+	count += 1
+
 func commit() -> ArrayMesh:
 	st.generate_normals()
-	return st.commit()
+	if _corners.is_empty():
+		return st.commit()
+	# Flat and rounded parts together in one surface: still one draw call.
+	var flat := st.commit_to_arrays()
+	if flat[Mesh.ARRAY_VERTEX] != null:
+		var points: PackedVector3Array = flat[Mesh.ARRAY_VERTEX]
+		var corners := PackedInt32Array(range(points.size()))
+		smooth(points, flat[Mesh.ARRAY_NORMAL], flat[Mesh.ARRAY_COLOR], corners)
+		count -= 1
+	var all: Array = []
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX] = _points
+	all[Mesh.ARRAY_NORMAL] = _normals
+	all[Mesh.ARRAY_COLOR] = _colors
+	all[Mesh.ARRAY_INDEX] = _corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+	return mesh
 
 ## A MeshInstance3D for the kit's mesh with the shared material (or the glow material).
 func instance(node_name: String, glow: bool = false) -> MeshInstance3D:
