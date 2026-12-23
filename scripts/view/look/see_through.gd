@@ -122,5 +122,6 @@ static func _copy(from: Material) -> Material:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS # no layers showing through each other
 		m.albedo_color.a = ALPHA
+		m.render_priority = 3 # after the danger rings on the ground, or it would cut a hole into them
 		_copies[from] = m
 	return _copies[from]

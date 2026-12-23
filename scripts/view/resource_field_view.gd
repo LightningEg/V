@@ -139,6 +139,7 @@ func _ghost(id: String) -> MeshInstance3D:
 		mat.roughness = 1.0
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		mat.render_priority = 3 # after the danger rings on the ground, or it would cut a hole into them
 		node.material_override = mat
 		add_child(node)
 	var trunk: Transform3D = _where[id][0][2]
