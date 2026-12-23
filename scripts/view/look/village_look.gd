@@ -22,6 +22,15 @@ static func build(village: Node3D, id: String, c: Vector3, post: Vector3) -> voi
 			_greenrow(k, g, c)
 		"ashforge":
 			_ashforge(k, g, c)
+		"stonewatch":
+			_ashforge(k, g, c)
+			_towers(k, g, c, Color("#8d8a80"), 1)
+		"highfort":
+			_ashforge(k, g, c)
+			_towers(k, g, c, Color("#76767a"), 4)
+		"lastport":
+			_timberhold(k, g, c)
+			_towers(k, g, c, Color("#a06a3c"), 2)
 		_:
 			_greenrow(k, g, c)
 	_stall(k, id, post)
@@ -30,6 +39,16 @@ static func build(village: Node3D, id: String, c: Vector3, post: Vector3) -> voi
 	village.add_child(body)
 	if g.count > 0:
 		village.add_child(g.instance("VillageGlow", true))
+
+## The towns in the rim keep watch: round towers at the corners with a light on top and a banner.
+static func _towers(k, g, c: Vector3, color: Color, many: int) -> void:
+	for i in many:
+		var at: Vector3 = c + [Vector3(-3.4, 0, -3.4), Vector3(3.4, 0, -3.4), Vector3(-3.4, 0, 3.2), Vector3(3.4, 0, 3.2)][i]
+		k.cylinder(Transform3D(Basis(), at + Vector3(0, 1.7, 0)), 0.85, 0.7, 3.4, color, 9)
+		k.cylinder(Transform3D(Basis(), at + Vector3(0, 3.55, 0)), 0.95, 0.95, 0.4, color.darkened(0.2), 9)
+		k.cylinder(Transform3D(Basis(), at + Vector3(0, 4.4, 0)), 1.05, 0.05, 0.9, Color("#7c3b33"), 9)
+		g.block(at + Vector3(0, 3.0, 0.76), Vector3(0.24, 0.34, 0.05), Color("#ffc870"))
+		k.block(at + Vector3(0.62, 2.1, 0.62), Vector3(0.5, 1.1, 0.05), Color("#c9a24a"), 0.7)
 
 # --- Timberhold: logs and timber ---------------------------------------------------------------------------
 
@@ -146,7 +165,7 @@ static func _ashforge(k, g, c: Vector3) -> void:
 # --- The stall, styled per village, with its goods on display ------------------------------------------------
 
 static func _stall(k, id: String, post: Vector3) -> void:
-	var stripes := {"timberhold": [Color("#4f6b4a"), Color("#3f5a3c")], "greenrow": [Color("#efe6cf"), Color("#6f9a5e")], "ashforge": [Color("#efe6cf"), Color("#a0522d")]}
+	var stripes := {"timberhold": [Color("#4f6b4a"), Color("#3f5a3c")], "greenrow": [Color("#efe6cf"), Color("#6f9a5e")], "ashforge": [Color("#efe6cf"), Color("#a0522d")], "stonewatch": [Color("#cfc8b4"), Color("#5f6f80")], "highfort": [Color("#d6b04a"), Color("#7c3b33")], "lastport": [Color("#e6dfc4"), Color("#2f5f74")]}
 	var cols: Array = stripes.get(id, stripes["greenrow"])
 	var base := post + Vector3(0, 0, -0.9)
 	k.block(base + Vector3(0, 0.45, 0), Vector3(1.8, 0.9, 0.8), Color("#6b5038"))

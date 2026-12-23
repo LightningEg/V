@@ -31,6 +31,7 @@ const TradePost=preload("res://scripts/sim/sim_trade_post.gd")
 const Army=preload("res://scripts/sim/sim_army.gd")
 const Expeditions=preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer=preload("res://scripts/sim/sim_dealer.gd")
+const Roads=preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff=preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions=preload("res://scripts/sim/sim_ambitions.gd")
 const Carts=preload("res://scripts/sim/sim_carts.gd")
@@ -112,6 +113,9 @@ static func capture(world) -> Dictionary:
 	var run_land: Dictionary=world.sim.land.snapshot()
 	if not run_land.is_empty():
 		data["run_land"]=run_land
+	var roads: Dictionary=world.sim.roads.snapshot()
+	if not roads.is_empty():
+		data["roads"]=roads
 	var trips: Dictionary=world.sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
@@ -242,9 +246,9 @@ static func valid_time_in(value: Variant) -> bool:
 	return true
 
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
-## 4 more, and a Trader with Great packs up to 64. (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+## 4 more, and a Trader with every skill for it far more (sim_neighbors MAX_PACK). (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
 const MAX_JOB_UNITS := 1000
-const MAX_CARGO := 64
+const MAX_CARGO := Neighbors.MAX_PACK
 
 ## A saved job is empty, or a well-formed transport/operate record naming known stations.
 static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: Array=[]) -> bool:
@@ -984,10 +988,14 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	ground.restore(data.get("run_land",{}))
 	var town:=Settlement.new(stock,cfg,ground)
 	town.trust_repeat=repeat
+	# Skills make every store hold more; what the stores may hold is checked below. (Checked in full further down.)
+	if data.has("skills") and Skills.valid_data(data["skills"],cfg["content"]):
+		town.store_factor=Skills.saved_store(data["skills"],cfg["content"])
 	var site_records: Variant=data.get("sites",[]) if source_schema>=7 else []
+	_widen_valley(data,cfg)
 	# Phase A fog (optional; older saves had no valley, so nothing outside the town is revealed).
 	var fog: Variant=data.get("fog",[])
-	if not fog is Array or fog.size()>36:
+	if not fog is Array or fog.size()>Valley.all_sections().size():
 		return {}
 	for section in fog:
 		if not section is Vector2i or not Valley.valid_section(section) or Valley.is_home(section):
@@ -1017,6 +1025,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 		_migrate_v21(neighbor_record,fog)
 	if source_schema<22 and not _migrate_v22(data,neighbor_record,neighbor_data):
 		return {}
+	_add_far_towns(data,neighbor_record,cfg)
 	data["neighbors"]=neighbor_record
 	# V2 (schema 26): frontier, Market lists, army, expeditions and automatic jobs. Older saves start
 	# with none of them (and manual jobs, as they were played).
@@ -1043,7 +1052,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	# owned land) and one group on "guard".
 	var nest_record: Variant=data.get("nests",null)
 	if nest_record!=null:
-		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"])):
+		if not Nests.valid_data(nest_record,cfg["content"]["nests"],int(cfg["combat"]["walker_hp"]),cfg["content"]["combat"]["enemies"]):
 			return {}
 		for row in nest_record["nests"]:
 			if (not row["cleared"] and town.owned.has(row["section"])) or Neighbors.sections_of(neighbor_record).values().has(row["section"]):
@@ -1068,7 +1077,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
 	# Phase 3 E6: the HQ holds more from Settlers on; size it before holder stock is restored.
-	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"])))
+	stock.set_holder_capacity(Ledger.HQ_ID,Housing.hq_capacity(cfg,str(housing_data["tier"]),town.store_factor))
 	var night_data: Variant=data.get("daynight",DayNight.default_data(town))
 	if not DayNight.valid_data(night_data,town):
 		return {}
@@ -1105,7 +1114,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Skills.valid_data(data["skills"],cfg["content"]):
 		return {}
 	gd["traits"]=gear.traits.duplicate()
-	gear.extra_slots=Skills.saved_slots(data["skills"])
+	gear.extra_slots=Skills.saved_slots(data["skills"],cfg["content"])
 	if not gear.equip_bag(gd["bag"]) or not gear.equip_weapon(gd["weapon"]) or not gear.equip_armor(gd["armored"]):
 		return {}
 	gear.extra_locker=Army.locker_room(town)
@@ -1152,7 +1161,7 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	stock._deposited=ld["deposited"].duplicate()
 	var faction:=Economy.new(stock,cfg)
 	var fd: Dictionary=data["faction"]
-	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,35) or fd["stage"]!=town.owned.size()-1:
+	if not integer(fd.get("recruited"),int(cfg["workers"]["initial"]),100000) or not integer(fd.get("stage"),0,Valley.all_sections().size()-1) or fd["stage"]!=town.owned.size()-1:
 		return {}
 	if not fd.get("assigned") is bool or not fd.get("assignments") is Dictionary:
 		return {}
@@ -1271,6 +1280,8 @@ static func decode(data: Dictionary,cfg: Dictionary,repeat: bool=false) -> Dicti
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
+		return {}
+	if not Roads.valid_data(data.get("roads",{}),neighbor_record["places"],cfg["content"]["combat"]["enemies"]):
 		return {}
 	if not Carts.valid_data(data.get("carts"),stock):
 		return {}
@@ -1425,6 +1436,95 @@ static func has_checkpoint_files(path: String) -> bool:
 		if FileAccess.file_exists(path+suffix):
 			return true
 	return false
+
+## The valley grew by one ring (2026-12-23), so land of the frontier that an older game knew beyond the edge is walkable
+## now. What was scouted there is seen, what was cleared has no nest, a holding is paid back with what waited on it.
+## `data` is a copy whenever there is something to move. Anything odd is left for the checks that follow.
+## Towns in the rim (2026-12-23) for a game from before them: on land nobody owns, with no nest and nobody on it.
+static func _add_far_towns(data: Dictionary,neighbors: Dictionary,cfg: Dictionary) -> void:
+	var taken: Array=[]
+	for s in data.get("land",[]) if data.get("land") is Array else []:
+		if s is Vector2i:
+			for y in range(-1,2):
+				for x in range(-1,2):
+					taken.append(s+Vector2i(x,y))
+	if data.get("nests") is Dictionary and data["nests"].get("nests") is Array:
+		for row in data["nests"]["nests"]:
+			if row is Dictionary and row.get("section") is Vector2i:
+				taken.append(row["section"])
+	var run_land: Variant=data.get("run_land",{})
+	if run_land is Dictionary and run_land.get("places") is Array:
+		for place in run_land["places"]:
+			if place is Dictionary and place.get("cell") is Vector2i:
+				taken.append(Vector2i(floori(place["cell"].x/8.0),floori(place["cell"].y/8.0)))
+	var there: Array=data["workers"].duplicate() if data.get("workers") is Array else []
+	there.append(data.get("player",{}))
+	for row in there:
+		if row is Dictionary and row.get("position") is Vector3 and row["position"].is_finite():
+			taken.append(Valley.section_at(row["position"]))
+	Neighbors.add_far(neighbors,cfg["content"]["neighbors"],cfg["content"]["trade"],taken)
+
+static func _widen_valley(data: Dictionary,cfg: Dictionary) -> void:
+	var v2: Variant=data.get("v2")
+	if not v2 is Dictionary or not v2.get("frontier") is Dictionary or not data.get("fog",[]) is Array or not data.get("neighbors") is Dictionary:
+		return
+	var record: Dictionary=v2["frontier"]
+	var inner:=func(s): return s is Vector2i and Valley.valid_section(s)
+	for key in ["scouted","cleared","looted","holdings"]:
+		if not record.get(key) is Array:
+			return
+	if not ["scouted","cleared","looted","holdings"].any(func(key): return record[key].any(inner)):
+		return
+	record=record.duplicate(true)
+	var neighbors: Dictionary=data["neighbors"].duplicate(true)
+	var fog: Array=data.get("fog",[]).duplicate()
+	var quiet: Array=[]
+	for key in ["scouted","cleared","holdings"]:
+		for s in record[key]:
+			if inner.call(s) and not Valley.is_home(s) and not fog.has(s):
+				fog.append(s)
+			if key!="scouted" and inner.call(s) and not quiet.has(s):
+				quiet.append(s)
+	var claims: Dictionary=cfg["content"]["trade"]["claims"]
+	var gone: Array=record["holdings"].filter(inner)
+	for i in gone.size():
+		if neighbors.get("coins") is int:
+			neighbors["coins"]+=int(claims["holding_coins"])+int(claims["holding_step"])*(record["holdings"].size()-1-i)
+		var id:=Frontier.holding_id(gone[i])
+		var stock: Variant=record.get("held",{}).get(id,{}) if record.get("held",{}) is Dictionary else {}
+		if stock is Dictionary and record.get("pending") is Dictionary:
+			for good in stock:
+				if stock[good] is int:
+					record["pending"][good]=int(record["pending"].get(good,0))+int(stock[good])
+			record["held"].erase(id)
+	for key in ["scouted","cleared","looted","holdings"]:
+		record[key]=record[key].filter(func(s): return not inner.call(s))
+	# Nobody drives to a holding any more that is land like any other now.
+	var ids: Array=gone.map(func(s): return Frontier.holding_id(s))
+	if not ids.is_empty() and neighbors.get("routes",[]) is Array:
+		for route in neighbors.get("routes",[]):
+			if route is Dictionary and route.get("stops") is Array:
+				route["stops"]=route["stops"].filter(func(st): return not st is Dictionary or not ids.has(str(st.get("village",""))))
+	v2=v2.duplicate(true)
+	v2["frontier"]=record
+	# A route with nowhere left to go ends, and its escorts are free.
+	for route in neighbors.get("routes",[]).duplicate() if neighbors.get("routes",[]) is Array else []:
+		if not route is Dictionary or not route.get("stops") is Array or route["stops"].size()!=2 or ids.is_empty():
+			continue
+		neighbors["routes"].erase(route)
+		if v2.get("post") is Dictionary and v2["post"].get("escorts") is Dictionary:
+			v2["post"]["escorts"].erase(route.get("id"))
+		if v2.get("army") is Dictionary and v2["army"].get("fighters") is Array:
+			for f in v2["army"]["fighters"]:
+				if f is Dictionary and str(f.get("task",""))=="route:%s" % str(route.get("id")):
+					f["task"]=""
+					f["state"]="ready"
+	data["v2"]=v2
+	data["neighbors"]=neighbors
+	data["fog"]=fog
+	if data.get("nests") is Dictionary and not data["nests"].get("rim",false):
+		data["nests"]=data["nests"].duplicate(true)
+		data["nests"]["quiet"]=quiet
 
 ## V2 records are checked here before anything is restored (the sim restores them after the layout).
 static func _valid_v2(record: Variant,cfg: Dictionary) -> bool:

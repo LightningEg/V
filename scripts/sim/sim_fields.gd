@@ -49,7 +49,7 @@ var cut: Dictionary = {}
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
 var revision := 0
-## Every cell where something stands, over the whole valley (settlement.node_cells leaves out the west of it).
+## Every cell where something stands, used up or not (settlement.node_cells: only what still holds something).
 var grown := {}
 
 func configure(world) -> void:
@@ -80,14 +80,20 @@ func generate(seed_value: int) -> void:
 	revision += 1
 	generate_valley(seed_value)
 
-## Phase A: resource nodes in the 27 outer sections, by section type (Valley.MIX). A separate
-## seeded stream, so the home town's nodes are exactly what they were before the valley.
+## Phase A: resource nodes in the outer sections, by section type (Valley.MIX). A separate seeded stream, so the
+## home town's nodes are exactly what they were before the valley; and one more for the 28 lands that came later,
+## which an older game gets when it is loaded.
 func generate_valley(seed_value: int) -> void:
+	_fill(seed_value, "valley", Valley.old_sections().filter(func(s): return not Valley.is_home(s)))
+	generate_rim(seed_value)
+
+func generate_rim(seed_value: int) -> void:
+	_fill(seed_value, "rim", Valley.new_sections())
+
+func _fill(seed_value: int, stream: String, sections: Array) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([seed_value, "valley"])
-	for section in Valley.all_sections():
-		if Valley.is_home(section):
-			continue
+	rng.seed = hash([seed_value, stream])
+	for section in sections:
 		for kind in KINDS:
 			_scatter(rng, [section], kind, int(sim.settlement.land.mix(section).get(kind, 0)), "v")
 	revision += 1
@@ -573,8 +579,7 @@ func _sync_blocking() -> void:
 		var cell: Vector2i = sim.settlement.cell_at(nodes[id]["point"])
 		grown[cell] = true
 		if int(nodes[id]["units"]) > 0:
-			if cell.x >= 0:
-				cells[cell] = str(nodes[id]["kind"])
+			cells[cell] = str(nodes[id]["kind"])
 	sim.settlement.node_cells = cells
 
 # --- facts --------------------------------------------------------------------------
@@ -605,6 +610,9 @@ func rows() -> Array:
 	return out
 
 # --- save --------------------------------------------------------------------------
+## "rim": the lands around the old valley have their trees and piles; a save without it gets them when it is loaded.
+const MOST := 1600
+
 func snapshot() -> Dictionary:
 	var list: Array = []
 	for id in order:
@@ -614,7 +622,7 @@ func snapshot() -> Dictionary:
 	for id in order:
 		if int(nodes[id].get("group", 0)) > 0:
 			groups[id] = int(nodes[id]["group"])
-	return {"cut": cut.keys().filter(func(id): return nodes.has(id) and int(nodes[id]["units"]) > 0), "nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups}
+	return {"cut": cut.keys().filter(func(id): return nodes.has(id) and int(nodes[id]["units"]) > 0), "nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups, "rim": true}
 
 ## Saves before Phase 3 hold the WO-06 field amounts (a dictionary of ints): accepted, and the
 ## map is generated fresh for them.
@@ -628,22 +636,24 @@ func valid_data(data: Variant) -> bool:
 			if not id is String or not data[id] is int or int(data[id]) < 0:
 				return false
 		return true
-	if not data["nodes"] is Array or data["nodes"].size() > 700 or not data.get("spawned", 0) is int or int(data.get("spawned", 0)) < 0:
+	if not data["nodes"] is Array or data["nodes"].size() > MOST or not data.get("spawned", 0) is int or int(data.get("spawned", 0)) < 0:
 		return false
 	# Optional (trees move): pending sprouts and the sprout id counter; older saves have neither.
+	if not data.get("rim", true) is bool:
+		return false
 	var sprouts: Variant = data.get("replant", [])
 	if not sprouts is Array or sprouts.size() > 200 or not sprouts.all(func(d): return d is int and int(d) >= 0 and int(d) <= 30):
 		return false
 	if not data.get("planted", 0) is int or int(data.get("planted", 0)) < 0:
 		return false
 	var again: Variant = data.get("wild", [])
-	if not again is Array or again.size() > 700 or not again.all(func(r): return r is Array and r.size() == 4 and r[0] in KINDS and r[1] is int and r[2] is int and r[3] is int and r[3] >= 0 and r[3] <= 200 and Valley.all_sections().has(Vector2i(r[1], r[2]))):
+	if not again is Array or again.size() > MOST or not again.all(func(r): return r is Array and r.size() == 4 and r[0] in KINDS and r[1] is int and r[2] is int and r[3] is int and r[3] >= 0 and r[3] <= 200 and Valley.all_sections().has(Vector2i(r[1], r[2]))):
 		return false
 	var together: Variant = data.get("groups", {})
-	if not together is Dictionary or together.size() > 700 or not together.keys().all(func(id): return id is String and together[id] is int and together[id] > 0):
+	if not together is Dictionary or together.size() > MOST or not together.keys().all(func(id): return id is String and together[id] is int and together[id] > 0):
 		return false
 	var cuts: Variant = data.get("cut", [])
-	if not cuts is Array or cuts.size() > 700 or not cuts.all(func(id): return id is String):
+	if not cuts is Array or cuts.size() > MOST or not cuts.all(func(id): return id is String):
 		return false
 	var seen := {}
 	for row in data["nodes"]:
@@ -690,4 +700,6 @@ func restore(data: Dictionary) -> bool:
 	# A save from before the valley has no valley nodes: grow them now (seeded, so the same each load).
 	if not order.any(func(id): return is_valley_node(str(id))):
 		generate_valley(sim.seed_value)
+	elif not data.get("rim", false):
+		generate_rim(sim.seed_value)
 	return true

@@ -2,7 +2,8 @@ extends Control
 ## Stage 2 (one map, master 6.11): the overview camera is the town map. While the Map is open this layer
 ## draws over the world, per valley section, through camera.unproject_position: your land tinted, a plus on
 ## land you can claim next (bright when every step is met), fog dark, the good a section gives in its corner,
-## a skull with the count on uncleared nests you have seen, a flag on villages, a glass on open finds, a box with
+## one to three skulls for how dangerous land is, a nest sign with the count on uncleared nests you have seen,
+## a flag on villages, a glass on open finds, a box with
 ## a soft ring (about a 30 s round trip) on each store, the hero, and Guards that follow you. The signs are
 ## explained in a strip at the bottom. A view only: taps go through to the world (world_map.gd).
 const Valley = preload("res://scripts/core/valley.gd")
@@ -15,8 +16,8 @@ const Hubs = preload("res://scripts/sim/sim_hubs.gd")
 ## Stage 3 (M4-11/M4-12): claimable land outside every hub ring gets a soft amber edge.
 const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
-const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["skull", "Nest"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"]]
-const RING := {"plus": Color("#e6cf8c"), "flag": Color("#f1dca2"), "skull": Color("#ff9a80"), "search": Color("#8fd3ff"), "package": Color("#c9d6c2"), "house": Color("#c9d6c2"), "star": Color("#ffe4a8")}
+const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["shield", "Guards on a road"]]
+const RING := {"shield": Color("#9fe08f"), "plus": Color("#e6cf8c"), "flag": Color("#f1dca2"), "skull": Color("#ff9a80"), "biohazard": Color("#ff9a80"), "search": Color("#8fd3ff"), "package": Color("#c9d6c2"), "house": Color("#c9d6c2"), "star": Color("#ffe4a8")}
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
 const FOG := Color(0.03, 0.05, 0.04, 0.72)
@@ -135,6 +136,21 @@ func _draw_place(town, p: Dictionary) -> void:
 	if side >= 76.0:
 		_text(at + Vector2(0, 27), str(rule["name"]), 14, RING["star"])
 
+## How dangerous a land is: small skulls side by side round the point (here and on the mini map).
+static func draw_skulls(canvas: Control, art: Texture2D, at: Vector2, count: int, side: float) -> void:
+	for i in count:
+		var c := at + Vector2((i - (count - 1) * 0.5) * side * 1.05, 0)
+		canvas.draw_texture_rect(art, Rect2(c + Vector2(1, 1) - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color(0, 0, 0, 0.7))
+		canvas.draw_texture_rect(art, Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, Color("#ff9a80"))
+
+## One to three small skulls in the upper right of a land that is not yours: how dangerous it is there. Also over the fog.
+func _danger(s: Vector2i, r: Rect2) -> void:
+	var count := Valley.depth(s)
+	if count == 0:
+		return
+	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.19, 9.0, 20.0)
+	draw_skulls(self, _picture("skull"), _screen(Vector3(r.end.x - 1.0, 0, r.position.y + 1.0)) + Vector2(-side * 0.53 * count, side * 0.6), count, side)
+
 func _draw() -> void:
 	if world == null or world.camera == null:
 		return
@@ -148,6 +164,7 @@ func _draw() -> void:
 		var centre := _screen(Valley.section_center(s))
 		if not town.is_revealed(s):
 			_fill(quad, FOG)
+			_danger(s, r)
 			continue
 		if town.owned.has(s):
 			if not quad.is_empty():
@@ -155,7 +172,9 @@ func _draw() -> void:
 				var edge := quad.duplicate()
 				edge.append(quad[0])
 				draw_polyline(edge, OWNED_EDGE, 2.0)
-		elif town.adjacent(s):
+		else:
+			_danger(s, r)
+		if town.adjacent(s) and not town.owned.has(s):
 			var can_claim: bool = town.claim_problems(s, world.faction.first_assigned).is_empty()
 			_sign(centre, "plus", can_claim)
 			# Far land wants a hub (master 4.8): a soft amber edge. Hub walk times are lookups in distance
@@ -167,6 +186,8 @@ func _draw() -> void:
 		var icon := holds_icon(town, s)
 		if icon != "":
 			draw_texture_rect(_picture(icon), Rect2(_screen(Vector3(r.position.x + 2.0, 0, r.position.y + 2.0)) - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, 0.85))
+	for id in sim.roads.villages():
+		_draw_road(sim, id)
 	for p in town.land.places:
 		if town.land.on_map(town, p):
 			_draw_place(town, p)
@@ -174,7 +195,7 @@ func _draw() -> void:
 	for nest in sim.nests.nests:
 		if not nest["cleared"] and town.is_revealed(nest["section"]):
 			var there := _screen(nest["center"])
-			_sign(there, "skull")
+			_sign(there, "biohazard")
 			_text(there + Vector2(0, 27), str(sim.nests.alive(nest)), 16, Color("#ffc9b5"))
 	# Villages once found; a glass on the one the wanderer told you about.
 	var nb = sim.neighbors
@@ -184,7 +205,8 @@ func _draw() -> void:
 		var at := _screen(nb.post(id))
 		if nb.found(id):
 			_sign(at, "flag", nb.opened(id))
-			_text(at + Vector2(0, 27), str(nb.def(id)["name"]), 15, RING["flag"])
+			var far := snappedf(nb.pay(id), 0.1)
+			_text(at + Vector2(0, 27), str(nb.def(id)["name"]) + ("  ×%s" % str(far) if far > 1.0 else ""), 15, RING["flag"])
 		elif nb.hint_active() and nb.hint_target() == id:
 			_sign(at, "search")
 	# Open finds (opportunity sites) you can walk to.
@@ -205,6 +227,11 @@ func _draw() -> void:
 		var edge := _screen(p + Vector3(reach, 0, 0))
 		draw_arc(c, c.distance_to(edge), 0.0, TAU, 64, Color(0.9, 0.85, 0.6, 0.22), 2.0, true)
 		_sign(c, "house" if p == Layout.HQ_PAD else "package", true, 12.0)
+	for camp in sim.roads.known():
+		var there := _screen(camp["center"])
+		draw_circle(there, 18.0, Color("#7a2f24"))
+		_sign(there, "swords")
+		_text(there + Vector2(0, 27), str(sim.roads.alive(camp["road"])), 16, Color("#ffc9b5"))
 	# Your guards, and attackers wherever they are.
 	for g in sim.guards.ready():
 		var c := _screen(g.position)
@@ -227,6 +254,37 @@ func _draw() -> void:
 	var hero := _screen(sim.hero.position)
 	draw_circle(hero, 9.0, Color("#101f1b"))
 	draw_circle(hero, 6.5, Color("#fff2cb"))
+
+## A trade road (owner, 2026-12-23: "a map showing an active trading route ... I can assign guards to that line"): a
+## line from HQ to the town. Bright while people trade on it, red while raiders sit there, broken while nobody goes. The
+## shield in its middle says how many Guards walk it up and down; a tap on the line lets you change that (world_map.gd).
+func _draw_road(sim, id: String) -> void:
+	var way: Array = sim.roads.whole(id)
+	if way.size() < 2:
+		return
+	var row: Dictionary = sim.roads.row(id)
+	var line := PackedVector2Array()
+	for p in way:
+		if world.camera.is_position_behind(p):
+			return
+		line.append(_screen(p))
+	var tint := Color("#ff6b5e") if row["closed"] else (Color("#f1c75b") if row["active"] else Color("#f1dca2", 0.75))
+	if row["active"] or row["closed"]:
+		draw_polyline(line, Color(0.05, 0.08, 0.06, 0.8), 8.0, true)
+		draw_polyline(line, tint, 4.5, true)
+	else:
+		for i in range(0, line.size() - 1, 2):
+			draw_line(line[i], line[i + 1], Color(0.05, 0.08, 0.06, 0.7), 6.0, true)
+			draw_line(line[i], line[i + 1], tint, 3.0, true)
+	var out: Array = sim.roads.points(id)
+	if out.is_empty():
+		return
+	var at := _screen(out[out.size() / 2])
+	var shield: Color = [Color("#ff9a80"), Color("#f1c75b"), Color("#9fe08f")][row["kept"]]
+	draw_circle(at, 17.5, shield)
+	draw_circle(at, 16.0, Color("#101f1b"))
+	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(16, 8), Vector2(16, 16)), false, shield)
+	_text(at + Vector2(7, 0), str(row["guards"]), 17, shield)
 
 ## Always to be seen: outside the picture it stands at the edge toward them.
 func _skull(at: Vector3) -> void:

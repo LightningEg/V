@@ -9,7 +9,7 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const MapLayer = preload("res://scripts/ui/map_layer.gd")
 const SIDE := 120.0
 const SIDE_MAP_OPEN := 56.0
-## Picture pixels per metre (the whole valley is 384 x 384) and screen pixels per metre.
+## Picture pixels per metre (the whole valley is 512 x 512) and screen pixels per metre.
 const PX := 4.0
 const VIEW := 2.5
 const ORIGIN := Vector2(-Valley.WORLD_MIN, -Valley.WORLD_MIN)
@@ -60,6 +60,8 @@ var _at := Vector2.ZERO
 ## [centre in metres, side in px, colour] and [centre in metres, icon, tint, side in px, colour of a small dot or null].
 var _dots: Array = []
 var _icons: Array = []
+## Lands near you that are not yours and out in the wild: their middle in metres and one to three skulls.
+var _wild: Array = []
 var _edges: Array = []
 ## Held here: a picture nobody keeps is freed before the frame is drawn.
 var _art := {}
@@ -157,7 +159,7 @@ func refresh(world) -> void:
 		_marked_at = now
 		_collect(world)
 		# In a quiet moment (paused, everybody at work) the drawn ones still stand.
-		var drawn := hash([_dots, _icons])
+		var drawn := hash([_dots, _icons, _wild])
 		if drawn != _marks_drawn:
 			_marks_drawn = drawn
 			marks.queue_redraw()
@@ -229,9 +231,13 @@ static func _flat(p: Vector3) -> Vector2:
 func _collect(world) -> void:
 	_dots.clear()
 	_icons.clear()
+	_wild.clear()
 	_edges.clear()
 	var sim = world.sim
 	var town = world.settlement
+	for s in Valley.all_sections():
+		if Valley.is_rim(s) and not town.owned.has(s) and _near(_flat(Valley.section_center(s)), 8.0):
+			_wild.append([_flat(Valley.section_center(s)), Valley.depth(s)])
 	for w in sim.workers:
 		var p := _flat(w.position)
 		if w.health_status == "dead" or not _near(p, 2.0):
@@ -254,6 +260,11 @@ func _collect(world) -> void:
 		for e in nest["enemies"]:
 			if e.is_alive() and _flat(e.position).distance_to(_at) <= ENEMY_SEEN:
 				_dots.append([_flat(e.position), 5.0, ENEMY])
+	for camp in sim.roads.known():
+		if _near(_flat(camp["center"])):
+			_icon(_flat(camp["center"]), "swords", ENEMY)
+		else:
+			_edges.append([_flat(camp["center"]), "swords", ENEMY])
 	var nb = sim.neighbors
 	for id in nb.order:
 		if not nb.places.has(id):
@@ -305,6 +316,8 @@ static func order_ready(sim, id: String) -> bool:
 	return true
 
 func _draw_marks() -> void:
+	for w in _wild:
+		MapLayer.draw_skulls(marks, _skull_art(), (w[0] + ORIGIN + Vector2(0, -5)) * VIEW, w[1], 10.0)
 	for d in _dots:
 		var c: Vector2 = (d[0] + ORIGIN) * VIEW
 		draw_on(marks, c, d[1] + 2.0, BACK)
@@ -314,6 +327,11 @@ func _draw_marks() -> void:
 		_draw_icon(marks, c, i[1], i[2])
 		if i[3] != null:
 			draw_on(marks, c + Vector2(7, -7), 6.0, i[3])
+
+func _skull_art() -> Texture2D:
+	if not _art.has("skull"):
+		_art["skull"] = Kit.texture("skull")
+	return _art["skull"]
 
 static func draw_on(canvas: Control, c: Vector2, side: float, color: Color) -> void:
 	canvas.draw_rect(Rect2(c - Vector2.ONE * side * 0.5, Vector2.ONE * side), color)

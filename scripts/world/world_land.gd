@@ -10,6 +10,8 @@ const Pal = preload("res://scripts/view/outpost_palette.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const TINTS := {"forest": Color(0.17, 0.30, 0.17, 0.72), "scrap": Color(0.40, 0.34, 0.30, 0.78), "farm": Color(0.50, 0.38, 0.20, 0.72), "open": Color(0.60, 0.62, 0.40, 0.55)}
+## Lands in a row; look_pass.gd reads the pictures with the same number.
+const ACROSS := Valley.MAX_SECTION - Valley.MIN_SECTION + 1
 const GOLD := Color("#ffe4a8")
 const TAP := 1.9
 var world
@@ -43,7 +45,7 @@ func show_land() -> void:
 	refresh()
 
 static func colours(land) -> Image:
-	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
+	var img := Image.create(ACROSS, ACROSS, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.5, 0.5, 0.5, 0.0))
 	for s in Valley.all_sections():
 		var c: Color = TINTS[land.type_of(s)]
@@ -55,7 +57,7 @@ static func colours(land) -> Image:
 
 ## Which type each section is, for the pattern in the ground.
 static func types(land) -> Image:
-	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
+	var img := Image.create(ACROSS, ACROSS, false, Image.FORMAT_RGBA8)
 	for s in Valley.all_sections():
 		img.set_pixel(s.x - Valley.MIN_SECTION, s.y - Valley.MIN_SECTION, Color(float(land.TYPES.find(land.type_of(s))) / 3.0, 0, 0))
 	return img

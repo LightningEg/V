@@ -46,6 +46,7 @@ const TradePost = preload("res://scripts/sim/sim_trade_post.gd")
 const Army = preload("res://scripts/sim/sim_army.gd")
 const Expeditions = preload("res://scripts/sim/sim_expeditions.gd")
 const Dealer = preload("res://scripts/sim/sim_dealer.gd")
+const Roads = preload("res://scripts/sim/sim_roads.gd")
 const AutoStaff = preload("res://scripts/sim/sim_autostaff.gd")
 const Ambitions = preload("res://scripts/sim/sim_ambitions.gd")
 const DIFFICULTIES := ["relaxed", "standard", "challenge"]
@@ -107,6 +108,7 @@ var carts: Carts = Carts.new()
 var village_orders := Orders.new()
 ## Trade in two taps: what to sell and buy, the Traders work out the trips (owner, 2026-12-22).
 var dealer := Dealer.new()
+var roads := Roads.new()
 ## The skill tree: what the player did in four branches, and what he learned.
 var skills := Skills.new()
 ## Guards beyond the valley, and the machine parts they bring home.
@@ -166,6 +168,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
 	carts.configure(self)
 	village_orders.configure(self)
 	dealer.configure(self)
+	roads.configure(self)
 	skills.configure(self)
 	trips.configure(self)
 	housing.configure(self)
@@ -274,11 +277,6 @@ func admit_worker(id: int) -> Worker:
 	housing.refresh()
 	return added
 
-## Strong crew and Veterans gather this much faster.
-const SKILLED_GATHERING := 1.75
-## Good hands: the hero at a machine counts as this many Makers.
-const GOOD_HANDS := 2.0
-
 ## Advance every healthy worker one step with shared-ledger bookkeeping.
 func tick_workers(delta: float) -> void:
 	# Units each kind currently carried by healthy workers; every worker sees the
@@ -292,6 +290,8 @@ func tick_workers(delta: float) -> void:
 		rest.refresh(self)
 	_mark("rest.refresh")
 	var crew := skills.has("g_crew")
+	var pace := skills.gather_pace()
+	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
 	var ground := {} # what the land and the season make of gathering each kind: the same for everybody
 	var aura := float(config["hero"]["aura_radius"])
@@ -313,12 +313,12 @@ func tick_workers(delta: float) -> void:
 			worker.production_target = worker.gather_until
 		if not ground.has(kind):
 			ground[kind] = [settlement.regional_factor(kind), daynight.gather_factor(kind)]
-		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1]
+		worker.work_factor = ground[kind][0] / housing.work_bonus(worker, "gather") / ground[kind][1] / pace
 		# Hero perk: workers near the hero work a little faster (balance: hero.aura_*).
 		if Rules.planar_delta(hero.position, worker.position).length() <= aura:
 			worker.work_factor *= float(config["hero"]["aura_interval_factor"])
 		if crew and (worker.requested_role == "gatherer" or carried.has(worker.requested_role)):
-			worker.work_factor /= SKILLED_GATHERING
+			worker.work_factor /= crew_pace
 		var others := carried.duplicate()
 		if others.has(worker.cargo_kind):
 			others[worker.cargo_kind] -= worker.cargo
@@ -663,7 +663,7 @@ func tick_sites(delta: float) -> void:
 	for id in site_ids():
 		var site = sites[id]
 		var units_before: int = site.work_done
-		site.step(delta, builders_at(site, target))
+		site.step(delta, builders_at(site, target), skills.build_pace(id.begins_with("upgrade_")))
 		if site.work_done > units_before:
 			for worker in workers:
 				if worker.health_status == "healthy" and worker.state == "building" and worker.job.get("site") == site.id and site.within_reach(worker.position):
@@ -782,8 +782,16 @@ func operators_at(station, hero_present: Variant = null, crew: Array = workers) 
 	var count := 1.0 if hero_present else 0.0
 	for worker in crew:
 		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
-			count += housing.work_bonus(worker, "operate", station.kind) * run_factor(station)
+			count += (housing.work_bonus(worker, "operate", station.kind) - housing.treats(worker)) * run_factor(station)
 	return count
+
+## What good homes add to the people there. Not part of operators_at: it counts also when every place is taken.
+func treats_at(station, crew: Array) -> float:
+	var sum := 0.0
+	for worker in crew:
+		if worker.health_status == "healthy" and worker.state == "operating" and worker.job.get("station") == station.machine() and station.within_reach(worker.position) and station.eligible(worker.tier):
+			sum += housing.treats(worker)
+	return sum * run_factor(station) if sum > 0.0 and station.spots > 0 else 0.0
 
 func tick_stations(delta: float) -> void:
 	var hero_station = null
@@ -799,13 +807,13 @@ func tick_stations(delta: float) -> void:
 			crews[worker.job["station"]].append(worker)
 	var hands := 0.0
 	if hero_station != null:
-		hands = GOOD_HANDS if skills.has("m_hands") else 1.0
+		hands = skills.hero_hands()
 	for id in station_ids():
 		var station = stations[id]
 		var crew: Array = crews.get(station.machine(), []) # they serve every line of it
 		var cycles_before: int = station.cycles
 		station.at_limit = job_board.limit_reached(station, counts)
-		station.step(delta, operators_at(station, false, crew) if not crew.is_empty() else 0.0, hands if hero_station != null and station.machine() == hero_station.id else 0.0, run_factor(station))
+		station.step(delta, operators_at(station, false, crew) if not crew.is_empty() else 0.0, hands if hero_station != null and station.machine() == hero_station.id else 0.0, run_factor(station), treats_at(station, crew) if not crew.is_empty() else 0.0)
 		if station.cycles > cycles_before:
 			if station.line_of == "" and lines(id).size() > 1:
 				_pass_on(id)
@@ -1174,6 +1182,7 @@ func _step() -> void:
 	fields.step()
 	_mark("land, fields")
 	raids.step(fixed_step)
+	roads.step(fixed_step)
 	_mark("raids")
 	combat.step(fixed_step)
 	_mark("combat")
@@ -1244,7 +1253,7 @@ func state_parts() -> Dictionary:
 	var state := {"nest_fights": nest_fights, "combat": combat.snapshot(), "guards": guards.snapshot(), "items": gear.snapshot(), "raids": raids.snapshot(), "clock": clock.snapshot(), "difficulty": difficulty,
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
-		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "skills": skills.snapshot()}
+		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
 	if land.number > 0:
 		state["run_land"] = land.snapshot()
 	return state

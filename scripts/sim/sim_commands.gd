@@ -66,6 +66,11 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			_order(sim, command, result)
 		"deal":
 			_deal(sim, command, result)
+		"road":
+			# How many Guards keep the road to a village: {id, guards}.
+			var sent: Dictionary = sim.roads.set_guards(str(command.get("id", "")), int(command.get("guards", 0)))
+			result["ok"] = sent["ok"]
+			result["reason"] = sent["reason"]
 		"skills":
 			_skills(sim, command, result)
 		"trips":
@@ -315,6 +320,8 @@ static func _deal(sim, c: Dictionary, result: Dictionary) -> void:
 	match str(c.get("action", "")):
 		"good":
 			done = sim.dealer.set_good(str(c.get("good", "")), str(c.get("side", "")), int(c.get("at", -1)), str(c.get("wish", "")))
+		"floor":
+			done = sim.dealer.set_floor(str(c.get("good", "")), int(c.get("value", 0)))
 		"order":
 			done = sim.dealer.order(str(c.get("id", "")), bool(c.get("on", true)))
 		"crew":
@@ -949,7 +956,7 @@ static func gather_yield(sim, kind: String) -> float:
 	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
 	if distance == INF:
 		return 1.0e9
-	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"])
+	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"]) / sim.skills.gather_pace()
 	return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, trip)
 
 

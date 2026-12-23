@@ -71,6 +71,9 @@ static func start(w, sim) -> void:
 		if id != "" and not sim.neighbors.opened(id):
 			w.wait_reason = "Visit the stall first." if sim.neighbors.is_valley(id) else "Open that place first."
 			return
+		if id != "" and sim.roads.closed(id):
+			w.wait_reason = "raiders on the road"
+			return
 	var leg := {"route": int(route["id"]), "stops": route.stops, "stop": 0, "phase": "load_home", "net": 0, "goods": 0, "t": 0.0}
 	var home_stop: Dictionary = route["stops"][0]
 	var pick := _order_pick(w, sim, route, _cap(w, sim, route))
@@ -108,7 +111,7 @@ static func _order_pick(w, sim, route: Dictionary, cap: int) -> Dictionary:
 		for row in orders.open[id]["lines"]:
 			var good := str(row["good"])
 			var want := mini(cap, orders.left(id, good) - orders.on_way(id, good, w))
-			var spare: int = orders.spare(good) if want > 0 else 0
+			var spare: int = orders.for_traders(good) if want > 0 else 0
 			if spare <= 0:
 				continue
 			var from := _fullest_holder(sim, good)
@@ -131,7 +134,7 @@ static func _fullest_holder(sim, good: String) -> Dictionary:
 static func _spare(sim, route: Dictionary, good: String, floor_at: int) -> int:
 	if route.get("auto", false) and sim.dealer.goods.has(good):
 		return sim.dealer.spare(good)
-	return mini(sim.inventory.available(good), sim.inventory.stock_of(good) - floor_at - sim.village_orders.missing(good))
+	return mini(sim.inventory.available(good), sim.inventory.stock_of(good) - maxi(floor_at, int(sim.dealer.floors.get(good, 0))) - sim.village_orders.missing(good))
 
 static func _home_pick(w, sim, stop: Dictionary, cap: int, route: Dictionary = {}) -> Dictionary:
 	for e in stop["load"]:
@@ -345,7 +348,7 @@ static func arrive(w, sim) -> void:
 			if order != "":
 				# Paused or already filled on the way: nothing is taken.
 				if sim.village_orders.accepted(order):
-					spare = mini(sim.village_orders.spare(good), sim.village_orders.left(order, good) - sim.village_orders.on_way(order, good, w))
+					spare = mini(sim.village_orders.for_traders(good), sim.village_orders.left(order, good) - sim.village_orders.on_way(order, good, w))
 			else:
 				var floor_at := 0
 				for e in stops[0]["load"]:
@@ -482,6 +485,16 @@ static func _advance(w, sim, leg: Dictionary, route: Dictionary) -> void:
 	leg["phase"] = "village"
 	leg["point"] = sim.neighbors.post(str(stops[next]["village"]))
 	_walk(w, sim, leg)
+
+## Raiders on the road (sim_roads.gd): back home with whatever is left.
+static func turn_home(w, sim) -> void:
+	var leg: Dictionary = w.trade_leg
+	var stops: Array = leg.get("stops", [])
+	if str(leg.get("phase", "")) != "village" or stops.size() < 2:
+		_abort(w)
+		return
+	leg["stop"] = stops.size() - 2
+	_advance(w, sim, leg, {"stops": stops})
 
 static func _home_point(w, sim) -> Vector3:
 	var holders: Array = sim.inventory.holder_ids()

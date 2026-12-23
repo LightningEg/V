@@ -1,6 +1,7 @@
 extends RefCounted
 ## The card of a nest: how many infected are in it, which land it holds and what it hides. Nothing to press: you
 ## walk in and fight (sim_combat.gd). Plain model for the selection card (components/card.gd).
+const Valley = preload("res://scripts/core/valley.gd")
 
 static func model(world, id: int) -> Dictionary:
 	var sim = world.sim
@@ -14,6 +15,10 @@ static func model(world, id: int) -> Dictionary:
 		return out
 	out["badge"] = "%d infected" % sim.nests.alive(nest)
 	out["lines"].append("Walk in to fight. Beaten, %s is yours to claim." % land)
-	for good in sim.nests.data["reward"]:
-		out["chips"].append({"good": good, "text": "+%d" % int(sim.nests.data["reward"][good])})
+	var skulls := mini(3, Valley.depth(nest["section"]) + int(sim.nests.boss_in(nest)))
+	if skulls > 0:
+		out["facts"] = [{"icon": "skull", "count": skulls, "text": "", "tint": Color("#ff9a84")}]
+	var reward: Dictionary = sim.nests.reward_of(nest)
+	for good in reward:
+		out["chips"].append({"good": good, "text": "+%d" % int(reward[good])})
 	return out

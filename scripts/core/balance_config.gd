@@ -1,6 +1,7 @@
 extends RefCounted
 const Layout = preload("res://scripts/core/world_layout.gd")
 const Content = preload("res://scripts/core/content.gd")
+const LedgerGoods = preload("res://scripts/core/slice_inventory.gd")
 ## Validate fields consumed by P0/P1. Later systems validate their own fields.
 const PATH := "res://data/balance.json"
 
@@ -156,6 +157,13 @@ static func validate(data: Dictionary) -> String:
 	# R1 M0-03 (owner, 2026-12-08): no population cap; beds in supplied houses are the only limit.
 	if workers.has("population_max"):
 		return "workers.population_max was removed: beds in supplied houses are the only limit"
+	# How fast a new town is, as a share: people who gather, machines, and yards that need nobody (these stay the quickest).
+	var pace: Variant = data.get("start_pace")
+	if not pace is Dictionary:
+		return "Missing start_pace"
+	for key in ["people", "machines", "alone"]:
+		if not _positive(pace.get(key)) or float(pace[key]) > 1.0 or float(pace[key]) < (0.85 if key == "alone" else 0.5):
+			return "Invalid start_pace." + key
 	if int(workers["initial"]) > int(workers["max"]) or int(workers["max"]) > 6:
 		return "Unsupported recruit capacity"
 	if not workers.get("recruit_cost") is Dictionary:
@@ -279,6 +287,11 @@ static func validate_land_and_growth(data: Dictionary) -> String:
 	for kind in expansion["step"]:
 		if not kind in ["wood", "scrap", "food"] or not (expansion["step"][kind] is int or expansion["step"][kind] is float) or float(expansion["step"][kind]) < 0.0 or fmod(float(expansion["step"][kind]), 1.0) != 0.0:
 			return "Invalid expansion.step." + str(kind)
+	if not expansion.get("rim") is Array or expansion["rim"].size() != 2:
+		return "expansion.rim: the rim and the far side of it"
+	for row in expansion["rim"]:
+		if not row is Dictionary or not _positive(row.get("times")) or float(row["times"]) < 1.0 or float(row["times"]) > 5.0 or not row.get("goods") is Dictionary or not row["goods"].keys().all(func(good): return LedgerGoods.KINDS.has(good) and _positive(row["goods"][good]) and fmod(float(row["goods"][good]), 1.0) == 0.0):
+			return "expansion.rim: times 1-5 and whole goods"
 	if not _positive(expansion.get("hub_ring_seconds")) or float(expansion["hub_ring_seconds"]) > 120.0:
 		return "expansion.hub_ring_seconds must be above 0 and at most 120"
 	var growth: Variant = data.get("growth")

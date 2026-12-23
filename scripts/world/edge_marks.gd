@@ -17,7 +17,7 @@ var _rows: Dictionary = {} # unit -> {at, way, seen, hot, boss, said}
 
 ## `at` is a place in the world. `hot` 0..1: how near the blow is.
 func say(unit, at: Vector3, hot: float, boss: bool, camera: Camera3D) -> void:
-	if camera.is_position_behind(at):
+	if not picture.has_area() or camera.is_position_behind(at):
 		return
 	var p := camera.unproject_position(at)
 	if picture.grow(-6.0).has_point(p):

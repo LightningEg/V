@@ -150,7 +150,7 @@ func _ready() -> void:
 	_label(more_box,"Pick a spot by hand",17)
 	section_picker=OptionButton.new()
 	section_picker.custom_minimum_size.y=46
-	# Phase A: the land picker covers the whole valley (6 x 6); unexplored land shows "?".
+	# Phase A: the land picker covers the whole valley (8 x 8); unexplored land shows "?".
 	var all_sections: Array=Valley.all_sections()
 	for section in all_sections:
 		section_picker.add_item(str(section))
@@ -362,7 +362,7 @@ func _fill_card_facts(kind: String) -> void:
 			_good_chip(parts.recipe,str(good),int(record["inputs"][good]))
 		_word(parts.recipe,"→" if not record["inputs"].is_empty() else "Makes",Color("#ffe4a8"))
 		for good in record["outputs"]:
-			_good_chip(parts.recipe,str(good),int(record["outputs"][good]) if not record.has("alone") else roundi(Info.alone_per_minute(record,1)))
+			_good_chip(parts.recipe,str(good),int(record["outputs"][good]) if not record.has("alone") else roundi(Info.alone_per_minute(record,1,float(Info.pace["alone"]))))
 		if record.has("alone"): # it needs nobody, so what it brings can be told outright
 			_word(parts.recipe,"a minute, on its own",Kit.TEXT)
 		for id in Info.spec(content,kind).get("recipes",[]):

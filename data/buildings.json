@@ -229,6 +229,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "workshop",
@@ -264,7 +303,7 @@
     {
       "id": "house",
       "name": "House",
-      "about": "A better home for 4 people. Bigger houses bring better workers.",
+      "about": "A home for 4 people, later 8. The finer it is, the faster they work.",
       "size": [
         2,
         2
@@ -300,6 +339,37 @@
           },
           "build_work": 14,
           "beds": 4,
+          "tier": "pioneers"
+        },
+        {
+          "cost": {
+            "bricks": 12,
+            "furniture": 2,
+            "tools": 2
+          },
+          "build_work": 18,
+          "beds": 5,
+          "tier": "pioneers"
+        },
+        {
+          "cost": {
+            "bricks": 18,
+            "furniture": 3,
+            "steel": 2
+          },
+          "build_work": 22,
+          "beds": 6,
+          "tier": "pioneers"
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "furniture": 5,
+            "steel": 4,
+            "components": 4
+          },
+          "build_work": 26,
+          "beds": 8,
           "tier": "pioneers"
         }
       ]
@@ -653,6 +723,45 @@
           "input_capacity": 30,
           "output_capacity": 30,
           "slots": 5
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "slots": 6,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "slots": 7,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "slots": 8,
+          "speed": 1.9
         }
       ],
       "station": "well",
@@ -727,6 +836,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "farm",
@@ -805,6 +953,42 @@
           "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "lumber_yard",
@@ -874,6 +1058,42 @@
           "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "scrap_yard",
@@ -949,6 +1169,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "sawmill",
@@ -1024,6 +1283,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "kiln",
@@ -1100,6 +1398,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "smelter",
@@ -1180,6 +1517,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "herb_garden",
@@ -1266,6 +1642,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "electronics_lab",
@@ -1453,6 +1868,36 @@
           "build_work": 12,
           "routes": 6,
           "stops": 2
+        },
+        {
+          "cost": {
+            "bricks": 18,
+            "tools": 4,
+            "cloth": 8
+          },
+          "build_work": 14,
+          "routes": 7,
+          "stops": 2
+        },
+        {
+          "cost": {
+            "steel": 8,
+            "components": 4,
+            "clothes": 6
+          },
+          "build_work": 16,
+          "routes": 8,
+          "stops": 2
+        },
+        {
+          "cost": {
+            "steel": 14,
+            "components": 8,
+            "furniture": 8
+          },
+          "build_work": 18,
+          "routes": 8,
+          "stops": 2
         }
       ]
     },
@@ -1519,6 +1964,42 @@
           "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "quarry",
@@ -1592,6 +2073,42 @@
           "spots": 0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "flax_field",
@@ -1670,6 +2187,45 @@
           "auto": 5.0,
           "input_capacity": 30,
           "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 40,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 50,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 60,
+          "speed": 1.9
         }
       ],
       "station": "loom",

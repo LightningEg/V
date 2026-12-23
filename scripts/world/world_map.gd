@@ -10,10 +10,17 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
-const MAP_CARDS := ["section", "village", "nest", "goal", "no_room"]
+const MAP_CARDS := ["section", "village", "nest", "goal", "no_room", "road"]
+const RoadCard = preload("res://scripts/ui/road_card.gd")
+## How near (m) a tap must be to the line of a trade road.
+const ROAD_REACH := 3.5
 const NoRoom = preload("res://scripts/ui/no_room.gd")
 ## How near (m) a tap must be to a nest's centre or a village's post to pick it.
 const PICK_RADIUS := 4.0
+## The Map never opens narrower than this (m), and leaves this much of the screen (px) to the bars above and below.
+const WIDE := 46.0
+const MAP_TOP := 130.0
+const MAP_BOTTOM := 260.0
 
 func setup(world) -> void:
 	var layer := MapLayer.new()
@@ -42,10 +49,25 @@ func toggle(world) -> void:
 			world.hud.close_menu()
 		if world.management_open:
 			world.set_management(false)
-		# The mini map already shows 48 m, so the Map opens at its widest.
-		world.overview.size = world.overview.max_size()
 		set_overview(world, true, true)
+		_show_known(world)
 	world._update_hud()
+
+## The Map opens on the land you have seen with one land more around it, so the signs are as big as they can be;
+## fingers together shows the whole valley.
+func _show_known(world) -> void:
+	if not world.overview.active:
+		return
+	var seen: Rect2 = Valley.section_rect(Vector2i(1, 1))
+	for s in Valley.all_sections():
+		if world.settlement.is_revealed(s):
+			seen = seen.merge(Valley.section_rect(s))
+	seen = seen.grow(Valley.SECTION_SIZE)
+	var screen: Vector2 = world.get_viewport().get_visible_rect().size
+	var high: float = maxf(screen.y - MAP_TOP - MAP_BOTTOM, 200.0) / screen.x
+	world.overview.size = clampf(maxf(seen.size.x, seen.size.y / high) + 4.0, WIDE, world.overview.max_size())
+	var middle := seen.get_center()
+	world.overview.focus = Vector3(middle.x, 0.0, middle.y + (MAP_BOTTOM - MAP_TOP) * 0.5 * world.overview.size / screen.x)
 
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func update_camera(world, delta: float = -1.0) -> void:
@@ -157,6 +179,9 @@ func map_pick(world, point: Vector3) -> Dictionary:
 	for id in nb.order:
 		if nb.places.has(id) and nb.found(id) and Rules.planar_delta(point, nb.post(id)).length() <= PICK_RADIUS:
 			return {"type": "village", "id": id}
+	var road: String = sim.roads.at_point(point, ROAD_REACH)
+	if road != "":
+		return {"type": "road", "id": road}
 	var s: Vector2i = Valley.section_at(point)
 	if not Valley.valid_section(s):
 		return {}
@@ -173,6 +198,8 @@ func card_model(world) -> Dictionary:
 			return CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
 		"village":
 			return CardData.village(world, str(sel["id"]))
+		"road":
+			return RoadCard.model(world, str(sel["id"]))
 		"nest":
 			return world.combat.card_model(int(sel["id"]))
 		"goal":
@@ -194,7 +221,16 @@ func card_action(world, id: String) -> bool:
 	if str(sel["type"]) == "section" and id == "claim":
 		world.strategy_command("claim", "claim", sel["id"])
 		world._refresh_selection()
-	if str(sel["type"]) == "village" and id == "trade":
+	if id in ["road_up", "road_down"]:
+		var now: int = world.sim.roads.on_road(str(sel["id"])).size()
+		var sent: Dictionary = world._run_command({"cmd": "road", "id": str(sel["id"]), "guards": now + (1 if id == "road_up" else -1)})
+		if not bool(sent["ok"]):
+			world.notice = str(sent["reason"])
+		world._save_if_enabled()
+		world._refresh_selection()
+	if str(sel["type"]) == "road" and id == "hire":
+		world.set_management(true, "gear")
+	if str(sel["type"]) in ["village", "road"] and id == "trade":
 		world.set_management(true, "routes")
 	# Stage 3 (M5-01): the goal card's Swap buttons (any ambition, any time).
 	if str(sel["type"]) == "goal" and id.begins_with("ambition_swap_"):

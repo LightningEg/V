@@ -3,8 +3,25 @@
   "coin_floor": 0,
   "ebb": {
     "step_ticks": 50,
-    "valley": {"part": 0.2, "days": [4.0, 6.0]},
-    "village": {"part": 0.1, "days": [2.0, 3.0]}
+    "valley": {
+      "part": 0.2,
+      "days": [
+        4.0,
+        6.0
+      ]
+    },
+    "village": {
+      "part": 0.1,
+      "days": [
+        2.0,
+        3.0
+      ]
+    }
+  },
+  "tired": {
+    "half_days": 2.0,
+    "at": 0.45,
+    "low": 0.35
   },
   "visitors": {
     "enabled": false,
@@ -26,13 +43,14 @@
   },
   "growth": {
     "thresholds": [
-      400,
-      1200,
-      3000
+      600,
+      1800,
+      4500
     ],
     "scale_per_level": 0.5,
+    "use_per_level": 0.25,
     "ladder_target": 10,
-    "ladder_per_day": 2
+    "ladder_per_day": 1
   },
   "claims": {
     "valley_coins": 30,
@@ -60,12 +78,12 @@
       },
       "wants": {
         "scrap": [
-          30,
-          8
+          50,
+          24
         ],
         "metal": [
-          8,
-          2
+          12,
+          5
         ],
         "tools": [
           5,
@@ -81,8 +99,7 @@
         "cloth",
         "clothes"
       ],
-      "blueprints": {
-      }
+      "blueprints": {}
     },
     "forge": {
       "name": "Forge town",
@@ -103,16 +120,16 @@
       },
       "wants": {
         "scrap": [
-          50,
-          14
+          80,
+          40
         ],
         "food": [
-          24,
-          6
+          42,
+          20
         ],
         "fuel": [
-          12,
-          3
+          24,
+          11
         ],
         "steel": [
           5,
@@ -151,16 +168,16 @@
       },
       "wants": {
         "planks": [
-          20,
-          5
+          35,
+          18
         ],
         "tools": [
           5,
           1
         ],
         "fuel": [
-          12,
-          3
+          24,
+          11
         ],
         "furniture": [
           5,
@@ -191,16 +208,16 @@
       },
       "wants": {
         "food": [
-          24,
-          6
+          42,
+          20
         ],
         "tools": [
           5,
           1
         ],
         "planks": [
-          16,
-          4
+          28,
+          14
         ]
       },
       "ladder": [
@@ -208,8 +225,7 @@
         "cloth",
         "components"
       ],
-      "blueprints": {
-      }
+      "blueprints": {}
     },
     "fort": {
       "name": "Frontier fort",
@@ -226,12 +242,12 @@
       },
       "wants": {
         "food": [
-          30,
-          8
+          52,
+          26
         ],
         "bread": [
-          16,
-          4
+          24,
+          8
         ],
         "tools": [
           6,
@@ -321,9 +337,145 @@
             "made_only": true
           }
         ]
+      },
+      "quarry": {
+        "goods": [
+          "cloth",
+          "medicine",
+          "metal",
+          "fuel",
+          "clothes",
+          "components",
+          {
+            "good": "steel",
+            "made_only": true
+          },
+          {
+            "good": "furniture",
+            "made_only": true
+          }
+        ]
+      },
+      "fort": {
+        "goods": [
+          "bread",
+          "cloth",
+          "clothes",
+          "components",
+          "bricks",
+          {
+            "good": "steel",
+            "made_only": true
+          },
+          {
+            "good": "furniture",
+            "made_only": true
+          }
+        ]
       }
     },
     "bonus_coins": 12
+  },
+  "roads": {
+    "pay": [
+      1.0,
+      1.5,
+      2.2
+    ],
+    "first": 200,
+    "every": [
+      [
+        280,
+        520
+      ],
+      [
+        200,
+        380
+      ],
+      [
+        140,
+        280
+      ]
+    ],
+    "used": 150,
+    "sizes": [
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        6
+      ]
+    ],
+    "hp": [
+      1.0,
+      1.3,
+      1.6
+    ],
+    "damage": [
+      1.0,
+      1.2,
+      1.4
+    ],
+    "clears_per_more": 2,
+    "more_most": 2,
+    "grow": 100,
+    "grow_most": 3,
+    "kinds": [
+      [
+        "looter",
+        "walker",
+        "runner"
+      ],
+      [
+        "looter",
+        "looter",
+        "runner",
+        "bearer",
+        "spitter"
+      ],
+      [
+        "looter",
+        "runner",
+        "bearer",
+        "burster",
+        "howler",
+        "spitter"
+      ]
+    ],
+    "robs": 7.0,
+    "seen": 14.0,
+    "bounty": [
+      5,
+      10,
+      18
+    ],
+    "goods": [
+      {},
+      {
+        "metal": 3
+      },
+      {
+        "steel": 2,
+        "components": 2
+      }
+    ],
+    "thanks": [
+      10,
+      20,
+      35
+    ],
+    "need": [
+      3,
+      8,
+      15
+    ],
+    "guards_most": 6
   },
   "_note": "V2 Frontier & Trade on main (2026-12-10): Traders (people) run every route; no carts. Friendship stays in neighbors.json (M4-07). Price words use the stall bands (0.85 / 1.15)."
 }

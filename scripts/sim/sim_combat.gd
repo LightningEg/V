@@ -54,6 +54,9 @@ var _towers: Dictionary = {}
 var charge: Dictionary = {}
 ## Sharp towers: every second shot costs no ammo.
 var _free_shot := false
+var _spared_shots := 0.0
+## Who with Thick skin still has a part of a blow to come (-1 = the hero, else a Guard's id): blows are whole numbers.
+var _soaked := {}
 ## Bursters that fell and go off in a moment: [{at, left, blast, damage, kind, band}]. Under a second, never saved.
 var fuses: Array = []
 const FUSE := 0.8
@@ -95,17 +98,29 @@ func _collect() -> void:
 		for e in nest["enemies"]:
 			if e.is_alive() and e.active:
 				_enemies.append(e)
+	for camp in sim.roads.camps.values():
+		_wake(camp)
+		for e in camp["enemies"]:
+			if e.is_alive() and e.active:
+				_enemies.append(e)
 
-## A nest wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
+## A nest (or a raiders' camp on a trade road) wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
 func _wake(nest: Dictionary) -> void:
 	var c: Vector3 = nest["center"]
 	var radius := float(sim.nests.data["aggro"])
-	var near := _gap(sim.hero.position, c) <= radius
+	var from_hero := _gap(sim.hero.position, c)
+	var near := from_hero <= radius
+	# Those of the rim stroll about: walking into one of them wakes them all.
+	if not near and int(nest["level"]) > 0 and from_hero < 16.0:
+		var close := float(sim.nests.data["rim"]["wakes_near"])
+		near = sim.hero.hp > 0 and nest["enemies"].any(func(e): return e.is_alive() and _gap(sim.hero.position, e.position) <= close)
 	if not near and not nest["engaged"] and sim.guards.units.is_empty():
 		return
 	for g in sim.guards.units:
 		# Guards at home who run past a nest leave it asleep: a nest is only ever your choice.
-		near = near or (g.hp > 0 and not g.away and (sim.guards.order == "follow" or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
+		# Those who keep a road wake the camps on it.
+		var means_it: bool = nest.has("road") if g.road != "" else sim.guards.order == "follow"
+		near = near or (g.hp > 0 and not g.away and (means_it or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
 	var leash := float(sim.nests.data["leash"])
 	var stay: bool = near or (nest["engaged"] and (_gap(sim.hero.position, c) <= leash or sim.guards.units.any(func(g): return g.hp > 0 and not g.away and _gap(g.position, c) <= leash)))
 	if stay and not nest["engaged"]:
@@ -193,7 +208,7 @@ func _step_hero(delta: float) -> void:
 		if hero.attack_phase == "windup":
 			_hero_strike()
 			hero.attack_phase = "recovery"
-			hero.attack_timer = float(sim.gear.weapon()["recover"]) * (0.8 if sim.skills.has("f_arm") else 1.0)
+			hero.attack_timer = float(sim.gear.weapon()["recover"]) / (1.0 + sim.skills.power("f_arm", 1))
 			return
 		hero.attack_phase = "idle"
 		hero.attack_timer = 0.0
@@ -205,7 +220,7 @@ func _step_hero(delta: float) -> void:
 	hero.face(_hero_target.position - hero.position)
 	hero.attack_phase = "windup"
 	hero.attack_timer = float(weapon["windup"])
-	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) * (0.8 if sim.skills.has("f_arm") else 1.0)})
+	sim.emit_event({"type": "hero_swing", "look": weapon["look"], "kind": weapon["kind"], "reach": float(weapon["reach"]), "arc": float(weapon["arc"]), "windup": hero.attack_timer, "recover": float(weapon["recover"]) / (1.0 + sim.skills.power("f_arm", 1))})
 
 func _nearest_enemy(from: Vector3, reach: float):
 	var best = null
@@ -229,7 +244,7 @@ func _keep_target(last, reach: float):
 
 func _hero_strike() -> void:
 	var weapon: Dictionary = sim.gear.weapon()
-	var amount := int(float(weapon["damage"]) * (1.25 if sim.skills.has("f_arm") else 1.0))
+	var amount := int(float(weapon["damage"]) * (1.0 + sim.skills.power("f_arm")))
 	if int(weapon["ammo"]) > 0:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
@@ -296,7 +311,7 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 	if hero.hp <= 0:
 		return
 	var id := int(sim.gear.worn["armour"])
-	var taken := maxi(1, int(round(float(amount) * (1.0 - sim.gear.block()))))
+	var taken := _soften(-1, maxi(1, int(round(float(amount) * (1.0 - sim.gear.block())))))
 	if id > 0:
 		sim.gear.use(id)
 	hero.hp = maxi(0, hero.hp - taken)
@@ -547,7 +562,7 @@ func _wind_up(u, point: Vector3) -> void:
 func _choose(u, nest_unit: bool) -> Dictionary:
 	if u.band and u.left <= 0.0:
 		return _exit(u)
-	if str(_rule(u).get("attack", "")) == "grab":
+	if str(_rule(u).get("attack", "")) == "grab" and not nest_unit:
 		var store := _exit(u) if not u.loot.is_empty() else _nearest_store(u.position)
 		if not store.is_empty():
 			return store
@@ -864,12 +879,21 @@ func gun_of(g) -> Dictionary:
 	var weapon: Dictionary = sim.gear.weapon_of(g.gun)
 	var r: Dictionary = sim.guards.rule(g.kind)
 	var gunner: bool = int(weapon["ammo"]) > 0
-	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.25 if sim.skills.has("f_drill") else 1.0)))}
+	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill"))))}
+
+## The skill Thick skin. The part of a blow that is left over comes with the next one, so small blows get weaker too.
+func _soften(who: int, amount: int) -> int:
+	var tougher: float = sim.skills.power("f_more")
+	if tougher <= 0.0:
+		return amount
+	var exact := float(amount) / (1.0 + tougher) + float(_soaked.get(who, 0.0))
+	_soaked[who] = exact - floorf(exact)
+	return floori(exact)
 
 func hurt_guard(g, amount: int) -> void:
 	if g == null or g.hp <= 0:
 		return
-	g.damage(amount)
+	g.damage(_soften(g.id, amount))
 	sim.emit_event({"type": "guard_hit", "id": g.id, "position": g.position})
 	if g.hp > 0:
 		return
@@ -908,10 +932,13 @@ func _step_guards(delta: float) -> void:
 				continue
 			g.state = "idle"
 		if _enemies.is_empty():
-			_walk_guard(g, sim.guards.post(g), delta)
+			_walk_guard(g, sim.guards.post(g), delta, RUN if g.road != "" and sim.roads.closed(g.road) else 1.0)
 			continue
 		var gun := gun_of(g)
-		var at_home: bool = sim.guards.order == "home"
+		if g.road != "" and sim.roads.resting(g) and not inside(g.position):
+			_walk_guard(g, sim.guards.post(g), delta, RUN)
+			continue
+		var at_home: bool = sim.guards.order == "home" and g.road == ""
 		if at_home and _falls_back(g) and _walk_guard(g, Settlement.HQ, delta, RUN):
 			continue
 		var target = _nearest_enemy(g.position, float(gun["reach"]))
@@ -925,8 +952,12 @@ func _step_guards(delta: float) -> void:
 		if at_home:
 			_to_danger(g, gun, delta)
 			continue
-		# With the hero they go no further than the fight around the hero.
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
+		if g.road != "":
+			var camp_there: bool = foe != null and foe.id >= sim.roads.ID_BASE and foe.id < sim.raids.ID_BASE and not sim.roads.resting(g)
+			_walk_guard(g, foe.position if camp_there else sim.guards.post(g), delta, RUN)
+			continue
+		# With the hero they go no further than the fight around the hero.
 		var home: Vector3 = sim.guards.post(g)
 		if foe != null and (inside(foe.position) or _gap(foe.position, home) <= float(cfg["guard_sight"])):
 			_walk_guard(g, foe.position, delta, RUN)
@@ -990,7 +1021,7 @@ func _look_out(g):
 		if not e.is_alive():
 			continue
 		var d := _gap(e.position, g.position)
-		if e.id < sim.raids.ID_BASE:
+		if e.id < sim.raids.ID_BASE or sim.raids.is_stray(e):
 			if not inside(e.position) and (_gap(e.position, sim.hero.position) > sight or _off_land(e.position) > sight):
 				continue
 		elif e.band and e.left <= 0.0 and e.loot.is_empty() and d > sight:
@@ -1096,12 +1127,13 @@ func _step_towers(delta: float) -> void:
 		if target == null:
 			continue
 		_towers[key] = float(level["every"])
-		var sharp: bool = sim.skills.has("f_tower")
-		_free_shot = sharp and not _free_shot
+		_spared_shots += sim.skills.power("f_tower", 1) # this part of all shots takes nothing
+		_free_shot = _spared_shots > 0.9999
+		_spared_shots -= 1.0 if _free_shot else 0.0
 		if not _load_tower(key, level):
 			_towers[key] = 2.0
 			continue
-		var amount := int(float(level["damage"]) * (1.35 if sharp else 1.0))
+		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")))
 		var look := str(level.get("look", "shot"))
 		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
 		match look:
@@ -1359,6 +1391,9 @@ func _heal(delta: float) -> void:
 	var hero = sim.hero
 	var slow := float(cfg["hero"]["heal_inside"])
 	var fast := float(cfg["hero"]["heal_calm"])
+	var care: float = 1.0 + sim.skills.power("w_heal")
+	slow *= care
+	fast *= care
 	var calm_after := float(cfg["hero"]["calm_seconds"])
 	if hero.hp < hero.max_hp and hero_down <= 0.0:
 		if inside(hero.position):
@@ -1438,6 +1473,8 @@ func restore(record: Dictionary) -> void:
 	_towers = {}
 	_towers_at = -1
 	_free_shot = false
+	_spared_shots = 0.0
+	_soaked = {}
 	_hero_target = null
 	hero_down = 0.0
 	hero_rise = 0.0

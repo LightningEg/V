@@ -16,5 +16,17 @@
     "scrap": 16,
     "metal": 3
   },
-  "friendship": 50
+  "friendship": 50,
+  "rim": {
+    "share": 0.7,
+    "names": ["Thorn nest", "Marrow nest", "Cinder nest", "Gall nest", "Drowned nest", "Wither nest", "Bone nest", "Murk nest", "Rust nest", "Grave nest", "Howling nest", "Tar nest", "Skull nest", "Sallow nest", "Fester nest", "Crow nest", "Worm nest", "Dusk nest", "Mire nest", "Splinter nest", "Shroud nest", "Gnaw nest", "Black nest", "Bitter nest", "Sunken nest", "Broken nest", "Carrion nest", "Fever nest", "Hush nest", "Iron nest", "Leech nest", "Maggot nest", "Needle nest", "Ochre nest", "Pale nest", "Quiet nest", "Raw nest", "Scab nest", "Tooth nest", "Vermin nest"],
+    "kinds": {"walker": 3.0, "runner": 2.0, "bearer": 2.0, "burster": 1.8, "howler": 1.0, "spitter": 1.0},
+    "bosses": ["crusher", "spewer"],
+    "wakes_near": 4.0,
+    "stroll_seconds": 9,
+    "levels": [
+      {"infected": [4, 6], "hp": 1.25, "damage": 1.2, "boss": 0.05, "stroll": 4.5, "friendship": 20, "reward": {"scrap": 20, "metal": 5, "steel": 2}},
+      {"infected": [5, 8], "hp": 1.5, "damage": 1.4, "boss": 0.15, "stroll": 6.5, "friendship": 25, "reward": {"metal": 8, "steel": 4, "components": 2}}
+    ]
+  }
 }

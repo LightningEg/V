@@ -13,6 +13,7 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const RoadCard = preload("res://scripts/ui/road_card.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
 const FLOOR_STEP := 5
@@ -40,6 +41,11 @@ var start_box: VBoxContainer
 var goods_box: VBoxContainer
 ## The people on the road, and one card per village with its order.
 var people_box: VBoxContainer
+## One line per town: how dangerous the road is, what it pays, and how many Guards walk it (also on the Map).
+var roads_box: VBoxContainer
+## What Traders always leave in town, for every good villages want; a tap on one opens its number.
+var floors_box: VBoxContainer
+var _floor_of := ""
 var orders_box: VBoxContainer
 var message: Label
 var _sim
@@ -75,6 +81,8 @@ func _ready() -> void:
 	crew_stepper.value_label.custom_minimum_size.x=44
 	people_box=Kit.column(col,4)
 	people_box.name="People"
+	roads_box=Kit.column(col,4)
+	roads_box.name="Roads"
 	message=Kit.label(col,"",16,Kit.WARN,true)
 	message.hide()
 	stall_view=StallView.new()
@@ -83,6 +91,8 @@ func _ready() -> void:
 	stall_view.order_command.connect(func(cmd: Dictionary): command.emit(cmd))
 	stall_view.order_steps=func(card: Control,id: String,view: Dictionary): _order_steps(card,_sim,id,view)
 	start_box=Kit.column(col)
+	floors_box=Kit.column(col,6)
+	floors_box.name="Floors"
 	goods_box=Kit.column(col,6)
 	goods_box.name="Goods"
 	orders_box=Kit.column(col,8)
@@ -115,6 +125,7 @@ func refresh(world,show_panel: bool) -> void:
 		say("") # an old answer is no news when the sheet opens again
 		_show_all=false
 		_more=""
+		_floor_of=""
 		_places=[]
 	elif show_panel and not panel.visible:
 		scroll.set_deferred("scroll_vertical",0)
@@ -135,8 +146,9 @@ func refresh(world,show_panel: bool) -> void:
 	var road:=[]
 	for w in sim.dealer.traders():
 		road.append([w.recruit_id,_doing(w,sim),w.cargo_kind if w.cargo>0 else "",w.cargo])
+	var ways: Array=sim.roads.view()
 	var building: bool=sim.settlement.sites.any(func(site): return site["kind"]=="trading_post")
-	var key:=str([_view,orders,road,building,stall_view.visible,stall_view.shown_id,_show_all,_more,sim.trade_post.coin_floor,nb.friendship])
+	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,_show_all,_more,_floor_of,sim.trade_post.coin_floor,nb.friendship])
 	# Never under a finger: the button it is on would be gone, and with it the tap or the scrolling.
 	if key==_key or (_key!="" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
@@ -148,7 +160,9 @@ func refresh(world,show_panel: bool) -> void:
 	crew_stepper.set_value("%d/%d" % [int(_view["traders"]),slots],int(_view["traders"])>0,_view["more"])
 	_build_start(slots,building)
 	_build_goods(ready)
+	_build_floors(ready)
 	_build_people(sim,road if ready else [])
+	_build_roads(ways if ready else [])
 	_build_orders(sim,orders)
 	TouchSizes.apply(panel,world.text_scale())
 
@@ -165,6 +179,47 @@ func _build_start(slots: int,building: bool) -> void:
 		Kit.button(card,"Build a Trading post",func(): open_post.emit(),true)
 		if (_view["villages"] as Array).is_empty():
 			Kit.button(card,"Or walk to a village",func(): open_map.emit()).flat=true
+
+## Keep in town: [wood 15] [planks 4] ...; the picked one has - n + under them. Orders and sales both stop there.
+func _build_floors(ready: bool) -> void:
+	Kit.clear(floors_box)
+	floors_box.visible=ready
+	if not ready:
+		return
+	var card:=Kit.card(floors_box,6)
+	var top:=Kit.row(card,8)
+	Kit.picture(top,Kit.texture("house"),20,Kit.COIN)
+	Kit.label(top,"Keep in town",16)
+	Kit.space(top)
+	# One number for everything; a single good can still have its own.
+	var all:=int(_view["floor_all"])
+	Kit.label(top,"All",16,Kit.QUIET)
+	var every=Stepper.new()
+	every.name="All"
+	top.add_child(every)
+	every.value_label.custom_minimum_size.x=40
+	every.set_value(str(all) if all>=0 else "–",all>0)
+	every.stepped.connect(func(d): _deal({"action":"floor","good":"","value":maxi(0,maxi(all,0)+d*FLOOR_STEP)}))
+	var chips:=Kit.flow(card,6)
+	for row in _view["floors"]:
+		var good:=str(row["good"])
+		if not ReleaseGate.good_shown(_sim,good):
+			continue
+		var picked:=_floor_of==good
+		var b:=Kit.button(chips,"",func():
+			_floor_of="" if _floor_of==good else good
+			_key="",false,null,66)
+		b.name="Floor_"+good
+		b.mouse_filter=Control.MOUSE_FILTER_PASS
+		for look in ["normal","hover","pressed"]:
+			b.add_theme_stylebox_override(look,Kit.skin(Kit.INK if picked else Kit.CARD,Kit.PRIMARY if picked else Kit.CARD_EDGE,10,2 if picked else 1,4))
+		var inside:=Kit.row(b,4)
+		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inside.alignment=BoxContainer.ALIGNMENT_CENTER
+		# Red: there is less than that now, so nobody takes any.
+		Kit.amount(inside,Kit.good_texture(good),str(int(row["floor"])),Kit.TEXT if int(row["have"])>int(row["floor"]) else Kit.WARN,16,22)
+		if picked:
+			_number(card,"Keep",Kit.good_texture(good),Kit.words(good),int(row["floor"]),func(value): _deal({"action":"floor","good":good,"value":value}),0)
 
 # --- goods ---------------------------------------------------------------------------------------
 func _build_goods(ready: bool) -> void:
@@ -273,6 +328,8 @@ func _wish_line(box: Control,good: String,side: String,row: Dictionary) -> void:
 		for look in ["normal","hover","pressed"]:
 			b.add_theme_stylebox_override(look,Kit.skin(Kit.INK if picked else Kit.CARD,Kit.PRIMARY if picked else Kit.CARD_EDGE,10,2 if picked else 1,6))
 		b.add_theme_color_override("font_color",Kit.TITLE if picked else Kit.QUIET)
+	if side=="sell":
+		return
 	var more:=Kit.button(line,"",func():
 		_more="" if _more==good else good
 		_key="",false,Kit.texture("cog"),48)
@@ -281,9 +338,8 @@ func _wish_line(box: Control,good: String,side: String,row: Dictionary) -> void:
 	if _more!=good:
 		return
 	var at:=int(row["at"])
-	_number(box,"Keep",Kit.good_texture(good),"Keep here" if side=="sell" else "Buy until we have",at,func(value): _deal({"action":"good","good":good,"side":side,"at":value}),0 if side=="sell" else 5)
-	if side=="buy":
-		_number(box,"Floor",Kit.texture("coins"),"Never spend the last",int(_sim.trade_post.coin_floor),func(value): command.emit({"cmd":"market","action":"floor","value":value}),0)
+	_number(box,"Keep",Kit.good_texture(good),"Buy until we have",at,func(value): _deal({"action":"good","good":good,"side":side,"at":value}),5)
+	_number(box,"Floor",Kit.texture("coins"),"Never spend the last",int(_sim.trade_post.coin_floor),func(value): command.emit({"cmd":"market","action":"floor","value":value}),0)
 
 func _number(box: Control,title: String,art: Texture2D,words: String,at: int,change: Callable,least: int) -> void:
 	var line:=Kit.row(box,6)
@@ -324,6 +380,38 @@ func _build_people(sim,road: Array) -> void:
 		var fit:=func(): b.custom_minimum_size=Vector2(maxf(228,inside.get_combined_minimum_size().x+16),48)
 		inside.minimum_size_changed.connect(fit)
 		fit.call()
+
+func _build_roads(ways: Array) -> void:
+	Kit.clear(roads_box)
+	for row in ways:
+		var id:=str(row["id"])
+		var box:=Kit.card(roads_box,4)
+		var frame: PanelContainer=box.get_parent()
+		frame.name="Road_"+id
+		if row["closed"]:
+			frame.add_theme_stylebox_override("panel",Kit.skin(Color("#4a2620"),Kit.WARN,10,1,6))
+		var line:=Kit.row(box,6)
+		var words:=Kit.column(line,0)
+		words.alignment=BoxContainer.ALIGNMENT_CENTER
+		Kit.label(words,str(row["name"]),16)
+		var facts:=Kit.row(words,3)
+		for i in int(row["danger"]):
+			Kit.picture(facts,Kit.texture("skull"),15,RoadCard.SKULL)
+		if float(row["pay"])>1.0:
+			Kit.space(facts).custom_minimum_size.x=4
+			facts.get_child(-1).size_flags_horizontal=Control.SIZE_FILL
+			Kit.coins(facts,"×%s" % str(row["pay"]),Kit.COIN,15)
+		if row["closed"]:
+			Kit.amount(line,Kit.texture("swords"),str(int(row["raiders"])),Kit.WARN,17,20,Kit.WARN).name="Raiders"
+			for good in row["loot"]:
+				Kit.amount(line,Kit.good_texture(good),str(int(row["loot"][good])),Kit.TEXT,16,20)
+		Kit.picture(line,Kit.texture("shield"),22,[Kit.WARN,Kit.COIN,Kit.GOOD][int(row["kept"])])
+		var stepper=Stepper.new()
+		stepper.name="Guards"
+		line.add_child(stepper)
+		stepper.value_label.custom_minimum_size.x=30
+		stepper.set_value(str(int(row["guards"])),int(row["guards"])>0,row["more"])
+		stepper.stepped.connect(func(d): command.emit({"cmd":"road","id":id,"guards":int(row["guards"])+d}))
 
 ## Where somebody who trades is now: "to Greenrow", "comes home", "at home".
 static func _doing(w,sim) -> String:
@@ -447,6 +535,9 @@ func _order_status(line: Control,sim,view: Dictionary) -> void:
 		"bring":
 			words="Bring it"
 			art=Kit.texture("package")
+		"kept":
+			words="Keeps %d here" % int(state["n"])
+			art=Kit.good_texture(str(state["good"]))
 		"limit":
 			words="%s limit %d" % [Kit.words(str(state["good"])),int(state["n"])]
 			art=Kit.good_texture(str(state["good"]))

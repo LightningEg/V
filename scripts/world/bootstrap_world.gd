@@ -316,7 +316,7 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	_sun = sun
 	add_child(sun)
-	# Phase A: ground and walls span the whole valley (96 m); the town keeps its old place.
+	# Phase A: ground and walls span the whole valley (Valley.size()); the town keeps its old place.
 	var vsize:=Valley.size()
 	var vc:=Valley.center()
 	_box(self, "Ground", Vector3(vsize, 0.2, vsize), Vector3(vc.x, -0.1, vc.z), Pal.color("olive_dk"), true)
@@ -2037,7 +2037,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_auto_suggest_placement = false
 				_build_dragged=false
 				_build_from=build_mode.anchor
-				_build_grip=settlement.cell_at(ground) if ground!=null else Vector2i(-1,-1)
+				_build_grip=settlement.cell_at(ground) if ground!=null else NOWHERE
 				_build_drag=ground!=null and not build_mode.siding and Rect2(build_ghost.position.x-build_ghost.scale.x/2.0,build_ghost.position.z-build_ghost.scale.z/2.0,build_ghost.scale.x,build_ghost.scale.z).grow(0.3).has_point(Vector2(ground.x,ground.z))
 			else:
 				if not finger_moved and ground!=null and button.position.distance_to(_press_position)<TAP_SLOP:
@@ -2615,9 +2615,12 @@ func cancel_build_mode() -> void:
 	_update_camera()
 	_update_hud()
 
+## What Settlement.cell_at says for a point outside the valley. Other cells below 0 are ordinary land in the west and north.
+const NOWHERE:=Vector2i(-1,-1)
+
 func _drag_ghost(point: Vector3) -> void:
 	var cell:=settlement.cell_at(point)
-	if cell.x<0 or _build_grip.x<0:
+	if cell==NOWHERE or _build_grip==NOWHERE:
 		return
 	if settlement.is_defence(build_mode.kind):
 		build_tap_world(point)
@@ -2632,7 +2635,7 @@ func build_tap_world(point: Vector3) -> void:
 		sides.tap(point)
 		return
 	var cell:=settlement.cell_at(point)
-	if cell.x<0:
+	if cell==NOWHERE:
 		return
 	if settlement.is_defence(build_mode.kind): # any tap goes to the nearest place at the edge
 		move_build_ghost(Placement.edge_near(sim,build_mode.kind,point,cell))
@@ -2799,7 +2802,7 @@ func strategy_command(action: String,id: String,cell: Vector2i=Vector2i.ZERO,rot
 	if action=="place_near":
 		# The one-tap build card: the nearest free spot to HQ in owned land.
 		var found:=settlement.nearest_valid_cell(id,Layout.HQ_PAD,_actor_points())
-		if found.x<0:
+		if found==NOWHERE:
 			notice="No room here"
 			return false
 		action="place"
@@ -3324,6 +3327,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.sync_lines()
 	sim.village_orders.restore(data.get("village_orders",{}))
 	sim.dealer.restore(data.get("deal",{}))
+	sim.roads.restore(data.get("roads",{}))
 	sim.clock.restore(data["sim"])
 	sim.construction_consumed={"wood":0,"scrap":0,"food":0}
 	for good in data.get("consumed",{}):

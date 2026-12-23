@@ -28,6 +28,11 @@ var sim:
 var running := false
 ## good -> {"side": "sell" | "buy", "at": int, "wish": "any" | "fair" | "good"}
 var goods: Dictionary = {}
+## good -> what always stays in town, whatever is sold or ordered (owner, 2026-12-23: "give me a floor of materials to
+## set so they don't drain the city"). Not named here: the usual KEEP.
+var floors: Dictionary = {}
+## One number for all goods without their own (-1 = the usual KEEP).
+var floor_all := -1
 ## How many Traders the player asked for (-1 = as many as the town can spare for it).
 var crew := -1
 ## What trading brought since dawn: coins, and units per good (+ bought, - sold).
@@ -63,7 +68,9 @@ func set_good(good: String, side: String, at: int = -1, wish_now: String = "") -
 	var row := {"side": side, "at": AUTO, "wish": "fair"}
 	if goods.has(good) and goods[good]["side"] == side:
 		row = goods[good].duplicate()
-	if at >= 0:
+	if at >= 0 and side == "sell":
+		floors[good] = mini(at, MOST)
+	elif at >= 0:
 		row["at"] = mini(at, MOST)
 	if wish_now != "":
 		row["wish"] = wish_now
@@ -73,12 +80,43 @@ func set_good(good: String, side: String, at: int = -1, wish_now: String = "") -
 func wish(good: String, side: String) -> String:
 	return str(goods[good].get("wish", "any")) if running and goods.has(good) and goods[good]["side"] == side else "any"
 
+## The floor: Traders never take a good below it, neither for a sale nor for an accepted order.
+func floor_of(good: String) -> int:
+	return int(floors.get(good, floor_all if floor_all >= 0 else int(KEEP[RAW.has(good)])))
+
+## "" = the same for every good; those set one by one before follow it too.
+func set_floor(good: String, value: int) -> Dictionary:
+	if good != "" and not sim.inventory.KINDS.has(good):
+		return _no("Unknown good.")
+	var problem := _not_yet()
+	if problem != "":
+		return _no(problem)
+	_start()
+	if good == "":
+		floors = {}
+		floor_all = clampi(value, 0, MOST)
+	else:
+		floors[good] = clampi(value, 0, MOST)
+	return {"ok": true, "reason": ""}
+
+## What the town should have in store so that Traders find something above the floor (sim_job_board.gd): the floor
+## itself, and for a good that is sold one pack more. 0 for goods nobody trades and nobody set a floor for.
+func holds(good: String) -> int:
+	if not runs():
+		return 0
+	var selling: bool = goods.has(good) and goods[good]["side"] == "sell"
+	if not selling and not floors.has(good) and sim.village_orders.missing(good) <= 0:
+		return 0
+	return floor_of(good) + (int(sim.config["workers"]["cargo"]) if selling else 0)
+
 ## The number to keep, or to buy until.
 func at_of(good: String) -> int:
 	var row: Dictionary = goods[good]
+	if row["side"] == "sell":
+		return floor_of(good)
 	if int(row["at"]) >= 0:
 		return int(row["at"])
-	return int(KEEP[RAW.has(good)]) if row["side"] == "sell" else int(UNTIL[RAW.has(good)]) + _planned(good)
+	return int(UNTIL[RAW.has(good)]) + _planned(good)
 
 func order(id: String, on: bool) -> Dictionary:
 	var done: Dictionary = sim.village_orders.accept(id, on)
@@ -190,6 +228,9 @@ func plan(w) -> bool:
 		var trip := _trip(w, id)
 		if not trip.is_empty() and (best.is_empty() or float(trip["score"]) > float(best["score"])):
 			best = trip
+	if best.is_empty() and villages().all(func(id): return sim.roads.closed(id)):
+		w.wait_reason = "raiders on the road"
+		return false
 	if best.is_empty():
 		w.wait_reason = "goods for the order" if goods.is_empty() and active() else "nothing to sell or buy"
 		return false
@@ -210,6 +251,8 @@ func _tidy() -> void:
 			sim.neighbors.remove_route(int(r["id"]))
 
 func _trip(w, id: String) -> Dictionary:
+	if sim.roads.closed(id):
+		return {}
 	var nb = sim.neighbors
 	var stops := [{"village": "", "load": [], "unload": []}, {"village": id, "load": [], "unload": []}, {"village": "", "load": [], "unload": []}]
 	var route := {"id": -1, "trader_id": w.recruit_id, "stops": stops}
@@ -313,7 +356,8 @@ func find_village() -> String:
 			continue
 		var far: float = nb.post(id).distance_to(sim.settlement.HQ)
 		if not nb.def(id)["wants"].keys().any(func(good): return sim.inventory.available(good) >= 5):
-			far += 1000.0
+			far += 100.0
+		far += 1000.0 * float(nb.danger(id)) # the safer ones first
 		if far < nearest:
 			nearest = far
 			best = id
@@ -365,6 +409,9 @@ func state(good: String) -> String:
 	if traders().is_empty():
 		return "No Traders"
 	var open := villages().filter(func(id): return nb.def(id)["wants" if selling else "sells"].has(good))
+	if not open.is_empty() and open.all(func(id): return sim.roads.closed(id)):
+		return "Raiders on the road"
+	open = open.filter(func(id): return not sim.roads.closed(id))
 	if selling:
 		var left := spare(good)
 		if left <= 0:
@@ -435,11 +482,11 @@ func view() -> Dictionary:
 	# The most valuable first; the order never jumps with the prices.
 	rows["sell"].sort_custom(func(a, b): return nb.base(a["good"]) > nb.base(b["good"]) or (nb.base(a["good"]) == nb.base(b["good"]) and str(a["good"]) < str(b["good"])))
 	return {"coins": int(nb.coins), "slots": nb.trade_slots(), "villages": open, "all": open.size() >= nb.order.filter(func(id): return nb.is_valley(id)).size(),
-		"traders": traders().size(), "crew": crew, "more": traders().size() < nb.trade_slots() and sim.village_orders._next_recruit() >= 0, "today": day_so_far().duplicate(true), "sell": rows["sell"], "buy": rows["buy"], "active": active()}
+		"traders": traders().size(), "crew": crew, "more": traders().size() < nb.trade_slots() and sim.village_orders._next_recruit() >= 0, "today": day_so_far().duplicate(true), "floor_all": floor_all, "floors": rows["sell"].map(func(row): return {"good": row["good"], "floor": floor_of(row["good"]), "have": row["have"]}), "sell": rows["sell"], "buy": rows["buy"], "active": active()}
 
 # --- save (optional field) --------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"goods": goods.duplicate(true), "crew": crew, "today": day_so_far().duplicate(true)} if running else {}
+	return {"goods": goods.duplicate(true), "floors": floors.duplicate(), "floor_all": floor_all, "crew": crew, "today": day_so_far().duplicate(true)} if running else {}
 
 static func valid_data(data: Variant, kinds: Array) -> bool:
 	if not data is Dictionary:
@@ -454,6 +501,11 @@ static func valid_data(data: Variant, kinds: Array) -> bool:
 			return false
 		if row.size() != (3 if row.has("wish") else 2) or not row.get("wish", "any") in WISHES:
 			return false
+	var kept: Variant = data.get("floors", {})
+	if not kept is Dictionary or not kept.keys().all(func(good): return kinds.has(good) and kept[good] is int and kept[good] >= 0 and kept[good] <= MOST):
+		return false
+	if not data.get("floor_all", -1) is int or int(data.get("floor_all", -1)) < -1 or int(data.get("floor_all", -1)) > MOST:
+		return false
 	var day: Variant = data.get("today", {"day": 0, "coins": 0, "goods": {}})
 	if not day is Dictionary or not day.get("day") is int or not day.get("coins") is int or not day.get("goods") is Dictionary:
 		return false
@@ -465,5 +517,11 @@ func restore(data: Dictionary) -> void:
 	for good in goods:
 		if not goods[good].has("wish"): # from before there were price wishes
 			goods[good]["wish"] = "any"
+	floors = (data.get("floors", {}) as Dictionary).duplicate()
+	floor_all = int(data.get("floor_all", -1))
+	if not data.has("floors"): # the amount to keep used to belong to the sale alone
+		for good in goods:
+			if goods[good]["side"] == "sell" and int(goods[good]["at"]) >= 0:
+				floors[good] = mini(int(goods[good]["at"]), MOST)
 	today = (data.get("today", {"day": 0, "coins": 0, "goods": {}}) as Dictionary).duplicate(true)
 	crew = int(data.get("crew", -1))

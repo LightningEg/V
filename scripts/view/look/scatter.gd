@@ -2,14 +2,15 @@ extends RefCounted
 ## Ground scatter: grass tufts, dry tufts and pebbles in two cheap batches (MultiMesh).
 ## Looks only: no collision, no gameplay. Skips your starting land so building tiles stay clean.
 ## Tune COUNT and the colours; set COUNT to 0 to turn it off.
-const COUNT := 700
+## All three counts are for the whole valley (128 m across).
+const COUNT := 1245
 const TOWN_HALF := 8.3          # half-size of the home section (m); scatter stays outside it
 const SEED := 7341
 ## Beauty pass (2026-12-20): wildflowers among the tufts, and grass that sways in a light wind (vertex shader,
 ## no extra draw calls). Flowers keep the town's muted palette: cream, butter, coral and dusty lilac.
-const FLOWERS := 420
+const FLOWERS := 744
 ## Item 4 (2026-12-22): tall grass, ferns and field stones in loose groups on open land.
-const CLUMPS := 400
+const CLUMPS := 712
 const FLOWER_COLOURS := [Color("#efe6cf"), Color("#e9c96a"), Color("#e48f74"), Color("#b9a3c9"), Color("#f2d9a0")]
 const SWAY_SHADER := """
 shader_type spatial;

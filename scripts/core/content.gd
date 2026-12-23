@@ -1,7 +1,9 @@
 extends RefCounted
 ## Owner decision 2026-12-09 (M0-05): station cycles come from the economy model (up to 64 s); 90 s is the ceiling.
 const MAX_RECIPE_SECONDS := 90.0
-const MAX_LEVELS := 5
+const MAX_LEVELS := 8
+## A recipe that runs alone says what it is worth up to this level; further levels are a "speed" of the building.
+const ALONE_LEVELS := 5
 ## The most Makers a machine that runs alone can be worth.
 const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
@@ -138,6 +140,13 @@ static func validate(content: Dictionary) -> String:
 		for good in daily[house]:
 			if not goods.has(good) or not _pos_int(daily[house][good]):
 				return "tiers.house_daily_supplies.%s: bad %s" % [house, good]
+	var comfort_problem: String = load("res://scripts/sim/sim_comforts.gd").problem(content, goods)
+	if comfort_problem != "":
+		return comfort_problem
+	for b in buildings.values(): # a home of every level needs its list, or its people would live on nothing
+		for at in range(1, b["levels"].size() + 1) if b["id"] == "house" else []:
+			if not daily.has("house_%d" % at):
+				return "tiers.house_daily_supplies: house_%d is missing" % at
 	var recipes := {}
 	if not content["recipes"].get("recipes") is Array:
 		return "recipes: missing"
@@ -203,6 +212,9 @@ static func validate(content: Dictionary) -> String:
 	for n in content["neighbors"]["neighbors"]:
 		if not content["trade"]["types"].has(str(n.get("type", ""))):
 			return "neighbors: %s needs a village type from trade.json" % str(n.get("id"))
+	var roads_problem: String = load("res://scripts/sim/sim_roads.gd").problem(content, goods)
+	if roads_problem != "":
+		return roads_problem
 	var army_problem := _validate_army(content["army"], goods)
 	if not army_problem.is_empty():
 		return army_problem
@@ -218,6 +230,9 @@ static func validate(content: Dictionary) -> String:
 	var combat_problem: String = load("res://scripts/core/combat_check.gd").problem(content, goods)
 	if combat_problem != "":
 		return combat_problem
+	var rim_problem := rim_nests_problem(content["nests"], content["combat"]["enemies"], goods)
+	if rim_problem != "":
+		return rim_problem
 	var land_problem: String = load("res://scripts/core/land_check.gd").problem(content, goods)
 	if land_problem != "":
 		return land_problem
@@ -249,6 +264,11 @@ static func _validate_trade(data: Dictionary, goods: Dictionary, buildings: Dict
 		if not _pos_int(t) or int(t) <= last:
 			return "trade: growth thresholds must rise"
 		last = int(t)
+	if growth.has("use_per_level") and (not _num(growth["use_per_level"]) or float(growth["use_per_level"]) < 0.0):
+		return "trade: growth.use_per_level"
+	var tired: Variant = data.get("tired")
+	if not tired is Dictionary or not _num(tired.get("half_days")) or float(tired["half_days"]) <= 0.0 or not _num(tired.get("at")) or float(tired["at"]) <= 0.0 or not _num(tired.get("low")) or float(tired["low"]) <= 0.0 or float(tired["low"]) > 1.0:
+		return "trade: tired needs half_days and at above 0 and low in (0, 1]"
 	for id in data["types"]:
 		var t: Variant = data["types"][id]
 		if not t is Dictionary or not t.get("sells") is Dictionary or not t.get("wants") is Dictionary or not t.get("ladder") is Array or t["ladder"].size() != 3 or not _num(t.get("pay")):
@@ -338,6 +358,30 @@ static func _validate_nests(data: Dictionary) -> String:
 		return "nests: reward must be goods"
 	return ""
 
+## The nests of the rim (sim_nests.gd). `enemies`: combat.json, read after this file's own checks.
+static func rim_nests_problem(data: Dictionary, enemies: Dictionary, goods: Dictionary) -> String:
+	var rim: Variant = data.get("rim")
+	if not rim is Dictionary or not _num(rim.get("share")) or float(rim["share"]) < 0.0 or float(rim["share"]) > 1.0 or not _num(rim.get("wakes_near")) or float(rim["wakes_near"]) <= 0.0 or not _pos_int(rim.get("stroll_seconds")):
+		return "nests.rim: share 0-1, wakes_near and stroll_seconds"
+	if not rim.get("names") is Array or rim["names"].is_empty() or not rim["names"].all(func(n): return n is String and n != ""):
+		return "nests.rim: names"
+	if not rim.get("kinds") is Dictionary or rim["kinds"].is_empty() or not rim["kinds"].keys().all(func(k): return enemies.has(k) and _num(rim["kinds"][k]) and float(rim["kinds"][k]) > 0.0 and not bool(enemies[k].get("boss", false))):
+		return "nests.rim: kinds"
+	# One that runs through walls or lets others out does not fit in a nest.
+	if not rim.get("bosses") is Array or rim["bosses"].is_empty() or not rim["bosses"].all(func(k): return enemies.has(k) and bool(enemies[k].get("boss", false)) and str(enemies[k].get("attack", "")) != "charge" and not enemies[k].has("brood")):
+		return "nests.rim: bosses that stay in their place"
+	if not rim.get("levels") is Array or rim["levels"].size() != 2:
+		return "nests.rim: two levels"
+	for level in rim["levels"]:
+		if not level is Dictionary or not level.get("infected") is Array or level["infected"].size() != 2 or not _pos_int(level["infected"][0]) or not _pos_int(level["infected"][1]) or int(level["infected"][0]) > int(level["infected"][1]) or int(level["infected"][1]) > 8:
+			return "nests.rim.levels: infected 1-8"
+		for key in {"hp": 4.0, "damage": 4.0, "boss": 1.0, "stroll": 7.0}:
+			if not _num(level.get(key)) or float(level[key]) < 0.0 or float(level[key]) > float({"hp": 4.0, "damage": 4.0, "boss": 1.0, "stroll": 7.0}[key]):
+				return "nests.rim.levels: %s" % key
+		if not _pos_int(level.get("friendship")) or not level.get("reward") is Dictionary or level["reward"].is_empty() or not level["reward"].keys().all(func(g): return goods.has(g) and goods[g]["ledger"] and _pos_int(level["reward"][g])):
+			return "nests.rim.levels: friendship and reward"
+	return ""
+
 ## Phase B neighbor settlements: three, each with goods it sells and goods it wants (ledger goods,
 ## positive targets), blueprints for existing buildings, and selling always paying less than buying.
 static func _validate_neighbors(data: Dictionary, goods: Dictionary, buildings: Dictionary) -> String:
@@ -347,11 +391,11 @@ static func _validate_neighbors(data: Dictionary, goods: Dictionary, buildings: 
 	var swing: Variant = data.get("price_swing")
 	if not (swing is float or swing is int) or float(swing) < 0.0 or float(swing) > 0.6:
 		return "neighbors: price_swing must be in [0, 0.6]"
-	if not data.get("neighbors") is Array or data["neighbors"].size() != 3:
-		return "neighbors: exactly three settlements"
+	if not data.get("neighbors") is Array or data["neighbors"].size() < 3:
+		return "neighbors: three settlements or more"
 	var seen := {}
 	for n in data["neighbors"]:
-		if not n is Dictionary or not n.get("id") is String or seen.has(n["id"]) or not n.get("region") in ["forest", "scrap", "farm", "open"]:
+		if not n is Dictionary or not n.get("id") is String or seen.has(n["id"]) or not n.get("region") in ["forest", "scrap", "farm", "open"] or (n.has("depth") and not int(n["depth"]) in [2, 3]):
 			return "neighbors: invalid settlement"
 		seen[n["id"]] = true
 		for side in ["sells", "wants"]:
@@ -395,10 +439,11 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 				return "buildings.%s: bad blueprint_cost good %s" % [id, good]
 	var levels: Variant = b.get("levels")
 	if not levels is Array or levels.is_empty() or levels.size() > MAX_LEVELS:
-		return "buildings.%s: 1-5 levels" % id
+		return "buildings.%s: 1-%d levels" % [id, MAX_LEVELS]
 	var previous_capacity := 0
 	var previous_spots := 0
 	var previous_auto := 0.0
+	var previous_speed := 1.0
 	for level in levels:
 		if not level is Dictionary or not level.get("cost") is Dictionary or level["cost"].is_empty():
 			return "buildings.%s: level needs a cost" % id
@@ -423,8 +468,12 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 				return "buildings.%s: a machine runs itself at 0-5 Makers, not shrinking" % id
 			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
-				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 30:
-					return "buildings.%s: station buffers hold 6-30" % id
+				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 60:
+					return "buildings.%s: station buffers hold 6-60" % id
+			var speed: Variant = level.get("speed", 1.0)
+			if not _num(speed) or float(speed) < previous_speed or float(speed) > 3.0:
+				return "buildings.%s: speed is 1-3, not shrinking" % id
+			previous_speed = float(speed)
 		if b["role"] == "house" and not _pos_int(level.get("beds")):
 			return "buildings.%s: houses need beds" % id
 		if b["role"] == "barracks" and (not _pos_int(level.get("bunks")) or int(level["bunks"]) > 16):
@@ -465,8 +514,8 @@ static func _validate_recipe(r: Variant, goods: Dictionary, stations: Dictionary
 	if r.has("alone"):
 		if not source:
 			return "recipes.%s: only a source recipe runs alone" % id
-		if not r["alone"] is Array or r["alone"].size() != MAX_LEVELS:
-			return "recipes.%s: alone needs a number for every level" % id
+		if not r["alone"] is Array or r["alone"].size() < ALONE_LEVELS or r["alone"].size() > MAX_LEVELS:
+			return "recipes.%s: alone needs a number for each of the first %d levels" % [id, ALONE_LEVELS]
 		var last := 0.0
 		for rate in r["alone"]:
 			if not (rate is float or rate is int) or float(rate) <= last or float(rate) > MAX_ALONE:

@@ -376,7 +376,7 @@ func _build(sim) -> void:
 			if sim.inventory.available(good) < int(cost[good]):
 				return
 		var cell := _find_cell(sim, kind, near)
-		if cell.x < 0:
+		if cell == Vector2i(-1, -1):
 			_fail_until[i] = sim.clock.ticks + 200
 			return
 		if _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false})["ok"]:
@@ -840,7 +840,7 @@ func _build_road(sim) -> void:
 			if sim.inventory.available(good) < int(cost[good]):
 				return
 		var cell := _find_cell(sim, kind)
-		if cell.x >= 0 and bool(_send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}).get("ok", false)):
+		if cell != Vector2i(-1, -1) and bool(_send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}).get("ok", false)):
 			log.append("%.1f min: placed %s (smelter road)" % [sim.clock.seconds() / 60.0, kind])
 		return
 

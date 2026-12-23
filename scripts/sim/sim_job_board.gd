@@ -39,6 +39,9 @@ const USE_DAYS := 3
 ## Less than this of a raw good in store is next to none: its machine goes on also when storage is nearly full.
 const FEW := 8
 const HOUSE_HURRY := 3.0
+## What people only enjoy comes after everything a home, a machine or a site needs.
+const COMFORT_WEIGHT := 0.3
+const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 
 ## Demand figures of this simulation step (what the town saves up for, use a day). Every machine and worker
 ## asks for them many times a step, so each is worked out once, at its first use, and dropped when the step
@@ -112,7 +115,7 @@ func _effective_limit(good: String) -> int:
 		return cap
 	var target := int(orders[good])
 	if is_auto(good):
-		return maxi(target, int(pending_need().get(good,0)) + sim().village_orders.missing(good))
+		return maxi(target, int(pending_need().get(good,0)) + sim().village_orders.missing(good) + sim().dealer.holds(good))
 	return mini(target,cap) if cap >= 0 else target
 
 func base_limit(good: String) -> int:
@@ -124,11 +127,11 @@ func base_limit(good: String) -> int:
 	if RAW.has(good):
 		# The share people who gather keep to as well. What is kept back or promised to a site comes on top, as there.
 		var ledger: Ledger = sim().inventory
-		return maxi(raw_most(good), pending) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) + sim().village_orders.missing(good)
+		return maxi(raw_most(good), pending + sim().dealer.holds(good)) + int(ledger.reserves.get(good, 0)) + ledger.site_reserved_total(good) + sim().village_orders.missing(good)
 	# A share of all storage: a town with room keeps its machines going (owner, 2026-12-22: "gathering is way faster
 	# than production"). A village order comes on top: hidden in the use a day, a busy town would never make it.
 	var share := int(float(sim().inventory.storage_capacity) * float(sim().config["jobs"].get("stock_share", {}).get(good, 0.0)))
-	return maxi(maxi(int(min_stock[good]), share), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
+	return maxi(maxi(maxi(int(min_stock[good]), share), sim().dealer.holds(good) + pending), int(ceil(stock_days * use_per_day(good) - 0.000001)) + pending) + sim().village_orders.missing(good)
 
 ## Use a day: the larger of the static demand (occupied houses, staffed station inputs, lamps and
 ## heating) and the measured average of the last days (which also counts construction).
@@ -229,6 +232,9 @@ func _home_use() -> Dictionary:
 		for good in heat:
 			if not need.has(good):
 				out[good] = float(out.get(good, 0.0)) + float(heat[good])
+		var enjoyed: Dictionary = Comforts.use_per_day(housing, housing.building_of(hid))
+		for good in enjoyed:
+			out[good] = float(out.get(good, 0.0)) + float(enjoyed[good])
 	if _memo != null:
 		_memo[key] = out
 	return out
@@ -388,7 +394,7 @@ func machine_room(station, good: String, counts: Dictionary = {}) -> int:
 			raw += ledger.available(each)
 	if raw < raw_most("all") and free > raw_most("free"):
 		return room
-	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good))
+	var wanted := maxi(FEW, int(pending_need().get(good, 0)) + sim().village_orders.missing(good) + house_wants(good) + sim().dealer.holds(good))
 	return clampi(wanted - ledger.available(good), 0, mini(room, free))
 
 func sim():
@@ -695,11 +701,14 @@ func _open_requests() -> Array:
 					if want <= 0 or spare <= 0:
 						break
 	# Houses ask for their household supplies (food, water, ... GDD 5.7) below the request fraction.
+	var lived_in := _lived_in()
 	for hid in world.housing.house_ids():
 		var building: Dictionary = world.housing.building_of(hid)
 		# "Houses first" (owner): a house that misses something for today comes before topping up buffers.
 		var hurry := 1.0 if world.housing.supplied(hid) else HOUSE_HURRY
-		for good in world.housing.wanted_goods(building):
+		var needed: Array = world.housing.wanted_goods(building)
+		for good in world.housing.takes(building) if lived_in.has(hid) else needed:
+			var first := hurry if needed.has(good) else COMFORT_WEIGHT
 			if ledger.available(good) <= 0:
 				continue
 			var cap: int = world.housing.buffer_cap(building, good)
@@ -722,7 +731,7 @@ func _open_requests() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
-						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"]) * hurry})
+						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"]) * first})
 					want -= qty
 					if want <= 0:
 						break
@@ -1056,9 +1065,10 @@ func _house_wants(good: String) -> int:
 	var alone: bool = _loads == null
 	if alone:
 		_loads = _count_loads()
+	var lived_in := _lived_in()
 	for hid in world.housing.house_ids():
 		var building: Dictionary = world.housing.building_of(hid)
-		if world.housing.wanted_goods(building).has(good):
+		if (world.housing.takes(building) if lived_in.has(hid) else world.housing.wanted_goods(building)).has(good):
 			total += maxi(0, world.housing.room_for(hid, good) - in_transit_to(good, "house", hid))
 	if good == "fuel":
 		for lid in world.daynight.lamp_ids():
@@ -1466,7 +1476,7 @@ func _coming(kind: String, but) -> int:
 func camps() -> Dictionary:
 	var out := {}
 	var town = sim().settlement
-	var roomier := 1 if sim().skills.has("g_camp") else 0
+	var roomier := int(sim().skills.power("g_camp"))
 	for b in town.buildings:
 		if str(b["kind"]) != "camp":
 			continue

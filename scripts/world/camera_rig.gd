@@ -10,11 +10,11 @@ extends RefCounted
 ## The orthographic map camera hovers this high above the ground (any height above the roofs works).
 const OVERVIEW_HEIGHT := 90.0
 ## Near/far planes. The follow view's top edge meets the ground ~30-45 m away, the widest overview
-## blend sits ~67 m up and the map camera at 90 m, so 200 m covers every pose with a tight depth range
+## blend (the whole valley) sits ~195 m up and the map camera at 90 m, so 230 m covers every pose with a tight depth range
 ## (GL Compatibility depth precision on phones). At the default 50 deg pitch the top screen edge looks
 ## 12-19 deg below the horizon on portrait phones, so the horizon is never in frame.
 const NEAR := 0.2
-const FAR := 200.0
+const FAR := 230.0
 
 var fov := 38.0
 var pitch := 50.0

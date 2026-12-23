@@ -42,7 +42,7 @@ func _value(good: String) -> int:
 
 ## The coins on top when an order is complete. The record keeps the size of it (1-4) under its old name "gifts".
 func bonus_coins(size: int) -> int:
-	return size * int(_cfg()["bonus_coins"]) * (2 if sim.skills.has("t_bonus") else 1)
+	return roundi(size * int(_cfg()["bonus_coins"]) * (1.0 + sim.skills.power("t_bonus")))
 
 # --- a new order ------------------------------------------------------------------------------
 func allowed(id: String) -> bool:
@@ -232,10 +232,14 @@ func wanted_goods() -> Array:
 func spare(good: String) -> int:
 	return maxi(0, sim.inventory.available(good) - int(sim.job_board.pending_need().get(good, 0)) - sim.job_board.house_wants(good) - sim.job_board.being_fetched(good))
 
+## What Traders may take of it for an order: never below the floor the player set (sim_dealer.floor_of).
+func for_traders(good: String) -> int:
+	return mini(spare(good), maxi(0, sim.inventory.stock_of(good) - sim.dealer.floor_of(good)))
+
 # --- delivering -------------------------------------------------------------------------------
 ## Coins for one unit: a little above the usual stall price, and it does not fall with their stock.
 func unit_pay(id: String, good: String) -> int:
-	return ceili(float(_value(good)) * float(_cfg()["pay"]) * sim.neighbors.sell_mult(id) * float(sim.neighbors.def(id).get("pay", 1.0)) * sim.settlement.land.order_share(sim.settlement) - 0.0001)
+	return ceili(float(_value(good)) * float(_cfg()["pay"]) * sim.neighbors.sell_mult(id) * sim.neighbors.pay(id) * sim.settlement.land.order_share(sim.settlement) - 0.0001)
 
 ## The one place an order moves. Returns the units taken; the caller removes exactly those from the carrier.
 func deliver(id: String, good: String, amount: int, worker: int = -1) -> int:
@@ -434,7 +438,7 @@ func _status(id: String) -> Dictionary:
 	# With none of it here to carry, first what stops the town from making it.
 	var bag: Dictionary = sim.inventory.cargo_snapshot()
 	var held_up := _held_up(id, lines)
-	if not held_up.is_empty() and not lines.any(func(row): return spare(row["good"]) > 0 or int(bag.get(row["good"], 0)) > 0):
+	if not held_up.is_empty() and not lines.any(func(row): return for_traders(row["good"]) > 0 or int(bag.get(row["good"], 0)) > 0):
 		out.merge(held_up, true)
 		return out
 	if _running_route(id).is_empty() and not (sim.dealer.runs() and not sim.dealer.traders().is_empty()):
@@ -448,6 +452,9 @@ func _status(id: String) -> Dictionary:
 				out["trader"] = pick_one
 		return out
 	out["good"] = str(lines[0]["good"]) if not lines.is_empty() else ""
+	for row in lines:
+		if spare(row["good"]) > 0 and not lines.any(func(other): return for_traders(other["good"]) > 0):
+			return out.merged({"kind": "kept", "good": row["good"], "n": sim.dealer.floor_of(row["good"])}, true)
 	out.merge(held_up, true)
 	return out
 

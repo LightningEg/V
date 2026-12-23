@@ -37,21 +37,22 @@ var alone: Array = []
 var auto_rate := 0.0
 ## Some level of this building runs by itself (only those get the skill rates).
 var can_run_alone := false
-## Skills (set by sim_skills, not saved here): Self-starters, Big works, Careful work, Fine works.
-var early := false
-var mass := false
-var careful := false
-var extra := false
-const EARLY_RATE := 0.25
-const MASS_RATE := 0.5
+## Skills (set by sim_skills, not saved here): Self-starters and Big works (Makers it is worth on top), Careful work
+## (every so many batches one uses no goods), Fine works (every so many batches one more), 0 = not learned; and how
+## fast machines run in this town.
+var early := 0.0
+var mass := 0.0
+var careful := 0
+var extra := 0
+var pace := 1.0
 ## Goods Fine works makes more of.
-## Careful work: every fourth batch uses no goods.
-const CAREFUL_EVERY := 4
 const FINE_GOODS := ["tools", "components", "clothes", "steel", "furniture"]
 var work_seconds := 2.0
 ## A part Guards brought home (sim_trips; not saved here): faster, an extra person's work, or more from every n-th batch.
 var part := ""
 var part_speed := 1.0
+## Levels past the fifth (data: "speed"): everything in the machine runs this much faster, its people's work too.
+var level_speed := 1.0
 var part_own := 0.0
 var part_every := 0
 ## Batches paid for since the last free one (Careful work).
@@ -112,17 +113,18 @@ func can_work() -> bool:
 	return not paused and has_inputs() and output_fits()
 
 ## The skills that change how a machine runs. What lies in it and the batch in work stay as they are.
-func set_skills(self_starters: bool, big_works: bool, careful_work: bool, fine_works: bool) -> void:
+func set_skills(self_starters: float, big_works: float, careful_work: int, fine_works: int, town_pace: float = 1.0) -> void:
 	early = self_starters
 	mass = big_works
 	careful = careful_work
 	extra = fine_works
+	pace = town_pace
 	_refresh_auto()
 
 func _refresh_auto() -> void:
 	auto_rate = base_auto
 	if can_run_alone:
-		auto_rate += (EARLY_RATE if early and level_now == 1 and alone.is_empty() else 0.0) + (MASS_RATE if mass else 0.0)
+		auto_rate += (early if level_now == 1 and alone.is_empty() else 0.0) + mass
 
 func set_part(id: String, rule: Dictionary) -> void:
 	part = id
@@ -131,7 +133,7 @@ func set_part(id: String, rule: Dictionary) -> void:
 	part_every = int(rule.get("every", 0))
 
 func speed() -> float:
-	return part_speed
+	return part_speed * level_speed * pace
 
 func batch_seconds() -> float:
 	return work_seconds / speed()
@@ -142,7 +144,7 @@ func own_rate() -> float:
 
 ## The share of its goods it really uses.
 func input_share() -> float:
-	return float(CAREFUL_EVERY - 1) / float(CAREFUL_EVERY) if careful else 1.0
+	return float(careful - 1) / float(careful) if careful > 0 else 1.0
 
 func configure(station_id: String, building_kind: String, building_anchor: Vector2i, access: Vector3, level: Dictionary, recipe: Dictionary, reach_distance: float) -> void:
 	id = station_id
@@ -193,6 +195,7 @@ func apply_level(level: Dictionary, number: int = 0) -> void:
 	spots = int(level["spots"]) if alone.is_empty() else 0
 	input_capacity = int(level["input_capacity"])
 	output_capacity = int(level["output_capacity"])
+	level_speed = float(level.get("speed", 1.0))
 	base_auto = float(level.get("auto", 0.0)) if alone.is_empty() else float(alone[clampi(level_now, 1, alone.size()) - 1])
 	_refresh_auto()
 	_never_waits()
@@ -257,10 +260,10 @@ func has_inputs() -> bool:
 			return false
 	return true
 
-## One more of a fine good from every second batch (Fine works), and one more of anything from every n-th batch
+## One more of a fine good from every so many batches (Fine works), and one more of anything from every n-th batch
 ## with a Fine gauge; `batch` counts from 0.
 func _bonus(good: String, batch: int) -> int:
-	var fine := 1 if extra and batch % 2 == 1 and FINE_GOODS.has(good) else 0
+	var fine := 1 if extra > 0 and batch % extra == extra - 1 and FINE_GOODS.has(good) else 0
 	return fine + (1 if part_every > 0 and batch % part_every == part_every - 1 else 0)
 
 ## Units of a good made by the batches from number `from` on.
@@ -277,9 +280,10 @@ func output_fits() -> bool:
 	return output_total() + add <= output_capacity
 
 ## Advance by dt with `operators` people present (each spot works its own cycle), plus the machine's own
-## work (`season` slows a self-running farm the way it slows its people).
-func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -> void:
-	var active := minf(operators, float(spots)) + own_rate() * season + hero
+## work (`season` slows a self-running farm the way it slows its people). `treats`: what good homes add, also when
+## every spot is taken.
+func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, treats: float = 0.0) -> void:
+	var active := minf(operators, float(spots)) + treats + own_rate() * season + hero
 	if active <= 0.0 and not paused:
 		state = "no_operator"
 	elif at_limit or paused:
@@ -291,7 +295,7 @@ func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0) -
 	else:
 		state = "working"
 		progress += dt * active * speed()
-		var free_at := CAREFUL_EVERY - 1 if careful else 0
+		var free_at := maxi(0, careful - 1)
 		while progress >= work_seconds and has_inputs() and output_fits():
 			progress -= work_seconds
 			if free_at > 0 and spared >= free_at:
@@ -367,7 +371,7 @@ func restore(data: Dictionary) -> bool:
 	var paid: Variant = data.get("spared", 0)
 	if not paid is int or int(paid) < 0 or int(paid) > 100:
 		return false
-	spared = mini(int(paid), CAREFUL_EVERY - 1)
+	spared = int(paid)
 	if not data.get("paused", false) is bool:
 		return false
 	paused = data.get("paused", false)

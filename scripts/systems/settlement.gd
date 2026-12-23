@@ -66,6 +66,9 @@ var revision := 0
 var opportunity_points: Array[Vector3]=[]
 var opportunity_names: Array[String]=[]
 var restoring_layout:=false
+## Set by sim_skills (Town): how much more every store holds, and what new land costs, as a share.
+var store_factor:=1.0
+var land_share:=1.0
 ## Test fixtures only: lets a retired kind (lamp post) be placed so the old night rules can be checked.
 var allow_retired:=false
 ## Blueprints in the settlement (the starting crate, village friendship, ruins in Phase 3).
@@ -158,7 +161,7 @@ func cell_center(c: Vector2i) -> Vector3:
 func section_of(c: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(c.x)/SECTION),floori(float(c.y)/SECTION))
 
-## Any 2 m cell of the valley (Phase A: -8..39; the home town is 0..23).
+## Any 2 m cell of the valley (Valley.CELL_MIN..CELL_MAX, below 0 too; the home town is 0..23).
 func valid_cell(c: Vector2i) -> bool:
 	return c.x>=Valley.CELL_MIN and c.y>=Valley.CELL_MIN and c.x<=Valley.CELL_MAX and c.y<=Valley.CELL_MAX
 
@@ -190,7 +193,7 @@ func claim_problems(section: Vector2i,assigned: bool) -> Array:
 		return ["You own this land."]
 	if not Valley.valid_section(section):
 		return ["Outside the valley."]
-	return _claim_gate_problems(section,assigned)+claim_goods_lines()
+	return _claim_gate_problems(section,assigned)+claim_goods_lines(section)
 
 ## Every claim step that is not about goods (fog, nest, touching land).
 func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
@@ -210,9 +213,9 @@ func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
 ## Stage 1 (G1): the goods side of the claim checklist, one fact line per short good
 ## ("Wood 14/30 spendable (24 stored, 10 kept as reserve)"), plus what fills storage when the
 ## missing goods cannot fit. Empty when the claim is affordable.
-func claim_goods_lines() -> Array:
+func claim_goods_lines(section: Vector2i=Vector2i(1,1)) -> Array:
 	var out: Array=[]
-	var payment:=cost("claim")
+	var payment:=claim_cost(section)
 	var stock:=ledger.stock_snapshot()
 	var missing:=0
 	for kind in payment:
@@ -268,7 +271,8 @@ func claim_pending(assigned: bool, can_pay: Callable = Callable(), houses_stocke
 func claim_held_for_houses(assigned: bool, can_pay: Callable = Callable(), houses_stocked: bool = true) -> bool:
 	return not houses_stocked and claim_waits_for_goods(assigned, can_pay)
 
-## Some section next to owned land passes every claim step but the goods (and the coins, with can_pay).
+## Some section next to owned land passes every claim step but the goods (and the coins, with can_pay). Land in the rim
+## (Valley.depth) is never saved for by itself: going out there is up to the player.
 func claim_waits_for_goods(assigned: bool, can_pay: Callable = Callable()) -> bool:
 	# Automatic stockpiling stays opt-in through the original opening.
 	# This policy never restricts direct purchases on the map.
@@ -277,7 +281,7 @@ func claim_waits_for_goods(assigned: bool, can_pay: Callable = Callable()) -> bo
 	for section in owned:
 		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 			var next: Vector2i=section+d
-			if adjacent(next) and _claim_gate_problems(next,assigned).is_empty() and (not can_pay.is_valid() or bool(can_pay.call(next))):
+			if adjacent(next) and not Valley.is_rim(next) and _claim_gate_problems(next,assigned).is_empty() and (not can_pay.is_valid() or bool(can_pay.call(next))):
 				return true
 	return false
 
@@ -445,6 +449,21 @@ func claim_cost_for(owned_count: int) -> Dictionary:
 	for k in Ledger.KINDS:
 		if source.has(k) or step.has(k):
 			result[k]=int(source.get(k,0))+int(step.get(k,0))*steps
+	for k in result: # the skill Cheap land, on top of everything else
+		result[k]=ceili(float(result[k])*land_share)
+	return result
+
+## What this piece of land costs. Home and the ring round it cost the same; in the rim it is more of that and goods
+## of the deeper chains on top (expansion.rim: one row for the rim, one for the far side of it).
+func claim_cost(section: Vector2i) -> Dictionary:
+	var result:=cost("claim")
+	if not Valley.is_rim(section):
+		return result
+	var row: Dictionary=cfg["expansion"]["rim"][Valley.depth(section)-2]
+	for k in Ledger.KINDS:
+		var many:=ceili(float(result.get(k,0))*float(row["times"]))+ceili(float(row["goods"].get(k,0))*land_share)
+		if many>0:
+			result[k]=many
 	return result
 
 func build_work(kind: String,level: int=1) -> int:
@@ -480,9 +499,9 @@ func claim(section: Vector2i,_assigned: bool) -> bool:
 	if not adjacent(section):
 		last_result="Explore it first (walk there)." if Valley.valid_section(section) and not is_revealed(section) and not owned.has(section) else "Select an adjacent unowned section."
 		return false
-	var payment:=cost("claim")
+	var payment:=claim_cost(section)
 	if not ledger.transact(payment,{}):
-		last_result="Claim needs surplus goods: "+_goods_text(payment)+". "+" · ".join(claim_goods_lines())
+		last_result="Claim needs surplus goods: "+_goods_text(payment)+". "+" · ".join(claim_goods_lines(section))
 		return false
 	owned[section]=true
 	revision+=1
@@ -561,21 +580,14 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 			for x in range(low.x,high.x):
 				solid[row+x]=1
 	if avoid_nests and not calm_nest_centers.is_empty():
+		var rings:=_nest_rings()
 		grid.set_meta("calm_nests", calm_nest_centers)
-		# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
-		var radius := calm_nest_radius + 0.5
-		for center in calm_nest_centers:
-			var extent := Vector3(radius, 0, radius)
-			var origin := Vector3(center.x, 0, center.y)
-			var low := nav_id(origin - extent)
-			var high := nav_id(origin + extent)
-			for x in range(low.x, high.x + 1):
-				for y in range(low.y, high.y + 1):
-					var id := Vector2i(x,y)
-					var point := nav_point(id)
-					if center.distance_squared_to(Vector2(point.x, point.z)) <= radius * radius:
-						grid.set_point_solid(id, true)
-						solid[_nav_index(id)] = 1
+		grid.set_meta("calm_at", rings["at"])
+		for line in rings["lines"]:
+			grid.fill_solid_region(line,true)
+			var row: int=(line.position.y-Valley.NAV_MIN)*NAV_WIDTH-Valley.NAV_MIN
+			for x in range(line.position.x,line.end.x):
+				solid[row+x]=1
 	grid.set_meta("solid",solid)
 	for point in path_scale:
 		if not grid.is_point_solid(point):
@@ -583,6 +595,58 @@ func _new_nav(extra: Array, avoid_nests: bool, block_buildings: bool, wall: bool
 	grid.set_meta("routes",{})
 	grid.set_meta("toward",{})
 	return grid
+
+## The rings round the nests: {lines: a row of map points each, at: section -> centres of the rings that reach into it}.
+## The rim has dozens of nests and they hardly ever change, so this is worked out once for all the maps made with them.
+var _rings:={}
+func _nest_rings() -> Dictionary:
+	if _rings.get("centers")==calm_nest_centers and _rings["radius"]==calm_nest_radius:
+		return _rings
+	var lines: Array[Rect2i]=[]
+	var at:={}
+	# A half-metre buffer keeps orthogonal one-metre edges outside the ring.
+	var radius := calm_nest_radius + 0.5
+	for center in calm_nest_centers:
+		var extent := Vector3(radius, 0, radius)
+		var origin := Vector3(center.x, 0, center.y)
+		var low := nav_id(origin - extent)
+		var high := nav_id(origin + extent)
+		for y in range(low.y, high.y + 1):
+			var from := high.x + 1
+			var to := low.x - 1
+			for x in range(low.x, high.x + 1):
+				var point := nav_point(Vector2i(x, y))
+				if center.distance_squared_to(Vector2(point.x, point.z)) <= radius * radius:
+					from = mini(from, x)
+					to = maxi(to, x)
+			if to >= from:
+				lines.append(Rect2i(from, y, to - from + 1, 1))
+		var first := Valley.section_at(origin - extent)
+		var last := Valley.section_at(origin + extent)
+		for x in range(first.x, last.x + 1):
+			for y in range(first.y, last.y + 1):
+				if not at.has(Vector2i(x, y)):
+					at[Vector2i(x, y)] = []
+				at[Vector2i(x, y)].append(center)
+	_rings={"centers":calm_nest_centers.duplicate(),"radius":calm_nest_radius,"lines":lines,"at":at}
+	return _rings
+
+## The nests whose ring can touch the line between two points on this map.
+func _rings_near(a: Vector2,b: Vector2,g: AStarGrid2D) -> Array:
+	var at: Dictionary=g.get_meta("calm_at",{})
+	if at.is_empty():
+		return []
+	var first:=Valley.section_at(Vector3(minf(a.x,b.x),0,minf(a.y,b.y)))
+	var last:=Valley.section_at(Vector3(maxf(a.x,b.x),0,maxf(a.y,b.y)))
+	if first==last:
+		return at.get(first,[])
+	var out: Array=[]
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			for center in at.get(Vector2i(x,y),[]):
+				if not out.has(center):
+					out.append(center)
+	return out
 
 static func _nav_index(id: Vector2i) -> int:
 	return (id.y-Valley.NAV_MIN)*NAV_WIDTH+id.x-Valley.NAV_MIN
@@ -602,7 +666,7 @@ func _nearest(p: Vector3,g: AStarGrid2D) -> Vector2i:
 	# A worker loaded from an older save can already be inside a calm ring.
 	# Allow its first segment to leave that ring, still respecting physical obstacles.
 	var escape_nest := Vector2.INF
-	for center in g.get_meta("calm_nests", []):
+	for center in _rings_near(Vector2(p.x,p.z),Vector2(p.x,p.z),g):
 		if Vector2(p.x, p.z).distance_squared_to(center) <= calm_nest_radius * calm_nest_radius:
 			escape_nest = center
 			break
@@ -1444,7 +1508,16 @@ func holder_capacity_of(building: Dictionary) -> int:
 	var capacity:=int(level_spec(building["kind"],level).get("capacity",0))
 	if building["kind"] in STORE_KINDS:
 		capacity+=land.extra_store(section_of(building["anchor"]))
-	return capacity
+	return floori(float(capacity)*store_factor+0.0001)
+
+## The Town skills: stores that stand hold more at once.
+func set_skills(store: float,claim: float) -> void:
+	land_share=claim
+	if is_equal_approx(store,store_factor):
+		return
+	store_factor=store
+	for building in buildings:
+		_register_holder(building)
 
 ## Remove a site's layout (cells and nav). Materials are handled by the caller.
 func remove_site(id: String) -> bool:
@@ -1877,7 +1950,7 @@ func deposit_route_with_room(from: Vector3,good: String="") -> Array[Vector3]:
 func depot_capacity(anchor: Vector2i) -> int:
 	var index:=building_at_anchor(anchor)
 	var level:=int(buildings[index].get("level",1)) if index>=0 else 1
-	return int(level_spec("depot",level)["capacity"])+land.extra_store(section_of(anchor))
+	return holder_capacity_of({"kind":"depot","anchor":anchor,"level":level})
 
 func building_at_anchor(anchor: Vector2i) -> int:
 	for i in range(buildings.size()):
@@ -1911,7 +1984,7 @@ func restore_layout(sections: Array,records: Array,site_records: Array=[]) -> bo
 	var stale_nav:=false
 	var places: Array=[]
 	# Called only on a fresh staged settlement, never the live session.
-	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>36 or records.size()>Valley.CELLS:
+	if sections.is_empty() or sections[0]!=Vector2i(1,1) or sections.size()>Valley.all_sections().size() or records.size()>Valley.CELLS:
 		return false
 	for i in range(1,sections.size()):
 		if not sections[i] is Vector2i or not adjacent(sections[i]):
@@ -2054,7 +2127,7 @@ static func _blocks_near(box: Rect2,g: AStarGrid2D) -> Array:
 func segment_clear(a: Vector3,b: Vector3,g: AStarGrid2D, escape_nest: Vector2 = Vector2.INF) -> bool:
 	var from:=Vector2(a.x,a.z)
 	var to:=Vector2(b.x,b.z)
-	for center in g.get_meta("calm_nests", []):
+	for center in _rings_near(from,to,g):
 		if center == escape_nest:
 			continue
 		var closest := Geometry2D.get_closest_point_to_segment(center, from, to)

@@ -54,6 +54,8 @@ var stay := ""
 var gun := 0
 var away := false
 var title := ""
+## Guards: the village whose road they keep (sim_roads.gd), "" = the order for all.
+var road := ""
 
 func configure(index: int, values: Dictionary, start: Vector3) -> void:
 	id = index

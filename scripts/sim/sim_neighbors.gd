@@ -89,14 +89,16 @@ static func effective_def(base: Dictionary, trade_data: Dictionary, level: int) 
 		return out
 	var g: Dictionary = trade_data["growth"]
 	var scale := 1.0 + float(g["scale_per_level"]) * float(level - 1)
+	# What it uses up grows slower than its store: a big village must not become a well of gold.
+	var use := 1.0 + float(g.get("use_per_level", g["scale_per_level"])) * float(level - 1)
 	for side in ["sells", "wants"]:
 		for good in out[side]:
-			out[side][good] = {"target": int(round(float(base[side][good]["target"]) * scale)), "per_day": int(round(float(base[side][good]["per_day"]) * scale))}
+			out[side][good] = {"target": int(round(float(base[side][good]["target"]) * scale)), "per_day": int(round(float(base[side][good]["per_day"]) * (use if side == "wants" else scale)))}
 	var ladder: Array = trade_data["types"][str(base["type"])]["ladder"]
 	for i in range(mini(level - 1, ladder.size())):
 		var good := str(ladder[i])
 		if not out["sells"].has(good) and not out["wants"].has(good):
-			out["wants"][good] = {"target": int(round(float(g["ladder_target"]) * scale)), "per_day": int(round(float(g["ladder_per_day"]) * scale))}
+			out["wants"][good] = {"target": int(round(float(g["ladder_target"]) * scale)), "per_day": int(round(float(g["ladder_per_day"]) * use))}
 	out["type_blueprints"] = trade_data["types"][str(base["type"])]["blueprints"].duplicate()
 	return out
 
@@ -115,7 +117,8 @@ func stop_name(id: String) -> String:
 
 ## Pick one section per settlement from the seed: its region type, at least min_distance from
 ## the town and from each other. Pure: the same seed always gives the same valley.
-## `land`: the land of the run (null = land 0).
+## `land`: the land of the run (null = land 0). They stay on the lands the valley had before it grew: beyond those it is
+## no place to live, and an older game finds them where they were.
 static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = null) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "neighbors"])
@@ -123,8 +126,10 @@ static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = n
 	var hq := Valley.section_center(Vector2i(1, 1))
 	var far := float(neighbor_data.get("min_distance", 30))
 	for n in neighbor_data["neighbors"]:
+		if n.has("depth"):
+			continue
 		var pool: Array = []
-		for s in Valley.all_sections():
+		for s in Valley.old_sections():
 			if Valley.is_home(s) or (str(Valley.OUTER[s][1]) if land == null else land.type_of(s)) != str(n["region"]):
 				continue
 			if Valley.section_center(s).distance_to(hq) < far:
@@ -146,7 +151,45 @@ static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = n
 		if picked.x == 99 and not pool.is_empty():
 			picked = pool[0]
 		out[str(n["id"])] = picked
+	out.merge(choose_far(neighbor_data, seed_value, out.values(), out.values()))
 	return out
+
+## The rich towns in the rim (data "depth": the belt they stand in), id -> section. Drawn apart from the old ones, so
+## those stay where they were. `taken`: lands they cannot have; `towns`: lands of the villages there are, to keep away
+## from. One without room is left out.
+static func choose_far(neighbor_data: Dictionary, seed_value: int, taken: Array, towns: Array, known: Array = []) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "far neighbors"])
+	var out := {}
+	taken = taken.duplicate()
+	towns = towns.duplicate()
+	for n in neighbor_data["neighbors"]:
+		if not n.has("depth") or known.has(str(n["id"])):
+			continue
+		var pool: Array = Valley.all_sections().filter(func(s): return Valley.depth(s) == int(n["depth"]) and not taken.has(s))
+		if pool.is_empty():
+			continue
+		# The three with most room round them, one of those by lot.
+		var room := func(s: Vector2i) -> float:
+			var least := 999.0
+			for other in towns:
+				least = minf(least, Vector2(s - other).length())
+			return least
+		pool.sort_custom(func(a, b): return [-room.call(a), a] < [-room.call(b), b])
+		var picked: Vector2i = pool[rng.randi_range(0, mini(5, pool.size() - 1))]
+		out[str(n["id"])] = picked
+		taken.append(picked)
+		towns.append(picked)
+	return out
+
+## A game from before the far towns gets them on lands nobody has touched. Changes the saved record.
+static func add_far(record: Dictionary, neighbor_data: Dictionary, trade_data: Dictionary, taken: Array) -> void:
+	if not record.get("places") is Dictionary:
+		return
+	var towns: Array = sections_of(record).values()
+	var fresh := choose_far(neighbor_data, 1, taken + towns, towns, record["places"].keys())
+	for id in fresh:
+		record["places"][id] = {"section": fresh[id], "stock": start_stock(effective_def(base_def(neighbor_data, trade_data, id, {}), trade_data, 1))}
 
 static func footprint(neighbor_data: Dictionary, section: Vector2i) -> Rect2:
 	var c := Valley.section_center(section)
@@ -186,9 +229,12 @@ func setup_places(sections: Dictionary) -> void:
 	order = []
 	growth = {}
 	frontier = {}
+	got = {}
 	_defs = {}
 	for n in data["neighbors"]:
 		var id := str(n["id"])
+		if not sections.has(id):
+			continue
 		places[id] = {"section": sections[id], "stock": start_stock(def(id))}
 		order.append(id)
 	block_ground(sim.settlement, data, sections)
@@ -284,13 +330,82 @@ func base(good: String) -> int:
 func buy_price_at(id: String, good: String, stock: int) -> int:
 	return maxi(1, ceili(float(base(good)) * _factor(id, good, stock) * buy_mult(id, good)))
 
-## What they pay follows their stock too. With the skill Firm price it never falls below the usual price.
+## What they pay: more while they run short of it, less for everything they got lately (owner, 2026-12-23: "once I
+## started trading, the gold was so fast"). One good in masses is worth little, many different ones and more villages
+## much. Never below `low` of the usual price (data/trade.json "tired").
 func _sell_factor(id: String, good: String, stock: int) -> float:
-	var factor := _factor(id, good, stock)
-	return maxf(1.0, factor) if sim.skills.has("t_price") else factor
+	var target := float(_row(id, good)["target"])
+	var swing := float(data["price_swing"])
+	var short := swing * maxf(0.0, 1.0 - maxf(0.0, float(stock)) / target)
+	var here := int(places[id]["stock"].get(good, 0)) if places.has(id) else stock
+	return clampf((1.0 + short) * ebb(id, good) * _still_pays(target, lately(id, good) + float(maxi(0, stock - here))), float(trade.get("tired", {}).get("low", 0.35)), 1.0 + swing)
+
+## Share of the price left after they got `units` lately. The skill Firm price wins a part of the loss back.
+func _still_pays(target: float, units: float) -> float:
+	var cfg: Dictionary = trade.get("tired", {})
+	if cfg.is_empty() or units <= 0.0:
+		return 1.0
+	var low := float(cfg["low"])
+	var much := units / (float(cfg["at"]) * target)
+	var share := low + (1.0 - low) / (1.0 + much * much)
+	var firm: float = clampf(float(sim.skills.power("t_price")), 0.0, 1.0) if sim != null and sim.skills != null and sim.skills.has_method("power") else 0.0
+	return share + (1.0 - share) * firm
+
+## Village -> good -> [units, tick]: what they bought from anybody but an order, half of it forgotten every
+## `half_days`. Worked out when it is asked for, so nothing has to run between two sales. Optional in saves.
+var got: Dictionary = {}
+const FORGOTTEN := 0.05
+
+func lately(id: String, good: String) -> float:
+	var row: Array = got.get(id, {}).get(good, [])
+	if row.is_empty() or sim == null:
+		return 0.0
+	var days := float(maxi(0, int(sim.clock.ticks) - int(row[1]))) / float(sim.clock.ticks_per_day)
+	return float(row[0]) * pow(0.5, days / float(trade["tired"]["half_days"]))
+
+## Goods sold to them: into their store, and they remember it.
+func _take_in(id: String, good: String, qty: int) -> void:
+	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + qty
+	if trade.has("tired"):
+		if not got.has(id):
+			got[id] = {}
+		got[id][good] = [lately(id, good) + float(qty), int(sim.clock.ticks)]
+
+static func _valid_got(data: Variant, villages: Dictionary) -> bool:
+	if not data is Dictionary:
+		return false
+	for id in data:
+		if not villages.has(id) or not data[id] is Dictionary:
+			return false
+		for good in data[id]:
+			var row: Variant = data[id][good]
+			if not good is String or not villages[id]["wants"].has(good) or not row is Array or row.size() != 2 or not row[0] is float or not is_finite(row[0]) or float(row[0]) < 0.0 or float(row[0]) > 1000000.0 or not row[1] is int or int(row[1]) < 0:
+				return false
+	return true
+
+func _got_now() -> Dictionary:
+	var out := {}
+	for id in got:
+		for good in got[id]:
+			if lately(id, good) >= FORGOTTEN:
+				if not out.has(id):
+					out[id] = {}
+				out[id][good] = got[id][good].duplicate()
+	return out
 
 func sell_price_at(id: String, good: String, stock: int) -> int:
-	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * float(def(id).get("pay", 1.0)))
+	return floori(float(base(good)) * _sell_factor(id, good, stock) * float(data["sell_ratio"]) * sell_mult(id) * pay(id))
+
+## What this village pays compared with others: its type, and more the further out it lies (sim_roads.gd).
+func pay(id: String) -> float:
+	var far := 1.0
+	if places.has(id) and is_valley(id) and trade.has("roads"):
+		far = float(trade["roads"]["pay"][danger(id) - 1])
+	return far * float(def(id).get("pay", 1.0))
+
+## How dangerous the way there is, 1..3: the skulls of the land it stands on.
+func danger(id: String) -> int:
+	return clampi(Valley.depth(places[id]["section"]), 1, 3) if places.has(id) and is_valley(id) else 1
 
 func buy_price(id: String, good: String) -> int:
 	return buy_price_at(id, good, int(places[id]["stock"].get(good, 0)))
@@ -413,7 +528,7 @@ func sell(id: String, good: String, qty: int) -> Dictionary:
 	var paid := sell_total(id, good, qty)
 	sim.inventory.remove_cargo(good, qty)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"][good]) + qty
+	_take_in(id, good, qty)
 	visit_stall()
 	trades += 1
 	add_friendship(id, paid)
@@ -583,10 +698,7 @@ func trader_pack(route: Dictionary, base_cap: int) -> int:
 	var cap := base_cap
 	if friend_level("timberhold") >= 1 and village_stops(route).any(func(st): return str(st["village"]) == "timberhold"):
 		cap = maxi(cap, mini(int(floor(float(cap) * float(friend_cfg().get("cart_pack", 1.5)))), int(sim.config["workers"]["cargo"]) + 8))
-	if sim.skills.has("t_pack"):
-		cap += 8
-	if sim.skills.has("t_fleet"):
-		cap *= 2
+	cap = floori(float(cap + int(sim.skills.power("t_pack"))) * (1.0 + sim.skills.power("t_fleet") + sim.skills.power("t_more")) + 0.0001)
 	return mini(cap, MAX_PACK)
 
 ## Days between migrant arrivals from friendly villages (wired in M5-02): 0 = none yet.
@@ -608,17 +720,17 @@ var routes: Array = []
 var next_route_id := 1
 
 ## The most a Trader can carry and the most routes a town can have (a save holds no more).
-const MAX_PACK := 64
+const MAX_PACK := 400
 const MAX_ROUTES := 8
 
-## Route slots open: the sum of `routes` over built trading posts, and two more with the skill.
+## Route slots open: the sum of `routes` over built trading posts, and more with the skill.
 func trade_slots() -> int:
 	var slots := 0
 	for building in sim.settlement.buildings:
 		if str(building.get("kind", "")) == "trading_post":
 			slots += int(sim.settlement.level_spec("trading_post", int(building.get("level", 1))).get("routes", 0))
-	if slots > 0 and sim.skills.has("t_route"):
-		slots += 2
+	if slots > 0:
+		slots += int(sim.skills.power("t_route"))
 	return mini(slots, MAX_ROUTES)
 
 ## Village stops one route may chain: 1 at level 1, 2 at level 2 (best post wins).
@@ -891,7 +1003,7 @@ func worker_sell(id: String, worker_id: int, good: String, qty: int) -> int:
 		return 0
 	var paid := sale_proceeds(id,worker_id,good,n)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
+	_take_in(id, good, n)
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
@@ -998,7 +1110,7 @@ func visitor_buy_from_town(id: String, good: String, qty: int, factor: float) ->
 		return {"units": 0, "coins": 0}
 	var paid := floori(float(sell_total(id, good, n)) * factor)
 	coins += paid
-	places[id]["stock"][good] = int(places[id]["stock"].get(good, 0)) + n
+	_take_in(id, good, n)
 	trades += 1
 	add_friendship(id, paid)
 	add_growth(id, paid)
@@ -1053,7 +1165,7 @@ func snapshot() -> Dictionary:
 	var list := {}
 	for id in order:
 		list[id] = {"section": places[id]["section"], "stock": places[id]["stock"].duplicate()}
-	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true)}
+	return {"coins": coins, "trades": trades, "places": list, "bought": bought.keys(), "opened": order.filter(opened), "routes": routes.duplicate(true), "next_route": next_route_id, "friendship": friendship.duplicate(), "hinted": hinted, "growth": growth.duplicate(true), "frontier": frontier.duplicate(true), "got": _got_now()}
 
 ## Every village of a record as it is at its saved level (id -> def), or {} when the frontier or growth
 ## rows are malformed. Saves from before V2 have neither: every village is a level-1 valley village.
@@ -1064,7 +1176,9 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 		return {}
 	var out := {}
 	for n in neighbor_data["neighbors"]:
-		out[str(n["id"])] = {}
+		# A far town may be missing: an older game, or no land was left for it.
+		if not n.has("depth") or not record.get("places") is Dictionary or record["places"].has(str(n["id"])):
+			out[str(n["id"])] = {}
 	for id in fr:
 		var row: Variant = fr[id]
 		if not id is String or out.has(id) or Frontier.village_section(id) == Vector2i.MAX or not row is Dictionary:
@@ -1137,7 +1251,7 @@ static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool 
 		# Saves from before the big orders also hold small requests: nothing was paid for them, so they are ignored.
 		if not record.get("hinted", false) is bool:
 			return false
-		if not valid_routes(record.get("routes", []), record.get("next_route", 1), defs):
+		if not valid_routes(record.get("routes", []), record.get("next_route", 1), defs) or not _valid_got(record.get("got", {}), defs):
 			return false
 	return true
 
@@ -1211,7 +1325,8 @@ func restore(record: Dictionary) -> bool:
 	_ebb_step = -1
 	var ids: Array = []
 	for n in data["neighbors"]:
-		ids.append(str(n["id"]))
+		if record["places"].has(str(n["id"])):
+			ids.append(str(n["id"]))
 	var fids: Array = frontier.keys()
 	fids.sort()
 	ids.append_array(fids)
@@ -1238,4 +1353,5 @@ func restore(record: Dictionary) -> bool:
 	trip_log = {}
 	friendship = (record.get("friendship", {}) as Dictionary).duplicate()
 	hinted = bool(record.get("hinted", false))
+	got = (record.get("got", {}) as Dictionary).duplicate(true)
 	return true

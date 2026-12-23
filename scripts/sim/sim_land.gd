@@ -76,6 +76,7 @@ func make(new_number: int) -> void:
 		return
 	_make_home(_rng("home"))
 	_make_valley(_rng("valley"))
+	_make_rim(_rng("rim"))
 	var rng := _rng("arrival")
 	arrival = str(data["arrivals"][rng.randi_range(0, data["arrivals"].size() - 1)]["id"])
 
@@ -107,11 +108,19 @@ func _make_home(rng: RandomNumberGenerator) -> void:
 	for i in range(rest.size()):
 		regions[rest[i]] = open[i]
 
-## Woods lie beside woods more often than not, and every run has more of one thing than of another.
 func _make_valley(rng: RandomNumberGenerator) -> void:
-	var limits: Dictionary = data["outer"]
+	_lay_out(rng, "outer", "o_", Valley.old_sections().filter(func(s): return not Valley.is_home(s)))
+
+## The 28 lands of the bigger valley (owner, 2026-12-23: "Bigger and more dangerous"): drawn apart from the others, so
+## a run from before finds just these new, and the same ones whenever it is loaded.
+func _make_rim(rng: RandomNumberGenerator) -> void:
+	_lay_out(rng, "rim", "r_", Valley.new_sections())
+
+## Woods lie beside woods more often than not, and every run has more of one thing than of another.
+func _lay_out(rng: RandomNumberGenerator, part: String, mark: String, sections: Array) -> void:
+	var limits: Dictionary = data[part]
 	var pools := {}
-	for r in _shuffled(data["regions"].filter(func(r): return str(r["id"]).begins_with("o_")), rng):
+	for r in _shuffled(data["regions"].filter(func(r): return str(r["id"]).begins_with(mark)), rng):
 		if not pools.has(r["type"]):
 			pools[r["type"]] = []
 		pools[r["type"]].append(r["id"])
@@ -121,7 +130,7 @@ func _make_valley(rng: RandomNumberGenerator) -> void:
 	var luck := {}
 	for type in TYPES:
 		luck[type] = rng.randf_range(0.6, 1.6)
-	var outer: Array = _shuffled(Valley.all_sections().filter(func(s): return not Valley.is_home(s)), rng)
+	var outer: Array = _shuffled(sections, rng)
 	var chosen := {}
 	var count := {"forest": 0, "scrap": 0, "farm": 0, "open": 0}
 	for s in outer:
@@ -136,7 +145,7 @@ func _make_valley(rng: RandomNumberGenerator) -> void:
 				continue
 			var beside := 0
 			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				if chosen.get(s + d, "") == type or (regions.has(s + d) and type_of(s + d) == type and Valley.is_home(s + d)):
+				if chosen.get(s + d, "") == type or (regions.has(s + d) and type_of(s + d) == type):
 					beside += 1
 			weights[type] = float(luck[type]) * (1.0 + 0.8 * beside)
 		var roll := rng.randf() * float(weights.values().reduce(func(a, b): return a + b, 0.0))
@@ -168,7 +177,7 @@ func place(sim) -> void:
 		taken[nest["section"]] = true
 	var kinds := _shuffled(data["places"].keys(), rng)
 	var home := _shuffled(BESIDE_HQ + CORNERS, rng)
-	var outer := Valley.all_sections().filter(func(s): return not Valley.is_home(s))
+	var outer := Valley.old_sections().filter(func(s): return not Valley.is_home(s))
 	var close := _shuffled(outer.filter(func(s): return s.x <= Valley.HOME_MAX + 1 and s.y <= Valley.HOME_MAX + 1), rng)
 	var span: Array = data["places_outer"]
 	# One worth owning at home, one of any sort beside it; then one to find, one to own and the rest further out.
@@ -179,6 +188,9 @@ func place(sim) -> void:
 	_add_place(sim, rng, kinds, close, taken, "own")
 	for i in range(rng.randi_range(int(span[0]), int(span[1])) - 2):
 		_add_place(sim, rng, kinds, _shuffled(outer, rng), taken)
+	var far := _rng("rim places")
+	for i in range(int(data["places_rim"])):
+		_add_place(sim, far, kinds, _shuffled(Valley.new_sections(), far), taken)
 
 func _add_place(sim, rng: RandomNumberGenerator, kinds: Array, sections: Array, taken: Dictionary, sort: String = "") -> void:
 	for kind in kinds:
@@ -257,7 +269,7 @@ func mix(s: Vector2i) -> Dictionary:
 	if s == HQ:
 		return {}
 	if not Valley.is_home(s):
-		return Valley.MIX[type_of(s)]
+		return Valley.MIX_NEW.get(type_of(s), Valley.MIX[type_of(s)]) if not Valley.is_old(s) else Valley.MIX[type_of(s)]
 	var r := region(s)
 	return {"wood": int(r.get("wood", 0)), "scrap": int(r.get("scrap", 0)), "food": int(r.get("food", 0))}
 
@@ -361,13 +373,16 @@ const LAND_MOST := 1.0
 func trait_of(s: Vector2i) -> Dictionary:
 	return data.get("traits", {}).get(region(s).get("trait", ""), {}) if s != HQ else {}
 
-## How much more a tree, pile or bush holds here.
+## How much more a tree, pile or bush holds here. The rim is what the danger is for: two or three times as much.
 func units_factor(s: Vector2i) -> int:
-	return int(trait_of(s).get("units", 1))
+	return int(trait_of(s).get("units", 1)) * rich(s)
+
+static func rich(s: Vector2i) -> int:
+	return maxi(1, Valley.depth(s))
 
 ## How much sooner things grow back here.
 func regrow_factor(s: Vector2i) -> float:
-	return float(trait_of(s).get("regrow", 1.0))
+	return float(trait_of(s).get("regrow", 1.0)) * (float(data["rim_regrow"]) if Valley.is_rim(s) else 1.0)
 
 ## How much further a tower shoots here.
 func reach_factor(anchor: Vector2i) -> float:
@@ -427,19 +442,29 @@ func order_share(town) -> float:
 	return float(rule(p)["pays"]) if not p.is_empty() else 1.0
 
 ## Metal between the scrap, herbs under the bushes: some of what is gathered on such a land of yours brings one more.
+## In the rim now and then something better lies between: metal, steel or parts.
 func _find(sim, at: Vector3, units: int) -> void:
 	var s := Valley.section_at(at)
-	var t := trait_of(s)
-	if not t.has("find") or not sim.settlement.owned.has(s):
+	if not sim.settlement.owned.has(s):
 		return
+	var t := trait_of(s)
+	if t.has("find"):
+		_find_one(sim, at, units, str(t["find"]), float(t["chance"]), 0)
+	if Valley.is_rim(s):
+		var finds: Dictionary = data["rim_finds"][type_of(s)]
+		for i in finds.size():
+			_find_one(sim, at, units, str(finds.keys()[i]), float(finds.values()[i]), i + 1)
+
+func _find_one(sim, at: Vector3, units: int, good: String, chance: float, which: int) -> void:
 	var many := 0
 	for i in units:
-		if absi(hash([sim.seed_value, sim.clock.ticks, roundi(at.x * 10.0), roundi(at.z * 10.0), i])) % 1000 < int(float(t["chance"]) * 1000.0):
+		var roll := [sim.seed_value, sim.clock.ticks, roundi(at.x * 10.0), roundi(at.z * 10.0), i]
+		if absi(hash(roll if which == 0 else roll + [which])) % 1000 < int(chance * 1000.0):
 			many += 1
-	var got: int = sim.inventory.receive_worker(str(t["find"]), many) if many > 0 else 0
+	var got: int = sim.inventory.receive_worker(good, many) if many > 0 else 0
 	if got > 0:
-		sim.facts.count_found(str(t["find"]), got)
-		sim.emit_event({"type": "place_gave", "good": str(t["find"]), "amount": got, "position": at})
+		sim.facts.count_found(good, got)
+		sim.emit_event({"type": "place_gave", "good": good, "amount": got, "position": at})
 
 ## Somebody gathered here: a metal vein pays for every so many units, as soon as a store has room for it.
 func gathered(sim, at: Vector3, units: int) -> void:
@@ -593,11 +618,13 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	var known := {}
 	for r in rules["regions"]:
 		known[r["id"]] = true
-	if record["regions"].size() != Valley.all_sections().size() - 1:
+	# A run from before 2026-12-23 knows only the 36 lands there were then: restore() finds the others.
+	var older: bool = record["regions"].size() == Valley.old_sections().size() - 1 and record["regions"].keys().all(func(s): return s is Vector2i and Valley.is_old(s))
+	if not older and record["regions"].size() != Valley.all_sections().size() - 1:
 		return false
 	for s in record["regions"]:
 		var id: Variant = record["regions"][s]
-		if not s is Vector2i or s == HQ or not Valley.valid_section(s) or not id is String or not known.has(id) or id.begins_with("h_") != Valley.is_home(s):
+		if not s is Vector2i or s == HQ or not Valley.valid_section(s) or not id is String or not known.has(id) or id.left(2) != ("h_" if Valley.is_home(s) else ("o_" if Valley.is_old(s) else "r_")):
 			return false
 	if record["places"].size() > rules["places"].size():
 		return false
@@ -618,3 +645,5 @@ func restore(record: Dictionary) -> void:
 	places = record.get("places", []).duplicate(true)
 	arrival = str(record.get("arrival", ""))
 	arrived = bool(record.get("arrived", true))
+	if number > 0 and not regions.keys().any(func(s): return not Valley.is_old(s)):
+		_make_rim(_rng("rim"))

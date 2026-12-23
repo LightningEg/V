@@ -81,6 +81,9 @@ func _spend(sim) -> void:
 			if town.planned_count(kind) == 0 and sim.site_ids().size() < 3:
 				_place(sim, kind, Layout.HQ_PAD)
 				break
+	for road in sim.roads.view():
+		if road["closed"] and int(road["guards"]) < 3 and sim.roads.free_guards().size() > 1:
+			_send(sim, {"cmd": "road", "id": road["id"], "guards": int(road["guards"]) + 1})
 	if sim.guards.own().size() < int(minutes / MINUTES_PER_GUARD):
 		for kind in ["tank", "shooter"] if sim.guards.own().size() % 2 == 0 else ["shooter", "tank"]:
 			if _send(sim, {"cmd": "guards", "action": "hire", "kind": kind}):
@@ -91,7 +94,7 @@ func _place(sim, kind: String, near: Vector3) -> void:
 	if not sim.settlement.has_blueprint(kind) or cost.keys().any(func(good): return sim.inventory.available(good) < int(cost[good])):
 		return
 	var cell: Vector2i = bot.get_ref()._find_cell(sim, kind, near)
-	if cell.x >= 0 and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
+	if cell != Vector2i(-1, -1) and _send(sim, {"cmd": "strategy", "action": "place", "id": kind, "cell": cell, "rotated": false}):
 		bot.get_ref().log.append("%.1f min: placed %s (defence)" % [sim.clock.seconds() / 60.0, kind])
 
 ## Go for the nearest attacker; hurt badly, go back to HQ.

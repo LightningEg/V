@@ -78,6 +78,17 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		return "combat.raids.bands: sizes"
 	if not bands.get("kinds") is Array or bands["kinds"].is_empty() or not bands["kinds"].all(func(k): return data["enemies"].has(k)) or not bands["kinds"].any(func(k): return float(data["enemies"][k]["from"]) == 0.0):
 		return "combat.raids.bands: kinds"
+	var strays: Variant = data["raids"].get("strays")
+	bad = _figures(strays, {"least": [5, 3600], "most": [5, 3600], "stay": [5, 600], "distance": [8, 30], "lose": [8, 60]})
+	if bad != "" or float(strays["most"]) < float(strays["least"]):
+		return "combat.raids.strays: " + bad
+	for pair in [data["raids"].get("rim_land"), data["raids"].get("rim_fresh")]:
+		if not pair is Array or pair.size() != 2 or not pair.all(func(n): return _num(n, 1, 6)):
+			return "combat.raids: rim_land and rim_fresh, for the rim and the far side of it"
+	if not strays.get("sizes") is Array or strays["sizes"].size() != 2 or not strays["sizes"].all(func(row): return row is Array and row.size() == 2 and row.all(func(n): return _num(n, 1, 4)) and row[0] <= row[1]):
+		return "combat.raids.strays: sizes, for the rim and the far side of it"
+	if not strays.get("kinds") is Array or strays["kinds"].is_empty() or not strays["kinds"].all(func(k): return data["enemies"].has(k) and not bool(data["enemies"][k].get("boss", false))) or not strays["kinds"].any(func(k): return float(data["enemies"][k]["from"]) == 0.0):
+		return "combat.raids.strays: kinds"
 	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
 		return "combat.raids: help, friends and boss_reward"
 	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60], "cleave": [0.1, 1]})

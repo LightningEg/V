@@ -38,9 +38,13 @@ func tier_at(cell: Vector2i) -> int:
 		return 1
 	return 0
 
+## Cells below 0 are the west and north of the valley; (-1, -1) is one of them, and what cell_at says for "nowhere".
+static func _outside(cell: Vector2i, point: Vector3) -> bool:
+	return cell == Vector2i(-1, -1) and not Valley.inside(point, 0.0)
+
 func speed_factor(point: Vector3) -> float:
 	var cell: Vector2i = sim.settlement.cell_at(point)
-	if cell.x < 0:
+	if _outside(cell, point):
 		return 1.0
 	var tier := tier_at(cell)
 	return 1.0 + (float(bonus[tier - 1]) if tier > 0 else 0.0)
@@ -48,9 +52,9 @@ func speed_factor(point: Vector3) -> float:
 ## Someone (a worker id, -1 for the hero) is standing at a point this step.
 func count_step(id: int, point: Vector3) -> void:
 	var cell: Vector2i = sim.settlement.cell_at(point)
-	if cell.x < 0:
+	if _outside(cell, point):
 		return
-	if _last.get(id, Vector2i(-2, -2)) == cell:
+	if _last.has(id) and _last[id] == cell:
 		return
 	var had_tier := tier_at(cell)
 	_last[id] = cell

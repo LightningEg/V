@@ -9,6 +9,7 @@ const Content = preload("res://scripts/core/content.gd")
 ## Stage 3, M5-02: newcomers from three sources under one daily limit.
 const Growth = preload("res://scripts/sim/sim_growth.gd")
 const Roles = preload("res://scripts/core/roles.gd")
+const Comforts = preload("res://scripts/sim/sim_comforts.gd")
 const NAMES: Array = ["Ada", "Bram", "Cleo", "Dov", "Edda", "Finn", "Gala", "Hux", "Ines", "Jory", "Kit", "Lena", "Milo", "Nell", "Oren", "Pia", "Quin", "Rhea", "Sol", "Tove", "Ugo", "Vera", "Wren", "Xan", "Yara", "Zed", "Alma", "Bo", "Cass", "Dara", "Eli", "Faye"]
 const BUFFER_DAYS := 2
 ## Where wanderers appear: the end of the road (south), walking in to their home.
@@ -75,7 +76,8 @@ func level_of(building: Dictionary) -> int:
 	return int(building.get("level", 1))
 
 func beds_of(building: Dictionary) -> int:
-	return int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
+	var beds := int(sim.settlement.level_spec(building["kind"], level_of(building)).get("beds", 0))
+	return beds + int(sim.skills.power("w_beds")) if beds > 0 else 0
 
 func total_beds() -> int:
 	var total := 0
@@ -119,6 +121,14 @@ func daily_need(building: Dictionary) -> Dictionary:
 			need[good] = int(need.get(good, 0)) + int(heat[good])
 	return need
 
+## What it takes from anybody who brings it: its supplies and what the people there enjoy.
+func takes(building: Dictionary) -> Array:
+	var goods := wanted_goods(building)
+	for good in Comforts.goods_for(content, building):
+		if not goods.has(good):
+			goods.append(good)
+	return goods
+
 ## What transporters should bring: today's goods plus next-day heating.
 func wanted_goods(building: Dictionary) -> Array:
 	var goods: Array = daily_need(building).keys()
@@ -134,7 +144,7 @@ func buffer_cap(building: Dictionary, good: String) -> int:
 	per_day += int(table.get(good, 0))
 	if heating_soon():
 		per_day += int(heating_need().get(good, 0))
-	return per_day * BUFFER_DAYS
+	return per_day * BUFFER_DAYS + Comforts.cap(self, building, good)
 
 ## The tier a house grants its residents (shelter: Survivors, house L1..L3: Settlers..Pioneers).
 func house_tier(building: Dictionary) -> String:
@@ -182,6 +192,7 @@ func accept(id: String, good: String, amount: int) -> int:
 		var was_supplied := supplied(id)
 		var state := state_of(id)
 		state["supplies"][good] = supply_count(id, good) + moved
+		Comforts.serve(self, id)
 		if not was_supplied and supplied(id) and building_of(id).get("kind", "") == "house":
 			# "Founders move in": a house that just became supplied takes shelter residents into its free
 			# beds at once, and they count toward the tier (refresh: beds, tier, promotions).
@@ -368,6 +379,7 @@ func on_day(day: int) -> void:
 			sim.emit_event({"type": "house_used_supplies", "id": id})
 		else:
 			state["missed_days"] = int(state["missed_days"]) + 1
+		Comforts.serve(self, id)
 	update_settlement_tier()
 	update_people()
 	Growth.on_dawn(sim, day)
@@ -410,25 +422,23 @@ func give_identity(worker, with_trait: bool = true) -> void:
 	apply_traits(worker)
 
 ## What a person carries: the pack, a strong back, and a skill for the job (Strong crew).
-const CREW_LOAD := 4
-
 func load_of(worker) -> int:
 	var total: int = worker.pack + int(trait_effect(worker, "carry"))
 	if sim.skills.has("g_crew") and Roles.job_of(worker.requested_role) == "gatherer":
-		total += CREW_LOAD
+		total += int(sim.skills.power("g_crew", 1))
 	return total
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).
 func apply_traits(worker) -> void:
 	worker.cap = load_of(worker)
-	worker.speed = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
+	worker.speed = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads"))
 
 ## Specialist rule: after N actions in a role a person is better at it (+10%).
 func specialist(worker, role: String) -> bool:
 	return int(worker.actions.get(role, 0)) >= int(content["roles"]["specialist"]["actions"])
 
 ## Multiplier for work in a role category ("gather", "operate", "build", "transport"):
-## trait effect, specialist bonus and (farm/herb garden) green thumb, all additive on 1.0.
+## trait effect, specialist bonus, (farm/herb garden) green thumb and a good home, all additive on 1.0.
 func work_bonus(worker, role: String, station_kind: String = "") -> float:
 	var bonus := 0.0
 	if role == "build" or role == "operate":
@@ -437,11 +447,15 @@ func work_bonus(worker, role: String, station_kind: String = "") -> float:
 		bonus += trait_effect(worker, "farm")
 	if specialist(worker, role):
 		bonus += float(content["roles"]["specialist"]["bonus"])
-	return 1.0 + bonus
+	return 1.0 + bonus + treats(worker)
+
+## What a good home adds to anybody's work.
+func treats(worker) -> float:
+	return Comforts.bonus(self, worker.house_id)
 
 ## Walking speed: Quick (applied in apply_traits) times the transport specialist bonus.
 func speed_for(worker) -> float:
-	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed"))
+	var base: float = float(sim.config["workers"]["speed"]) * (1.0 + trait_effect(worker, "speed")) * (1.0 + sim.skills.power("w_roads"))
 	if worker.job.get("type") == "transport" and specialist(worker, "transport"):
 		base *= 1.0 + float(content["roles"]["specialist"]["bonus"])
 	return base
@@ -453,17 +467,17 @@ func count_action(worker, role: String) -> void:
 ## Fresh data for a save that predates housing (every house starts with empty buffers).
 ## HQ storage for a settlement tier (Phase 3, economy fix E6): the base capacity plus the
 ## bonus of every tier reached (balance.json economy.hq_tier_bonus). Never shrinks.
-static func hq_capacity(cfg: Dictionary, tier: String) -> int:
+static func hq_capacity(cfg: Dictionary, tier: String, store_factor: float = 1.0) -> int:
 	var economy: Dictionary = cfg["economy"]
 	var capacity := int(economy["storage_capacity"])
 	var bonus: Dictionary = economy.get("hq_tier_bonus", {})
 	for id in Content.TIER_IDS.slice(1, Content.TIER_IDS.find(tier) + 1):
 		capacity += int(bonus.get(id, 0))
-	return capacity
+	return floori(float(capacity) * store_factor + 0.0001)
 
 func apply_hq_storage() -> void:
 	var ledger = sim.inventory
-	var wanted := hq_capacity(sim.config, settlement_tier)
+	var wanted := hq_capacity(sim.config, settlement_tier, sim.settlement.store_factor)
 	if wanted > ledger.holder_capacity(ledger.HQ_ID):
 		ledger.set_holder_capacity(ledger.HQ_ID, wanted)
 
@@ -500,7 +514,7 @@ static func valid_data(data: Variant, town, content: Dictionary) -> bool:
 		return false
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
+		if not expected.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(record):
 			return false
 		for good in record["supplies"]:
 			if not record["supplies"][good] is int or int(record["supplies"][good]) < 0 or int(record["supplies"][good]) > 1000:
@@ -529,7 +543,7 @@ func restore(data: Dictionary) -> bool:
 	var restored := {}
 	for id in data["houses"]:
 		var record: Variant = data["houses"][id]
-		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0:
+		if not valid.has(id) or not record is Dictionary or not record.get("supplies") is Dictionary or not record.get("consumed") is Dictionary or not record.get("missed_days") is int or int(record["missed_days"]) < 0 or not Comforts.valid(record):
 			return false
 		var building := building_of(id)
 		for good in record["supplies"]:
