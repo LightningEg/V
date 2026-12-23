@@ -315,6 +315,26 @@ func figures(kind: String, scale: float, minutes: float) -> Array:
 		tough = 1.0 + float(rules()["boss_growth"]) * minutes
 	return [int(float(cfg["enemies"][kind]["hp"]) * tough), int(float(cfg["enemies"][kind]["damage"]) * sqrt(scale))]
 
+## Some more beside one who is here (a Brood mother). They belong to the same wave.
+func hatch(from, kind: String, many: int) -> void:
+	var id := ID_BASE + 100 # apart from the ones of the wave, whose number is their place in it
+	for u in units:
+		id = maxi(id, u.id + 1)
+	for i in many:
+		if id > ID_BASE + 300:
+			return
+		var turn: float = TAU * float(i) / float(many) + from.facing.x
+		var at: Vector3 = from.position + Vector3(cos(turn), 0, sin(turn)) * (from.radius + 0.5)
+		var u = _make(id, kind, at if not sim.combat.blocked(at) else from.position)
+		u.home = from.home
+		u.band = from.band
+		u.left = from.left
+		var made := figures(kind, float(raid["scale"]) if here() else 1.0, _minutes_at(clock))
+		u.max_hp = made[0]
+		u.hp = u.max_hp
+		u.damage_out = made[1]
+		id += 1
+
 func _make(id: int, kind: String, at: Vector3):
 	var u := Unit.new()
 	u.kind = kind
@@ -528,7 +548,7 @@ func view() -> Dictionary:
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
 	return {"enabled": enabled, "clock": clock, "wait": wait, "side": side, "count": count, "beaten": beaten, "paid": paid, "helped": helped, "band_wait": band_wait, "bands": bands, "band_side": band_side, "claims": claims.duplicate(), "raid": raid.duplicate(true), "queue": queue.duplicate(),
-		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left})}
+		"units": units.filter(func(u): return u.is_alive()).map(func(u): return {"id": u.id, "kind": u.kind, "hp": u.hp, "max": u.max_hp, "out": u.damage_out, "position": u.position, "home": u.home, "loot": u.loot.duplicate(), "band": u.band, "left": u.left, "broods": u.broods})}
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("enabled") is bool or not SIDES.has(record.get("side")) or not record.get("raid") is Dictionary or not record.get("queue") is Array or not record.get("units") is Array:
@@ -562,7 +582,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	for u in record["units"]:
 		if not u is Dictionary or not content["enemies"].has(u.get("kind")) or not u.get("id") is int or u["id"] < ID_BASE or u["id"] > ID_BASE + 300 or not u.get("hp") is int or not u.get("max") is int or not u.get("out") is int or u["hp"] < 1 or u["hp"] > u["max"] or not u.get("position") is Vector3 or not u["position"].is_finite() or not Valley.inside(u["position"], -2.0):
 			return false
-		if not u.get("band", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)):
+		if not u.get("band", false) is bool or not u.get("left", 0.0) is float or not is_finite(u.get("left", 0.0)) or not u.get("broods", 0) is int or u.get("broods", 0) < 0 or u.get("broods", 0) > 5:
 			return false
 		if not u.get("home", Vector3.ZERO) is Vector3 or not u.get("home", Vector3.ZERO).is_finite() or not u.get("loot", {}) is Dictionary or not u.get("loot", {}).keys().all(func(good): return Ledger.KINDS.has(good) and u["loot"][good] is int and u["loot"][good] > 0 and u["loot"][good] <= 1000):
 			return false
@@ -594,3 +614,4 @@ func restore(record: Dictionary) -> void:
 		u.loot = row.get("loot", {}).duplicate()
 		u.band = row.get("band", false)
 		u.left = row.get("left", 0.0)
+		u.broods = row.get("broods", 0)

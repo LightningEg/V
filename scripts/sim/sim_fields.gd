@@ -43,6 +43,8 @@ var spawned := 0
 var replant: Array = []
 ## What was used up and grows again on an empty cell of its land: [kind, section x, section y, quarters of a day left].
 var wild: Array = []
+## What the hero cut once and that falls with the next swing: node id -> true.
+var cut: Dictionary = {}
 ## Counter for ids of trees that sprouted later.
 var planted := 0
 ## Bumped on every visible change (units hit 0, regrowth, a new pile): views redraw on change.
@@ -519,6 +521,7 @@ func step_aside(cell: Vector2i, wanted: Array = []) -> void:
 
 func _remove(id: String) -> void:
 	nodes.erase(id)
+	cut.erase(id)
 	order.erase(id)
 	for wid in claims.keys():
 		if claims[wid] == id:
@@ -577,7 +580,7 @@ func snapshot() -> Dictionary:
 	for id in order:
 		if int(nodes[id].get("group", 0)) > 0:
 			groups[id] = int(nodes[id]["group"])
-	return {"nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups}
+	return {"cut": cut.keys().filter(func(id): return nodes.has(id) and int(nodes[id]["units"]) > 0), "nodes": list, "spawned": spawned, "replant": replant.duplicate(), "planted": planted, "wild": wild.duplicate(true), "groups": groups}
 
 ## Saves before Phase 3 hold the WO-06 field amounts (a dictionary of ints): accepted, and the
 ## map is generated fresh for them.
@@ -604,6 +607,9 @@ func valid_data(data: Variant) -> bool:
 		return false
 	var together: Variant = data.get("groups", {})
 	if not together is Dictionary or together.size() > 700 or not together.keys().all(func(id): return id is String and together[id] is int and together[id] > 0):
+		return false
+	var cuts: Variant = data.get("cut", [])
+	if not cuts is Array or cuts.size() > 700 or not cuts.all(func(id): return id is String):
 		return false
 	var seen := {}
 	for row in data["nodes"]:
@@ -636,6 +642,10 @@ func restore(data: Dictionary) -> bool:
 		order.append(row[0])
 		list.append({"id": row[0], "kind": row[1], "position": point})
 	sim.resource_nodes = list
+	cut = {}
+	for id in data.get("cut", []):
+		if nodes.has(id):
+			cut[id] = true
 	spawned = int(data.get("spawned", 0))
 	replant = (data.get("replant", []) as Array).map(func(d): return int(d))
 	planted = int(data.get("planted", 0))

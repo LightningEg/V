@@ -48,11 +48,14 @@ var traits := {"packing": 0, "fieldcraft": 0, "craftsmanship": 0}
 var extra_slots := 0
 var swift := false
 var long_arms := false
+## Sharp axe: one swing instead of two.
+var sharp := false
 const SWIFT_WALK := 1.14
 const SWIFT_GATHER := 1.2
 const LONG_REACH := 1.5
 
-func set_skills(slots: int, light_feet: bool, arms: bool) -> void:
+func set_skills(slots: int, light_feet: bool, arms: bool, axe: bool = false) -> void:
+	sharp = axe
 	extra_slots = slots
 	swift = light_feet
 	long_arms = arms
@@ -207,6 +210,10 @@ func gather_interval() -> float:
 ## swing gets the tree or the food or the scrap"), and how much further he reaches.
 func swing_targets() -> int:
 	return int(cfg["gather"]["targets_per_swing"]) * (2 if long_arms else 1)
+
+## Swings until it falls (owner, 2026-12-23: "make gathering like two hits not one then I can upgrade to one").
+func swings() -> int:
+	return 1 if sharp else int(cfg["gather"].get("swings", 1))
 
 func swing_reach() -> float:
 	return float(cfg["gather"]["radius"]) * (LONG_REACH if long_arms else 1.0)

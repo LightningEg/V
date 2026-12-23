@@ -184,3 +184,13 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Attackers balance growth:** the land you own makes a wave strong, land claimed in the last six minutes most, time only a little. A claim draws a small group to that side within half a minute; with more land small groups are larger and come more often. The claim card shows a skull with how much stronger a wave gets.
 - **No prizes for bosses** (owner).
 - **Chains together:** Build, Make shows a frame per raw good (wood, scrap, water, stone, flax) with what it becomes on top and its buildings in that order. There is no Gather tab any more. The goods strip, the backpack and the storage follow the same order.
+
+## Two swings, softer blows, new infected and bosses (2026-12-23, replaces older rules where they differ)
+- **Gathering by hand:** the first swing cuts a tree, bush, pile or whole vein (it leans and stays so, also while you are away), the second takes it all. Walking straight through at full speed is enough for both; brushing past only cuts. The Gather skill **Sharp axe** brings it back to one swing.
+- **The hero's blows** are weaker, and a swung weapon hits the one it is meant for fully, the others with 60%. Guards and towers hit as hard as before.
+- **Shield bearer:** a blow from the front does a fifth. From behind, with a heavy blow (hammer, shotgun), with fire or shells it is hit fully.
+- **Burster:** runs up and bursts after a warning ring; where it is struck down it glows for a moment and bursts too. That hurts everybody near by, its own friends twice as much, and sets off other Bursters.
+- **Howler:** stays behind and howls. All near it walk a third faster and strike sooner for six seconds. Alone it fights like the others.
+- **Rammer (boss):** rings show the way it will run, then it runs it to the end, over people and through walls that break. Afterwards it stands dazed and takes 60% more.
+- **Brood mother (boss):** three Walkers crawl out of her at three quarters, half and a quarter of her health.
+- Every boss below a third of its health moves and strikes faster. Four bosses take turns; the prize is the same as before.

@@ -47,6 +47,7 @@ func _run() -> void:
 	w._update_hud()
 	check(w.gather_elapsed>0.0,"gathering needs no bar: the world shows what you get")
 	var before:=w.inventory.cargo_total()
+	w.gather_once() # the first swing cuts, the second takes
 	check(w.gather_once()>0 and w.inventory.cargo_total()>before and w.field_feedback.labels.any(func(l): return l.visible and l.text.begins_with("+")),"a gain shows over the hero")
 	for i in range(3):
 		w.gather_once()

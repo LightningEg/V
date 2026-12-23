@@ -23,13 +23,26 @@ func gather_blocked(sim) -> bool:
 func gather_once(sim) -> int:
 	if gather_blocked(sim):
 		return 0
-	return _harvest(sim, taking(sim))
+	return _swing(sim, taking(sim))
+
+func _swing(sim, targets: Array) -> int:
+	if sim.strategy.swings() > 1 and sim.inventory.cargo_total() < sim.inventory.cargo_capacity:
+		# The first swing cuts it, the next one takes it. A cut stays, also while he walks on.
+		var fresh := targets.filter(func(t): return not sim.fields.cut.has(t["id"]))
+		if not fresh.is_empty():
+			for t in fresh:
+				sim.fields.cut[t["id"]] = true
+			sim.emit_event({"type": "hero_cut", "targets": fresh.map(func(t): return t["id"]), "kind": fresh[0]["kind"]})
+			targets = targets.filter(func(t): return not fresh.has(t))
+	return _harvest(sim, targets)
 
 ## What the next swing takes: the nearest one with its whole vein (Long arms: two of them).
 func taking(sim, targets: Array = selected(sim)) -> Array:
 	var out: Array = []
 	var had := {}
 	var swings: int = sim.strategy.swing_targets()
+	if sim.strategy.swings() > 1: # what is cut already comes first
+		targets = targets.filter(func(t): return sim.fields.cut.has(t["id"])) + targets.filter(func(t): return not sim.fields.cut.has(t["id"]))
 	for target in targets:
 		if had.has(target["id"]):
 			continue
@@ -447,4 +460,4 @@ func update_gather(sim, delta: float) -> void:
 	gather_elapsed += delta
 	if gather_elapsed >= interval:
 		gather_elapsed -= interval
-		_harvest(sim, taking(sim, targets))
+		_swing(sim, taking(sim, targets))

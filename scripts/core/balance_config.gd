@@ -83,7 +83,7 @@ static func validate(data: Dictionary) -> String:
 	var gather: Dictionary = data["gather"]
 	var economy: Dictionary = data["economy"]
 	var combat: Dictionary = data["combat"]
-	for key in ["radius", "targets_per_swing", "swing_seconds", "stationary_speed"]:
+	for key in ["radius", "targets_per_swing", "swings", "swing_seconds", "stationary_speed"]:
 		if not _positive(gather.get(key)):
 			return "Invalid gather." + key
 	if not gather.get("nodes") is Dictionary or not _positive(gather["nodes"].get("reach")):

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
 const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce"]
-const ATTACKS := ["", "lob", "slam", "grab"]
+const ATTACKS := ["", "lob", "slam", "grab", "burst", "howl", "charge"]
 const TOWER_LOOKS := ["shot", "shell", "fire"]
 const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0]}
 
@@ -44,8 +44,11 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			return "combat.enemies.%s: %s" % [id, bad]
 		var e: Dictionary = data["enemies"][id]
 		var attack: Variant = e.get("attack", "")
-		if not e.get("name") is String or not attack is String or not ATTACKS.has(attack) or (attack in ["lob", "slam"] and not _num(e.get("blast"), 0.3, 6)) or (attack == "grab" and not _num(e.get("grabs"), 1, 100)) or not _num(e.get("shots", 1), 1, 3):
-			return "combat.enemies.%s: name, attack, blast, grabs and shots" % id
+		if not e.get("name") is String or not attack is String or not ATTACKS.has(attack) or (attack in ["lob", "slam", "burst", "howl", "charge"] and not _num(e.get("blast"), 0.3, 6)) or (attack == "grab" and not _num(e.get("grabs"), 1, 100)) or not _num(e.get("shots", 1), 1, 3) or not _num(e.get("front", 1.0), 0, 1):
+			return "combat.enemies.%s: name, attack, blast, grabs, shots and front" % id
+		var brood: Variant = e.get("brood")
+		if brood != null and (not brood is Dictionary or not data["enemies"].has(brood.get("kind")) or not _num(brood.get("each"), 1, 6) or not brood.get("at") is Array or brood["at"].size() > 5 or not brood["at"].all(func(part): return _num(part, 0.05, 0.95))):
+			return "combat.enemies.%s: brood" % id
 	if not data["enemies"].values().any(func(e): return bool(e.get("boss", false))):
 		return "combat.enemies: at least one boss"
 	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
@@ -77,7 +80,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		return "combat.raids.bands: kinds"
 	if not data["raids"].get("help") is Array or not data["raids"]["help"].all(func(k): return data["guards"].has(k)) or not data["raids"].get("friends") is Dictionary or not data["raids"]["friends"].keys().all(func(v): return villages.has(v) and data["guards"].has(data["raids"]["friends"][v])) or not _cost(data["raids"].get("boss_reward"), goods):
 		return "combat.raids: help, friends and boss_reward"
-	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60]})
+	bad = _figures(data["hero"], {"push": [0, 6], "stagger": [0, 3], "heal_inside": [0, 500], "heal_calm": [0, 500], "calm_seconds": [0, 60], "wake_hp": [1, 1000], "wake_wear": [0, 1], "down_seconds": [0.1, 60], "cleave": [0.1, 1]})
 	if bad == "":
 		bad = _figures(data["people"], {"hp": [1, 1000], "down_seconds": [1, 600], "keep_alive": [0, 50], "fear": [1, 50], "calm": [1, 60]})
 	if bad == "":

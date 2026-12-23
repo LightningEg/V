@@ -39,7 +39,7 @@
   },
   "gather": {
     "radius": 2,
-    "targets_per_swing": 1,
+    "targets_per_swing": 1, "swings": 2,
     "swing_seconds": 0.65,
     "stationary_speed": 0.15,
     "nodes": {

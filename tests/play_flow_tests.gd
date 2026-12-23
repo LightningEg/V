@@ -81,6 +81,7 @@ func _gather_on_the_move() -> void:
 	var radius := float(sim.config["gather"]["radius"])
 	var speed := float(sim.config["player"]["move_speed"])
 	var interval: float = sim.strategy.gather_interval()
+	sim.strategy.sharp = true # one swing; what two do is in round2_core_tests and below
 	var lane := Vector3(40, 0.8, -40)
 	sim.add_resource_node("lane_tree", "wood", lane)
 	# Walk past the node at full speed, 1.2 m off its centre (a glancing pass, shorter than one swing),
@@ -101,6 +102,16 @@ func _gather_on_the_move() -> void:
 		sim.hero_work.update_gather(sim, dt)
 	check(in_reach > 0.0 and in_reach < interval, "fixture: a glancing full-speed pass is shorter than one swing (%.2fs)" % in_reach)
 	check(int(sim.inventory.cargo_snapshot().get("wood", 0)) >= 1, "walking past a node at full speed still gathers it")
+	# Two swings: walking straight through at full speed still takes it.
+	sim = make(1)
+	sim.add_resource_node("lane_tree", "wood", lane)
+	at = lane + Vector3(-radius - 0.1, 0, 0)
+	sim.hero_work.swing_charge = interval
+	while at.x < lane.x + radius:
+		at += Vector3.RIGHT * speed * dt
+		sim.hero.teleport(at)
+		sim.hero_work.update_gather(sim, dt)
+	check(int(sim.inventory.cargo_snapshot().get("wood", 0)) >= 1, "two swings fit into one walk through")
 	# Ducking in and out of reach never beats one swing per interval.
 	sim = make(1)
 	sim.add_resource_node("lane_tree", "wood", lane)

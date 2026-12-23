@@ -22,7 +22,12 @@ const MOUTHS := {
 	"spewer": [["tank", Vector3(0.0, 0.66, 0.1)], ["tank", Vector3(0.36, 0.42, 0.24)], ["tank", Vector3(-0.36, 0.42, 0.24)]],
 }
 ## The part that swells before a spit.
-const SWELLS := {"spitter": "sac", "spewer": "tank"}
+const SWELLS := {"spitter": "sac", "spewer": "tank", "burster": "gut"}
+const EMBER := Color(1.0, 0.48, 0.06, 0.0)
+const EMBER_DEEP := Color(0.72, 0.2, 0.05, 0.35)
+const BONE := Color("#e3d8bd")
+const EGG := Color(0.93, 0.5, 0.72, 0.45)
+const WOOD := Color("#8a6238")
 const SHADER := """shader_type spatial;
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -65,6 +70,22 @@ static func dress(figure, kind: String) -> void:
 		"spewer":
 			figure.dress("tank", "chest", _mesh("tank", _tank), m)
 			figure.dress("belly", "spine", _mesh("belly", _belly), m)
+		"bearer":
+			figure.dress("shield", "chest", _mesh("shield", _shield), m)
+			figure.dress("pot", "head", _mesh("pot", _pot), m)
+		"burster":
+			figure.dress("gut", "spine", _mesh("gut", _gut), m)
+			figure.dress("fuse", "chest", _mesh("fuse", _embers), m)
+		"howler":
+			figure.dress("horn", "head", _mesh("horn", _horn), m)
+			figure.dress("cape", "chest", _mesh("cape", _cape), m)
+		"rammer":
+			figure.dress("prow", "head", _mesh("prow", _prow), m)
+			figure.dress("hump", "chest", _mesh("hump", _hump), m)
+		"mother":
+			figure.dress("eggs", "chest", _mesh("eggs", _eggs), m)
+			figure.dress("womb", "spine", _mesh("womb", _womb), m)
+			figure.dress("crest", "head", _mesh("crest", _crest), m)
 
 static func sack(figure, full: bool) -> void:
 	figure.dress("sack", "chest", _mesh("sack_full", _full) if full else _mesh("sack_empty", _empty), material())
@@ -185,3 +206,76 @@ static func _belly(k: MeshKit) -> void:
 	ball(k, Vector3(0, 0.14, 0.14), Vector3(0.38, 0.32, 0.32), Color("#6d3450"), 8, 5)
 	for spot in [[0.16, 0.2, 0.37, 0.09], [-0.14, 0.08, 0.41, 0.11], [0.04, 0.33, 0.35, 0.07]]:
 		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3.ONE * spot[3], ACID, 6, 4)
+
+## A car door before the chest, a road sign nailed on it.
+static func _shield(k: MeshKit) -> void:
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, -0.12, 0.42)), Vector3(0.86, 0.98, 0.09), Color("#5f7f93"))
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, 0.24, 0.47)), Vector3(0.66, 0.24, 0.03), Color("#2c3a42"))
+	k.box(Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0, -0.24, 0.49)), Vector3(0.34, 0.34, 0.03), STRIPE)
+	k.block(Vector3(0, -0.24, 0.515), Vector3(0.06, 0.24, 0.02), Color("#2a2620"))
+	for x in [-0.41, 0.41]:
+		k.block(Vector3(x, -0.12, 0.43), Vector3(0.07, 1.02, 0.13), RUST)
+	k.block(Vector3(0, 0.38, 0.4), Vector3(0.9, 0.08, 0.14), Color("#a9bcc6"))
+	k.block(Vector3(0, -0.1, 0.27), Vector3(0.5, 0.09, 0.2), ROPE)
+
+static func _pot(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.27, -0.01)), 0.25, 0.17, 0.2, Color("#7b8b93"), 8)
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.18, -0.01)), 0.3, 0.3, 0.04, Color("#5d6a71"), 8)
+
+## A glowing belly far too big for it, in cracked skin.
+static func _gut(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.12, 0.16), Vector3(0.4, 0.38, 0.38), EMBER, 9, 5)
+	for spot in [[0.0, 0.42, 0.2, 0.16], [0.27, 0.05, 0.4, 0.13], [-0.27, 0.2, 0.36, 0.14], [0.1, -0.16, 0.42, 0.12], [-0.12, -0.05, 0.5, 0.1], [0.3, 0.3, 0.12, 0.13], [-0.34, -0.08, 0.14, 0.13]]:
+		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3.ONE * spot[3], EMBER_DEEP, 6, 4)
+
+static func _embers(k: MeshKit) -> void:
+	for spot in [[-0.17, 0.1, -0.19, 0.13], [0.15, 0.16, -0.17, 0.11], [0.02, -0.1, -0.22, 0.14], [0.27, 0.16, 0.03, 0.09]]:
+		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3.ONE * spot[3], EMBER, 6, 4)
+
+## A megaphone for a mouth and long white hair.
+static func _horn(k: MeshKit) -> void:
+	var out := Basis(Vector3.RIGHT, PI * 0.5 - 0.15)
+	k.cylinder(Transform3D(out, Vector3(0, 0.1, 0.34)), 0.09, 0.27, 0.34, Color("#e6e0d0"), 9)
+	k.cylinder(Transform3D(out, Vector3(0, 0.125, 0.52)), 0.28, 0.28, 0.04, BANDANA, 9)
+	k.cylinder(Transform3D(out, Vector3(0, 0.13, 0.545)), 0.2, 0.2, 0.01, Color("#2a1512"), 9)
+	ball(k, Vector3(0, 0.24, -0.06), Vector3(0.24, 0.17, 0.25), Color("#f0ece2"), 7, 4)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0, -0.03, -0.24)), Vector3(0.38, 0.5, 0.08), Color("#dcd6c8"))
+
+static func _cape(k: MeshKit) -> void:
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, -0.2, -0.24)), Vector3(0.62, 0.72, 0.05), BANDANA.darkened(0.25))
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.2, 0)), 0.31, 0.22, 0.12, BANDANA, 8)
+
+## A plough of welded beams with two great horns.
+static func _prow(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.2, -0.02)), 0.25, 0.2, 0.3, Color("#6a4538"), 8)
+	k.box(Transform3D(Basis(Vector3.UP, PI * 0.25), Vector3(0, 0.12, 0.24)), Vector3(0.34, 0.36, 0.34), IRON.lightened(0.15))
+	k.box(Transform3D(Basis(Vector3.UP, PI * 0.25), Vector3(0, 0.26, 0.26)), Vector3(0.38, 0.06, 0.38), STRIPE)
+	for sx in [-1.0, 1.0]:
+		k.cylinder(Transform3D(Basis(Vector3.BACK, -sx * 1.25), Vector3(sx * 0.36, 0.26, 0.02)), 0.12, 0.1, 0.34, BONE.darkened(0.15), 6)
+		k.cylinder(Transform3D(Basis(Vector3.RIGHT, 1.15) * Basis(Vector3.BACK, -sx * 0.2), Vector3(sx * 0.53, 0.33, 0.24)), 0.1, 0.01, 0.52, BONE, 6)
+		k.block(Vector3(sx * 0.13, 0.24, 0.2), Vector3(0.08, 0.06, 0.1), Color(1.0, 0.45, 0.08, 0.0))
+
+static func _hump(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.2, -0.16), Vector3(0.5, 0.38, 0.36), Color("#7a4632"), 8, 5)
+	for i in 4:
+		k.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0.0, 0.52 - 0.16 * i, -0.36 - 0.05 * i)), 0.08, 0.01, 0.3, BONE, 5)
+	for sx in [-1.0, 1.0]:
+		k.box(Transform3D(Basis(Vector3.BACK, -sx * 0.5), Vector3(sx * 0.4, 0.22, 0.02)), Vector3(0.34, 0.12, 0.42), RUST)
+	k.block(Vector3(0, -0.12, 0.2), Vector3(0.56, 0.32, 0.08), IRON)
+
+## Eggs all over her back; something stirs in them.
+static func _eggs(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.06, -0.34), Vector3(0.5, 0.52, 0.36), Color("#6b3a58"), 8, 5)
+	for spot in [[-0.3, 0.34, -0.42, 0.2], [0.02, 0.5, -0.4, 0.22], [0.32, 0.32, -0.44, 0.2], [-0.42, 0.02, -0.46, 0.19], [-0.12, 0.14, -0.64, 0.22], [0.2, 0.06, -0.62, 0.2], [0.45, -0.02, -0.4, 0.18], [0.0, -0.22, -0.58, 0.21], [-0.28, -0.26, -0.5, 0.17], [0.3, -0.26, -0.5, 0.17]]:
+		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3(1.0, 1.2, 1.0) * spot[3], EGG, 7, 4)
+
+static func _womb(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.1, 0.16), Vector3(0.44, 0.38, 0.36), Color("#83496b"), 8, 5)
+	for spot in [[0.16, 0.16, 0.44, 0.12], [-0.14, 0.02, 0.46, 0.13], [0.02, 0.3, 0.4, 0.1]]:
+		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3.ONE * spot[3], EGG, 6, 4)
+
+static func _crest(k: MeshKit) -> void:
+	for row in [[0.0, 0.42, 0.0, 0.3], [-0.16, 0.36, 0.5, 0.26], [0.16, 0.36, -0.5, 0.26], [-0.25, 0.24, 1.0, 0.2], [0.25, 0.24, -1.0, 0.2]]:
+		k.cylinder(Transform3D(Basis(Vector3.BACK, row[2]), Vector3(row[0], row[1], -0.02)), 0.05, 0.01, row[3], Color("#f1b9d2"), 5)
+	for sx in [-1.0, 1.0]:
+		k.block(Vector3(sx * 0.09, 0.16, 0.2), Vector3(0.09, 0.07, 0.04), Color(1.0, 0.85, 0.3, 0.0))

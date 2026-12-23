@@ -187,7 +187,7 @@ func learn(id: String) -> Dictionary:
 ## Bring the bag, the machines and the people in line with what is owned.
 func _apply() -> void:
 	_owned = _with_twins(perks)
-	sim.strategy.set_skills(BAG_SLOTS if has("g_bag") else 0, has("g_feet"), has("g_hero"))
+	sim.strategy.set_skills(BAG_SLOTS if has("g_bag") else 0, has("g_feet"), has("g_hero"), has("g_axe"))
 	for station in sim.stations.values():
 		fit(station)
 	sim.guards.reshape()

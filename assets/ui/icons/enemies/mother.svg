@@ -1,0 +1,21 @@
+<!-- Original Project Outpost art. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 64 64">
+  <circle cx="13" cy="20" r="10" fill="#e58bb4"/>
+  <circle cx="32" cy="11" r="10" fill="#f0a3c5"/>
+  <circle cx="51" cy="20" r="10" fill="#d1749d"/>
+  <circle cx="8" cy="38" r="8" fill="#d1749d"/>
+  <circle cx="56" cy="38" r="8" fill="#b95f88"/>
+  <circle cx="13" cy="19" r="3.500" fill="#8a3e63"/>
+  <circle cx="32" cy="9" r="3.500" fill="#8a3e63"/>
+  <circle cx="51" cy="19" r="3.500" fill="#8a3e63"/>
+  <polygon points="6,63 12,50 32,45 52,50 58,63" fill="#5d2f4b"/>
+  <polygon points="14,28 22,18 42,18 50,28 48,44 32,56 16,44" fill="#9c5b83"/>
+  <polygon points="32,18 42,18 50,28 48,44 32,56" fill="#7e456a"/>
+  <polygon points="18,29 29,32 28,38 20,36" fill="#2c0f20"/>
+  <polygon points="46,29 35,32 36,38 44,36" fill="#2c0f20"/>
+  <circle cx="24.500" cy="34" r="2.3" fill="#ffe08a"/>
+  <circle cx="39.500" cy="34" r="2.3" fill="#ffe08a"/>
+  <polygon points="23,43 41,43 37,50 27,50" fill="#2c0f20"/>
+  <polygon points="25,43 29,43 27,47" fill="#efe2c4"/>
+  <polygon points="35,43 39,43 37,47" fill="#efe2c4"/>
+</svg>

@@ -10,7 +10,7 @@ const Raids = preload("res://scripts/sim/sim_raids.gd")
 const Sound = preload("res://scripts/ui/slice_sound.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const PATH := "user://polish_waves_test.save"
-const DANGER := ["alarm", "call", "boss", "hurt", "down"]
+const DANGER := ["howl", "alarm", "call", "boss", "hurt", "down"]
 const FIGHT := ["hit", "slash", "shot", "sniper", "cannon", "boom", "smash", "splat", "fire", "step", "worn"]
 const GOOD := ["complete", "built", "won", "won_boss"]
 const SOFT := ["gather", "deposit", "guide"]
@@ -380,6 +380,7 @@ func _in_the_game() -> void:
 	# A wave is found on the Map (owner, 2026-12-23); only for the last few an arrow shows the way.
 	sim.raids.enable()
 	sim.raids.band_wait = 99999.0
+	sim.raids.clock = 1800.0 # enough of them for more than one push
 	sim.raids.bring()
 	for i in 12:
 		sim.step()

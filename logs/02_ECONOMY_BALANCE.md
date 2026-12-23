@@ -184,3 +184,8 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Small groups: one more attacker per 3 lands (at most 3 more), 5% sooner per land, one 30 s after a claim.
 - Four bot runs of 26 minutes (seeds 2 to 5, few lands): waves of 8 to 16, all won, no building lost. No bot expands fast, so the punishment for that is reckoned, not played.
 - Cannon tower now takes one cell (was four). The first land has room for about a Sawmill, a Kiln, a Well, a Depot and two Shelters inside the edge.
+
+## Two swings, softer blows, new infected (2026-12-23)
+- **Gathering:** `gather.swings` 2 (1 with Sharp axe: 8 planks, 3 metal). 0.65 s from swing to swing as before.
+- **Hero's weapons, before to now:** fists 7 to 5, machete 16 to 11, spear 22 to 15, war hammer 48 to 33, shotgun 26 to 18, rifle 34 to 24, long rifle 95 to 66, empty gun 9 to 7. `hero.cleave` 0.6 for everybody but the one aimed at. Guards' factors went up so that their hits stayed the same (Shooter 0.86, Tank 0.88, Ranger 1.07, Breaker 1.6, Medic 0.58).
+- **New infected** (health / damage / points / from minute): Shield bearer 72/12/3/10, Burster 30/26/2/9 (circle 1.9 m, fuse 0.8 s), Howler 46/6/3/13 (6 m, 6 s, walk x1.35, wind-up x0.75). Rammer 560/38 (9 m at 9.5 m/s, dazed 2.8 s, x1.6), Brood mother 600/28. Bosses speed up below 35% health.

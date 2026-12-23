@@ -1009,3 +1009,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (desktop headless, software GL for pictures):** `edge_tests` 57/57 (22 new), `round2_build_tests` 40/40, `friendly_ui_tests` 45/45, `many_sites_tests` 6/6, `polish_fight_tests` 65/65, `save_long_tests` 35/35, `rhythm_walls_tests` 27/27, `look_levels_tests` 16/16.
 - **Checks changed:** the wall screen check in `round2_build_tests` picks one side of one square.
 - **Not run or not known:** the full gate, bot runs, a phone.
+
+## 2026-12-23 — Two swings, softer blows, three new infected and two new bosses (branch `claude/gifted-faraday-dg318v`, schema 36, new fields optional)
+- **Owner:** quote in 05. Rules in 01, numbers in 02, code in 03.
+- **Evidence (desktop headless, software GL for pictures):** `foes_tests` 27/27 (new, in the gate and CI lists), `round2_core_tests` 30/30, `polish_fight_tests` 65/65, `polish_waves_tests` 66/66, `edge_tests` 57/57, `friendly_ui_tests` 45/45, `save_long_tests` 35/35, `rhythm_walls_tests` 27/27. Pictures of all five and of a cut vein looked at. Three bot runs of 30 minutes (lands 1, 4, 6, defend): six waves, all won, nothing lost, hero never knocked out; Sharp axe learned at minute 18 and 25 in two of them. The bot meets waves with towers and guards, so these runs do not show how hard it is for a player who fights alone.
+- **Checks changed:** gathering checks swing twice; a worn-out machete hits for 5; the wave check with several pushes runs at minute 30; one check walks past with Sharp axe, a new one straight through without.
+- **Failing before and after (compared with `a48b288`):** `attack_tests` 1, `play_flow_tests` 8, `polish_tests` 2, `p32_tests` 8, `p4_tests` 1, `run_tests` 12 (old numbers and starting spots). `coherence_tests` stops on a script error and was not compared.
+- **Not run or not known:** the full gate; a phone; nobody has listened to the howl; how hard the new bosses are for a person.

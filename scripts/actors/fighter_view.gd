@@ -311,7 +311,7 @@ func _pose_foe(delta: float) -> void:
 	var press := 0.0
 	var swell := 1.0
 	var quick := 14.0
-	var winding := unit.state == "windup" and leaving < 0.0
+	var winding := unit.state in ["windup", "rush"] and leaving < 0.0
 	if _blow_time >= 0.0 and _special != "":
 		_blow_time = maxf(_blow_time + delta, _blow_windup) if not winding else wound() * _blow_windup * 0.999
 		var u := _blow_time / _blow_windup
@@ -328,6 +328,38 @@ func _pose_foe(delta: float) -> void:
 				nod = 0.3 * k
 				swell = 0.86 + 0.14 * smoothstep(SPAT, 1.0, u)
 				quick = 30.0
+		elif _special == "howl":
+			# Head and chest thrown back, a long howl into the sky.
+			var k := smoothstep(0.0, 0.45, u) * (1.0 - smoothstep(0.35, 0.9, since))
+			bow = -0.6 * k
+			nod = (-0.75 + 0.06 * sin(_blow_time * 38.0)) * k
+			up = 0.06 * k
+		elif _special == "burst":
+			# Doubles up round its belly, which grows and trembles.
+			var k := smoothstep(0.0, 0.8, u)
+			bow = 0.35 * k
+			arms = 0.55 * k
+			down = 0.35
+			swell = 1.0 + 0.75 * k + 0.09 * k * sin(_blow_time * (30.0 + 30.0 * u))
+			up = 0.03 * k * absf(sin(_blow_time * 30.0))
+		elif _special == "charge":
+			if unit.state == "rush":
+				bow = 0.8
+				nod = -0.3
+				quick = 30.0
+				_blow_time = _blow_windup * 0.999
+			elif since < 0.0:
+				# Horns down, scraping with one foot.
+				var k := smoothstep(0.0, 0.5, u)
+				bow = 0.62 * k
+				nod = -0.25 * k
+				leg = k * maxf(0.0, sin(_blow_time * 9.0)) * 0.7
+				press = 0.06 * k
+			else: # dazed: hangs its head and sways
+				var k := 1.0 - smoothstep(_blow_recover - 0.5, _blow_recover, since)
+				bow = (0.45 + 0.08 * sin(since * 5.0)) * k
+				nod = 0.5 * k
+				press = 0.05 * k
 		else:
 			arms = 1.0
 			if u < DROPS:
@@ -404,7 +436,7 @@ func _step(tick: int, rule: Dictionary) -> void:
 	if unit.state != _state:
 		if unit.state == "windup":
 			_blow(rule)
-		elif _state == "windup" and unit.state != "recover": # stopped by a heavy hit
+		elif _state == "windup" and unit.state not in ["recover", "rush"]: # stopped by a heavy hit
 			_blow_time = -1.0
 			figure.arms().stop()
 		_state = unit.state
@@ -416,7 +448,7 @@ func _blow(rule: Dictionary) -> void:
 	_blow_recover = maxf(0.12, float(rule.get("recover", 0.8)))
 	_busy_left = 0.0
 	_mouths = []
-	_special = str(rule.get("attack", "")) if not guard and str(rule.get("attack", "")) in ["lob", "slam"] else ""
+	_special = str(rule.get("attack", "")) if not guard and str(rule.get("attack", "")) in ["lob", "slam", "burst", "howl", "charge"] else ""
 	if _special != "":
 		return
 	var arms = figure.arms()
@@ -426,7 +458,7 @@ func _blow(rule: Dictionary) -> void:
 	arms.strike(clip, unit.remaining, float(rule.get("recover", 0.8)), back, 0.0 if clip == "attack_ranged" else (-0.7 if back else 0.7))
 
 func _play_walk(backward: bool) -> void:
-	if guard or unit.kind in ["runner", "looter"]:
+	if guard or unit.kind in ["runner", "looter", "burster"] or unit.state == "rush":
 		var way: Array = figure.locomotion(_pace, false)
 		figure.play(way[0], -way[1] if backward else way[1])
 	else:

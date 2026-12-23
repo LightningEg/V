@@ -54,6 +54,20 @@ var _towers: Dictionary = {}
 var charge: Dictionary = {}
 ## Sharp towers: every second shot costs no ammo.
 var _free_shot := false
+## Bursters that fell and go off in a moment: [{at, left, blast, damage, kind, band}]. Under a second, never saved.
+var fuses: Array = []
+const FUSE := 0.8
+## A shield covers this much of the front (cosine), an unshielded back takes all.
+const SHIELD := 0.35
+## A Rammer that has run past stands dazed: hits count for so much more.
+const DAZED := 1.6
+const CHARGE_SPEED := 9.5
+const CHARGE_WAY := 9.0
+## A howl drives on for so long; a boss that is badly hurt drives itself on.
+const FURY := 6.0
+const FURY_WALK := 1.35
+const FURY_WIND := 0.75
+const RAGE := 0.35
 var _grid: AStarGrid2D
 var _grid_key := -1
 var _tick := 0
@@ -138,6 +152,8 @@ func step(delta: float) -> void:
 		for u in _enemies:
 			_step_enemy(u, delta)
 		_step_towers(delta)
+	if not fuses.is_empty():
+		_step_fuses(delta)
 	_step_guards(delta)
 	_step_people(delta)
 	_mend(delta)
@@ -202,11 +218,12 @@ func _hero_strike() -> void:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
 		sim.gear.use(int(weapon["item"]))
-	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target)
+	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(cfg["hero"]["cleave"]))
 	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": hits, "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
 
-## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one.
-func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target) -> int:
+## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one. `cleave`: what a swung
+## weapon does to everybody but the one it was meant for.
+func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0) -> int:
 	var struck: Array = []
 	if str(weapon["look"]) == "pierce":
 		# Straight through everybody in the line, whoever stands behind.
@@ -228,11 +245,22 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 		var hit := amount
 		if str(weapon["look"]) == "spread": # weaker further out
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
+		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
+			hit = maxi(1, roundi(float(amount) * cleave))
 		hit_enemy(e, hit, from, float(weapon["push"]))
 	return struck.size()
 
-func hit_enemy(e, amount: int, from: Vector3, push: float) -> void:
+## `through`: fire and shells do not care for a shield.
+func hit_enemy(e, amount: int, from: Vector3, push: float, through := false) -> void:
 	var before: int = e.hp
+	var front := float(_rule(e).get("front", 1.0))
+	# A shield stops what comes from the front, unless the blow is heavy enough to throw it aside.
+	var stopped: bool = front < 1.0 and not through and push < 2.0 and e.is_alive() and e.facing.dot(Vector3(from.x - e.position.x, 0, from.z - e.position.z).normalized()) > SHIELD
+	if stopped:
+		amount = maxi(1, roundi(float(amount) * front))
+		push *= 0.3
+	if _daze(e):
+		amount = roundi(float(amount) * DAZED)
 	if not e.damage(amount):
 		return
 	e.active = e.is_alive()
@@ -240,7 +268,10 @@ func hit_enemy(e, amount: int, from: Vector3, push: float) -> void:
 		e.shove(e.position - from, float(cfg["hero"]["push"]) * push, float(cfg["hero"]["stagger"]), push >= 2.0)
 	if e.id >= sim.raids.ID_BASE and not e.band:
 		sim.raids.struck()
-	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive()})
+	sim.emit_event({"type": "infected_hit", "enemy": e.id, "damage": before - e.hp, "position": e.position, "killed": not e.is_alive(), "stopped": stopped})
+	_brood(e)
+	if not e.is_alive() and str(_rule(e).get("attack", "")) == "burst":
+		fuses.append({"at": Vector3(e.position.x, 0, e.position.z), "left": FUSE, "blast": float(_rule(e)["blast"]), "damage": e.damage_out, "kind": e.kind, "band": e.band})
 	if not e.is_alive() and not e.loot.is_empty():
 		_loot_back(e)
 
@@ -402,12 +433,17 @@ func _step_enemy(u, delta: float) -> void:
 		u.push = Vector3.ZERO
 	if not acts:
 		return
+	if u.state == "rush":
+		_rush(u, delta)
+		return
 	if u.busy():
 		u.remaining -= delta
 		if u.remaining > 0.0001:
 			return
 		if u.state == "windup":
 			_blow(u)
+			if u.state != "windup": # it burst, or it runs now
+				return
 			u.state = "recover"
 			u.remaining = float(_rule(u)["recover"])
 			return
@@ -425,22 +461,25 @@ func _step_enemy(u, delta: float) -> void:
 		return
 	u.state = "chase"
 	var type := str(u.focus["type"])
-	var far: bool = str(_rule(u).get("attack", "")) == "lob"
+	var attack := str(_rule(u).get("attack", ""))
+	var calls: bool = attack == "howl" and _company(u)
+	var far: bool = attack in ["lob", "charge"] or calls
+	var reach: float = HOWL_FROM if calls else u.reach
 	if type == "exit":
 		if _gap(u.position, point) <= 1.5:
 			_got_away(u)
 			return
 	elif type in ["building", "hq"]:
-		if _edge(u.position, u.focus["rect"]) <= (u.reach if far else 0.45 + u.radius):
+		if _edge(u.position, u.focus["rect"]) <= (reach if far else 0.45 + u.radius):
 			_wind_up(u, point)
 			return
-	elif _gap(u.position, point) <= u.reach + 0.1 and (far or _straight(u.position, point)):
+	elif _gap(u.position, point) <= reach + 0.1 and (far or _straight(u.position, point)):
 		_wind_up(u, point)
 		return
 	# Walk: straight when the way is free, else along the grid; whatever is in the way gets broken.
 	if type in ["hero", "guard", "person"] and _straight(u.position, point):
 		u.route.clear()
-		u.step_to(point, delta)
+		u.step_to(point, delta, pace(u))
 	else:
 		if u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5:
 			u.route = _way(u.position, point)
@@ -453,7 +492,7 @@ func _step_enemy(u, delta: float) -> void:
 				u.think = 1.6
 				_wind_up(u, Vector3(wall["rect"].get_center().x, 0, wall["rect"].get_center().y))
 				return
-		u.walk(delta)
+		u.walk(delta, pace(u))
 	if nest_unit:
 		var c: Vector2 = u.bounds.get_center()
 		var off := Vector2(u.position.x, u.position.z) - c
@@ -469,11 +508,19 @@ func _wind_up(u, point: Vector3) -> void:
 	u.face(point - u.position)
 	u.route.clear()
 	u.state = "windup"
-	u.remaining = float(_rule(u)["windup"])
+	u.remaining = float(_rule(u)["windup"]) * (FURY_WIND if furious(u) else 1.0)
 	u.aims = []
 	match str(_rule(u).get("attack", "")):
-		"slam":
+		"slam", "burst":
 			u.aims = [Vector3(u.position.x, 0, u.position.z)]
+		"charge":
+			# The whole way it will run, straight past whoever it goes for.
+			for i in range(1, 6):
+				var at: Vector3 = u.position + u.facing * CHARGE_WAY * float(i) / 5.0
+				if Valley.inside(at, 1.5):
+					u.aims.append(Vector3(at.x, 0, at.z))
+			if u.aims.is_empty():
+				u.aims = [Vector3(u.position.x, 0, u.position.z)]
 		"lob":
 			u.aims = [Vector3(point.x, 0, point.z)]
 			var side: Vector3 = Vector3(u.facing.z, 0, -u.facing.x) * float(_rule(u)["blast"]) * 1.5
@@ -620,6 +667,21 @@ func _blow(u) -> void:
 	if attack in ["lob", "slam"]:
 		_burst(u, attack)
 		return
+	if attack == "burst":
+		u.damage(99999)
+		_go_off(u.position, float(_rule(u)["blast"]), u.damage_out, u.kind, u.band)
+		sim.emit_event({"type": "infected_hit", "enemy": u.id, "damage": 0, "position": u.position, "killed": true, "stopped": false})
+		return
+	if attack == "charge":
+		u.state = "rush"
+		u.ran_over = []
+		return
+	if attack == "howl" and _company(u):
+		for e in _enemies:
+			if e != u and e.is_alive() and _gap(e.position, u.position) <= float(_rule(u)["blast"]):
+				e.fury = FURY
+		sim.emit_event({"type": "burst", "look": "howl", "at": u.position, "radius": float(_rule(u)["blast"]), "from": u.position, "kind": u.kind})
+		return
 	if attack == "grab" and not u.focus.is_empty() and u.loot.is_empty():
 		var id := _store_of(u.focus) if str(u.focus["type"]) in ["building", "hq"] else ""
 		if id != "" and _focus_point(u).is_finite() and _grab(u, id):
@@ -679,6 +741,107 @@ func _burst(u, attack: String) -> void:
 			hurt_hq(_breaks(u))
 		else:
 			hurt_building(u.focus["anchor"], _breaks(u))
+
+## Driven on by a howl, or a boss that is badly hurt: faster on foot, less warning.
+func furious(u) -> bool:
+	return u.fury > 0.0 or (bool(_rule(u).get("boss", false)) and float(u.hp) <= float(u.max_hp) * RAGE)
+
+func pace(u) -> float:
+	return FURY_WALK if furious(u) else 1.0
+
+const HOWL_FROM := 6.0
+## A Howler only howls while there is somebody to drive on; alone it fights like the others.
+func _company(u) -> bool:
+	return _enemies.any(func(e): return e != u and e.is_alive() and str(_rule(e).get("attack", "")) != "howl" and _gap(e.position, u.position) <= float(_rule(u)["blast"]) + 4.0)
+
+func _daze(u) -> bool:
+	return u.state == "recover" and str(_rule(u).get("attack", "")) == "charge"
+
+## Straight ahead, over everybody and through whatever breaks; what holds stops it.
+func _rush(u, delta: float) -> void:
+	var goal: Vector3 = u.aims[-1] if not u.aims.is_empty() else u.position
+	var wide := float(_rule(u)["blast"])
+	var from: Vector3 = u.position
+	var ahead := Vector3(goal.x - from.x, 0, goal.z - from.z).limit_length(CHARGE_SPEED * delta)
+	u.position = from + ahead
+	var stop: bool = _gap(u.position, goal) < 0.05 or not Valley.inside(u.position, 1.0)
+	for s in _solids.duplicate():
+		if _edge(u.position, s["rect"]) > 0.4:
+			continue
+		if u.ran_over.has(s["anchor"]):
+			continue
+		u.ran_over.append(s["anchor"])
+		sim.emit_event({"type": "burst", "look": "slam", "at": u.position, "radius": wide, "from": from, "kind": u.kind})
+		var gate: bool = str(s["type"]) != "hq"
+		if gate:
+			hurt_building(s["anchor"], float(u.damage_out) * RAM)
+		else:
+			hurt_hq(float(u.damage_out) * 1.5)
+			if not sim.raids.here() and u.id >= sim.raids.ID_BASE:
+				return
+		if not gate or sim.settlement.building_at_anchor(s["anchor"]) >= 0:
+			u.position = from # it stood: the Rammer is stopped dead
+			stop = true
+			break
+	_refresh_grid()
+	if sim.hero.hp > 0 and not u.ran_over.has("hero") and _gap(sim.hero.position, u.position) <= wide:
+		u.ran_over.append("hero")
+		hurt_hero(u.damage_out, u.position)
+	for g in sim.guards.units.duplicate():
+		if g.hp > 0 and g.state != "down" and not g.away and not u.ran_over.has(g) and _gap(g.position, u.position) <= wide:
+			u.ran_over.append(g)
+			hurt_guard(g, u.damage_out)
+	for w in sim.workers:
+		if w.health_status == "healthy" and not w.away and not w.sheltered and not u.ran_over.has(w) and _gap(w.position, u.position) <= wide:
+			u.ran_over.append(w)
+			hurt_person(w, u.damage_out, u.position)
+	if stop:
+		u.aims = []
+		u.ran_over = []
+		u.state = "recover"
+		u.remaining = float(_rule(u)["recover"])
+
+const RAM := 4.0
+
+func _step_fuses(delta: float) -> void:
+	for f in fuses.duplicate():
+		f["left"] -= delta
+		if f["left"] <= 0.0001:
+			fuses.erase(f)
+			_go_off(f["at"], f["blast"], f["damage"], f["kind"], f["band"])
+
+## A Burster goes off: everybody near is hit, its own friends most of all.
+func _go_off(at: Vector3, blast: float, amount: int, kind: String, band: bool) -> void:
+	sim.emit_event({"type": "burst", "look": "blast", "at": at, "radius": blast, "from": at, "kind": kind})
+	if sim.hero.hp > 0 and _gap(sim.hero.position, at) <= blast:
+		hurt_hero(amount, at)
+	for g in sim.guards.units.duplicate():
+		if g.hp > 0 and g.state != "down" and not g.away and _gap(g.position, at) <= blast:
+			hurt_guard(g, amount)
+	for w in sim.workers:
+		if w.health_status == "healthy" and not w.away and not w.sheltered and _gap(w.position, at) <= blast:
+			hurt_person(w, amount, at)
+	for e in _enemies.duplicate():
+		if e.is_alive() and _gap(e.position, at) - e.radius <= blast:
+			hit_enemy(e, amount * 2, at, 2.0, true)
+	_refresh_grid()
+	for s in _solids.duplicate():
+		if _edge(at, s["rect"]) <= blast * 0.6:
+			var strong := float(amount) * (float(cfg["raids"]["bands"]["breaks"]) if band else 1.0)
+			if str(s["type"]) == "hq":
+				hurt_hq(strong)
+			else:
+				hurt_building(s["anchor"], strong * 2.0)
+
+## A Brood mother lets some out at every mark of health she falls below.
+func _brood(e) -> void:
+	var rule: Dictionary = _rule(e).get("brood", {})
+	if rule.is_empty() or not e.is_alive():
+		return
+	while e.broods < rule["at"].size() and float(e.hp) <= float(e.max_hp) * float(rule["at"][e.broods]):
+		e.broods += 1
+		sim.raids.hatch(e, str(rule["kind"]), int(rule["each"]))
+		sim.emit_event({"type": "burst", "look": "brood", "at": e.position, "radius": e.radius * 2.0, "from": e.position, "kind": e.kind})
 
 # --- guards --------------------------------------------------------------------------------------------
 func gun_of(g) -> Dictionary:
@@ -909,11 +1072,11 @@ func _step_towers(delta: float) -> void:
 				for e in _enemies:
 					var d: float = _gap(e.position, at)
 					if e.is_alive() and d <= float(level["splash"]) + e.radius:
-						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6)
+						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true)
 			"fire":
 				for e in _enemies:
 					if e.is_alive() and _gap(e.position, from) - e.radius <= float(level["range"]):
-						hit_enemy(e, amount, from, 0.15)
+						hit_enemy(e, amount, from, 0.15, true)
 			_:
 				hit_enemy(target, amount, from, 0.6)
 

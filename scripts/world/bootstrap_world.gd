@@ -865,6 +865,11 @@ func _apply_sim_events() -> void:
 				sound.feedback("built", event.get("point"))
 				celebrate_built(event)
 				_save_soon()
+			"hero_cut":
+				for i in event["targets"].size():
+					resource_view.hit(str(event["targets"][i]), i, true)
+				player.gather(str(event["kind"]), 0.06)
+				sound.run_up("gather", 1)
 			"hero_gathered":
 				_resource_flash = 0.16
 				_hit_ids.clear()
