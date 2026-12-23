@@ -169,3 +169,9 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 
 ## Lands of a run (2026-12-22)
 `data/land.json`: regions, special places and arrivals. Outer land: 6-12 forest, 4-9 scrap, 4-8 farm, 4-9 open sections. While owned: a metal vein gives 1 metal for 8 goods gathered there; farms, flax and herbs on black soil and quarries at a stone outcrop work 30% faster; village orders pay 25% more with the crossroads; Guards cost 25% less with the soldiers' camp (and one Shooter joins); building on old foundations costs 25% less. Found once: bunker (a gun, 12 ammo), truck (12 planks, 5 metal, 2 tools), purse (60 coins), clinic (6 medicine, 5 cloth). First values, no run has been played or simulated with them.
+
+## Second run round (2026-12-23, replaces the values above where they differ)
+- **Nodes:** units wood 4, scrap 3, food 3 (were 8/6/5); wood and food grow again after about 2 days (8 quarters of a day, two either way), outer scrap too; home scrap 6 piles a day in four parts, at most 26. Beside HQ two trees, two piles and three bushes more than the land gives. The hero's swing 0.65 s, one node each (Long arms: two).
+- **Wave:** first and every 750 s give or take 150, never above 900. "Bring them now" pays a flat 30 coins.
+- **Machines:** auto 0 / 1 / 2 / 3.5 / 5, places 2 to 6, buffers up to 30. Level 4: 14 bricks, 8 metal, 3 tools. Level 5: 20 bricks, 6 components, 6 tools. Warehouse 560 and 860, Depot 170 and 260, Camp 4 and 5 people.
+- First values: two bot runs only (lands 3 and 7, 38 and 32 minutes: 18 and 22 people, both waves survived). How much one person gathers by hand is not measured.

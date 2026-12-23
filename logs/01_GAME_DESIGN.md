@@ -163,3 +163,12 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Trade** (replaces the trade pages described above): with a Trading post, tap a good to sell it or to buy it. "Keep" and "until" say how much stays or comes. Traders pick the village and walk by themselves. A new post opens the nearest village, first one that buys what the town has; each level opens one more.
 - **Trade as a defence:** pay a wave off, hire fighters for one wave, buy ammo; friendly villages send fighters.
 - **Quick strip:** weapon, armour, shoes, backpack and storage sit above the bottom bar, one tap each.
+
+## Second run round (2026-12-23, replaces older rules where they differ)
+- **Gathering by hand:** one swing takes a whole tree, bush or scrap pile while you run past. A tree holds 4, a bush and a pile 3; what the bag has no room for stays.
+- **Growing:** nothing grows back in place. What is used up grows again some days later on a random empty cell of the same land; home scrap turns up through the day. Where everything is built over nothing grows. The nine starting spots beside HQ are gone.
+- **Building:** a building may stand where something grows (it goes, gives nothing, and grows again elsewhere). Cells are closed only by what can be seen, and the reason names it. Automatic spots prefer empty cells and the land a machine likes.
+- **The big wave** comes 10 to 15 minutes after the last one, unannounced: no clock, no side, no strength. When it is there: "Something is happening". The Map shows where. Only for the last two attackers an arrow leads the way.
+- **Goods strip:** above the quick strip, every good with the town's number under it and the backpack's number on an amber mark.
+- **Land:** each forest, scrap or farm section owned makes people gather its good 10% faster (at most 60%). Sawmill and Kiln in woods, Smelter, Ammo bench and Gunsmith on scrap land, Farm, Herb garden, Flax field and Bakery on farmland work 25% faster. Open land is room to build.
+- **Upgrades instead of copies:** machines, Camps, Depot and Warehouse have five levels. By itself a machine works like 1 / 2 / 3.5 / 5 Makers at level 2 / 3 / 4 / 5. Levels 4 and 5 wear golden pennants.
