@@ -1,6 +1,6 @@
 extends SceneTree
-## Owner, 2026-12-23: "I dont want doors to take place infront of them". No square is kept free for a door: it moves
-## to another side when something is built in front of it, and people, stores, carts and saves go with it.
+## Owner, 2026-12-23: "remove the door idea why have a door". People come to any side of a building, and reach over to
+## one that is closed in; people, stores, carts and saves go with what is built round it.
 const MAIN := preload("res://scenes/main.tscn")
 const World := preload("res://scripts/world/bootstrap_world.gd")
 const Save := preload("res://scripts/core/session_save.gd")
@@ -103,7 +103,9 @@ func _machine() -> void:
 	w.state = "operating"
 	var moves := 0
 	var refused := ""
-	for i in 8:
+	for i in 14:
+		if town._access(mill["rect"], town.nav, true) == Vector3.INF:
+			break
 		var before: Vector3 = mill["access"]
 		var spot := front(mill)
 		pay("shelter")
@@ -116,8 +118,18 @@ func _machine() -> void:
 		check(mill["access"] != before and town.joined(mill["access"], town.nav), "the door is on another side now")
 		check(station.point.is_equal_approx(mill["access"]) and w.state in ["to_station", "operating"], "the Maker goes round to it (%s)" % w.state)
 		check(town.gets_home(w.position), "and does not stand in the new wall")
-	print("  doors moved %d times, then: %s" % [moves, refused])
-	check(moves >= 2 and refused.begins_with("Nobody could get into") or refused.contains("way in"), "only the last free side is kept")
+	print("  built round it ", moves, " times, then: ", refused)
+	var closed: bool = town._access(mill["rect"], town.nav, true) == Vector3.INF
+	check(closed, "a Sawmill can be closed in on every side")
+	sim.inventory.receive_worker("wood", 20, "hq")
+	station.accept_input("wood", 6)
+	w.requested_role = w.role
+	w.position = station.point
+	w.job = {"type": "operate", "station": station.id}
+	w.state = "operating"
+	var made: int = station.output_total() + sim.inventory.stock_of("planks")
+	seconds(25.0)
+	check(station.input["wood"] < 6 or station.progress > 0.0 or station.output_total() + sim.inventory.stock_of("planks") > made, "and is still worked")
 	check(world.save_checkpoint(PATH), "the town can be saved")
 
 func _store() -> void:

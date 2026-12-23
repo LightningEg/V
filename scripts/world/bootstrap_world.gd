@@ -2782,7 +2782,7 @@ func _spawn_building(item: Dictionary) -> Dictionary:
 	var group:=Node3D.new()
 	group.name=name_id
 	building_root.add_child(group)
-	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,item["access"],_building_cells(kind),int(item.get("base",0)))
+	var model:=BuildingModel.create(group,kind,int(item.get("level",1)),rect,_faces(item,rect),_building_cells(kind),int(item.get("base",0)))
 	if model==null:
 		# No model for this kind: a plain box. Nothing collides with buildings, the sim knows where one can walk.
 		_box(group,name_id,Vector3(rect.size.x,height,rect.size.y),Vector3(center.x,height/2,center.y),color)
@@ -2854,7 +2854,7 @@ func _rebuild_sites() -> void:
 		_box(group,"Footprint",Vector3(rect.size.x,0.08,rect.size.y),Vector3(center.x,0.05,center.y),Color(0.9,0.76,0.38,0.5))
 		if not item.get("upgrade",false):
 			# Construction-frame model (scaffold + partial structure) when the art pipeline provides one.
-			BuildingModel.create(group,str(item["kind"]),0,rect,item.get("access",Vector3(center.x,0,rect.end.y)),_building_cells(str(item["kind"])))
+			BuildingModel.create(group,str(item["kind"]),0,rect,_faces(item,rect),_building_cells(str(item["kind"])))
 		var frame:=_box(group,"Rising",Vector3(rect.size.x*0.9,1.0,rect.size.y*0.9),Vector3(center.x,0.0,center.y),Color(0.82,0.66,0.34,0.45))
 		var label:=Label3D.new()
 		label.position=Vector3(center.x,2.2,center.y)
@@ -2925,6 +2925,13 @@ func _update_sites_view() -> void:
 		# Clean glass: a site's progress words float only while it is selected, in build mode or on the map.
 		(view["label"] as Label3D).visible=overview.active or (build_mode!=null and build_mode.active) or (str(selection.get("type",""))=="site" and selection.get("id")==id)
 
+## Every building looks at the player; only walls, gates and towers turn to where people come from.
+func _faces(item: Dictionary,rect: Rect2) -> Vector3:
+	var middle:=rect.get_center()
+	if settlement.is_defence(str(item["kind"])) and item.has("access"):
+		return item["access"]
+	return Vector3(middle.x,0.0,rect.end.y+1.0)
+
 ## Everything anew: after a load, and for fixtures that change the town behind the sim's back.
 func _rebuild_buildings() -> void:
 	see_through.reset()
@@ -2937,8 +2944,8 @@ func _rebuild_buildings() -> void:
 		child.queue_free()
 	_sync_buildings()
 
-static func _building_key(item: Dictionary) -> String:
-	return "%s %s %d.%d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),int(item.get("base",0)),item["rect"],item["access"]]
+func _building_key(item: Dictionary) -> String:
+	return "%s %s %d.%d %s %s" % [item["kind"],item["anchor"],int(item.get("level",1)),int(item.get("base",0)),item["rect"],_faces(item,item["rect"])]
 
 ## Only what changed: a building that is gone or has another level goes, a new one is made, the rest stays.
 func _sync_buildings() -> void:
