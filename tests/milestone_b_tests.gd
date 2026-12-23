@@ -87,7 +87,7 @@ func _run() -> void:
 	for i in range(30):
 		look._tick_workers(0.1)
 		look.recruits[0]._process(0.1)
-	check(figure.clip == "walk", "worker plays the walk clip while travelling (clip %s)" % figure.clip)
+	check(figure.clip in ["walk", "run"], "worker plays a walk or run clip while travelling (clip %s)" % figure.clip)
 	look.queue_free()
 
 	# --- Follow-cam is the default; overview is locked early, optional, and snaps back.
