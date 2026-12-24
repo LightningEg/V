@@ -7,13 +7,13 @@ var value: Label
 var caption: Label
 
 static func icon_path(good: String) -> String:
-	return "res://assets/ui/icons/goods/%s.svg" % good
+	return "res://assets/ui/icons/color/%s.svg" % good
 
 func _init() -> void:
 	add_theme_constant_override("separation", 3)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon = TextureRect.new()
-	icon.custom_minimum_size = Vector2(22, 22)
+	icon.custom_minimum_size = Vector2(26, 26)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -24,7 +24,7 @@ func _init() -> void:
 	add_child(value)
 	caption = Label.new()
 	caption.add_theme_font_size_override("font_size", 15)
-	caption.add_theme_color_override("font_color", Color("#a9b8ab"))
+	caption.add_theme_color_override("font_color", Color("#5c685b"))
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(caption)
 

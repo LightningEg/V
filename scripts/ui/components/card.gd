@@ -132,6 +132,19 @@ func _fit(b: Button, inside: Control, least: Vector2) -> void:
 	inside.minimum_size_changed.connect(fit)
 	fit.call()
 
+## What it is for, always in sight, and a "?" to its page in Help (owner, 2026-12-24: "I also want a description of what a
+## thing does").
+func _about(text: String, look: String) -> void:
+	if text == "":
+		return
+	var r := _row()
+	r.name = "About"
+	var said := _label(text, 15, r)
+	said.add_theme_color_override("font_color", Kit.QUIET)
+	said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if look != "":
+		Kit.button(r, "", func(): action.emit("look:" + look), false, Kit.texture("circle-help"), 48).name = "Look"
+
 ## Beds 2/4, a heart +10%: a picture and a number each.
 func _facts(items: Array) -> void:
 	if items.is_empty():
@@ -147,8 +160,8 @@ func _facts(items: Array) -> void:
 		else:
 			# "count" shows the picture that many times (skulls: how dangerous).
 			for i in int(f.get("count", 1)) - 1:
-				Kit.picture(r, Kit.texture(str(f["icon"])), 22, f.get("tint", Color.WHITE))
-			var fact := Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 22, f.get("tint", Color.WHITE))
+				Kit.picture(r, Kit.texture(str(f["icon"])), 24, f.get("tint", Color.WHITE))
+			var fact := Kit.amount(r, Kit.texture(str(f["icon"])), str(f["text"]), Kit.TEXT, 17, 26, f.get("tint", Color.WHITE))
 			if str(f["text"]).length() > 24:
 				# Many names: they wrap instead of pushing the card wide.
 				fact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,7 +185,7 @@ func _order(order: Dictionary) -> void:
 	Kit.coins(r, str(order["coins"]))
 
 ## The product lines of a machine, one under the other: what goes in, what comes out, how it runs.
-const DOT := {"on": Color("#8fdc8a"), "waits": Color("#e0b45a"), "off": Color("#7d8a83"), "closed": Color("#7d8a83")}
+const DOT := {"on": Kit.GOOD, "waits": Kit.WARN, "off": Kit.QUIET, "closed": Kit.QUIET}
 func _products(items: Array) -> void:
 	if items.is_empty():
 		return
@@ -221,7 +234,7 @@ func _bag(bag: Dictionary) -> void:
 	b.pressed.connect(func(): action.emit(str(bag["id"])))
 	var row := Kit.row(b, 8)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	Kit.picture(row, Kit.texture("backpack"), 24)
+	Kit.picture(row, Kit.texture("backpack"), 30)
 	var said := Kit.label(row, str(bag["text"]), 16)
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if str(bag["locked"]) != "":
@@ -239,9 +252,9 @@ func _small_tile(parent: Control, picked: bool) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(64, 56)
 	for state in ["normal", "hover"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD, Kit.CARD_EDGE, 10, 1, 6))
+		b.add_theme_stylebox_override(state, Kit.key(Kit.CARD, Kit.LIP, 13, 6))
 	for state in ["pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PRIMARY, 10, 3, 6))
+		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 13, 3, 6))
 	parent.add_child(b)
 	return b
 
@@ -263,10 +276,12 @@ func _line_button(text: String, id: String, color: Color) -> void:
 		l.draw_dashed_line(Vector2(0, l.size.y - 1.0), Vector2(minf(l.size.x, l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x), l.size.y - 1.0), Color(color, 0.6), 1.0, 4.0))
 
 ## Small switches under a stepper, the one in force is lit.
-func _picks(items: Array, art: String = "") -> void:
+func _picks(items: Array, art: String = "", words: String = "") -> void:
 	var r := _row()
 	if art != "":
-		Kit.picture(r, Kit.texture(art), 22, Kit.QUIET)
+		Kit.picture(r, Kit.texture(art), 26)
+	if words != "":
+		_label(words, 15, r)
 	r.name = "Picks"
 	r.alignment = BoxContainer.ALIGNMENT_END
 	for item in items:
@@ -284,26 +299,34 @@ func _picks(items: Array, art: String = "") -> void:
 
 func _build() -> void:
 	var head := _row()
-	var title := _label(str(model.get("title", "")), 19, head)
+	if model.get("art") is Texture2D or str(model.get("art", "")) != "":
+		Kit.picture(head, model["art"] if model["art"] is Texture2D else Kit.texture(str(model["art"])), 44)
+	var title := _label(str(model.get("title", "")), 21, head)
 	title.name = "Title"
-	title.add_theme_color_override("font_color", Color("#ffe4a8"))
+	Kit.head(title, 21)
 	if str(model.get("badge", "")) != "":
 		var badge := Label.new()
 		badge.name = "Badge"
 		badge.text = str(model["badge"])
 		badge.add_theme_font_size_override("font_size", 16)
-		badge.add_theme_color_override("font_color", Color("#16241c"))
-		var skin := StyleBoxFlat.new()
-		skin.bg_color = Color("#e0c872")
-		skin.set_corner_radius_all(8)
-		skin.content_margin_left = 8
-		skin.content_margin_right = 8
+		badge.add_theme_color_override("font_color", Kit.INK)
+		var skin := Kit.skin(Color("#ffdf8f"), Kit.PRIMARY_LIP, 10, 0, 2)
+		skin.content_margin_left = 9
+		skin.content_margin_right = 9
 		badge.add_theme_stylebox_override("normal", skin)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(badge)
 	if model.has("hearts"):
 		Kit.hearts(head, int(model["hearts"]))
+	# Room for the red button of the selection card.
+	var corner := Control.new()
+	corner.custom_minimum_size = Vector2(44, 44)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(corner)
 	var second := _second_page()
+	if not second:
+		_about(str(model.get("about", "")), str(model.get("look", "")))
 	_facts(model.get("more_facts" if second else "facts", []))
 	if not second:
 		_order(model.get("order", {}))
@@ -340,8 +363,8 @@ func _build() -> void:
 		p.show_percentage = false
 		for part in ["background", "fill"]:
 			var skin := StyleBoxFlat.new()
-			skin.set_corner_radius_all(5)
-			skin.bg_color = Color("#394d43") if part == "background" else Color("#80c9a3")
+			skin.set_corner_radius_all(8)
+			skin.bg_color = Kit.WELL if part == "background" else Kit.FINE_FILL
 			p.add_theme_stylebox_override(part, skin)
 		p.max_value = maxf(1.0, float(bar["max"]))
 		p.value = float(bar["value"])
@@ -379,7 +402,7 @@ func _build() -> void:
 		if s.has("picks"):
 			_picks(s["picks"])
 	if not second and not model.get("ranks", []).is_empty():
-		_picks(model["ranks"], "users")
+		_picks(model["ranks"], "users", "Come")
 	# The price stands right over the Upgrade button.
 	var chips: Array = model.get("chips", []) if second == bool(model.get("chips_more", false)) else []
 	if not chips.is_empty():
@@ -418,15 +441,7 @@ func _build() -> void:
 			b.add_theme_font_size_override("font_size", 16)
 			b.set_meta("primary", bool(item.get("primary", false)))
 			if bool(item.get("primary", false)):
-				var skin := StyleBoxFlat.new()
-				skin.bg_color = Color("#d6b04a")
-				skin.set_corner_radius_all(8)
-				skin.content_margin_left = 10
-				skin.content_margin_right = 10
-				b.add_theme_stylebox_override("normal", skin)
-				b.add_theme_color_override("font_color", Color("#16241c"))
-				b.add_theme_color_override("font_hover_color", Color("#16241c"))
-				b.add_theme_color_override("font_pressed_color", Color("#16241c"))
+				Kit.primary(b)
 			var id := str(item["id"])
 			if id == "":
 				b.name = "More"

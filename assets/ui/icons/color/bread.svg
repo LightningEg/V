@@ -1,0 +1,2 @@
+<!-- Original Project Outpost art (tools/assets/make_color_icons.py). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 64 64"><path d="M8 36 C4 22 16 13 32 13 C48 13 60 22 56 36 C55 40 53 41 53 44 V49 A4 4 0 0 1 49 53 H15 A4 4 0 0 1 11 49 V44 C11 41 9 40 8 36 Z" fill="#e9a24a" stroke="#22352e" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M22 21 L18 32 M34 20 L30 32 M46 22 L42 33" fill="none" stroke="#fbdc9d" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg>

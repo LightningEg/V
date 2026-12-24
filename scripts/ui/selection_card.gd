@@ -2,8 +2,12 @@ extends PanelContainer
 ## The tapped worker, building, field or construction site (M2-07/M2-08). All show a
 ## structured card (components/card.gd, models from card_data.gd and site_card.gd).
 ## A view only: every press emits `action(id)`; the world turns it into exactly one sim command.
+const Kit = preload("res://scripts/ui/kit.gd")
 const Card = preload("res://scripts/ui/components/card.gd")
 signal action(id: String)
+## The red button at the upper right: the card is always one tap away from gone.
+signal closed
+var close: Button
 var card: Card
 var scroll: ScrollContainer
 var column: VBoxContainer
@@ -18,13 +22,7 @@ func _ready() -> void:
 	offset_bottom = -BOTTOM_GAP
 	offset_top = -BOTTOM_GAP
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.17, 0.14, 0.92)
-	style.border_color = Color("#a9b895")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(10)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", Kit.plate(12, Kit.LIP, Kit.PAPER, 20))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
@@ -37,10 +35,31 @@ func _ready() -> void:
 	card = Card.new()
 	card.action.connect(func(id: String): action.emit(id))
 	column.add_child(card)
+	# It lies over the head, outside the list: it stays when the card is scrolled.
+	var corner := Control.new()
+	corner.name = "Corner"
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(corner)
+	close = Kit.close_button(corner, func(): closed.emit(), CLOSE_SIDE)
+	close.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -CLOSE_SIDE + 4
+	close.offset_right = 4
+	close.offset_top = -4
+	close.offset_bottom = CLOSE_SIDE - 4
 	visible = false
 
 func _fit_content() -> void:
 	scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, _content_limit)
+
+const CLOSE_SIDE := 48
+## On the Map there is no hero to keep clear and no stick: the card is as wide as the screen and stands low, over the
+## button back to town, so the land it is about stays in sight above it.
+func place_low(top_limit: float, screen_h: float, bottom: float) -> void:
+	offset_right = -14
+	_content_limit = maxf(0.0, bottom - top_limit - get_theme_stylebox("panel").get_minimum_size().y)
+	_fit_content()
+	offset_bottom = bottom - screen_h
+	offset_top = offset_bottom
 
 ## Default bottom edge, measured up from the screen bottom (above the joystick and context buttons).
 const BOTTOM_GAP := 374.0
@@ -55,6 +74,7 @@ const HERO_CLEAR := 85.0
 ## with Ambitions, a station card with its "Why?" chain open) moves down instead of covering the top bar,
 ## ending no lower than `bottom_limit` (above the bottom bar; < 0 = the screen bottom).
 func place_clear_of(hero_y: float, top_limit: float, screen_h: float, bottom_limit: float = -1.0) -> void:
+	offset_right = -146
 	var lower := bottom_limit if bottom_limit >= 0.0 else screen_h
 	_content_limit = maxf(0.0, lower - top_limit - get_theme_stylebox("panel").get_minimum_size().y)
 	_fit_content()

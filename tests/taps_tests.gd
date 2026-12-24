@@ -58,6 +58,7 @@ func _run() -> void:
 	world.sim.clock.ticks = maxi(world.sim.clock.ticks, 40000)
 	await frames(5)
 	await _stick()
+	await _closing()
 	await _build()
 	await _sides()
 	print("Taps and squares: %d/%d" % [checks - fails, checks])
@@ -82,6 +83,98 @@ func _stick() -> void:
 	check(world.player.touch_intent.x > 0.9, "the thumb may slide out of it")
 	press(from + Vector2(200, 0), false)
 	check(world.player.touch_intent == Vector2.ZERO and stick.finger == -1, "let go: he stands")
+
+func tap(at: Vector2) -> void:
+	press(at, true)
+	press(at, false)
+
+func middle(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+func big_enough(b: Control) -> bool:
+	return b.is_visible_in_tree() and minf(b.size.x, b.size.y) >= 48.0 and Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(b.get_global_rect())
+
+## Owner, 2026-12-24: "when I click on a land or a popup it is hard to make it go away", "if I open the map I need to
+## press x on top left which is also hard".
+func _closing() -> void:
+	var hud = world.hud
+	var card = world.selection_card
+	world.world_map.toggle(world)
+	world._update_camera()
+	await frames(4)
+	check(big_enough(hud.map_back) and hud.map_back.get_global_rect().position.y > root.get_visible_rect().size.y * 0.6, "the Map has a big way back in the lower part of the screen, under the thumb (%s)" % hud.map_back.get_global_rect())
+	var lands: Array = []
+	for s in world.world_map.Valley.all_sections():
+		var spot: Vector3 = world.world_map.Valley.section_center(s) + Vector3(5, 0, 5)
+		var at: Vector2 = world.camera.unproject_position(spot)
+		if at.x > 20.0 and at.x < 520.0 and at.y > 150.0 and at.y < 330.0 and str(world.world_map.map_pick(world, spot).get("type", "")) == "section":
+			lands.append(at)
+	check(lands.size() >= 2, "lands to tap (%d)" % lands.size())
+	tap(lands[0])
+	await frames(3)
+	check(card.visible and world.selection["type"] == "section" and big_enough(card.close), "a tap on a land opens its card, with a big red button to close it")
+	check(not card.get_global_rect().intersects(hud.map_back.get_global_rect()), "the card leaves the way back free")
+	tap(lands[1])
+	await frames(2)
+	check(not card.visible and world.selection.is_empty() and world.world_map.map_open(world), "a tap beside the card puts it away, the Map stays")
+	tap(lands[1])
+	await frames(3)
+	check(card.visible, "the next tap opens the next land")
+	tap(middle(card.close))
+	await frames(2)
+	check(not card.visible and world.world_map.map_open(world), "the red button closes the card")
+	tap(middle(hud.map_back))
+	await frames(4)
+	check(not world.world_map.map_open(world) and not hud.map_back.visible, "Back to town closes the Map")
+	# In the village: the button, the back key, and walking off.
+	world._update_camera()
+	world.selection = {"type": "building", "id": 0}
+	if world.settlement.buildings.is_empty():
+		world.selection = {"type": "goal"}
+	for way in 2:
+		var picked: Dictionary = world.selection.duplicate()
+		world._refresh_selection()
+		await frames(3)
+		check(big_enough(card.close), "every card has the button (%s)" % picked["type"])
+		if way == 0:
+			tap(middle(card.close))
+		else:
+			world._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		await frames(2)
+		check(not card.visible and not world.paused_game, "the card is gone, the game goes on")
+		world.selection = picked
+	world.selection = {"type": "section", "id": Vector2i(1, 1)}
+	world._refresh_selection()
+	var stood: Vector3 = world.sim.hero.position
+	world.sim.hero.position = stood + Vector3(world.CARD_REACH + 1.0, 0, 0)
+	world._leave_card()
+	check(card.visible, "being moved does not close a card")
+	world.player.touch_intent = Vector2.RIGHT
+	world._leave_card()
+	check(not card.visible and world.selection.is_empty(), "walking off closes it")
+	world.player.touch_intent = Vector2.ZERO
+	world.sim.hero.position = stood
+	# A sheet: a tap on the world above it closes it, and so does its red button. The menu too.
+	world.set_management(true, "build")
+	await frames(20)
+	check(world.management_open and hud.goods.visible, "a sheet is open and the goods of the town stay in sight")
+	tap(Vector2(300, 200))
+	await frames(2)
+	check(not world.management_open, "a tap above the sheet closes it")
+	for key in ["map", "gear", "storage"]:
+		hud.toggle_menu()
+		await frames(2)
+		check(big_enough(hud.menu_buttons[key]), "the menu has a picture button for %s" % key)
+		tap(middle(hud.menu_buttons[key]))
+		await frames(3)
+		check({"map": world.world_map.map_open(world), "gear": world.management_open and hud.management_tab == "gear", "storage": hud.inventory_open()}[key], "it opens %s" % key)
+		if key == "map":
+			world.world_map.toggle(world)
+		elif key == "gear":
+			world.set_management(false)
+		else:
+			hud.close_menu()
+		await frames(3)
 
 func _build() -> void:
 	world.selection = {"type": "section", "id": Vector2i(1, 0)}

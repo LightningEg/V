@@ -224,7 +224,7 @@ func _ghosts(have: Dictionary) -> void:
 			mesh.material_override = tints[row[2]]
 		if row[0] == "gate":
 			var icon := Sprite3D.new()
-			icon.texture = Kit.texture("door-open")
+			icon.texture = Kit.glyph("door-open")
 			icon.position = Vector3(center.x, 3.2, center.y)
 			icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			icon.pixel_size = 0.055

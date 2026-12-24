@@ -68,19 +68,19 @@ static func facts(sim, s: Vector2i) -> Array:
 	var type: String = sim.land.type_of(s)
 	if s != sim.land.HQ and sim.land.HOME_OF.has(type):
 		if sim.land.LAND_GOOD.has(type):
-			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#b6e0a2")})
+			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#1a7544")})
 		# What brings in the land's own good first (it gains most), then two of the other machines.
 		var likes: Array = sim.land.HOME_OF[type]
 		for group in [likes.filter(func(k): return sim.land.YARDS.has(k)), likes.filter(func(k): return not sim.land.YARDS.has(k)).slice(0, 2)]:
 			if not group.is_empty():
-				out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(group.map(func(k): return str(sim.settlement.spec(k).get("name", k)))), roundi((sim.land.home_work(group[0]) - 1.0) * 100.0)], "tint": Color("#b6e0a2")})
+				out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(group.map(func(k): return str(sim.settlement.spec(k).get("name", k)))), roundi((sim.land.home_work(group[0]) - 1.0) * 100.0)], "tint": Color("#1a7544")})
 	var own: Dictionary = sim.land.trait_of(s)
 	if not own.is_empty():
-		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#ffe4a8")})
+		out.append({"icon": own["icon"], "text": own["text"], "tint": Color("#17403a")})
 	out.append_array(danger(sim, s))
 	var p: Dictionary = sim.land.place_at(s)
 	if not p.is_empty() and sim.land.on_map(sim.settlement, p):
-		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#ffe4a8")})
+		out.append({"icon": sim.land.rule(p)["icon"], "text": sim.land.rule(p)["name"], "tint": Color("#17403a")})
 	return out
 
 ## One to three skulls for land that is not yours, and how many more of them owning it draws. Before you have seen
@@ -92,7 +92,7 @@ static func danger(sim, s: Vector2i) -> Array:
 	var seen: bool = sim.settlement.is_revealed(s) and sim.raids.enabled
 	if skulls == 0 and not seen:
 		return []
-	return [{"icon": "skull", "count": maxi(skulls, 1), "text": "+%d" % sim.raids.price_of_land(s) if seen else "", "tint": Color("#ff9a84")}]
+	return [{"icon": "skull", "count": maxi(skulls, 1), "text": "+%d" % sim.raids.price_of_land(s) if seen else "", "tint": Color("#c0392b")}]
 
 ## A find, the road toward a village, or a nest in or next to the section (one line each, nearest first).
 static func nearby_lines(world, s: Vector2i) -> Array:

@@ -5,6 +5,7 @@ extends PanelContainer
 ## It reads sim.gear and sim.guards and knows no rules; every change is one sim command.
 signal command(cmd: Dictionary)
 signal open_trips()
+const PAGES := [["you", "You", "shirt"], ["guards", "Guards", "swords"], ["trips", "Trips", "compass"]]
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const ActorModel = preload("res://scripts/view/actor_model.gd")
@@ -34,17 +35,11 @@ func _init() -> void:
 	Kit.bare(self)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var all := Kit.column(self, 8)
-	var strip := Kit.row(all, 6)
-	strip.name = "Pages"
-	for row in [["you", "You", "shirt"], ["guards", "Guards", "swords"]]:
-		var id: String = row[0]
-		var b := Kit.button(strip, row[1], func(): _open(id == "guards"), false, Kit.texture(row[2]))
-		b.name = "Page_" + id
-		b.toggle_mode = true
-		for state in ["pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 2))
-			b.add_theme_color_override("font_%s_color" % state, Kit.TEXT)
-		tabs[id] = b
+	tabs = page_tabs(all, func(id: String):
+		if id == "trips":
+			open_trips.emit()
+		else:
+			_open(id == "guards"))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -58,11 +53,38 @@ func _init() -> void:
 	add_child(doll)
 	hide()
 
+## The three tabs on top, also on the Trips sheet.
+static func page_tabs(parent: Control, picked: Callable) -> Dictionary:
+	var out := {}
+	var strip := Kit.track(parent)
+	strip.name = "Pages"
+	for row in PAGES:
+		var id: String = row[0]
+		var b := Kit.button(strip, row[1], func(): picked.call(id), false, Kit.texture(row[2]))
+		b.name = "Page_" + id
+		b.toggle_mode = true
+		Kit.tab(b)
+		out[id] = b
+	return out
+
+static func trips_known(sim) -> bool:
+	return sim.trips.active() or not sim.trips.parts.is_empty() or not sim.guards.units.is_empty()
+
+static func light(all: Dictionary, now: String, sim) -> void:
+	var guards: int = sim.guards.own().size()
+	all["trips"].visible = now == "trips" or trips_known(sim)
+	for id in all:
+		all[id].set_pressed_no_signal(id == now)
+	all["guards"].text = "Guards" if guards == 0 else "Guards %d" % guards
+
 func _open(guards: bool) -> void:
 	guards_page = guards
 	arming = 0
 	scroll.scroll_vertical = 0
 	_key = ""
+
+func show_page(id: String) -> void:
+	_open(id == "guards")
 
 func show_guards() -> void:
 	_open(true)
@@ -75,9 +97,7 @@ func refresh(sim, shown: bool) -> void:
 	visible = shown
 	if not shown: # the page is kept: opened again it is only made anew when something changed
 		return
-	tabs["you"].set_pressed_no_signal(not guards_page)
-	tabs["guards"].set_pressed_no_signal(guards_page)
-	tabs["guards"].text = "Guards" if sim.guards.own().is_empty() else "Guards %d" % sim.guards.own().size()
+	light(tabs, "guards" if guards_page else "you", sim)
 	# Only what is drawn counts: wear and health in steps, so a fight does not rebuild the page every blow.
 	var items := {}
 	for id in sim.gear.items:
@@ -113,7 +133,7 @@ func _you(sim) -> void:
 	var top := Kit.row(page, 10)
 	top.name = "Hero"
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", Kit.skin(Color("#16241c"), Kit.CARD_EDGE, 12, 1, 0))
+	frame.add_theme_stylebox_override("panel", Kit.skin(Color("#bfe0e6"), Color("#8fbfca"), 18, 3, 0))
 	frame.custom_minimum_size = Vector2(DOLL) * 0.5
 	top.add_child(frame)
 	var view := TextureRect.new()
@@ -149,9 +169,9 @@ func _slot(parent: Control, sim, id: String) -> void:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.tooltip_text = NAMES[id]
 	for state in ["normal", "hover"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.CARD, Kit.CARD_EDGE))
+		b.add_theme_stylebox_override(state, Kit.key())
 	for state in ["pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3))
+		b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 14, 3, 8))
 	b.pressed.connect(func():
 		slot = id
 		_key = "")
@@ -159,14 +179,14 @@ func _slot(parent: Control, sim, id: String) -> void:
 	var line := Kit.row(b, 10)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
 	var rule: Dictionary = sim.gear.item_rule(item)
-	Kit.picture(line, Kit.texture(str(rule.get("icon", SLOTS[id]))), 32, Kit.QUIET if rule.is_empty() else Kit.TITLE)
+	Kit.picture(line, Kit.texture(str(rule.get("icon", SLOTS[id]))), 42).modulate.a = 0.4 if rule.is_empty() else 1.0
 	var words := Kit.column(line, 4)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	Kit.label(words, str(rule.get("name", EMPTY[id])), 17, Kit.QUIET if rule.is_empty() else Kit.TEXT)
 	if not rule.is_empty():
 		_bar(words, sim.gear.left(item))
 
-static func _bar(parent: Control, share: float, height: int = 8) -> ProgressBar:
+static func _bar(parent: Control, share: float, height: int = 10) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = 1.0
@@ -175,9 +195,7 @@ static func _bar(parent: Control, share: float, height: int = 8) -> ProgressBar:
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var color := Color("#5fa37c") if share > 0.5 else (Color("#e0b14a") if share > 0.2 else Color("#d9705c"))
-	bar.add_theme_stylebox_override("background", Kit.skin(Kit.INK, Kit.INK, 4, 0, 0))
-	bar.add_theme_stylebox_override("fill", Kit.skin(color, color, 4, 0, 0))
+	Kit.bar_look(bar, Kit.FINE_FILL if share > 0.5 else (Kit.WARN_FILL if share > 0.2 else Kit.BAD_FILL))
 	parent.add_child(bar)
 	return bar
 
@@ -189,24 +207,24 @@ func _kind(sim, kind: String) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Kind_" + kind
 	var head := Kit.row(c, 10)
-	Kit.picture(head, Kit.texture(str(rule["icon"])), 42 if rule.has("damage") else 30, Kit.TITLE)
+	Kit.picture(head, Kit.texture(str(rule["icon"])), 54 if rule.has("damage") else 42)
 	if rule.has("damage"):
 		# Two short lines: the name and whom it hits, then the numbers, always in the same order.
 		var words := Kit.column(head, 2)
 		var line := Kit.row(words, 8)
-		Kit.label(line, str(rule["name"]), 18, Kit.TITLE)
+		Kit.title(line, str(rule["name"]), 20)
 		Kit.space(line)
 		var hits: Array = HITS[str(rule["look"])]
 		Kit.amount(line, Kit.texture(hits[0]), hits[1], Kit.GOOD, 15, 22, Kit.GOOD).name = "Hits"
 		var numbers := Kit.flow(words, 14)
-		Kit.amount(numbers, Kit.texture("swords"), str(int(rule["damage"])), Kit.TEXT, 17, 20).tooltip_text = "Damage"
-		Kit.amount(numbers, Kit.texture("target"), "%.1f m" % float(rule["reach"]), Kit.TEXT, 17, 20).tooltip_text = "Reach"
-		Kit.amount(numbers, Kit.texture("clock"), "%.1f s" % (float(rule["windup"]) + float(rule["recover"])), Kit.TEXT, 17, 20).tooltip_text = "Seconds a blow"
+		Kit.amount(numbers, Kit.texture("swords"), str(int(rule["damage"])), Kit.TEXT, 17, 24).tooltip_text = "Damage"
+		Kit.amount(numbers, Kit.texture("target"), "%.1f m" % float(rule["reach"]), Kit.TEXT, 17, 24).tooltip_text = "Reach"
+		Kit.amount(numbers, Kit.texture("clock"), "%.1f s" % (float(rule["windup"]) + float(rule["recover"])), Kit.TEXT, 17, 24).tooltip_text = "Seconds a blow"
 		if int(rule["ammo"]) > 0:
 			var short: bool = sim.strategy.ammo_total() < int(rule["ammo"])
-			Kit.good_amount(numbers, "ammo", str(int(rule["ammo"])), Kit.WARN if short else Kit.TEXT, 17, 20).tooltip_text = "Ammo a shot"
+			Kit.good_amount(numbers, "ammo", str(int(rule["ammo"])), Kit.WARN if short else Kit.TEXT, 17, 24).tooltip_text = "Ammo a shot"
 	else:
-		Kit.label(head, str(rule["name"]), 18, Kit.TITLE)
+		Kit.title(head, str(rule["name"]), 20)
 		Kit.space(head)
 	if rule.has("block"):
 		Kit.amount(head, Kit.texture("shield"), "%d%%" % roundi(float(rule["block"]) * 100.0)).tooltip_text = "Damage you do not take"
@@ -231,7 +249,7 @@ func _item(parent: Control, sim, id: int) -> void:
 		Kit.picture(row, Kit.texture("check"), 22, Kit.GOOD)
 	elif who == "guard":
 		Kit.label(row, sim.guards.with_gun(id).title, 15, Kit.QUIET)
-	_bar(row, gear.left(id), 10)
+	_bar(row, gear.left(id), 14)
 	if gear.broken(id):
 		Kit.label(row, "Broken", 15, Kit.WARN)
 	if who != "hero":
@@ -278,10 +296,6 @@ func _guards(sim) -> void:
 			b.name = "Order_" + id
 			b.toggle_mode = true
 			b.set_pressed_no_signal(guards.order == id)
-			for state in ["pressed", "hover_pressed"]:
-				b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 10, 3))
-				b.add_theme_color_override("font_%s_color" % state, Kit.TEXT)
-		Kit.button(orders, "Trips", func(): open_trips.emit(), false, Kit.texture("compass"))
 	if own.size() < guards.units.size():
 		_lent_row(guards)
 	for g in own:
@@ -303,7 +317,7 @@ func _lent_row(guards) -> void:
 		var rule: Dictionary = guards.rule(who[1])
 		var one := Kit.amount(line, Kit.texture(str(rule["icon"])), "%s ×%d" % [rule["name"], many[who]] if many[who] > 1 else str(rule["name"]), Kit.TEXT, 16, 24, GearLook.GUARD[who[1]].lightened(0.35))
 		# A friend from a village, or paid with coins.
-		Kit.picture(one, Kit.texture("handshake" if who[0] == "friend" else "coins"), 16, Kit.GOOD if who[0] == "friend" else Kit.COIN)
+		Kit.picture(one, Kit.texture("handshake" if who[0] == "friend" else "coins"), 22)
 
 func _guard(sim, g) -> void:
 	var gear = sim.gear
@@ -311,17 +325,17 @@ func _guard(sim, g) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Guard_%d" % g.id
 	var row := Kit.row(c, 10)
-	Kit.picture(row, Kit.texture(str(rule["icon"])), 32, GearLook.GUARD[g.kind].lightened(0.35))
+	Kit.picture(row, Kit.texture(str(rule["icon"])), 44)
 	var words := Kit.column(row, 4)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	var name_row := Kit.row(words, 8)
-	Kit.label(name_row, g.title, 18, Kit.TITLE)
+	Kit.title(name_row, g.title, 20)
 	Kit.label(name_row, str(rule["name"]), 15, Kit.QUIET)
 	var state := "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
 	if state != "":
 		Kit.label(name_row, state, 15, Kit.WARN)
 	var health := Kit.row(words, 6)
-	Kit.picture(health, Kit.texture("heart"), 14, Kit.HEART)
+	Kit.picture(health, Kit.texture("heart"), 20)
 	_bar(health, float(g.hp) / g.max_hp)
 	var gun: Dictionary = gear.item_rule(g.gun)
 	var b := Kit.button(row, str(gun.get("name", "No gun")), func():
@@ -333,8 +347,8 @@ func _guard(sim, g) -> void:
 		wear.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		wear.offset_left = 10
 		wear.offset_right = -10
-		wear.offset_top = -9
-		wear.offset_bottom = -4
+		wear.offset_top = -14
+		wear.offset_bottom = -8
 	if arming != g.id:
 		return
 	# The gun of this guard: repair it, take a spare one, or let the guard go.
@@ -369,12 +383,12 @@ func _hire(sim, kind: String) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Hire_" + kind
 	var head := Kit.row(c, 10)
-	Kit.picture(head, Kit.texture("lock" if far else str(rule["icon"])), 32, Kit.QUIET if far else GearLook.GUARD[kind].lightened(0.35))
+	Kit.picture(head, Kit.texture("lock" if far else str(rule["icon"])), 44)
 	var words := Kit.column(head, 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.label(words, str(rule["name"]), 18, Kit.QUIET if far else Kit.TITLE)
+	Kit.title(words, str(rule["name"]), 20, Kit.QUIET if far else Kit.TITLE)
 	Kit.label(words, str(rule["text"]), 15, Kit.QUIET, true)
-	Kit.amount(head, Kit.texture("heart"), str(int(rule["hp"])), Kit.TEXT, 17, 18, Kit.HEART).tooltip_text = "Health"
+	Kit.amount(head, Kit.texture("heart"), str(int(rule["hp"])), Kit.TEXT, 17, 24).tooltip_text = "Health"
 	Kit.amount(head, Kit.texture("target"), "%.0f m" % (float(gun["reach"]) * float(rule["reach"]))).tooltip_text = "Reach"
 	if far:
 		Kit.label(c, "Lives in %s. Find that village." % sim.neighbors.def(str(rule["from"]))["name"], 15, Kit.QUIET, true)

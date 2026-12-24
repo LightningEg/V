@@ -1,5 +1,5 @@
 extends ScrollContainer
-## Every good at a glance above the quick strip (owner, 2026-12-23: "a strip that just tells me how much is in the city
+## Every good at a glance beside the mini map (owner, 2026-12-23: "a strip that just tells me how much is in the city
 ## stock and how much is in my inventory without me clicking"): a picture, under it what the town has, and on an
 ## amber mark what the backpack holds. Goods nobody has take no room; what does not fit is a swipe away.
 ## Made once per good; a refresh that finds nothing changed costs one comparison.
@@ -8,9 +8,8 @@ signal tapped
 const Kit = preload("res://scripts/ui/kit.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const TouchSizes = preload("res://scripts/ui/touch_sizes.gd")
-const BAG := Color("#e8b455")
-const FILL := Color(0.09, 0.18, 0.14, 0.86)
-const PICTURE := 24
+const BAG := Color("#ffc13d")
+const PICTURE := 28
 var _row: HBoxContainer
 var _cells: Dictionary = {}
 var _key: Array = []
@@ -19,7 +18,7 @@ var _scale := 1.0
 func _init() -> void:
 	vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	add_theme_stylebox_override("panel", Kit.skin(FILL, Color("#71856d"), 10, 1, 3))
+	add_theme_stylebox_override("panel", Kit.plate(4, Kit.LIP, Kit.PAPER, 14))
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", 5)
 	_row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -31,7 +30,7 @@ func _make(good: String) -> Dictionary:
 	both.add_theme_constant_override("separation", 5)
 	both.mouse_filter = Control.MOUSE_FILTER_PASS
 	var line := ColorRect.new()
-	line.color = Color("#c9a45c", 0.7)
+	line.color = Kit.LIP
 	line.custom_minimum_size = Vector2(2, 0)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	both.add_child(line)

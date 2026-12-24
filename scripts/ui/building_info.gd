@@ -21,6 +21,18 @@ static func name_of(content: Dictionary, kind: String) -> String:
 static func about(content: Dictionary, kind: String) -> String:
 	return str(spec(content, kind).get("about", ""))
 
+## How to use it, a sentence or two each: what to do with it after it stands.
+static func how(content: Dictionary, kind: String) -> Array:
+	var said := str(spec(content, kind).get("how", ""))
+	if said != "":
+		return [said]
+	var record := recipe(content, kind)
+	if record.is_empty():
+		return []
+	if record.has("alone"):
+		return ["It works by itself: nobody has to be there. What it brings in goes into your storage."]
+	return ["Haulers bring what it needs from storage and it starts by itself, slowly.", "Faster: tap it and add Makers, or stand beside it yourself."]
+
 static func level(content: Dictionary, kind: String, at: int) -> Dictionary:
 	var levels: Array = spec(content, kind).get("levels", [])
 	return levels[at - 1] if at >= 1 and at <= levels.size() else {}
@@ -202,7 +214,7 @@ static func details(content: Dictionary, kind: String) -> Array:
 			var from: PackedStringArray = []
 			for good in further["inputs"]:
 				from.append(ProductionMap.good_name(content, str(good)).to_lower())
-			out.append("Level %d adds a line: %s from %s" % [int(further["line"]), ProductionMap.good_name(content, str(further["outputs"].keys()[0])).to_lower(), " and ".join(from)])
+			out.append("From level %d it also makes %s from %s" % [int(further["line"]), ProductionMap.good_name(content, str(further["outputs"].keys()[0])).to_lower(), " and ".join(from)])
 	if not record.is_empty():
 		out.append(rate_line(content, kind))
 	var who := worker_line(content, kind)

@@ -417,6 +417,7 @@ func _ready() -> void:
 	hud.panel_requested.connect(_open_management_tab)
 	hud.menu_requested.connect(_menu_command)
 	hud.good_info = _good_info
+	hud.look_requested.connect(look_up)
 	hud.build_requested.connect(func(kind: String):
 		set_management(true, "build")
 		strategy_panel.focus_building(kind))
@@ -424,6 +425,13 @@ func _ready() -> void:
 	hud.map_requested.connect(func():
 		hud.close_menu()
 		world_map.toggle(self))
+	hud.place_requested.connect(func(key: String):
+		if key == "map":
+			world_map.toggle(self)
+		elif key == "storage":
+			hud.open_inventory("stock")
+		else:
+			set_management(true, key))
 	hud.goal_requested.connect(_show_goal_card)
 	hud.raid_requested.connect(func(action: String): world_gear.run({"cmd":"raid","action":action}))
 	hud.weapon_requested.connect(func(item: int): world_gear.run({"cmd":"gear","action":"wear","id":item,"guard":0}))
@@ -433,6 +441,7 @@ func _ready() -> void:
 	selection_card.name="SelectionCard"
 	hud.add_child(selection_card)
 	selection_card.action.connect(_card_action)
+	selection_card.closed.connect(close_card)
 	selection_card.minimum_size_changed.connect(func(): world_screens.place_card_now(self))
 	for i in range(6):
 		var marker:=_disk(self,"RouteMarker%d" % i,0.15,Vector3.ZERO,Color("#e9d099"))
@@ -470,6 +479,7 @@ func _ready() -> void:
 	strategy_panel.name="StrategyPanel"
 	add_child(strategy_panel)
 	strategy_panel.command.connect(strategy_command)
+	strategy_panel.look_requested.connect(look_up)
 	strategy_panel.used_kinds=used_kinds
 	strategy_panel.plans_cancelled.connect(func(ids: Array):
 		notice=_run_command({"cmd":"strategy","action":"cancel_plans","cells":ids})["reason"]
@@ -658,6 +668,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.close_menu()
 		elif management_open:
 			set_management(false)
+		elif not selection.is_empty():
+			close_card()
 		elif world_map.map_open(self):
 			world_map.toggle(self)
 		else:
@@ -791,6 +803,8 @@ func _notification(what: int) -> void:
 			hud.close_menu()
 		elif management_open:
 			set_management(false)
+		elif not selection.is_empty():
+			close_card()
 		elif world_map.map_open(self):
 			world_map.toggle(self)
 		else:
@@ -892,7 +906,7 @@ func _apply_sim_events() -> void:
 				news.tell("%s: order done" % sim.neighbors.def(str(event["id"]))["name"], "✦")
 				# The coins, over the hero: he is always on the screen, the village may be far away.
 				if int(event["coins"]) > 0:
-					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.COIN, Kit.COIN, Feedback.REWARD)
+					field_feedback.show_picture("+%d" % int(event["coins"]), Kit.texture("coins"), sim.hero.position, Kit.GOLD, Color.WHITE, Feedback.REWARD)
 				sound.feedback("complete")
 				_save_soon()
 			"friendship_level":
@@ -1581,7 +1595,8 @@ func _hud_goal() -> void:
 func _hud_goods() -> void:
 	hud.tabs.visible = not guide_open and not build_mode.active
 	hud.strip.visible = hud.tabs.visible and not management_open and not overview.active
-	hud.goods.visible = hud.strip.visible
+	# What the town has stays in sight while you decide in a sheet what to do with it.
+	hud.goods.visible = hud.tabs.visible and not overview.active
 	if hud.goods.visible:
 		hud.goods.refresh(sim, text_scale())
 
@@ -1591,6 +1606,7 @@ func _hud_strip() -> void:
 
 func _hud_places() -> void:
 	_update_sites_view()
+	_leave_card()
 	_refresh_selection()
 	_apply_touch_sizes()
 	_refresh_route_markers()
@@ -1613,6 +1629,7 @@ func _hud_buttons() -> void:
 	mobile.set_navigation_inset(hud.navigation_height())
 	var site:=risk.site_near(sim.hero.position) if not encounter_active else -1
 	var offers: Array=_offers()
+	mobile.covered=hud.menu.visible and hud.menu.get_global_rect().end.y>mobile.buttons_top()
 	mobile.refresh(in_safe_zone(),paused_game or management_open or build_mode.active,Threats.SITE_NAMES[site] if site>=0 else "",guided_return,offers[0],_deposit_offered(),_return_offered(),offers[1])
 	mobile.show_full(not _full_store().is_empty())
 	mobile.manage_button.hide()
@@ -1874,6 +1891,9 @@ func _card_model() -> Dictionary:
 					if button["id"] == "demolish":
 						button["disabled"] = true
 			WhyChain.decorate(self, selection, model, why_open())
+			if why_open():
+				# The answer needs the room: with both, a machine's card would lie over the stick.
+				model.erase("about")
 			return model
 		"node":
 			return CardData.field(self,str(selection["id"]))
@@ -1902,6 +1922,9 @@ func _card_action(id: String) -> void:
 	if id=="why":
 		_why_for="" if why_open() else var_to_str(selection)
 		_refresh_selection()
+		return
+	if id.begins_with("look:"):
+		look_up(id.get_slice(":",1),id.get_slice(":",2))
 		return
 	if id.begins_with("open_perk:"):
 		# A locked recipe: the Skills sheet opens on the skill that teaches it.
@@ -2052,10 +2075,26 @@ func _cancel_selected_site() -> void:
 			_armed_site = site
 			_refresh_selection()
 
+## The red button of the card, a tap beside it, the back key, or walking off.
+func close_card() -> void:
+	_pin_person = -1
+	selection = {}
+	_refresh_selection()
+
+## How far (m) the hero may walk before the card of something he left behind goes away by itself.
+const CARD_REACH := 9.0
+var _card_from := Vector3.ZERO
+func _leave_card() -> void:
+	if selection.is_empty() or world_map.map_open(self) or build_mode.active or str(selection.get("type", "")) in ["goal", "no_room"]:
+		return
+	if player.touch_intent.length_squared() > 0.001 and Rules.planar_delta(sim.hero.position, _card_from).length() > CARD_REACH:
+		close_card()
+
 func _refresh_selection() -> void:
 	if selection_card==null:
 		return
 	if _card_selection != selection:
+		_card_from = sim.hero.position
 		_card_selection = selection.duplicate()
 		selection_card.scroll.scroll_vertical = 0
 	if selection.get("type") == "site":
@@ -3881,9 +3920,23 @@ func close_guide() -> void:
 		toggle_pause()
 	_update_hud()
 
-func _guide_command(action: String,_target: String) -> void:
-	if guide_open and action=="close":
-		close_guide()
+func _guide_command(action: String,target: String) -> void:
+	if not guide_open:
+		return
+	close_guide()
+	if action=="build":
+		hud.close_menu()
+		close_card()
+		if world_map.map_open(self):
+			world_map.toggle(self)
+		set_management(true,"build")
+		strategy_panel.focus_building(target)
+		_update_hud()
+
+## The page of one building or good in Help: what it does, how it is made. what = "building" or "good".
+func look_up(what: String,id: String) -> void:
+	if guide_open or open_guide():
+		guide.turn_to(what,id)
 
 func _begin_walk(route: Array[Vector3],target: String) -> void:
 	_stop_observation("Guided walk.",false)

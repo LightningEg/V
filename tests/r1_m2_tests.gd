@@ -296,10 +296,10 @@ func _size_pass() -> void:
 	world._update_hud()
 	check(world.hud.clock_label.get_theme_font_size("font_size") == base_clock, "back at 100% the text returns to its base size")
 	# Chips: text colour against the card colour.
-	var chip_text: Color = Color("#e8f0e0")
+	const Kit := preload("res://scripts/ui/kit.gd")
 	var chip := preload("res://scripts/ui/components/goods_chip.gd").new()
 	chip.setup("wood", "12")
-	check(TouchSizes.contrast(chip.value.get_theme_color("font_color"), Color(0.10, 0.17, 0.14)) >= 4.5 and TouchSizes.contrast(chip_text, Color("#1a2b22")) >= 4.5, "chip text has at least 4.5:1 contrast on the card and sheet colours")
+	check(TouchSizes.contrast(chip.value.get_theme_color("font_color"), Kit.CARD) >= 4.5 and TouchSizes.contrast(Kit.TEXT, Kit.WELL) >= 4.5 and TouchSizes.contrast(Kit.QUIET, Kit.PAPER) >= 4.5 and TouchSizes.contrast(Kit.WARN, Kit.CARD) >= 4.5, "chip text has at least 4.5:1 contrast on the card and sheet colours")
 	chip.free()
 	world.queue_free()
 

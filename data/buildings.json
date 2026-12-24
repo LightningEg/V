@@ -5,6 +5,7 @@
       "id": "depot",
       "name": "Depot",
       "about": "A small store. More room for goods, near where you work.",
+      "how": "Put it where people work, so they walk less. All stores count as one, wherever they stand.",
       "size": [
         1,
         2
@@ -60,6 +61,7 @@
       "id": "warehouse",
       "name": "Warehouse",
       "about": "The big store. Put it anywhere: Drop points send goods to it by cart.",
+      "how": "What lies in it counts for the whole town. A machine that touches it takes goods from it by itself.",
       "size": [
         2,
         3
@@ -115,6 +117,7 @@
       "id": "drop_point",
       "name": "Drop point",
       "about": "Drop goods here. Its cart takes them to your Warehouse by itself.",
+      "how": "Put it near trees or scrap. Walk up to it and tap Store to empty your backpack.",
       "size": [
         1,
         1
@@ -284,6 +287,7 @@
       "id": "shelter",
       "name": "Shelter",
       "about": "A home for 2 people. More beds let more people join you.",
+      "how": "A new person needs a free bed: build one, then hire in People.",
       "size": [
         1,
         2
@@ -305,6 +309,7 @@
       "id": "house",
       "name": "House",
       "about": "A home for 4 people, later 8. The finer it is, the faster they work.",
+      "how": "It needs food and water every day, a bigger one more. Tap the house to see what is missing.",
       "size": [
         2,
         2
@@ -379,6 +384,7 @@
       "id": "wall",
       "name": "Wall",
       "about": "Attackers have to break it or walk round. Join walls into a line.",
+      "how": "Walls stand at the edge of your land. You build a whole side at once, with a gate if it has none.",
       "size": [
         1,
         1
@@ -411,6 +417,7 @@
       "id": "gate",
       "name": "Gate",
       "about": "Your people walk through it. Attackers have to break it.",
+      "how": "Put it on a wall or at the edge of your land.",
       "size": [
         1,
         1
@@ -445,6 +452,7 @@
       "id": "guard_tower",
       "name": "Guard tower",
       "about": "Its own shooter guards the land around it. Needs ammo.",
+      "how": "Put it at the edge of your land or on a wall. The Ammo bench makes its ammo from scrap.",
       "size": [
         1,
         1
@@ -491,6 +499,7 @@
       "id": "fire_tower",
       "name": "Fire tower",
       "about": "Burns everybody who comes close, all at once. Uses fuel, not ammo.",
+      "how": "Put it at the edge of your land or on a wall. The Kiln makes its fuel from wood.",
       "size": [
         1,
         1
@@ -542,6 +551,7 @@
       "id": "cannon_tower",
       "name": "Cannon tower",
       "about": "Slow, heavy shells that hit a whole group. Three ammo a shot.",
+      "how": "Put it at the edge of your land or on a wall. The Ammo bench makes its ammo from scrap.",
       "size": [
         1,
         1
@@ -595,7 +605,8 @@
     {
       "id": "camp",
       "name": "Camp",
-      "about": "A workplace for Gatherers. They collect wood, scrap and food around it.",
+      "about": "Gatherers drop wood, scrap and food here instead of walking home.",
+      "how": "Build it beside trees, bushes or scrap that are far from HQ. Then set somebody to Gatherer in People: they find the nearest Camp themselves. What they drop goes into your storage. Every level has room for one more Gatherer.",
       "size": [
         1,
         2
@@ -773,7 +784,7 @@
     {
       "id": "farm",
       "name": "Farm",
-      "about": "Grows food by itself. Level 3 adds a second line: bread.",
+      "about": "Grows food by itself. From level 3 it also bakes bread.",
       "size": [
         3,
         3
@@ -1105,7 +1116,7 @@
     {
       "id": "sawmill",
       "name": "Sawmill",
-      "about": "Cuts wood into planks. Level 3 adds a second line: furniture.",
+      "about": "Cuts wood into planks. From level 3 it also makes furniture.",
       "size": [
         2,
         2
@@ -1220,7 +1231,7 @@
     {
       "id": "kiln",
       "name": "Kiln",
-      "about": "Burns wood into fuel. Level 3 adds a second line: bricks.",
+      "about": "Burns wood into fuel. From level 3 it also burns stone into bricks.",
       "size": [
         2,
         2
@@ -1336,7 +1347,7 @@
     {
       "id": "smelter",
       "name": "Smelter",
-      "about": "Melts scrap into metal. Level 3 adds a second line: steel.",
+      "about": "Melts scrap into metal. From level 3 it also makes steel.",
       "size": [
         2,
         2
@@ -1579,7 +1590,7 @@
     {
       "id": "electronics_lab",
       "name": "Electronics lab",
-      "about": "Makes components, the parts the best houses need. Level 3 adds a line from steel.",
+      "about": "Makes components, the parts the best houses need.",
       "size": [
         2,
         2
@@ -1839,6 +1850,7 @@
       "id": "trading_post",
       "name": "Trading post",
       "about": "Finds a village. Your people sell there what you have and buy what you lack.",
+      "how": "Then open Trade: choose how many Traders walk, and what they sell and buy.",
       "size": [
         2,
         2
@@ -1910,7 +1922,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
-      "about": "Digs stone by itself. A big Kiln burns it into bricks.",
+      "about": "Digs stone by itself. A Kiln of level 3 burns it into bricks.",
       "size": [
         2,
         2
@@ -2128,7 +2140,7 @@
     {
       "id": "loom",
       "name": "Loom",
-      "about": "Weaves flax into cloth. Level 3 adds a second line: clothes.",
+      "about": "Weaves flax into cloth. From level 3 it also sews clothes.",
       "size": [
         2,
         2

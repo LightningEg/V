@@ -17,13 +17,7 @@ var _motion: Tween
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("#1a2b22eb")
-	skin.border_color = Color("#a9b895")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(12)
-	skin.set_content_margin_all(8)
-	add_theme_stylebox_override("panel", skin)
+	add_theme_stylebox_override("panel", Kit.plate(9))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)

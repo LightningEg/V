@@ -156,6 +156,10 @@ func select_at_screen(world, screen: Vector2) -> bool:
 		set_overview(world, false, true)
 		return true
 	var picked: Dictionary = map_pick(world, point) if on_map else world.select_at_point(point)
+	# A tap beside an open card puts it away (owner, 2026-12-24: "when I click on a land or a popup it is hard to make it
+	# go away"). Every spot of the Map is some land and half the village is trees: those do not open a new card then.
+	if not world.selection.is_empty() and str(picked.get("type", "")) in ["section", "node"]:
+		picked = {}
 	if world._pin_person >= 0 and str(picked.get("type", "")) == "building":
 		world._pin_to_building(int(picked["id"]))
 		return true

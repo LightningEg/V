@@ -217,4 +217,13 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `settlement.gd`: `kind_levels`, `level_together`, `raise_of`, `price`. Saved: `kind_levels`, `jobs.first`, site `price`, `job.more`.
 - `sim_skills.gd` `JOBS`, `job_levels()`: skills shown on the People page instead of the tree.
 - `scripts/ui/title_page.gd`: a layer in the group of the open cards; `bootstrap_world.show_title/close_title`. `close_guide()` closes it too. Not shown in headless runs or with `--no-autosave`; tree meta `title_off` skips it after New town.
-- Colours and shapes of buttons: `assets/outpost_theme.tres` (what the player sees) and `scripts/view/look/ui_theme.gd` (kept the same). Logo: `tools/assets/make_logo.py`.
+- Colours and shapes of buttons: see "The paper look" below. Logo: `tools/assets/make_logo.py`.
+
+### The paper look and closing things (2026-12-24)
+- **One source:** `scripts/view/look/ui_theme.gd` `build()` makes the theme and fills the project theme (`assets/outpost_theme.tres` is empty on purpose: the theme of the root window does not reach under a CanvasLayer). Colours, fonts of titles, keys, plates, tracks of tabs and the red close button are in `scripts/ui/kit.gd`; no panel should write a colour of its own.
+- `Kit.SECTION`: colour and picture of every section, used by the bottom bar and the head of the sheet (`components/sheet.gd`).
+- **Pictures:** `Kit.texture(name)` gives the full-colour one from `assets/ui/icons/color/` if there is one, else the white line sign; `Kit.glyph(name)` always the line sign (for signs that are tinted). `Kit.tint_of` never tints a coloured one. Pure white means "no wish" and becomes ink on a line sign: use `Kit.PALE` for white on a coloured button.
+- **Closing:** `Kit.close_button` is on every sheet, page, card and question. `selection_card.closed` → `bootstrap_world.close_card()`; also the back key, a tap beside it (`world_map.select_at_screen`: a land or a tree under the finger does not open a new card while one is open), and walking off (`_leave_card`, 9 m). `ask_card`: a tap on the shade is `back()`. Map: `slice_hud.map_back` at the bottom, `mini_map` X at the top.
+- **Menu home** is a grid of pictures (`slice_hud.menu_buttons`); `place_requested(key)` opens map, gear, trips, storage. Gear, Guards and Trips share three tabs (`gear_panel.page_tabs`).
+- **What a thing does:** `about` (one sentence, on every Build card and building card) and the optional `how` (how to use it) in `data/buildings.json`; `building_info.how()` has the words for machines. `scripts/ui/look_up.gd` makes a page for every building and good inside Help (`field_guide.turn_to(what, id)`, way back in `trail`); from anywhere: `bootstrap_world.look_up("building"|"good", id)`, on a card the action `look:building:camp`. A new building needs `about`, and `how` if it is not a machine.
+- `tests/audit/ui_tour.gd`: takes a picture of every screen (needs a display; see the head of the file).

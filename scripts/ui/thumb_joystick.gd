@@ -39,10 +39,10 @@ static var _skin: StyleBoxFlat
 static func _square() -> StyleBoxFlat:
 	if _skin == null:
 		_skin = StyleBoxFlat.new()
-		_skin.bg_color = Color(0.05, 0.10, 0.08, 0.35)
-		_skin.border_color = Color(1, 1, 1, 0.45)
+		_skin.bg_color = Color(1.0, 0.95, 0.84, 0.32)
+		_skin.border_color = Color(1.0, 0.97, 0.88, 0.8)
 		_skin.set_border_width_all(2)
-		_skin.set_corner_radius_all(20)
+		_skin.set_corner_radius_all(30)
 	return _skin
 
 func _draw() -> void:
@@ -50,8 +50,10 @@ func _draw() -> void:
 		return
 	var center := rest_center()
 	draw_style_box(_square(),pad().grow(-6.0))
-	draw_arc(center,RADIUS-8.0,0,TAU,48,Color(1,1,1,0.28),2.0,true)
-	draw_circle(center+knob,27.0,Color(0.96,0.94,0.83,0.64))
+	draw_circle(center,RADIUS-8.0,Color(0.1,0.2,0.17,0.2),true,-1.0,true)
+	draw_circle(center+knob+Vector2(0,3),29.0,Color(0.55,0.42,0.2,0.75),true,-1.0,true)
+	draw_circle(center+knob,28.0,Color(1.0,0.99,0.95,0.95),true,-1.0,true)
+	draw_circle(center+knob,28.0,Color(0.72,0.58,0.32,0.9),false,2.0,true)
 
 ## Controls that sit over the thumb zone (the building card, the menu, the top bar) join this
 ## group; a touch on one of them belongs to that control, not to the joystick.

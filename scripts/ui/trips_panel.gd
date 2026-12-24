@@ -3,11 +3,15 @@ extends PanelContainer
 ## It draws only sim.trips.view() and knows no rules; every change is one sim command.
 signal command(cmd: Dictionary)
 signal open_people()
+signal open_page(id: String)
 
 const Kit = preload("res://scripts/ui/kit.gd")
+const GearPanel = preload("res://scripts/ui/gear_panel.gd")
 const STATE_WORDS := {"out": "On the way out", "away": "Away", "home": "Coming home"}
 
 var page: VBoxContainer
+## You, Guards, Trips: the same three on the Gear sheet, because the Guards are who goes.
+var pages: Dictionary = {}
 var bar: ProgressBar
 var clock: Label
 ## How many Guards go (-1: as many as can).
@@ -17,9 +21,12 @@ var _key := ""
 func _init() -> void:
 	Kit.bare(self)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var all := Kit.column(self, 8)
+	pages = GearPanel.page_tabs(all, func(id: String): open_page.emit(id))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	all.add_child(scroll)
 	page = Kit.column(scroll, 8)
 	hide()
 
@@ -30,6 +37,7 @@ func refresh(sim, show_panel: bool) -> void:
 	visible = show_panel
 	if not show_panel:
 		return
+	GearPanel.light(pages, "trips", sim)
 	var view: Dictionary = sim.trips.view(chosen(sim.trips.most()))
 	var trip: Dictionary = view["trip"]
 	if not trip.is_empty() and is_instance_valid(bar):
@@ -60,23 +68,23 @@ static func _clock(seconds: int) -> String:
 func _crew(most: int) -> void:
 	var row := Kit.row(page)
 	row.name = "Crew"
-	Kit.picture(row, Kit.texture("swords"), 24)
-	Kit.label(row, "Guards", 18, Kit.TITLE)
+	Kit.picture(row, Kit.texture("swords"), 34)
+	Kit.title(row, "Guards", 20)
 	Kit.space(row)
 	if most == 0:
 		Kit.button(row, "Choose Guards", func(): open_people.emit(), true, Kit.texture("users"), 190)
 		return
 	var n := chosen(most)
 	Kit.button(row, "−", func(): guards = maxi(1, n - 1), false, null, 52).disabled = n <= 1
-	Kit.label(row, "%d/%d" % [n, most], 18)
+	Kit.title(row, "%d/%d" % [n, most], 20)
 	Kit.button(row, "+", func(): guards = mini(most, n + 1), false, null, 52).disabled = n >= most
 
 func _running(trip: Dictionary) -> void:
 	var c := Kit.card(page)
 	c.get_parent().name = "Running"
 	var row := Kit.row(c)
-	Kit.picture(row, Kit.texture(str(trip["icon"])), 30)
-	Kit.label(row, str(trip["name"]), 18, Kit.TITLE)
+	Kit.picture(row, Kit.texture(str(trip["icon"])), 36)
+	Kit.title(row, str(trip["name"]), 20)
 	Kit.space(row)
 	Kit.amount(row, Kit.texture("swords"), str(trip["guards"]))
 	var line := Kit.row(c)
@@ -87,7 +95,8 @@ func _running(trip: Dictionary) -> void:
 	bar.max_value = 1.0
 	bar.value = float(trip["share"])
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 12)
+	Kit.bar_look(bar, Kit.FINE_FILL)
+	bar.custom_minimum_size = Vector2(0, 16)
 	c.add_child(bar)
 	if trip["state"] == "out":
 		Kit.button(c, "Call back", func(): command.emit({"cmd": "trips", "action": "back"}), false, Kit.texture("undo-2"))
@@ -97,7 +106,7 @@ func _parts(parts: Dictionary, rules: Dictionary) -> void:
 	c.get_parent().name = "Parts"
 	for id in parts:
 		var row := Kit.row(c)
-		Kit.picture(row, Kit.texture(str(rules[id]["icon"])), 26, Kit.TITLE)
+		Kit.picture(row, Kit.texture(str(rules[id]["icon"])), 30, Kit.TITLE)
 		Kit.label(row, "%s ×%d" % [rules[id]["name"], int(parts[id])], 17)
 		Kit.label(row, str(rules[id]["text"]), 15, Kit.QUIET, true)
 	Kit.label(c, "Tap a machine to fit one.", 15, Kit.GOOD, true)
@@ -107,8 +116,8 @@ func _place(row: Dictionary, rules: Dictionary, free: bool) -> void:
 	c.get_parent().name = "Place_" + str(row["id"])
 	var locked := int(row["missing"]) > 0
 	var head := Kit.row(c)
-	Kit.picture(head, Kit.texture("lock" if locked else str(row["icon"])), 30, Kit.QUIET if locked else Color.WHITE)
-	Kit.label(head, str(row["name"]), 18, Kit.QUIET if locked else Kit.TITLE)
+	Kit.picture(head, Kit.texture("lock" if locked else str(row["icon"])), 40)
+	Kit.title(head, str(row["name"]), 20, Kit.QUIET if locked else Kit.TITLE)
 	Kit.space(head)
 	Kit.amount(head, Kit.texture("swords"), str(row["guess"]["points"])).tooltip_text = "Danger"
 	Kit.amount(head, Kit.texture("clock"), _clock(int(row["seconds"])))
@@ -123,7 +132,7 @@ func _place(row: Dictionary, rules: Dictionary, free: bool) -> void:
 		return
 	var pack := Kit.flow(c, 12)
 	pack.name = "Pack"
-	Kit.picture(pack, Kit.texture("backpack"), 22, Kit.QUIET)
+	Kit.picture(pack, Kit.texture("backpack"), 28)
 	for p in row["pack"]:
 		var short := int(p["have"]) < int(p["need"])
 		Kit.good_amount(pack, str(p["good"]), "%d/%d" % [int(p["have"]), int(p["need"])] if short else str(p["need"]), Kit.WARN if short else Kit.TEXT)

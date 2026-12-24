@@ -1,4 +1,4 @@
-"""The arrows, stars and marks the texts use and the Barlow fonts do not have, cut out of DejaVu Sans (free licence, see
+"""The arrows, stars and marks the texts use and the text fonts (Fredoka, Lilita One) do not have, cut out of DejaVu Sans (free licence, see
 assets/look/fonts/LICENSE-DejaVu.txt). Without them the engine looks through the fonts of the phone for each such text:
 1.5-2 ms a label. Needs: pip install fonttools brotli.
 Run: python3 tools/assets/make_signs_font.py /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"""

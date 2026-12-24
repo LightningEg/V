@@ -40,7 +40,7 @@ static func _fact(id: String, art: String, tint: Color, value: String, caption: 
 func _tile(parent: Control, fact: Dictionary) -> void:
 	var box := PanelContainer.new()
 	box.name = "Fact_" + str(fact["id"])
-	box.add_theme_stylebox_override("panel", Kit.skin(Kit.CARD, Kit.CARD_EDGE, 10, 1, 8))
+	box.add_theme_stylebox_override("panel", Kit.skin(Kit.CARD, Kit.CARD_EDGE, 14, 2, 8))
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(box)
@@ -48,8 +48,8 @@ func _tile(parent: Control, fact: Dictionary) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	# Nothing yet: it steps back.
 	var none: bool = str(fact["value"]) == "0"
-	Kit.picture(column, Kit.texture(str(fact["art"])), 30, Color(fact["tint"], 0.45 if none else 1.0)).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var value := Kit.label(column, str(fact["value"]), 18 if fact["id"] == "weapon" else 22, Kit.QUIET if none else Kit.TEXT)
+	Kit.picture(column, Kit.texture(str(fact["art"])), 42, Color(fact["tint"], 0.45 if none else 1.0)).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var value := Kit.title(column, str(fact["value"]), 18 if fact["id"] == "weapon" else 22, Kit.QUIET if none else Kit.TEXT)
 	value.name = "Value"
 	value.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -79,11 +79,11 @@ static func of_fall(sim, lost: Dictionary, buildings_lost: int):
 		_named(kept, "coins", Kit.COIN, str(sim.neighbors.coins), "Coins")
 	return card
 
-const LOST := Color("#ff9a86")
+const LOST := Kit.BAD
 
 func _part(caption: String, color: Color) -> HFlowContainer:
 	var column := Kit.card(body, 4)
-	Kit.label(column, caption, 17, color)
+	Kit.title(column, caption, 19, color)
 	var row := Kit.flow(column, 16)
 	row.name = caption.replace(" ", "")
 	row.add_theme_constant_override("v_separation", 4)

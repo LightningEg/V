@@ -119,6 +119,10 @@ func layout_panels(world, margins: Vector4, panel_top: float) -> void:
 func place_card(world, margins: Vector4, panel_top: float) -> void:
 	if world.selection_card == null or not world.selection_card.visible:
 		return
+	if world.world_map.map_open(world):
+		var full: float = world.get_viewport().get_visible_rect().size.y
+		world.selection_card.place_low(panel_top, full, full - margins.w - world.hud.navigation_height() - 82.0)
+		return
 	var hero_y := -1.0
 	if not world.overview.active and not world.camera.is_position_behind(world.player.global_position):
 		hero_y = world.camera.unproject_position(world.player.global_position).y

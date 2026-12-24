@@ -169,7 +169,7 @@ func new_run() -> void:
 	# The new land takes a moment to make: a dark screen that says so is drawn first.
 	card.frame.hide()
 	card.shade.color = CURTAIN
-	var line := Kit.label(card.shade, "A new land", 26, Kit.TITLE)
+	var line := Kit.title(card.shade, "A new land", 30, Kit.CREAM)
 	line.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	line.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	tree.create_timer(0.08).timeout.connect(func():

@@ -28,7 +28,7 @@ var hire_hint: Label
 const Roles = preload("res://scripts/core/roles.gd")
 const JOB_ROWS := ["unassigned","gatherer","hauler","maker","trader"]
 const JOB_NAMES := {"unassigned":"Unassigned","gatherer":"Gatherer","hauler":"Hauler","trader":"Trader","maker":"Maker"}
-const JOB_HELP := {"unassigned":"Help where needed","gatherer":"Wood, scrap, food","hauler":"Bring goods where they are used","maker":"Build and run machines","trader":"Trade with villages"}
+const JOB_HELP := {"unassigned":"Help where needed","gatherer":"Wood, scrap, food","hauler":"Carry goods around","maker":"Run machines, build","trader":"Trade with villages"}
 const Kit = preload("res://scripts/ui/kit.gd")
 ## What the Hire button does while something is missing.
 const HIRE_FIX := {"build":"Build a House","look":"Show the house","food":"Find food","wait":"Hire"}
@@ -44,7 +44,7 @@ var more_toggle: Button
 var more_box: VBoxContainer
 var content: VBoxContainer
 ## Job pictures (owner, 2026-12-09: icons instead of words).
-const JOB_ICONS := {"unassigned":"res://assets/ui/icons/roles/generalist.svg","gatherer":"res://assets/ui/icons/roles/gatherer.svg","hauler":"res://assets/ui/icons/roles/transporter.svg","maker":"res://assets/ui/icons/roles/builder.svg","trader":"res://assets/ui/icons/tabs/trade.svg"}
+const JOB_ICONS := {"unassigned":"res://assets/ui/icons/color/unassigned.svg","gatherer":"res://assets/ui/icons/color/gatherer.svg","hauler":"res://assets/ui/icons/color/hauler.svg","maker":"res://assets/ui/icons/color/maker.svg","trader":"res://assets/ui/icons/color/trader.svg"}
 
 ## The job group a sim role belongs to.
 static func group_of(role: String) -> String:
@@ -72,32 +72,31 @@ func _ready() -> void:
 	# Everything else (who is who, pins, stock targets) waits behind More.
 	content=Kit.column(scroll,8)
 	var header:=Kit.row(content)
-	Kit.picture(header,Kit.texture("users"),24)
-	summary=Kit.label(header,"",18,Kit.TITLE)
+	Kit.picture(header,Kit.texture("users"),36)
+	summary=Kit.title(header,"",22)
 	unassigned_line=summary
 	Kit.space(header)
 	hire_button=Kit.button(header,"Hire",_hire,false,Kit.texture("plus"),190)
 	hire_hint=Kit.label(content,"",15,Kit.WARN,true)
 	injured_line=Kit.label(content,"",15,Kit.HEART,true)
 	feedback=Kit.label(content,"",15,Kit.QUIET,true)
+	# One tap does the whole page; the rows below are for those who want to.
+	var actions:=Kit.row(content)
+	balance_button=Kit.button(actions,"Balance for me",func():command.emit("balance",-1,"",1),true)
+	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
 	for role in JOB_ROWS:
 		_build_job_row(content,role)
-	var actions:=Kit.row(content)
-	balance_button=Kit.button(actions,"Balance for me",func():command.emit("balance",-1,"",1))
-	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
-	# What is carried first. The highest row always wins, near or far.
-	order_toggle=Kit.button(content,"Carried first ▾",func():
-		order_rows.visible=not order_rows.visible
-		order_toggle.text="Carried first ▴" if order_rows.visible else "Carried first ▾")
-	order_toggle.flat=true
-	order_rows=Kit.column(content,6)
-	order_rows.visible=false
 	more_toggle=Kit.button(content,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
-	more_toggle.flat=true
 	more_box=Kit.column(content,8)
 	more_box.visible=false
+	# What is carried first. The highest row always wins, near or far.
+	order_toggle=Kit.button(more_box,"Carried first ▾",func():
+		order_rows.visible=not order_rows.visible
+		order_toggle.text="Carried first ▴" if order_rows.visible else "Carried first ▾")
+	order_rows=Kit.column(more_box,6)
+	order_rows.visible=false
 	people_toggle=Kit.button(more_box,"Everyone ▾",func():
 		people_rows.visible=not people_rows.visible
 		people_toggle.text="Everyone ▴" if people_rows.visible else "Everyone ▾")
@@ -163,8 +162,8 @@ func _show_order(order: Array) -> void:
 	for i in order.size():
 		var what:=str(order[i])
 		var row:=Kit.row(order_rows,10)
-		Kit.label(row,str(i+1),18,Kit.TITLE)
-		Kit.picture(row,Kit.texture(LOAD_NAMES[what][0]),26)
+		Kit.title(row,str(i+1),20)
+		Kit.picture(row,Kit.texture(LOAD_NAMES[what][0]),32)
 		Kit.label(row,LOAD_NAMES[what][1],17)
 		Kit.space(row)
 		var up:=Kit.button(row,"↑",func():command.emit("load_first",-1,what,1),false,null,64)
@@ -184,7 +183,12 @@ func _show_levels(levels: Dictionary) -> void:
 		var p: Dictionary=levels[job]
 		var row: Dictionary=job_rows[job]
 		var ready: bool=not p["done"] and p["block"]==""
-		row["level"].text="L%d%s" % [int(p["level"])+1," ▲" if ready else ""]
+		row["level"].text="Level %d" % (int(p["level"])+1)
+		# Green when the next one can be paid for now; gold stays for the one main button of the sheet.
+		if ready:
+			Kit.painted(row["level"],Kit.PICKED,Kit.PICKED_EDGE,Kit.GOOD)
+		else:
+			Kit.painted(row["level"],Kit.CARD,Kit.LIP,Kit.QUIET)
 		row["level"].tooltip_text=str(p["text"])
 		Kit.clear(row["next"])
 		row["next"].visible=_level_open==job
@@ -219,43 +223,47 @@ func _written(g: Dictionary,value: float) -> String:
 
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
-	var holder:=Kit.row(column,10)
-	Kit.picture(holder,Art.of(str(JOB_ICONS[role])),32)
+	var plate:=Kit.card(column,8)
+	var holder:=Kit.row(plate,8)
+	Kit.picture(holder,Art.of(str(JOB_ICONS[role])),44)
 	var middle:=Kit.column(holder,0)
 	middle.alignment=BoxContainer.ALIGNMENT_CENTER
 	var top:=Kit.row(middle)
-	var name_label:=Kit.label(top,str(JOB_NAMES[role]),17)
+	var name_label:=Kit.title(top,str(JOB_NAMES[role]),19)
 	var pinned_label:=Kit.label(top,"",15,Kit.QUIET)
-	var help:=Kit.label(middle,"",15,Kit.QUIET)
+	# What the job does, in a few words, while nothing holds it back.
+	var help:=Kit.label(middle,str(JOB_HELP[role]),15,Kit.QUIET)
 	help.name="Help"
-	help.hide()
-	# What a job does waits behind a long press: the picture and the name carry the row.
 	holder.tooltip_text=str(JOB_HELP[role])
 	var why:=Kit.row(middle,6)
-	var status_art:=Kit.picture(why,Kit.texture("package"),16)
+	var status_art:=Kit.picture(why,Kit.texture("package"),20)
 	var status:=Kit.label(why,"",15,Kit.WARN)
 	status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	# Two short lines rather than half a word: the letters may be large.
+	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	help.add_theme_constant_override("line_spacing",-3)
+	status.clip_text=true
 	for line in [help,status]:
-		line.clip_text=true
-		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.custom_minimum_size.x=60
+	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	# The level of a job counts for everybody who does it. A tap opens the price of the next one.
 	var level:=_button(holder,"",func():
 		_level_open="" if _level_open==role else role
 		_level_key="")
 	level.name="Level_"+role
-	level.add_theme_color_override("font_color",Kit.TITLE)
-	level.custom_minimum_size=Vector2(64,52)
+	level.custom_minimum_size=Vector2(80,52)
+	level.clip_text=false
 	level.size_flags_horizontal=Control.SIZE_SHRINK_END
-	var next:=Kit.column(column,6)
+	var next:=Kit.column(plate,6)
 	next.hide()
 	var minus:=_button(holder,"−",func():command.emit("role_delta",-1,role,1))
-	var count_label:=Kit.label(holder,"0",22)
-	count_label.custom_minimum_size.x=34
+	var count_label:=Kit.title(holder,"0",24)
+	count_label.custom_minimum_size.x=32
 	count_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var plus:=_button(holder,"+",func():command.emit("role_delta",1,role,1))
 	for b in [minus,plus]:
-		b.custom_minimum_size=Vector2(56,52)
+		Kit.head(b,24)
+		b.custom_minimum_size=Vector2(60,52)
 		b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	role_counts[role]=count_label
 	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art,"level":level,"next":next}
@@ -340,7 +348,10 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	pin_targets=jobs.get("pin_targets",[])
 	_blocker=jobs.get("hire_blocker",{})
 	hire_button.text="Hire · 4 food" if _blocker.is_empty() else str(HIRE_FIX.get(_blocker["act"],"Hire"))
-	hire_button.icon=Kit.texture("plus") if _blocker.is_empty() else null
+	if _blocker.is_empty():
+		Kit.set_icon(hire_button,Kit.texture("plus"),22)
+	else:
+		hire_button.icon=null
 	hire_button.disabled=str(_blocker.get("act",""))=="wait"
 	# The button already says "Build a House"; the line only says why.
 	hire_hint.text=str(_blocker.get("text","")).get_slice(": ",1) if str(_blocker.get("act",""))=="build" else str(_blocker.get("text",""))
@@ -366,8 +377,9 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 		row["status"].text=status
 		row["status"].get_parent().visible=status!=""
 		row["status"].visible=status!=""
+		row["help"].visible=status==""
 		var art:=WhyChain.reason_art(reason)
-		row["status_art"].texture=art
+		Kit.repaint(row["status_art"],art)
 		row["status_art"].visible=art!=null
 		# Enough of it is no trouble.
 		row["status"].add_theme_color_override("font_color",Kit.QUIET if art!=null and reason!="storage full" else Kit.WARN)
@@ -441,6 +453,9 @@ static func _affordable(ledger,cost: Dictionary) -> bool:
 
 func show_auto_jobs(enabled: bool) -> void:
 	auto_jobs_button.text="Auto jobs: on" if enabled else "Auto jobs: off"
+	if not auto_jobs_button.has_meta("on") or auto_jobs_button.get_meta("on")!=enabled:
+		auto_jobs_button.set_meta("on",enabled)
+		Kit.painted(auto_jobs_button,Kit.FINE_FILL if enabled else Kit.CARD,Color("#258053") if enabled else Kit.LIP,Kit.INK if enabled else Kit.TEXT)
 
 static func _first_up(words: String) -> String:
 	return words.left(1).to_upper()+words.substr(1)

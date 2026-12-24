@@ -92,7 +92,10 @@ func _screen_budget(world: World, label: String) -> void:
 	var home: Array = []
 	visible_texts(world.hud.menu, home)
 	world.hud.close_menu()
-	check(home == ["Settings", "Help", "Start over"], "%s: Home is Settings · Help · Start over (%s)" % [label, " · ".join(home)])
+	# Owner, 2026-12-24 ("very hard to navigate"): the menu is the one place with a picture button to everything that
+	# has no button in the bottom bar; Trips joins once there is somebody to send, More when it holds something.
+	home = home.filter(func(t): return t != "" and not t in ["Menu", "Trips", "More"])
+	check(home == ["Map", "Gear", "Storage", "Help", "Settings", "Start over"], "%s: Home is Map · Gear · Storage · Help · Settings · Start over (%s)" % [label, " · ".join(home)])
 	var everywhere: Array = _all_menu_buttons(world)
 	visible_texts(world.hud.tabs, everywhere)
 	var banned := everywhere.filter(func(t): return t in ["Market", "Army", "Explore", "Chains", "Guards", "Risk", "Valley"])

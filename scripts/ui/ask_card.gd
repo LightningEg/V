@@ -30,19 +30,23 @@ func _init(caption: String, art: Texture2D, tint: Color, yes_text: String, no_te
 	add_to_group(GROUP)
 	shade = ColorRect.new()
 	shade.name = "Shade"
-	shade.color = Color(0.03, 0.06, 0.045, 0.72)
+	shade.color = Color(0.05, 0.12, 0.11, 0.62)
 	shade.add_to_group("blocks_joystick")
 	add_child(shade)
+	# A tap beside the card leaves everything as it was, the same as the back key.
+	shade.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and Time.get_ticks_msec() - _since >= EARLY_MSEC:
+			back())
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame = PanelContainer.new()
 	frame.name = "Card"
-	var skin := Kit.skin(Color("#16261e"), Color("#7f927a"), 14, 2, 14)
+	var skin := Kit.plate(16, Kit.LIP, Kit.PAPER, 22)
 	frame.add_theme_stylebox_override("panel", skin)
 	add_child(frame)
 	var column := Kit.column(frame, 12)
 	_head = Kit.row(column, 10)
-	Kit.picture(_head, art, 32, tint)
-	title = Kit.label(_head, caption, 24, Kit.TITLE, true)
+	Kit.picture(_head, art, 48, tint)
+	title = Kit.title(_head, caption, 26, Kit.TITLE, true)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)

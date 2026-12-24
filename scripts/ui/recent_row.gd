@@ -1,5 +1,5 @@
 extends HBoxContainer
-## The last few kinds you built, as pictures: one tap and it is placed again, without looking for its card.
+## "Again": the last few kinds you built, as pictures on the placement bar: one tap and it is placed again.
 const Art = preload("res://scripts/ui/art.gd")
 signal picked(kind: String)
 const Kit = preload("res://scripts/ui/kit.gd")
@@ -25,7 +25,7 @@ func show_kinds(kinds: Array, now: String = "") -> void:
 		b.custom_minimum_size.y = 56
 		b.add_theme_constant_override("icon_max_width", 44)
 		for state in ["normal", "hover"]:
-			b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED if kind == now else Kit.CARD, Kit.PICKED_EDGE if kind == now else Kit.CARD_EDGE, 10, 3 if kind == now else 1, 4))
+			b.add_theme_stylebox_override(state, Kit.skin(Kit.PICKED, Kit.PICKED_EDGE, 14, 3, 4) if kind == now else Kit.key(Kit.CARD, Kit.LIP, 14, 4))
 
 ## What was used last comes first; after a load, what was built last.
 static func kinds_of(town, used: Array, shown: Callable) -> Array:
