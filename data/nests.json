@@ -20,7 +20,7 @@
   "rim": {
     "share": 0.7,
     "names": ["Thorn nest", "Marrow nest", "Cinder nest", "Gall nest", "Drowned nest", "Wither nest", "Bone nest", "Murk nest", "Rust nest", "Grave nest", "Howling nest", "Tar nest", "Skull nest", "Sallow nest", "Fester nest", "Crow nest", "Worm nest", "Dusk nest", "Mire nest", "Splinter nest", "Shroud nest", "Gnaw nest", "Black nest", "Bitter nest", "Sunken nest", "Broken nest", "Carrion nest", "Fever nest", "Hush nest", "Iron nest", "Leech nest", "Maggot nest", "Needle nest", "Ochre nest", "Pale nest", "Quiet nest", "Raw nest", "Scab nest", "Tooth nest", "Vermin nest"],
-    "kinds": {"walker": 3.0, "runner": 2.0, "bearer": 2.0, "burster": 1.8, "howler": 1.0, "spitter": 1.0},
+    "kinds": {"walker": 3.0, "runner": 2.0, "bearer": 1.6, "burster": 1.6, "howler": 1.0, "spitter": 1.0, "stomper": 1.0, "leaper": 1.2, "dragger": 0.8},
     "bosses": ["crusher", "spewer"],
     "wakes_near": 4.0,
     "stroll_seconds": 9,

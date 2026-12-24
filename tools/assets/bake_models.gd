@@ -45,7 +45,7 @@ func _run() -> void:
 	var Tools: GDScript = load("res://scripts/view/look/hand_tools.gd")
 	var figure = Actor.create(ground, "survivor_b", 1.5, 0.0)
 	var Foe: GDScript = load("res://scripts/view/look/foe_look.gd")
-	for kind in ["spitter", "looter", "crusher", "spewer", "bearer", "burster", "howler", "rammer", "mother"]:
+	for kind in ["spitter", "looter", "crusher", "spewer", "bearer", "burster", "howler", "rammer", "mother", "stomper", "leaper", "dragger"]:
 		Foe.dress(figure, kind)
 	Foe.sack(figure, true)
 	var Gear: GDScript = load("res://scripts/view/look/gear_look.gd")

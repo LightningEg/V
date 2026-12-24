@@ -1,6 +1,8 @@
 extends RefCounted
 ## FIGHTING, in real time (owner, 2026-12-22): the hero strikes by itself whenever an enemy is in reach, so the
-## player's skill is the walking: every enemy has to stop and wind up, and its reach is shorter than the hero's.
+## player's skill is the walking: every enemy has to stop and wind up, and shows what is coming. Walking in circles is no
+## answer (owner, 2026-12-24): blows end in a lunge, spits and leaps go where he is heading.
+## Whom an enemy goes for ("aggro"): _choose, _angered and _still_worth_it.
 ## Also here: what attackers go for, guards, guard towers, damage to buildings, healing and who falls.
 ## On your own land everybody always heals and nobody dies for good; outside, people and guards can die.
 ## Figures: data/combat.json. Views read units and events only.
@@ -60,10 +62,33 @@ var _soaked := {}
 ## Bursters that fell and go off in a moment: [{at, left, blast, damage, kind, band}]. Under a second, never saved.
 var fuses: Array = []
 const FUSE := 0.8
+## Puddles of a spit: [{at, left, blast, damage, beat}]. A few seconds, never saved.
+var pools: Array = []
+## Places where something comes down in a moment, or burns: [middle, radius, hole, way it runs]. Made anew every step.
+var _rings: Array = []
+var _on_hero := 0
 ## A shield covers this much of the front (cosine), an unshielded back takes all.
 const SHIELD := 0.35
 ## A Rammer that has run past stands dazed: hits count for so much more.
 const DAZED := 1.6
+## The last part of a wind-up, in which a blow lunges forward.
+const LUNGES := 0.2
+## So many go for the hero at once; the others wait their turn.
+const MOST_ON_HERO := 3
+## Whoever hits one is what it wants for so many seconds, as if they stood so many metres nearer than they do.
+const ANGRY := 4.0
+const ANGER_PULLS := 6.0
+## One that has not come nearer for so long lets it be, and does not look at them again for so long.
+const VAIN := 2.4
+const BORED := 6.0
+const THINKS := 0.4
+## How far out of its place an infected of a nest follows whoever hits it from there.
+const ANGRY_OUT := 12.0
+const LEAP_SPEED := 13.0
+const HOOK_WAY := 6.5
+## What a spit leaves on the ground hurts so often a second; no more puddles than this at once.
+const BURNS := 0.5
+const MOST_POOLS := 12
 const CHARGE_SPEED := 9.5
 const CHARGE_WAY := 9.0
 ## A howl drives on for so long; a boss that is badly hurt drives itself on.
@@ -78,6 +103,7 @@ var _enemies: Array = []
 var _solids: Array = []
 ## Which of them lie in a square of 2 m, in the same order: square -> [[rect, number], ...].
 var _solid_at: Dictionary = {}
+const NONE: Array = []
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -101,6 +127,10 @@ func _collect() -> void:
 	for nest in sim.nests.nests:
 		if nest["cleared"]:
 			continue
+		# One that slept a moment ago is looked at in every other step.
+		if not nest["engaged"] and (int(nest["id"]) + _tick) % 2 == 1 and _asleep.has(nest["id"]):
+			continue
+		_asleep.erase(nest["id"])
 		if not nest["engaged"] and not _somebody(nest["center"], far):
 			var asleep := true
 			for e in nest["enemies"]:
@@ -108,6 +138,7 @@ func _collect() -> void:
 					asleep = false
 					break
 			if asleep:
+				_asleep[nest["id"]] = true
 				continue
 		_wake(nest)
 		for e in nest["enemies"]:
@@ -120,6 +151,8 @@ func _collect() -> void:
 				_enemies.append(e)
 
 var _wakers: Array[Vector3] = []
+## Nests in which nobody moved when they were last looked at.
+var _asleep := {}
 func _somebody(c: Vector3, far: float) -> bool:
 	for p in _wakers:
 		if absf(p.x - c.x) <= far and absf(p.z - c.z) <= far:
@@ -136,7 +169,8 @@ func _wake(nest: Dictionary) -> void:
 	if not near and int(nest["level"]) > 0 and from_hero < 16.0:
 		var close := float(sim.nests.data["rim"]["wakes_near"])
 		near = sim.hero.hp > 0 and nest["enemies"].any(func(e): return e.is_alive() and _gap(sim.hero.position, e.position) <= close)
-	if not near and not nest["engaged"] and sim.guards.units.is_empty():
+	# One that was shot from outside may still be up: it goes home and lies down again.
+	if not near and not nest["engaged"] and sim.guards.units.is_empty() and not nest["enemies"].any(func(e): return e.active):
 		return
 	for g in sim.guards.units:
 		# Guards at home who run past a nest leave it asleep: a nest is only ever your choice.
@@ -201,12 +235,21 @@ func step(delta: float) -> void:
 	_step_hero(delta)
 	if not _enemies.is_empty():
 		_crowd()
+		_on_hero = 0
+		for u in _enemies:
+			if u.state == "windup" and u.focus.get("type", "") == "hero":
+				_on_hero += 1
+		ways_found = WAYS_A_STEP / 2 # half the turns are enough for those who walk in one after the other
+		_one_look = true
 		for u in _enemies:
 			_step_enemy(u, delta)
+		_one_look = false
 		ways_found = 0 # the people who run for cover in the next step have ways of their own
 		_step_towers(delta)
 	if not fuses.is_empty():
 		_step_fuses(delta)
+	if not pools.is_empty():
+		_step_pools(delta)
 	_step_guards(delta)
 	_step_people(delta)
 	_mend(delta)
@@ -272,12 +315,12 @@ func _hero_strike() -> void:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
 		sim.gear.use(int(weapon["item"]))
-	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(cfg["hero"]["cleave"]))
+	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(cfg["hero"]["cleave"]), {"type": "hero"})
 	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": hits, "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
 
 ## Everything a blow or shot reaches. A slash and a spread take all in the arc, a shot one. `cleave`: what a swung
-## weapon does to everybody but the one it was meant for.
-func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0) -> int:
+## weapon does to everybody but the one it was meant for. `by`: who strikes, as in a unit's focus.
+func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, reach: float, target, cleave: float = 1.0, by: Dictionary = {}) -> int:
 	var struck: Array = []
 	if str(weapon["look"]) == "pierce":
 		# Straight through everybody in the line, whoever stands behind.
@@ -301,11 +344,11 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
 		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
 			hit = maxi(1, roundi(float(amount) * cleave))
-		hit_enemy(e, hit, from, float(weapon["push"]))
+		hit_enemy(e, hit, from, float(weapon["push"]), false, by)
 	return struck.size()
 
-## `through`: fire and shells do not care for a shield.
-func hit_enemy(e, amount: int, from: Vector3, push: float, through := false) -> void:
+## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them.
+func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}) -> void:
 	var before: int = e.hp
 	var front := float(_rule(e).get("front", 1.0))
 	# A shield stops what comes from the front, unless the blow is heavy enough to throw it aside.
@@ -318,7 +361,9 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false) -> 
 	if not e.damage(amount):
 		return
 	e.active = e.is_alive()
-	if e.radius < 0.5:
+	if not by.is_empty():
+		_angered(e, by)
+	if e.radius < 0.5 and e.state != "rush":
 		e.shove(e.position - from, float(cfg["hero"]["push"]) * push, float(cfg["hero"]["stagger"]), push >= 2.0)
 	if e.id >= sim.raids.ID_BASE and not e.band:
 		sim.raids.struck()
@@ -445,7 +490,7 @@ static func _edge(p: Vector3, rect: Rect2) -> float:
 func _in_the_way(u, toward: Vector3) -> Dictionary:
 	var ahead := Vector3(toward.x - u.position.x, 0, toward.z - u.position.z).limit_length(0.8)
 	var q := Vector2(u.position.x + ahead.x, u.position.z + ahead.z)
-	for row in _solid_at.get(Vector2i(floori(q.x * 0.5), floori(q.y * 0.5)), []):
+	for row in _solid_at.get(Vector2i(floori(q.x * 0.5), floori(q.y * 0.5)), NONE):
 		if row[0].has_point(q):
 			return _solids[row[1]]
 	return {}
@@ -453,9 +498,15 @@ func _in_the_way(u, toward: Vector3) -> Dictionary:
 func _straight(a: Vector3, b: Vector3) -> bool:
 	var from := Vector2(a.x, a.z)
 	var to := Vector2(b.x, b.z)
+	var square := Vector2i(1 << 20, 0)
+	var rows: Array = NONE
 	for i in range(1, 8):
 		var at := from.lerp(to, float(i) / 8.0)
-		for row in _solid_at.get(Vector2i(floori(at.x * 0.5), floori(at.y * 0.5)), []):
+		var c := Vector2i(floori(at.x * 0.5), floori(at.y * 0.5))
+		if c != square:
+			square = c
+			rows = _solid_at.get(c, NONE)
+		for row in rows:
 			var r: Rect2 = row[0]
 			if r.has_point(at) and not (r.has_point(from) or r.has_point(to)): # one of them stands in it: that hides nobody
 				return false
@@ -512,6 +563,8 @@ func _step_enemy(u, delta: float) -> void:
 		return
 	if u.busy():
 		u.remaining -= delta
+		if u.lunge > 0.0 and u.state == "windup" and u.remaining < LUNGES - 0.0001:
+			_lunge(u, delta)
 		if u.remaining > 0.0001:
 			return
 		if u.state == "windup":
@@ -519,12 +572,13 @@ func _step_enemy(u, delta: float) -> void:
 			if u.state != "windup": # it burst, or it runs now
 				return
 			u.state = "recover"
-			u.remaining = float(_rule(u)["recover"])
+			u.remaining = float(_now(u)["recover"])
 			return
 		u.state = "chase"
 	var nest_unit: bool = u.id < sim.raids.ID_BASE
 	if u.think <= 0.0:
-		u.think = 0.4 + 0.02 * float(u.id % 7)
+		_still_worth_it(u)
+		u.think = THINKS + 0.02 * float(u.id % 7)
 		u.focus = _choose(u, nest_unit)
 	var point := _focus_point(u)
 	if not point.is_finite():
@@ -534,23 +588,34 @@ func _step_enemy(u, delta: float) -> void:
 			u.step_to(u.home, delta)
 		return
 	u.state = "chase"
-	var type := str(u.focus["type"])
-	var attack := str(_rule(u).get("attack", ""))
-	var calls: bool = attack == "howl" and _company(u)
-	var far: bool = attack in ["lob", "charge"] or calls
-	var reach: float = HOWL_FROM if calls else u.reach
+	var type: String = u.focus["type"]
 	if type == "exit":
 		if _gap(u.position, point) <= 1.5:
 			_got_away(u)
 			return
 	elif type in ["building", "hq"]:
-		if _edge(u.position, u.focus["rect"]) <= (reach if far else 0.45 + u.radius):
-			_wind_up(u, point)
+		var move := _on_walls(u)
+		if _edge(u.position, u.focus["rect"]) <= (_reach(u, move) if str(move.get("attack", "")) in FROM_FAR else 0.45 + u.radius):
+			_wind_up(u, point, move)
 			return
-	elif _gap(u.position, point) <= reach + 0.1 and (far or _straight(u.position, point)):
-		_wind_up(u, point)
-		return
+	else:
+		var gap := _gap(u.position, point)
+		var move := _next_move(u, gap)
+		var attack: String = move.get("attack", "")
+		var calls: bool = attack == "howl" and _company(u)
+		if gap <= (HOWL_FROM if calls else _reach(u, move) + 0.1 + float(move.get("lunge", 0.0)) * 0.85) and (calls or attack in FROM_FAR or _straight(u.position, point)):
+			u.closest = gap
+			u.vain = 0.0
+			if type != "hero":
+				_wind_up(u, point, move)
+			elif _on_hero < MOST_ON_HERO or bool(move.get("boss", false)):
+				_on_hero += 1
+				_wind_up(u, point, move)
+			else: # its turn comes
+				u.face(point - u.position)
+			return
 	# Walk: straight when the way is free, else along the grid; whatever is in the way gets broken.
+	var before := _off_place(u) if nest_unit else 0.0
 	if type in ["hero", "guard", "person"] and _straight(u.position, point):
 		u.route.clear()
 		u.step_to(point, delta, pace(u))
@@ -558,35 +623,109 @@ func _step_enemy(u, delta: float) -> void:
 		if (u.route.is_empty() or u.walk_timer <= 0.0 or not u.walk_goal.is_finite() or _gap(u.walk_goal, point) > 1.5) and _may_search(u.id):
 			u.route = _way(u.position, point)
 			u.walk_goal = point
-			u.walk_timer = 2.0 + 0.1 * float(u.id % 5)
+			# What stands still is found once; a push may have put it off its way.
+			u.walk_timer = 2.0 + 0.1 * float(u.id % 5) + (4.0 if type in ["building", "hq", "exit"] else 0.0)
 		if not u.route.is_empty():
 			var wall := _in_the_way(u, u.route[0])
 			if not wall.is_empty():
+				if u.anger <= 0.0 and type in ["hero", "guard", "person"]: # behind a wall and harmless: the town is worth more
+					_lets_be(u)
+					return
 				u.focus = wall.duplicate()
 				u.think = 1.6
-				_wind_up(u, Vector3(wall["rect"].get_center().x, 0, wall["rect"].get_center().y))
+				_wind_up(u, Vector3(wall["rect"].get_center().x, 0, wall["rect"].get_center().y), _on_walls(u))
 				return
 		u.walk(delta, pace(u))
 	if nest_unit:
-		var c: Vector2 = u.bounds.get_center()
-		var off := Vector2(u.position.x, u.position.z) - c
+		# It stays at its place, but goes after whoever hits it from outside, and walks back by itself.
 		var leash: float = u.bounds.size.x * 0.5
-		if off.length() > leash:
-			off = off.normalized() * leash
+		var most: float = leash + ANGRY_OUT if u.anger > 0.0 else maxf(leash, before)
+		if _off_place(u) > most:
+			var c: Vector2 = u.bounds.get_center()
+			var off := (Vector2(u.position.x, u.position.z) - c).normalized() * most
 			u.position = Vector3(c.x + off.x, 0, c.y + off.y)
+
+func _off_place(u) -> float:
+	return Vector2(u.position.x, u.position.z).distance_to(u.bounds.get_center())
 
 func _rule(u) -> Dictionary:
 	return cfg["enemies"][u.kind]
 
-func _wind_up(u, point: Vector3) -> void:
-	u.face(point - u.position)
+## Blows that come from far, over whatever stands between.
+const FROM_FAR := ["lob", "charge"]
+## Kind -> [everything it can do, what it does to a building]: a row of data/combat.json, a boss's "turns" laid over it.
+var _moves := {}
+
+func _moves_of(kind: String) -> Array:
+	if not _moves.has(kind):
+		var own: Dictionary = cfg["enemies"][kind]
+		var all: Array = [own]
+		for row in own.get("turns", []):
+			var one := own.duplicate()
+			for key in ["lunge", "lead", "stays", "shots", "near", "hole"]:
+				one.erase(key)
+			one.merge(row, true)
+			all.append(one)
+		var walls := own
+		if str(own.get("attack", "")) in ["leap", "hook"]: # they only do that to somebody
+			walls = own.duplicate()
+			walls["attack"] = ""
+		_moves[kind] = [all, walls]
+	return _moves[kind]
+
+## What it does next to somebody `gap` metres away: its own blow and its turns one after the other, leaving out what does
+## not reach that far and what is only for those who stand near.
+func _next_move(u, gap: float) -> Dictionary:
+	if u.moves.is_empty():
+		u.moves = _moves_of(u.kind)
+	var all: Array = u.moves[0]
+	if all.size() == 1:
+		return all[0]
+	for i in all.size():
+		var one: Dictionary = all[(u.turn + i) % all.size()]
+		if gap <= minf(float(one.get("near", INF)), float(one["reach"]) + float(one.get("lunge", 0.0)) * 0.85 + 0.1):
+			return one
+	return all[0]
+
+func _on_walls(u) -> Dictionary:
+	if u.moves.is_empty():
+		u.moves = _moves_of(u.kind)
+	return u.moves[1]
+
+## What it does at this moment.
+func _now(u) -> Dictionary:
+	return u.move if not u.move.is_empty() else _rule(u)
+
+func _reach(u, move: Dictionary) -> float:
+	return u.reach if is_same(move, _rule(u)) else float(move["reach"])
+
+func _wind_up(u, point: Vector3, move: Dictionary) -> void:
+	u.move = move
+	u.turn += 1
 	u.route.clear()
 	u.state = "windup"
-	u.remaining = float(_rule(u)["windup"]) * (FURY_WIND if furious(u) else 1.0)
+	u.remaining = float(move["windup"]) * (FURY_WIND if furious(u) else 1.0)
 	u.aims = []
-	match str(_rule(u).get("attack", "")):
-		"slam", "burst":
+	var attack := str(move.get("attack", ""))
+	var type := str(u.focus.get("type", ""))
+	u.lunge = float(move.get("lunge", 0.0)) if type in ["hero", "guard", "person"] and not (attack == "howl" and _company(u)) else 0.0
+	if type == "hero" and move.has("lead"):
+		# Where he will be if he just walks on.
+		var ahead: Vector3 = point + Vector3(sim.hero.velocity.x, 0, sim.hero.velocity.z) * u.remaining * float(move["lead"])
+		if Valley.inside(ahead, 1.0) and (attack in FROM_FAR or _straight(point, ahead) and not sim.settlement.occupied.has(sim.settlement.cell_at(ahead))):
+			point = ahead
+	u.face(point - u.position)
+	match attack:
+		"slam", "burst", "quake":
 			u.aims = [Vector3(u.position.x, 0, u.position.z)]
+		"leap":
+			var way := Vector3(point.x - u.position.x, 0, point.z - u.position.z).limit_length(_reach(u, move) + 1.5)
+			u.aims = [Vector3(u.position.x + way.x, 0, u.position.z + way.z)]
+		"hook":
+			# A straight line; whoever stands on it when the hook flies is caught.
+			for i in roundi(HOOK_WAY):
+				var at: Vector3 = u.position + u.facing * (1.0 + float(i))
+				u.aims.append(Vector3(at.x, 0, at.z))
 		"charge":
 			# The whole way it will run, straight past whoever it goes for.
 			for i in range(1, 6):
@@ -597,28 +736,114 @@ func _wind_up(u, point: Vector3) -> void:
 				u.aims = [Vector3(u.position.x, 0, u.position.z)]
 		"lob":
 			u.aims = [Vector3(point.x, 0, point.z)]
-			var side: Vector3 = Vector3(u.facing.z, 0, -u.facing.x) * float(_rule(u)["blast"]) * 1.5
-			if int(_rule(u).get("shots", 1)) > 1:
+			var side: Vector3 = Vector3(u.facing.z, 0, -u.facing.x) * float(move["blast"]) * 1.5
+			if int(move.get("shots", 1)) > 1:
 				u.aims += [u.aims[0] + side, u.aims[0] - side]
 
-## Hero, guards and people in sight, a tank before all others; else the nearest building.
+## The end of a blow: a jump at whoever steps back too late. Never through a wall.
+func _lunge(u, delta: float) -> void:
+	var point := _focus_point(u)
+	if not point.is_finite():
+		return
+	var way := Vector3(point.x - u.position.x, 0, point.z - u.position.z)
+	var far := way.length()
+	var go := minf(minf(u.lunge, float(_now(u)["lunge"]) * delta / LUNGES), far - 0.8)
+	if go < 0.01:
+		return
+	u.lunge -= go
+	var next: Vector3 = u.position + way / far * go
+	if sim.settlement.occupied.has(sim.settlement.cell_at(next)) or not _straight(u.position, point):
+		return
+	u.position = next
+	u.face(way)
+
+# --- whom it goes for ---------------------------------------------------------------------------------
+## The town is what attackers come for. On the way they take whoever is near and can be reached. Whoever hits one draws
+## it: nobody strikes an enemy freely while it gnaws at a house. Whom it cannot get at it soon lets be.
+
+## Somebody hit it. A tower only draws those who have nobody to fight.
+func _angered(e, by: Dictionary) -> void:
+	if not e.is_alive():
+		return
+	var tower: bool = str(by["type"]) == "building"
+	if tower and e.anger > 0.0 and str(e.foe.get("type", "")) != "building":
+		return
+	e.foe = by
+	e.anger = ANGRY
+	if _same(e.gave_up, by):
+		e.gave_up = {}
+	if not tower:
+		e.vain = 0.0
+		if not str(e.focus.get("type", "")) in ["hero", "guard"]:
+			e.think = 0.0
+
+static func _same(a: Dictionary, b: Dictionary) -> bool:
+	return not a.is_empty() and a.get("type") == b.get("type") and a.get("id", -1) == b.get("id", -1)
+
+func _gives_up_on(u, type: String, id := -1) -> bool:
+	return u.bored > 0.0 and u.gave_up.get("type", "") == type and u.gave_up.get("id", -1) == id
+
+## Does it still come nearer to the one it follows? If not for a while, it turns to something else, unless it is angry.
+func _still_worth_it(u) -> void:
+	if not str(u.focus.get("type", "")) in ["hero", "guard", "person"]:
+		u.closest = INF
+		u.vain = 0.0
+		return
+	var point := _focus_point(u)
+	if not point.is_finite():
+		return
+	var gap := _gap(u.position, point)
+	if u.anger > 0.0 or gap < u.closest - 0.3:
+		u.closest = gap
+		u.vain = 0.0
+		return
+	u.vain += THINKS
+	if u.vain >= VAIN:
+		_lets_be(u)
+
+func _lets_be(u) -> void:
+	u.gave_up = {"type": u.focus["type"], "id": u.focus.get("id", -1)}
+	u.bored = BORED
+	u.closest = INF
+	u.vain = 0.0
+	u.think = 0.0
+	u.focus = {}
+	u.route.clear()
+
+## The one it is angry at, {} when they are gone. (A tower: sim_combat asks for it only when nobody is near.)
+func _wants(u, people: bool) -> Dictionary:
+	if u.anger <= 0.0 or (str(u.foe["type"]) == "building") == people:
+		return {}
+	match str(u.foe["type"]):
+		"hero":
+			return u.foe if sim.hero.hp > 0 else {}
+		"guard":
+			var g = sim.guards.by_id(int(u.foe["id"]))
+			return u.foe if g != null and g.hp > 0 and g.state != "down" and not g.away else {}
+	return u.foe if sim.settlement.building_at_anchor(u.foe["anchor"]) >= 0 else {}
+
+## Whoever hit it, then hero, guards and people in sight, a tank before all others; else the town.
 func _choose(u, nest_unit: bool) -> Dictionary:
-	if u.band and u.left <= 0.0:
+	var foe := _wants(u, true)
+	if u.band and u.left <= 0.0 and (foe.is_empty() or not u.loot.is_empty()):
 		return _exit(u)
 	if str(_rule(u).get("attack", "")) == "grab" and not nest_unit:
-		var store := _exit(u) if not u.loot.is_empty() else _nearest_store(u.position)
+		var store := _exit(u) if not u.loot.is_empty() else _store_goal(u)
 		if not store.is_empty():
 			return store
 	var sight := float(sim.nests.data["leash"]) if nest_unit else maxf(float(cfg["raids"]["sight"]), u.reach + 1.0)
 	var best := {}
 	var best_d := sight
-	if sim.hero.hp > 0:
+	if not foe.is_empty():
+		best = foe.duplicate()
+		best_d = minf(sight, _gap(sim.hero.position if str(foe["type"]) == "hero" else sim.guards.by_id(int(foe["id"])).position, u.position) - ANGER_PULLS)
+	if sim.hero.hp > 0 and not _gives_up_on(u, "hero"):
 		var d := _gap(sim.hero.position, u.position)
 		if d < best_d:
 			best = {"type": "hero"}
 			best_d = d
 	for g in sim.guards.units:
-		if g.hp <= 0 or g.state == "down" or g.away:
+		if g.hp <= 0 or g.state == "down" or g.away or _gives_up_on(u, "guard", g.id):
 			continue
 		var d := _gap(g.position, u.position) - (3.0 if bool(sim.guards.rule(g.kind).get("draws", false)) else 0.0)
 		if d < best_d:
@@ -626,14 +851,37 @@ func _choose(u, nest_unit: bool) -> Dictionary:
 			best_d = d
 	if nest_unit:
 		return best
-	for w in sim.workers:
-		if w.health_status != "healthy" or w.away or w.sheltered:
-			continue
+	for w in _people_out():
 		var d := _gap(w.position, u.position)
-		if d < best_d:
+		if d < best_d and w.health_status == "healthy" and not w.sheltered and not w.away and not _gives_up_on(u, "person", w.recruit_id):
 			best = {"type": "person", "id": w.recruit_id}
 			best_d = d
-	return best if not best.is_empty() else _nearest_goal(u.position)
+	if not best.is_empty():
+		return best
+	var tower := _wants(u, false)
+	return tower.duplicate() if not tower.is_empty() else _town_goal(u)
+
+## People who are neither safe behind a door nor hurt nor gone: looked up at most four times a second for all enemies.
+var _out_now: Array = []
+var _out_at := -99
+var _one_look := false
+func _people_out() -> Array:
+	if _one_look and _tick >= _out_at and _tick - _out_at < 3:
+		return _out_now
+	_out_at = _tick
+	_out_now = []
+	for w in sim.workers:
+		if not w.sheltered and not w.away and w.health_status == "healthy":
+			_out_now.append(w)
+	return _out_now
+
+## The nearest thing worth breaking, looked for again when it has come some metres or the town has changed.
+func _town_goal(u) -> Dictionary:
+	var key := Vector3i(floori(u.position.x * 0.5), floori(u.position.z * 0.5), sim.settlement.revision)
+	if u.goal.is_empty() or u.goal_key != key:
+		u.goal = _nearest_goal(u.position)
+		u.goal_key = key
+	return u.goal.duplicate()
 
 func _nearest_goal(p: Vector3) -> Dictionary:
 	_refresh_grid()
@@ -647,6 +895,13 @@ func _nearest_goal(p: Vector3) -> Dictionary:
 			best = s
 			best_d = d
 	return best.duplicate()
+
+func _store_goal(u) -> Dictionary:
+	var key := Vector3i(floori(u.position.x * 0.5), floori(u.position.z * 0.5), sim.settlement.revision)
+	if u.goal.is_empty() or u.goal_key != key or _worth_taking(_store_of(u.goal)) == "":
+		u.goal = _nearest_store(u.position)
+		u.goal_key = key
+	return u.goal.duplicate()
 
 ## Looters: the nearest store that has something to take ({} when there is none).
 func _nearest_store(p: Vector3) -> Dictionary:
@@ -737,9 +992,18 @@ func _focus_point(u) -> Vector3:
 	return Vector3(q.x, 0, q.y)
 
 func _blow(u) -> void:
-	var attack := str(_rule(u).get("attack", ""))
-	if attack in ["lob", "slam"]:
+	var move := _now(u)
+	var attack := str(move.get("attack", ""))
+	if attack in ["lob", "slam", "quake"]:
 		_burst(u, attack)
+		return
+	if attack == "leap":
+		u.state = "rush"
+		u.flight = clampf(_gap(u.position, u.aims[0]) / LEAP_SPEED, 0.2, 0.6)
+		u.remaining = u.flight
+		return
+	if attack == "hook":
+		_hook(u)
 		return
 	if attack == "burst":
 		u.damage(99999)
@@ -784,22 +1048,35 @@ func _blow(u) -> void:
 func _breaks(u) -> float:
 	return float(u.damage_out) * (float(cfg["raids"]["bands"]["breaks"]) if u.band else 1.0)
 
+## Something comes down: hero, Guards and people who still stand there are hit. `hole`: safe in the middle of it.
+func _hit_all(at: Vector3, blast: float, amount: int, people: bool, hole: float = 0.0) -> void:
+	var d: float = _gap(sim.hero.position, at)
+	if sim.hero.hp > 0 and d <= blast and d >= hole:
+		hurt_hero(amount, at)
+	for g in sim.guards.units.duplicate():
+		d = _gap(g.position, at)
+		if d <= blast and d >= hole and g.hp > 0 and g.state != "down" and not g.away:
+			hurt_guard(g, amount)
+	if not people:
+		return
+	for w in sim.workers:
+		d = _gap(w.position, at)
+		if d <= blast and d >= hole and w.health_status == "healthy" and not w.away and not w.sheltered:
+			hurt_person(w, amount, at)
+
 ## A spit or a stomp comes down where it was aimed: everybody still standing there is hit.
 func _burst(u, attack: String) -> void:
-	var blast := float(_rule(u)["blast"])
+	var move := _now(u)
+	var blast := float(move["blast"])
 	var aims: Array = u.aims
 	u.aims = []
 	for at in aims:
 		sim.emit_event({"type": "burst", "look": attack, "at": at, "radius": blast, "from": u.position, "kind": u.kind})
-		if sim.hero.hp > 0 and _gap(sim.hero.position, at) <= blast:
-			hurt_hero(u.damage_out, at)
-		for g in sim.guards.units.duplicate():
-			if g.hp > 0 and g.state != "down" and not g.away and _gap(g.position, at) <= blast:
-				hurt_guard(g, u.damage_out)
-		if sim.raids.about():
-			for w in sim.workers:
-				if w.health_status == "healthy" and not w.away and not w.sheltered and _gap(w.position, at) <= blast:
-					hurt_person(w, u.damage_out, at)
+		_hit_all(at, blast, u.damage_out, sim.raids.about(), float(move.get("hole", 0.0)))
+		if move.has("stays"):
+			pools.append({"at": at, "left": float(move["stays"]), "blast": blast, "damage": int(move["burn"]), "beat": BURNS})
+			if pools.size() > MOST_POOLS:
+				pools.pop_front()
 	if attack == "slam":
 		_refresh_grid()
 		for s in _solids.duplicate():
@@ -829,12 +1106,66 @@ func _company(u) -> bool:
 	return _enemies.any(func(e): return e != u and e.is_alive() and str(_rule(e).get("attack", "")) != "howl" and _gap(e.position, u.position) <= float(_rule(u)["blast"]) + 4.0)
 
 func _daze(u) -> bool:
-	return u.state == "recover" and str(_rule(u).get("attack", "")) == "charge"
+	return u.state == "recover" and str(_now(u).get("attack", "")) == "charge"
+
+## The hook flies: the first one on the line is dragged to the Dragger's feet, into its friends.
+func _hook(u) -> void:
+	var blast := float(_now(u)["blast"])
+	var aims: Array = u.aims
+	u.aims = []
+	var feet: Vector3 = u.position + u.facing * (u.radius + 0.9)
+	for at in aims:
+		if not _straight(u.position, at):
+			break
+		if sim.hero.hp > 0 and _gap(sim.hero.position, at) <= blast:
+			_hooked(u, sim.hero.position)
+			hurt_hero(u.damage_out, u.position)
+			if sim.hero.hp > 0:
+				sim.hero.dragged = feet
+			return
+		for g in sim.guards.units:
+			if g.hp > 0 and g.state != "down" and not g.away and _gap(g.position, at) <= blast:
+				_hooked(u, g.position)
+				hurt_guard(g, u.damage_out)
+				if g.hp > 0:
+					g.dragged = feet
+				return
+	_hooked(u, aims[-1])
+
+func _hooked(u, to: Vector3) -> void:
+	sim.emit_event({"type": "burst", "look": "hook", "at": Vector3(to.x, 0, to.z), "radius": 0.6, "from": u.position, "kind": u.kind, "unit": u.id})
+
+## Through the air to the place it has shown.
+func _fly(u, delta: float) -> void:
+	var at: Vector3 = u.aims[0]
+	u.position = u.position.lerp(at, clampf(delta / maxf(u.remaining, delta), 0.0, 1.0))
+	u.remaining -= delta
+	if u.remaining > 0.0001:
+		return
+	var move := _now(u)
+	u.aims = []
+	u.state = "recover"
+	u.remaining = float(move["recover"])
+	sim.emit_event({"type": "burst", "look": "leap", "at": at, "radius": float(move["blast"]), "from": at, "kind": u.kind})
+	_hit_all(at, float(move["blast"]), u.damage_out, sim.raids.about())
+
+func _step_pools(delta: float) -> void:
+	for p in pools.duplicate():
+		p["left"] -= delta
+		p["beat"] -= delta
+		if p["beat"] <= 0.0001:
+			p["beat"] += BURNS
+			_hit_all(p["at"], p["blast"], p["damage"], false)
+		if p["left"] <= 0.0001:
+			pools.erase(p)
 
 ## Straight ahead, over everybody and through whatever breaks; what holds stops it.
 func _rush(u, delta: float) -> void:
+	if str(_now(u).get("attack", "")) == "leap":
+		_fly(u, delta)
+		return
 	var goal: Vector3 = u.aims[-1] if not u.aims.is_empty() else u.position
-	var wide := float(_rule(u)["blast"])
+	var wide := float(_now(u)["blast"])
 	var from: Vector3 = u.position
 	var ahead := Vector3(goal.x - from.x, 0, goal.z - from.z).limit_length(CHARGE_SPEED * delta)
 	u.position = from + ahead
@@ -887,14 +1218,7 @@ func _step_fuses(delta: float) -> void:
 ## A Burster goes off: everybody near is hit, its own friends most of all.
 func _go_off(at: Vector3, blast: float, amount: int, kind: String, band: bool) -> void:
 	sim.emit_event({"type": "burst", "look": "blast", "at": at, "radius": blast, "from": at, "kind": kind})
-	if sim.hero.hp > 0 and _gap(sim.hero.position, at) <= blast:
-		hurt_hero(amount, at)
-	for g in sim.guards.units.duplicate():
-		if g.hp > 0 and g.state != "down" and not g.away and _gap(g.position, at) <= blast:
-			hurt_guard(g, amount)
-	for w in sim.workers:
-		if w.health_status == "healthy" and not w.away and not w.sheltered and _gap(w.position, at) <= blast:
-			hurt_person(w, amount, at)
+	_hit_all(at, blast, amount, true)
 	for e in _enemies.duplicate():
 		if e.is_alive() and _gap(e.position, at) - e.radius <= blast:
 			hit_enemy(e, amount * 2, at, 2.0, true)
@@ -923,6 +1247,15 @@ func gun_of(g) -> Dictionary:
 	var r: Dictionary = sim.guards.rule(g.kind)
 	var gunner: bool = int(weapon["ammo"]) > 0
 	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill"))))}
+
+## The same, kept for half a second: Guard -> [until when, weapon in hand, gun_of].
+var _guns := {}
+func _gun_now(g) -> Dictionary:
+	var row: Array = _guns.get(g, NONE)
+	if row.is_empty() or row[0] <= _tick or row[1] != g.gun or absi(row[0] - _tick) > 5:
+		row = [_tick + 5, g.gun, gun_of(g)]
+		_guns[g] = row
+	return row[2]
 
 ## The skill Thick skin. The part of a blow that is left over comes with the next one, so small blows get weaker too.
 func _soften(who: int, amount: int) -> int:
@@ -953,6 +1286,7 @@ func hurt_guard(g, amount: int) -> void:
 
 func _step_guards(delta: float) -> void:
 	_forget_gone()
+	_look_for_rings()
 	for g in sim.guards.units:
 		if g.state == "down":
 			g.remaining -= delta
@@ -961,6 +1295,12 @@ func _step_guards(delta: float) -> void:
 				g.hp = maxi(1, g.max_hp / 2)
 			continue
 		if g.away or not g.tick(delta):
+			continue
+		if not _rings.is_empty() and g.state != "windup" and _leaves_ring(g, delta):
+			if g.state == "recover":
+				g.remaining -= delta
+				if g.remaining <= 0.0001:
+					g.state = "idle"
 			continue
 		if sim.trips.has(g.id):
 			_walk_guard(g, sim.trips.goal(g), delta, RUN if sim.guards.order == "follow" else 1.0)
@@ -977,7 +1317,7 @@ func _step_guards(delta: float) -> void:
 		if _enemies.is_empty():
 			_walk_guard(g, sim.guards.post(g), delta, RUN if g.road != "" and sim.roads.closed(g.road) else 1.0)
 			continue
-		var gun := gun_of(g)
+		var gun := _gun_now(g)
 		if g.road != "" and sim.roads.resting(g) and not inside(g.position):
 			_walk_guard(g, sim.guards.post(g), delta, RUN)
 			continue
@@ -1049,6 +1389,8 @@ func _falls_back(g) -> bool:
 ## Who a Guard at home goes for: the nearest attacker, sooner one who is striking or carrying goods off. Whoever has
 ## had enough and walks away is let go. The infected of a nest count only where the hero fights them close to home.
 func _forget_gone() -> void:
+	if _guns.size() > sim.guards.units.size():
+		_guns.clear()
 	for g in _going.keys():
 		if not sim.guards.units.has(g) or not g.is_alive() or g.state == "down" or g.away or not _going[g].is_alive():
 			_going.erase(g)
@@ -1119,6 +1461,47 @@ func _edge_near(p: Vector3) -> Vector3:
 			best = Vector3(at.x, 0, at.y)
 	return sim.settlement.open_point_near(best)
 
+func _look_for_rings() -> void:
+	_rings.clear()
+	if sim.guards.units.is_empty():
+		return
+	for u in _enemies:
+		if u.aims.is_empty() or u.hp <= 0:
+			continue
+		var move := _now(u)
+		for at in u.aims:
+			_rings.append([at, float(move["blast"]), float(move.get("hole", 0.0)), u.facing])
+	for list in [fuses, pools]:
+		for row in list:
+			_rings.append([row["at"], float(row["blast"]), 0.0, Vector3.ZERO])
+
+## Guards see a ring too, once they have fired: they step out of it, the shortest way. True while they do.
+func _leaves_ring(g, delta: float) -> bool:
+	var away := Vector3.ZERO
+	for ring in _rings:
+		var off := Vector3(g.position.x - ring[0].x, 0, g.position.z - ring[0].z)
+		var d := off.length()
+		var out: float = ring[1] + 0.35 - d
+		var hole: float = ring[2]
+		if out <= 0.0 or d < hole - 0.35:
+			continue
+		var along: Vector3 = off / d if d > 0.05 else Vector3(ring[3].z, 0, -ring[3].x)
+		if hole > 0.0 and d - hole < out: # the way in is shorter
+			along = -along
+		elif ring[3] != Vector3.ZERO and absf(along.dot(ring[3])) > 0.9 and d <= ring[1] * 0.6: # a line: to its side
+			along = Vector3(ring[3].z, 0, -ring[3].x)
+		away += along * out
+	if away.length_squared() < 0.0001:
+		return false
+	away = away.normalized() * 1.2
+	for turn in [0.0, 1.1, -1.1]:
+		var to: Vector3 = g.position + away.rotated(Vector3.UP, turn)
+		if Valley.inside(to, 1.5) and sim.settlement.segment_clear(g.position, to, sim.settlement.nav):
+			g.route.clear()
+			g.step_to(to, delta, RUN)
+			return true
+	return false
+
 ## Those who shoot from far step back from whoever gets close.
 func _keep_off(g, delta: float) -> void:
 	if g.state != "recover" or bool(sim.guards.rule(g.kind).get("draws", false)):
@@ -1145,7 +1528,7 @@ func _shoot(g) -> void:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if g.gun > 0:
 		sim.gear.use(g.gun)
-	_strike(g.position, g.facing, weapon, int(gun["damage"]), float(gun["reach"]), target)
+	_strike(g.position, g.facing, weapon, int(gun["damage"]), float(gun["reach"]), target, 1.0, {"type": "guard", "id": g.id})
 	sim.emit_event({"type": "guard_shot", "id": g.id, "look": weapon["look"], "from": g.position, "to": target.position})
 
 ## One step on the way to a place. False: there is no way.
@@ -1198,6 +1581,7 @@ func _step_towers(delta: float) -> void:
 			continue
 		var amount := int(float(level["damage"]) * (1.0 + sim.skills.power("f_tower")))
 		var look := str(level.get("look", "shot"))
+		var by := {"type": "building", "anchor": key, "rect": b["rect"], "kind": b["kind"]}
 		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
 		match look:
 			"shell":
@@ -1205,13 +1589,13 @@ func _step_towers(delta: float) -> void:
 				for e in _enemies:
 					var d: float = _gap(e.position, at)
 					if e.is_alive() and d <= float(level["splash"]) + e.radius:
-						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true)
+						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true, by)
 			"fire":
 				for e in _enemies:
 					if e.is_alive() and _gap(e.position, from) - e.radius <= float(level["range"]) * sim.land.reach_factor(b["anchor"]):
-						hit_enemy(e, amount, from, 0.15, true)
+						hit_enemy(e, amount, from, 0.15, true, by)
 			_:
-				hit_enemy(target, amount, from, 0.6)
+				hit_enemy(target, amount, from, 0.6, false, by)
 
 ## Rounds from the town's ammo, or fuel from storage (one unit lasts for some bursts). False: nothing to shoot with.
 func _load_tower(key: Vector2i, level: Dictionary) -> bool:
@@ -1293,7 +1677,8 @@ func _step_people(delta: float) -> void:
 		pack = Rect2(at, Vector2.ZERO) if i == 0 else pack.expand(at)
 	var here: bool = sim.raids.about()
 	for w in sim.workers:
-		if w.health_status != "healthy" or w.away:
+		# Everybody looks round five times a second, half of them in each step.
+		if (w.recruit_id + _tick) % 2 == 1 and not _enemies.is_empty() or w.health_status != "healthy" or w.away:
 			continue
 		var scared := hiding.has(w.recruit_id)
 		var far := float(cfg["people"]["calm" if scared else "fear"])
@@ -1312,6 +1697,11 @@ func _back_to_work(w) -> void:
 	if w.cargo > 0:
 		w.state = "waiting"
 		w._begin_return()
+	elif w.requested_role in w.TASK_ROLES:
+		# They stand in line for work like everybody else: finding some for the whole town in one step made it stutter.
+		w.role = w.requested_role
+		w.task = ""
+		w.state = "waiting"
 	else:
 		w._start_role()
 
@@ -1533,6 +1923,11 @@ func restore(record: Dictionary) -> void:
 	# What only lasts moments starts fresh, however often the same save is loaded.
 	person_calm = {}
 	hiding = {}
+	pools = []
+	fuses = []
+	_guns = {}
+	_asleep = {}
+	_out_at = -99
 	_towers = {}
 	_towers_at = -1
 	_free_shot = false

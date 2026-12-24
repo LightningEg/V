@@ -37,6 +37,28 @@ var walk_goal := Vector3.INF
 var bounds := Rect2()
 ## Where a spit or a stomp will land, fixed when the wind-up begins: whoever walks out of it is not hit.
 var aims: Array = []
+## What it does now (a row of data/combat.json, one of a boss's "turns" or its own), which of them comes next, how far it
+## jumps forward at the end of a blow, and how long a leap takes.
+var move: Dictionary = {}
+var moves: Array = []
+var turn := 0
+var lunge := 0.0
+var flight := 0.0
+## Who hit it last ({type, id/anchor} like `focus`) and for how many seconds it still wants to get at them.
+var foe: Dictionary = {}
+var anger := 0.0
+## How near it has come to the one it follows, and for how long it has not come nearer.
+var closest := INF
+var vain := 0.0
+## Somebody it could not get at, and for how many seconds it does not care about them.
+var gave_up: Dictionary = {}
+var bored := 0.0
+## The place in town it goes for, kept while the town and its own square stay the same.
+var goal: Dictionary = {}
+var goal_key := Vector3i(0, 0, -1)
+## A Dragger's hook has it (Guards): it slides to this place and does nothing else (INF = free).
+const DRAG_SPEED := 13.0
+var dragged := Vector3.INF
 ## Seconds a howl still drives it on.
 var fury := 0.0
 ## How often a brood mother has let some out.
@@ -112,11 +134,19 @@ func tick(delta: float) -> bool:
 	calm = minf(calm + delta, 99.0)
 	think -= delta
 	fury = maxf(0.0, fury - delta)
+	anger = maxf(0.0, anger - delta)
+	bored = maxf(0.0, bored - delta)
 	steady = maxf(0.0, steady - delta)
 	walk_timer -= delta
 	if push.length_squared() > 0.0001:
 		position += push * minf(1.0, delta * 9.0)
 		push *= maxf(0.0, 1.0 - delta * 9.0)
+	if dragged.is_finite():
+		position = position.move_toward(Vector3(dragged.x, position.y, dragged.z), DRAG_SPEED * delta)
+		route.clear()
+		if Vector2(position.x - dragged.x, position.z - dragged.z).length() < 0.05:
+			dragged = Vector3.INF
+		return false
 	if stagger > 0.0:
 		stagger = maxf(0.0, stagger - delta)
 		return false

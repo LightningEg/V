@@ -176,7 +176,7 @@ func _all_find_cover() -> void:
 	foe.left = 9999.0
 	for i in 40:
 		sim.step()
-	var running: int = sim.workers.slice(6).filter(func(w): return w.sheltered or not w.route.is_empty()).size()
+	var running: int = sim.workers.slice(6).filter(func(w): return w.sheltered or not w.route.is_empty() or w.position.distance_to(sim.combat.hiding.get(w.recruit_id, Vector3.INF)) <= 0.6).size() # the last: just at the door
 	check(not sim.settlement.gets_home(sim.workers[0].position), "fixture: six people are shut in")
 	check(running == sim.workers.size() - 6, "all others run for cover within seconds (%d of %d)" % [running, sim.workers.size() - 6])
 

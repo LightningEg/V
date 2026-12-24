@@ -235,3 +235,12 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **One upgrade for a kind:** an upgrade raises every building of that kind and those built later. Each further copy is dearer. Walls and towers stay individual.
 - **Few strong people:** every machine runs alone from level 1, slowly. A job has a level for everybody who does it, bought on the People page. Every further home is dearer.
 - **Pages:** plates without outlines; only what is picked has an edge; gold is for what can be done now (an order one can fill, for example).
+
+## New fights and whom they go for (2026-12-24, replaces older rules where they differ)
+- **Walking in circles is no answer.** Blows end in a short jump forward. Spits, leaps, hooks and charges come down where the hero is heading. A spit leaves a puddle that burns for four seconds.
+- **Three new infected:** the **Stomper** (a ring round itself), the **Leaper** (jumps onto the place you are heading for), the **Dragger** (a hook in a straight line, drags you to its feet). Each shows its place on the ground first.
+- **Bosses take turns between two attacks.** The Crusher's second one hits around it but not at its feet.
+- **Packs:** waves are made of small groups that help each other, not of a random mix.
+- **At most three** go for the hero at once; the others wait for their turn. A boss does not wait.
+- **Guards** step out of rings and puddles.
+- **Whom they go for:** the town, and on the way whoever is near and can be reached. Whoever is behind a wall or keeps out of reach is let be. Whoever hits them draws them, from a house too; a nest comes out to whoever shoots it from outside and walks home again. A tower only draws those with nobody to fight. All in [18](18_ROAD_TO_THE_SECOND_CITY.md) §3.

@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**A proposal. Nothing here is built.** Written from the owner's notes of 2026-12-24 (§9) and from `main` at `da08789`. Numbers marked *start* are first guesses, to be tuned in play.
+**Step 1 (§3) is built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -26,32 +26,31 @@ Every arrow gives something new to *do*, not only a bigger number. Nobody is tol
 | **An old army and frontier lie hidden in the code**, with fights decided by dice | `sim_army.gd`, `sim_expeditions.gd`, `sim_frontier.gd` |
 
 ## 3. Fighting: make the player move with a purpose
-**Build this first.** No boss can guard a city while circling beats it.
+**Built 2026-12-24, not yet played on a phone.** No boss can guard a city while circling beats it.
 
-### Why circling works
-An enemy stands still for its whole blow. It aims at where the hero *was*. The hero walks 4.4 m/s, 3.1 while striking; all but the Runner are slower than that. So every blow lands behind him. The Crusher is harder because its ring is around itself: that is the kind to have more of.
+### Why circling worked
+An enemy stood still for its whole blow and aimed at where the hero *was*. The hero walks 4.4 m/s, 3.1 while striking; all but the Runner were slower than that. So every blow landed behind him. The Crusher was harder because its ring is around itself: that is the kind to have more of.
 
-### Two rules that fix it (tried in a scratch copy, not in the game)
-1. **Lunge:** a melee enemy starts its blow a step earlier and jumps that step at the end (1 to 2 m).
-2. **Lead:** spits and charges aim at where you are going. Changing direction beats them.
+### Two rules that fix it (built 2026-12-24)
+1. **Lunge:** a melee enemy jumps forward in the last 0.2 s of its blow (0.8 to 1.6 m). It never goes through a wall.
+2. **Lead:** spits, leaps, hooks and charges aim at where you are going. Changing direction beats them.
 
-The rings also grew: Crusher 2.6 to 3.6 m (wider than the machete reaches), Spitter 1.1 to 1.6, Spewer 1.4 to 1.9, Rammer 1.15 to 1.5.
+The rings also grew: Crusher 2.6 to 3.4 m (wider than the machete reaches), Spitter 1.1 to 1.6, Spewer 1.4 to 1.9, Rammer 1.15 to 1.5.
 
 Damage taken in one fight (the hero has 100 health; average of 4 fights of at most 60 s, starting machete):
 
-| Against | Circling, today | Circling, new rules | Reading the warnings, new rules |
+| Against | Circling, before | Circling, now | Reading the warnings, now |
 |---|---|---|---|
-| Brute | 0 | 144 | 0 |
-| Shield bearer | 0 | 48 | 0 |
-| Crusher | 0 | 546 | 0 |
-| Spewer | 0 | 60 | 0 |
-| Rammer | 2 | 169 | 28 |
-| Brood mother | 42 | 547 | 42 |
-| 3 Walkers + 3 Runners | 0 | 54 | 21 |
-| 8 mixed | 18 | 88 | 43 |
-| 7 mixed + Crusher | 60 | 699 | 28 |
+| Crusher | 0 | 252 | 0 |
+| Spewer | 0 | 145 | 0 |
+| Rammer | 2 | 190 | 0 |
+| Brood mother | 42 | 493 | 74 |
+| 3 Walkers + 3 Runners | 0 | 27 | 9 |
+| 8 mixed | 18 | 99 | 15 |
+| 7 mixed + Crusher | 60 | 342 | 18 |
+| 2 Stompers, 2 Leapers, 2 others | – | 126 | 9 |
 
-*Desktop, simulation only.* "Reading" is a bot that steps away 0.2 s after a warning begins; a person on a phone is slower, so warnings may need to be longer. The Runner hit both alike (12): its jump was too long and becomes shorter. The reader stayed alive but did not finish the Crusher within 60 s, alone or with a group: there is too little time to strike between two rings, so that needs tuning. Probe: `tests/audit/kite_probe.gd`.
+*Desktop, simulation only.* "Reading" is a bot that steps away 0.2 s after a warning begins; a person on a phone is slower. Both bots won every fight in the table. With the spear: Crusher 378 circling and 0 reading; the Rammer costs the reader 51 and is not always beaten in 60 s. **Short of the goal:** six weak ones (3 Walkers + 3 Runners) take only a quarter of the health of somebody who circles. Probe: `tests/audit/kite_probe.gd`.
 
 ### Each enemy asks for a different move
 | Enemy | What it does | What you do |
@@ -62,18 +61,26 @@ Damage taken in one fight (the hero has 100 health; average of 4 fights of at mo
 | Shield bearer | Stops blows from the front | Get behind it, or hit it hard |
 | **Stomper** *(new)* | A small Crusher: a ring around itself | Get out, then back in |
 | **Leaper** *(new)* | Jumps onto where you are heading | Turn round |
-| **Hooker** *(new)* | A line on the ground, then drags you into the crowd | Step sideways |
+| **Dragger** *(new)* | A line on the ground, then a hook drags you into the crowd | Step sideways |
 
-- **Small packs instead of a random mix:** Hooker + Stomper, Bearer + Spitter, Howler + Runners. Waves stay unannounced.
-- **Bosses get two or three attacks in turn.** The Crusher adds an outer ring, so sometimes the safe place is close to it.
+- **Small packs instead of a random mix:** Dragger + Stomper, Bearer + Spitter, Howler + Runners. Waves stay unannounced.
+- **Bosses take turns between two attacks.** The Crusher adds an outer ring, so sometimes the safe place is close to it. Spewer and Rammer stamp when you stand at their feet, the Brood mother spits from afar.
 - **At most three strike the hero at once**, so a phone screen stays readable.
-- **Guards learn to leave rings.** Without this the new blows would wipe out squads.
+- **Guards leave rings and puddles.** Without this the new blows would wipe out squads.
 - **No dodge button for now.** Walking alone was enough in the test. Add one only if play on the phone asks for it.
 
-### Weapons that matter
+### Whom they go for (built 2026-12-24)
+1. **The town is the biggest target.** On the way they take whoever is near *and can be reached*.
+2. **Whom they cannot get at they let be.** Somebody behind a wall, at once; somebody they follow for 2.4 s without coming nearer, for the next 6 s. Then they go for the town.
+3. **Whoever hits them draws them,** hero or Guard, also from beyond their sight and while they gnaw at a house, for 4 s after the last hit. Then they come through the wall too. So nobody is hit for free.
+4. **A tower** only draws those who have nobody to fight.
+5. **A nest** comes out up to 12 m to whoever shoots it from outside, and walks home afterwards.
+6. A Looter with your goods only runs.
+
+### Weapons that matter (step 3)
 Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(start)*. Marks come from Engineers and Pioneers (§5), not from a drop. Heavy blows (hammer, shotgun, long rifle, cannon tower) also **crack shells** (§6).
 
-**Done when:** blind circling costs at least half the hero's health against every boss and against groups of six or more; the reading bot loses less than half against the same ones; the owner finds it harder but fair on the phone.
+**Done when:** blind circling costs at least half the hero's health against every boss and against groups of six or more; the reading bot loses less than half against the same ones; the owner finds it harder but fair on the phone. *(Bots: yes, but for the weakest group of six and the Rammer with a spear. Phone: open.)*
 
 ## 4. Troops: send a squad
 **Tap a land on the Map, tap Send, choose who goes.** What they do follows from what is there:
@@ -146,7 +153,7 @@ Stands at the far edge of the valley from the first minute, on the Map with four
 **Done when:** the machete alone never wins; a bot with mark II and six Guards wins at least 7 of 10; without Guards at most 1 of 10.
 
 ## 7. The second city: Saltmarsh
-**Three Pioneers and a cart of goods go through the pass and found a harbour town.** A new map, the same building rules, a different problem:
+**Three Pioneers and a cart of goods go through the pass and found a harbour town.** It lies right behind the pass, close to home (owner). You walk there; no loading screen, no second game. The same building rules, a different problem:
 
 | | The valley | Saltmarsh |
 |---|---|---|
@@ -162,20 +169,23 @@ Stands at the far edge of the valley from the first minute, on the Map with four
 
 **Convoys** carry goods both ways through the pass. You set what goes and how much stays, as in Trade today. Guards can ride along.
 
-**You play one city at a time.** The other one goes on by its books: it makes and uses what it did on average over its last three days, never more than its stores hold, and only while the game is open. It is not attacked while you are away, and it does not grow. Two whole towns at once would double the work of the phone, and nobody can watch both.
+**What is out of sight is not worked out (owner: "what minecraft does").** Yes, that works, and it is the reason the game can stay fast with two cities. With one difference: in Minecraft a far place stands still, and then a second city would be worth nothing while you are away.
+- **The city you are in** is played in full, as today.
+- **The other one goes by its books:** every ten seconds a few sums instead of ten steps a second for everybody in it. It makes and uses what it did on average over its last three days, never more than its stores hold, and only while the game is open. It is not attacked and does not grow (approved by the owner).
+- **The pass is where it changes over:** a gorge some seconds long, from which you see neither town. The books are closed and the people stand at their work before you come out.
 
-*This bends one rule:* goods are carried by people you can see. In the city you are not in, they are counted. It needs the owner's yes (§10).
+*This bends one rule:* goods are carried by people you can see. In the city you are not in, they are counted. Approved by the owner on 2026-12-24.
 
 **Later, the same pattern once more:** a pass, a boss, one land with one good of its own, one kind of weapon, one skill branch. For example the Heights: copper, power, machines without fuel. Not planned in detail before Saltmarsh is fun.
 
 **Done when:** both cities need each other for 30 minutes of play; goods are never lost or made up between them; a save holds both; the frame time is that of one city.
 
 ## 8. Order of work
-Each step can be played on its own. The next one starts after the owner has played it.
+Each step can be played on its own. The owner tests once, at the end (2026-12-24), so the steps follow each other without a pause.
 
 | Step | What | Why here |
 |---|---|---|
-| **1. The fight** | Lunge, lead, puddles, Guards leave rings; then Stomper, Leaper, Hooker, packs | Everything later rests on it. Smallest step, felt at once |
+| **1. The fight** *(built)* | Lunge, lead, puddles, whom they go for, Guards leave rings; Stomper, Leaper, Dragger, packs | Everything later rests on it. Smallest step, felt at once |
 | **2. Squads** | Send, scout, clear, come home; stripes; the old army goes | Gives the rim a purpose and trains the team |
 | **3. Tiers** | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
 | **4. The Warden** | The boss and the pass. Until step 5 it opens a safe rich land behind the pass | Puts 1, 2 and 3 to the test together |
@@ -196,8 +206,14 @@ Each step can be played on its own. The next one starts after the owner has play
 > "I like having a boss that is very hard to defeat early without good weapons and a team that unlocks a new city"
 > "currently I can run circles around the enemies and space them, i only struggled with the boss that dead aoe dmg around him, so maybe more enemies where they force you to manuever"
 
+After the plan:
+> "yes build the new fights, and your suggestion for the second city"
+> "enemies should also ignore me if they cannot reach me, lets say they drop aggro if they cannot hit me and switch targets with the city being the biggest, but they should attack whoever is attack them, so that they arenot on a building and me hitting them freely, they need an aggro system"
+> "I kinda wish the second city to be close to the base, maybe we can do what minecraft does, nothing computes if it is out of sight, would that work for optimsiation"
+> "I want a lightning fast game"
+> "do not focus on testing, we test once when I tell you at the end. architect and build, donot test again after this round"
+
 Chosen by the assistant, open for change: all names and numbers, Masters, the tricks of the Warden, Saltmarsh and powder, the order of work.
 
 ## 10. Questions for the owner
-1. **The city you are not in:** does it run by its books, safe and without growing (recommended), or do both run for real?
-2. **Step 1:** may the fight be built now, as in §3?
+Both answered on 2026-12-24: the city you are not in runs by its books, safe and without growing; the fight is built. Nothing open.

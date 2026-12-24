@@ -16,7 +16,8 @@ const MATERIALS := {
 ## Each kind of infected has its own skin, so one glance tells the fast from the heavy.
 const INFECTED_TINT := {"walker": Color(1.25, 1.05, 1.62), "runner": Color(1.9, 0.9, 0.8), "brute": Color(0.8, 1.12, 0.6),
 	"spitter": Color(0.95, 1.15, 0.5), "looter": Color(1.55, 1.2, 0.95), "crusher": Color(1.0, 0.86, 0.74), "spewer": Color(1.05, 0.5, 0.75),
-	"bearer": Color(0.95, 1.0, 1.15), "burster": Color(1.75, 1.0, 0.45), "howler": Color(1.35, 1.3, 1.45), "rammer": Color(1.25, 0.72, 0.55), "mother": Color(1.15, 0.85, 1.1)}
+	"bearer": Color(0.95, 1.0, 1.15), "burster": Color(1.75, 1.0, 0.45), "howler": Color(1.35, 1.3, 1.45), "rammer": Color(1.25, 0.72, 0.55), "mother": Color(1.15, 0.85, 1.1),
+	"stomper": Color(1.3, 1.0, 0.7), "leaper": Color(0.55, 1.25, 1.3), "dragger": Color(1.0, 0.75, 1.35)}
 const LOOPING := ["idle", "walk", "run", "carry_idle", "carry_walk", "carry_run", "operate", "idle_2", "walk_shamble", "idle_shamble", "sleep", "gather_chop", "gather_pick", "build"]
 ## Source height of the rig in metres.
 const RIG_HEIGHT := 1.75

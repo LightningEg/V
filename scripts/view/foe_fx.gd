@@ -6,8 +6,8 @@ extends Node3D
 const FoeLook := preload("res://scripts/view/look/foe_look.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Fx := preload("res://scripts/view/look/fx.gd")
-const MARKS := 40
-const GLOBS := 48
+const MARKS := 72
+const GLOBS := 64
 ## Rings lie above paving and paths.
 const LIFT := 0.11
 ## The square under a ring reaches this much further than the ring.
@@ -15,6 +15,7 @@ const ROOM := 1.3
 const RING := 0.0
 const WAVE := 1.0
 const STAIN := 2.0
+const POOL := 3.0
 const DANGER := Color(1.0, 0.2, 0.08)
 const MARK_SHADER := """shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
@@ -29,11 +30,18 @@ void fragment() {
 	vec3 color = tint.rgb;
 	float alpha = 0.0;
 	if (what.y < 0.5) {
-		float inside = 1.0 - smoothstep(1.0 - 0.02 * metre, 1.0, r);
+		// what.w: the part in the middle that is safe (0: none). It fills from there outwards.
+		float hole = what.w;
+		float q = hole > 0.001 ? (r - hole) / (1.0 - hole) : r;
+		float ground = hole > 0.001 ? smoothstep(hole - 0.02 * metre, hole, r) : 1.0;
+		float inside = ground * (1.0 - smoothstep(1.0 - 0.02 * metre, 1.0, r));
 		float edge = inside * smoothstep(1.0 - 0.11 * metre, 1.0 - 0.08 * metre, r);
-		float dark = (1.0 - smoothstep(1.0 + 0.05 * metre, 1.0 + 0.08 * metre, r)) * (1.0 - inside);
-		float full = 1.0 - smoothstep(u - 0.015, u, r);
-		float front = full * smoothstep(u - 0.16 * metre, u, r) * step(0.02, u);
+		if (hole > 0.001) {
+			edge = max(edge, inside * (1.0 - smoothstep(hole + 0.08 * metre, hole + 0.11 * metre, r)));
+		}
+		float dark = (1.0 - smoothstep(1.0 + 0.05 * metre, 1.0 + 0.08 * metre, r)) * (1.0 - inside) * ground;
+		float full = ground * (1.0 - smoothstep(u - 0.015, u, q));
+		float front = full * smoothstep(u - 0.16 * metre, u, q) * step(0.02, u);
 		float late = smoothstep(0.8, 1.0, u);
 		alpha = max(inside * 0.16, full * (0.42 + 0.28 * late));
 		color = mix(color, vec3(1.0, 0.72, 0.3), front * 0.8);
@@ -47,6 +55,17 @@ void fragment() {
 		float at = mix(0.25, 1.25, 1.0 - (1.0 - u) * (1.0 - u));
 		float band = smoothstep(at - 0.34, at, r) * (1.0 - smoothstep(at, at + 0.03, r));
 		alpha = band * (1.0 - u) * tint.a;
+	} else if (what.y > 2.5) {
+		// A puddle that burns: its rim is the true edge, bubbles come and go, it dries up at the end.
+		float a = atan(p.y, p.x);
+		float rim = 0.96 + 0.03 * sin(a * 6.0 + what.w * 40.0) + 0.02 * sin(a * 13.0 - what.w * 70.0);
+		float body = 1.0 - smoothstep(rim - 0.03 * metre, rim, r);
+		float edge = body * smoothstep(rim - 0.16 * metre, rim - 0.1 * metre, r);
+		vec2 cell = p * what.z * 2.2 + what.w * 9.0;
+		float seed = fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 437.5);
+		float bubble = 1.0 - smoothstep(0.1, 0.32 * fract(seed * 7.0 + u * 5.0) + 0.02, length(fract(cell) - 0.5));
+		color = mix(tint.rgb * 0.7, vec3(0.86, 1.0, 0.4), max(edge * 0.85, bubble * step(0.45, seed) * 0.7));
+		alpha = body * mix(0.62, 0.9, edge) * smoothstep(0.0, 0.04, u) * (1.0 - smoothstep(0.86, 1.0, u));
 	} else {
 		float a = atan(p.y, p.x);
 		float rim = (0.78 + 0.1 * sin(a * 5.0 + what.w * 40.0) + 0.07 * sin(a * 11.0 - what.w * 70.0)) * min(1.0, u * 9.0 + 0.45);
@@ -115,9 +134,39 @@ func begin() -> void:
 	_mark_count = 0
 	_glob_count = 0
 
-## The ring of true size round `at`; `u` runs 0..1 until it comes down.
-func ring(at: Vector3, radius: float, u: float) -> void:
-	_mark(at, radius, RING, clampf(u, 0.0, 1.0), DANGER, 0.0)
+## The ring of true size round `at`; `u` runs 0..1 until it comes down. `hole`: metres in the middle that are safe.
+func ring(at: Vector3, radius: float, u: float, hole: float = 0.0) -> void:
+	_mark(at, radius, RING, clampf(u, 0.0, 1.0), DANGER, hole / radius)
+
+## A puddle that burns whoever stands in it, for `left` more seconds.
+const POOL_LIFE := 4.0
+func pool(at: Vector3, radius: float, left: float) -> void:
+	_mark(at, radius, POOL, clampf(1.0 - left / POOL_LIFE, 0.0, 1.0), Color(0.5, 0.78, 0.12), fposmod(at.x * 3.7 + at.z * 1.9, 1.0))
+
+## The Dragger's chain flies out and comes back: [from, to, age].
+const CHAIN_LIFE := 0.5
+const LINKS := 9
+var _chains: Array = []
+func hook(from: Vector3, to: Vector3) -> void:
+	_chains.append([from + Vector3(0, 0.9, 0), Vector3(to.x, 0.6, to.z), 0.0])
+	Fx.puff(self, Vector3(to.x, 0.5, to.z), Color("#c9c3b4"), 6, 0.08, 2.4, 0.35)
+
+func _frame_chains(delta: float) -> void:
+	for row in _chains.duplicate():
+		row[2] += delta
+		if row[2] >= CHAIN_LIFE:
+			_chains.erase(row)
+			continue
+		var out := 1.0 - smoothstep(0.15, CHAIN_LIFE, row[2])
+		for i in LINKS:
+			if _glob_count >= GLOBS:
+				return
+			var t := out * float(i + 1) / float(LINKS)
+			var p: Vector3 = row[0].lerp(row[1], t)
+			var r := 0.17 if i == LINKS - 1 else 0.075
+			_globs.set_instance_transform(_glob_count, Transform3D(Basis.from_scale(Vector3(r, r, r)), p))
+			_globs.set_instance_color(_glob_count, Color(0.36, 0.38, 0.4) if i < LINKS - 1 else Color(0.72, 0.34, 0.2))
+			_glob_count += 1
 
 func _mark(at: Vector3, radius: float, kind: float, u: float, color: Color, own: float) -> void:
 	if _mark_count >= MARKS:
@@ -142,6 +191,8 @@ func glob(from: Vector3, to: Vector3, u: float, size: float) -> void:
 		_glob_count += 1
 
 func finish(delta: float) -> void:
+	if not _chains.is_empty():
+		_frame_chains(delta)
 	for row in _left:
 		if row[4] >= row[5]:
 			continue

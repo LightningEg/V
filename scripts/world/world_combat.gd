@@ -280,6 +280,8 @@ func frame(delta: float) -> void:
 		rows.append([middle + Vector3(0, 1.35, 0), float(hero.hp) / float(hero.max_hp), Bars.FRIEND, 44.0])
 	for f in sim.combat.fuses: # a Burster that fell goes off in a moment
 		foe_fx.ring(f["at"], f["blast"], 1.0 - f["left"] / sim.combat.FUSE)
+	for p in sim.combat.pools: # what a spit left on the ground
+		foe_fx.pool(p["at"], p["blast"], p["left"])
 	_frame_towers(delta)
 	_frame_buildings(delta, rows)
 	foe_fx.finish(delta)
@@ -359,11 +361,12 @@ func _mark_edge(unit, at: Vector3, boss: bool, middle: float) -> void:
 	var hot := 0.0
 	var aims_at_hero: bool = unit.focus.get("type", "") == "hero"
 	if unit.state == "windup":
+		var now: Dictionary = sim.combat._now(unit)
 		if not unit.aims.is_empty():
-			var blast := float(sim.combat.cfg["enemies"][unit.kind]["blast"])
+			var blast := float(now["blast"])
 			aims_at_hero = unit.aims.any(func(p): return _far(p) <= blast + 1.0)
 		if aims_at_hero:
-			hot = clampf(1.0 - unit.remaining / float(sim.combat.cfg["enemies"][unit.kind]["windup"]), 0.0, 1.0)
+			hot = clampf(1.0 - unit.remaining / float(now["windup"]), 0.0, 1.0)
 	if (aims_at_hero and far <= unit.reach + 2.5) or (boss and far <= EDGE_BOSS):
 		bars.marks.say(unit, at + Vector3(0, middle, 0), hot, boss, world.camera)
 
@@ -377,12 +380,13 @@ const STEP_FELT := 9.0
 ## What one infected warns of (ring and globs), its heavy steps, and whether it is a boss.
 func _frame_foe(view: FighterView, rule: Dictionary) -> bool:
 	var unit = view.unit
-	if unit.state == "windup" and not unit.aims.is_empty():
-		var u := view.wound()
+	var now := view.now_of(rule)
+	if not unit.aims.is_empty() and (unit.state == "windup" or (unit.state == "rush" and str(now.get("attack", "")) == "leap")):
+		var u := view.wound() if unit.state == "windup" else 1.0
 		var i := 0
 		for at in unit.aims:
-			foe_fx.ring(at, float(rule["blast"]), u)
-			if str(rule["attack"]) == "lob" and u > FighterView.SPAT:
+			foe_fx.ring(at, float(now["blast"]), u, float(now.get("hole", 0.0)))
+			if str(now["attack"]) == "lob" and u > FighterView.SPAT:
 				foe_fx.glob(view.mouth(i), at, (u - FighterView.SPAT) / (1.0 - FighterView.SPAT), 0.2 if unit.aims.size() == 1 else 0.27)
 			i += 1
 	if sim.combat.furious(unit): # driven on by a howl, or badly hurt and mad
@@ -430,7 +434,16 @@ func _burst(event: Dictionary) -> void:
 	var at: Vector3 = event["at"]
 	var radius := float(event["radius"])
 	var near := clampf(1.3 - _far(at) / 12.0, 0.0, 1.0)
-	if str(event["look"]) == "slam":
+	if str(event["look"]) == "hook":
+		foe_fx.hook(event["from"], at)
+		if near > 0.0:
+			world.sound.feedback("hit", at)
+	elif str(event["look"]) == "leap":
+		foe_fx.stomp(at, radius)
+		world.camera_kick(0.05 * near)
+		if near > 0.0:
+			world.sound.feedback("step", at)
+	elif str(event["look"]) in ["slam", "quake"]:
 		foe_fx.stomp(at, radius)
 		world.camera_kick(0.16 * near)
 		if near > 0.0:

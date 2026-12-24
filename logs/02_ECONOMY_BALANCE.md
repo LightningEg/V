@@ -218,3 +218,12 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - Machine input rooms doubled (limit of the content check 120). A trip serves up to four places.
 - A machine alone works like half a Maker from level 1. Job skills `g_crew`, `w_haul`, `m_crew`, `t_pack`. Haulers and Gatherers carry 8 to 50, Makers count like up to 5.
 - Reckoned and seen in bot runs of 12 minutes only; late runs are not measured.
+
+## New fights (2026-12-24, `data/combat.json`)
+- **Jump at the end of a blow** (`lunge`, metres): Walker 1.2, Runner 1.4 (and 4.6 m/s instead of 3.5), Brute 1.5, Looter 1.0, Shield bearer 1.1, Howler 0.8, Brood mother 1.6.
+- **Aim ahead** (`lead`, part of the way he will walk until then): Spitter and Rammer 0.7, Leaper 0.9, Dragger 0.85.
+- **Puddles** (`stays` seconds, `burn` twice a second): Spitter 4 s and 4 damage, Spewer 4 s and 5.
+- **Rings:** Spitter 1.6 m, Spewer 1.9, Rammer 1.5, Crusher 3.4 and in turn 2.9 to 5.8.
+- **New** (health / damage / points / from minute): Stomper 88/18/3/11 (ring 3.0 m), Leaper 36/13/2/10 (ring 1.5 m), Dragger 60/8/3/16 (6 m far).
+- **Whom they go for** (constants in `sim_combat.gd`): angry for 4 s after a hit, gives up after 2.4 s without coming nearer, does not look at them again for 6 s, a nest follows 12 m out of its place, three at once on the hero.
+- `raids.packs` replaces `weight` of each kind. A wave costs as many points as before.

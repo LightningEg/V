@@ -1,7 +1,9 @@
 extends RefCounted
 ## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
 const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce"]
-const ATTACKS := ["", "lob", "slam", "grab", "burst", "howl", "charge"]
+const ATTACKS := ["", "lob", "slam", "quake", "leap", "hook", "grab", "burst", "howl", "charge"]
+## Those that come down on a place that is shown before.
+const ON_PLACE := ["lob", "slam", "quake", "leap", "hook", "burst", "howl", "charge"]
 const TOWER_LOOKS := ["shot", "shell", "fire"]
 const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0]}
 
@@ -39,13 +41,18 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
 		return "combat.enemies: walkers come from the start"
 	for id in data["enemies"]:
-		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 12], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600], "weight": [0.01, 10]})
+		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 12], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600]})
 		if bad != "":
 			return "combat.enemies.%s: %s" % [id, bad]
 		var e: Dictionary = data["enemies"][id]
 		var attack: Variant = e.get("attack", "")
-		if not e.get("name") is String or not attack is String or not ATTACKS.has(attack) or (attack in ["lob", "slam", "burst", "howl", "charge"] and not _num(e.get("blast"), 0.3, 6)) or (attack == "grab" and not _num(e.get("grabs"), 1, 100)) or not _num(e.get("shots", 1), 1, 3) or not _num(e.get("front", 1.0), 0, 1):
+		if not e.get("name") is String or not attack is String or not ATTACKS.has(attack) or (attack in ON_PLACE and not _num(e.get("blast"), 0.3, 6)) or (attack == "grab" and not _num(e.get("grabs"), 1, 100)) or not _num(e.get("shots", 1), 1, 3) or not _num(e.get("front", 1.0), 0, 1):
 			return "combat.enemies.%s: name, attack, blast, grabs, shots and front" % id
+		if not _num(e.get("lunge", 0), 0, 3) or not _num(e.get("lead", 0), 0, 1.5) or not _num(e.get("stays", 0), 0, 10) or (e.has("stays") and not _num(e.get("burn"), 1, 100)):
+			return "combat.enemies.%s: lunge, lead, stays and burn" % id
+		var turns: Variant = e.get("turns", [])
+		if not turns is Array or turns.size() > 3 or not turns.all(func(t): return _figures(t, {"blast": [0.3, 8], "reach": [0.5, 12], "windup": [0.3, 5], "recover": [0.05, 5]}) == "" and t.get("attack") in ["lob", "slam", "quake"] and _num(t.get("near", 1), 0.5, 12) and _num(t.get("shots", 1), 1, 3) and _num(t.get("lead", 0), 0, 1.5) and (t["attack"] != "quake" or (_num(t.get("hole"), 0.5, 7) and float(t["hole"]) < float(t["blast"]) - 0.5))):
+			return "combat.enemies.%s: turns" % id
 		var brood: Variant = e.get("brood")
 		if brood != null and (not brood is Dictionary or not data["enemies"].has(brood.get("kind")) or not _num(brood.get("each"), 1, 6) or not brood.get("at") is Array or brood["at"].size() > 5 or not brood["at"].all(func(part): return _num(part, 0.05, 0.95))):
 			return "combat.enemies.%s: brood" % id
@@ -68,6 +75,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	bad = _figures(data["raids"], {"first": [30, 36000], "every": [30, 36000], "every_luck": [0, 3600], "luck": [0, 0.9], "base": [1, 1000], "per_minute": [0, 100], "per_land": [0, 100], "per_land_2": [0, 10], "fresh_land": [0, 100], "fresh_seconds": [1, 36000], "most_units": [1, 100], "spawn_gap": [0.05, 10], "sight": [0.5, 30], "distance": [4, 40], "patience": [30, 3600], "bored": [20, 3600], "bored_per_point": [0, 100], "pushes": [1, 10], "push_units": [1, 100], "push_gap": [0, 120], "push_soon": [0, 120], "coins_per_point": [0, 100], "early_coins": [0, 1000], "start_ammo": [0, 500], "boss_every": [2, 100], "boss_escort": [0, 3], "boss_growth": [0, 1], "breather": [0, 600], "breather_most": [0, 3600], "pay_per_point": [0.1, 100], "pay_boss": [1, 10], "pay_again": [0, 5], "pay_here": [1, 10], "help_coins": [1, 10000], "help_per_point": [0, 100], "help_most": [0, 10], "ammo_lot": [1, 200], "ammo_coins": [1, 1000]})
 	if bad != "":
 		return "combat.raids: " + bad
+	var packs: Variant = data["raids"].get("packs")
+	if not packs is Array or not packs.all(func(p): return p is Dictionary and _num(p.get("weight"), 0.01, 10) and p.get("kinds") is Array and not p["kinds"].is_empty() and p["kinds"].all(func(k): return data["enemies"].has(k) and not bool(data["enemies"][k].get("boss", false)))) or not packs.any(func(p): return p["kinds"].size() == 1 and float(data["enemies"][p["kinds"][0]]["points"]) == 1.0 and float(data["enemies"][p["kinds"][0]]["from"]) == 0.0):
+		return "combat.raids.packs: known enemies and a weight, one of them alone for one point from the start"
 	var bands: Variant = data["raids"].get("bands")
 	if not bands is Dictionary:
 		return "combat.raids: bands"

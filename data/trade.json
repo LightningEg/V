@@ -437,7 +437,8 @@
         "looter",
         "runner",
         "bearer",
-        "spitter"
+        "spitter",
+        "leaper"
       ],
       [
         "looter",
@@ -445,7 +446,9 @@
         "bearer",
         "burster",
         "howler",
-        "spitter"
+        "spitter",
+        "dragger",
+        "stomper"
       ]
     ],
     "robs": 7.0,

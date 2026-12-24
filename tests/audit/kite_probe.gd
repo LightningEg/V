@@ -3,6 +3,8 @@ extends "res://tests/polish_fight_tests.gd"
 ## of rings and away from blows 0.2 s after they begin, "stand" does not move. A measurement, not a gate suite (logs/18).
 ## godot --headless --path . --script res://tests/audit/kite_probe.gd -- "walker;crusher;walker,runner,spitter" machete
 const SECS := 60.0
+## Mode -> what hurt him -> how much.
+var by := {}
 func _run() -> void:
 	var part := OS.get_cmdline_user_args()
 	for row in part[0].split(";"):
@@ -17,11 +19,12 @@ func _run() -> void:
 				if res[2]: cleared += 1
 				t_kill += res[3]
 			line += " | %s: dmg/run %d hits %.1f falls100hp %d/%d cleared %d/%d avg s %.0f" % [mode, dmg / runs, float(hits) / runs, falls, runs, cleared, runs, t_kill / runs]
-		print("KITE ", part[1], " ", line)
+		print("KITE ", part[1], " ", line, " || ", by)
+		by = {}
 	quit(0)
 
 func noticed(e, sim) -> bool:
-	return float(sim.combat._rule(e)["windup"]) - e.remaining >= 0.2
+	return float(sim.combat._now(e)["windup"]) - e.remaining >= 0.2
 
 func one(kinds: Array, mode: String, r: int, weapon: String) -> Array:
 	var sim := quiet()
@@ -50,28 +53,42 @@ func one(kinds: Array, mode: String, r: int, weapon: String) -> Array:
 			var tan := Vector3(-n0.z, 0, n0.x)
 			sim.hero.direction = (tan + n0 * clampf((want - d) * 1.2, -1.0, 1.0)).normalized()
 			if mode == "read":
-				# Steps out of every ring and away from a blow that is coming; about a quarter of a second to notice.
+				# Steps out of every ring (into the hole of one that has one, when that is nearer), out of puddles and away
+				# from a blow that is coming; a fifth of a second to notice.
 				var away := Vector3.ZERO
+				var marks: Array = []
 				for e in live:
+					var move: Dictionary = sim.combat._now(e)
 					if e.state == "rush" or (e.state == "windup" and not e.aims.is_empty()):
-						var blast := float(sim.combat._rule(e).get("blast", 1.0))
 						if noticed(e, sim) or e.state == "rush":
 							for at in e.aims:
-								var o := Vector3(sim.hero.position.x - at.x, 0, sim.hero.position.z - at.z)
-								if o.length() < blast + 0.7:
-									away += (o.normalized() if o.length() > 0.05 else tan) * 2.0
+								marks.append([at, float(move.get("blast", 1.0)), float(move.get("hole", 0.0))])
 					elif e.state == "windup" and noticed(e, sim):
 						var o := Vector3(sim.hero.position.x - e.position.x, 0, sim.hero.position.z - e.position.z)
-						if o.length() < 4.2:
+						if o.length() < e.reach + e.lunge + 1.0:
 							away += o.normalized()
+				for f in sim.combat.pools + sim.combat.fuses:
+					marks.append([f["at"], float(f["blast"]), 0.0])
+				for m in marks:
+					var o := Vector3(sim.hero.position.x - m[0].x, 0, sim.hero.position.z - m[0].z)
+					var far := o.length()
+					if far > m[1] + 0.5 or far < m[2] - 0.4:
+						continue
+					var out := o.normalized() if far > 0.05 else tan
+					away += (-out if m[2] > 0.0 and far - m[2] < m[1] - far else out) * 2.0
 				if away.length() > 0.05:
 					sim.hero.direction = away.normalized()
 		else:
 			sim.hero.direction = Vector3.ZERO
 		sim.hero.hp = 100
 		sim.step()
+		var last := "blow"
 		for e in sim.drain_events():
+			if e["type"] == "burst":
+				last = str(e["look"])
 			if e["type"] == "hero_hit":
+				by[mode] = by.get(mode, {})
+				by[mode][last] = int(by[mode].get(last, 0)) + int(e["damage"])
 				dmg += int(e["damage"]); hits += 1
 				if dmg >= 100: fell = 1
 	return [dmg, hits, false, SECS, fell]

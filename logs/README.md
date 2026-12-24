@@ -22,7 +22,7 @@ This folder is a curated handoff, not a raw chat transcript. Read these files in
 | [15_SANDBOX_GAMEPLAN.md](15_SANDBOX_GAMEPLAN.md) | Sandbox proposal, opening probe, interaction defects, milestones and playtest criteria. |
 | [16_OUTPOST_GAMEPLAN.md](16_OUTPOST_GAMEPLAN.md) | Current field guide, active and automatic play, production economics, proposed completion tests. |
 | [17_ART_AND_PLAY_GAMEPLAN.md](17_ART_AND_PLAY_GAMEPLAN.md) | **Review of `main` (2026-12-20):** art, beauty and gameplay findings from a rendered 120-minute run; beauty track (frame, ground, water, buildings, life, map, sound) and gameplay track (finds, peaceful road, hero mid-game, winter, phone). A proposal until the owner answers its §6 |
-| [18_ROAD_TO_THE_SECOND_CITY.md](18_ROAD_TO_THE_SECOND_CITY.md) | **Newest gameplan (2026-12-24), a proposal:** fights that make the player move (measured), squads to send, what each tier gives, a boss at the pass, a second city. Waits for the owner's answers in its §10 |
+| [18_ROAD_TO_THE_SECOND_CITY.md](18_ROAD_TO_THE_SECOND_CITY.md) | **Newest gameplan (2026-12-24), approved:** fights that make the player move (step 1, built), squads to send, what each tier gives, a boss at the pass, a second city close to home. Order of work in §8, how it is made in code in §11 |
 
 ## Which source wins?
 **Design (2026-12-08 on):** owner's latest message → [13_R1_EXECUTION_PLAN.md](13_R1_EXECUTION_PLAN.md) → [`design/outpost_pack/OUTPOST_MASTER.md`](../design/outpost_pack/OUTPOST_MASTER.md) Part A → everything else here. Files 10–12 and older design docs are superseded where they disagree.

@@ -183,28 +183,28 @@ func spawn_point() -> Vector3:
 	var p := _spawn_point(side)
 	return p if p.is_finite() else sim.settlement.HQ + SIDES[side] * 20.0
 
-## Kinds for so many points, mixed by the time played. Same seed, same attack.
+## Who comes for so many points, by the time played: small packs whose members help each other (raids.packs), until
+## the points are used up. Same seed, same attack.
 func party(points: int, minutes: float) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([sim.seed_value, count, "party"])
-	var kinds: Array = cfg["enemies"].keys().filter(func(k): return minutes >= float(cfg["enemies"][k]["from"]) and not bool(cfg["enemies"][k].get("boss", false)))
+	var packs: Array = []
+	for pack in rules()["packs"]:
+		if pack["kinds"].all(func(k): return minutes >= float(cfg["enemies"][k]["from"])):
+			packs.append([pack["kinds"], float(pack["weight"]), pack["kinds"].reduce(func(sum, k): return sum + int(cfg["enemies"][k]["points"]), 0)])
 	var out: Array = []
 	var boss := boss_of(count)
 	var left := points if boss == "" else int(float(points) * float(rules()["boss_escort"]))
 	while left > 0 and out.size() < int(rules()["most_units"]):
-		var total := 0.0
-		for k in kinds:
-			if int(cfg["enemies"][k]["points"]) <= left:
-				total += float(cfg["enemies"][k]["weight"])
-		var pick := rng.randf() * total
-		for k in kinds:
-			if int(cfg["enemies"][k]["points"]) > left:
-				continue
-			pick -= float(cfg["enemies"][k]["weight"])
-			if pick <= 0.0:
-				out.append(k)
-				left -= int(cfg["enemies"][k]["points"])
+		packs = packs.filter(func(pack): return pack[2] <= left)
+		var pick: float = rng.randf() * packs.reduce(func(sum, pack): return sum + pack[1], 0.0)
+		for pack in packs:
+			pick -= pack[1]
+			if pick <= 0.0 or pack == packs[-1]:
+				out += pack[0]
+				left -= pack[2]
 				break
+	out = out.slice(0, int(rules()["most_units"]))
 	if boss != "":
 		out.insert(out.size() / 2, boss)
 	return out

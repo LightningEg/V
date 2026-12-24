@@ -52,6 +52,10 @@ var _lying := 0.0
 var lies_for := 20.0
 # Infected with a special blow (foe_pose.gd): "lob", "slam" or "".
 var _special := ""
+const SPECIALS := ["lob", "slam", "quake", "leap", "hook", "burst", "howl", "charge"]
+## How high a Leaper is in the air, followed so that it lands softly.
+const LEAPS := 1.35
+var _high := 0.0
 var _part := 0.0
 var _up := 0.0
 var _press := 0.0
@@ -114,6 +118,10 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 		_let_go(delta)
 		position += _slide * delta
 		_slide *= exp(-delta * 5.0)
+		if _high > 0.0: # struck down in the air
+			var drop := minf(_high, delta * 6.0)
+			_high -= drop
+			position.y -= drop
 		if figure != null and _slide.length_squared() > 0.04:
 			rotation.y = lerp_angle(rotation.y, atan2(-_slide.x, -_slide.z), 1.0 - exp(-delta * 20.0))
 		if fallen > lies() - 0.5:
@@ -123,6 +131,8 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 			figure.spot_under(smoothstep(0.1, 0.4, fallen), minf(sunk, 0.98), -position.y)
 		return
 	position = _from.lerp(_to, clampf(part, 0.0, 1.0))
+	if _high > 0.0 or (unit.state == "rush" and unit.flight > 0.0):
+		_frame_leap(delta)
 	if figure == null:
 		return
 	var speed := Vector2(_to.x - _from.x, _to.z - _from.z).length() / 0.1
@@ -166,6 +176,21 @@ func frame(tick: int, part: float, delta: float, rule: Dictionary) -> void:
 		figure.play(_busy_with, figure.player.speed_scale)
 	else:
 		_play_idle()
+
+## What it does now: one of a boss's blows, or its own row in data/combat.json.
+func now_of(rule: Dictionary) -> Dictionary:
+	return unit.move if not guard and not unit.move.is_empty() else rule
+
+## Its arc through the air.
+func _frame_leap(delta: float) -> void:
+	var up := 0.0
+	if unit.state == "rush" and unit.flight > 0.0:
+		var t := clampf(1.0 - (unit.remaining + (1.0 - _part) * 0.1) / unit.flight, 0.0, 1.0)
+		up = 4.0 * LEAPS * t * (1.0 - t)
+	_high = lerpf(_high, up, 1.0 - exp(-delta * 28.0))
+	if up == 0.0 and _high < 0.02:
+		_high = 0.0
+	position.y += _high
 
 func _backward() -> bool:
 	return Vector2(_to.x - _from.x, _to.z - _from.z).dot(Vector2(unit.facing.x, unit.facing.z)) < -0.01
@@ -360,6 +385,40 @@ func _pose_foe(delta: float) -> void:
 				bow = (0.45 + 0.08 * sin(since * 5.0)) * k
 				nod = 0.5 * k
 				press = 0.05 * k
+		elif _special == "leap":
+			if unit.state == "rush": # stretched out, claws first
+				bow = 0.75
+				nod = -0.45
+				arms = 0.85
+				down = 0.45
+				quick = 30.0
+				_blow_time = _blow_windup * 0.999
+			elif since < 0.0:
+				# Goes down on its haunches and quivers.
+				var k := smoothstep(0.0, 0.45, u)
+				bow = 0.5 * k
+				nod = -0.5 * k
+				press = (0.2 + 0.015 * sin(_blow_time * 50.0)) * k
+			else:
+				var k := 1.0 - smoothstep(0.1, 0.7, since)
+				bow = 0.55 * k
+				arms = 0.5 * k
+				down = 1.0
+				press = 0.18 * k
+				quick = 26.0
+		elif _special == "hook":
+			if since < 0.0:
+				# Leans back and swings the hook over its head.
+				var k := smoothstep(0.0, 0.5, u)
+				bow = (-0.32 + 0.06 * sin(_blow_time * 16.0)) * k
+				arms = k
+				down = 0.06 + 0.06 * sin(_blow_time * 16.0)
+			else: # throws it, and hauls
+				var k := 1.0 - smoothstep(0.5, 1.2, since)
+				arms = k
+				down = 0.62
+				bow = lerpf(0.6, -0.25, smoothstep(0.12, 0.45, since)) * k
+				quick = 30.0
 		else:
 			arms = 1.0
 			if u < DROPS:
@@ -435,7 +494,7 @@ func _step(tick: int, rule: Dictionary) -> void:
 		FoeLook.sack(figure, _laden)
 	if unit.state != _state:
 		if unit.state == "windup":
-			_blow(rule)
+			_blow(now_of(rule))
 		elif _state == "windup" and unit.state not in ["recover", "rush"]: # stopped by a heavy hit
 			_blow_time = -1.0
 			figure.arms().stop()
@@ -448,7 +507,7 @@ func _blow(rule: Dictionary) -> void:
 	_blow_recover = maxf(0.12, float(rule.get("recover", 0.8)))
 	_busy_left = 0.0
 	_mouths = []
-	_special = str(rule.get("attack", "")) if not guard and str(rule.get("attack", "")) in ["lob", "slam", "burst", "howl", "charge"] else ""
+	_special = str(rule.get("attack", "")) if not guard and str(rule.get("attack", "")) in SPECIALS else ""
 	if _special != "":
 		return
 	var arms = figure.arms()
@@ -458,7 +517,7 @@ func _blow(rule: Dictionary) -> void:
 	arms.strike(clip, unit.remaining, float(rule.get("recover", 0.8)), back, 0.0 if clip == "attack_ranged" else (-0.7 if back else 0.7))
 
 func _play_walk(backward: bool) -> void:
-	if guard or unit.kind in ["runner", "looter", "burster"] or unit.state == "rush":
+	if guard or unit.kind in ["runner", "looter", "burster", "leaper"] or unit.state == "rush":
 		var way: Array = figure.locomotion(_pace, false)
 		figure.play(way[0], -way[1] if backward else way[1])
 	else:

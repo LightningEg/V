@@ -116,6 +116,8 @@ func _dance(moves: bool) -> int:
 		if e != sim.nests.nests[0]["enemies"][0]:
 			e.damage(1000)
 	var u = sim.nests.nests[0]["enemies"][0]
+	u.kind = "walker" # whoever lives there
+	u.configure(u.id, sim.combat.cfg["enemies"]["walker"], c)
 	u.max_hp = 4000
 	u.hp = 4000
 	u.position = c
@@ -131,7 +133,7 @@ func _dance(moves: bool) -> int:
 		lost += maxi(0, before - sim.hero.hp)
 		sim.hero.hp = 100
 		if moves:
-			var want := 2.1 if u.state == "windup" else 1.2
+			var want := 3.0 if u.state == "windup" else 1.2 # out of the reach of its lunge
 			var away: Vector3 = sim.hero.position - u.position
 			away = away.normalized() if away.length() > 0.01 else Vector3.RIGHT
 			sim.hero.position = sim.hero.position.move_toward(u.position + away * want, 4.0 * 0.1)

@@ -20,6 +20,9 @@ var attack_cooldown := 0.0
 var attack_move_factor := 0.7
 ## Knocked out or just getting up (sim_combat.gd): he does not move whatever the stick says.
 var down := false
+## A Dragger's hook has him: he slides to this place whatever the stick says (INF = free).
+const DRAG_SPEED := 13.0
+var dragged := Vector3.INF
 ## Desired planar direction (length <= 1), already combining manual and guided input.
 var direction := Vector3.ZERO
 ## Guided walk: waypoints followed exactly when there is no manual input.
@@ -50,6 +53,7 @@ func face(toward: Vector3) -> void:
 ## Struck down where he stands.
 func fall() -> void:
 	down = true
+	dragged = Vector3.INF
 	velocity = Vector3.ZERO
 	route.clear()
 	attack_phase = "idle"
@@ -57,6 +61,7 @@ func fall() -> void:
 
 func reset() -> void:
 	down = false
+	dragged = Vector3.INF
 	position = spawn
 	velocity = Vector3.ZERO
 	direction = Vector3.ZERO
@@ -68,12 +73,27 @@ func reset() -> void:
 func teleport(point: Vector3) -> void:
 	position = point
 	velocity = Vector3.ZERO
+	dragged = Vector3.INF
+
+func _slide(delta: float, colliders: Array) -> void:
+	var before := position
+	var way := Vector3(dragged.x - position.x, 0, dragged.z - position.z)
+	for i in 4: # in small steps, so that nothing thin is jumped over
+		position = _resolve(position + way.limit_length(DRAG_SPEED * delta) * 0.25, colliders)
+	velocity = Vector3((position.x - before.x) / delta, 0, (position.z - before.z) / delta)
+	route.clear()
+	# There, or held by a wall.
+	if way.length() <= DRAG_SPEED * delta + 0.05 or position.distance_to(before) < 0.3 * DRAG_SPEED * delta:
+		dragged = Vector3.INF
 
 ## One fixed step. Axes move separately so the hero slides along walls.
 func step(delta: float, colliders: Array) -> void:
 	if down:
 		velocity = Vector3.ZERO
 		route.clear()
+		return
+	if dragged.is_finite():
+		_slide(delta, colliders)
 		return
 	var before := position
 	var dir := Vector3(direction.x, 0, direction.z).limit_length(1.0)

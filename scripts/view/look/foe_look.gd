@@ -30,6 +30,8 @@ const EMBER_DEEP := Color(0.72, 0.2, 0.05, 0.35)
 const BONE := Color("#e3d8bd")
 const EGG := Color(0.93, 0.5, 0.72, 0.45)
 const WOOD := Color("#8a6238")
+const FROG := Color("#2f8f8a")
+const CHAIN := Color("#8d959a")
 static var _made: Dictionary = {}
 
 static func material() -> ShaderMaterial:
@@ -79,6 +81,17 @@ static func dress(figure, kind: String) -> void:
 			figure.dress("eggs", "chest", _mesh("eggs", _eggs), m)
 			figure.dress("womb", "spine", _mesh("womb", _womb), m)
 			figure.dress("crest", "head", _mesh("crest", _crest), m)
+		"stomper":
+			for side in ["l", "r"]:
+				figure.dress("boot_" + side, "lowerleg." + side, _mesh("boot", _boot), m)
+			figure.dress("yoke", "chest", _mesh("yoke", _yoke), m)
+		"leaper":
+			figure.dress("fin", "chest", _mesh("fin", _fin), m)
+			figure.dress("eyes", "head", _mesh("frog", _frog), m)
+		"dragger":
+			figure.dress("coil", "chest", _mesh("coil", _coil), m)
+			figure.dress("claw", "lowerarm.r", _mesh("claw", _claw), m)
+			figure.dress("visor", "head", _mesh("visor", _visor), m)
 
 static func sack(figure, full: bool) -> void:
 	figure.dress("sack", "chest", _mesh("sack_full", _full) if full else _mesh("sack_empty", _empty), material())
@@ -272,3 +285,50 @@ static func _crest(k: MeshKit) -> void:
 		k.cylinder(Transform3D(Basis(Vector3.BACK, row[2]), Vector3(row[0], row[1], -0.02)), 0.05, 0.01, row[3], Color("#f1b9d2"), 5)
 	for sx in [-1.0, 1.0]:
 		k.block(Vector3(sx * 0.09, 0.16, 0.2), Vector3(0.09, 0.07, 0.04), Color(1.0, 0.85, 0.3, 0.0))
+
+## Two blocks of stone and iron for feet: what it stamps with (+Y runs down the leg).
+static func _boot(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.14, 0)), 0.14, 0.2, 0.24, IRON, 7)
+	k.block(Vector3(0, 0.3, 0.05), Vector3(0.4, 0.18, 0.5), ROCK)
+	k.block(Vector3(0, 0.38, 0.05), Vector3(0.46, 0.07, 0.56), RUST)
+	k.block(Vector3(0, 0.24, 0.29), Vector3(0.3, 0.1, 0.08), STRIPE)
+
+static func _yoke(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.14, -0.1), Vector3(0.42, 0.26, 0.3), Color("#8a5a3a"), 8, 5)
+	k.box(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, 0.2, -0.06)), Vector3(0.13, 0.98, 0.13), WOOD)
+	for sx in [-1.0, 1.0]:
+		k.block(Vector3(sx * 0.46, 0.2, -0.06), Vector3(0.12, 0.2, 0.2), IRON)
+		k.cylinder(Transform3D(Basis(), Vector3(sx * 0.46, 0.0, -0.06)), 0.05, 0.13, 0.24, ROCK, 6) # stones hang from it
+
+## A row of fins down the back and two great eyes: a frog that jumps.
+static func _fin(k: MeshKit) -> void:
+	for i in 4:
+		k.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.75), Vector3(0, 0.3 - 0.17 * i, -0.24)), 0.1, 0.01, 0.44 - 0.06 * i, FROG.lightened(0.06 * i), 4)
+	for sx in [-1.0, 1.0]:
+		k.cylinder(Transform3D(Basis(Vector3.BACK, -sx * 1.1) * Basis(Vector3.RIGHT, -0.5), Vector3(sx * 0.26, 0.16, -0.12)), 0.09, 0.01, 0.36, FROG, 4)
+
+static func _frog(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.13, 0.05), Vector3(0.27, 0.17, 0.26), FROG, 8, 4)
+	k.block(Vector3(0, 0.05, 0.28), Vector3(0.36, 0.04, 0.06), Color("#123836"))
+	for sx in [-1.0, 1.0]:
+		ball(k, Vector3(sx * 0.15, 0.3, 0.12), Vector3.ONE * 0.12, Color(1.0, 0.86, 0.2, 0.0), 7, 5)
+		k.block(Vector3(sx * 0.155, 0.31, 0.235), Vector3(0.05, 0.11, 0.02), Color("#1d1a18"))
+
+## Chain round the chest, a hook for a hand and a welder's mask.
+static func _coil(k: MeshKit) -> void:
+	for row in [[0.12, 0.35, 0.18], [-0.02, 0.38, -0.12], [-0.16, 0.36, 0.1]]:
+		k.cylinder(Transform3D(Basis(Vector3.BACK, row[2]), Vector3(0, row[0], 0.0)), row[1], row[1], 0.075, CHAIN if row[2] > 0.0 else CHAIN.darkened(0.22), 9)
+	k.box(Transform3D(Basis(Vector3.BACK, -0.7), Vector3(0, 0.02, 0.32)), Vector3(0.11, 0.62, 0.06), CHAIN.darkened(0.1))
+	k.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.0, -0.4)), 0.24, 0.24, 0.16, RUST, 8)
+
+static func _claw(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.22, 0)), 0.1, 0.13, 0.14, IRON, 7)
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.42, 0)), 0.05, 0.05, 0.34, CHAIN, 6)
+	k.cylinder(Transform3D(Basis(Vector3.RIGHT, 1.0), Vector3(0, 0.62, 0.12)), 0.055, 0.055, 0.3, CHAIN, 6)
+	k.cylinder(Transform3D(Basis(Vector3.RIGHT, 2.5), Vector3(0, 0.58, 0.3)), 0.055, 0.005, 0.3, Color("#d7dde0"), 6)
+
+static func _visor(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.21, -0.02)), 0.24, 0.21, 0.26, Color("#4b3a63"), 8)
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, 0.12, 0.21)), Vector3(0.36, 0.3, 0.07), IRON)
+	k.block(Vector3(0, 0.17, 0.255), Vector3(0.26, 0.06, 0.03), Color(0.55, 0.9, 1.0, 0.0))
+	k.cylinder(Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.16, 0.4, -0.04)), 0.05, 0.01, 0.22, RUST, 5)
