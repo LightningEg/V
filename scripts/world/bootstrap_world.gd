@@ -590,18 +590,54 @@ func _ready() -> void:
 	rhythm.reset(self)
 	autosave_enabled=DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-autosave")
 	if autosave_enabled:
+		# A new town begins at once; everything else begins on the first page.
+		var first_page: bool=not get_tree().has_meta("title_off")
+		get_tree().remove_meta("title_off")
 		var staged:=Save.read_best(save_path,config)
 		if not staged.is_empty():
 			_restore_session(staged)
+			if first_page:
+				show_title(true)
 		elif Save.has_checkpoint_files(save_path):
 			save_blocked=true
 			save_status="Not saved: the old run does not open"
 			world_hq.ask_broken()
 		else:
 			_save_if_enabled(true)
-			if wants_intro_guide():
+			if first_page:
+				show_title(false)
+			elif wants_intro_guide():
 				open_guide(true)
 	_update_hud()
+
+const TitlePage=preload("res://scripts/ui/title_page.gd")
+var title_page: TitlePage
+func show_title(saved: bool) -> void:
+	if not paused_game:
+		toggle_pause()
+	hud.hide()
+	title_page=TitlePage.new(self,saved)
+	add_child(title_page)
+	title_page.go.connect(func():
+		close_title()
+		if not saved and wants_intro_guide():
+			open_guide(true))
+	title_page.new_town.connect(world_hq.ask_restart)
+	title_page.sound.connect(func(): hud.sound_command.emit())
+	title_page.display.connect(func(): hud.display_command.emit())
+	title_page.text.connect(func(): hud.text_command.emit())
+	title_page.help.connect(open_guide)
+
+func close_title() -> void:
+	if title_page==null:
+		return
+	title_page.hide()
+	title_page.queue_free()
+	title_page=null
+	hud.show()
+	if paused_game:
+		toggle_pause()
+	_update_camera()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not boot_ok or not event is InputEventKey:
@@ -1741,7 +1777,9 @@ func _highlight(targets: Array) -> void:
 ## delta < 0 settles the camera at once (loads, teleports, build mode); per-frame calls ease.
 func _update_camera(delta: float = -1.0) -> void:
 	world_map.update_camera(self, delta)
-	if world_hq != null:
+	if title_page != null:
+		title_page.aim(camera)
+	elif world_hq != null:
 		world_hq.aim(camera)
 	if _kick > 0.0:
 		_kick = maxf(0.0, _kick - maxf(delta, 0.0) * 0.6)
@@ -3834,6 +3872,7 @@ func open_guide(intro: bool=false) -> bool:
 
 func close_guide() -> void:
 	if not guide_open:
+		close_title() # no guide, but the first page: go in
 		return
 	guide_open=false
 	if _guide!=null:
