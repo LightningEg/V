@@ -243,3 +243,12 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - 6000 health, 40 damage. Shell: a fifth goes through, heals 15 a second, 3 heavy blows at least 0.5 s apart, open for 12 s.
 - Holes: 7.5 m left and right, one infected of level 3 every 5 s each, at most 8. Somebody within 1.9 m keeps one shut.
 - Wakes at 7 m. Whole again 6 s after everybody has left.
+
+## Saltmarsh and powder (2026-12-24, `data/cities.json`, all reckoned, none tried)
+- **Founding takes** 3 Pioneers, 20 wood, 16 scrap, 40 planks, 6 tools, 4 steel, 16 food, 8 water, 12 bread, 3 clothes, 5 fuel. All of it stands in the new city's stores.
+- **Books:** a page every 10 s, averages over 3 days, whole units, never more than the stores hold.
+- **Convoy:** 40 units a load (+ the skill `p_cart`), 3 m/s on the road, 8 s in the gorge, 6 s standing at HQ, 30 s on the other side. It leaves with at least 8. It stops sending a good once the other city has a sixth of its storage of it, at least 40.
+- **Kept back at first:** the valley 40 planks, 10 steel, 20 fuel.
+- **Powder:** 2 sulphur + 1 fuel make 2 powder in 16 s of work. A Sulphur pit runs by itself: 1 sulphur in 10 s of work.
+- **Grenades** (`combat.json` `launcher`): 62 damage in 2.3 m, reach 8 m, 1 powder a throw, 1.8 s from throw to throw. **Mortar tower:** 120 / 170 / 240 damage every 5.0 / 4.6 / 4.2 s, reach 17 / 19 / 21 m, not closer than 4 m.
+- **Mines** (`combat.json` `powder.mine`): 130 damage in 2.6 m, one laid every 6 quiet seconds for 1 powder, as long as more than 6 powder are left.

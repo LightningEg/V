@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**Steps 1 to 4 (§3 to §6) are built, step 5 is under way.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
+**All five steps (§3 to §7) are built. Steps 2 to 5 have never been run, step 1 not since its last corrections.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -159,6 +159,8 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 **Done when:** the machete alone never wins; a bot with mark II and six Guards wins at least 7 of 10; without Guards at most 1 of 10.
 
 ## 7. The second city: Saltmarsh
+**Built 2026-12-24, never run.** What differs from the plan: Guards do not ride along with the convoy and nothing attacks it; mines come with a skill of the Powder branch, not as an item.
+
 **Three Pioneers and a cart of goods go through the pass and found a harbour town.** It lies right behind the pass, close to home (owner). You walk there; no loading screen, no second game. The same building rules, a different problem:
 
 | | The valley | Saltmarsh |
@@ -195,11 +197,11 @@ Each step can be played on its own. The owner tests once, at the end (2026-12-24
 | **2. Squads** *(built)* | Send, scout, clear, fetch, come home; stripes | Gives the rim a purpose and trains the team |
 | **3. Tiers** *(built)* | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
 | **4. The Warden** *(built)* | The boss, his shell, the holes, the gate | Puts 1, 2 and 3 to the test together |
-| **5. Saltmarsh** | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
+| **5. Saltmarsh** *(built, never run)* | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
 
 **Biggest risks**
 - **The phone.** No speed has been measured on one. Step 1 changes how much happens in a fight, so measure it there.
-- **Tests.** The gate is red on `main` and testing was put off to the end. Each step adds rules on top. Bring it back to green before step 5 at the latest, because that step changes saves.
+- **Tests.** The gate is red on `main` and testing was put off to the end. Each step adds rules on top. Step 5 changed how a run is saved, so the save tests come first in the round at the end.
 - **Screens.** Squads, tiers and convoys all want buttons. Rule: no new button at the bottom. Squads live on the Map, tiers and Masters in People, convoys in Trade.
 
 **Left out on purpose:** decorations (owner); prizes from wave bosses (owner); unlocks from run to run, events with choices and music, which were in the review and got no answer. They can come later without changing this plan.
@@ -223,3 +225,22 @@ Chosen by the assistant, open for change: all names and numbers, Masters, the tr
 
 ## 10. Questions for the owner
 Both answered on 2026-12-24: the city you are not in runs by its books, safe and without growing; the fight is built. Nothing open.
+
+## 11. The blueprint in code
+**One save, two towns, one of them asleep.** A whole town was already one saved record, and loading a save already builds every picture from it. So a city that is away *is* a saved record, packed into a few bytes, plus a small book of its stores. Nothing of it exists in the running game: no people, no pictures, no steps.
+
+| Piece | Where | What it does |
+|---|---|---|
+| Which city this is | `sim_land.gd` `city` ("" = the valley) | Lands, what grows, where the pass lies, what cannot be built. Saved with the land |
+| The other city | `sim_cities.gd` | Packed record, its books, what each side keeps back, the convoy. Optional save field `cities` |
+| Founding | `sim_cities.found()` | Three Pioneers and the goods leave; a fresh town with its own land is made and packed |
+| Crossing | `world_cities.gd` | Dark for a moment: this town becomes a record (checked before anything is given up), the hero's things move over, the books are entered, the other record is loaded like a save |
+| Books | `sim_cities.step()` | Every ten seconds: homes eat, machines turn what is there into what they made on average in the last three days. Whole units only, never more than fits |
+| Convoy | `sim_cities.step()` | One cart on the real road to the pass. In the city you are in you see it; beyond the pass it is a few seconds and the books |
+
+- **What goes with the hero:** health, weapons, what he wears and carries, skills, coins, the time of day, the town's tier and plans.
+- **What stays:** people, Guards, stores, buildings, nests, attacks to come, villages.
+- **Nothing is made or lost at the pass:** what finds no room stays on the cart.
+- **If the other town cannot be read**, nobody goes anywhere and this town plays on.
+
+The old hidden army, expeditions and frontier code stays in for now: taking it out touches old saves and forty checks, and that is for the round when the tests may run again.

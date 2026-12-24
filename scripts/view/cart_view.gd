@@ -5,6 +5,8 @@ const Art = preload("res://scripts/view/field_art.gd")
 const WOOD := Color("#8b6e49")
 const DARK := Color("#4b4540")
 const CRATE := Color("#b89a63")
+const CLOTH := Color("#e9dcc0")
+const CONVOY := "convoy"
 var _views: Dictionary = {}
 var _tick := -1
 
@@ -24,6 +26,28 @@ func refresh(sim, delta: float, part := 1.0) -> void:
 		if not _views.has(id):
 			_views[id] = _build(id, sim.carts.carts[id]["position"])
 		_move(_views[id], sim.carts.carts[id], delta, part, step)
+
+## One cart that belongs to no Drop point: the convoy (world_cities.gd). `cart`: {position, load}, {} = out of sight.
+func follow(cart: Dictionary, tick: int, delta: float, part: float) -> void:
+	if cart.is_empty():
+		clear()
+		return
+	var step := tick != _tick
+	_tick = tick
+	if not _views.has(CONVOY):
+		_views[CONVOY] = _build(CONVOY, cart["position"])
+		_canvas(_views[CONVOY]["node"])
+	_move(_views[CONVOY], cart, delta, part, step)
+
+## Longer than a Drop point's cart, with a cloth over it: known from far away.
+func _canvas(node: Node3D) -> void:
+	node.scale = Vector3.ONE * 1.35
+	for z in [-0.4, 0.0, 0.4]:
+		for side in [-1.0, 1.0]:
+			Art.box(node, "Hoop", Vector3(0.04, 0.5, 0.04), Vector3(side * 0.31, 0.86, z), DARK)
+	Art.box(node, "Cloth", Vector3(0.74, 0.06, 1.0), Vector3(0, 1.13, 0), CLOTH)
+	for side in [-1.0, 1.0]:
+		Art.box(node, "Hem", Vector3(0.05, 0.16, 1.0), Vector3(side * 0.36, 1.04, 0), CLOTH)
 
 func clear() -> void:
 	for id in _views:

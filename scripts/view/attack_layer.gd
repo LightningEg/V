@@ -45,6 +45,11 @@ const STANCES := {
 		"wound": [-0.14, -0.04, 0.24, 0.0, 0.0, 0.32, -0.4, 0.08],
 		"hit": [-0.14, -0.04, 0.24, 0.0, 0.0, 0.32, -0.4, 0.08],
 		"after": [-0.14, 0.02, 0.06, 0.0, 22.0, 0.32, -0.6, -0.12]},
+	"launcher": {"draw": 0.8, "hold": 0.35,
+		"carry": [-0.2, -0.34, 0.2, 46.0, 14.0, 0.36, 0.0, 0.0],
+		"wound": [-0.14, -0.06, 0.24, 0.0, 26.0, 0.36, -0.4, -0.06],
+		"hit": [-0.14, -0.06, 0.24, 0.0, 26.0, 0.36, -0.4, -0.06],
+		"after": [-0.14, -0.02, 0.08, 0.0, 44.0, 0.36, -0.55, -0.16]},
 }
 const REACH_EASE := 8.0
 ## Standing for a picture (the Gear sheet): the weapon upright beside the hero, all of it to be seen.
@@ -53,6 +58,7 @@ const UPRIGHT := {
 	"sniper": [-0.24, -0.42, 0.24, 35.0, 74.0, 0.42, 0.0, 0.0],
 	"rifle": [-0.2, -0.36, 0.24, 42.0, 62.0, 0.36, 0.0, 0.0],
 	"shotgun": [-0.18, -0.34, 0.24, 48.0, 48.0, 0.32, 0.0, 0.0],
+	"launcher": [-0.18, -0.34, 0.24, 48.0, 48.0, 0.36, 0.0, 0.0],
 }
 var for_picture := false
 ## The shooting clip aims 28 degrees to the side of where the feet point; half of what puts it straight.

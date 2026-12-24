@@ -65,7 +65,7 @@ static func sim_hero_distance(world) -> float:
 
 ## Teaching runs until every step is done, or the town reaches Settlers.
 func active(world) -> bool:
-	if world.get("free_play") == true:
+	if world.get("free_play") == true or world.sim.settlement.land.city != "": # whoever founds a second town knows how
 		return false
 	return done.size() < STEPS.size() and str(world.sim.housing.settlement_tier) == "survivors"
 

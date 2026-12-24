@@ -14,7 +14,7 @@ signal open_stock(good: String)
 signal open_gear()
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer", "powder"]
 ## With more tabs than this only the open one says its name.
 const NAMED := 5
 const LOOK := {
@@ -25,6 +25,7 @@ const LOOK := {
 	"town": {"name": "Town", "icon": "house", "color": Color("#c3a5f7")},
 	"command": {"name": "Command", "icon": "flag", "color": Color("#f2cf5b")},
 	"engineer": {"name": "Engineer", "icon": "cog", "color": Color("#86d6cb")},
+	"powder": {"name": "Powder", "icon": "flame", "color": Color("#ffd84d")},
 }
 const ROWS := 4
 const GUTTER := 0.0

@@ -42,6 +42,9 @@ const SCRIPTS := {
 	"guard_tower": preload("res://scripts/view/look/buildings/guard_tower.gd"),
 	"fire_tower": preload("res://scripts/view/look/buildings/fire_tower.gd"),
 	"cannon_tower": preload("res://scripts/view/look/buildings/cannon_tower.gd"),
+	"mortar_tower": preload("res://scripts/view/look/buildings/mortar_tower.gd"),
+	"sulphur_pit": preload("res://scripts/view/look/buildings/sulphur_pit.gd"),
+	"powder_mill": preload("res://scripts/view/look/buildings/powder_mill.gd"),
 	"sawmill": preload("res://scripts/view/look/buildings/sawmill.gd"),
 	"house": preload("res://scripts/view/look/buildings/house.gd"),
 	"shelter": preload("res://scripts/view/look/buildings/shelter.gd"),
@@ -70,7 +73,7 @@ static func plot(cells: Vector2i) -> Vector2:
 
 ## Towers stand on the wall: each is drawn on a bastion of its wall's material ("base"), a little smaller than when it
 ## was a building of its own. How much smaller, and the plot its script was drawn for.
-const ON_BASTION := {"guard_tower": [0.8, Vector2i(1, 1)], "fire_tower": [0.86, Vector2i(1, 1)], "cannon_tower": [0.48, Vector2i(2, 2)]}
+const ON_BASTION := {"guard_tower": [0.8, Vector2i(1, 1)], "fire_tower": [0.86, Vector2i(1, 1)], "cannon_tower": [0.48, Vector2i(2, 2)], "mortar_tower": [0.48, Vector2i(2, 2)]}
 
 static func made(kind: String, level: int, cells: Vector2i, base: int = 0) -> Dictionary:
 	base = clampi(base, 1, 3) if ON_BASTION.has(kind) else 0

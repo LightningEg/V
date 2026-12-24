@@ -116,6 +116,8 @@ func _judge(id: String, crew: Array) -> Dictionary:
 func problem(id: String, guards: int) -> String:
 	if not _places.has(id):
 		return "Unknown place."
+	if sim.settlement.land.city != "":
+		return "Only from home."
 	if active():
 		return "Guards are away."
 	if nests_missing(id) > 0:

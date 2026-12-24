@@ -11,11 +11,13 @@ const DROPS := {"colour": Color(0.55, 0.80, 0.95, 0.9), "amount": 6, "size": 0.0
 const STONE := {"colour": Color(0.66, 0.65, 0.62, 1.0), "amount": 8, "size": 0.07, "speed": 1.6, "life": 0.7, "gravity": Vector3(0, -4.5, 0), "spread": 50.0, "top": false}
 const LEAVES := {"colour": Color(0.62, 0.78, 0.38, 1.0), "amount": 5, "size": 0.07, "speed": 0.9, "life": 1.0, "gravity": Vector3(0, -1.5, 0), "spread": 50.0, "top": false}
 const THREAD := {"colour": Color(0.93, 0.89, 0.78, 1.0), "amount": 5, "size": 0.05, "speed": 0.8, "life": 1.0, "gravity": Vector3(0, -1.2, 0), "spread": 60.0, "top": false}
+const FUMES := {"colour": Color(0.93, 0.87, 0.45, 0.5), "amount": 9, "size": 0.36, "speed": 0.7, "life": 2.6, "gravity": Vector3(0.2, 0.2, 0.0), "spread": 16.0, "top": true}
 const LOOKS := {
 	"kiln": DARK_SMOKE, "smelter": DARK_SMOKE, "brickworks": DARK_SMOKE, "bakery": SMOKE,
 	"sawmill": CHIPS, "workshop": SPARKS, "gunsmith": SPARKS, "ammo_bench": SPARKS, "electronics_lab": SPARKS,
 	"well": DROPS, "quarry": STONE, "farm": LEAVES, "herb_garden": LEAVES, "flax_field": LEAVES,
 	"loom": THREAD, "tailor": THREAD, "lumber_yard": CHIPS, "scrap_yard": SPARKS,
+	"sulphur_pit": FUMES, "powder_mill": SMOKE,
 }
 
 static func update(group: Node, kind: String, rect: Rect2, door: Vector3, height: float, working: bool, hero: Vector3, picture: Array = []) -> void:

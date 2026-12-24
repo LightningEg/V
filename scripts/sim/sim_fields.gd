@@ -76,7 +76,7 @@ func generate(seed_value: int) -> void:
 			_scatter(rng, [section], kind, int(land.mix(section).get(kind, 0)), "n")
 	# A few of each beside HQ, wherever they fell: something is in reach whatever land lies there.
 	for kind in KINDS:
-		_scatter(rng, land.BESIDE_HQ, kind, int(cfg[kind].get("beside", 0)), "n")
+		_scatter(rng, land.BESIDE_HQ, kind, land.beside(kind, int(cfg[kind].get("beside", 0))), "n")
 	revision += 1
 	generate_valley(seed_value)
 
@@ -112,6 +112,8 @@ var _groups := 0
 func _scatter(rng: RandomNumberGenerator, sections: Array, kind: String, worth: int, tag: String) -> int:
 	if worth <= 0:
 		return 0
+	if sections.is_empty(): # a city beyond the pass has no such land
+		return worth
 	var used := _used()
 	while worth > 0:
 		var luck := rng.randf()

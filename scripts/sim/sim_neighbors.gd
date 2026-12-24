@@ -120,6 +120,8 @@ func stop_name(id: String) -> String:
 ## `land`: the land of the run (null = land 0). They stay on the lands the valley had before it grew: beyond those it is
 ## no place to live, and an older game finds them where they were.
 static func choose_sections(neighbor_data: Dictionary, seed_value: int, land = null) -> Dictionary:
+	if land != null and land.city != "": # nobody lives beyond the pass
+		return {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "neighbors"])
 	var out := {}
@@ -1177,6 +1179,8 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 	var out := {}
 	for n in neighbor_data["neighbors"]:
 		# A far town may be missing: an older game, or no land was left for it.
+		if nobody(record):
+			break
 		if not n.has("depth") or not record.get("places") is Dictionary or record["places"].has(str(n["id"])):
 			out[str(n["id"])] = {}
 	for id in fr:
@@ -1198,13 +1202,17 @@ static func record_defs(record: Dictionary, neighbor_data: Dictionary, trade_dat
 			return {}
 	return out
 
+## A town beyond the pass has no villages round it (session_save checks that the valley has).
+static func nobody(record: Dictionary) -> bool:
+	return record.get("places") is Dictionary and record["places"].is_empty()
+
 static func valid_data(record: Variant, neighbor_data: Dictionary, legacy: bool = false, trade_data: Dictionary = {}, limit_rings: int = 64) -> bool:
 	if not record is Dictionary or not record.get("coins") is int or int(record["coins"]) < 0 or int(record["coins"]) > 100000000:
 		return false
 	if not record.get("trades") is int or int(record["trades"]) < 0 or not record.get("places") is Dictionary or not record.get("bought") is Array:
 		return false
 	var defs := record_defs(record, neighbor_data, trade_data, limit_rings)
-	if defs.is_empty() or record["places"].size() != defs.size():
+	if defs.is_empty() != nobody(record) or record["places"].size() != defs.size():
 		return false
 	var used := {}
 	for id in defs:

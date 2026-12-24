@@ -18,7 +18,7 @@ const FAR_EDGE := Color(0.95, 0.68, 0.3, 0.55)
 ## The signs and their words: [picture, words].
 const LEGEND := [["plus", "Can claim"], ["flag", "Village"], ["biohazard", "Nest"], ["skull", "How dangerous"], ["search", "Something to find"], ["package", "Storage"], ["star", "Special place"], ["shield", "Guards on a road"]]
 ## The rim of a sign; a line sign (plus) is drawn in it too.
-const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a")}
+const RING := {"shield": Color("#2f9a66"), "plus": Color("#1f8f55"), "flag": Color("#2f7fd1"), "skull": Color("#c0392b"), "biohazard": Color("#8a3fae"), "swords": Color("#c0392b"), "search": Color("#2f7fd1"), "package": Color("#a86a26"), "house": Color("#d9701a"), "star": Color("#e09a1a"), "truck": Color("#128d7a")}
 const PLATE := Color("#fffdf6")
 const OWNED := Color(0.91, 0.78, 0.45, 0.2)
 const OWNED_EDGE := Color("#e6cf8c")
@@ -198,6 +198,7 @@ func _draw() -> void:
 			var there := _screen(nest["center"])
 			_sign(there, "biohazard")
 			_text(there + Vector2(0, 27), str(sim.nests.alive(nest)), 16, Color("#ffc9b5"))
+	_draw_pass(sim)
 	# Villages once found; a glass on the one the wanderer told you about.
 	var nb = sim.neighbors
 	for id in nb.order:
@@ -257,6 +258,16 @@ func _draw() -> void:
 	var hero := _screen(sim.hero.position)
 	draw_circle(hero, 9.0, Color("#101f1b"))
 	draw_circle(hero, 6.5, Color("#fff2cb"))
+
+## The open pass with the name of the town beyond it, and the convoy between the two.
+func _draw_pass(sim) -> void:
+	if not sim.warden.is_open():
+		return
+	var gate := _screen(Valley.section_center(sim.settlement.land.pass_at()))
+	_sign(gate, "house" if sim.cities.founded() else "flag", true, 16.0)
+	_text(gate + Vector2(0, 30), sim.cities.name_of(sim.cities.other()) if sim.cities.founded() else "The pass", 15)
+	if sim.cities.founded() and str(sim.cities.convoy["state"]) != "gorge":
+		_sign(_screen(sim.cities.convoy["position"]), "truck", true, 12.0)
 
 ## A trade road (owner, 2026-12-23: "a map showing an active trading route ... I can assign guards to that line"): a
 ## line from HQ to the town. Bright while people trade on it, red while raiders sit there, broken while nobody goes. The

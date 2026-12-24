@@ -5,9 +5,9 @@ extends RefCounted
 static var GRIP := Vector3(0, 0, 90)     # degrees, applied on the hand socket (tuned against the rig)
 ## Guns point the other way: at whoever the arm is stretched out to.
 const GUN_GRIP := Vector3(0, 0, -90)
-const GUNS := ["rifle", "shotgun", "sniper"]
+const GUNS := ["rifle", "shotgun", "sniper", "launcher"]
 ## Where a gun's barrel ends, along its length.
-const MUZZLE := {"rifle": 0.98, "shotgun": 0.68, "sniper": 1.46}
+const MUZZLE := {"rifle": 0.98, "shotgun": 0.68, "sniper": 1.46, "launcher": 0.66}
 ## A weapon (data/combat.json) that is drawn under another name: "hammer" is also the builder's small tool.
 const WEAPON := {"hammer": "war_hammer"}
 const GRIP_OFFSET := Vector3(0, 0.02, 0)
@@ -76,6 +76,14 @@ static func _build(kind: String) -> Mesh:
 				_box(root, Vector3(0.05, 0.5, 0.055), Vector3(side * 0.028, 0.42, 0.03), STEEL)
 			_box(root, Vector3(0.1, 0.2, 0.06), Vector3(0, 0.33, -0.03), WOOD)
 			_box(root, Vector3(0.12, 0.05, 0.075), Vector3(0, 0.65, 0.03), DARK)
+		"launcher": # a drum of grenades and a barrel as thick as an arm
+			_box(root, Vector3(0.07, 0.3, 0.11), Vector3(0, -0.14, -0.03), WOOD)
+			_box(root, Vector3(0.09, 0.18, 0.12), Vector3(0, 0.05, 0.01), DARK)
+			for i in 3:
+				root.cylinder(Transform3D(Basis(Vector3.UP, i * 0.35), Vector3(0, 0.13 + 0.07 * i, 0.03)), 0.115, 0.115, 0.06, Color("#6d7f63") if i != 1 else Color("#e8c53a"), 9)
+			root.cylinder(Transform3D(Basis(), Vector3(0, 0.34, 0.03)), 0.075, 0.075, 0.28, STEEL, 9)
+			root.cylinder(Transform3D(Basis(), Vector3(0, 0.6, 0.03)), 0.095, 0.095, 0.07, DARK, 9)
+			_box(root, Vector3(0.05, 0.16, 0.05), Vector3(0, 0.38, -0.07), WOOD)
 		"club":
 			_box(root, Vector3(0.05, 0.5, 0.05), Vector3(0, 0.2, 0), WOOD)
 			_box(root, Vector3(0.09, 0.2, 0.09), Vector3(0, 0.5, 0), RUST)

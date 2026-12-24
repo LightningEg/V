@@ -204,6 +204,7 @@ func card_model(world) -> Dictionary:
 		"section":
 			var land: Dictionary = CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
 			world.world_squads.add_to(land, sel["id"])
+			world.world_cities.add_to(land, sel["id"])
 			return land
 		"squad":
 			return world.world_squads.card_model(int(sel["id"]))
@@ -222,7 +223,7 @@ func card_model(world) -> Dictionary:
 ## A Card button on a Map card. Returns true when it was one (claim goes through the strategy command,
 ## exactly like the old Build > Land button).
 func card_action(world, id: String) -> bool:
-	if world.world_squads.card_action(id):
+	if world.world_squads.card_action(id) or world.world_cities.card_action(id):
 		return true
 	var sel: Dictionary = world.selection
 	# Nest buttons (Lead / Guards / Auto / Retreat) belong to world_combat.gd.

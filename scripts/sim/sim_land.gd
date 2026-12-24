@@ -40,6 +40,12 @@ var places: Array = []
 ## What this run started with ("" = nothing), and whether it was handed over.
 var arrival := ""
 var arrived := true
+## Which city this land belongs to: "" the valley, else an id of data/cities.json. A new town beyond the pass has lands
+## of its own, with their own names.
+var city := ""
+var _cities: Dictionary = {}
+## Building -> the one city it can stand in.
+var _only: Dictionary = {}
 var _defs: Dictionary = {}
 var _first_tags: Dictionary = {}
 
@@ -49,6 +55,25 @@ func configure(content: Dictionary) -> void:
 	_defs = {}
 	for r in data["regions"]:
 		_defs[r["id"]] = r
+	_cities = content["cities"]["cities"]
+	_only = {}
+	for b in content["buildings"]["buildings"]:
+		if b.has("only"):
+			_only[b["id"]] = b["only"]
+	for id in _cities:
+		for r in _cities[id]["regions"]:
+			_defs[r["id"]] = r
+
+## The rules of this city ({} for the valley).
+func city_rules() -> Dictionary:
+	return _cities.get(city, {})
+
+## What cannot be built here: there is nothing for it to work with.
+func never(kind: String) -> bool:
+	return city_rules().get("never", []).has(kind) or _only.get(kind, city) != city
+
+func no_reason() -> String:
+	return str(city_rules().get("no_reason", "Only beyond the pass."))
 
 func _rng(salt: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -66,19 +91,32 @@ static func _shuffled(list: Array, rng: RandomNumberGenerator) -> Array:
 
 # --- making a land --------------------------------------------------------------------------------------
 ## The sections of a new run. Beside HQ there is always a forest and a scrap section, farmland is always at home.
-func make(new_number: int) -> void:
+func make(new_number: int, new_city: String = "") -> void:
 	number = new_number
+	city = new_city
 	regions = {}
 	places = []
 	arrival = ""
-	arrived = number == 0
+	arrived = number == 0 or city != ""
 	if number == 0:
+		return
+	if city != "":
+		_make_city(_rng(city))
 		return
 	_make_home(_rng("home"))
 	_make_valley(_rng("valley"))
 	_make_rim(_rng("rim"))
 	var rng := _rng("arrival")
 	arrival = str(data["arrivals"][rng.randi_range(0, data["arrivals"].size() - 1)]["id"])
+
+## Lands of a city beyond the pass: drawn from its own list. Its good always lies at home.
+func _make_city(rng: RandomNumberGenerator) -> void:
+	var ids: Array = city_rules()["regions"].map(func(r): return r["id"])
+	var home := _shuffled(ids.filter(func(id): return id.begins_with("sh_")), rng)
+	var far := _shuffled(ids.filter(func(id): return id.begins_with("so_")), rng)
+	for s in Valley.all_sections():
+		if s != HQ:
+			regions[s] = home.pop_back() if Valley.is_home(s) else far.pop_back()
 
 func _make_home(rng: RandomNumberGenerator) -> void:
 	var mixes: Array = data["home_mixes"]
@@ -247,12 +285,13 @@ static func centre_of(town, cell: Vector2i) -> Vector3:
 
 # --- what a section is ----------------------------------------------------------------------------------
 const PASS_INFO := {"name": "The pass", "type": "open", "text": "The way out of the valley"}
+const PASS_HOME := {"name": "The pass", "type": "open", "text": "The way home"}
 func pass_at() -> Vector2i:
-	return Valley.PASS
+	return Valley.PASS if city == "" else Vector2i(int(city_rules()["pass"][0]), int(city_rules()["pass"][1]))
 
 func region(s: Vector2i) -> Dictionary:
 	if s == pass_at():
-		return PASS_INFO
+		return PASS_INFO if city == "" else PASS_HOME
 	if number > 0:
 		return _defs.get(regions.get(s, ""), {})
 	if FIRST.has(s):
@@ -262,9 +301,9 @@ func region(s: Vector2i) -> Dictionary:
 ## [name, what it offers].
 func info(s: Vector2i) -> Array:
 	if s == HQ:
-		return HQ_INFO
+		return HQ_INFO if city == "" else [city_rules()["hq"], city_rules()["about"]]
 	var r := region(s)
-	return [r["name"], r["text"]] if not r.is_empty() else ["Unknown", ""]
+	return [r["name"], r.get("text", str(trait_of(s).get("text", "")))] if not r.is_empty() else ["Unknown", ""]
 
 ## "forest", "scrap", "farm" or "open" ("open" for HQ, "" outside the valley).
 func type_of(s: Vector2i) -> String:
@@ -274,10 +313,16 @@ func type_of(s: Vector2i) -> String:
 func mix(s: Vector2i) -> Dictionary:
 	if s == HQ or s == pass_at():
 		return {}
+	if city != "" and not Valley.is_home(s):
+		return city_rules()["mix"][type_of(s)]
 	if not Valley.is_home(s):
 		return Valley.MIX_NEW.get(type_of(s), Valley.MIX[type_of(s)]) if not Valley.is_old(s) else Valley.MIX[type_of(s)]
 	var r := region(s)
 	return {"wood": int(r.get("wood", 0)), "scrap": int(r.get("scrap", 0)), "food": int(r.get("food", 0))}
+
+## How many of them stand beside HQ wherever they fell: something is in reach whatever land lies there.
+func beside(kind: String, many: int) -> int:
+	return many if city == "" else int(city_rules()["beside"].get(kind, 0))
 
 ## The home sections of a type, in map order: new trees and scrap piles turn up there.
 func home_sections(type: String) -> Array:
@@ -304,7 +349,7 @@ func tagged(tag: String) -> Array:
 			out.append(Vector2i(int(pair[0]), int(pair[1])))
 		return out
 	for s in regions:
-		if region(s).get("tags", []).has(tag):
+		if region(s).get("tags", []).has(tag) or (city != "" and str(trait_of(s).get("tag", "")) == tag):
 			out.append(s)
 	for p in places:
 		var s := section_of(p)
@@ -366,9 +411,9 @@ func _owned(key: String, town) -> Dictionary:
 ## What a land is good for (owner, 2026-12-23: "rethink and polish the different lands"; "this is how a land bonus or
 ## a skill can matter as well"). Its type: people bring its good in faster with every such land you own, and the
 ## machines that like it work a quarter faster there; what brings in the land's own good works half as fast again. And one thing of its own, its trait (data/land.json "traits").
-const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "workshop", "electronics_lab", "loom"]}
+const HOME_OF := {"forest": ["lumber_yard", "sawmill", "kiln"], "scrap": ["scrap_yard", "smelter", "ammo_bench", "gunsmith"], "farm": ["farm", "herb_garden", "flax_field"], "open": ["quarry", "sulphur_pit", "powder_mill", "workshop", "electronics_lab", "loom"]}
 const HOME_WORK := 1.25
-const YARDS := ["lumber_yard", "scrap_yard", "farm"]
+const YARDS := ["lumber_yard", "scrap_yard", "farm", "sulphur_pit"]
 const YARD_WORK := 1.5
 ## Every land of its kind you own speeds up gathering of its good, up to a limit.
 const LAND_GOOD := {"forest": "wood", "scrap": "scrap", "farm": "food"}
@@ -620,7 +665,10 @@ func _arrive(sim) -> void:
 func snapshot() -> Dictionary:
 	if number == 0:
 		return {}
-	return {"number": number, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
+	var out := {"number": number, "regions": regions.duplicate(), "places": places.duplicate(true), "arrival": arrival, "arrived": arrived}
+	if city != "":
+		out["city"] = city
+	return out
 
 static func valid_data(record: Variant, content: Dictionary) -> bool:
 	if not record is Dictionary:
@@ -630,16 +678,19 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 	var rules: Dictionary = content["land"]
 	if not record.get("number") is int or int(record["number"]) < 1 or not record.get("regions") is Dictionary or not record.get("places") is Array or not record.get("arrived") is bool or not record.get("arrival") is String:
 		return false
+	var where: Variant = record.get("city", "")
+	if not where is String or (where != "" and not content["cities"]["cities"].has(where)):
+		return false
 	var known := {}
-	for r in rules["regions"]:
+	for r in rules["regions"] if where == "" else content["cities"]["cities"][where]["regions"]:
 		known[r["id"]] = true
 	# A run from before 2026-12-23 knows only the 36 lands there were then: restore() finds the others.
-	var older: bool = record["regions"].size() == Valley.old_sections().size() - 1 and record["regions"].keys().all(func(s): return s is Vector2i and Valley.is_old(s))
+	var older: bool = where == "" and record["regions"].size() == Valley.old_sections().size() - 1 and record["regions"].keys().all(func(s): return s is Vector2i and Valley.is_old(s))
 	if not older and record["regions"].size() != Valley.all_sections().size() - 1:
 		return false
 	for s in record["regions"]:
 		var id: Variant = record["regions"][s]
-		if not s is Vector2i or s == HQ or not Valley.valid_section(s) or not id is String or not known.has(id) or id.left(2) != ("h_" if Valley.is_home(s) else ("o_" if Valley.is_old(s) else "r_")):
+		if not s is Vector2i or s == HQ or not Valley.valid_section(s) or not id is String or not known.has(id) or id.get_slice("_", 0) != (("h" if Valley.is_home(s) else ("o" if Valley.is_old(s) else "r")) if where == "" else ("sh" if Valley.is_home(s) else "so")):
 			return false
 	if record["places"].size() > rules["places"].size():
 		return false
@@ -652,13 +703,14 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		if used.has(s) or s == HQ or not Valley.valid_section(s) or at.x < PLACE_GAP or at.y < PLACE_GAP or at.x > 8 - PLACE - PLACE_GAP or at.y > 8 - PLACE - PLACE_GAP:
 			return false
 		used[s] = true
-	return rules["arrivals"].any(func(a): return a["id"] == record["arrival"])
+	return where != "" or rules["arrivals"].any(func(a): return a["id"] == record["arrival"])
 
 func restore(record: Dictionary) -> void:
 	number = int(record.get("number", 0))
+	city = str(record.get("city", ""))
 	regions = record.get("regions", {}).duplicate()
 	places = record.get("places", []).duplicate(true)
 	arrival = str(record.get("arrival", ""))
 	arrived = bool(record.get("arrived", true))
-	if number > 0 and not regions.keys().any(func(s): return not Valley.is_old(s)):
+	if number > 0 and city == "" and not regions.keys().any(func(s): return not Valley.is_old(s)):
 		_make_rim(_rng("rim"))

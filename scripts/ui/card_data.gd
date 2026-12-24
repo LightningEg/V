@@ -289,7 +289,7 @@ static func _on_wall(world, model: Dictionary, b: Dictionary) -> void:
 			words.append("%d %s" % [int(price[good]), Kit.words(str(good)).to_lower()])
 		model["tiles"].append({"id": "top_" + top, "icon": TOPS[top], "title": BuildingInfo.name_of(world.config["content"], top), "text": " · ".join(words.slice(0, 2)) + ("\n" + " · ".join(words.slice(2)) if words.size() > 2 else "")})
 
-const TOPS := {"gate": "door-open", "guard_tower": "crosshair", "fire_tower": "flame", "cannon_tower": "cannon"}
+const TOPS := {"gate": "door-open", "guard_tower": "crosshair", "fire_tower": "flame", "cannon_tower": "cannon", "mortar_tower": "powder"}
 
 static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> void:
 	var sim = world.sim

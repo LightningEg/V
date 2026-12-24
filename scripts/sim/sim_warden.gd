@@ -44,7 +44,8 @@ func _whole() -> void:
 	_heal = 0.0
 	_holes = cfg["holes"]["at"].map(func(_p): return float(cfg["holes"]["every"]) * 0.4)
 
-## The nest it stands in ({} when the land is already yours or somebody lives there, as in some older games).
+## The nest it stands in ({} when the land is already yours or somebody lives there, as in some older games, and in the
+## city beyond the pass: that way out is the way home).
 func nest(index: int) -> Dictionary:
 	var town = sim.settlement
 	var s: Vector2i = town.land.pass_at()
@@ -52,7 +53,7 @@ func nest(index: int) -> Dictionary:
 	beaten = false
 	_place = {}
 	_whole()
-	if town.owned.has(s) or sim.neighbors.places.values().any(func(p): return p["section"] == s):
+	if town.land.city != "" or town.owned.has(s) or sim.neighbors.places.values().any(func(p): return p["section"] == s):
 		return {}
 	var body: Dictionary = sim.config["content"]["combat"]["enemies"][cfg["kind"]]
 	boss = Unit.new()

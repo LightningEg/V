@@ -10,6 +10,9 @@ const Pal = preload("res://scripts/view/outpost_palette.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const TINTS := {"forest": Color(0.17, 0.30, 0.17, 0.72), "scrap": Color(0.40, 0.34, 0.30, 0.78), "farm": Color(0.50, 0.38, 0.20, 0.72), "open": Color(0.60, 0.62, 0.40, 0.55)}
+## Beyond the pass: pale salt and mud, and yellow crust where the sulphur lies.
+const PALE := {"forest": Color(0.42, 0.46, 0.36, 0.78), "farm": Color(0.55, 0.60, 0.42, 0.78), "open": Color(0.78, 0.76, 0.68, 0.82), "scrap": Color(0.62, 0.58, 0.52, 0.8)}
+const YELLOW := Color(0.84, 0.74, 0.34, 0.85)
 ## Lands in a row; look_pass.gd reads the pictures with the same number.
 const ACROSS := Valley.MAX_SECTION - Valley.MIN_SECTION + 1
 const GOLD := Color("#ffe4a8")
@@ -51,6 +54,8 @@ static func colours(land) -> Image:
 		var c: Color = TINTS[land.type_of(s)]
 		if land.number == 0 and Valley.is_home(s):
 			c = Color(Pal.color(Art.REGION_COLORS[s.y * 3 + s.x]), 0.35)
+		if land.city != "":
+			c = YELLOW if str(land.trait_of(s).get("tag", "")) == "vents" else PALE[land.type_of(s)]
 		if s != land.HQ:
 			img.set_pixel(s.x - Valley.MIN_SECTION, s.y - Valley.MIN_SECTION, c)
 	return img

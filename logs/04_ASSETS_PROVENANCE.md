@@ -13,7 +13,7 @@
 | Map and minimap | scripts/ui/field_map.gd / mini_navigation.gd | code-drawn actual topology, original markers |
 | UI | scripts/view/look/ui_theme.gd, scripts/ui/kit.gd | original theme and programmatically constructed controls |
 | UI fonts (2026-12-24) | assets/look/fonts/ | Fredoka 500 and 600 (The Fredoka Project Authors) and Lilita One 400 (Juan Montoreano), Latin subsets from the npm packages of Fontsource (fredoka 5.3.1, lilita-one), unchanged, SIL OFL 1.1, licence texts beside them. The Barlow files were removed: nothing uses them any more |
-| UI pictures in colour (2026-12-24) | assets/ui/icons/color/ (82 SVG) | original drawings, made by tools/assets/make_color_icons.py |
+| UI pictures in colour (2026-12-24) | assets/ui/icons/color/ (84 SVG) | original drawings, made by tools/assets/make_color_icons.py |
 | Launcher icon, logo | assets/outpost_icon.svg, assets/ui/logo/ | original vector shapes (tools/assets/make_logo.py); the word is set in Lilita One, SIL OFL 1.1, as outlines |
 | Sound effects | scripts/ui/slice_sound.gd | original generated PCM tones, independent bounded audio voices |
 | Engine | Godot 4.4.1 standard | engine built-in meshes/font/renderer and official export templates |

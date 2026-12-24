@@ -16,7 +16,7 @@ const NAMES := {"weapon": "Weapon", "armour": "Armour", "shoes": "Shoes"}
 const EMPTY := {"weapon": "Fists", "armour": "No armour", "shoes": "Barefoot"}
 ## What a blow or shot does besides its damage: picture and two words, by the "look" of the weapon.
 const HITS := {"slash": ["hit-arc", "Wide"], "thrust": ["hit-line", "In a line"], "smash": ["hit-around", "All around"],
-	"spread": ["hit-fan", "Fan"], "shot": ["crosshair", "One"], "pierce": ["hit-through", "Goes through"]}
+	"spread": ["hit-fan", "Fan"], "shot": ["crosshair", "One"], "pierce": ["hit-through", "Goes through"], "blast": ["hit-around", "Blast"]}
 const DOLL := Vector2i(300, 460)
 var tabs: Dictionary = {}
 var page: VBoxContainer
@@ -68,6 +68,8 @@ static func page_tabs(parent: Control, picked: Callable) -> Dictionary:
 	return out
 
 static func trips_known(sim) -> bool:
+	if sim.settlement.land.city != "": # the places of the trips lie around the valley
+		return false
 	return sim.trips.active() or not sim.trips.parts.is_empty() or not sim.guards.units.is_empty()
 
 static func light(all: Dictionary, now: String, sim) -> void:
@@ -158,7 +160,8 @@ func _you(sim) -> void:
 	Kit.amount(facts, Kit.texture("footprints"), "+%d%%" % roundi((gear.speed_factor() - 1.0) * 100.0)).tooltip_text = "Walking speed"
 	Kit.good_amount(facts, "ammo", str(sim.strategy.ammo_total()), Kit.TEXT if sim.strategy.ammo_total() > 0 else Kit.WARN)
 	for kind in gear.cfg[gear.TABLE[slot]]:
-		_kind(sim, kind)
+		if not gear.rule(kind).has("after") or sim.cities.founded(): # nobody knows of it before
+			_kind(sim, kind)
 
 ## One of the three slots: picture, what is on, how worn it is.
 func _slot(parent: Control, sim, id: String) -> void:
@@ -226,6 +229,9 @@ func _kind(sim, kind: String) -> void:
 		if int(rule["ammo"]) > 0:
 			var short: bool = sim.strategy.ammo_total() < int(rule["ammo"])
 			Kit.good_amount(numbers, "ammo", str(int(rule["ammo"])), Kit.WARN if short else Kit.TEXT, 17, 24).tooltip_text = "Ammo a shot"
+		if rule.has("powder"):
+			var none: bool = sim.inventory.available("powder") < int(rule["powder"])
+			Kit.good_amount(numbers, "powder", str(int(rule["powder"])), Kit.WARN if none else Kit.TEXT, 17, 24).tooltip_text = "Powder a shot"
 	else:
 		Kit.title(head, str(rule["name"]), 20)
 		Kit.space(head)

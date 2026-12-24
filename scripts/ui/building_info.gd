@@ -118,6 +118,8 @@ static func gives_line(content: Dictionary, kind: String, at: int = 1) -> String
 						return "Burns all within %s m · uses fuel" % far
 					"shell":
 						return "Hits a group %s m away · %d ammo a shot" % [far, int(l["rounds"])]
+					"mortar":
+						return "Blows up a group %s m away · uses powder" % far
 				return "Shoots %s m far · uses ammo" % far
 			return "Blocks attackers" if kind == "wall" else "Opens for your people only"
 		"station":
@@ -139,6 +141,9 @@ static func tower_facts(content: Dictionary, kind: String, at: int = 1) -> Array
 		"shell":
 			out.append({"icon": "hit-around", "text": "a group"})
 			out.append({"good": "ammo", "text": "%d ammo a shot" % int(l["rounds"])})
+		"mortar":
+			out.append({"icon": "hit-around", "text": "a group"})
+			out.append({"good": "powder", "text": "1 powder / %d shots" % int(l["bursts"])})
 		_:
 			out.append({"icon": "crosshair", "text": "one"})
 			out.append({"good": "ammo", "text": "%d ammo a shot" % int(l.get("rounds", 1))})

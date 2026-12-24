@@ -33,7 +33,7 @@ const BUILDING := {"house": Color("#e0835f"), "shelter": Color("#e0835f"),
 	"warehouse": Color("#e8cf7a"), "depot": Color("#e8cf7a"), "drop_point": Color("#e8cf7a"), "camp": Color("#e8cf7a"),
 	"trading_post": Color("#8fd3ff"), "guard_post": Color("#9aa7b8"), "barracks": Color("#9aa7b8"),
 	"wall": Color("#d8d2c0"), "gate": Color("#8fd3ff"), "guard_tower": Color("#8fd3ff"),
-	"fire_tower": Color("#ff9a4a"), "cannon_tower": Color("#c9d4e0")}
+	"fire_tower": Color("#ff9a4a"), "cannon_tower": Color("#c9d4e0"), "mortar_tower": Color("#f2c744")}
 const PERSON := Color("#fff6dc")
 const TRADER := Color("#f0cd6a")
 const GUARD := Color("#8fd3ff")
@@ -189,7 +189,7 @@ static func land_key(world) -> Array:
 	var found := 0
 	for id in nb.order:
 		found += int(nb.found(id))
-	return [world.sim.get_instance_id(), town.revision, town.owned.size(), town.revealed.size(), town.buildings.size(), town.sites.size(), world.sim.fields.revision, town.paved.size(), found]
+	return [[world.sim.get_instance_id(), town.land.city, town.land.number], town.revision, town.owned.size(), town.revealed.size(), town.buildings.size(), town.sites.size(), world.sim.fields.revision, town.paved.size(), found]
 
 static func _pixels(r: Rect2) -> Rect2i:
 	return Rect2i(Vector2i(((r.position + ORIGIN) * PX).round()), Vector2i((r.size * PX).round()))
@@ -299,6 +299,13 @@ func _collect(world) -> void:
 			_icon(_flat(town.land.spot(town, p)), town.land.rule(p)["icon"], Color("#ffe4a8"))
 	if not _near(Vector2(0, -2)):
 		_edges.append([Vector2(0, -2), "house", HQ_COLOR])
+	# The way out, from the day the Warden fell.
+	if sim.warden.is_open():
+		var gate := _flat(Valley.section_center(town.land.pass_at()))
+		if _near(gate):
+			_icon(gate, "flag", HQ_COLOR)
+		elif not sim.cities.founded():
+			_edges.append([gate, "flag", HQ_COLOR])
 	if world.free_play:
 		var shown := 0
 		for row in world.town_needs.rows(sim):

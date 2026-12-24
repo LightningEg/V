@@ -2398,6 +2398,325 @@
           "ammo_room": 120
         }
       ]
+    },
+    {
+      "id": "sulphur_pit",
+      "name": "Sulphur pit",
+      "about": "Digs yellow sulphur by itself.",
+      "how": [
+        [
+          "map",
+          "Put it on yellow land"
+        ],
+        [
+          "powder",
+          "The Powder mill turns it into powder"
+        ]
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "only": "saltmarsh",
+      "levels": [
+        {
+          "cost": {
+            "planks": 10,
+            "tools": 1
+          },
+          "build_work": 8,
+          "spots": 0,
+          "input_capacity": 20,
+          "output_capacity": 10
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "tools": 1
+          },
+          "build_work": 10,
+          "spots": 0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 8,
+            "tools": 2
+          },
+          "build_work": 14,
+          "spots": 0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 0,
+          "input_capacity": 40,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 0,
+          "input_capacity": 60,
+          "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 0,
+          "input_capacity": 80,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 0,
+          "input_capacity": 100,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 0,
+          "input_capacity": 120,
+          "output_capacity": 60,
+          "speed": 1.9
+        }
+      ],
+      "station": "sulphur_pit",
+      "recipes": [
+        "sulphur"
+      ],
+      "regions": [
+        "vents"
+      ]
+    },
+    {
+      "id": "powder_mill",
+      "name": "Powder mill",
+      "about": "Makes blasting powder from sulphur and fuel.",
+      "how": [
+        [
+          "sulphur",
+          "Sulphur comes from Saltmarsh"
+        ],
+        [
+          "fuel",
+          "Fuel comes from the Kiln"
+        ]
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "role": "station",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "after": "saltmarsh",
+      "levels": [
+        {
+          "cost": {
+            "planks": 12,
+            "bricks": 6,
+            "tools": 2
+          },
+          "build_work": 10,
+          "spots": 2,
+          "input_capacity": 20,
+          "output_capacity": 10,
+          "auto": 0.5
+        },
+        {
+          "cost": {
+            "planks": 4,
+            "metal": 4
+          },
+          "build_work": 12,
+          "spots": 3,
+          "auto": 1.0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "planks": 6,
+            "metal": 8
+          },
+          "build_work": 14,
+          "spots": 4,
+          "auto": 2.0,
+          "input_capacity": 24,
+          "output_capacity": 12
+        },
+        {
+          "cost": {
+            "bricks": 14,
+            "metal": 8,
+            "tools": 3
+          },
+          "build_work": 18,
+          "spots": 5,
+          "auto": 3.5,
+          "input_capacity": 40,
+          "output_capacity": 20
+        },
+        {
+          "cost": {
+            "bricks": 20,
+            "components": 6,
+            "tools": 6
+          },
+          "build_work": 22,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 60,
+          "output_capacity": 30
+        },
+        {
+          "cost": {
+            "bricks": 24,
+            "steel": 4,
+            "tools": 8
+          },
+          "build_work": 26,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 80,
+          "output_capacity": 40,
+          "speed": 1.25
+        },
+        {
+          "cost": {
+            "bricks": 30,
+            "steel": 8,
+            "components": 8
+          },
+          "build_work": 30,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 100,
+          "output_capacity": 50,
+          "speed": 1.55
+        },
+        {
+          "cost": {
+            "bricks": 36,
+            "steel": 14,
+            "components": 14
+          },
+          "build_work": 34,
+          "spots": 6,
+          "auto": 5.0,
+          "input_capacity": 120,
+          "output_capacity": 60,
+          "speed": 1.9
+        }
+      ],
+      "station": "powder_mill",
+      "recipes": [
+        "powder"
+      ]
+    },
+    {
+      "id": "mortar_tower",
+      "name": "Mortar tower",
+      "about": "Blows up groups far away. Needs powder.",
+      "how": [
+        [
+          "map",
+          "Put it on a wall or at the edge"
+        ],
+        [
+          "powder",
+          "Powder comes from the Powder mill"
+        ]
+      ],
+      "size": [
+        1,
+        1
+      ],
+      "role": "defence",
+      "unlock": "start",
+      "requires_blueprint": false,
+      "after": "saltmarsh",
+      "levels": [
+        {
+          "cost": {
+            "bricks": 10,
+            "metal": 6,
+            "powder": 4
+          },
+          "build_work": 12,
+          "range": 17,
+          "near": 4,
+          "damage": 120,
+          "every": 5.0,
+          "look": "mortar",
+          "splash": 2.8,
+          "bursts": 2,
+          "loads": "powder"
+        },
+        {
+          "cost": {
+            "bricks": 10,
+            "steel": 5,
+            "powder": 6
+          },
+          "build_work": 15,
+          "range": 19,
+          "near": 4,
+          "damage": 170,
+          "every": 4.6,
+          "look": "mortar",
+          "splash": 3.1,
+          "bursts": 2,
+          "loads": "powder"
+        },
+        {
+          "cost": {
+            "steel": 8,
+            "components": 4,
+            "powder": 10
+          },
+          "build_work": 18,
+          "range": 21,
+          "near": 4,
+          "damage": 240,
+          "every": 4.2,
+          "look": "mortar",
+          "splash": 3.5,
+          "bursts": 3,
+          "loads": "powder"
+        }
+      ]
     }
   ],
   "starting_blueprints": [
@@ -2405,6 +2724,7 @@
     "herb_garden"
   ],
   "region_tags": {
+    "vents": [],
     "farmland": [
       [
         0,

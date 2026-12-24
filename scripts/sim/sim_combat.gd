@@ -251,6 +251,7 @@ func step(delta: float) -> void:
 		_step_fuses(delta)
 	if not pools.is_empty():
 		_step_pools(delta)
+	sim.blasts.step(delta)
 	_step_guards(delta)
 	_step_people(delta)
 	_mend(delta)
@@ -316,6 +317,11 @@ func _hero_strike() -> void:
 		sim.strategy.take_ammo(int(weapon["ammo"]))
 	if int(weapon.get("item", 0)) > 0:
 		sim.gear.use(int(weapon["item"]))
+	if weapon["look"] == "blast":
+		sim.inventory.transact({"powder": int(weapon["powder"])}, {})
+		if _hero_target != null:
+			sim.blasts.throw(sim.hero.position, _hero_target, float(weapon["splash"]), amount, float(weapon["push"]), {"type": "hero"}, "grenade")
+		return
 	var hits := _strike(sim.hero.position, sim.hero.facing, weapon, amount, float(weapon["reach"]), _hero_target, float(cfg["hero"]["cleave"]), {"type": "hero"})
 	sim.emit_event({"type": "hero_impact", "look": weapon["look"], "hits": hits, "from": sim.hero.position, "to": _hero_target.position if _hero_target != null else sim.hero.position + sim.hero.facing * float(weapon["reach"])})
 
@@ -1579,7 +1585,7 @@ var _tower_list: Array = []
 var _towers_at := -1
 
 func _tower_reach(b: Dictionary, level: Dictionary) -> float:
-	return float(level["range"]) * sim.land.reach_factor(b["anchor"]) * (1.0 + sim.skills.power("e_range"))
+	return float(level["range"]) * sim.land.reach_factor(b["anchor"]) * (1.0 + sim.skills.power("e_range")) * (sim.blasts.far() if level.has("near") else 1.0)
 
 func _step_towers(delta: float) -> void:
 	if _towers_at != sim.settlement.revision: # the list changes only when the town does
@@ -1592,7 +1598,7 @@ func _step_towers(delta: float) -> void:
 		if float(_towers[key]) > 0.0:
 			continue
 		var from := Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y)
-		var target = _nearest_enemy(from, _tower_reach(b, level))
+		var target = _nearest_enemy(from, _tower_reach(b, level)) if not level.has("near") else _thickest(from, float(level["near"]), _tower_reach(b, level), float(level["splash"]))
 		if target == null:
 			continue
 		_towers[key] = float(level["every"])
@@ -1608,11 +1614,9 @@ func _step_towers(delta: float) -> void:
 		sim.emit_event({"type": "tower_shot", "anchor": key, "from": from, "to": target.position, "look": look, "radius": float(level.get("splash", 0.0))})
 		match look:
 			"shell":
-				var at: Vector3 = target.position
-				for e in _enemies:
-					var d: float = _gap(e.position, at)
-					if e.is_alive() and d <= float(level["splash"]) + e.radius:
-						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true, by)
+				blast(target.position, float(level["splash"]), amount, 1.6, by, from)
+			"mortar":
+				sim.blasts.throw(from, target, float(level["splash"]), amount, 1.8, by, look)
 			"fire":
 				for e in _enemies:
 					if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
@@ -1620,11 +1624,44 @@ func _step_towers(delta: float) -> void:
 			_:
 				hit_enemy(target, amount, from, 0.6, false, by)
 
+## Where a mortar shell does most: the one with most others round it, not closer than `near` (it cannot aim down).
+func _thickest(from: Vector3, near: float, reach: float, wide: float):
+	var best = null
+	var most := 0
+	for e in _enemies:
+		var d := _gap(e.position, from)
+		if not e.is_alive() or d < near or d - e.radius > reach:
+			continue
+		var many := 0
+		for other in _enemies:
+			if other.is_alive() and _gap(other.position, e.position) <= wide:
+				many += 1
+		if many > most:
+			most = many
+			best = e
+	return best
+
+## Everything alive round `at` is hit, less so further out. `from`: where it was thrown, for the push. `asleep`: how much
+## harder it is for those of a nest that have not woken. `heavy`: a shield does not help.
+func blast(at: Vector3, wide: float, amount: int, push: float, by: Dictionary, from: Vector3 = Vector3.INF, asleep: float = 1.0, heavy: bool = true) -> int:
+	var hits := 0
+	var back := (at - from).normalized() * -0.3 if from.is_finite() else Vector3.ZERO
+	for e in _enemies.duplicate():
+		var d: float = _gap(e.position, at)
+		if e.is_alive() and d <= wide + e.radius:
+			var hit := float(amount) * clampf(1.2 - 0.6 * d / wide, 0.5, 1.0)
+			if asleep > 1.0 and e.state == "idle" and e.id < sim.raids.ID_BASE:
+				hit *= asleep
+			hit_enemy(e, maxi(1, int(hit)), at + back, push, heavy, by)
+			hits += 1
+	return hits
+
 ## Rounds from the town's ammo, or fuel from storage (one unit lasts for some bursts). False: nothing to shoot with.
 func _load_tower(key: Vector2i, level: Dictionary) -> bool:
 	if level.has("bursts"):
 		if int(charge.get(key, 0)) <= 0:
-			if sim.inventory.available("fuel") < 1 or not sim.inventory.transact({"fuel": 1}, {}):
+			var good := str(level.get("loads", "fuel"))
+			if sim.inventory.available(good) < 1 or not sim.inventory.transact({good: 1}, {}):
 				return false
 			charge[key] = int(level["bursts"])
 		if not _free_shot:
@@ -1906,7 +1943,7 @@ func raid_over() -> void:
 
 # --- save -------------------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "hq_down": hq_down, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": hero_awake()["hp"], "charge": charge.duplicate()}
+	return {"hurt": hurt.duplicate(), "hq": hq_hurt, "hq_down": hq_down, "people": person_hp.duplicate(), "down": person_down.duplicate(true), "hero": hero_awake()["hp"], "charge": charge.duplicate(), "mines": sim.blasts.mines}
 
 ## The hero as a save holds him: whoever lies knocked out is awake at HQ in it, so there is nothing to save halfway.
 func hero_awake() -> Dictionary:
@@ -1916,7 +1953,7 @@ func hero_awake() -> Dictionary:
 static func valid_data(record: Variant, content: Dictionary, worker_count: int) -> bool:
 	if not record is Dictionary or not record.get("hurt") is Dictionary or not record.get("people") is Dictionary or not record.get("down") is Dictionary or not record.get("hq") is float or not is_finite(record["hq"]) or not record.get("hero") is int or record["hero"] < 1 or record["hero"] > 1000:
 		return false
-	if not record.get("hq_down", false) is bool:
+	if not record.get("hq_down", false) is bool or not record.get("mines", 0) is int or int(record.get("mines", 0)) < 0 or int(record.get("mines", 0)) > 100:
 		return false
 	for anchor in record["hurt"]:
 		if not anchor is Vector2i or not record["hurt"][anchor] is float or not is_finite(record["hurt"][anchor]) or record["hurt"][anchor] < 0.0:
@@ -1948,6 +1985,8 @@ func restore(record: Dictionary) -> void:
 	hiding = {}
 	pools = []
 	fuses = []
+	sim.blasts.forget()
+	sim.blasts.mines = int(record.get("mines", 0))
 	_guns = {}
 	_asleep = {}
 	_out_at = -99

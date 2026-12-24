@@ -135,6 +135,20 @@
       "ledger": true
     },
     {
+      "id": "sulphur",
+      "name": "Sulphur",
+      "kind": "raw",
+      "value": 3,
+      "ledger": true
+    },
+    {
+      "id": "powder",
+      "name": "Powder",
+      "kind": "processed",
+      "value": 10,
+      "ledger": true
+    },
+    {
       "id": "ammo",
       "name": "Ammo",
       "kind": "ammo",

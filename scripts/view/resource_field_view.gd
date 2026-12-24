@@ -134,6 +134,21 @@ func _unghost(id: String) -> void:
 ## that one is taken away or put in. A start, a load or new land draws all of them.
 const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
 const SPARE := 6
+## Another town, or a load: nothing of what stood here falls, bursts or shakes on there.
+func forget() -> void:
+	for id in _ghosts.keys():
+		_unghost(id)
+	for row in _falling + _popping:
+		row["node"].queue_free()
+	_falling = []
+	_popping = []
+	_shaking = {}
+	_turn = {}
+	_drawn = {}
+	_where = {}
+	_alive = {}
+	_shown_revision = -1
+
 var _drawn: Dictionary = {} # node id -> [place, has something, is cut, instances]; [] in the fog
 var _free: Dictionary = {}  # part -> its instances nobody uses
 func refresh(sim) -> void:

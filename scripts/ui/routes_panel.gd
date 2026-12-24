@@ -5,7 +5,8 @@ extends CanvasLayer
 ##  * the stall, while the hero stands at a village (neighbor_panel.gd);
 ##  * one list of goods: picture, name, how much you have, and Sell / Buy with the present price. A lit one runs until
 ##    it is tapped again, and asks one thing more: any price, a fair or only a good one;
-##  * one card per village with its big order: Accept, and the town makes and brings it.
+##  * one card per village with its big order: Accept, and the town makes and brings it;
+##  * once there is a second city, the convoy between the two (convoy_view.gd).
 ## Who goes where with what is worked out by the town (sim_dealer.gd). Before any trade: the one next step.
 ## A view only: every change is one sim command (`deal`, `order`, market floor).
 const Art = preload("res://scripts/ui/art.gd")
@@ -17,6 +18,7 @@ const Kit = preload("res://scripts/ui/kit.gd")
 const RoadCard = preload("res://scripts/ui/road_card.gd")
 const Stepper = preload("res://scripts/ui/components/stepper.gd")
 const StallView = preload("res://scripts/ui/neighbor_panel.gd")
+const ConvoyView = preload("res://scripts/ui/convoy_view.gd")
 const FLOOR_STEP := 5
 const TRADER_ICON := "res://assets/ui/icons/color/trader.svg"
 const WISHES := [["any","Any price"],["fair","Fair"],["good","Good only"]]
@@ -39,6 +41,8 @@ var coins_label: Label
 var crew_box: HBoxContainer
 var crew_stepper
 var start_box: VBoxContainer
+## The cart between the two cities (convoy_view.gd), once there are two.
+var convoy_view: ConvoyView
 var goods_box: VBoxContainer
 ## The people on the road, and one card per village with its order.
 var people_box: VBoxContainer
@@ -93,6 +97,10 @@ func _ready() -> void:
 	stall_view.order_command.connect(func(cmd: Dictionary): command.emit(cmd))
 	stall_view.order_steps=func(card: Control,id: String,view: Dictionary): _order_steps(card,_sim,id,view)
 	start_box=Kit.column(col)
+	convoy_view=ConvoyView.new()
+	col.add_child(convoy_view)
+	convoy_view.send.connect(func(city: String,good: String,keep: int): command.emit({"cmd":"city","action":"send","city":city,"good":good,"keep":keep}))
+	convoy_view.turned.connect(func(): _key="")
 	floors_box=Kit.column(col,6)
 	floors_box.name="Floors"
 	goods_box=Kit.column(col,6)
@@ -129,6 +137,7 @@ func refresh(world,show_panel: bool) -> void:
 		_more=""
 		_floor_of=""
 		_places=[]
+		convoy_view.forget()
 	elif show_panel and not panel.visible:
 		scroll.set_deferred("scroll_vertical",0)
 	panel.visible=show_panel
@@ -150,7 +159,7 @@ func refresh(world,show_panel: bool) -> void:
 		road.append([w.recruit_id,_doing(w,sim),w.cargo_kind if w.cargo>0 else "",w.cargo])
 	var ways: Array=sim.roads.view()
 	var building: bool=sim.settlement.sites.any(func(site): return site["kind"]=="trading_post")
-	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,_show_all,_more,_floor_of,sim.trade_post.coin_floor,nb.friendship])
+	var key:=str([_view,orders,road,ways,building,stall_view.visible,stall_view.shown_id,_show_all,_more,_floor_of,sim.trade_post.coin_floor,nb.friendship,ConvoyView.key(sim)])
 	# Never under a finger: the button it is on would be gone, and with it the tap or the scrolling.
 	if key==_key or (_key!="" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
@@ -161,6 +170,7 @@ func refresh(world,show_panel: bool) -> void:
 	crew_box.visible=ready
 	crew_stepper.set_value("%d/%d" % [int(_view["traders"]),slots],int(_view["traders"])>0,_view["more"])
 	_build_start(slots,building)
+	convoy_view.build(sim)
 	_build_goods(ready)
 	_build_floors(ready)
 	_build_people(sim,road if ready else [])
@@ -171,7 +181,7 @@ func refresh(world,show_panel: bool) -> void:
 ## Before the first trade: the one next step, with a button that does it.
 func _build_start(slots: int,building: bool) -> void:
 	Kit.clear(start_box)
-	if slots>0:
+	if slots>0 or _sim.settlement.land.never("trading_post"): # beyond the pass nobody trades but the convoy
 		return
 	var card:=Kit.card(start_box)
 	var line:=Kit.row(card)

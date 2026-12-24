@@ -9,7 +9,7 @@ const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters", "warden"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters", "warden", "cities"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -109,7 +109,7 @@ static func validate(content: Dictionary) -> String:
 	if not tags is Dictionary or tags.is_empty():
 		return "buildings: region_tags missing"
 	for tag in tags:
-		if not tags[tag] is Array or tags[tag].is_empty():
+		if not tags[tag] is Array: # an empty one: the first land has none of it
 			return "buildings.region_tags.%s: needs sections" % str(tag)
 		for section in tags[tag]:
 			if not section is Array or section.size() != 2 or not _is_int(section[0]) or not _is_int(section[1]) or int(section[0]) < -1 or int(section[0]) > 4 or int(section[1]) < -1 or int(section[1]) > 4:
@@ -247,6 +247,9 @@ static func validate(content: Dictionary) -> String:
 	var land_problem: String = load("res://scripts/core/land_check.gd").problem(content, goods)
 	if land_problem != "":
 		return land_problem
+	var cities_problem: String = load("res://scripts/core/cities_check.gd").problem(content, goods)
+	if cities_problem != "":
+		return cities_problem
 	return load("res://scripts/core/skills_check.gd").problem(content)
 
 static func _num(v: Variant) -> bool:

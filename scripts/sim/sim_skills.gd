@@ -11,13 +11,13 @@ extends RefCounted
 ## owns, of any skill, makes all other levels dearer ("dearer" in the data). Nothing is ever closed off, but the first
 ## skills are cheap and the thirtieth is not, so what is bought first is the way this run is played.
 ## LATER BRANCHES (owner, 2026-12-24: "maybe they give me something or access to something like a skill branch"): Command
-## opens with Settlers, Engineer with Engineers ("branches" in the data). What is learned stays.
+## opens with Settlers, Engineer with Engineers, Powder with the second city ("branches" in the data). What is learned stays.
 ## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
 ## data/skills.json, checked by scripts/core/skills_check.gd; none stands in the code that asks.
 const Content = preload("res://scripts/core/content.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
-const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer", "powder"]
 ## Side finds: every so many units a person gathers also bring one of these.
 const FINDS := {"wood": "fuel", "scrap": "metal", "food": "medicine"}
 ## No save holds a higher level than this (only the endless skills could ever come near it).
@@ -264,7 +264,10 @@ func pay(asked: Dictionary) -> bool:
 	return true
 
 func branch_open(branch: String) -> bool:
-	return not _rules["branches"].has(branch) or Content.tier_rank(str(sim.housing.settlement_tier)) >= Content.tier_rank(str(_rules["branches"][branch]))
+	var by := str(_rules["branches"].get(branch, ""))
+	if by != "" and Content.tier_rank(by) < 0: # a city, not a tier
+		return sim.cities.founded()
+	return by == "" or Content.tier_rank(str(sim.housing.settlement_tier)) >= Content.tier_rank(str(_rules["branches"][branch]))
 
 func problem(id: String) -> String:
 	if not branch_open(_defs[id]["branch"]):
@@ -345,7 +348,7 @@ func _apply() -> void:
 
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:
-	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()) * sim.masters.pace(station.kind))
+	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()) * sim.masters.pace(station.kind) * (1.0 + (power("p_mill") if station.kind == "powder_mill" else 0.0)))
 	station.hands = maxf(1.0, power("m_crew"))
 	var wanted: String = station.recipe_id
 	if recipe_replaced(wanted):

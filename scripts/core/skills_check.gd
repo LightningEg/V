@@ -1,7 +1,7 @@
 extends RefCounted
 ## Checks data/skills.json when the game loads.
 const Content = preload("res://scripts/core/content.gd")
-const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer", "powder"]
 const ROWS := 4
 const MOST_LEVELS := 5
 ## How a figure is written: +12%, -12%, 12% of all, +3, x 1.5, 3, one in four.
@@ -10,7 +10,7 @@ const FORMS := ["percent", "less", "share", "plus", "times", "count", "every"]
 const DEEP := ["steel", "components", "furniture", "clothes", "bricks", "tools"]
 ## Skills whose further figures the code reads: id -> how many each level gives.
 const GIVES := {"m_hands": 1, "m_crew": 1, "m_pace": 1, "m_early": 1, "m_care": 1, "m_mass": 1, "m_fine": 1, "g_bag": 1, "g_feet": 2, "g_camp": 1, "g_quick": 1, "g_finds": 1, "g_hero": 2, "g_crew": 2, "f_arm": 2, "f_drill": 2, "f_fit": 1, "f_roads": 2, "f_tower": 2, "f_spoils": 1, "t_pack": 1, "t_price": 1, "t_route": 1, "t_coin": 2, "t_bonus": 1, "t_fleet": 1, "w_store": 1, "w_haul": 1, "w_build": 1, "w_land": 1, "w_raise": 1, "w_beds": 1, "w_heal": 1, "w_roads": 1, "m_more": 1, "g_more": 1, "f_more": 1, "t_more": 1, "w_more": 1,
-	"c_march": 1, "c_squads": 1, "c_food": 1, "c_size": 1, "c_scout": 1, "c_stripes": 1, "c_more": 1, "e_wear": 1, "e_walls": 1, "e_range": 1, "e_crack": 1, "e_mend": 1, "e_marks": 1, "e_more": 1}
+	"c_march": 1, "c_squads": 1, "c_food": 1, "c_size": 1, "c_scout": 1, "c_stripes": 1, "c_more": 1, "e_wear": 1, "e_walls": 1, "e_range": 1, "e_crack": 1, "e_mend": 1, "e_marks": 1, "e_more": 1, "p_blast": 1, "p_mill": 1, "p_cart": 1, "p_burn": 1, "p_range": 1, "p_nest": 1, "p_mines": 1, "p_more": 1}
 
 static func _count(v: Variant, lo: int, hi: int) -> bool:
 	return (v is int or v is float) and fmod(float(v), 1.0) == 0.0 and int(v) >= lo and int(v) <= hi
@@ -22,8 +22,8 @@ static func problem(content: Dictionary) -> String:
 	if not _part(data.get("dearer"), 1.0, 1.5):
 		return "skills: dearer, what every level owned does to all other prices"
 	var closed: Variant = data.get("branches")
-	if not closed is Dictionary or not closed.keys().all(func(id): return id in BRANCHES and closed[id] in Content.TIER_IDS):
-		return "skills: branches, the tier that opens each later one"
+	if not closed is Dictionary or not closed.keys().all(func(id): return id in BRANCHES and (closed[id] in Content.TIER_IDS or content["cities"]["cities"].has(closed[id]))):
+		return "skills: branches, the tier or the city that opens each later one"
 	var goods := {}
 	for g in content["goods"]["goods"]:
 		if g["ledger"]:

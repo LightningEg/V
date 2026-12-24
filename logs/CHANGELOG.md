@@ -1173,3 +1173,13 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Changed:** South pass belongs to nobody. New games draw a slightly different land because the pass is kept free. More than one squad may go to the pass.
 - **Save:** optional `warden`. In an older game whose player already owns that land the pass is simply open.
 - **Not run at all.** `warden_tests` is written and in the lists; `phaseA_tests` and `phaseD_tests` leave the pass out when they count nests. How hard the fight is, is reckoned.
+
+## 2026-12-24 — Saltmarsh, the convoy and powder (same branch, schema 36, one more optional field)
+- **Owner:** "yes build ... your suggestion for the second city"; "I kinda wish the second city to be close to the base ... nothing computes if it is out of sight"; "I want a lightning fast game"; "architect and build, donot test again after this round".
+- **New, the city:** `sim_cities.gd`, `cities_check.gd`, `data/cities.json`, command `city` (found, send), `world_cities.gd` (founding card, crossing, cart), `convoy_view.gd` (Trade page), the pass and the convoy on the Map. The city you are not in is a packed record with books; none of it runs.
+- **New, powder:** goods sulphur and powder, Sulphur pit, Powder mill, Mortar tower, grenades, mines, burning ground, the Powder branch with 8 skills; `sim_blasts.gd`, `world_blasts.gd`, three models, two icons.
+- **Changed:** `session_save.gd` can take down one town by itself (`town_record`) and a restore can go on without a pause; `sim_land.gd` knows which city it is; trips, villages, first steps and ambitions belong to the valley only.
+- **Save:** optional `cities`, optional `mines`; older saves are meant to load without them.
+- **Not as planned:** Guards do not ride along with the convoy, and nothing attacks it. The old hidden army, expeditions and frontier code is still there.
+- **Not run at all:** neither the game, a compile check nor any suite has seen this step. `cities_tests` and `powder_tests` are written and in the gate and CI lists. Only the Godot import ran, to make the `.uid` files. The new screens, models and the crossing were never seen; how long a crossing takes on a phone is not known.
+- **Missing:** the three new buildings have no card pictures yet (`tools/assets/render_build_thumbnails.gd` needs the running game).

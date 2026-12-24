@@ -266,3 +266,12 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Its shell** lets a fifth of the damage through and heals it. Three heavy blows (hammer, shotgun, blasts, shots that go through shields) break it for 12 seconds. The bar at the top shows the plates that are left, then the time.
 - **Two holes** let out Runners and Stompers until the hero, a Guard or a squad stands on them. Several squads may go to the pass; the first two take the holes.
 - **Whoever leaves** finds it whole again. Once beaten it stays beaten and the gate is open. No other reward.
+
+## The second city: Saltmarsh (2026-12-24, never run)
+- **Founding:** once the Warden has fallen, walking into the pass opens a card with what is needed: three Pioneers and a cart of goods. They leave the valley for good.
+- **Walking over:** go through the pass and you stand in the other city. The hero keeps health, weapons, backpack, skills and coins. People, Guards, stores and buildings stay where they are.
+- **Saltmarsh** has yellow land with sulphur, plus stone and fields. It has no Lumber yard, Scrap yard or Trading post, hardly any wood, no villages and no trips.
+- **The city you are not in** goes by its books: every ten seconds it eats and makes what it did on average. It is not attacked and does not grow. Nothing happens while the game is closed.
+- **The convoy** is one cart that goes back and forth by itself. On the Trade page you tap, for each good, the city it should go to, and set how much stays behind.
+- **Powder** is made in the Powder mill from sulphur and fuel, in either city. It loads grenades and the Mortar tower, and pays for the Powder skills: bigger blasts, faster mills, a bigger wagon, burning ground, longer throws, breaking nests, a belt of mines, harder blasts.
+- Before the city is founded, nothing in the game speaks of sulphur or powder.

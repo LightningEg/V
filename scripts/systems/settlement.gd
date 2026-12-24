@@ -12,8 +12,8 @@ const LINE_SITES := 10
 ## What stands in the row of the wall, one cell each: beside it nobody keeps elbow room. A gate or a tower is also
 ## built on top of a standing wall (owner, 2026-12-23: "a gate, or a tower can be built on top of the wall. So
 ## basically like they combine together"): the wall stays below it and its strength counts ("base" = its level).
-const ROW_KINDS := ["wall","guard_tower","fire_tower","cannon_tower"]
-const ON_WALL := ["gate","guard_tower","fire_tower","cannon_tower"]
+const ROW_KINDS := ["wall","guard_tower","fire_tower","cannon_tower","mortar_tower"]
+const ON_WALL := ["gate","guard_tower","fire_tower","cannon_tower","mortar_tower"]
 const EDGE_ONLY := "Walls and towers stand on the edge of your land."
 const EDGE_KEPT := "Kept for walls"
 const SOMEBODY := "Somebody is in the way"
@@ -892,6 +892,8 @@ func _footprint_preview(kind: String,anchor: Vector2i,rotated: bool) -> Dictiona
 		return {"ok":false,"reason":"Unknown building."}
 	if kind=="paving":
 		return {"ok":false,"reason":"Use the paving command on a cell."}
+	if not restoring_layout and land.never(kind):
+		return {"ok":false,"reason":land.no_reason()}
 	var building_spec:=spec(kind)
 	if not restoring_layout and not allow_retired and bool(building_spec.get("retired",false)):
 		return {"ok":false,"reason":"%s was retired: night is only scenery now." % kind.replace("_"," ").capitalize()}

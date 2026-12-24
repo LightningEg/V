@@ -8,6 +8,7 @@ const GearLook = preload("res://scripts/view/look/gear_look.gd")
 const PeopleLook = preload("res://scripts/view/look/people_look.gd")
 const StrikeFx = preload("res://scripts/view/strike_fx.gd")
 const ArmsFx = preload("res://scripts/view/arms_fx.gd")
+const WorldBlasts = preload("res://scripts/world/world_blasts.gd")
 const WallRuns = preload("res://scripts/view/look/wall_runs.gd")
 const MeshKit = preload("res://scripts/view/look/mesh_kit.gd")
 const MadeBuildings = preload("res://scripts/view/look/made_buildings.gd")
@@ -34,6 +35,7 @@ var nest_root: Node3D
 var fighters_root: Node3D
 var fx: StrikeFx
 var arms_fx: ArmsFx
+var blasts: WorldBlasts
 var bars: Bars
 ## Rings of warning, globs in the air, splashes (foe_fx.gd).
 var foe_fx: FoeFx
@@ -69,6 +71,7 @@ func setup(owner_world) -> void:
 	add_child(foe_fx)
 	arms_fx = ArmsFx.new()
 	add_child(arms_fx)
+	blasts = WorldBlasts.new(world, self)
 	bars = Bars.new()
 	add_child(bars)
 	_runs = MeshInstance3D.new()
@@ -77,6 +80,7 @@ func setup(owner_world) -> void:
 	add_child(_runs)
 
 func reset() -> void:
+	blasts.forget()
 	_boss = null
 	_boss_said = null
 	for unit in _views:
@@ -293,6 +297,7 @@ func frame(delta: float) -> void:
 		foe_fx.ring(f["at"], f["blast"], 1.0 - f["left"] / sim.combat.FUSE)
 	for p in sim.combat.pools: # what a spit left on the ground
 		foe_fx.pool(p["at"], p["blast"], p["left"])
+	blasts.frame(delta)
 	_frame_towers(delta)
 	_frame_buildings(delta, rows)
 	foe_fx.finish(delta)
@@ -576,7 +581,7 @@ func _frame_towers(delta: float) -> void:
 		gun.rotation.y = row["face"] - gun.get_parent().global_rotation.y
 		gun.position = row["at"] - gun.basis.z * row["kick"] * row["kick"] * 0.42
 
-const TOWERS := ["guard_tower", "fire_tower", "cannon_tower"]
+const TOWERS := ["guard_tower", "fire_tower", "cannon_tower", "mortar_tower"]
 var _look_round := 0
 
 func _drop_tower(anchor: Vector2i) -> void:
@@ -608,7 +613,7 @@ func _shooter(b: Dictionary) -> Dictionary:
 	match kind:
 		"fire_tower":
 			row["nozzle"] = float(info["nozzle"])
-		"cannon_tower":
+		"cannon_tower", "mortar_tower":
 			row.merge({"gun": null, "at": info["gun"]["at"], "long": float(info["gun"]["long"]), "kick": 0.0})
 		_:
 			var stand: Vector3 = info["stand"]
@@ -641,6 +646,10 @@ func _tower_shot(event: Dictionary) -> void:
 			row["kick"] = 1.0
 			arms_fx.shell(row["middle"] + row["at"] + ahead * float(row["long"]), event["to"], float(event["radius"]), _shell_landed)
 			world.sound.feedback("cannon", event["from"])
+		"mortar": # world_blasts shows the shell
+			row["look"] = atan2(way.x, way.z)
+			row["face"] = row["look"]
+			row["kick"] = 0.6
 		_:
 			row["look"] = atan2(way.x, way.z)
 			if row["figure"] != null:
@@ -924,6 +933,8 @@ func _chest(p: Vector3) -> Vector3:
 
 ## Turn fight facts into figures, sound and a few words. True when the event was handled.
 func apply_event(event: Dictionary) -> bool:
+	if blasts.apply_event(event):
+		return true
 	match str(event["type"]):
 		"hero_swing":
 			var look := str(event["look"])

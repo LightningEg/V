@@ -2,7 +2,7 @@
   "schema": 1,
   "coin_rate": 3,
   "coin_share": 0.5, "dearer": 1.05,
-  "branches": {"command": "settlers", "engineer": "engineers"},
+  "branches": {"command": "settlers", "engineer": "engineers", "powder": "saltmarsh"},
   "perks": [
     {"id": "m_hands", "branch": "make", "tier": 1, "col": 0, "name": "Good hands", "icon": "hand", "text": "You work a machine like more people", "needs": [], "gains": [{"icon": "hand", "form": "times", "from": 1}], "was": 2, "levels": [
       {"gives": [1.5], "cost": {"planks": 6, "fuel": 2}},
@@ -304,6 +304,41 @@
       {"gives": [0.16], "cost": {"steel": 24, "components": 18}},
       {"gives": [0.25], "cost": {"components": 50, "steel": 36}}
     ]},
-    {"id": "e_more", "branch": "engineer", "tier": 4, "col": 1, "name": "Ever sharper", "icon": "sword", "text": "All weapons hit harder", "needs": ["e_marks"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"steel": 8, "components": 8}, "endless": {"step": 0.04, "rate": 1.35}}
+    {"id": "e_more", "branch": "engineer", "tier": 4, "col": 1, "name": "Ever sharper", "icon": "sword", "text": "All weapons hit harder", "needs": ["e_marks"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"steel": 8, "components": 8}, "endless": {"step": 0.04, "rate": 1.35}},
+    {"id": "p_blast", "branch": "powder", "tier": 1, "col": 0, "name": "Bigger blasts", "icon": "target", "text": "Grenades, mortars and mines reach further", "needs": [], "gains": [{"icon": "target", "form": "percent"}], "levels": [
+      {"gives": [0.12], "cost": {"powder": 10, "metal": 8}},
+      {"gives": [0.25], "cost": {"powder": 20, "tools": 8}},
+      {"gives": [0.4], "cost": {"powder": 36, "steel": 14}}
+    ]},
+    {"id": "p_mill", "branch": "powder", "tier": 1, "col": 1, "name": "Fine grain", "icon": "factory", "text": "Powder mills work faster", "needs": [], "gains": [{"icon": "cog", "form": "percent"}], "levels": [
+      {"gives": [0.25], "cost": {"planks": 20, "sulphur": 20}},
+      {"gives": [0.5], "cost": {"tools": 12, "powder": 10}},
+      {"gives": [0.8], "cost": {"steel": 16, "powder": 24}}
+    ]},
+    {"id": "p_cart", "branch": "powder", "tier": 1, "col": 2, "name": "Big wagon", "icon": "truck", "text": "The convoy carries more", "needs": [], "gains": [{"icon": "truck", "form": "plus"}], "levels": [
+      {"gives": [15], "cost": {"planks": 30, "tools": 4}},
+      {"gives": [30], "cost": {"steel": 10, "powder": 10}},
+      {"gives": [60], "cost": {"steel": 20, "components": 12}}
+    ]},
+    {"id": "p_burn", "branch": "powder", "tier": 2, "col": 0.5, "name": "Burning ground", "icon": "flame", "text": "Every blast leaves a fire behind", "needs": ["p_blast", "p_mill"], "gains": [{"icon": "clock", "form": "plus"}], "levels": [
+      {"gives": [2], "cost": {"powder": 16, "fuel": 20}},
+      {"gives": [3], "cost": {"powder": 30, "fuel": 40}},
+      {"gives": [4.5], "cost": {"powder": 50, "steel": 16}}
+    ]},
+    {"id": "p_range", "branch": "powder", "tier": 2, "col": 1.5, "name": "Long throw", "icon": "move-horizontal", "text": "Grenades and mortars fly further", "needs": ["p_mill", "p_cart"], "gains": [{"icon": "move-horizontal", "form": "percent"}], "levels": [
+      {"gives": [0.1], "cost": {"powder": 14, "tools": 6}},
+      {"gives": [0.2], "cost": {"powder": 26, "steel": 10}},
+      {"gives": [0.3], "cost": {"powder": 44, "components": 14}}
+    ]},
+    {"id": "p_nest", "branch": "powder", "tier": 3, "col": 0.5, "name": "Nest breaker", "icon": "biohazard", "text": "Blasts tear up whatever sleeps in a nest", "needs": ["p_burn", "p_range"], "gains": [{"icon": "biohazard", "form": "percent"}], "levels": [
+      {"gives": [1], "cost": {"powder": 40, "steel": 12}},
+      {"gives": [2], "cost": {"powder": 70, "components": 16}}
+    ]},
+    {"id": "p_mines", "branch": "powder", "tier": 3, "col": 1.5, "name": "Mine belt", "icon": "shield-plus", "text": "Mines lie before your land", "needs": ["p_burn", "p_range"], "gains": [{"icon": "shield-plus", "form": "plus"}], "levels": [
+      {"gives": [4], "cost": {"powder": 34, "metal": 20}},
+      {"gives": [8], "cost": {"powder": 60, "steel": 16}},
+      {"gives": [14], "cost": {"powder": 100, "components": 20}}
+    ]},
+    {"id": "p_more", "branch": "powder", "tier": 4, "col": 1, "name": "Loud thunder", "icon": "flame", "text": "Every blast hits harder", "needs": ["p_nest", "p_mines"], "gains": [{"icon": "flame", "form": "percent"}], "cost": {"powder": 30, "steel": 8}, "endless": {"step": 0.05, "rate": 1.35}}
   ]
 }

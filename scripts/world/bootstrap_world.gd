@@ -59,6 +59,7 @@ const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
 const WorldSquads = preload("res://scripts/world/world_squads.gd")
 const WorldPass = preload("res://scripts/world/world_pass.gd")
+const WorldCities = preload("res://scripts/world/world_cities.gd")
 const WorldLand = preload("res://scripts/world/world_land.gd")
 const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
@@ -265,6 +266,8 @@ var world_trips
 var world_squads
 ## The way out of the valley and what stands in it (world_pass.gd).
 var world_pass: WorldPass
+## The town beyond it, the walk there and the convoy (world_cities.gd).
+var world_cities
 ## The land of this run: colours, names, special places (world_land.gd).
 var world_land
 ## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
@@ -538,6 +541,8 @@ func _ready() -> void:
 	world_pass.setup(self)
 	add_child(world_pass)
 	world_pass.reset()
+	world_cities=WorldCities.new(self)
+	world_cities.setup()
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -760,6 +765,7 @@ func _process(delta: float) -> void:
 			see_through.follow(player.global_position, overview.active, combat.near_foes)
 		else:
 			combat.bars.show_dark(0.0) # a pause in the dark moment shows the land
+		world_cities.frame(delta)
 		_update_camera(delta)
 		hud.mini_map.follow(player.global_position, player.facing)
 		if build_mode.active:
@@ -896,7 +902,7 @@ func _apply_sim_events() -> void:
 			news.tell(str(t[0]),str(t[1]))
 		if world_trips.apply_event(event) or world_squads.apply_event(event):
 			continue
-		if combat.apply_event(event) or world_land.apply_event(event) or world_pass.apply_event(event):
+		if combat.apply_event(event) or world_land.apply_event(event) or world_pass.apply_event(event) or world_cities.apply_event(event):
 			continue
 		match event["type"]:
 			"paths_changed":
@@ -1632,7 +1638,8 @@ func _hud_offers() -> void:
 	_offers(5)
 
 func _hud_buttons() -> void:
-	hud.update_notice(inventory.deposited_snapshot(), config["objectives"]["first_deposit"], _pill_text(), notice)
+	var first: Dictionary=config["objectives"]["first_deposit"]
+	hud.update_notice(inventory.deposited_snapshot() if settlement.land.city=="" else first, first, _pill_text(), notice)
 	var margins := SafeArea.margins(get_viewport())
 	hud.set_legacy_tabs(sim.difficulty!="relaxed")
 	hud.position_tabs()
@@ -1726,7 +1733,7 @@ func _update_goal_ribbon() -> void:
 		hud.update_goal_progress(-1.0)
 		return
 	# Stage 3 (M5-01): the Ambitions board opens when the goal row reaches the first tier step.
-	if not sim.ambitions.active and not ui_teaching.active(self):
+	if not sim.ambitions.active and not ui_teaching.active(self) and settlement.land.city=="":
 		_run_command({"cmd": "ambitions", "action": "start"})
 	var tiers: Array = sim.config["content"]["tiers"]["tiers"]
 	match sim.housing.settlement_tier:
@@ -2697,7 +2704,7 @@ func confirm_build_mode() -> bool:
 
 ## Kinds a town has many of: after Place the next one is ready beside the last, until the bar is closed. Of a machine
 ## one is enough (it gets better levels).
-const PLACED_AGAIN:=["shelter","house","lamp_post","wall","gate","guard_tower","fire_tower","cannon_tower","warehouse","drop_point"]
+const PLACED_AGAIN:=["shelter","house","lamp_post","wall","gate","guard_tower","fire_tower","cannon_tower","mortar_tower","warehouse","drop_point"]
 
 func _next_ghost(kind: String) -> bool:
 	var last: Vector2i=_placed_at.back()
@@ -2951,7 +2958,7 @@ const BUILDING_LOOK:={
 	"warehouse":{"height":2.3,"color":Color("#8d8a72")},"drop_point":{"height":0.22,"color":Color("#8b6e49")},
 	"quarry":{"height":1.2,"color":Color("#8a7f70")},"flax_field":{"height":0.6,"color":Color("#7fa05a")},"loom":{"height":2.0,"color":Color("#b9a27a")},
 	"bakery":{"height":2.0,"color":Color("#b07a45")},"gunsmith":{"height":2.2,"color":Color("#55585e")},"brickworks":{"height":2.2,"color":Color("#a0523c")},
-	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"fire_tower":{"height":2.6,"color":Color("#9c5440")},"cannon_tower":{"height":2.1,"color":Color("#9c5440")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
+	"tailor":{"height":2.0,"color":Color("#7a6a8a")},"wall":{"height":1.5,"color":Color("#8b6e49")},"gate":{"height":2.1,"color":Color("#8b6e49")},"guard_tower":{"height":3.4,"color":Color("#8b6e49")},"fire_tower":{"height":2.6,"color":Color("#9c5440")},"cannon_tower":{"height":2.1,"color":Color("#9c5440")},"mortar_tower":{"height":1.8,"color":Color("#5f6d62")},"sulphur_pit":{"height":1.2,"color":Color("#d9b93a")},"powder_mill":{"height":2.6,"color":Color("#8a5a48")},"barracks":{"height":2.6,"color":Color("#6b7a4a")},"armoury":{"height":2.4,"color":Color("#5a5f52")},
 	"shelter":{"height":1.4,"color":Color("#8a7a62")},"house":{"height":2.0,"color":Color("#a08a6a")},"lamp_post":{"height":2.4,"color":Color("#d8c070")},
 	"_default":{"height":2.0,"color":Color("#888888")}}
 
@@ -3491,7 +3498,8 @@ func load_checkpoint(path: String=Save.DEFAULT_PATH) -> bool:
 	_restore_session(staged)
 	return true
 
-func _restore_session(staged: Dictionary) -> void:
+## `goes_on`: the hero walked to the other city (world_cities.gd), so the game neither stops nor greets.
+func _restore_session(staged: Dictionary,goes_on: bool=false) -> void:
 	_drop_save()
 	var data: Dictionary=staged["data"]
 	hud.toast.clear()
@@ -3549,6 +3557,10 @@ func _restore_session(staged: Dictionary) -> void:
 		region_root.remove_child(child)
 		child.queue_free()
 	sim.hero_work.reset()
+	sim.hero_order={}
+	sim.hero_site={}
+	sim.flow.samples.clear()
+	resource_view.forget()
 	sim.hero_fetch=data["gear"]["fetch"].duplicate()
 	for section in settlement.owned:
 		if section!=Vector2i(1,1):
@@ -3633,6 +3645,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.trips.restore(data.get("trips",{}))
 	sim.squads.restore(data.get("squads",{}))
 	sim.masters.restore(data.get("masters",{}))
+	sim.cities.restore(data.get("cities",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()
 	cart_view.clear()
@@ -3646,13 +3659,13 @@ func _restore_session(staged: Dictionary) -> void:
 	hud.set_sound_state(sound.enabled)
 	guided_return=false
 	return_route.clear()
-	paused_game=true
+	paused_game=not goes_on
 	management_open=false
 	hud.set_management(false)
 	player.input_locked=false
-	player.set_physics_process(false)
+	player.set_physics_process(goes_on)
 	mobile.cancel()
-	hud.set_paused_state(true)
+	hud.set_paused_state(paused_game)
 	world_hq.reset()
 	_update_camera()
 	_rebuild_risk_markers()
@@ -3662,7 +3675,10 @@ func _restore_session(staged: Dictionary) -> void:
 	# M5-08: Continue opens paused on the dawn card (what the save holds; nothing happened while closed).
 	# The card already says "tap Resume", so the old floating notice only shows when the card is off.
 	rhythm.reset(self)
-	if display_profile.dawn_card:
+	if goes_on:
+		notice=""
+		save_status=""
+	elif display_profile.dawn_card:
 		notice=""
 		hud.dawn_card.show_card(DayRhythm.welcome_card(sim))
 	else:

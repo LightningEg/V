@@ -13,20 +13,24 @@ const V2_GOODS := {"stone": "quarry", "flax": "flax_field", "cloth": "loom", "br
 
 ## Goods only a skill can make; their recipe has the same id.
 const SKILL_GOODS := ["steel", "furniture"]
+## Goods nobody knows of before the second city is founded.
+const CITY_GOODS := ["sulphur", "powder"]
 
 static func open(key: String) -> bool:
 	return int(LATER.get(key, 0)) <= RELEASE
 
-static func building_shown(_sim, kind: String) -> bool:
-	if not open(kind):
+static func building_shown(sim, kind: String) -> bool:
+	if not open(kind) or sim.settlement.land.never(kind): # nothing for it to work with in this city
 		return false
-	return true
+	return not Content.building(sim.config["content"], kind).has("after") or sim.cities.founded()
 
 static func good_shown(sim, good: String) -> bool:
-	if not V2_GOODS.has(good) and not SKILL_GOODS.has(good):
+	if not V2_GOODS.has(good) and not SKILL_GOODS.has(good) and not CITY_GOODS.has(good):
 		return true
 	if int(sim.inventory.stock_snapshot().get(good, 0)) > 0 or int(sim.inventory.cargo_snapshot().get(good, 0)) > 0:
 		return true
+	if CITY_GOODS.has(good):
+		return sim.cities.founded()
 	if SKILL_GOODS.has(good):
 		return sim.skills.recipe_open(good)
 	return building_shown(sim, str(V2_GOODS[good]))

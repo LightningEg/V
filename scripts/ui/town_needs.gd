@@ -173,6 +173,9 @@ static func _home_row(sim, short: Array, out: Array) -> void:
 static func _fix_for(sim, good: String, chain: Dictionary = {}) -> String:
 	if int(sim.inventory.stock_snapshot().get(good, 0)) > 0:
 		return "It is in storage: add a Hauler (People)"
+	if sim.cities.founded() and sim.cities.free_in(sim.cities.books, good) > 0:
+		var far: String = sim.cities.name_of(sim.cities.other())
+		return ("The Convoy brings it from %s" if sim.cities.send[sim.cities.other()].has(good) else "Trade: let the Convoy bring it from %s") % far
 	var levers: Array = WhyChain._good_links(sim, good, false)["levers"] if chain.is_empty() or str(chain["links"][1]) != "no " + _good(sim, good) else chain["levers"]
 	return str(levers[0]) if not levers.is_empty() else "Gather or trade for it"
 
@@ -243,13 +246,14 @@ static func _made_enough(sim, st, counts: Dictionary, saving: Dictionary) -> boo
 		saving.merge(sim.job_board.pending_need())
 	return sim.inventory.stock_of(str(st.recipe_out.keys()[0])) > 0 and int(sim.job_board.station_need(st, saving, null, counts)[0]) < 2
 
-## What a tower lacks for its next shot: "ammo", "fuel" or "" (nothing, or it is no tower).
+## What a tower lacks for its next shot: "ammo", "fuel", "powder" or "" (nothing, or it is no tower).
 static func dry(sim, b: Dictionary) -> String:
 	var spec: Dictionary = sim.settlement.level_spec(b["kind"], int(b.get("level", 1)))
 	if not spec.has("range"):
 		return ""
 	if spec.has("bursts"):
-		return "fuel" if int(sim.combat.charge.get(b["anchor"], 0)) <= 0 and sim.inventory.available("fuel") < 1 else ""
+		var good := str(spec.get("loads", "fuel"))
+		return good if int(sim.combat.charge.get(b["anchor"], 0)) <= 0 and sim.inventory.available(good) < 1 else ""
 	return "ammo" if sim.strategy.ammo_total() < int(spec.get("rounds", 1)) else ""
 
 ## Towers and Guards with guns without ammo, fire towers without fuel.
@@ -257,16 +261,16 @@ static func _weapons(sim, out: Array) -> void:
 	var shooters := 0
 	var guns := 0
 	var wanted := 0
+	# Towers that burn or blow up: good -> [how many stand without it, one of them].
 	var cold := {}
-	var fires := 0
 	for b in sim.settlement.buildings:
 		var spec: Dictionary = sim.settlement.level_spec(b["kind"], int(b.get("level", 1)))
 		if not spec.has("range"):
 			continue
 		if spec.has("bursts"):
-			if dry(sim, b) != "":
-				cold = b
-				fires += 1
+			var lacks := dry(sim, b)
+			if lacks != "":
+				cold[lacks] = [int(cold.get(lacks, [0])[0]) + 1, b]
 			continue
 		shooters += 1
 		wanted += SHOTS * int(spec.get("rounds", 1))
@@ -288,8 +292,10 @@ static func _weapons(sim, out: Array) -> void:
 		if not row.has("point"):
 			row["open"] = "build"
 		out.append(row)
-	if fires > 0:
-		out.append({"key": "tower_fuel", "text": "%s no fuel" % ("The Fire tower has" if fires == 1 else "%d Fire towers have" % fires), "fix": _fix_for(sim, "fuel"), "rank": 4, "good": "fuel", "point": cold["access"], "now": true})
+	for good in cold:
+		var many: int = cold[good][0]
+		var name := "Fire tower" if good == "fuel" else "Mortar tower"
+		out.append({"key": "tower_" + str(good), "text": "%s no %s" % ["The %s has" % name if many == 1 else "%d %ss have" % [many, name], good], "fix": _fix_for(sim, good), "rank": 4, "good": good, "point": cold[good][1]["access"], "now": true})
 
 ## Stopped workplaces, one row per kind and cause. A met stock limit is not a problem.
 static func _stations(sim, out: Array) -> void:

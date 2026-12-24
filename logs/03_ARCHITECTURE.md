@@ -240,3 +240,13 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `sim_land.pass_at()` is the one place that says where the way out lies. `settlement.adjacent()` and the villages keep off it.
 - `combat.json` `"only": "pass"`: a boss that no wave and no nest draws.
 - World side: `world_pass.gd` (rocks, gate, holes, the shell of its figure), bar in `combat_bars.gd`.
+
+## Two cities in one save (2026-12-24, save schema 36, never run)
+- `sim_land.city` ("" = the valley) says which city is played. The other is a packed record (`Cities.pack`) with a small book of its stores. No people, pictures or steps of it exist in the running game.
+- `sim_cities.gd`: founding, books, convoy, `carry()` (what the hero takes along). Optional save field `cities`; checks in `cities_check.gd`; data in `data/cities.json`.
+- `session_save.gd`: `town_record(sim)` is one town, `capture(world)` the whole save. A crossing uses the same `decode` as loading, and nothing is given up before both records have been read.
+- `world_cities.gd`: `through()` finishes the step in progress, exchanges the records and calls `_restore_session(staged, true)` (no pause, no welcome card), behind a dark curtain. Also the founding card, the convoy's cart and the pass card on the Map.
+- **Anything kept between frames by land, tree or building number must be dropped on a crossing:** both cities use the same numbers. See `resource_view.forget()` and the key of `mini_map.gd`.
+- `land.never(kind)`: what this city cannot build. `"only"` / `"after"` in `buildings.json` and `combat.json`: only in that city / only once it is founded. `release_gate.CITY_GOODS`: goods nobody hears of before.
+- `sim_blasts.gd`: shells in the air, burning ground, mines. Only the number of mines is saved. Views in `world_blasts.gd`.
+- UI: `convoy_view.gd` on the Trade page.

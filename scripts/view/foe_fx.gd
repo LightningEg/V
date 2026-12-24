@@ -143,6 +143,10 @@ const POOL_LIFE := 4.0
 func pool(at: Vector3, radius: float, left: float) -> void:
 	_mark(at, radius, POOL, clampf(1.0 - left / POOL_LIFE, 0.0, 1.0), Color(0.5, 0.78, 0.12), fposmod(at.x * 3.7 + at.z * 1.9, 1.0))
 
+## Ground that burns after a blast: the same puddle in the colours of fire.
+func embers(at: Vector3, radius: float, left: float) -> void:
+	_mark(at, radius, POOL, clampf(1.0 - left / 4.5, 0.0, 1.0), Color(1.0, 0.46, 0.1), fposmod(at.x * 2.9 + at.z * 1.3, 1.0))
+
 ## The Dragger's chain flies out and comes back: [from, to, age].
 const CHAIN_LIFE := 0.5
 const LINKS := 9

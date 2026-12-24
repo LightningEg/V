@@ -1,10 +1,10 @@
 extends RefCounted
 ## Checks data/combat.json (items, enemies, guards, attacks) and the guard tower's levels when the game loads.
-const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce"]
+const LOOKS := ["slash", "thrust", "smash", "spread", "shot", "pierce", "blast"]
 const ATTACKS := ["", "lob", "slam", "quake", "leap", "hook", "grab", "burst", "howl", "charge"]
 ## Those that come down on a place that is shown before.
 const ON_PLACE := ["lob", "slam", "quake", "leap", "hook", "burst", "howl", "charge"]
-const TOWER_LOOKS := ["shot", "shell", "fire"]
+const TOWER_LOOKS := ["shot", "shell", "fire", "mortar"]
 const TOWER := {"range": [2.0, 30.0], "damage": [1.0, 500.0], "every": [0.1, 10.0]}
 
 static func _num(v: Variant, lo: float, hi: float) -> bool:
@@ -32,6 +32,13 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		bad = _figures(w, {"damage": [1, 500], "reach": [0.5, 20], "arc": [0, 360], "windup": [0.02, 2], "recover": [0.05, 5], "ammo": [0, 5], "push": [0, 6], "wear": [1, 5000]})
 		if bad != "" or not LOOKS.has(w.get("look")) or not w.get("name") is String or not w.get("icon") is String or not w.get("guard") is bool or not _cost(w.get("cost"), goods):
 			return "combat.weapons.%s: %s" % [id, bad if bad != "" else "look, name, icon, guard and cost"]
+		if w["look"] == "blast" and (not _num(w.get("splash"), 0.3, 6) or not _num(w.get("powder"), 1, 5) or w["guard"]):
+			return "combat.weapons.%s: a blast has splash and powder, and is not for guards" % id
+	bad = _figures(data.get("powder"), {"speed": [4, 40], "least": [0.1, 1], "most": [0.3, 2], "beat": [0.1, 2], "burn": [1, 100], "most_fires": [1, 20]})
+	if bad == "":
+		bad = _figures(data["powder"].get("mine"), {"damage": [1, 1000], "wide": [0.5, 6], "out": [1, 12], "apart": [0, 12], "lay": [0.5, 60], "leaves": [0, 100]})
+	if bad != "":
+		return "combat.powder: " + bad
 	for part in ["armour", "shoes"]:
 		for id in data[part]:
 			var item: Dictionary = data[part][id]
@@ -117,8 +124,8 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		for level in b["levels"]:
 			bad = _figures(level, TOWER)
 			var look := str(level.get("look", "shot"))
-			if bad == "" and (not TOWER_LOOKS.has(look) or (look == "shell" and not _num(level.get("splash"), 0.3, 6)) or (look == "fire" and not _num(level.get("bursts"), 1, 1000))):
-				bad = "look, splash and bursts"
+			if bad == "" and (not TOWER_LOOKS.has(look) or (look in ["shell", "mortar"] and not _num(level.get("splash"), 0.3, 6)) or (look in ["fire", "mortar"] and not _num(level.get("bursts"), 1, 1000)) or not goods.has(level.get("loads", "fuel")) or not _num(level.get("near", 0), 0, 10)):
+				bad = "look, splash, bursts, loads and near"
 			if bad != "":
 				return "buildings.%s: %s" % [b["id"], bad]
 	return ""

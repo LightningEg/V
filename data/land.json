@@ -39,6 +39,7 @@
     "fertile": {"icon": "sprout", "types": ["farm"], "text": "Farms here work 30% faster", "faster": 1.3, "kinds": ["farm", "flax_field", "herb_garden"]},
     "herbs": {"icon": "heart", "types": ["farm"], "text": "Berry pickers also find medicine", "find": "medicine", "chance": 0.08},
     "stone": {"icon": "mountain", "types": ["open", "forest", "scrap"], "text": "Stone: a Quarry fits here", "tag": "hills"},
+    "vents": {"icon": "flame", "types": ["open"], "text": "Sulphur: a Sulphur pit fits here", "tag": "vents"},
     "wide": {"icon": "hammer", "types": ["open"], "text": "Building here costs 15% less", "price": 0.85},
     "stores": {"icon": "package", "types": ["open"], "text": "Stores here hold 40 more", "store": 40},
     "ridge": {"icon": "tower", "types": ["open"], "text": "Towers here shoot 25% further", "reach": 1.25}

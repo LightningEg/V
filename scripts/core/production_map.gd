@@ -16,6 +16,7 @@ const CHAINS := [
 	{"raw": "water", "goods": ["medicine"], "buildings": ["well", "herb_garden"]},
 	{"raw": "stone", "goods": [], "buildings": ["quarry"]},
 	{"raw": "flax", "goods": ["cloth", "clothes"], "buildings": ["flax_field", "loom"]},
+	{"raw": "sulphur", "goods": ["powder"], "buildings": ["sulphur_pit", "powder_mill"]},
 ]
 static var _in_order: Array = []
 

@@ -4,8 +4,8 @@ extends RefCounted
 
 ## Every stockable good (data/goods.json minus ammo, which lives in the ammo locker and station buffers).
 ## V2 adds stone, flax, cloth, bread, gun parts, bricks and clothes (18 goods with ammo).
-## Skills add steel and furniture (session_save pads them in older saves).
-const KINDS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes", "steel", "furniture"]
+## Skills add steel and furniture, Saltmarsh sulphur and powder (session_save pads them in older saves).
+const KINDS := ["wood", "scrap", "food", "water", "planks", "fuel", "metal", "tools", "medicine", "components", "stone", "flax", "cloth", "bread", "gun_parts", "bricks", "clothes", "steel", "furniture", "sulphur", "powder"]
 ## The three goods people gather by hand in the opening.
 const RAW3 := ["wood", "scrap", "food"]
 const HQ_ID := "hq"

@@ -276,7 +276,7 @@
     "auto_staff_new_games": false,
     "auto_after_seconds": 300,
     "raw_share": {"wood": 0.26, "scrap": 0.18, "food": 0.16, "all": 0.55, "free": 0.2},
-    "stock_share": {"planks": 0.14, "fuel": 0.07, "metal": 0.1, "tools": 0.05, "medicine": 0.04, "components": 0.05, "steel": 0.05, "furniture": 0.03, "water": 0.05, "flax": 0.05, "stone": 0.05, "cloth": 0.05, "bread": 0.05, "bricks": 0.05, "clothes": 0.03, "gun_parts": 0.03},
+    "stock_share": {"planks": 0.14, "fuel": 0.07, "metal": 0.1, "tools": 0.05, "medicine": 0.04, "components": 0.05, "steel": 0.05, "furniture": 0.03, "water": 0.05, "flax": 0.05, "stone": 0.05, "cloth": 0.05, "bread": 0.05, "bricks": 0.05, "clothes": 0.03, "gun_parts": 0.03, "sulphur": 0.05, "powder": 0.05},
     "request_fraction": 0.5,
     "stock_days": 2,
     "min_stock": {
@@ -295,7 +295,9 @@
       "bread": 4,
       "bricks": 4,
       "clothes": 2,
-      "gun_parts": 2
+      "gun_parts": 2,
+      "sulphur": 10,
+      "powder": 8
     }
   },
   "construction": {

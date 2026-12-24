@@ -127,9 +127,14 @@ func weapon_of(id: int) -> Dictionary:
 		out["kind"] = "club"
 		out["damage"] = 7
 		return out
+	if r.has("powder") and sim.inventory.available("powder") < int(r["powder"]):
+		out["kind"] = "club"
+		return out
 	out = r.duplicate()
 	out["kind"] = str(items[id]["kind"])
 	out["item"] = id
+	if out["look"] == "blast":
+		out["reach"] = float(r["reach"]) * sim.blasts.far()
 	out["damage"] = roundi(float(r["damage"]) * sharp(id) * (0.5 if broken(id) else 1.0))
 	return out
 
@@ -174,6 +179,8 @@ func buy(kind: String) -> Dictionary:
 	var r := rule(kind)
 	if r.is_empty():
 		return {"ok": false, "reason": "Unknown item."}
+	if r.has("after") and not sim.cities.founded():
+		return {"ok": false, "reason": "First: a town beyond the pass."}
 	if r.has("master") and not sim.masters.gives(str(r["master"])):
 		return {"ok": false, "reason": "First: a Master of the %s." % str(r["master"]).capitalize()}
 	if items.size() >= MOST:

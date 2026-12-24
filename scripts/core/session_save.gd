@@ -41,6 +41,7 @@ const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
 const Warden=preload("res://scripts/sim/sim_warden.gd")
+const Cities=preload("res://scripts/sim/sim_cities.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -61,75 +62,94 @@ const STATES=["idle","outbound","gathering","returning","blocked","guarding","go
 
 static func capture(world) -> Dictionary:
 	world.ensure_recruit_views()
+	var data:=_town(world.sim,world.recruits)
+	data["player"]={"position":world.player.global_position if world.sim.combat.hero_down<=0.0 else world.sim.combat.hero_awake()["position"],"hp":world.sim.combat.hero_awake()["hp"],"facing":world.sim.hero.facing}
+	data["ui"]=world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()})
+	data["sound"]=world.sound.enabled
+	# The other town, packed, and the convoy between them (optional: only once it is founded).
+	var cities: Dictionary=world.sim.cities.snapshot()
+	if not cities.is_empty():
+		data["cities"]=cities
+	return data
+
+## A town nobody looks at (sim_cities founds one): the same record without a screen.
+static func town_record(sim) -> Dictionary:
+	var data:=_town(sim,sim.workers)
+	data["player"]={"position":sim.hero.position,"hp":sim.hero.hp,"facing":sim.hero.facing}
+	data["sound"]=true
+	return data
+
+## `people`: the workers of the simulation, or what shows them on the screen.
+static func _town(sim,people: Array) -> Dictionary:
 	var items:Array=[]
-	for b in world.settlement.buildings:
+	for b in sim.settlement.buildings:
 		items.append({"kind":b["kind"],"anchor":b["anchor"],"rotated":b["rotated"],"access":b["access"],"priority":b.get("priority","normal"),"level":int(b.get("level",1))})
 		if int(b.get("base",0))>0:
 			items[-1]["base"]=int(b["base"])
 	var workers:Array=[]
-	for worker in world.recruits:
-		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"health":worker.health_status,"route":worker.route.duplicate(),"task":worker.sim.task,"job":worker.sim.job.duplicate(true),"time_in":worker.sim.time_in.duplicate(),"route_fresh":worker.route_revision==world.settlement.revision,"produced":worker.sim.produced,"tier":worker.sim.tier,"earned":worker.sim.earned_tier,"house":worker.sim.house_id,"name":worker.sim.person_name,"trait":worker.sim.survivor_trait,"actions":worker.sim.actions.duplicate(),"sleeping":worker.sim.sleeping,"drop":worker.sim.drop_station,"workplace":worker.sim.workplace,"route_def":worker.sim.route_def.duplicate(true),"until":worker.sim.gather_until,"pack":worker.sim.pack,"node":worker.sim.gather_node,"protected":worker.sim.cargo_protected})
+	for worker in people:
+		var one=worker.sim if worker is Node else worker
+		workers.append({"id":worker.recruit_id,"position":worker.position,"role":worker.role,"requested":worker.requested_role,"state":worker.state,"cargo":worker.cargo,"cargo_kind":worker.cargo_kind,"elapsed":worker.elapsed,"health":worker.health_status,"route":worker.route.duplicate(),"task":one.task,"job":one.job.duplicate(true),"time_in":one.time_in.duplicate(),"route_fresh":worker.route_revision==sim.settlement.revision,"produced":one.produced,"tier":one.tier,"earned":one.earned_tier,"house":one.house_id,"name":one.person_name,"trait":one.survivor_trait,"actions":one.actions.duplicate(),"sleeping":one.sleeping,"drop":one.drop_station,"workplace":one.workplace,"route_def":one.route_def.duplicate(true),"until":one.gather_until,"pack":one.pack,"node":one.gather_node,"protected":one.cargo_protected})
 		if worker.state=="to_stop":
 			# M4-04: a Trader mid-route is saved at home with the load to put away (the trip restarts).
 			workers[workers.size()-1]["state"]="returning" if worker.cargo>0 else "waiting"
 			workers[workers.size()-1]["route"]=[]
 			workers[workers.size()-1]["job"]={}
 	var data:={"schema":VERSION,
-		"ledger":{"site_reserved":world.inventory.site_reservations_snapshot(),"stock":world.inventory.stock_snapshot(),"holders":world.inventory.holders_snapshot(),"cargo":world.inventory.cargo_snapshot(),"cache":world.inventory.cache_snapshot(),"cache_limit":maxi(world.inventory.cache_capacity,int(world.config["economy"]["cache_capacity"])),"deposited":world.inventory.deposited_snapshot()},
-		"land":world.settlement.owned.keys(),"fog":world.settlement.revealed.keys(),"buildings":items,
-		"gear":{"unlocked":world.strategy.unlocked.duplicate(),"bag":world.strategy.bag,"weapon":world.strategy.weapon,"armored":world.strategy.armored,"magazine":world.strategy.magazine,"reserve":world.strategy.reserve,"locker":world.strategy.ammo_locker,"store":world.strategy.gear_store.duplicate(),"hero_pack":world.strategy.hero_pack,"traits":world.strategy.traits.duplicate(),"fetch":world.sim.hero_fetch.duplicate()},
-		"faction":{"recruited":world.faction.recruited,"assignments":world.faction.assignments.duplicate(),"targets":world.faction.targets.duplicate(),"stage":world.settlement.owned.size()-1,"assigned":world.faction.first_assigned,"health":world.faction.health.duplicate()},
-		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
-		"consumed":world.sim.construction_consumed.duplicate(),
-		"sites":world.settlement.sites.map(func(site):
-			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"price":world.settlement.site_price(site),"state":world.sim.sites[site["id"]].snapshot()}),
-		"kind_levels":world.settlement.kind_levels.duplicate(),
-		"plans":world.settlement.plans_snapshot().map(func(plan):
+		"ledger":{"site_reserved":sim.inventory.site_reservations_snapshot(),"stock":sim.inventory.stock_snapshot(),"holders":sim.inventory.holders_snapshot(),"cargo":sim.inventory.cargo_snapshot(),"cache":sim.inventory.cache_snapshot(),"cache_limit":maxi(sim.inventory.cache_capacity,int(sim.config["economy"]["cache_capacity"])),"deposited":sim.inventory.deposited_snapshot()},
+		"land":sim.settlement.owned.keys(),"fog":sim.settlement.revealed.keys(),"buildings":items,
+		"gear":{"unlocked":sim.strategy.unlocked.duplicate(),"bag":sim.strategy.bag,"weapon":sim.strategy.weapon,"armored":sim.strategy.armored,"magazine":sim.strategy.magazine,"reserve":sim.strategy.reserve,"locker":sim.strategy.ammo_locker,"store":sim.strategy.gear_store.duplicate(),"hero_pack":sim.strategy.hero_pack,"traits":sim.strategy.traits.duplicate(),"fetch":sim.hero_fetch.duplicate()},
+		"faction":{"recruited":sim.faction.recruited,"assignments":sim.faction.assignments.duplicate(),"targets":sim.faction.targets.duplicate(),"stage":sim.settlement.owned.size()-1,"assigned":sim.faction.first_assigned,"health":sim.faction.health.duplicate()},
+		"sim":{"ticks":sim.clock.ticks,"difficulty":sim.difficulty},
+		"consumed":sim.construction_consumed.duplicate(),
+		"sites":sim.settlement.sites.map(func(site):
+			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"price":sim.settlement.site_price(site),"state":sim.sites[site["id"]].snapshot()}),
+		"kind_levels":sim.settlement.kind_levels.duplicate(),
+		"plans":sim.settlement.plans_snapshot().map(func(plan):
 			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
-		"fallen":world.settlement.fallen.duplicate(),
-		"blueprints":world.settlement.blueprints.keys(),
-		"housing":world.sim.housing.snapshot(),
-		"daynight":world.sim.daynight.snapshot(),
-		"stations":world.sim.station_ids().reduce(func(acc,id):
-			acc[id]=world.sim.stations[id].snapshot()
+		"fallen":sim.settlement.fallen.duplicate(),
+		"blueprints":sim.settlement.blueprints.keys(),
+		"housing":sim.housing.snapshot(),
+		"daynight":sim.daynight.snapshot(),
+		"stations":sim.station_ids().reduce(func(acc,id):
+			acc[id]=sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"orders":world.sim.job_board.orders.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate(),"first":world.sim.job_board.load_order.duplicate()},
-		"paths":world.sim.paths.snapshot(),
-		"neighbors":world.sim.neighbors.snapshot(),
-		"nests":world.sim.nests.snapshot(),
-		"combat":world.sim.combat.snapshot(),"items":world.sim.gear.snapshot(),"guards":world.sim.guards.snapshot(),"raids":world.sim.raids.snapshot(),
-		"v2":world.sim.v2_snapshot(),
-		"ambitions":world.sim.ambitions.snapshot(),
-		"carts":world.sim.carts.snapshot(),
-		"fields":world.sim.fields.snapshot(),
-		"facts":world.sim.facts.snapshot(),
-		"threats":world.risk.snapshot(),"autonomy":world.autonomy.snapshot(),
-		"workers":workers,"player":{"position":world.player.global_position if world.sim.combat.hero_down<=0.0 else world.sim.combat.hero_awake()["position"],"hp":world.sim.combat.hero_awake()["hp"],"facing":world.sim.hero.facing},
-		"ui":world.ui_progress.snapshot().merged({"teach":world.ui_teaching.snapshot()}),"sound":world.sound.enabled}
+		"jobs":{"orders":sim.job_board.orders.duplicate(),"keep":sim.job_board.keep_at_hq.duplicate(),"keep_at":sim.job_board.keep_at.duplicate(true),"max_stock":sim.job_board.max_stock.duplicate(),"first":sim.job_board.load_order.duplicate()},
+		"paths":sim.paths.snapshot(),
+		"neighbors":sim.neighbors.snapshot(),
+		"nests":sim.nests.snapshot(),
+		"combat":sim.combat.snapshot(),"items":sim.gear.snapshot(),"guards":sim.guards.snapshot(),"raids":sim.raids.snapshot(),
+		"v2":sim.v2_snapshot(),
+		"ambitions":sim.ambitions.snapshot(),
+		"carts":sim.carts.snapshot(),
+		"fields":sim.fields.snapshot(),
+		"facts":sim.facts.snapshot(),
+		"threats":sim.risk.snapshot(),"autonomy":sim.autonomy.snapshot(),
+		"workers":workers}
 	# Always there, also when empty: a save without it is from before skills and is converted (Skills.from_old).
-	data["skills"]=world.sim.skills.snapshot()
-	var village_orders: Dictionary=world.sim.village_orders.snapshot()
+	data["skills"]=sim.skills.snapshot()
+	var village_orders: Dictionary=sim.village_orders.snapshot()
 	if not village_orders.is_empty():
 		data["village_orders"]=village_orders
-	var deal: Dictionary=world.sim.dealer.snapshot()
+	var deal: Dictionary=sim.dealer.snapshot()
 	if not deal.is_empty():
 		data["deal"]=deal
-	var run_land: Dictionary=world.sim.land.snapshot()
+	var run_land: Dictionary=sim.land.snapshot()
 	if not run_land.is_empty():
 		data["run_land"]=run_land
-	var roads: Dictionary=world.sim.roads.snapshot()
+	var roads: Dictionary=sim.roads.snapshot()
 	if not roads.is_empty():
 		data["roads"]=roads
-	var trips: Dictionary=world.sim.trips.snapshot()
+	var trips: Dictionary=sim.trips.snapshot()
 	if not trips.is_empty():
 		data["trips"]=trips
-	var squads: Dictionary=world.sim.squads.snapshot()
+	var squads: Dictionary=sim.squads.snapshot()
 	if not squads.is_empty():
 		data["squads"]=squads
-	var masters: Dictionary=world.sim.masters.snapshot()
+	var masters: Dictionary=sim.masters.snapshot()
 	if not masters.is_empty():
 		data["masters"]=masters
-	var warden: Dictionary=world.sim.warden.snapshot()
+	var warden: Dictionary=sim.warden.snapshot()
 	if not warden.is_empty():
 		data["warden"]=warden
 	return data
@@ -951,8 +971,8 @@ static func _cheaper_site(record: Variant,promised: Variant,site,stock) -> void:
 			held+=int(stock._cache[good])
 		stock.cache_capacity=maxi(stock.cache_capacity,held)
 
-## Steel and furniture came without a new save version: older saves simply hold none of them.
-const NEW_GOODS:=["steel","furniture"]
+## Steel, furniture, sulphur and powder came without a new save version: older saves simply hold none of them.
+const NEW_GOODS:=["steel","furniture","sulphur","powder"]
 static func _needs_new_goods(data: Dictionary) -> bool:
 	return data.get("ledger") is Dictionary and data["ledger"].get("stock") is Dictionary and not data["ledger"]["stock"].has_all(NEW_GOODS)
 
@@ -1108,7 +1128,10 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		_migrate_v21(neighbor_record,fog)
 	if source_schema<22 and not _migrate_v22(data,neighbor_record,neighbor_data):
 		return {}
-	_add_far_towns(data,neighbor_record,cfg)
+	if Neighbors.nobody(neighbor_record)!=(ground.city!=""):
+		return {}
+	if ground.city=="":
+		_add_far_towns(data,neighbor_record,cfg)
 	data["neighbors"]=neighbor_record
 	# V2 (schema 26): frontier, Market lists, army, expeditions and automatic jobs. Older saves start
 	# with none of them (and manual jobs, as they were played).
@@ -1393,6 +1416,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
 	if not Warden.valid_data(data.get("warden",{})):
+		return {}
+	if not Cities.valid_data(data.get("cities",{}),cfg["content"]):
 		return {}
 	if not Squads.valid_data(data.get("squads",{}),data["guards"]["units"].map(func(g): return g["id"]),[town.land.pass_at()]+(data["nests"]["nests"].map(func(n): return n["section"]) if data.get("nests") is Dictionary and data["nests"].get("nests") is Array else [])):
 		return {}

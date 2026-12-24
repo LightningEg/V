@@ -33,6 +33,8 @@ const Trips = preload("res://scripts/sim/sim_trips.gd")
 const Squads = preload("res://scripts/sim/sim_squads.gd")
 const Masters = preload("res://scripts/sim/sim_masters.gd")
 const Warden = preload("res://scripts/sim/sim_warden.gd")
+const Blasts = preload("res://scripts/sim/sim_blasts.gd")
+const Cities = preload("res://scripts/sim/sim_cities.gd")
 const Content = preload("res://scripts/core/content.gd")
 const Housing = preload("res://scripts/sim/sim_housing.gd")
 const DayNight = preload("res://scripts/sim/sim_daynight.gd")
@@ -120,6 +122,8 @@ var squads := Squads.new()
 var masters := Masters.new()
 ## The boss at the way out of the valley.
 var warden := Warden.new()
+var blasts := Blasts.new()
+var cities := Cities.new()
 ## V2 Frontier & Trade (owner 2026-12-10): the frontier beyond the valley, the Market lists,
 ## visiting traders and route risk, trained fighters, expeditions and automatic staffing.
 var frontier: Frontier = Frontier.new()
@@ -153,7 +157,8 @@ var policy_acted := false
 var _accumulator_us := 0 # integer microseconds: no float drift in step counts
 
 ## `land_number`: 0 = the land as it always was; the real game draws one for every new run (sim_land).
-func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
+## `city`: "" the valley, else the town beyond the pass (sim_cities).
+func setup(settings: Dictionary, seed_input: int, land_number: int = 0, city: String = "") -> bool:
 	config = settings
 	var player_config: Dictionary = config["player"]
 	var economy: Dictionary = config["economy"]
@@ -168,7 +173,7 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
 	strategy = Strategy.new(inventory, config)
 	var ground := Land.new()
 	ground.configure(config["content"])
-	ground.make(land_number)
+	ground.make(land_number, city)
 	settlement = Settlement.new(inventory, config, ground)
 	risk = Threats.new(config)
 	job_board.configure(self, config)
@@ -178,6 +183,8 @@ func setup(settings: Dictionary, seed_input: int, land_number: int = 0) -> bool:
 	roads.configure(self)
 	masters.configure(self)
 	warden.configure(self)
+	blasts.configure(self)
+	cities.configure(self)
 	skills.configure(self)
 	trips.configure(self)
 	squads.configure(self)
@@ -1259,6 +1266,7 @@ func _fight_and_plans() -> void:
 	trips.step(fixed_step)
 	squads.step(fixed_step)
 	masters.step()
+	cities.step(fixed_step)
 	army.step(fixed_step)
 	trade_post.step(fixed_step)
 	expeditions.step(fixed_step)
@@ -1330,6 +1338,8 @@ func state_parts() -> Dictionary:
 		"stock_orders": job_board.orders.duplicate(), "ledger": [inventory.stock_snapshot(), inventory.cargo_snapshot(), inventory.cache_snapshot(), inventory.deposited_snapshot(), inventory.storage_capacity],
 		"hero": [hero.position, hero.facing, hero.hp, hero_work.gather_elapsed, hero.attack_phase, hero.attack_timer, hero.attack_cooldown], "sites": site_ids().map(func(id): return [id, sites[id].snapshot()]), "plans": settlement.plans_snapshot().map(func(plan): return [plan["id"], plan["rotated"]]), "construction_consumed": construction_consumed, "stations": station_ids().map(func(id): return [id, stations[id].snapshot()]), "workers": crew, "faction": [faction.targets, faction.assignments, faction.recruited],
 		"housing": housing.snapshot(), "daynight": daynight.snapshot(), "paths": paths.snapshot(), "gear": [strategy.gear_store, strategy.hero_pack, strategy.traits, hero_fetch], "neighbors": neighbors.snapshot(), "nests": nests.snapshot(), "trips": trips.snapshot(), "squads": squads.snapshot(), "masters": masters.snapshot(), "warden": warden.snapshot(), "fields": fields.snapshot(), "facts": facts.snapshot(), "land": settlement.owned.keys(), "fog": _fog_keys(), "buildings": settlement.buildings.size(), "risk": risk.snapshot(), "autonomy": autonomy.snapshot(), "v2": v2_snapshot(), "ambitions": ambitions.snapshot(), "carts": carts.snapshot(), "village_orders": village_orders.snapshot(), "deal": dealer.snapshot(), "roads": roads.snapshot(), "skills": skills.snapshot()}
+	if cities.founded():
+		state["cities"] = cities.snapshot()
 	if land.number > 0:
 		state["run_land"] = land.snapshot()
 	return state

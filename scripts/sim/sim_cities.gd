@@ -1,0 +1,650 @@
+extends RefCounted
+## TWO CITIES (owner, 2026-12-24: "I kinda wish the second city to be close to the base, maybe we can do what minecraft
+## does, nothing computes if it is out of sight"). The town the hero is in is the whole running game. The other one is a
+## saved town, packed into a few bytes, and a small book of its stores: every ten seconds it eats and makes what it did
+## on average in its last days, in whole units, and never more than there is or fits. Nobody dies there, nothing attacks
+## it, nothing is built. Whoever walks through the pass wakes it (world_cities.gd) and puts this one to sleep.
+## THE CONVOY: one cart on the real road to the pass. Beyond the pass it is a few seconds and the books.
+## Goods are conserved everywhere: what finds no room stays on the cart, or in the cache when a town wakes up.
+## Figures and names: data/cities.json. Design: logs/18 §7 and §11.
+const Ledger = preload("res://scripts/core/slice_inventory.gd")
+const Rules = preload("res://scripts/core/slice_rules.gd")
+const Valley = preload("res://scripts/core/valley.gd")
+const Map = preload("res://scripts/core/production_map.gd")
+const HOME := ""
+## Parts of a unit: books are kept in whole numbers.
+const ONE := 1000000
+const STATES := ["here", "out", "gorge", "in"]
+const MOST_LOAD := 400
+const MOST_BYTES := 600000
+const MOST_STOCK := 1000000
+const RETRY := 5.0
+## As in sim_gear.
+const MOST_ITEMS := 60
+## How far into the pass the cart goes, and where it stands at HQ.
+const DEEP := 4.5
+const STAND := Vector3(-3.4, 0, 3.4)
+var _world_ref: WeakRef
+var sim:
+	get:
+		return _world_ref.get_ref() if _world_ref != null else null
+var cfg: Dictionary = {}
+## The town that sleeps: {size, bytes} (var_to_bytes, compressed). Empty until the second city is founded.
+var away: Dictionary = {}
+## Its stores while it sleeps, see open_books.
+var books: Dictionary = {}
+## City -> {good: how many stay there}. What is above goes to the other city.
+var send: Dictionary = {}
+## The cart: {state, to (city, in the gorge), position, route, time, goods}.
+var convoy: Dictionary = {}
+var _revision := -1
+var _beat := 0.0
+
+func configure(world) -> void:
+	_world_ref = weakref(world)
+	cfg = world.config["content"]["cities"]
+	forget()
+
+func forget() -> void:
+	away = {}
+	books = {}
+	send = {}
+	convoy = {}
+	_revision = -1
+	_beat = 0.0
+
+# --- which is which -----------------------------------------------------------------------------------------
+func founded() -> bool:
+	return not away.is_empty()
+
+## The city of the running game, and the other one.
+func here() -> String:
+	return sim.settlement.land.city
+
+func other() -> String:
+	return str(cfg["cities"].keys()[0]) if here() == HOME else HOME
+
+func name_of(city: String) -> String:
+	return "Home" if city == HOME else str(cfg["cities"][city]["name"])
+
+# --- founding -------------------------------------------------------------------------------------------------
+## Pioneers who can go: a Master only when there is nobody else.
+func pioneers() -> Array:
+	var masters: Array = sim.masters.masters.values()
+	var out: Array = sim.workers.filter(func(w): return w.health_status == "healthy" and w.earned_tier == cfg["found"]["tier"])
+	out.sort_custom(func(a, b):
+		var ma := masters.has(a.recruit_id)
+		var mb := masters.has(b.recruit_id)
+		return a.recruit_id < b.recruit_id if ma == mb else mb)
+	return out
+
+## What it takes, for the card: [{icon | good, text, need, have, done}].
+func needs() -> Array:
+	var out := [{"icon": "skull", "text": "The pass is open", "need": 1, "have": 1 if sim.warden.is_open() else 0},
+		{"icon": "users", "text": "Pioneers", "need": int(cfg["found"]["people"]), "have": pioneers().size()}]
+	for good in cfg["found"]["cart"]:
+		out.append({"good": good, "text": "", "need": int(cfg["found"]["cart"][good]), "have": sim.inventory.available(good)})
+	return out
+
+## Why nobody can go yet ("" when they can).
+func found_problem() -> String:
+	if founded() or here() != HOME:
+		return "Already founded"
+	if not sim.warden.is_open():
+		return "The Warden bars the way"
+	if sim.raids.here() or sim.combat_active:
+		return "Finish the fight first"
+	var people := int(cfg["found"]["people"])
+	if pioneers().size() < people:
+		return "Needs %d Pioneers" % people
+	if sim.faction.living_count() - people < int(sim.config["recovery"]["healthy_floor"]):
+		return "Too few people would stay"
+	for good in cfg["found"]["cart"]:
+		if sim.inventory.available(good) < int(cfg["found"]["cart"][good]):
+			return "More %s needed" % Map.good_name(sim.config["content"], good).to_lower()
+	return ""
+
+## Three Pioneers and the goods go through the pass. The new town is made and checked before anybody leaves.
+func found() -> Dictionary:
+	var problem := found_problem()
+	if problem != "":
+		return {"ok": false, "reason": problem}
+	var city := other()
+	var crew := pioneers().slice(0, int(cfg["found"]["people"]))
+	var cart := {}
+	for good in cfg["found"]["cart"]:
+		cart[good] = int(cfg["found"]["cart"][good])
+	var fresh = _new_town(city, crew, cart)
+	if fresh == null:
+		return {"ok": false, "reason": "There is no way through"}
+	var save = load("res://scripts/core/session_save.gd")
+	var record: Dictionary = save.town_record(fresh)
+	if save.decode(record, sim.config).is_empty() or not sim.inventory.transact(cart, {}):
+		return {"ok": false, "reason": "There is no way through"}
+	away = pack(record)
+	books = open_books(fresh)
+	for town in [HOME, city]:
+		send[town] = {}
+		for good in cfg["keeps"].get(town, {}):
+			send[town][good] = int(cfg["keeps"][town][good])
+	convoy = {"state": "here", "to": "", "position": _stand(), "route": [], "time": 0.0, "goods": {}}
+	for w in crew:
+		_leaves(w)
+	sim.housing.refresh()
+	sim.emit_event({"type": "city_founded", "city": city, "name": name_of(city)})
+	return {"ok": true, "reason": "%s is founded" % name_of(city)}
+
+func _new_town(city: String, crew: Array, cart: Dictionary):
+	var fresh = load("res://scripts/sim/sim_world.gd").new()
+	if not fresh.setup(sim.config, hash([sim.seed_value, city]) & 0x7fffffff, 1 + (hash([sim.settlement.land.number, city]) & 0xfffff), city):
+		return null
+	fresh.skills.restore(sim.skills.snapshot())
+	fresh.housing.settlement_tier = sim.housing.settlement_tier
+	fresh.settlement.tier = sim.housing.settlement_tier
+	fresh.housing.apply_hq_storage()
+	for id in sim.settlement.blueprints:
+		fresh.settlement.grant_blueprint(id)
+	fresh.clock.restore(sim.clock.snapshot())
+	fresh.difficulty = sim.difficulty
+	fresh.autostaff.set_enabled(sim.autostaff.enabled)
+	fresh.faction.first_assigned = true # nobody has to be shown how to begin
+	fresh.gear.items = {} # weapons come with the hero
+	fresh.gear.worn = {"weapon": 0, "armour": 0, "shoes": 0}
+	for i in fresh.workers.size():
+		var w = fresh.workers[i]
+		var from = crew[i % crew.size()]
+		w.person_name = from.person_name
+		w.survivor_trait = from.survivor_trait
+		w.actions = from.actions.duplicate()
+		w.tier = from.earned_tier
+		w.earned_tier = from.earned_tier
+	var stock := {}
+	for good in Ledger.KINDS:
+		stock[good] = int(cart.get(good, 0))
+	return fresh if fresh.inventory.load_shared_stock(stock) else null
+
+## Somebody goes for good: their place in the list is free for the next who comes.
+func _leaves(w) -> void:
+	var id: int = w.recruit_id
+	if w.cargo > 0 and Ledger.KINDS.has(w.cargo_kind): # what they carry stays
+		if w.cargo_protected > 0:
+			sim.inventory.settle_move(w.cargo_kind, w.cargo_protected)
+		into(sim.inventory, w.cargo_kind, w.cargo)
+	elif w.cargo > 0 and w.cargo_kind == "ammo":
+		sim.strategy.ammo_locker = mini(sim.strategy.locker_capacity(), sim.strategy.ammo_locker + w.cargo)
+	w.cargo = 0
+	w.cargo_kind = ""
+	w.cargo_protected = 0
+	for kind in sim.masters.masters.keys():
+		if int(sim.masters.masters[kind]) == id:
+			sim.masters.release(kind)
+	sim.combat._drop_work(w)
+	sim.faction.health[id] = "dead"
+	sim.faction.assignments[id] = "unassigned"
+	w.casualty("dead")
+	# Whoever gets this place next is somebody else.
+	w.tier = "survivors"
+	w.earned_tier = "survivors"
+	w.actions = {}
+	sim.housing.give_identity(w)
+	sim.emit_event({"type": "person_left", "id": id})
+
+## Goods into a town, whatever happens: what finds no room lies in the cache.
+static func into(ledger, good: String, many: int) -> void:
+	var left: int = many - int(ledger.receive_worker(good, many))
+	if left > 0:
+		ledger.cache_capacity = maxi(ledger.cache_capacity, ledger.cache_total() + left)
+		ledger.cache_stock(good, left)
+
+# --- asleep and awake ---------------------------------------------------------------------------------------
+static func pack(record: Dictionary) -> Dictionary:
+	var bytes := var_to_bytes(record)
+	return {"size": bytes.size(), "bytes": bytes.compress(FileAccess.COMPRESSION_ZSTD)}
+
+## The saved town ({} when it cannot be read).
+static func unpack(packed: Dictionary) -> Dictionary:
+	if packed.is_empty():
+		return {}
+	var bytes: PackedByteArray = packed["bytes"].decompress(int(packed["size"]), FileAccess.COMPRESSION_ZSTD)
+	var record: Variant = bytes_to_var(bytes) if not bytes.is_empty() else null
+	return record if record is Dictionary else {}
+
+## Why the hero cannot go to the other city now ("" when they can).
+func cross_problem() -> String:
+	if not founded():
+		return "Nobody lives there"
+	if sim.hero.down:
+		return "Get up first"
+	if sim.raids.here():
+		return "Not during an attack"
+	return "Finish the fight first" if sim.combat_active else ""
+
+## What goes with the hero from the town they leave to the one they come to (both saved records).
+static func carry(from: Dictionary, to: Dictionary) -> void:
+	to["sim"] = from["sim"].duplicate(true)
+	to["skills"] = from["skills"].duplicate(true)
+	to["sound"] = from["sound"]
+	if from.has("ui"):
+		to["ui"] = from["ui"].duplicate(true)
+	to["neighbors"]["coins"] = from["neighbors"]["coins"]
+	from["neighbors"]["coins"] = 0
+	var tiers: Array = load("res://scripts/core/content.gd").TIER_IDS
+	to["housing"]["tier"] = tiers[maxi(tiers.find(from["housing"]["tier"]), tiers.find(to["housing"]["tier"]))]
+	for id in from["blueprints"]:
+		if not to["blueprints"].has(id):
+			to["blueprints"].append(id)
+	# The backpack and what is in it. Ammo in the town's locker and spare bags stay where they are.
+	for key in ["unlocked", "bag", "weapon", "armored", "magazine", "reserve", "hero_pack", "traits"]:
+		to["gear"][key] = from["gear"][key]
+	to["gear"]["fetch"] = {}
+	from["gear"]["fetch"] = {}
+	for good in Ledger.KINDS:
+		to["ledger"]["cargo"][good] = int(to["ledger"]["cargo"].get(good, 0)) + int(from["ledger"]["cargo"][good])
+		from["ledger"]["cargo"][good] = 0
+	from["gear"]["magazine"] = 0
+	from["gear"]["reserve"] = 0
+	_carry_items(from, to)
+
+## Weapons, armour and shoes: everything no Guard has in hand.
+static func _carry_items(from: Dictionary, to: Dictionary) -> void:
+	var stays := {}
+	for g in from["guards"]["units"]:
+		stays[int(g["gun"])] = true
+	var next := maxi(int(from["items"]["next"]), int(to["items"]["next"]))
+	var kept: Dictionary = to["items"]["items"]
+	var worn := {"weapon": 0, "armour": 0, "shoes": 0}
+	var leaves: Dictionary = from["items"]["items"]
+	var on: Array = from["items"]["worn"].values()
+	var ids: Array = leaves.keys()
+	ids.sort_custom(func(a, b): return a < b if on.has(a) == on.has(b) else on.has(a)) # what he wears first
+	for id in ids:
+		if stays.has(id) or kept.size() >= MOST_ITEMS: # what is too much waits there
+			continue
+		kept[next] = leaves[id]
+		for slot in worn:
+			if int(from["items"]["worn"][slot]) == id:
+				worn[slot] = next
+		leaves.erase(id)
+		next += 1
+	to["items"] = {"items": kept, "worn": worn, "next": next}
+	from["items"]["worn"] = {"weapon": 0, "armour": 0, "shoes": 0}
+
+# --- the books of the town that sleeps -------------------------------------------------------------------------
+## What a town has, makes and eats, at the moment it goes to sleep.
+func open_books(town) -> Dictionary:
+	var ledger = town.inventory
+	var out := {"stock": {}, "floor": {}, "room": int(ledger.storage_capacity), "limits": {}, "eats": {}, "owed": {}, "makes": []}
+	for good in Ledger.KINDS:
+		out["stock"][good] = int(ledger.stock_of(good))
+		out["floor"][good] = int(ledger.stock_of(good)) - int(ledger.available(good))
+	var clock: Dictionary = town.config["clock"]
+	var day := float(clock["day_seconds"])
+	var share := float(cfg["books"]["every"]) / day
+	for good in Ledger.KINDS:
+		var eaten: float = town.job_board.home_use(good)
+		if eaten > 0.0:
+			out["eats"][good] = roundi(eaten * share * ONE)
+			out["owed"][good] = 0
+	# Which recipes bring a good, and how much of it their machines could make in a day at most.
+	var ways := {}
+	for id in town.station_ids():
+		var st = town.stations[id]
+		if st.paused:
+			continue
+		var most: float = day / maxf(0.1, float(st.batch_seconds())) * (float(st.own_rate()) + float(st.spots) * float(st.hands)) * float(town.run_factor(st))
+		for good in st.recipe_out:
+			if not ways.has(good):
+				ways[good] = {}
+			if not ways[good].has(st.recipe_id):
+				ways[good][st.recipe_id] = {"in": st.recipe_in.duplicate(), "out": st.recipe_out.duplicate(), "most": 0.0}
+			ways[good][st.recipe_id]["most"] += most
+	for good in ["wood", "scrap", "food"]: # by hand
+		var hands: int = town.workers.filter(func(w): return w.health_status == "healthy" and w.work_kind() == good).size()
+		if hands > 0:
+			if not ways.has(good):
+				ways[good] = {}
+			ways[good]["by hand"] = {"in": {}, "out": {good: 1}, "most": float(hands) * day / float(town.config["workers"]["work_seconds"])}
+	var raw: Array = []
+	var made: Array = []
+	for good in Ledger.KINDS:
+		if not ways.has(good):
+			continue
+		var a_day: float = town.facts._average("made", good, int(cfg["books"]["days"]))
+		var all := 0.0
+		for id in ways[good]:
+			all += float(ways[good][id]["most"]) * float(ways[good][id]["out"][good])
+		if a_day <= 0.0 or all <= 0.0:
+			continue
+		for id in ways[good]:
+			var row: Dictionary = ways[good][id]
+			var rate := roundi(minf(a_day / all, 1.0) * float(row["most"]) * share * ONE)
+			if rate > 0:
+				(raw if row["in"].is_empty() else made).append({"in": row["in"], "out": row["out"], "rate": rate, "got": 0})
+		var limit: int = town.job_board.effective_limit(good)
+		if limit >= 0:
+			out["limits"][good] = limit
+	out["makes"] = raw + made
+	return out
+
+func free_in(book: Dictionary, good: String) -> int:
+	return maxi(0, int(book["stock"][good]) - int(book["floor"][good]))
+
+static func room_in(book: Dictionary) -> int:
+	var total := 0
+	for good in book["stock"]:
+		total += int(book["stock"][good])
+	return maxi(0, int(book["room"]) - total)
+
+## Ten seconds in the town that sleeps.
+func _turn_page() -> void:
+	for good in books["eats"]:
+		var owed: int = int(books["owed"][good]) + int(books["eats"][good])
+		var due := owed / ONE
+		books["stock"][good] -= mini(due, free_in(books, good)) # what is not there is not eaten
+		books["owed"][good] = owed - due * ONE
+	var room := room_in(books)
+	for row in books["makes"]:
+		row["got"] += int(row["rate"])
+		var due: int = int(row["got"]) / ONE
+		if due < 1:
+			continue
+		var batches := due
+		var grows := 0
+		for good in row["in"]:
+			batches = mini(batches, free_in(books, good) / int(row["in"][good]))
+			grows -= int(row["in"][good])
+		for good in row["out"]:
+			grows += int(row["out"][good])
+			if books["limits"].has(good):
+				batches = mini(batches, maxi(0, int(books["limits"][good]) - int(books["stock"][good])) / int(row["out"][good]))
+		if grows > 0:
+			batches = mini(batches, room / grows)
+		for good in row["in"]:
+			books["stock"][good] -= batches * int(row["in"][good])
+		for good in row["out"]:
+			books["stock"][good] += batches * int(row["out"][good])
+		room -= batches * grows
+		row["got"] = mini(int(row["got"]) - batches * ONE, ONE) # work that cannot be done is not saved up
+
+## The town wakes: its ledger gets what the books say.
+static func close_books(book: Dictionary, ledger) -> void:
+	for good in Ledger.KINDS:
+		var less: int = int(ledger.stock_of(good)) - int(book["stock"][good])
+		if less > 0:
+			ledger._take(good, less)
+	for good in Ledger.KINDS:
+		var more: int = int(book["stock"][good]) - int(ledger.stock_of(good))
+		if more > 0:
+			into(ledger, good, more)
+
+# --- a step ---------------------------------------------------------------------------------------------------
+func step(delta: float) -> void:
+	if away.is_empty():
+		return
+	_beat += delta
+	if _beat >= float(cfg["books"]["every"]):
+		_beat -= float(cfg["books"]["every"])
+		_turn_page()
+	_step_convoy(delta)
+
+# --- the convoy ------------------------------------------------------------------------------------------------
+func load_most() -> int:
+	return int(cfg["convoy"]["load"]) + int(sim.skills.power("p_cart"))
+
+func _on_cart() -> int:
+	var total := 0
+	for good in convoy["goods"]:
+		total += int(convoy["goods"][good])
+	return total
+
+func _stand() -> Vector3:
+	return sim.settlement.open_point_near(STAND)
+
+## Where the road leaves the land.
+func edge() -> Vector3:
+	var s: Vector2i = sim.settlement.land.pass_at()
+	var center := Valley.section_center(s)
+	return sim.settlement.open_point_near(center + Vector3(0, 0, DEEP if center.z > 0.0 else -DEEP))
+
+## What a town gives now, the good the other lacks most first. `have` and `there` tell how many of a good are free here
+## and stored there, `store` how much fits there in all: the convoy fills nobody's store with one thing.
+func _picks(city: String, have: Callable, there: Callable, room: int, store: int) -> Dictionary:
+	var enough := maxi(int(cfg["convoy"]["enough"]), store / int(cfg["convoy"]["share"]))
+	var list: Dictionary = send.get(city, {})
+	var goods: Array = list.keys()
+	goods.sort_custom(func(a, b):
+		var na: int = there.call(a)
+		var nb: int = there.call(b)
+		return na < nb if na != nb else str(a) < str(b))
+	var out := {}
+	for good in goods:
+		var many := mini(room, mini(int(have.call(good)) - int(list[good]), enough - int(there.call(good)) - int(convoy["goods"].get(good, 0))))
+		if many > 0:
+			out[good] = many
+			room -= many
+	return out
+
+func picks_here() -> Dictionary:
+	return _picks(here(), sim.inventory.available, func(good): return books["stock"][good], load_most() - _on_cart(), int(books["room"]))
+
+func picks_there(room: int) -> Dictionary:
+	return _picks(other(), func(good): return free_in(books, good), sim.inventory.stock_of, room, sim.inventory.storage_capacity)
+
+static func _sum(goods: Dictionary) -> int:
+	var total := 0
+	for good in goods:
+		total += int(goods[good])
+	return total
+
+func _step_convoy(delta: float) -> void:
+	match str(convoy["state"]):
+		"here":
+			convoy["time"] = float(convoy["time"]) + delta
+			if float(convoy["time"]) >= float(cfg["convoy"]["wait"]):
+				convoy["time"] = 0.0
+				_at_home()
+		"out", "in":
+			_roll(delta)
+		"gorge":
+			convoy["time"] = float(convoy["time"]) - delta
+			if float(convoy["time"]) > 0.0:
+				return
+			if convoy["to"] == here():
+				convoy["position"] = edge()
+				convoy["to"] = ""
+				_go("in")
+			else:
+				_trade_there()
+
+## At HQ: first off with what came, then on with what goes.
+func _at_home() -> void:
+	_unload_here()
+	var on := picks_here()
+	var waits := _sum(picks_there(load_most()))
+	if _sum(on) < int(cfg["convoy"]["least"]) and waits < int(cfg["convoy"]["least"]):
+		return
+	if not sim.inventory.transact(on, {}):
+		return
+	for good in on:
+		convoy["goods"][good] = int(convoy["goods"].get(good, 0)) + int(on[good])
+	_go("out")
+
+func _unload_here() -> void:
+	var off := {}
+	for good in convoy["goods"].keys():
+		var stored: int = sim.inventory.receive_worker(good, int(convoy["goods"][good]))
+		if stored > 0:
+			off[good] = stored
+			_off_cart(good, stored)
+	if not off.is_empty():
+		sim.emit_event({"type": "convoy_in", "goods": off, "position": convoy["position"]})
+
+func _off_cart(good: String, many: int) -> void:
+	convoy["goods"][good] -= many
+	if int(convoy["goods"][good]) <= 0:
+		convoy["goods"].erase(good)
+
+## In the other town: off, on, and back.
+func _trade_there() -> void:
+	for good in convoy["goods"].keys():
+		var many := mini(int(convoy["goods"][good]), room_in(books))
+		if many > 0:
+			books["stock"][good] += many
+			_off_cart(good, many)
+	var on := picks_there(load_most() - _on_cart())
+	for good in on:
+		books["stock"][good] -= int(on[good])
+		convoy["goods"][good] = int(convoy["goods"].get(good, 0)) + int(on[good])
+	convoy["to"] = here()
+	convoy["time"] = float(cfg["convoy"]["there"]) + float(cfg["convoy"]["gorge"])
+
+func _go(state: String) -> void:
+	convoy["state"] = state
+	convoy["time"] = 0.0
+	_revision = -1
+
+func _roll(delta: float) -> void:
+	var town = sim.settlement
+	var to := edge() if convoy["state"] == "out" else _stand()
+	if _revision != town.revision:
+		if float(convoy["time"]) > 0.0: # no way a moment ago
+			convoy["time"] = float(convoy["time"]) - delta
+			return
+		convoy["route"] = [] if Rules.planar_delta(convoy["position"], to).length() <= 0.3 else town.worker_path(convoy["position"], to)
+		if convoy["route"].is_empty() and Rules.planar_delta(convoy["position"], to).length() > 0.3:
+			convoy["time"] = RETRY
+			return
+		_revision = town.revision
+	var left: float = float(cfg["convoy"]["speed"]) * sim.paths.speed_factor(convoy["position"]) * delta
+	var route: Array = convoy["route"]
+	var at: Vector3 = convoy["position"]
+	while not route.is_empty() and left > 0.00001:
+		var gap := at.distance_to(route[0])
+		if gap <= left:
+			at = route.pop_front()
+			left -= gap
+		else:
+			at = at.move_toward(route[0], left)
+			left = 0.0
+	convoy["position"] = at
+	if not route.is_empty():
+		return
+	if convoy["state"] == "out":
+		convoy["state"] = "gorge"
+		convoy["to"] = other()
+		convoy["time"] = float(cfg["convoy"]["gorge"])
+	else:
+		_go("here")
+		_unload_here()
+
+## Seen from the other city: the same cart, wherever it is, is in the gorge now.
+func _turned() -> Dictionary:
+	var out := convoy.duplicate(true)
+	out["route"] = []
+	if out["state"] != "gorge":
+		out["to"] = other() if out["state"] == "out" else here()
+		out["time"] = float(cfg["convoy"]["gorge"]) * (1.0 if out["state"] == "out" else 0.25)
+	out["state"] = "gorge"
+	return out
+
+# --- through the pass ------------------------------------------------------------------------------------------
+## The record of both cities for the town the hero comes to. `left`: the town they leave, as saved, without this field.
+func crossed(left: Dictionary) -> Dictionary:
+	return {"away": pack(left), "books": open_books(sim), "send": send.duplicate(true), "convoy": _turned(), "beat": 0.0}
+
+# --- for the player ----------------------------------------------------------------------------------------------
+## `keep` below 0: the good is not sent any more.
+func set_send(city: String, good: String, keep: int) -> Dictionary:
+	if not founded() or not send.has(city) or not Ledger.KINDS.has(good):
+		return {"ok": false, "reason": "Nobody lives there"}
+	if keep < 0:
+		send[city].erase(good)
+	else:
+		send[city][good] = clampi(keep, 0, 9999)
+	return {"ok": true, "reason": ""}
+
+## Goods with something to tell on the Convoy page, in the order of the ledger.
+func rows() -> Array:
+	if not founded():
+		return []
+	var mine: Dictionary = send[here()]
+	var theirs: Dictionary = send[other()]
+	return Ledger.KINDS.map(func(good): return {"good": good, "here": sim.inventory.stock_of(good), "there": int(books["stock"][good]), "keep_here": int(mine.get(good, -1)), "keep_there": int(theirs.get(good, -1))})
+
+## Where the cart is, in a few words.
+func convoy_line() -> String:
+	if not founded():
+		return ""
+	match str(convoy["state"]):
+		"out":
+			return "On the way to %s" % name_of(other())
+		"in":
+			return "Coming home" if here() == HOME else "Coming to %s" % name_of(here())
+		"gorge":
+			return "Beyond the pass"
+	return "No room to unload" if _on_cart() > 0 else "Waits for goods"
+
+# --- save (optional field) ---------------------------------------------------------------------------------------
+func snapshot() -> Dictionary:
+	if away.is_empty():
+		return {}
+	return {"away": away, "books": books.duplicate(true), "send": send.duplicate(true), "convoy": convoy.duplicate(true), "beat": snappedf(_beat, 0.0001)}
+
+func restore(record: Dictionary) -> void:
+	forget()
+	if record.is_empty():
+		return
+	away = record["away"]
+	books = record["books"].duplicate(true)
+	send = record["send"].duplicate(true)
+	convoy = record["convoy"].duplicate(true)
+	_beat = float(record["beat"])
+
+static func _table(data: Variant, least: int = 0) -> bool:
+	if not data is Dictionary:
+		return false
+	for good in data:
+		if not Ledger.KINDS.has(good) or not data[good] is int or data[good] < least or data[good] > MOST_STOCK * 1000:
+			return false
+	return true
+
+## The packed town itself is read and checked in full when somebody goes there; the file has its own checksum.
+static func valid_data(record: Variant, content: Dictionary) -> bool:
+	if not record is Dictionary:
+		return false
+	if record.is_empty():
+		return true
+	var packed: Variant = record.get("away")
+	if not packed is Dictionary or not packed.get("size") is int or packed["size"] < 1 or packed["size"] > 16 * MOST_BYTES or not packed.get("bytes") is PackedByteArray or packed["bytes"].is_empty() or packed["bytes"].size() > MOST_BYTES:
+		return false
+	if not record.get("beat") is float or not is_finite(record["beat"]) or record["beat"] < 0.0 or record["beat"] > 1000.0:
+		return false
+	return _valid_books(record.get("books")) and _valid_send(record.get("send"), content) and _valid_convoy(record.get("convoy"), content)
+
+static func _valid_books(book: Variant) -> bool:
+	if not book is Dictionary or not book.get("room") is int or book["room"] < 0 or not book.get("makes") is Array or book["makes"].size() > 200:
+		return false
+	for key in ["stock", "floor", "limits", "eats", "owed"]:
+		if not _table(book.get(key)):
+			return false
+	if book["stock"].size() != Ledger.KINDS.size() or book["floor"].size() != Ledger.KINDS.size() or book["eats"].size() != book["owed"].size() or not book["eats"].keys().all(func(good): return book["owed"].has(good)):
+		return false
+	for row in book["makes"]:
+		if not row is Dictionary or not _table(row.get("in"), 1) or not _table(row.get("out"), 1) or not row.get("rate") is int or row["rate"] < 0 or not row.get("got") is int or row["got"] < 0:
+			return false
+	return true
+
+static func _valid_send(lists: Variant, content: Dictionary) -> bool:
+	if not lists is Dictionary or not lists.has(HOME) or lists.size() != 2:
+		return false
+	for city in lists:
+		if (city != HOME and not content["cities"]["cities"].has(city)) or not _table(lists[city]):
+			return false
+	return true
+
+static func _valid_convoy(cart: Variant, content: Dictionary) -> bool:
+	if not cart is Dictionary or not STATES.has(cart.get("state")) or not cart.get("to") is String or (cart["to"] != "" and not content["cities"]["cities"].has(cart["to"])):
+		return false
+	if not cart.get("position") is Vector3 or not cart["position"].is_finite() or not cart.get("time") is float or not is_finite(cart["time"]) or not cart.get("route") is Array or cart["route"].size() > 512:
+		return false
+	return cart["route"].all(func(p): return p is Vector3 and p.is_finite()) and _table(cart.get("goods"), 1) and _sum(cart["goods"]) <= MOST_LOAD

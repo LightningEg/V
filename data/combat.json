@@ -8,8 +8,11 @@
     "hammer": {"name": "War hammer", "icon": "war-hammer", "look": "smash", "damage": 33, "reach": 2.2, "arc": 200, "windup": 0.36, "recover": 0.8, "ammo": 0, "push": 3.0, "wear": 180, "cost": {"steel": 3, "planks": 4, "tools": 2}, "guard": false},
     "shotgun": {"name": "Shotgun", "icon": "shotgun", "look": "spread", "damage": 18, "reach": 4.6, "arc": 60, "windup": 0.12, "recover": 1.0, "ammo": 1, "push": 2.2, "wear": 90, "cost": {"metal": 6, "tools": 2}, "guard": true},
     "rifle": {"name": "Rifle", "icon": "rifle", "look": "shot", "damage": 24, "reach": 8.5, "arc": 0, "windup": 0.1, "recover": 0.85, "ammo": 1, "push": 0.6, "wear": 100, "cost": {"metal": 4, "tools": 2, "planks": 3}, "guard": true},
-    "sniper": {"name": "Long rifle", "icon": "long-rifle", "look": "pierce", "damage": 66, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"steel": 4, "components": 2, "tools": 2}, "guard": true}
+    "sniper": {"name": "Long rifle", "icon": "long-rifle", "look": "pierce", "damage": 66, "reach": 12.5, "arc": 0, "windup": 0.35, "recover": 1.7, "ammo": 2, "push": 1.4, "wear": 70, "cost": {"steel": 4, "components": 2, "tools": 2}, "guard": true},
+    "launcher": {"name": "Grenades", "icon": "powder", "look": "blast", "damage": 62, "reach": 8.0, "arc": 0, "windup": 0.28, "recover": 1.5, "ammo": 0, "powder": 1, "splash": 2.3, "push": 2.4, "wear": 60, "cost": {"steel": 5, "components": 3, "powder": 6}, "guard": false, "after": "saltmarsh"}
   },
+  "powder": {"speed": 14, "least": 0.35, "most": 0.9, "beat": 0.5, "burn": 9, "most_fires": 6,
+    "mine": {"damage": 130, "wide": 2.6, "out": 4.0, "apart": 4.0, "lay": 6.0, "leaves": 6}},
   "armour": {
     "vest": {"name": "Scrap vest", "icon": "shield", "block": 0.25, "wear": 40, "cost": {"scrap": 12, "metal": 1}},
     "plates": {"name": "Steel plates", "icon": "shield-plus", "block": 0.5, "wear": 70, "cost": {"steel": 4, "cloth": 4}},
@@ -51,7 +54,7 @@
   },
   "guard_cap": 12,
   "guard_sight": 13.0,
-  "structures": {"default": 220, "hq": 1200, "warehouse": 380, "depot": 260, "house": 280, "shelter": 240, "wall": 240, "gate": 240, "guard_tower": 340, "fire_tower": 360, "cannon_tower": 460, "level": 0.9, "mend": 0.03, "loot_share": 1.0},
+  "structures": {"default": 220, "hq": 1200, "warehouse": 380, "depot": 260, "house": 280, "shelter": 240, "wall": 240, "gate": 240, "guard_tower": 340, "fire_tower": 360, "cannon_tower": 460, "mortar_tower": 420, "level": 0.9, "mend": 0.03, "loot_share": 1.0},
   "raids": {"first": 750, "every": 750, "every_luck": 150, "luck": 0.2, "base": 5, "per_minute": 0.35, "per_land": 2.2, "per_land_2": 0.15, "fresh_land": 4, "fresh_seconds": 360, "most_units": 20, "spawn_gap": 0.45, "pushes": 3, "push_units": 3, "push_gap": 20, "push_soon": 14, "sight": 5.5, "distance": 12.0, "patience": 240, "bored": 30, "bored_per_point": 2.2, "coins_per_point": 1, "early_coins": 30, "start_ammo": 12, "boss_every": 2, "boss_escort": 0.45, "boss_growth": 0.015, "boss_reward": {"tools": 3, "components": 2}, "breather": 30, "breather_most": 150, "pay_per_point": 4.0, "pay_boss": 1.5, "pay_again": 0.25, "pay_here": 1.5, "help": ["tank", "shooter", "shooter"], "help_coins": 30, "help_per_point": 1.0, "help_most": 2, "ammo_lot": 15, "ammo_coins": 20, "bands": {"after_claim": 30, "lands_per_more": 3, "more_most": 3, "sooner_per_land": 0.05, "first": 270, "least": 100, "most": 230, "rest": 60, "stay": 60, "breaks": 0.35, "coins": 1, "sizes": [[1], [2], [2], [3], [3], [2, 1], [3, 2]], "kinds": ["walker", "walker", "runner", "spitter", "looter", "burster", "bearer", "leaper", "stomper"]},
     "packs": [
       {"kinds": ["walker"], "weight": 1.6},

@@ -82,7 +82,7 @@ func _ready() -> void:
 	shot.height = 0.3
 	shot.radial_segments = 6
 	shot.rings = 3
-	for i in 4:
+	for i in 7:
 		_shells.append(_plain(shot, Color("#2c2f31")))
 	var core := BoxMesh.new()
 	core.size = Vector3(0.07, 0.07, 1.0)
@@ -204,8 +204,33 @@ func shell(from: Vector3, to: Vector3, radius: float, landed: Callable) -> void:
 	row["to"] = to
 	row["radius"] = radius
 	row["landed"] = landed
+	row["high"] = 0.12
+	row["node"].scale = Vector3.ONE
 	row["node"].position = from
 	row["node"].show()
+
+## A shell thrown high, in the air for `time` seconds: the sim counts its hit when it lands and `burst` shows it then.
+func lob(from: Vector3, to: Vector3, time: float, heavy: bool) -> void:
+	flash(from, 0.8 if heavy else 0.4, 0.12)
+	Fx.puff(self, from, SMOKE, 9 if heavy else 4, 0.17 if heavy else 0.1, 1.7, 0.7)
+	var row := _next(_shells)
+	row["life"] = time
+	row["from"] = from
+	row["to"] = to
+	row["high"] = 0.42 if heavy else 0.2
+	row["landed"] = null
+	row["node"].position = from
+	row["node"].scale = Vector3.ONE * (1.5 if heavy else 1.0)
+	row["node"].show()
+
+## Where a grenade, a mortar shell or a mine goes off.
+func burst(at: Vector3, radius: float, mine: bool = false) -> void:
+	flash(at + Vector3(0, 0.4, 0), radius * 1.1, 0.2)
+	ring(at, radius, 0.5, Color(1.0, 0.82, 0.45, 0.95))
+	Fx.puff(self, at + Vector3(0, 0.3, 0), FIRE, 14, 0.18, 4.6, 0.45)
+	Fx.puff(self, at + Vector3(0, 0.2, 0), Color("#5a5148"), 18, 0.22, 3.0, 0.9)
+	if mine:
+		Fx.puff(self, at + Vector3(0, 0.1, 0), Color("#8a7350"), 14, 0.16, 5.0, 0.7)
 
 func _land(row: Dictionary) -> void:
 	var at: Vector3 = row["to"]
@@ -269,10 +294,12 @@ func _process(delta: float) -> void:
 		if row["node"].visible:
 			row["time"] += delta
 			var u := clampf(float(row["time"]) / float(row["life"]), 0.0, 1.0)
-			row["node"].position = row["from"].lerp(row["to"], u) + Vector3(0, sin(u * PI) * 0.12 * row["from"].distance_to(row["to"]), 0)
+			row["node"].position = row["from"].lerp(row["to"], u) + Vector3(0, sin(u * PI) * float(row["high"]) * row["from"].distance_to(row["to"]), 0)
 			if u >= 1.0:
 				row["node"].hide()
-				_land(row)
+				row["node"].scale = Vector3.ONE
+				if row["landed"] != null:
+					_land(row)
 	for tower in _flames:
 		var row: Dictionary = _flames[tower]
 		if not row["node"].visible:

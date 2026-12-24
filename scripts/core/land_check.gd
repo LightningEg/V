@@ -3,7 +3,7 @@ extends RefCounted
 const Combat = preload("res://scripts/core/combat_check.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const TYPES := ["forest", "scrap", "farm", "open"]
-const TAGS := ["farmland", "meadow", "hills"]
+const TAGS := ["farmland", "meadow", "hills", "vents"]
 const WHOLE := {"wood": 40, "scrap": 40, "food": 40, "store": 200}
 const TRAIT := {"units": [2, 3], "regrow": [1.0, 4.0], "chance": [0.01, 0.5], "faster": [1.0, 2.0], "price": [0.5, 1.0], "store": [1, 200], "reach": [1.0, 1.6]}
 const PLACE := {"every": [1, 100], "faster": [1.0, 3.0], "pays": [1.0, 2.0], "price": [0.3, 1.0], "ammo": [0, 200], "coins": [0, 1000]}

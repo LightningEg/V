@@ -86,6 +86,15 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 					gone = sim.squads.call_back(int(command.get("id", 0)))
 			result["ok"] = gone["ok"]
 			result["reason"] = gone["reason"]
+		"city":
+			# The town beyond the pass: {action: "found"} | {action: "send", city, good, keep (below 0: no more)}.
+			match str(command.get("action", "")):
+				"found":
+					result.merge(sim.cities.found(), true)
+				"send":
+					result.merge(sim.cities.set_send(str(command.get("city", "")), str(command.get("good", "")), int(command.get("keep", -1))), true)
+				_:
+					result["reason"] = "Unknown city action."
 		"skills":
 			_skills(sim, command, result)
 		"trips":

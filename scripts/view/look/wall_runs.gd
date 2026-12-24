@@ -5,9 +5,9 @@ const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Round := preload("res://scripts/view/look/round_kit.gd")
 const Things := preload("res://scripts/view/look/soft_things.gd")
 const Wall := preload("res://scripts/view/look/buildings/wall.gd")
-const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower"]
+const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower", "mortar_tower"]
 ## How far a stretch stays from the middle of the cell it leaves: the thing standing there is that wide.
-const EDGE := {"wall": 0.32, "guard_tower": 0.8, "fire_tower": 0.8, "cannon_tower": 0.8}
+const EDGE := {"wall": 0.32, "guard_tower": 0.8, "fire_tower": 0.8, "cannon_tower": 0.8, "mortar_tower": 0.8}
 const CELL := 2.0
 
 ## What the picture depends on.
