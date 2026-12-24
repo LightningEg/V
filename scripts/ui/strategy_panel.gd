@@ -271,8 +271,8 @@ func focus_building(kind: String) -> void:
 			return
 
 ## One compact card per building (owner, 2026-12-22: "too much text that explains nothing"): picture, name, what
-## goes in and comes out, and the price. A price in red is short: "3/8 planks" = you have 3 of 8. The small
-## button opens the rest: what it is for, where inputs come from, what each level brings.
+## goes in and comes out, and the price. A price in red is short: "3/8 planks" = you have 3 of 8. The "?"
+## opens its page in Help.
 func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	var b:=Button.new()
 	b.custom_minimum_size=Vector2(128,CARD_HEIGHT)
@@ -306,22 +306,13 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	land.hide()
 	var why:=_card_label(box,15,Kit.GOOD)
 	var chips:=_card_chips(box)
-	var more:=Kit.button(row,"",func(): pass,false,Kit.texture("shorter"),48)
+	var more:=Kit.button(row,"",func(): look_requested.emit("building",kind),false,Kit.texture("circle-help"),48)
 	more.flat=true
 	more.tooltip_text="More"
-	var details:=_card_label(page,15,Kit.QUIET)
-	details.hide()
-	var look:=Kit.button(page,"How it works, how to get what it costs",func():look_requested.emit("building",kind),false,Kit.texture("circle-help"))
-	look.name="Look"
-	look.hide()
-	more.pressed.connect(func():
-		details.visible=not details.visible
-		look.visible=details.visible
-		Kit.set_icon(more,Kit.texture("taller" if details.visible else "shorter")))
 	# Text scaling and longer lines make the card taller; it always fits what it says.
 	page.minimum_size_changed.connect(func():
 		b.custom_minimum_size.y = maxf(CARD_HEIGHT, page.get_combined_minimum_size().y + 20))
-	card_parts[kind]={"title":title,"chips":chips,"why":why,"count":count,"about":about,"recipe":recipe,"gives":gives,"land":land,"details":details,"more":more,"look":look}
+	card_parts[kind]={"title":title,"chips":chips,"why":why,"count":count,"about":about,"recipe":recipe,"gives":gives,"land":land,"look":more}
 	return b
 
 func _card_label(parent: Control, size: int, color: Color) -> Label:
@@ -382,11 +373,14 @@ func _fill_card_facts(kind: String) -> void:
 	if not tower.is_empty():
 		parts.recipe.show()
 		parts.recipe.add_theme_constant_override("h_separation",10)
-	parts.gives.text="" if not record.is_empty() or not tower.is_empty() else Info.gives_line(content,kind)
-	if kind=="wall":
-		parts.gives.text="A whole side in one go"
+	if record.is_empty() and tower.is_empty(): # a home, a store: beds, room and daily needs as pictures
+		for fact in Info.level_facts(content,kind,1):
+			Kit.amount(parts.recipe,Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]),str(fact["text"]),Kit.TEXT,15,24)
+		parts.recipe.add_theme_constant_override("h_separation",10)
+		parts.recipe.show()
+	# A wall has no numbers of its own to show.
+	parts.gives.text="A whole side in one go" if kind=="wall" else (Info.gives_line(content,kind) if record.is_empty() and Info.level_facts(content,kind,1).is_empty() else "")
 	parts.gives.visible=parts.gives.text!=""
-	parts.details.text="\n".join(PackedStringArray(Info.details(content,kind).map(func(line): return str(line))))
 	parts.about.text=Info.about(content,kind)
 
 ## "Farmland only": say it on the card, before anyone pays for a blueprint they cannot use yet.

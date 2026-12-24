@@ -28,14 +28,14 @@ var enemies: VBoxContainer
 var topics: Dictionary = {} # caption -> {button, body}
 ## [caption, picture, [[picture, line]...]]
 const TOPICS := [
-	["Getting goods","wood",[["axe","Walk up to trees, scrap or bushes: you gather by yourself. You start slow; tools and Skills make you faster."],["package","Store goods at HQ, a Warehouse or a Drop point. A Drop point's cart takes the goods on."]]],
-	["Making things","cog",[["build","Build shows what goes in, what comes out and the price."],["maker","Buildings that bring in wood, scrap, food, water, stone or flax run on their own. Most others need a Maker, or you, until level 2."],["hauler","What they make goes into storage by itself. Haulers bring what they need."]]],
-	["People","people",[["users","People, then Hire: it takes food and a free bed. The button says what is missing."],["target","Balance for me gives everybody a job once. Auto jobs keeps doing it."]]],
-	["Your gear","backpack",[["sword","The row above the bottom bar is what you have: weapon, armour, shoes, backpack, storage. Tap one to use or open it."],["wrench","Goods repair what is worn."]]],
-	["Trade","trade",[["flag","Build a Trading post: it finds a village. Then open Trade and pick what to sell and what to buy."],["footprints","Your people do the walking. At a village you can also trade from your bag."],["handshake","Villages ask for a big order. Accept it and your people bring it: you get coins and friendship. Orders never run out."]]],
-	["Skills","skills",[["star","Skills are bought with goods; coins can pay for half. Higher levels need goods from longer chains, and some open new things to make."]]],
-	["Land and map","map",[["map","Tap the small map to see the valley: your land, what you can claim, villages and nests."],["flag","Tap a land next to yours to claim it. A tap beside a card, or its red button, puts the card away."]]],
-	["Attacks","swords",[["shield","Now and then one to five drop by. One Guard or one tower is enough."],["skull","The more land you own, the more of them come. New land draws them most. The big wave comes unannounced; every second one has a boss."],["coins","No wish to fight? Tap the skull: pay them off, hire fighters or buy ammo."],["handshake","A Friendly village sends a fighter to every wave, a Trusted one two."],["brick-wall","Walls hold them, gates let only your people through, towers shoot. Claim land and that side moves out with it."],["sword","You swing by yourself when something is in reach: step in, hit, step back."],["heart","Outside your land people and guards can die. Inside it everybody heals. If you fall, you wake up at HQ."]]],
+	["Getting goods","wood",[["axe","Walk up to trees, scrap or bushes"],["package","Store it at HQ, a Warehouse or Drop point"],["tools","Tools and Skills make you faster"]]],
+	["Making things","cog",[["build","Build a machine"],["hauler","Haulers bring what it needs"],["maker","Makers make it faster"]]],
+	["People","people",[["bed","Everybody needs a bed"],["food","Hiring takes food"],["target","Balance for me gives out the jobs"]]],
+	["Your gear","backpack",[["sword","Tap the row above the bottom bar"],["wrench","Repair what is worn"]]],
+	["Trade","trade",[["flag","Build a Trading post"],["coins","Pick what to sell and buy"],["handshake","Big orders bring coins and friends"]]],
+	["Skills","skills",[["star","Learn with goods and coins"],["lock","Some open new things to make"]]],
+	["Land and map","map",[["map","Tap the small map"],["flag","Tap land next to yours to claim it"],["skull","More skulls, more danger"]]],
+	["Attacks","swords",[["shield","A Guard or a tower stops small groups"],["skull","More land draws more attackers"],["coins","Tap the skull: pay them off or hire help"],["brick-wall","Walls hold them, towers shoot"],["sword","You swing by yourself: step in, hit, step back"],["heart","You heal on your own land"]]],
 ]
 func _ready() -> void:
 	layer=8
@@ -84,6 +84,7 @@ func _ready() -> void:
 	next_action=Kit.label(col,"",18,Kit.WARN,true)
 	# Stage 2 (one map): the valley map opens from the mini map; the guide has no second map.
 	context=Kit.label(col,"",16,Kit.QUIET,true)
+	context.hide()
 	# The checklist and the next step belong to the guided start; free play has none.
 	guided=Kit.card(col,6)
 	Kit.title(guided,"First steps",20)
@@ -92,7 +93,7 @@ func _ready() -> void:
 		_topic(col,topic)
 	enemies=Kit.column(topics["Attacks"]["body"],8)
 	enemies.name="Enemies"
-	Kit.label(col,"The game is saved on this phone. Nothing happens while it is closed.",15,Kit.QUIET,true)
+	Kit.label(col,"Saved on this phone. Nothing happens while it is closed.",15,Kit.QUIET,true)
 	start_button=Kit.button(all,"Back to the game",func():command.emit("close",""),true)
 	start_button.custom_minimum_size.y=60
 	start_button.add_theme_font_size_override("font_size",20)
@@ -213,7 +214,6 @@ func refresh(world) -> void:
 		recommended="" if world.in_safe_zone() else "hq"
 	else:
 		next_action.text="NEXT · Specialize, automate or explore at your own pace"
-	context.text="Walk with the round stick. Tap a topic to read about it."
 func _safe() -> void:
 	var m:=SafeArea.margins(get_viewport())
 	panel.offset_left=m.x

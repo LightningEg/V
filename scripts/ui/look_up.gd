@@ -147,11 +147,11 @@ func steps(r: Dictionary) -> Array:
 	if r.has("line"):
 		var need := int(r["line"])
 		var open: bool = world.sim.skills.line_open(str(r["id"]), level)
-		out.append({"done": level > 0 and open, "text": "Your %s can make it" % called if level > 0 and open else "Raise the %s to level %d%s" % [called, need, " (now %d): tap it, then Upgrade" % level if level > 0 else ""]})
+		out.append({"done": level > 0 and open, "text": "Your %s can make it" % called if level > 0 and open else "Raise the %s to level %d%s" % [called, need, " (now %d)" % level if level > 0 else ""]})
 	for good in r["inputs"]:
 		var have := stock(str(good))
 		var word := ProductionMap.good_name(content, str(good)).to_lower()
-		out.append({"done": have >= int(r["inputs"][good]), "text": "%s in storage: %d" % [word.capitalize(), have] if have > 0 else "Get %s: tap it above to see how" % word})
+		out.append({"done": have >= int(r["inputs"][good]), "text": "%s in storage: %d" % [word.capitalize(), have] if have > 0 else "Get %s: tap it above" % word})
 	return out
 
 func _good(good: String) -> void:
@@ -161,7 +161,8 @@ func _good(good: String) -> void:
 	var ways := recipes(good)
 	if ProductionMap.GATHERED.has(good):
 		var box := _part("Pick it up")
-		Kit.label(box, "Walk up to %s: you gather by yourself. Gatherers (People) do it for you." % ProductionMap.GATHERED[good], 16, Kit.TEXT, true)
+		_said(box, "footprints", "Walk up to %s" % ProductionMap.GATHERED[good])
+		_said(box, "gatherer", "Or set a Gatherer in People")
 	var wanted := ""
 	for r in ways:
 		var kind := ProductionMap.building_for_station(content, str(r["station"]))
@@ -178,7 +179,8 @@ func _good(good: String) -> void:
 	var sellers := sold_by(good)
 	if not sellers.is_empty():
 		var box := _part("Buy it")
-		Kit.label(box, "%s sell%s it. %s" % [" and ".join(sellers), "s" if sellers.size() == 1 else "", "Open Trade and set it to Buy." if level_of("trading_post") > 0 else "Build a Trading post, then open Trade."], 16, Kit.TEXT, true)
+		_said(box, "flag", ", ".join(sellers))
+		_said(box, "trade", "Open Trade, set it to Buy" if level_of("trading_post") > 0 else "Build a Trading post first")
 	var made: Array = []
 	for r in content["recipes"]["recipes"]:
 		var product := str(r["outputs"].keys()[0])
@@ -209,11 +211,8 @@ func _building(kind: String) -> void:
 	var standing: int = town.building_count(kind)
 	_head(art_of(kind), Info.about(content, kind), "You have %d" % standing if standing > 0 else "You have none yet", standing > 0)
 	var how := _part("How to use it")
-	for line in Info.how(content, kind):
-		Kit.label(how, line, 16, Kit.TEXT, true)
-	var gives := Info.gives_line(content, kind, maxi(1, level_of(kind)))
-	if gives != "" and str(Info.spec(content, kind).get("role", "")) != "station":
-		Kit.label(how, gives, 16, Kit.GOOD, true)
+	for step in Info.how(content, kind):
+		_said(how, step[0], step[1])
 	var ways: Array = content["recipes"]["recipes"].filter(func(r): return Info.spec(content, kind).get("recipes", []).has(r["id"]) and recipes(str(r["outputs"].keys()[0])).has(r))
 	if not ways.is_empty():
 		ways = ways.filter(func(r): return not r.has("line")) + ways.filter(func(r): return r.has("line"))
@@ -231,10 +230,23 @@ func _building(kind: String) -> void:
 			var short := there < int(cost[good])
 			_good_key(line, str(good), "%s %s" % ["%d/%d" % [there, int(cost[good])] if short else str(int(cost[good])), ProductionMap.good_name(content, str(good)).to_lower()], Kit.WARN if short else Kit.TEXT)
 		if cost.keys().any(func(good): return town.ledger.available(good) < int(cost[good])):
-			Kit.label(box, "Red is what you are short of. Tap it to see how to get it.", 15, Kit.QUIET, true)
+			_said(box, "search", "Red is missing: tap it")
 		Kit.button(box, "Show it in Build", func(): build.emit(kind), true).name = "Build"
-	var levels: PackedStringArray = []
-	for at in range(2, town.max_level(kind) + 1):
-		levels.append("Level %d: %s" % [at, Info.gain_line(content, kind, at)])
-	if not levels.is_empty():
-		Kit.label(_part("Bigger levels"), "\n".join(levels), 15, Kit.QUIET, true)
+	if town.max_level(kind) > 1 and not Info.level_facts(content, kind, 1).is_empty():
+		var box := _part("Levels")
+		for at in range(1, town.max_level(kind) + 1):
+			var row := Kit.row(box, 10)
+			row.name = "Level%d" % at
+			var mine := at == level_of(kind)
+			var sign := Kit.label(row, "L%d" % at, 16, Kit.GOOD if mine else Kit.QUIET)
+			sign.custom_minimum_size.x = 34
+			var line := Kit.flow(row, 12)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for fact in Info.level_facts(content, kind, at):
+				Kit.amount(line, Kit.good_texture(fact["good"]) if fact.has("good") else Kit.texture(fact["icon"]), str(fact["text"]), Kit.GOOD if mine or fact["text"] == "new" else Kit.TEXT, 15, 24)
+
+## A picture and a few words.
+func _said(parent: Control, art: String, text: String) -> void:
+	var row := Kit.row(parent, 10)
+	Kit.picture(row, Kit.texture(art), 30)
+	Kit.label(row, text, 16, Kit.TEXT, true)

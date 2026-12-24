@@ -1124,3 +1124,11 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Tests changed with the rule:** `stage2_map_tests` (menu home), `ui_tests` (a few words of help stand in each job's row), `r1_m2_tests` and `stage1_tests` (new colours), `friendly_ui_tests` (the sentence stands on the Build card, not behind its arrow). New: closing in `taps_tests`, the pages in `friendly_ui_tests`, `tests/audit/ui_tour.gd` takes a picture of every screen.
 - **Evidence (desktop, headless and software GL):** the quick gate, all 79 suites. It was red on `main` before (many suites still pin older numbers and looks) and still is; compared suite by suite with the untouched `main`, nothing fails that did not fail there. One line of `look_tests` ("idle" pose) comes and goes on `main` too. Suites that hang until the time limit on `main` hang here as well, so what comes after that point in them is unchecked. Rendered portrait check 121 of 121 on the final code. Pictures of the screens looked at at 540x960, some also at 480x800 and with 130 % text.
 - **Not known:** nothing was tried on a phone. The long bot runs were not made (economy untouched).
+
+## 2026-12-24 — Pictures instead of words (same branch, schema 36)
+- **Owner:** "make the hub on the bottom icons only, simplify the wall of text inside the ui if you can use icons for easier reading do that, then pr and merge".
+- The bottom bar has pictures only; the name stands on the page it opens and on a long press.
+- One short sentence for every building. "How to use it" is up to three lines, each with a picture. Levels are rows of pictures and numbers (`building_info.level_facts`), beds and daily needs on Build cards too. "?" on a Build card opens the page; the fold-out of text is gone.
+- Help topics are a few words a line. The line over the stick is "Sawmill · 45%". Settings have pictures.
+- **Tests changed with the rule:** `stage2_map_tests` (names of the bottom buttons are tooltips), `friendly_ui_tests` ("?" opens the page instead of the fold-out).
+- **Evidence (desktop, headless and software GL):** all 79 suites of the quick gate ran; it stays red as on `main`, nothing fails that does not fail there (two "idle" lines of `look_tests` come and go on `main` too). Rendered portrait check 121 of 121. Pictures of the screens looked at. No phone.

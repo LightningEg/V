@@ -113,7 +113,7 @@ func _screens() -> void:
 	# opened paused showed "Stranded survivor" over the world and the Map on Relaxed.
 	var captions := world.risk_markers.map(func(m): return m.get_node_or_null("Caption")).filter(func(c): return c != null and c.visible)
 	check(world.risk_markers.size() > 0 and captions.is_empty(), "Relaxed: no find caption shows over the world before the first tick (%d shown)" % captions.size())
-	check(not world.hud.tab_buttons.has("valley") and world.hud.tab_buttons["skills"].text == "Skills" and world.hud.tab_buttons["facts"].text == "Town", "the mini map opens the Map; the bar has Skills and Town")
+	check(not world.hud.tab_buttons.has("valley") and world.hud.tab_buttons["skills"].tooltip_text == "Skills" and world.hud.tab_buttons["facts"].tooltip_text == "Town" and world.hud.tab_buttons.values().all(func(b): return b.text == "" and b.icon != null), "the mini map opens the Map; the bar has Skills and Town, as pictures")
 	await _screen_budget(world, "fresh Relaxed")
 	# Every selection kind renders as the one Card screen.
 	world.inventory.receive_worker("wood", 20)

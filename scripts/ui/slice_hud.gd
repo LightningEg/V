@@ -185,12 +185,11 @@ func _ready() -> void:
 	tabs.add_child(choices)
 	for item in [["faction", "People"], ["build", "Build"], ["routes", "Trade"], ["skills", "Skills"], ["facts", "Town"]]:
 		var key: String = item[0]
-		var button := _button(choices, item[1], func(): panel_requested.emit(key), 68)
-		button.add_theme_font_size_override("font_size", 15)
-		Kit.set_icon(button, Kit.texture(Kit.SECTION[key][1]), 34)
+		# Pictures only (owner, 2026-12-24): the name is on the head of the page it opens, and on a long press.
+		var button := _button(choices, "", func(): panel_requested.emit(key), 60)
+		button.tooltip_text = item[1]
+		Kit.set_icon(button, Kit.texture(Kit.SECTION[key][1]), 46)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("h_separation", 0)
 		button.toggle_mode = true
 		var plain := StyleBoxEmpty.new() # the bar itself is the plate
 		plain.set_content_margin_all(5)
@@ -436,6 +435,9 @@ func _build_menu() -> void:
 	dawn_button = _button(settings, "Morning report: on", func(): dawn_command.emit(), 48)
 	free_play_button = _button(settings, "Free play: on", func(): free_play_command.emit(), 48)
 	menu_buttons["save"] = _button(settings, "Save", func(): _menu_action("save"), 48)
+	for item in [[sound_button, "bell"], [display_button, "sun"], [text_button, "search"], [dawn_button, "clock"], [free_play_button, "play"], [menu_buttons["save"], "download"]]:
+		Kit.set_icon(item[0], Kit.texture(item[1]), 28, Kit.TITLE)
+		item[0].alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var more: VBoxContainer = _menu_pages["more"]
 	_page_head(more, "More", func(): _show_menu_page("home"))
 	# Stage 2: only sheets this release shows (ReleaseGate) and, on Standard/Challenge, Cache and Auto.

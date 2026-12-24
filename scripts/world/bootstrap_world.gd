@@ -1658,7 +1658,8 @@ func _pill_text() -> String:
 		return ""
 	if free_play and (interaction.begins_with("SAFE HQ") or interaction.begins_with("Storage · tap")):
 		return ""
-	return interaction
+	# "Sawmill · 45%": that it runs and who is there can be seen.
+	return interaction.replace(" · operating", "").get_slice(" · you help", 0)
 
 var _popup_tick := 0
 

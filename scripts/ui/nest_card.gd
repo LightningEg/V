@@ -14,7 +14,7 @@ static func model(world, id: int) -> Dictionary:
 		out["lines"].append("%s is yours to claim." % land)
 		return out
 	out["badge"] = "%d infected" % sim.nests.alive(nest)
-	out["lines"].append("Walk in to fight. Beaten, %s is yours to claim." % land)
+	out["lines"].append("Beat it to claim %s" % land)
 	var skulls := mini(3, Valley.depth(nest["section"]) + int(sim.nests.boss_in(nest)))
 	if skulls > 0:
 		out["facts"] = [{"icon": "skull", "count": skulls, "text": "", "tint": Color("#c0392b")}]

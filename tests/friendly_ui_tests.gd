@@ -130,18 +130,19 @@ func _build_cards() -> void:
 		words += child.text + " "
 	check(words == "3 wood → 2 planks · L3 ", "the Sawmill card shows what goes in and what comes out by name (%s)" % words)
 	var sawmill: Dictionary = panel.card_parts["sawmill"]
-	check(not sawmill["details"].visible, "details stay folded")
-	sawmill["more"].pressed.emit()
-	check(sawmill["details"].visible and sawmill["details"].text.contains("Wood comes from") and sawmill["details"].text.contains("Planks is for") and sawmill["details"].text.contains("Level 2"), "More tells where inputs come from, what the output is for and what levels bring")
-	check(not world.build_mode.active, "opening More does not start placing")
+	sawmill["look"].pressed.emit()
+	var page := _words(world.guide.look)
+	check(world.guide_open and page.contains("3 wood") and page.contains("2 planks") and page.contains("L2"), "its ? opens the page with the recipe and the levels")
+	world.close_guide()
+	check(not world.build_mode.active, "the ? does not start placing")
 	panel._show_view("store")
 	await process_frame
 	await process_frame
 	var inside := true
 	for kind in ["warehouse", "drop_point", "depot"]:
 		var parts: Dictionary = panel.card_parts[kind]
-		var card: Control = parts["more"]
-		while not (card is Button and card != parts["more"]):
+		var card: Control = parts["look"]
+		while not (card is Button and card != parts["look"]):
 			card = card.get_parent()
 		inside = inside and card.get_global_rect().grow(1.0).encloses(parts["chips"].get_global_rect()) and card.get_global_rect().size.x <= 540.0
 	check(inside, "a card is as tall as what it says and fits a 540 px screen")
@@ -228,7 +229,7 @@ func _look_up() -> void:
 	world.set_management(false)
 	world.look_up("building", "camp")
 	check(world.guide_open and look.is_visible_in_tree() and guide.title.text == "Camp", "a building has a page of its own in Help")
-	check(_words(look).contains("Gatherers drop") and _words(look).contains("People") and _words(look).contains("Level 2"), "the Camp's page says what it does, how to use it and what a level brings")
+	check(_words(look).contains("Gatherers drop") and _words(look).contains("People") and _words(look).contains("L2"), "the Camp's page says what it does, how to use it and what a level brings")
 	world.close_guide()
 	world.look_up("good", "bricks")
 	var said := _words(look)
