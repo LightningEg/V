@@ -10,6 +10,7 @@ extends RefCounted
 ##  - "Far from storage (N s): goods will be slow" when the round trip to the nearest hub is past the ring
 ##    (sim_hubs.gd, from the workers' own walk times).
 const Valley = preload("res://scripts/core/valley.gd")
+const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Commands = preload("res://scripts/sim/sim_commands.gd")
 const ProductionMap = preload("res://scripts/core/production_map.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
@@ -66,11 +67,11 @@ static func facts(sim, s: Vector2i) -> Array:
 			out.append({"good": entry[0], "text": rounded(entry[1]) if entry[0] == "wood" else "×%d" % entry[1]})
 	# What owning it is good for: the good its people bring in faster, and the machines that like it here.
 	var type: String = sim.land.type_of(s)
-	if s != sim.land.HQ and sim.land.HOME_OF.has(type):
+	if s != sim.land.HQ and s != sim.settlement.land.pass_at() and sim.land.HOME_OF.has(type): # nobody can own the pass
 		if sim.land.LAND_GOOD.has(type):
 			out.append({"good": sim.land.LAND_GOOD[type], "text": "+%d%%" % roundi(sim.land.LAND_STEP * 100.0), "tint": Color("#1a7544")})
 		# What brings in the land's own good first (it gains most), then two of the other machines.
-		var likes: Array = sim.land.HOME_OF[type]
+		var likes: Array = sim.land.HOME_OF[type].filter(func(k): return ReleaseGate.building_shown(sim, k))
 		for group in [likes.filter(func(k): return sim.land.YARDS.has(k)), likes.filter(func(k): return not sim.land.YARDS.has(k)).slice(0, 2)]:
 			if not group.is_empty():
 				out.append({"icon": "cog", "text": "%s +%d%%" % [", ".join(group.map(func(k): return str(sim.settlement.spec(k).get("name", k)))), roundi((sim.land.home_work(group[0]) - 1.0) * 100.0)], "tint": Color("#1a7544")})

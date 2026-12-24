@@ -137,7 +137,7 @@ func _tabs(keys: Array) -> void:
 		await frames(20)
 		await shot("sheet-" + key)
 		if key == "build":
-			for v in ["homes", "defence", "make", "store", "trade"]:
+			for v in ["homes", "defend", "make", "store", "trade"]:
 				world.strategy_panel._show_view(v)
 				await frames(10)
 				await shot("sheet-build-" + v)

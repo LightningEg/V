@@ -51,7 +51,7 @@ func kinds() -> Array:
 	return out + rest
 
 ## Who could become one, the best first.
-func free(kind: String) -> Array:
+func free_for(kind: String) -> Array:
 	var least := Content.tier_rank(str(cfg["from"]))
 	var taken := masters.values()
 	var out: Array = sim.workers.filter(func(w): return w.health_status != "dead" and Content.tier_rank(str(w.earned_tier)) >= least and not taken.has(w.recruit_id))
@@ -71,7 +71,7 @@ func choose(kind: String) -> Dictionary:
 		return {"ok": false, "reason": "Build one first."}
 	if gives(kind):
 		return {"ok": false, "reason": "It has a Master."}
-	var best := free(kind)
+	var best := free_for(kind)
 	if best.is_empty():
 		return {"ok": false, "reason": "No free Engineer."}
 	masters[kind] = best[0].recruit_id
@@ -101,7 +101,7 @@ func _refit() -> void:
 func view() -> Array:
 	if not open():
 		return []
-	var some := not free("").is_empty()
+	var some := not free_for("").is_empty()
 	return kinds().map(func(kind): return {"kind": kind, "name": who(kind).person_name if gives(kind) else "", "text": str(cfg["crafts"].get(kind, {}).get("text", "")), "free": some})
 
 # --- data and save (optional field) ---------------------------------------------------------------------------

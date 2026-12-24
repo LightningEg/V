@@ -425,6 +425,9 @@ func _packs() -> void:
 		check(ResourceLoader.exists("res://assets/ui/icons/enemies/%s.svg" % k), "%s has a face" % k)
 
 ## Who hid goes back to work, and nobody makes the whole town look for work in one step.
+func _busy(sim) -> int:
+	return sim.workers.filter(func(w): return w.task != "" or not w.route.is_empty() or not w.job.is_empty()).size()
+
 func _after_the_fight() -> void:
 	var sim := make(5) # a poor town: there is work for everybody
 	sim.raids.enable()
@@ -435,6 +438,7 @@ func _after_the_fight() -> void:
 	sim.autostaff.set_enabled(true)
 	for i in 300:
 		sim.step()
+	var at_work := _busy(sim)
 	sim.combat.cfg = sim.combat.cfg.duplicate(true)
 	sim.combat.cfg["people"]["fear"] = 40.0
 	var u = dummy(sim, Vector3(6, 0, 10), "walker")
@@ -448,8 +452,8 @@ func _after_the_fight() -> void:
 	sim.raids.units.clear()
 	for i in 80:
 		sim.step()
-	var busy: int = sim.workers.filter(func(w): return w.task != "" or not w.route.is_empty() or not w.job.is_empty()).size()
-	check(sim.combat.hiding.is_empty() and busy >= sim.workers.size() / 2, "afterwards they work again (%d of %d)" % [busy, sim.workers.size()])
+	var busy := _busy(sim)
+	check(sim.combat.hiding.is_empty() and at_work > 0 and busy >= at_work - 1, "afterwards they work again (%d, before %d)" % [busy, at_work])
 
 func _same_again() -> void:
 	var life := func() -> Array:

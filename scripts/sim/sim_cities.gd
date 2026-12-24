@@ -193,8 +193,9 @@ func _leaves(w) -> void:
 static func into(ledger, good: String, many: int) -> void:
 	var left: int = many - int(ledger.receive_worker(good, many))
 	if left > 0:
-		ledger.cache_capacity = maxi(ledger.cache_capacity, ledger.cache_total() + left)
-		ledger.cache_stock(good, left)
+		ledger._cache[good] += left # as SimNests.give; cache_stock() would only move what is in the stores
+		ledger.changes += 1
+		ledger.cache_capacity = maxi(ledger.cache_capacity, ledger.cache_total())
 
 # --- asleep and awake ---------------------------------------------------------------------------------------
 static func pack(record: Dictionary) -> Dictionary:

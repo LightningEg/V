@@ -3271,7 +3271,8 @@ func _refresh_see_through() -> void:
 	if world_trade!=null and world_trade.neighbor_root!=null:
 		for village in world_trade.neighbor_root.get_children():
 			var id: String=village.get_meta("neighbor")
-			see_through.add(sim.neighbors.footprint(sim.neighbors.data,sim.neighbors.places[id]["section"]),3.3,[village])
+			if sim.neighbors.places.has(id): # the other city has none; its villages are drawn anew right after
+				see_through.add(sim.neighbors.footprint(sim.neighbors.data,sim.neighbors.places[id]["section"]),3.3,[village])
 
 func _spawn_section(section: Vector2i) -> void:
 	var center:=Vector3((section.x-1)*16,0,(section.y-1)*16)

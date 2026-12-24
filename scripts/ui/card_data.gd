@@ -302,11 +302,12 @@ static func _defence(world, model: Dictionary, b: Dictionary, _index: int) -> vo
 	# Here the last one says what there is, not what a shot takes.
 	var spec: Dictionary = world.settlement.level_spec(b["kind"], int(b.get("level", 1)))
 	var burns: bool = spec.has("bursts")
-	var have: int = sim.inventory.available("fuel") if burns else sim.strategy.ammo_total()
-	facts[-1] = {"good": "fuel" if burns else "ammo", "text": str(have)}
+	var eats := str(spec.get("loads", "fuel")) if burns else "ammo"
+	var have: int = sim.inventory.available(eats) if burns else sim.strategy.ammo_total()
+	facts[-1] = {"good": eats, "text": str(have)}
 	model["facts"] = facts
 	if burns and have < 1 and int(sim.combat.charge.get(b["anchor"], 0)) <= 0:
-		model["lines"].append("No fuel to spare: it cannot burn")
+		model["lines"].append("No fuel to spare: it cannot burn" if eats == "fuel" else "No %s to spare: it cannot shoot" % eats)
 	elif not burns and have < int(spec.get("rounds", 1)):
 		model["lines"].append("No ammo: it cannot shoot" if have == 0 else "Needs %d ammo for a shot" % int(spec["rounds"]))
 

@@ -26,6 +26,44 @@ func _run() -> void:
 func noticed(e, sim) -> bool:
 	return float(sim.combat._now(e)["windup"]) - e.remaining >= 0.2
 
+## One step of a hero who circles, or who also reads the warnings.
+func steer(sim, live: Array, reach: float, mode: String) -> void:
+	var mid := Vector3.ZERO
+	for e in live: mid += e.position
+	mid /= float(live.size())
+	var off := Vector3(sim.hero.position.x - mid.x, 0, sim.hero.position.z - mid.z)
+	var d := maxf(off.length(), 0.01)
+	var want := reach + 0.2 + (0.4 if live.size() > 3 else 0.0)
+	var n0 := off / d
+	var tan := Vector3(-n0.z, 0, n0.x)
+	sim.hero.direction = (tan + n0 * clampf((want - d) * 1.2, -1.0, 1.0)).normalized()
+	if mode == "read":
+		# Steps out of every ring (into the hole of one that has one, when that is nearer), out of puddles and away
+		# from a blow that is coming; a fifth of a second to notice.
+		var away := Vector3.ZERO
+		var marks: Array = []
+		for e in live:
+			var move: Dictionary = sim.combat._now(e)
+			if e.state == "rush" or (e.state == "windup" and not e.aims.is_empty()):
+				if noticed(e, sim) or e.state == "rush":
+					for at in e.aims:
+						marks.append([at, float(move.get("blast", 1.0)), float(move.get("hole", 0.0))])
+			elif e.state == "windup" and noticed(e, sim):
+				var o := Vector3(sim.hero.position.x - e.position.x, 0, sim.hero.position.z - e.position.z)
+				if o.length() < e.reach + e.lunge + 1.0:
+					away += o.normalized()
+		for f in sim.combat.pools + sim.combat.fuses:
+			marks.append([f["at"], float(f["blast"]), 0.0])
+		for m in marks:
+			var o := Vector3(sim.hero.position.x - m[0].x, 0, sim.hero.position.z - m[0].z)
+			var far := o.length()
+			if far > m[1] + 0.5 or far < m[2] - 0.4:
+				continue
+			var out := o.normalized() if far > 0.05 else tan
+			away += (-out if m[2] > 0.0 and far - m[2] < m[1] - far else out) * 2.0
+		if away.length() > 0.05:
+			sim.hero.direction = away.normalized()
+
 func one(kinds: Array, mode: String, r: int, weapon: String) -> Array:
 	var sim := quiet()
 	sim.strategy.add_ammo(500) if sim.strategy.has_method("add_ammo") else null
@@ -43,41 +81,7 @@ func one(kinds: Array, mode: String, r: int, weapon: String) -> Array:
 		if live.is_empty() and i > 5:
 			return [dmg, hits, true, float(i) / 10.0, fell]
 		if mode in ["circle", "read"] and not live.is_empty():
-			var mid := Vector3.ZERO
-			for e in live: mid += e.position
-			mid /= float(live.size())
-			var off := Vector3(sim.hero.position.x - mid.x, 0, sim.hero.position.z - mid.z)
-			var d := maxf(off.length(), 0.01)
-			var want := reach + 0.2 + (0.4 if live.size() > 3 else 0.0)
-			var n0 := off / d
-			var tan := Vector3(-n0.z, 0, n0.x)
-			sim.hero.direction = (tan + n0 * clampf((want - d) * 1.2, -1.0, 1.0)).normalized()
-			if mode == "read":
-				# Steps out of every ring (into the hole of one that has one, when that is nearer), out of puddles and away
-				# from a blow that is coming; a fifth of a second to notice.
-				var away := Vector3.ZERO
-				var marks: Array = []
-				for e in live:
-					var move: Dictionary = sim.combat._now(e)
-					if e.state == "rush" or (e.state == "windup" and not e.aims.is_empty()):
-						if noticed(e, sim) or e.state == "rush":
-							for at in e.aims:
-								marks.append([at, float(move.get("blast", 1.0)), float(move.get("hole", 0.0))])
-					elif e.state == "windup" and noticed(e, sim):
-						var o := Vector3(sim.hero.position.x - e.position.x, 0, sim.hero.position.z - e.position.z)
-						if o.length() < e.reach + e.lunge + 1.0:
-							away += o.normalized()
-				for f in sim.combat.pools + sim.combat.fuses:
-					marks.append([f["at"], float(f["blast"]), 0.0])
-				for m in marks:
-					var o := Vector3(sim.hero.position.x - m[0].x, 0, sim.hero.position.z - m[0].z)
-					var far := o.length()
-					if far > m[1] + 0.5 or far < m[2] - 0.4:
-						continue
-					var out := o.normalized() if far > 0.05 else tan
-					away += (-out if m[2] > 0.0 and far - m[2] < m[1] - far else out) * 2.0
-				if away.length() > 0.05:
-					sim.hero.direction = away.normalized()
+			steer(sim, live, reach, mode)
 		else:
 			sim.hero.direction = Vector3.ZERO
 		sim.hero.hp = 100

@@ -5,6 +5,7 @@ extends "res://tests/cities_tests.gd"
 func _run() -> void:
 	_grenades()
 	_mortar()
+	_card()
 	_burning()
 	_mines()
 	_skills_of_powder()
@@ -64,6 +65,31 @@ func _mortar() -> void:
 		u.hp = 0
 	sim.combat._collect()
 	check(sim.combat._thickest(at, float(level["near"]), float(level["range"]), float(level["splash"])) == null and close.is_alive(), "but not right below itself")
+
+## What the card of a building asks of the world.
+class Desk:
+	var sim
+	var settlement
+	var config
+
+func _card() -> void:
+	var sim := with_powder(200)
+	var b := built(sim, "mortar_tower", Vector3(6, 0, 6))
+	var desk := Desk.new()
+	desk.sim = sim
+	desk.settlement = sim.settlement
+	desk.config = sim.config
+	var model := {"bars": [], "facts": [], "lines": []}
+	load("res://scripts/ui/card_data.gd")._defence(desk, model, b, 0)
+	check(model["facts"][-1] == {"good": "powder", "text": str(sim.inventory.available("powder"))}, "its card counts the powder there is: %s" % [model["facts"]])
+	model = {"bars": [], "facts": [], "lines": []}
+	sim.inventory._take("powder", 9999)
+	sim.combat.charge.clear()
+	load("res://scripts/ui/card_data.gd")._defence(desk, model, b, 0)
+	check("No powder to spare: it cannot shoot" in model["lines"], "and says when there is none")
+	var section = load("res://scripts/ui/section_card.gd")
+	var before := town_of([])
+	check(Valley.all_sections().all(func(s): return not str(section.facts(before, s)).to_lower().contains("sulphur pit") and not str(section.facts(before, s)).contains("Powder mill")), "no land speaks of powder before the city")
 
 func _burning() -> void:
 	var sim := with_powder(20)

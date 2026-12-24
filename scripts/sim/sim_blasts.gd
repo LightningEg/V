@@ -142,7 +142,7 @@ func spots() -> Array:
 				if town.owned.has(s + d):
 					continue
 				var middle: Vector3 = town.cell_center(s * town.SECTION + Vector2i(town.SECTION / 2, town.SECTION / 2)) - Vector3(1, 0, 1)
-				var half := float(town.SECTION) * town.STEP * 0.5 + float(cfg["mine"]["out"]) * 0.6
+				var half: float = float(town.SECTION) * town.STEP * 0.5 + float(cfg["mine"]["out"]) * 0.6
 				for side in [-5.0, 0.0, 5.0]:
 					_belt.append(middle + Vector3(d.x, 0, d.y) * half + Vector3(-d.y, 0, d.x) * side)
 	var out: Array = []

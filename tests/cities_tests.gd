@@ -23,7 +23,8 @@ func _run() -> void:
 ## Everything it takes: seven people, all Pioneers, an open pass and full stores.
 func prepare(sim) -> void:
 	rich(sim, 600)
-	for good in ["bread", "water"]:
+	sim.inventory.set_holder_capacity("hq", 20000)
+	for good in ["bread", "water", "fuel"]:
 		sim.inventory.receive_worker(good, 100, "hq")
 	while sim.workers.size() < 7:
 		sim.debug_admit_survivor()
@@ -36,9 +37,23 @@ func prepare(sim) -> void:
 	for e in sim.nests.nest_at(sim.land.pass_at()).get("enemies", []):
 		e.hp = 0
 
-func two_cities() -> SimWorld:
+## Stores as big as they really are, so that the town can be saved: HQ and two Warehouses, what the cart takes and a little.
+func honest(sim) -> void:
+	for i in 2:
+		check(not built(sim, "warehouse", Vector3(8, 0, 8)).is_empty(), "fixture: a Warehouse stands")
+	for good in Ledger.KINDS:
+		sim.inventory._take(good, sim.inventory.stock_of(good))
+	sim.inventory.set_holder_capacity("hq", sim.housing.hq_capacity(sim.config, "pioneers", sim.settlement.store_factor))
+	for good in sim.cities.cfg["found"]["cart"]:
+		sim.inventory.receive_worker(good, int(sim.cities.cfg["found"]["cart"][good]) + 12)
+	for w in sim.workers: # nobody stands in the new walls
+		w.position = sim.settlement.open_point_near(w.home)
+
+func two_cities(small: bool = false) -> SimWorld:
 	var sim := town_of([])
 	prepare(sim)
+	if small:
+		honest(sim)
 	check(sim.apply({"cmd": "city", "action": "found"})["ok"], "founded: %s" % sim.cities.found_problem())
 	return sim
 
@@ -150,7 +165,7 @@ func _lists() -> void:
 	check(sim.cities.rows().size() == Ledger.KINDS.size() and sim.cities.convoy_line() != "", "the page has something to show")
 
 func _carried() -> void:
-	var sim := two_cities()
+	var sim := two_cities(true)
 	sim.neighbors.coins = 77
 	sim.inventory._cargo["wood"] = 5
 	var weapon: Dictionary = sim.gear.items[int(sim.gear.worn["weapon"])].duplicate()
@@ -191,6 +206,7 @@ func _scene_walk() -> void:
 	world.set_physics_process(false)
 	var sim = world.sim
 	prepare(sim)
+	honest(sim)
 	world.ensure_recruit_views()
 	sim.neighbors.coins = 50
 	check(not world.world_cities.through(), "nowhere to go yet")

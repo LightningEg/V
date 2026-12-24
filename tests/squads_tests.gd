@@ -22,6 +22,7 @@ func town_of(guards: Array) -> SimWorld:
 	sim.raids.band_wait = 99999.0
 	for kind in guards:
 		sim.guards.add(kind)
+	sim.inventory.set_holder_capacity("hq", 20000)
 	sim.inventory.receive_worker("bread", 40)
 	sim.strategy.ammo_locker = 60
 	sim.hero.teleport(Vector3(-20, 0.8, -20))

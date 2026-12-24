@@ -10,7 +10,7 @@ func _run() -> void:
 	_whole_again()
 	_holes()
 	_squads_there()
-	_falls()
+	_goes_down()
 	_saved()
 	print("The Warden: %d/%d" % [n - fail, n])
 	quit(1 if fail else 0)
@@ -88,7 +88,7 @@ func _squads_there() -> void:
 	var posts: Array = sim.squads.squads.map(func(q): return sim.warden.post(q["id"]))
 	check(posts[0] != posts[1] and posts.all(func(p): return p.is_finite()), "each keeps a hole of its own")
 
-func _falls() -> void:
+func _goes_down() -> void:
 	var sim := town_of([])
 	at_the_pass(sim)
 	steps(sim, 6.0)
