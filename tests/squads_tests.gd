@@ -30,7 +30,7 @@ func town_of(guards: Array) -> SimWorld:
 func send(sim, s: Vector2i, many: int) -> Dictionary:
 	return sim.apply({"cmd": "squad", "action": "send", "section": s, "guards": many})
 
-func until(sim, seconds: float, done: Callable) -> float:
+func wait_for(sim, seconds: float, done: Callable) -> float:
 	for i in roundi(seconds * 10.0):
 		if done.call():
 			return i * 0.1
@@ -66,9 +66,9 @@ func _scouts() -> void:
 	check(send(sim, target, 1)["ok"], "one Guard goes to look")
 	check(sim.inventory.available("bread") == bread - 2, "with bread for the way")
 	check(sim.guards.ready().is_empty() and not send(sim, target, 1)["ok"], "and cannot be sent twice")
-	var t := until(sim, 200.0, func(): return sim.settlement.is_revealed(target))
+	var t := wait_for(sim, 200.0, func(): return sim.settlement.is_revealed(target))
 	check(t < 200.0, "the land is seen (%.0f s)" % t)
-	t = until(sim, 200.0, func(): return sim.squads.squads.is_empty())
+	t = wait_for(sim, 200.0, func(): return sim.squads.squads.is_empty())
 	check(t < 200.0 and sim.guards.units[0].squad == 0 and sim.combat.inside(sim.guards.units[0].position), "they come home (%.0f s)" % t)
 	var far := Vector2i.ZERO
 	for s in Valley.all_sections():
@@ -83,14 +83,14 @@ func _clears() -> void:
 	check(sim.squads.guess(nest["section"], sim.squads.ready()) == "safe", "four against a near nest: safe")
 	check(sim.squads.wanted(nest["section"]) <= 4, "the card offers as many as are needed")
 	check(send(sim, nest["section"], 4)["ok"], "four are sent")
-	var met := until(sim, 200.0, func(): return sim.squads.squads[0]["state"] == "there")
+	var met := wait_for(sim, 200.0, func(): return sim.squads.squads[0]["state"] == "there")
 	var spread := 0.0
 	for g in sim.guards.units:
 		spread = maxf(spread, g.position.distance_to(sim.guards.units[0].position))
 	check(met < 200.0 and spread < 8.0 and not nest["engaged"], "they meet first, the nest sleeps (%.0f s, %.1f m apart)" % [met, spread])
-	var t := until(sim, 200.0, func(): return nest["cleared"])
+	var t := wait_for(sim, 200.0, func(): return nest["cleared"])
 	check(t < 200.0, "and clear it while the hero stays at home (%.0f s)" % t)
-	t = until(sim, 200.0, func(): return sim.squads.squads.is_empty())
+	t = wait_for(sim, 200.0, func(): return sim.squads.squads.is_empty())
 	check(t < 200.0 and sim.guards.units.size() == 4, "all four come home")
 	check(sim.guards.units.all(func(g): return g.fights == 1 and sim.guards.stripes(g) == 1), "with a stripe each")
 
@@ -122,7 +122,7 @@ func _turns_back() -> void:
 	send(sim, nest["section"], 1)
 	steps(sim, 3.0)
 	check(sim.apply({"cmd": "squad", "action": "back", "id": 1})["ok"], "they can be called back")
-	check(until(sim, 100.0, func(): return sim.squads.squads.is_empty()) < 100.0, "and come")
+	check(wait_for(sim, 100.0, func(): return sim.squads.squads.is_empty()) < 100.0, "and come")
 	send(sim, nest["section"], 1)
 	steps(sim, 3.0)
 	sim.guards.units.clear()
@@ -144,7 +144,7 @@ func _fetches() -> void:
 		if nest["section"] == target:
 			return
 	check(sim.squads.task_for(target) == "fetch" and send(sim, target, 2)["ok"], "two go for a find")
-	check(until(sim, 300.0, func(): return sim.land.place_at(target)["done"]) < 300.0, "and open it")
+	check(wait_for(sim, 300.0, func(): return sim.land.place_at(target)["done"]) < 300.0, "and open it")
 
 func _limits() -> void:
 	var sim := town_of(["shooter", "shooter", "tank"])
@@ -176,7 +176,7 @@ func _saves() -> void:
 		check(not Squads.valid_data(wrong, ids, lands), "a broken record is refused (%s)" % str(change))
 	sim.squads.restore(record)
 	check(sim.squads.snapshot() == record and sim.guards.units.all(func(g): return g.squad == 1), "and goes on the same")
-	check(until(sim, 300.0, func(): return nest["cleared"] or sim.squads.squads.is_empty()) < 300.0, "to its end")
+	check(wait_for(sim, 300.0, func(): return nest["cleared"] or sim.squads.squads.is_empty()) < 300.0, "to its end")
 
 func _stripes() -> void:
 	var sim := town_of(["shooter"])
