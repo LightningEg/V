@@ -79,7 +79,8 @@ static func capture(world) -> Dictionary:
 		"sim":{"ticks":world.sim.clock.ticks,"difficulty":world.sim.difficulty},
 		"consumed":world.sim.construction_consumed.duplicate(),
 		"sites":world.settlement.sites.map(func(site):
-			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"state":world.sim.sites[site["id"]].snapshot()}),
+			return {"kind":site["kind"],"anchor":site["anchor"],"rotated":site["rotated"],"access":site["access"],"priority":site.get("priority","normal"),"upgrade":site.get("upgrade",false),"level_to":int(site.get("level_to",1)),"price":world.settlement.site_price(site),"state":world.sim.sites[site["id"]].snapshot()}),
+		"kind_levels":world.settlement.kind_levels.duplicate(),
 		"plans":world.settlement.plans_snapshot().map(func(plan):
 			return {"kind":plan["kind"],"anchor":plan["anchor"],"rotated":plan["rotated"]}),
 		"fallen":world.settlement.fallen.duplicate(),
@@ -89,7 +90,7 @@ static func capture(world) -> Dictionary:
 		"stations":world.sim.station_ids().reduce(func(acc,id):
 			acc[id]=world.sim.stations[id].snapshot()
 			return acc,{}),
-		"jobs":{"orders":world.sim.job_board.orders.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate()},
+		"jobs":{"orders":world.sim.job_board.orders.duplicate(),"keep":world.sim.job_board.keep_at_hq.duplicate(),"keep_at":world.sim.job_board.keep_at.duplicate(true),"max_stock":world.sim.job_board.max_stock.duplicate(),"first":world.sim.job_board.load_order.duplicate()},
 		"paths":world.sim.paths.snapshot(),
 		"neighbors":world.sim.neighbors.snapshot(),
 		"nests":world.sim.nests.snapshot(),
@@ -292,6 +293,8 @@ static func valid_time_in(value: Variant) -> bool:
 
 ## A job names all the units a place still wants; the Hauler takes what fits. The biggest pack holds 24, a strong back
 ## 4 more, and a Trader with every skill for it far more (sim_neighbors MAX_PACK). (2026-12-22: both limits were 16, so a town with a bigger order could not be saved until it was done.)
+## SimJobBoard.LOADS, in any order.
+const JOB_LOADS := ["homes","machines","sites","rest"]
 const MAX_JOB_UNITS := 1000
 const MAX_CARGO := Neighbors.MAX_PACK
 
@@ -322,6 +325,15 @@ static func valid_job(job: Variant,cfg: Dictionary,station_ids: Array,site_ids: 
 		if e["type"]=="station" and not e["id"] in station_ids:
 			return false
 		if e["type"]=="site" and not e["id"] in site_ids:
+			return false
+	# Further stops of the same load (2026-12-24, optional).
+	var more: Variant=job.get("more",[])
+	if not more is Array or more.size()>8:
+		return false
+	for part in more:
+		if not part is Dictionary or not integer(part.get("qty"),1,MAX_JOB_UNITS) or not part.get("to") is Dictionary or not part["to"].get("type") in ["station","house","lamp"] or not part["to"].get("id") is String:
+			return false
+		if part["to"]["type"]=="station" and not part["to"]["id"] in station_ids:
 			return false
 	return true
 
@@ -1147,7 +1159,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	town.tier = housing_data["tier"]
 	if breathe.is_valid():
 		await breathe.call()
-	if not town.restore_fallen(data.get("fallen",{})):
+	if not town.restore_kind_levels(data.get("kind_levels",{})) or not town.restore_fallen(data.get("fallen",{})):
 		return {}
 	if not data.get("plans") is Array or not town.restore_plans(data["plans"]):
 		return {}
@@ -1407,7 +1419,7 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	for item in town.sites:
 		var site_state:=Site.new()
 		var site_level:=int(item.get("level_to",1))
-		site_state.configure(item,town.price(item["kind"],item["anchor"],site_level),town.build_work(item["kind"],site_level),cfg["construction"])
+		site_state.configure(item,town.site_price(item),town.build_work(item["kind"],site_level),cfg["construction"])
 		if source_schema>=7:
 			var saved_site: Variant=site_records[site_index]
 			if saved_site is Dictionary and saved_site.get("state") is Dictionary and reserved is Dictionary:
@@ -1447,6 +1459,11 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 			if not good in Ledger.KINDS or not integer(keep_at_data[holder][good],1,stock.holder_capacity(holder)):
 				return {}
 	jobs_data["keep_at"]=keep_at_data
+	# What is carried first (2026-12-24, optional): every kind once.
+	var first: Variant=jobs_data.get("first",JOB_LOADS)
+	if not first is Array or first.size()!=JOB_LOADS.size() or not JOB_LOADS.all(func(what): return first.has(what)):
+		return {}
+	jobs_data["first"]=first.duplicate()
 	# Stock limits arrived with the economy audit. Since v27 (Stage 1, G1) max_stock holds the player's
 	# overrides only; every other limit is automatic (days of use). Since v28 an override may also be
 	# NO_LIMIT (the player's "no limit"). Saves from before stock limits have no overrides.

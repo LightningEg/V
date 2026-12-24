@@ -416,7 +416,16 @@ func _goods_text(costs: Dictionary) -> String:
 var fallen: Dictionary={}
 ## What a building costs at this place (less on old foundations too, see sim_land).
 func price(kind: String,anchor: Vector2i,level: int=1) -> Dictionary:
-	var full:=cost(kind,level)
+	return _shared(cost(kind,level),kind,anchor,level)
+
+## What a site that is under way was to cost: written down when it began, the price moves on afterwards.
+func site_price(item: Dictionary) -> Dictionary:
+	if item.has("price"):
+		return item["price"]
+	var level:=int(item.get("level_to",1))
+	return _shared(base_cost(item["kind"],level),item["kind"],item["anchor"],level)
+
+func _shared(full: Dictionary,kind: String,anchor: Vector2i,level: int) -> Dictionary:
 	var share:=0.5 if level==1 and fallen.get(anchor,"")==kind else land.building_share(section_of(anchor))
 	if share==1.0:
 		return full
@@ -425,7 +434,70 @@ func price(kind: String,anchor: Vector2i,level: int=1) -> Dictionary:
 		less[good]=ceili(float(full[good])*share)
 	return less
 
+## ONE LEVEL PER KIND (owner, 2026-12-24: "make the upgrades costly but apply to all machines old and new"). Raising a
+## Sawmill raises every Sawmill, and one built later starts at that level. Only walls, gates and towers go one by one.
+## What is raised stays raised when the last one is taken down.
+var kind_levels: Dictionary = {}
+func level_together(kind: String) -> bool:
+	return not is_defence(kind) and max_level(kind)>1
+
+func kind_level(kind: String) -> int:
+	return buildings.reduce(func(most,b): return maxi(most,int(b.get("level",1))) if b["kind"]==kind else most,int(kind_levels.get(kind,1)))
+
+## Everything of a kind to one level. One with an old upgrade site of its own waits for that.
+func _lift(kind: String,level: int) -> void:
+	kind_levels[kind]=maxi(level,int(kind_levels.get(kind,1)))
+	for b in buildings:
+		if b["kind"]==kind and int(b.get("level",1))<level and not sites.any(func(s): return s["anchor"]==b["anchor"]):
+			b["level"]=level
+			_register_holder(b)
+
+## Games from before had machines of one kind at different levels: all rise to the highest for free.
+func level_out() -> void:
+	var seen:={}
+	for b in buildings:
+		if not seen.has(b["kind"]) and level_together(b["kind"]) and kind_level(b["kind"])>1:
+			_lift(b["kind"],kind_level(b["kind"]))
+		seen[b["kind"]]=true
+	revision+=1
+
+## Is this kind being raised right now? The site, or {}.
+func raise_of(kind: String) -> Dictionary:
+	for site in sites:
+		if site["kind"]==kind and site.get("upgrade",false):
+			return site
+	return {}
+
+## How many of a kind stand or are being built (for the price of the next).
+func copies(kind: String) -> int:
+	var count:=0
+	for list in [buildings,sites]:
+		for b in list:
+			if b["kind"]==kind and not b.get("upgrade",false):
+				count+=1
+	return count
+
+## What a level or one more of a kind costs now: a level counts for all of them, and every further one costs more
+## than the last (balance.json by_kind). So more of something is one big step, not another ten machines.
+func _times(kind: String,level: int,standing: int) -> float:
+	if spec(kind).is_empty() or is_defence(kind):
+		return 1.0
+	var rules: Dictionary=cfg["by_kind"]
+	if level>1:
+		return float(rules["raise"][mini(level,rules["raise"].size())-1])
+	return pow(float(rules["copy"].get(str(spec(kind).get("role","")),1.0)),standing)
+
 func cost(kind: String,level: int=1) -> Dictionary:
+	var result:=base_cost(kind,level)
+	if kind=="claim":
+		return result
+	var times:=_times(kind,level,copies(kind) if level==1 else 0)
+	if times!=1.0:
+		for good in result:
+			result[good]=ceili(float(result[good])*times-0.0001)
+	return result
+
+func base_cost(kind: String,level: int=1) -> Dictionary:
 	var result: Dictionary={}
 	var source: Dictionary
 	if kind=="claim":
@@ -1202,10 +1274,11 @@ func _start_site(kind: String,anchor: Vector2i,rotated: bool,p: Dictionary) -> b
 	var id:=site_id(kind,anchor)
 	if fallen.get(anchor,kind)!=kind:
 		fallen.erase(anchor)
-	if not ledger.reserve_for_site(id,price(kind,anchor)):
+	var needs:=price(kind,anchor)
+	if not ledger.reserve_for_site(id,needs):
 		last_result="Insufficient surplus resources."
 		return false
-	var item: Dictionary={"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
+	var item: Dictionary={"price":needs,"id":id,"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal"}
 	sites.append(item)
 	_vacate(item["cells"])
 	_rebuild_nav()
@@ -1412,12 +1485,14 @@ func complete_site(id: String) -> bool:
 				if under.has("base"): # one piece: the wall below gets better with what stands on it
 					under["base"]=mini(maxi(int(under["base"]),int(under["level"])),max_level("wall"))
 				_register_holder(under)
+				if level_together(under["kind"]):
+					_lift(under["kind"],kind_level(under["kind"]))
 				_rebuild_nav()
 				revision+=1
 				last_result=String(item["kind"]).replace("_"," ").capitalize()+" upgraded to level %d." % int(item["level_to"])
 				return true
 			fallen.erase(item["anchor"])
-			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":1}
+			var building: Dictionary={"kind":item["kind"],"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"level":kind_level(item["kind"]) if level_together(item["kind"]) else 1}
 			buildings.append(building)
 			_vacate(item["cells"])
 			_register_holder(building)
@@ -1471,16 +1546,17 @@ func place_upgrade_site(cell: Vector2i) -> bool:
 		last_result="Already at the highest level."
 		return false
 	for site in sites:
-		if site["anchor"]==item["anchor"]:
-			last_result="An upgrade or site is already planned here."
+		if site["anchor"]==item["anchor"] or (site["kind"]==kind and site.get("upgrade",false) and level_together(kind)):
+			last_result="The next level is already being built."
 			return false
 	if not _site_slot_free():
 		return false
 	var id:=upgrade_site_id(kind,item["anchor"],target)
-	if not ledger.reserve_for_site(id,price(kind,item["anchor"],target)):
+	var needs:=price(kind,item["anchor"],target)
+	if not ledger.reserve_for_site(id,needs):
 		last_result="Insufficient surplus resources."
 		return false
-	sites.append({"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
+	sites.append({"price":needs,"id":id,"kind":kind,"anchor":item["anchor"],"rotated":item["rotated"],"cells":item["cells"],"rect":item["rect"],"access":item["access"],"priority":item.get("priority","normal"),"upgrade":true,"level_to":target})
 	_rebuild_nav()
 	revision+=1
 	last_result=kind.replace("_"," ").capitalize()+" upgrade to level %d planned. Materials reserved." % target
@@ -1540,10 +1616,10 @@ func place(kind: String,anchor: Vector2i,rotated: bool,actors: Array=[]) -> bool
 	if kind in ON_WALL and wall_coming(anchor):
 		last_result="The wall below is not finished."
 		return false
-	if not ledger.transact(cost(kind),{}):
+	if not ledger.transact(base_cost(kind),{}):
 		last_result="Insufficient surplus resources."
 		return false
-	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":rotated,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":kind_level(kind) if level_together(kind) else 1}
 	if str(occupied.get(anchor,""))=="wall": # on top of it
 		item["base"]=int(buildings[building_at(anchor)].get("level",1))
 		buildings.remove_at(building_at(anchor))
@@ -1561,7 +1637,7 @@ func give_building(kind: String,anchor: Vector2i,actors: Array=[]) -> bool:
 	var p:=preview(kind,anchor,false,actors)
 	if not p["ok"]:
 		return false
-	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":false,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":1}
+	var item: Dictionary={"kind":kind,"anchor":anchor,"rotated":false,"cells":p["cells"],"rect":p["rect"],"access":p["access"],"priority":"normal","level":kind_level(kind) if level_together(kind) else 1}
 	buildings.append(item)
 	for c in item["cells"]:
 		occupied[c]=kind
@@ -1746,14 +1822,17 @@ func demolition_preview(cell: Vector2i) -> Dictionary:
 	for site in sites:
 		if site["anchor"]==item["anchor"]:
 			return {"ok":false,"reason":"Cancel the upgrade first.","refund":{}}
-	# Half of everything actually spent on the building, every level included.
+	# Half of what the last one of its kind cost. Its level belongs to the kind and stays, so it brings nothing back.
 	var spent: Dictionary={}
-	for level in range(1,int(item.get("level",1))+1):
-		var level_cost:=cost(kind,level)
+	for level in range(1,(1 if level_together(kind) else int(item.get("level",1)))+1):
+		var level_cost:=base_cost(kind,level)
+		if level==1:
+			for good in level_cost:
+				level_cost[good]=ceili(float(level_cost[good])*_times(kind,1,maxi(0,copies(kind)-1))-0.0001)
 		for key in level_cost:
 			spent[key]=int(spent.get(key,0))+int(level_cost[key])
 	for level in range(1,int(item.get("base",0))+1):
-		var below:=cost("wall",level)
+		var below:=base_cost("wall",level)
 		for key in below:
 			spent[key]=int(spent.get(key,0))+int(below[key])
 	var refund := demolition_refund(spent)
@@ -2074,6 +2153,8 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 				return false
 			var host_item: Dictionary=buildings[host]
 			sites.append({"id":upgrade_site_id(site_kind,record["anchor"],target),"kind":site_kind,"anchor":host_item["anchor"],"rotated":host_item["rotated"],"cells":host_item["cells"],"rect":host_item["rect"],"access":host_item["access"],"priority":upgrade_level,"upgrade":true,"level_to":target})
+			if not _read_price(record,sites.back()):
+				return false
 			stale_nav=true
 			continue
 		if stale_nav:
@@ -2086,6 +2167,8 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 		if not site_level is String or not cfg["jobs"]["building_weights"].has(site_level) or not _site_door_ok(record["access"],site_preview,is_defence(site_kind)):
 			return false
 		var site_item: Dictionary={"id":site_id(site_kind,record["anchor"]),"kind":site_kind,"anchor":record["anchor"],"rotated":record["rotated"],"cells":site_preview["cells"],"rect":site_preview["rect"],"access":record["access"],"priority":site_level}
+		if not _read_price(record,site_item):
+			return false
 		sites.append(site_item)
 		for cell in site_item["cells"]:
 			occupied[cell]="site"
@@ -2101,6 +2184,30 @@ func _restore_layout(sections: Array,records: Array,site_records: Array) -> bool
 	elif not trust_repeat:
 		_meet_again()
 	revision+=1
+	return true
+
+## The price a saved site was begun for (2026-12-24, optional): the goods of its kind, in sensible amounts.
+func _read_price(record: Dictionary,item: Dictionary) -> bool:
+	if not record.has("price"):
+		return true
+	var saved: Variant=record["price"]
+	var plain:=base_cost(item["kind"],int(item.get("level_to",1)))
+	if not saved is Dictionary or saved.size()!=plain.size():
+		return false
+	for good in plain:
+		if not saved.get(good) is int or saved[good]<1 or saved[good]>100000:
+			return false
+	item["price"]=saved.duplicate()
+	return true
+
+## Levels of kinds from a save (optional).
+func restore_kind_levels(record: Variant) -> bool:
+	if not record is Dictionary:
+		return false
+	for kind in record:
+		if not kind is String or not record[kind] is int or record[kind]<1 or record[kind]>max_level(kind):
+			return false
+	kind_levels=record.duplicate()
 	return true
 
 ## A site keeps the side it was given, also when something built since would make another side nearer.

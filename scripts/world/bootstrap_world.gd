@@ -1873,12 +1873,22 @@ func _card_action(id: String) -> void:
 	if world_map.card_action(self, id):
 		_update_hud()
 		return
-	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
+	if paused_game and (not _planning_available() or id not in ["pin_person", "pin_cancel", "order_up", "order_down", "order_cancel", "limit_up", "limit_down", "staff_up", "staff_down", "upgrade", "limit_auto", "limit_none", "site_remove", "mark_high", "mark_normal", "mark_low"] and not id.begins_with("part_") and not id.begins_with("top_") and not id.begins_with("line_") and not id.begins_with("limit:") and not id.begins_with("open_perk:")):
 		return
 	if str(selection.get("type",""))=="nest":
 		return
 	if id=="site_remove":
 		_cancel_selected_site()
+		return
+	if id.begins_with("mark_"):
+		var place: Variant=null
+		if selection.get("type")=="site" and sim.sites.has(selection["id"]):
+			place=sim.sites[selection["id"]].anchor
+		elif selection.get("type")=="building" and int(selection["id"])<settlement.buildings.size():
+			place=settlement.buildings[int(selection["id"])]["anchor"]
+		if _run_command({"cmd":"jobs","action":"mark","cell":place,"value":id.trim_prefix("mark_")})["ok"]:
+			_save_if_enabled()
+		_refresh_selection()
 		return
 	if str(selection.get("type",""))=="worker":
 		match id:
@@ -2257,7 +2267,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return result
 
 func faction_command(action: String, id: int, value: String, quantity: int) -> bool:
-	var planning_action := action in ["look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit"]
+	var planning_action := action in ["load_first", "look", "role_delta", "balance", "auto_split", "assign", "pin", "auto_jobs", "recruit"]
 	if (paused_game and (not _planning_available() or not planning_action)):
 		faction.last_result = "That action is unavailable right now."
 		return false
@@ -2281,6 +2291,11 @@ func faction_command(action: String, id: int, value: String, quantity: int) -> b
 		if balanced["ok"]:
 			_save_if_enabled()
 		return balanced["ok"]
+	if action=="load_first":
+		var moved:=_run_command({"cmd":"jobs","action":"load_first","what":value})
+		if moved["ok"]:
+			_save_if_enabled()
+		return moved["ok"]
 	if action=="auto_jobs":
 		var switched:=_run_command({"cmd":"jobs","action":"auto","value":not sim.autostaff.enabled})
 		notice=str(switched.get("reason",""))
@@ -3399,6 +3414,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.daynight.restore(data["daynight"])
 	sim.job_board.keep_at_hq=data["jobs"]["keep"].duplicate()
 	sim.job_board.keep_at=data["jobs"]["keep_at"].duplicate(true)
+	sim.job_board.load_order=data["jobs"]["first"].duplicate()
 	sim.job_board.orders=data["jobs"]["orders"].duplicate()
 	sim.job_board.max_stock=data["jobs"]["max_stock"].duplicate()
 	sim.paths.restore(data["paths"])
@@ -3411,7 +3427,8 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.facts.restore(data["facts"])
 	# Before the people: what they carry depends on skills.
 	sim.skills.restore(data["skills"])
-	sim.sync_lines()
+	settlement.level_out()
+	sim.sync_stations()
 	sim.village_orders.restore(data.get("village_orders",{}))
 	sim.dealer.restore(data.get("deal",{}))
 	sim.roads.restore(data.get("roads",{}))

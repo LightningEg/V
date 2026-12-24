@@ -39,6 +39,49 @@ const USE_DAYS := 3
 ## Less than this of a raw good in store is next to none: its machine goes on also when storage is nearly full.
 const FEW := 8
 const HOUSE_HURRY := 3.0
+## What people who carry do first (owner, 2026-12-24: "a priority system for builders and haulers"). The higher kind
+## always wins, however far away it is; only within one kind the nearest does. The order is the player's (People page).
+##   homes: a home that misses something for today      machines: a machine that stands still for want of goods
+##   sites: goods for what is being built              rest: filling up whatever is less than half full
+## Before all of them comes what the player marked "First", after all of them what is marked "Last".
+const LOADS := ["homes", "machines", "sites", "rest"]
+const MARKS := {"high": -10, "normal": 0, "low": 10}
+const EXTRAS := 8 # comforts and storage rules: after the four kinds
+var load_order: Array = LOADS.duplicate()
+
+func rank_of(what: String, mark: String = "normal") -> int:
+	return (EXTRAS if what == "extras" else load_order.find(what)) + int(MARKS.get(mark, 0))
+
+## The mark of what stands on a cell: "high" (First), "normal" or "low" (Last).
+func mark_at(anchor: Vector2i, site: bool = false) -> String:
+	var marks: Dictionary = _memo["marks"] if _memo != null and _memo.has("marks") else {}
+	if _memo == null or not _memo.has("marks"):
+		for i in 2: # only what is marked: usually nothing
+			for item in sim().settlement.sites if i == 1 else sim().settlement.buildings:
+				if item.get("priority", "normal") != "normal":
+					marks[[item["anchor"], i == 1]] = str(item["priority"])
+		if _memo != null:
+			_memo["marks"] = marks
+	return marks.get([anchor, site], "normal")
+
+## Machine -> since when it has been standing still. Not saved: after loading the count begins anew.
+var _dry: Dictionary = {}
+
+## Machines that have stood still for a while although the store has what they need: too few people carry.
+const DRY_AFTER := 150
+func dry_machines() -> int:
+	var seen := {}
+	for sid in _dry:
+		var station = sim().stations.get(sid)
+		if station != null and int(sim().clock.ticks) - int(_dry[sid]) >= DRY_AFTER and not station.has_inputs() and station.recipe_in.keys().any(func(good): return starves(station, good) and sim().inventory.available(good) > 0):
+			seen[station.machine()] = true
+	return seen.size()
+
+## Does a machine stand still for want of this good? Not when something else it needs is nowhere to be had.
+func starves(station, good: String) -> bool:
+	if int(station.input.get(good, 0)) >= int(station.recipe_in[good]):
+		return false
+	return station.recipe_in.keys().all(func(other): return other == good or int(station.input.get(other, 0)) >= int(station.recipe_in[other]) or sim().inventory.available(other) > 0)
 ## What people only enjoy comes after everything a home, a machine or a site needs.
 const COMFORT_WEIGHT := 0.3
 const Comforts = preload("res://scripts/sim/sim_comforts.gd")
@@ -75,10 +118,16 @@ func go_on() -> void:
 func forget() -> void:
 	_held = null
 
+func forget_marks() -> void:
+	if _memo != null:
+		_memo.erase("marks")
+
 func configure(sim, cfg: Dictionary) -> void:
 	_sim = weakref(sim)
 	_memo = null
 	category_order = cfg["jobs"]["category_order"].duplicate()
+	load_order = LOADS.duplicate()
+	_dry = {}
 	max_stock = {}
 	orders = {}
 	min_stock = {}
@@ -436,8 +485,11 @@ func in_transit_to(kind: String, to_type: String, to_id: String) -> int:
 		return total + int(_loads.get([kind, to_type, to_id], 0))
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
-		if job.get("type") == "transport" and job["good"] == kind and job["to"]["type"] == to_type and job["to"]["id"] == to_id:
-			total += int(job["qty"])
+		if job.get("type") != "transport" or job["good"] != kind:
+			continue
+		for part in [job] + job.get("more", []):
+			if part["to"]["type"] == to_type and part["to"]["id"] == to_id:
+				total += int(part["qty"])
 	return total
 
 ## Units set aside for a site that somebody is on the way to fetch.
@@ -461,7 +513,7 @@ func being_fetched(good: String) -> int:
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if worker.state == "to_source" and job.get("type") == "transport" and job["good"] == good and job["from"]["type"] == "holder" and not job["to"]["type"] in ["site", "holder"]:
-			total += mini(int(job["qty"]), worker.cap)
+			total += mini(_all_of(job), worker.cap)
 	return total
 
 func in_transit_from(kind: String, from_type: String, from_id: String) -> int:
@@ -471,8 +523,12 @@ func in_transit_from(kind: String, from_type: String, from_id: String) -> int:
 	for worker in sim().workers:
 		var job: Dictionary = worker.job
 		if job.get("type") == "transport" and job["good"] == kind and job["from"]["type"] == from_type and job["from"]["id"] == from_id and worker.state == "to_source":
-			total += int(job["qty"])
+			total += _all_of(job)
 	return total
+
+## Units of a load, with those for its further stops.
+static func _all_of(job: Dictionary) -> int:
+	return int(job["qty"]) + job.get("more", []).reduce(func(sum, part): return sum + int(part["qty"]), 0)
 
 func spots_taken(station_id: String) -> int:
 	var count := 0
@@ -489,18 +545,22 @@ func builders_taken(site_id: String) -> int:
 	return count
 
 ## The best site for a builder: delivered materials allow the next work step, a builder spot is free;
-## the heaviest-priority and nearest wins.
+## what the player marked First wins, then the nearest.
 func best_build_site(worker) -> String:
 	var world = sim()
 	var best := ""
+	var best_rank := 0
 	var best_score := -1.0
 	for sid in world.site_ids():
 		var site = world.sites[sid]
 		if site.work_done >= site.work_total or not site.materials_allow_next_unit() or builders_taken(sid) >= site.max_builders:
 			continue
-		var score: float = building_weight(site.anchor, true) / (Rules.planar_delta(worker.position, site.point).length() + 1.0)
-		if score > best_score + 0.000001:
+		# What is marked First, then what is nearest; a site well on its way counts as up to twice as near.
+		var rank := rank_of("sites", mark_at(site.anchor, true))
+		var score: float = (1.0 + float(site.work_done) / maxf(1.0, float(site.work_total))) / (Rules.planar_delta(worker.position, site.point).length() + 1.0)
+		if best == "" or rank < best_rank or (rank == best_rank and score > best_score + 0.000001):
 			best = sid
+			best_rank = rank
 			best_score = score
 	return best
 
@@ -654,11 +714,13 @@ func _count_loads() -> Dictionary:
 		var job: Dictionary = worker.job
 		if job.get("type") != "transport":
 			continue
-		var key := [job["good"], job["to"]["type"], job["to"]["id"]]
-		out[key] = int(out.get(key, 0)) + int(job["qty"])
+		var key := []
+		for part in [job] + job.get("more", []):
+			key = [job["good"], part["to"]["type"], part["to"]["id"]]
+			out[key] = int(out.get(key, 0)) + int(part["qty"])
 		if worker.state == "to_source":
 			key = [job["good"], job["from"]["type"], job["from"]["id"], "from"]
-			out[key] = int(out.get(key, 0)) + int(job["qty"])
+			out[key] = int(out.get(key, 0)) + _all_of(job)
 	return out
 
 func _transport_jobs() -> Array:
@@ -680,12 +742,17 @@ func _open_requests() -> Array:
 	for good in world.village_orders.wanted_goods():
 		saving[good] = int(saving.get(good, 0)) + world.village_orders.missing(good)
 	var ordered := order_needs()
+	var now := int(world.clock.ticks)
+	for sid in _dry.keys():
+		if not world.stations.has(sid) or world.stations[sid].has_inputs():
+			_dry.erase(sid)
 	for sid in world.station_ids():
 		var station = world.stations[sid]
 		if station.paused or (station.line_of != "" and limit_reached(station)):
 			continue
 		var priority := ordered.has(_product_of(station))
 		var weight := category_weight("supply") * (2.0 if priority else 1.0)
+		var mark := mark_at(station.anchor)
 		# Input below the request fraction: bring the missing goods from holders that have them.
 		for good in station.recipe_in:
 			if ledger.available(good) <= 0: # nothing to bring
@@ -702,6 +769,11 @@ func _open_requests() -> Array:
 			var spare := saved_draw(station, good, saving)
 			if spare <= 0:
 				continue
+			# Who stands still for long comes before who only just stopped: 10 s count as much as half the way.
+			var still := starves(station, good)
+			var longer := 1.0
+			if still:
+				longer += float(now - int(_dry.get_or_add(sid, now))) / 100.0
 			# M4-12: from the nearest hub first; the next nearest only for what it cannot give.
 			for holder in Hubs.pickup_order(world, station.point):
 				var have: int = ledger.held(holder, good)
@@ -712,7 +784,7 @@ func _open_requests() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "in:%s:%s:%s" % [sid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "station", "id": sid},
-						"category": "supply", "weight": weight})
+						"category": "supply", "weight": weight * longer, "rank": rank_of("machines" if still else "rest", mark)})
 					want -= qty
 					spare -= qty
 					if want <= 0 or spare <= 0:
@@ -738,6 +810,7 @@ func _open_requests() -> Array:
 			var want: int = world.housing.room_for(hid, good) - in_transit_to(good, "house", hid)
 			if want <= 0:
 				continue
+			var rank := rank_of("extras" if not needed.has(good) else ("rest" if world.housing.supplied(hid) else "homes"), str(building.get("priority", "normal")))
 			var door := Vector3(building["access"].x, 0.0, building["access"].z)
 			for holder in Hubs.pickup_order(world, door):
 				var have: int = ledger.held(holder, good)
@@ -748,7 +821,7 @@ func _open_requests() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "house:%s:%s:%s" % [hid, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "house", "id": hid},
-						"category": "supply", "weight": category_weight("supply") * building_weight(building["anchor"]) * first})
+						"category": "supply", "weight": category_weight("supply") * first, "rank": rank})
 					want -= qty
 					if want <= 0:
 						break
@@ -769,11 +842,12 @@ func _open_requests() -> Array:
 			if fuel_qty > 0:
 				jobs.append({"type": "transport", "id": "lamp:%s:fuel:%s" % [lid, holder], "good": "fuel", "qty": fuel_qty,
 					"from": {"type": "holder", "id": holder}, "to": {"type": "lamp", "id": lid},
-					"category": "supply", "weight": category_weight("supply") * building_weight(lamp["anchor"])})
+					"category": "supply", "weight": category_weight("supply"), "rank": rank_of("rest", str(lamp.get("priority", "normal")))})
 	# Construction sites ask for the materials reserved for them (picked up from holders).
 	for site_id in world.site_ids():
 		var site = world.sites[site_id]
-		var site_weight := category_weight("build") * building_weight(site.anchor, true)
+		var site_weight := category_weight("build")
+		var site_rank := rank_of("sites", mark_at(site.anchor, true))
 		for good in site.needs:
 			var need := site_open(site_id, good)
 			if need <= 0:
@@ -787,7 +861,7 @@ func _open_requests() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "site:%s:%s:%s" % [site_id, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "site", "id": site_id},
-						"category": "build", "weight": site_weight})
+						"category": "build", "weight": site_weight, "rank": site_rank})
 					need -= qty
 					if need <= 0:
 						break
@@ -815,7 +889,7 @@ func _open_requests() -> Array:
 				if qty > 0:
 					jobs.append({"type": "transport", "id": "keep:%s:%s:%s" % [target, good, holder], "good": good, "qty": qty,
 						"from": {"type": "holder", "id": holder}, "to": {"type": "holder", "id": target},
-						"category": "storage", "weight": category_weight("storage")})
+						"category": "storage", "weight": category_weight("storage"), "rank": rank_of("extras")})
 	return jobs
 
 func point_of(end: Dictionary) -> Vector3:
@@ -836,7 +910,7 @@ func point_of(end: Dictionary) -> Vector3:
 			return sim().neighbors.post(end["id"]) if sim().neighbors.places.has(end["id"]) else Vector3.INF
 	return Vector3.ZERO
 
-## Score = weight / (walk to source + walk source -> destination). Best first; ties by job id.
+## The most pressing kind first (rank_of), then weight / (walk to source + walk source -> destination); ties by job id.
 ## Unassigned people only bring goods to building sites: machines and houses are for people with a job.
 func best_transport_job(worker) -> Dictionary:
 	if not worker.route_def.is_empty():
@@ -847,6 +921,7 @@ func _best_load(worker, sites_only: bool) -> Dictionary:
 	if sites_only and sim().sites.is_empty():
 		return {}
 	var best: Dictionary = {}
+	var best_rank := 0
 	var best_score := -1.0
 	var jobs := transport_jobs()
 	var legs := _legs(jobs)
@@ -854,12 +929,44 @@ func _best_load(worker, sites_only: bool) -> Dictionary:
 		var job: Dictionary = jobs[i]
 		if sites_only and job["to"]["type"] != "site":
 			continue
+		var rank: int = job["rank"]
+		if not best.is_empty() and rank > best_rank:
+			continue
 		var walk: float = Rules.planar_delta(worker.position, legs[i][0]).length() + legs[i][1]
 		var score: float = float(job["weight"]) / (walk + 1.0)
-		if score > best_score + 0.000001 or (absf(score - best_score) <= 0.000001 and str(job["id"]) < str(best.get("id", "~"))):
+		if best.is_empty() or rank < best_rank or score > best_score + 0.000001 or (absf(score - best_score) <= 0.000001 and str(job["id"]) < str(best.get("id", "~"))):
 			best = job
+			best_rank = rank
 			best_score = score
 	return best
+
+## What one person takes of a load: as much as they carry. What still fits is for others who wait for the same good
+## from the same store, the most pressing first, so one good load of fuel serves several machines on one walk.
+const STOPS := 4
+func taken_by(worker, job: Dictionary) -> Dictionary:
+	var mine := job.duplicate()
+	mine["qty"] = mini(int(job["qty"]), maxi(1, worker.cap - worker.cargo))
+	var room: int = worker.cap - worker.cargo - int(mine["qty"])
+	if room <= 0 or not job.has("rank") or not str(job["to"]["type"]) in ["station", "house", "lamp"]:
+		return mine
+	var from := point_of(job["to"])
+	var others: Array = []
+	for other in transport_jobs():
+		if other["good"] == job["good"] and other["from"] == job["from"] and other["to"] != job["to"] and str(other["to"]["type"]) in ["station", "house", "lamp"]:
+			others.append([int(other["rank"]), Rules.planar_delta(from, point_of(other["to"])).length(), str(other["id"]), other])
+	others.sort()
+	var left: int = sim().inventory.available(job["good"]) - being_fetched(job["good"]) - int(mine["qty"])
+	var more: Array = []
+	for row in others.slice(0, STOPS - 1):
+		var qty := mini(mini(int(row[3]["qty"]), room), left)
+		if qty <= 0:
+			break
+		more.append({"to": (row[3]["to"] as Dictionary).duplicate(), "qty": qty})
+		room -= qty
+		left -= qty
+	if not more.is_empty():
+		mine["more"] = more
+	return mine
 
 ## Where each open load lies, and how far it has to go from there.
 func _legs(jobs: Array) -> Array:
@@ -1048,7 +1155,17 @@ func _open_machines() -> Array:
 ## heating, measured construction): value = minus its days of cover beyond the pending need, so the fewest
 ## days first. Rank 1: nothing uses it and nothing waits for it: value = the share below its limit. Stock
 ## counts what is stored, on its way to storage and waiting in station buffers.
+## A machine marked First counts like one the next plan waits for, one marked Last comes after all others.
 func station_need(station, saving: Dictionary = {}, demand: Variant = null, counts: Dictionary = {}) -> Array:
+	var need := _station_need(station, saving, demand, counts)
+	match mark_at(station.anchor):
+		"high":
+			return [4, need[1]]
+		"low":
+			return [0, need[1]]
+	return need
+
+func _station_need(station, saving: Dictionary = {}, demand: Variant = null, counts: Dictionary = {}) -> Array:
 	var product := _product_of(station)
 	if product == "":
 		return [0, 0.0]

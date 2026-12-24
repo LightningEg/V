@@ -297,7 +297,7 @@ func tick_workers(delta: float, crew := -1) -> void:
 	if not job_board._later and crew <= 0: # where everybody waits can wait a step itself
 		rest.refresh(self)
 	_mark("rest.refresh")
-	var strong := skills.has("g_crew")
+	var strong := skills.has("g_crew") or skills.has("w_haul")
 	var pace := skills.gather_pace()
 	var crew_pace := 1.0 + skills.power("g_crew")
 	var finds := skills.has("g_finds")
@@ -575,7 +575,7 @@ func sync_sites() -> void:
 		if not sites.has(item["id"]):
 			var state := Site.new()
 			var target_level: int = int(item.get("level_to", 1))
-			state.configure(item, settlement.price(item["kind"], item["anchor"], target_level), settlement.build_work(item["kind"], target_level), config["construction"])
+			state.configure(item, settlement.site_price(item), settlement.build_work(item["kind"], target_level), config["construction"])
 			sites[item["id"]] = state
 	_follow_places()
 	for id in sites.keys():

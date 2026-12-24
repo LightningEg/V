@@ -738,6 +738,28 @@ static func _jobs(sim, c: Dictionary, result: Dictionary) -> void:
 			sim.workers[wid].gather_until = limit
 			result["ok"] = true
 			result["reason"] = "Gather until storage has %d." % limit if limit >= 0 else "Gathering follows the settlement targets."
+		# A building or a building site comes First, as usual or Last, for everybody who carries, builds or works there.
+		"mark":
+			var said := str(c.get("value", ""))
+			var found := false
+			for item in sim.settlement.buildings + sim.settlement.sites:
+				if board.MARKS.has(said) and item["anchor"] == c.get("cell"):
+					item["priority"] = said
+					found = true
+			result["ok"] = found
+			result["reason"] = "" if found else "Nothing stands there."
+			board.forget()
+			board.forget_marks()
+		"load_first":
+			var what := str(c.get("what", ""))
+			var place: int = board.load_order.find(what)
+			if place <= 0:
+				result["reason"] = "That already comes first."
+				return
+			board.load_order.remove_at(place)
+			board.load_order.insert(place - 1, what)
+			board.forget()
+			result["ok"] = true
 		"building_priority":
 			var level := str(c.get("value", ""))
 			var index := int(c.get("index", -1))
@@ -887,7 +909,7 @@ static func _job_balance(sim, result: Dictionary) -> void:
 	# The first Maker comes before the Hauler: Makers fetch for themselves when nobody else does.
 	var makers: int = mini(mini(1, maker_spots + open_sites), left_count)
 	left_count -= makers
-	var haulers: int = 1 if carry_places > 0 and left_count > 0 else 0
+	var haulers: int = mini(haulers_called(sim, people), left_count) if carry_places > 0 else 0
 	left_count -= haulers
 	var next_makers: int = mini(maker_spots + open_sites - makers, left_count)
 	makers += next_makers
@@ -932,6 +954,15 @@ static func _job_balance(sim, result: Dictionary) -> void:
 			changed += 1
 	result["ok"] = true
 	result["reason"] = "Balanced: %d Makers, %d Haulers, %d Gatherers (%d changed)." % [makers, haulers, left.size(), changed]
+
+## Haulers before anything else is staffed (owner, 2026-12-24: "I wait 5 mins for someone to bring fuel"): one more for
+## every four machines that stand empty beside a full store, up to a third of the people. Who then still has nothing
+## to carry is let go one at a time, so the number does not jump.
+static func haulers_called(sim, people: Array) -> int:
+	var now: Array = people.filter(func(w): return Roles.job_of(w.requested_role) == "hauler")
+	var dry: int = sim.job_board.dry_machines()
+	var wanted: int = now.size() + ceili(dry / 4.0) if dry > 0 else now.size() - (1 if now.any(func(w): return w.state == "waiting") else 0)
+	return clampi(wanted, 1, maxi(1, ceili(people.size() / 3.0)))
 
 ## Stage 1: Gatherers the town needs: for each raw good, its use a day (saving = false) or its shortfall for
 ## the pending need spread over jobs.stock_days (saving = true), divided by what one Gatherer brings in a day.

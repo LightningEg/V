@@ -468,8 +468,8 @@ static func _validate_building(b: Variant, goods: Dictionary) -> String:
 				return "buildings.%s: a machine runs itself at 0-5 Makers, not shrinking" % id
 			previous_auto = float(auto)
 			for key in ["input_capacity", "output_capacity"]:
-				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 60:
-					return "buildings.%s: station buffers hold 6-60" % id
+				if not _is_int(level.get(key)) or int(level[key]) < 6 or int(level[key]) > 120:
+					return "buildings.%s: station buffers hold 6-120" % id
 			var speed: Variant = level.get("speed", 1.0)
 			if not _num(speed) or float(speed) < previous_speed or float(speed) > 3.0:
 				return "buildings.%s: speed is 1-3, not shrinking" % id

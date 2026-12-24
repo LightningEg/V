@@ -279,6 +279,9 @@ static func validate(data: Dictionary) -> String:
 ## Stage 3 (M4-11, M4-12, M5-02): the growing claim cost, the hub ring and the daily newcomer limit.
 ## The numbers are the cards' (approved); this only checks their shape and order.
 static func validate_land_and_growth(data: Dictionary) -> String:
+	var by_kind: Variant = data.get("by_kind")
+	if not by_kind is Dictionary or not by_kind.get("raise") is Array or by_kind["raise"].is_empty() or not by_kind["raise"].all(_positive) or not by_kind.get("copy") is Dictionary or not by_kind["copy"].values().all(func(v): return _positive(v) and float(v) >= 1.0):
+		return "Invalid by_kind: what a level for all and one more of a kind cost"
 	var expansion: Dictionary = data["expansion"]
 	if not _positive(expansion.get("step_sections")) or fmod(float(expansion["step_sections"]), 1.0) != 0.0:
 		return "expansion.step_sections must be a whole number above zero"

@@ -85,6 +85,13 @@ func _ready() -> void:
 	feedback=Kit.label(content,"",15,Kit.QUIET,true)
 	for role in JOB_ROWS:
 		_build_job_row(content,role)
+	# What is carried first. The highest row always wins, near or far.
+	order_toggle=Kit.button(content,"Carried first ▾",func():
+		order_rows.visible=not order_rows.visible
+		order_toggle.text="Carried first ▴" if order_rows.visible else "Carried first ▾")
+	order_toggle.flat=true
+	order_rows=Kit.column(content,6)
+	order_rows.visible=false
 	more_toggle=Kit.button(content,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -142,6 +149,27 @@ func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
+
+var order_toggle: Button
+var order_rows: VBoxContainer
+var _order_shown: Array=[]
+const LOAD_NAMES:={"homes":["house","Homes that miss something"],"machines":["cog","Machines that stand still"],"sites":["hammer","Building sites"],"rest":["package","Filling up"]}
+
+func _show_order(order: Array) -> void:
+	if order==_order_shown:
+		return
+	_order_shown=order.duplicate()
+	Kit.clear(order_rows)
+	for i in order.size():
+		var what:=str(order[i])
+		var row:=Kit.row(order_rows,10)
+		Kit.label(row,str(i+1),18,Kit.TITLE)
+		Kit.picture(row,Kit.texture(LOAD_NAMES[what][0]),26)
+		Kit.label(row,LOAD_NAMES[what][1],17)
+		Kit.space(row)
+		var up:=Kit.button(row,"↑",func():command.emit("load_first",-1,what,1),false,null,64)
+		up.name="Up_"+what
+		up.disabled=i==0
 
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
@@ -238,6 +266,8 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	if not can_manage:
 		return
 	_workers_seen=workers
+	if board!=null:
+		_show_order(board.load_order)
 	if _last_count != workers.size():
 		_build_workers(workers)
 	var tally:={}

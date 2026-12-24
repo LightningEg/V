@@ -263,8 +263,10 @@ func _line_button(text: String, id: String, color: Color) -> void:
 		l.draw_dashed_line(Vector2(0, l.size.y - 1.0), Vector2(minf(l.size.x, l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x), l.size.y - 1.0), Color(color, 0.6), 1.0, 4.0))
 
 ## Small switches under a stepper, the one in force is lit.
-func _picks(items: Array) -> void:
+func _picks(items: Array, art: String = "") -> void:
 	var r := _row()
+	if art != "":
+		Kit.picture(r, Kit.texture(art), 22, Kit.QUIET)
 	r.name = "Picks"
 	r.alignment = BoxContainer.ALIGNMENT_END
 	for item in items:
@@ -376,6 +378,8 @@ func _build() -> void:
 		r.add_child(st)
 		if s.has("picks"):
 			_picks(s["picks"])
+	if not second and not model.get("ranks", []).is_empty():
+		_picks(model["ranks"], "users")
 	# The price stands right over the Upgrade button.
 	var chips: Array = model.get("chips", []) if second == bool(model.get("chips_more", false)) else []
 	if not chips.is_empty():

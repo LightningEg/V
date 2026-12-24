@@ -195,6 +195,13 @@
       {"gives": [0.6], "cost": {"bricks": 29, "furniture": 8}},
       {"gives": [0.8], "cost": {"furniture": 13, "steel": 8, "bricks": 47}}
     ]},
+    {"id": "w_haul", "branch": "town", "tier": 1, "col": 2.5, "name": "Strong backs", "icon": "weight", "text": "Haulers carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "levels": [
+      {"gives": [6], "cost": {"planks": 5, "wood": 8}},
+      {"gives": [12], "cost": {"planks": 9, "cloth": 5, "fuel": 4}},
+      {"gives": [20], "cost": {"cloth": 10, "tools": 4, "bread": 8}},
+      {"gives": [30], "cost": {"clothes": 9, "tools": 7, "bricks": 16}},
+      {"gives": [42], "cost": {"clothes": 18, "steel": 9, "furniture": 7}}
+    ]},
     {"id": "w_land", "branch": "town", "tier": 2, "col": 0.5, "name": "Cheap land", "icon": "flag", "text": "New land costs less", "needs": ["w_store", "w_build"], "gains": [{"icon": "flag", "form": "less"}], "levels": [
       {"gives": [0.06], "cost": {"planks": 8, "fuel": 4, "tools": 1}},
       {"gives": [0.12], "cost": {"planks": 22, "stone": 12, "fuel": 7}},
