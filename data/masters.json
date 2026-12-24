@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "from": "engineers",
+  "pace": 0.3,
+  "crafts": {
+    "workshop": {"text": "Makes your weapons better"},
+    "ammo_bench": {"text": "Shots go through shells"},
+    "smelter": {"text": "Hard plates, the best armour"},
+    "farm": {"text": "Squads heal on their way", "heals": 3},
+    "herb_garden": {"text": "A fallen Guard is carried home"}
+  }
+}

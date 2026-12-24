@@ -9,7 +9,7 @@ const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -130,6 +130,8 @@ static func validate(content: Dictionary) -> String:
 		var tier: Dictionary = content["tiers"]["tiers"][i]
 		if tier.get("id") != TIER_IDS[i] or not tier.get("unlocks") is Array or not tier.get("supplies_per_person") is Dictionary:
 			return "tiers: bad tier %d" % i
+		if not tier.get("work") is float or tier["work"] < 0.0 or tier["work"] > 5.0 or (i > 0 and tier["work"] < content["tiers"]["tiers"][i - 1]["work"]) or not tier.get("gives") is Array or not tier["gives"].all(func(row): return row is Dictionary and row.get("icon") is String and row.get("text") is String):
+			return "tiers.%s: work, never less than the one before, and gives" % tier["id"]
 		for good in tier["supplies_per_person"]:
 			if not goods.has(good) or float(tier["supplies_per_person"][good]) <= 0.0:
 				return "tiers.%s: bad supply %s" % [tier["id"], good]
@@ -233,6 +235,9 @@ static func validate(content: Dictionary) -> String:
 	var squads_problem: String = load("res://scripts/sim/sim_squads.gd").problem_in(content)
 	if squads_problem != "":
 		return squads_problem
+	var masters_problem: String = load("res://scripts/sim/sim_masters.gd").problem_in(content)
+	if masters_problem != "":
+		return masters_problem
 	var rim_problem := rim_nests_problem(content["nests"], content["combat"]["enemies"], goods)
 	if rim_problem != "":
 		return rim_problem

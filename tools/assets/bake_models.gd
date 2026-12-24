@@ -51,7 +51,7 @@ func _run() -> void:
 	var Gear: GDScript = load("res://scripts/view/look/gear_look.gd")
 	for kind in Gear.GUARD:
 		Gear.guard(figure, kind)
-	for row in [["vest", "boots"], ["plates", "runners"]]:
+	for row in [["vest", "boots"], ["plates", "runners"], ["hard", "runners"]]:
 		Gear.hero(figure, row[0], row[1])
 	for kind in ["axe", "pick", "hammer", "wrench", "crowbar", "war_hammer", "machete", "club", "rifle", "shotgun", "sniper"]:
 		Tools.make(kind).free()

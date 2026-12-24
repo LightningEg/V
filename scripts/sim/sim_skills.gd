@@ -10,12 +10,14 @@ extends RefCounted
 ## A BUDGET (owner, 2026-12-23: "make sure that I cannot just buy every skill, I have to budget"): every level a town
 ## owns, of any skill, makes all other levels dearer ("dearer" in the data). Nothing is ever closed off, but the first
 ## skills are cheap and the thirtieth is not, so what is bought first is the way this run is played.
+## LATER BRANCHES (owner, 2026-12-24: "maybe they give me something or access to something like a skill branch"): Command
+## opens with Settlers, Engineer with Engineers ("branches" in the data). What is learned stays.
 ## has(id) = learned at all, level(id) = how far, power(id) = what it gives now. Every figure stands in
 ## data/skills.json, checked by scripts/core/skills_check.gd; none stands in the code that asks.
 const Content = preload("res://scripts/core/content.gd")
 const Ledger = preload("res://scripts/core/slice_inventory.gd")
 const Nests = preload("res://scripts/sim/sim_nests.gd")
-const BRANCHES := ["make", "gather", "fight", "trade", "town"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer"]
 ## Side finds: every so many units a person gathers also bring one of these.
 const FINDS := {"wood": "fuel", "scrap": "metal", "food": "medicine"}
 ## No save holds a higher level than this (only the endless skills could ever come near it).
@@ -261,13 +263,20 @@ func pay(asked: Dictionary) -> bool:
 	sim.neighbors.coins -= int(asked["coins"])
 	return true
 
+func branch_open(branch: String) -> bool:
+	return not _rules["branches"].has(branch) or Content.tier_rank(str(sim.housing.settlement_tier)) >= Content.tier_rank(str(_rules["branches"][branch]))
+
 func problem(id: String) -> String:
+	if not branch_open(_defs[id]["branch"]):
+		return "tier"
 	if not _links_ok(_owned, id):
 		return "link"
 	return "" if can_pay(price_of(id)) else "goods"
 
 func _words(id: String, block: String) -> String:
 	match block:
+		"tier":
+			return "First: %s" % str(_rules["branches"][_defs[id]["branch"]]).capitalize()
 		"link":
 			return "First: " + " or ".join(PackedStringArray(_defs[id]["needs"].map(_name)))
 		"goods":
@@ -336,7 +345,7 @@ func _apply() -> void:
 
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:
-	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()))
+	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()) * sim.masters.pace(station.kind))
 	station.hands = maxf(1.0, power("m_crew"))
 	var wanted: String = station.recipe_id
 	if recipe_replaced(wanted):

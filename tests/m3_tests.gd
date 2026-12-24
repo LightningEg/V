@@ -201,7 +201,7 @@ func _run() -> void:
 	var no_blueprint := make(404)
 	no_blueprint.settlement.blueprints.erase("workshop")
 	check(not no_blueprint.settlement.blueprints.has("workshop") and no_blueprint.housing.settlement_tier == "survivors", "the Engineers milestone needs the workshop blueprint (fixture sanity)")
-	check(tiers.housing.settlement_tier != "pioneers", "Pioneers stay locked in Phase 2 (no radio blueprint or gathering hall)")
+	check(tiers.housing.settlement_tier != "pioneers", "no Pioneers without a House of level 3 that enjoys components")
 
 	# --- Wanderers: at most one a day, free bed + supplies + food, cap beds + 2.
 	var w1 := make(405)

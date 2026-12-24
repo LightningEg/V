@@ -339,19 +339,23 @@ func _strike(from: Vector3, facing: Vector3, weapon: Dictionary, amount: int, re
 			var to := Vector2(e.position.x - from.x, e.position.z - from.z)
 			if e.is_alive() and to.length() - e.radius <= reach + 0.15 and (to.length() < 0.6 or absf(dir.angle_to(to)) <= deg_to_rad(float(weapon["arc"])) * 0.5):
 				struck.append(e)
+	# The Master of the Ammo bench: shots do not care for a shield.
+	var cracks: bool = int(weapon.get("ammo", 0)) > 0 and sim.masters.gives("ammo_bench")
 	for e in struck:
 		var hit := amount
 		if str(weapon["look"]) == "spread": # weaker further out
 			hit = maxi(1, int(float(amount) * clampf(1.25 - 0.6 * _gap(e.position, from) / reach, 0.45, 1.0)))
 		elif e != target and str(weapon["look"]) in ["slash", "smash", "thrust"]:
 			hit = maxi(1, roundi(float(amount) * cleave))
-		hit_enemy(e, hit, from, float(weapon["push"]), false, by)
+		hit_enemy(e, hit, from, float(weapon["push"]), cracks, by)
 	return struck.size()
 
 ## `through`: fire and shells do not care for a shield. `by`: whoever did it, so that it can go for them.
 func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by: Dictionary = {}) -> void:
 	var before: int = e.hp
 	var front := float(_rule(e).get("front", 1.0))
+	if front < 1.0:
+		front = lerpf(front, 1.0, sim.skills.power("e_crack"))
 	# A shield stops what comes from the front, unless the blow is heavy enough to throw it aside.
 	var stopped: bool = front < 1.0 and not through and push < 2.0 and e.is_alive() and e.facing.dot(Vector3(from.x - e.position.x, 0, from.z - e.position.z).normalized()) > SHIELD
 	if stopped:
@@ -392,7 +396,7 @@ func hurt_hero(amount: int, from: Vector3) -> void:
 		for slot in sim.gear.worn:
 			var worn := int(sim.gear.worn[slot])
 			if worn > 0:
-				sim.gear.use(worn, maxi(1, int(float(sim.gear.item_rule(worn)["wear"]) * float(cfg["hero"]["wake_wear"]))))
+				sim.gear.use(worn, maxi(1, int(float(sim.gear.most_wear(worn)) * float(cfg["hero"]["wake_wear"]))))
 		hero.fall()
 		hero_heal = 0.0
 		hero_down = float(cfg["hero"]["down_seconds"])
@@ -1247,7 +1251,7 @@ func gun_of(g) -> Dictionary:
 	var weapon: Dictionary = sim.gear.weapon_of(g.gun)
 	var r: Dictionary = sim.guards.rule(g.kind)
 	var gunner: bool = int(weapon["ammo"]) > 0
-	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill")) * sim.guards.drilled(g)))}
+	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill")) * sim.guards.drilled(g) * (1.0 if inside(g.position) else 1.0 + sim.skills.power("c_more"))))}
 
 ## The same, kept for half a second: Guard -> [until when, weapon in hand, gun_of].
 var _guns := {}
@@ -1277,6 +1281,11 @@ func hurt_guard(g, amount: int) -> void:
 	if inside(g.position):
 		g.state = "down"
 		g.remaining = float(cfg["people"]["down_seconds"])
+		return
+	if sim.squads.carried(g):
+		g.state = "down"
+		g.remaining = float(cfg["people"]["down_seconds"])
+		sim.emit_event({"type": "guard_carried", "id": g.id, "name": sim.guards.title_of(g)})
 		return
 	sim.gear.remove(g.gun)
 	sim.guards.units.erase(g)
@@ -1316,7 +1325,7 @@ func _step_guards(delta: float) -> void:
 				continue
 			g.state = "idle"
 		if _enemies.is_empty():
-			_walk_guard(g, sim.guards.post(g), delta, RUN if (g.road != "" and sim.roads.closed(g.road)) or (g.squad > 0 and sim.squads.runs(g)) else 1.0)
+			_walk_guard(g, sim.guards.post(g), delta, RUN if (g.road != "" and sim.roads.closed(g.road)) or (g.squad > 0 and sim.squads.runs(g)) else (sim.squads.pace() if g.squad > 0 else 1.0))
 			continue
 		if g.squad > 0 and sim.squads.runs(g):
 			_walk_guard(g, sim.guards.post(g), delta, RUN)
@@ -1342,7 +1351,7 @@ func _step_guards(delta: float) -> void:
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
 		if g.squad > 0:
 			var fights: bool = foe != null and sim.squads.goes_for(g, foe)
-			_walk_guard(g, foe.position if fights else sim.guards.post(g), delta, RUN if fights else 1.0)
+			_walk_guard(g, foe.position if fights else sim.guards.post(g), delta, RUN if fights else sim.squads.pace())
 			continue
 		if g.road != "":
 			var camp_there: bool = foe != null and foe.id >= sim.roads.ID_BASE and foe.id < sim.raids.ID_BASE and not sim.roads.resting(g)
@@ -1566,6 +1575,9 @@ func _walk_guard(g, goal: Vector3, delta: float, pace: float = 1.0) -> bool:
 var _tower_list: Array = []
 var _towers_at := -1
 
+func _tower_reach(b: Dictionary, level: Dictionary) -> float:
+	return float(level["range"]) * sim.land.reach_factor(b["anchor"]) * (1.0 + sim.skills.power("e_range"))
+
 func _step_towers(delta: float) -> void:
 	if _towers_at != sim.settlement.revision: # the list changes only when the town does
 		_towers_at = sim.settlement.revision
@@ -1577,7 +1589,7 @@ func _step_towers(delta: float) -> void:
 		if float(_towers[key]) > 0.0:
 			continue
 		var from := Vector3(b["rect"].get_center().x, 0, b["rect"].get_center().y)
-		var target = _nearest_enemy(from, float(level["range"]) * sim.land.reach_factor(b["anchor"]))
+		var target = _nearest_enemy(from, _tower_reach(b, level))
 		if target == null:
 			continue
 		_towers[key] = float(level["every"])
@@ -1600,7 +1612,7 @@ func _step_towers(delta: float) -> void:
 						hit_enemy(e, maxi(1, int(float(amount) * clampf(1.2 - 0.6 * d / float(level["splash"]), 0.5, 1.0))), at + (at - from).normalized() * -0.3, 1.6, true, by)
 			"fire":
 				for e in _enemies:
-					if e.is_alive() and _gap(e.position, from) - e.radius <= float(level["range"]) * sim.land.reach_factor(b["anchor"]):
+					if e.is_alive() and _gap(e.position, from) - e.radius <= _tower_reach(b, level):
 						hit_enemy(e, amount, from, 0.15, true, by)
 			_:
 				hit_enemy(target, amount, from, 0.6, false, by)
@@ -1776,10 +1788,10 @@ func building_most(b: Dictionary) -> float:
 	var most := float(table.get(b["kind"], table["default"])) * (1.0 + float(table["level"]) * float(int(b.get("level", 1)) - 1))
 	if int(b.get("base", 0)) > 0: # the wall below it
 		most += float(table["wall"]) * (1.0 + float(table["level"]) * float(int(b["base"]) - 1))
-	return most
+	return most * (1.0 + sim.skills.power("e_walls"))
 
 func hq_most() -> float:
-	return float(cfg["structures"]["hq"])
+	return float(cfg["structures"]["hq"]) * (1.0 + sim.skills.power("e_walls"))
 
 ## 0..1: what still stands of it.
 func building_left(b: Dictionary) -> float:
@@ -1837,7 +1849,7 @@ func moved(places: Dictionary) -> void:
 func _mend(delta: float) -> void:
 	if (hurt.is_empty() and hq_hurt <= 0.0) or sim.raids.here():
 		return
-	var share := float(cfg["structures"]["mend"]) * delta
+	var share: float = float(cfg["structures"]["mend"]) * delta * (1.0 + sim.skills.power("e_mend"))
 	hq_hurt = maxf(0.0, hq_hurt - hq_most() * share)
 	hq_down = hq_down and hq_hurt > 0.0
 	for anchor in hurt.keys():

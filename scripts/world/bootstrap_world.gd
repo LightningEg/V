@@ -474,6 +474,7 @@ func _ready() -> void:
 	faction_panel.command.connect(faction_command)
 	faction_panel.focus.connect(_facts_focus)
 	faction_panel.learn.connect(func(id: String): world_skills.skills_command({"cmd":"skills","action":"learn","id":id}))
+	faction_panel.master.connect(func(kind: String,action: String): world_skills.skills_command({"cmd":"master","kind":kind,"action":action}))
 	faction_panel.open_homes.connect(func():
 		set_management(true, "build")
 		strategy_panel._show_view("homes"))
@@ -1732,6 +1733,11 @@ func _update_goal_ribbon() -> void:
 			# Stage 3 (two roads): the row names the next step on the shorter road to tools (EngineersRoad).
 			hud.objective_line.text=EngineersRoad.goal_line(EngineersRoad.choose(EngineersRoad.facts(sim)),settlers,int(need2["settlers"]))
 			hud.update_goal_progress((float(mini(settlers,int(need2["settlers"])))/float(need2["settlers"]))*0.8+(0.2 if l2 else 0.0))
+		"engineers":
+			var next: Dictionary=sim.housing.next_tier()
+			var open: Array=next["needs"].filter(func(need): return not need["done"])
+			hud.objective_line.text="Goal · Pioneers: %s" % (open[0]["text"] if not open.is_empty() else "at the next dawn")
+			hud.update_goal_progress(1.0-float(open.size())/float(maxi(1,next["needs"].size())))
 		_:
 			hud.objective_line.text="Goal · keep your outpost supplied and growing"
 			hud.update_goal_progress(-1.0)
@@ -3615,6 +3621,7 @@ func _restore_session(staged: Dictionary) -> void:
 	sim.carts.restore(data["carts"])
 	sim.trips.restore(data.get("trips",{}))
 	sim.squads.restore(data.get("squads",{}))
+	sim.masters.restore(data.get("masters",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()
 	cart_view.clear()

@@ -36,6 +36,12 @@ func configure(world) -> void:
 	_world_ref = weakref(world)
 	content = world.config["content"]
 	_effects = {}
+	_tier_work = {}
+	for tier in content["tiers"]["tiers"]:
+		_tier_work[tier["id"]] = float(tier["work"])
+
+## How much more a person of each tier gets done (tiers.json "work"): on top of what a Survivor does.
+var _tier_work := {}
 
 # --- houses ----------------------------------------------------------------
 func is_house(building: Dictionary) -> bool:
@@ -306,6 +312,34 @@ func has_supplied_house(min_level: int) -> bool:
 			return true
 	return false
 
+## A supplied House of this level whose people enjoy that good now.
+func has_fine_house(min_level: int, good: String) -> bool:
+	return house_ids().any(func(id): return building_of(id)["kind"] == "house" and level_of(building_of(id)) >= min_level and supplied(id) and Comforts.enjoys(self, id, good))
+
+## The way to the next tier, for the People page: {now, next ("" = the last), name, needs [{icon, text, done}], gives}.
+func next_tier() -> Dictionary:
+	var at := tier_rank(settlement_tier)
+	var list: Array = content["tiers"]["tiers"]
+	var out := {"now": settlement_tier, "next": "", "name": str(list[at]["name"]), "needs": [], "gives": []}
+	if at + 1 >= list.size():
+		return out
+	var need: Dictionary = list[at + 1]["reached_when"]
+	out["next"] = str(list[at + 1]["id"])
+	out["name"] = str(list[at + 1]["name"])
+	out["gives"] = list[at + 1]["gives"]
+	var level := int(need["house_level"])
+	var least: int = [1, 1, 2][at]
+	var many := int(need[["people_in_supplied_houses", "settlers", "engineers"][at]])
+	var here := housed_count(least)
+	out["needs"].append({"icon": "people", "text": "%d/%d people in supplied Houses%s" % [mini(here, many), many, "" if least == 1 else " of level %d" % least], "done": here >= many})
+	if level > 1:
+		out["needs"].append({"icon": "house", "text": "One supplied House of level %d" % level, "done": has_supplied_house(level)})
+	if need.has("enjoys"):
+		out["needs"].append({"good": str(need["enjoys"]), "text": "%s in that House" % str(need["enjoys"]).capitalize(), "done": has_fine_house(level, str(need["enjoys"]))})
+	if need.has("blueprint") and not sim.settlement.blueprints.has(str(need["blueprint"])):
+		out["needs"].append({"icon": "cog", "text": "Plans for a %s" % str(need["blueprint"]).capitalize(), "done": false})
+	return out
+
 ## Settlement milestones (GDD 7.1). A reached tier is kept.
 func update_settlement_tier() -> void:
 	var reached := tier_rank(settlement_tier)
@@ -320,7 +354,10 @@ func update_settlement_tier() -> void:
 		var need2: Dictionary = rules["engineers"]["reached_when"]
 		if housed_count(1) >= int(need2["settlers"]) and sim.settlement.blueprints.has(str(need2["blueprint"])) and has_supplied_house(int(need2["house_level"])):
 			reached = 2
-	# Pioneers need the radio blueprint and a gathering hall: neither exists in Phase 2.
+	if reached == 2:
+		var need3: Dictionary = rules["pioneers"]["reached_when"]
+		if housed_count(2) >= int(need3["engineers"]) and has_fine_house(int(need3["house_level"]), str(need3["enjoys"])):
+			reached = 3
 	var new_tier: String = Content.TIER_IDS[reached]
 	if new_tier != settlement_tier:
 		settlement_tier = new_tier
@@ -440,9 +477,9 @@ func specialist(worker, role: String) -> bool:
 	return int(worker.actions.get(role, 0)) >= int(content["roles"]["specialist"]["actions"])
 
 ## Multiplier for work in a role category ("gather", "operate", "build", "transport"):
-## trait effect, specialist bonus, (farm/herb garden) green thumb and a good home, all additive on 1.0.
+## tier, trait effect, specialist bonus, (farm/herb garden) green thumb and a good home, all additive on 1.0.
 func work_bonus(worker, role: String, station_kind: String = "") -> float:
-	var bonus := 0.0
+	var bonus: float = _tier_work.get(worker.earned_tier, 0.0)
 	if role == "build" or role == "operate":
 		bonus += trait_effect(worker, role)
 	if role == "operate" and station_kind in ["farm", "herb_garden"]:

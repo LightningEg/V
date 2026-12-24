@@ -1,5 +1,5 @@
 extends PanelContainer
-## The Skills sheet: five branches, one tree at a time, one card with one button. Bottom to top, so the
+## The Skills sheet: five branches and those a better town opens (a closed one is not shown), one tree at a time, one card with one button. Bottom to top, so the
 ## first perks and the button sit under the thumb and the big choice is what you look up to.
 ## Dots at the foot of a skill are its levels; one without an end shows how far you are as a number.
 ## It draws only sim.skills.view() and knows no rules; every change is one sim command.
@@ -14,13 +14,17 @@ signal open_stock(good: String)
 signal open_gear()
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const BRANCHES := ["make", "gather", "fight", "trade", "town"]
+const BRANCHES := ["make", "gather", "fight", "trade", "town", "command", "engineer"]
+## With more tabs than this only the open one says its name.
+const NAMED := 5
 const LOOK := {
 	"make": {"name": "Make", "icon": "hammer", "color": Color("#ff9d4d")},
 	"gather": {"name": "Gather", "icon": "axe", "color": Color("#9adb6b")},
 	"fight": {"name": "Fight", "icon": "swords", "color": Color("#f57b72")},
 	"trade": {"name": "Trade", "icon": "handshake", "color": Color("#69c4f2")},
 	"town": {"name": "Town", "icon": "house", "color": Color("#c3a5f7")},
+	"command": {"name": "Command", "icon": "flag", "color": Color("#f2cf5b")},
+	"engineer": {"name": "Engineer", "icon": "cog", "color": Color("#86d6cb")},
 }
 const ROWS := 4
 const GUTTER := 0.0
@@ -250,10 +254,12 @@ func _redraw() -> void:
 				break
 		picked[branch] = _wanted
 		_wanted = ""
+	if not skills.branch_open(branch):
+		branch = "make"
 	var fresh: Dictionary = skills.view(branch)
 	var tab_state := []
 	for id in BRANCHES:
-		tab_state.append([skills.can_learn_any(id), skills.progress(id)])
+		tab_state.append([skills.can_learn_any(id), skills.progress(id), skills.branch_open(id)])
 	var key := var_to_str([branch, picked.get(branch, ""), fresh, tab_state])
 	if key == _key:
 		return
@@ -264,8 +270,12 @@ func _redraw() -> void:
 		if not before.is_empty() and int(p["level"]) > int(before["level"]) and p["learned"]:
 			_bursts[p["id"]] = _clock
 	_view = fresh
+	var shown: Array = BRANCHES.filter(skills.branch_open)
 	for i in BRANCHES.size():
 		var t: Dictionary = tabs[BRANCHES[i]]
+		t["button"].visible = BRANCHES[i] in shown
+		t["label"].visible = shown.size() <= NAMED or BRANCHES[i] == branch
+		t["button"].size_flags_stretch_ratio = 1.0 if shown.size() <= NAMED or BRANCHES[i] != branch else 2.4
 		t["button"].set_pressed_no_signal(BRANCHES[i] == branch)
 		t["dot"].visible = tab_state[i][0]
 		t["bar"].value = tab_state[i][1]

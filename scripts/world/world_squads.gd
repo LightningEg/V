@@ -132,6 +132,8 @@ func apply_event(event: Dictionary) -> bool:
 			world.hud.toast.push_urgent("Nobody came back from %s" % world.settlement.region_info(event["section"])[0], "✚")
 			world.sound.feedback("hurt")
 			world._save_soon()
+		"guard_carried":
+			world.hud.toast.push("%s is carried home" % event["name"], "✚")
 		"guard_stripe":
 			world.hud.toast.push("%s: stripe %d" % [event["name"], int(event["stripes"])], "★")
 			world.sound.feedback("complete")

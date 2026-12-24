@@ -252,3 +252,11 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **It costs** bread (or more plain food) and ammo. Out there a Guard can die for good.
 - **Stripes:** whoever wins fights away from home gets tougher and hits harder, three times. Trips beyond the valley count too.
 - One squad at a time, up to six Guards. Unseen land must lie next to land you know.
+
+## Better people (2026-12-24)
+- **The People page shows the next tier:** what the town needs for it and what it brings.
+- **Work:** Settlers do 1.25x, Engineers 1.6x, Pioneers 2x of what a Survivor does. A tier is never lost.
+- **Command skills** open with Settlers, **Engineer skills** with Engineers. The other five are open from the start.
+- **Masters:** one Engineer or Pioneer looks after all machines of a kind (+30%) and keeps their job. Five kinds bring something of their own: Workshop (weapon marks), Ammo bench (shots go through shields), Smelter (Hard plates), Farm (squads heal on their way), Herb garden (one fallen Guard a trip is carried home).
+- **Weapon marks:** each weapon you own can be raised to II, and to III by a Pioneer.
+- **Pioneers can be reached now.** Before, the way was closed.

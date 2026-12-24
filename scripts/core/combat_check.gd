@@ -38,6 +38,9 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 			bad = _figures(item, {"wear": [1, 5000], "block" if part == "armour" else "speed": [0.01, 0.9] if part == "armour" else [1.0, 1.6]})
 			if bad != "" or not item.get("name") is String or not item.get("icon") is String or not _cost(item.get("cost"), goods):
 				return "combat.%s.%s: %s" % [part, id, bad if bad != "" else "name, icon and cost"]
+	var marks: Variant = data.get("marks")
+	if not marks is Array or marks.size() != 2 or not marks.all(func(m): return _figures(m, {"damage": [1.01, 10], "wear": [1, 10]}) == "" and _cost(m.get("cost"), goods)) or marks[1]["damage"] <= marks[0]["damage"]:
+		return "combat.marks: two, each with damage, wear and cost"
 	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
 		return "combat.enemies: walkers come from the start"
 	for id in data["enemies"]:

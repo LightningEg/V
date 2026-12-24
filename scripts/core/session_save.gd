@@ -39,6 +39,7 @@ const Orders=preload("res://scripts/sim/sim_orders.gd")
 const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
+const Masters=preload("res://scripts/sim/sim_masters.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -124,6 +125,9 @@ static func capture(world) -> Dictionary:
 	var squads: Dictionary=world.sim.squads.snapshot()
 	if not squads.is_empty():
 		data["squads"]=squads
+	var masters: Dictionary=world.sim.masters.snapshot()
+	if not masters.is_empty():
+		data["masters"]=masters
 	return data
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -1381,6 +1385,8 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 	if not Dealer.valid_data(data.get("deal",{}),Orders.Ledger.KINDS):
 		return {}
 	if not Trips.valid_data(data.get("trips",{}),data["guards"]["units"].map(func(g): return g["id"]),cfg["content"]):
+		return {}
+	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
 	if not Squads.valid_data(data.get("squads",{}),data["guards"]["units"].map(func(g): return g["id"]),data["nests"]["nests"].map(func(n): return n["section"]) if data.get("nests") is Dictionary and data["nests"].get("nests") is Array else []):
 		return {}

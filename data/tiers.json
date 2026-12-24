@@ -4,6 +4,8 @@
     {
       "id": "survivors",
       "name": "Survivors",
+      "work": 0,
+      "gives": [],
       "unlocks": [
         "gather",
         "transport",
@@ -22,6 +24,8 @@
     {
       "id": "settlers",
       "name": "Settlers",
+      "work": 0.25,
+      "gives": [{"icon": "hammer", "text": "They work a quarter faster"}, {"icon": "flag", "text": "Command skills: more and bigger squads"}],
       "unlocks": [
         "well",
         "herb_garden",
@@ -47,6 +51,8 @@
     {
       "id": "engineers",
       "name": "Engineers",
+      "work": 0.6,
+      "gives": [{"icon": "hammer", "text": "They work more than half faster"}, {"icon": "cog", "text": "Engineer skills: weapons, walls and towers"}, {"icon": "star", "text": "Masters: one for each kind of building"}],
       "unlocks": [
         "smelter",
         "workshop",
@@ -70,6 +76,8 @@
     {
       "id": "pioneers",
       "name": "Pioneers",
+      "work": 1.0,
+      "gives": [{"icon": "hammer", "text": "They work twice as fast"}, {"icon": "sword", "text": "The best weapons, mark III"}, {"icon": "town", "text": "They can found a second city"}],
       "unlocks": [
         "beacon_3",
         "beacon_4",
@@ -84,9 +92,9 @@
         "components": 0.2
       },
       "reached_when": {
-        "engineers": 8,
-        "blueprint": "radio",
-        "house_level": 3
+        "engineers": 6,
+        "house_level": 3,
+        "enjoys": "components"
       }
     }
   ],

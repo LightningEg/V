@@ -227,3 +227,10 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - **Menu home** is a grid of pictures (`slice_hud.menu_buttons`); `place_requested(key)` opens map, gear, trips, storage. Gear, Guards and Trips share three tabs (`gear_panel.page_tabs`).
 - **What a thing does:** `about` (one sentence, on every Build card and building card) and the optional `how` (how to use it: `[[picture, a few words]]`) in `data/buildings.json`; `building_info.how()` has the words for machines. `scripts/ui/look_up.gd` makes a page for every building and good inside Help (`field_guide.turn_to(what, id)`, way back in `trail`); from anywhere: `bootstrap_world.look_up("building"|"good", id)`, on a card the action `look:building:camp`. A new building needs `about`, and `how` if it is not a machine.
 - `tests/audit/ui_tour.gd`: takes a picture of every screen (needs a display; see the head of the file).
+
+## Squads, Masters, tiers (2026-12-24, save schema 36)
+- `sim_squads.gd`: squads and their orders. A Guard knows its squad (`squad`), `sim_guards.post()` asks the squad where to stand, `sim_combat` walks and fights. Optional save field `squads`.
+- `sim_masters.gd`: kind of machine -> person. `gives(kind)` is asked where the effect is (combat, gear, squads). Optional save field `masters`.
+- `sim_skills.branch_open()`: later branches; `sim_housing.next_tier()`: what the People page shows.
+- An item may carry `mark` (2 or 3); `sim_gear.sharp()` and `most_wear()` are the only places that read it.
+- World side: `world_squads.gd`; Masters go through `world_skills.skills_command`.

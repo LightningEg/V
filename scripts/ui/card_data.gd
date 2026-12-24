@@ -147,6 +147,8 @@ static func _station(world, model: Dictionary, sid: String, st) -> void:
 		model["lines"].append("Runs on its own") # how much a minute stands in the row of its good
 	if not names.is_empty():
 		model["more_facts"].append({"icon": "users", "text": ", ".join(names)})
+	if sim.masters.gives(st.kind):
+		model["more_facts"].append({"icon": "star", "text": "Master: %s" % sim.masters.who(st.kind).person_name})
 	# What lies in the machine now: raw goods in, finished goods out.
 	for line in sim.lines(sid):
 		for pile in [line.input, line.output]:
@@ -485,6 +487,10 @@ static func goal(world) -> Dictionary:
 				var road_line: String = EngineersRoad.card_line(road)
 				if road_line != "" and str(road["road"]) != "house":
 					model["lines"].append(road_line)
+		"engineers":
+			model["title"] = "NEXT TIER · Pioneers"
+			for need in sim.housing.next_tier()["needs"]:
+				model["lines"].append("%s %s" % ["✓" if need["done"] else "✗", need["text"]])
 		_:
 			model["title"] = "GOAL"
 			model["lines"].append("Keep your outpost supplied and growing")

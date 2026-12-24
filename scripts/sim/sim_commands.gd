@@ -71,6 +71,9 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			var sent: Dictionary = sim.roads.set_guards(str(command.get("id", "")), int(command.get("guards", 0)))
 			result["ok"] = sent["ok"]
 			result["reason"] = sent["reason"]
+		"master":
+			# One Engineer looks after all buildings of a kind: {kind, action: "choose" | "free"}.
+			result.merge(sim.masters.release(str(command.get("kind", ""))) if str(command.get("action", "")) == "free" else sim.masters.choose(str(command.get("kind", ""))), true)
 		"squad":
 			# Guards to a land of the valley: {action: "send", section, guards} | {action: "back", id}.
 			var section: Variant = command.get("section")
@@ -419,6 +422,8 @@ static func _gear(sim, c: Dictionary, result: Dictionary) -> void:
 			done = sim.gear.buy(str(c.get("kind", "")))
 		"repair":
 			done = sim.gear.repair(int(c.get("id", 0)))
+		"improve":
+			done = sim.gear.improve(int(c.get("id", 0)))
 		"wear":
 			done = sim.gear.wear_item(int(c.get("id", 0)), int(c.get("guard", 0)))
 		"off":

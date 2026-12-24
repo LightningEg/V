@@ -34,6 +34,9 @@ static func hero(view, armour: String, shoes: String) -> void:
 		"plates":
 			chest = _mesh("plates", func(k): _plates(k, Color("#a9b6ba")))
 			shoulders = _mesh("pads", func(k): _pads(k, Color("#a9b6ba"), 0.2))
+		"hard":
+			chest = _mesh("hard", func(k): _plates(k, Color("#5d6f86")))
+			shoulders = _mesh("hard_pads", func(k): _pads(k, Color("#d6a94a"), 0.2))
 	view.dress("chest", "chest", chest, material)
 	view.dress("pads", "chest", shoulders, material)
 	var foot: Mesh = null

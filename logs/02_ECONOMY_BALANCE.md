@@ -232,3 +232,9 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - A Guard takes 2 bread or 4 food. At most 6 in a squad, 1 squad (`slots`, plus the skill `c_squads`).
 - **How it would end:** root of (damage a second x health) of the Guards over that of the nest. From 1.5 Safe, from 0.85 Risky. An infected counts with 0.6 of its damage, a boss with 1.4. Reckoned, never tried.
 - They turn back at 34% of the health they left with. Stripes after 1, 3 and 6 won fights, 10% each.
+
+## Tiers, Masters, marks (2026-12-24, all figures reckoned, none tried)
+- `tiers.json`: `work` 0 / 0.25 / 0.6 / 1.0 on top of a person's own work, added to trait, routine and home. **This makes a town of Settlers and later faster than all bot runs so far.**
+- `masters.json`: +30% pace. `combat.json` `marks`: 1.4x damage for 5 steel + 5 tools, 1.9x for 10 steel + 10 components. Hard plates take 62% off (Steel plates 50%).
+- `skills.json`: 14 new skills. They count for the rising price like all others.
+- Shell breaker and the walls and towers of the Engineer skills count for everything the town has, at once.

@@ -101,15 +101,18 @@ func refresh(sim, shown: bool) -> void:
 	# Only what is drawn counts: wear and health in steps, so a fight does not rebuild the page every blow.
 	var items := {}
 	for id in sim.gear.items:
-		items[id] = [sim.gear.items[id]["kind"], _step(sim.gear.left(id)), sim.gear.broken(id)]
+		items[id] = [sim.gear.items[id]["kind"], _step(sim.gear.left(id)), sim.gear.broken(id), sim.gear.mark_of(id)]
 	var goods := {} # more than the dearest thing asks for makes no difference to the page
 	for table in ["weapons", "armour", "shoes", "guards"]:
 		for kind in sim.gear.cfg[table]:
 			var cost: Dictionary = sim.gear.cfg[table][kind]["cost"]
 			for good in cost:
 				goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(cost[good])))
+	for mark in sim.gear.cfg["marks"]:
+		for good in mark["cost"]:
+			goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(mark["cost"][good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
-	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
+	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.masters.masters, sim.masters.open(), sim.skills.levels_owned(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
 	_key = key
@@ -182,7 +185,7 @@ func _slot(parent: Control, sim, id: String) -> void:
 	Kit.picture(line, Kit.texture(str(rule.get("icon", SLOTS[id]))), 42).modulate.a = 0.4 if rule.is_empty() else 1.0
 	var words := Kit.column(line, 4)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.label(words, str(rule.get("name", EMPTY[id])), 17, Kit.QUIET if rule.is_empty() else Kit.TEXT)
+	Kit.label(words, sim.gear.name_of(item) if not rule.is_empty() else str(EMPTY[id]), 17, Kit.QUIET if rule.is_empty() else Kit.TEXT)
 	if not rule.is_empty():
 		_bar(words, sim.gear.left(item))
 
@@ -232,6 +235,9 @@ func _kind(sim, kind: String) -> void:
 		Kit.amount(head, Kit.texture("footprints"), "+%d%%" % roundi((float(rule["speed"]) - 1.0) * 100.0)).tooltip_text = "Walking speed"
 	for id in own:
 		_item(c, sim, id)
+	if rule.has("master") and not sim.masters.gives(str(rule["master"])):
+		Kit.amount(c, Kit.texture("lock"), "First: a Master of the %s" % str(rule["master"]).capitalize(), Kit.QUIET, 15, 22)
+		return
 	_price(c, sim, rule["cost"], 0, "Make" if own.is_empty() else "Make one more", "Make_" + kind, "", own.is_empty(), {"cmd": "gear", "action": "buy", "kind": kind})
 
 ## The gun of a fighter who is here for one attack is not yours.
@@ -249,6 +255,10 @@ func _item(parent: Control, sim, id: int) -> void:
 		Kit.picture(row, Kit.texture("check"), 22, Kit.GOOD)
 	elif who == "guard":
 		Kit.label(row, sim.guards.with_gun(id).title, 15, Kit.QUIET)
+	for i in gear.mark_of(id) - 1:
+		Kit.picture(row, Kit.texture("star"), 20)
+	if gear.mark_of(id) > 1:
+		Kit.amount(row, Kit.texture("swords"), str(int(gear.weapon_of(id)["damage"])), Kit.GOOD, 17, 22).tooltip_text = "Damage"
 	_bar(row, gear.left(id), 14)
 	if gear.broken(id):
 		Kit.label(row, "Broken", 15, Kit.WARN)
@@ -259,6 +269,18 @@ func _item(parent: Control, sim, id: int) -> void:
 	var cost: Dictionary = gear.repair_cost(id)
 	if not cost.is_empty():
 		_repair(parent, sim, id, cost)
+	_improve(parent, sim, id)
+
+## The next mark: shown once the town has Engineers; without the right Master it says who is missing.
+func _improve(parent: Control, sim, id: int) -> void:
+	var cost: Dictionary = sim.gear.improve_cost(id)
+	if cost.is_empty() or not sim.masters.open():
+		return
+	var why: String = sim.gear.improve_problem(id)
+	if why != "":
+		Kit.amount(parent, Kit.texture("lock"), why, Kit.QUIET, 15, 22)
+		return
+	_price(parent, sim, cost, 0, "Mark %s" % "I".repeat(sim.gear.mark_of(id) + 1), "Improve", "star", true, {"cmd": "gear", "action": "improve", "id": id})
 
 func _repair(parent: Control, sim, id: int, cost: Dictionary) -> void:
 	_price(parent, sim, cost, 0, "Repair", "Repair", "wrench", sim.gear.left(id) < 0.35, {"cmd": "gear", "action": "repair", "id": id})
@@ -340,7 +362,7 @@ func _guard(sim, g) -> void:
 	Kit.picture(health, Kit.texture("heart"), 20)
 	_bar(health, float(g.hp) / g.max_hp)
 	var gun: Dictionary = gear.item_rule(g.gun)
-	var b := Kit.button(row, str(gun.get("name", "No gun")), func():
+	var b := Kit.button(row, gear.name_of(g.gun) if not gun.is_empty() else "No gun", func():
 		arming = 0 if arming == g.id else g.id
 		_key = "", false, Kit.texture(str(gun.get("icon", "crosshair"))), 128)
 	b.name = "Gun"
@@ -357,12 +379,13 @@ func _guard(sim, g) -> void:
 	var cost: Dictionary = gear.repair_cost(g.gun)
 	if not cost.is_empty():
 		_repair(c, sim, g.gun, cost)
+	_improve(c, sim, g.gun)
 	for id in gear.items:
 		if id == g.gun or not bool(gear.item_rule(id).get("guard", false)) or gear.wearer(id) == "guard":
 			continue
 		var spare := Kit.row(c, 8)
 		Kit.picture(spare, Kit.texture(str(gear.item_rule(id)["icon"])), 24)
-		Kit.label(spare, str(gear.item_rule(id)["name"]) + (" (yours)" if gear.wearer(id) == "hero" else ""), 16)
+		Kit.label(spare, gear.name_of(id) + (" (yours)" if gear.wearer(id) == "hero" else ""), 16)
 		_bar(spare, gear.left(id))
 		Kit.button(spare, "Give", func(): command.emit({"cmd": "gear", "action": "wear", "id": id, "guard": g.id}), false, null, 90).name = "Give_%d" % id
 	var foot := Kit.row(c)

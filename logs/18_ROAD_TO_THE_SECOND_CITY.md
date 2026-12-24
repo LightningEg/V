@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**Steps 1 (§3) and 2 (§4) are built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
+**Steps 1 (§3), 2 (§4) and 3 (§5) are built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -108,14 +108,14 @@ Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(sta
 **Done when:** a squad of four clears a near nest while the hero stays at home; "Safe" loses nobody in 9 of 10 tries; a save in the middle of a mission goes on the same.
 
 ## 5. People: what each tier gives you
-Four things each time: **stronger hands, a new branch or access, a post only they can hold, and something new to want.**
+**Built 2026-12-24, never run.** Each tier brings **stronger hands, a new branch, and something only they can do.**
 
 | Tier | Their home wants | Work | Opens | Only they can |
 |---|---|---|---|---|
 | **Survivors** | Food | 1x | The town of today | – |
-| **Settlers** | + water, House | 1.25x | **Command** skills: second and third squad, scouting, stripes | Lead a scouting post: nests near it show their strength |
-| **Engineers** | + tools, medicine, clothes | 1.6x | **Engineering** skills: weapon mark II, shell-cracking rounds, stronger towers | Be **Master** of one kind of building |
-| **Pioneers** | + components, furniture | 2x | Weapon mark III, and the way through the pass | **Found the second city** |
+| **Settlers** | + water, House | 1.25x | **Command** skills: more and bigger squads, scouting, stripes | – |
+| **Engineers** | + tools, medicine, clothes | 1.6x | **Engineer** skills: lasting gear, thicker walls, towers that reach further, better marks | Be **Master** of one kind of building |
+| **Pioneers** | + components | 2x | Weapon mark III | **Found the second city** (step 5) |
 
 *Work factors are a start. Shortage never takes a tier away (rule of today).*
 
@@ -123,13 +123,17 @@ Four things each time: **stronger hands, a new branch or access, a post only the
 
 | Master of | Adds |
 |---|---|
-| Workshop | Weapons of mark II, with a Pioneer mark III |
+| Workshop | Weapons of mark II (1.4x damage), with a Pioneer mark III (1.9x) |
 | Ammo bench | Rounds that crack shells |
 | Smelter | Hard plates: the best armour |
-| Farm | Field rations: a squad heals between two fights |
+| Farm | Field rations: a squad heals on its way |
 | Herb garden | Field kits: a Guard who falls outside is carried home, once per trip |
 
-You will have more kinds of buildings than Engineers. That is the choice.
+You will have more kinds of buildings than Engineers. That is the choice. The game picks the best person; you only pick the building.
+
+**The way there:** 6 people in supplied Houses, then 8 with one House of level 2, then 6 in Houses of level 2 with one of level 3 that has components.
+
+**Left out:** the scouting post for Settlers. The Map already says Safe, Risky or Too strong to everybody.
 
 **Tiers open only new things.** No building, skill or good of today gets locked.
 
@@ -189,7 +193,7 @@ Each step can be played on its own. The owner tests once, at the end (2026-12-24
 |---|---|---|
 | **1. The fight** *(built)* | Lunge, lead, puddles, whom they go for, Guards leave rings; Stomper, Leaper, Dragger, packs | Everything later rests on it. Smallest step, felt at once |
 | **2. Squads** *(built)* | Send, scout, clear, fetch, come home; stripes | Gives the rim a purpose and trains the team |
-| **3. Tiers** | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
+| **3. Tiers** *(built)* | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
 | **4. The Warden** | The boss and the pass. Until step 5 it opens a safe rich land behind the pass | Puts 1, 2 and 3 to the test together |
 | **5. Saltmarsh** | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
 

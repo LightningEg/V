@@ -86,6 +86,10 @@ func _ready() -> void:
 	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
 	for role in JOB_ROWS:
 		_build_job_row(content,role)
+	tier_card=Kit.card(content,6)
+	tier_card.name="Tier"
+	masters_card=Kit.card(content,8)
+	masters_card.name="Masters"
 	more_toggle=Kit.button(content,"More ▾",func():
 		more_box.visible=not more_box.visible
 		more_toggle.text="Less ▴" if more_box.visible else "More ▾")
@@ -220,6 +224,70 @@ func _show_levels(levels: Dictionary) -> void:
 ## What one person carries, in units; everything else as in the Skills tree.
 func _written(g: Dictionary,value: float) -> String:
 	return str(8+int(value)) if g["form"]=="plus" else SkillsPanel.written(g["form"],value)
+
+## BETTER PEOPLE (owner, 2026-12-24: "what does each tier do for me?"): what the town needs for the next tier and what
+## it gets for it, in pictures. Under it the Masters: one Engineer for each kind of machine.
+var tier_card: VBoxContainer
+var masters_card: VBoxContainer
+signal master(kind: String,action: String)
+var _tier_key:=""
+var _masters_key:=""
+func _show_tier(t: Dictionary) -> void:
+	tier_card.get_parent().visible=str(t.get("next",""))!=""
+	var key:=str(t)
+	if key==_tier_key:
+		return
+	_tier_key=key
+	Kit.clear(tier_card)
+	if str(t.get("next",""))=="":
+		return
+	var head:=Kit.row(tier_card,10)
+	Kit.picture(head,Art.of("res://assets/ui/icons/tiers/%s.svg" % t["next"]),40)
+	Kit.title(head,"Next: %s" % t["name"],20)
+	for need in t["needs"]:
+		var line:=Kit.row(tier_card,8)
+		Kit.picture(line,Kit.good_texture(str(need["good"])) if need.has("good") else Kit.texture(str(need["icon"])),26)
+		Kit.label(line,str(need["text"]),16,Kit.GOOD if need["done"] else Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		if need["done"]:
+			Kit.picture(line,Kit.texture("check"),22,Kit.GOOD)
+	Kit.label(tier_card,"You get",15,Kit.QUIET)
+	for gift in t["gives"]:
+		var line:=Kit.row(tier_card,8)
+		Kit.picture(line,Kit.texture(str(gift["icon"])),26)
+		Kit.label(line,str(gift["text"]),16,Kit.TEXT,true).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+
+func _show_masters(rows: Array) -> void:
+	masters_card.get_parent().visible=not rows.is_empty()
+	var key:=str(rows)
+	if key==_masters_key:
+		return
+	_masters_key=key
+	Kit.clear(masters_card)
+	if rows.is_empty():
+		return
+	var head:=Kit.row(masters_card,10)
+	Kit.picture(head,Kit.texture("star"),36)
+	Kit.title(head,"Masters",20)
+	Kit.label(masters_card,"One Engineer makes all machines of a kind faster",15,Kit.QUIET,true)
+	for r in rows:
+		var kind:=str(r["kind"])
+		var line:=Kit.row(masters_card,10)
+		var thumb:="res://assets/ui/thumbs/%s.png" % kind
+		Kit.picture(line,Art.of(thumb) if ResourceLoader.exists(thumb) else Kit.texture("cog"),44)
+		var words:=Kit.column(line,0)
+		words.alignment=BoxContainer.ALIGNMENT_CENTER
+		Kit.title(words,kind.capitalize(),18)
+		if str(r["text"])!="":
+			Kit.label(words,str(r["text"]),15,Kit.GOOD if r["name"]!="" else Kit.QUIET,true)
+		if r["name"]!="":
+			var free:=Kit.button(line,str(r["name"]),func(): master.emit(kind,"free"),false,Kit.texture("close"),130)
+			free.name="Free_"+kind
+			free.tooltip_text="No longer Master"
+		else:
+			var choose:=Kit.button(line,"Choose",func(): master.emit(kind,"choose"),false,Kit.texture("plus"),130)
+			choose.name="Choose_"+kind
+			choose.disabled=not r["free"]
+			choose.tooltip_text="" if r["free"] else "No free Engineer"
 
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
@@ -358,6 +426,8 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	hire_hint.text=hire_hint.text.left(1).to_upper()+hire_hint.text.substr(1)
 	hire_hint.visible=not _blocker.is_empty()
 	_show_levels(jobs.get("levels",{}))
+	_show_tier(jobs.get("tier",{}))
+	_show_masters(jobs.get("masters",[]))
 	var reasons:=_reasons_now(workers)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]

@@ -62,7 +62,7 @@ func stripes(g) -> int:
 	return out
 
 func drilled(g) -> float:
-	return 1.0 + float(sim.squads.cfg["stripe_gain"]) * float(stripes(g))
+	return 1.0 + (float(sim.squads.cfg["stripe_gain"]) + sim.skills.power("c_stripes")) * float(stripes(g))
 
 ## It won a fight away from home.
 func fought(g) -> void:

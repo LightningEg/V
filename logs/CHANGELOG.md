@@ -1159,3 +1159,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Changed:** a nest also wakes for a squad that was sent to it (`_wake`); Guards who are out count for nothing else (`ready`); a won trip gives a stripe.
 - **Save:** optional `squads`; older saves load without it.
 - **Not run at all.** Tests are written (`squads_tests`, in the gate and CI lists) and wait for the owner's word. Whether "Safe" is safe is reckoned, not tried.
+
+## 2026-12-24 — Better people: work, Command, Engineer, Masters, weapon marks (same branch, schema 36)
+- **Owner:** "what does each tier do for me? better people mean faster production but what also? maybe they give me something or access to something like a skill branch".
+- **New:** `sim_masters.gd`, `data/masters.json`, commands `master` (choose, free) and `gear improve`, two skill branches (`skills.json` `branches`), `work` and `gives` in `tiers.json`, marks and Hard plates in `combat.json`; the cards for the next tier and the Masters on the People page; tabs of the Skills page show only their picture when there are more than five.
+- **Changed:** Pioneers can be reached (6 in Houses of level 2, one of level 3 with components).
+- **Save:** optional `masters`, optional `mark` of an item; older saves load without them.
+- **Not run at all.** `tiers_tests` is written and in the lists. The pace of a town with Settlers and better is new: older bot figures no longer hold.

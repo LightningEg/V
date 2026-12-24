@@ -3,6 +3,7 @@ extends RefCounted
 ## The hero wears one of each; a guard carries one gun. Every item wears with use. A worn-out item is never lost:
 ## it works at half strength (weapon) or not at all (armour, shoes) until it is repaired with goods.
 ## Bought with goods, or with coins for whatever is short. Figures: data/combat.json.
+const Content = preload("res://scripts/core/content.gd")
 const SLOTS := ["weapon", "armour", "shoes"]
 const TABLE := {"weapon": "weapons", "armour": "armour", "shoes": "shoes"}
 const MOST := 60
@@ -11,7 +12,7 @@ var sim:
 	get:
 		return _world_ref.get_ref() if _world_ref != null else null
 var cfg: Dictionary = {}
-## Item id -> {kind, wear} (wear counts up to the kind's figure).
+## Item id -> {kind, wear, mark?} (wear counts up to the kind's figure; mark 2 and 3 are better weapons).
 var items: Dictionary = {}
 ## Slot -> item id (0 = nothing).
 var worn := {"weapon": 0, "armour": 0, "shoes": 0}
@@ -53,19 +54,64 @@ func remove(id: int) -> void:
 func item_rule(id: int) -> Dictionary:
 	return rule(str(items[id]["kind"])) if items.has(id) else {}
 
+# --- marks (owner, 2026-12-24: a higher tier "unlocks something like a weapon") -----------------------------------
+func mark_of(id: int) -> int:
+	return int(items[id].get("mark", 1)) if items.has(id) else 1
+
+## "Rifle", "Rifle II", "Rifle III".
+func name_of(id: int) -> String:
+	return "%s %s" % [item_rule(id)["name"], "I".repeat(mark_of(id))] if mark_of(id) > 1 else str(item_rule(id).get("name", ""))
+
+## A figure of its mark: 1.0 for a plain one.
+func _of_mark(id: int, what: String) -> float:
+	return float(cfg["marks"][mark_of(id) - 2][what]) if mark_of(id) > 1 else 1.0
+
+## How many times the damage of a plain one, with the Engineer skills.
+func sharp(id: int) -> float:
+	return (_of_mark(id, "damage") + (sim.skills.power("e_marks") if mark_of(id) > 1 else 0.0)) * (1.0 + sim.skills.power("e_more"))
+
+## How much use it stands.
+func most_wear(id: int) -> int:
+	return int(float(item_rule(id)["wear"]) * _of_mark(id, "wear") * (1.0 + sim.skills.power("e_wear")))
+
+## What the next mark costs ({} = there is none).
+func improve_cost(id: int) -> Dictionary:
+	if not items.has(id) or slot_of(cfg, str(items[id]["kind"])) != "weapon" or mark_of(id) > cfg["marks"].size():
+		return {}
+	return cfg["marks"][mark_of(id) - 1]["cost"]
+
+## Who has to be Master of the Workshop for the next mark ("" = all is well).
+func improve_problem(id: int) -> String:
+	if improve_cost(id).is_empty():
+		return "It cannot get any better."
+	var need := str(cfg["marks"][mark_of(id) - 1].get("rank", sim.masters.cfg["from"]))
+	return "" if sim.masters.rank("workshop") >= Content.tier_rank(need) else "First: %s as Master of the Workshop." % need.capitalize().trim_suffix("s")
+
+func improve(id: int) -> Dictionary:
+	var why := improve_problem(id)
+	if why != "":
+		return {"ok": false, "reason": why}
+	if sim.guards.with_gun(id) != null and sim.guards.with_gun(id).stay != "":
+		return {"ok": false, "reason": "Their gun is their own."}
+	if not pay(improve_cost(id)):
+		return {"ok": false, "reason": "Not enough goods or coins."}
+	items[id]["mark"] = mark_of(id) + 1
+	items[id]["wear"] = 0
+	return {"ok": true, "reason": "%s ready." % name_of(id)}
+
 ## What is left, 0..1.
 func left(id: int) -> float:
-	return clampf(1.0 - float(items[id]["wear"]) / float(item_rule(id)["wear"]), 0.0, 1.0) if items.has(id) else 0.0
+	return clampf(1.0 - float(items[id]["wear"]) / float(most_wear(id)), 0.0, 1.0) if items.has(id) else 0.0
 
 func broken(id: int) -> bool:
-	return items.has(id) and int(items[id]["wear"]) >= int(item_rule(id)["wear"])
+	return items.has(id) and int(items[id]["wear"]) >= most_wear(id)
 
 func use(id: int, amount: int = 1) -> void:
 	if not items.has(id) or broken(id):
 		return
-	items[id]["wear"] = mini(int(item_rule(id)["wear"]), int(items[id]["wear"]) + amount)
+	items[id]["wear"] = mini(most_wear(id), int(items[id]["wear"]) + amount)
 	if broken(id):
-		sim.emit_event({"type": "item_broken", "item": id, "name": item_rule(id)["name"]})
+		sim.emit_event({"type": "item_broken", "item": id, "name": name_of(id)})
 
 # --- what the hero has on ---------------------------------------------------------------------------
 ## The weapon in hand (a rule of combat.json plus kind). A gun without ammo is a club.
@@ -84,8 +130,7 @@ func weapon_of(id: int) -> Dictionary:
 	out = r.duplicate()
 	out["kind"] = str(items[id]["kind"])
 	out["item"] = id
-	if broken(id):
-		out["damage"] = int(float(r["damage"]) * 0.5)
+	out["damage"] = roundi(float(r["damage"]) * sharp(id) * (0.5 if broken(id) else 1.0))
 	return out
 
 func block() -> float:
@@ -129,6 +174,8 @@ func buy(kind: String) -> Dictionary:
 	var r := rule(kind)
 	if r.is_empty():
 		return {"ok": false, "reason": "Unknown item."}
+	if r.has("master") and not sim.masters.gives(str(r["master"])):
+		return {"ok": false, "reason": "First: a Master of the %s." % str(r["master"]).capitalize()}
 	if items.size() >= MOST:
 		return {"ok": false, "reason": "No room for more items."}
 	if not pay(r["cost"]):
@@ -160,7 +207,7 @@ func repair(id: int) -> Dictionary:
 	if not pay(repair_cost(id)):
 		return {"ok": false, "reason": "Not enough goods or coins."}
 	items[id]["wear"] = 0
-	return {"ok": true, "reason": "%s repaired." % item_rule(id)["name"]}
+	return {"ok": true, "reason": "%s repaired." % name_of(id)}
 
 ## Put an item on the hero (guard 0) or into a guard's hands. Whoever had it takes what this one carried.
 func wear_item(id: int, guard_id: int = 0) -> Dictionary:
@@ -188,7 +235,7 @@ func wear_item(id: int, guard_id: int = 0) -> Dictionary:
 		to.gun = id
 	else:
 		worn[slot] = id
-	return {"ok": true, "reason": "%s in use." % item_rule(id)["name"]}
+	return {"ok": true, "reason": "%s in use." % name_of(id)}
 
 func take_off(slot: String) -> Dictionary:
 	if not slot in ["armour", "shoes"]:
@@ -205,7 +252,7 @@ static func valid_data(record: Variant, content: Dictionary) -> bool:
 		return false
 	for id in record["items"]:
 		var row: Variant = record["items"][id]
-		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0:
+		if not id is int or id < 1 or id >= int(record["next"]) or not row is Dictionary or not row.get("kind") is String or slot_of(content, row["kind"]) == "" or not row.get("wear") is int or int(row["wear"]) < 0 or not row.get("mark", 1) in [1, 2, 3]:
 			return false
 	for slot in SLOTS:
 		var id: Variant = record["worn"].get(slot)

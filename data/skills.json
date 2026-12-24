@@ -2,6 +2,7 @@
   "schema": 1,
   "coin_rate": 3,
   "coin_share": 0.5, "dearer": 1.05,
+  "branches": {"command": "settlers", "engineer": "engineers"},
   "perks": [
     {"id": "m_hands", "branch": "make", "tier": 1, "col": 0, "name": "Good hands", "icon": "hand", "text": "You work a machine like more people", "needs": [], "gains": [{"icon": "hand", "form": "times", "from": 1}], "was": 2, "levels": [
       {"gives": [1.5], "cost": {"planks": 6, "fuel": 2}},
@@ -241,6 +242,68 @@
       {"gives": [0.2], "cost": {"bricks": 147, "furniture": 41}},
       {"gives": [0.25], "cost": {"furniture": 52, "steel": 31, "bricks": 189}}
     ]},
-    {"id": "w_more", "branch": "town", "tier": 4, "col": 1.5, "name": "More room", "icon": "plus", "text": "HQ and every store hold more", "needs": ["w_beds", "w_heal"], "gains": [{"icon": "package", "form": "percent"}], "cost": {"bricks": 20, "furniture": 6, "metal": 10}, "endless": {"step": 0.05, "rate": 1.35}}
+    {"id": "w_more", "branch": "town", "tier": 4, "col": 1.5, "name": "More room", "icon": "plus", "text": "HQ and every store hold more", "needs": ["w_beds", "w_heal"], "gains": [{"icon": "package", "form": "percent"}], "cost": {"bricks": 20, "furniture": 6, "metal": 10}, "endless": {"step": 0.05, "rate": 1.35}},
+    {"id": "c_march", "branch": "command", "tier": 1, "col": 0, "name": "Quick march", "icon": "footprints", "text": "Squads walk faster", "needs": [], "gains": [{"icon": "footprints", "form": "percent"}], "levels": [
+      {"gives": [0.1], "cost": {"bread": 10, "cloth": 4}},
+      {"gives": [0.2], "cost": {"bread": 16, "clothes": 5}},
+      {"gives": [0.3], "cost": {"clothes": 14, "tools": 6}}
+    ]},
+    {"id": "c_squads", "branch": "command", "tier": 1, "col": 1, "name": "More squads", "icon": "flag", "text": "More squads at the same time", "needs": [], "gains": [{"icon": "flag", "form": "plus"}], "levels": [
+      {"gives": [1], "cost": {"planks": 14, "medicine": 6, "bread": 10}},
+      {"gives": [2], "cost": {"clothes": 16, "tools": 8}}
+    ]},
+    {"id": "c_food", "branch": "command", "tier": 1, "col": 2, "name": "Field kitchen", "icon": "soup", "text": "Squads need less food", "needs": [], "gains": [{"icon": "soup", "form": "less"}], "levels": [
+      {"gives": [0.25], "cost": {"food": 20, "fuel": 6}},
+      {"gives": [0.5], "cost": {"bread": 14, "cloth": 10}}
+    ]},
+    {"id": "c_size", "branch": "command", "tier": 2, "col": 0.5, "name": "Bigger squads", "icon": "users", "text": "More Guards in every squad", "needs": ["c_march", "c_squads"], "gains": [{"icon": "users", "form": "plus"}], "levels": [
+      {"gives": [1], "cost": {"bread": 20, "cloth": 10}},
+      {"gives": [2], "cost": {"clothes": 14, "medicine": 12}},
+      {"gives": [4], "cost": {"steel": 12, "clothes": 18}}
+    ]},
+    {"id": "c_scout", "branch": "command", "tier": 2, "col": 1.5, "name": "Long look", "icon": "search", "text": "Scouts see more land at once", "needs": ["c_squads", "c_food"], "gains": [{"icon": "search", "form": "percent"}], "levels": [
+      {"gives": [0.5], "cost": {"cloth": 10, "planks": 12}},
+      {"gives": [1], "cost": {"clothes": 10, "tools": 4}}
+    ]},
+    {"id": "c_stripes", "branch": "command", "tier": 3, "col": 1, "name": "Proud stripes", "icon": "award", "text": "Every stripe makes a Guard stronger", "needs": ["c_size", "c_scout"], "gains": [{"icon": "award", "form": "percent"}], "levels": [
+      {"gives": [0.03], "cost": {"medicine": 16, "cloth": 16}},
+      {"gives": [0.06], "cost": {"tools": 12, "clothes": 14}},
+      {"gives": [0.1], "cost": {"steel": 18, "components": 14}}
+    ]},
+    {"id": "c_more", "branch": "command", "tier": 4, "col": 1, "name": "Old hands", "icon": "swords", "text": "Guards hit harder away from home", "needs": ["c_stripes"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"clothes": 8, "medicine": 10, "bread": 20}, "endless": {"step": 0.04, "rate": 1.35}},
+    {"id": "e_wear", "branch": "engineer", "tier": 1, "col": 0, "name": "Good steel", "icon": "anvil", "text": "Weapons and clothes last longer", "needs": [], "gains": [{"icon": "anvil", "form": "percent"}], "levels": [
+      {"gives": [0.25], "cost": {"metal": 12, "tools": 4}},
+      {"gives": [0.5], "cost": {"steel": 8, "tools": 6}},
+      {"gives": [0.8], "cost": {"steel": 16, "components": 10}},
+      {"gives": [1.2], "cost": {"steel": 28, "components": 26}}
+    ]},
+    {"id": "e_walls", "branch": "engineer", "tier": 1, "col": 1, "name": "Thick walls", "icon": "brick-wall", "text": "Everything you build stands more", "needs": [], "gains": [{"icon": "brick-wall", "form": "percent"}], "levels": [
+      {"gives": [0.15], "cost": {"bricks": 24, "stone": 20}},
+      {"gives": [0.3], "cost": {"bricks": 50, "metal": 10}},
+      {"gives": [0.5], "cost": {"steel": 14, "bricks": 60}},
+      {"gives": [0.75], "cost": {"steel": 26, "bricks": 130}}
+    ]},
+    {"id": "e_range", "branch": "engineer", "tier": 1, "col": 2, "name": "Tall towers", "icon": "tower", "text": "Towers reach further", "needs": [], "gains": [{"icon": "target", "form": "percent"}], "levels": [
+      {"gives": [0.08], "cost": {"planks": 24, "metal": 10}},
+      {"gives": [0.15], "cost": {"tools": 10, "bricks": 32}},
+      {"gives": [0.22], "cost": {"steel": 14, "components": 12}},
+      {"gives": [0.3], "cost": {"components": 34, "steel": 20}}
+    ]},
+    {"id": "e_crack", "branch": "engineer", "tier": 2, "col": 0.5, "name": "Shell breaker", "icon": "gem", "text": "Shells stop less", "needs": ["e_wear", "e_walls"], "gains": [{"icon": "shield", "form": "less"}], "levels": [
+      {"gives": [0.2], "cost": {"metal": 16, "tools": 8}},
+      {"gives": [0.4], "cost": {"steel": 12, "components": 8}},
+      {"gives": [0.6], "cost": {"components": 24, "steel": 18}}
+    ]},
+    {"id": "e_mend", "branch": "engineer", "tier": 2, "col": 1.5, "name": "Quick repair", "icon": "wrench", "text": "Buildings mend faster after an attack", "needs": ["e_walls", "e_range"], "gains": [{"icon": "wrench", "form": "percent"}], "levels": [
+      {"gives": [0.5], "cost": {"planks": 30, "tools": 6}},
+      {"gives": [1], "cost": {"bricks": 44, "tools": 14}},
+      {"gives": [2], "cost": {"steel": 20, "furniture": 12}}
+    ]},
+    {"id": "e_marks", "branch": "engineer", "tier": 3, "col": 1, "name": "Fine weapons", "icon": "star", "text": "Better weapons get better still", "needs": ["e_crack", "e_mend"], "gains": [{"icon": "star", "form": "percent"}], "levels": [
+      {"gives": [0.08], "cost": {"steel": 14, "tools": 10}},
+      {"gives": [0.16], "cost": {"steel": 24, "components": 18}},
+      {"gives": [0.25], "cost": {"components": 50, "steel": 36}}
+    ]},
+    {"id": "e_more", "branch": "engineer", "tier": 4, "col": 1, "name": "Ever sharper", "icon": "sword", "text": "All weapons hit harder", "needs": ["e_marks"], "gains": [{"icon": "swords", "form": "percent"}], "cost": {"steel": 8, "components": 8}, "endless": {"step": 0.04, "rate": 1.35}}
   ]
 }

@@ -128,7 +128,7 @@ func refresh(sim, scale: float) -> void:
 		var kind: String = gear.items[id]["kind"]
 		if not gear.cfg["weapons"].has(kind) or (best.has(kind) and best[kind] == held) or sim.guards.with_gun(id) != null:
 			continue
-		if not best.has(kind) or id == held or gear.left(id) > gear.left(best[kind]):
+		if not best.has(kind) or id == held or [gear.mark_of(id), gear.left(id)] > [gear.mark_of(best[kind]), gear.left(best[kind])]:
 			best[kind] = id
 	var hand := str(gear.items[held]["kind"]) if held > 0 else ""
 	var rows: Array = []

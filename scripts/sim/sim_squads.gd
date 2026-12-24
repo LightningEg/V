@@ -79,7 +79,7 @@ func ready() -> Array:
 	return rows.map(func(row): return row[1])
 
 func most() -> int:
-	return mini(int(cfg["most"]), sim.roads.free_guards().size())
+	return mini(int(cfg["most"]) + int(sim.skills.power("c_size")), sim.roads.free_guards().size())
 
 ## [damage a second, health] of some Guards.
 func _power(crew: Array) -> Array:
@@ -129,8 +129,9 @@ func wanted(s: Vector2i) -> int:
 
 ## Food for the way: bread, or more plain food while the town bakes none.
 func price(many: int) -> Dictionary:
-	var bread := many * int(cfg["bread"])
-	return {"bread": bread} if sim.inventory.available("bread") >= bread else {"food": many * int(cfg["food"])}
+	var eats: float = float(many) * (1.0 - sim.skills.power("c_food"))
+	var bread := ceili(eats * float(cfg["bread"]) - 0.0001)
+	return {"bread": bread} if sim.inventory.available("bread") >= bread else {"food": ceili(eats * float(cfg["food"]) - 0.0001)}
 
 func problem(s: Vector2i, many: int) -> String:
 	if task_for(s) == "":
@@ -258,11 +259,46 @@ func goes_for(g, foe) -> bool:
 	var q := by_id(g.squad)
 	return not q.is_empty() and (q["state"] == "there" or _gap(foe.position, g.position) <= AT_HAND)
 
+## How fast they walk.
+func pace() -> float:
+	return 1.0 + sim.skills.power("c_march")
+
+## The Master of the Herb garden: once a trip somebody who falls is carried home instead of dying.
+func carried(g) -> bool:
+	var q := by_id(g.squad)
+	if q.is_empty() or q.get("kit", false) or not sim.masters.gives("herb_garden"):
+		return false
+	q["kit"] = true
+	q["members"].erase(g.id)
+	q["back"] = int(q.get("back", 0)) + 1
+	_let_go(g)
+	g.position = sim.guards.SPOT
+	return true
+
+## The Master of the Farm: they eat well on the way and heal.
+func _rations() -> void:
+	if sim.clock.ticks % 10 != 0 or not sim.masters.gives("farm"):
+		return
+	for q in squads:
+		if q["state"] != "there":
+			for g in members(q):
+				g.hp = mini(g.max_hp, g.hp + int(sim.masters.cfg["crafts"]["farm"]["heals"]))
+
+func _over(q: Dictionary) -> void:
+	squads.erase(q)
+	sim.emit_event({"type": "squad_home", "id": q["id"], "task": q["task"], "section": q["section"], "won": q["won"], "hurt": q["hurt"], "back": int(q.get("back", 0)), "crew": q["crew"]})
+
 func step(delta: float) -> void:
+	if squads.is_empty():
+		return
+	_rations()
 	for q in squads.duplicate():
 		q["time"] = float(q["time"]) + delta
 		var crew := members(q)
 		if crew.is_empty():
+			if int(q.get("back", 0)) > 0: # the last one was carried home
+				_over(q)
+				continue
 			squads.erase(q)
 			sim.emit_event({"type": "squad_lost", "id": q["id"], "task": q["task"], "section": q["section"]})
 			continue
@@ -301,7 +337,7 @@ func _arrive(q: Dictionary) -> void:
 	var s: Vector2i = q["section"]
 	match str(q["task"]):
 		"scout":
-			_look(Valley.section_center(s), float(cfg["scout_sees"]))
+			_look(Valley.section_center(s), float(cfg["scout_sees"]) * (1.0 + sim.skills.power("c_scout")))
 			q["won"] = true
 			_go_home(q, false)
 		"fetch":
@@ -332,8 +368,7 @@ func _step_home(q: Dictionary, crew: Array) -> void:
 			_let_go(g)
 			q["back"] = int(q.get("back", 0)) + 1
 	if q["members"].is_empty():
-		squads.erase(q)
-		sim.emit_event({"type": "squad_home", "id": q["id"], "task": q["task"], "section": q["section"], "won": q["won"], "hurt": q["hurt"], "back": int(q.get("back", 0)), "crew": q["crew"]})
+		_over(q)
 
 func _let_go(g) -> void:
 	g.squad = 0
@@ -381,7 +416,7 @@ func snapshot() -> Dictionary:
 	if squads.is_empty() and next_id == 1:
 		return {}
 	return {"next": next_id, "squads": squads.map(func(q): return {"id": q["id"], "task": q["task"], "section": q["section"], "state": q["state"], "members": q["members"].duplicate(), "crew": q["crew"],
-		"full": q["full"], "goal": q["goal"], "time": q["time"], "won": q["won"], "hurt": q["hurt"], "back": int(q.get("back", 0))})}
+		"full": q["full"], "goal": q["goal"], "time": q["time"], "won": q["won"], "hurt": q["hurt"], "back": int(q.get("back", 0)), "kit": q.get("kit", false)})}
 
 ## `nests`: the sections that have one.
 static func valid_data(record: Variant, guard_ids: Array, nests: Array) -> bool:
@@ -401,7 +436,7 @@ static func valid_data(record: Variant, guard_ids: Array, nests: Array) -> bool:
 			return false
 		if (q["state"] == "there") and (q["task"] != "clear" or not nests.has(q["section"])):
 			return false
-		if not q.get("won") is bool or not q.get("hurt") is bool or not ["crew", "full", "back"].all(func(key): return q.get(key) is int and q[key] >= 0 and q[key] < 1000000):
+		if not q.get("won") is bool or not q.get("kit", false) is bool or not q.get("hurt") is bool or not ["crew", "full", "back"].all(func(key): return q.get(key) is int and q[key] >= 0 and q[key] < 1000000):
 			return false
 		if not q.get("members") is Array or q["members"].is_empty() or q["members"].size() > int(q["crew"]):
 			return false
