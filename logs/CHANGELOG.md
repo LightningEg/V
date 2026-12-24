@@ -1132,3 +1132,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - Help topics are a few words a line. The line over the stick is "Sawmill · 45%". Settings have pictures.
 - **Tests changed with the rule:** `stage2_map_tests` (names of the bottom buttons are tooltips), `friendly_ui_tests` ("?" opens the page instead of the fold-out).
 - **Evidence (desktop, headless and software GL):** all 79 suites of the quick gate ran; it stays red as on `main`, nothing fails that does not fail there (two "idle" lines of `look_tests` come and go on `main` too). Rendered portrait check 121 of 121. Pictures of the screens looked at. No phone.
+
+## 2026-12-24 — Gameplan: the road to the second city (branch `claude/happy-allen-v36z43`, docs and one probe)
+- **Owner:** notes on destination, troops, tiers and fights, "polish this gameplan" (quotes in logs/18 §9). No rule, number or screen of the game changed.
+- **New:** [18_ROAD_TO_THE_SECOND_CITY.md](18_ROAD_TO_THE_SECOND_CITY.md), a proposal; `tests/audit/kite_probe.gd`, a measurement that is not part of the gate.
+- **Measured (desktop, headless, Godot 4.4.1, 4 fights of at most 60 s for each row, starting machete):** a hero who circles and never reacts takes no damage from any kind of infected or from the bosses Crusher and Spewer, 2 from the Rammer, 42 from the Brood mother, and kills each boss in 25 to 43 s. With lunging blows, aim ahead of the hero and wider rings, tried in a scratch copy only, circling costs 546 against the Crusher, and stepping away 0.2 s after a warning costs 0. All rows in logs/18 §3.
+- **Not known:** how it feels to a person on a phone; the bot reacts faster than people do. Numbers for the boss, tiers and the second city are reckoned, not played.
+- **Not run:** suites and gate (no runtime change). `foes_tests` ran once in the scratch copy to check the setup: 27/27.

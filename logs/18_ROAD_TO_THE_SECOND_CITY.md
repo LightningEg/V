@@ -1,0 +1,203 @@
+# 18 · The road to the second city: gameplan (2026-12-24)
+
+**A proposal. Nothing here is built.** Written from the owner's notes of 2026-12-24 (§9) and from `main` at `da08789`. Numbers marked *start* are first guesses, to be tuned in play.
+
+## 1. The game in one line
+**Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
+
+```
+ homes ──► SETTLERS ──► Command skills ──► squads clear the rim ──► steel, components
+                                                                        │
+ PIONEERS ◄── pass opens ◄── THE WARDEN ◄── heavy weapons + squad ◄── ENGINEERS
+    │
+    └──► found the second city ──► powder ──► blast weapons + Powder skills ──► the next boss
+```
+
+Every arrow gives something new to *do*, not only a bigger number. Nobody is told to walk this road: a player may stay in the valley for ever (free play stays).
+
+## 2. What the game does today
+| Finding | Evidence |
+|---|---|
+| **Walking in circles beats everything.** With the first weapon, without ever reacting to a warning, the hero takes no damage from 10 of the 12 kinds of infected, the bosses Crusher and Spewer among them | §3, measured |
+| **A boss falls to the first weapon** in 25 to 43 seconds | §3, measured |
+| **Better weapons are hardly better.** Damage per second on one enemy: machete 22, spear 23, rifle 25, hammer 28, long rifle 32 (shotgun 16, but on many) | `data/combat.json`: damage / (windup + recover) |
+| **Troops cannot be sent.** All Guards share one order, Defend or Follow me. The five trips beyond the valley are decided by adding up strength; nobody sees a fight | `sim_guards.gd`, `sim_trips.gd` |
+| **Tiers give nearly nothing.** Engineers bring a second newcomer a day, a bigger HQ store and a new HQ look. Every person may do every job. Pioneers cannot be reached: they need a radio blueprint that does not exist | `sim_growth.gd`, `sim_station.eligible`, `sim_housing.update_settlement_tier` |
+| **An old army and frontier lie hidden in the code**, with fights decided by dice | `sim_army.gd`, `sim_expeditions.gd`, `sim_frontier.gd` |
+
+## 3. Fighting: make the player move with a purpose
+**Build this first.** No boss can guard a city while circling beats it.
+
+### Why circling works
+An enemy stands still for its whole blow. It aims at where the hero *was*. The hero walks 4.4 m/s, 3.1 while striking; all but the Runner are slower than that. So every blow lands behind him. The Crusher is harder because its ring is around itself: that is the kind to have more of.
+
+### Two rules that fix it (tried in a scratch copy, not in the game)
+1. **Lunge:** a melee enemy starts its blow a step earlier and jumps that step at the end (1 to 2 m).
+2. **Lead:** spits and charges aim at where you are going. Changing direction beats them.
+
+The rings also grew: Crusher 2.6 to 3.6 m (wider than the machete reaches), Spitter 1.1 to 1.6, Spewer 1.4 to 1.9, Rammer 1.15 to 1.5.
+
+Damage taken in one fight (the hero has 100 health; average of 4 fights of at most 60 s, starting machete):
+
+| Against | Circling, today | Circling, new rules | Reading the warnings, new rules |
+|---|---|---|---|
+| Brute | 0 | 144 | 0 |
+| Shield bearer | 0 | 48 | 0 |
+| Crusher | 0 | 546 | 0 |
+| Spewer | 0 | 60 | 0 |
+| Rammer | 2 | 169 | 28 |
+| Brood mother | 42 | 547 | 42 |
+| 3 Walkers + 3 Runners | 0 | 54 | 21 |
+| 8 mixed | 18 | 88 | 43 |
+| 7 mixed + Crusher | 60 | 699 | 28 |
+
+*Desktop, simulation only.* "Reading" is a bot that steps away 0.2 s after a warning begins; a person on a phone is slower, so warnings may need to be longer. The Runner hit both alike (12): its jump was too long and becomes shorter. The reader stayed alive but did not finish the Crusher within 60 s, alone or with a group: there is too little time to strike between two rings, so that needs tuning. Probe: `tests/audit/kite_probe.gd`.
+
+### Each enemy asks for a different move
+| Enemy | What it does | What you do |
+|---|---|---|
+| Walker, Brute *(changed)* | Lunges | Step back |
+| Runner *(changed)* | Faster than you, short jump | Turn and hit it |
+| Spitter *(changed)* | Aims ahead and leaves a puddle for 4 s | Change direction, lose that ground |
+| Shield bearer | Stops blows from the front | Get behind it, or hit it hard |
+| **Stomper** *(new)* | A small Crusher: a ring around itself | Get out, then back in |
+| **Leaper** *(new)* | Jumps onto where you are heading | Turn round |
+| **Hooker** *(new)* | A line on the ground, then drags you into the crowd | Step sideways |
+
+- **Small packs instead of a random mix:** Hooker + Stomper, Bearer + Spitter, Howler + Runners. Waves stay unannounced.
+- **Bosses get two or three attacks in turn.** The Crusher adds an outer ring, so sometimes the safe place is close to it.
+- **At most three strike the hero at once**, so a phone screen stays readable.
+- **Guards learn to leave rings.** Without this the new blows would wipe out squads.
+- **No dodge button for now.** Walking alone was enough in the test. Add one only if play on the phone asks for it.
+
+### Weapons that matter
+Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(start)*. Marks come from Engineers and Pioneers (§5), not from a drop. Heavy blows (hammer, shotgun, long rifle, cannon tower) also **crack shells** (§6).
+
+**Done when:** blind circling costs at least half the hero's health against every boss and against groups of six or more; the reading bot loses less than half against the same ones; the owner finds it harder but fair on the phone.
+
+## 4. Troops: send a squad
+**Tap a land on the Map, tap Send, choose who goes.** What they do follows from what is there:
+
+| There is | The squad | Brings back |
+|---|---|---|
+| Unseen land | **Scouts** it and its neighbours | What lies there, how strong the nest is |
+| A nest | **Clears** it | Steel, metal, components; the land can be claimed |
+| A special place | **Fetches** what is there | The find |
+| A trade road | **Guards** it (exists today) | Open trade |
+| The Warden | **Fights beside you** | The pass |
+| A place beyond the valley | The five trips of today, on the same card | Machine parts |
+
+- **They really walk and really fight,** with the same rules as beside the hero. You can watch, join in or stay at home.
+- **Before you send:** Safe, Risky or Too strong, and what it costs. The word comes from what a scout saw; without one it says Unknown.
+- **On the way:** a small picture on the Map with their health, and one button: Come home. They turn back by themselves at a third of their health.
+- **It costs** rations (bread) and ammo, so the farm and the ammo bench feed the army.
+- **Stakes:** outside, a Guard can die for good (rule of today). One who comes back from fights earns up to three stripes, +10 % health and damage each *(start)*. Who defends the town while they are gone is your choice.
+- **Size:** 12 Guards as today. One squad at first, up to three with Command skills.
+
+**In code:** Guards who keep a road already have an order of their own (`g.road`); a squad order follows that pattern, and a nest wakes for whoever is sent to it. The hidden army with its dice fights is taken out, so there is one kind of soldier.
+
+**Done when:** a squad of four clears a near nest while the hero stays at home; "Safe" loses nobody in 9 of 10 tries; a save in the middle of a mission goes on the same.
+
+## 5. People: what each tier gives you
+Four things each time: **stronger hands, a new branch or access, a post only they can hold, and something new to want.**
+
+| Tier | Their home wants | Work | Opens | Only they can |
+|---|---|---|---|---|
+| **Survivors** | Food | 1x | The town of today | – |
+| **Settlers** | + water, House | 1.25x | **Command** skills: second and third squad, scouting, stripes | Lead a scouting post: nests near it show their strength |
+| **Engineers** | + tools, medicine, clothes | 1.6x | **Engineering** skills: weapon mark II, shell-cracking rounds, stronger towers | Be **Master** of one kind of building |
+| **Pioneers** | + components, furniture | 2x | Weapon mark III, and the way through the pass | **Found the second city** |
+
+*Work factors are a start. Shortage never takes a tier away (rule of today).*
+
+**Masters** fit "10 or 15 people and specialise them": one Engineer looks after all buildings of a kind. They work faster, and he adds one thing nobody else can make:
+
+| Master of | Adds |
+|---|---|
+| Workshop | Weapons of mark II, with a Pioneer mark III |
+| Ammo bench | Rounds that crack shells |
+| Smelter | Hard plates: the best armour |
+| Farm | Field rations: a squad heals between two fights |
+| Herb garden | Field kits: a Guard who falls outside is carried home, once per trip |
+
+You will have more kinds of buildings than Engineers. That is the choice.
+
+**Tiers open only new things.** No building, skill or good of today gets locked.
+
+**Done when:** the player can say in one sentence why they want the next tier; a town of 15 people reaches Engineers and Pioneers.
+
+## 6. The Warden: the boss at the pass
+Stands at the far edge of the valley from the first minute, on the Map with four skulls. It never comes to the town. You can walk up early, and you will lose.
+
+**Hard without weapons and a team, but never locked** *(all numbers start)*:
+
+| Its trick | What it asks for |
+|---|---|
+| **A shell** lets one fifth of the damage through. Three heavy blows or cracking rounds break it for 12 s; then it grows again | **Weapons** |
+| **Heals 15 health a second** while the shell is whole | Machete through the shell: 22 x 0.2 = 4 a second. The first weapon can never win |
+| **Two holes** left and right let out Runners and Stompers until somebody stands on them | **A team:** one squad on each side |
+| **Rings, a charge and hooks in turn**, faster below a third of its health | **Moving well** (§3) |
+| **Gets all its health back** when everybody has left | One good try, no wearing down over days |
+
+6,000 health. A hero with a mark II weapon and six good Guards should need two to three minutes. First win at about 60 to 90 minutes of a run.
+
+**What you get:** the pass opens. Bosses of the waves still give no prizes (owner, 2026-12-23); only a boss at a pass opens something.
+
+**Done when:** the machete alone never wins; a bot with mark II and six Guards wins at least 7 of 10; without Guards at most 1 of 10.
+
+## 7. The second city: Saltmarsh
+**Three Pioneers and a cart of goods go through the pass and found a harbour town.** A new map, the same building rules, a different problem:
+
+| | The valley | Saltmarsh |
+|---|---|---|
+| Has plenty of | Wood, scrap, food | **Sulphur**, stone, water |
+| Lacks | Sulphur | Scrap, and nearly all wood |
+| Makes | Planks, steel, tools, clothes | **Powder** |
+| Needs from the other | Powder | Steel, planks, clothes |
+
+**Powder is what the expansion is for:**
+- **Weapons:** a grenade launcher, mines, and a mortar tower for both cities.
+- **A sixth skill branch, Powder:** bigger blasts, burning ground, breaking nests from outside.
+- Without powder nobody beats the boss of the next pass.
+
+**Convoys** carry goods both ways through the pass. You set what goes and how much stays, as in Trade today. Guards can ride along.
+
+**You play one city at a time.** The other one goes on by its books: it makes and uses what it did on average over its last three days, never more than its stores hold, and only while the game is open. It is not attacked while you are away, and it does not grow. Two whole towns at once would double the work of the phone, and nobody can watch both.
+
+*This bends one rule:* goods are carried by people you can see. In the city you are not in, they are counted. It needs the owner's yes (§10).
+
+**Later, the same pattern once more:** a pass, a boss, one land with one good of its own, one kind of weapon, one skill branch. For example the Heights: copper, power, machines without fuel. Not planned in detail before Saltmarsh is fun.
+
+**Done when:** both cities need each other for 30 minutes of play; goods are never lost or made up between them; a save holds both; the frame time is that of one city.
+
+## 8. Order of work
+Each step can be played on its own. The next one starts after the owner has played it.
+
+| Step | What | Why here |
+|---|---|---|
+| **1. The fight** | Lunge, lead, puddles, Guards leave rings; then Stomper, Leaper, Hooker, packs | Everything later rests on it. Smallest step, felt at once |
+| **2. Squads** | Send, scout, clear, come home; stripes; the old army goes | Gives the rim a purpose and trains the team |
+| **3. Tiers** | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
+| **4. The Warden** | The boss and the pass. Until step 5 it opens a safe rich land behind the pass | Puts 1, 2 and 3 to the test together |
+| **5. Saltmarsh** | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
+
+**Biggest risks**
+- **The phone.** No speed has been measured on one. Step 1 changes how much happens in a fight, so measure it there.
+- **Tests.** The gate is red on `main` and testing was put off to the end. Each step adds rules on top. Bring it back to green before step 5 at the latest, because that step changes saves.
+- **Screens.** Squads, tiers and convoys all want buttons. Rule: no new button at the bottom. Squads live on the Map, tiers and Masters in People, convoys in Trade.
+
+**Left out on purpose:** decorations (owner); prizes from wave bosses (owner); unlocks from run to run, events with choices and music, which were in the review and got no answer. They can come later without changing this plan.
+
+## 9. The owner's words (2026-12-24)
+> "for destination, you can unlock weapons, or another city like anno 1800, getting stronger allows me to expand, but the other expansion needs to unlock something like a weapon or a skill branch"
+> "I need to develop the mechanism of sending troops out for exploration or clearing"
+> "the people point is good, what does each tier do for me? better people mean faster production but what also? maybe they give me something or access to something like a skill branch"
+> "I dont care about decorations now"
+> "I like having a boss that is very hard to defeat early without good weapons and a team that unlocks a new city"
+> "currently I can run circles around the enemies and space them, i only struggled with the boss that dead aoe dmg around him, so maybe more enemies where they force you to manuever"
+
+Chosen by the assistant, open for change: all names and numbers, Masters, the tricks of the Warden, Saltmarsh and powder, the order of work.
+
+## 10. Questions for the owner
+1. **The city you are not in:** does it run by its books, safe and without growing (recommended), or do both run for real?
+2. **Step 1:** may the fight be built now, as in §3?
