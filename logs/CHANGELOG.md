@@ -1095,3 +1095,12 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Measured (staged town, 45 buildings, stores kept full, 10 game minutes, desktop headless):** share of the time a machine lacked something that was in store: 79 % and 71 % before (20 and 30 people), 26 % and 20 % now; longest wait 600 s before, about 220 and 160 s now. A simulation step is no slower (average 3.6 ms, 4.3 before, same machine).
 - **Evidence:** scripts parse; one bot run of 12 minutes without a script error; save in the middle of an upgrade, load, finish: both Sawmills and their machines at level 2, two Wells of level 3 and 1 both at 3; card and People page looked at.
 - **Not run (owner: testing at the end):** suites and gate. Suites that raise single buildings, pin prices of second copies or demolition refunds will need new numbers. No regression checks for this yet.
+
+## 2026-12-24 — Few strong people (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** "I dont need 50 people to run a big city ... 2 with 50 at max level"; "Machines can run themselves ... 10 or 15 people and specialise them moving them from one to another".
+- **Every machine runs alone from level 1**, slowly (half a Maker); before only the Sawmill did.
+- **Job levels** on the People page: one level for everybody who does a job, up to six. Gatherers (skill `g_crew`, now without a skill before it and cheaper; carry 8 to 50, up to 3 times the pace), Haulers (`w_haul`, 8 to 50), Makers (new `m_crew`, one works like up to 5), Traders (`t_pack`, up to 42 more). A tap on "L1" opens gain and price. The first three are no longer in the skill tree; a learned `g_crew` keeps its level. They count towards "every level makes the others dearer".
+- **Beds get dear:** every further home costs 1.35 times the last. No hard limit.
+- **People page:** jobs first; Balance and Auto jobs below them.
+- **Evidence:** scripts parse; the page was used once (a Hauler level bought, load 12 to 18 with the person's trait); two bot runs of 12 minutes without a script error: 12 people at ten minutes as before.
+- **Not known:** whether 10 to 15 people really carry a large town late in a run; the bot runs end at 12 minutes. Suites and gate not run (`orders_skills_tests` uses `g_crew` as a late skill).

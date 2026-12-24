@@ -324,7 +324,7 @@ func _static_use_per_day(good: String) -> float:
 	for station in _eaters().get(good, []):
 		if _idle_line(station, good):
 			continue
-		var running := float(mini(int(crew.get(station.machine(), 0)), int(station.spots)))
+		var running: float = float(mini(int(crew.get(station.machine(), 0)), int(station.spots))) * station.hands
 		if station.own_rate() > 0.0 and not limit_reached(station):
 			running += station.own_rate()
 		if running > 0.0 and float(station.work_seconds) > 0.0:

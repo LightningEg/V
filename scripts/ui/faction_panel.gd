@@ -71,9 +71,6 @@ func _ready() -> void:
 	# People (owner, 2026-12-22: simpler menus): how many you are, Balance, Hire, and a line per job with − and +.
 	# Everything else (who is who, pins, stock targets) waits behind More.
 	content=Kit.column(scroll,8)
-	var actions:=Kit.row(content)
-	balance_button=Kit.button(actions,"Balance for me",func():command.emit("balance",-1,"",1),true)
-	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
 	var header:=Kit.row(content)
 	Kit.picture(header,Kit.texture("users"),24)
 	summary=Kit.label(header,"",18,Kit.TITLE)
@@ -85,6 +82,9 @@ func _ready() -> void:
 	feedback=Kit.label(content,"",15,Kit.QUIET,true)
 	for role in JOB_ROWS:
 		_build_job_row(content,role)
+	var actions:=Kit.row(content)
+	balance_button=Kit.button(actions,"Balance for me",func():command.emit("balance",-1,"",1))
+	auto_jobs_button=Kit.button(actions,"Auto jobs: off",func():command.emit("auto_jobs",-1,"",1))
 	# What is carried first. The highest row always wins, near or far.
 	order_toggle=Kit.button(content,"Carried first ▾",func():
 		order_rows.visible=not order_rows.visible
@@ -171,6 +171,52 @@ func _show_order(order: Array) -> void:
 		up.name="Up_"+what
 		up.disabled=i==0
 
+const SkillsPanel = preload("res://scripts/ui/skills_panel.gd")
+signal learn(id: String)
+var _level_open:=""
+var _level_key:=""
+func _show_levels(levels: Dictionary) -> void:
+	var key:=str(levels.keys().map(func(job): return [levels[job]["level"],levels[job]["block"],levels[job]["have"],levels[job]["cost"]]))+_level_open
+	if key==_level_key:
+		return
+	_level_key=key
+	for job in levels:
+		var p: Dictionary=levels[job]
+		var row: Dictionary=job_rows[job]
+		var ready: bool=not p["done"] and p["block"]==""
+		row["level"].text="L%d%s" % [int(p["level"])+1," ▲" if ready else ""]
+		row["level"].tooltip_text=str(p["text"])
+		Kit.clear(row["next"])
+		row["next"].visible=_level_open==job
+		if _level_open!=job:
+			continue
+		Kit.label(row["next"],str(p["text"]),16,Kit.QUIET)
+		var gains:=Kit.flow(row["next"],18)
+		for g in p["gains"]:
+			var one:=Kit.row(gains,6)
+			Kit.picture(one,SkillsPanel.art(g["icon"]),22)
+			Kit.label(one,_written(g,g["now"]),17,Kit.QUIET)
+			if not p["done"]:
+				Kit.label(one,"→ "+_written(g,g["next"]),18,Kit.GOOD)
+		if p["done"]:
+			continue
+		var pay:=Kit.row(row["next"],10)
+		var price:=Kit.flow(pay,10)
+		price.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		for good in p["cost"]:
+			var have:=int(p["have"].get(good,0))
+			var need:=int(p["cost"][good])
+			Kit.amount(price,Kit.good_texture(good),str(need) if have>=need else "%d/%d" % [have,need],Kit.TEXT if have>=need else Kit.WARN,17,26).tooltip_text=Kit.words(good)
+		if int(p["coins"])>0 and not p["short"]:
+			Kit.amount(price,Kit.texture("coins"),str(int(p["coins"])),Kit.TITLE,17,24)
+		var go:=Kit.button(pay,"Level %d" % (int(p["level"])+2),func(): learn.emit(str(p["id"])),true,null,120)
+		go.name="Raise_"+str(job)
+		go.disabled=not ready
+
+## What one person carries, in units; everything else as in the Skills tree.
+func _written(g: Dictionary,value: float) -> String:
+	return str(8+int(value)) if g["form"]=="plus" else SkillsPanel.written(g["form"],value)
+
 ## One job row: picture, name, the one thing that holds it back (if any), and − count +.
 func _build_job_row(column: VBoxContainer, role: String) -> void:
 	var holder:=Kit.row(column,10)
@@ -193,18 +239,30 @@ func _build_job_row(column: VBoxContainer, role: String) -> void:
 		line.clip_text=true
 		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.custom_minimum_size.x=60
+	# The level of a job counts for everybody who does it. A tap opens the price of the next one.
+	var level:=_button(holder,"",func():
+		_level_open="" if _level_open==role else role
+		_level_key="")
+	level.name="Level_"+role
+	level.add_theme_color_override("font_color",Kit.TITLE)
+	level.custom_minimum_size=Vector2(64,52)
+	level.size_flags_horizontal=Control.SIZE_SHRINK_END
+	var next:=Kit.column(column,6)
+	next.hide()
 	var minus:=_button(holder,"−",func():command.emit("role_delta",-1,role,1))
 	var count_label:=Kit.label(holder,"0",22)
 	count_label.custom_minimum_size.x=34
 	count_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var plus:=_button(holder,"+",func():command.emit("role_delta",1,role,1))
 	for b in [minus,plus]:
-		b.custom_minimum_size=Vector2(64,52)
+		b.custom_minimum_size=Vector2(56,52)
 		b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	role_counts[role]=count_label
-	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art}
+	job_rows[role]={"root":holder,"name":name_label,"pinned":pinned_label,"minus":minus,"plus":plus,"help":help,"status":status,"status_art":status_art,"level":level,"next":next}
 	if role=="unassigned":
 		# Unassigned is whoever is left: no buttons, but keep the space so the counts line up.
+		level.modulate=Color(1,1,1,0)
+		level.disabled=true
 		minus.modulate=Color(1,1,1,0)
 		plus.modulate=Color(1,1,1,0)
 		minus.disabled=true
@@ -288,6 +346,7 @@ func refresh(economy, workers: Array, can_manage: bool, _town=null, _unused: boo
 	hire_hint.text=str(_blocker.get("text","")).get_slice(": ",1) if str(_blocker.get("act",""))=="build" else str(_blocker.get("text",""))
 	hire_hint.text=hire_hint.text.left(1).to_upper()+hire_hint.text.substr(1)
 	hire_hint.visible=not _blocker.is_empty()
+	_show_levels(jobs.get("levels",{}))
 	var reasons:=_reasons_now(workers)
 	for role in job_rows:
 		var row: Dictionary=job_rows[role]

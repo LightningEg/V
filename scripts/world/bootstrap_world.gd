@@ -461,6 +461,7 @@ func _ready() -> void:
 	add_child(faction_panel)
 	faction_panel.command.connect(faction_command)
 	faction_panel.focus.connect(_facts_focus)
+	faction_panel.learn.connect(func(id: String): world_skills.skills_command({"cmd":"skills","action":"learn","id":id}))
 	faction_panel.open_homes.connect(func():
 		set_management(true, "build")
 		strategy_panel._show_view("homes"))

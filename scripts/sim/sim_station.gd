@@ -121,6 +121,9 @@ func set_skills(self_starters: float, big_works: float, careful_work: int, fine_
 	pace = town_pace
 	_refresh_auto()
 
+## Each Maker counts as this many (the Maker levels of the People page).
+var hands := 1.0
+
 func _refresh_auto() -> void:
 	auto_rate = base_auto
 	if can_run_alone:
@@ -283,7 +286,7 @@ func output_fits() -> bool:
 ## work (`season` slows a self-running farm the way it slows its people). `treats`: what good homes add, also when
 ## every spot is taken.
 func step(dt: float, operators: float, hero: float = 0.0, season: float = 1.0, treats: float = 0.0) -> void:
-	var active := minf(operators, float(spots)) + treats + own_rate() * season + hero
+	var active := minf(operators, float(spots)) * hands + treats + own_rate() * season + hero
 	if active <= 0.0 and not paused:
 		state = "no_operator"
 	elif at_limit or paused:

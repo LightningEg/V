@@ -85,7 +85,7 @@ func _learn(sim) -> void:
 	var best := {}
 	var target := {}
 	for branch in BRANCHES:
-		for perk in sim.skills.view(branch)["perks"]:
+		for perk in sim.skills.view(branch)["perks"] + (sim.skills.job_levels().values() if branch == "make" else []):
 			if perk["done"]: # else "cost" and "block" are those of its next level
 				continue
 			if perk["block"] == "" and _before(sim, perk, best):

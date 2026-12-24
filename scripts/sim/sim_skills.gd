@@ -274,16 +274,29 @@ func _words(id: String, block: String) -> String:
 			return "Not enough"
 	return ""
 
+## JOB LEVELS (owner, 2026-12-24: "instead of 10 people with 10 items we make them 2 with 50"): one skill for each job
+## counts for everybody who does it. They are bought on the People page; the tree shows only the Traders' one, because
+## other skills hang on it.
+const JOBS := {"gatherer": "g_crew", "hauler": "w_haul", "maker": "m_crew", "trader": "t_pack"}
+func _on_people(id: String) -> bool:
+	return _defs[id].has("job") and id != "t_pack"
+
+func job_levels() -> Dictionary:
+	var out := {}
+	for job in JOBS:
+		out[job] = _perk_view(JOBS[job])
+	return out
+
 ## A skill of this branch, or a level of one, could be bought now.
 func can_learn_any(branch: String) -> bool:
-	return _defs.keys().any(func(id): return _defs[id]["branch"] == branch and not finished(id) and problem(id) == "")
+	return _defs.keys().any(func(id): return _defs[id]["branch"] == branch and not _on_people(id) and not finished(id) and problem(id) == "")
 
 ## How much of a branch is learned, 0..1 (the endless one counts as a skill with one level).
 func progress(branch: String) -> float:
 	var got := 0
 	var all := 0
 	for id in _defs:
-		if _defs[id]["branch"] == branch:
+		if _defs[id]["branch"] == branch and not _on_people(id):
 			all += maxi(1, last_level(id))
 			got += mini(level(id), maxi(1, last_level(id)))
 	return float(got) / maxi(1, all)
@@ -324,6 +337,7 @@ func _apply() -> void:
 ## One machine as the skills make it. Also called for every newly built one.
 func fit(station) -> void:
 	station.set_skills(power("m_early"), power("m_mass"), int(power("m_care")), int(power("m_fine")), machine_pace(not station.alone.is_empty()))
+	station.hands = maxf(1.0, power("m_crew"))
 	var wanted: String = station.recipe_id
 	if recipe_replaced(wanted):
 		wanted = _better[wanted]
@@ -366,7 +380,7 @@ func find(kind: String, before: int, after: int) -> void:
 func view(branch: String) -> Dictionary:
 	var list: Array = []
 	for id in _defs:
-		if _defs[id]["branch"] == branch:
+		if _defs[id]["branch"] == branch and not _on_people(id):
 			list.append(_perk_view(id))
 	return {"coins": int(sim.neighbors.coins), "perks": list, "dearer": dearer()}
 

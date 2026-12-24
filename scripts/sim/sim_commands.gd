@@ -983,11 +983,11 @@ static func gatherers_needed(sim, saving: bool) -> int:
 ## (workers.work_seconds, as SimWorker gathers).
 static func gather_yield(sim, kind: String) -> float:
 	var cfg: Dictionary = sim.config
-	var cargo := float(cfg["workers"]["cargo"])
+	var cargo: float = float(cfg["workers"]["cargo"]) + sim.skills.power("g_crew", 1)
 	var distance: float = sim.fields.nearest_gatherable_distance(kind, sim.settlement.HQ)
 	if distance == INF:
 		return 1.0e9
-	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"]) / sim.skills.gather_pace()
+	var trip: float = 2.0 * distance / float(cfg["workers"]["speed"]) + cargo * float(cfg["workers"]["work_seconds"]) / (sim.skills.gather_pace() * (1.0 + sim.skills.power("g_crew")))
 	return cargo * float(cfg["clock"]["day_seconds"]) / maxf(1.0, trip)
 
 

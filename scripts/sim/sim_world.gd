@@ -999,7 +999,7 @@ func jobs_snapshot() -> Dictionary:
 	var camp_info: Dictionary = job_board.camps()
 	for id in camp_info:
 		targets.append(id)
-	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "guards": guards.snapshot_view()}
+	return {"counts": job_counts(), "capacity": job_capacity(), "pins": job_pins(), "activity": jobs_activity(), "pin_targets": targets, "hire_blocker": Growth.hire_blocker(self), "levels": skills.job_levels(), "guards": guards.snapshot_view()}
 
 ## A building falls in an attack: what it held and all work on it is lost, and a plan for the same one stays.
 ## Returns the goods lost. Same order as a demolition (sim_commands), without refund and without conditions.
