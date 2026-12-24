@@ -426,6 +426,8 @@ func load_of(worker) -> int:
 	var total: int = worker.pack + int(trait_effect(worker, "carry"))
 	if sim.skills.has("g_crew") and Roles.job_of(worker.requested_role) == "gatherer":
 		total += int(sim.skills.power("g_crew", 1))
+	if sim.skills.has("w_haul") and Roles.job_of(worker.requested_role) == "hauler":
+		total += int(sim.skills.power("w_haul"))
 	return total
 
 ## Strong: +4 carry; Quick: +10% speed (static, applied here).

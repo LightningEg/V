@@ -2,7 +2,7 @@ extends RefCounted
 ## Buildings drawn in code (2026-12-22, owner: "beautify the plain buildings"): every kind without a model file has
 ## its own small script in scripts/view/look/buildings/<kind>.gd. Original low-poly work, view only.
 ##
-## CONTRACT of a building script (see buildings/bakery.gd):
+## CONTRACT of a building script (see buildings/house.gd):
 ##   static func build(k: MeshKit, glow: MeshKit, panes: MeshKit, level: int, size: Vector2) -> Dictionary
 ## Space: metres, origin on the ground at the middle of the plot, FRONT (door, where people arrive) toward +Z,
 ## `size` = plot width (x) and depth (z). Stay inside it (roofs may overhang 0.15).
@@ -19,13 +19,13 @@ extends RefCounted
 ##   "gun": {"kit": MeshKit, "at": Vector3 pivot, "long": metres to the muzzle} (optional; shoots toward its +Z and is
 ##   turned by world_combat.gd), "nozzle": height where flames start, "stand": where a shooter stands (optional),
 ##   "flag": Vector3 where the pennants of levels 4 and 5 are planted (optional)}.
+const Baked := preload("res://scripts/view/baked.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const TownLook := preload("res://scripts/view/look/town_look.gd")
 const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Bastion := preload("res://scripts/view/look/buildings/bastion.gd")
 ## Loaded with the game: reading a script takes 5-20 ms, too long for a building that appears during play.
 const SCRIPTS := {
-	"bakery": preload("res://scripts/view/look/buildings/bakery.gd"),
 	"warehouse": preload("res://scripts/view/look/buildings/warehouse.gd"),
 	"drop_point": preload("res://scripts/view/look/buildings/drop_point.gd"),
 	"camp": preload("res://scripts/view/look/buildings/camp.gd"),
@@ -33,10 +33,8 @@ const SCRIPTS := {
 	"electronics_lab": preload("res://scripts/view/look/buildings/electronics_lab.gd"),
 	"gunsmith": preload("res://scripts/view/look/buildings/gunsmith.gd"),
 	"quarry": preload("res://scripts/view/look/buildings/quarry.gd"),
-	"brickworks": preload("res://scripts/view/look/buildings/brickworks.gd"),
 	"flax_field": preload("res://scripts/view/look/buildings/flax_field.gd"),
 	"loom": preload("res://scripts/view/look/buildings/loom.gd"),
-	"tailor": preload("res://scripts/view/look/buildings/tailor.gd"),
 	"barracks": preload("res://scripts/view/look/buildings/barracks.gd"),
 	"armoury": preload("res://scripts/view/look/buildings/armoury.gd"),
 	"wall": preload("res://scripts/view/look/buildings/wall.gd"),
@@ -76,9 +74,15 @@ const ON_BASTION := {"guard_tower": [0.8, Vector2i(1, 1)], "fire_tower": [0.86, 
 
 static func made(kind: String, level: int, cells: Vector2i, base: int = 0) -> Dictionary:
 	base = clampi(base, 1, 3) if ON_BASTION.has(kind) else 0
-	var key := "%s:%d:%s:%d" % [kind, level, cells, base]
-	if _made.has(key):
-		return _made[key]
+	var key := key_of(kind, level, cells, base)
+	if not _made.has(key):
+		_made[key] = Baked.set_of(key, _draw.bind(kind, level, cells, base))
+	return _made[key]
+
+static func key_of(kind: String, level: int, cells: Vector2i, base: int) -> String:
+	return "%s_%d_%dx%d_%d" % [kind, level, cells.x, cells.y, clampi(base, 1, 3) if ON_BASTION.has(kind) else 0]
+
+static func _draw(kind: String, level: int, cells: Vector2i, base: int) -> Dictionary:
 	var k := MeshKit.new()
 	var glow := MeshKit.new()
 	var panes := MeshKit.new()
@@ -97,11 +101,11 @@ static func made(kind: String, level: int, cells: Vector2i, base: int = 0) -> Di
 		out["glow"] = glow.commit()
 	if panes.count > 0:
 		out["panes"] = panes.commit()
-	if info.has("spin"):
-		out["spin"] = info["spin"]["kit"].commit()
-	if info.has("gun"):
-		out["gun"] = info["gun"]["kit"].commit()
-	_made[key] = out
+	for part in ["spin", "gun"]: # what moves is a mesh of its own; the kit it was drawn with is done
+		if info.has(part):
+			out[part] = info[part]["kit"].commit()
+			info[part] = info[part].duplicate()
+			info[part].erase("kit")
 	return out
 
 static func _on_bastion(kind: String, level: int, kits: Array, base: int) -> Dictionary:

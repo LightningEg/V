@@ -8,6 +8,7 @@ extends CanvasLayer
 ##  * one card per village with its big order: Accept, and the town makes and brings it.
 ## Who goes where with what is worked out by the town (sim_dealer.gd). Before any trade: the one next step.
 ## A view only: every change is one sim command (`deal`, `order`, market floor).
+const Art = preload("res://scripts/ui/art.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
@@ -74,7 +75,7 @@ func _ready() -> void:
 	Kit.space(header)
 	crew_box=Kit.row(header,6)
 	crew_box.name="Crew"
-	Kit.amount(crew_box,load(TRADER_ICON),"Traders",Kit.TEXT,16)
+	Kit.amount(crew_box,Art.of(TRADER_ICON),"Traders",Kit.TEXT,16)
 	crew_stepper=Stepper.new()
 	crew_box.add_child(crew_stepper)
 	crew_stepper.stepped.connect(func(d): _deal({"action":"crew","value":maxi(0,int(_view.get("traders",0))+d)}))
@@ -173,7 +174,7 @@ func _build_start(slots: int,building: bool) -> void:
 		return
 	var card:=Kit.card(start_box)
 	var line:=Kit.row(card)
-	Kit.picture(line,load("res://assets/ui/thumbs/trading_post.png"),44)
+	Kit.picture(line,Art.of("res://assets/ui/thumbs/trading_post.png"),72)
 	Kit.label(line,"The Trading post is being built" if building else "A Trading post finds a village and sends people there to sell and buy for you",16,Kit.TEXT,true)
 	if not building:
 		Kit.button(card,"Build a Trading post",func(): open_post.emit(),true)
@@ -372,7 +373,7 @@ func _build_people(sim,road: Array) -> void:
 		b.mouse_filter=Control.MOUSE_FILTER_PASS
 		var inside:=Kit.row(b,6)
 		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,8)
-		Kit.picture(inside,load(TRADER_ICON),20)
+		Kit.picture(inside,Art.of(TRADER_ICON),20)
 		Kit.label(inside,"%s %s" % [_who(sim,id),row[1]],16).name="Doing"
 		if int(row[3])>0:
 			Kit.space(inside)
@@ -456,7 +457,7 @@ func _order_steps(card: Control,sim,id: String,view: Dictionary) -> void:
 		Kit.button(line,"Pause",func(): command.emit({"cmd":"order","action":"accept","id":id,"on":false}),false,null,84).name="Pause"
 		_order_status(line,sim,view)
 	else:
-		Kit.button(line,"Accept",func(): _deal({"action":"order","id":id,"on":true}),true).name="Accept"
+		Kit.button(line,"Accept",func(): _deal({"action":"order","id":id,"on":true}),view["lines"].all(func(l): return sim.inventory.stock_of(str(l["good"]))>=int(l["need"])-int(l["done"]))).name="Accept"
 	var wait:=int(view["swap_in"])
 	var swap:=Kit.button(line,str(wait) if wait>0 else "",func(): command.emit({"cmd":"order","action":"swap","id":id}),false,Kit.texture("refresh-cw"),64 if wait>0 else 48)
 	swap.name="Swap"
@@ -500,7 +501,7 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 		box.name="Wants_"+str(row["good"])
 		box.size_flags_horizontal=Control.SIZE_FILL
 		box.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-		Kit.amount(box,Kit.good_texture(str(row["good"])),"%d/%d" % [done,need],Kit.GOOD if done>=need else Kit.TEXT,18,28)
+		Kit.amount(box,Kit.good_texture(str(row["good"])),"%d/%d" % [done,need],Kit.GOOD if done>=need else Kit.TEXT,20,38)
 		var bar:=ProgressBar.new()
 		bar.show_percentage=false
 		bar.max_value=need
@@ -518,7 +519,7 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 ## What happens for an accepted order now; when something is in the way, the button that fixes it.
 func _order_status(line: Control,sim,view: Dictionary) -> void:
 	var state: Dictionary=view["status"]
-	var trader_icon: Texture2D=load("res://assets/ui/icons/roles/trader.svg")
+	var trader_icon: Texture2D=Art.of("res://assets/ui/icons/roles/trader.svg")
 	var words:=""
 	var art: Texture2D=Kit.texture("hourglass")
 	var fix:=func(caption: String,action: Callable,picture: Texture2D):

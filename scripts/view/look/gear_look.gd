@@ -2,6 +2,7 @@ extends RefCounted
 ## What fighters wear: the hero's armour and shoes, and a guard's kit (each kind has its own colour, helmet and
 ## silhouette, so guards never look like the people of the town). Original low-poly parts fixed to bones, one mesh
 ## a bone. Rig space: +Y up, +Z front, origin at the bone. View only.
+const Baked := preload("res://scripts/view/baked.gd")
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const STEEL := Color("#8d979b")
 const DARK := Color("#3a3f41")
@@ -14,10 +15,13 @@ static var _made: Dictionary = {}
 
 static func _mesh(key: String, build: Callable) -> Mesh:
 	if not _made.has(key):
-		var kit := MeshKit.new()
-		build.call(kit)
-		_made[key] = kit.commit()
+		_made[key] = Baked.mesh("gear_" + key, _drawn.bind(build))
 	return _made[key]
+
+static func _drawn(build: Callable) -> Mesh:
+	var kit := MeshKit.new()
+	build.call(kit)
+	return kit.commit()
 
 ## Hero: kinds from data/combat.json, "" for nothing.
 static func hero(view, armour: String, shoes: String) -> void:

@@ -1,6 +1,7 @@
 extends Node3D
 ## Thin view of a SimWorker. All state lives in the sim; fields forward to it.
 ## Standalone use (tests) still works: a recruit creates its own SimWorker.
+const Pictures = preload("res://scripts/ui/art.gd")
 const Art=preload("res://scripts/view/field_art.gd")
 const Roles = preload("res://scripts/core/roles.gd")
 const SimWorker=preload("res://scripts/sim/sim_worker.gd")
@@ -334,9 +335,10 @@ func cheer(seconds: float) -> void:
 	_calm=false
 
 ## Ten steps a second, drawn as one even way: the figure walks from the place of the last step to the place of this
-## one, and is there when the next one comes. The world says how far time is between the two (`part`, 0..1).
-static var tick:=0
-static var part:=1.0
+## one, and is there when the next one comes. The world says how far time is between the two (`parts`, 0..1).
+## People take their steps in groups, one picture after the other (SimWorld.CREWS): each group has its own.
+static var ticks: Array[int]=[0,0,0]
+static var parts: Array[float]=[1.0,1.0,1.0]
 var _tick:=-1
 var _state:=""
 var _start:=Vector3.ZERO
@@ -357,6 +359,7 @@ func _stand_here() -> void:
 	_calm=false
 
 func _take_step(at: Vector3) -> void:
+	var tick:=ticks[recruit_id%ticks.size()]
 	if tick==_tick+1:
 		_start=_end
 	elif tick!=_tick: # more than one at a time (a slow phone, fast time): on from where it is seen
@@ -386,7 +389,7 @@ func _process(delta: float) -> void:
 		return
 	_waited+=delta
 	var at: Vector3=sim.position
-	if tick!=_tick or at!=_end or sim.state!=_state:
+	if ticks[recruit_id%ticks.size()]!=_tick or at!=_end or sim.state!=_state:
 		_take_step(at)
 	elif _calm and not (_dozed and (_figure as ActorModel).awake):
 		return
@@ -407,7 +410,7 @@ func _process(delta: float) -> void:
 	if _offset!=_goal:
 		var left:=_offset.distance_to(_goal)
 		_offset=_offset.move_toward(_goal,clampf(left*8.0,0.4,STEPS_ASIDE)*delta)
-	var spot:=_start.lerp(_end,part)
+	var spot:=_start.lerp(_end,parts[recruit_id%parts.size()])
 	_shown=spot+_offset
 	if view!=null:
 		_pose_figure(delta,_shown-was)
@@ -557,7 +560,7 @@ func _refresh() -> void:
 	if icon_key!=_shown_icon:
 		_shown_icon=icon_key
 		var path:="res://assets/ui/icons/%s.svg" % icon_key
-		_role_icon.texture=load(path) if ResourceLoader.exists(path) else null
+		_role_icon.texture=Pictures.of(path)
 	_role_icon.visible=here and _role_icon.texture!=null and health_status!="dead"
 	_role_icon.changed()
 	var carried: String=cargo_kind if cargo>0 else ""

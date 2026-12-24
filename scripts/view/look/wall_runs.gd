@@ -4,7 +4,6 @@ extends RefCounted
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Round := preload("res://scripts/view/look/round_kit.gd")
 const Things := preload("res://scripts/view/look/soft_things.gd")
-const Pal := preload("res://scripts/view/outpost_palette.gd")
 const Wall := preload("res://scripts/view/look/buildings/wall.gd")
 const KINDS := ["wall", "gate", "guard_tower", "fire_tower", "cannon_tower"]
 ## How far a stretch stays from the middle of the cell it leaves: the thing standing there is that wide.
@@ -74,13 +73,13 @@ static func _run(k: MeshKit, a: Vector3, b: Vector3, level: int) -> void:
 				for s in [-1.0, 1.0]:
 					Round.beam(k, a + Vector3(0, y, 0) + side * s, b + Vector3(0, y, 0) + side * s, 0.045, Round.paint("#d8c08a"), 5)
 		2:
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.44, 0)), Vector3(long, h * 0.88, 0.44), Wall.BRICK.lightened(0.04))
-			k.box(Transform3D(basis, mid + Vector3(0, 0.1, 0)), Vector3(long, 0.2, 0.56), Pal.color("concrete_light").darkened(0.2))
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.9, 0)), Vector3(long, 0.1, 0.56), Pal.color("concrete_light").darkened(0.1))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, h * 0.44, 0)), Vector3(long, h * 0.88, 0.44), 0.05, Round.paint("#b0604a"))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, 0.1, 0)), Vector3(long, 0.22, 0.58), 0.05, Round.paint("#a59c8d"))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, h * 0.9, 0)), Vector3(long, 0.13, 0.58), 0.05, Round.paint("#c6bca9"))
 		_:
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.46, 0)), Vector3(long, h * 0.92, 0.46), Pal.color("concrete").lightened(0.05))
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.94, 0)), Vector3(long, 0.1, 0.58), Pal.color("storage_bluegrey"))
-			k.box(Transform3D(basis, mid + Vector3(0, h * 0.5, 0)), Vector3(long, 0.16, 0.54), Pal.color("storage_bluegrey").darkened(0.15))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, h * 0.46, 0)), Vector3(long, h * 0.92, 0.46), 0.05, Round.paint("#d9dbd6"))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, h * 0.94, 0)), Vector3(long, 0.14, 0.6), 0.05, Round.paint("#5f7f94"))
+			Round.box(k, Transform3D(basis, mid + Vector3(0, h * 0.5, 0)), Vector3(long, 0.17, 0.54), 0.05, Round.paint("#5f7f94"))
 
 ## The way through runs along local Z.
 static func _gate(k: MeshKit, at: Vector3, yaw: float, level: int) -> void:

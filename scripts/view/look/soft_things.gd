@@ -103,6 +103,58 @@ static func crate(k: MeshKit, at: Vector3, size: float, wood: Color, yaw: float 
 static func sack(k: MeshKit, at: Vector3, r: float, cloth: Color, tie: Color) -> void:
 	Round.lathe(k, turned(at, at.x * 3.0), [[0.0, 0.0], [r * 0.8, 0.02], [r, r * 0.5], [r * 0.9, r * 1.2], [r * 0.35, r * 1.65], [r * 0.32, r * 1.75], [r * 0.5, r * 2.0], [0.0, r * 1.95]], [cloth, cloth, cloth, cloth, tie, tie, cloth, cloth], 9)
 
+## A house whose gable looks to the front: like `hut`, but its ridge runs along Z. `size` = width, wall height, depth.
+static func hall(k: MeshKit, at: Vector3, size: Vector3, wall: Color, tile: Color, tile2: Color, strips: int = 7, rise: float = 1.0) -> float:
+	var kept := k.frame
+	k.frame = kept * turned(at, PI * 0.5)
+	hut(k, Vector3.ZERO, Vector3(size.z, size.y, size.x), wall, tile, tile2, strips, rise)
+	k.frame = kept
+	return at.y + size.y + rise + 0.08
+
+## A tent: cloth over a ridge along Z, its front open and dark, two crossed poles at each end. `size` = width, height, depth.
+static func tent(k: MeshKit, at: Vector3, size: Vector3, cloth: Color, cloth2: Color, yaw: float = 0.0, strips: int = 4) -> void:
+	var turn := turned(at, yaw)
+	var pole := Round.paint(BEAM)
+	Round.roof(k, turn * turned(Vector3(0, 0.05, 0), PI * 0.5), Vector3(size.z, size.y, size.x), 0.09, cloth, cloth2, strips)
+	Round.slab(k, turn * turned(Vector3(0, size.y * 0.42, size.z * 0.5 - 0.2)), Round.rounded(Vector2(size.x * 0.62, size.y * 0.8), size.x * 0.26, 4), 0.06, 0.0, Round.paint("#3a2c22"))
+	Round.slab(k, turn * turned(Vector3(0, size.y * 0.42, -size.z * 0.5 + 0.12)), Round.rounded(Vector2(size.x * 0.8, size.y * 0.8), size.x * 0.3, 4), 0.06, 0.0, cloth.darkened(0.2))
+	for z in [-size.z * 0.5 - 0.02, size.z * 0.5 + 0.02]:
+		for sx in [-1.0, 1.0]:
+			Round.beam(k, turn * Vector3(sx * size.x * 0.42, 0, z), turn * Vector3(-sx * 0.14, size.y + 0.32, z), 0.045, pole, 6)
+
+## A ring of stones with crossed logs; the flame is its own light.
+static func fire(k: MeshKit, at: Vector3, r: float = 0.36) -> void:
+	for i in 7:
+		var a := TAU * i / 7.0
+		ball(k, at + Vector3(cos(a) * r, 0.05, sin(a) * r), r * 0.3, Round.paint("#8f887c").darkened(0.06 * (i % 3)), 6, 4)
+	for a in [0.4, 2.0]:
+		Round.beam(k, at + Vector3(cos(a), 0.0, sin(a)) * r * 0.8 + Vector3(0, 0.07, 0), at - Vector3(cos(a), 0.0, sin(a)) * r * 0.8 + Vector3(0, 0.14, 0), r * 0.15, Round.paint("#6b4a33"), 6)
+	flame(k, at + Vector3(0, 0.08, 0), r * 0.62, r * 1.7)
+
+static func flame(k: MeshKit, at: Vector3, r: float, tall: float) -> void:
+	Round.lathe(k, turned(at), [[0.0, 0.0], [r * 0.8, tall * 0.1], [r, tall * 0.3], [r * 0.55, tall * 0.62], [0.0, tall]], lamp("#ff8a35", 0.9), 7)
+	Round.lathe(k, turned(at + Vector3(r * 0.25, 0, r * 0.3)), [[0.0, 0.0], [r * 0.6, tall * 0.12], [r * 0.5, tall * 0.34], [0.0, tall * 0.72]], lamp("#ffdc6a", 1.0), 6)
+
+## A pole with a cloth that hangs from an arm and ends in a point.
+static func banner(k: MeshKit, at: Vector3, tall: float, cloth: Color, wide: float = 0.5, yaw: float = 0.0) -> void:
+	var pole := Round.paint(BEAM)
+	var turn := turned(at, yaw)
+	Round.beam(k, at, at + Vector3(0, tall, 0), 0.05, pole, 6)
+	ball(k, at + Vector3(0, tall + 0.05, 0), 0.085, Round.paint("#e6c06a"), 7, 4)
+	Round.beam(k, turn * Vector3(-0.05, tall - 0.12, 0), turn * Vector3(wide + 0.1, tall - 0.12, 0), 0.035, pole, 5)
+	Round.slab(k, turn * turned(Vector3(0.05 + wide * 0.5, tall - 0.16, 0)), PackedVector2Array([Vector2(-wide * 0.5, 0), Vector2(-wide * 0.5, -wide * 1.35), Vector2(0, -wide * 1.8), Vector2(wide * 0.5, -wide * 1.35), Vector2(wide * 0.5, 0)]), 0.045, 0.0, cloth)
+
+## A round course of a tower or oven, standing at height `low`.
+static func drum(k: MeshKit, at: Vector3, bottom: float, top: float, tall: float, color: Color, sides: int = 14, soft: float = 0.05) -> void:
+	Round.lathe(k, turned(at), [[0.0, 0.0], [bottom - soft, 0.0], [bottom, soft], [top, tall - soft], [top - soft, tall], [0.0, tall]], color, sides)
+
+## A lantern standing on `at`.
+static func lantern(k: MeshKit, at: Vector3, s: float = 1.0) -> void:
+	var iron := Round.paint("#565d66")
+	Round.block(k, at + Vector3(0, 0.03, 0) * s, Vector3(0.2, 0.06, 0.2) * s, 0.025 * s, iron)
+	Round.block(k, at + Vector3(0, 0.17, 0) * s, Vector3(0.15, 0.22, 0.15) * s, 0.04 * s, lamp("#ffd070", 0.8))
+	Round.lathe(k, turned(at + Vector3(0, 0.27, 0) * s), [[0.13 * s, 0.0], [0.1 * s, 0.05 * s], [0.0, 0.11 * s]], iron, 7)
+
 ## A small ball.
 static func ball(k: MeshKit, at: Vector3, r: float, color: Color, sides: int = 8, rows: int = 5) -> void:
 	var out: Array = []

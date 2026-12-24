@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Art = preload("res://scripts/ui/art.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 const Valley=preload("res://scripts/core/valley.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
@@ -9,7 +10,7 @@ const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const AskCard=preload("res://scripts/ui/ask_card.gd")
 const RecentRow=preload("res://scripts/ui/recent_row.gd")
-const CARD_HEIGHT := 96.0
+const CARD_HEIGHT := 112.0
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 signal plans_cancelled(ids: Array)
 class PlanDrag extends Button:
@@ -118,7 +119,7 @@ func _ready() -> void:
 		button.custom_minimum_size = Vector2(56, 54)
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
-		button.icon = load("res://assets/ui/icons/%s.svg" % category["icon"])
+		button.icon = Art.of("res://assets/ui/icons/%s.svg" % category["icon"])
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 20)
@@ -209,7 +210,7 @@ func _chain_frame(grid: Control, kind: String) -> Control:
 			frame.name = "Chain_" + raw
 			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			frame.mouse_filter = Control.MOUSE_FILTER_PASS
-			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#c9a45c", 0.55), 12, 1, 6))
+			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#0f1e18"), 14, 0, 6))
 			grid.add_child(frame)
 			var col := Kit.column(frame, 6)
 			var head := Kit.row(col, 6)
@@ -292,7 +293,7 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	page.offset_bottom=-8
 	var row:=Kit.row(page,10)
 	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
-	Kit.picture(row,load(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),68)
+	Kit.picture(row,Art.of(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),92)
 	var box:=Kit.column(row,3)
 	box.alignment=BoxContainer.ALIGNMENT_CENTER
 	var head:=Kit.row(box)
@@ -512,7 +513,7 @@ func _refresh_plans(plans: Array[Dictionary]) -> void:
 		row.add_child(drag)
 		var thumb := "res://assets/ui/thumbs/%s.png" % plan["kind"]
 		if ResourceLoader.exists(thumb):
-			Kit.picture(row, load(thumb), 40)
+			Kit.picture(row, Art.of(thumb), 40)
 		var words := Kit.column(row, 0)
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		Kit.label(words, str(settlement.spec(plan["kind"]).get("name", str(plan["kind"]).capitalize())) + (" ×%d" % line_row.size() if line_row.size() > 1 else ""), 16)

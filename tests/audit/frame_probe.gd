@@ -144,6 +144,9 @@ func _timed(seconds: float) -> void:
 		frames.append([ms, parts, step])
 		then = Time.get_ticks_usec()
 		idle = _waited()
+	if OS.has_environment("SPIKES"):
+		for i in frames.size():
+			if frames[i][0] > 4.0: print(i, " ", snappedf(frames[i][0], 0.1), " ", frames[i][1])
 	first.free()
 	last.free()
 	var sum := {}

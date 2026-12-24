@@ -61,8 +61,13 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		_defence(world, model, b, index)
 	if kind == "wall":
 		_on_wall(world, model, b)
+	if sim.stations.has(sid) or sim.housing.is_house(b):
+		model["ranks"] = ranks(str(b.get("priority", "normal")))
 	var next_level := level + 1
-	if next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
+	var together: bool = town.level_together(kind)
+	if together and next_level <= town.max_level(kind) and not town.raise_of(kind).is_empty():
+		model["lines"].append({"text": "Level %d is being built" % next_level, "id": "", "calm": true})
+	elif next_level <= town.max_level(kind) and town.site_at(b["anchor"]) < 0:
 		var cost: Dictionary = town.price(kind, b["anchor"], next_level)
 		for g in cost:
 			# Like on the Build page: a price that is short says how much of it is there.
@@ -76,7 +81,7 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		# A machine's next level is about running by itself; the rest of its gains are on the Build card.
 		var note := "Level %d: %s" % [next_level, gain.get_slice(" · ", 0) if sim.stations.has(sid) else gain]
 		model["more_lines"].append(note)
-		model["buttons"].append({"id": "upgrade", "caption": "Upgrade", "primary": true})
+		model["buttons"].append({"id": "upgrade", "caption": "Upgrade all" if together and town.building_count(kind) > 1 else "Upgrade", "primary": true})
 	model["buttons"].append({"id": "demolish", "caption": "Tap again to remove" if armed else "Demolish", "more": true})
 	if armed:
 		# What comes back, right over the button that is tapped again.
@@ -85,6 +90,10 @@ static func building(world, index: int, armed: bool) -> Dictionary:
 		for g in refund:
 			model["refund"].append({"good": str(g), "text": str(int(refund[g]))})
 	return model
+
+## First, Normal or Last for the people who carry, work and build.
+static func ranks(mark: String) -> Array:
+	return [["high", "First"], ["normal", "Normal"], ["low", "Last"]].map(func(row): return {"id": "mark_" + row[0], "caption": row[1], "picked": mark == row[0]})
 
 ## Where a Drop point's goods go and what its cart is doing now.
 static func cart_line(sim, hid: String) -> String:

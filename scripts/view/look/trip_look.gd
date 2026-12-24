@@ -2,13 +2,11 @@ extends RefCounted
 ## What trips leave in the world: a small camp where Guards left the valley, and the found part beside its machine.
 ## View only: read from sim.trips, made new only when something changed. One mesh per part kind, shared.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
-const Pal := preload("res://scripts/view/outpost_palette.gd")
+const Round := preload("res://scripts/view/look/round_kit.gd")
+const Things := preload("res://scripts/view/look/soft_things.gd")
+const Baked = preload("res://scripts/view/baked.gd")
 const Recruit := preload("res://scripts/actors/recruit.gd")
-const STEEL := Color("#8b979b")
-const DARK := Color("#3f4a4c")
-const BRASS := Color("#d6a84a")
 static var _part_mesh: Dictionary = {}
-static var _camp_mesh: Array = []
 
 # --- the camp at the edge -------------------------------------------------------------------------
 static func camp(world: Node, trip: Dictionary) -> void:
@@ -18,41 +16,27 @@ static func camp(world: Node, trip: Dictionary) -> void:
 			node.hide()
 		return
 	if node == null:
-		if _camp_mesh.is_empty():
-			_camp_mesh = _build_camp()
 		node = Node3D.new()
 		node.name = "TripCamp"
-		for i in 2:
-			var mi := MeshInstance3D.new()
-			mi.mesh = _camp_mesh[i]
-			mi.material_override = MeshKit.glow_material() if i == 1 else MeshKit.material()
-			if i == 1:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(mi)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Baked.mesh("trip_camp", draw_camp)
+		mi.material_override = MeshKit.material()
+		node.add_child(mi)
 		world.add_child(node)
 	node.position = trip["exit"]
 	node.show()
 
-static func _build_camp() -> Array:
+## A flag, a tent, a fire with a log to sit on, and a pack.
+static func draw_camp() -> Mesh:
 	var k := MeshKit.new()
-	var g := MeshKit.new()
-	var wood: Color = Color("#6e5134")
-	# A pole with a pennant, a signpost, a fire with two logs to sit on, a pack and a tent.
-	k.post(Vector3(-1.5, 0, -0.9), 0.05, 2.6, wood)
-	k.gable(Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(-1.08, 2.3, -0.9)), Vector3(0.05, 0.8, 0.5), Color("#c9543f"))
-	k.gable(Transform3D(Basis(Vector3.UP, 0.35), Vector3(1.5, 0.6, -1.2)), Vector3(1.9, 1.2, 1.7), Color("#8a9a6b"))
-	k.block(Vector3(1.23, 0.4, -0.37), Vector3(0.5, 0.75, 0.05), DARK, 0.35)
-	for i in 7:
-		var a := TAU * float(i) / 7.0
-		k.block(Vector3(cos(a) * 0.36, 0.07, 0.9 + sin(a) * 0.36), Vector3(0.17, 0.14, 0.15), Color("#77746b"), a)
-	k.log_x(Vector3(0, 0.1, 0.9), 0.06, 0.5, wood, 0.5)
-	k.log_x(Vector3(0, 0.14, 0.9), 0.06, 0.5, wood, -0.7)
-	g.cylinder(Transform3D(Basis(), Vector3(0, 0.36, 0.9)), 0.17, 0.0, 0.45, Color("#ff9d3d"), 6)
-	g.cylinder(Transform3D(Basis(), Vector3(0.05, 0.27, 0.95)), 0.1, 0.0, 0.3, Color("#ffe08a"), 5)
-	k.log_x(Vector3(-0.95, 0.16, 1.1), 0.16, 1.0, wood.lightened(0.08), PI * 0.5)
-	k.block(Vector3(0.9, 0.2, 0.5), Vector3(0.36, 0.4, 0.26), Color("#a3683f"), 0.4)
-	k.block(Vector3(0.9, 0.44, 0.5), Vector3(0.4, 0.1, 0.3), Color("#d9c9a0"), 0.4)
-	return [k.commit(), g.commit()]
+	Things.banner(k, Vector3(-1.5, 0, -0.9), 2.7, Round.paint("#c8452f"), 0.6)
+	Things.tent(k, Vector3(1.4, 0, -1.1), Vector3(1.7, 1.4, 1.9), Round.paint("#6f8048"), Round.paint("#86985a"), -0.3, 4)
+	Things.fire(k, Vector3(0, 0, 0.9), 0.38)
+	Things.flame(k, Vector3(0, 0.1, 0.9), 0.2, 0.55)
+	Round.trunk(k, Vector3(-0.95, 0.17, 0.6), Vector3(-0.95, 0.17, 1.6), 0.18, Round.paint("#84644c"), Round.paint("#e8c48b"), 9)
+	Round.block(k, Vector3(0.95, 0.24, 0.6), Vector3(0.42, 0.46, 0.3), 0.12, Round.paint("#b0704a"), 0.4)
+	Round.beam(k, Vector3(0.75, 0.53, 0.68), Vector3(1.15, 0.53, 0.52), 0.1, Round.paint("#dcc48c"), 8)
+	return k.commit()
 
 # --- parts on machines ----------------------------------------------------------------------------
 static func parts(sim, building_root: Node) -> void:
@@ -101,31 +85,35 @@ static func _make(part: String, rect: Rect2, door: Vector3) -> Node3D:
 
 static func _build_part(part: String) -> Array:
 	var k := MeshKit.new()
+	var steel := Round.paint("#a9b3ba")
+	var dark := Round.paint("#4a5058")
+	var brass := Round.paint("#e6b545")
 	match part:
 		"motor":
-			k.block(Vector3(0, 0.08, 0), Vector3(0.7, 0.16, 0.56), DARK)
-			k.block(Vector3(0, 0.44, 0), Vector3(0.6, 0.56, 0.46), Color("#c9733a"))
-			k.block(Vector3(0, 0.75, -0.04), Vector3(0.44, 0.08, 0.3), DARK)
-			k.post(Vector3(0.22, 0.72, -0.12), 0.06, 0.5, STEEL)
-			k.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.42, 0.24)), 0.25, 0.25, 0.06, STEEL, 10)
+			Round.block(k, Vector3(0, 0.08, 0), Vector3(0.7, 0.16, 0.56), 0.06, dark)
+			Round.block(k, Vector3(0, 0.44, 0), Vector3(0.6, 0.58, 0.46), 0.14, Round.paint("#e08038"))
+			Round.block(k, Vector3(0, 0.75, -0.04), Vector3(0.44, 0.1, 0.3), 0.04, dark)
+			Round.lathe(k, Things.turned(Vector3(0.22, 0.7, -0.12)), [[0.06, 0.0], [0.06, 0.4], [0.1, 0.45], [0.08, 0.52], [0.0, 0.5]], steel, 8)
+			Round.lathe(k, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.42, 0.2)), [[0.28, 0.0], [0.28, 0.08], [0.23, 0.08], [0.22, 0.04], [0.0, 0.04]], [steel, steel, steel, dark, dark], 12)
 			var fan := MeshKit.new()
+			fan.grounded = false
 			for i in 4:
-				fan.box(Transform3D(Basis(Vector3.BACK, PI * 0.25 * float(i)), Vector3.ZERO), Vector3(0.4, 0.07, 0.03), Color("#f0e6c8"))
+				var a := PI * 0.5 * i
+				Round.box(fan, Transform3D(Basis(Vector3.BACK, a) * Basis(Vector3.RIGHT, 0.5), Vector3(cos(a), sin(a), 0) * 0.11), Vector3(0.18, 0.1, 0.025), 0.01, Round.paint("#f5efdf"))
+			Things.ball(fan, Vector3.ZERO, 0.05, Round.paint("#c8452f"), 7, 4)
 			return [k.commit(), fan.commit()]
 		"solar":
-			k.post(Vector3(0, 0, 0), 0.06, 1.5, STEEL)
-			var tilt := Basis(Vector3.RIGHT, 0.62)
-			k.box(Transform3D(tilt, Vector3(0, 1.55, 0)), Vector3(1.25, 0.06, 0.8), STEEL)
+			Round.beam(k, Vector3.ZERO, Vector3(0, 1.52, 0), 0.06, steel, 7)
+			var tilt := Transform3D(Basis(Vector3.RIGHT, 0.62), Vector3(0, 1.55, 0))
+			Round.box(k, tilt, Vector3(1.28, 0.07, 0.84), 0.03, steel)
 			for x in 3:
 				for z in 2:
-					k.box(Transform3D(tilt, Vector3(0, 1.55, 0) + tilt * Vector3(-0.4 + 0.4 * x, 0.05, -0.19 + 0.38 * z)), Vector3(0.36, 0.03, 0.34), Color("#2f5f96") if (x + z) % 2 else Color("#3b75b0"))
-			k.block(Vector3(0, 0.3, 0.12), Vector3(0.3, 0.36, 0.16), Color("#d9c9a0"))
+					Round.box(k, tilt * Things.turned(Vector3(-0.4 + 0.4 * x, 0.04, -0.19 + 0.38 * z)), Vector3(0.37, 0.04, 0.35), 0.015, Round.paint("#3a7fd0").lightened(0.08 * ((x + z) % 2)))
+			Round.block(k, Vector3(0, 0.3, 0.12), Vector3(0.32, 0.38, 0.2), 0.07, Round.paint("#f0bd45"))
 		_:
-			k.block(Vector3(0, 0.06, 0), Vector3(0.44, 0.12, 0.34), DARK)
-			k.post(Vector3(0, 0.1, 0), 0.06, 0.7, STEEL)
-			var face := Basis(Vector3.RIGHT, PI * 0.5 - 0.25)
-			k.cylinder(Transform3D(face, Vector3(0, 0.98, 0)), 0.34, 0.34, 0.14, BRASS, 12)
-			k.cylinder(Transform3D(face, Vector3(0, 0.99, 0.08)), 0.26, 0.26, 0.04, Color("#f4ecd4"), 12)
-			k.box(Transform3D(Basis(Vector3.RIGHT, -0.25) * Basis(Vector3.BACK, -0.7), Vector3(0.05, 1.03, 0.12)), Vector3(0.04, 0.24, 0.03), Color("#b43c2f"))
-			k.post(Vector3(-0.2, 0.1, 0), 0.03, 0.55, BRASS)
+			Round.block(k, Vector3(0, 0.06, 0), Vector3(0.46, 0.14, 0.36), 0.05, dark)
+			Round.beam(k, Vector3(0, 0.1, 0), Vector3(0, 0.8, 0), 0.06, steel, 7)
+			var face := Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.25), Vector3(0, 0.98, -0.05))
+			Round.lathe(k, face, [[0.0, 0.0], [0.34, 0.0], [0.36, 0.05], [0.34, 0.15], [0.28, 0.15], [0.27, 0.12], [0.0, 0.12]], [brass, brass, brass, brass, brass, Round.paint("#f8f1de"), Round.paint("#f8f1de")], 14)
+			Round.box(k, Transform3D(Basis(Vector3.RIGHT, -0.25) * Basis(Vector3.BACK, -0.7), Vector3(0.05, 1.03, 0.12)), Vector3(0.05, 0.26, 0.03), 0.01, Round.paint("#c8452f"))
 	return [k.commit()]

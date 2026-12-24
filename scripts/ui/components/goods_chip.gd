@@ -1,5 +1,6 @@
 extends HBoxContainer
 ## U3 goods chip: the good's icon and an amount. Used on cards, never decorative.
+const Art = preload("res://scripts/ui/art.gd")
 var icon: TextureRect
 var value: Label
 ## The name: a good is never only a picture.
@@ -30,7 +31,7 @@ func _init() -> void:
 func setup(good: String, text: String) -> void:
 	var path := icon_path(good)
 	if ResourceLoader.exists(path):
-		icon.texture = load(path)
+		icon.texture = Art.of(path)
 	value.text = text
 	caption.text = good.replace("_", " ").capitalize()
 	tooltip_text = good.capitalize()

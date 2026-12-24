@@ -6,6 +6,8 @@ extends RefCounted
 const FONT_BODY := "res://assets/look/fonts/barlow-latin-500-normal.woff2"
 const FONT_STRONG := "res://assets/look/fonts/barlow-latin-700-normal.woff2"
 const FONT_HEAD := "res://assets/look/fonts/barlow-semi-condensed-latin-700-normal.woff2"
+## Arrows, stars and marks: Barlow has none, and looking for one in the fonts of the phone takes 2 ms a text.
+const FONT_SIGNS := "res://assets/look/fonts/outpost-signs.woff2"
 const ICON_DIR := "res://assets/look/icons/"
 const COLOR := {
 	"panel": Color("#1F241E"), "panel_raised": Color("#2A3027"), "edge": Color("#5C6650"),
@@ -22,6 +24,8 @@ static func font(path: String) -> Font:
 			var ff := FontFile.new()
 			ff.load_dynamic_font(path)
 			f = ff
+		if f != null and path != FONT_SIGNS and font(FONT_SIGNS) != null:
+			f.fallbacks = [font(FONT_SIGNS)]
 		_fonts[path] = f
 	return _fonts[path]
 
@@ -47,17 +51,25 @@ static func build() -> Theme:
 	panel.set_corner_radius_all(10)
 	panel.set_content_margin_all(10)
 	theme.set_stylebox("panel", "PanelContainer", panel)
+	# A button is a soft plate without an outline (owner, 2026-12-24: easier for the eye); only what is picked has one.
 	var button := StyleBoxFlat.new()
-	button.bg_color = COLOR["panel_raised"]
-	button.border_color = COLOR["edge"]
-	button.set_border_width_all(2)
-	button.set_corner_radius_all(8)
+	button.bg_color = Color("#2f4a3d")
+	button.set_corner_radius_all(12)
 	button.set_content_margin_all(8)
 	theme.set_stylebox("normal", "Button", button)
 	var pressed := button.duplicate() as StyleBoxFlat
-	pressed.bg_color = COLOR["accent"]
+	pressed.bg_color = Color("#21483e")
+	pressed.border_color = Color("#8adec0")
+	pressed.set_border_width_all(2)
+	var hover := button.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#385646")
+	var off := button.duplicate() as StyleBoxFlat
+	off.bg_color = Color("#2f4a3d", 0.35)
 	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_color("font_pressed_color", "Button", COLOR["panel"])
+	theme.set_stylebox("hover_pressed", "Button", pressed)
+	theme.set_stylebox("hover", "Button", hover)
+	theme.set_stylebox("disabled", "Button", off)
+	theme.set_color("font_pressed_color", "Button", Color("#f6fff9"))
 	return theme
 
 static func icon(name: String, color: Color = Color("#ECE6D6"), size: int = 24) -> Texture2D:

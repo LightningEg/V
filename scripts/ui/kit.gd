@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared pieces for the menus (owner, 2026-12-22: "the menus are not simple at all", "too much text that explains
 ## nothing"). One look: pictures and numbers first, one short line at the most, big things to tap.
+const Art = preload("res://scripts/ui/art.gd")
 const GoodsChip = preload("res://scripts/ui/components/goods_chip.gd")
 const TEXT := Color("#eef0e4")
 const QUIET := Color("#a9b8ab")
@@ -10,7 +11,7 @@ const WARN := Color("#ffc98a")
 const COIN := Color("#f0cd6a")
 const HEART := Color("#ef9a8f")
 const CARD := Color("#24382d")
-const CARD_EDGE := Color("#3c5546")
+const CARD_EDGE := Color("#24382d") ## the same as CARD: a card is a plate, not a box
 const PICKED := Color("#21483e")
 const PICKED_EDGE := Color("#8adec0")
 const PRIMARY := Color("#d6b04a")
@@ -24,7 +25,7 @@ static func clear(box: Node) -> void:
 ## A white line icon (assets/ui/icons/ui), coloured where it is drawn. Imported like every texture, so an
 ## exported game has it too.
 static func texture(name: String) -> Texture2D:
-	return load("res://assets/ui/icons/ui/%s.svg" % name)
+	return Art.of("res://assets/ui/icons/ui/%s.svg" % name)
 
 ## The picture of a weapon or other gear by the name in data/combat.json; one that is not drawn yet shows a sword.
 static func item_texture(name: String) -> Texture2D:
@@ -33,11 +34,13 @@ static func item_texture(name: String) -> Texture2D:
 ## The face of an enemy kind (assets/ui/icons/enemies, coloured already).
 static func enemy_texture(kind: String) -> Texture2D:
 	var path := "res://assets/ui/icons/enemies/%s.svg" % kind
-	return load(path) if ResourceLoader.exists(path) else texture("skull")
+	var art := Art.of(path)
+	return art if art != null else texture("skull")
 
 static func good_texture(good: String) -> Texture2D:
 	var path := GoodsChip.icon_path(good)
-	return load(path) if ResourceLoader.exists(path) else texture("package")
+	var art := Art.of(path)
+	return art if art != null else texture("package")
 
 static func picture(parent: Control, art: Texture2D, size: int = 24, tint: Color = Color.WHITE) -> TextureRect:
 	var icon := TextureRect.new()
@@ -213,7 +216,7 @@ static func tile(parent: Control, art: Texture2D, caption: String, picked: bool,
 	var c := column(b, 2)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	picture(c, art, 28).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	picture(c, art, 34).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	label(c, caption, 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if price != "":
 		coins(c, price, price_color, 15).alignment = BoxContainer.ALIGNMENT_CENTER

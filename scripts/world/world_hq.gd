@@ -153,7 +153,7 @@ func close() -> void:
 	card.hide()
 	card.queue_free()
 	card = null
-	world.hud.show()
+	world.hud.visible = world.title_page == null
 	if not _was_paused and world.paused_game:
 		world.toggle_pause()
 
@@ -164,6 +164,7 @@ func new_run() -> void:
 		return
 	var tree: SceneTree = world.get_tree()
 	tree.set_meta(FRESH, {"sound": world.sound.enabled})
+	tree.set_meta("title_off", true)
 	card.canceled.disconnect(close) # no way back from here
 	# The new land takes a moment to make: a dark screen that says so is drawn first.
 	card.frame.hide()

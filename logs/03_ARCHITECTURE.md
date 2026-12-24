@@ -208,3 +208,13 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - **Drawn by land:** `resource_field_view.gd` (parts "<shape>@<x>,<y>") and `land_dress.gd` have a batch for each land, so land out of the picture costs nothing.
 
 - `sim_roads.gd` (`sim.roads`, 2026-12-23): camps on trade roads. Units have ids 700-999, so the fight treats them like a nest's. `closed(id)` stops `sim_dealer._trip` and `sim_trader.start`; `Trader.turn_home` sends people back. `unit.road` is the village whose road a Guard keeps; `sim_guards.post` asks `roads.goal`. Save fields `roads`, `deal.floors`, `deal.floor_all` and a Guard's `road` are optional; schema stays 36. Map line `map_layer._draw_road`, card `ui/road_card.gd`.
+- **Ready-made models (2026-12-24):** `scripts/view/baked.gd` (`mesh`, `scene`, `set_of`, `ask`); on only in a built app or with `OUTPOST_BAKED=1`. A new fixed model goes through `Baked.mesh(key, draw)` and into `tools/assets/bake_models.gd`. `display_profile.apply` sets how early a lighter version may be used.
+- **Pictures and pages:** `scripts/ui/art.gd` `Art.of(path)` for every icon. A page keeps what it was made of (`_key`) while hidden. `bootstrap_world._plan_first_work` prepares pages, one a frame.
+- **Trap:** GDScript that reads a constant Array must not run on a second thread in 4.4.1 (elements get mixed up); only files and engine work may. Do not give a mesh a `shadow_mesh` with fewer lighter versions than the mesh: the engine crashes.
+
+### Carrying order, kinds, first page (2026-12-24, schema 36, new fields optional)
+- `sim_job_board.gd`: `LOADS`, `load_order`, `rank_of`, `mark_at`; `sim_job_runner.gd`: `_share_out`, `_next_stop` (`job.more`). Commands `jobs/mark`, `jobs/load_first`.
+- `settlement.gd`: `kind_levels`, `level_together`, `raise_of`, `price`. Saved: `kind_levels`, `jobs.first`, site `price`, `job.more`.
+- `sim_skills.gd` `JOBS`, `job_levels()`: skills shown on the People page instead of the tree.
+- `scripts/ui/title_page.gd`: a layer in the group of the open cards; `bootstrap_world.show_title/close_title`. `close_guide()` closes it too. Not shown in headless runs or with `--no-autosave`; tree meta `title_off` skips it after New town.
+- Colours and shapes of buttons: `assets/outpost_theme.tres` (what the player sees) and `scripts/view/look/ui_theme.gd` (kept the same). Logo: `tools/assets/make_logo.py`.

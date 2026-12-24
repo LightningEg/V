@@ -41,6 +41,8 @@ const PAUSED_HINT := "Paused. Tap Resume."
 var paused_hint := false
 var empty_hint: Label
 
+## How much of the screen a sheet takes before it is pulled up.
+const HALF := 0.58
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -59,11 +61,11 @@ func _ready() -> void:
 	# A frame that grew for a long text does not shrink by itself: measure again once the view settled.
 	frame.minimum_size_changed.connect(func(): _refit.call_deferred())
 	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("#1a2b22eb")
+	skin.bg_color = Color("#15231c")
 	skin.border_color = Color("#a9b895")
-	skin.set_border_width_all(2)
-	skin.set_corner_radius_all(12)
-	skin.set_content_margin_all(8.0)
+	skin.set_border_width_all(0)
+	skin.set_corner_radius_all(18)
+	skin.set_content_margin_all(12.0)
 	frame.add_theme_stylebox_override("panel", skin)
 	var column := VBoxContainer.new()
 	frame.add_child(column)
@@ -74,7 +76,7 @@ func _ready() -> void:
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	title.tooltip_text = "Drag up or down to resize"
 	title.gui_input.connect(_handle_input)
-	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color("#ffe1a0"))
 	header.add_child(title)
 	header_right = Kit.row(header, 6)
@@ -175,7 +177,7 @@ func _layout(animated: bool) -> void:
 	expand_button.icon = Kit.texture("shorter" if expanded else "taller")
 	var top := _margins.y
 	var bottom := size.y - _margins.w - _bottom_inset
-	var height := bottom - top if expanded else minf(size.y * 0.5, bottom - top)
+	var height := bottom - top if expanded else minf(size.y * HALF, bottom - top)
 	frame.position.x = _margins.x
 	frame.size = Vector2(size.x - _margins.x - _margins.z, height)
 	var target_y := bottom - height

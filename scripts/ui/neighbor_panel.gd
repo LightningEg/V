@@ -3,6 +3,7 @@ extends VBoxContainer
 ## (Give hands over all that fits), then one line per good: picture, name, price, and buttons to buy or sell.
 ## A view only: every button emits `trade`, which the world turns into the existing sim command (neighbor buy /
 ## sell / blueprint) through `neighbor_trade`, or `order_command` with the command itself.
+const Art = preload("res://scripts/ui/art.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 
 signal trade(action: String, id: String, good: String, qty: int)
@@ -137,7 +138,7 @@ func refresh(snapshot: Dictionary, sim = null) -> void:
 		if offer["owned"]:
 			continue
 		var thumb := "res://assets/ui/thumbs/%s.png" % kind
-		var line := _line(blueprints, load(thumb) if ResourceLoader.exists(thumb) else Kit.texture("house"), "%s blueprint" % Kit.words(kind), offer["price"], Kit.COIN)
+		var line := _line(blueprints, Art.of(thumb) if ResourceLoader.exists(thumb) else Kit.texture("house"), "%s blueprint" % Kit.words(kind), offer["price"], Kit.COIN)
 		_button(line, "Buy", offer["problem"], func(): trade.emit("blueprint", id, kind, 1))
 	_build_order(id, snapshot.get("order", {}))
 

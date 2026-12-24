@@ -4,9 +4,8 @@ extends RefCounted
 ##  L1 a palisade of logs.  L2 brick with a stone cap.  L3 concrete and steel.
 const MeshKit := preload("res://scripts/view/look/mesh_kit.gd")
 const Things := preload("res://scripts/view/look/soft_things.gd")
-const Pal := preload("res://scripts/view/outpost_palette.gd")
+const Round := preload("res://scripts/view/look/round_kit.gd")
 const HEIGHT := [1.35, 1.6, 1.85]
-const BRICK := Color("#9c5440")
 
 static func build(k: MeshKit, _glow: MeshKit, _panes: MeshKit, level: int, _size: Vector2) -> Dictionary:
 	var h: float = HEIGHT[level - 1]
@@ -14,17 +13,16 @@ static func build(k: MeshKit, _glow: MeshKit, _panes: MeshKit, level: int, _size
 		1:
 			for p in [Vector2(-0.17, -0.12), Vector2(0.17, -0.14), Vector2(-0.16, 0.18), Vector2(0.18, 0.16)]:
 				Things.pale(k, Vector3(p.x, 0, p.y), 0.19, h + 0.16 - absf(p.x + p.y) * 0.4, 0.1 * absf(p.x - p.y))
-			for y in [0.42, 0.95]:
-				k.block(Vector3(0, y, 0.02), Vector3(0.8, 0.09, 0.78), Color("#d8c08a"))
+			Things.drum(k, Vector3(0, 0.42, 0.02), 0.42, 0.42, 0.1, Round.paint("#d8c08a"), 10, 0.03)
+			Things.drum(k, Vector3(0, 0.95, 0.02), 0.41, 0.41, 0.1, Round.paint("#d8c08a"), 10, 0.03)
 		2:
-			k.block(Vector3(0, h * 0.5, 0), Vector3(0.76, h, 0.76), BRICK)
-			k.block(Vector3(0, 0.12, 0), Vector3(0.88, 0.24, 0.88), Pal.color("concrete_light").darkened(0.2))
-			k.block(Vector3(0, h + 0.07, 0), Vector3(0.92, 0.14, 0.92), Pal.color("concrete_light").darkened(0.1))
-			k.block(Vector3(0, h + 0.2, 0), Vector3(0.5, 0.14, 0.5), Pal.color("concrete_light"))
+			Things.drum(k, Vector3.ZERO, 0.48, 0.45, 0.26, Round.paint("#a59c8d"), 11)
+			Things.drum(k, Vector3(0, 0.22, 0), 0.41, 0.38, h - 0.22, Round.paint("#b0604a"), 11)
+			Things.drum(k, Vector3(0, h - 0.02, 0), 0.47, 0.44, 0.17, Round.paint("#c6bca9"), 11)
+			Things.ball(k, Vector3(0, h + 0.24, 0), 0.2, Round.paint("#c6bca9"), 9, 5)
 		_:
-			k.block(Vector3(0, h * 0.5, 0), Vector3(0.8, h, 0.8), Pal.color("concrete"))
-			for sx in [-1.0, 1.0]:
-				for sz in [-1.0, 1.0]:
-					k.block(Vector3(sx * 0.38, h * 0.5, sz * 0.38), Vector3(0.14, h + 0.1, 0.14), Pal.color("storage_bluegrey").darkened(0.2))
-			k.block(Vector3(0, h + 0.1, 0), Vector3(0.94, 0.14, 0.94), Pal.color("storage_bluegrey"))
+			Things.drum(k, Vector3.ZERO, 0.5, 0.47, 0.28, Round.paint("#8d9296"), 11)
+			Things.drum(k, Vector3(0, 0.24, 0), 0.42, 0.4, h - 0.24, Round.paint("#d9dbd6"), 11)
+			Things.drum(k, Vector3(0, h * 0.5 - 0.08, 0), 0.45, 0.45, 0.17, Round.paint("#5f7f94"), 11)
+			Things.drum(k, Vector3(0, h - 0.02, 0), 0.49, 0.44, 0.2, Round.paint("#5f7f94"), 11)
 	return {"height": h + 0.3}

@@ -165,6 +165,7 @@ static func _take_work(w, sim) -> void:
 		elif w.route_def.is_empty() and w.requested_role == w.role and w.looks_now():
 			w.go_wait()
 		return
+	job = board.taken_by(w, job)
 	w.job = job
 	var source: Vector3 = board.point_of(job["from"])
 	if Vector3(w.position.x - source.x, 0.0, w.position.z - source.z).length() <= ARRIVED:
@@ -178,7 +179,7 @@ static func _pickup(w, sim) -> void:
 	var job: Dictionary = w.job
 	var good: String = job["good"]
 	var room: int = maxi(0, w.cap - w.cargo) # a load skill taken back mid-trip
-	var amount := mini(int(job["qty"]), room)
+	var amount := mini(sim.job_board._all_of(job), room)
 	var got := 0
 	var guarded := 0
 	match str(job["from"]["type"]):
@@ -203,11 +204,45 @@ static func _pickup(w, sim) -> void:
 	w.cargo = got
 	w.cargo_kind = good
 	w.cargo_protected = guarded
-	w.job["qty"] = got
+	_share_out(w.job, got)
 	var dest: Vector3 = sim.job_board.point_of(job["to"])
 	_go(w, dest, "to_dest")
 	if w.route.is_empty() and _arrived(w, sim):
 		_deliver(w, sim)
+
+## Less was there than asked for: the first stop gets its part, the last ones go without.
+static func _share_out(job: Dictionary, got: int) -> void:
+	var stops: Array = job.get("more", [])
+	job["qty"] = got if stops.is_empty() else mini(got, int(job["qty"]))
+	var left: int = got - int(job["qty"])
+	for part in stops:
+		part["qty"] = mini(left, int(part["qty"]))
+		left -= int(part["qty"])
+	stops = stops.filter(func(part): return int(part["qty"]) > 0)
+	if stops.is_empty():
+		job.erase("more")
+	else:
+		job["more"] = stops
+
+## On to the next one that waits for the rest of this load. False: that was the last.
+static func _next_stop(w, sim) -> bool:
+	var stops: Array = w.job.get("more", [])
+	while not stops.is_empty():
+		var next: Dictionary = stops.pop_front()
+		if not sim.job_board.endpoint_exists(next["to"], false):
+			continue
+		var job: Dictionary = w.job.duplicate()
+		job["to"] = next["to"]
+		job["qty"] = w.cargo if stops.is_empty() else mini(w.cargo, int(next["qty"]))
+		job["more"] = stops
+		if stops.is_empty():
+			job.erase("more")
+		w.job = job
+		_go(w, sim.job_board.point_of(job["to"]), "to_dest")
+		if w.route.is_empty() and _arrived(w, sim):
+			_deliver(w, sim)
+		return true
+	return false
 
 static func _deliver(w, sim) -> void:
 	var job: Dictionary = w.job
@@ -239,6 +274,8 @@ static func _deliver(w, sim) -> void:
 				sim.strategy.ammo_locker += moved
 				w.cargo -= moved
 	sim.housing.count_action(w, "transport")
+	if w.cargo > 0 and _next_stop(w, sim):
+		return
 	w.job = {}
 	if w.cargo > 0:
 		# Never drop goods: whatever did not fit goes to the nearest holder with room.

@@ -184,6 +184,13 @@ jobs:
           path: screenshots/
           if-no-files-found: error
           retention-days: 90
+      - name: Draw the models once, so the game only has to read them
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tools/assets/bake_models.gd 2>&1 | tee bake.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' bake.log; then exit 1; fi
+          grep -E 'Ready-made models: [1-9][0-9]+ written, 0 failed' bake.log
       - name: Prepare Android SDK and signed debug export
         uses: actions/setup-java@v4
         with:

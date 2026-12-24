@@ -49,6 +49,20 @@
       {"gives": [2], "cost": {"steel": 33, "tools": 35, "bricks": 66}},
       {"gives": [1], "cost": {"components": 53, "steel": 44, "furniture": 33}}
     ]},
+    {"id": "m_crew", "job": "maker", "branch": "make", "tier": 1, "col": 3, "name": "Skilled hands", "icon": "hammer", "text": "Each Maker works like more people", "needs": [], "gains": [{"icon": "hammer", "form": "times", "from": 1}], "levels": [
+      {"gives": [1.5], "cost": {"planks": 7, "metal": 2}},
+      {"gives": [2], "cost": {"planks": 10, "metal": 6, "tools": 1}},
+      {"gives": [3], "cost": {"tools": 7, "bricks": 12, "metal": 5}},
+      {"gives": [4], "cost": {"steel": 8, "tools": 9, "bricks": 16}},
+      {"gives": [5], "cost": {"components": 14, "steel": 12, "furniture": 8}}
+    ]},
+    {"id": "g_crew", "job": "gatherer", "branch": "gather", "tier": 1, "col": 3, "name": "Strong crew", "icon": "users", "text": "Gatherers work faster and carry more", "needs": [], "gains": [{"icon": "users", "form": "percent"}, {"icon": "backpack", "form": "plus"}], "levels": [
+      {"gives": [0.25, 4], "cost": {"planks": 6, "food": 8}},
+      {"gives": [0.5, 8], "cost": {"planks": 10, "cloth": 5, "tools": 1}},
+      {"gives": [0.9, 16], "cost": {"tools": 6, "cloth": 10, "bread": 6}},
+      {"gives": [1.4, 26], "cost": {"clothes": 9, "tools": 9, "bread": 16}},
+      {"gives": [2, 42], "cost": {"clothes": 18, "steel": 10, "furniture": 7}}
+    ]},
     {"id": "g_bag", "branch": "gather", "tier": 1, "col": 0, "name": "Big bag", "icon": "backpack", "text": "You carry more", "needs": [], "gains": [{"icon": "backpack", "form": "plus"}], "levels": [
       {"gives": [10], "cost": {"planks": 5, "fuel": 3}},
       {"gives": [16], "cost": {"planks": 7, "medicine": 4, "fuel": 4}},
@@ -93,13 +107,6 @@
       {"gives": [4, 1], "cost": {"clothes": 79, "components": 45, "furniture": 28}}
     ]},
     {"id": "g_more", "branch": "gather", "tier": 4, "col": 1, "name": "Rich harvest", "icon": "leaf", "text": "People and yards bring in more", "needs": ["g_finds", "g_broth"], "gains": [{"icon": "sprout", "form": "percent"}], "cost": {"clothes": 12, "furniture": 4, "medicine": 8}, "endless": {"step": 0.05, "rate": 1.35}},
-    {"id": "g_crew", "branch": "gather", "tier": 4, "col": 2, "name": "Strong crew", "icon": "users", "text": "Gatherers work faster and carry more", "needs": ["g_broth"], "gains": [{"icon": "users", "form": "percent"}, {"icon": "backpack", "form": "plus"}], "was": 3, "levels": [
-      {"gives": [0.3, 2], "cost": {"clothes": 8, "bread": 20, "tools": 6}},
-      {"gives": [0.5, 3], "cost": {"planks": 63, "medicine": 31, "fuel": 31}},
-      {"gives": [0.75, 4], "cost": {"tools": 23, "cloth": 50, "bread": 67}},
-      {"gives": [1, 6], "cost": {"clothes": 54, "bread": 121, "bricks": 104}},
-      {"gives": [1.3, 8], "cost": {"clothes": 86, "components": 49, "furniture": 30}}
-    ]},
     {"id": "f_arm", "branch": "fight", "tier": 1, "col": 0.5, "name": "Strong arm", "icon": "swords", "text": "You strike harder and faster", "needs": [], "gains": [{"icon": "sword", "form": "percent"}, {"icon": "zap", "form": "percent"}], "was": 2, "levels": [
       {"gives": [0.15, 0.12], "cost": {"planks": 3, "metal": 2}},
       {"gives": [0.25, 0.25], "cost": {"metal": 4, "medicine": 4}},
@@ -140,12 +147,12 @@
       {"gives": [6], "cost": {"steel": 34, "clothes": 47, "medicine": 47}},
       {"gives": [8], "cost": {"steel": 46, "components": 55, "clothes": 64}}
     ]},
-    {"id": "t_pack", "branch": "trade", "tier": 1, "col": 0.5, "name": "Big packs", "icon": "weight", "text": "Traders carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "was": 2, "levels": [
-      {"gives": [5], "cost": {"planks": 4, "medicine": 2}},
-      {"gives": [8], "cost": {"fuel": 7, "cloth": 7}},
-      {"gives": [12], "cost": {"clothes": 5, "bread": 12, "bricks": 5}},
-      {"gives": [16], "cost": {"furniture": 6, "clothes": 8, "bricks": 12}},
-      {"gives": [20], "cost": {"furniture": 13, "steel": 8, "components": 9}}
+    {"id": "t_pack", "job": "trader", "branch": "trade", "tier": 1, "col": 0.5, "name": "Big packs", "icon": "weight", "text": "Traders carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "was": 2, "levels": [
+      {"gives": [6], "cost": {"planks": 4, "medicine": 2}},
+      {"gives": [12], "cost": {"fuel": 7, "cloth": 7}},
+      {"gives": [20], "cost": {"clothes": 5, "bread": 12, "bricks": 5}},
+      {"gives": [30], "cost": {"furniture": 6, "clothes": 8, "bricks": 12}},
+      {"gives": [42], "cost": {"furniture": 13, "steel": 8, "components": 9}}
     ]},
     {"id": "t_price", "branch": "trade", "tier": 1, "col": 1.5, "name": "Firm price", "icon": "scale", "text": "Full villages pay nearly as much", "needs": [], "gains": [{"icon": "scale", "form": "share"}], "was": 5, "levels": [
       {"gives": [0.2], "cost": {"planks": 5, "fuel": 3}},
@@ -194,6 +201,13 @@
       {"gives": [0.45], "cost": {"bricks": 19, "tools": 3}},
       {"gives": [0.6], "cost": {"bricks": 29, "furniture": 8}},
       {"gives": [0.8], "cost": {"furniture": 13, "steel": 8, "bricks": 47}}
+    ]},
+    {"id": "w_haul", "job": "hauler", "branch": "town", "tier": 1, "col": 3, "name": "Strong backs", "icon": "weight", "text": "Haulers carry more", "needs": [], "gains": [{"icon": "weight", "form": "plus"}], "levels": [
+      {"gives": [6], "cost": {"planks": 5, "wood": 8}},
+      {"gives": [12], "cost": {"planks": 9, "cloth": 5, "fuel": 4}},
+      {"gives": [20], "cost": {"cloth": 10, "tools": 4, "bread": 8}},
+      {"gives": [30], "cost": {"clothes": 9, "tools": 7, "bricks": 16}},
+      {"gives": [42], "cost": {"clothes": 18, "steel": 9, "furniture": 7}}
     ]},
     {"id": "w_land", "branch": "town", "tier": 2, "col": 0.5, "name": "Cheap land", "icon": "flag", "text": "New land costs less", "needs": ["w_store", "w_build"], "gains": [{"icon": "flag", "form": "less"}], "levels": [
       {"gives": [0.06], "cost": {"planks": 8, "fuel": 4, "tools": 1}},

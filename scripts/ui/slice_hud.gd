@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## The screen over the world: the mini map, a few small chips, one stack for what happens now, the bottom bar
 ## and the pop-ups. Icons and numbers first; everything else opens on a tap.
+const Art = preload("res://scripts/ui/art.gd")
 const UiTheme := preload("res://scripts/view/look/ui_theme.gd")
 const Toast = preload("res://scripts/ui/components/toast.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
@@ -176,12 +177,16 @@ func _ready() -> void:
 		var key: String = item[0]
 		var button := _button(choices, item[1], func(): panel_requested.emit(key), 62)
 		button.add_theme_font_size_override("font_size", 15)
-		button.icon = load("res://assets/ui/icons/%s.svg" % item[2])
+		button.icon = Art.of("res://assets/ui/icons/%s.svg" % item[2])
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 24)
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
+		var plain := StyleBoxEmpty.new() # the bar itself is the plate
+		plain.set_content_margin_all(8)
+		for state in ["normal", "hover"]:
+			button.add_theme_stylebox_override(state, plain)
 		tab_buttons[key] = button
 	won = WonMoment.new()
 	add_child(won)
@@ -724,9 +729,7 @@ const GOODS_GAP := 4.0
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color=Color(0.06,0.115,0.09,0.96)
-	style.border_color=Color("#71856d")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(13)
+	style.set_corner_radius_all(16)
 	style.content_margin_left=12
 	style.content_margin_right=12
 	style.content_margin_top=7

@@ -92,12 +92,67 @@ static func bank_camp(sim, camp_id: String) -> int:
 				sim.emit_event({"type": "auto_stored", "id": camp_id, "good": good, "amount": stored})
 	return moved
 
+## A machine whose wall touches a store takes what it needs from that store itself (owner, 2026-12-24: "putting
+## storage spaces matter"): nobody has to carry it. Only what lies in that store, and only what a Hauler could take.
+static func feed_station(sim, station) -> int:
+	if station.recipe_in.is_empty() or station.paused:
+		return 0
+	var moved := 0
+	var stores := []
+	for good in station.recipe_in:
+		var room: int = station.input_room_for(good)
+		if room <= 0 or sim.inventory.available(good) <= 0:
+			continue
+		if stores.is_empty():
+			stores = touching(sim, station.anchor)
+			if stores.is_empty():
+				return 0
+		var board = sim.job_board
+		if station.line_of != "" and board.limit_reached(station):
+			return moved
+		var saving: Dictionary = board.pending_need().duplicate()
+		for wanted in sim.village_orders.wanted_goods():
+			saving[wanted] = int(saving.get(wanted, 0)) + sim.village_orders.missing(wanted)
+		room = mini(room, board.saved_draw(station, good, saving))
+		if board.orders.has(board._product_of(station)):
+			room = mini(room, board.input_for_limit(station, good))
+		for store in stores:
+			var part := mini(room, sim.inventory.held(store, good) - board.in_transit_from(good, "holder", store))
+			if part <= 0:
+				continue
+			var got: int = sim.inventory.take_from_holder(store, good, part)
+			station.accept_input(good, got)
+			room -= got
+			moved += got
+	return moved
+
+## The stores (Depots, Warehouses) a building stands wall to wall with. Kept until something is built or removed.
+static var _touch: Dictionary = {}
+static var _touch_of := [0, -1]
+static func touching(sim, anchor: Vector2i) -> Array:
+	var town = sim.settlement
+	var now := [town.get_instance_id(), town.revision]
+	if now != _touch_of:
+		_touch_of = now
+		_touch.clear()
+	if not _touch.has(anchor):
+		var out: Array = []
+		var here: Array = town.buildings.filter(func(b): return b["anchor"] == anchor and not Hubs.is_hub(town.holder_id(b["kind"], b["anchor"])))
+		if not here.is_empty():
+			for b in town.buildings:
+				var id: String = town.holder_id(b["kind"], b["anchor"])
+				if Hubs.is_hub(id) and sim.inventory.has_holder(id) and here[0]["cells"].any(func(c): return b["cells"].any(func(d): return absi(c.x - d.x) + absi(c.y - d.y) == 1)):
+					out.append(id)
+		_touch[anchor] = out
+	return _touch[anchor]
+
 ## One in ten machines and Camps asks in each step, so they never ask all at once.
 static func tick(sim) -> void:
 	var turn := int(sim.clock.ticks) % RETRY_TICKS
 	var ids: Array = sim.station_ids()
 	for i in range(turn, ids.size(), RETRY_TICKS):
 		bank_station(sim, sim.stations[ids[i]])
+		feed_station(sim, sim.stations[ids[i]])
 	var camps: Array = sim.job_board.camps().keys()
 	for i in range(turn, camps.size(), RETRY_TICKS):
 		bank_camp(sim, camps[i])

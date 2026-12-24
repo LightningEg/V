@@ -73,8 +73,7 @@ func show_slot(id: String) -> void:
 
 func refresh(sim, shown: bool) -> void:
 	visible = shown
-	if not shown:
-		_key = ""
+	if not shown: # the page is kept: opened again it is only made anew when something changed
 		return
 	tabs["you"].set_pressed_no_signal(not guards_page)
 	tabs["guards"].set_pressed_no_signal(guards_page)
@@ -83,11 +82,12 @@ func refresh(sim, shown: bool) -> void:
 	var items := {}
 	for id in sim.gear.items:
 		items[id] = [sim.gear.items[id]["kind"], _step(sim.gear.left(id)), sim.gear.broken(id)]
-	var goods := {}
+	var goods := {} # more than the dearest thing asks for makes no difference to the page
 	for table in ["weapons", "armour", "shoes", "guards"]:
 		for kind in sim.gear.cfg[table]:
-			for good in sim.gear.cfg[table][kind]["cost"]:
-				goods[good] = mini(sim.inventory.available(good), 30)
+			var cost: Dictionary = sim.gear.cfg[table][kind]["cost"]
+			for good in cost:
+				goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(cost[good])))
 	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay])
 	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## The Town sheet (M2-09, U28; internal key "facts"): what is needed, the goods and the storage, facts only. Every row is one line, maps to a snapshot field
 ## (scripts/ui/facts_data.gd) and can be tapped: a row about a good looks at where it is made, a job row opens People.
 ## Nothing here changes the game.
+const Art = preload("res://scripts/ui/art.gd")
 const SafeArea=preload("res://scripts/ui/safe_area.gd")
 const TouchSizes=preload("res://scripts/ui/touch_sizes.gd")
 const FactsData=preload("res://scripts/ui/facts_data.gd")
@@ -33,6 +34,10 @@ var _was_shown := false
 ## The "+ made − used" line is read once; later openings leave it out.
 var _goods_seen := 0
 
+## Mode -> what its page was last made of: it is only made anew when that changed.
+var _made:={}
+var _opened:=true
+
 func _ready() -> void:
 	layer=2
 	panel=PanelContainer.new()
@@ -55,6 +60,7 @@ func set_mode(index: int) -> void:
 	storage_box.visible=mode==STORAGE_MODE
 	needs_box.visible=mode==NEEDS_MODE
 	_key=""
+	_opened=true
 	mode_changed.emit(mode)
 
 ## A row about storage opens this sheet on its Storage view.
@@ -131,7 +137,7 @@ func _build_numbers(world) -> void:
 		Kit.label(numbers_box,"+ made  − used, each day",15,Kit.QUIET)
 	for j in data["jobs"]:
 		var text:=FactsData.job_line(j)
-		var line:=_row(numbers_box,load(str(JOB_ICONS[str(j["job"])])),str(j["job"]).capitalize(),str(int(j["people"])),j)
+		var line:=_row(numbers_box,Art.of(str(JOB_ICONS[str(j["job"])])),str(j["job"]).capitalize(),str(int(j["people"])),j)
 		var words:=Kit.label(line,text,15,Kit.WARN if text.contains("waits") else Kit.QUIET)
 		words.clip_text=true
 		words.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -170,12 +176,13 @@ func _build_storage(world) -> void:
 
 ## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
 ## The guided start keeps its goal card one tap away as the first row.
-func _build_needs(rows: Array,with_goals: bool=false) -> void:
+func _build_needs(rows: Array,with_goals: bool=false,short: bool=false) -> void:
 	Kit.clear(needs_box)
 	if with_goals:
 		_row(needs_box,Kit.texture("flag"),"Goals","",{"act":"goals"}).name="Goals"
 	if rows.is_empty():
-		Kit.label(needs_box,TownNeeds.ALL_WELL,17,Kit.GOOD,true)
+		if not short: # a red number below says it already
+			Kit.label(needs_box,TownNeeds.ALL_WELL,17,Kit.GOOD,true)
 		return
 	for need in rows:
 		var good:=str(need.get("good",""))
@@ -221,7 +228,7 @@ func _build_glance(world,rows: Array) -> void:
 				open_tab.emit(str(row["open"])))
 		t.toggle_mode=false
 		t.name=str(row["title"])
-		t.custom_minimum_size=Vector2(120,96)
+		t.custom_minimum_size=Vector2(120,124)
 		t.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var ink: Color=Kit.WARN if row["bad"] else Kit.TITLE
 		if str(row.get("days",""))=="":
@@ -269,11 +276,15 @@ func refresh(world,show_panel: bool) -> void:
 		_goods_seen+=1
 	_raids=world.sim.raids
 	var key:=str([mode,needs,_raids.sim.neighbors.coins>=_raids.ammo_price(),numbers.map(func(row): return [row["text"],row.get("days",""),row["bad"]])]) if mode==NEEDS_MODE else var_to_str([mode,world.sim.clock.ticks/50,world.sim.inventory.stock_total()])
-	if key==_key:
+	if key==_key or (_opened and key==_made.get(mode,"")): # what was made the last time is still right
+		_key=key
+		_opened=false
 		return
 	_key=key
+	_opened=false
+	_made[mode]=key
 	if mode==NEEDS_MODE:
-		_build_needs(needs,not world.free_play)
+		_build_needs(needs,not world.free_play,numbers.any(func(row): return row["bad"]))
 		_build_glance(world,numbers)
 	elif mode==GOODS_MODE:
 		_build_numbers(world)

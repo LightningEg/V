@@ -4,6 +4,7 @@ extends Node3D
 ## Purely visual: collision, footprint and access stay with the existing building code. If no model exists for a
 ## kind/level, `create()` returns null and callers keep the procedural box look.
 const ROOT := "res://assets/models/buildings/"
+const Baked := preload("res://scripts/view/baked.gd")
 const MadeBuildings := preload("res://scripts/view/look/made_buildings.gd")
 const MATERIALS := {
 	"palette": "res://assets/materials/palette.tres",
@@ -176,6 +177,12 @@ func _add_pennants(many: int, top: float, size: Vector2) -> void:
 	flags.position = info.get("flag", Vector3(size.x * 0.5 - 0.45, top * 0.72, size.y * 0.5 - 0.35))
 	add_child(flags)
 
+## The key of a model's file (baked.gd): [kind, level, cells] or [path].
+static func key_of(row: Array) -> String:
+	if row.size() == 3 and MadeBuildings.has(row[0]):
+		return MadeBuildings.key_of(row[0], row[1], row[2], 0)
+	return (str(row[0]) if row.size() == 1 else path_for(row[0], row[1])).trim_prefix("res://assets/models/")
+
 ## Reads one model ahead: [kind, level, cells] or [path]. False when that cost nothing (known already, or no file).
 static func warm(row: Array) -> bool:
 	if row.size() == 3 and MadeBuildings.has(row[0]):
@@ -193,17 +200,7 @@ static func warm(row: Array) -> bool:
 
 static func _instance(path: String) -> Node3D:
 	if not _parsed.has(path):
-		_parsed[path] = null
-		if FileAccess.file_exists(path):
-			var document := GLTFDocument.new()
-			var state := GLTFState.new()
-			if document.append_from_file(path, state) == OK:
-				# Kept as a scene: every building of a kind shares its meshes, and putting one up makes no new ones.
-				var made := document.generate_scene(state)
-				var packed := PackedScene.new()
-				if packed.pack(made) == OK:
-					_parsed[path] = packed
-				made.free()
+		_parsed[path] = Baked.scene(path) # every building of a kind shares its meshes, and putting one up makes no new ones
 	var kept: Variant = _parsed[path]
 	return (kept as PackedScene).instantiate() as Node3D if kept != null else null
 

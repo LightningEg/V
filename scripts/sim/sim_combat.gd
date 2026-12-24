@@ -76,6 +76,8 @@ var _grid_key := -1
 var _tick := 0
 var _enemies: Array = []
 var _solids: Array = []
+## Which of them lie in a square of 2 m, in the same order: square -> [[rect, number], ...].
+var _solid_at: Dictionary = {}
 
 func configure(world) -> void:
 	_world_ref = weakref(world)
@@ -89,11 +91,24 @@ func enemies() -> Array:
 func _collect() -> void:
 	_enemies = []
 	for u in sim.raids.units:
-		if u.is_alive():
+		if u.hp > 0:
 			_enemies.append(u)
+	# Nearly every nest lies far from everybody who could wake it: one look settles those.
+	_wakers = [sim.hero.position]
+	for g in sim.guards.units:
+		_wakers.append(g.position)
+	var far := maxf(maxf(float(sim.nests.data["aggro"]), float(sim.nests.data["leash"])), 16.0) + 0.1
 	for nest in sim.nests.nests:
 		if nest["cleared"]:
 			continue
+		if not nest["engaged"] and not _somebody(nest["center"], far):
+			var asleep := true
+			for e in nest["enemies"]:
+				if e.active:
+					asleep = false
+					break
+			if asleep:
+				continue
 		_wake(nest)
 		for e in nest["enemies"]:
 			if e.is_alive() and e.active:
@@ -103,6 +118,13 @@ func _collect() -> void:
 		for e in camp["enemies"]:
 			if e.is_alive() and e.active:
 				_enemies.append(e)
+
+var _wakers: Array[Vector3] = []
+func _somebody(c: Vector3, far: float) -> bool:
+	for p in _wakers:
+		if absf(p.x - c.x) <= far and absf(p.z - c.z) <= far:
+			return true
+	return false
 
 ## A nest (or a raiders' camp on a trade road) wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
 func _wake(nest: Dictionary) -> void:
@@ -226,9 +248,10 @@ func _nearest_enemy(from: Vector3, reach: float):
 	var best = null
 	var best_d := INF
 	for e in _enemies:
-		if not e.is_alive():
+		if e.hp <= 0:
 			continue
-		var d: float = _gap(e.position, from) - e.radius
+		var at: Vector3 = e.position
+		var d: float = Vector2(at.x - from.x, at.z - from.z).length() - e.radius
 		if d <= reach and d < best_d:
 			best = e
 			best_d = d
@@ -378,6 +401,15 @@ func _refresh_grid() -> void:
 	for b in sim.settlement.buildings:
 		_solids.append({"rect": b["rect"], "type": "building", "anchor": b["anchor"], "kind": b["kind"]})
 		_mark(grid, b["rect"], THROUGH)
+	_solid_at = {}
+	for i in _solids.size():
+		var rect: Rect2 = _solids[i]["rect"]
+		for x in range(floori(rect.position.x * 0.5), floori(rect.end.x * 0.5) + 1):
+			for y in range(floori(rect.position.y * 0.5), floori(rect.end.y * 0.5) + 1):
+				var c := Vector2i(x, y)
+				if not _solid_at.has(c):
+					_solid_at[c] = []
+				_solid_at[c].append([rect, i])
 	_grid = grid
 
 func _mark(grid: AStarGrid2D, rect: Rect2, weight: float) -> void:
@@ -413,22 +445,20 @@ static func _edge(p: Vector3, rect: Rect2) -> float:
 func _in_the_way(u, toward: Vector3) -> Dictionary:
 	var ahead := Vector3(toward.x - u.position.x, 0, toward.z - u.position.z).limit_length(0.8)
 	var q := Vector2(u.position.x + ahead.x, u.position.z + ahead.z)
-	for s in _solids:
-		if s["rect"].has_point(q):
-			return s
+	for row in _solid_at.get(Vector2i(floori(q.x * 0.5), floori(q.y * 0.5)), []):
+		if row[0].has_point(q):
+			return _solids[row[1]]
 	return {}
 
 func _straight(a: Vector3, b: Vector3) -> bool:
 	var from := Vector2(a.x, a.z)
 	var to := Vector2(b.x, b.z)
-	for s in _solids:
-		var r: Rect2 = s["rect"]
-		if r.has_point(from) or r.has_point(to):
-			continue # one of them stands in it: that hides nobody
-		if r.grow(0.1).intersects(Rect2(from, Vector2.ZERO).expand(to)):
-			for i in range(1, 8):
-				if r.has_point(from.lerp(to, float(i) / 8.0)):
-					return false
+	for i in range(1, 8):
+		var at := from.lerp(to, float(i) / 8.0)
+		for row in _solid_at.get(Vector2i(floori(at.x * 0.5), floori(at.y * 0.5)), []):
+			var r: Rect2 = row[0]
+			if r.has_point(at) and not (r.has_point(from) or r.has_point(to)): # one of them stands in it: that hides nobody
+				return false
 	return true
 
 # --- enemies ------------------------------------------------------------------------------------------
@@ -438,22 +468,35 @@ func _crowd() -> void:
 	if n < 2:
 		return
 	var town = sim.settlement
+	var xs := PackedFloat32Array()
+	var zs := PackedFloat32Array()
+	var wide := PackedFloat32Array()
+	for u in _enemies:
+		xs.append(u.position.x)
+		zs.append(u.position.z)
+		wide.append(u.radius)
 	for i in range(_tick % 2, n, 2):
-		var a = _enemies[i]
-		for j in range(n):
-			if j == i:
+		var x := xs[i]
+		var z := zs[i]
+		var own := wide[i] + 0.12
+		for j in n:
+			var dx := x - xs[j]
+			var room := own + wide[j]
+			if dx >= room or dx <= -room:
 				continue
-			var b = _enemies[j]
-			var dx: float = a.position.x - b.position.x
-			var dz: float = a.position.z - b.position.z
-			var room: float = a.radius + b.radius + 0.12
+			var dz := z - zs[j]
 			var d2 := dx * dx + dz * dz
-			if d2 < room * room and d2 > 0.0001:
+			if d2 < room * room and d2 > 0.0001 and j != i:
+				var a = _enemies[i]
 				var d := sqrt(d2)
 				var next := Vector3(a.position.x + dx / d * (room - d) * 0.35, a.position.y, a.position.z + dz / d * (room - d) * 0.35)
 				# The crowd never squeezes one into a wall that still stands.
 				if not town.occupied.has(town.cell_at(next)) or town.occupied.has(town.cell_at(a.position)):
 					a.position = next
+					x = next.x
+					z = next.z
+					xs[i] = x
+					zs[i] = z
 
 func _step_enemy(u, delta: float) -> void:
 	var stood: Vector3 = u.position
@@ -981,14 +1024,23 @@ func _to_danger(g, gun: Dictionary, delta: float) -> void:
 				_walk_guard(g, Settlement.HQ, delta, RUN)
 			return
 		# A rifle also shoots over a wall: no need to go round it.
-		var edge: Vector3 = _edge_near(foe.position)
-		var over: bool = str(gun["weapon"]["look"]) == "shot" and _gap(edge, foe.position) <= float(gun["reach"]) - 0.5 and not _straight(edge, foe.position)
+		var over := false
+		var edge := Vector3.ZERO
+		if str(gun["weapon"]["look"]) == "shot":
+			edge = _edge_near(foe.position)
+			over = _gap(edge, foe.position) <= float(gun["reach"]) - 0.5 and not _straight(edge, foe.position)
 		if over:
 			_walk_guard(g, edge, delta, RUN)
 			return
-	if not _walk_guard(g, foe.position, delta, RUN):
-		g.walk_timer = 0.0 # no way there: look for the other one at once
+	# Who found no way out looks for one again in a moment, not in every step: that is the longest search of all.
+	if int(_no_way.get(g.id, 0)) > _tick or not _walk_guard(g, foe.position, delta, RUN):
+		if int(_no_way.get(g.id, 0)) <= _tick:
+			_no_way[g.id] = _tick + NO_WAY
+			g.walk_timer = 0.0 # look for the other one at once
 		_walk_guard(g, _edge_near(foe.position), delta, RUN)
+
+const NO_WAY := 8
+var _no_way := {}
 
 ## Out there a Guard can die for good, so one who is badly hurt runs back onto the land.
 func _falls_back(g) -> bool:
@@ -1006,7 +1058,11 @@ const SHARED := 7.0
 ## Guard -> the enemy it goes for now.
 var _going := {}
 
+## Each Guard at home looks round again three times a second, or at once when the one it goes for has fallen.
 func _danger(g):
+	var now = _going.get(g)
+	if now != null and now.hp > 0 and (_tick + g.id) % 3 != 0 and _enemies.has(now):
+		return now
 	_going.erase(g)
 	var it = _look_out(g)
 	if it != null:
@@ -1017,11 +1073,18 @@ func _look_out(g):
 	var sight := float(cfg["guard_sight"])
 	var best = null
 	var best_d := INF
+	var taken: Array[Vector3] = [] # where those stand whom the others go for
+	for other in _going:
+		if other != g and _going[other].hp > 0:
+			taken.append(_going[other].position)
+	var raids = sim.raids
 	for e in _enemies:
-		if not e.is_alive():
+		if e.hp <= 0:
 			continue
 		var d := _gap(e.position, g.position)
-		if e.id < sim.raids.ID_BASE or sim.raids.is_stray(e):
+		if d - 5.0 >= best_d: # too far, whatever it does
+			continue
+		if e.id < raids.ID_BASE or raids.is_stray(e):
 			if not inside(e.position) and (_gap(e.position, sim.hero.position) > sight or _off_land(e.position) > sight):
 				continue
 		elif e.band and e.left <= 0.0 and e.loot.is_empty() and d > sight:
@@ -1029,8 +1092,8 @@ func _look_out(g):
 		if e.busy() or not e.loot.is_empty():
 			d -= 5.0
 		# Those who come from another side are somebody else's: the ones nobody goes for yet come first.
-		for other in _going:
-			if other != g and _going[other].is_alive() and _gap(_going[other].position, e.position) < SAME_BAND:
+		for p in taken:
+			if _gap(p, e.position) < SAME_BAND:
 				d += SHARED
 		if d < best_d:
 			best = e
@@ -1475,6 +1538,7 @@ func restore(record: Dictionary) -> void:
 	_free_shot = false
 	_spared_shots = 0.0
 	_soaked = {}
+	_no_way.clear()
 	_hero_target = null
 	hero_down = 0.0
 	hero_rise = 0.0

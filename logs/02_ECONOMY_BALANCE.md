@@ -212,3 +212,9 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - `trade.json` `roads`, by skulls 1/2/3: pay 1 / 1.5 / 2.2; a camp every 280-520 / 200-380 / 140-280 s of use (first after at least 200 s); 2-3 / 3-5 / 4-6 raiders, up to 2 more with clears and 3 more while they sit; 5 / 10 / 18 coins a raider. Reckoned, not played.
 - `skills.json` `dearer` 1.05 per level owned: 14 levels double every price, 47 make it ten times.
 - Floor without a choice: 15 raw, 4 other goods, now also for accepted orders.
+
+## Hauling, kinds and people (2026-12-24, replaces the values above where they differ)
+- Upgrade of a kind: 1, 2, 2.2, 2.5 times the single price by level. Copies: machine 1.6, home 1.35, storage 1.2, camp 1.3, trading post, barracks and armoury 1.5 times the last (`balance.json` `by_kind`).
+- Machine input rooms doubled (limit of the content check 120). A trip serves up to four places.
+- A machine alone works like half a Maker from level 1. Job skills `g_crew`, `w_haul`, `m_crew`, `t_pack`. Haulers and Gatherers carry 8 to 50, Makers count like up to 5.
+- Reckoned and seen in bot runs of 12 minutes only; late runs are not measured.

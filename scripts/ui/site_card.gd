@@ -41,6 +41,7 @@ func model(world, id: String, armed: bool) -> Dictionary:
 	for item in world.settlement.sites:
 		if item["id"] == id and item.get("upgrade", false):
 			out["badge"] = "L%d" % int(item["level_to"])
+	out["ranks"] = load("res://scripts/ui/card_data.gd").ranks(world.sim.job_board.mark_at(site.anchor, true))
 	if site.missing_total() > 0:
 		for good in site.needs:
 			out["facts"].append({"good": str(good), "text": "%d/%d" % [int(site.delivered[good]), int(site.needs[good])]})

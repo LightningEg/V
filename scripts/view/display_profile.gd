@@ -35,6 +35,11 @@ func apply(world) -> void:
 		# "detail" keeps the four: with two the ground got stripes.
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if mode=="detail" else DirectionalLight3D.SHADOW_ORTHOGONAL
 	ActorModel.crowd_shadows=mode=="detail"
+	# A lighter version of a model (made by tools/assets/lighter.gd) may be off by about a thousandth of the picture:
+	# two dots on a phone, which nobody sees.
+	var window: Window=world.get_window() if world.is_inside_tree() else null
+	if window!=null:
+		window.mesh_lod_threshold=1.0 if mode=="detail" else clampf(float(window.size.y)*window.scaling_3d_scale/900.0,1.0,3.0)
 	if world.is_inside_tree():
 		for figure in world.get_tree().get_nodes_in_group(ActorModel.CROWD):
 			figure.shade(figure)
