@@ -227,3 +227,8 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - **New** (health / damage / points / from minute): Stomper 88/18/3/11 (ring 3.0 m), Leaper 36/13/2/10 (ring 1.5 m), Dragger 60/8/3/16 (6 m far).
 - **Whom they go for** (constants in `sim_combat.gd`): angry for 4 s after a hit, gives up after 2.4 s without coming nearer, does not look at them again for 6 s, a nest follows 12 m out of its place, three at once on the hero.
 - `raids.packs` replaces `weight` of each kind. A wave costs as many points as before.
+
+## Squads (2026-12-24, `data/squads.json`)
+- A Guard takes 2 bread or 4 food. At most 6 in a squad, 1 squad (`slots`, plus the skill `c_squads`).
+- **How it would end:** root of (damage a second x health) of the Guards over that of the nest. From 1.5 Safe, from 0.85 Risky. An infected counts with 0.6 of its damage, a boss with 1.4. Reckoned, never tried.
+- They turn back at 34% of the health they left with. Stripes after 1, 3 and 6 won fights, 10% each.

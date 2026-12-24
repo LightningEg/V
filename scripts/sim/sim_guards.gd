@@ -45,21 +45,39 @@ func with_gun(item: int):
 
 ## Those who can fight or leave now.
 func ready() -> Array:
-	return units.filter(func(g): return g.hp > 0 and g.state != "down" and not g.away and g.stay == "" and not sim.trips.has(g.id))
+	return units.filter(func(g): return g.hp > 0 and g.state != "down" and not g.away and g.stay == "" and g.squad == 0 and not sim.trips.has(g.id))
 
 ## Your own: those lent for one attack do not count.
 func own() -> Array:
 	return units.filter(func(g): return g.stay == "")
 
 func strength(g) -> int:
-	return int(rule(g.kind)["strength"]) + int(sim.skills.power("f_drill", 1))
+	return int(rule(g.kind)["strength"]) + int(sim.skills.power("f_drill", 1)) + stripes(g)
+
+## Up to three stripes for the fights it came back from (data/squads.json): each makes it tougher and hit harder.
+func stripes(g) -> int:
+	var out := 0
+	for need in sim.squads.cfg["stripes"]:
+		out += int(g.fights >= int(need))
+	return out
+
+func drilled(g) -> float:
+	return 1.0 + float(sim.squads.cfg["stripe_gain"]) * float(stripes(g))
+
+## It won a fight away from home.
+func fought(g) -> void:
+	var before := stripes(g)
+	g.fights += 1
+	if stripes(g) > before:
+		_shape(g)
+		sim.emit_event({"type": "guard_stripe", "id": g.id, "name": title_of(g), "stripes": stripes(g)})
 
 func title_of(g) -> String:
 	return "%s · %s" % [g.title, rule(g.kind)["name"]]
 
 func _shape(g) -> void:
 	var r := rule(g.kind)
-	g.max_hp = int(round(float(r["hp"]) * (1.0 + sim.skills.power("f_fit"))))
+	g.max_hp = int(round(float(r["hp"]) * (1.0 + sim.skills.power("f_fit")) * drilled(g)))
 	g.hp = mini(g.hp, g.max_hp)
 	g.speed = float(r["speed"])
 
@@ -134,7 +152,7 @@ func send_home() -> void:
 ## Let one go. The gun stays.
 func dismiss(id: int) -> Dictionary:
 	var g = by_id(id)
-	if g == null or g.stay != "" or sim.trips.has(id):
+	if g == null or g.stay != "" or g.squad > 0 or sim.trips.has(id):
 		return {"ok": false, "reason": "Not now."}
 	units.erase(g)
 	sim.emit_event({"type": "guard_left", "id": id})
@@ -145,7 +163,7 @@ func set_order(value: String) -> Dictionary:
 		return {"ok": false, "reason": "Guards: Home or Follow me."}
 	order = value
 	for g in units:
-		if g.road != "":
+		if g.road != "" or g.squad > 0:
 			continue
 		g.focus = {}
 		g.route.clear()
@@ -153,6 +171,8 @@ func set_order(value: String) -> Dictionary:
 
 ## Where one stands when there is nobody to fight.
 func post(g) -> Vector3:
+	if g.squad > 0:
+		return sim.squads.goal(g)
 	if g.road != "":
 		return sim.roads.goal(g)
 	var k := units.find(g)
@@ -189,7 +209,7 @@ func snapshot_view() -> Dictionary:
 
 # --- save -------------------------------------------------------------------------------------------
 func snapshot() -> Dictionary:
-	return {"order": order, "next": next_id, "first_done": first_done, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "road": g.road, "down": g.remaining if g.state == "down" else 0.0})}
+	return {"order": order, "next": next_id, "first_done": first_done, "units": units.map(func(g): return {"id": g.id, "kind": g.kind, "title": g.title, "hp": g.hp, "gun": g.gun, "position": g.position, "away": g.away, "stay": g.stay, "road": g.road, "fights": g.fights, "down": g.remaining if g.state == "down" else 0.0})}
 
 static func valid_data(record: Variant, content: Dictionary, items: Dictionary) -> bool:
 	if not record is Dictionary or not record.get("order") in ["home", "follow"] or not record.get("next") is int or not record.get("units") is Array or record["units"].size() > 2 * int(content["guard_cap"]):
@@ -202,6 +222,8 @@ static func valid_data(record: Variant, content: Dictionary, items: Dictionary) 
 		if not row is Dictionary or not row.get("id") is int or seen.has(row["id"]) or row["id"] < 1 or row["id"] >= record["next"] or not content["guards"].has(row.get("kind")) or not row.get("title") is String or not row.get("hp") is int or row["hp"] < 0 or not row.get("position") is Vector3 or not row["position"].is_finite() or not row.get("away") is bool or not row.get("down") is float or not is_finite(row["down"]):
 			return false
 		if not row.get("stay", "") in ["", "hired", "friend"] or not row.get("road", "") is String or str(row.get("road", "")).length() > 40:
+			return false
+		if not row.get("fights", 0) is int or row.get("fights", 0) < 0 or row.get("fights", 0) > 1000000:
 			return false
 		var gun: Variant = row.get("gun")
 		if not gun is int or guns.has(gun) or (gun != 0 and (not items.has(gun) or not bool(content["weapons"].get(items[gun]["kind"], {}).get("guard", false)))):
@@ -225,6 +247,7 @@ func restore(record: Dictionary) -> void:
 		g.away = row["away"]
 		g.stay = row.get("stay", "")
 		g.road = row.get("road", "") # one that is no village any more is dropped by sim_roads
+		g.fights = row.get("fights", 0)
 		units.append(g)
 		_shape(g)
 		g.hp = clampi(int(row["hp"]), 0, g.max_hp)

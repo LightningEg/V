@@ -230,7 +230,9 @@ func _draw() -> void:
 		_sign(there, "swords")
 		_text(there + Vector2(0, 27), str(sim.roads.alive(camp["road"])), 16, Color("#ffc9b5"))
 	# Your guards, and attackers wherever they are.
-	for g in sim.guards.ready():
+	for q in sim.squads.squads:
+		_draw_squad(sim, q)
+	for g in sim.guards.units.filter(func(one): return one.hp > 0 and not one.away):
 		var c := _screen(g.position)
 		draw_circle(c, 6.0, Color("#101f1b"))
 		draw_circle(c, 4.5, Color("#8fd3ff"))
@@ -282,6 +284,25 @@ func _draw_road(sim, id: String) -> void:
 	draw_circle(at, 17.0, PLATE, true, -1.0, true)
 	draw_texture_rect(_picture("shield"), Rect2(at - Vector2(17, 9), Vector2(18, 18)), false)
 	_text(at + Vector2(8, 0), str(row["guards"]), 17)
+
+## A squad that is out: a dotted line to where it goes, and a shield with a ring round it that shows its health. A tap
+## on it opens its card.
+func _draw_squad(sim, q: Dictionary) -> void:
+	var here: Vector3 = sim.squads.place(q)
+	var there: Vector3 = Layout.HQ_PAD if q["state"] == "home" else Valley.section_center(q["section"])
+	if world.camera.is_position_behind(here) or world.camera.is_position_behind(there):
+		return
+	var a := _screen(here)
+	var b := _screen(there)
+	var dots := int(a.distance_to(b) / 13.0)
+	for i in range(2, dots):
+		draw_circle(a.lerp(b, float(i) / dots), 2.6, Color("#8fd3ff", 0.85), true, -1.0, true)
+	var health: float = sim.squads.health(q)
+	draw_circle(a, 20.0, Color("#101f1b", 0.85), true, -1.0, true)
+	draw_circle(a, 15.0, PLATE, true, -1.0, true)
+	draw_arc(a, 17.5, -PI * 0.5, -PI * 0.5 + TAU * maxf(health, 0.02), 32, Color("#43b377") if health > 0.6 else (Color("#f2a93b") if health > 0.34 else Color("#e65a47")), 4.0, true)
+	draw_texture_rect(_picture("shield"), Rect2(a - Vector2(10, 10), Vector2(20, 20)), false, Kit.tint_of(_picture("shield"), RING["shield"]))
+	_text(a + Vector2(0, 30), str(q["members"].size()), 16)
 
 ## Always to be seen: outside the picture it stands at the edge toward them.
 func _skull(at: Vector3) -> void:

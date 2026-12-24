@@ -71,6 +71,18 @@ static func apply(sim, command: Dictionary) -> Dictionary:
 			var sent: Dictionary = sim.roads.set_guards(str(command.get("id", "")), int(command.get("guards", 0)))
 			result["ok"] = sent["ok"]
 			result["reason"] = sent["reason"]
+		"squad":
+			# Guards to a land of the valley: {action: "send", section, guards} | {action: "back", id}.
+			var section: Variant = command.get("section")
+			var gone := {"ok": false, "reason": "Unknown squad action."}
+			match str(command.get("action", "")):
+				"send":
+					if section is Vector2i:
+						gone = sim.squads.send(section, int(command.get("guards", 0)))
+				"back":
+					gone = sim.squads.call_back(int(command.get("id", 0)))
+			result["ok"] = gone["ok"]
+			result["reason"] = gone["reason"]
 		"skills":
 			_skills(sim, command, result)
 		"trips":

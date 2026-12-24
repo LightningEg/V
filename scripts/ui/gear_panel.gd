@@ -108,7 +108,7 @@ func refresh(sim, shown: bool) -> void:
 			var cost: Dictionary = sim.gear.cfg[table][kind]["cost"]
 			for good in cost:
 				goods[good] = maxi(int(goods.get(good, 0)), mini(sim.inventory.available(good), int(cost[good])))
-	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay])
+	var people: Array = sim.guards.units.map(func(g): return [g.id, g.kind, g.gun, _step(float(g.hp) / g.max_hp), g.state == "down", g.away, g.stay, g.squad, g.fights])
 	var key := var_to_str([guards_page, slot, arming, _sure, items, sim.gear.worn, goods, sim.neighbors.coins, people, sim.guards.order, sim.strategy.ammo_total(), sim.trips.active(), sim.gear.cfg["guards"].keys().map(func(k): return sim.guards.hire_problem(k))])
 	if key == _key:
 		return
@@ -331,7 +331,9 @@ func _guard(sim, g) -> void:
 	var name_row := Kit.row(words, 8)
 	Kit.title(name_row, g.title, 20)
 	Kit.label(name_row, str(rule["name"]), 15, Kit.QUIET)
-	var state := "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
+	for i in sim.guards.stripes(g):
+		Kit.picture(name_row, Kit.texture("star"), 18)
+	var state := "Out" if g.squad > 0 else "Away" if g.away or sim.trips.has(g.id) else ("Down" if g.state == "down" else ("→ %s" % sim.neighbors.stop_name(g.road) if g.road != "" else ""))
 	if state != "":
 		Kit.label(name_row, state, 15, Kit.WARN)
 	var health := Kit.row(words, 6)

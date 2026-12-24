@@ -1,6 +1,6 @@
 extends RefCounted
-## The card of a nest: how many infected are in it, which land it holds and what it hides. Nothing to press: you
-## walk in and fight (sim_combat.gd). Plain model for the selection card (components/card.gd).
+## The card of a nest: how many infected are in it, which land it holds and what it hides. You
+## walk in and fight (sim_combat.gd), or send Guards (world_squads.gd adds that part). Plain model for the selection card (components/card.gd).
 const Valley = preload("res://scripts/core/valley.gd")
 
 static func model(world, id: int) -> Dictionary:

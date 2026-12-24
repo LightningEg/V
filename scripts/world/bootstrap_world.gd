@@ -57,6 +57,7 @@ const WorldTrade = preload("res://scripts/world/world_trade.gd")
 const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
+const WorldSquads = preload("res://scripts/world/world_squads.gd")
 const WorldLand = preload("res://scripts/world/world_land.gd")
 const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
@@ -259,6 +260,8 @@ var world_skills
 ## The Trips sheet (trips_panel.gd) and its glue (world_trips.gd).
 var trips_panel
 var world_trips
+## Guards sent to a land of the valley (world_squads.gd).
+var world_squads
 ## The land of this run: colours, names, special places (world_land.gd).
 var world_land
 ## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
@@ -500,6 +503,7 @@ func _ready() -> void:
 	world_trade.setup()
 	world_skills = WorldSkills.new(self)
 	world_skills.setup()
+	world_squads = WorldSquads.new(self)
 	world_trips = WorldTrips.new(self)
 	world_trips.setup()
 	world_land = WorldLand.new(self)
@@ -881,7 +885,7 @@ func _apply_sim_events() -> void:
 	for event in sim.drain_events():
 		for t in rhythm.on_event(self,event):
 			news.tell(str(t[0]),str(t[1]))
-		if world_trips.apply_event(event):
+		if world_trips.apply_event(event) or world_squads.apply_event(event):
 			continue
 		if combat.apply_event(event) or world_land.apply_event(event):
 			continue
@@ -3610,6 +3614,7 @@ func _restore_session(staged: Dictionary) -> void:
 	# After everything that can touch navigation, so a saved cart route stays valid.
 	sim.carts.restore(data["carts"])
 	sim.trips.restore(data.get("trips",{}))
+	sim.squads.restore(data.get("squads",{}))
 	for recruit in recruits: # who is beyond the valley is not seen
 		recruit._sync()
 	cart_view.clear()

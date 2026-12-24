@@ -10,7 +10,7 @@ const ReleaseGate = preload("res://scripts/core/release_gate.gd")
 const Rules = preload("res://scripts/core/slice_rules.gd")
 const Valley = preload("res://scripts/core/valley.gd")
 const Hubs = preload("res://scripts/sim/sim_hubs.gd")
-const MAP_CARDS := ["section", "village", "nest", "goal", "no_room", "road"]
+const MAP_CARDS := ["section", "village", "nest", "goal", "no_room", "road", "squad"]
 const RoadCard = preload("res://scripts/ui/road_card.gd")
 ## How near (m) a tap must be to the line of a trade road.
 const ROAD_REACH := 3.5
@@ -170,6 +170,9 @@ func select_at_screen(world, screen: Vector2) -> bool:
 
 ## What a Map tap picks (see select_at_screen). Fields (single trees) are not picked on the Map.
 func map_pick(world, point: Vector3) -> Dictionary:
+	var squad: Dictionary = world.world_squads.pick(point)
+	if not squad.is_empty():
+		return squad
 	var picked: Dictionary = world.select_at_point(point)
 	if not picked.is_empty() and str(picked["type"]) != "node":
 		return picked
@@ -199,7 +202,11 @@ func card_model(world) -> Dictionary:
 	var sel: Dictionary = world.selection
 	match str(sel.get("type", "")):
 		"section":
-			return CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
+			var land: Dictionary = CardData.section(world, sel["id"], float(sel.get("round_trip", -1.0)))
+			world.world_squads.add_to(land, sel["id"])
+			return land
+		"squad":
+			return world.world_squads.card_model(int(sel["id"]))
 		"village":
 			return CardData.village(world, str(sel["id"]))
 		"road":
@@ -215,6 +222,8 @@ func card_model(world) -> Dictionary:
 ## A Card button on a Map card. Returns true when it was one (claim goes through the strategy command,
 ## exactly like the old Build > Land button).
 func card_action(world, id: String) -> bool:
+	if world.world_squads.card_action(id):
+		return true
 	var sel: Dictionary = world.selection
 	# Nest buttons (Lead / Guards / Auto / Retreat) belong to world_combat.gd.
 	if not str(sel.get("type", "")) in MAP_CARDS or str(sel["type"]) == "nest":

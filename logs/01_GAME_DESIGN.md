@@ -244,3 +244,11 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **At most three** go for the hero at once; the others wait for their turn. A boss does not wait.
 - **Guards** step out of rings and puddles.
 - **Whom they go for:** the town, and on the way whoever is near and can be reached. Whoever is behind a wall or keeps out of reach is let be. Whoever hits them draws them, from a house too; a nest comes out to whoever shoots it from outside and walks home again. A tower only draws those with nobody to fight. All in [18](18_ROAD_TO_THE_SECOND_CITY.md) §3.
+
+## Squads (2026-12-24)
+- **Send Guards to a land of the valley** from its card on the Map or from a nest's card: how many go, how it would end (Safe, Risky, Too strong), Send. What they do follows from what is there: look at unseen land, clear a nest, open a find.
+- **They walk and fight for real,** with or without the hero. They meet 12 m before a nest, go in together, and wake no other nest on the way.
+- **They come home by themselves** when it is done, when a third of their health is left, or when you call them back.
+- **It costs** bread (or more plain food) and ammo. Out there a Guard can die for good.
+- **Stripes:** whoever wins fights away from home gets tougher and hits harder, three times. Trips beyond the valley count too.
+- One squad at a time, up to six Guards. Unseen land must lie next to land you know.

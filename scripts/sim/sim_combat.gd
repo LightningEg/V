@@ -175,7 +175,8 @@ func _wake(nest: Dictionary) -> void:
 	for g in sim.guards.units:
 		# Guards at home who run past a nest leave it asleep: a nest is only ever your choice.
 		# Those who keep a road wake the camps on it.
-		var means_it: bool = nest.has("road") if g.road != "" else sim.guards.order == "follow"
+		# A squad wakes the one it was sent to.
+		var means_it: bool = sim.squads.wakes(g, nest) if g.squad > 0 else (nest.has("road") if g.road != "" else sim.guards.order == "follow")
 		near = near or (g.hp > 0 and not g.away and (means_it or sim.trips.has(g.id)) and _gap(g.position, c) <= radius)
 	var leash := float(sim.nests.data["leash"])
 	var stay: bool = near or (nest["engaged"] and (_gap(sim.hero.position, c) <= leash or sim.guards.units.any(func(g): return g.hp > 0 and not g.away and _gap(g.position, c) <= leash)))
@@ -1246,7 +1247,7 @@ func gun_of(g) -> Dictionary:
 	var weapon: Dictionary = sim.gear.weapon_of(g.gun)
 	var r: Dictionary = sim.guards.rule(g.kind)
 	var gunner: bool = int(weapon["ammo"]) > 0
-	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill"))))}
+	return {"weapon": weapon, "reach": float(weapon["reach"]) * (float(r["reach"]) if gunner else 1.0), "damage": maxi(1, int(float(weapon["damage"]) * (float(r["damage"]) if gunner else 1.0) * (1.0 + sim.skills.power("f_drill")) * sim.guards.drilled(g)))}
 
 ## The same, kept for half a second: Guard -> [until when, weapon in hand, gun_of].
 var _guns := {}
@@ -1315,13 +1316,16 @@ func _step_guards(delta: float) -> void:
 				continue
 			g.state = "idle"
 		if _enemies.is_empty():
-			_walk_guard(g, sim.guards.post(g), delta, RUN if g.road != "" and sim.roads.closed(g.road) else 1.0)
+			_walk_guard(g, sim.guards.post(g), delta, RUN if (g.road != "" and sim.roads.closed(g.road)) or (g.squad > 0 and sim.squads.runs(g)) else 1.0)
+			continue
+		if g.squad > 0 and sim.squads.runs(g):
+			_walk_guard(g, sim.guards.post(g), delta, RUN)
 			continue
 		var gun := _gun_now(g)
 		if g.road != "" and sim.roads.resting(g) and not inside(g.position):
 			_walk_guard(g, sim.guards.post(g), delta, RUN)
 			continue
-		var at_home: bool = sim.guards.order == "home" and g.road == ""
+		var at_home: bool = sim.guards.order == "home" and g.road == "" and g.squad == 0
 		if at_home and _falls_back(g) and _walk_guard(g, Settlement.HQ, delta, RUN):
 			continue
 		var target = _nearest_enemy(g.position, float(gun["reach"]))
@@ -1336,6 +1340,10 @@ func _step_guards(delta: float) -> void:
 			_to_danger(g, gun, delta)
 			continue
 		var foe = _nearest_enemy(g.position, float(cfg["guard_sight"]))
+		if g.squad > 0:
+			var fights: bool = foe != null and sim.squads.goes_for(g, foe)
+			_walk_guard(g, foe.position if fights else sim.guards.post(g), delta, RUN if fights else 1.0)
+			continue
 		if g.road != "":
 			var camp_there: bool = foe != null and foe.id >= sim.roads.ID_BASE and foe.id < sim.raids.ID_BASE and not sim.roads.resting(g)
 			_walk_guard(g, foe.position if camp_there else sim.guards.post(g), delta, RUN)

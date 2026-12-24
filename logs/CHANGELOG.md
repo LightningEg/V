@@ -1152,3 +1152,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Suites run:** foes 27/27, trips 94/94, polish_fight 65/65, save_long 35/35, polish_waves 66/66, edge 57/57. attack 67/68, speed 91/92, guard, smooth, r1_m4 and v2 keep failures the untouched `main` has too. `aggro_tests` 53 of 63 in its only run: three missing pictures, two faults of the game (an infected of a nest shot from outside did not lie down again, a hook pushed a Guard instead of dragging him) and five wrong set-ups in the test. All ten are changed since, **and not run again**: the owner asked for no more tests until the end.
 - **Not run:** the full gate; anything after those corrections; the new look (written, never seen on a screen). Nothing was tried on a phone.
 - **Known:** a falling building still costs a hitch of about 7, 15 and 9 ms in three steps (desktop), as before.
+
+## 2026-12-24 — Squads: Guards you send (same branch, schema 36, one more optional field)
+- **Owner:** "I need to develop the mechanism of sending troops out for exploration or clearing"; "architect and build, donot test again after this round".
+- **New:** `sim_squads.gd` (rules and saving), `data/squads.json`, command `squad` (send, back), `world_squads.gd` (cards and news), squads on the Map (`map_layer.gd`), stripes (`sim_guards.gd`, field `fights` of a Guard), `sim_land.open_at`.
+- **Changed:** a nest also wakes for a squad that was sent to it (`_wake`); Guards who are out count for nothing else (`ready`); a won trip gives a stripe.
+- **Save:** optional `squads`; older saves load without it.
+- **Not run at all.** Tests are written (`squads_tests`, in the gate and CI lists) and wait for the owner's word. Whether "Safe" is safe is reckoned, not tried.

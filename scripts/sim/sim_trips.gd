@@ -276,6 +276,8 @@ func _arrive(gid: int) -> void:
 		trip["paid"] = true
 		_pay()
 	_let_go(gid)
+	if trip["won"]:
+		sim.guards.fought(sim.guards.by_id(gid))
 	if int(trip["hurt"]) > 0:
 		trip["hurt"] = int(trip["hurt"]) - 1
 		var g = sim.guards.by_id(gid)

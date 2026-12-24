@@ -216,7 +216,10 @@ func select_at(point: Vector3) -> Dictionary:
 	return {}
 
 func card_model(id: int) -> Dictionary:
-	return NestCard.model(world, id)
+	var model := NestCard.model(world, id)
+	if not model.is_empty():
+		world.world_squads.add_to(model, sim.nests.nests[id]["section"])
+	return model
 
 # --- every frame ----------------------------------------------------------------------------
 func frame(delta: float) -> void:

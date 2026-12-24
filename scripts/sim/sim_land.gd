@@ -509,6 +509,15 @@ func step(sim) -> void:
 		elif d <= float(data["found_at"]) and not sim.combat_active:
 			_open(sim, p, at)
 
+## A squad stands at a find (sim_squads): it opens it as the hero does. False: there was nothing to take.
+func open_at(sim, s: Vector2i) -> bool:
+	var p := place_at(s)
+	if p.is_empty() or str(rule(p)["when"]) != "find" or p["done"]:
+		return false
+	p["seen"] = true
+	_open(sim, p, spot(sim.settlement, p))
+	return p["done"]
+
 ## What comes with the land once, when it is yours.
 func _hand_over(sim, p: Dictionary, at: Vector3) -> void:
 	var r := rule(p)

@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**Step 1 (§3) is built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
+**Steps 1 (§3) and 2 (§4) are built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -83,7 +83,9 @@ Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(sta
 **Done when:** blind circling costs at least half the hero's health against every boss and against groups of six or more; the reading bot loses less than half against the same ones; the owner finds it harder but fair on the phone. *(Bots: yes, but for the weakest group of six and the Rammer with a spear. Phone: open.)*
 
 ## 4. Troops: send a squad
-**Tap a land on the Map, tap Send, choose who goes.** What they do follows from what is there:
+**Built 2026-12-24, never run: the owner tests at the end.** The Warden, the roads and the trips beyond the valley keep their own cards.
+
+**Tap a land on the Map, choose how many go, tap Send.** The strongest go first. What they do follows from what is there:
 
 | There is | The squad | Brings back |
 |---|---|---|
@@ -97,11 +99,11 @@ Every weapon gets marks: **I, II (1.6 times the damage), III (2.5 times)** *(sta
 - **They really walk and really fight,** with the same rules as beside the hero. You can watch, join in or stay at home.
 - **Before you send:** Safe, Risky or Too strong, and what it costs. The word comes from what a scout saw; without one it says Unknown.
 - **On the way:** a small picture on the Map with their health, and one button: Come home. They turn back by themselves at a third of their health.
-- **It costs** rations (bread) and ammo, so the farm and the ammo bench feed the army.
-- **Stakes:** outside, a Guard can die for good (rule of today). One who comes back from fights earns up to three stripes, +10 % health and damage each *(start)*. Who defends the town while they are gone is your choice.
+- **It costs** 2 bread for each Guard (4 plain food while there is no bread) and the ammo they shoot, so the farm and the ammo bench feed the army.
+- **Stakes:** outside, a Guard can die for good (rule of today). One who comes back from fights earns up to three stripes (after 1, 3 and 6 won fights), +10 % health and damage each *(start)*. Who defends the town while they are gone is your choice.
 - **Size:** 12 Guards as today. One squad at first, up to three with Command skills.
 
-**In code:** Guards who keep a road already have an order of their own (`g.road`); a squad order follows that pattern, and a nest wakes for whoever is sent to it. The hidden army with its dice fights is taken out, so there is one kind of soldier.
+**In code:** Guards who keep a road already have an order of their own (`g.road`); a squad order follows that pattern, and a nest wakes for whoever is sent to it. The hidden army with its dice fights comes out before step 5, when saves change anyway.
 
 **Done when:** a squad of four clears a near nest while the hero stays at home; "Safe" loses nobody in 9 of 10 tries; a save in the middle of a mission goes on the same.
 
@@ -186,7 +188,7 @@ Each step can be played on its own. The owner tests once, at the end (2026-12-24
 | Step | What | Why here |
 |---|---|---|
 | **1. The fight** *(built)* | Lunge, lead, puddles, whom they go for, Guards leave rings; Stomper, Leaper, Dragger, packs | Everything later rests on it. Smallest step, felt at once |
-| **2. Squads** | Send, scout, clear, come home; stripes; the old army goes | Gives the rim a purpose and trains the team |
+| **2. Squads** *(built)* | Send, scout, clear, fetch, come home; stripes | Gives the rim a purpose and trains the team |
 | **3. Tiers** | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
 | **4. The Warden** | The boss and the pass. Until step 5 it opens a safe rich land behind the pass | Puts 1, 2 and 3 to the test together |
 | **5. Saltmarsh** | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |

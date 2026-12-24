@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "slots": 1,
+  "most": 6,
+  "bread": 2,
+  "food": 4,
+  "turn_back": 0.34,
+  "patience": 180,
+  "waits": 25,
+  "scout_sees": 9.0,
+  "guess": {"safe": 1.5, "risky": 0.85, "foe_hits": 0.6, "boss_hits": 1.4},
+  "stripes": [1, 3, 6],
+  "stripe_gain": 0.1
+}
