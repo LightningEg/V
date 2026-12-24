@@ -260,3 +260,9 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Masters:** one Engineer or Pioneer looks after all machines of a kind (+30%) and keeps their job. Five kinds bring something of their own: Workshop (weapon marks), Ammo bench (shots go through shields), Smelter (Hard plates), Farm (squads heal on their way), Herb garden (one fallen Guard a trip is carried home).
 - **Weapon marks:** each weapon you own can be raised to II, and to III by a Pioneer.
 - **Pioneers can be reached now.** Before, the way was closed.
+
+## The Warden (2026-12-24)
+- **Stands in the pass** at the southern edge from the first minute, on the Map with four skulls, and never comes to the town. Nobody can own the pass.
+- **Its shell** lets a fifth of the damage through and heals it. Three heavy blows (hammer, shotgun, blasts, shots that go through shields) break it for 12 seconds. The bar at the top shows the plates that are left, then the time.
+- **Two holes** let out Runners and Stompers until the hero, a Guard or a squad stands on them. Several squads may go to the pass; the first two take the holes.
+- **Whoever leaves** finds it whole again. Once beaten it stays beaten and the gate is open. No other reward.

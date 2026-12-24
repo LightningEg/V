@@ -238,3 +238,8 @@ Fight experience is 5 per point of danger met. First values: no bot sends trips 
 - `masters.json`: +30% pace. `combat.json` `marks`: 1.4x damage for 5 steel + 5 tools, 1.9x for 10 steel + 10 components. Hard plates take 62% off (Steel plates 50%).
 - `skills.json`: 14 new skills. They count for the rising price like all others.
 - Shell breaker and the walls and towers of the Engineer skills count for everything the town has, at once.
+
+## The Warden (2026-12-24, `data/warden.json`, all reckoned)
+- 6000 health, 40 damage. Shell: a fifth goes through, heals 15 a second, 3 heavy blows at least 0.5 s apart, open for 12 s.
+- Holes: 7.5 m left and right, one infected of level 3 every 5 s each, at most 8. Somebody within 1.9 m keeps one shut.
+- Wakes at 7 m. Whole again 6 s after everybody has left.

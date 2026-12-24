@@ -1,6 +1,6 @@
 # 18 · The road to the second city: gameplan (2026-12-24)
 
-**Steps 1 (§3), 2 (§4) and 3 (§5) are built, the rest is a plan.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
+**Steps 1 to 4 (§3 to §6) are built, step 5 is under way.** Written from the owner's notes of 2026-12-24 (§9). Numbers marked *start* are first guesses, to be tuned in play. How it is made in code: §11.
 
 ## 1. The game in one line
 **Better people open better weapons, better weapons and a trained team beat the boss at the pass, and the pass opens a second city with goods, weapons and skills the first one can never have.**
@@ -140,7 +140,7 @@ You will have more kinds of buildings than Engineers. That is the choice. The ga
 **Done when:** the player can say in one sentence why they want the next tier; a town of 15 people reaches Engineers and Pioneers.
 
 ## 6. The Warden: the boss at the pass
-Stands at the far edge of the valley from the first minute, on the Map with four skulls. It never comes to the town. You can walk up early, and you will lose.
+*(Built 2026-12-24, never run: every number is reckoned.)* Stands at the far edge of the valley from the first minute, on the Map with four skulls. It never comes to the town. You can walk up early, and you will lose.
 
 **Hard without weapons and a team, but never locked** *(all numbers start)*:
 
@@ -149,7 +149,7 @@ Stands at the far edge of the valley from the first minute, on the Map with four
 | **A shell** lets one fifth of the damage through. Three heavy blows or cracking rounds break it for 12 s; then it grows again | **Weapons** |
 | **Heals 15 health a second** while the shell is whole | Machete through the shell: 22 x 0.2 = 4 a second. The first weapon can never win |
 | **Two holes** left and right let out Runners and Stompers until somebody stands on them | **A team:** one squad on each side |
-| **Rings, a charge and hooks in turn**, faster below a third of its health | **Moving well** (§3) |
+| **Rings, a charge and hooks in turn** | **Moving well** (§3) |
 | **Gets all its health back** when everybody has left | One good try, no wearing down over days |
 
 6,000 health. A hero with a mark II weapon and six good Guards should need two to three minutes. First win at about 60 to 90 minutes of a run.
@@ -194,7 +194,7 @@ Each step can be played on its own. The owner tests once, at the end (2026-12-24
 | **1. The fight** *(built)* | Lunge, lead, puddles, whom they go for, Guards leave rings; Stomper, Leaper, Dragger, packs | Everything later rests on it. Smallest step, felt at once |
 | **2. Squads** *(built)* | Send, scout, clear, fetch, come home; stripes | Gives the rim a purpose and trains the team |
 | **3. Tiers** *(built)* | Work factors, Command, Engineering, Masters, weapon marks, Pioneers can be reached | Now there is something to spend better people on |
-| **4. The Warden** | The boss and the pass. Until step 5 it opens a safe rich land behind the pass | Puts 1, 2 and 3 to the test together |
+| **4. The Warden** *(built)* | The boss, his shell, the holes, the gate | Puts 1, 2 and 3 to the test together |
 | **5. Saltmarsh** | Second map, books, convoys, powder, the Powder branch | The biggest step; worth it only if 1 to 4 are fun |
 
 **Biggest risks**

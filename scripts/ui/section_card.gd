@@ -87,6 +87,8 @@ static func facts(sim, s: Vector2i) -> Array:
 ## it the skulls are all you know.
 static func danger(sim, s: Vector2i) -> Array:
 	var skulls := Valley.depth(s)
+	if s == sim.settlement.land.pass_at():
+		return [] if sim.warden.is_open() else [{"icon": "skull", "count": 4, "text": "", "tint": Color("#c0392b")}]
 	if sim.settlement.owned.has(s):
 		return []
 	var seen: bool = sim.settlement.is_revealed(s) and sim.raids.enabled
@@ -199,6 +201,10 @@ static func model(world, s: Vector2i, round_trip: float = -1.0) -> Dictionary:
 			lines.append("Far from storage (%d s): a Warehouse here makes it a hub" % roundi(round_trip))
 		return model
 	if not Valley.valid_section(s):
+		return model
+	if s == town.land.pass_at(): # nobody's land, ever: there is no price to it
+		model["more_lines"] = []
+		model["badge"] = "Open" if sim.warden.is_open() else "Shut"
 		return model
 	more.append(cost_line(world, s))
 	if first_blocker(world, s) == "":

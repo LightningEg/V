@@ -54,12 +54,12 @@ func _run() -> void:
 func _placement() -> void:
 	var sim := make()
 	var nb = sim.neighbors
-	check(sim.nests.nests.size() == 4, "four nests in the valley")
+	check(sim.nests.nests.filter(func(nest): return not nest.has("pass")).size() == 4, "four nests in the valley")
 	var ok := true
 	var taken: Array = []
 	for id in nb.order:
 		taken.append(nb.places[id]["section"])
-	for nest in sim.nests.nests:
+	for nest in sim.nests.nests.filter(func(one): return not one.has("pass")):
 		var s: Vector2i = nest["section"]
 		if Valley.is_home(s) or taken.has(s) or nest["enemies"].size() < 3 or nest["enemies"].size() > 5:
 			ok = false

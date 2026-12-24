@@ -72,7 +72,7 @@ func _lands() -> void:
 		same = same and sim.land.snapshot() == again.land.snapshot() and sim.state_digest() == again.state_digest()
 		var near: Array = sim.land.BESIDE_HQ.map(func(s): return sim.land.type_of(s))
 		fair = fair and near.has("forest") and near.has("scrap") and not sim.land.home_sections("farm").is_empty()
-		placed = placed and sim.nests.nests.size() == 4 and sim.land.places.size() >= 5 and sim.neighbors.order.all(func(id): return sim.land.type_of(sim.neighbors.places[id]["section"]) == str(sim.neighbors.def(id)["region"]))
+		placed = placed and sim.nests.nests.filter(func(nest): return not nest.has("pass")).size() == 4 and sim.land.places.size() >= 5 and sim.neighbors.order.all(func(id): return sim.land.type_of(sim.neighbors.places[id]["section"]) == str(sim.neighbors.def(id)["region"]))
 	check(fair, "beside HQ there is always a forest and a scrapyard, and farmland at home")
 	check(placed, "every village, nest and special place finds its land")
 	check(same, "the same land number gives the same land")

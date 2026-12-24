@@ -1,0 +1,109 @@
+extends "res://tests/squads_tests.gd"
+## The Warden at the pass (owner, 2026-12-24: "a boss that is very hard to defeat early without good weapons and a team
+## that unlocks a new city"). Simulation only; desktop / headless.
+## Written with the code; not run before the owner asks for the tests.
+const SaveLand = preload("res://scripts/core/session_save.gd")
+
+func _run() -> void:
+	_stands_there()
+	_shell()
+	_whole_again()
+	_holes()
+	_squads_there()
+	_falls()
+	_saved()
+	print("The Warden: %d/%d" % [n - fail, n])
+	quit(1 if fail else 0)
+
+func pass_nest(sim) -> Dictionary:
+	return sim.nests.nest_at(sim.land.pass_at())
+
+## The hero beside the Warden, out of reach of its blows but near enough to keep it awake.
+func at_the_pass(sim) -> void:
+	sim.settlement.revealed[sim.land.pass_at()] = true
+	sim.hero.teleport(pass_nest(sim)["center"] + Vector3(0, 0.8, -5.5))
+
+func _stands_there() -> void:
+	var sim := town_of([])
+	var nest := pass_nest(sim)
+	check(not nest.is_empty() and nest["enemies"] == [sim.warden.boss] and not sim.warden.is_open(), "the Warden stands in the pass from the first minute")
+	sim.settlement.revealed[sim.land.pass_at()] = true
+	check(not sim.settlement.adjacent(sim.land.pass_at()) and not sim.settlement.claim_problems(sim.land.pass_at(), true).is_empty(), "nobody can own the pass")
+	check(sim.neighbors.places.values().all(func(p): return p["section"] != sim.land.pass_at()), "and nobody lives there")
+	check(sim.raids.boss_of(1) != "warden" and sim.raids.boss_of(12) != "warden", "it never comes to the town")
+	var others: Array = sim.nests.nests.filter(func(one): return not one.has("pass"))
+	check(sim.nests.reward_of(nest).is_empty() and not others.is_empty(), "nothing lies about to be picked up")
+
+func _shell() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	var boss = sim.warden.boss
+	var full: int = boss.hp
+	sim.combat.hit_enemy(boss, 100, sim.hero.position, 0.5, false, {"type": "hero"})
+	check(full - boss.hp == 20 and sim.warden.cracks == 0, "a light blow of 100 takes %d" % (full - boss.hp))
+	for i in 3:
+		steps(sim, 0.6)
+		sim.warden.open = 0.0 if i < 2 else sim.warden.open
+		sim.combat.hit_enemy(boss, 100, sim.hero.position, 2.5, false, {"type": "hero"})
+	check(not sim.warden.whole(), "three heavy blows break the shell")
+	var before: int = boss.hp
+	sim.combat.hit_enemy(boss, 100, sim.hero.position, 0.5, false, {"type": "hero"})
+	check(before - boss.hp >= 100, "then every blow counts in full")
+	var t := wait_for(sim, 30.0, func(): return sim.warden.whole())
+	check(t > 10.0 and t < 14.0, "for %.0f seconds" % t)
+
+func _whole_again() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	steps(sim, 0.5)
+	sim.warden.boss.hp = 100
+	sim.warden.cracks = 2
+	sim.hero.teleport(Vector3(0, 0.8, 0))
+	steps(sim, 9.0)
+	check(sim.warden.boss.hp == sim.warden.boss.max_hp and sim.warden.cracks == 0 and sim.warden.brood().is_empty(), "whoever leaves finds it whole again")
+
+func _holes() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	steps(sim, 12.0)
+	check(sim.warden.brood().size() >= 2, "more come out of the holes (%d)" % sim.warden.brood().size())
+	steps(sim, 60.0)
+	check(sim.warden.brood().size() <= int(sim.warden.cfg["holes"]["most"]), "but never more than %d" % int(sim.warden.cfg["holes"]["most"]))
+	var at: Array = sim.warden.holes(pass_nest(sim)["center"])
+	sim.hero.position = at[0] + Vector3(0, 0.8, 0)
+	check(sim.warden.stood_on(at[0]) and not sim.warden.stood_on(at[1]), "who stands on a hole keeps it shut")
+
+func _squads_there() -> void:
+	var sim := town_of(["tank", "tank", "shooter", "shooter"])
+	sim.skills.perks["c_squads"] = 1
+	sim.skills._apply()
+	var s: Vector2i = sim.land.pass_at()
+	sim.settlement.revealed[s] = true
+	if sim.squads.slots() < 2:
+		print("SKIP: this skill gives no second squad")
+		return
+	check(send(sim, s, 2)["ok"] and send(sim, s, 2)["ok"], "two squads can go to the pass")
+	for q in sim.squads.squads:
+		q["state"] = "there"
+	var posts: Array = sim.squads.squads.map(func(q): return sim.warden.post(q["id"]))
+	check(posts[0] != posts[1] and posts.all(func(p): return p.is_finite()), "each keeps a hole of its own")
+
+func _falls() -> void:
+	var sim := town_of([])
+	at_the_pass(sim)
+	steps(sim, 6.0)
+	sim.warden.boss.hp = 1
+	sim.warden.open = 5.0
+	sim.combat.hit_enemy(sim.warden.boss, 100, sim.hero.position, 0.5, false, {"type": "hero"})
+	var seen := steps(sim, 0.3)
+	check(sim.warden.is_open() and seen.any(func(e): return e["type"] == "pass_open"), "it falls and the pass is open")
+	check(pass_nest(sim)["enemies"].all(func(e): return not e.is_alive()), "what came out of the holes falls with it")
+
+func _saved() -> void:
+	var sim := town_of([])
+	check(sim.warden.snapshot().is_empty(), "a fight is not saved")
+	sim.warden.restore({"beaten": true})
+	check(sim.warden.is_open() and sim.warden.snapshot() == {"beaten": true}, "that it fell is")
+	check(sim.warden.valid_data({}) and not sim.warden.valid_data({"beaten": 1}) and not sim.warden.valid_data([]), "nonsense is refused")
+	sim.nests.restore(sim.nests.snapshot())
+	check(not sim.warden.is_open(), "an older save without a word of it has it standing there")

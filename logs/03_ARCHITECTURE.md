@@ -234,3 +234,9 @@ The hero and NPCs use separate navigation grids. Manual hero movement and guided
 - `sim_skills.branch_open()`: later branches; `sim_housing.next_tier()`: what the People page shows.
 - An item may carry `mark` (2 or 3); `sim_gear.sharp()` and `most_wear()` are the only places that read it.
 - World side: `world_squads.gd`; Masters go through `world_skills.skills_command`.
+
+## The Warden (2026-12-24, save schema 36)
+- `sim_warden.gd`: shell, holes, what happens when it falls. It lives in one more nest (`"pass": true`), so waking, fighting and views are those of the nests. The nest is made on load and not saved; the optional save field `warden` only says that it is beaten.
+- `sim_land.pass_at()` is the one place that says where the way out lies. `settlement.adjacent()` and the villages keep off it.
+- `combat.json` `"only": "pass"`: a boss that no wave and no nest draws.
+- World side: `world_pass.gd` (rocks, gate, holes, the shell of its figure), bar in `combat_bars.gd`.

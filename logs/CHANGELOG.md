@@ -1166,3 +1166,10 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Changed:** Pioneers can be reached (6 in Houses of level 2, one of level 3 with components).
 - **Save:** optional `masters`, optional `mark` of an item; older saves load without them.
 - **Not run at all.** `tiers_tests` is written and in the lists. The pace of a town with Settlers and better is new: older bot figures no longer hold.
+
+## 2026-12-24 — The Warden at the pass (same branch, schema 36, one more optional field)
+- **Owner:** "I like having a boss that is very hard to defeat early without good weapons and a team that unlocks a new city".
+- **New:** `sim_warden.gd`, `data/warden.json`, `pass_look.gd`, `world_pass.gd`, its figure and shell in `foe_look.gd`, plates under the boss bar.
+- **Changed:** South pass belongs to nobody. New games draw a slightly different land because the pass is kept free. More than one squad may go to the pass.
+- **Save:** optional `warden`. In an older game whose player already owns that land the pass is simply open.
+- **Not run at all.** `warden_tests` is written and in the lists; `phaseA_tests` and `phaseD_tests` leave the pass out when they count nests. How hard the fight is, is reckoned.
