@@ -166,7 +166,7 @@ static func choose_far(neighbor_data: Dictionary, seed_value: int, taken: Array,
 	for n in neighbor_data["neighbors"]:
 		if not n.has("depth") or known.has(str(n["id"])):
 			continue
-		var pool: Array = Valley.all_sections().filter(func(s): return Valley.depth(s) == int(n["depth"]) and not taken.has(s))
+		var pool: Array = Valley.all_sections().filter(func(s): return Valley.depth(s) == int(n["depth"]) and not taken.has(s) and s != Valley.PASS)
 		if pool.is_empty():
 			continue
 		# The three with most room round them, one of those by lot.

@@ -162,7 +162,7 @@ func _somebody(c: Vector3, far: float) -> bool:
 ## A nest (or a raiders' camp on a trade road) wakes when the hero or a guard comes close and goes back when they are gone. It never leaves its place.
 func _wake(nest: Dictionary) -> void:
 	var c: Vector3 = nest["center"]
-	var radius := float(sim.nests.data["aggro"])
+	var radius := float(nest.get("aggro", sim.nests.data["aggro"]))
 	var from_hero := _gap(sim.hero.position, c)
 	var near := from_hero <= radius
 	# Those of the rim stroll about: walking into one of them wakes them all.
@@ -361,6 +361,9 @@ func hit_enemy(e, amount: int, from: Vector3, push: float, through := false, by:
 	if stopped:
 		amount = maxi(1, roundi(float(amount) * front))
 		push *= 0.3
+	if e == sim.warden.boss and sim.warden.whole():
+		amount = sim.warden.through(amount, through or push >= 2.0)
+		stopped = sim.warden.whole()
 	if _daze(e):
 		amount = roundi(float(amount) * DAZED)
 	if not e.damage(amount):
@@ -644,7 +647,7 @@ func _step_enemy(u, delta: float) -> void:
 	if nest_unit:
 		# It stays at its place, but goes after whoever hits it from outside, and walks back by itself.
 		var leash: float = u.bounds.size.x * 0.5
-		var most: float = leash + ANGRY_OUT if u.anger > 0.0 else maxf(leash, before)
+		var most: float = leash + ANGRY_OUT if u.anger > 0.0 and u != sim.warden.boss else maxf(leash, before)
 		if _off_place(u) > most:
 			var c: Vector2 = u.bounds.get_center()
 			var off := (Vector2(u.position.x, u.position.z) - c).normalized() * most
@@ -1209,7 +1212,7 @@ func _rush(u, delta: float) -> void:
 		u.aims = []
 		u.ran_over = []
 		u.state = "recover"
-		u.remaining = float(_rule(u)["recover"])
+		u.remaining = float(_now(u)["recover"])
 
 const RAM := 4.0
 

@@ -139,10 +139,11 @@ func build_nest_views() -> void:
 ## The ruined place itself, made when its land comes out of the fog: the valley has up to 40 nests, most never seen.
 func _make_marks(marks: Node3D, nest: Dictionary) -> void:
 	var c: Vector3 = nest["center"]
-	NestLook.build(marks, int(nest["id"]), c)
+	if not nest.has("pass"): # that one has a gate (world_pass.gd)
+		NestLook.build(marks, int(nest["id"]), c)
 	var sign := Label3D.new()
 	sign.text = str(nest["name"]).to_upper() + "\nINFECTED"
-	sign.position = c + Vector3(0, 2.6, 0)
+	sign.position = c + Vector3(0, 2.6 if not nest.has("pass") else 5.4, 0)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sign.no_depth_test = true
 	sign.font_size = 36
@@ -175,6 +176,13 @@ func _near_seen(root: Node) -> bool:
 			if world.settlement.is_revealed(s + Vector2i(x, y)):
 				return true
 	return false
+
+## The figure of one that lives in a nest, null while it has none.
+func view_of(unit) -> FighterView:
+	for view in _nest_views:
+		if is_instance_valid(view) and view.unit == unit:
+			return view
+	return null
 
 ## Every figure of the nests, made now if need be (fixtures).
 func nest_figures() -> Array:
@@ -416,7 +424,11 @@ func _boss_row() -> Dictionary:
 	if _boss == null or world.overview.active or world.build_mode.active:
 		return {}
 	var stack: Control = world.hud.right_stack
-	return {"name": str(sim.combat.cfg["enemies"][_boss.kind]["name"]), "left": float(_boss.hp) / float(_boss.max_hp),
+	var shell: Dictionary = {}
+	if _boss == sim.warden.boss:
+		var rule: Dictionary = sim.warden.cfg["shell"]
+		shell = {"most": int(rule["blows"]), "left": int(rule["blows"]) - sim.warden.cracks, "open": sim.warden.open / float(rule["open"])}
+	return {"shell": shell, "name": str(sim.combat.cfg["enemies"][_boss.kind]["name"]), "left": float(_boss.hp) / float(_boss.max_hp),
 		"top": maxf(world.hud.hud_bottom(), stack.offset_top + stack.get_combined_minimum_size().y) + 12.0}
 
 ## "10 Steel, 2 Planks": at the most two kinds in words.
@@ -478,7 +490,7 @@ func _sync_fighters() -> void:
 	var there := {}
 	_missing = []
 	for guard in [true, false]:
-		for unit in (sim.guards.units if guard else sim.raids.units + _raiders()):
+		for unit in (sim.guards.units if guard else sim.raids.units + _raiders() + sim.warden.brood()):
 			there[unit] = true
 			if not _views.has(unit) and (guard or unit.is_alive()):
 				_missing.append([unit, guard])

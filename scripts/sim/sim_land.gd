@@ -246,7 +246,13 @@ static func centre_of(town, cell: Vector2i) -> Vector3:
 	return (a + b) * 0.5
 
 # --- what a section is ----------------------------------------------------------------------------------
+const PASS_INFO := {"name": "The pass", "type": "open", "text": "The way out of the valley"}
+func pass_at() -> Vector2i:
+	return Valley.PASS
+
 func region(s: Vector2i) -> Dictionary:
+	if s == pass_at():
+		return PASS_INFO
 	if number > 0:
 		return _defs.get(regions.get(s, ""), {})
 	if FIRST.has(s):
@@ -266,7 +272,7 @@ func type_of(s: Vector2i) -> String:
 
 ## Trees, scrap piles and bushes a section starts with.
 func mix(s: Vector2i) -> Dictionary:
-	if s == HQ:
+	if s == HQ or s == pass_at():
 		return {}
 	if not Valley.is_home(s):
 		return Valley.MIX_NEW.get(type_of(s), Valley.MIX[type_of(s)]) if not Valley.is_old(s) else Valley.MIX[type_of(s)]

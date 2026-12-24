@@ -9,7 +9,7 @@ const MAX_ALONE := 20.0
 ## Data-driven content: goods, recipes, buildings, tiers, roles/traits and neighbors live in
 ## data/*.json and are validated at load. Invalid data fails loudly (push_error + empty result).
 const DIR := "res://data/"
-const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters"]
+const FILES := ["goods", "recipes", "buildings", "tiers", "roles", "neighbors", "nests", "trade", "army", "frontier", "skills", "trips", "combat", "land", "squads", "masters", "warden"]
 ## V2 (owner brainstorm 2026-12): barracks hold trained fighters (bunks), the armoury repairs their gear.
 const BUILDING_ROLES := ["holder", "post", "station", "house", "camp", "node", "lamp", "path", "market", "barracks", "armoury", "defence"]
 const TIER_IDS := ["survivors", "settlers", "engineers", "pioneers"]
@@ -238,6 +238,9 @@ static func validate(content: Dictionary) -> String:
 	var masters_problem: String = load("res://scripts/sim/sim_masters.gd").problem_in(content)
 	if masters_problem != "":
 		return masters_problem
+	var warden_problem: String = load("res://scripts/sim/sim_warden.gd").problem_in(content)
+	if warden_problem != "":
+		return warden_problem
 	var rim_problem := rim_nests_problem(content["nests"], content["combat"]["enemies"], goods)
 	if rim_problem != "":
 		return rim_problem

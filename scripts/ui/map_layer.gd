@@ -143,6 +143,8 @@ static func draw_skulls(canvas: Control, art: Texture2D, at: Vector2, count: int
 ## One to three small skulls in the upper right of a land that is not yours: how dangerous it is there. Also over the fog.
 func _danger(s: Vector2i, r: Rect2, shown: float = 1.0) -> void:
 	var count := Valley.depth(s)
+	if s == world.settlement.land.pass_at():
+		count = 0 if world.sim.warden.is_open() else 4
 	if count == 0:
 		return
 	var side := clampf(absf(_screen(Vector3(16, 0, 0)).x - _screen(Vector3.ZERO).x) * 0.22, 11.0, 24.0)
@@ -190,7 +192,9 @@ func _draw() -> void:
 			_draw_place(town, p)
 	# Nests you have seen and not cleared, with how many are inside.
 	for nest in sim.nests.nests:
-		if not nest["cleared"] and town.is_revealed(nest["section"]):
+		if not nest["cleared"] and nest.has("pass"): # there from the first minute, for everybody to see
+			_sign(_screen(nest["center"]), "skull", true, 18.0)
+		elif not nest["cleared"] and town.is_revealed(nest["section"]):
 			var there := _screen(nest["center"])
 			_sign(there, "biohazard")
 			_text(there + Vector2(0, 27), str(sim.nests.alive(nest)), 16, Color("#ffc9b5"))

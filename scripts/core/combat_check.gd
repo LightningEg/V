@@ -44,7 +44,7 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 	if not data["enemies"].has("walker") or float(data["enemies"]["walker"].get("from", 1)) != 0.0:
 		return "combat.enemies: walkers come from the start"
 	for id in data["enemies"]:
-		bad = _figures(data["enemies"][id], {"hp": [1, 5000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 12], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600]})
+		bad = _figures(data["enemies"][id], {"hp": [1, 20000], "speed": [0.2, 8], "damage": [1, 500], "reach": [0.5, 12], "windup": [0.05, 5], "recover": [0.05, 5], "radius": [0.1, 2], "height": [0.5, 5], "points": [1, 50], "from": [0, 600]})
 		if bad != "":
 			return "combat.enemies.%s: %s" % [id, bad]
 		var e: Dictionary = data["enemies"][id]
@@ -54,12 +54,12 @@ static func problem(content: Dictionary, goods: Dictionary) -> String:
 		if not _num(e.get("lunge", 0), 0, 3) or not _num(e.get("lead", 0), 0, 1.5) or not _num(e.get("stays", 0), 0, 10) or (e.has("stays") and not _num(e.get("burn"), 1, 100)):
 			return "combat.enemies.%s: lunge, lead, stays and burn" % id
 		var turns: Variant = e.get("turns", [])
-		if not turns is Array or turns.size() > 3 or not turns.all(func(t): return _figures(t, {"blast": [0.3, 8], "reach": [0.5, 12], "windup": [0.3, 5], "recover": [0.05, 5]}) == "" and t.get("attack") in ["lob", "slam", "quake"] and _num(t.get("near", 1), 0.5, 12) and _num(t.get("shots", 1), 1, 3) and _num(t.get("lead", 0), 0, 1.5) and (t["attack"] != "quake" or (_num(t.get("hole"), 0.5, 7) and float(t["hole"]) < float(t["blast"]) - 0.5))):
+		if not turns is Array or turns.size() > 3 or not turns.all(func(t): return _figures(t, {"blast": [0.3, 8], "reach": [0.5, 12], "windup": [0.3, 5], "recover": [0.05, 5]}) == "" and t.get("attack") in ["lob", "slam", "quake", "charge", "hook"] and _num(t.get("near", 1), 0.5, 12) and _num(t.get("shots", 1), 1, 3) and _num(t.get("lead", 0), 0, 1.5) and (t["attack"] != "quake" or (_num(t.get("hole"), 0.5, 7) and float(t["hole"]) < float(t["blast"]) - 0.5))):
 			return "combat.enemies.%s: turns" % id
 		var brood: Variant = e.get("brood")
 		if brood != null and (not brood is Dictionary or not data["enemies"].has(brood.get("kind")) or not _num(brood.get("each"), 1, 6) or not brood.get("at") is Array or brood["at"].size() > 5 or not brood["at"].all(func(part): return _num(part, 0.05, 0.95))):
 			return "combat.enemies.%s: brood" % id
-	if not data["enemies"].values().any(func(e): return bool(e.get("boss", false))):
+	if not data["enemies"].values().any(func(e): return bool(e.get("boss", false)) and not e.has("only")):
 		return "combat.enemies: at least one boss"
 	var villages: Array = content["neighbors"]["neighbors"].map(func(n): return n["id"])
 	for id in data["guards"]:

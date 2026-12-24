@@ -92,6 +92,19 @@ static func dress(figure, kind: String) -> void:
 			figure.dress("coil", "chest", _mesh("coil", _coil), m)
 			figure.dress("claw", "lowerarm.r", _mesh("claw", _claw), m)
 			figure.dress("visor", "head", _mesh("visor", _visor), m)
+		"warden":
+			figure.dress("core", "chest", _mesh("core", _core), m)
+			figure.dress("gate", "head", _mesh("gate", _gate), m)
+			for side in ["l", "r"]:
+				figure.dress("fist_" + side, "lowerarm." + side, _mesh("maul", _maul), m)
+			shell(figure, true)
+
+## The Warden's shell: on its back, chest and shoulders, or gone for a while.
+static func shell(figure, on: bool) -> void:
+	figure.dress("shell", "chest", _mesh("shell", _carapace) if on else null, material())
+	figure.dress("apron", "spine", _mesh("apron", _apron) if on else null, material())
+	for side in ["l", "r"]:
+		figure.dress("arm_" + side, "upperarm." + side, _mesh("rock_" + side, _boulder.bind(1.0 if side == "l" else -1.0)) if on else null, material())
 
 static func sack(figure, full: bool) -> void:
 	figure.dress("sack", "chest", _mesh("sack_full", _full) if full else _mesh("sack_empty", _empty), material())
@@ -332,3 +345,56 @@ static func _visor(k: MeshKit) -> void:
 	k.box(Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, 0.12, 0.21)), Vector3(0.36, 0.3, 0.07), IRON)
 	k.block(Vector3(0, 0.17, 0.255), Vector3(0.26, 0.06, 0.03), Color(0.55, 0.9, 1.0, 0.0))
 	k.cylinder(Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.16, 0.4, -0.04)), 0.05, 0.01, 0.22, RUST, 5)
+
+const SLATE := Color("#66727a")
+const MOSS := Color("#6f8a4a")
+## What is under the shell: a heart that burns through its ribs.
+static func _core(k: MeshKit) -> void:
+	ball(k, Vector3(0, 0.02, 0.02), Vector3(0.4, 0.42, 0.34), Color("#5a2f2a"), 9, 5)
+	ball(k, Vector3(0, 0.0, 0.2), Vector3(0.22, 0.24, 0.2), EMBER, 8, 5)
+	for i in 3:
+		for sx in [-1.0, 1.0]:
+			k.box(Transform3D(Basis(Vector3.BACK, sx * (0.35 + 0.12 * i)), Vector3(sx * 0.17, 0.2 - 0.17 * i, 0.34)), Vector3(0.3, 0.055, 0.07), BONE)
+	for spot in [[0.0, 0.12, -0.34, 0.15], [-0.2, -0.1, -0.3, 0.12], [0.2, -0.08, -0.3, 0.12]]:
+		ball(k, Vector3(spot[0], spot[1], spot[2]), Vector3.ONE * spot[3], EMBER_DEEP, 6, 4)
+
+## A portcullis for a face, a crown of broken bars and two eyes of fire.
+static func _gate(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.2, -0.02)), 0.27, 0.23, 0.34, SLATE.darkened(0.2), 8)
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.38, -0.02)), 0.3, 0.3, 0.07, IRON, 8)
+	for i in 7:
+		var a := TAU * float(i) / 7.0
+		k.cylinder(Transform3D(Basis(Vector3(sin(a), 0, -cos(a)), -0.25), Vector3(cos(a) * 0.27, 0.53, sin(a) * 0.27 - 0.02)), 0.045, 0.008, 0.28 + 0.07 * float(i % 2), RUST, 5)
+	for x in [-0.13, -0.045, 0.045, 0.13]:
+		k.block(Vector3(x, 0.08, 0.25), Vector3(0.035, 0.3, 0.035), IRON.lightened(0.12))
+	for sx in [-1.0, 1.0]:
+		k.box(Transform3D(Basis(Vector3.BACK, sx * 0.35), Vector3(sx * 0.1, 0.24, 0.235)), Vector3(0.13, 0.07, 0.04), Color(1.0, 0.5, 0.1, 0.0))
+
+## Slabs of the mountain over back, chest and neck, with moss on them.
+static func _carapace(k: MeshKit) -> void:
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, 0.08, -0.33)), Vector3(0.96, 0.86, 0.3), SLATE)
+	k.box(Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.36, 0.4, -0.3)), Vector3(0.5, 0.36, 0.34), SLATE.lightened(0.1))
+	k.box(Transform3D(Basis(Vector3.BACK, -0.5), Vector3(-0.36, 0.38, -0.32)), Vector3(0.5, 0.32, 0.36), SLATE.darkened(0.1))
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, 0.56, -0.26)), Vector3(0.7, 0.2, 0.42), MOSS)
+	k.box(Transform3D(Basis(Vector3.BACK, 0.12), Vector3(0.2, 0.02, 0.36)), Vector3(0.42, 0.62, 0.17), SLATE.lightened(0.06))
+	k.box(Transform3D(Basis(Vector3.BACK, -0.14), Vector3(-0.21, 0.0, 0.35)), Vector3(0.42, 0.58, 0.18), SLATE.darkened(0.06))
+	k.box(Transform3D(Basis(Vector3.BACK, 0.75), Vector3(0, 0.03, 0.45)), Vector3(0.07, 0.86, 0.05), CHAIN)
+	k.box(Transform3D(Basis(Vector3.BACK, -0.75), Vector3(0, 0.03, 0.455)), Vector3(0.07, 0.86, 0.05), CHAIN.darkened(0.15))
+	k.block(Vector3(0, 0.03, 0.49), Vector3(0.2, 0.24, 0.07), STRIPE.darkened(0.15)) # the lock
+
+static func _apron(k: MeshKit) -> void:
+	for row in [[0.0, 0.05, 0.36, 0.0], [0.27, 0.02, 0.27, 0.6], [-0.27, 0.02, 0.27, -0.6], [0.0, 0.05, -0.33, 0.0]]:
+		k.box(Transform3D(Basis(Vector3.UP, row[3]), Vector3(row[0], row[1], row[2])), Vector3(0.34, 0.42, 0.13), SLATE.darkened(0.05 + 0.1 * absf(row[3])))
+
+static func _boulder(k: MeshKit, side: float) -> void:
+	ball(k, Vector3(0.0, 0.04, 0.0), Vector3(0.36, 0.33, 0.36), SLATE.lightened(0.05), 7, 4)
+	k.box(Transform3D(Basis(Vector3.UP, side * 0.7), Vector3(0, -0.2, 0.0)), Vector3(0.4, 0.14, 0.38), MOSS.darkened(0.08))
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.26, 0)), 0.22, 0.24, 0.14, IRON, 7)
+
+## A block of the wall for a fist.
+static func _maul(k: MeshKit) -> void:
+	k.cylinder(Transform3D(Basis(), Vector3(0, 0.08, 0)), 0.16, 0.18, 0.18, IRON, 7)
+	k.box(Transform3D(Basis(Vector3.UP, 0.35), Vector3(0, 0.36, 0)), Vector3(0.56, 0.46, 0.56), SLATE)
+	k.box(Transform3D(Basis(Vector3.UP, 0.35), Vector3(0, 0.36, 0)), Vector3(0.62, 0.12, 0.62), RUST)
+	for sx in [-0.17, 0.17]:
+		k.cylinder(Transform3D(Basis(), Vector3(sx, 0.64, 0.06)), 0.06, 0.01, 0.16, BONE, 5)

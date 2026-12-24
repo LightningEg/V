@@ -31,7 +31,8 @@ func add_to(model: Dictionary, s: Vector2i) -> void:
 	if not out.is_empty():
 		model["lines"].append("Your squad: %s" % str(STATES[out["state"]]).to_lower())
 		model["buttons"].append({"id": "squad_back:%d" % int(out["id"]), "caption": "Come home"})
-		return
+		if s != sim.settlement.land.pass_at() or squads.squads.size() >= squads.slots():
+			return
 	if sim.guards.own().is_empty():
 		model["buttons"].append({"id": "squad_hire", "caption": "Hire Guards"})
 		return

@@ -206,7 +206,9 @@ func _claim_gate_problems(section: Vector2i,_assigned: bool) -> Array:
 	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 		if owned.has(section+d):
 			next_to=true
-	if not next_to:
+	if section==land.pass_at():
+		out.append("The road stays free.")
+	elif not next_to:
 		out.append("It must touch land you own.")
 	return out
 
@@ -557,7 +559,7 @@ func opening_complete(assigned: bool) -> bool:
 	return assigned and int(p["wood"])>=int(goal["wood"]) and int(p["scrap"])>=int(goal["scrap"])
 
 func adjacent(section: Vector2i) -> bool:
-	if not Valley.valid_section(section) or owned.has(section) or not is_revealed(section):
+	if not Valley.valid_section(section) or section==land.pass_at() or owned.has(section) or not is_revealed(section):
 		return false
 	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 		if owned.has(section+d):

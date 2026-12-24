@@ -22,6 +22,7 @@ func _ready() -> void:
 ## A boss has one wide bar under the chips and the mini map: {name, left, top}. {}: no boss.
 const BOSS := Color("#d8483a")
 var _name := ""
+var _shell: Dictionary = {} # the Warden's: {most, left: plates still whole, open: 1..0 while it is broken}
 var _boss_left := 1.0
 var _trail := 1.0  # what was just lost stays bright for a moment
 var _top := 0.0
@@ -37,6 +38,7 @@ func show_boss(row: Dictionary, delta: float) -> void:
 			_top = row["top"]
 			_trail = row["left"]
 		_name = row["name"]
+		_shell = row.get("shell", {})
 		_boss_left = row["left"]
 		_top = lerpf(_top, row["top"], 1.0 - exp(-delta * 10.0))
 	elif _boss_left < 0.05:
@@ -61,10 +63,26 @@ func _draw_boss() -> void:
 	_paper.draw_rect(Rect2(box.position, Vector2(wide * clampf(_trail, 0.0, 1.0), box.size.y)), Color("#ffd9a0") * see)
 	_paper.draw_rect(Rect2(box.position, Vector2(wide * clampf(_boss_left, 0.0, 1.0), box.size.y)), BOSS * see)
 	_paper.draw_rect(Rect2(box.position, Vector2(wide * clampf(_boss_left, 0.0, 1.0), 4.0)), Color(1, 1, 1, 0.18 * _shown))
+	if not _shell.is_empty():
+		_draw_shell(box, see)
 	for i in [1, 2, 3]: # quarters
 		_paper.draw_rect(Rect2(box.position.x + wide * 0.25 * i - 1.0, box.position.y, 2.0, box.size.y), Color(0.05, 0.07, 0.06, 0.55 * _shown))
 	_paper.draw_circle(Vector2(box.position.x - 14.0, box.get_center().y - 2.0), 17.0, Color(0.05, 0.07, 0.06, 0.9 * _shown))
 	_paper.draw_texture_rect(SKULL, Rect2(box.position.x - 26.0, box.get_center().y - 14.0, 24.0, 24.0), false, Color("#ff9a86") * see)
+
+const SHIELD := preload("res://assets/ui/icons/ui/shield.svg")
+## A shield for each blow the shell still takes; while it is broken, how long that lasts.
+func _draw_shell(box: Rect2, see: Color) -> void:
+	var y := box.end.y + 8.0
+	if float(_shell["open"]) > 0.0:
+		var wide := box.size.x * clampf(float(_shell["open"]), 0.0, 1.0)
+		_paper.draw_rect(Rect2(box.position.x - 2.0, y - 2.0, box.size.x + 4.0, 10.0), BACK * see)
+		_paper.draw_rect(Rect2(box.position.x, y, wide, 6.0), Color("#ffb347") * see)
+		return
+	for i in int(_shell["most"]):
+		var whole: bool = i < int(_shell["left"])
+		_paper.draw_circle(Vector2(box.position.x + 12.0 + 28.0 * i, y + 12.0), 13.0, BACK * see)
+		_paper.draw_texture_rect(SHIELD, Rect2(box.position.x + 2.0 + 28.0 * i, y + 2.0, 20.0, 20.0), false, (Color("#b8c6ce") if whole else Color(1, 1, 1, 0.22)) * see)
 
 ## Marks at the edge for attackers off the picture, and the dark moment between falling and waking at HQ.
 const EdgeMarks := preload("res://scripts/world/edge_marks.gd")

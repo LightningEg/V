@@ -11,7 +11,12 @@ static func model(world, id: int) -> Dictionary:
 	var land: String = world.settlement.region_info(nest["section"])[0]
 	var out := {"title": str(nest["name"]), "lines": [], "bars": [], "steppers": [], "chips": [], "buttons": []}
 	if nest["cleared"]:
-		out["lines"].append("%s is yours to claim." % land)
+		out["lines"].append("%s is yours to claim." % land if not nest.has("pass") else "The pass is open")
+		return out
+	if nest.has("pass"):
+		out["badge"] = "Boss"
+		out["lines"].append("Break its shell with heavy blows. Somebody on each hole keeps it shut")
+		out["facts"] = [{"icon": "skull", "count": 4, "text": "", "tint": Color("#c0392b")}]
 		return out
 	out["badge"] = "%d infected" % sim.nests.alive(nest)
 	out["lines"].append("Beat it to claim %s" % land)

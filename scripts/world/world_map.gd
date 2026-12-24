@@ -180,7 +180,7 @@ func map_pick(world, point: Vector3) -> Dictionary:
 	var sim = world.sim
 	for i in range(sim.nests.nests.size()):
 		var nest: Dictionary = sim.nests.nests[i]
-		if not nest["cleared"] and town.is_revealed(nest["section"]) and Rules.planar_delta(point, nest["center"]).length() <= PICK_RADIUS:
+		if not nest["cleared"] and (town.is_revealed(nest["section"]) or nest.has("pass")) and Rules.planar_delta(point, nest["center"]).length() <= PICK_RADIUS:
 			return {"type": "nest", "id": i}
 	var nb = sim.neighbors
 	for id in nb.order:

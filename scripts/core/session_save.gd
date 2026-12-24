@@ -40,6 +40,7 @@ const Skills=preload("res://scripts/sim/sim_skills.gd")
 const Trips=preload("res://scripts/sim/sim_trips.gd")
 const Squads=preload("res://scripts/sim/sim_squads.gd")
 const Masters=preload("res://scripts/sim/sim_masters.gd")
+const Warden=preload("res://scripts/sim/sim_warden.gd")
 const SimWorld=preload("res://scripts/sim/sim_world.gd")
 const Fields=preload("res://scripts/sim/sim_fields.gd")
 const Facts=preload("res://scripts/sim/sim_facts.gd")
@@ -128,6 +129,9 @@ static func capture(world) -> Dictionary:
 	var masters: Dictionary=world.sim.masters.snapshot()
 	if not masters.is_empty():
 		data["masters"]=masters
+	var warden: Dictionary=world.sim.warden.snapshot()
+	if not warden.is_empty():
+		data["warden"]=warden
 	return data
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
@@ -1388,7 +1392,9 @@ static func _decode(data: Dictionary,cfg: Dictionary,repeat: bool,breathe: Calla
 		return {}
 	if not Masters.valid_data(data.get("masters",{}),cfg["content"],data["workers"].size()):
 		return {}
-	if not Squads.valid_data(data.get("squads",{}),data["guards"]["units"].map(func(g): return g["id"]),data["nests"]["nests"].map(func(n): return n["section"]) if data.get("nests") is Dictionary and data["nests"].get("nests") is Array else []):
+	if not Warden.valid_data(data.get("warden",{})):
+		return {}
+	if not Squads.valid_data(data.get("squads",{}),data["guards"]["units"].map(func(g): return g["id"]),[town.land.pass_at()]+(data["nests"]["nests"].map(func(n): return n["section"]) if data.get("nests") is Dictionary and data["nests"].get("nests") is Array else [])):
 		return {}
 	if not Roads.valid_data(data.get("roads",{}),neighbor_record["places"],cfg["content"]["combat"]["enemies"]):
 		return {}

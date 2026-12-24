@@ -58,6 +58,7 @@ const WorldSkills = preload("res://scripts/world/world_skills.gd")
 const LandEdge = preload("res://scripts/view/look/land_edge.gd")
 const WorldTrips = preload("res://scripts/world/world_trips.gd")
 const WorldSquads = preload("res://scripts/world/world_squads.gd")
+const WorldPass = preload("res://scripts/world/world_pass.gd")
 const WorldLand = preload("res://scripts/world/world_land.gd")
 const WorldGear = preload("res://scripts/world/world_gear.gd")
 const SeeThrough = preload("res://scripts/view/look/see_through.gd")
@@ -262,6 +263,8 @@ var trips_panel
 var world_trips
 ## Guards sent to a land of the valley (world_squads.gd).
 var world_squads
+## The way out of the valley and what stands in it (world_pass.gd).
+var world_pass: WorldPass
 ## The land of this run: colours, names, special places (world_land.gd).
 var world_land
 ## Which land a new run gets: -1 = the real game draws one, tests and tools have land 0 (see sim_land.gd).
@@ -531,6 +534,10 @@ func _ready() -> void:
 	combat.setup(self)
 	add_child(combat)
 	combat.build_nest_views()
+	world_pass=WorldPass.new()
+	world_pass.setup(self)
+	add_child(world_pass)
+	world_pass.reset()
 	hud.speed_command.connect(cycle_observation_speed)
 	hud.guide_command.connect(open_guide)
 	hud.display_command.connect(_cycle_display)
@@ -749,6 +756,7 @@ func _process(delta: float) -> void:
 			player.sync_view(view_ahead(), delta)
 			news.tick(delta)
 			combat.frame(delta)
+			world_pass.frame(delta)
 			see_through.follow(player.global_position, overview.active, combat.near_foes)
 		else:
 			combat.bars.show_dark(0.0) # a pause in the dark moment shows the land
@@ -888,7 +896,7 @@ func _apply_sim_events() -> void:
 			news.tell(str(t[0]),str(t[1]))
 		if world_trips.apply_event(event) or world_squads.apply_event(event):
 			continue
-		if combat.apply_event(event) or world_land.apply_event(event):
+		if combat.apply_event(event) or world_land.apply_event(event) or world_pass.apply_event(event):
 			continue
 		match event["type"]:
 			"paths_changed":
@@ -900,6 +908,7 @@ func _apply_sim_events() -> void:
 				news.tell("Discovered %s%s" % [info[0], " · %s" % nest_here["name"] if found_nest else ""], "⚑", "land")
 				_refresh_fog()
 				combat.refresh_nest_views()
+				world_pass.refresh()
 				world_land.refresh()
 			"neighbor_found":
 				var d: Dictionary=sim.neighbors.def(str(event["id"]))
@@ -3512,6 +3521,7 @@ func _restore_session(staged: Dictionary) -> void:
 		sim.nests.restore(data["nests"])
 	else:
 		sim.nests.place(1)
+	sim.warden.restore(data.get("warden",{}))
 	sim.fields.restore(data["fields"])
 	sim.facts.restore(data["facts"])
 	# Before the people: what they carry depends on skills.
@@ -3551,6 +3561,7 @@ func _restore_session(staged: Dictionary) -> void:
 	world_land.show_land()
 	_build_neighbor_views()
 	combat.reset()
+	world_pass.reset()
 	for child in recruit_root.get_children():
 		recruit_root.remove_child(child)
 		child.queue_free()

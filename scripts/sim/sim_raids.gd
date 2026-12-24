@@ -213,7 +213,7 @@ func party(points: int, minutes: float) -> Array:
 func boss_of(index: int) -> String:
 	if (index + 1) % int(rules()["boss_every"]) != 0:
 		return ""
-	var all: Array = cfg["enemies"].keys().filter(func(k): return bool(cfg["enemies"][k].get("boss", false)))
+	var all: Array = cfg["enemies"].keys().filter(func(k): return bool(cfg["enemies"][k].get("boss", false)) and not cfg["enemies"][k].has("only"))
 	return all[(int(sim.seed_value) + (index + 1) / int(rules()["boss_every"])) % all.size()]
 
 func _minutes_at(seconds: float) -> float:

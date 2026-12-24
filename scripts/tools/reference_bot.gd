@@ -853,7 +853,7 @@ func _clearing(sim) -> void:
 				return
 			var best := -1
 			var best_d := INF
-			for nest in sim.nests.nests:
+			for nest in sim.nests.nests.filter(func(one): return not one.has("pass")):
 				if nest["cleared"] or not sim.settlement.is_revealed(nest["section"]):
 					continue
 				var d: float = Rules.planar_delta(Layout.HQ_PAD, nest["center"]).length()

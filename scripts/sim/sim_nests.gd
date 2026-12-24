@@ -68,6 +68,8 @@ static func count_for(nest_data: Dictionary, seed_value: int, index: int) -> int
 
 func place(seed_value: int) -> void:
 	var taken := _taken()
+	# Beside the pass it is quiet: there is one fight there, not three.
+	taken.append_array([Vector2i.LEFT, Vector2i.RIGHT].map(func(d): return sim.settlement.land.pass_at() + d))
 	var rows: Array = []
 	for s in choose_sections(data, seed_value, taken):
 		var walkers: Array = []
@@ -87,6 +89,7 @@ func _taken() -> Array:
 		taken.append(sim.neighbors.places[id]["section"])
 	# Older saves may already own valley land: a nest never appears on it.
 	taken.append_array(sim.settlement.owned.keys())
+	taken.append(sim.settlement.land.pass_at())
 	return taken
 
 ## The nests of the rim among these sections. Every land has a lot of its own, so an older game that knew only the
@@ -150,7 +153,7 @@ func boss_in(nest: Dictionary) -> bool:
 
 ## What clearing it pays.
 func reward_of(nest: Dictionary) -> Dictionary:
-	return level_rule(data, int(nest["level"])).get("reward", data["reward"])
+	return {} if nest.has("pass") else level_rule(data, int(nest["level"])).get("reward", data["reward"])
 
 func _build(rows: Array) -> void:
 	nests = []
@@ -177,6 +180,9 @@ func _build(rows: Array) -> void:
 			nest["enemies"].append(e)
 			next += 1
 		nests.append(nest)
+	var gate: Dictionary = sim.warden.nest(nests.size())
+	if not gate.is_empty():
+		nests.append(gate)
 	_sync_settlement()
 
 ## The settlement refuses to claim a section with an uncleared nest.
@@ -248,11 +254,13 @@ func route_danger(route: Array, origin: Vector3 = Vector3.INF) -> String:
 	return ""
 
 ## A nest is cleared once no infected is left; it pays its reward once.
-func step(_delta: float) -> void:
+func step(delta: float) -> void:
 	for nest in nests:
 		if nest["cleared"]:
 			continue
-		if alive(nest) == 0:
+		if nest.has("pass"):
+			sim.warden.step(nest, delta)
+		elif alive(nest) == 0:
 			_clear(nest)
 			_reward(nest)
 		elif int(nest["level"]) > 0 and Rules.planar_delta(sim.hero.position, nest["center"]).length() < SEEN:
@@ -356,6 +364,8 @@ func on_day() -> void:
 func snapshot() -> Dictionary:
 	var list: Array = []
 	for nest in nests:
+		if nest.has("pass"): # sim_warden.gd
+			continue
 		var hp: Array = []
 		for e in nest["enemies"]:
 			hp.append(e.hp)
@@ -387,7 +397,7 @@ static func valid_data(record: Variant, nest_data: Dictionary, max_hp: int, enem
 			plain += 1
 			if not kinds.is_empty() or row["hp"].size() < int(nest_data["infected_min"]) or row["hp"].size() > int(nest_data["infected_max"]):
 				return false
-		elif level != Valley.depth(s) or level < 2 or kinds.size() != row["hp"].size() or kinds.is_empty() or kinds.size() > 12 or not kinds.all(func(kind): return kind is String and enemies.has(kind) and str(enemies[kind].get("attack", "")) != "charge" and not enemies[kind].has("brood")):
+		elif level != Valley.depth(s) or level < 2 or kinds.size() != row["hp"].size() or kinds.is_empty() or kinds.size() > 12 or not kinds.all(func(kind): return kind is String and enemies.has(kind) and str(enemies[kind].get("attack", "")) != "charge" and not enemies[kind].has("brood") and not enemies[kind].has("only")):
 			return false
 		var living := 0
 		for k in row["hp"].size():
@@ -417,7 +427,9 @@ func restore(record: Dictionary) -> bool:
 	if not valid_data(record, data, int(sim.config["combat"]["walker_hp"]), sim.config["content"]["combat"]["enemies"]):
 		return false
 	var rows: Array = []
-	for row in record["nests"]:
+	# In a game from before the Warden somebody else may sleep in the pass.
+	var kept: Array = record["nests"].filter(func(row): return row["section"] != sim.settlement.land.pass_at())
+	for row in kept:
 		var kinds: Array = row.get("kinds", []).duplicate()
 		if kinds.is_empty():
 			for hp in row["hp"]:
@@ -431,8 +443,8 @@ func restore(record: Dictionary) -> bool:
 	_build(rows)
 	for i in range(known):
 		for k in range(nests[i]["enemies"].size()):
-			nests[i]["enemies"][k].restore_health(int(record["nests"][i]["hp"][k]))
-		nests[i]["cleared"] = record["nests"][i]["cleared"]
+			nests[i]["enemies"][k].restore_health(int(kept[i]["hp"][k]))
+		nests[i]["cleared"] = kept[i]["cleared"]
 	lost = record["lost"].duplicate()
 	_sync_settlement()
 	return true

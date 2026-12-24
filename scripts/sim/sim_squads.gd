@@ -138,7 +138,7 @@ func problem(s: Vector2i, many: int) -> String:
 		return "Nothing to do there."
 	if not sim.settlement.is_revealed(s) and not beside_known(s):
 		return "Look at the land before it first."
-	if not to(s).is_empty():
+	if not to(s).is_empty() and s != sim.settlement.land.pass_at(): # there one squad is not enough
 		return "A squad is on its way."
 	if squads.size() >= slots():
 		return "Your squad is out already." if slots() == 1 else "All %d squads are out." % slots()
@@ -237,7 +237,11 @@ func goal(g) -> Vector3:
 	var q := by_id(g.squad)
 	if q.is_empty() or q["state"] == "home":
 		return sim.guards.SPOT
-	var at: Vector3 = sim.nests.nest_at(q["section"])["center"] if q["state"] == "there" else q["goal"]
+	var at: Vector3 = q["goal"]
+	if q["state"] == "there":
+		at = sim.nests.nest_at(q["section"]).get("center", at)
+		if keeps(q):
+			at = sim.warden.post(q["id"])
 	var k: int = q["members"].find(g.id)
 	if k <= 0:
 		return at
@@ -254,10 +258,14 @@ func runs(g) -> bool:
 	var q := by_id(g.squad)
 	return not q.is_empty() and q["state"] == "home" and q["hurt"]
 
+## At the pass the first two squads stand on the holes (sim_warden.gd).
+func keeps(q: Dictionary) -> bool:
+	return q["state"] == "there" and q["section"] == sim.settlement.land.pass_at() and sim.warden.post(q["id"]).is_finite()
+
 ## Does it go for that one? At the nest for all of them, on the way only for whoever is at hand.
 func goes_for(g, foe) -> bool:
 	var q := by_id(g.squad)
-	return not q.is_empty() and (q["state"] == "there" or _gap(foe.position, g.position) <= AT_HAND)
+	return not q.is_empty() and not keeps(q) and (q["state"] == "there" or _gap(foe.position, g.position) <= AT_HAND)
 
 ## How fast they walk.
 func pace() -> float:
@@ -352,7 +360,9 @@ func _arrive(q: Dictionary) -> void:
 				_turn(q)
 
 func _step_there(q: Dictionary, crew: Array) -> void:
-	if sim.nests.nest_at(q["section"])["cleared"]:
+	if q["section"] == sim.settlement.land.pass_at() and sim.nests.nest_at(q["section"]).get("engaged", false):
+		q["time"] = 0.0 # that is a long fight
+	if sim.nests.nest_at(q["section"]).get("cleared", true):
 		q["won"] = true
 		for g in crew:
 			sim.guards.fought(g)

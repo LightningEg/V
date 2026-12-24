@@ -19,6 +19,8 @@ const OLD_MAX := 4
 const CELLS := (CELL_MAX - CELL_MIN + 1) * (CELL_MAX - CELL_MIN + 1)
 const NAV_MIN := -32
 const NAV_MAX := 95
+## The way out of the valley: nobody owns it, nobody lives there, and the Warden stands in it (sim_warden.gd).
+const PASS := Vector2i(1, 5)
 ## The nine sections of the starting town are always revealed.
 const HOME_MIN := 0
 const HOME_MAX := 2
