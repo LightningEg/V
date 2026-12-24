@@ -12,7 +12,7 @@
 | Locator, breadcrumbs, feedback | bootstrap_world.gd / field_feedback.gd | world markers and reusable labels |
 | Map and minimap | scripts/ui/field_map.gd / mini_navigation.gd | code-drawn actual topology, original markers |
 | UI | assets/outpost_theme.tres + scripts/ui/ | original theme and programmatically constructed controls, Godot default font |
-| Launcher icon | assets/outpost_icon.svg | original vector icon |
+| Launcher icon, logo | assets/outpost_icon.svg, assets/ui/logo/ | original vector shapes (tools/assets/make_logo.py); the word is set in Lilita One, SIL OFL 1.1, as outlines |
 | Sound effects | scripts/ui/slice_sound.gd | original generated PCM tones, independent bounded audio voices |
 | Engine | Godot 4.4.1 standard | engine built-in meshes/font/renderer and official export templates |
 

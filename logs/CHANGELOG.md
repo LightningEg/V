@@ -1104,3 +1104,12 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **People page:** jobs first; Balance and Auto jobs below them.
 - **Evidence:** scripts parse; the page was used once (a Hauler level bought, load 12 to 18 with the person's trait); two bot runs of 12 minutes without a script error: 12 people at ten minutes as before.
 - **Not known:** whether 10 to 15 people really carry a large town late in a run; the bot runs end at 12 minutes. Suites and gate not run (`orders_skills_tests` uses `g_crew` as a late skill).
+
+## 2026-12-24 — New logo, a first page, calmer pages (branch `claude/gifted-faraday-dg318v`, schema 36)
+- **Owner:** "Give me a better logo a better main page"; "take another deep sweep on UI of our pages, find ways to make them more friendly and easier for the eye".
+- **Logo:** three drawn (camp, watchtower, ring of logs) and sent to the owner; the watchtower is the app icon and the logo for now. The word is Lilita One (OFL) as outlines.
+- **First page:** the own town behind, logo, Continue, New town, Settings. The town stands still until one goes in.
+- **All pages:** no outline around cards and buttons, only around what is picked; one colour for picked; plain solid ground instead of a see-through one; the bottom bar without boxes; sheets a little higher.
+- **Build** bigger pictures. **Trade** gold only on an order one can fill now, bigger goods. **Town** bigger tiles, and "Nothing is stuck" no longer stands above a red number.
+- **Evidence (desktop, software GL):** scripts parse; the game started twice for real (first start, then with a save), Start, Continue, Settings and New town used; the pages, a building card and the "Carried first" list looked at in pictures; one bot run of 12 minutes.
+- **Not run (owner: testing at the end):** suites, gate, phone.

@@ -51,17 +51,25 @@ static func build() -> Theme:
 	panel.set_corner_radius_all(10)
 	panel.set_content_margin_all(10)
 	theme.set_stylebox("panel", "PanelContainer", panel)
+	# A button is a soft plate without an outline (owner, 2026-12-24: easier for the eye); only what is picked has one.
 	var button := StyleBoxFlat.new()
-	button.bg_color = COLOR["panel_raised"]
-	button.border_color = COLOR["edge"]
-	button.set_border_width_all(2)
-	button.set_corner_radius_all(8)
+	button.bg_color = Color("#2f4a3d")
+	button.set_corner_radius_all(12)
 	button.set_content_margin_all(8)
 	theme.set_stylebox("normal", "Button", button)
 	var pressed := button.duplicate() as StyleBoxFlat
-	pressed.bg_color = COLOR["accent"]
+	pressed.bg_color = Color("#21483e")
+	pressed.border_color = Color("#8adec0")
+	pressed.set_border_width_all(2)
+	var hover := button.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#385646")
+	var off := button.duplicate() as StyleBoxFlat
+	off.bg_color = Color("#2f4a3d", 0.35)
 	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_color("font_pressed_color", "Button", COLOR["panel"])
+	theme.set_stylebox("hover_pressed", "Button", pressed)
+	theme.set_stylebox("hover", "Button", hover)
+	theme.set_stylebox("disabled", "Button", off)
+	theme.set_color("font_pressed_color", "Button", Color("#f6fff9"))
 	return theme
 
 static func icon(name: String, color: Color = Color("#ECE6D6"), size: int = 24) -> Texture2D:

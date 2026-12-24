@@ -228,3 +228,10 @@ Working machines show it: smoke, sawdust, sparks or drops, and the picture of a 
 - **Villages tire:** they pay less for what they got lately, never below 35%, and forget half of it in two days. Many different goods sell better than many of one.
 - **Houses go to level 6** (8 beds) and enjoy bread, clothes, components, furniture, medicine and cloth: up to 50% faster work. Only ever a bonus.
 - **Machines and yards go to level 8.**
+
+## First page, carrying order, kinds, few strong people (2026-12-24, replaces older rules where they differ)
+- **First page:** every start shows the logo over your own standing town: Continue (day, people), New town (asks first), Settings. A first start has Start and Settings. After New town the new land opens at once. No morning card on Continue.
+- **Carried first:** homes that miss something, machines that stand still, building sites, filling up. The order can be changed (People, "Carried first"); one building can be marked First, Normal or Last.
+- **One upgrade for a kind:** an upgrade raises every building of that kind and those built later. Each further copy is dearer. Walls and towers stay individual.
+- **Few strong people:** every machine runs alone from level 1, slowly. A job has a level for everybody who does it, bought on the People page. Every further home is dearer.
+- **Pages:** plates without outlines; only what is picked has an edge; gold is for what can be done now (an order one can fill, for example).

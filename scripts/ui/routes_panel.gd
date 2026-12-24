@@ -174,7 +174,7 @@ func _build_start(slots: int,building: bool) -> void:
 		return
 	var card:=Kit.card(start_box)
 	var line:=Kit.row(card)
-	Kit.picture(line,Art.of("res://assets/ui/thumbs/trading_post.png"),44)
+	Kit.picture(line,Art.of("res://assets/ui/thumbs/trading_post.png"),72)
 	Kit.label(line,"The Trading post is being built" if building else "A Trading post finds a village and sends people there to sell and buy for you",16,Kit.TEXT,true)
 	if not building:
 		Kit.button(card,"Build a Trading post",func(): open_post.emit(),true)
@@ -457,7 +457,7 @@ func _order_steps(card: Control,sim,id: String,view: Dictionary) -> void:
 		Kit.button(line,"Pause",func(): command.emit({"cmd":"order","action":"accept","id":id,"on":false}),false,null,84).name="Pause"
 		_order_status(line,sim,view)
 	else:
-		Kit.button(line,"Accept",func(): _deal({"action":"order","id":id,"on":true}),true).name="Accept"
+		Kit.button(line,"Accept",func(): _deal({"action":"order","id":id,"on":true}),view["lines"].all(func(l): return sim.inventory.stock_of(str(l["good"]))>=int(l["need"])-int(l["done"]))).name="Accept"
 	var wait:=int(view["swap_in"])
 	var swap:=Kit.button(line,str(wait) if wait>0 else "",func(): command.emit({"cmd":"order","action":"swap","id":id}),false,Kit.texture("refresh-cw"),64 if wait>0 else 48)
 	swap.name="Swap"
@@ -501,7 +501,7 @@ static func order_row(parent: Control,offered: Dictionary) -> HBoxContainer:
 		box.name="Wants_"+str(row["good"])
 		box.size_flags_horizontal=Control.SIZE_FILL
 		box.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-		Kit.amount(box,Kit.good_texture(str(row["good"])),"%d/%d" % [done,need],Kit.GOOD if done>=need else Kit.TEXT,18,28)
+		Kit.amount(box,Kit.good_texture(str(row["good"])),"%d/%d" % [done,need],Kit.GOOD if done>=need else Kit.TEXT,20,38)
 		var bar:=ProgressBar.new()
 		bar.show_percentage=false
 		bar.max_value=need

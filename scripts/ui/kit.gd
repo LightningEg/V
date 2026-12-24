@@ -11,7 +11,7 @@ const WARN := Color("#ffc98a")
 const COIN := Color("#f0cd6a")
 const HEART := Color("#ef9a8f")
 const CARD := Color("#24382d")
-const CARD_EDGE := Color("#3c5546")
+const CARD_EDGE := Color("#24382d") ## the same as CARD: a card is a plate, not a box
 const PICKED := Color("#21483e")
 const PICKED_EDGE := Color("#8adec0")
 const PRIMARY := Color("#d6b04a")
@@ -216,7 +216,7 @@ static func tile(parent: Control, art: Texture2D, caption: String, picked: bool,
 	var c := column(b, 2)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	picture(c, art, 28).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	picture(c, art, 34).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	label(c, caption, 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if price != "":
 		coins(c, price, price_color, 15).alignment = BoxContainer.ALIGNMENT_CENTER

@@ -10,7 +10,7 @@ const Info=preload("res://scripts/ui/building_info.gd")
 const Kit=preload("res://scripts/ui/kit.gd")
 const AskCard=preload("res://scripts/ui/ask_card.gd")
 const RecentRow=preload("res://scripts/ui/recent_row.gd")
-const CARD_HEIGHT := 96.0
+const CARD_HEIGHT := 112.0
 signal command(action: String,id: String,cell: Vector2i,rotated: bool)
 signal plans_cancelled(ids: Array)
 class PlanDrag extends Button:
@@ -210,7 +210,7 @@ func _chain_frame(grid: Control, kind: String) -> Control:
 			frame.name = "Chain_" + raw
 			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			frame.mouse_filter = Control.MOUSE_FILTER_PASS
-			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#c9a45c", 0.55), 12, 1, 6))
+			frame.add_theme_stylebox_override("panel", Kit.skin(Color("#0f1e18"), Color("#0f1e18"), 14, 0, 6))
 			grid.add_child(frame)
 			var col := Kit.column(frame, 6)
 			var head := Kit.row(col, 6)
@@ -293,7 +293,7 @@ func _card(parent: Control, kind: String, callback: Callable) -> Button:
 	page.offset_bottom=-8
 	var row:=Kit.row(page,10)
 	var thumb_path := "res://assets/ui/thumbs/%s.png" % kind
-	Kit.picture(row,Art.of(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),68)
+	Kit.picture(row,Art.of(thumb_path) if ResourceLoader.exists(thumb_path) else Kit.texture("house"),92)
 	var box:=Kit.column(row,3)
 	box.alignment=BoxContainer.ALIGNMENT_CENTER
 	var head:=Kit.row(box)

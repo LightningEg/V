@@ -176,12 +176,13 @@ func _build_storage(world) -> void:
 
 ## Needs (owner, 2026-12-22): what is stuck and one way out of each. Tapping goes to where it can be fixed.
 ## The guided start keeps its goal card one tap away as the first row.
-func _build_needs(rows: Array,with_goals: bool=false) -> void:
+func _build_needs(rows: Array,with_goals: bool=false,short: bool=false) -> void:
 	Kit.clear(needs_box)
 	if with_goals:
 		_row(needs_box,Kit.texture("flag"),"Goals","",{"act":"goals"}).name="Goals"
 	if rows.is_empty():
-		Kit.label(needs_box,TownNeeds.ALL_WELL,17,Kit.GOOD,true)
+		if not short: # a red number below says it already
+			Kit.label(needs_box,TownNeeds.ALL_WELL,17,Kit.GOOD,true)
 		return
 	for need in rows:
 		var good:=str(need.get("good",""))
@@ -227,7 +228,7 @@ func _build_glance(world,rows: Array) -> void:
 				open_tab.emit(str(row["open"])))
 		t.toggle_mode=false
 		t.name=str(row["title"])
-		t.custom_minimum_size=Vector2(120,96)
+		t.custom_minimum_size=Vector2(120,124)
 		t.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var ink: Color=Kit.WARN if row["bad"] else Kit.TITLE
 		if str(row.get("days",""))=="":
@@ -283,7 +284,7 @@ func refresh(world,show_panel: bool) -> void:
 	_opened=false
 	_made[mode]=key
 	if mode==NEEDS_MODE:
-		_build_needs(needs,not world.free_play)
+		_build_needs(needs,not world.free_play,numbers.any(func(row): return row["bad"]))
 		_build_glance(world,numbers)
 	elif mode==GOODS_MODE:
 		_build_numbers(world)

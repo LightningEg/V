@@ -73,3 +73,8 @@ The [valley blueprint](12_VALLEY_BLUEPRINT.md) maps these gaps to implementation
 
 ### 2026-12-24 — machines wait for goods that are in storage
 Measured in a staged town (45 buildings, 20 and 30 people, storage kept full, 10 game minutes, one Hauler): machines stood 71 to 79 % of the time without goods that were in storage; 6 to 12 waits of over five minutes. Causes in `sim_job_board.gd`: the nearest load always wins (`weight / walk`), an empty machine counts no more than a half full one; one kind of good and 8 pieces a trip; no skill for Haulers. The staged town has a fixed mix of jobs, so real towns may do better.
+
+## Open after the round of 2026-12-24
+- The owner picks one of three logos (`tools/assets/make_logo.py` draws all).
+- Late runs with 10 to 15 people, prices of copies and of upgrades by kind need play.
+- At the final testing: suites that raise single buildings, pin prices of copies, use `g_crew` as a late skill, or expect outlined buttons and cards; regression checks for the carrying order, upgrade by kind, job levels and the first page.

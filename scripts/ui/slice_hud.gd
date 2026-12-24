@@ -183,6 +183,10 @@ func _ready() -> void:
 		button.add_theme_constant_override("icon_max_width", 24)
 		button.toggle_mode = true
 		UiTheme.style_tab(button)
+		var plain := StyleBoxEmpty.new() # the bar itself is the plate
+		plain.set_content_margin_all(8)
+		for state in ["normal", "hover"]:
+			button.add_theme_stylebox_override(state, plain)
 		tab_buttons[key] = button
 	won = WonMoment.new()
 	add_child(won)
@@ -725,9 +729,7 @@ const GOODS_GAP := 4.0
 func _skin() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color=Color(0.06,0.115,0.09,0.96)
-	style.border_color=Color("#71856d")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(13)
+	style.set_corner_radius_all(16)
 	style.content_margin_left=12
 	style.content_margin_right=12
 	style.content_margin_top=7
