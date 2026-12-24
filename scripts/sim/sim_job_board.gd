@@ -128,6 +128,8 @@ func configure(sim, cfg: Dictionary) -> void:
 	category_order = cfg["jobs"]["category_order"].duplicate()
 	load_order = LOADS.duplicate()
 	_dry = {}
+	_homes = {}
+	_homes_of = []
 	max_stock = {}
 	orders = {}
 	min_stock = {}
@@ -282,12 +284,36 @@ func _lived_in() -> Array:
 func home_use(good: String) -> float:
 	return float(_home_use().get(good, 0.0))
 
-## What all lived-in houses use a day, by good (kept for the step until the layout changes).
+## What all lived-in houses use a day, by good.
 func _home_use() -> Dictionary:
-	var housing = sim().housing
-	var key := "home_use:%d" % sim().settlement.revision
+	return _home_figures()["use"]
+
+## What homes use and what each of them takes changes only with the day, the layout, a level, the beds or who lives where.
+## So it is worked out when one of these changed, not in every step: {use: good -> units a day, takes: house -> goods}.
+var _homes := {}
+var _homes_of := []
+func _home_figures() -> Dictionary:
+	var world = sim()
+	var key := "homes:%d" % world.settlement.revision
 	if _memo != null and _memo.has(key):
 		return _memo[key]
+	var housing = world.housing
+	var ids: Array = housing.house_ids()
+	var lived_in := _lived_in()
+	var made_of := [world.clock.day_index(), world.settlement.revision, world.skills.power("w_beds"), ids.map(func(hid): return housing.level_of(housing.building_of(hid))), lived_in]
+	if made_of != _homes_of:
+		_homes_of = made_of
+		var takes := {}
+		for hid in ids:
+			var building: Dictionary = housing.building_of(hid)
+			takes[hid] = housing.takes(building) if lived_in.has(hid) else housing.wanted_goods(building)
+		_homes = {"use": _work_out_home_use(), "takes": takes}
+	if _memo != null:
+		_memo[key] = _homes
+	return _homes
+
+func _work_out_home_use() -> Dictionary:
+	var housing = sim().housing
 	var every: Dictionary = housing.content["tiers"].get("house_supply_every_days", {})
 	var heat: Dictionary = housing.heating_need() if housing.heating_soon() else {}
 	var out := {}
@@ -301,8 +327,6 @@ func _home_use() -> Dictionary:
 		var enjoyed: Dictionary = Comforts.use_per_day(housing, housing.building_of(hid))
 		for good in enjoyed:
 			out[good] = float(out.get(good, 0.0)) + float(enjoyed[good])
-	if _memo != null:
-		_memo[key] = out
 	return out
 
 func _step_crew() -> Dictionary:
@@ -1199,10 +1223,9 @@ func _house_wants(good: String) -> int:
 	var alone: bool = _loads == null
 	if alone:
 		_loads = _count_loads()
-	var lived_in := _lived_in()
-	for hid in world.housing.house_ids():
-		var building: Dictionary = world.housing.building_of(hid)
-		if (world.housing.takes(building) if lived_in.has(hid) else world.housing.wanted_goods(building)).has(good):
+	var takes: Dictionary = _home_figures()["takes"]
+	for hid in takes:
+		if takes[hid].has(good):
 			total += maxi(0, world.housing.room_for(hid, good) - in_transit_to(good, "house", hid))
 	if good == "fuel":
 		for lid in world.daynight.lamp_ids():
@@ -1368,11 +1391,22 @@ func pin_problem(worker) -> String:
 
 ## A soft ceiling for automatic harvesting only. Existing cargo is always delivered.
 ## Count each queued cost against surplus once, including repeated plans for the same good.
+## Everybody who gathers asks in every step: kept for the step until a store, the layout or the plans change.
 const PLAN_ROOM := 8
 func plan_room() -> int:
-	var world = sim()
-	if world.settlement.plans.is_empty():
+	var town = sim().settlement
+	if town.plans.is_empty():
 		return 0
+	if _memo == null:
+		return _plan_room()
+	var made_of := [sim().inventory.changes, town.revision, town.plans.size(), town.sites.size()]
+	if _memo.get("plan room of") != made_of:
+		_memo["plan room of"] = made_of
+		_memo["plan room"] = _plan_room()
+	return _memo["plan room"]
+
+func _plan_room() -> int:
+	var world = sim()
 	var total := 0
 	var left := {}
 	for plan in world.settlement.plans:

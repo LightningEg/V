@@ -2042,7 +2042,21 @@ func building_at_anchor(anchor: Vector2i) -> int:
 	return -1
 
 func regional_factor(role: String) -> float:
-	return 1.0/land.gather_bonus(role,owned)
+	# Asked for every good in every step; only another land or another run changes it.
+	var made_of:=[owned.size(),revision,land.number,land.city,land.regions.size()]
+	if made_of!=_factors_of or not is_same(_factors_owned,owned) or not is_same(_factors_land,land.regions):
+		_factors_of=made_of
+		_factors_owned=owned
+		_factors_land=land.regions
+		_factors={}
+	if not _factors.has(role):
+		_factors[role]=1.0/land.gather_bonus(role,owned)
+	return _factors[role]
+
+var _factors: Dictionary={}
+var _factors_of: Array=[]
+var _factors_owned: Dictionary={}
+var _factors_land: Dictionary={}
 
 ## The last layout that passed every check below in this session (same land and ground): its buildings, in
 ## order. Autosave sets trust_repeat: a building that stands exactly as it was proven, after the same

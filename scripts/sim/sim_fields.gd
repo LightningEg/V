@@ -324,9 +324,15 @@ func nearest_by_kind(from: Vector3, center: Vector3 = Vector3.INF, radius: float
 func nearest_gatherable_distance(kind: String, from: Vector3, center: Vector3 = Vector3.INF, radius: float = INF) -> float:
 	return float(nearest_by_kind(from, center, radius).get(kind, INF))
 
+## The one found last time usually still has something: everybody who gathers asks in every step.
+var _last_any := {}
 func has_any(kind: String) -> bool:
+	var last: Dictionary = nodes.get(_last_any.get(kind, ""), {})
+	if not last.is_empty() and last["kind"] == kind and int(last["units"]) > 0:
+		return true
 	for id in order:
 		if nodes[id]["kind"] == kind and int(nodes[id]["units"]) > 0:
+			_last_any[kind] = id
 			return true
 	return false
 

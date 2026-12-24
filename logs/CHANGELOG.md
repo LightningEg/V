@@ -1207,3 +1207,15 @@ Base `ccr-055f309c-yphp9a` at `97c4a35`. Runtime and regression commit `1aba894`
 - **Evidence (desktop, headless; `road_probe.gd`, 4 fights each, mark II, skills 2, 4 Guards):** rifle 3/4 in 107 to 158 s, shotgun 4/4 in 125 to 221 s, both 0/4 without the change; hammer 4/4 in 118 to 191 s. Alone: rifle and shotgun 0/4, also with mark III and skills 3. The bot was corrected first: it wandered out of its own reach, so the 0/4 of the big test round were partly its fault.
 - **Suites:** warden 25/25, aggro 64/64, foes 27/27. Quick gate: still red, 28 of 84 suites without a fault, no suite failing in a new way (one random idle movement in `look_tests` aside).
 - **Limits:** not played on a phone; four fights each are few.
+
+## 2026-12-24 — Lag with 35 people
+- **Owner:** "the game lags on 35 people".
+- **Found:** with 36 people in 45 buildings the biggest part of a simulation step was the people, and much of that was the same few figures worked out again for each of them: the room the plans need in the store (about 15 times a step), what the homes use and take, how fast each good is gathered on the land owned, whether a good still grows anywhere.
+- **Changed:** those figures are kept until something they are made of changes (logs/03, "Figures that outlive a step"). Outside "detail" people and infected take their lighter models earlier. No rule or number of the game changed.
+- **Simulation (desktop, headless, `step_probe.gd`, 2 game minutes, before → after):** 36 people 4.58 → 3.38 ms a step on average, 60 people 6.04 → 4.48 ms. The town ended in exactly the same state (same digest) in both.
+- **Whole frames without drawing (desktop, headless, ready-made models, 36 people, one run each):** 2.33 → 2.17 ms on average, slowest hundredth 5.26 → 4.72 ms.
+- **Drawing (desktop, software GL, 540 x 960, ready-made models, all 36 people in the picture):** the people 71,000 → 52,000 triangles; draw calls unchanged. Full and lighter models compared side by side at that size: no difference seen.
+- **Still the dearest in the picture (software drawing, a hint only):** the shadow of the sun, and people with their moving limbs, each about a quarter of a frame.
+- **Suites:** all 84 of the quick gate on this change and on `main`, compared line by line. Both are red in the same places (28 without a fault); nothing fails in a new way. The errors of `crowd_marks.gd` came and went between runs on both. New in `speed_tests`: kept figures equal those worked out anew through building, land, House levels, winter and bare fields.
+- **Tried and taken out:** calm people moving their limbs at half pace when the phone is slow already; `smooth_tests` says on purpose that they do not.
+- **Limits:** not tried on a phone, so whether the lag is gone there is not known. The two slowest single steps (jobs dealt out anew, a new day) are about as long as before.
